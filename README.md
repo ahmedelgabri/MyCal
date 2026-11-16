@@ -72,6 +72,15 @@ Some Microsoft 365 directories require admin consent for third-party apps. If si
 | `K` or `←` | Previous period |
 | `D` / `W` / `M` | Day, week or month view |
 
+## Using it
+
+- **Create:** drag across empty time, fill in the form and pick a calendar.
+- **Change:** drag to move, drag the bottom edge to resize, or click an event and choose Edit. For a recurring event you choose "This event" or "All events".
+- **Delete:** click an event and choose Delete, or press Delete while its popover is open.
+- **Block time elsewhere:** click an event, choose "Block on…", pick a calendar and Busy or Copy details. The block moves and disappears with the original when you change it in MyCal.
+- **Colors:** hover a calendar in the sidebar and click its color dot.
+- **Declined invitations** are hidden unless "Show declined events" is on.
+
 ## Calendars on this Mac
 
 The "This Mac" section shows every calendar in macOS Calendar: iCloud, Exchange, CalDAV, subscribed and local calendars. Click "Connect calendars on this Mac" and allow access in the macOS prompt. If you refused, the section opens System Settings, Privacy & Security, Calendars.
