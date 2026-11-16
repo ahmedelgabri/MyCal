@@ -4,9 +4,11 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createAccountStore, type Codec } from './store'
 
+const reverse = (text: string): string => [...text].reverse().join('')
+
 const reversingCodec: Codec = {
-  encrypt: (plain) => [...plain].reverse().join(''),
-  decrypt: (cipher) => [...cipher].reverse().join(''),
+  encrypt: async (plain) => reverse(plain),
+  decrypt: async (cipher) => ({ plain: reverse(cipher), stale: false }),
 }
 
 const work = { id: 'microsoft:me@work.com', provider: 'microsoft', email: 'me@work.com' } as const
@@ -45,6 +47,24 @@ describe('account store', () => {
 
     expect(await store.list()).toEqual([work])
     expect(await store.getRefreshToken(work.id)).toBe('new')
+  })
+
+  it('encrypts a token again when the key has changed', async () => {
+    await createAccountStore(file, reversingCodec).save(personal, 'refresh-123')
+
+    // A codec whose key rotated: it still decrypts old values but marks them stale.
+    const rotated: Codec = {
+      encrypt: async (plain) => `v2:${reverse(plain)}`,
+      decrypt: async (cipher) =>
+        cipher.startsWith('v2:')
+          ? { plain: reverse(cipher.slice(3)), stale: false }
+          : { plain: reverse(cipher), stale: true },
+    }
+    const store = createAccountStore(file, rotated)
+
+    expect(await store.getRefreshToken(personal.id)).toBe('refresh-123')
+    expect(await fs.readFile(file, 'utf8')).toContain('v2:')
+    expect(await store.list()).toEqual([personal])
   })
 
   it('removes only the given account', async () => {

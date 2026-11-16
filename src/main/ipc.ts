@@ -16,8 +16,11 @@ function helperPath(): string {
 
 export function registerIpc(): void {
   const store = createAccountStore(path.join(app.getPath('userData'), 'accounts.json'), {
-    encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
-    decrypt: (cipher) => safeStorage.decryptString(Buffer.from(cipher, 'base64')),
+    encrypt: async (plain) => (await safeStorage.encryptStringAsync(plain)).toString('base64'),
+    decrypt: async (cipher) => {
+      const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(Buffer.from(cipher, 'base64'))
+      return { plain: result, stale: shouldReEncrypt }
+    },
   })
   const accounts = createAccountService(store)
   const mac = createEventKit(helperPath())

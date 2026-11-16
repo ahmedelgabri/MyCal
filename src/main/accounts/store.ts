@@ -3,8 +3,9 @@ import path from 'node:path'
 import type { Account } from '../../shared/types'
 
 export interface Codec {
-  encrypt(plain: string): string
-  decrypt(cipher: string): string
+  encrypt(plain: string): Promise<string>
+  /** `stale` means the key changed since encrypting; the value should be encrypted again. */
+  decrypt(cipher: string): Promise<{ plain: string; stale: boolean }>
 }
 
 interface StoredAccount extends Account {
@@ -37,21 +38,28 @@ export function createAccountStore(file: string, codec: Codec): AccountStore {
     await fs.rename(tmp, file)
   }
 
+  async function save(account: Account, refreshToken: string): Promise<void> {
+    const others = (await read()).filter((a) => a.id !== account.id)
+    await write([...others, { ...account, secret: await codec.encrypt(refreshToken) }])
+  }
+
   return {
     async list() {
       return (await read()).map(({ secret: _secret, ...account }) => account)
     },
 
     async getRefreshToken(id) {
-      const account = (await read()).find((a) => a.id === id)
-      if (!account) throw new Error(`Unknown account: ${id}`)
-      return codec.decrypt(account.secret)
+      const stored = (await read()).find((a) => a.id === id)
+      if (!stored) throw new Error(`Unknown account: ${id}`)
+      const { plain, stale } = await codec.decrypt(stored.secret)
+      if (stale) {
+        const { secret: _secret, ...account } = stored
+        await save(account, plain)
+      }
+      return plain
     },
 
-    async save(account, refreshToken) {
-      const others = (await read()).filter((a) => a.id !== account.id)
-      await write([...others, { ...account, secret: codec.encrypt(refreshToken) }])
-    },
+    save,
 
     async remove(id) {
       await write((await read()).filter((a) => a.id !== id))
