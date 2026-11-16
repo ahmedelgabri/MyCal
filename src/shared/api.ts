@@ -1,10 +1,12 @@
 import type {
   Account,
   AccountsResult,
+  BlockMode,
   CalendarEvent,
   EditScope,
   EventChange,
   EventFields,
+  EventKey,
   EventsResult,
   MacCalendars,
   Provider,
@@ -19,9 +21,13 @@ export interface CalendarApi {
   /** Start and end are ISO 8601 instants. */
   events(start: string, end: string): Promise<EventsResult>
   createEvent(sourceId: string, fields: EventFields): Promise<CalendarEvent>
-  updateEvent(change: EventChange): Promise<void>
-  /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. */
-  deleteEvent(sourceId: string, id: string, start: string, scope: EditScope): Promise<void>
+  /** Returns warnings about blocks that could not follow; the event itself was changed. */
+  updateEvent(change: EventChange): Promise<string[]>
+  /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. Returns block warnings. */
+  deleteEvent(sourceId: string, id: string, start: string, scope: EditScope): Promise<string[]>
+  /** Creates a linked block for `source` on another calendar. */
+  blockEvent(source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode): Promise<void>
+  removeBlock(block: EventKey, start: string): Promise<void>
   macCalendars(): Promise<MacCalendars>
   /** Shows the macOS permission prompt the first time; later calls only report the status. */
   requestMacAccess(): Promise<MacCalendars>
@@ -38,6 +44,8 @@ export const channels = {
   createEvent: 'events:create',
   updateEvent: 'events:update',
   deleteEvent: 'events:delete',
+  blockEvent: 'blocks:create',
+  removeBlock: 'blocks:remove',
   macCalendars: 'mac:calendars',
   requestMacAccess: 'mac:request-access',
   openMacPrivacySettings: 'mac:open-privacy-settings',

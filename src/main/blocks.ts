@@ -1,0 +1,73 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import type { BlockMode, CalendarEvent, EventFields, EventKey } from '../shared/types'
+
+export interface BlockLink {
+  source: EventKey
+  target: EventKey
+  mode: BlockMode
+}
+
+export const sameKey = (a: EventKey, b: EventKey): boolean => a.sourceId === b.sourceId && a.id === b.id
+
+/** What the block on the other calendar shows. It always blocks time, even if the original is free. */
+export function blockFields(fields: EventFields, mode: BlockMode): EventFields {
+  const { title, start, end, allDay, location, description } = fields
+  return mode === 'details'
+    ? { title, start, end, allDay, location, description, busy: true }
+    : { title: 'Busy', start, end, allDay, busy: true }
+}
+
+/** Marks blocks as read-only (they move with their original) and lists each original's blocks. */
+export function annotateBlocks(events: CalendarEvent[], links: BlockLink[]): CalendarEvent[] {
+  if (links.length === 0) return events
+  return events.map((event) => {
+    const asTarget = links.find((l) => sameKey(l.target, event))
+    const asSource = links.filter((l) => sameKey(l.source, event)).map((l) => l.target)
+    return {
+      ...event,
+      ...(asTarget ? { blockOf: asTarget.source, editable: false } : {}),
+      ...(asSource.length > 0 ? { blocks: asSource } : {}),
+    }
+  })
+}
+
+/**
+ * Block links live in one JSON file next to the accounts. Phase 2 sync will also tag the
+ * events themselves; until then this file is how MyCal knows which events are blocks.
+ */
+export function createLinkStore(file: string) {
+  async function read(): Promise<BlockLink[]> {
+    try {
+      return JSON.parse(await fs.readFile(file, 'utf8')) as BlockLink[]
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw err
+    }
+  }
+
+  async function write(links: BlockLink[]): Promise<void> {
+    await fs.mkdir(path.dirname(file), { recursive: true })
+    const tmp = `${file}.tmp`
+    await fs.writeFile(tmp, JSON.stringify(links, null, 2))
+    await fs.rename(tmp, file)
+  }
+
+  return {
+    list: read,
+    async add(link: BlockLink): Promise<void> {
+      await write([...(await read()), link])
+    },
+    async forSource(source: EventKey): Promise<BlockLink[]> {
+      return (await read()).filter((l) => sameKey(l.source, source))
+    },
+    /** Drops every link that has this event as original or as block. */
+    async removeEvent(key: EventKey): Promise<void> {
+      await write((await read()).filter((l) => !sameKey(l.source, key) && !sameKey(l.target, key)))
+    },
+    /** Mac event IDs include the start time, so a moved block gets a new ID. */
+    async renameTarget(from: EventKey, to: EventKey): Promise<void> {
+      await write((await read()).map((l) => (sameKey(l.target, from) ? { ...l, target: to } : l)))
+    },
+  }
+}

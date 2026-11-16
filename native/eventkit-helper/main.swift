@@ -243,11 +243,12 @@ func run(_ arguments: [String]) async throws -> any Encodable {
             first.startDate = first.startDate.addingTimeInterval(request.startShift)
             first.endDate = first.endDate.addingTimeInterval(request.endShift)
             try store.save(first, span: .futureEvents, commit: true)
-        } else {
-            try apply(request.fields, to: found)
-            try store.save(found, span: .thisEvent, commit: true)
+            return eventInfo(first)
         }
-        return ["ok": true]
+        try apply(request.fields, to: found)
+        try store.save(found, span: .thisEvent, commit: true)
+        // The event's ID includes its start, so the caller needs the new one.
+        return eventInfo(found)
 
     case "set-color":
         try requireAccess()

@@ -138,9 +138,10 @@ export function createEventKit(helperPath: string) {
       return normalizeMacEvent(created)
     },
 
-    async updateEvent({ id, previous, fields, scope }: EventChange): Promise<void> {
+    /** Returns the event's ID after the change; it includes the start time, so a move changes it. */
+    async updateEvent({ id, previous, fields, scope }: EventChange): Promise<string> {
       const shift = scope === 'all' ? wallClockShift(previous, fields) : { start: 0, end: 0 }
-      await write('update', {
+      const updated = await write<HelperEvent>('update', {
         eventId: eventIdentifierOf(id),
         occurrenceStart: previous.start,
         scope,
@@ -148,6 +149,7 @@ export function createEventKit(helperPath: string) {
         startShift: shift.start / 1000,
         endShift: shift.end / 1000,
       })
+      return updated.id
     },
 
     async deleteEvent(id: string, occurrenceStart: string, scope: EditScope): Promise<void> {

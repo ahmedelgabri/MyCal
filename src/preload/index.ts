@@ -9,6 +9,9 @@ const api: CalendarApi = {
   createEvent: (sourceId, fields) => ipcRenderer.invoke(channels.createEvent, sourceId, fields),
   updateEvent: (change) => ipcRenderer.invoke(channels.updateEvent, change),
   deleteEvent: (sourceId, id, start, scope) => ipcRenderer.invoke(channels.deleteEvent, sourceId, id, start, scope),
+  blockEvent: (source, fields, targetSourceId, mode) =>
+    ipcRenderer.invoke(channels.blockEvent, source, fields, targetSourceId, mode),
+  removeBlock: (block, start) => ipcRenderer.invoke(channels.removeBlock, block, start),
   macCalendars: () => ipcRenderer.invoke(channels.macCalendars),
   requestMacAccess: () => ipcRenderer.invoke(channels.requestMacAccess),
   openMacPrivacySettings: () => ipcRenderer.invoke(channels.openMacPrivacySettings),

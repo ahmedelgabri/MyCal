@@ -49,7 +49,20 @@ export interface CalendarEvent {
   url?: string
   /** Meeting link, such as Google Meet, Teams or Zoom. */
   videoUrl?: string
+  /** Set when MyCal created this event as a block for another event. */
+  blockOf?: EventKey
+  /** Blocks MyCal created for this event on other calendars. */
+  blocks?: EventKey[]
 }
+
+/** Identifies one event (or occurrence) across sources. */
+export interface EventKey {
+  sourceId: string
+  id: string
+}
+
+/** "busy" hides the details on the other calendar; "details" copies title, location and description. */
+export type BlockMode = 'busy' | 'details'
 
 /** What can be written to an event. Dates follow CalendarEvent: instants, or `YYYY-MM-DD` when all-day. */
 export interface EventFields {

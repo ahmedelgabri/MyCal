@@ -1,9 +1,11 @@
 import { app, ipcMain, safeStorage, shell } from 'electron'
 import path from 'node:path'
 import { channels } from '../shared/api'
-import type { EditScope, EventChange, EventFields, EventsResult, Provider } from '../shared/types'
+import type { BlockMode, EditScope, EventChange, EventFields, EventKey, EventsResult, Provider } from '../shared/types'
 import { createAccountService } from './accounts/service'
 import { createAccountStore } from './accounts/store'
+import { createBlockService, type Writer } from './block-service'
+import { annotateBlocks, createLinkStore } from './blocks'
 import { createEventKit, isMacSource } from './macos/eventkit'
 
 const MAC_PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars'
@@ -25,6 +27,25 @@ export function registerIpc(): void {
   const accounts = createAccountService(store)
   const mac = createEventKit(helperPath())
 
+  const macWriter: Writer = {
+    create: (sourceId, fields) => mac.createEvent(sourceId, fields),
+    update: (change) => mac.updateEvent(change),
+    delete: (_sourceId, id, start, scope) => mac.deleteEvent(id, start, scope),
+  }
+  const accountWriter: Writer = {
+    create: (sourceId, fields) => accounts.createEvent(sourceId, fields),
+    // Google and Microsoft keep an event's ID when it moves.
+    update: async (change) => {
+      await accounts.updateEvent(change)
+      return change.id
+    },
+    delete: (sourceId, id, _start, scope) => accounts.deleteEvent(sourceId, id, scope),
+  }
+  const writerFor = (sourceId: string): Writer => (isMacSource(sourceId) ? macWriter : accountWriter)
+
+  const links = createLinkStore(path.join(app.getPath('userData'), 'blocks.json'))
+  const blocks = createBlockService(links, writerFor)
+
   ipcMain.handle(channels.listAccounts, () => accounts.list())
   ipcMain.handle(channels.addAccount, (_e, provider: Provider) => accounts.add(provider))
   ipcMain.handle(channels.removeAccount, (_e, id: string) => accounts.remove(id))
@@ -33,14 +54,25 @@ export function registerIpc(): void {
   ipcMain.handle(channels.openMacPrivacySettings, () => shell.openExternal(MAC_PRIVACY_SETTINGS))
 
   ipcMain.handle(channels.createEvent, (_e, sourceId: string, fields: EventFields) =>
-    isMacSource(sourceId) ? mac.createEvent(sourceId, fields) : accounts.createEvent(sourceId, fields),
+    writerFor(sourceId).create(sourceId, fields),
   )
-  ipcMain.handle(channels.updateEvent, (_e, change: EventChange) =>
-    isMacSource(change.sourceId) ? mac.updateEvent(change) : accounts.updateEvent(change),
+  ipcMain.handle(channels.updateEvent, async (_e, change: EventChange): Promise<string[]> => {
+    await writerFor(change.sourceId).update(change)
+    return blocks.follow(change)
+  })
+  ipcMain.handle(
+    channels.deleteEvent,
+    async (_e, sourceId: string, id: string, start: string, scope: EditScope): Promise<string[]> => {
+      await writerFor(sourceId).delete(sourceId, id, start, scope)
+      return blocks.forget({ sourceId, id }, start)
+    },
   )
-  ipcMain.handle(channels.deleteEvent, (_e, sourceId: string, id: string, start: string, scope: EditScope) =>
-    isMacSource(sourceId) ? mac.deleteEvent(id, start, scope) : accounts.deleteEvent(sourceId, id, scope),
+  ipcMain.handle(
+    channels.blockEvent,
+    (_e, source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>
+      blocks.create(source, fields, targetSourceId, mode),
   )
+  ipcMain.handle(channels.removeBlock, (_e, block: EventKey, start: string) => blocks.remove(block, start))
 
   ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) => {
     if (isMacSource(sourceId)) {
@@ -54,7 +86,10 @@ export function registerIpc(): void {
     const range = { start: new Date(start), end: new Date(end) }
     const results = await Promise.all([accounts.events(range), mac.events(range)])
     return {
-      events: results.flatMap((r) => r.events),
+      events: annotateBlocks(
+        results.flatMap((r) => r.events),
+        await links.list(),
+      ),
       errors: results.flatMap((r) => r.errors),
     }
   })
