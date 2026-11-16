@@ -20,12 +20,12 @@ interface GraphEventsPage {
 
 const toInstant = (utcWithoutOffset: string): string => new Date(`${utcWithoutOffset}Z`).toISOString()
 
-export function normalizeGraphEvent(event: GraphEvent, accountId: string): CalendarEvent | null {
+export function normalizeGraphEvent(event: GraphEvent, sourceId: string): CalendarEvent | null {
   if (event.isCancelled) return null
 
   return {
     id: event.id,
-    accountId,
+    sourceId,
     title: event.subject || '(no title)',
     start: event.isAllDay ? event.start.dateTime.slice(0, 10) : toInstant(event.start.dateTime),
     end: event.isAllDay ? event.end.dateTime.slice(0, 10) : toInstant(event.end.dateTime),
@@ -49,7 +49,7 @@ export const microsoft: ProviderAdapter = {
   // Personal Microsoft accounts often omit `email`; `preferred_username` holds the sign-in address.
   emailFromClaims: (claims) => String(claims['email'] ?? claims['preferred_username']),
 
-  async fetchEvents(accessToken, accountId, range) {
+  async fetchEvents(accessToken, sourceId, range) {
     const events: CalendarEvent[] = []
     const first = new URL('https://graph.microsoft.com/v1.0/me/calendarView')
     first.search = new URLSearchParams({
@@ -65,7 +65,7 @@ export const microsoft: ProviderAdapter = {
         Prefer: 'outlook.timezone="UTC"',
       })
       for (const item of page.value) {
-        const event = normalizeGraphEvent(item, accountId)
+        const event = normalizeGraphEvent(item, sourceId)
         if (event) events.push(event)
       }
       next = page['@odata.nextLink']

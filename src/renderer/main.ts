@@ -23,8 +23,8 @@ function loadSet(key: string): Set<string> {
 let accounts: Account[] = []
 const hidden = loadSet(HIDDEN_KEY)
 
-const colorOf = (accountId: string): string => colorFor(Math.max(0, accounts.findIndex((a) => a.id === accountId)))
-const isVisible = (accountId: string): boolean => !hidden.has(accountId)
+const colorOf = (sourceId: string): string => colorFor(Math.max(0, accounts.findIndex((a) => a.id === sourceId)))
+const isVisible = (sourceId: string): boolean => !hidden.has(sourceId)
 
 function toast(message: string): void {
   const el = $('toast')
@@ -73,9 +73,9 @@ async function addAccount(provider: Provider): Promise<void> {
 const panel = createAccountsPanel($<HTMLUListElement>('account-list'), {
   colorOf,
   isVisible,
-  onToggle: (accountId) => {
-    if (hidden.has(accountId)) hidden.delete(accountId)
-    else hidden.add(accountId)
+  onToggle: (sourceId) => {
+    if (hidden.has(sourceId)) hidden.delete(sourceId)
+    else hidden.add(sourceId)
     try {
       localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]))
     } catch {

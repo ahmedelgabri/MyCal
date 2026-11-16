@@ -21,7 +21,7 @@ interface GoogleEventsPage {
   nextPageToken?: string
 }
 
-export function normalizeGoogleEvent(event: GoogleEvent, accountId: string): CalendarEvent | null {
+export function normalizeGoogleEvent(event: GoogleEvent, sourceId: string): CalendarEvent | null {
   if (event.status === 'cancelled') return null
 
   const allDay = Boolean(event.start.date)
@@ -29,7 +29,7 @@ export function normalizeGoogleEvent(event: GoogleEvent, accountId: string): Cal
 
   return {
     id: event.id,
-    accountId,
+    sourceId,
     title: event.summary ?? '(no title)',
     start: allDay ? event.start.date! : new Date(event.start.dateTime!).toISOString(),
     end: allDay ? event.end.date! : new Date(event.end.dateTime!).toISOString(),
@@ -52,7 +52,7 @@ export const google: ProviderAdapter = {
 
   emailFromClaims: (claims) => String(claims['email']),
 
-  async fetchEvents(accessToken, accountId, range) {
+  async fetchEvents(accessToken, sourceId, range) {
     const events: CalendarEvent[] = []
     let pageToken: string | undefined
 
@@ -68,7 +68,7 @@ export const google: ProviderAdapter = {
 
       const page = await getJson<GoogleEventsPage>(url.toString(), accessToken)
       for (const item of page.items) {
-        const event = normalizeGoogleEvent(item, accountId)
+        const event = normalizeGoogleEvent(item, sourceId)
         if (event) events.push(event)
       }
       pageToken = page.nextPageToken

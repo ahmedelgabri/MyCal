@@ -9,7 +9,7 @@ export interface TimeRange {
 export interface ProviderAdapter {
   oauthClient(): OAuthClient
   emailFromClaims(claims: Record<string, unknown>): string
-  fetchEvents(accessToken: string, accountId: string, range: TimeRange): Promise<CalendarEvent[]>
+  fetchEvents(accessToken: string, sourceId: string, range: TimeRange): Promise<CalendarEvent[]>
 }
 
 export function requireEnv(name: string, value: string | undefined): string {

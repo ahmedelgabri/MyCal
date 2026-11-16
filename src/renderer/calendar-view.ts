@@ -1,7 +1,7 @@
 import { Calendar, type EventInput } from '@fullcalendar/core'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import timeGridPlugin from '@fullcalendar/timegrid'
-import type { AccountError, CalendarEvent } from '../shared/types'
+import type { SourceError, CalendarEvent } from '../shared/types'
 import { FIRST_DAY_OF_WEEK } from './dates'
 
 /** Events shorter than this get a single line with title and time. */
@@ -13,9 +13,9 @@ const formatRange = (start: Date, end: Date): string => `${formatTime(start)} â€
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 
 interface Options {
-  colorOf(accountId: string): string
-  isVisible(accountId: string): boolean
-  onErrors(errors: AccountError[]): void
+  colorOf(sourceId: string): string
+  isVisible(sourceId: string): boolean
+  onErrors(errors: SourceError[]): void
   onDatesChange(view: { type: ViewName; title: string; start: Date; end: Date; current: Date }): void
 }
 
@@ -24,13 +24,13 @@ export function createCalendarView(el: HTMLElement, options: Options) {
   let cache: { key: string; events: CalendarEvent[] } | undefined
 
   const toInput = (event: CalendarEvent): EventInput => ({
-    id: `${event.accountId}|${event.id}`,
+    id: `${event.sourceId}|${event.id}`,
     title: event.title,
     start: event.start,
     end: event.end,
     allDay: event.allDay,
     classNames: event.busy ? [] : ['is-free'],
-    extendedProps: { color: options.colorOf(event.accountId) },
+    extendedProps: { color: options.colorOf(event.sourceId) },
   })
 
   const calendar = new Calendar(el, {
@@ -91,7 +91,7 @@ export function createCalendarView(el: HTMLElement, options: Options) {
           cache = { key, events: result.events }
           options.onErrors(result.errors)
         }
-        success(cache.events.filter((e) => options.isVisible(e.accountId)).map(toInput))
+        success(cache.events.filter((e) => options.isVisible(e.sourceId)).map(toInput))
       } catch (err) {
         failure(err as Error)
       }

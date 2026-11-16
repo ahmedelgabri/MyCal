@@ -1,9 +1,9 @@
-import type { Account, AccountError, Provider } from '../shared/types'
+import type { Account, SourceError, Provider } from '../shared/types'
 
 interface Options {
-  colorOf(accountId: string): string
-  isVisible(accountId: string): boolean
-  onToggle(accountId: string): void
+  colorOf(sourceId: string): string
+  isVisible(sourceId: string): boolean
+  onToggle(sourceId: string): void
   onRemove(account: Account): void
   onReconnect(provider: Provider): void
 }
@@ -62,8 +62,8 @@ export function createAccountsPanel(list: HTMLUListElement, options: Options) {
       accounts = next
       render()
     },
-    setErrors(next: AccountError[]): void {
-      errors = new Map(next.map((e) => [e.accountId, e.message]))
+    setErrors(next: SourceError[]): void {
+      errors = new Map(next.map((e) => [e.sourceId, e.message]))
       render()
     },
     render,

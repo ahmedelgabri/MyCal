@@ -8,7 +8,8 @@ export interface Account {
 
 export interface CalendarEvent {
   id: string
-  accountId: string
+  /** The account or Mac calendar the event comes from. Drives color and visibility. */
+  sourceId: string
   title: string
   /** ISO 8601 instant for timed events, `YYYY-MM-DD` for all-day events. */
   start: string
@@ -17,12 +18,12 @@ export interface CalendarEvent {
   busy: boolean
 }
 
-export interface AccountError {
-  accountId: string
+export interface SourceError {
+  sourceId: string
   message: string
 }
 
 export interface EventsResult {
   events: CalendarEvent[]
-  errors: AccountError[]
+  errors: SourceError[]
 }

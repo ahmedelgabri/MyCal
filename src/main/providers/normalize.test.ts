@@ -14,7 +14,7 @@ describe('Google event normalization', () => {
   it('converts timed events to UTC instants', () => {
     expect(normalizeGoogleEvent(timed, 'acc')).toEqual({
       id: 'g1',
-      accountId: 'acc',
+      sourceId: 'acc',
       title: 'Dentist',
       start: '2026-11-18T13:00:00.000Z',
       end: '2026-11-18T14:00:00.000Z',
@@ -55,7 +55,7 @@ describe('Microsoft Graph event normalization', () => {
   it('reads offset-less UTC times as UTC instants', () => {
     expect(normalizeGraphEvent(timed, 'acc')).toEqual({
       id: 'm1',
-      accountId: 'acc',
+      sourceId: 'acc',
       title: 'Standup',
       start: '2026-11-18T09:00:00.000Z',
       end: '2026-11-18T09:15:00.000Z',

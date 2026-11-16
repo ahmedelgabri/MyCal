@@ -1,4 +1,4 @@
-import type { Account, AccountError, CalendarEvent, EventsResult, Provider } from '../../shared/types'
+import type { Account, SourceError, CalendarEvent, EventsResult, Provider } from '../../shared/types'
 import { readIdTokenClaims, refreshTokens, signIn } from '../oauth/oauth'
 import { providers } from '../providers'
 import type { TimeRange } from '../providers/types'
@@ -60,10 +60,10 @@ export function createAccountService(store: AccountStore) {
       )
 
       const events: CalendarEvent[] = []
-      const errors: AccountError[] = []
+      const errors: SourceError[] = []
       results.forEach((result, i) => {
         if (result.status === 'fulfilled') events.push(...result.value)
-        else errors.push({ accountId: accounts[i]!.id, message: String(result.reason?.message ?? result.reason) })
+        else errors.push({ sourceId: accounts[i]!.id, message: String(result.reason?.message ?? result.reason) })
       })
       return { events, errors }
     },
