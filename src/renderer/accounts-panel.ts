@@ -3,13 +3,22 @@ import { colorFor } from './colors'
 import { createColorButton, createSourceToggle } from './source-toggle'
 
 interface Options {
-  isVisible(sourceId: string): boolean
-  onToggle(sourceId: string): void
-  onRemove(account: AccountWithCalendars): void
-  onReconnect(provider: Provider): void
-  onColor(sourceId: string, anchor: DOMRect): void
+  isVisible: (sourceId: string) => boolean
+  onToggle: (sourceId: string) => void
+  onRemove: (account: AccountWithCalendars) => void
+  onReconnect: (provider: Provider) => void
+  onColor: (sourceId: string, anchor: DOMRect) => void
   /** A color kept only in MyCal, for providers that cannot store one. */
-  colorOverride(sourceId: string): string | undefined
+  colorOverride: (sourceId: string) => string | undefined
+}
+
+export interface AccountsPanel {
+  setAccounts: (next: AccountWithCalendars[], errors: SourceError[]) => void
+  setErrors: (errors: SourceError[]) => void
+  colorOf: (sourceId: string) => string | undefined
+  writableCalendars: () => { sourceId: string; label: string; color: string }[]
+  labelOf: (sourceId: string) => { calendar: string; account: string } | undefined
+  render: () => void
 }
 
 const providerLabel: Record<Provider, string> = { google: 'Google', microsoft: 'Microsoft' }
@@ -17,12 +26,14 @@ const providerLabel: Record<Provider, string> = { google: 'Google', microsoft: '
 const belongsTo = (sourceId: string, accountId: string): boolean =>
   sourceId === accountId || sourceId.startsWith(`${accountId}/`)
 
-export function createAccountsPanel(list: HTMLUListElement, options: Options) {
+export function createAccountsPanel(list: HTMLUListElement, options: Options): AccountsPanel {
   let accounts: AccountWithCalendars[] = []
   // Listing calendars and loading events fail independently; keep both so neither hides the other.
   let listErrors: SourceError[] = []
   let eventErrors: SourceError[] = []
   let colors = new Map<string, string>()
+  // Every listed calendar has a color after setAccounts; the fallback only guards the lookup.
+  const calendarColor = (sourceId: string): string => colors.get(sourceId) ?? colorFor(0)
 
   function header(account: AccountWithCalendars): HTMLElement {
     const row = document.createElement('div')
@@ -75,7 +86,7 @@ export function createAccountsPanel(list: HTMLUListElement, options: Options) {
           ...account.calendars.map((calendar) => {
             const item = document.createElement('li')
             item.className = 'account'
-            item.style.setProperty('--ev', colors.get(calendar.id)!)
+            item.style.setProperty('--ev', calendarColor(calendar.id))
             item.append(
               createSourceToggle({
                 label: calendar.title,
@@ -95,7 +106,7 @@ export function createAccountsPanel(list: HTMLUListElement, options: Options) {
   }
 
   return {
-    setAccounts(next: AccountWithCalendars[], errors: SourceError[]): void {
+    setAccounts(next, errors) {
       accounts = next
       listErrors = errors
       // A local choice wins, then the provider's color; the rest take the palette by account order.
@@ -106,26 +117,25 @@ export function createAccountsPanel(list: HTMLUListElement, options: Options) {
       )
       render()
     },
-    setErrors(errors: SourceError[]): void {
+    setErrors(errors) {
       eventErrors = errors
       render()
     },
-    colorOf(sourceId: string): string | undefined {
+    colorOf(sourceId) {
       return colors.get(sourceId)
     },
-    writableCalendars(): { sourceId: string; label: string; color: string }[] {
+    writableCalendars() {
       return accounts.flatMap((account) =>
         account.calendars
           .filter((c) => c.writable)
-          .map((c) => ({ sourceId: c.id, label: `${c.title} · ${account.email}`, color: colors.get(c.id)! })),
+          .map((c) => ({ sourceId: c.id, label: `${c.title} · ${account.email}`, color: calendarColor(c.id) })),
       )
     },
-    labelOf(sourceId: string): { calendar: string; account: string } | undefined {
-      for (const account of accounts) {
-        const calendar = account.calendars.find((c) => c.id === sourceId)
-        if (calendar) return { calendar: calendar.title, account: account.email }
-      }
-      return undefined
+    labelOf(sourceId) {
+      const match = accounts
+        .flatMap((account) => account.calendars.map((calendar) => ({ account, calendar })))
+        .find(({ calendar }) => calendar.id === sourceId)
+      return match && { calendar: match.calendar.title, account: match.account.email }
     },
     render,
   }

@@ -1,4 +1,4 @@
-import { Calendar, joinClassNames, type EventInput, type EventSourceFuncInfo } from 'fullcalendar'
+import { Calendar, joinClassNames, type CalendarOptions, type EventInput, type EventSourceFuncInfo } from 'fullcalendar'
 import dayGridPlugin from 'fullcalendar/daygrid'
 import interactionPlugin from 'fullcalendar/interaction'
 import formaTheme from 'fullcalendar/themes/forma'
@@ -26,6 +26,18 @@ interface Options {
   onDatesChange(view: { type: ViewName; start: Date; end: Date; current: Date }): void
 }
 
+export interface CalendarView {
+  today: () => void
+  prev: () => void
+  next: () => void
+  gotoDate: (date: Date) => void
+  changeView: (view: ViewName) => void
+  /** Re-applies visibility using the cached events. */
+  redraw: () => void
+  /** Fetches fresh events from the providers. */
+  reload: () => void
+}
+
 // FullCalendar formats with its bundled English locale; Intl follows the system's 12 or 24 hour setting.
 const formatTime = (d: Date): string => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 
@@ -36,7 +48,7 @@ const element = (className: string, text: string): HTMLElement => {
   return el
 }
 
-export function createCalendarView(el: HTMLElement, options: Options) {
+export function createCalendarView(el: HTMLElement, options: Options): CalendarView {
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
   let cache: { key: string; events: CalendarEvent[] } | undefined
 
@@ -58,7 +70,8 @@ export function createCalendarView(el: HTMLElement, options: Options) {
     extendedProps: { event },
   })
 
-  const calendar = new Calendar(el, {
+  // A typed variable, so every callback below is checked against FullCalendar's types.
+  const calendarOptions: CalendarOptions = {
     plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin, formaTheme],
     initialView: 'timeGridWeek',
     headerToolbar: false,
@@ -106,7 +119,8 @@ export function createCalendarView(el: HTMLElement, options: Options) {
       const title = element(`${titleClass} ev-title`, event.title)
       if (event.allDay || view.type === 'dayGridMonth') return { domNodes: [title] }
 
-      const start = event.start!
+      const { start } = event
+      if (!start) return { domNodes: [title] }
       const end = event.end ?? start
       const time = element(
         `${timeClass} ev-time`,
@@ -123,7 +137,9 @@ export function createCalendarView(el: HTMLElement, options: Options) {
         options.onErrors(result.errors)
       }
       const showDeclined = options.showDeclined()
-      return cache.events.filter((e) => options.isVisible(e.sourceId) && (showDeclined || !e.declined)).map(toInput)
+      return cache.events
+        .filter((e) => options.isVisible(e.sourceId) && (showDeclined || !e.declined))
+        .map((event) => toInput(event))
     },
 
     selectable: true,
@@ -148,14 +164,19 @@ export function createCalendarView(el: HTMLElement, options: Options) {
         current: calendar.getDate(),
       })
     },
-  })
+  }
+  const calendar = new Calendar(el, calendarOptions)
 
   function moved(
     event: { start: Date | null; end: Date | null; allDay: boolean; extendedProps: Record<string, unknown> },
     revert: () => void,
   ): void {
     const original = event.extendedProps['event'] as CalendarEvent
-    options.onEventMove(original, movedFields(fieldsOf(original), event.start!, event.end, event.allDay), revert)
+    if (!event.start) {
+      revert()
+      return
+    }
+    options.onEventMove(original, movedFields(fieldsOf(original), event.start, event.end, event.allDay), revert)
   }
 
   calendar.render()
@@ -166,9 +187,7 @@ export function createCalendarView(el: HTMLElement, options: Options) {
     next: () => calendar.next(),
     gotoDate: (date: Date) => calendar.gotoDate(date),
     changeView: (view: ViewName) => calendar.changeView(view),
-    /** Re-applies visibility using the cached events. */
     redraw: () => calendar.refetchEvents(),
-    /** Fetches fresh events from the providers. */
     reload: () => {
       cache = undefined
       calendar.refetchEvents()

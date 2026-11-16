@@ -8,14 +8,19 @@ const iso = (d: Date): string =>
 describe('monthGrid', () => {
   it('starts on the Monday on or before the first of the month', () => {
     // November 2026 starts on a Sunday.
-    const grid = monthGrid(new Date(2026, 10, 16))
-    expect(iso(grid[0]![0]!)).toBe('2026-10-26')
-    expect(iso(grid[0]![6]!)).toBe('2026-11-01')
+    const days = monthGrid(new Date(2026, 10, 16))
+      .flat()
+      .map((day) => iso(day))
+    expect(days[0]).toBe('2026-10-26')
+    expect(days[6]).toBe('2026-11-01')
   })
 
   it('starts on the first itself when the month begins on a Monday', () => {
     // June 2026 starts on a Monday.
-    expect(iso(monthGrid(new Date(2026, 5, 10))[0]![0]!)).toBe('2026-06-01')
+    const days = monthGrid(new Date(2026, 5, 10))
+      .flat()
+      .map((day) => iso(day))
+    expect(days[0]).toBe('2026-06-01')
   })
 
   it('always has six weeks of seven consecutive days', () => {
@@ -24,7 +29,7 @@ describe('monthGrid', () => {
     // Crosses the DST change in late March without skipping or repeating a day.
     const march = monthGrid(new Date(2026, 2, 1))
       .flat()
-      .map(iso)
+      .map((day) => iso(day))
     expect(new Set(march).size).toBe(42)
     expect(march).toContain('2026-03-29')
     expect(march).toContain('2026-03-30')
@@ -38,7 +43,7 @@ describe('formatEventTime', () => {
       'en-US',
       'UTC',
     )
-    expect(text).toMatch(/^Wed, Nov 18, 2:00\s–\s3:00\sPM$/)
+    expect(text).toMatch(/^Wed, Nov 18, 2:00\s–\s3:00\sPM$/u)
   })
 
   it('shows a single day for a one-day all-day event', () => {
@@ -47,7 +52,7 @@ describe('formatEventTime', () => {
 
   it('shows the last included day for a multi-day all-day event', () => {
     expect(formatEventTime({ start: '2026-11-20', end: '2026-11-23', allDay: true }, 'en-US')).toMatch(
-      /^Fri, Nov 20\s–\sSun, Nov 22$/,
+      /^Fri, Nov 20\s–\sSun, Nov 22$/u,
     )
   })
 })

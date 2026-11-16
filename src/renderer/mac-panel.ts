@@ -2,12 +2,24 @@ import type { MacCalendars, SourceError } from '../shared/types'
 import { createColorButton, createSourceToggle } from './source-toggle'
 
 interface Options {
-  isVisible(sourceId: string): boolean
-  onToggle(sourceId: string): void
-  onRequestAccess(): void
-  onOpenSettings(): void
-  onColor(sourceId: string, anchor: DOMRect): void
+  isVisible: (sourceId: string) => boolean
+  onToggle: (sourceId: string) => void
+  onRequestAccess: () => void
+  onOpenSettings: () => void
+  onColor: (sourceId: string, anchor: DOMRect) => void
 }
+
+export interface MacPanel {
+  setCalendars: (next: MacCalendars) => void
+  setErrors: (errors: SourceError[]) => void
+  colorOf: (sourceId: string) => string | undefined
+  writableCalendars: () => { sourceId: string; label: string; color: string }[]
+  labelOf: (sourceId: string) => { calendar: string; account: string } | undefined
+  render: () => void
+}
+
+/** macOS Calendar shows calendars without an account under "On My Mac". */
+const accountName = (account: string): string => (account === '' ? 'On My Mac' : account)
 
 const button = (text: string, onClick: () => void): HTMLButtonElement => {
   const el = document.createElement('button')
@@ -25,7 +37,7 @@ const note = (text: string): HTMLParagraphElement => {
   return el
 }
 
-export function createMacPanel(section: HTMLElement, body: HTMLElement, options: Options) {
+export function createMacPanel(section: HTMLElement, body: HTMLElement, options: Options): MacPanel {
   let state: MacCalendars = { access: 'unsupported', calendars: [] }
   let error: string | undefined
 
@@ -35,7 +47,7 @@ export function createMacPanel(section: HTMLElement, body: HTMLElement, options:
       const group = document.createElement('div')
       const heading = document.createElement('div')
       heading.className = 'calendar-group'
-      heading.textContent = account || 'On My Mac'
+      heading.textContent = accountName(account)
       const list = document.createElement('ul')
       list.className = 'account-list'
       list.append(
@@ -76,31 +88,35 @@ export function createMacPanel(section: HTMLElement, body: HTMLElement, options:
         )
         break
       case 'granted':
-        body.replaceChildren(...calendarList(), ...(error ? [note(error)] : []))
+        body.replaceChildren(...calendarList(), ...(error === undefined ? [] : [note(error)]))
         break
+      default: {
+        const unhandled: never = state.access
+        throw new TypeError(`Unknown calendar access: ${String(unhandled)}`)
+      }
     }
   }
 
   return {
-    setCalendars(next: MacCalendars): void {
+    setCalendars(next) {
       state = next
       render()
     },
-    setErrors(errors: SourceError[]): void {
+    setErrors(errors) {
       error = errors.find((e) => e.sourceId === 'mac')?.message
       render()
     },
-    colorOf(sourceId: string): string | undefined {
+    colorOf(sourceId) {
       return state.calendars.find((c) => c.id === sourceId)?.color
     },
-    writableCalendars(): { sourceId: string; label: string; color: string }[] {
+    writableCalendars() {
       return state.calendars
         .filter((c) => c.writable)
-        .map((c) => ({ sourceId: c.id, label: `${c.title} · ${c.account || 'On My Mac'}`, color: c.color }))
+        .map((c) => ({ sourceId: c.id, label: `${c.title} · ${accountName(c.account)}`, color: c.color }))
     },
-    labelOf(sourceId: string): { calendar: string; account: string } | undefined {
+    labelOf(sourceId) {
       const calendar = state.calendars.find((c) => c.id === sourceId)
-      return calendar && { calendar: calendar.title, account: calendar.account || 'On My Mac' }
+      return calendar && { calendar: calendar.title, account: accountName(calendar.account) }
     },
     render,
   }

@@ -49,24 +49,29 @@ async function createWindow(): Promise<void> {
     if (isSafeExternalUrl(url)) void shell.openExternal(url)
   })
 
-  if (saved?.maximized) win.maximize()
+  if (saved?.maximized === true) win.maximize()
   trackWindowState(win, stateFile)
 
+  // oxlint-disable-next-line node/no-process-env -- electron-vite passes its dev server URL only this way.
   const devUrl = process.env['ELECTRON_RENDERER_URL']
-  if (devUrl) {
+  if (devUrl !== undefined && devUrl !== '') {
     void win.loadURL(devUrl)
   } else {
     void win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'))
   }
 }
 
-void app.whenReady().then(async () => {
+async function start(): Promise<void> {
+  await app.whenReady()
   registerIpc()
   await createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow()
   })
-})
+}
+
+// oxlint-disable-next-line unicorn/prefer-top-level-await -- Electron fires `ready` only after the entry module finishes evaluating, so awaiting it at the top level hangs.
+void start()
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

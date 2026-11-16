@@ -1,3 +1,4 @@
+import { hasText } from '../../shared/text'
 import type { CalendarEvent, EditScope, EventChange, EventFields } from '../../shared/types'
 import type { OAuthClient } from '../oauth/oauth'
 
@@ -37,7 +38,7 @@ export interface ProviderAdapter {
 }
 
 export function requireEnv(name: string, value: string | undefined): string {
-  if (!value) throw new Error(`${name} is not set. Add it to .env.local (see README).`)
+  if (!hasText(value)) throw new Error(`${name} is not set. Add it to .env.local (see README).`)
   return value
 }
 
@@ -58,6 +59,31 @@ export async function sendJson<T>(
     throw new Error(`${method} ${new URL(url).pathname} failed with ${res.status}: ${await res.text()}`)
   }
   return res.status === 204 ? undefined : ((await res.json()) as T)
+}
+
+/** Like sendJson for requests that must answer with a body, such as creating an event. */
+export async function postJson<T>(
+  url: string,
+  accessToken: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+): Promise<T> {
+  const result = await sendJson<T>('POST', url, accessToken, body, headers)
+  if (result === undefined) throw new Error(`POST ${new URL(url).pathname} returned no content`)
+  return result
+}
+
+export interface Page<T> {
+  items: T[]
+  /** Cursor for the next page; absent or empty on the last one. */
+  next?: string
+}
+
+/** Follows page cursors to the end. Pages are sequential: each needs the previous one's cursor. */
+export async function collectPages<T>(load: (cursor?: string) => Promise<Page<T>>, cursor?: string): Promise<T[]> {
+  const page = await load(cursor)
+  if (!hasText(page.next)) return page.items
+  return [...page.items, ...(await collectPages(load, page.next))]
 }
 
 export async function getJson<T>(url: string, accessToken: string, headers: Record<string, string> = {}): Promise<T> {

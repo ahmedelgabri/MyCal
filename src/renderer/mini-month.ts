@@ -1,10 +1,15 @@
 import { monthGrid, sameDay, startOfDay } from './dates'
 
 interface Options {
-  onPick(date: Date): void
+  onPick: (date: Date) => void
 }
 
-export function createMiniMonth(el: HTMLElement, options: Options) {
+export interface MiniMonth {
+  /** Highlights the main view's range, if any, and follows it to its month. */
+  show: (current: Date, visible: { start: Date; end: Date } | null) => void
+}
+
+export function createMiniMonth(el: HTMLElement, options: Options): MiniMonth {
   let shown = new Date()
   let range: { start: Date; end: Date } | null = null
 
@@ -12,7 +17,7 @@ export function createMiniMonth(el: HTMLElement, options: Options) {
     const today = new Date()
     const weeks = monthGrid(shown)
     const month = shown.toLocaleDateString(undefined, { month: 'long' })
-    const weekdays = weeks[0]!.map((d) => d.toLocaleDateString(undefined, { weekday: 'narrow' }))
+    const weekdays = (weeks[0] ?? []).map((d) => d.toLocaleDateString(undefined, { weekday: 'narrow' }))
 
     el.innerHTML = `
       <div class="mini-head">
@@ -40,13 +45,14 @@ export function createMiniMonth(el: HTMLElement, options: Options) {
   }
 
   el.addEventListener('click', (e) => {
-    const target = (e.target as HTMLElement).closest('button')
+    const target = e.target instanceof Element ? e.target.closest('button') : null
     if (!target) return
-    if (target.dataset['step']) {
-      shown = new Date(shown.getFullYear(), shown.getMonth() + Number(target.dataset['step']), 1)
+    const { step, date } = target.dataset
+    if (step !== undefined) {
+      shown = new Date(shown.getFullYear(), shown.getMonth() + Number(step), 1)
       render()
-    } else if (target.dataset['date']) {
-      options.onPick(new Date(Number(target.dataset['date'])))
+    } else if (date !== undefined) {
+      options.onPick(new Date(Number(date)))
     }
   })
 

@@ -15,7 +15,7 @@ export const CALENDAR_COLORS = [
 ]
 
 /** A small palette beside the anchor. Resolves with the picked color, or null when dismissed. */
-export function openColorPicker(anchor: DOMRect, current: string): Promise<string | null> {
+export async function openColorPicker(anchor: DOMRect, current: string): Promise<string | null> {
   const panel = document.createElement('div')
   panel.className = 'color-picker'
   panel.setAttribute('role', 'listbox')

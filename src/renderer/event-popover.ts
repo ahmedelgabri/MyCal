@@ -8,10 +8,20 @@ export interface SourceLabel {
 }
 
 interface Options {
-  describeSource(sourceId: string): SourceLabel
+  describeSource: (sourceId: string) => SourceLabel
   /** Buttons for the footer; editing actions add themselves here. */
-  actions?(event: CalendarEvent): HTMLElement[]
+  actions?: (event: CalendarEvent) => HTMLElement[]
 }
+
+export interface EventPopover {
+  open: (event: CalendarEvent, anchor: DOMRect) => void
+  close: () => void
+  /** The event whose popover is open, if any. */
+  readonly current: CalendarEvent | undefined
+}
+
+/** Optional text fields count only when they have content. */
+const filled = (text: string | undefined): text is string => text !== undefined && text !== ''
 
 const GAP = 8
 const MARGIN = 12
@@ -24,9 +34,9 @@ const appName = (sourceId: string): string | undefined =>
  * runs scripts or loads resources; only the text is kept.
  */
 function plainText(html: string): string {
-  const withBreaks = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|li)>/gi, '\n')
-  const text = new DOMParser().parseFromString(withBreaks, 'text/html').body.textContent ?? ''
-  return text.replace(/\n{3,}/g, '\n\n').trim()
+  const withBreaks = html.replaceAll(/<br\s*\/?>/giu, '\n').replaceAll(/<\/(?:p|div|li)>/giu, '\n')
+  const text = new DOMParser().parseFromString(withBreaks, 'text/html').body.textContent
+  return text.replaceAll(/\n{3,}/gu, '\n\n').trim()
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
@@ -36,7 +46,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
   return node
 }
 
-export function createEventPopover(options: Options) {
+export function createEventPopover(options: Options): EventPopover {
   const root = el('div', 'popover')
   root.hidden = true
   root.setAttribute('role', 'dialog')
@@ -74,24 +84,24 @@ export function createEventPopover(options: Options) {
           `Blocks time for an event on ${from.calendar}. It moves with that event.`,
         ),
       )
-    } else if (event.blocks?.length) {
+    } else if (event.blocks !== undefined && event.blocks.length > 0) {
       const names = event.blocks.map((b) => options.describeSource(b.sourceId).calendar)
       rows.push(el('div', 'popover-row popover-block', `Blocked on ${[...new Set(names)].join(', ')}`))
     }
 
-    if (event.videoUrl) {
+    if (filled(event.videoUrl)) {
       const join = el('a', 'popover-join', 'Join meeting')
       join.href = event.videoUrl
       join.target = '_blank'
       rows.push(join)
     }
-    if (event.location) rows.push(el('div', 'popover-row popover-location', event.location))
-    if (event.description) rows.push(el('div', 'popover-description', plainText(event.description)))
+    if (filled(event.location)) rows.push(el('div', 'popover-row popover-location', event.location))
+    if (filled(event.description)) rows.push(el('div', 'popover-description', plainText(event.description)))
 
     const footer = el('div', 'popover-footer')
     footer.append(...(options.actions?.(event) ?? []))
     const name = appName(event.sourceId)
-    if (event.url && name) {
+    if (filled(event.url) && name !== undefined) {
       const open = el('a', 'popover-link', `Open in ${name}`)
       open.href = event.url
       open.target = '_blank'

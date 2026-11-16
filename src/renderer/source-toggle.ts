@@ -3,7 +3,7 @@ export function createSourceToggle(options: {
   label: string
   detail?: string
   checked: boolean
-  onToggle(): void
+  onToggle: () => void
 }): HTMLButtonElement {
   const toggle = document.createElement('button')
   toggle.type = 'button'
@@ -19,7 +19,7 @@ export function createSourceToggle(options: {
   label.className = 'account-email'
   label.textContent = options.label
   text.append(label)
-  if (options.detail) {
+  if (options.detail !== undefined && options.detail !== '') {
     const detail = document.createElement('span')
     detail.className = 'account-provider'
     detail.textContent = options.detail

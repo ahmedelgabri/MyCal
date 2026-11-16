@@ -1,10 +1,18 @@
 import type { CalendarEvent, EventFields } from '../../shared/types'
 import { localTimeZone, shiftNaive, wallClockShift } from './edits'
-import { getJson, requireEnv, sendJson, type ProviderAdapter, type RemoteCalendar } from './types'
+import {
+  collectPages,
+  getJson,
+  postJson,
+  requireEnv,
+  sendJson,
+  type ProviderAdapter,
+  type RemoteCalendar,
+} from './types'
 
 const API = 'https://www.googleapis.com/calendar/v3'
 const eventUrl = (calendarId: string, eventId?: string): string =>
-  `${API}/calendars/${encodeURIComponent(calendarId)}/events${eventId ? `/${encodeURIComponent(eventId)}` : ''}`
+  `${API}/calendars/${encodeURIComponent(calendarId)}/events${eventId === undefined ? '' : `/${encodeURIComponent(eventId)}`}`
 
 interface GoogleTime {
   dateTime?: string
@@ -50,6 +58,13 @@ interface GoogleEventsPage {
   nextPageToken?: string
 }
 
+/** All-day events carry a date; timed ones a date-time with offset, stored as a UTC instant. */
+function timeText(time: GoogleTime): string {
+  if (time.date !== undefined) return time.date
+  if (time.dateTime !== undefined) return new Date(time.dateTime).toISOString()
+  throw new Error('Google returned an event without a start or end time')
+}
+
 export function normalizeGoogleEvent(
   event: GoogleEvent,
   sourceId: string,
@@ -57,7 +72,7 @@ export function normalizeGoogleEvent(
 ): CalendarEvent | null {
   if (event.status === 'cancelled') return null
 
-  const allDay = Boolean(event.start.date)
+  const allDay = event.start.date !== undefined
   // Events without an organizer field were created on this calendar by its owner.
   const organizedByMe = event.organizer?.self ?? true
 
@@ -65,13 +80,13 @@ export function normalizeGoogleEvent(
     id: event.id,
     sourceId,
     title: event.summary ?? '(no title)',
-    start: allDay ? event.start.date! : new Date(event.start.dateTime!).toISOString(),
-    end: allDay ? event.end.date! : new Date(event.end.dateTime!).toISOString(),
+    start: timeText(event.start),
+    end: timeText(event.end),
     allDay,
     busy: event.transparency !== 'transparent',
-    declined: event.attendees?.some((a) => a.self && a.responseStatus === 'declined') ?? false,
-    recurring: Boolean(event.recurringEventId),
-    editable: calendarWritable && (organizedByMe || Boolean(event.guestsCanModify)),
+    declined: event.attendees?.some((a) => a.self === true && a.responseStatus === 'declined') ?? false,
+    recurring: event.recurringEventId !== undefined,
+    editable: calendarWritable && (organizedByMe || event.guestsCanModify === true),
     location: event.location,
     description: event.description,
     url: event.htmlLink,
@@ -85,7 +100,7 @@ export function normalizeGoogleEvent(
  * is only sent when it changed: it is HTML in Google and the editor works in plain text.
  */
 export function googleEventBody(fields: EventFields, previous?: EventFields): Record<string, unknown> {
-  const time = (value: string) =>
+  const time = (value: string): Record<string, string | null> =>
     fields.allDay
       ? { date: value, dateTime: null, timeZone: null }
       : { dateTime: value, date: null, timeZone: localTimeZone() }
@@ -95,14 +110,17 @@ export function googleEventBody(fields: EventFields, previous?: EventFields): Re
     transparency: fields.busy ? 'opaque' : 'transparent',
     start: time(fields.start),
     end: time(fields.end),
-    ...(!previous || fields.description !== previous.description ? { description: fields.description ?? '' } : {}),
+    ...(previous === undefined || fields.description !== previous.description
+      ? { description: fields.description ?? '' }
+      : {}),
   }
 }
 
 /** Moves a series start or end by a wall-clock delta, in the series' own time zone. */
 function shiftGoogleTime(time: GoogleTime, deltaMs: number): GoogleTime {
-  if (time.date) return { date: shiftNaive(time.date, deltaMs) }
-  return { dateTime: shiftNaive(time.dateTime!, deltaMs), timeZone: time.timeZone ?? localTimeZone() }
+  if (time.date !== undefined) return { date: shiftNaive(time.date, deltaMs) }
+  if (time.dateTime === undefined) throw new Error('Google returned a series without a start or end time')
+  return { dateTime: shiftNaive(time.dateTime, deltaMs), timeZone: time.timeZone ?? localTimeZone() }
 }
 
 async function seriesId(accessToken: string, calendarId: string, eventId: string): Promise<string> {
@@ -121,7 +139,7 @@ export function normalizeGoogleCalendar(entry: GoogleCalendarListEntry): RemoteC
 
 /** Google lists calendars in no fixed order; the primary one goes first, like in Google Calendar. */
 export function sortGoogleCalendars(entries: GoogleCalendarListEntry[]): GoogleCalendarListEntry[] {
-  return [...entries].sort((a, b) => Number(Boolean(b.primary)) - Number(Boolean(a.primary)))
+  return entries.toSorted((a, b) => Number(b.primary === true) - Number(a.primary === true))
 }
 
 export const google: ProviderAdapter = {
@@ -139,22 +157,20 @@ export const google: ProviderAdapter = {
   emailFromClaims: (claims) => String(claims['email']),
 
   async listCalendars(accessToken) {
-    const entries: GoogleCalendarListEntry[] = []
-    let pageToken: string | undefined
-    do {
-      const url = new URL('https://www.googleapis.com/calendar/v3/users/me/calendarList')
-      if (pageToken) url.searchParams.set('pageToken', pageToken)
+    const entries = await collectPages(async (cursor) => {
+      const url = new URL(`${API}/users/me/calendarList`)
+      if (cursor !== undefined) url.searchParams.set('pageToken', cursor)
       const page = await getJson<GoogleCalendarListPage>(url.toString(), accessToken)
-      entries.push(...page.items)
-      pageToken = page.nextPageToken
-    } while (pageToken)
-
-    return sortGoogleCalendars(entries).map(normalizeGoogleCalendar)
+      return { items: page.items, next: page.nextPageToken }
+    })
+    return sortGoogleCalendars(entries).map((entry) => normalizeGoogleCalendar(entry))
   },
 
   async createEvent(accessToken, calendar, sourceId, fields) {
-    const created = await sendJson<GoogleEvent>('POST', eventUrl(calendar.id), accessToken, googleEventBody(fields))
-    return normalizeGoogleEvent(created!, sourceId, calendar.writable)!
+    const created = await postJson<GoogleEvent>(eventUrl(calendar.id), accessToken, googleEventBody(fields))
+    const event = normalizeGoogleEvent(created, sourceId, calendar.writable)
+    if (event === null) throw new Error('Google returned the new event as cancelled')
+    return event
   },
 
   async updateEvent(accessToken, calendarId, { id, previous, fields, scope }) {
@@ -185,27 +201,18 @@ export const google: ProviderAdapter = {
   },
 
   async fetchEvents(accessToken, calendar, sourceId, range) {
-    const events: CalendarEvent[] = []
-    let pageToken: string | undefined
-
-    do {
-      const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar.id)}/events`)
+    const items = await collectPages(async (cursor) => {
+      const url = new URL(eventUrl(calendar.id))
       url.search = new URLSearchParams({
         timeMin: range.start.toISOString(),
         timeMax: range.end.toISOString(),
         singleEvents: 'true',
         maxResults: '2500',
-        ...(pageToken ? { pageToken } : {}),
+        ...(cursor === undefined ? {} : { pageToken: cursor }),
       }).toString()
-
       const page = await getJson<GoogleEventsPage>(url.toString(), accessToken)
-      for (const item of page.items) {
-        const event = normalizeGoogleEvent(item, sourceId, calendar.writable)
-        if (event) events.push(event)
-      }
-      pageToken = page.nextPageToken
-    } while (pageToken)
-
-    return events
+      return { items: page.items, next: page.nextPageToken }
+    })
+    return items.flatMap((item) => normalizeGoogleEvent(item, sourceId, calendar.writable) ?? [])
   },
 }

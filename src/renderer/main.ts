@@ -4,68 +4,50 @@ import type { Provider } from '../shared/types'
 import { createAccountsPanel } from './accounts-panel'
 import { createCalendarView, type ViewName } from './calendar-view'
 import { openColorPicker } from './color-picker'
+import { confirmAction } from './dialogs'
+import { errorText } from './errors'
 import { createEventActions } from './event-actions'
 import { createEventPopover } from './event-popover'
 import { createMacPanel } from './mac-panel'
 import { createMiniMonth } from './mini-month'
+import { readJsonSetting, readSetting, writeSetting } from './storage'
 
-const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T
+/** Looks up an element from index.html and checks its type, so a renamed id fails loudly. */
+function byId<T extends HTMLElement>(id: string, type: new () => T): T {
+  const el = document.querySelector(`#${id}`)
+  if (!(el instanceof type)) throw new TypeError(`Missing #${id} in index.html`)
+  return el
+}
 
 const HIDDEN_KEY = 'hidden-accounts'
 const VIEW_KEY = 'view'
 const SHOW_DECLINED_KEY = 'show-declined'
 const COLOR_OVERRIDES_KEY = 'color-overrides'
+const VIEWS = new Set<string>(['timeGridDay', 'timeGridWeek', 'dayGridMonth'])
 
-// Visibility and view choice are local conveniences; losing them is harmless.
-function loadSet(key: string): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(key) ?? '[]') as string[])
-  } catch {
-    return new Set()
-  }
-}
-
-const hidden = loadSet(HIDDEN_KEY)
-const colorOverrides: Record<string, string> = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(COLOR_OVERRIDES_KEY) ?? '{}') as Record<string, string>
-  } catch {
-    return {}
-  }
-})()
+const hidden = new Set(readJsonSetting<string[]>(HIDDEN_KEY, []))
+const colorOverrides = new Map(Object.entries(readJsonSetting<Record<string, string>>(COLOR_OVERRIDES_KEY, {})))
 
 /** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
 const FALLBACK_COLOR = '#8e8e93'
 const colorOf = (sourceId: string): string => panel.colorOf(sourceId) ?? macPanel.colorOf(sourceId) ?? FALLBACK_COLOR
 const isVisible = (sourceId: string): boolean => !hidden.has(sourceId)
 
-function save(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    // Storage can be unavailable; the setting then resets next launch.
-  }
-}
-
-const showDeclined = $<HTMLInputElement>('show-declined')
-showDeclined.checked = (() => {
-  try {
-    return localStorage.getItem(SHOW_DECLINED_KEY) === 'true'
-  } catch {
-    return false
-  }
-})()
+const showDeclined = byId('show-declined', HTMLInputElement)
+showDeclined.checked = readSetting(SHOW_DECLINED_KEY) === 'true'
 showDeclined.addEventListener('change', () => {
-  save(SHOW_DECLINED_KEY, String(showDeclined.checked))
+  writeSetting(SHOW_DECLINED_KEY, String(showDeclined.checked))
   view.redraw()
 })
 
-const actionButton = (text: string, onClick: () => void): HTMLButtonElement => {
+function actionButton(text: string, onClick: () => Promise<void>): HTMLButtonElement {
   const el = document.createElement('button')
   el.type = 'button'
   el.className = 'popover-action'
   el.textContent = text
-  el.addEventListener('click', onClick)
+  el.addEventListener('click', () => {
+    void onClick()
+  })
   return el
 }
 
@@ -75,12 +57,15 @@ const popover = createEventPopover({
     color: colorOf(sourceId),
   }),
   actions: (event) => {
-    if (event.blockOf) return [actionButton('Remove block', () => void actions.removeBlock(event))]
+    if (event.blockOf) return [actionButton('Remove block', async () => actions.removeBlock(event))]
     const buttons = event.editable
-      ? [actionButton('Edit', () => void actions.edit(event)), actionButton('Delete', () => void actions.remove(event))]
+      ? [
+          actionButton('Edit', async () => actions.edit(event)),
+          actionButton('Delete', async () => actions.remove(event)),
+        ]
       : []
     if (actions.blockTargets(event).length > 0) {
-      buttons.push(actionButton('Block on…', () => void actions.block(event)))
+      buttons.push(actionButton('Block on…', async () => actions.block(event)))
     }
     return buttons
   },
@@ -96,101 +81,120 @@ const actions = createEventActions({
 function toggleSource(sourceId: string): void {
   if (hidden.has(sourceId)) hidden.delete(sourceId)
   else hidden.add(sourceId)
-  save(HIDDEN_KEY, JSON.stringify([...hidden]))
+  writeSetting(HIDDEN_KEY, JSON.stringify([...hidden]))
   panel.render()
   macPanel.render()
   view.redraw()
 }
 
 function toast(message: string): void {
-  const el = $('toast')
+  const el = byId('toast', HTMLDivElement)
   el.textContent = message
   el.classList.add('is-visible')
-  window.setTimeout(() => el.classList.remove('is-visible'), 6000)
+  setTimeout(() => el.classList.remove('is-visible'), 6000)
 }
 
-const mini = createMiniMonth($('mini'), { onPick: (date) => view.gotoDate(date) })
+const mini = createMiniMonth(byId('mini', HTMLElement), { onPick: (date) => view.gotoDate(date) })
 
-const view = createCalendarView($('calendar'), {
+const view = createCalendarView(byId('calendar', HTMLDivElement), {
   colorOf,
   isVisible,
   showDeclined: () => showDeclined.checked,
   onEventClick: (event, anchor) => popover.open(event, anchor),
-  onEventMove: (event, fields, revert) => void actions.move(event, fields, revert),
-  onSelect: (start, end, allDay) => void actions.create(start, end, allDay),
+  onEventMove: (event, fields, revert) => {
+    void actions.move(event, fields, revert)
+  },
+  onSelect: (start, end, allDay) => {
+    void actions.create(start, end, allDay)
+  },
   onErrors: (errors) => {
     panel.setErrors(errors)
     macPanel.setErrors(errors)
   },
   onDatesChange: ({ type, start, end, current }) => {
-    const title = $('title')
-    const month = current.toLocaleDateString(undefined, { month: 'long' })
-    title.innerHTML = `<strong></strong> <span></span>`
-    title.querySelector('strong')!.textContent = month
-    title.querySelector('span')!.textContent = String(current.getFullYear())
+    const month = document.createElement('strong')
+    month.textContent = current.toLocaleDateString(undefined, { month: 'long' })
+    const year = document.createElement('span')
+    year.textContent = String(current.getFullYear())
+    byId('title', HTMLHeadingElement).replaceChildren(month, ' ', year)
 
     for (const button of document.querySelectorAll<HTMLButtonElement>('.views button')) {
       button.setAttribute('aria-checked', String(button.dataset['view'] === type))
     }
-    save(VIEW_KEY, type)
+    writeSetting(VIEW_KEY, type)
     // A month is already obvious in the mini calendar; highlight only weeks and days.
     mini.show(current, type === 'dayGridMonth' ? null : { start, end })
   },
 })
 
 async function addAccount(provider: Provider): Promise<void> {
-  $<HTMLDetailsElement>('add-account').open = false
+  byId('add-account', HTMLDetailsElement).open = false
   try {
     const account = await window.calendar.addAccount(provider)
     await refreshAccounts()
     toast(`Connected ${account.email}`)
-  } catch (err) {
-    toast(String((err as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+  } catch (error) {
+    toast(errorText(error))
   }
 }
 
-const panel = createAccountsPanel($<HTMLUListElement>('account-list'), {
+async function removeAccount(account: { id: string; email: string }): Promise<void> {
+  if (!(await confirmAction(`Remove ${account.email} from this computer?`, 'Remove'))) return
+  await window.calendar.removeAccount(account.id)
+  await refreshAccounts()
+}
+
+const panel = createAccountsPanel(byId('account-list', HTMLUListElement), {
   isVisible,
   onToggle: toggleSource,
-  onRemove: async (account) => {
-    if (!window.confirm(`Remove ${account.email} from this computer?`)) return
-    await window.calendar.removeAccount(account.id)
-    await refreshAccounts()
+  onRemove: (account) => {
+    void removeAccount(account)
   },
-  onReconnect: (provider) => void addAccount(provider),
-  onColor: (sourceId, anchor) => void changeColor(sourceId, anchor),
-  colorOverride: (sourceId) => colorOverrides[sourceId],
+  onReconnect: (provider) => {
+    void addAccount(provider)
+  },
+  onColor: (sourceId, anchor) => {
+    void changeColor(sourceId, anchor)
+  },
+  colorOverride: (sourceId) => colorOverrides.get(sourceId),
 })
 
-const macPanel = createMacPanel($('mac-section'), $('mac-calendars'), {
+async function requestMacAccess(): Promise<void> {
+  macPanel.setCalendars(await window.calendar.requestMacAccess())
+  view.reload()
+}
+
+const macPanel = createMacPanel(byId('mac-section', HTMLElement), byId('mac-calendars', HTMLDivElement), {
   isVisible,
   onToggle: toggleSource,
-  onRequestAccess: async () => {
-    macPanel.setCalendars(await window.calendar.requestMacAccess())
-    view.reload()
+  onRequestAccess: () => {
+    void requestMacAccess()
   },
-  onOpenSettings: () => void window.calendar.openMacPrivacySettings(),
-  onColor: (sourceId, anchor) => void changeColor(sourceId, anchor),
+  onOpenSettings: () => {
+    void window.calendar.openMacPrivacySettings()
+  },
+  onColor: (sourceId, anchor) => {
+    void changeColor(sourceId, anchor)
+  },
 })
 
 async function changeColor(sourceId: string, anchor: DOMRect): Promise<void> {
   const color = await openColorPicker(anchor, colorOf(sourceId))
-  if (!color) return
+  if (color === null) return
   try {
     const result = await window.calendar.setCalendarColor(sourceId, color)
     // Providers that store the color become the source of truth again.
-    if (result === 'local') colorOverrides[sourceId] = color
-    else delete colorOverrides[sourceId]
-    save(COLOR_OVERRIDES_KEY, JSON.stringify(colorOverrides))
+    if (result === 'local') colorOverrides.set(sourceId, color)
+    else colorOverrides.delete(sourceId)
+    writeSetting(COLOR_OVERRIDES_KEY, JSON.stringify(Object.fromEntries(colorOverrides)))
 
     if (sourceId.startsWith('mac:')) {
-      macPanel.setCalendars(await window.calendar.macCalendars())
-      view.redraw()
+      await loadMacCalendars()
     } else {
       await refreshAccounts()
     }
-  } catch (err) {
-    toast(String((err as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+  } catch (error) {
+    toast(errorText(error))
   }
 }
 
@@ -200,49 +204,50 @@ async function refreshAccounts(): Promise<void> {
   view.reload()
 }
 
+async function loadMacCalendars(): Promise<void> {
+  macPanel.setCalendars(await window.calendar.macCalendars())
+  // Mac calendar colors arrive after the first render.
+  view.redraw()
+}
+
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-provider]')) {
-  button.addEventListener('click', () => void addAccount(button.dataset['provider'] as Provider))
+  button.addEventListener('click', () => {
+    const { provider } = button.dataset
+    if (provider === 'google' || provider === 'microsoft') void addAccount(provider)
+  })
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
-  button.addEventListener('click', () => view.changeView(button.dataset['view'] as ViewName))
+  button.addEventListener('click', () => {
+    const name = button.dataset['view']
+    if (name !== undefined && VIEWS.has(name)) view.changeView(name as ViewName)
+  })
 }
-$('today').addEventListener('click', () => view.today())
-$('prev').addEventListener('click', () => view.prev())
-$('next').addEventListener('click', () => view.next())
+byId('today', HTMLButtonElement).addEventListener('click', () => view.today())
+byId('prev', HTMLButtonElement).addEventListener('click', () => view.prev())
+byId('next', HTMLButtonElement).addEventListener('click', () => view.next())
 
-const shortcuts: Record<string, () => void> = {
-  t: () => view.today(),
-  j: () => view.next(),
-  k: () => view.prev(),
-  ArrowRight: () => view.next(),
-  ArrowLeft: () => view.prev(),
-  d: () => view.changeView('timeGridDay'),
-  w: () => view.changeView('timeGridWeek'),
-  m: () => view.changeView('dayGridMonth'),
-}
+const shortcuts = new Map<string, () => void>([
+  ['t', (): void => view.today()],
+  ['j', (): void => view.next()],
+  ['k', (): void => view.prev()],
+  ['ArrowRight', (): void => view.next()],
+  ['ArrowLeft', (): void => view.prev()],
+  ['d', (): void => view.changeView('timeGridDay')],
+  ['w', (): void => view.changeView('timeGridWeek')],
+  ['m', (): void => view.changeView('dayGridMonth')],
+])
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return
-  if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable], dialog')) return
+  if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], dialog')) return
   const selected = popover.current
-  if ((e.key === 'Delete' || e.key === 'Backspace') && selected?.editable) {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selected?.editable === true) {
     e.preventDefault()
     void actions.remove(selected)
     return
   }
-  shortcuts[e.key]?.()
+  shortcuts.get(e.key)?.()
 })
 
-const savedView = (() => {
-  try {
-    return localStorage.getItem(VIEW_KEY) as ViewName | null
-  } catch {
-    return null
-  }
-})()
-if (savedView) view.changeView(savedView)
-void window.calendar.macCalendars().then((calendars) => {
-  macPanel.setCalendars(calendars)
-  // Mac calendar colors arrive after the first render.
-  view.redraw()
-})
-void refreshAccounts()
+const savedView = readSetting(VIEW_KEY)
+if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
+await Promise.all([loadMacCalendars(), refreshAccounts()])

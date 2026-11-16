@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { localTimeZone } from './edits'
 import {
   googleEventBody,
   normalizeGoogleCalendar,
@@ -187,7 +188,7 @@ describe('Google request body', () => {
 
   it('sends both date fields so switching to timed clears the date', () => {
     const body = googleEventBody(fields)
-    expect(body['start']).toEqual({ dateTime: fields.start, date: null, timeZone: expect.any(String) })
+    expect(body['start']).toStrictEqual({ dateTime: fields.start, date: null, timeZone: localTimeZone() })
     expect(body['transparency']).toBe('opaque')
   })
 

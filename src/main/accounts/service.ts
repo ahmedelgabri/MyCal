@@ -1,3 +1,4 @@
+import { hasText } from '../../shared/text'
 import type {
   Account,
   AccountsResult,
@@ -13,6 +14,7 @@ import type {
 import { readIdTokenClaims, refreshTokens, signIn } from '../oauth/oauth'
 import { providers } from '../providers'
 import type { RemoteCalendar, TimeRange } from '../providers/types'
+import { errorMessage, settle } from '../settle'
 import type { AccountStore } from './store'
 
 interface CachedAccessToken {
@@ -25,9 +27,20 @@ const EXPIRY_MARGIN_MS = 60_000
 
 export const calendarSourceId = (accountId: string, calendarId: string): string => `${accountId}/${calendarId}`
 
-const message = (reason: unknown): string => String((reason as Error)?.message ?? reason)
+export interface AccountService {
+  list: () => Promise<AccountsResult>
+  add: (provider: Provider) => Promise<Account>
+  remove: (id: string) => Promise<void>
+  createEvent: (sourceId: string, fields: EventFields) => Promise<CalendarEvent>
+  updateEvent: (change: EventChange) => Promise<void>
+  /** Returns false when the provider cannot store the color, so the caller keeps it locally. */
+  setCalendarColor: (sourceId: string, color: string) => Promise<boolean>
+  deleteEvent: (sourceId: string, eventId: string, scope: EditScope) => Promise<void>
+  /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
+  events: (range: TimeRange) => Promise<EventsResult>
+}
 
-export function createAccountService(store: AccountStore) {
+export function createAccountService(store: AccountStore): AccountService {
   const accessTokens = new Map<string, CachedAccessToken>()
   // Calendar lists change rarely; events reuse the last list instead of fetching it each time.
   const calendarLists = new Map<string, RemoteCalendar[]>()
@@ -39,7 +52,7 @@ export function createAccountService(store: AccountStore) {
     const client = providers[account.provider].oauthClient()
     const tokens = await refreshTokens(client, await store.getRefreshToken(account.id))
     // Microsoft rotates refresh tokens on every refresh; keep the newest one.
-    if (tokens.refreshToken) await store.save(account, tokens.refreshToken)
+    if (hasText(tokens.refreshToken)) await store.save(account, tokens.refreshToken)
 
     accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
     return tokens.accessToken
@@ -67,45 +80,43 @@ export function createAccountService(store: AccountStore) {
   async function accountEvents(account: Account, range: TimeRange): Promise<EventsResult> {
     const token = await accessTokenFor(account)
     const calendars = calendarLists.get(account.id) ?? (await fetchCalendarList(account))
-    const results = await Promise.allSettled(
-      calendars.map((calendar) =>
-        providers[account.provider].fetchEvents(token, calendar, calendarSourceId(account.id, calendar.id), range),
-      ),
+    const outcomes = await settle(calendars, async (calendar) =>
+      providers[account.provider].fetchEvents(token, calendar, calendarSourceId(account.id, calendar.id), range),
     )
 
     const events: CalendarEvent[] = []
     const errors: SourceError[] = []
-    results.forEach((result, i) => {
-      if (result.status === 'fulfilled') events.push(...result.value)
-      else errors.push({ sourceId: calendarSourceId(account.id, calendars[i]!.id), message: message(result.reason) })
-    })
+    for (const outcome of outcomes) {
+      if (outcome.ok) events.push(...outcome.value)
+      else
+        errors.push({ sourceId: calendarSourceId(account.id, outcome.item.id), message: errorMessage(outcome.error) })
+    }
     return { events, errors }
   }
 
   return {
     /** Refetches every calendar list. A failing account still appears, with its last known calendars. */
     async list(): Promise<AccountsResult> {
-      const accounts = await store.list()
-      const results = await Promise.allSettled(accounts.map(fetchCalendarList))
+      const outcomes = await settle(await store.list(), fetchCalendarList)
 
       const withCalendars: AccountWithCalendars[] = []
       const errors: SourceError[] = []
-      results.forEach((result, i) => {
-        const account = accounts[i]!
-        if (result.status === 'rejected') errors.push({ sourceId: account.id, message: message(result.reason) })
-        const calendars = result.status === 'fulfilled' ? result.value : (calendarLists.get(account.id) ?? [])
+      for (const outcome of outcomes) {
+        const account = outcome.item
+        if (!outcome.ok) errors.push({ sourceId: account.id, message: errorMessage(outcome.error) })
+        const calendars = outcome.ok ? outcome.value : (calendarLists.get(account.id) ?? [])
         withCalendars.push({
           ...account,
           calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
         })
-      })
+      }
       return { accounts: withCalendars, errors }
     },
 
     async add(provider: Provider): Promise<Account> {
       const adapter = providers[provider]
       const tokens = await signIn(adapter.oauthClient())
-      if (!tokens.idToken || !tokens.refreshToken) {
+      if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
         throw new Error('The provider did not return an ID token and a refresh token')
       }
 
@@ -133,7 +144,6 @@ export function createAccountService(store: AccountStore) {
       await providers[account.provider].updateEvent(token, calendar.id, change)
     },
 
-    /** Returns false when the provider cannot store the color, so the caller keeps it locally. */
     async setCalendarColor(sourceId: string, color: string): Promise<boolean> {
       const { account, calendar, token } = await locate(sourceId)
       const adapter = providers[account.provider]
@@ -151,23 +161,19 @@ export function createAccountService(store: AccountStore) {
       await providers[account.provider].deleteEvent(token, calendar.id, eventId, scope)
     },
 
-    /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
     async events(range: TimeRange): Promise<EventsResult> {
-      const accounts = await store.list()
-      const results = await Promise.allSettled(accounts.map((account) => accountEvents(account, range)))
+      const outcomes = await settle(await store.list(), async (account) => accountEvents(account, range))
 
-      return results.reduce<EventsResult>(
-        (all, result, i) => {
-          if (result.status === 'fulfilled') {
-            all.events.push(...result.value.events)
-            all.errors.push(...result.value.errors)
-          } else {
-            all.errors.push({ sourceId: accounts[i]!.id, message: message(result.reason) })
-          }
-          return all
-        },
-        { events: [], errors: [] },
-      )
+      const all: EventsResult = { events: [], errors: [] }
+      for (const outcome of outcomes) {
+        if (outcome.ok) {
+          all.events.push(...outcome.value.events)
+          all.errors.push(...outcome.value.errors)
+        } else {
+          all.errors.push({ sourceId: outcome.item.id, message: errorMessage(outcome.error) })
+        }
+      }
+      return all
     },
   }
 }

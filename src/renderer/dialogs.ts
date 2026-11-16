@@ -8,7 +8,10 @@ export interface CalendarChoice {
 }
 
 /** One reusable <dialog>; it handles Escape, focus trapping and the backdrop. */
-function showDialog<T>(build: (finish: (value: T | null) => void) => HTMLElement[], className = ''): Promise<T | null> {
+async function showDialog<T>(
+  build: (finish: (value: T | null) => void) => HTMLElement[],
+  className = '',
+): Promise<T | null> {
   const dialog = document.createElement('dialog')
   dialog.className = `dialog ${className}`.trim()
   document.body.append(dialog)
@@ -56,7 +59,7 @@ function actions(...buttons: HTMLButtonElement[]): HTMLDivElement {
 }
 
 /** For recurring events: change only this occurrence or the whole series. */
-export function askScope(kind: 'change' | 'delete'): Promise<EditScope | null> {
+export async function askScope(kind: 'change' | 'delete'): Promise<EditScope | null> {
   return showDialog<EditScope>((finish) => [
     heading(kind === 'change' ? 'Change recurring event' : 'Delete recurring event'),
     actions(
@@ -67,19 +70,56 @@ export function askScope(kind: 'change' | 'delete'): Promise<EditScope | null> {
   ])
 }
 
-export async function confirmDelete(title: string): Promise<boolean> {
+/** Asks before a destructive action; resolves true only when confirmed. */
+export async function confirmAction(question: string, action: string): Promise<boolean> {
   const result = await showDialog<true>((finish) => [
-    heading(`Delete “${title}”?`),
+    heading(question),
     actions(
       button('Cancel', () => finish(null)),
-      button('Delete', () => finish(true), 'danger'),
+      button(action, () => finish(true), 'danger'),
     ),
   ])
   return result === true
 }
 
+/** One radio choice in the block dialog. */
+function blockChoice(value: BlockMode, label: string, hint: string, checked: boolean): HTMLLabelElement {
+  const el = document.createElement('label')
+  el.className = 'block-mode'
+  const radio = document.createElement('input')
+  radio.type = 'radio'
+  radio.name = 'mode'
+  radio.value = value
+  radio.checked = checked
+  const text = document.createElement('span')
+  text.textContent = label
+  const small = document.createElement('small')
+  small.textContent = hint
+  text.append(small)
+  el.append(radio, text)
+  return el
+}
+
+function input(name: keyof FormValues, type: string, value: string): HTMLInputElement {
+  const el = document.createElement('input')
+  el.name = name
+  el.type = type
+  el.value = value
+  return el
+}
+
+/** A labelled form row: the label on the left, its controls on the right. */
+function row(label: string, ...controls: HTMLElement[]): HTMLLabelElement {
+  const el = document.createElement('label')
+  el.className = 'editor-row'
+  const text = document.createElement('span')
+  text.textContent = label
+  el.append(text, ...controls)
+  return el
+}
+
 /** Where to block an event, and whether the block shows its details. */
-export function openBlockDialog(
+export async function openBlockDialog(
   title: string,
   calendars: CalendarChoice[],
 ): Promise<{ sourceId: string; mode: BlockMode } | null> {
@@ -89,25 +129,9 @@ export function openBlockDialog(
 
     const mode = document.createElement('div')
     mode.className = 'block-modes'
-    const choice = (value: BlockMode, label: string, hint: string, checked: boolean): HTMLLabelElement => {
-      const el = document.createElement('label')
-      el.className = 'block-mode'
-      const radio = document.createElement('input')
-      radio.type = 'radio'
-      radio.name = 'mode'
-      radio.value = value
-      radio.checked = checked
-      const text = document.createElement('span')
-      text.textContent = label
-      const small = document.createElement('small')
-      small.textContent = hint
-      text.append(small)
-      el.append(radio, text)
-      return el
-    }
     mode.append(
-      choice('busy', 'Busy', 'Shows only "Busy" and the time', true),
-      choice('details', 'Copy details', 'Shows the title, location and description', false),
+      blockChoice('busy', 'Busy', 'Shows only "Busy" and the time', true),
+      blockChoice('details', 'Copy details', 'Shows the title, location and description', false),
     )
 
     const picked = (): BlockMode =>
@@ -141,27 +165,11 @@ interface EditorOptions {
   canEditDescription(sourceId: string): boolean
 }
 
-export function openEditor(options: EditorOptions): Promise<{ sourceId: string; fields: EventFields } | null> {
+export async function openEditor(options: EditorOptions): Promise<{ sourceId: string; fields: EventFields } | null> {
   return showDialog((finish) => {
     const form = document.createElement('form')
     form.className = 'editor'
     const values = formValues(options.fields)
-
-    const input = (name: keyof FormValues, type: string, value: string): HTMLInputElement => {
-      const el = document.createElement('input')
-      el.name = name
-      el.type = type
-      el.value = value
-      return el
-    }
-    const row = (label: string, ...controls: HTMLElement[]): HTMLLabelElement => {
-      const el = document.createElement('label')
-      el.className = 'editor-row'
-      const text = document.createElement('span')
-      text.textContent = label
-      el.append(text, ...controls)
-      return el
-    }
 
     const title = input('title', 'text', options.fields.title === '(no title)' ? '' : values.title)
     title.placeholder = 'Add title'

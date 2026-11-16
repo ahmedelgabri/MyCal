@@ -1,55 +1,80 @@
 import type { CalendarEvent, EditScope, EventFields } from '../shared/types'
-import { askScope, confirmDelete, openBlockDialog, openEditor, type CalendarChoice } from './dialogs'
+import { askScope, confirmAction, openBlockDialog, openEditor, type CalendarChoice } from './dialogs'
 import { canEditDescription, fieldsOf, movedFields } from './editing'
+import { errorText } from './errors'
+import { readSetting, writeSetting } from './storage'
 
 interface Deps {
-  writableCalendars(): CalendarChoice[]
+  writableCalendars: () => CalendarChoice[]
   /** Fetch events again so new IDs and series changes show up. */
-  reload(): void
-  toast(message: string): void
-  closePopover(): void
+  reload: () => void
+  toast: (message: string) => void
+  closePopover: () => void
+}
+
+export interface EventActions {
+  /** After a drag or resize. The grid already shows the new time; `revert` undoes it. */
+  move: (event: CalendarEvent, fields: EventFields, revert: () => void) => Promise<void>
+  edit: (event: CalendarEvent) => Promise<void>
+  remove: (event: CalendarEvent) => Promise<void>
+  /** Calendars an event can be blocked on: every writable one except its own and those it is already on. */
+  blockTargets: (event: CalendarEvent) => CalendarChoice[]
+  block: (event: CalendarEvent) => Promise<void>
+  removeBlock: (event: CalendarEvent) => Promise<void>
+  create: (start: Date, end: Date, allDay: boolean) => Promise<void>
 }
 
 const DEFAULT_CALENDAR_KEY = 'default-calendar'
 
-/** Electron wraps errors from the main process; people only need the original message. */
-const errorText = (err: unknown): string =>
-  String((err as Error)?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+async function scopeFor(event: CalendarEvent, kind: 'change' | 'delete'): Promise<EditScope | null> {
+  return event.recurring ? askScope(kind) : 'this'
+}
 
-const scopeFor = async (event: CalendarEvent, kind: 'change' | 'delete'): Promise<EditScope | null> =>
-  event.recurring ? askScope(kind) : 'this'
+/** Recurring events ask "this or all"; single events ask for a plain confirmation. */
+async function deleteScope(event: CalendarEvent): Promise<EditScope | null> {
+  if (event.recurring) return askScope('delete')
+  return (await confirmAction(`Delete “${event.title}”?`, 'Delete')) ? 'this' : null
+}
 
-export function createEventActions(deps: Deps) {
+async function update(event: CalendarEvent, fields: EventFields, scope: EditScope): Promise<string[]> {
+  return window.calendar.updateEvent({
+    sourceId: event.sourceId,
+    id: event.id,
+    previous: fieldsOf(event),
+    fields,
+    scope,
+  })
+}
+
+export function createEventActions(deps: Deps): EventActions {
   async function run(task: () => Promise<unknown>, onFail?: () => void): Promise<void> {
     try {
       const result = await task()
       // Updates and deletes return warnings about blocks that could not follow.
       if (Array.isArray(result) && result.length > 0) deps.toast(result.join('\n'))
       deps.reload()
-    } catch (err) {
+    } catch (error) {
       onFail?.()
-      deps.toast(errorText(err))
+      deps.toast(errorText(error))
     }
   }
 
-  /** Calendars an event can be blocked on: every writable one except its own and those it is already on. */
-  const blockTargets = (event: CalendarEvent): CalendarChoice[] => {
-    const taken = new Set([event.sourceId, ...(event.blocks ?? []).map((b) => b.sourceId)])
-    return deps.writableCalendars().filter((c) => !taken.has(c.sourceId))
+  function blockTargets(event: CalendarEvent): CalendarChoice[] {
+    const taken = new Set([event.sourceId, ...(event.blocks ?? []).map((block) => block.sourceId)])
+    return deps.writableCalendars().filter((choice) => !taken.has(choice.sourceId))
   }
 
-  const update = (event: CalendarEvent, fields: EventFields, scope: EditScope) =>
-    window.calendar.updateEvent({ sourceId: event.sourceId, id: event.id, previous: fieldsOf(event), fields, scope })
-
   return {
-    /** After a drag or resize. The grid already shows the new time; `revert` undoes it. */
-    async move(event: CalendarEvent, fields: EventFields, revert: () => void): Promise<void> {
+    async move(event, fields, revert) {
       const scope = await scopeFor(event, 'change')
-      if (!scope) return revert()
-      await run(() => update(event, fields, scope), revert)
+      if (scope === null) {
+        revert()
+        return
+      }
+      await run(async () => update(event, fields, scope), revert)
     },
 
-    async edit(event: CalendarEvent): Promise<void> {
+    async edit(event) {
       deps.closePopover()
       const result = await openEditor({
         title: 'Edit event',
@@ -57,26 +82,26 @@ export function createEventActions(deps: Deps) {
         sourceId: event.sourceId,
         canEditDescription,
       })
-      if (!result) return
+      if (result === null) return
       const scope = await scopeFor(event, 'change')
-      if (!scope) return
-      await run(() => update(event, result.fields, scope))
+      if (scope === null) return
+      await run(async () => update(event, result.fields, scope))
     },
 
-    async remove(event: CalendarEvent): Promise<void> {
+    async remove(event) {
       deps.closePopover()
-      const scope = event.recurring ? await askScope('delete') : (await confirmDelete(event.title)) ? 'this' : null
-      if (!scope) return
-      await run(() => window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope))
+      const scope = await deleteScope(event)
+      if (scope === null) return
+      await run(async () => window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope))
     },
 
     blockTargets,
 
-    async block(event: CalendarEvent): Promise<void> {
+    async block(event) {
       deps.closePopover()
       const choice = await openBlockDialog(event.title, blockTargets(event))
-      if (!choice) return
-      await run(() =>
+      if (choice === null) return
+      await run(async () =>
         window.calendar.blockEvent(
           { sourceId: event.sourceId, id: event.id },
           fieldsOf(event),
@@ -86,24 +111,20 @@ export function createEventActions(deps: Deps) {
       )
     },
 
-    async removeBlock(event: CalendarEvent): Promise<void> {
+    async removeBlock(event) {
       deps.closePopover()
-      await run(() => window.calendar.removeBlock({ sourceId: event.sourceId, id: event.id }, event.start))
+      await run(async () => window.calendar.removeBlock({ sourceId: event.sourceId, id: event.id }, event.start))
     },
 
-    async create(start: Date, end: Date, allDay: boolean): Promise<void> {
+    async create(start, end, allDay) {
       const calendars = deps.writableCalendars()
-      if (calendars.length === 0) {
+      const [first] = calendars
+      if (!first) {
         deps.toast('Connect a calendar you can write to first.')
         return
       }
-      let preferred: string | null = null
-      try {
-        preferred = localStorage.getItem(DEFAULT_CALENDAR_KEY)
-      } catch {
-        // No remembered calendar; the first one is used.
-      }
-      const sourceId = calendars.find((c) => c.sourceId === preferred)?.sourceId ?? calendars[0]!.sourceId
+      const preferred = readSetting(DEFAULT_CALENDAR_KEY)
+      const sourceId = calendars.find((choice) => choice.sourceId === preferred)?.sourceId ?? first.sourceId
       const blank: EventFields = { title: '', start: '', end: '', allDay, busy: true }
 
       const result = await openEditor({
@@ -113,13 +134,9 @@ export function createEventActions(deps: Deps) {
         sourceId,
         canEditDescription,
       })
-      if (!result) return
-      try {
-        localStorage.setItem(DEFAULT_CALENDAR_KEY, result.sourceId)
-      } catch {
-        // Remembering the calendar is only a convenience.
-      }
-      await run(() => window.calendar.createEvent(result.sourceId, result.fields))
+      if (result === null) return
+      writeSetting(DEFAULT_CALENDAR_KEY, result.sourceId)
+      await run(async () => window.calendar.createEvent(result.sourceId, result.fields))
     },
   }
 }

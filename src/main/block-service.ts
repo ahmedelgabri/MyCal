@@ -1,61 +1,68 @@
 import type { BlockMode, CalendarEvent, EditScope, EventChange, EventFields, EventKey } from '../shared/types'
-import { blockFields, type createLinkStore } from './blocks'
+import { blockFields, type LinkStore } from './blocks'
+import { errorMessage, settle } from './settle'
 
 /** Writes to one source, whichever app or account it lives in. */
 export interface Writer {
-  create(sourceId: string, fields: EventFields): Promise<CalendarEvent>
+  create: (sourceId: string, fields: EventFields) => Promise<CalendarEvent>
   /** Returns the event's ID after the change. */
-  update(change: EventChange): Promise<string>
-  delete(sourceId: string, id: string, start: string, scope: EditScope): Promise<void>
+  update: (change: EventChange) => Promise<string>
+  delete: (sourceId: string, id: string, start: string, scope: EditScope) => Promise<void>
 }
 
-const reason = (err: unknown): string => String((err as Error)?.message ?? err)
+export interface BlockService {
+  create: (source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) => Promise<void>
+  /**
+   * Moves the original's blocks along after it changed. Only blocks of the edited
+   * occurrence follow; for a whole-series change, other occurrences' blocks catch up
+   * with phase 2 sync. Failures come back as warnings, since the original already changed.
+   */
+  follow: (change: EventChange) => Promise<string[]>
+  /** Deletes the original's blocks, then forgets every link that involves the event. */
+  forget: (event: EventKey, start: string) => Promise<string[]>
+  remove: (block: EventKey, start: string) => Promise<void>
+}
 
-export function createBlockService(links: ReturnType<typeof createLinkStore>, writerFor: (sourceId: string) => Writer) {
+export function createBlockService(links: LinkStore, writerFor: (sourceId: string) => Writer): BlockService {
   return {
-    async create(source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode): Promise<void> {
+    async create(source, fields, targetSourceId, mode) {
       const created = await writerFor(targetSourceId).create(targetSourceId, blockFields(fields, mode))
       await links.add({ source, target: { sourceId: targetSourceId, id: created.id }, mode })
     },
 
-    /**
-     * Moves the original's blocks along after it changed. Only blocks of the edited
-     * occurrence follow; for a whole-series change, other occurrences' blocks catch up
-     * with phase 2 sync. Failures come back as warnings, since the original already changed.
-     */
-    async follow(change: EventChange): Promise<string[]> {
+    async follow(change) {
+      // Each block lives on its own calendar, so they can move in parallel.
+      const outcomes = await settle(await links.forSource(change), async (link) =>
+        writerFor(link.target.sourceId).update({
+          ...link.target,
+          previous: blockFields(change.previous, link.mode),
+          fields: blockFields(change.fields, link.mode),
+          scope: 'this',
+        }),
+      )
+
       const warnings: string[] = []
-      for (const link of await links.forSource(change)) {
-        try {
-          const id = await writerFor(link.target.sourceId).update({
-            ...link.target,
-            previous: blockFields(change.previous, link.mode),
-            fields: blockFields(change.fields, link.mode),
-            scope: 'this',
-          })
-          if (id !== link.target.id) await links.renameTarget(link.target, { ...link.target, id })
-        } catch (err) {
-          warnings.push(`A block on another calendar could not follow: ${reason(err)}`)
-        }
+      const renames: { from: EventKey; to: EventKey }[] = []
+      for (const outcome of outcomes) {
+        const { target } = outcome.item
+        if (!outcome.ok) warnings.push(`A block on another calendar could not follow: ${errorMessage(outcome.error)}`)
+        else if (outcome.value !== target.id) renames.push({ from: target, to: { ...target, id: outcome.value } })
       }
+      await links.renameTargets(renames)
       return warnings
     },
 
-    /** Deletes the original's blocks, then forgets every link that involves the event. */
-    async forget(event: EventKey, start: string): Promise<string[]> {
-      const warnings: string[] = []
-      for (const link of await links.forSource(event)) {
-        try {
-          await writerFor(link.target.sourceId).delete(link.target.sourceId, link.target.id, start, 'this')
-        } catch (err) {
-          warnings.push(`A block on another calendar could not be deleted: ${reason(err)}`)
-        }
-      }
+    async forget(event, start) {
+      const outcomes = await settle(await links.forSource(event), async ({ target }) =>
+        writerFor(target.sourceId).delete(target.sourceId, target.id, start, 'this'),
+      )
       await links.removeEvent(event)
-      return warnings
+      return outcomes.flatMap((outcome) =>
+        outcome.ok ? [] : [`A block on another calendar could not be deleted: ${errorMessage(outcome.error)}`],
+      )
     },
 
-    async remove(block: EventKey, start: string): Promise<void> {
+    async remove(block, start) {
       await writerFor(block.sourceId).delete(block.sourceId, block.id, start, 'this')
       await links.removeEvent(block)
     },

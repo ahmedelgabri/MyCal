@@ -80,7 +80,7 @@ describe('link store', () => {
     await store.add({ source, target: { sourceId: 'mac:home', id: 'k@1' }, mode: 'busy' })
     await store.add({ source, target: { sourceId: 'me/me', id: 'b2' }, mode: 'details' })
 
-    await store.renameTarget({ sourceId: 'mac:home', id: 'k@1' }, { sourceId: 'mac:home', id: 'k@2' })
+    await store.renameTargets([{ from: { sourceId: 'mac:home', id: 'k@1' }, to: { sourceId: 'mac:home', id: 'k@2' } }])
     expect((await store.forSource(source)).map((l) => l.target.id)).toEqual(['k@2', 'b2'])
 
     await store.removeEvent({ sourceId: 'me/me', id: 'b2' })

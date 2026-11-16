@@ -37,13 +37,23 @@ export function annotateBlocks(events: CalendarEvent[], links: BlockLink[]): Cal
  * Block links live in one JSON file next to the accounts. Phase 2 sync will also tag the
  * events themselves; until then this file is how MyCal knows which events are blocks.
  */
-export function createLinkStore(file: string) {
+export interface LinkStore {
+  list: () => Promise<BlockLink[]>
+  add: (link: BlockLink) => Promise<void>
+  forSource: (source: EventKey) => Promise<BlockLink[]>
+  /** Drops every link that has this event as original or as block. */
+  removeEvent: (key: EventKey) => Promise<void>
+  /** Mac event IDs include the start time, so a moved block gets a new ID. Applied in one write. */
+  renameTargets: (renames: { from: EventKey; to: EventKey }[]) => Promise<void>
+}
+
+export function createLinkStore(file: string): LinkStore {
   async function read(): Promise<BlockLink[]> {
     try {
       return JSON.parse(await fs.readFile(file, 'utf8')) as BlockLink[]
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
-      throw err
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw error
     }
   }
 
@@ -56,19 +66,23 @@ export function createLinkStore(file: string) {
 
   return {
     list: read,
-    async add(link: BlockLink): Promise<void> {
+    async add(link) {
       await write([...(await read()), link])
     },
-    async forSource(source: EventKey): Promise<BlockLink[]> {
+    async forSource(source) {
       return (await read()).filter((l) => sameKey(l.source, source))
     },
-    /** Drops every link that has this event as original or as block. */
-    async removeEvent(key: EventKey): Promise<void> {
+    async removeEvent(key) {
       await write((await read()).filter((l) => !sameKey(l.source, key) && !sameKey(l.target, key)))
     },
-    /** Mac event IDs include the start time, so a moved block gets a new ID. */
-    async renameTarget(from: EventKey, to: EventKey): Promise<void> {
-      await write((await read()).map((l) => (sameKey(l.target, from) ? { ...l, target: to } : l)))
+    async renameTargets(renames) {
+      if (renames.length === 0) return
+      await write(
+        (await read()).map((l) => {
+          const rename = renames.find(({ from }) => sameKey(l.target, from))
+          return rename ? { ...l, target: rename.to } : l
+        }),
+      )
     },
   }
 }

@@ -15,10 +15,10 @@ export function monthGrid(day: Date): Date[][] {
   const offset = (first.getDay() - FIRST_DAY_OF_WEEK + 7) % 7
   const start = new Date(first.getFullYear(), first.getMonth(), 1 - offset)
 
-  return Array.from({ length: 6 }, (_, week) =>
+  return Array.from({ length: 6 }, (_week, week) =>
     Array.from(
       { length: 7 },
-      (_, dow) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + week * 7 + dow),
+      (_day, dow) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + week * 7 + dow),
     ),
   )
 }

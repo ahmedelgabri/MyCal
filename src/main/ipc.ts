@@ -30,32 +30,32 @@ export function registerIpc(): void {
   const mac = createEventKit(helperPath())
 
   const macWriter: Writer = {
-    create: (sourceId, fields) => mac.createEvent(sourceId, fields),
-    update: (change) => mac.updateEvent(change),
-    delete: (_sourceId, id, start, scope) => mac.deleteEvent(id, start, scope),
+    create: async (sourceId, fields) => mac.createEvent(sourceId, fields),
+    update: async (change) => mac.updateEvent(change),
+    delete: async (_sourceId, id, start, scope) => mac.deleteEvent(id, start, scope),
   }
   const accountWriter: Writer = {
-    create: (sourceId, fields) => accounts.createEvent(sourceId, fields),
+    create: async (sourceId, fields) => accounts.createEvent(sourceId, fields),
     // Google and Microsoft keep an event's ID when it moves.
     update: async (change) => {
       await accounts.updateEvent(change)
       return change.id
     },
-    delete: (sourceId, id, _start, scope) => accounts.deleteEvent(sourceId, id, scope),
+    delete: async (sourceId, id, _start, scope) => accounts.deleteEvent(sourceId, id, scope),
   }
   const writerFor = (sourceId: string): Writer => (isMacSource(sourceId) ? macWriter : accountWriter)
 
   const links = createLinkStore(path.join(app.getPath('userData'), 'blocks.json'))
   const blocks = createBlockService(links, writerFor)
 
-  ipcMain.handle(channels.listAccounts, () => accounts.list())
-  ipcMain.handle(channels.addAccount, (_e, provider: Provider) => accounts.add(provider))
-  ipcMain.handle(channels.removeAccount, (_e, id: string) => accounts.remove(id))
-  ipcMain.handle(channels.macCalendars, () => mac.calendars())
-  ipcMain.handle(channels.requestMacAccess, () => mac.requestAccess())
-  ipcMain.handle(channels.openMacPrivacySettings, () => shell.openExternal(MAC_PRIVACY_SETTINGS))
+  ipcMain.handle(channels.listAccounts, async () => accounts.list())
+  ipcMain.handle(channels.addAccount, async (_e, provider: Provider) => accounts.add(provider))
+  ipcMain.handle(channels.removeAccount, async (_e, id: string) => accounts.remove(id))
+  ipcMain.handle(channels.macCalendars, async () => mac.calendars())
+  ipcMain.handle(channels.requestMacAccess, async () => mac.requestAccess())
+  ipcMain.handle(channels.openMacPrivacySettings, async () => shell.openExternal(MAC_PRIVACY_SETTINGS))
 
-  ipcMain.handle(channels.createEvent, (_e, sourceId: string, fields: EventFields) =>
+  ipcMain.handle(channels.createEvent, async (_e, sourceId: string, fields: EventFields) =>
     writerFor(sourceId).create(sourceId, fields),
   )
   ipcMain.handle(channels.updateEvent, async (_e, change: EventChange): Promise<string[]> => {
@@ -71,10 +71,10 @@ export function registerIpc(): void {
   )
   ipcMain.handle(
     channels.blockEvent,
-    (_e, source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>
+    async (_e, source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>
       blocks.create(source, fields, targetSourceId, mode),
   )
-  ipcMain.handle(channels.removeBlock, (_e, block: EventKey, start: string) => blocks.remove(block, start))
+  ipcMain.handle(channels.removeBlock, async (_e, block: EventKey, start: string) => blocks.remove(block, start))
 
   ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) => {
     if (isMacSource(sourceId)) {

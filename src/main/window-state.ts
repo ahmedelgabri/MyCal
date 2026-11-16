@@ -34,13 +34,17 @@ export async function loadWindowState(file: string): Promise<WindowState | undef
   }
 }
 
+function ignoreWriteFailure(): void {
+  // Failing to remember the window size only means the default size next launch.
+}
+
 /** Saves the normal (not maximized) bounds whenever the window settles, and once more on close. */
 export function trackWindowState(win: BrowserWindow, file: string): void {
   let timer: NodeJS.Timeout | undefined
 
   const save = (): void => {
     const state: WindowState = { bounds: win.getNormalBounds(), maximized: win.isMaximized() }
-    void fs.writeFile(file, JSON.stringify(state)).catch(() => {})
+    fs.writeFile(file, JSON.stringify(state)).catch(ignoreWriteFailure)
   }
   const saveSoon = (): void => {
     clearTimeout(timer)

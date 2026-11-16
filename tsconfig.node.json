@@ -1,7 +1,7 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2023"],
+    "lib": ["ES2024"],
     "types": ["node"]
   },
   "include": ["electron.vite.config.ts", "src/main", "src/preload", "src/shared", "src/renderer/**/*.test.ts"]

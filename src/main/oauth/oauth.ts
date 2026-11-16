@@ -1,5 +1,6 @@
 import { shell } from 'electron'
 
+import { hasText } from '../../shared/text'
 import { startLoopbackReceiver } from './loopback'
 import { createPkce, randomState } from './pkce'
 
@@ -64,17 +65,17 @@ export async function signIn(client: OAuthClient): Promise<TokenSet> {
   }
 }
 
-export function refreshTokens(client: OAuthClient, refreshToken: string): Promise<TokenSet> {
+export async function refreshTokens(client: OAuthClient, refreshToken: string): Promise<TokenSet> {
   return requestToken(client, {
     grant_type: 'refresh_token',
     refresh_token: refreshToken,
-    ...(client.scopeOnRefresh ? { scope: client.scopes.join(' ') } : {}),
+    ...(client.scopeOnRefresh === true ? { scope: client.scopes.join(' ') } : {}),
   })
 }
 
 async function requestToken(client: OAuthClient, params: Record<string, string>): Promise<TokenSet> {
   const body = new URLSearchParams({ client_id: client.clientId, ...params })
-  if (client.clientSecret) body.set('client_secret', client.clientSecret)
+  if (client.clientSecret !== undefined) body.set('client_secret', client.clientSecret)
 
   const res = await fetch(client.tokenUrl, {
     method: 'POST',
@@ -100,7 +101,7 @@ async function requestToken(client: OAuthClient, params: Record<string, string>)
  * Connect Core 3.1.3.7), which is the only way this app gets them.
  */
 export function readIdTokenClaims(idToken: string): Record<string, unknown> {
-  const payload = idToken.split('.')[1]
-  if (!payload) throw new Error('Malformed ID token')
+  const [, payload] = idToken.split('.')
+  if (!hasText(payload)) throw new Error('Malformed ID token')
   return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>
 }

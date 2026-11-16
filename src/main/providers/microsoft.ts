@@ -1,6 +1,7 @@
+import { hasText } from '../../shared/text'
 import type { CalendarEvent, EventFields } from '../../shared/types'
 import { shiftNaive, wallClockShift } from './edits'
-import { getJson, requireEnv, sendJson, type ProviderAdapter } from './types'
+import { collectPages, getJson, postJson, requireEnv, sendJson, type ProviderAdapter } from './types'
 
 const GRAPH = 'https://graph.microsoft.com/v1.0'
 const UTC_HEADERS = { Prefer: 'outlook.timezone="UTC"' }
@@ -33,12 +34,12 @@ interface GraphEventsPage {
 const toInstant = (utcWithoutOffset: string): string => new Date(`${utcWithoutOffset}Z`).toISOString()
 
 export function normalizeGraphEvent(event: GraphEvent, sourceId: string): CalendarEvent | null {
-  if (event.isCancelled) return null
+  if (event.isCancelled === true) return null
 
   return {
     id: event.id,
     sourceId,
-    title: event.subject || '(no title)',
+    title: hasText(event.subject) ? event.subject : '(no title)',
     start: event.isAllDay ? event.start.dateTime.slice(0, 10) : toInstant(event.start.dateTime),
     end: event.isAllDay ? event.end.dateTime.slice(0, 10) : toInstant(event.end.dateTime),
     allDay: event.isAllDay,
@@ -46,8 +47,8 @@ export function normalizeGraphEvent(event: GraphEvent, sourceId: string): Calend
     declined: event.responseStatus?.response === 'declined',
     recurring: event.type === 'occurrence' || event.type === 'exception',
     editable: event.isOrganizer ?? true,
-    location: event.location?.displayName || undefined,
-    description: event.bodyPreview || undefined,
+    location: hasText(event.location?.displayName) ? event.location.displayName : undefined,
+    description: hasText(event.bodyPreview) ? event.bodyPreview : undefined,
     url: event.webLink,
     videoUrl: event.onlineMeeting?.joinUrl,
   }
@@ -60,7 +61,7 @@ export function normalizeGraphEvent(event: GraphEvent, sourceId: string): Calend
  */
 export function graphEventBody(fields: EventFields): Record<string, unknown> {
   // All-day events start and end at midnight; timed ones are sent as UTC.
-  const time = (value: string) =>
+  const time = (value: string): { dateTime: string; timeZone: string } =>
     fields.allDay
       ? { dateTime: `${value}T00:00:00`, timeZone: 'UTC' }
       : { dateTime: new Date(value).toISOString().slice(0, 19), timeZone: 'UTC' }
@@ -98,14 +99,10 @@ export const microsoft: ProviderAdapter = {
   listCalendars: async () => [{ id: 'primary', title: 'Calendar', writable: true }],
 
   async createEvent(accessToken, _calendar, sourceId, fields) {
-    const created = await sendJson<GraphEvent>(
-      'POST',
-      `${GRAPH}/me/events`,
-      accessToken,
-      graphEventBody(fields),
-      UTC_HEADERS,
-    )
-    return normalizeGraphEvent(created!, sourceId)!
+    const created = await postJson<GraphEvent>(`${GRAPH}/me/events`, accessToken, graphEventBody(fields), UTC_HEADERS)
+    const event = normalizeGraphEvent(created, sourceId)
+    if (event === null) throw new Error('Outlook returned the new event as cancelled')
+    return event
   },
 
   async updateEvent(accessToken, _calendarId, { id, previous, fields, scope }) {
@@ -131,8 +128,7 @@ export const microsoft: ProviderAdapter = {
   },
 
   async fetchEvents(accessToken, _calendar, sourceId, range) {
-    const events: CalendarEvent[] = []
-    const first = new URL('https://graph.microsoft.com/v1.0/me/calendarView')
+    const first = new URL(`${GRAPH}/me/calendarView`)
     first.search = new URLSearchParams({
       startDateTime: range.start.toISOString(),
       endDateTime: range.end.toISOString(),
@@ -141,18 +137,11 @@ export const microsoft: ProviderAdapter = {
       $top: '200',
     }).toString()
 
-    let next: string | undefined = first.toString()
-    while (next) {
-      const page: GraphEventsPage = await getJson<GraphEventsPage>(next, accessToken, {
-        Prefer: 'outlook.timezone="UTC"',
-      })
-      for (const item of page.value) {
-        const event = normalizeGraphEvent(item, sourceId)
-        if (event) events.push(event)
-      }
-      next = page['@odata.nextLink']
-    }
-
-    return events
+    // Graph's next link is a complete URL that already carries the query.
+    const items = await collectPages(async (cursor) => {
+      const page = await getJson<GraphEventsPage>(cursor ?? first.toString(), accessToken, UTC_HEADERS)
+      return { items: page.value, next: page['@odata.nextLink'] }
+    })
+    return items.flatMap((item) => normalizeGraphEvent(item, sourceId) ?? [])
   },
 }

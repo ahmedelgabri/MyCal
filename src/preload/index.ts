@@ -2,21 +2,34 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 import { channels, type CalendarApi } from '../shared/api'
 
+type Method = keyof CalendarApi
+
+/**
+ * ipcRenderer.invoke resolves to `any`. This ties each call to its CalendarApi method, so the
+ * channel, the arguments and the result type all come from one place.
+ */
+async function invoke<K extends Method>(
+  name: K,
+  ...args: Parameters<CalendarApi[K]>
+): Promise<Awaited<ReturnType<CalendarApi[K]>>> {
+  return ipcRenderer.invoke(channels[name], ...args) as Promise<Awaited<ReturnType<CalendarApi[K]>>>
+}
+
 const api: CalendarApi = {
-  listAccounts: () => ipcRenderer.invoke(channels.listAccounts),
-  addAccount: (provider) => ipcRenderer.invoke(channels.addAccount, provider),
-  removeAccount: (id) => ipcRenderer.invoke(channels.removeAccount, id),
-  events: (start, end) => ipcRenderer.invoke(channels.events, start, end),
-  createEvent: (sourceId, fields) => ipcRenderer.invoke(channels.createEvent, sourceId, fields),
-  updateEvent: (change) => ipcRenderer.invoke(channels.updateEvent, change),
-  deleteEvent: (sourceId, id, start, scope) => ipcRenderer.invoke(channels.deleteEvent, sourceId, id, start, scope),
-  blockEvent: (source, fields, targetSourceId, mode) =>
-    ipcRenderer.invoke(channels.blockEvent, source, fields, targetSourceId, mode),
-  removeBlock: (block, start) => ipcRenderer.invoke(channels.removeBlock, block, start),
-  macCalendars: () => ipcRenderer.invoke(channels.macCalendars),
-  requestMacAccess: () => ipcRenderer.invoke(channels.requestMacAccess),
-  openMacPrivacySettings: () => ipcRenderer.invoke(channels.openMacPrivacySettings),
-  setCalendarColor: (sourceId, color) => ipcRenderer.invoke(channels.setCalendarColor, sourceId, color),
+  listAccounts: async () => invoke('listAccounts'),
+  addAccount: async (provider) => invoke('addAccount', provider),
+  removeAccount: async (id) => invoke('removeAccount', id),
+  events: async (start, end) => invoke('events', start, end),
+  createEvent: async (sourceId, fields) => invoke('createEvent', sourceId, fields),
+  updateEvent: async (change) => invoke('updateEvent', change),
+  deleteEvent: async (sourceId, id, start, scope) => invoke('deleteEvent', sourceId, id, start, scope),
+  blockEvent: async (source, fields, targetSourceId, mode) =>
+    invoke('blockEvent', source, fields, targetSourceId, mode),
+  removeBlock: async (block, start) => invoke('removeBlock', block, start),
+  macCalendars: async () => invoke('macCalendars'),
+  requestMacAccess: async () => invoke('requestMacAccess'),
+  openMacPrivacySettings: async () => invoke('openMacPrivacySettings'),
+  setCalendarColor: async (sourceId, color) => invoke('setCalendarColor', sourceId, color),
 }
 
 contextBridge.exposeInMainWorld('calendar', api)

@@ -1,0 +1,10 @@
+{
+  // For editors and type-aware lint, which look for tsconfig.json. Type checks run per process
+  // with tsconfig.node.json (main, preload, tests) and tsconfig.web.json (renderer).
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": ["electron.vite.config.ts", "src"]
+}

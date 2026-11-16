@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 
+import { hasText } from '../../shared/text'
 import type {
   CalendarEvent,
   EditScope,
@@ -11,8 +12,9 @@ import type {
 } from '../../shared/types'
 import { wallClockShift } from '../providers/edits'
 import type { TimeRange } from '../providers/types'
+import { errorMessage } from '../settle'
 
-function run(path: string, args: string[], input?: string): Promise<string> {
+async function run(path: string, args: string[], input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = execFile(path, args, { timeout: 15_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
       // The helper explains failures on stderr; that beats Node's generic "Command failed".
@@ -54,10 +56,26 @@ const calendarIdOf = (sourceId: string): string => sourceId.slice('mac:'.length)
 /** Event IDs are `<EventKit identifier>@<occurrence start>`; the helper needs the identifier alone. */
 const eventIdentifierOf = (id: string): string => id.slice(0, id.lastIndexOf('@'))
 
+export type HelperFields = Omit<EventFields, 'description'> & { notes: string | undefined }
+
 /** The helper's field names; notes are only sent when changed, so Calendar keeps rich notes untouched. */
-export function helperFields(fields: EventFields, previous?: EventFields) {
+export function helperFields(fields: EventFields, previous?: EventFields): HelperFields {
   const { description, ...rest } = fields
-  return { ...rest, notes: !previous || description !== previous.description ? (description ?? '') : undefined }
+  const changed = previous === undefined || description !== previous.description
+  return { ...rest, notes: changed ? (description ?? '') : undefined }
+}
+
+export interface EventKit {
+  calendars: () => Promise<MacCalendars>
+  /** Shows the macOS prompt the first time; later calls only report the status. */
+  requestAccess: () => Promise<MacCalendars>
+  setCalendarColor: (sourceId: string, color: string) => Promise<void>
+  createEvent: (sourceId: string, fields: EventFields) => Promise<CalendarEvent>
+  /** Returns the event's ID after the change; it includes the start time, so a move changes it. */
+  updateEvent: (change: EventChange) => Promise<string>
+  deleteEvent: (id: string, occurrenceStart: string, scope: EditScope) => Promise<void>
+  /** Without access this returns nothing rather than an error; the sidebar shows how to grant it. */
+  events: (range: TimeRange) => Promise<{ events: CalendarEvent[]; errors: SourceError[] }>
 }
 
 const localDate = (d: Date): string =>
@@ -80,7 +98,7 @@ export function normalizeMacEvent(event: HelperEvent): CalendarEvent {
   return {
     id: event.id,
     sourceId: macSourceId(event.calendarId),
-    title: event.title || '(no title)',
+    title: hasText(event.title) ? event.title : '(no title)',
     start: startText,
     end: endText,
     allDay: event.allDay,
@@ -88,13 +106,13 @@ export function normalizeMacEvent(event: HelperEvent): CalendarEvent {
     declined: event.declined,
     recurring: event.recurring,
     editable: event.editable,
-    location: event.location || undefined,
-    description: event.notes || undefined,
-    url: event.url || undefined,
+    location: hasText(event.location) ? event.location : undefined,
+    description: hasText(event.notes) ? event.notes : undefined,
+    url: hasText(event.url) ? event.url : undefined,
   }
 }
 
-export function createEventKit(helperPath: string) {
+export function createEventKit(helperPath: string): EventKit {
   const supported = process.platform === 'darwin'
 
   async function helper<T>(...args: string[]): Promise<T> {
@@ -170,9 +188,9 @@ export function createEventKit(helperPath: string) {
       try {
         if ((await access()) !== 'granted') return { events: [], errors: [] }
         const events = await helper<HelperEvent[]>('events', range.start.toISOString(), range.end.toISOString())
-        return { events: events.map(normalizeMacEvent), errors: [] }
-      } catch (err) {
-        return { events: [], errors: [{ sourceId: 'mac', message: (err as Error).message }] }
+        return { events: events.map((event) => normalizeMacEvent(event)), errors: [] }
+      } catch (error) {
+        return { events: [], errors: [{ sourceId: 'mac', message: errorMessage(error) }] }
       }
     },
   }
