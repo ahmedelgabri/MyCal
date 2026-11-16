@@ -1,0 +1,75 @@
+# Calendar
+
+Personal macOS desktop calendar for several Google and Microsoft accounts. The goal is to block time across calendars, with or without showing details. The UI follows Notion Calendar.
+
+## Requirements
+
+- Nix with flakes enabled
+- direnv
+
+Nothing is installed globally. `direnv allow` loads Node and pnpm from `flake.nix`. Electron downloads into `node_modules` the first time you run the app.
+
+## Setup
+
+```bash
+direnv allow
+```
+
+```bash
+pnpm install
+```
+
+Create `.env.local` with the client IDs from the one-time setup below. electron-vite builds them into the main process. Google requires the secret for desktop clients too; it is not confidential for desktop apps.
+
+```bash
+MAIN_VITE_GOOGLE_CLIENT_ID=
+MAIN_VITE_GOOGLE_CLIENT_SECRET=
+MAIN_VITE_MICROSOFT_CLIENT_ID=
+```
+
+## One-time provider setup
+
+You do this once as the developer. After that, every account and device only clicks "Add calendar account" and signs in.
+
+### Google
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a project.
+2. Enable the **Google Calendar API** for the project.
+3. Under **Google Auth Platform**, set **Audience** to **External**, then **Publish app** to move it to production. In testing mode refresh tokens expire after 7 days. You do not need Google verification for personal use. You see an "unverified app" warning once per account.
+4. Under **Data Access**, add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar`.
+5. Under **Clients**, create an OAuth client of type **Desktop app**.
+6. Put its client ID and secret in `MAIN_VITE_GOOGLE_CLIENT_ID` and `MAIN_VITE_GOOGLE_CLIENT_SECRET`.
+
+### Microsoft
+
+1. Open [Microsoft Entra admin center](https://entra.microsoft.com/), go to **App registrations** and select **New registration**.
+2. Set **Supported account types** to **Accounts in any organizational directory and personal Microsoft accounts**.
+3. Add a redirect URI with platform **Public client/native (mobile & desktop)** and the value `http://localhost`. The port is chosen at sign-in time; Entra accepts any port for `localhost`.
+4. Under **API permissions**, add the delegated Microsoft Graph permissions `Calendars.ReadWrite`, `offline_access`, `openid`, `email` and `profile`.
+5. Put the **Application (client) ID** in `MAIN_VITE_MICROSOFT_CLIENT_ID`.
+
+Some Microsoft 365 directories require admin consent for third-party apps. If sign-in shows "Need admin approval", a directory admin has to approve the client ID.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `pnpm dev` | Run the app with hot reload |
+| `pnpm start` | Build and run the production bundle |
+| `pnpm test` | Run unit tests |
+| `pnpm typecheck` | Type-check main, preload and renderer |
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `T` | Go to today |
+| `J` or `→` | Next period |
+| `K` or `←` | Previous period |
+| `D` / `W` / `M` | Day, week or month view |
+
+## How it works
+
+- The main process owns all tokens. Refresh tokens are encrypted with Electron `safeStorage`, which uses the macOS Keychain, and stored in `~/Library/Application Support/calendar/accounts.json`.
+- Sign-in uses OAuth with PKCE. The browser redirects to a one-shot server on `127.0.0.1`.
+- The renderer only sees a small typed API (`window.calendar`) through the preload script.
