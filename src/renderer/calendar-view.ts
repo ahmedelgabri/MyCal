@@ -1,12 +1,14 @@
 import { Calendar, joinClassNames, type EventInput, type EventSourceFuncInfo } from 'fullcalendar'
 import dayGridPlugin from 'fullcalendar/daygrid'
+import interactionPlugin from 'fullcalendar/interaction'
 import formaTheme from 'fullcalendar/themes/forma'
 import timeGridPlugin from 'fullcalendar/timegrid'
 import 'fullcalendar/skeleton.css'
 import 'fullcalendar/themes/forma/theme.css'
 import './calendar-theme.css'
-import type { CalendarEvent, SourceError } from '../shared/types'
+import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { FIRST_DAY_OF_WEEK } from './dates'
+import { fieldsOf, movedFields } from './editing'
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 
@@ -15,6 +17,10 @@ interface Options {
   isVisible(sourceId: string): boolean
   showDeclined(): boolean
   onEventClick(event: CalendarEvent, anchor: DOMRect): void
+  /** A drag or resize; call `revert` if the change is cancelled or fails. */
+  onEventMove(event: CalendarEvent, fields: EventFields, revert: () => void): void
+  /** A drag across empty time. */
+  onSelect(start: Date, end: Date, allDay: boolean): void
   onErrors(errors: SourceError[]): void
   onDatesChange(view: { type: ViewName; start: Date; end: Date; current: Date }): void
 }
@@ -42,11 +48,13 @@ export function createCalendarView(el: HTMLElement, options: Options) {
     color: options.colorOf(event.sourceId),
     // Free and declined events do not block time, so both are drawn as outlines.
     className: joinClassNames((!event.busy || event.declined) && 'is-free', event.declined && 'is-declined'),
+    // Only events the user may change can be dragged; the calendar must be writable too.
+    editable: event.editable,
     extendedProps: { event },
   })
 
   const calendar = new Calendar(el, {
-    plugins: [timeGridPlugin, dayGridPlugin, formaTheme],
+    plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin, formaTheme],
     initialView: 'timeGridWeek',
     headerToolbar: false,
     height: '100%',
@@ -112,6 +120,16 @@ export function createCalendarView(el: HTMLElement, options: Options) {
         .map(toInput)
     },
 
+    selectable: true,
+    selectMirror: true,
+    select: ({ start, end, allDay }) => {
+      calendar.unselect()
+      options.onSelect(start, end, allDay)
+    },
+
+    eventDrop: ({ event, revert }) => moved(event, revert),
+    eventResize: ({ event, revert }) => moved(event, revert),
+
     eventClick: ({ event, el: eventEl }) => {
       options.onEventClick(event.extendedProps['event'] as CalendarEvent, eventEl.getBoundingClientRect())
     },
@@ -125,6 +143,14 @@ export function createCalendarView(el: HTMLElement, options: Options) {
       })
     },
   })
+
+  function moved(
+    event: { start: Date | null; end: Date | null; allDay: boolean; extendedProps: Record<string, unknown> },
+    revert: () => void,
+  ): void {
+    const original = event.extendedProps['event'] as CalendarEvent
+    options.onEventMove(original, movedFields(fieldsOf(original), event.start!, event.end, event.allDay), revert)
+  }
 
   calendar.render()
 

@@ -643,3 +643,146 @@ svg {
 .is-declined.is-declined .ev-title {
   text-decoration: line-through;
 }
+
+/* Dialogs */
+
+.dialog {
+  width: 360px;
+  padding: 18px 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.dialog.is-editor {
+  width: 460px;
+}
+
+.dialog::backdrop {
+  background: rgba(15, 15, 15, 0.35);
+}
+
+.dialog-title {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.dialog-button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  font-weight: 500;
+}
+
+.dialog-button:hover {
+  background: var(--hover);
+}
+
+.dialog-button.is-primary {
+  border-color: transparent;
+  background: #2383e2;
+  color: #fff;
+}
+
+.dialog-button.is-danger {
+  border-color: transparent;
+  background: var(--today);
+  color: #fff;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.editor .dialog-title {
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.editor input,
+.editor select,
+.editor textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--hover);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 5px 8px;
+}
+
+.editor input:focus,
+.editor select:focus,
+.editor textarea:focus {
+  outline: none;
+  border-color: var(--line-strong);
+  background: var(--bg);
+}
+
+.editor .editor-title {
+  font-size: 18px;
+  font-weight: 600;
+  background: transparent;
+  padding: 2px 0;
+}
+
+.editor-row {
+  display: grid;
+  grid-template-columns: 90px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+}
+
+.editor-row > :nth-child(2):last-child {
+  grid-column: 2 / -1;
+}
+
+.editor-row input[type='checkbox'] {
+  justify-self: start;
+  accent-color: #2383e2;
+}
+
+.editor-row textarea {
+  grid-column: 2 / -1;
+  resize: vertical;
+}
+
+.editor-note,
+.editor-error {
+  margin: 0 0 0 98px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.editor-error {
+  color: var(--today);
+}
+
+/* Footer buttons in the event popover */
+
+.popover-action {
+  padding: 4px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.popover-action:hover {
+  background: var(--hover);
+}

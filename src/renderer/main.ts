@@ -3,6 +3,7 @@ import './styles.css'
 import type { Provider } from '../shared/types'
 import { createAccountsPanel } from './accounts-panel'
 import { createCalendarView, type ViewName } from './calendar-view'
+import { createEventActions } from './event-actions'
 import { createEventPopover } from './event-popover'
 import { createMacPanel } from './mac-panel'
 import { createMiniMonth } from './mini-month'
@@ -50,11 +51,31 @@ showDeclined.addEventListener('change', () => {
   view.redraw()
 })
 
+const actionButton = (text: string, onClick: () => void): HTMLButtonElement => {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.className = 'popover-action'
+  el.textContent = text
+  el.addEventListener('click', onClick)
+  return el
+}
+
 const popover = createEventPopover({
   describeSource: (sourceId) => ({
     ...(panel.labelOf(sourceId) ?? macPanel.labelOf(sourceId) ?? { calendar: 'Calendar', account: '' }),
     color: colorOf(sourceId),
   }),
+  actions: (event) =>
+    event.editable
+      ? [actionButton('Edit', () => void actions.edit(event)), actionButton('Delete', () => void actions.remove(event))]
+      : [],
+})
+
+const actions = createEventActions({
+  writableCalendars: () => [...panel.writableCalendars(), ...macPanel.writableCalendars()],
+  reload: () => view.reload(),
+  toast,
+  closePopover: () => popover.close(),
 })
 
 function toggleSource(sourceId: string): void {
@@ -80,6 +101,8 @@ const view = createCalendarView($('calendar'), {
   isVisible,
   showDeclined: () => showDeclined.checked,
   onEventClick: (event, anchor) => popover.open(event, anchor),
+  onEventMove: (event, fields, revert) => void actions.move(event, fields, revert),
+  onSelect: (start, end, allDay) => void actions.create(start, end, allDay),
   onErrors: (errors) => {
     panel.setErrors(errors)
     macPanel.setErrors(errors)
@@ -160,7 +183,13 @@ const shortcuts: Record<string, () => void> = {
 }
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return
-  if ((e.target as HTMLElement).closest('input, textarea, [contenteditable]')) return
+  if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable], dialog')) return
+  const selected = popover.current
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selected?.editable) {
+    e.preventDefault()
+    void actions.remove(selected)
+    return
+  }
   shortcuts[e.key]?.()
 })
 

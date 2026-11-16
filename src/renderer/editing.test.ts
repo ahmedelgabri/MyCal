@@ -1,0 +1,53 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import type { EventFields } from '../shared/types'
+import { fieldsFromForm, formValues, movedFields } from './editing'
+
+beforeAll(() => {
+  process.env['TZ'] = 'Europe/Amsterdam'
+})
+
+const timed: EventFields = {
+  title: 'Dentist',
+  start: '2026-11-18T13:00:00.000Z',
+  end: '2026-11-18T14:00:00.000Z',
+  allDay: false,
+  busy: true,
+}
+
+describe('edit form', () => {
+  it('shows local times and saves them back unchanged', () => {
+    const values = formValues(timed)
+    expect(values).toMatchObject({ startDate: '2026-11-18', startTime: '14:00', endTime: '15:00' })
+    expect(fieldsFromForm(values)).toMatchObject({ start: timed.start, end: timed.end })
+  })
+
+  it('shows the last day of an all-day event and stores the exclusive end', () => {
+    const allDay: EventFields = { ...timed, allDay: true, start: '2026-11-20', end: '2026-11-23' }
+    const values = formValues(allDay)
+    expect(values.endDate).toBe('2026-11-22')
+    expect(fieldsFromForm(values)).toMatchObject({ start: '2026-11-20', end: '2026-11-23' })
+  })
+
+  it('rejects an event that ends before it starts', () => {
+    expect(() => fieldsFromForm({ ...formValues(timed), endTime: '13:00' })).toThrow('end after it starts')
+  })
+
+  it('names untitled events', () => {
+    expect(fieldsFromForm({ ...formValues(timed), title: '  ' }).title).toBe('(no title)')
+  })
+})
+
+describe('movedFields', () => {
+  it('keeps the details and takes the new times', () => {
+    const moved = movedFields({ ...timed, location: 'Clinic' }, new Date('2026-11-19T09:00:00Z'), new Date('2026-11-19T10:00:00Z'), false)
+    expect(moved).toMatchObject({ location: 'Clinic', start: '2026-11-19T09:00:00.000Z', allDay: false })
+  })
+
+  it('turns a drop on the all-day row into a one-day all-day event', () => {
+    expect(movedFields(timed, new Date(2026, 10, 20), null, true)).toMatchObject({
+      allDay: true,
+      start: '2026-11-20',
+      end: '2026-11-21',
+    })
+  })
+})

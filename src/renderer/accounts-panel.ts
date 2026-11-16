@@ -107,6 +107,13 @@ export function createAccountsPanel(list: HTMLUListElement, options: Options) {
     colorOf(sourceId: string): string | undefined {
       return colors.get(sourceId)
     },
+    writableCalendars(): { sourceId: string; label: string; color: string }[] {
+      return accounts.flatMap((account) =>
+        account.calendars
+          .filter((c) => c.writable)
+          .map((c) => ({ sourceId: c.id, label: `${c.title} · ${account.email}`, color: colors.get(c.id)! })),
+      )
+    },
     labelOf(sourceId: string): { calendar: string; account: string } | undefined {
       for (const account of accounts) {
         const calendar = account.calendars.find((c) => c.id === sourceId)
