@@ -23,6 +23,10 @@
             # Same major as the Node bundled with Electron 45.
             pkgs.nodejs_24
             pkgs.pnpm
+            # GitHub Actions linting; actionlint runs shellcheck on `run:` scripts when it is present.
+            pkgs.actionlint
+            pkgs.shellcheck
+            pkgs.zizmor
           ];
         };
       });

@@ -55,13 +55,16 @@ Some Microsoft 365 directories require admin consent for third-party apps. If si
 
 ## Commands
 
-| Command          | What it does                           |
-| ---------------- | -------------------------------------- |
-| `pnpm dev`       | Run the app with hot reload            |
-| `pnpm start`     | Build and run the production bundle    |
-| `pnpm dist`      | Build `dist/MyCal-<version>-arm64.dmg` |
-| `pnpm test`      | Run unit tests                         |
-| `pnpm typecheck` | Type-check main, preload and renderer  |
+| Command             | What it does                                                 |
+| ------------------- | ------------------------------------------------------------ |
+| `pnpm dev`          | Run the app with hot reload                                  |
+| `pnpm start`        | Build and run the production bundle                          |
+| `pnpm dist`         | Build `dist/MyCal-<version>-arm64.dmg`                       |
+| `pnpm test`         | Run unit tests                                               |
+| `pnpm typecheck`    | Type-check main, preload and renderer                        |
+| `pnpm lint`         | Lint TypeScript with oxlint                                  |
+| `pnpm lint:actions` | Lint GitHub workflows with actionlint and zizmor             |
+| `pnpm check`        | Types, both linters, format check and tests, as CI runs them |
 
 ## Keyboard shortcuts
 
