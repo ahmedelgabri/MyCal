@@ -27,3 +27,20 @@ export interface EventsResult {
   events: CalendarEvent[]
   errors: SourceError[]
 }
+
+export type MacAccess = 'granted' | 'notDetermined' | 'writeOnly' | 'denied' | 'unsupported'
+
+/** A calendar from macOS Calendar (iCloud, Exchange, local and so on), read through EventKit. */
+export interface MacCalendar {
+  /** Source ID used on events, `mac:<EventKit calendar identifier>`. */
+  id: string
+  title: string
+  /** The account it belongs to in macOS Calendar, such as "iCloud". */
+  account: string
+  color: string
+}
+
+export interface MacCalendars {
+  access: MacAccess
+  calendars: MacCalendar[]
+}
