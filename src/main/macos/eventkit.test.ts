@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { normalizeMacEvent, type HelperEvent } from './eventkit'
+import { helperFields, normalizeMacEvent, type HelperEvent } from './eventkit'
 
 describe('Mac event normalization', () => {
   beforeAll(() => {
@@ -52,5 +52,18 @@ describe('Mac event normalization', () => {
 
   it('names untitled events', () => {
     expect(normalizeMacEvent({ ...timed, title: '' }).title).toBe('(no title)')
+  })
+})
+
+describe('helper fields', () => {
+  const fields = { title: 'Haircut', start: '2026-11-18T13:00:00Z', end: '2026-11-18T13:45:00Z', allDay: false, busy: true, description: 'Short' }
+
+  it('sends notes for new events', () => {
+    expect(helperFields(fields).notes).toBe('Short')
+  })
+
+  it('leaves notes out when they did not change, so rich notes in Calendar survive', () => {
+    expect(helperFields(fields, fields)).not.toHaveProperty('notes', expect.anything())
+    expect(helperFields({ ...fields, description: 'Longer' }, fields).notes).toBe('Longer')
   })
 })

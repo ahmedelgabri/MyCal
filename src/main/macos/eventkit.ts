@@ -1,9 +1,18 @@
 import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-import type { CalendarEvent, MacAccess, MacCalendars, SourceError } from '../../shared/types'
+import type { CalendarEvent, EditScope, EventChange, EventFields, MacAccess, MacCalendars, SourceError } from '../../shared/types'
+import { wallClockShift } from '../providers/edits'
 import type { TimeRange } from '../providers/types'
 
-const run = promisify(execFile)
+function run(path: string, args: string[], input?: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = execFile(path, args, { timeout: 15_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
+      // The helper explains failures on stderr; that beats Node's generic "Command failed".
+      if (err) reject(new Error(stderr.trim() || err.message))
+      else resolve(stdout)
+    })
+    child.stdin?.end(input ?? '')
+  })
+}
 
 /** The JSON the Swift helper prints. Dates are ISO 8601 instants. */
 export interface HelperEvent {
@@ -31,6 +40,16 @@ interface HelperCalendar {
 }
 
 export const macSourceId = (calendarId: string): string => `mac:${calendarId}`
+export const isMacSource = (sourceId: string): boolean => sourceId.startsWith('mac:')
+const calendarIdOf = (sourceId: string): string => sourceId.slice('mac:'.length)
+/** Event IDs are `<EventKit identifier>@<occurrence start>`; the helper needs the identifier alone. */
+const eventIdentifierOf = (id: string): string => id.slice(0, id.lastIndexOf('@'))
+
+/** The helper's field names; notes are only sent when changed, so Calendar keeps rich notes untouched. */
+export function helperFields(fields: EventFields, previous?: EventFields) {
+  const { description, ...rest } = fields
+  return { ...rest, notes: !previous || description !== previous.description ? (description ?? '') : undefined }
+}
 
 const localDate = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -70,8 +89,11 @@ export function createEventKit(helperPath: string) {
   const supported = process.platform === 'darwin'
 
   async function helper<T>(...args: string[]): Promise<T> {
-    const { stdout } = await run(helperPath, args, { timeout: 15_000, maxBuffer: 32 * 1024 * 1024 })
-    return JSON.parse(stdout) as T
+    return JSON.parse(await run(helperPath, args)) as T
+  }
+
+  async function write<T>(command: string, request: unknown): Promise<T> {
+    return JSON.parse(await run(helperPath, [command], JSON.stringify(request))) as T
   }
 
   async function access(): Promise<MacAccess> {
@@ -102,6 +124,30 @@ export function createEventKit(helperPath: string) {
     async requestAccess(): Promise<MacCalendars> {
       if (supported) await helper('request-access')
       return calendars()
+    },
+
+    async createEvent(sourceId: string, fields: EventFields): Promise<CalendarEvent> {
+      const created = await write<HelperEvent>('create', {
+        calendarId: calendarIdOf(sourceId),
+        fields: helperFields(fields),
+      })
+      return normalizeMacEvent(created)
+    },
+
+    async updateEvent({ id, previous, fields, scope }: EventChange): Promise<void> {
+      const shift = scope === 'all' ? wallClockShift(previous, fields) : { start: 0, end: 0 }
+      await write('update', {
+        eventId: eventIdentifierOf(id),
+        occurrenceStart: previous.start,
+        scope,
+        fields: helperFields(fields, previous),
+        startShift: shift.start / 1000,
+        endShift: shift.end / 1000,
+      })
+    },
+
+    async deleteEvent(id: string, occurrenceStart: string, scope: EditScope): Promise<void> {
+      await write('delete', { eventId: eventIdentifierOf(id), occurrenceStart, scope })
     },
 
     /** Without access this returns nothing rather than an error; the sidebar shows how to grant it. */

@@ -6,6 +6,11 @@
 //   eventkit-helper request-access
 //   eventkit-helper calendars
 //   eventkit-helper events <start ISO 8601> <end ISO 8601>
+//   eventkit-helper create   < {"calendarId", "fields"}
+//   eventkit-helper update   < {"eventId", "occurrenceStart", "scope", "fields", "startShift", "endShift"}
+//   eventkit-helper delete   < {"eventId", "occurrenceStart", "scope"}
+//
+// Writes read JSON from stdin, so event text never appears in process arguments.
 
 import AppKit
 import EventKit
@@ -38,6 +43,87 @@ struct EventInfo: Encodable {
 
 struct Failure: Error {
     let message: String
+}
+
+/// Dates follow the app: ISO 8601 instants, or `yyyy-MM-dd` with an exclusive end for all-day events.
+struct Fields: Decodable {
+    let title: String
+    let start: String
+    let end: String
+    let allDay: Bool
+    let busy: Bool
+    let location: String?
+    /// Only present when the user changed the notes.
+    let notes: String?
+}
+
+struct CreateRequest: Decodable {
+    let calendarId: String
+    let fields: Fields
+}
+
+struct UpdateRequest: Decodable {
+    let eventId: String
+    let occurrenceStart: String
+    let scope: String
+    let fields: Fields
+    /// Wall-clock seconds the occurrence moved; applied to the series for scope "all".
+    let startShift: Double
+    let endShift: Double
+}
+
+struct DeleteRequest: Decodable {
+    let eventId: String
+    let occurrenceStart: String
+    let scope: String
+}
+
+func readRequest<T: Decodable>(_ type: T.Type) throws -> T {
+    try JSONDecoder().decode(type, from: FileHandle.standardInput.readDataToEndOfFile())
+}
+
+func localDay(_ text: String) throws -> Date {
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.timeZone = .current
+    formatter.dateFormat = "yyyy-MM-dd"
+    guard let date = formatter.date(from: text) else { throw Failure(message: "Invalid date: \(text)") }
+    return date
+}
+
+func apply(_ fields: Fields, to event: EKEvent, timesToo: Bool = true) throws {
+    event.title = fields.title
+    event.location = fields.location
+    event.availability = fields.busy ? .busy : .free
+    if let notes = fields.notes { event.notes = notes }
+    guard timesToo else { return }
+    event.isAllDay = fields.allDay
+    if fields.allDay {
+        event.startDate = try localDay(fields.start)
+        // EventKit ends all-day events inside their last day; the app's end is the day after.
+        event.endDate = try localDay(fields.end).addingTimeInterval(-1)
+    } else {
+        event.startDate = try parseDate(fields.start)
+        event.endDate = try parseDate(fields.end)
+    }
+}
+
+/// Finds one occurrence: recurring events share an identifier, so the start time picks the right one.
+func occurrence(_ store: EKEventStore, id: String, start: String) throws -> EKEvent {
+    let date = try start.count == 10 ? localDay(start) : parseDate(start)
+    let predicate = store.predicateForEvents(withStart: date.addingTimeInterval(-1), end: date.addingTimeInterval(1), calendars: nil)
+    guard let event = store.events(matching: predicate).first(where: {
+        $0.eventIdentifier == id && abs($0.startDate.timeIntervalSince(date)) < 1
+    }) else {
+        throw Failure(message: "Event not found; it may have changed in Calendar. Reload and try again.")
+    }
+    return event
+}
+
+/// For scope "all", the series is edited through its first occurrence with span .futureEvents.
+func series(_ store: EKEventStore, of event: EKEvent) -> EKEvent {
+    guard event.hasRecurrenceRules, let id = event.eventIdentifier, let first = store.event(withIdentifier: id) else { return event }
+    return first
 }
 
 func statusName(_ status: EKAuthorizationStatus) -> String {
@@ -122,8 +208,47 @@ func run(_ arguments: [String]) async throws -> any Encodable {
             .filter { $0.status != .canceled }
             .map(eventInfo)
 
+    case "create":
+        try requireAccess()
+        let request = try readRequest(CreateRequest.self)
+        guard let calendar = store.calendar(withIdentifier: request.calendarId) else {
+            throw Failure(message: "Calendar not found")
+        }
+        let event = EKEvent(eventStore: store)
+        event.calendar = calendar
+        try apply(request.fields, to: event)
+        try store.save(event, span: .thisEvent, commit: true)
+        return eventInfo(event)
+
+    case "update":
+        try requireAccess()
+        let request = try readRequest(UpdateRequest.self)
+        let found = try occurrence(store, id: request.eventId, start: request.occurrenceStart)
+        if request.scope == "all" && found.hasRecurrenceRules {
+            let first = series(store, of: found)
+            try apply(request.fields, to: first, timesToo: false)
+            first.startDate = first.startDate.addingTimeInterval(request.startShift)
+            first.endDate = first.endDate.addingTimeInterval(request.endShift)
+            try store.save(first, span: .futureEvents, commit: true)
+        } else {
+            try apply(request.fields, to: found)
+            try store.save(found, span: .thisEvent, commit: true)
+        }
+        return ["ok": true]
+
+    case "delete":
+        try requireAccess()
+        let request = try readRequest(DeleteRequest.self)
+        let found = try occurrence(store, id: request.eventId, start: request.occurrenceStart)
+        if request.scope == "all" && found.hasRecurrenceRules {
+            try store.remove(series(store, of: found), span: .futureEvents, commit: true)
+        } else {
+            try store.remove(found, span: .thisEvent, commit: true)
+        }
+        return ["ok": true]
+
     default:
-        throw Failure(message: "Usage: eventkit-helper status | request-access | calendars | events <start> <end>")
+        throw Failure(message: "Usage: eventkit-helper status | request-access | calendars | events <start> <end> | create | update | delete")
     }
 }
 
