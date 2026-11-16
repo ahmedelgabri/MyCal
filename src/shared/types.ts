@@ -51,6 +51,29 @@ export interface CalendarEvent {
   videoUrl?: string
 }
 
+/** What can be written to an event. Dates follow CalendarEvent: instants, or `YYYY-MM-DD` when all-day. */
+export interface EventFields {
+  title: string
+  start: string
+  end: string
+  allDay: boolean
+  busy: boolean
+  location?: string
+  description?: string
+}
+
+/** For an occurrence of a recurring event: change just it, or the whole series. */
+export type EditScope = 'this' | 'all'
+
+export interface EventChange {
+  sourceId: string
+  id: string
+  /** The event as it was before the change; locates EventKit occurrences and shifts series. */
+  previous: EventFields
+  fields: EventFields
+  scope: EditScope
+}
+
 export interface SourceError {
   sourceId: string
   message: string

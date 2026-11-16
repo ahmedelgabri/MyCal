@@ -1,5 +1,9 @@
-import type { CalendarEvent } from '../../shared/types'
-import { getJson, requireEnv, type ProviderAdapter } from './types'
+import type { CalendarEvent, EventFields } from '../../shared/types'
+import { shiftNaive, wallClockShift } from './edits'
+import { getJson, requireEnv, sendJson, type ProviderAdapter } from './types'
+
+const GRAPH = 'https://graph.microsoft.com/v1.0'
+const UTC_HEADERS = { Prefer: 'outlook.timezone="UTC"' }
 
 export interface GraphEvent {
   id: string
@@ -10,6 +14,7 @@ export interface GraphEvent {
   responseStatus?: { response?: string }
   isOrganizer?: boolean
   type?: 'singleInstance' | 'occurrence' | 'exception' | 'seriesMaster'
+  seriesMasterId?: string
   location?: { displayName?: string }
   /** Plain-text start of the body; the full body is HTML. */
   bodyPreview?: string
@@ -48,6 +53,32 @@ export function normalizeGraphEvent(event: GraphEvent, sourceId: string): Calend
   }
 }
 
+/**
+ * Request body for create and patch. The description is never written: Graph only
+ * returns a short plain-text preview of the HTML body, and writing it back would
+ * replace the full body.
+ */
+export function graphEventBody(fields: EventFields): Record<string, unknown> {
+  // All-day events start and end at midnight; timed ones are sent as UTC.
+  const time = (value: string) =>
+    fields.allDay
+      ? { dateTime: `${value}T00:00:00`, timeZone: 'UTC' }
+      : { dateTime: new Date(value).toISOString().slice(0, 19), timeZone: 'UTC' }
+  return {
+    subject: fields.title,
+    isAllDay: fields.allDay,
+    showAs: fields.busy ? 'busy' : 'free',
+    location: { displayName: fields.location ?? '' },
+    start: time(fields.start),
+    end: time(fields.end),
+  }
+}
+
+async function seriesMasterId(accessToken: string, eventId: string): Promise<string> {
+  const event = await getJson<GraphEvent>(`${GRAPH}/me/events/${eventId}?$select=seriesMasterId`, accessToken)
+  return event.seriesMasterId ?? eventId
+}
+
 export const microsoft: ProviderAdapter = {
   oauthClient: () => ({
     authorizeUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
@@ -65,6 +96,33 @@ export const microsoft: ProviderAdapter = {
 
   // Only the default calendar for now; Graph's /me/calendars can list the rest later.
   listCalendars: async () => [{ id: 'primary', title: 'Calendar', writable: true }],
+
+  async createEvent(accessToken, _calendar, sourceId, fields) {
+    const created = await sendJson<GraphEvent>('POST', `${GRAPH}/me/events`, accessToken, graphEventBody(fields), UTC_HEADERS)
+    return normalizeGraphEvent(created!, sourceId)!
+  },
+
+  async updateEvent(accessToken, _calendarId, { id, previous, fields, scope }) {
+    if (scope === 'this') {
+      await sendJson('PATCH', `${GRAPH}/me/events/${id}`, accessToken, graphEventBody(fields))
+      return
+    }
+    const masterId = await seriesMasterId(accessToken, id)
+    // Without the UTC header Graph returns the series in its own time zone, which is what gets shifted.
+    const master = await getJson<GraphEvent>(`${GRAPH}/me/events/${masterId}?$select=start,end`, accessToken)
+    const shift = wallClockShift(previous, fields)
+    const { start: _start, end: _end, ...rest } = graphEventBody(fields)
+    await sendJson('PATCH', `${GRAPH}/me/events/${masterId}`, accessToken, {
+      ...rest,
+      start: { dateTime: shiftNaive(master.start.dateTime, shift.start), timeZone: master.start.timeZone },
+      end: { dateTime: shiftNaive(master.end.dateTime, shift.end), timeZone: master.end.timeZone },
+    })
+  },
+
+  async deleteEvent(accessToken, _calendarId, eventId, scope) {
+    const target = scope === 'all' ? await seriesMasterId(accessToken, eventId) : eventId
+    await sendJson('DELETE', `${GRAPH}/me/events/${target}`, accessToken)
+  },
 
   async fetchEvents(accessToken, _calendar, sourceId, range) {
     const events: CalendarEvent[] = []

@@ -1,9 +1,15 @@
-import type { CalendarEvent } from '../../shared/types'
-import { getJson, requireEnv, type ProviderAdapter, type RemoteCalendar } from './types'
+import type { CalendarEvent, EventFields } from '../../shared/types'
+import { localTimeZone, shiftNaive, wallClockShift } from './edits'
+import { getJson, requireEnv, sendJson, type ProviderAdapter, type RemoteCalendar } from './types'
+
+const API = 'https://www.googleapis.com/calendar/v3'
+const eventUrl = (calendarId: string, eventId?: string): string =>
+  `${API}/calendars/${encodeURIComponent(calendarId)}/events${eventId ? `/${encodeURIComponent(eventId)}` : ''}`
 
 interface GoogleTime {
   dateTime?: string
   date?: string
+  timeZone?: string
 }
 
 export interface GoogleEvent {
@@ -73,6 +79,37 @@ export function normalizeGoogleEvent(
   }
 }
 
+/**
+ * Request body for create and patch. Both date fields are always sent, one as null,
+ * because patching an event between all-day and timed otherwise fails. The description
+ * is only sent when it changed: it is HTML in Google and the editor works in plain text.
+ */
+export function googleEventBody(fields: EventFields, previous?: EventFields): Record<string, unknown> {
+  const time = (value: string) =>
+    fields.allDay
+      ? { date: value, dateTime: null, timeZone: null }
+      : { dateTime: value, date: null, timeZone: localTimeZone() }
+  return {
+    summary: fields.title,
+    location: fields.location ?? '',
+    transparency: fields.busy ? 'opaque' : 'transparent',
+    start: time(fields.start),
+    end: time(fields.end),
+    ...(!previous || fields.description !== previous.description ? { description: fields.description ?? '' } : {}),
+  }
+}
+
+/** Moves a series start or end by a wall-clock delta, in the series' own time zone. */
+function shiftGoogleTime(time: GoogleTime, deltaMs: number): GoogleTime {
+  if (time.date) return { date: shiftNaive(time.date, deltaMs) }
+  return { dateTime: shiftNaive(time.dateTime!, deltaMs), timeZone: time.timeZone ?? localTimeZone() }
+}
+
+async function seriesId(accessToken: string, calendarId: string, eventId: string): Promise<string> {
+  const instance = await getJson<GoogleEvent>(eventUrl(calendarId, eventId), accessToken)
+  return instance.recurringEventId ?? eventId
+}
+
 export function normalizeGoogleCalendar(entry: GoogleCalendarListEntry): RemoteCalendar {
   return {
     id: entry.id,
@@ -113,6 +150,32 @@ export const google: ProviderAdapter = {
     } while (pageToken)
 
     return sortGoogleCalendars(entries).map(normalizeGoogleCalendar)
+  },
+
+  async createEvent(accessToken, calendar, sourceId, fields) {
+    const created = await sendJson<GoogleEvent>('POST', eventUrl(calendar.id), accessToken, googleEventBody(fields))
+    return normalizeGoogleEvent(created!, sourceId, calendar.writable)!
+  },
+
+  async updateEvent(accessToken, calendarId, { id, previous, fields, scope }) {
+    if (scope === 'this') {
+      await sendJson('PATCH', eventUrl(calendarId, id), accessToken, googleEventBody(fields, previous))
+      return
+    }
+    const masterId = await seriesId(accessToken, calendarId, id)
+    const master = await getJson<GoogleEvent>(eventUrl(calendarId, masterId), accessToken)
+    const shift = wallClockShift(previous, fields)
+    const { start: _start, end: _end, ...rest } = googleEventBody(fields, previous)
+    await sendJson('PATCH', eventUrl(calendarId, masterId), accessToken, {
+      ...rest,
+      start: shiftGoogleTime(master.start, shift.start),
+      end: shiftGoogleTime(master.end, shift.end),
+    })
+  },
+
+  async deleteEvent(accessToken, calendarId, eventId, scope) {
+    const target = scope === 'all' ? await seriesId(accessToken, calendarId, eventId) : eventId
+    await sendJson('DELETE', eventUrl(calendarId, target), accessToken)
   },
 
   async fetchEvents(accessToken, calendar, sourceId, range) {

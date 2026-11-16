@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeGoogleCalendar, normalizeGoogleEvent, sortGoogleCalendars, type GoogleEvent } from './google'
-import { normalizeGraphEvent, type GraphEvent } from './microsoft'
+import {
+  googleEventBody,
+  normalizeGoogleCalendar,
+  normalizeGoogleEvent,
+  sortGoogleCalendars,
+  type GoogleEvent,
+} from './google'
+import { graphEventBody, normalizeGraphEvent, type GraphEvent } from './microsoft'
 
 describe('Google event normalization', () => {
   const timed: GoogleEvent = {
@@ -154,5 +160,59 @@ describe('Google calendar list', () => {
       { id: 'family', summary: 'Family' },
     ])
     expect(sorted.map((c) => c.id)).toEqual(['me@gmail.com', 'holidays', 'family'])
+  })
+})
+
+describe('Google request body', () => {
+  const fields = {
+    title: 'Dentist',
+    start: '2026-11-18T13:00:00.000Z',
+    end: '2026-11-18T14:00:00.000Z',
+    allDay: false,
+    busy: true,
+    location: 'Main St 1',
+    description: 'Bring card',
+  }
+
+  it('sends both date fields so switching to timed clears the date', () => {
+    const body = googleEventBody(fields)
+    expect(body['start']).toEqual({ dateTime: fields.start, date: null, timeZone: expect.any(String) })
+    expect(body['transparency']).toBe('opaque')
+  })
+
+  it('sends dates only for all-day events', () => {
+    const body = googleEventBody({ ...fields, allDay: true, start: '2026-11-20', end: '2026-11-21' })
+    expect(body['start']).toEqual({ date: '2026-11-20', dateTime: null, timeZone: null })
+  })
+
+  it('leaves the HTML description alone unless the user changed it', () => {
+    expect(googleEventBody(fields, fields)).not.toHaveProperty('description')
+    expect(googleEventBody({ ...fields, description: 'New' }, fields)['description']).toBe('New')
+  })
+})
+
+describe('Graph request body', () => {
+  it('sends timed events as UTC and never the description', () => {
+    const body = graphEventBody({
+      title: 'Standup',
+      start: '2026-11-18T09:00:00.000Z',
+      end: '2026-11-18T09:15:00.000Z',
+      allDay: false,
+      busy: false,
+      description: 'only a preview',
+    })
+    expect(body).toEqual({
+      subject: 'Standup',
+      isAllDay: false,
+      showAs: 'free',
+      location: { displayName: '' },
+      start: { dateTime: '2026-11-18T09:00:00', timeZone: 'UTC' },
+      end: { dateTime: '2026-11-18T09:15:00', timeZone: 'UTC' },
+    })
+  })
+
+  it('starts and ends all-day events at midnight', () => {
+    const body = graphEventBody({ title: 'Off', start: '2026-11-20', end: '2026-11-21', allDay: true, busy: true })
+    expect(body['start']).toEqual({ dateTime: '2026-11-20T00:00:00', timeZone: 'UTC' })
   })
 })
