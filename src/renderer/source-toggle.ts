@@ -30,3 +30,14 @@ export function createSourceToggle(options: {
   toggle.addEventListener('click', options.onToggle)
   return toggle
 }
+
+/** The hover button on a calendar row that opens the color picker. */
+export function createColorButton(label: string, onClick: (anchor: DOMRect) => void): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'calendar-color'
+  button.title = 'Change color'
+  button.setAttribute('aria-label', `Change color of ${label}`)
+  button.addEventListener('click', () => onClick(button.getBoundingClientRect()))
+  return button
+}

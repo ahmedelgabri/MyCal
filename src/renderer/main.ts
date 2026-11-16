@@ -3,6 +3,7 @@ import './styles.css'
 import type { Provider } from '../shared/types'
 import { createAccountsPanel } from './accounts-panel'
 import { createCalendarView, type ViewName } from './calendar-view'
+import { openColorPicker } from './color-picker'
 import { createEventActions } from './event-actions'
 import { createEventPopover } from './event-popover'
 import { createMacPanel } from './mac-panel'
@@ -13,6 +14,7 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 const HIDDEN_KEY = 'hidden-accounts'
 const VIEW_KEY = 'view'
 const SHOW_DECLINED_KEY = 'show-declined'
+const COLOR_OVERRIDES_KEY = 'color-overrides'
 
 // Visibility and view choice are local conveniences; losing them is harmless.
 function loadSet(key: string): Set<string> {
@@ -24,6 +26,13 @@ function loadSet(key: string): Set<string> {
 }
 
 const hidden = loadSet(HIDDEN_KEY)
+const colorOverrides: Record<string, string> = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(COLOR_OVERRIDES_KEY) ?? '{}') as Record<string, string>
+  } catch {
+    return {}
+  }
+})()
 
 /** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
 const FALLBACK_COLOR = '#8e8e93'
@@ -143,6 +152,8 @@ const panel = createAccountsPanel($<HTMLUListElement>('account-list'), {
     await refreshAccounts()
   },
   onReconnect: (provider) => void addAccount(provider),
+  onColor: (sourceId, anchor) => void changeColor(sourceId, anchor),
+  colorOverride: (sourceId) => colorOverrides[sourceId],
 })
 
 const macPanel = createMacPanel($('mac-section'), $('mac-calendars'), {
@@ -153,7 +164,29 @@ const macPanel = createMacPanel($('mac-section'), $('mac-calendars'), {
     view.reload()
   },
   onOpenSettings: () => void window.calendar.openMacPrivacySettings(),
+  onColor: (sourceId, anchor) => void changeColor(sourceId, anchor),
 })
+
+async function changeColor(sourceId: string, anchor: DOMRect): Promise<void> {
+  const color = await openColorPicker(anchor, colorOf(sourceId))
+  if (!color) return
+  try {
+    const result = await window.calendar.setCalendarColor(sourceId, color)
+    // Providers that store the color become the source of truth again.
+    if (result === 'local') colorOverrides[sourceId] = color
+    else delete colorOverrides[sourceId]
+    save(COLOR_OVERRIDES_KEY, JSON.stringify(colorOverrides))
+
+    if (sourceId.startsWith('mac:')) {
+      macPanel.setCalendars(await window.calendar.macCalendars())
+      view.redraw()
+    } else {
+      await refreshAccounts()
+    }
+  } catch (err) {
+    toast(String((err as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+  }
+}
 
 async function refreshAccounts(): Promise<void> {
   const { accounts, errors } = await window.calendar.listAccounts()

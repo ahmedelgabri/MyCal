@@ -1,12 +1,15 @@
 import type { AccountWithCalendars, Provider, SourceError } from '../shared/types'
 import { colorFor } from './colors'
-import { createSourceToggle } from './source-toggle'
+import { createColorButton, createSourceToggle } from './source-toggle'
 
 interface Options {
   isVisible(sourceId: string): boolean
   onToggle(sourceId: string): void
   onRemove(account: AccountWithCalendars): void
   onReconnect(provider: Provider): void
+  onColor(sourceId: string, anchor: DOMRect): void
+  /** A color kept only in MyCal, for providers that cannot store one. */
+  colorOverride(sourceId: string): string | undefined
 }
 
 const providerLabel: Record<Provider, string> = { google: 'Google', microsoft: 'Microsoft' }
@@ -79,6 +82,7 @@ export function createAccountsPanel(list: HTMLUListElement, options: Options) {
                 checked: options.isVisible(calendar.id),
                 onToggle: () => options.onToggle(calendar.id),
               }),
+              createColorButton(calendar.title, (anchor) => options.onColor(calendar.id, anchor)),
             )
             return item
           }),
@@ -94,9 +98,11 @@ export function createAccountsPanel(list: HTMLUListElement, options: Options) {
     setAccounts(next: AccountWithCalendars[], errors: SourceError[]): void {
       accounts = next
       listErrors = errors
-      // Provider colors win; calendars without one take the palette by account order.
+      // A local choice wins, then the provider's color; the rest take the palette by account order.
       colors = new Map(
-        next.flatMap((account, i) => account.calendars.map((c) => [c.id, c.color ?? colorFor(i)] as const)),
+        next.flatMap((account, i) =>
+          account.calendars.map((c) => [c.id, options.colorOverride(c.id) ?? c.color ?? colorFor(i)] as const),
+        ),
       )
       render()
     },

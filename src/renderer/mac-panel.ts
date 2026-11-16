@@ -1,11 +1,12 @@
 import type { MacCalendars, SourceError } from '../shared/types'
-import { createSourceToggle } from './source-toggle'
+import { createColorButton, createSourceToggle } from './source-toggle'
 
 interface Options {
   isVisible(sourceId: string): boolean
   onToggle(sourceId: string): void
   onRequestAccess(): void
   onOpenSettings(): void
+  onColor(sourceId: string, anchor: DOMRect): void
 }
 
 const button = (text: string, onClick: () => void): HTMLButtonElement => {
@@ -48,6 +49,7 @@ export function createMacPanel(section: HTMLElement, body: HTMLElement, options:
               checked: options.isVisible(calendar.id),
               onToggle: () => options.onToggle(calendar.id),
             }),
+            createColorButton(calendar.title, (anchor) => options.onColor(calendar.id, anchor)),
           )
           return item
         }),

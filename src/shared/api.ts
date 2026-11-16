@@ -26,6 +26,8 @@ export interface CalendarApi {
   /** Shows the macOS permission prompt the first time; later calls only report the status. */
   requestMacAccess(): Promise<MacCalendars>
   openMacPrivacySettings(): Promise<void>
+  /** "saved" when the provider stored it; "local" when only MyCal can keep it (Microsoft). */
+  setCalendarColor(sourceId: string, color: string): Promise<'saved' | 'local'>
 }
 
 export const channels = {
@@ -39,4 +41,5 @@ export const channels = {
   macCalendars: 'mac:calendars',
   requestMacAccess: 'mac:request-access',
   openMacPrivacySettings: 'mac:open-privacy-settings',
+  setCalendarColor: 'calendars:set-color',
 } as const satisfies Record<keyof CalendarApi, string>

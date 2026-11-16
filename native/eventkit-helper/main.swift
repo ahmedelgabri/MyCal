@@ -9,6 +9,7 @@
 //   eventkit-helper create   < {"calendarId", "fields"}
 //   eventkit-helper update   < {"eventId", "occurrenceStart", "scope", "fields", "startShift", "endShift"}
 //   eventkit-helper delete   < {"eventId", "occurrenceStart", "scope"}
+//   eventkit-helper set-color < {"calendarId", "color": "#rrggbb"}
 //
 // Writes read JSON from stdin, so event text never appears in process arguments.
 
@@ -70,6 +71,18 @@ struct UpdateRequest: Decodable {
     /// Wall-clock seconds the occurrence moved; applied to the series for scope "all".
     let startShift: Double
     let endShift: Double
+}
+
+struct ColorRequest: Decodable {
+    let calendarId: String
+    let color: String
+}
+
+func cgColor(hex: String) throws -> CGColor {
+    let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+    guard digits.count == 6, let value = UInt32(digits, radix: 16) else { throw Failure(message: "Invalid color: \(hex)") }
+    let channel = { (shift: UInt32) in CGFloat((value >> shift) & 0xff) / 255 }
+    return CGColor(srgbRed: channel(16), green: channel(8), blue: channel(0), alpha: 1)
 }
 
 struct DeleteRequest: Decodable {
@@ -234,6 +247,16 @@ func run(_ arguments: [String]) async throws -> any Encodable {
             try apply(request.fields, to: found)
             try store.save(found, span: .thisEvent, commit: true)
         }
+        return ["ok": true]
+
+    case "set-color":
+        try requireAccess()
+        let request = try readRequest(ColorRequest.self)
+        guard let calendar = store.calendar(withIdentifier: request.calendarId) else {
+            throw Failure(message: "Calendar not found")
+        }
+        calendar.cgColor = try cgColor(hex: request.color)
+        try store.saveCalendar(calendar, commit: true)
         return ["ok": true]
 
     case "delete":

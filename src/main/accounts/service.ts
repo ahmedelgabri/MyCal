@@ -133,6 +133,19 @@ export function createAccountService(store: AccountStore) {
       await providers[account.provider].updateEvent(token, calendar.id, change)
     },
 
+    /** Returns false when the provider cannot store the color, so the caller keeps it locally. */
+    async setCalendarColor(sourceId: string, color: string): Promise<boolean> {
+      const { account, calendar, token } = await locate(sourceId)
+      const adapter = providers[account.provider]
+      if (!adapter.setCalendarColor) return false
+      await adapter.setCalendarColor(token, calendar.id, color)
+      calendarLists.set(
+        account.id,
+        (calendarLists.get(account.id) ?? []).map((c) => (c.id === calendar.id ? { ...c, color } : c)),
+      )
+      return true
+    },
+
     async deleteEvent(sourceId: string, eventId: string, scope: EditScope): Promise<void> {
       const { account, calendar, token } = await locate(sourceId)
       await providers[account.provider].deleteEvent(token, calendar.id, eventId, scope)

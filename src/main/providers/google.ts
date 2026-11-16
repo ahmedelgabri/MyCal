@@ -173,6 +173,12 @@ export const google: ProviderAdapter = {
     })
   },
 
+  async setCalendarColor(accessToken, calendarId, color) {
+    // colorRgbFormat lets the calendar list take any hex color instead of a palette index.
+    const url = `${API}/users/me/calendarList/${encodeURIComponent(calendarId)}?colorRgbFormat=true`
+    await sendJson('PATCH', url, accessToken, { backgroundColor: color, foregroundColor: '#ffffff' })
+  },
+
   async deleteEvent(accessToken, calendarId, eventId, scope) {
     const target = scope === 'all' ? await seriesId(accessToken, calendarId, eventId) : eventId
     await sendJson('DELETE', eventUrl(calendarId, target), accessToken)

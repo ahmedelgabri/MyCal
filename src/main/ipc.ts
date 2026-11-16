@@ -42,6 +42,14 @@ export function registerIpc(): void {
     isMacSource(sourceId) ? mac.deleteEvent(id, start, scope) : accounts.deleteEvent(sourceId, id, scope),
   )
 
+  ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) => {
+    if (isMacSource(sourceId)) {
+      await mac.setCalendarColor(sourceId, color)
+      return 'saved'
+    }
+    return (await accounts.setCalendarColor(sourceId, color)) ? 'saved' : 'local'
+  })
+
   ipcMain.handle(channels.events, async (_e, start: string, end: string): Promise<EventsResult> => {
     const range = { start: new Date(start), end: new Date(end) }
     const results = await Promise.all([accounts.events(range), mac.events(range)])

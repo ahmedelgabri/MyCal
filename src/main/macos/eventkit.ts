@@ -126,6 +126,10 @@ export function createEventKit(helperPath: string) {
       return calendars()
     },
 
+    async setCalendarColor(sourceId: string, color: string): Promise<void> {
+      await write('set-color', { calendarId: calendarIdOf(sourceId), color })
+    },
+
     async createEvent(sourceId: string, fields: EventFields): Promise<CalendarEvent> {
       const created = await write<HelperEvent>('create', {
         calendarId: calendarIdOf(sourceId),
