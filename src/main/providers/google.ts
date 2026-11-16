@@ -14,6 +14,14 @@ export interface GoogleEvent {
   end: GoogleTime
   transparency?: 'opaque' | 'transparent'
   attendees?: { self?: boolean; responseStatus?: string }[]
+  organizer?: { self?: boolean }
+  guestsCanModify?: boolean
+  recurringEventId?: string
+  location?: string
+  description?: string
+  htmlLink?: string
+  hangoutLink?: string
+  conferenceData?: { entryPoints?: { entryPointType: string; uri: string }[] }
 }
 
 export interface GoogleCalendarListEntry {
@@ -23,6 +31,7 @@ export interface GoogleCalendarListEntry {
   summaryOverride?: string
   backgroundColor?: string
   primary?: boolean
+  accessRole?: 'owner' | 'writer' | 'reader' | 'freeBusyReader'
 }
 
 interface GoogleCalendarListPage {
@@ -35,11 +44,16 @@ interface GoogleEventsPage {
   nextPageToken?: string
 }
 
-export function normalizeGoogleEvent(event: GoogleEvent, sourceId: string): CalendarEvent | null {
+export function normalizeGoogleEvent(
+  event: GoogleEvent,
+  sourceId: string,
+  calendarWritable: boolean,
+): CalendarEvent | null {
   if (event.status === 'cancelled') return null
 
   const allDay = Boolean(event.start.date)
-  const declined = event.attendees?.some((a) => a.self && a.responseStatus === 'declined') ?? false
+  // Events without an organizer field were created on this calendar by its owner.
+  const organizedByMe = event.organizer?.self ?? true
 
   return {
     id: event.id,
@@ -48,12 +62,24 @@ export function normalizeGoogleEvent(event: GoogleEvent, sourceId: string): Cale
     start: allDay ? event.start.date! : new Date(event.start.dateTime!).toISOString(),
     end: allDay ? event.end.date! : new Date(event.end.dateTime!).toISOString(),
     allDay,
-    busy: event.transparency !== 'transparent' && !declined,
+    busy: event.transparency !== 'transparent',
+    declined: event.attendees?.some((a) => a.self && a.responseStatus === 'declined') ?? false,
+    recurring: Boolean(event.recurringEventId),
+    editable: calendarWritable && (organizedByMe || Boolean(event.guestsCanModify)),
+    location: event.location,
+    description: event.description,
+    url: event.htmlLink,
+    videoUrl: event.hangoutLink ?? event.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri,
   }
 }
 
 export function normalizeGoogleCalendar(entry: GoogleCalendarListEntry): RemoteCalendar {
-  return { id: entry.id, title: entry.summaryOverride ?? entry.summary, color: entry.backgroundColor }
+  return {
+    id: entry.id,
+    title: entry.summaryOverride ?? entry.summary,
+    color: entry.backgroundColor,
+    writable: entry.accessRole === 'owner' || entry.accessRole === 'writer',
+  }
 }
 
 /** Google lists calendars in no fixed order; the primary one goes first, like in Google Calendar. */
@@ -89,12 +115,12 @@ export const google: ProviderAdapter = {
     return sortGoogleCalendars(entries).map(normalizeGoogleCalendar)
   },
 
-  async fetchEvents(accessToken, calendarId, sourceId, range) {
+  async fetchEvents(accessToken, calendar, sourceId, range) {
     const events: CalendarEvent[] = []
     let pageToken: string | undefined
 
     do {
-      const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`)
+      const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendar.id)}/events`)
       url.search = new URLSearchParams({
         timeMin: range.start.toISOString(),
         timeMax: range.end.toISOString(),
@@ -105,7 +131,7 @@ export const google: ProviderAdapter = {
 
       const page = await getJson<GoogleEventsPage>(url.toString(), accessToken)
       for (const item of page.items) {
-        const event = normalizeGoogleEvent(item, sourceId)
+        const event = normalizeGoogleEvent(item, sourceId, calendar.writable)
         if (event) events.push(event)
       }
       pageToken = page.nextPageToken

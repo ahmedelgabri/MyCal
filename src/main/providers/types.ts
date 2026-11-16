@@ -11,13 +11,14 @@ export interface RemoteCalendar {
   id: string
   title: string
   color?: string
+  writable: boolean
 }
 
 export interface ProviderAdapter {
   oauthClient(): OAuthClient
   emailFromClaims(claims: Record<string, unknown>): string
   listCalendars(accessToken: string): Promise<RemoteCalendar[]>
-  fetchEvents(accessToken: string, calendarId: string, sourceId: string, range: TimeRange): Promise<CalendarEvent[]>
+  fetchEvents(accessToken: string, calendar: RemoteCalendar, sourceId: string, range: TimeRange): Promise<CalendarEvent[]>
 }
 
 export function requireEnv(name: string, value: string | undefined): string {

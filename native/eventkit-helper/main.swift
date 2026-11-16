@@ -17,6 +17,7 @@ struct CalendarInfo: Encodable {
     /// The account the calendar belongs to, such as "iCloud" or an Exchange address.
     let source: String
     let color: String
+    let writable: Bool
 }
 
 struct EventInfo: Encodable {
@@ -27,6 +28,12 @@ struct EventInfo: Encodable {
     let end: Date
     let allDay: Bool
     let busy: Bool
+    let declined: Bool
+    let recurring: Bool
+    let editable: Bool
+    let location: String?
+    let notes: String?
+    let url: String?
 }
 
 struct Failure: Error {
@@ -76,7 +83,14 @@ func eventInfo(_ event: EKEvent) -> EventInfo {
         start: event.startDate,
         end: event.endDate,
         allDay: event.isAllDay,
-        busy: event.availability != .free && !declined
+        busy: event.availability != .free,
+        declined: declined,
+        recurring: event.hasRecurrenceRules,
+        // Invitations from others can only be answered, not changed.
+        editable: event.calendar.allowsContentModifications && (event.organizer?.isCurrentUser ?? true),
+        location: event.location,
+        notes: event.notes,
+        url: event.url?.absoluteString
     )
 }
 
@@ -94,7 +108,9 @@ func run(_ arguments: [String]) async throws -> any Encodable {
     case "calendars":
         try requireAccess()
         return store.calendars(for: .event).map {
-            CalendarInfo(id: $0.calendarIdentifier, title: $0.title, source: $0.source?.title ?? "", color: hex($0.cgColor))
+            CalendarInfo(
+                id: $0.calendarIdentifier, title: $0.title, source: $0.source?.title ?? "", color: hex($0.cgColor),
+                writable: $0.allowsContentModifications)
         }
 
     case "events":

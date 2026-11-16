@@ -12,7 +12,7 @@ describe('Google event normalization', () => {
   }
 
   it('converts timed events to UTC instants', () => {
-    expect(normalizeGoogleEvent(timed, 'acc')).toEqual({
+    expect(normalizeGoogleEvent(timed, 'acc', true)).toEqual({
       id: 'g1',
       sourceId: 'acc',
       title: 'Dentist',
@@ -20,6 +20,9 @@ describe('Google event normalization', () => {
       end: '2026-11-18T14:00:00.000Z',
       allDay: false,
       busy: true,
+      declined: false,
+      recurring: false,
+      editable: true,
     })
   })
 
@@ -27,18 +30,49 @@ describe('Google event normalization', () => {
     const event = normalizeGoogleEvent(
       { id: 'g2', start: { date: '2026-11-20' }, end: { date: '2026-11-21' } },
       'acc',
+      true,
     )
     expect(event).toMatchObject({ start: '2026-11-20', end: '2026-11-21', allDay: true, title: '(no title)' })
   })
 
   it('drops cancelled events', () => {
-    expect(normalizeGoogleEvent({ ...timed, status: 'cancelled' }, 'acc')).toBeNull()
+    expect(normalizeGoogleEvent({ ...timed, status: 'cancelled' }, 'acc', true)).toBeNull()
   })
 
-  it('marks transparent and declined events as not busy', () => {
-    expect(normalizeGoogleEvent({ ...timed, transparency: 'transparent' }, 'acc')?.busy).toBe(false)
+  it('keeps free and declined apart', () => {
+    expect(normalizeGoogleEvent({ ...timed, transparency: 'transparent' }, 'acc', true)).toMatchObject({
+      busy: false,
+      declined: false,
+    })
     const declined = { ...timed, attendees: [{ self: true, responseStatus: 'declined' }] }
-    expect(normalizeGoogleEvent(declined, 'acc')?.busy).toBe(false)
+    expect(normalizeGoogleEvent(declined, 'acc', true)).toMatchObject({ busy: true, declined: true })
+  })
+
+  it('allows editing only on writable calendars, for events the user organizes or guests may change', () => {
+    expect(normalizeGoogleEvent(timed, 'acc', false)?.editable).toBe(false)
+    const invite = { ...timed, organizer: { self: false } }
+    expect(normalizeGoogleEvent(invite, 'acc', true)?.editable).toBe(false)
+    expect(normalizeGoogleEvent({ ...invite, guestsCanModify: true }, 'acc', true)?.editable).toBe(true)
+  })
+
+  it('reads details and prefers the Meet link for video', () => {
+    const event = normalizeGoogleEvent(
+      {
+        ...timed,
+        recurringEventId: 'series',
+        location: 'Room 4',
+        htmlLink: 'https://calendar.google.com/event?eid=abc',
+        conferenceData: { entryPoints: [{ entryPointType: 'phone', uri: 'tel:+31' }, { entryPointType: 'video', uri: 'https://zoom.us/j/1' }] },
+      },
+      'acc',
+      true,
+    )
+    expect(event).toMatchObject({
+      recurring: true,
+      location: 'Room 4',
+      url: 'https://calendar.google.com/event?eid=abc',
+      videoUrl: 'https://zoom.us/j/1',
+    })
   })
 })
 
@@ -61,6 +95,9 @@ describe('Microsoft Graph event normalization', () => {
       end: '2026-11-18T09:15:00.000Z',
       allDay: false,
       busy: true,
+      declined: false,
+      recurring: false,
+      editable: true,
     })
   })
 
@@ -81,9 +118,19 @@ describe('Microsoft Graph event normalization', () => {
     expect(normalizeGraphEvent({ ...timed, isCancelled: true }, 'acc')).toBeNull()
   })
 
-  it('marks free and declined events as not busy', () => {
-    expect(normalizeGraphEvent({ ...timed, showAs: 'free' }, 'acc')?.busy).toBe(false)
-    expect(normalizeGraphEvent({ ...timed, responseStatus: { response: 'declined' } }, 'acc')?.busy).toBe(false)
+  it('keeps free and declined apart', () => {
+    expect(normalizeGraphEvent({ ...timed, showAs: 'free' }, 'acc')).toMatchObject({ busy: false, declined: false })
+    expect(normalizeGraphEvent({ ...timed, responseStatus: { response: 'declined' } }, 'acc')).toMatchObject({
+      busy: true,
+      declined: true,
+    })
+  })
+
+  it('treats invitations as read-only and occurrences as recurring', () => {
+    expect(normalizeGraphEvent({ ...timed, isOrganizer: false, type: 'occurrence' }, 'acc')).toMatchObject({
+      editable: false,
+      recurring: true,
+    })
   })
 })
 
@@ -91,7 +138,13 @@ describe('Google calendar list', () => {
   it('prefers the name the user gave a shared calendar and keeps Google colors', () => {
     expect(
       normalizeGoogleCalendar({ id: 'team@group.calendar.google.com', summary: 'Team', summaryOverride: 'Work team', backgroundColor: '#9fe1e7' }),
-    ).toEqual({ id: 'team@group.calendar.google.com', title: 'Work team', color: '#9fe1e7' })
+    ).toEqual({ id: 'team@group.calendar.google.com', title: 'Work team', color: '#9fe1e7', writable: false })
+  })
+
+  it('treats owner and writer access as writable', () => {
+    expect(normalizeGoogleCalendar({ id: 'a', summary: 'A', accessRole: 'owner' }).writable).toBe(true)
+    expect(normalizeGoogleCalendar({ id: 'b', summary: 'B', accessRole: 'writer' }).writable).toBe(true)
+    expect(normalizeGoogleCalendar({ id: 'c', summary: 'C', accessRole: 'reader' }).writable).toBe(false)
   })
 
   it('puts the primary calendar first', () => {

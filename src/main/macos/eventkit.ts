@@ -14,6 +14,12 @@ export interface HelperEvent {
   end: string
   allDay: boolean
   busy: boolean
+  declined: boolean
+  recurring: boolean
+  editable: boolean
+  location?: string
+  notes?: string
+  url?: string
 }
 
 interface HelperCalendar {
@@ -21,6 +27,7 @@ interface HelperCalendar {
   title: string
   source: string
   color: string
+  writable: boolean
 }
 
 export const macSourceId = (calendarId: string): string => `mac:${calendarId}`
@@ -50,6 +57,12 @@ export function normalizeMacEvent(event: HelperEvent): CalendarEvent {
     end: endText,
     allDay: event.allDay,
     busy: event.busy,
+    declined: event.declined,
+    recurring: event.recurring,
+    editable: event.editable,
+    location: event.location || undefined,
+    description: event.notes || undefined,
+    url: event.url || undefined,
   }
 }
 
@@ -73,7 +86,13 @@ export function createEventKit(helperPath: string) {
     const list = await helper<HelperCalendar[]>('calendars')
     return {
       access: current,
-      calendars: list.map((c) => ({ id: macSourceId(c.id), title: c.title, account: c.source, color: c.color })),
+      calendars: list.map((c) => ({
+        id: macSourceId(c.id),
+        title: c.title,
+        account: c.source,
+        color: c.color,
+        writable: c.writable,
+      })),
     }
   }
 

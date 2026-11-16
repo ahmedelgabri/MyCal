@@ -8,6 +8,13 @@ export interface GraphEvent {
   isCancelled?: boolean
   showAs?: 'free' | 'tentative' | 'busy' | 'oof' | 'workingElsewhere' | 'unknown'
   responseStatus?: { response?: string }
+  isOrganizer?: boolean
+  type?: 'singleInstance' | 'occurrence' | 'exception' | 'seriesMaster'
+  location?: { displayName?: string }
+  /** Plain-text start of the body; the full body is HTML. */
+  bodyPreview?: string
+  webLink?: string
+  onlineMeeting?: { joinUrl?: string } | null
   /** With `Prefer: outlook.timezone="UTC"`, dateTime is UTC without an offset suffix. */
   start: { dateTime: string; timeZone: string }
   end: { dateTime: string; timeZone: string }
@@ -30,7 +37,14 @@ export function normalizeGraphEvent(event: GraphEvent, sourceId: string): Calend
     start: event.isAllDay ? event.start.dateTime.slice(0, 10) : toInstant(event.start.dateTime),
     end: event.isAllDay ? event.end.dateTime.slice(0, 10) : toInstant(event.end.dateTime),
     allDay: event.isAllDay,
-    busy: event.showAs !== 'free' && event.responseStatus?.response !== 'declined',
+    busy: event.showAs !== 'free',
+    declined: event.responseStatus?.response === 'declined',
+    recurring: event.type === 'occurrence' || event.type === 'exception',
+    editable: event.isOrganizer ?? true,
+    location: event.location?.displayName || undefined,
+    description: event.bodyPreview || undefined,
+    url: event.webLink,
+    videoUrl: event.onlineMeeting?.joinUrl,
   }
 }
 
@@ -50,15 +64,16 @@ export const microsoft: ProviderAdapter = {
   emailFromClaims: (claims) => String(claims['email'] ?? claims['preferred_username']),
 
   // Only the default calendar for now; Graph's /me/calendars can list the rest later.
-  listCalendars: async () => [{ id: 'primary', title: 'Calendar' }],
+  listCalendars: async () => [{ id: 'primary', title: 'Calendar', writable: true }],
 
-  async fetchEvents(accessToken, _calendarId, sourceId, range) {
+  async fetchEvents(accessToken, _calendar, sourceId, range) {
     const events: CalendarEvent[] = []
     const first = new URL('https://graph.microsoft.com/v1.0/me/calendarView')
     first.search = new URLSearchParams({
       startDateTime: range.start.toISOString(),
       endDateTime: range.end.toISOString(),
-      $select: 'id,subject,isAllDay,isCancelled,showAs,responseStatus,start,end',
+      $select:
+        'id,subject,isAllDay,isCancelled,showAs,responseStatus,start,end,isOrganizer,type,location,bodyPreview,webLink,onlineMeeting',
       $top: '200',
     }).toString()
 

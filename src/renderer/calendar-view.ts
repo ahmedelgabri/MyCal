@@ -38,7 +38,7 @@ export function createCalendarView(el: HTMLElement, options: Options) {
     end: event.end,
     allDay: event.allDay,
     color: options.colorOf(event.sourceId),
-    className: event.busy ? '' : 'is-free',
+    className: event.busy && !event.declined ? '' : 'is-free',
   })
 
   const calendar = new Calendar(el, {

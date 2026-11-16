@@ -53,7 +53,7 @@ export function createAccountService(store: AccountStore) {
     const calendars = calendarLists.get(account.id) ?? (await fetchCalendarList(account))
     const results = await Promise.allSettled(
       calendars.map((calendar) =>
-        providers[account.provider].fetchEvents(token, calendar.id, calendarSourceId(account.id, calendar.id), range),
+        providers[account.provider].fetchEvents(token, calendar, calendarSourceId(account.id, calendar.id), range),
       ),
     )
 

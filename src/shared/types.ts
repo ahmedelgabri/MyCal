@@ -13,6 +13,8 @@ export interface AccountCalendar {
   title: string
   /** The color set in the provider, when it has one. */
   color?: string
+  /** False for calendars shared read-only and for subscriptions. */
+  writable: boolean
 }
 
 export interface AccountWithCalendars extends Account {
@@ -33,7 +35,20 @@ export interface CalendarEvent {
   start: string
   end: string
   allDay: boolean
+  /** False for events marked free; they do not block time. */
   busy: boolean
+  /** The user declined the invitation. */
+  declined: boolean
+  /** An occurrence of a recurring series. */
+  recurring: boolean
+  /** False when the calendar is read-only or someone else organizes the event. */
+  editable: boolean
+  location?: string
+  description?: string
+  /** Opens the event in its own app (Google Calendar, Outlook on the web). */
+  url?: string
+  /** Meeting link, such as Google Meet, Teams or Zoom. */
+  videoUrl?: string
 }
 
 export interface SourceError {
@@ -56,6 +71,7 @@ export interface MacCalendar {
   /** The account it belongs to in macOS Calendar, such as "iCloud". */
   account: string
   color: string
+  writable: boolean
 }
 
 export interface MacCalendars {

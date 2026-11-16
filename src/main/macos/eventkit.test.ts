@@ -15,6 +15,10 @@ describe('Mac event normalization', () => {
     end: '2026-11-18T13:45:00Z',
     allDay: false,
     busy: true,
+    declined: false,
+    recurring: false,
+    editable: true,
+    location: '',
   }
 
   it('tags events with the Mac calendar as source', () => {
@@ -26,6 +30,12 @@ describe('Mac event normalization', () => {
       end: '2026-11-18T13:45:00.000Z',
       allDay: false,
       busy: true,
+      declined: false,
+      recurring: false,
+      editable: true,
+      location: undefined,
+      description: undefined,
+      url: undefined,
     })
   })
 
