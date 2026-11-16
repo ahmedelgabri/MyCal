@@ -20,7 +20,8 @@
         # which would make Xcode's swiftc build the EventKit helper against them.
         default = pkgs.mkShellNoCC {
           packages = [
-            pkgs.nodejs_22
+            # Same major as the Node bundled with Electron 45.
+            pkgs.nodejs_24
             pkgs.pnpm
           ];
         };
