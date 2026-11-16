@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { monthGrid } from './dates'
+import { formatEventTime, monthGrid } from './dates'
 
 const iso = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -25,5 +25,26 @@ describe('monthGrid', () => {
     expect(new Set(march).size).toBe(42)
     expect(march).toContain('2026-03-29')
     expect(march).toContain('2026-03-30')
+  })
+})
+
+describe('formatEventTime', () => {
+  it('shows one date and a time range for a timed event', () => {
+    const text = formatEventTime(
+      { start: '2026-11-18T14:00:00.000Z', end: '2026-11-18T15:00:00.000Z', allDay: false },
+      'en-US',
+      'UTC',
+    )
+    expect(text).toMatch(/^Wed, Nov 18, 2:00\s–\s3:00\sPM$/)
+  })
+
+  it('shows a single day for a one-day all-day event', () => {
+    expect(formatEventTime({ start: '2026-11-20', end: '2026-11-21', allDay: true }, 'en-US')).toBe('Fri, Nov 20')
+  })
+
+  it('shows the last included day for a multi-day all-day event', () => {
+    expect(formatEventTime({ start: '2026-11-20', end: '2026-11-23', allDay: true }, 'en-US')).toMatch(
+      /^Fri, Nov 20\s–\sSun, Nov 22$/,
+    )
   })
 })

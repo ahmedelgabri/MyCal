@@ -1,4 +1,4 @@
-import { Calendar, type EventInput, type EventSourceFuncInfo } from 'fullcalendar'
+import { Calendar, joinClassNames, type EventInput, type EventSourceFuncInfo } from 'fullcalendar'
 import dayGridPlugin from 'fullcalendar/daygrid'
 import formaTheme from 'fullcalendar/themes/forma'
 import timeGridPlugin from 'fullcalendar/timegrid'
@@ -13,6 +13,8 @@ export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 interface Options {
   colorOf(sourceId: string): string
   isVisible(sourceId: string): boolean
+  showDeclined(): boolean
+  onEventClick(event: CalendarEvent, anchor: DOMRect): void
   onErrors(errors: SourceError[]): void
   onDatesChange(view: { type: ViewName; start: Date; end: Date; current: Date }): void
 }
@@ -38,7 +40,9 @@ export function createCalendarView(el: HTMLElement, options: Options) {
     end: event.end,
     allDay: event.allDay,
     color: options.colorOf(event.sourceId),
-    className: event.busy && !event.declined ? '' : 'is-free',
+    // Free and declined events do not block time, so both are drawn as outlines.
+    className: joinClassNames((!event.busy || event.declined) && 'is-free', event.declined && 'is-declined'),
+    extendedProps: { event },
   })
 
   const calendar = new Calendar(el, {
@@ -102,7 +106,14 @@ export function createCalendarView(el: HTMLElement, options: Options) {
         cache = { key, events: result.events }
         options.onErrors(result.errors)
       }
-      return cache.events.filter((e) => options.isVisible(e.sourceId)).map(toInput)
+      const showDeclined = options.showDeclined()
+      return cache.events
+        .filter((e) => options.isVisible(e.sourceId) && (showDeclined || !e.declined))
+        .map(toInput)
+    },
+
+    eventClick: ({ event, el: eventEl }) => {
+      options.onEventClick(event.extendedProps['event'] as CalendarEvent, eventEl.getBoundingClientRect())
     },
 
     datesSet: ({ view }) => {

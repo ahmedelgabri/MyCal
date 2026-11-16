@@ -107,6 +107,13 @@ export function createAccountsPanel(list: HTMLUListElement, options: Options) {
     colorOf(sourceId: string): string | undefined {
       return colors.get(sourceId)
     },
+    labelOf(sourceId: string): { calendar: string; account: string } | undefined {
+      for (const account of accounts) {
+        const calendar = account.calendars.find((c) => c.id === sourceId)
+        if (calendar) return { calendar: calendar.title, account: account.email }
+      }
+      return undefined
+    },
     render,
   }
 }

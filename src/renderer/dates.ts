@@ -19,3 +19,28 @@ export function monthGrid(day: Date): Date[][] {
     Array.from({ length: 7 }, (_, dow) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + week * 7 + dow)),
   )
 }
+
+/** "Wed, Nov 18, 3:00 – 4:00 PM", or a date range for all-day events. */
+export function formatEventTime(
+  event: { start: string; end: string; allDay: boolean },
+  locale?: string,
+  timeZone?: string,
+): string {
+  if (event.allDay) {
+    const [sy, sm, sd] = event.start.split('-').map(Number) as [number, number, number]
+    const [ey, em, ed] = event.end.split('-').map(Number) as [number, number, number]
+    // All-day ends are exclusive; people read the last day included.
+    const start = new Date(sy, sm - 1, sd)
+    const last = new Date(ey, em - 1, ed - 1)
+    const format = new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' })
+    return last > start ? format.formatRange(start, last) : format.format(start)
+  }
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone,
+  }).formatRange(new Date(event.start), new Date(event.end))
+}

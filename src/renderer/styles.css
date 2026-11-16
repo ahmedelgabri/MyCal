@@ -516,3 +516,130 @@ svg {
   font-weight: 500;
   color: var(--text-2);
 }
+
+/* Event popover */
+
+.popover {
+  position: fixed;
+  z-index: 20;
+  width: 320px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  user-select: text;
+}
+
+.popover-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.popover-swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 5px;
+  border-radius: 3px;
+  background: var(--ev);
+}
+
+.popover-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.popover-row {
+  margin-top: 6px;
+  padding-left: 22px;
+}
+
+.popover-time {
+  margin-top: 4px;
+}
+
+.popover-muted,
+.popover-location {
+  color: var(--text-2);
+}
+
+.popover-badges {
+  display: flex;
+  gap: 4px;
+}
+
+.badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.popover-join {
+  display: inline-block;
+  margin: 10px 0 0 22px;
+  padding: 5px 10px;
+  border-radius: var(--radius);
+  background: #2383e2;
+  color: #fff;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.popover-description {
+  margin: 10px 0 0 22px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  max-height: 160px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+}
+
+.popover-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.popover-link {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* Settings at the bottom of the sidebar */
+
+.settings {
+  margin-top: auto;
+  padding: 0 6px;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-2);
+}
+
+.setting input {
+  margin: 0;
+  accent-color: var(--text-2);
+}
+
+/* Declined events, when shown: outlined and struck through. */
+.is-declined.is-declined .ev-title {
+  text-decoration: line-through;
+}

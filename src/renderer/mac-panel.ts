@@ -91,6 +91,10 @@ export function createMacPanel(section: HTMLElement, body: HTMLElement, options:
     colorOf(sourceId: string): string | undefined {
       return state.calendars.find((c) => c.id === sourceId)?.color
     },
+    labelOf(sourceId: string): { calendar: string; account: string } | undefined {
+      const calendar = state.calendars.find((c) => c.id === sourceId)
+      return calendar && { calendar: calendar.title, account: calendar.account || 'On My Mac' }
+    },
     render,
   }
 }

@@ -3,6 +3,7 @@ import './styles.css'
 import type { Provider } from '../shared/types'
 import { createAccountsPanel } from './accounts-panel'
 import { createCalendarView, type ViewName } from './calendar-view'
+import { createEventPopover } from './event-popover'
 import { createMacPanel } from './mac-panel'
 import { createMiniMonth } from './mini-month'
 
@@ -10,6 +11,7 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 
 const HIDDEN_KEY = 'hidden-accounts'
 const VIEW_KEY = 'view'
+const SHOW_DECLINED_KEY = 'show-declined'
 
 // Visibility and view choice are local conveniences; losing them is harmless.
 function loadSet(key: string): Set<string> {
@@ -27,14 +29,38 @@ const FALLBACK_COLOR = '#8e8e93'
 const colorOf = (sourceId: string): string => panel.colorOf(sourceId) ?? macPanel.colorOf(sourceId) ?? FALLBACK_COLOR
 const isVisible = (sourceId: string): boolean => !hidden.has(sourceId)
 
+function save(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // Storage can be unavailable; the setting then resets next launch.
+  }
+}
+
+const showDeclined = $<HTMLInputElement>('show-declined')
+showDeclined.checked = (() => {
+  try {
+    return localStorage.getItem(SHOW_DECLINED_KEY) === 'true'
+  } catch {
+    return false
+  }
+})()
+showDeclined.addEventListener('change', () => {
+  save(SHOW_DECLINED_KEY, String(showDeclined.checked))
+  view.redraw()
+})
+
+const popover = createEventPopover({
+  describeSource: (sourceId) => ({
+    ...(panel.labelOf(sourceId) ?? macPanel.labelOf(sourceId) ?? { calendar: 'Calendar', account: '' }),
+    color: colorOf(sourceId),
+  }),
+})
+
 function toggleSource(sourceId: string): void {
   if (hidden.has(sourceId)) hidden.delete(sourceId)
   else hidden.add(sourceId)
-  try {
-    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]))
-  } catch {
-    // Storage can be unavailable; visibility then resets next launch.
-  }
+  save(HIDDEN_KEY, JSON.stringify([...hidden]))
   panel.render()
   macPanel.render()
   view.redraw()
@@ -52,6 +78,8 @@ const mini = createMiniMonth($('mini'), { onPick: (date) => view.gotoDate(date) 
 const view = createCalendarView($('calendar'), {
   colorOf,
   isVisible,
+  showDeclined: () => showDeclined.checked,
+  onEventClick: (event, anchor) => popover.open(event, anchor),
   onErrors: (errors) => {
     panel.setErrors(errors)
     macPanel.setErrors(errors)
@@ -66,11 +94,7 @@ const view = createCalendarView($('calendar'), {
     for (const button of document.querySelectorAll<HTMLButtonElement>('.views button')) {
       button.setAttribute('aria-checked', String(button.dataset['view'] === type))
     }
-    try {
-      localStorage.setItem(VIEW_KEY, type)
-    } catch {
-      // Storage can be unavailable; the view simply resets next launch.
-    }
+    save(VIEW_KEY, type)
     // A month is already obvious in the mini calendar; highlight only weeks and days.
     mini.show(current, type === 'dayGridMonth' ? null : { start, end })
   },
