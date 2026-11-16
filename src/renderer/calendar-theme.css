@@ -132,3 +132,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A block MyCal created: hatched, so it reads as "held for something elsewhere". */
+.is-block.is-block {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--fc-event-color) 14%, transparent) 5px 10px
+  );
+}

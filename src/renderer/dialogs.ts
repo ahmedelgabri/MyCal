@@ -1,4 +1,4 @@
-import type { EditScope, EventFields } from '../shared/types'
+import type { BlockMode, EditScope, EventFields } from '../shared/types'
 import { fieldsFromForm, formValues, type FormValues } from './editing'
 
 export interface CalendarChoice {
@@ -73,6 +73,60 @@ export async function confirmDelete(title: string): Promise<boolean> {
     actions(button('Cancel', () => finish(null)), button('Delete', () => finish(true), 'danger')),
   ])
   return result === true
+}
+
+/** Where to block an event, and whether the block shows its details. */
+export function openBlockDialog(
+  title: string,
+  calendars: CalendarChoice[],
+): Promise<{ sourceId: string; mode: BlockMode } | null> {
+  return showDialog((finish) => {
+    const calendar = document.createElement('select')
+    calendar.append(...calendars.map((c) => new Option(c.label, c.sourceId)))
+
+    const mode = document.createElement('div')
+    mode.className = 'block-modes'
+    const choice = (value: BlockMode, label: string, hint: string, checked: boolean): HTMLLabelElement => {
+      const el = document.createElement('label')
+      el.className = 'block-mode'
+      const radio = document.createElement('input')
+      radio.type = 'radio'
+      radio.name = 'mode'
+      radio.value = value
+      radio.checked = checked
+      const text = document.createElement('span')
+      text.textContent = label
+      const small = document.createElement('small')
+      small.textContent = hint
+      text.append(small)
+      el.append(radio, text)
+      return el
+    }
+    mode.append(
+      choice('busy', 'Busy', 'Shows only "Busy" and the time', true),
+      choice('details', 'Copy details', 'Shows the title, location and description', false),
+    )
+
+    const picked = (): BlockMode =>
+      (mode.querySelector<HTMLInputElement>('input:checked')?.value as BlockMode | undefined) ?? 'busy'
+
+    const form = document.createElement('div')
+    form.className = 'editor'
+    const label = document.createElement('label')
+    label.className = 'editor-row'
+    const text = document.createElement('span')
+    text.textContent = 'Calendar'
+    label.append(text, calendar)
+    form.append(heading(`Block “${title}”`), label, mode)
+
+    return [
+      form,
+      actions(
+        button('Cancel', () => finish(null)),
+        button('Block time', () => finish({ sourceId: calendar.value, mode: picked() }), 'primary'),
+      ),
+    ]
+  })
 }
 
 interface EditorOptions {

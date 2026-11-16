@@ -74,10 +74,16 @@ const popover = createEventPopover({
     ...(panel.labelOf(sourceId) ?? macPanel.labelOf(sourceId) ?? { calendar: 'Calendar', account: '' }),
     color: colorOf(sourceId),
   }),
-  actions: (event) =>
-    event.editable
+  actions: (event) => {
+    if (event.blockOf) return [actionButton('Remove block', () => void actions.removeBlock(event))]
+    const buttons = event.editable
       ? [actionButton('Edit', () => void actions.edit(event)), actionButton('Delete', () => void actions.remove(event))]
-      : [],
+      : []
+    if (actions.blockTargets(event).length > 0) {
+      buttons.push(actionButton('Block on…', () => void actions.block(event)))
+    }
+    return buttons
+  },
 })
 
 const actions = createEventActions({
