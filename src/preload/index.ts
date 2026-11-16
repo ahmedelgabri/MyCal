@@ -1,3 +1,11 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
+import { channels, type CalendarApi } from '../shared/api'
 
-contextBridge.exposeInMainWorld('calendar', {})
+const api: CalendarApi = {
+  listAccounts: () => ipcRenderer.invoke(channels.listAccounts),
+  addAccount: (provider) => ipcRenderer.invoke(channels.addAccount, provider),
+  removeAccount: (id) => ipcRenderer.invoke(channels.removeAccount, id),
+  events: (start, end) => ipcRenderer.invoke(channels.events, start, end),
+}
+
+contextBridge.exposeInMainWorld('calendar', api)
