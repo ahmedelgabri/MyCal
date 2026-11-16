@@ -1,6 +1,7 @@
-import { app, BrowserWindow, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 import path from 'node:path'
 import { registerIpc } from './ipc'
+import { fitToDisplays, loadWindowState, trackWindowState } from './window-state'
 
 const SAFE_PROTOCOLS = new Set(['https:', 'http:', 'mailto:'])
 
@@ -8,10 +9,15 @@ function isSafeExternalUrl(url: string): boolean {
   return URL.canParse(url) && SAFE_PROTOCOLS.has(new URL(url).protocol)
 }
 
-function createWindow(): void {
+async function createWindow(): Promise<void> {
+  const stateFile = path.join(app.getPath('userData'), 'window-state.json')
+  const saved = await loadWindowState(stateFile)
+  const bounds = saved
+    ? fitToDisplays(saved.bounds, screen.getAllDisplays().map((d) => d.workArea))
+    : { width: 1280, height: 820 }
+
   const win = new BrowserWindow({
-    width: 1280,
-    height: 820,
+    ...bounds,
     minWidth: 800,
     minHeight: 500,
     // Traffic lights sit inside the sidebar, as in Notion Calendar.
@@ -38,6 +44,9 @@ function createWindow(): void {
     if (isSafeExternalUrl(url)) void shell.openExternal(url)
   })
 
+  if (saved?.maximized) win.maximize()
+  trackWindowState(win, stateFile)
+
   const devUrl = process.env['ELECTRON_RENDERER_URL']
   if (devUrl) {
     void win.loadURL(devUrl)
@@ -46,11 +55,11 @@ function createWindow(): void {
   }
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   registerIpc()
-  createWindow()
+  await createWindow()
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0) void createWindow()
   })
 })
 
