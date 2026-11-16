@@ -1,0 +1,5 @@
+.direnv/
+node_modules/
+out/
+dist/
+.env.local
