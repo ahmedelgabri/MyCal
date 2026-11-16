@@ -6,10 +6,18 @@ export interface TimeRange {
   end: Date
 }
 
+/** A calendar as the provider names it, before it gets a source ID. */
+export interface RemoteCalendar {
+  id: string
+  title: string
+  color?: string
+}
+
 export interface ProviderAdapter {
   oauthClient(): OAuthClient
   emailFromClaims(claims: Record<string, unknown>): string
-  fetchEvents(accessToken: string, sourceId: string, range: TimeRange): Promise<CalendarEvent[]>
+  listCalendars(accessToken: string): Promise<RemoteCalendar[]>
+  fetchEvents(accessToken: string, calendarId: string, sourceId: string, range: TimeRange): Promise<CalendarEvent[]>
 }
 
 export function requireEnv(name: string, value: string | undefined): string {

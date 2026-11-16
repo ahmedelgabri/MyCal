@@ -6,6 +6,24 @@ export interface Account {
   email: string
 }
 
+/** One calendar inside a signed-in account. */
+export interface AccountCalendar {
+  /** Source ID used on events: `<account id>/<provider calendar id>`. */
+  id: string
+  title: string
+  /** The color set in the provider, when it has one. */
+  color?: string
+}
+
+export interface AccountWithCalendars extends Account {
+  calendars: AccountCalendar[]
+}
+
+export interface AccountsResult {
+  accounts: AccountWithCalendars[]
+  errors: SourceError[]
+}
+
 export interface CalendarEvent {
   id: string
   /** The account or Mac calendar the event comes from. Drives color and visibility. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeGoogleEvent, type GoogleEvent } from './google'
+import { normalizeGoogleCalendar, normalizeGoogleEvent, sortGoogleCalendars, type GoogleEvent } from './google'
 import { normalizeGraphEvent, type GraphEvent } from './microsoft'
 
 describe('Google event normalization', () => {
@@ -84,5 +84,22 @@ describe('Microsoft Graph event normalization', () => {
   it('marks free and declined events as not busy', () => {
     expect(normalizeGraphEvent({ ...timed, showAs: 'free' }, 'acc')?.busy).toBe(false)
     expect(normalizeGraphEvent({ ...timed, responseStatus: { response: 'declined' } }, 'acc')?.busy).toBe(false)
+  })
+})
+
+describe('Google calendar list', () => {
+  it('prefers the name the user gave a shared calendar and keeps Google colors', () => {
+    expect(
+      normalizeGoogleCalendar({ id: 'team@group.calendar.google.com', summary: 'Team', summaryOverride: 'Work team', backgroundColor: '#9fe1e7' }),
+    ).toEqual({ id: 'team@group.calendar.google.com', title: 'Work team', color: '#9fe1e7' })
+  })
+
+  it('puts the primary calendar first', () => {
+    const sorted = sortGoogleCalendars([
+      { id: 'holidays', summary: 'Holidays' },
+      { id: 'me@gmail.com', summary: 'me@gmail.com', primary: true },
+      { id: 'family', summary: 'Family' },
+    ])
+    expect(sorted.map((c) => c.id)).toEqual(['me@gmail.com', 'holidays', 'family'])
   })
 })

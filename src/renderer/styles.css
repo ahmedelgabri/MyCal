@@ -495,3 +495,24 @@ svg {
   background: var(--hover);
   color: var(--text);
 }
+
+/* Accounts: a header row per account with its calendars below. */
+
+.account-group + .account-group {
+  margin-top: 8px;
+}
+
+.account-header {
+  padding: 4px 0 4px 6px;
+}
+
+.account-header .account-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.account-header .account-email {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}

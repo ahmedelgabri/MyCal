@@ -49,7 +49,10 @@ export const microsoft: ProviderAdapter = {
   // Personal Microsoft accounts often omit `email`; `preferred_username` holds the sign-in address.
   emailFromClaims: (claims) => String(claims['email'] ?? claims['preferred_username']),
 
-  async fetchEvents(accessToken, sourceId, range) {
+  // Only the default calendar for now; Graph's /me/calendars can list the rest later.
+  listCalendars: async () => [{ id: 'primary', title: 'Calendar' }],
+
+  async fetchEvents(accessToken, _calendarId, sourceId, range) {
     const events: CalendarEvent[] = []
     const first = new URL('https://graph.microsoft.com/v1.0/me/calendarView')
     first.search = new URLSearchParams({

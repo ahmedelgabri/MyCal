@@ -1,9 +1,8 @@
 import '@fontsource-variable/inter'
 import './styles.css'
-import type { Account, Provider } from '../shared/types'
+import type { Provider } from '../shared/types'
 import { createAccountsPanel } from './accounts-panel'
 import { createCalendarView, type ViewName } from './calendar-view'
-import { colorFor } from './colors'
 import { createMacPanel } from './mac-panel'
 import { createMiniMonth } from './mini-month'
 
@@ -21,12 +20,11 @@ function loadSet(key: string): Set<string> {
   }
 }
 
-let accounts: Account[] = []
 const hidden = loadSet(HIDDEN_KEY)
 
-// Mac calendars keep the color set in macOS Calendar; accounts take the palette in order.
-const colorOf = (sourceId: string): string =>
-  macPanel.colorOf(sourceId) ?? colorFor(Math.max(0, accounts.findIndex((a) => a.id === sourceId)))
+/** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
+const FALLBACK_COLOR = '#8e8e93'
+const colorOf = (sourceId: string): string => panel.colorOf(sourceId) ?? macPanel.colorOf(sourceId) ?? FALLBACK_COLOR
 const isVisible = (sourceId: string): boolean => !hidden.has(sourceId)
 
 function toggleSource(sourceId: string): void {
@@ -90,7 +88,6 @@ async function addAccount(provider: Provider): Promise<void> {
 }
 
 const panel = createAccountsPanel($<HTMLUListElement>('account-list'), {
-  colorOf,
   isVisible,
   onToggle: toggleSource,
   onRemove: async (account) => {
@@ -112,8 +109,8 @@ const macPanel = createMacPanel($('mac-section'), $('mac-calendars'), {
 })
 
 async function refreshAccounts(): Promise<void> {
-  accounts = await window.calendar.listAccounts()
-  panel.setAccounts(accounts)
+  const { accounts, errors } = await window.calendar.listAccounts()
+  panel.setAccounts(accounts, errors)
   view.reload()
 }
 

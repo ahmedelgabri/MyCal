@@ -1,8 +1,9 @@
-import type { Account, EventsResult, MacCalendars, Provider } from './types'
+import type { Account, AccountsResult, EventsResult, MacCalendars, Provider } from './types'
 
 /** The API the preload script exposes to the renderer as `window.calendar`. */
 export interface CalendarApi {
-  listAccounts(): Promise<Account[]>
+  /** Accounts with their calendars. Fetches each account's calendar list from its provider. */
+  listAccounts(): Promise<AccountsResult>
   addAccount(provider: Provider): Promise<Account>
   removeAccount(id: string): Promise<void>
   /** Start and end are ISO 8601 instants. */

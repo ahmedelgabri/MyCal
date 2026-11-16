@@ -1,5 +1,5 @@
 import type { CalendarEvent } from '../../shared/types'
-import { getJson, requireEnv, type ProviderAdapter } from './types'
+import { getJson, requireEnv, type ProviderAdapter, type RemoteCalendar } from './types'
 
 interface GoogleTime {
   dateTime?: string
@@ -14,6 +14,20 @@ export interface GoogleEvent {
   end: GoogleTime
   transparency?: 'opaque' | 'transparent'
   attendees?: { self?: boolean; responseStatus?: string }[]
+}
+
+export interface GoogleCalendarListEntry {
+  id: string
+  summary: string
+  /** The name the user gave a calendar shared with them. */
+  summaryOverride?: string
+  backgroundColor?: string
+  primary?: boolean
+}
+
+interface GoogleCalendarListPage {
+  items: GoogleCalendarListEntry[]
+  nextPageToken?: string
 }
 
 interface GoogleEventsPage {
@@ -38,6 +52,15 @@ export function normalizeGoogleEvent(event: GoogleEvent, sourceId: string): Cale
   }
 }
 
+export function normalizeGoogleCalendar(entry: GoogleCalendarListEntry): RemoteCalendar {
+  return { id: entry.id, title: entry.summaryOverride ?? entry.summary, color: entry.backgroundColor }
+}
+
+/** Google lists calendars in no fixed order; the primary one goes first, like in Google Calendar. */
+export function sortGoogleCalendars(entries: GoogleCalendarListEntry[]): GoogleCalendarListEntry[] {
+  return [...entries].sort((a, b) => Number(Boolean(b.primary)) - Number(Boolean(a.primary)))
+}
+
 export const google: ProviderAdapter = {
   oauthClient: () => ({
     authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
@@ -52,12 +75,26 @@ export const google: ProviderAdapter = {
 
   emailFromClaims: (claims) => String(claims['email']),
 
-  async fetchEvents(accessToken, sourceId, range) {
+  async listCalendars(accessToken) {
+    const entries: GoogleCalendarListEntry[] = []
+    let pageToken: string | undefined
+    do {
+      const url = new URL('https://www.googleapis.com/calendar/v3/users/me/calendarList')
+      if (pageToken) url.searchParams.set('pageToken', pageToken)
+      const page = await getJson<GoogleCalendarListPage>(url.toString(), accessToken)
+      entries.push(...page.items)
+      pageToken = page.nextPageToken
+    } while (pageToken)
+
+    return sortGoogleCalendars(entries).map(normalizeGoogleCalendar)
+  },
+
+  async fetchEvents(accessToken, calendarId, sourceId, range) {
     const events: CalendarEvent[] = []
     let pageToken: string | undefined
 
     do {
-      const url = new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events')
+      const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`)
       url.search = new URLSearchParams({
         timeMin: range.start.toISOString(),
         timeMax: range.end.toISOString(),
