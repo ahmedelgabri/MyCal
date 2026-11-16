@@ -1,10 +1,10 @@
 import { app, ipcMain, safeStorage, shell } from 'electron'
 import path from 'node:path'
 import { channels } from '../shared/api'
-import type { EventsResult, Provider } from '../shared/types'
+import type { EditScope, EventChange, EventFields, EventsResult, Provider } from '../shared/types'
 import { createAccountService } from './accounts/service'
 import { createAccountStore } from './accounts/store'
-import { createEventKit } from './macos/eventkit'
+import { createEventKit, isMacSource } from './macos/eventkit'
 
 const MAC_PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars'
 
@@ -31,6 +31,16 @@ export function registerIpc(): void {
   ipcMain.handle(channels.macCalendars, () => mac.calendars())
   ipcMain.handle(channels.requestMacAccess, () => mac.requestAccess())
   ipcMain.handle(channels.openMacPrivacySettings, () => shell.openExternal(MAC_PRIVACY_SETTINGS))
+
+  ipcMain.handle(channels.createEvent, (_e, sourceId: string, fields: EventFields) =>
+    isMacSource(sourceId) ? mac.createEvent(sourceId, fields) : accounts.createEvent(sourceId, fields),
+  )
+  ipcMain.handle(channels.updateEvent, (_e, change: EventChange) =>
+    isMacSource(change.sourceId) ? mac.updateEvent(change) : accounts.updateEvent(change),
+  )
+  ipcMain.handle(channels.deleteEvent, (_e, sourceId: string, id: string, start: string, scope: EditScope) =>
+    isMacSource(sourceId) ? mac.deleteEvent(id, start, scope) : accounts.deleteEvent(sourceId, id, scope),
+  )
 
   ipcMain.handle(channels.events, async (_e, start: string, end: string): Promise<EventsResult> => {
     const range = { start: new Date(start), end: new Date(end) }

@@ -3,6 +3,9 @@ import type {
   AccountsResult,
   AccountWithCalendars,
   CalendarEvent,
+  EditScope,
+  EventChange,
+  EventFields,
   EventsResult,
   Provider,
   SourceError,
@@ -46,6 +49,19 @@ export function createAccountService(store: AccountStore) {
     const calendars = await providers[account.provider].listCalendars(await accessTokenFor(account))
     calendarLists.set(account.id, calendars)
     return calendars
+  }
+
+  /** Source IDs are `<account id>/<calendar id>`; account IDs never contain a slash. */
+  async function locate(sourceId: string): Promise<{ account: Account; calendar: RemoteCalendar; token: string }> {
+    const slash = sourceId.indexOf('/')
+    const accountId = sourceId.slice(0, slash)
+    const calendarId = sourceId.slice(slash + 1)
+    const account = (await store.list()).find((a) => a.id === accountId)
+    if (!account) throw new Error(`Unknown account: ${accountId}`)
+    const calendars = calendarLists.get(account.id) ?? (await fetchCalendarList(account))
+    const calendar = calendars.find((c) => c.id === calendarId)
+    if (!calendar) throw new Error('This calendar is no longer in the account. Reload and try again.')
+    return { account, calendar, token: await accessTokenFor(account) }
   }
 
   async function accountEvents(account: Account, range: TimeRange): Promise<EventsResult> {
@@ -104,6 +120,22 @@ export function createAccountService(store: AccountStore) {
       accessTokens.delete(id)
       calendarLists.delete(id)
       await store.remove(id)
+    },
+
+    async createEvent(sourceId: string, fields: EventFields): Promise<CalendarEvent> {
+      const { account, calendar, token } = await locate(sourceId)
+      if (!calendar.writable) throw new Error(`${calendar.title} is read-only.`)
+      return providers[account.provider].createEvent(token, calendar, sourceId, fields)
+    },
+
+    async updateEvent(change: EventChange): Promise<void> {
+      const { account, calendar, token } = await locate(change.sourceId)
+      await providers[account.provider].updateEvent(token, calendar.id, change)
+    },
+
+    async deleteEvent(sourceId: string, eventId: string, scope: EditScope): Promise<void> {
+      const { account, calendar, token } = await locate(sourceId)
+      await providers[account.provider].deleteEvent(token, calendar.id, eventId, scope)
     },
 
     /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
