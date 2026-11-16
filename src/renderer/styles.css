@@ -466,3 +466,32 @@ svg {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+
+/* This Mac */
+
+.calendar-group {
+  margin: 8px 0 2px;
+  padding: 0 6px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.sidebar-note {
+  margin: 4px 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.sidebar-action {
+  display: block;
+  width: 100%;
+  padding: 5px 6px;
+  border-radius: var(--radius);
+  color: var(--text-2);
+  text-align: left;
+}
+
+.sidebar-action:hover {
+  background: var(--hover);
+  color: var(--text);
+}

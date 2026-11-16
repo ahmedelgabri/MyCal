@@ -1,4 +1,5 @@
 import type { Account, SourceError, Provider } from '../shared/types'
+import { createSourceToggle } from './source-toggle'
 
 interface Options {
   colorOf(sourceId: string): string
@@ -21,15 +22,14 @@ export function createAccountsPanel(list: HTMLUListElement, options: Options) {
         item.className = 'account'
         item.style.setProperty('--ev', options.colorOf(account.id))
 
-        const toggle = document.createElement('button')
-        toggle.type = 'button'
-        toggle.className = 'account-toggle'
-        toggle.setAttribute('role', 'checkbox')
-        toggle.setAttribute('aria-checked', String(options.isVisible(account.id)))
-        toggle.innerHTML = `<span class="swatch"></span><span class="account-text"><span class="account-email"></span><span class="account-provider">${providerLabel[account.provider]}</span></span>`
-        toggle.querySelector('.account-email')!.textContent = account.email
-        toggle.addEventListener('click', () => options.onToggle(account.id))
-        item.append(toggle)
+        item.append(
+          createSourceToggle({
+            label: account.email,
+            detail: providerLabel[account.provider],
+            checked: options.isVisible(account.id),
+            onToggle: () => options.onToggle(account.id),
+          }),
+        )
 
         const error = errors.get(account.id)
         if (error) {

@@ -4,6 +4,7 @@ import type { Account, Provider } from '../shared/types'
 import { createAccountsPanel } from './accounts-panel'
 import { createCalendarView, type ViewName } from './calendar-view'
 import { colorFor } from './colors'
+import { createMacPanel } from './mac-panel'
 import { createMiniMonth } from './mini-month'
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T
@@ -23,8 +24,23 @@ function loadSet(key: string): Set<string> {
 let accounts: Account[] = []
 const hidden = loadSet(HIDDEN_KEY)
 
-const colorOf = (sourceId: string): string => colorFor(Math.max(0, accounts.findIndex((a) => a.id === sourceId)))
+// Mac calendars keep the color set in macOS Calendar; accounts take the palette in order.
+const colorOf = (sourceId: string): string =>
+  macPanel.colorOf(sourceId) ?? colorFor(Math.max(0, accounts.findIndex((a) => a.id === sourceId)))
 const isVisible = (sourceId: string): boolean => !hidden.has(sourceId)
+
+function toggleSource(sourceId: string): void {
+  if (hidden.has(sourceId)) hidden.delete(sourceId)
+  else hidden.add(sourceId)
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]))
+  } catch {
+    // Storage can be unavailable; visibility then resets next launch.
+  }
+  panel.render()
+  macPanel.render()
+  view.redraw()
+}
 
 function toast(message: string): void {
   const el = $('toast')
@@ -38,7 +54,10 @@ const mini = createMiniMonth($('mini'), { onPick: (date) => view.gotoDate(date) 
 const view = createCalendarView($('calendar'), {
   colorOf,
   isVisible,
-  onErrors: (errors) => panel.setErrors(errors),
+  onErrors: (errors) => {
+    panel.setErrors(errors)
+    macPanel.setErrors(errors)
+  },
   onDatesChange: ({ type, start, end, current }) => {
     const title = $('title')
     const month = current.toLocaleDateString(undefined, { month: 'long' })
@@ -73,23 +92,23 @@ async function addAccount(provider: Provider): Promise<void> {
 const panel = createAccountsPanel($<HTMLUListElement>('account-list'), {
   colorOf,
   isVisible,
-  onToggle: (sourceId) => {
-    if (hidden.has(sourceId)) hidden.delete(sourceId)
-    else hidden.add(sourceId)
-    try {
-      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]))
-    } catch {
-      // See above.
-    }
-    panel.render()
-    view.redraw()
-  },
+  onToggle: toggleSource,
   onRemove: async (account) => {
     if (!window.confirm(`Remove ${account.email} from this computer?`)) return
     await window.calendar.removeAccount(account.id)
     await refreshAccounts()
   },
   onReconnect: (provider) => void addAccount(provider),
+})
+
+const macPanel = createMacPanel($('mac-section'), $('mac-calendars'), {
+  isVisible,
+  onToggle: toggleSource,
+  onRequestAccess: async () => {
+    macPanel.setCalendars(await window.calendar.requestMacAccess())
+    view.reload()
+  },
+  onOpenSettings: () => void window.calendar.openMacPrivacySettings(),
 })
 
 async function refreshAccounts(): Promise<void> {
@@ -132,4 +151,9 @@ const savedView = (() => {
   }
 })()
 if (savedView) view.changeView(savedView)
+void window.calendar.macCalendars().then((calendars) => {
+  macPanel.setCalendars(calendars)
+  // Mac calendar colors arrive after the first render.
+  view.redraw()
+})
 void refreshAccounts()
