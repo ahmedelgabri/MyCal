@@ -1,7 +1,9 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
 import type { CalendarEvent, EventFields } from '../shared/types'
 import { annotateBlocks, blockFields, createLinkStore } from './blocks'
 
@@ -42,7 +44,11 @@ describe('blockFields', () => {
 })
 
 describe('annotateBlocks', () => {
-  const link = { source: { sourceId: 'work/primary', id: 'w1' }, target: { sourceId: 'me/me', id: 'b1' }, mode: 'busy' as const }
+  const link = {
+    source: { sourceId: 'work/primary', id: 'w1' },
+    target: { sourceId: 'me/me', id: 'b1' },
+    mode: 'busy' as const,
+  }
 
   it('makes blocks read-only and lists them on the original', () => {
     const [original, block, other] = annotateBlocks(

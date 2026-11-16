@@ -67,7 +67,13 @@ export function createEventPopover(options: Options) {
 
     if (event.blockOf) {
       const from = options.describeSource(event.blockOf.sourceId)
-      rows.push(el('div', 'popover-row popover-block', `Blocks time for an event on ${from.calendar}. It moves with that event.`))
+      rows.push(
+        el(
+          'div',
+          'popover-row popover-block',
+          `Blocks time for an event on ${from.calendar}. It moves with that event.`,
+        ),
+      )
     } else if (event.blocks?.length) {
       const names = event.blocks.map((b) => options.describeSource(b.sourceId).calendar)
       rows.push(el('div', 'popover-row popover-block', `Blocked on ${[...new Set(names)].join(', ')}`))

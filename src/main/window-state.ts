@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+
 import type { BrowserWindow, Rectangle } from 'electron'
 
 export interface WindowState {
@@ -12,7 +13,10 @@ const MIN_VISIBLE = 100
  * Keeps the saved size, but drops the position when no display shows enough of
  * the window, for example after unplugging an external monitor. Electron then centers it.
  */
-export function fitToDisplays(bounds: Rectangle, workAreas: Rectangle[]): Partial<Rectangle> & Pick<Rectangle, 'width' | 'height'> {
+export function fitToDisplays(
+  bounds: Rectangle,
+  workAreas: Rectangle[],
+): Partial<Rectangle> & Pick<Rectangle, 'width' | 'height'> {
   const visible = workAreas.some(
     (area) =>
       Math.min(bounds.x + bounds.width, area.x + area.width) - Math.max(bounds.x, area.x) >= MIN_VISIBLE &&

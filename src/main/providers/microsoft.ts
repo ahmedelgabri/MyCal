@@ -98,7 +98,13 @@ export const microsoft: ProviderAdapter = {
   listCalendars: async () => [{ id: 'primary', title: 'Calendar', writable: true }],
 
   async createEvent(accessToken, _calendar, sourceId, fields) {
-    const created = await sendJson<GraphEvent>('POST', `${GRAPH}/me/events`, accessToken, graphEventBody(fields), UTC_HEADERS)
+    const created = await sendJson<GraphEvent>(
+      'POST',
+      `${GRAPH}/me/events`,
+      accessToken,
+      graphEventBody(fields),
+      UTC_HEADERS,
+    )
     return normalizeGraphEvent(created!, sourceId)!
   },
 

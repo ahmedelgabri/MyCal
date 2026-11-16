@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+
 import { helperFields, normalizeMacEvent, type HelperEvent } from './eventkit'
 
 describe('Mac event normalization', () => {
@@ -41,12 +42,22 @@ describe('Mac event normalization', () => {
 
   it('turns an all-day event ending at 23:59:59 into an exclusive end date', () => {
     // 2026-11-20 00:00 to 23:59:59 in Amsterdam, written in UTC.
-    const event = normalizeMacEvent({ ...timed, allDay: true, start: '2026-11-19T23:00:00Z', end: '2026-11-20T22:59:59Z' })
+    const event = normalizeMacEvent({
+      ...timed,
+      allDay: true,
+      start: '2026-11-19T23:00:00Z',
+      end: '2026-11-20T22:59:59Z',
+    })
     expect(event).toMatchObject({ start: '2026-11-20', end: '2026-11-21', allDay: true })
   })
 
   it('turns an all-day event ending at the next midnight into the same exclusive end date', () => {
-    const event = normalizeMacEvent({ ...timed, allDay: true, start: '2026-11-19T23:00:00Z', end: '2026-11-20T23:00:00Z' })
+    const event = normalizeMacEvent({
+      ...timed,
+      allDay: true,
+      start: '2026-11-19T23:00:00Z',
+      end: '2026-11-20T23:00:00Z',
+    })
     expect(event).toMatchObject({ start: '2026-11-20', end: '2026-11-21' })
   })
 
@@ -56,7 +67,14 @@ describe('Mac event normalization', () => {
 })
 
 describe('helper fields', () => {
-  const fields = { title: 'Haircut', start: '2026-11-18T13:00:00Z', end: '2026-11-18T13:45:00Z', allDay: false, busy: true, description: 'Short' }
+  const fields = {
+    title: 'Haircut',
+    start: '2026-11-18T13:00:00Z',
+    end: '2026-11-18T13:45:00Z',
+    allDay: false,
+    busy: true,
+    description: 'Short',
+  }
 
   it('sends notes for new events', () => {
     expect(helperFields(fields).notes).toBe('Short')

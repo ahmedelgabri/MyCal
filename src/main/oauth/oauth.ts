@@ -1,4 +1,5 @@
 import { shell } from 'electron'
+
 import { startLoopbackReceiver } from './loopback'
 import { createPkce, randomState } from './pkce'
 

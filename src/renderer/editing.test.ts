@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+
 import type { EventFields } from '../shared/types'
 import { fieldsFromForm, formValues, movedFields } from './editing'
 
@@ -39,7 +40,12 @@ describe('edit form', () => {
 
 describe('movedFields', () => {
   it('keeps the details and takes the new times', () => {
-    const moved = movedFields({ ...timed, location: 'Clinic' }, new Date('2026-11-19T09:00:00Z'), new Date('2026-11-19T10:00:00Z'), false)
+    const moved = movedFields(
+      { ...timed, location: 'Clinic' },
+      new Date('2026-11-19T09:00:00Z'),
+      new Date('2026-11-19T10:00:00Z'),
+      false,
+    )
     expect(moved).toMatchObject({ location: 'Clinic', start: '2026-11-19T09:00:00.000Z', allDay: false })
   })
 

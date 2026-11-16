@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+
 import { channels, type CalendarApi } from '../shared/api'
 
 const api: CalendarApi = {

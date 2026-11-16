@@ -1,5 +1,7 @@
-import { app, ipcMain, safeStorage, shell } from 'electron'
 import path from 'node:path'
+
+import { app, ipcMain, safeStorage, shell } from 'electron'
+
 import { channels } from '../shared/api'
 import type { BlockMode, EditScope, EventChange, EventFields, EventKey, EventsResult, Provider } from '../shared/types'
 import { createAccountService } from './accounts/service'

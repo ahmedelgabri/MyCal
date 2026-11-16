@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+
 import { startLoopbackReceiver, type LoopbackReceiver } from './loopback'
 
 describe('loopback receiver', () => {
@@ -6,8 +7,7 @@ describe('loopback receiver', () => {
 
   afterEach(() => receiver?.close())
 
-  const redirect = (query: string): Promise<Response> =>
-    fetch(`http://127.0.0.1:${receiver!.port}/?${query}`)
+  const redirect = (query: string): Promise<Response> => fetch(`http://127.0.0.1:${receiver!.port}/?${query}`)
 
   it('resolves with the code when the state matches', async () => {
     receiver = await startLoopbackReceiver('s1')

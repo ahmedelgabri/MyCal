@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+
 import type { BlockMode, CalendarEvent, EventFields, EventKey } from '../shared/types'
 
 export interface BlockLink {

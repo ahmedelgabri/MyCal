@@ -18,8 +18,18 @@ export interface ProviderAdapter {
   oauthClient(): OAuthClient
   emailFromClaims(claims: Record<string, unknown>): string
   listCalendars(accessToken: string): Promise<RemoteCalendar[]>
-  fetchEvents(accessToken: string, calendar: RemoteCalendar, sourceId: string, range: TimeRange): Promise<CalendarEvent[]>
-  createEvent(accessToken: string, calendar: RemoteCalendar, sourceId: string, fields: EventFields): Promise<CalendarEvent>
+  fetchEvents(
+    accessToken: string,
+    calendar: RemoteCalendar,
+    sourceId: string,
+    range: TimeRange,
+  ): Promise<CalendarEvent[]>
+  createEvent(
+    accessToken: string,
+    calendar: RemoteCalendar,
+    sourceId: string,
+    fields: EventFields,
+  ): Promise<CalendarEvent>
   updateEvent(accessToken: string, calendarId: string, change: EventChange): Promise<void>
   deleteEvent(accessToken: string, calendarId: string, eventId: string, scope: EditScope): Promise<void>
   /** Absent when the provider cannot store an arbitrary color; the app then keeps it locally. */

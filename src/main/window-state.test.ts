@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { fitToDisplays } from './window-state'
 
 const laptop = { x: 0, y: 25, width: 1512, height: 920 }

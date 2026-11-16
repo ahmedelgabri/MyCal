@@ -70,7 +70,10 @@ export function askScope(kind: 'change' | 'delete'): Promise<EditScope | null> {
 export async function confirmDelete(title: string): Promise<boolean> {
   const result = await showDialog<true>((finish) => [
     heading(`Delete “${title}”?`),
-    actions(button('Cancel', () => finish(null)), button('Delete', () => finish(true), 'danger')),
+    actions(
+      button('Cancel', () => finish(null)),
+      button('Delete', () => finish(true), 'danger'),
+    ),
   ])
   return result === true
 }
@@ -246,7 +249,15 @@ export function openEditor(options: EditorOptions): Promise<{ sourceId: string; 
     })
 
     const save = button('Save', () => form.requestSubmit(), 'primary')
-    form.append(heading(options.title), ...rows, error, actions(button('Cancel', () => finish(null)), save))
+    form.append(
+      heading(options.title),
+      ...rows,
+      error,
+      actions(
+        button('Cancel', () => finish(null)),
+        save,
+      ),
+    )
     queueMicrotask(() => title.focus())
     return [form]
   }, 'is-editor')

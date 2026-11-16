@@ -64,7 +64,13 @@ export function formValues(fields: EventFields): FormValues {
   }
   const start = new Date(fields.start)
   const end = new Date(fields.end)
-  return { ...base, startDate: localDate(start), startTime: localTime(start), endDate: localDate(end), endTime: localTime(end) }
+  return {
+    ...base,
+    startDate: localDate(start),
+    startTime: localTime(start),
+    endDate: localDate(end),
+    endTime: localTime(end),
+  }
 }
 
 /** Throws a message for the user when the range is empty or backwards. */

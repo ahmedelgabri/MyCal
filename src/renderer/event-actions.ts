@@ -77,7 +77,12 @@ export function createEventActions(deps: Deps) {
       const choice = await openBlockDialog(event.title, blockTargets(event))
       if (!choice) return
       await run(() =>
-        window.calendar.blockEvent({ sourceId: event.sourceId, id: event.id }, fieldsOf(event), choice.sourceId, choice.mode),
+        window.calendar.blockEvent(
+          { sourceId: event.sourceId, id: event.id },
+          fieldsOf(event),
+          choice.sourceId,
+          choice.mode,
+        ),
       )
     },
 

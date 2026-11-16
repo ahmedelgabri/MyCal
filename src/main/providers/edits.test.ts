@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+
 import type { EventFields } from '../../shared/types'
 import { shiftNaive, wallClockShift } from './edits'
 

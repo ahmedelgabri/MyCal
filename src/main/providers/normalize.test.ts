@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import {
   googleEventBody,
   normalizeGoogleCalendar,
@@ -68,7 +69,12 @@ describe('Google event normalization', () => {
         recurringEventId: 'series',
         location: 'Room 4',
         htmlLink: 'https://calendar.google.com/event?eid=abc',
-        conferenceData: { entryPoints: [{ entryPointType: 'phone', uri: 'tel:+31' }, { entryPointType: 'video', uri: 'https://zoom.us/j/1' }] },
+        conferenceData: {
+          entryPoints: [
+            { entryPointType: 'phone', uri: 'tel:+31' },
+            { entryPointType: 'video', uri: 'https://zoom.us/j/1' },
+          ],
+        },
       },
       'acc',
       true,
@@ -143,7 +149,12 @@ describe('Microsoft Graph event normalization', () => {
 describe('Google calendar list', () => {
   it('prefers the name the user gave a shared calendar and keeps Google colors', () => {
     expect(
-      normalizeGoogleCalendar({ id: 'team@group.calendar.google.com', summary: 'Team', summaryOverride: 'Work team', backgroundColor: '#9fe1e7' }),
+      normalizeGoogleCalendar({
+        id: 'team@group.calendar.google.com',
+        summary: 'Team',
+        summaryOverride: 'Work team',
+        backgroundColor: '#9fe1e7',
+      }),
     ).toEqual({ id: 'team@group.calendar.google.com', title: 'Work team', color: '#9fe1e7', writable: false })
   })
 

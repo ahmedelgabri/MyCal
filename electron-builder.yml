@@ -10,12 +10,12 @@ extraResources:
     to: bin/eventkit-helper
 mac:
   category: public.app-category.productivity
-  minimumSystemVersion: "14.0"
+  minimumSystemVersion: '14.0'
   target:
     - target: dmg
       arch: arm64
   # Personal use: ad-hoc signing, no Apple Developer certificate or notarization.
-  identity: "-"
+  identity: '-'
   # Ad-hoc signatures cannot satisfy hardened runtime library validation.
   hardenedRuntime: false
   extendInfo:

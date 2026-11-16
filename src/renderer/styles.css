@@ -196,7 +196,9 @@ svg {
 .views button[aria-checked='true'] {
   background: var(--bg);
   color: var(--text);
-  box-shadow: 0 0 0 1px var(--line-strong), 0 1px 2px rgba(15, 15, 15, 0.08);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 1px 2px rgba(15, 15, 15, 0.08);
 }
 
 .calendar {
@@ -459,7 +461,9 @@ svg {
   box-shadow: var(--shadow);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.15s, transform 0.15s;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
 }
 
 .toast.is-visible {
@@ -805,7 +809,9 @@ svg {
   inset: 6px;
   border-radius: 50%;
   background: var(--ev);
-  box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 2.5px var(--ev);
+  box-shadow:
+    0 0 0 1.5px var(--bg),
+    0 0 0 2.5px var(--ev);
 }
 
 .account:hover .calendar-color,
@@ -840,7 +846,9 @@ svg {
 }
 
 .color-swatch[aria-selected='true'] {
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text-2);
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3.5px var(--text-2);
 }
 
 /* Blocks */

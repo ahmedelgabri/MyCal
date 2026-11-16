@@ -3,6 +3,7 @@ import dayGridPlugin from 'fullcalendar/daygrid'
 import interactionPlugin from 'fullcalendar/interaction'
 import formaTheme from 'fullcalendar/themes/forma'
 import timeGridPlugin from 'fullcalendar/timegrid'
+
 import 'fullcalendar/skeleton.css'
 import 'fullcalendar/themes/forma/theme.css'
 import './calendar-theme.css'
@@ -107,7 +108,10 @@ export function createCalendarView(el: HTMLElement, options: Options) {
 
       const start = event.start!
       const end = event.end ?? start
-      const time = element(`${timeClass} ev-time`, isShort ? formatTime(start) : `${formatTime(start)} – ${formatTime(end)}`)
+      const time = element(
+        `${timeClass} ev-time`,
+        isShort ? formatTime(start) : `${formatTime(start)} – ${formatTime(end)}`,
+      )
       return { domNodes: [title, time] }
     },
 
@@ -119,9 +123,7 @@ export function createCalendarView(el: HTMLElement, options: Options) {
         options.onErrors(result.errors)
       }
       const showDeclined = options.showDeclined()
-      return cache.events
-        .filter((e) => options.isVisible(e.sourceId) && (showDeclined || !e.declined))
-        .map(toInput)
+      return cache.events.filter((e) => options.isVisible(e.sourceId) && (showDeclined || !e.declined)).map(toInput)
     },
 
     selectable: true,

@@ -1,5 +1,7 @@
-import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 import path from 'node:path'
+
+import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
+
 import { registerIpc } from './ipc'
 import { fitToDisplays, loadWindowState, trackWindowState } from './window-state'
 
@@ -13,7 +15,10 @@ async function createWindow(): Promise<void> {
   const stateFile = path.join(app.getPath('userData'), 'window-state.json')
   const saved = await loadWindowState(stateFile)
   const bounds = saved
-    ? fitToDisplays(saved.bounds, screen.getAllDisplays().map((d) => d.workArea))
+    ? fitToDisplays(
+        saved.bounds,
+        screen.getAllDisplays().map((d) => d.workArea),
+      )
     : { width: 1280, height: 820 }
 
   const win = new BrowserWindow({

@@ -1,5 +1,14 @@
 import { execFile } from 'node:child_process'
-import type { CalendarEvent, EditScope, EventChange, EventFields, MacAccess, MacCalendars, SourceError } from '../../shared/types'
+
+import type {
+  CalendarEvent,
+  EditScope,
+  EventChange,
+  EventFields,
+  MacAccess,
+  MacCalendars,
+  SourceError,
+} from '../../shared/types'
 import { wallClockShift } from '../providers/edits'
 import type { TimeRange } from '../providers/types'
 

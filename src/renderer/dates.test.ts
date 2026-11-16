@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+
 import { formatEventTime, monthGrid } from './dates'
 
 const iso = (d: Date): string =>
@@ -21,7 +22,9 @@ describe('monthGrid', () => {
     const days = monthGrid(new Date(2026, 1, 1)).flat()
     expect(days).toHaveLength(42)
     // Crosses the DST change in late March without skipping or repeating a day.
-    const march = monthGrid(new Date(2026, 2, 1)).flat().map(iso)
+    const march = monthGrid(new Date(2026, 2, 1))
+      .flat()
+      .map(iso)
     expect(new Set(march).size).toBe(42)
     expect(march).toContain('2026-03-29')
     expect(march).toContain('2026-03-30')
