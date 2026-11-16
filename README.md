@@ -1,6 +1,6 @@
 # MyCal
 
-Personal macOS desktop calendar for several Google and Microsoft accounts and every calendar configured on the Mac. The goal is to block time across calendars, with or without showing details. The UI follows Notion Calendar.
+Personal macOS desktop calendar for several Google and Microsoft accounts and every calendar configured on the Mac. The goal is to block time across calendars, with or without showing details. The UI is inspired by Notion Calendar.
 
 Apple Silicon only, macOS 14 or later.
 
