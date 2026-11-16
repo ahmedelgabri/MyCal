@@ -1,5 +1,6 @@
 {
   "name": "calendar",
+  "productName": "MyCal",
   "version": "0.1.0",
   "private": true,
   "description": "Personal desktop calendar with cross-account event blocking",
@@ -11,11 +12,13 @@
     "build": "./scripts/build-helper.sh && electron-vite build",
     "start": "./scripts/build-helper.sh && install-electron && electron-vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "dist": "pnpm build && electron-builder --mac --arm64"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
     "electron": "^45.3.2",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",

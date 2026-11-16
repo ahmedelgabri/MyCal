@@ -3,10 +3,10 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>dev.local.calendar.eventkit-helper</string>
+	<string>local.mycal.eventkit-helper</string>
 	<key>CFBundleName</key>
 	<string>eventkit-helper</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Shows events from calendars on this Mac next to your other accounts.</string>
+	<string>MyCal shows events from calendars on this Mac next to your other accounts.</string>
 </dict>
 </plist>

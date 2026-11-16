@@ -1,0 +1,22 @@
+appId: local.mycal
+productName: MyCal
+directories:
+  output: dist
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: resources/bin/eventkit-helper
+    to: bin/eventkit-helper
+mac:
+  category: public.app-category.productivity
+  minimumSystemVersion: "14.0"
+  target:
+    - target: dmg
+      arch: arm64
+  # Personal use: ad-hoc signing, no Apple Developer certificate or notarization.
+  identity: "-"
+  # Ad-hoc signatures cannot satisfy hardened runtime library validation.
+  hardenedRuntime: false
+  extendInfo:
+    NSCalendarsFullAccessUsageDescription: MyCal shows events from calendars on this Mac next to your other accounts.
