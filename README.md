@@ -55,21 +55,21 @@ Some Microsoft 365 directories require admin consent for third-party apps. If si
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `pnpm dev` | Run the app with hot reload |
-| `pnpm start` | Build and run the production bundle |
-| `pnpm dist` | Build `dist/MyCal-<version>-arm64.dmg` |
-| `pnpm test` | Run unit tests |
-| `pnpm typecheck` | Type-check main, preload and renderer |
+| Command          | What it does                           |
+| ---------------- | -------------------------------------- |
+| `pnpm dev`       | Run the app with hot reload            |
+| `pnpm start`     | Build and run the production bundle    |
+| `pnpm dist`      | Build `dist/MyCal-<version>-arm64.dmg` |
+| `pnpm test`      | Run unit tests                         |
+| `pnpm typecheck` | Type-check main, preload and renderer  |
 
 ## Keyboard shortcuts
 
-| Key | Action |
-| --- | --- |
-| `T` | Go to today |
-| `J` or `→` | Next period |
-| `K` or `←` | Previous period |
+| Key             | Action                  |
+| --------------- | ----------------------- |
+| `T`             | Go to today             |
+| `J` or `→`      | Next period             |
+| `K` or `←`      | Previous period         |
 | `D` / `W` / `M` | Day, week or month view |
 
 ## Using it
