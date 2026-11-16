@@ -6,11 +6,12 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "install-electron && electron-vite dev",
-    "build": "electron-vite build",
-    "start": "install-electron && electron-vite preview",
-    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
-    "test": "vitest run"
+    "build:helper": "./scripts/build-helper.sh",
+    "dev": "./scripts/build-helper.sh && install-electron && electron-vite dev",
+    "build": "./scripts/build-helper.sh && electron-vite build",
+    "start": "./scripts/build-helper.sh && install-electron && electron-vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
