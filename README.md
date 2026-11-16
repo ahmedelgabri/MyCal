@@ -1,11 +1,14 @@
-# Calendar
+# MyCal
 
-Personal macOS desktop calendar for several Google and Microsoft accounts. The goal is to block time across calendars, with or without showing details. The UI follows Notion Calendar.
+Personal macOS desktop calendar for several Google and Microsoft accounts and every calendar configured on the Mac. The goal is to block time across calendars, with or without showing details. The UI follows Notion Calendar.
+
+Apple Silicon only, macOS 14 or later.
 
 ## Requirements
 
 - Nix with flakes enabled
 - direnv
+- Xcode, for the Swift EventKit helper
 
 Nothing is installed globally. `direnv allow` loads Node and pnpm from `flake.nix`. Electron downloads into `node_modules` the first time you run the app.
 
@@ -56,6 +59,7 @@ Some Microsoft 365 directories require admin consent for third-party apps. If si
 | --- | --- |
 | `pnpm dev` | Run the app with hot reload |
 | `pnpm start` | Build and run the production bundle |
+| `pnpm dist` | Build `dist/MyCal-<version>-arm64.dmg` |
 | `pnpm test` | Run unit tests |
 | `pnpm typecheck` | Type-check main, preload and renderer |
 
@@ -68,8 +72,38 @@ Some Microsoft 365 directories require admin consent for third-party apps. If si
 | `K` or `←` | Previous period |
 | `D` / `W` / `M` | Day, week or month view |
 
+## Calendars on this Mac
+
+The "This Mac" section shows every calendar in macOS Calendar: iCloud, Exchange, CalDAV, subscribed and local calendars. Click "Connect calendars on this Mac" and allow access in the macOS prompt. If you refused, the section opens System Settings, Privacy & Security, Calendars.
+
+A small Swift helper in `native/eventkit-helper` reads EventKit and prints JSON. You can run it on its own:
+
+```bash
+resources/bin/eventkit-helper status
+```
+
+Run from a terminal, macOS asks for calendar access for the terminal app, not for MyCal.
+
+In `pnpm dev`, the permission prompt may name Electron instead of MyCal. The packaged app shows MyCal.
+
+## Install on another Mac
+
+1. Run `pnpm dist` and copy `dist/MyCal-<version>-arm64.dmg` to the other Mac.
+2. Drag MyCal to Applications.
+3. The app is only ad-hoc signed, so Gatekeeper blocks the first launch of a copied app. Either right-click MyCal and choose Open once, or run:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/MyCal.app
+```
+
+The OAuth client IDs from `.env.local` are built into the app, so the other Mac needs no setup. A Mac with device management may block unsigned apps or calendar access.
+
+If an account does not allow third-party OAuth apps, add it to macOS Calendar instead. MyCal then reads it through "This Mac" without any Entra app.
+
 ## How it works
 
-- The main process owns all tokens. Refresh tokens are encrypted with Electron `safeStorage`, which uses the macOS Keychain, and stored in `~/Library/Application Support/calendar/accounts.json`.
+- The main process owns all tokens. Refresh tokens are encrypted with Electron `safeStorage`, which uses the macOS Keychain, and stored in `~/Library/Application Support/MyCal/accounts.json`.
 - Sign-in uses OAuth with PKCE. The browser redirects to a one-shot server on `127.0.0.1`.
 - The renderer only sees a small typed API (`window.calendar`) through the preload script.
+- Mac calendars come from the EventKit helper, which the app runs as a child process. It ships in `MyCal.app/Contents/Resources/bin`.
+- The calendar grid is FullCalendar 7 with its Forma theme, recolored with Notion tokens in `src/renderer/calendar-theme.css`.
