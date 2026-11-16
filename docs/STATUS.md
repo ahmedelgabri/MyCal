@@ -12,6 +12,7 @@ Phase 1 is built: a macOS app that shows, edits and blocks events across Google,
 | --- | --- |
 | Dev environment | Nix flake (NoCC shell) with Node 24 and pnpm, loaded by direnv. Xcode builds the Swift helper. Nothing global. |
 | Code quality | oxfmt formats everything. oxlint runs every category except style and nursery, type-aware, warnings as errors. `pnpm check` runs types, lint, format and tests. |
+| CI | GitHub Actions through the Nix dev shell: types, lint, format and tests on Linux; the full Apple Silicon build and DMG on macOS. |
 | App shell | Electron 45, electron-vite, TypeScript, sandboxed renderer. Window size and position are remembered. |
 | Accounts | Google and Microsoft sign-in with OAuth + PKCE. Refresh tokens encrypted with async `safeStorage`. |
 | Calendars | Every Google calendar; Microsoft default calendar; every macOS Calendar calendar through EventKit. |

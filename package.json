@@ -12,7 +12,7 @@
     "start": "./scripts/build-helper.sh && install-electron && electron-vite preview",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
-    "dist": "pnpm build && electron-builder --mac --arm64",
+    "dist": "pnpm build && electron-builder --mac --arm64 --publish never",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint",
