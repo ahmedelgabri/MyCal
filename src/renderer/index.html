@@ -4,12 +4,54 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; style-src 'self' 'unsafe-inline'"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
     />
     <title>Calendar</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div class="app">
+      <aside class="sidebar">
+        <div class="sidebar-drag"></div>
+        <section class="mini" id="mini" aria-label="Month overview"></section>
+        <section class="calendars">
+          <h2 class="section-title">Calendars</h2>
+          <ul class="account-list" id="account-list"></ul>
+          <details class="add-account" id="add-account">
+            <summary>
+              <span class="plus" aria-hidden="true">+</span>
+              Add calendar account
+            </summary>
+            <div class="menu">
+              <button type="button" data-provider="google">Google</button>
+              <button type="button" data-provider="microsoft">Microsoft</button>
+            </div>
+          </details>
+        </section>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <h1 class="title" id="title"></h1>
+          <div class="controls">
+            <button type="button" class="pill" id="today" title="Today (T)">Today</button>
+            <div class="nav">
+              <button type="button" class="icon" id="prev" title="Previous (K)" aria-label="Previous">
+                <svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg>
+              </button>
+              <button type="button" class="icon" id="next" title="Next (J)" aria-label="Next">
+                <svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" /></svg>
+              </button>
+            </div>
+            <div class="views" role="radiogroup" aria-label="View">
+              <button type="button" role="radio" data-view="timeGridDay" title="Day (D)">Day</button>
+              <button type="button" role="radio" data-view="timeGridWeek" title="Week (W)">Week</button>
+              <button type="button" role="radio" data-view="dayGridMonth" title="Month (M)">Month</button>
+            </div>
+          </div>
+        </header>
+        <div class="calendar" id="calendar"></div>
+      </main>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

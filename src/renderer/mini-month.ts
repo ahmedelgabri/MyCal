@@ -1,0 +1,63 @@
+import { monthGrid, sameDay, startOfDay } from './dates'
+
+interface Options {
+  onPick(date: Date): void
+}
+
+export function createMiniMonth(el: HTMLElement, options: Options) {
+  let shown = new Date()
+  let range: { start: Date; end: Date } | null = null
+
+  function render(): void {
+    const today = new Date()
+    const weeks = monthGrid(shown)
+    const month = shown.toLocaleDateString(undefined, { month: 'long' })
+    const weekdays = weeks[0]!.map((d) => d.toLocaleDateString(undefined, { weekday: 'narrow' }))
+
+    el.innerHTML = `
+      <div class="mini-head">
+        <span class="mini-title"><strong>${month}</strong> ${shown.getFullYear()}</span>
+        <span class="mini-nav">
+          <button type="button" class="icon small" data-step="-1" aria-label="Previous month"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg></button>
+          <button type="button" class="icon small" data-step="1" aria-label="Next month"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" /></svg></button>
+        </span>
+      </div>
+      <div class="mini-grid">
+        ${weekdays.map((w) => `<span class="mini-weekday">${w}</span>`).join('')}
+        ${weeks
+          .flat()
+          .map((d) => {
+            const classes = [
+              'mini-day',
+              d.getMonth() !== shown.getMonth() && 'is-outside',
+              sameDay(d, today) && 'is-today',
+              range && d >= range.start && d < range.end && 'is-in-range',
+            ].filter(Boolean)
+            return `<button type="button" class="${classes.join(' ')}" data-date="${d.getTime()}">${d.getDate()}</button>`
+          })
+          .join('')}
+      </div>`
+  }
+
+  el.addEventListener('click', (e) => {
+    const target = (e.target as HTMLElement).closest('button')
+    if (!target) return
+    if (target.dataset['step']) {
+      shown = new Date(shown.getFullYear(), shown.getMonth() + Number(target.dataset['step']), 1)
+      render()
+    } else if (target.dataset['date']) {
+      options.onPick(new Date(Number(target.dataset['date'])))
+    }
+  })
+
+  render()
+
+  return {
+    /** Highlights the main view's range, if any, and follows it to its month. */
+    show(current: Date, visible: { start: Date; end: Date } | null): void {
+      range = visible && { start: startOfDay(visible.start), end: visible.end }
+      shown = current
+      render()
+    },
+  }
+}
