@@ -11,6 +11,8 @@ export interface OAuthClient {
   scopes: string[]
   /** Host in the redirect URI. Must match what is registered with the provider. */
   redirectHost: '127.0.0.1' | 'localhost'
+  /** Microsoft expects the scopes again when refreshing; Google does not. */
+  scopeOnRefresh?: boolean
   extraAuthorizeParams?: Record<string, string>
 }
 
@@ -62,7 +64,11 @@ export async function signIn(client: OAuthClient): Promise<TokenSet> {
 }
 
 export function refreshTokens(client: OAuthClient, refreshToken: string): Promise<TokenSet> {
-  return requestToken(client, { grant_type: 'refresh_token', refresh_token: refreshToken })
+  return requestToken(client, {
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+    ...(client.scopeOnRefresh ? { scope: client.scopes.join(' ') } : {}),
+  })
 }
 
 async function requestToken(client: OAuthClient, params: Record<string, string>): Promise<TokenSet> {
