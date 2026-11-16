@@ -2,6 +2,12 @@ import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import path from 'node:path'
 import { registerIpc } from './ipc'
 
+const SAFE_PROTOCOLS = new Set(['https:', 'http:', 'mailto:'])
+
+function isSafeExternalUrl(url: string): boolean {
+  return URL.canParse(url) && SAFE_PROTOCOLS.has(new URL(url).protocol)
+}
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
@@ -20,10 +26,16 @@ function createWindow(): void {
     },
   })
 
-  // Keep the app window on our own UI; anything else opens in the browser.
+  // Event details come from other people's invitations, so their links are untrusted.
+  // Only web and mail links leave the app, and only through the default browser or mail app.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url)
+    if (isSafeExternalUrl(url)) void shell.openExternal(url)
     return { action: 'deny' }
+  })
+  // A plain link click would otherwise replace the app's own page.
+  win.webContents.on('will-navigate', (event, url) => {
+    event.preventDefault()
+    if (isSafeExternalUrl(url)) void shell.openExternal(url)
   })
 
   const devUrl = process.env['ELECTRON_RENDERER_URL']
