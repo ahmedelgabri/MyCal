@@ -1,0 +1,134 @@
+/*
+ * Forma provides FullCalendar's structure. These variables recolor it with
+ * the Notion tokens from styles.css, so it follows light and dark mode too.
+ */
+:root {
+  --fc-forma-primary: var(--today);
+  --fc-forma-primary-over: var(--today);
+  --fc-forma-primary-down: var(--today);
+  --fc-forma-primary-foreground: #fff;
+  --fc-forma-event: #2383e2;
+  --fc-forma-event-contrast: #fff;
+  --fc-forma-background-event: var(--hover);
+  --fc-forma-highlight: var(--active);
+  --fc-forma-background: var(--bg);
+  --fc-forma-faint: var(--hover);
+  --fc-forma-muted: var(--hover);
+  --fc-forma-strong: var(--active);
+  --fc-forma-stronger: var(--active);
+  --fc-forma-strongest: var(--line-strong);
+  --fc-forma-foreground: var(--text);
+  --fc-forma-faint-foreground: var(--text-3);
+  --fc-forma-muted-foreground: var(--text-2);
+  --fc-forma-border: var(--line);
+  --fc-forma-muted-border: var(--line);
+  --fc-forma-strong-border: var(--line);
+}
+
+/* Forma sets 16px on its root; doubling the class beats it without !important. */
+.calendar.calendar {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.dh-weekday {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.dh-date {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 4px;
+  border-radius: 13px;
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.dh-date.is-today {
+  background: var(--today);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ev-title {
+  font-weight: 600;
+}
+
+.ev-time {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+/* Doubled classes win over Forma's single-class utilities without !important. */
+
+.nt-day-header-inner.nt-day-header-inner {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 0 8px;
+}
+
+/* Days outside the month are only dimmed, not shaded. */
+.nt-other-day.nt-other-day {
+  background: transparent;
+}
+
+.nt-day-number.nt-day-number {
+  font-size: 12px;
+}
+
+.nt-day-number.is-other {
+  color: var(--text-3);
+}
+
+/* Notion draws only hour lines, and none in the time gutter. */
+.nt-slot-minor.nt-slot-minor,
+.nt-slot-header.nt-slot-header {
+  border-color: transparent;
+}
+
+/* The hour label sits centered on its line. */
+.nt-slot-label.nt-slot-label {
+  margin: 0 8px 0 12px;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  font-size: 10.5px;
+}
+
+.nt-column-event.nt-column-event {
+  border-inline-start-width: 3px;
+  border-radius: 4px;
+}
+
+.is-past.is-past {
+  opacity: 0.55;
+}
+
+/* Title and time sit close together, as in Notion. */
+.nt-column-title.nt-column-title {
+  padding-block: 3px 0;
+}
+
+.nt-column-time.nt-column-time {
+  padding-top: 0;
+}
+
+/* Free or declined: does not block time, so it is drawn as a light outline. */
+.is-free.is-free {
+  background: transparent;
+  border: 1px dashed color-mix(in srgb, var(--fc-event-color) 55%, transparent);
+  border-inline-start: 3px solid var(--fc-event-color);
+  box-shadow: none;
+}
+
+.ev-title,
+.ev-time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

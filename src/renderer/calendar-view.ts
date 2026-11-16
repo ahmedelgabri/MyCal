@@ -1,14 +1,12 @@
-import { Calendar, type EventInput } from '@fullcalendar/core'
-import dayGridPlugin from '@fullcalendar/daygrid'
-import timeGridPlugin from '@fullcalendar/timegrid'
-import type { SourceError, CalendarEvent } from '../shared/types'
+import { Calendar, type EventInput, type EventSourceFuncInfo } from 'fullcalendar'
+import dayGridPlugin from 'fullcalendar/daygrid'
+import formaTheme from 'fullcalendar/themes/forma'
+import timeGridPlugin from 'fullcalendar/timegrid'
+import 'fullcalendar/skeleton.css'
+import 'fullcalendar/themes/forma/theme.css'
+import './calendar-theme.css'
+import type { CalendarEvent, SourceError } from '../shared/types'
 import { FIRST_DAY_OF_WEEK } from './dates'
-
-/** Events shorter than this get a single line with title and time. */
-const SHORT_EVENT_MS = 45 * 60 * 1000
-
-const formatTime = (d: Date): string => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-const formatRange = (start: Date, end: Date): string => `${formatTime(start)} – ${formatTime(end)}`
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 
@@ -16,7 +14,17 @@ interface Options {
   colorOf(sourceId: string): string
   isVisible(sourceId: string): boolean
   onErrors(errors: SourceError[]): void
-  onDatesChange(view: { type: ViewName; title: string; start: Date; end: Date; current: Date }): void
+  onDatesChange(view: { type: ViewName; start: Date; end: Date; current: Date }): void
+}
+
+// FullCalendar formats with its bundled English locale; Intl follows the system's 12 or 24 hour setting.
+const formatTime = (d: Date): string => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+
+const element = (className: string, text: string): HTMLElement => {
+  const el = document.createElement('div')
+  el.className = className
+  el.textContent = text
+  return el
 }
 
 export function createCalendarView(el: HTMLElement, options: Options) {
@@ -29,12 +37,12 @@ export function createCalendarView(el: HTMLElement, options: Options) {
     start: event.start,
     end: event.end,
     allDay: event.allDay,
-    classNames: event.busy ? [] : ['is-free'],
-    extendedProps: { color: options.colorOf(event.sourceId) },
+    color: options.colorOf(event.sourceId),
+    className: event.busy ? '' : 'is-free',
   })
 
   const calendar = new Calendar(el, {
-    plugins: [timeGridPlugin, dayGridPlugin],
+    plugins: [timeGridPlugin, dayGridPlugin, formaTheme],
     initialView: 'timeGridWeek',
     headerToolbar: false,
     height: '100%',
@@ -42,65 +50,64 @@ export function createCalendarView(el: HTMLElement, options: Options) {
     nowIndicator: true,
     // Half an hour early so the 8 AM label is not clipped by the all-day row.
     scrollTime: '07:30:00',
-    allDayText: '',
     slotDuration: '00:30:00',
     // Overlapping events sit side by side instead of stacking.
     slotEventOverlap: false,
     dayMaxEvents: true,
+    // Below this height an event gets one line with title and start time, like Notion.
+    eventShortHeight: 34,
+    // Two half-hour slots make a 48px hour, Notion's density.
+    slotMinHeight: 24,
+    allDayHeaderContent: '',
+    views: {
+      timeGrid: { dayHeaderAlign: 'center' },
+      dayGrid: { dayHeaderAlign: 'center' },
+    },
 
-    // FullCalendar formats with its bundled English locale; Intl follows the system's 12 or 24 hour setting.
-    slotLabelContent: ({ date }) => date.toLocaleTimeString(undefined, { hour: 'numeric' }),
+    // Class options add to Forma's classes rather than replacing them.
+    dayHeaderInnerClass: 'nt-day-header-inner',
+    slotHeaderClass: 'nt-slot-header',
+    slotHeaderInnerClass: 'nt-slot-label',
+    slotLaneClass: ({ isMinor }) => isMinor && 'nt-slot-minor',
+    dayCellClass: ({ isOther }) => isOther && 'nt-other-day',
+    dayCellTopInnerClass: ({ isOther }) => (isOther ? 'nt-day-number is-other' : 'nt-day-number'),
+    columnEventClass: 'nt-column-event',
+    columnEventTitleClass: ({ isShort }) => !isShort && 'nt-column-title',
+    columnEventTimeClass: ({ isShort }) => !isShort && 'nt-column-time',
+    eventClass: ({ isPast }) => isPast && 'is-past',
 
-    eventClassNames: ({ event }) =>
-      event.end && event.end.getTime() - event.start!.getTime() < SHORT_EVENT_MS ? ['is-short'] : [],
+    slotHeaderContent: ({ date, isMinor }) => (isMinor ? '' : date.toLocaleTimeString(undefined, { hour: 'numeric' })),
 
     dayHeaderContent: ({ date, isToday, view }) => {
-      const weekday = date.toLocaleDateString(undefined, { weekday: 'short' })
-      if (view.type === 'dayGridMonth') return { html: `<span class="dh-weekday">${weekday}</span>` }
-      return {
-        html: `<span class="dh-weekday">${weekday}</span><span class="dh-date${isToday ? ' is-today' : ''}">${date.getDate()}</span>`,
-      }
+      const weekday = element('dh-weekday', date.toLocaleDateString(undefined, { weekday: 'short' }))
+      if (view.type === 'dayGridMonth') return { domNodes: [weekday] }
+      const day = element(`dh-date${isToday ? ' is-today' : ''}`, String(date.getDate()))
+      return { domNodes: [weekday, day] }
     },
 
-    eventDidMount: ({ el: eventEl, event }) => {
-      eventEl.style.setProperty('--ev', String(event.extendedProps['color']))
-    },
-
-    eventContent: ({ event, view }) => {
-      const title = document.createElement('div')
-      title.className = 'ev-title'
-      title.textContent = event.title
+    eventContent: ({ event, isShort, timeClass, titleClass, view }) => {
+      const title = element(`${titleClass} ev-title`, event.title)
       if (event.allDay || view.type === 'dayGridMonth') return { domNodes: [title] }
 
-      const time = document.createElement('div')
-      time.className = 'ev-time'
-      const end = event.end ?? event.start!
-      // Short events have one line, so like Notion they show only the start time.
-      time.textContent =
-        end.getTime() - event.start!.getTime() < SHORT_EVENT_MS
-          ? formatTime(event.start!)
-          : formatRange(event.start!, end)
+      const start = event.start!
+      const end = event.end ?? start
+      const time = element(`${timeClass} ev-time`, isShort ? formatTime(start) : `${formatTime(start)} – ${formatTime(end)}`)
       return { domNodes: [title, time] }
     },
 
-    events: async (info, success, failure) => {
+    events: async (info: EventSourceFuncInfo): Promise<EventInput[]> => {
       const key = `${info.startStr}|${info.endStr}`
-      try {
-        if (cache?.key !== key) {
-          const result = await window.calendar.events(info.start.toISOString(), info.end.toISOString())
-          cache = { key, events: result.events }
-          options.onErrors(result.errors)
-        }
-        success(cache.events.filter((e) => options.isVisible(e.sourceId)).map(toInput))
-      } catch (err) {
-        failure(err as Error)
+      if (cache?.key !== key) {
+        const result = await window.calendar.events(info.start.toISOString(), info.end.toISOString())
+        cache = { key, events: result.events }
+        options.onErrors(result.errors)
       }
+      return cache.events.filter((e) => options.isVisible(e.sourceId)).map(toInput)
     },
 
     datesSet: ({ view }) => {
       options.onDatesChange({
         type: view.type as ViewName,
-        title: view.title,
         start: view.activeStart,
         end: view.activeEnd,
         current: calendar.getDate(),
