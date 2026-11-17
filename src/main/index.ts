@@ -42,6 +42,8 @@ async function createWindow(): Promise<void> {
     ...bounds,
     minWidth: 800,
     minHeight: 500,
+    // End-to-end tests drive the window without showing it, so a test run doesn't take over the screen.
+    show: testMode === null,
     // Traffic lights sit inside the sidebar, as in Notion Calendar.
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 18, y: 18 },
