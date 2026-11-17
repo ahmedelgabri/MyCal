@@ -1,5 +1,5 @@
-import type { JSX } from 'preact'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import type { JSX } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import type { ContextMenuItem } from '../shared/types'
 import { openPopup, useDismiss, usePlacement } from './popup'
@@ -52,12 +52,12 @@ function MenuList({
   }, [])
   return (
     <div
-      class="context-menu"
+      className="context-menu"
       role="menu"
       ref={list}
       onPointerEnter={onPointerEnterList}
       onKeyDown={(e) => {
-        if (list.current) onKeyDown(e, depth, list.current)
+        if (list.current) onKeyDown(e.nativeEvent, depth, list.current)
       }}
     >
       {level.items.map((item, i) => {
@@ -100,7 +100,7 @@ function MenuList({
 function Menu({ items, close }: { items: ContextMenuItem[]; close: (id: string | null) => void }): JSX.Element {
   const [levels, setLevels] = useState<Level[]>([{ items, x: pointer.x, y: pointer.y }])
   const box = useRef<HTMLDivElement>(null)
-  const closing = useRef<ReturnType<typeof setTimeout>>()
+  const closing = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(
     () => (): void => {
       clearTimeout(closing.current)

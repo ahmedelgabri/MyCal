@@ -1,5 +1,5 @@
-import type { CalendarOptions } from 'fullcalendar'
-import type { JSX } from 'preact'
+import type { CalendarOptions } from '@fullcalendar/react'
+import type { JSX } from 'react'
 
 import { formatHour, timeZoneLabel } from './dates'
 import { Icon, ICONS } from './icons'
@@ -28,12 +28,12 @@ export interface ViewHandlers {
 function ZoneHeader({ settings, handlers }: { settings: Settings; handlers: ViewHandlers }): JSX.Element {
   const now = new Date()
   return (
-    <div class="nt-zone-names">
+    <div className="nt-zone-names">
       {/* First, at the left edge, so the names stay right-aligned over their columns like the hour labels. */}
       {settings.zoneColumns.length < MAX_ZONE_COLUMNS && (
         <button
           type="button"
-          class="nt-zone-add"
+          className="nt-zone-add"
           aria-label="Add time zone"
           onClick={(e) => {
             void handlers.addZone(e.currentTarget.getBoundingClientRect())
@@ -47,7 +47,7 @@ function ZoneHeader({ settings, handlers }: { settings: Settings; handlers: View
         return (
           <button
             type="button"
-            class="nt-zone-name"
+            className="nt-zone-name"
             key={column.zone}
             draggable
             title={`${zone.replaceAll('_', ' ')}. Drag to reorder, click to rename or remove.`}
@@ -114,7 +114,7 @@ export function settingsOptions(settings: Settings, handlers: ViewHandlers): Cal
       return (
         <>
           {zones.map((zone) => (
-            <div class="nt-zone-time" key={zone}>
+            <div className="nt-zone-time" key={zone}>
               {formatHour(date, use24Hour, undefined, zone)}
             </div>
           ))}
@@ -125,7 +125,7 @@ export function settingsOptions(settings: Settings, handlers: ViewHandlers): Cal
     allDayHeaderContent: () => (
       <button
         type="button"
-        class={`nt-all-day-toggle${settings.allDayCollapsed ? ' is-collapsed' : ''}`}
+        className={`nt-all-day-toggle${settings.allDayCollapsed ? ' is-collapsed' : ''}`}
         aria-label={settings.allDayCollapsed ? 'Show all all-day events' : 'Collapse all-day events'}
         aria-expanded={!settings.allDayCollapsed}
         onClick={handlers.toggleAllDay}

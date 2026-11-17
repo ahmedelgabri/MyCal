@@ -1,4 +1,4 @@
-import { signal, type ReadonlySignal } from '@preact/signals'
+import { createStore, type ReadonlyStore } from '@tanstack/react-store'
 
 import type { ShortcutAction } from './shortcut-keys'
 import { readJsonSetting, writeSetting } from './storage'
@@ -83,8 +83,8 @@ export function zoomedSlotHeight(current: number, step: number): number {
 const STORAGE_KEY = 'settings'
 
 export interface SettingsStore {
-  /** The current settings as a signal: components that read `.value` draw again when it changes. */
-  state: ReadonlySignal<Settings>
+  /** The current settings as a store: components read it with `useSelector` and draw again when it changes. */
+  state: Pick<ReadonlyStore<Settings>, 'get' | 'subscribe'>
   get: () => Settings
   update: (patch: Partial<Settings>) => void
   /** Called after every update with the new settings. */
@@ -92,15 +92,15 @@ export interface SettingsStore {
 }
 
 export function createSettingsStore(): SettingsStore {
-  const state = signal<Settings>({ ...DEFAULT_SETTINGS, ...readJsonSetting<Partial<Settings>>(STORAGE_KEY, {}) })
+  const state = createStore<Settings>({ ...DEFAULT_SETTINGS, ...readJsonSetting<Partial<Settings>>(STORAGE_KEY, {}) })
   const listeners: ((settings: Settings) => void)[] = []
   return {
     state,
-    get: () => state.value,
+    get: () => state.get(),
     update(patch) {
-      state.value = { ...state.value, ...patch }
-      writeSetting(STORAGE_KEY, JSON.stringify(state.value))
-      for (const listener of listeners) listener(state.value)
+      state.setState((previous) => ({ ...previous, ...patch }))
+      writeSetting(STORAGE_KEY, JSON.stringify(state.get()))
+      for (const listener of listeners) listener(state.get())
     },
     onChange(listener) {
       listeners.push(listener)

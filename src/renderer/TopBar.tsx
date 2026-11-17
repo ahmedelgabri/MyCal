@@ -1,5 +1,5 @@
-import type { ReadonlySignal } from '@preact/signals'
-import type { JSX } from 'preact'
+import { useSelector, type ReadonlyStore } from '@tanstack/react-store'
+import type { JSX } from 'react'
 
 import type { ViewName } from './calendar-view'
 import { isoWeek } from './dates'
@@ -14,7 +14,7 @@ export interface ShownDates {
 }
 
 export interface TopBarProps {
-  dates: ReadonlySignal<ShownDates | undefined>
+  dates: Pick<ReadonlyStore<ShownDates | null>, 'get' | 'subscribe'>
   settings: SettingsStore
   onToday: () => void
   onPrevious: () => void
@@ -31,8 +31,8 @@ const VIEW_BUTTONS: { view: ViewName; label: string; shortcut: ShortcutAction }[
 
 /** The title, navigation, view switch and sidebar button. Tooltips show each action's current shortcut. */
 export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
-  const shown = dates.value
-  const { showWeekNumbers, shortcuts } = settings.state.value
+  const shown = useSelector(dates)
+  const { showWeekNumbers, shortcuts } = useSelector(settings.state)
   const keys = resolveShortcuts(shortcuts)
   const hint = (label: string, action: ShortcutAction): string =>
     keys[action] === '' ? label : `${label} (${displayKey(keys[action])})`
@@ -40,26 +40,28 @@ export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
   return (
     <>
       {/* "November 2026", plus the ISO week in day and week views when week numbers are on. */}
-      <h1 class="title" id="title">
+      <h1 className="title" id="title">
         {shown && (
           <>
             <strong>{shown.current.toLocaleDateString(undefined, { month: 'long' })}</strong>{' '}
             <span>{shown.current.getFullYear()}</span>
             {showWeekNumbers && shown.type !== 'dayGridMonth' && (
               // The middle of the range, so a Sunday-first week takes the ISO week most of its days are in.
-              <span class="title-week">W{isoWeek(new Date((shown.start.getTime() + shown.end.getTime()) / 2))}</span>
+              <span className="title-week">
+                W{isoWeek(new Date((shown.start.getTime() + shown.end.getTime()) / 2))}
+              </span>
             )}
           </>
         )}
       </h1>
-      <div class="controls">
-        <button type="button" class="pill" id="today" title={hint('Today', 'today')} onClick={on.onToday}>
+      <div className="controls">
+        <button type="button" className="pill" id="today" title={hint('Today', 'today')} onClick={on.onToday}>
           Today
         </button>
-        <div class="nav">
+        <div className="nav">
           <button
             type="button"
-            class="icon"
+            className="icon"
             id="prev"
             title={hint('Previous', 'previous')}
             aria-label="Previous"
@@ -71,7 +73,7 @@ export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
           </button>
           <button
             type="button"
-            class="icon"
+            className="icon"
             id="next"
             title={hint('Next', 'next')}
             aria-label="Next"
@@ -82,7 +84,7 @@ export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
             </svg>
           </button>
         </div>
-        <div class="views" role="radiogroup" aria-label="View">
+        <div className="views" role="radiogroup" aria-label="View">
           {VIEW_BUTTONS.map(({ view, label, shortcut }) => (
             <button
               type="button"
@@ -102,7 +104,7 @@ export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
       </div>
       <button
         type="button"
-        class="icon sidebar-toggle"
+        className="icon sidebar-toggle"
         id="sidebar-toggle"
         title={hint('Toggle sidebar', 'toggleSidebar')}
         aria-label="Toggle sidebar"

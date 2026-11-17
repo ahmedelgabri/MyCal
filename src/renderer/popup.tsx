@@ -1,5 +1,6 @@
-import { render, type JSX, type RefObject } from 'preact'
-import { useEffect, useLayoutEffect } from 'preact/hooks'
+import { useEffect, useLayoutEffect, type JSX, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
 
 /**
  * Renders a popup into its own container and resolves with the value it closes with, or null when dismissed.
@@ -9,12 +10,16 @@ export async function openPopup<T>(build: (close: (value: T | null) => void) => 
   const { promise, resolve } = Promise.withResolvers<T | null>()
   const host = document.createElement('div')
   document.body.append(host)
+  const root = createRoot(host)
   const close = (value: T | null): void => {
-    render(null, host)
+    root.unmount()
     host.remove()
     resolve(value)
   }
-  render(build(close), host)
+  // Drawn at once, so the caller's next line can already find the popup.
+  flushSync(() => {
+    root.render(build(close))
+  })
   return promise
 }
 
@@ -43,7 +48,7 @@ export function useDismiss(inside: (target: Node) => boolean, onDismiss: () => v
 }
 
 /** Puts a fixed popup at a point, moved back inside the window if it would overflow it. */
-export function usePlacement(ref: RefObject<HTMLElement>, x: number, y: number): void {
+export function usePlacement(ref: RefObject<HTMLElement | null>, x: number, y: number): void {
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return

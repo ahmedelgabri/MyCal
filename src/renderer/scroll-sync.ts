@@ -1,5 +1,5 @@
-import type { CalendarOptions } from 'fullcalendar'
-import type { Scroller, ScrollerSyncerInterface } from 'fullcalendar/protected-api'
+import type { CalendarOptions } from '@fullcalendar/react'
+import type { Scroller, ScrollerSyncerInterface } from '@fullcalendar/react/protected-api'
 
 type ScrollerInterface = Parameters<ScrollerSyncerInterface['handleChildren']>[0][number]
 type Plugin = NonNullable<CalendarOptions['plugins']>[number]

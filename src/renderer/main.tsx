@@ -1,8 +1,9 @@
 import '@fontsource-variable/inter'
 import './styles.css'
-import { effect, signal } from '@preact/signals'
-import { QueryClient } from '@tanstack/preact-query'
-import { render } from 'preact'
+import { QueryClient } from '@tanstack/react-query'
+import { createStore } from '@tanstack/react-store'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
 
 import type { Provider } from '../shared/types'
 import { App, type Toast } from './App'
@@ -47,12 +48,12 @@ applyToMainProcess()
 
 // A hidden sidebar comes back only when the pointer reaches the window's edge (the strip in App), and goes
 // as soon as the pointer is anywhere outside it.
-const sidebarPeeking = signal(false)
+const sidebarPeeking = createStore(false)
 document.addEventListener('mousemove', (e) => {
-  if (!sidebarPeeking.value) return
+  if (!sidebarPeeking.get()) return
   const target = e.target instanceof Element ? e.target : null
   // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
-  if (!target?.closest('.sidebar, .sidebar-edge, .color-picker')) sidebarPeeking.value = false
+  if (!target?.closest('.sidebar, .sidebar-edge, .color-picker')) sidebarPeeking.setState(() => false)
 })
 function toggleSidebar(): void {
   settings.update({ sidebarHidden: !settings.get().sidebarHidden })
@@ -61,7 +62,7 @@ window.calendar.onToggleSidebar(toggleSidebar)
 
 settings.onChange(() => {
   applyToMainProcess()
-  sidebarPeeking.value = false
+  sidebarPeeking.setState(() => false)
   view.applySettings()
 })
 window.calendar.onZoom((step) => {
@@ -113,70 +114,71 @@ const menus = createContextMenus({
 })
 
 const TOAST_MS = 6000
-const toastState = signal<Toast>({ message: '', visible: false })
+const toastState = createStore<Toast>({ message: '', visible: false })
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 function toast(message: string): void {
   clearTimeout(toastTimer)
-  toastState.value = { message, visible: true }
+  toastState.setState(() => ({ message, visible: true }))
   toastTimer = setTimeout(() => {
-    toastState.value = { message, visible: false }
+    toastState.setState(() => ({ message, visible: false }))
   }, TOAST_MS)
 }
 
 const mini = createMiniMonthState()
-const shownDates = signal<ShownDates>()
+const shownDates = createStore<ShownDates | null>(null)
 
-// The whole window is drawn first; FullCalendar then fills the #calendar element it finds there.
-render(
-  <App
-    queryClient={queryClient}
-    settings={settings}
-    sidebarPeeking={sidebarPeeking}
-    toast={toastState}
-    miniMonth={mini}
-    onPickDate={(date) => {
-      view.gotoDate(date)
-    }}
-    onCalendarMenu={(sourceId, anchor) => {
-      void menus.forCalendar(sourceId, anchor)
-    }}
-    sources={{
-      sources,
-      onAddAccount: (provider) => {
-        void addAccount(provider)
-      },
-      onRemoveAccount: (account) => {
-        void removeAccount(account)
-      },
-      onColor: (sourceId, anchor) => {
-        void changeColor(sourceId, anchor)
-      },
-      onRequestMacAccess: () => {
-        void requestMacAccess()
-      },
-      onOpenMacSettings: () => {
-        void window.calendar.openMacPrivacySettings()
-      },
-    }}
-    topBar={{
-      dates: shownDates,
-      onToday: () => {
-        view.today()
-      },
-      onPrevious: () => {
-        view.prev()
-      },
-      onNext: () => {
-        view.next()
-      },
-      onView: (name) => {
-        view.changeView(name)
-      },
-      onToggleSidebar: toggleSidebar,
-    }}
-  />,
-  byId('root', HTMLDivElement),
-)
+// The whole window is drawn first, at once; FullCalendar then fills the #calendar element it finds there.
+flushSync(() => {
+  createRoot(byId('root', HTMLDivElement)).render(
+    <App
+      queryClient={queryClient}
+      settings={settings}
+      sidebarPeeking={sidebarPeeking}
+      toast={toastState}
+      miniMonth={mini}
+      onPickDate={(date) => {
+        view.gotoDate(date)
+      }}
+      onCalendarMenu={(sourceId, anchor) => {
+        void menus.forCalendar(sourceId, anchor)
+      }}
+      sources={{
+        sources,
+        onAddAccount: (provider) => {
+          void addAccount(provider)
+        },
+        onRemoveAccount: (account) => {
+          void removeAccount(account)
+        },
+        onColor: (sourceId, anchor) => {
+          void changeColor(sourceId, anchor)
+        },
+        onRequestMacAccess: () => {
+          void requestMacAccess()
+        },
+        onOpenMacSettings: () => {
+          void window.calendar.openMacPrivacySettings()
+        },
+      }}
+      topBar={{
+        dates: shownDates,
+        onToday: () => {
+          view.today()
+        },
+        onPrevious: () => {
+          view.prev()
+        },
+        onNext: () => {
+          view.next()
+        },
+        onView: (name) => {
+          view.changeView(name)
+        },
+        onToggleSidebar: toggleSidebar,
+      }}
+    />,
+  )
+})
 
 const view = createCalendarView(byId('calendar', HTMLDivElement), {
   colorOf: (sourceId) => sources.colorOf(sourceId),
@@ -208,10 +210,10 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
     void actions.create(start, end, allDay)
   },
   onErrors: (errors) => {
-    sources.eventErrors.value = errors
+    sources.eventErrors.setState(() => errors)
   },
   onDatesChange: (dates) => {
-    shownDates.value = dates
+    shownDates.setState(() => dates)
     const { type, start, end, current } = dates
     writeSetting(VIEW_KEY, type)
     // A month is already obvious in the mini calendar; highlight only weeks and days.
@@ -220,8 +222,7 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
 })
 
 // Showing or hiding a calendar draws the calendar again from the events it already has.
-effect(() => {
-  void sources.hidden.value
+sources.hidden.subscribe(() => {
   view.redraw()
 })
 

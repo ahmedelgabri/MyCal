@@ -2,6 +2,21 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-17: React, with shadcn on Base UI
+
+**Decision.** The renderer moves from Preact to React 19, with `@fullcalendar/react`, `@tanstack/react-query` for data loaded from the main process and `@tanstack/react-store` for shared state. Dialogs, menus, pickers and Settings will be rebuilt on shadcn components with Base UI underneath, styled with Tailwind 4. Settings will switch between FullCalendar's five theme flavors and between color themes, until one look is chosen.
+
+**Why.** Preact was chosen because the plain `fullcalendar` package depends on it. That missed `@fullcalendar/react`, which is written in React itself, and FullCalendar's ready themes for shadcn, which only exist for React. With React, the calendar and the rest of the UI share one set of components and color variables.
+
+**Why these parts.**
+
+- **TanStack Store, not signals.** Signals work in React only with a build transform or a hook call in every component. A store read with `useSelector` is plain React.
+- **shadcn.** It copies component source into the repo, so MyCal owns it. It replaces the hand-built menus, pickers and dialogs, brings a command palette for the planned ⌘K, and gives color themes that also reach the calendar.
+- **Base UI under shadcn, not Radix.** It is shadcn's default since July 2026 and stable since December 2025. FullCalendar's shadcn files use only MyCal's own `Button` and `Tabs`, so they work with either.
+- **Not UI SDK (Vercel Labs).** First released in November 2026 and still in beta. It has behaviors but no styled components or themes, and FullCalendar has no theme for it. It could replace Base UI later without touching the app.
+
+**What stays as it is.** FullCalendar draws the grid and MyCal steers it through its API. The scroll syncer for panning works unchanged, since the React package has the same plugin slot.
+
 ## 2026-11-17: Our own scroll syncer for canvas panning
 
 **Decision.** The day and week views pan like a canvas with FullCalendar's pannable time grid, which the free package contains. That layout needs a "scroller syncer" to keep the day header, the all-day row and the hour labels moving with the grid. FullCalendar ships one only in its paid scrollgrid plugin, so MyCal supplies its own (`src/renderer/scroll-sync.ts`) through the plugin slot the free package has for it.
@@ -21,7 +36,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 **Revisit when.** FullCalendar changes the syncer interface, or the workarounds grow. The next step would be our own time grid.
 
-## 2026-11-17: Preact for the UI
+## 2026-11-17: Preact for the UI (replaced by React, see above)
 
 **Decision.** The renderer's UI is built from Preact components, with `@preact/signals` for shared state and `@tanstack/preact-query` for data loaded from the main process. TanStack Router comes in only if MyCal gets more than one screen.
 

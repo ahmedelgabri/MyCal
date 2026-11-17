@@ -1,5 +1,6 @@
-import type { ComponentChildren, JSX } from 'preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useSelector } from '@tanstack/react-store'
+import type { JSX, ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { openPopup } from './popup'
 import type { Settings, SettingsStore } from './settings'
@@ -15,9 +16,9 @@ interface StoreProps {
   store: SettingsStore
 }
 
-function Section({ title, children }: { title: string; children: ComponentChildren }): JSX.Element {
+function Section({ title, children }: { title: string; children: ReactNode }): JSX.Element {
   return (
-    <section class="settings-section">
+    <section className="settings-section">
       <h3>{title}</h3>
       {children}
     </section>
@@ -25,13 +26,14 @@ function Section({ title, children }: { title: string; children: ComponentChildr
 }
 
 function Toggle({ store, name, label }: StoreProps & { name: BooleanSetting; label: string }): JSX.Element {
+  const settings = useSelector(store.state)
   return (
-    <label class="settings-row">
+    <label className="settings-row">
       <span>{label}</span>
       <input
         type="checkbox"
         name={name}
-        checked={store.state.value[name]}
+        checked={settings[name]}
         onChange={(e) => {
           store.update({ [name]: e.currentTarget.checked })
         }}
@@ -46,9 +48,10 @@ function Choice<K extends keyof Settings>({
   label,
   choices,
 }: StoreProps & { name: K; label: string; choices: { label: string; value: Settings[K] }[] }): JSX.Element {
-  const current = choices.findIndex((c) => c.value === store.state.value[name])
+  const settings = useSelector(store.state)
+  const current = choices.findIndex((c) => c.value === settings[name])
   return (
-    <label class="settings-row">
+    <label className="settings-row">
       <span>{label}</span>
       <select
         name={name}
@@ -69,12 +72,13 @@ function Choice<K extends keyof Settings>({
 }
 
 function TimeInput({ store, name, label }: StoreProps & { name: 'workStart' | 'workEnd'; label: string }): JSX.Element {
+  const settings = useSelector(store.state)
   return (
     <input
       type="time"
       name={name}
       aria-label={label}
-      value={store.state.value[name]}
+      value={settings[name]}
       onChange={(e) => {
         if (e.currentTarget.value !== '') store.update({ [name]: e.currentTarget.value })
       }}
@@ -93,8 +97,9 @@ const WEEKDAYS = Array.from({ length: 7 }, (_day, i) => ({
  * use moves to the new action, and the action that had it is left without one.
  */
 function Shortcuts({ store }: StoreProps): JSX.Element {
+  const settings = useSelector(store.state)
   const [recording, setRecording] = useState<ShortcutAction | null>(null)
-  const keys = resolveShortcuts(store.state.value.shortcuts)
+  const keys = resolveShortcuts(settings.shortcuts)
 
   // A layout effect listens as soon as the button says "Press keys…"; a plain effect waits for the next frame.
   useLayoutEffect(() => {
@@ -124,11 +129,11 @@ function Shortcuts({ store }: StoreProps): JSX.Element {
   return (
     <Section title="Keyboard shortcuts">
       {SHORTCUTS.map(({ action, label }) => (
-        <div class="settings-row" key={action}>
+        <div className="settings-row" key={action}>
           <span>{label}</span>
           <button
             type="button"
-            class={`shortcut-key${recording === action ? ' is-recording' : ''}`}
+            className={`shortcut-key${recording === action ? ' is-recording' : ''}`}
             aria-label={`Shortcut for ${label}`}
             onClick={() => {
               setRecording(action)
@@ -140,7 +145,7 @@ function Shortcuts({ store }: StoreProps): JSX.Element {
       ))}
       <button
         type="button"
-        class="dialog-button"
+        className="dialog-button"
         onClick={() => {
           store.update({ shortcuts: {} })
         }}
@@ -161,7 +166,7 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
   return (
     <dialog
       ref={dialog}
-      class="dialog settings-dialog"
+      className="dialog settings-dialog"
       aria-label="Settings"
       onClose={onClose}
       onMouseDown={(e) => {
@@ -169,7 +174,7 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
         if (e.target === e.currentTarget) e.currentTarget.close()
       }}
     >
-      <h2 class="dialog-title">Settings</h2>
+      <h2 className="dialog-title">Settings</h2>
       <Section title="Appearance">
         <Choice
           store={store}
@@ -196,9 +201,9 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
         <Toggle store={store} name="showWeekends" label="Show weekends" />
         <Toggle store={store} name="showWeekNumbers" label="Show week numbers" />
         <Toggle store={store} name="shadeWorkingHours" label="Shade time outside working hours" />
-        <div class="settings-row">
+        <div className="settings-row">
           <span>Working hours</span>
-          <span class="settings-times">
+          <span className="settings-times">
             <TimeInput store={store} name="workStart" label="Working hours start" />–
             <TimeInput store={store} name="workEnd" label="Working hours end" />
           </span>
@@ -222,10 +227,10 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
         <Toggle store={store} name="sidebarHidden" label="Hide sidebar (⌘\\)" />
         <Toggle store={store} name="revealSidebarAtEdge" label="When hidden, show it at the window edge" />
       </Section>
-      <div class="dialog-actions">
+      <div className="dialog-actions">
         <button
           type="button"
-          class="dialog-button is-primary"
+          className="dialog-button is-primary"
           onClick={() => {
             dialog.current?.close()
           }}

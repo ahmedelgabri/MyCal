@@ -1,4 +1,4 @@
-import type { JSX } from 'preact'
+import type { JSX } from 'react'
 
 import type { WorkingLocation } from '../shared/types'
 
@@ -21,7 +21,7 @@ export const WORKING_LOCATION_ICONS: Record<WorkingLocation, string> = {
 
 export function Icon({ path, className }: { path: string; className?: string }): JSX.Element {
   return (
-    <svg viewBox="0 0 16 16" class={className} aria-hidden="true">
+    <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
       <path d={path} />
     </svg>
   )

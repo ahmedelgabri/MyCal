@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/preact-query'
-import type { JSX } from 'preact'
-import { useRef } from 'preact/hooks'
+import { useQuery } from '@tanstack/react-query'
+import { useSelector } from '@tanstack/react-store'
+import { useRef, type CSSProperties, type JSX } from 'react'
 
 import type { AccountWithCalendars, MacCalendars, Provider, SourceError } from '../shared/types'
 import { colorFor } from './colors'
@@ -30,24 +30,24 @@ function CalendarRow({
 }: Pick<CalendarSourcesProps, 'sources' | 'onColor'> & { id: string; title: string; color: string }): JSX.Element {
   return (
     // The sidebar's right-click menu finds the calendar by data-source-id.
-    <li class="account" data-source-id={id} style={{ '--ev': color }}>
+    <li className="account" data-source-id={id} style={{ '--ev': color } as CSSProperties}>
       <button
         type="button"
-        class="account-toggle"
+        className="account-toggle"
         role="checkbox"
         aria-checked={sources.isVisible(id)}
         onClick={() => {
           sources.toggle(id)
         }}
       >
-        <span class="swatch" />
-        <span class="account-text">
-          <span class="account-email">{title}</span>
+        <span className="swatch" />
+        <span className="account-text">
+          <span className="account-email">{title}</span>
         </span>
       </button>
       <button
         type="button"
-        class="calendar-color"
+        className="calendar-color"
         title="Change color"
         aria-label={`Change color of ${title}`}
         onClick={(e) => {
@@ -66,16 +66,16 @@ function AccountGroup({
 }: CalendarSourcesProps & { account: AccountWithCalendars; index: number; errors: SourceError[] }): JSX.Element {
   const own = errors.filter((e) => belongsTo(e.sourceId, account.id))
   return (
-    <li class="account-group">
-      <div class="account account-header">
-        <span class="account-text">
-          <span class="account-email">{account.email}</span>
-          <span class="account-provider">{PROVIDER_LABELS[account.provider]}</span>
+    <li className="account-group">
+      <div className="account account-header">
+        <span className="account-text">
+          <span className="account-email">{account.email}</span>
+          <span className="account-provider">{PROVIDER_LABELS[account.provider]}</span>
         </span>
         {own.length > 0 && (
           <button
             type="button"
-            class="account-warning"
+            className="account-warning"
             title={`${own.map((e) => e.message).join('\n')}\n\nClick to sign in again.`}
             aria-label="Sign in again"
             onClick={() => {
@@ -87,7 +87,7 @@ function AccountGroup({
         )}
         <button
           type="button"
-          class="account-remove"
+          className="account-remove"
           title="Remove account"
           aria-label={`Remove ${account.email}`}
           onClick={() => {
@@ -99,7 +99,7 @@ function AccountGroup({
           </svg>
         </button>
       </div>
-      <ul class="account-list">
+      <ul className="account-list">
         {account.calendars.map((c) => (
           <CalendarRow key={c.id} {...props} id={c.id} title={c.title} color={c.color ?? colorFor(index)} />
         ))}
@@ -111,14 +111,14 @@ function AccountGroup({
 function AddAccount({ onAddAccount }: Pick<CalendarSourcesProps, 'onAddAccount'>): JSX.Element {
   const details = useRef<HTMLDetailsElement>(null)
   return (
-    <details class="add-account" id="add-account" ref={details}>
+    <details className="add-account" id="add-account" ref={details}>
       <summary>
-        <span class="plus" aria-hidden="true">
+        <span className="plus" aria-hidden="true">
           +
         </span>
         Add calendar account
       </summary>
-      <div class="menu">
+      <div className="menu">
         <button
           type="button"
           data-provider="google"
@@ -135,14 +135,14 @@ function AddAccount({ onAddAccount }: Pick<CalendarSourcesProps, 'onAddAccount'>
 }
 
 function MacSection({ mac, ...props }: CalendarSourcesProps & { mac: MacCalendars }): JSX.Element | null {
-  const error = props.sources.eventErrors.value.find((e) => e.sourceId === 'mac')?.message
+  const error = useSelector(props.sources.eventErrors).find((e) => e.sourceId === 'mac')?.message
   let body: JSX.Element | JSX.Element[]
   switch (mac.access) {
     case 'unsupported':
       return null
     case 'notDetermined':
       body = (
-        <button type="button" class="sidebar-action" onClick={props.onRequestMacAccess}>
+        <button type="button" className="sidebar-action" onClick={props.onRequestMacAccess}>
           Connect calendars on this Mac
         </button>
       )
@@ -151,8 +151,8 @@ function MacSection({ mac, ...props }: CalendarSourcesProps & { mac: MacCalendar
     case 'writeOnly':
       body = (
         <>
-          <p class="sidebar-note">Calendar access is off for this app.</p>
-          <button type="button" class="sidebar-action" onClick={props.onOpenMacSettings}>
+          <p className="sidebar-note">Calendar access is off for this app.</p>
+          <button type="button" className="sidebar-action" onClick={props.onOpenMacSettings}>
             Open System Settings
           </button>
         </>
@@ -163,15 +163,15 @@ function MacSection({ mac, ...props }: CalendarSourcesProps & { mac: MacCalendar
         <>
           {[...Map.groupBy(mac.calendars, (c) => c.account)].map(([account, calendars]) => (
             <div key={account}>
-              <div class="calendar-group">{macAccountName(account)}</div>
-              <ul class="account-list">
+              <div className="calendar-group">{macAccountName(account)}</div>
+              <ul className="account-list">
                 {calendars.map((c) => (
                   <CalendarRow key={c.id} {...props} id={c.id} title={c.title} color={c.color} />
                 ))}
               </ul>
             </div>
           ))}
-          {error !== undefined && <p class="sidebar-note">{error}</p>}
+          {error !== undefined && <p className="sidebar-note">{error}</p>}
         </>
       )
       break
@@ -181,8 +181,8 @@ function MacSection({ mac, ...props }: CalendarSourcesProps & { mac: MacCalendar
     }
   }
   return (
-    <section class="calendars" id="mac-section">
-      <h2 class="section-title">This Mac</h2>
+    <section className="calendars" id="mac-section">
+      <h2 className="section-title">This Mac</h2>
       <div id="mac-calendars">{body}</div>
     </section>
   )
@@ -193,14 +193,14 @@ export function CalendarSources(props: CalendarSourcesProps): JSX.Element {
   const accounts = useQuery(accountsQuery).data
   const mac = useQuery(macCalendarsQuery).data ?? NO_MAC_CALENDARS
   // Listing calendars and loading events fail independently; show both so neither hides the other.
-  const errors = [...(accounts?.errors ?? []), ...props.sources.eventErrors.value]
-  // Reading the signal here draws the rows again when a calendar is shown or hidden.
-  void props.sources.hidden.value
+  const errors = [...(accounts?.errors ?? []), ...useSelector(props.sources.eventErrors)]
+  // Subscribing here draws the rows again when a calendar is shown or hidden.
+  useSelector(props.sources.hidden)
   return (
     <>
-      <section class="calendars">
-        <h2 class="section-title">Calendars</h2>
-        <ul class="account-list" id="account-list">
+      <section className="calendars">
+        <h2 className="section-title">Calendars</h2>
+        <ul className="account-list" id="account-list">
           {(accounts?.accounts ?? []).map((account, i) => (
             <AccountGroup key={account.id} {...props} account={account} index={i} errors={errors} />
           ))}

@@ -1,5 +1,5 @@
-import type { ComponentChildren, JSX, TargetedEvent } from 'preact'
-import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import type { ChangeEvent, JSX, ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 
 import type { AutoDecline, BlockMode, CalendarChoice, EditScope, EventFields, WorkingLocation } from '../shared/types'
 import { fieldsFromForm, formValues, type EventKind, type FormValues } from './editing'
@@ -15,7 +15,7 @@ function Dialog<T>({
 }: {
   close: Close<T>
   className?: string
-  children: ComponentChildren
+  children: ReactNode
 }): JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
@@ -24,7 +24,7 @@ function Dialog<T>({
   return (
     <dialog
       ref={dialog}
-      class={`dialog ${className}`.trim()}
+      className={`dialog ${className}`.trim()}
       onCancel={(e) => {
         e.preventDefault()
         close(null)
@@ -46,10 +46,10 @@ function Button({
 }: {
   kind?: 'primary' | 'danger' | 'plain'
   onClick: () => void
-  children: ComponentChildren
+  children: ReactNode
 }): JSX.Element {
   return (
-    <button type="button" class={`dialog-button is-${kind}`} onClick={onClick}>
+    <button type="button" className={`dialog-button is-${kind}`} onClick={onClick}>
       {children}
     </button>
   )
@@ -59,8 +59,8 @@ function Button({
 export async function askScope(kind: 'change' | 'delete'): Promise<EditScope | null> {
   return openPopup<EditScope>((close) => (
     <Dialog close={close}>
-      <h2 class="dialog-title">{kind === 'change' ? 'Change recurring event' : 'Delete recurring event'}</h2>
-      <div class="dialog-actions">
+      <h2 className="dialog-title">{kind === 'change' ? 'Change recurring event' : 'Delete recurring event'}</h2>
+      <div className="dialog-actions">
         <Button onClick={() => close(null)}>Cancel</Button>
         <Button kind={kind === 'delete' ? 'danger' : 'plain'} onClick={() => close('all')}>
           All events
@@ -77,8 +77,8 @@ export async function askScope(kind: 'change' | 'delete'): Promise<EditScope | n
 export async function confirmAction(question: string, action: string): Promise<boolean> {
   const result = await openPopup<true>((close) => (
     <Dialog close={close}>
-      <h2 class="dialog-title">{question}</h2>
-      <div class="dialog-actions">
+      <h2 className="dialog-title">{question}</h2>
+      <div className="dialog-actions">
         <Button onClick={() => close(null)}>Cancel</Button>
         <Button kind="danger" onClick={() => close(true)}>
           {action}
@@ -107,7 +107,7 @@ function Prompt({
   }, [])
   return (
     <Dialog close={close}>
-      <h2 class="dialog-title">{title}</h2>
+      <h2 className="dialog-title">{title}</h2>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -117,15 +117,15 @@ function Prompt({
         <input
           ref={field}
           type="text"
-          class="dialog-input"
+          className="dialog-input"
           aria-label={label}
           value={text}
-          onInput={(e) => {
+          onChange={(e) => {
             setText(e.currentTarget.value)
           }}
         />
       </form>
-      <div class="dialog-actions">
+      <div className="dialog-actions">
         <Button onClick={() => close(null)}>Cancel</Button>
         <Button kind="primary" onClick={() => close(text.trim())}>
           Save
@@ -158,9 +158,9 @@ function BlockDialog({
   const [mode, setMode] = useState<BlockMode>('busy')
   return (
     <Dialog close={close}>
-      <div class="editor">
-        <h2 class="dialog-title">Block “{title}”</h2>
-        <label class="editor-row">
+      <div className="editor">
+        <h2 className="dialog-title">Block “{title}”</h2>
+        <label className="editor-row">
           <span>Calendar</span>
           <select
             value={sourceId}
@@ -175,9 +175,9 @@ function BlockDialog({
             ))}
           </select>
         </label>
-        <div class="block-modes">
+        <div className="block-modes">
           {BLOCK_MODES.map((choice) => (
-            <label class="block-mode" key={choice.mode}>
+            <label className="block-mode" key={choice.mode}>
               <input
                 type="radio"
                 name="mode"
@@ -195,7 +195,7 @@ function BlockDialog({
           ))}
         </div>
       </div>
-      <div class="dialog-actions">
+      <div className="dialog-actions">
         <Button onClick={() => close(null)}>Cancel</Button>
         <Button kind="primary" onClick={() => close({ sourceId, mode })}>
           Block time
@@ -243,9 +243,9 @@ const EVENT_KINDS: { kind: EventKind; label: string }[] = [
 ]
 
 /** A labelled form row: the label on the left, its controls on the right. */
-function Row({ label, children }: { label: string; children: ComponentChildren }): JSX.Element {
+function Row({ label, children }: { label: string; children: ReactNode }): JSX.Element {
   return (
-    <label class="editor-row">
+    <label className="editor-row">
       <span>{label}</span>
       {children}
     </label>
@@ -272,10 +272,10 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
   // The props every text-like field shares: its name, value and input handler.
   const text = (
     name: TextField,
-  ): { name: TextField; value: string; onInput: (e: TargetedEvent<HTMLInputElement>) => void } => ({
+  ): { name: TextField; value: string; onChange: (e: ChangeEvent<HTMLInputElement>) => void } => ({
     name,
     value: values[name],
-    onInput: (e) => {
+    onChange: (e) => {
       set(name)(e.currentTarget.value)
     },
   })
@@ -299,18 +299,18 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
   return (
     <Dialog close={close} className="is-editor">
       <form
-        class="editor"
+        className="editor"
         onSubmit={(e) => {
           e.preventDefault()
           save()
         }}
       >
-        <h2 class="dialog-title">{options.title}</h2>
+        <h2 className="dialog-title">{options.title}</h2>
         {/* A working location is named after its place. */}
         <input
           ref={title}
           type="text"
-          class="editor-title"
+          className="editor-title"
           placeholder="Add title"
           hidden={kind === 'workingLocation'}
           {...text('title')}
@@ -445,14 +445,14 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
               rows={4}
               placeholder="Add description"
               value={values.description}
-              onInput={(e) => {
+              onChange={(e) => {
                 set('description')(e.currentTarget.value)
               }}
             />
           </Row>
         )}
-        {error !== null && <p class="editor-error">{error}</p>}
-        <div class="dialog-actions">
+        {error !== null && <p className="editor-error">{error}</p>}
+        <div className="dialog-actions">
           <Button onClick={() => close(null)}>Cancel</Button>
           <Button kind="primary" onClick={save}>
             Save

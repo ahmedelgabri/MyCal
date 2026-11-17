@@ -1,5 +1,5 @@
-import type { JSX } from 'preact'
-import { useCallback, useRef } from 'preact/hooks'
+import type { JSX } from 'react'
+import { useCallback, useRef } from 'react'
 
 import { openPopup, useDismiss, usePlacement } from './popup'
 
@@ -36,12 +36,12 @@ function ColorPicker({
   }, [close])
   useDismiss(inside, dismiss)
   return (
-    <div class="color-picker" role="listbox" ref={panel}>
+    <div className="color-picker" role="listbox" ref={panel}>
       {CALENDAR_COLORS.map((color) => (
         <button
           key={color}
           type="button"
-          class="color-swatch"
+          className="color-swatch"
           style={{ background: color }}
           role="option"
           aria-label={color}

@@ -1,5 +1,5 @@
-import type { JSX } from 'preact'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import type { JSX } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { formatTime } from './dates'
 import { openPopup, useDismiss, usePlacement } from './popup'
@@ -35,7 +35,7 @@ function ZonePicker({
   }, [active, results])
 
   return (
-    <div class="zone-picker" ref={panel}>
+    <div className="zone-picker" ref={panel}>
       <input
         type="search"
         placeholder="Search city, country or GMT+2"
@@ -43,7 +43,7 @@ function ZonePicker({
         // The picker opens to be typed into.
         autoFocus
         value={query}
-        onInput={(e) => {
+        onChange={(e) => {
           setQuery(e.currentTarget.value)
           setActive(0)
         }}
@@ -68,9 +68,9 @@ function ZonePicker({
               close(entry.zone)
             }}
           >
-            <span class="zone-picker-name">{entry.city}</span>
-            <span class="zone-picker-region">{entry.region}</span>
-            <span class="zone-picker-offset">
+            <span className="zone-picker-name">{entry.city}</span>
+            <span className="zone-picker-region">{entry.region}</span>
+            <span className="zone-picker-offset">
               {entry.offset} · {formatTime(now, use24Hour, undefined, entry.zone)}
             </span>
           </li>

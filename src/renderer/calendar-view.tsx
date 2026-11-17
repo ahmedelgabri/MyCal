@@ -1,12 +1,22 @@
-import { Calendar, joinClassNames, type CalendarOptions, type EventInput, type EventSourceFuncInfo } from 'fullcalendar'
-import dayGridPlugin from 'fullcalendar/daygrid'
-import interactionPlugin from 'fullcalendar/interaction'
-import formaTheme from 'fullcalendar/themes/forma'
-import timeGridPlugin from 'fullcalendar/timegrid'
+import FullCalendar, {
+  joinClassNames,
+  type CalendarOptions,
+  type CalendarRef,
+  type EventInput,
+  type EventSourceFuncInfo,
+} from '@fullcalendar/react'
+import dayGridPlugin from '@fullcalendar/react/daygrid'
+import interactionPlugin from '@fullcalendar/react/interaction'
+import formaTheme from '@fullcalendar/react/themes/forma'
+import timeGridPlugin from '@fullcalendar/react/timegrid'
 
-import 'fullcalendar/skeleton.css'
-import 'fullcalendar/themes/forma/theme.css'
+import '@fullcalendar/react/skeleton.css'
+import '@fullcalendar/react/themes/forma/theme.css'
 import './calendar-theme.css'
+import { createRef } from 'react'
+import { flushSync } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
@@ -136,7 +146,6 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     initialView: 'timeGridWeek',
     headerToolbar: false,
     height: '100%',
-    ...viewOptions(),
     nowIndicator: true,
     // Panning moves the drawn range; the grid must stay at the hour the user scrolled to.
     scrollTimeReset: false,
@@ -170,8 +179,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
 
     dayHeaderContent: ({ date, isToday, view }) => (
       <>
-        <div class="dh-weekday">{date.toLocaleDateString(undefined, { weekday: 'short' })}</div>
-        {view.type !== 'dayGridMonth' && <div class={`dh-date${isToday ? ' is-today' : ''}`}>{date.getDate()}</div>}
+        <div className="dh-weekday">{date.toLocaleDateString(undefined, { weekday: 'short' })}</div>
+        {view.type !== 'dayGridMonth' && <div className={`dh-date${isToday ? ' is-today' : ''}`}>{date.getDate()}</div>}
       </>
     ),
 
@@ -182,7 +191,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
         return (
           <>
             <Icon path={WORKING_LOCATION_ICONS[original.workingLocation]} className="ev-icon" />
-            <div class="ev-title">{event.title}</div>
+            <div className="ev-title">{event.title}</div>
           </>
         )
       }
@@ -190,19 +199,19 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       if (original && event.extendedProps['spansDays'] === true && isStart) {
         // Like Google Calendar: "On-call, 11:00" on the first day.
         return (
-          <div class={`${titleClass} ev-title`}>
+          <div className={`${titleClass} ev-title`}>
             {event.title}, {formatTime(new Date(original.start), use24Hour)}
           </div>
         )
       }
-      const title = <div class={`${titleClass} ev-title`}>{event.title}</div>
+      const title = <div className={`${titleClass} ev-title`}>{event.title}</div>
       const { start } = event
       if (event.allDay || view.type === 'dayGridMonth' || !start) return title
       const end = event.end ?? start
       return (
         <>
           {title}
-          <div class={`${timeClass} ev-time`}>
+          <div className={`${timeClass} ev-time`}>
             {isShort ? formatTime(start, use24Hour) : `${formatTime(start, use24Hour)} – ${formatTime(end, use24Hour)}`}
           </div>
         </>
@@ -258,6 +267,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     },
 
     datesSet: ({ view }) => {
+      // The first draw reports its dates before the calendar's API exists; `show` below places it.
+      if (!ready) return
       if (isPanView(view.type)) {
         place()
         return
@@ -270,7 +281,34 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       })
     },
   }
-  const calendar = new Calendar(el, calendarOptions)
+
+  // The column width follows the grid's width: a window resize, the sidebar, or wider hour labels. Once
+  // the columns have that width, the focus day goes back to the left edge.
+  const sizes = new ResizeObserver(() => {
+    const width = panGrid(el)?.clientWidth
+    if (width === undefined) return
+    if (width === gridWidth) {
+      place()
+      return
+    }
+    gridWidth = width
+    applyViewOptions()
+  })
+
+  // FullCalendar is a React component; MyCal draws it here and steers it through its API. Each draw
+  // finishes before the next line runs, since the code below reads the grid right after a change.
+  const root = createRoot(el)
+  const calendarRef = createRef<CalendarRef>()
+  let ready = false
+  function draw(): void {
+    flushSync(() => {
+      root.render(<FullCalendar ref={calendarRef} {...calendarOptions} {...viewOptions()} />)
+    })
+  }
+  draw()
+  if (!calendarRef.current) throw new Error('FullCalendar did not start')
+  const calendar = calendarRef.current.getApi()
+  ready = true
 
   /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
   function pan(): { grid: HTMLElement; columns: Date[]; columnWidth: number; visible: number; buffer: number } | null {
@@ -309,7 +347,10 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     if (!isPanView(type)) return
     focus = startOfDay(date)
     focusOffset = 0
-    calendar.gotoDate(addDays(focus, -PAN_VIEWS[type].buffer))
+    const start = addDays(focus, -PAN_VIEWS[type].buffer)
+    flushSync(() => {
+      calendar.gotoDate(start)
+    })
     place()
   }
 
@@ -343,7 +384,9 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
         // The redraw returns the grid to the last height FullCalendar recorded, which this scroll step
         // has not reached yet: the syncer records it only after this listener.
         const top = grid.scrollTop
-        calendar.gotoDate(addDays(day, -buffer))
+        flushSync(() => {
+          calendar.gotoDate(addDays(day, -buffer))
+        })
         place()
         grid.scrollTop = top
       } else {
@@ -353,22 +396,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     { capture: true, passive: true },
   )
 
-  // The column width follows the grid's width: a window resize, the sidebar, or wider hour labels. Once
-  // the columns have that width, the focus day goes back to the left edge.
-  const sizes = new ResizeObserver(() => {
-    const width = panGrid(el)?.clientWidth
-    if (width === undefined) return
-    if (width === gridWidth) {
-      place()
-      return
-    }
-    gridWidth = width
-    applyViewOptions()
-  })
-
   function applyViewOptions(): void {
-    const next = viewOptions()
-    calendar.resetOptions(next, Object.keys(next))
+    draw()
     place()
   }
 
@@ -415,7 +444,6 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     options.onEventMove(original, movedFields(fieldsOf(original), event.start, event.end, event.allDay), revert)
   }
 
-  calendar.render()
   show(firstDay('timeGridWeek', new Date()))
   let { weekStart } = options.settings()
 
@@ -448,7 +476,9 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
         : isPanView(calendar.view.type)
           ? focus
           : calendar.getDate()
-      calendar.changeView(view)
+      flushSync(() => {
+        calendar.changeView(view)
+      })
       goTo(date)
     },
     redraw: () => calendar.refetchEvents(),

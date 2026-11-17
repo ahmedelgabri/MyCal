@@ -1,5 +1,5 @@
-import { signal, type ReadonlySignal, type Signal } from '@preact/signals'
-import { QueryClient } from '@tanstack/preact-query'
+import { QueryClient } from '@tanstack/react-query'
+import { createStore, type Store } from '@tanstack/react-store'
 
 import type { AccountCalendar, AccountsResult, CalendarChoice, MacCalendars, SourceError } from '../shared/types'
 import { colorFor } from './colors'
@@ -31,9 +31,9 @@ export const macCalendarsQuery = {
 export interface Sources {
   client: QueryClient
   /** Calendars turned off in the sidebar, kept between launches. */
-  hidden: ReadonlySignal<ReadonlySet<string>>
+  hidden: Pick<Store<ReadonlySet<string>>, 'get' | 'subscribe'>
   /** Errors from the last event load, shown next to their account or section. */
-  eventErrors: Signal<SourceError[]>
+  eventErrors: Store<SourceError[]>
   isVisible: (sourceId: string) => boolean
   toggle: (sourceId: string) => void
   /** Hides every listed calendar except this one. */
@@ -47,9 +47,9 @@ export interface Sources {
 }
 
 export function createSources(client: QueryClient): Sources {
-  const hidden = signal<ReadonlySet<string>>(new Set(readJsonSetting<string[]>(HIDDEN_KEY, [])))
+  const hidden = createStore<ReadonlySet<string>>(new Set(readJsonSetting<string[]>(HIDDEN_KEY, [])))
   const setHidden = (next: ReadonlySet<string>): void => {
-    hidden.value = next
+    hidden.setState(() => next)
     writeSetting(HIDDEN_KEY, JSON.stringify([...next]))
   }
   const accounts = (): AccountsResult['accounts'] =>
@@ -65,10 +65,10 @@ export function createSources(client: QueryClient): Sources {
   return {
     client,
     hidden,
-    eventErrors: signal<SourceError[]>([]),
-    isVisible: (sourceId) => !hidden.value.has(sourceId),
+    eventErrors: createStore<SourceError[]>([]),
+    isVisible: (sourceId) => !hidden.get().has(sourceId),
     toggle(sourceId) {
-      const next = new Set(hidden.value)
+      const next = new Set(hidden.get())
       if (!next.delete(sourceId)) next.add(sourceId)
       setHidden(next)
     },

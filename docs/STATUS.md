@@ -4,7 +4,7 @@ Last updated: 2026-11-17
 
 ## Where things stand
 
-Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events get tested with the repeat field in phase 4. Phase 2, everyday views and settings, is done. Next is phase 3, a local event database, background running and notifications. Then phase 4, the views and people features that build on local data. The UI should be stable before automatic sync (phase 5) starts.
+Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events get tested with the repeat field in phase 4. Phase 2, everyday views and settings, is done except for the move to shadcn components, the theme settings and month scrolling. After that comes phase 3, a local event database, background running and notifications. Then phase 4, the views and people features that build on local data. The UI should be stable before automatic sync (phase 5) starts.
 
 Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
@@ -15,7 +15,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 | Dev environment | Nix flake (NoCC shell) with Node 24 and pnpm, loaded by direnv. Xcode builds the Swift helper. Nothing global. |
 | Code quality | oxfmt formats everything. oxlint runs every category except style and nursery, type-aware, warnings as errors. `pnpm check` runs types, lint, format and tests. |
 | CI | GitHub Actions through the Nix dev shell: types, lint, workflow lint (actionlint, zizmor auditor), format and tests on Linux; the full Apple Silicon build and DMG on macOS. |
-| App shell | Electron 45, electron-vite, TypeScript, sandboxed renderer. The UI is Preact components with signals for shared state and TanStack Query for lists loaded from the main process; FullCalendar draws the grid. Window size and position are remembered. |
+| App shell | Electron 45, electron-vite, TypeScript, sandboxed renderer. The UI is React components with TanStack Store for shared state and TanStack Query for lists loaded from the main process; FullCalendar draws the grid. Window size and position are remembered. |
 | Accounts | Google sign-in with OAuth + PKCE. Refresh tokens encrypted with async `safeStorage`. |
 | Calendars | Every Google calendar; every macOS Calendar calendar through EventKit. |
 | Reading | Events with details, declined and free status, recurrence, and edit rights. |
@@ -78,6 +78,10 @@ UI work that does not need local data.
 - [x] Zoom the time grid with `⌘+` and `⌘−`
 - [x] Mini month highlights the visible range
 - [x] Pan the day and week views like a canvas: any direction with the trackpad, resting on a day boundary. The day header moves only sideways, the hour labels only up and down. The month view does not pan
+- [x] Move the UI from Preact to React
+- [ ] Tailwind 4 and shadcn on Base UI: rebuild dialogs, menus, pickers and Settings on shadcn components
+- [ ] Settings to switch between FullCalendar's five theme flavors and between color themes
+- [ ] Month view scrolls up and down through the weeks without end
 - [x] Create events with a double-click or a drag; a single click on an empty slot does nothing
 - [x] Right-click an event: Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting
 - [x] Right-click a calendar: Show only this calendar, Change color, Hide, Make default for new events

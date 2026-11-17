@@ -1,6 +1,6 @@
-import { signal } from '@preact/signals'
-import { render, type JSX } from 'preact'
-import { useLayoutEffect, useRef } from 'preact/hooks'
+import { createStore, useSelector } from '@tanstack/react-store'
+import { useLayoutEffect, useRef, type CSSProperties, type JSX } from 'react'
+import { createRoot } from 'react-dom/client'
 
 import type { CalendarEvent, InviteResponse } from '../shared/types'
 import { formatEventTime } from './dates'
@@ -79,53 +79,53 @@ function Details({ event, options }: { event: CalendarEvent; options: Options })
 
   return (
     <>
-      <div class="popover-head">
-        <span class="popover-swatch" />
-        <h2 class="popover-title">{event.title}</h2>
+      <div className="popover-head">
+        <span className="popover-swatch" />
+        <h2 className="popover-title">{event.title}</h2>
       </div>
-      <div class="popover-row popover-time">{formatEventTime(event, { use24Hour: options.use24Hour() })}</div>
-      <div class="popover-row popover-muted">
+      <div className="popover-row popover-time">{formatEventTime(event, { use24Hour: options.use24Hour() })}</div>
+      <div className="popover-row popover-muted">
         {source.calendar}
         {source.account && source.account !== source.calendar ? ` · ${source.account}` : ''}
       </div>
       {badges.length > 0 && (
-        <div class="popover-row popover-badges">
+        <div className="popover-row popover-badges">
           {badges.map((b) => (
-            <span class="badge" key={b}>
+            <span className="badge" key={b}>
               {b}
             </span>
           ))}
         </div>
       )}
       {event.blockOf ? (
-        <div class="popover-row popover-block">
+        <div className="popover-row popover-block">
           Blocks time for an event on {options.describeSource(event.blockOf.sourceId).calendar}. It moves with that
           event.
         </div>
       ) : (
-        blockedOn.length > 0 && <div class="popover-row popover-block">Blocked on {blockedOn.join(', ')}</div>
+        blockedOn.length > 0 && <div className="popover-row popover-block">Blocked on {blockedOn.join(', ')}</div>
       )}
       {meeting && (
         // "Join Zoom" with a camera in Zoom's color, or "Join meeting" for an app MyCal doesn't know.
         <a
-          class="popover-join"
+          className="popover-join"
           href={meeting.url}
           target="_blank"
           rel="noreferrer"
-          style={meeting.app ? { '--meeting': meeting.app.color } : undefined}
+          style={meeting.app ? ({ '--meeting': meeting.app.color } as CSSProperties) : undefined}
         >
           <Icon path={ICONS.video} />
           Join {meeting.app?.name ?? 'meeting'}
         </a>
       )}
-      {filled(event.location) && <div class="popover-row popover-location">{event.location}</div>}
-      {filled(event.description) && <div class="popover-description">{plainText(event.description)}</div>}
+      {filled(event.location) && <div className="popover-row popover-location">{event.location}</div>}
+      {filled(event.description) && <div className="popover-description">{plainText(event.description)}</div>}
       {(actions.length > 0 || openIn !== undefined) && (
-        <div class="popover-footer">
+        <div className="popover-footer">
           {actions.map((action) => (
             <button
               type="button"
-              class="popover-action"
+              className="popover-action"
               key={action.label}
               onClick={() => {
                 void action.run()
@@ -135,7 +135,7 @@ function Details({ event, options }: { event: CalendarEvent; options: Options })
             </button>
           ))}
           {openIn !== undefined && (
-            <a class="popover-link" href={event.url} target="_blank" rel="noreferrer">
+            <a className="popover-link" href={event.url} target="_blank" rel="noreferrer">
               Open in {openIn}
             </a>
           )}
@@ -146,14 +146,14 @@ function Details({ event, options }: { event: CalendarEvent; options: Options })
 }
 
 export function createEventPopover(options: Options): EventPopover {
-  const shown = signal<{ event: CalendarEvent; anchor: DOMRect } | null>(null)
+  const shown = createStore<{ event: CalendarEvent; anchor: DOMRect } | null>(null)
   const close = (): void => {
-    shown.value = null
+    shown.setState(() => null)
   }
 
   function Popover(): JSX.Element | null {
     const root = useRef<HTMLDivElement>(null)
-    const state = shown.value
+    const state = useSelector(shown)
     // Beside the event when there is room, otherwise on its other side; always inside the window.
     useLayoutEffect(() => {
       const el = root.current
@@ -168,10 +168,10 @@ export function createEventPopover(options: Options): EventPopover {
     if (!state) return null
     return (
       <div
-        class="popover"
+        className="popover"
         role="dialog"
         ref={root}
-        style={{ '--ev': options.describeSource(state.event.sourceId).color }}
+        style={{ '--ev': options.describeSource(state.event.sourceId).color } as CSSProperties}
       >
         <Details event={state.event} options={options} />
       </div>
@@ -180,22 +180,22 @@ export function createEventPopover(options: Options): EventPopover {
 
   const host = document.createElement('div')
   document.body.append(host)
-  render(<Popover />, host)
+  createRoot(host).render(<Popover />)
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && shown.value) close()
+    if (e.key === 'Escape' && shown.get()) close()
   })
   document.addEventListener('mousedown', (e) => {
-    if (shown.value && !host.contains(e.target as Node)) close()
+    if (shown.get() && !host.contains(e.target as Node)) close()
   })
 
   return {
     open(event, anchor) {
-      shown.value = { event, anchor }
+      shown.setState(() => ({ event, anchor }))
     },
     close,
     get current(): CalendarEvent | undefined {
-      return shown.value?.event
+      return shown.get()?.event
     },
   }
 }

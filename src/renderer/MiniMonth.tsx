@@ -1,26 +1,26 @@
-import { signal, type Signal } from '@preact/signals'
-import type { JSX } from 'preact'
+import { createStore, useSelector, type Store } from '@tanstack/react-store'
+import { Fragment, type JSX } from 'react'
 
 import { isoWeek, monthGrid, sameDay, startOfDay } from './dates'
 import type { SettingsStore } from './settings'
 
 /** What the mini month shows: its month, and the main view's range to highlight, if any. */
 export interface MiniMonthState {
-  shown: Signal<Date>
-  range: Signal<{ start: Date; end: Date } | null>
+  shown: Store<Date>
+  range: Store<{ start: Date; end: Date } | null>
   /** Highlights the main view's range, if any, and follows it to its month. */
   show: (current: Date, visible: { start: Date; end: Date } | null) => void
 }
 
 export function createMiniMonthState(): MiniMonthState {
-  const shown = signal(new Date())
-  const range = signal<{ start: Date; end: Date } | null>(null)
+  const shown = createStore(new Date())
+  const range = createStore<{ start: Date; end: Date } | null>(null)
   return {
     shown,
     range,
     show(current, visible) {
-      range.value = visible && { start: startOfDay(visible.start), end: visible.end }
-      shown.value = current
+      range.setState(() => visible && { start: startOfDay(visible.start), end: visible.end })
+      shown.setState(() => current)
     },
   }
 }
@@ -44,40 +44,41 @@ export function MiniMonth({
   settings: SettingsStore
   onPick: (date: Date) => void
 }): JSX.Element {
-  const { weekStart, showWeekNumbers } = settings.state.value
-  const month = shown.value
+  const { weekStart, showWeekNumbers } = useSelector(settings.state)
+  const month = useSelector(shown)
+  const highlighted = useSelector(range)
   const today = new Date()
   const weeks = monthGrid(month, weekStart)
   const step = (by: number) => (): void => {
-    shown.value = new Date(month.getFullYear(), month.getMonth() + by, 1)
+    shown.setState(() => new Date(month.getFullYear(), month.getMonth() + by, 1))
   }
   return (
     <>
-      <div class="mini-head">
-        <span class="mini-title">
+      <div className="mini-head">
+        <span className="mini-title">
           <strong>{month.toLocaleDateString(undefined, { month: 'long' })}</strong> {month.getFullYear()}
         </span>
-        <span class="mini-nav">
-          <button type="button" class="icon small" aria-label="Previous month" onClick={step(-1)}>
+        <span className="mini-nav">
+          <button type="button" className="icon small" aria-label="Previous month" onClick={step(-1)}>
             <Chevron d="M10 3 5 8l5 5" />
           </button>
-          <button type="button" class="icon small" aria-label="Next month" onClick={step(1)}>
+          <button type="button" className="icon small" aria-label="Next month" onClick={step(1)}>
             <Chevron d="m6 3 5 5-5 5" />
           </button>
         </span>
       </div>
-      <div class={`mini-grid${showWeekNumbers ? ' has-weeks' : ''}`}>
-        {showWeekNumbers && <span class="mini-weekday" />}
+      <div className={`mini-grid${showWeekNumbers ? ' has-weeks' : ''}`}>
+        {showWeekNumbers && <span className="mini-weekday" />}
         {(weeks[0] ?? []).map((d) => (
-          <span class="mini-weekday" key={d.getDay()}>
+          <span className="mini-weekday" key={d.getDay()}>
             {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
           </span>
         ))}
         {weeks.map((week) => (
-          <>
-            {showWeekNumbers && <span class="mini-week">{weekNumber(week)}</span>}
+          <Fragment key={week[0]?.getTime()}>
+            {showWeekNumbers && <span className="mini-week">{weekNumber(week)}</span>}
             {week.map((d) => {
-              const inRange = range.value !== null && d >= range.value.start && d < range.value.end
+              const inRange = highlighted !== null && d >= highlighted.start && d < highlighted.end
               const classes = [
                 'mini-day',
                 d.getMonth() !== month.getMonth() && 'is-outside',
@@ -88,7 +89,7 @@ export function MiniMonth({
                 <button
                   type="button"
                   key={d.getTime()}
-                  class={classes.join(' ')}
+                  className={classes.join(' ')}
                   data-date={d.getTime()}
                   onClick={() => {
                     onPick(d)
@@ -98,7 +99,7 @@ export function MiniMonth({
                 </button>
               )
             })}
-          </>
+          </Fragment>
         ))}
       </div>
     </>
