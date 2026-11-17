@@ -29,13 +29,13 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 | UI | FullCalendar 7 with Forma, styled after Notion Calendar. Light and dark. |
 | Packaging | `pnpm dist` builds an ad-hoc signed Apple Silicon DMG named MyCal. |
 | Repository | `git@github.com:ahmedelgabri/MyCal.git`, branch `main`. |
-| Tests | 67 unit tests. End-to-end tests with Playwright run the built app against a fake Google server and a fake EventKit helper, in CI on macOS. |
+| Tests | 74 unit tests. End-to-end tests with Playwright run the built app against a fake Google server and a fake EventKit helper, in CI on macOS. |
 
 ## Known limits
 
 - **Blocks only follow changes made in MyCal.** Changes made in Google Calendar or macOS Calendar reach blocks once automatic sync exists (phase 5).
 - **Series edits and blocks.** For "All events", only the edited occurrence's block follows.
-- **Moving an event to another calendar** is not supported yet.
+- **Moving events** works only within one Google account or within the calendars on this Mac. Recurring events and blocks cannot move yet.
 - **Calendar access in dev.** In `pnpm dev`, macOS grants calendar access to the terminal app, not to MyCal. Any process in that terminal can read your calendars. Revoke it in System Settings, Privacy & Security, Calendars once the packaged app works.
 
 ## Known issues
@@ -60,7 +60,8 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [x] Test Mac writes in the packaged MyCal, so the calendar permission belongs to MyCal
 - [x] Test blocks in both directions: create, move and delete the original
 - [x] Install the DMG on a second Mac and sign in to Google
-- [ ] Move an event to another calendar in the same account
+- [x] Move an event to another calendar in the same account (tested against the fake Google server)
+- [ ] Test moving events with real Google and Mac calendars
 
 ### Phase 2: everyday views and settings
 

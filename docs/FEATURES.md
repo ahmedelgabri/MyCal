@@ -73,7 +73,7 @@ Planned: `⌘K` command menu, `⌘,` settings, `⌘+` and `⌘−` zoom, and key
 | Delete an event | ✅ | Asks for confirmation. |
 | Recurring events | 🧪 | Edit, move or delete "This event" or "All events". |
 | Create a recurring event | ⬜ | Repeat field in the event form: none, daily, weekly, monthly, yearly, custom. |
-| Move an event to another calendar | ⬜ |  |
+| Move an event to another calendar | 🧪 | Pick another calendar in the edit form. Only within one Google account or within the calendars on this Mac; recurring events and blocks stay where they are. |
 | Invite guests | ⬜ | Add and remove guests in the event form; see who accepted. Asks whether to email the guests. Google calendars only: EventKit cannot add guests. |
 | Reply to invites | ⬜ | Accept, maybe or decline, with an optional note. Google calendars only. |
 | Guest autocomplete | ⬜ | Suggests people from the contacts of every connected Google account, including the Workspace directory, and from macOS Contacts. |
