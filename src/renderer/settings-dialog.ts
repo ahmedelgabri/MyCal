@@ -108,6 +108,14 @@ export function openSettings(store: SettingsStore): void {
   dialog.append(
     title,
     section(
+      'Appearance',
+      choice(store, 'appearance', 'Theme', [
+        { label: 'System', value: 'system' },
+        { label: 'Light', value: 'light' },
+        { label: 'Dark', value: 'dark' },
+      ]),
+    ),
+    section(
       'Calendar',
       choice(store, 'weekStart', 'Week starts on', WEEKDAYS),
       choice(store, 'use24Hour', 'Time format', [

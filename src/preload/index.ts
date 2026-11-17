@@ -33,6 +33,7 @@ const api: CalendarApi = {
   setCalendarColor: async (sourceId, color) => invoke('setCalendarColor', sourceId, color),
   showContextMenu: async (items) => invoke('showContextMenu', items),
   copyText: async (text) => invoke('copyText', text),
+  setAppearance: async (appearance) => invoke('setAppearance', appearance),
   onToggleSidebar: (listener) => {
     ipcRenderer.on(channels.onToggleSidebar, () => {
       listener()

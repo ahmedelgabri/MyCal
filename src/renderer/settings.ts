@@ -13,7 +13,10 @@ export const MAX_ZONE_COLUMNS = 4
 export const zoneOf = (column: ZoneColumn): string =>
   column.zone === LOCAL_ZONE ? Intl.DateTimeFormat().resolvedOptions().timeZone : column.zone
 
+export type Appearance = 'system' | 'light' | 'dark'
+
 export interface Settings {
+  appearance: Appearance
   /** 0 is Sunday, 1 is Monday, as in Date.getDay(). */
   weekStart: number
   use24Hour: boolean
@@ -42,6 +45,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  appearance: 'system',
   weekStart: 1,
   use24Hour: true,
   showWeekends: true,

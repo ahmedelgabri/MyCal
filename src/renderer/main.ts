@@ -42,7 +42,8 @@ const appEl = byId('app', HTMLDivElement)
 const sidebarEdge = byId('sidebar-edge', HTMLDivElement)
 
 function applyLayout(): void {
-  const { sidebarSide, sidebarHidden, revealSidebarAtEdge } = settings.get()
+  const { sidebarSide, sidebarHidden, revealSidebarAtEdge, appearance } = settings.get()
+  void window.calendar.setAppearance(appearance)
   appEl.classList.toggle('is-sidebar-right', sidebarSide === 'right')
   appEl.classList.toggle('is-sidebar-hidden', sidebarHidden)
   appEl.classList.remove('is-sidebar-peeking')

@@ -92,3 +92,15 @@ test('zooms the time grid from the View menu and remembers it', async ({ app, pa
   await clickMenu('zoom-reset')
   await expect.poll(async () => hourHeight(page)).toBe(normal)
 })
+
+test('switches between light and dark', async ({ app, page }) => {
+  // Playwright emulates the page's color scheme, so check what MyCal sets in the main process instead.
+  const theme = async (): Promise<string> => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)
+  await expect.poll(theme).toBe('system')
+  await openSettings(app)
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByLabel('Theme').selectOption({ label: 'Dark' })
+  await expect.poll(theme).toBe('dark')
+  await dialog.getByLabel('Theme').selectOption({ label: 'Light' })
+  await expect.poll(theme).toBe('light')
+})

@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { app, BrowserWindow, clipboard, ipcMain, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, safeStorage, shell } from 'electron'
 
 import { channels } from '../shared/api'
 import { canMoveBetween, isMacSource } from '../shared/sources'
@@ -118,6 +118,9 @@ export function registerIpc(testMode: TestMode | null): void {
   ipcMain.handle(channels.showContextMenu, async (e, items: ContextMenuItem[]) =>
     showContextMenu(BrowserWindow.fromWebContents(e.sender), items, testMode !== null),
   )
+  ipcMain.handle(channels.setAppearance, (_e, appearance: 'system' | 'light' | 'dark') => {
+    nativeTheme.themeSource = appearance
+  })
   ipcMain.handle(channels.copyText, async (_e, text: string) => clipboard.writeText(text))
 
   ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) =>
