@@ -13,25 +13,7 @@
       <aside class="sidebar">
         <div class="sidebar-drag"></div>
         <section class="mini" id="mini" aria-label="Month overview"></section>
-        <div class="sidebar-scroll">
-          <section class="calendars">
-            <h2 class="section-title">Calendars</h2>
-            <ul class="account-list" id="account-list"></ul>
-            <details class="add-account" id="add-account">
-              <summary>
-                <span class="plus" aria-hidden="true">+</span>
-                Add calendar account
-              </summary>
-              <div class="menu">
-                <button type="button" data-provider="google">Google</button>
-              </div>
-            </details>
-          </section>
-          <section class="calendars" id="mac-section" hidden>
-            <h2 class="section-title">This Mac</h2>
-            <div id="mac-calendars"></div>
-          </section>
-        </div>
+        <div class="sidebar-scroll" id="calendar-sources"></div>
       </aside>
       <main class="main">
         <header class="topbar">
@@ -67,6 +49,6 @@
     </div>
     <div class="sidebar-edge" id="sidebar-edge" hidden></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="./main.ts"></script>
+    <script type="module" src="./main.tsx"></script>
   </body>
 </html>

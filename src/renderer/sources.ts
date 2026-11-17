@@ -1,0 +1,108 @@
+import { signal, type ReadonlySignal, type Signal } from '@preact/signals'
+import { QueryClient } from '@tanstack/preact-query'
+
+import type { AccountsResult, CalendarChoice, MacCalendars, SourceError } from '../shared/types'
+import { colorFor } from './colors'
+import { readJsonSetting, writeSetting } from './storage'
+
+const HIDDEN_KEY = 'hidden-accounts'
+/** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
+const FALLBACK_COLOR = '#8e8e93'
+
+export const NO_MAC_CALENDARS: MacCalendars = { access: 'unsupported', calendars: [] }
+
+/** macOS Calendar shows calendars without an account under "On My Mac". */
+export const macAccountName = (account: string): string => (account === '' ? 'On My Mac' : account)
+
+/** The two lists the sidebar shows, loaded from the main process and cached by TanStack Query. */
+export const accountsQuery = {
+  queryKey: ['accounts'],
+  queryFn: async (): Promise<AccountsResult> => window.calendar.listAccounts(),
+  // Refreshed on purpose after sign-in, removal or a color change, never in the background.
+  staleTime: Number.POSITIVE_INFINITY,
+}
+export const macCalendarsQuery = {
+  queryKey: ['mac-calendars'],
+  queryFn: async (): Promise<MacCalendars> => window.calendar.macCalendars(),
+  staleTime: Number.POSITIVE_INFINITY,
+}
+
+/** The calendars MyCal shows: from accounts and from this Mac, with their colors and visibility. */
+export interface Sources {
+  client: QueryClient
+  /** Calendars turned off in the sidebar, kept between launches. */
+  hidden: ReadonlySignal<ReadonlySet<string>>
+  /** Errors from the last event load, shown next to their account or section. */
+  eventErrors: Signal<SourceError[]>
+  isVisible: (sourceId: string) => boolean
+  toggle: (sourceId: string) => void
+  /** Hides every listed calendar except this one. */
+  showOnly: (sourceId: string) => void
+  colorOf: (sourceId: string) => string
+  labelOf: (sourceId: string) => { calendar: string; account: string }
+  writableCalendars: () => CalendarChoice[]
+  loadAccounts: () => Promise<void>
+  loadMacCalendars: () => Promise<void>
+  setMacCalendars: (next: MacCalendars) => void
+}
+
+export function createSources(client: QueryClient): Sources {
+  const hidden = signal<ReadonlySet<string>>(new Set(readJsonSetting<string[]>(HIDDEN_KEY, [])))
+  const setHidden = (next: ReadonlySet<string>): void => {
+    hidden.value = next
+    writeSetting(HIDDEN_KEY, JSON.stringify([...next]))
+  }
+  const accounts = (): AccountsResult['accounts'] =>
+    client.getQueryData<AccountsResult>(accountsQuery.queryKey)?.accounts ?? []
+  const mac = (): MacCalendars => client.getQueryData<MacCalendars>(macCalendarsQuery.queryKey) ?? NO_MAC_CALENDARS
+  // Account calendars without a provider color take the palette by account order.
+  const accountCalendars = (): { id: string; title: string; email: string; color: string; writable: boolean }[] =>
+    accounts().flatMap((account, i) =>
+      account.calendars.map((c) => ({ ...c, email: account.email, color: c.color ?? colorFor(i) })),
+    )
+  const listed = (): string[] => [...accountCalendars().map((c) => c.id), ...mac().calendars.map((c) => c.id)]
+
+  return {
+    client,
+    hidden,
+    eventErrors: signal<SourceError[]>([]),
+    isVisible: (sourceId) => !hidden.value.has(sourceId),
+    toggle(sourceId) {
+      const next = new Set(hidden.value)
+      if (!next.delete(sourceId)) next.add(sourceId)
+      setHidden(next)
+    },
+    showOnly(sourceId) {
+      setHidden(new Set(listed().filter((id) => id !== sourceId)))
+    },
+    colorOf: (sourceId) =>
+      accountCalendars().find((c) => c.id === sourceId)?.color ??
+      mac().calendars.find((c) => c.id === sourceId)?.color ??
+      FALLBACK_COLOR,
+    labelOf(sourceId) {
+      const fromAccount = accountCalendars().find((c) => c.id === sourceId)
+      if (fromAccount) return { calendar: fromAccount.title, account: fromAccount.email }
+      const fromMac = mac().calendars.find((c) => c.id === sourceId)
+      return fromMac
+        ? { calendar: fromMac.title, account: macAccountName(fromMac.account) }
+        : { calendar: 'Calendar', account: '' }
+    },
+    writableCalendars: () => [
+      ...accountCalendars()
+        .filter((c) => c.writable)
+        .map((c) => ({ sourceId: c.id, label: `${c.title} · ${c.email}`, color: c.color })),
+      ...mac()
+        .calendars.filter((c) => c.writable)
+        .map((c) => ({ sourceId: c.id, label: `${c.title} · ${macAccountName(c.account)}`, color: c.color })),
+    ],
+    async loadAccounts() {
+      await client.query({ ...accountsQuery, staleTime: 0 })
+    },
+    async loadMacCalendars() {
+      await client.query({ ...macCalendarsQuery, staleTime: 0 })
+    },
+    setMacCalendars(next) {
+      client.setQueryData(macCalendarsQuery.queryKey, next)
+    },
+  }
+}

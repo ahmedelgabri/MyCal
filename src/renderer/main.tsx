@@ -1,8 +1,12 @@
 import '@fontsource-variable/inter'
 import './styles.css'
+import { effect } from '@preact/signals'
+import { QueryClient, QueryClientProvider } from '@tanstack/preact-query'
+import { render } from 'preact'
+
 import type { Provider } from '../shared/types'
-import { createAccountsPanel } from './accounts-panel'
 import { createCalendarView, type ViewName } from './calendar-view'
+import { CalendarSources } from './CalendarSources'
 import { openColorPicker } from './color-picker'
 import { createContextMenus } from './context-menus'
 import { isoWeek } from './dates'
@@ -10,13 +14,13 @@ import { confirmAction } from './dialogs'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
 import { createEventPopover } from './event-popover'
-import { createMacPanel } from './mac-panel'
 import { createMiniMonth } from './mini-month'
 import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './SettingsDialog'
 import { menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import { installShortcuts } from './shortcuts'
-import { readJsonSetting, readSetting, writeSetting } from './storage'
+import { createSources } from './sources'
+import { readSetting, writeSetting } from './storage'
 import { zoneHandlers } from './zone-actions'
 
 /** Looks up an element from index.html and checks its type, so a renamed id fails loudly. */
@@ -26,16 +30,11 @@ function byId<T extends HTMLElement>(id: string, type: new () => T): T {
   return el
 }
 
-const HIDDEN_KEY = 'hidden-accounts'
 const VIEW_KEY = 'view'
 const VIEWS = new Set<string>(['timeGridDay', 'timeGridWeek', 'dayGridMonth'])
 
-const hidden = new Set(readJsonSetting<string[]>(HIDDEN_KEY, []))
-
-/** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
-const FALLBACK_COLOR = '#8e8e93'
-const colorOf = (sourceId: string): string => panel.colorOf(sourceId) ?? macPanel.colorOf(sourceId) ?? FALLBACK_COLOR
-const isVisible = (sourceId: string): boolean => !hidden.has(sourceId)
+const queryClient = new QueryClient()
+const sources = createSources(queryClient)
 
 const settings = createSettingsStore()
 
@@ -97,10 +96,7 @@ function actionButton(text: string, onClick: () => Promise<void>): HTMLButtonEle
 
 const popover = createEventPopover({
   use24Hour: () => settings.get().use24Hour,
-  describeSource: (sourceId) => ({
-    ...(panel.labelOf(sourceId) ?? macPanel.labelOf(sourceId) ?? { calendar: 'Calendar', account: '' }),
-    color: colorOf(sourceId),
-  }),
+  describeSource: (sourceId) => ({ ...sources.labelOf(sourceId), color: sources.colorOf(sourceId) }),
   actions: (event) => {
     if (event.blockOf) return [actionButton('Remove block', async () => actions.removeBlock(event))]
     const buttons = event.editable
@@ -117,38 +113,21 @@ const popover = createEventPopover({
 })
 
 const actions = createEventActions({
-  writableCalendars: () => [...panel.writableCalendars(), ...macPanel.writableCalendars()],
+  writableCalendars: () => sources.writableCalendars(),
   reload: () => view.reload(),
   toast,
   closePopover: () => popover.close(),
 })
 
-function saveHidden(): void {
-  writeSetting(HIDDEN_KEY, JSON.stringify([...hidden]))
-  panel.render()
-  macPanel.render()
-  view.redraw()
-}
-
-function toggleSource(sourceId: string): void {
-  if (hidden.has(sourceId)) hidden.delete(sourceId)
-  else hidden.add(sourceId)
-  saveHidden()
-}
-
-/** Every calendar listed in the sidebar, in order. */
-const listedCalendars = (): string[] =>
-  [...document.querySelectorAll<HTMLElement>('.sidebar [data-source-id]')].flatMap((el) => el.dataset['sourceId'] ?? [])
-
 const menus = createContextMenus({
   actions,
-  writableCalendars: () => [...panel.writableCalendars(), ...macPanel.writableCalendars()],
-  isVisible,
-  toggleVisible: toggleSource,
+  writableCalendars: () => sources.writableCalendars(),
+  isVisible: (sourceId) => sources.isVisible(sourceId),
+  toggleVisible: (sourceId) => {
+    sources.toggle(sourceId)
+  },
   showOnly: (sourceId) => {
-    hidden.clear()
-    for (const other of listedCalendars()) if (other !== sourceId) hidden.add(other)
-    saveHidden()
+    sources.showOnly(sourceId)
   },
   changeColor: (sourceId, anchor) => {
     void changeColor(sourceId, anchor)
@@ -198,8 +177,8 @@ function renderTitle(): void {
 }
 
 const view = createCalendarView(byId('calendar', HTMLDivElement), {
-  colorOf,
-  isVisible,
+  colorOf: (sourceId) => sources.colorOf(sourceId),
+  isVisible: (sourceId) => sources.isVisible(sourceId),
   settings: () => settings.get(),
   onEventClick: (event, anchor) => {
     // A working location is changed from a short menu rather than read in a popover.
@@ -227,8 +206,7 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
     void actions.create(start, end, allDay)
   },
   onErrors: (errors) => {
-    panel.setErrors(errors)
-    macPanel.setErrors(errors)
+    sources.eventErrors.value = errors
   },
   onDatesChange: (dates) => {
     shownDates = dates
@@ -243,8 +221,13 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
   },
 })
 
+// Showing or hiding a calendar draws the calendar again from the events it already has.
+effect(() => {
+  void sources.hidden.value
+  view.redraw()
+})
+
 async function addAccount(provider: Provider): Promise<void> {
-  byId('add-account', HTMLDetailsElement).open = false
   try {
     const account = await window.calendar.addAccount(provider)
     await refreshAccounts()
@@ -260,41 +243,37 @@ async function removeAccount(account: { id: string; email: string }): Promise<vo
   await refreshAccounts()
 }
 
-const panel = createAccountsPanel(byId('account-list', HTMLUListElement), {
-  isVisible,
-  onToggle: toggleSource,
-  onRemove: (account) => {
-    void removeAccount(account)
-  },
-  onReconnect: (provider) => {
-    void addAccount(provider)
-  },
-  onColor: (sourceId, anchor) => {
-    void changeColor(sourceId, anchor)
-  },
-})
-
 async function requestMacAccess(): Promise<void> {
-  macPanel.setCalendars(await window.calendar.requestMacAccess())
+  sources.setMacCalendars(await window.calendar.requestMacAccess())
   view.reload()
 }
 
-const macPanel = createMacPanel(byId('mac-section', HTMLElement), byId('mac-calendars', HTMLDivElement), {
-  isVisible,
-  onToggle: toggleSource,
-  onRequestAccess: () => {
-    void requestMacAccess()
-  },
-  onOpenSettings: () => {
-    void window.calendar.openMacPrivacySettings()
-  },
-  onColor: (sourceId, anchor) => {
-    void changeColor(sourceId, anchor)
-  },
-})
+render(
+  <QueryClientProvider client={queryClient}>
+    <CalendarSources
+      sources={sources}
+      onAddAccount={(provider) => {
+        void addAccount(provider)
+      }}
+      onRemoveAccount={(account) => {
+        void removeAccount(account)
+      }}
+      onColor={(sourceId, anchor) => {
+        void changeColor(sourceId, anchor)
+      }}
+      onRequestMacAccess={() => {
+        void requestMacAccess()
+      }}
+      onOpenMacSettings={() => {
+        void window.calendar.openMacPrivacySettings()
+      }}
+    />
+  </QueryClientProvider>,
+  byId('calendar-sources', HTMLDivElement),
+)
 
 async function changeColor(sourceId: string, anchor: DOMRect): Promise<void> {
-  const color = await openColorPicker(anchor, colorOf(sourceId))
+  const color = await openColorPicker(anchor, sources.colorOf(sourceId))
   if (color === null) return
   try {
     await window.calendar.setCalendarColor(sourceId, color)
@@ -310,22 +289,14 @@ async function changeColor(sourceId: string, anchor: DOMRect): Promise<void> {
 }
 
 async function refreshAccounts(): Promise<void> {
-  const { accounts, errors } = await window.calendar.listAccounts()
-  panel.setAccounts(accounts, errors)
+  await sources.loadAccounts()
   view.reload()
 }
 
 async function loadMacCalendars(): Promise<void> {
-  macPanel.setCalendars(await window.calendar.macCalendars())
+  await sources.loadMacCalendars()
   // Mac calendar colors arrive after the first render.
   view.redraw()
-}
-
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-provider]')) {
-  button.addEventListener('click', () => {
-    const { provider } = button.dataset
-    if (provider === 'google') void addAccount(provider)
-  })
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
   button.addEventListener('click', () => {
