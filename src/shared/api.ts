@@ -43,6 +43,8 @@ export interface CalendarApi {
   /** Shows a native menu at the pointer; resolves with the chosen item's ID, or null when dismissed. */
   showContextMenu(items: ContextMenuItem[]): Promise<string | null>
   copyText(text: string): Promise<void>
+  /** The app menu's keys, in accelerator format, keyed by menu item ID. Rebuilds the menu. */
+  setMenuShortcuts(keys: Record<string, string>): Promise<void>
   /** Light, dark, or following macOS; the page's prefers-color-scheme follows it. */
   setAppearance(appearance: 'system' | 'light' | 'dark'): Promise<void>
   /** Called when the user picks MyCal > Settings… or presses ⌘,. */
@@ -71,6 +73,7 @@ export const channels = {
   setCalendarColor: 'calendars:set-color',
   showContextMenu: 'menu:context',
   copyText: 'clipboard:write',
+  setMenuShortcuts: 'menu:set-shortcuts',
   setAppearance: 'window:set-appearance',
   onOpenSettings: 'menu:open-settings',
   onZoom: 'menu:zoom',

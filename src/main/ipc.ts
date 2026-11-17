@@ -21,6 +21,7 @@ import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
 import { showContextMenu } from './context-menu'
 import { createEventKit } from './macos/eventkit'
+import { installMenu } from './menu'
 import { createProviders } from './providers'
 import { followSignInRedirect, type TestMode } from './test-mode'
 
@@ -122,6 +123,9 @@ export function registerIpc(testMode: TestMode | null): void {
   ipcMain.handle(channels.showContextMenu, async (e, items: ContextMenuItem[]) =>
     showContextMenu(BrowserWindow.fromWebContents(e.sender), items, testMode !== null),
   )
+  ipcMain.handle(channels.setMenuShortcuts, (_e, keys: Record<string, string>) => {
+    installMenu(keys)
+  })
   ipcMain.handle(channels.setAppearance, (_e, appearance: 'system' | 'light' | 'dark') => {
     nativeTheme.themeSource = appearance
   })

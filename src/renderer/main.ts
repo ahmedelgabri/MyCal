@@ -14,6 +14,7 @@ import { createMacPanel } from './mac-panel'
 import { createMiniMonth } from './mini-month'
 import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './settings-dialog'
+import { menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import { installShortcuts } from './shortcuts'
 import { readJsonSetting, readSetting, writeSetting } from './storage'
 import { zoneHandlers } from './zone-actions'
@@ -44,6 +45,7 @@ const sidebarEdge = byId('sidebar-edge', HTMLDivElement)
 function applyLayout(): void {
   const { sidebarSide, sidebarHidden, revealSidebarAtEdge, appearance } = settings.get()
   void window.calendar.setAppearance(appearance)
+  void window.calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(settings.get().shortcuts)))
   appEl.classList.toggle('is-sidebar-right', sidebarSide === 'right')
   appEl.classList.toggle('is-sidebar-hidden', sidebarHidden)
   appEl.classList.remove('is-sidebar-peeking')
@@ -335,7 +337,12 @@ byId('today', HTMLButtonElement).addEventListener('click', () => view.today())
 byId('prev', HTMLButtonElement).addEventListener('click', () => view.prev())
 byId('next', HTMLButtonElement).addEventListener('click', () => view.next())
 
-installShortcuts({ view, selectedEvent: () => popover.current, remove: async (event) => actions.remove(event) })
+installShortcuts({
+  view,
+  keys: () => resolveShortcuts(settings.get().shortcuts),
+  selectedEvent: () => popover.current,
+  remove: async (event) => actions.remove(event),
+})
 
 const savedView = readSetting(VIEW_KEY)
 if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)

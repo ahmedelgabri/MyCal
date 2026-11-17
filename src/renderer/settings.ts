@@ -1,3 +1,4 @@
+import type { ShortcutAction } from './shortcut-keys'
 import { readJsonSetting, writeSetting } from './storage'
 
 /** Everything the Settings window controls. Missing values fall back to the defaults below. */
@@ -17,6 +18,8 @@ export type Appearance = 'system' | 'light' | 'dark'
 
 export interface Settings {
   appearance: Appearance
+  /** Keys the user picked, in accelerator format; actions not listed use their default. */
+  shortcuts: Partial<Record<ShortcutAction, string>>
   /** 0 is Sunday, 1 is Monday, as in Date.getDay(). */
   weekStart: number
   use24Hour: boolean
@@ -46,6 +49,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   appearance: 'system',
+  shortcuts: {},
   weekStart: 1,
   use24Hour: true,
   showWeekends: true,

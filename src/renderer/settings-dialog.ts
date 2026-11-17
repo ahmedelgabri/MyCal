@@ -1,4 +1,5 @@
 import type { Settings, SettingsStore } from './settings'
+import { shortcutSettings } from './shortcut-settings'
 
 type BooleanSetting = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
 
@@ -132,6 +133,7 @@ export function openSettings(store: SettingsStore): void {
       toggle(store, 'showDeclined', 'Show declined events'),
       toggle(store, 'showWorkingLocation', 'Show working location'),
     ),
+    shortcutSettings(store),
     section(
       'Sidebar',
       choice(store, 'sidebarSide', 'Position', [

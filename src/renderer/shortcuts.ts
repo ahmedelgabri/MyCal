@@ -1,34 +1,51 @@
 import type { CalendarEvent } from '../shared/types'
 import type { CalendarView } from './calendar-view'
+import { EXTRA_KEYS, keyFromEvent, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
 
 interface Deps {
   view: CalendarView
+  /** The key for each action, from Settings. */
+  keys: () => Record<ShortcutAction, string>
   /** The event whose popover is open, if any. */
   selectedEvent: () => CalendarEvent | undefined
   remove: (event: CalendarEvent) => Promise<void>
 }
 
-/** Single-key shortcuts, as in Notion Calendar. Shortcuts with ⌘ live in the app menu instead. */
-export function installShortcuts({ view, selectedEvent, remove }: Deps): void {
-  const shortcuts = new Map<string, () => void>([
-    ['t', (): void => view.today()],
-    ['j', (): void => view.next()],
-    ['k', (): void => view.prev()],
-    ['ArrowRight', (): void => view.next()],
-    ['ArrowLeft', (): void => view.prev()],
-    ['d', (): void => view.changeView('timeGridDay')],
-    ['w', (): void => view.changeView('timeGridWeek')],
-    ['m', (): void => view.changeView('dayGridMonth')],
-  ])
-  document.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return
-    if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], dialog')) return
-    const selected = selectedEvent()
-    if ((e.key === 'Delete' || e.key === 'Backspace') && selected?.editable === true) {
-      e.preventDefault()
+/** Wraps an action that always applies, so the key press is consumed. */
+const handled =
+  (action: () => void): (() => boolean) =>
+  () => {
+    action()
+    return true
+  }
+
+/** The page's shortcuts. Those shown in the app menu, such as Settings, are handled by the menu instead. */
+export function installShortcuts({ view, keys, selectedEvent, remove }: Deps): void {
+  const run: Partial<Record<ShortcutAction, () => boolean>> = {
+    today: handled(() => view.today()),
+    next: handled(() => view.next()),
+    previous: handled(() => view.prev()),
+    dayView: handled(() => view.changeView('timeGridDay')),
+    weekView: handled(() => view.changeView('timeGridWeek')),
+    monthView: handled(() => view.changeView('dayGridMonth')),
+    deleteEvent: () => {
+      const selected = selectedEvent()
+      if (selected?.editable !== true) return false
       void remove(selected)
+      return true
+    },
+  }
+
+  document.addEventListener('keydown', (e) => {
+    // Typing in a field or an open dialog is not a shortcut. A dialog that just closed may still hold focus.
+    if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], dialog[open]'))
       return
-    }
-    shortcuts.get(e.key)?.()
+    const pressed = keyFromEvent(e)
+    if (pressed === null) return
+    const current = keys()
+    const match = SHORTCUTS.find(
+      ({ action, menuId }) => menuId === undefined && (current[action] === pressed || EXTRA_KEYS[action] === pressed),
+    )
+    if (match && run[match.action]?.() === true) e.preventDefault()
   })
 }

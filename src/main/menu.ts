@@ -7,30 +7,54 @@ function send(channel: string, ...args: unknown[]): void {
   win?.webContents.send(channel, ...args)
 }
 
-/** ⌘+ and ⌘− change the hour height of the time grid instead of zooming the whole page. */
-const zoomItems: MenuItemConstructorOptions[] = [
-  { id: 'zoom-in', label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', click: () => send(channels.onZoom, 1) },
-  // ⌘= is the same key as ⌘+ without Shift.
-  {
-    label: 'Zoom In',
-    accelerator: 'CmdOrCtrl+=',
-    visible: false,
-    acceleratorWorksWhenHidden: true,
-    click: () => send(channels.onZoom, 1),
-  },
-  { id: 'zoom-out', label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => send(channels.onZoom, -1) },
-  { id: 'zoom-reset', label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: () => send(channels.onZoom, 0) },
-]
+/** Default keys for the menu items the user can reassign in Settings, by item ID. */
+const DEFAULT_KEYS: Record<string, string> = {
+  settings: 'Cmd+,',
+  'toggle-sidebar': 'Cmd+\\',
+  'zoom-in': 'Cmd+Plus',
+  'zoom-out': 'Cmd+-',
+  'zoom-reset': 'Cmd+0',
+}
 
-/** macOS's standard menus, plus MyCal > Settings… (⌘,), which the renderer shows as a window. */
-export function installMenu(): void {
+/**
+ * macOS's standard menus plus MyCal's: Settings…, Toggle Sidebar and zoom, which changes the time grid's hour
+ * height instead of zooming the whole page. `keys` holds the user's keys by item ID; an empty key means none.
+ */
+export function installMenu(keys: Record<string, string> = {}): void {
+  const key = (id: string): string | undefined => {
+    const chosen = keys[id] ?? DEFAULT_KEYS[id]
+    return chosen === '' ? undefined : chosen
+  }
+  const item = (id: string, label: string, click: () => void): MenuItemConstructorOptions => ({
+    id,
+    label,
+    accelerator: key(id),
+    click,
+  })
+  const zoomItems: MenuItemConstructorOptions[] = [
+    item('zoom-in', 'Zoom In', () => send(channels.onZoom, 1)),
+    // ⌘= is the same key as ⌘+ without Shift, so it zooms in too while the default is kept.
+    ...(key('zoom-in') === DEFAULT_KEYS['zoom-in']
+      ? [
+          {
+            label: 'Zoom In',
+            accelerator: 'Cmd+=',
+            visible: false,
+            acceleratorWorksWhenHidden: true,
+            click: () => send(channels.onZoom, 1),
+          },
+        ]
+      : []),
+    item('zoom-out', 'Zoom Out', () => send(channels.onZoom, -1)),
+    item('zoom-reset', 'Actual Size', () => send(channels.onZoom, 0)),
+  ]
   const template: MenuItemConstructorOptions[] = [
     {
       role: 'appMenu',
       submenu: [
         { role: 'about' },
         { type: 'separator' },
-        { id: 'settings', label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: () => send(channels.onOpenSettings) },
+        item('settings', 'Settings…', () => send(channels.onOpenSettings)),
         { type: 'separator' },
         { role: 'services' },
         { type: 'separator' },
@@ -45,12 +69,7 @@ export function installMenu(): void {
     {
       label: 'View',
       submenu: [
-        {
-          id: 'toggle-sidebar',
-          label: 'Toggle Sidebar',
-          accelerator: 'CmdOrCtrl+\\',
-          click: () => send(channels.onToggleSidebar),
-        },
+        item('toggle-sidebar', 'Toggle Sidebar', () => send(channels.onToggleSidebar)),
         { type: 'separator' },
         ...zoomItems,
         { type: 'separator' },
