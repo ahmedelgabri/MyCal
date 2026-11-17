@@ -186,6 +186,7 @@ export function createEventActions(deps: Deps): EventActions {
         fields: movedFields(blank, start, end, allDay),
         calendars,
         sourceId,
+        creating: true,
       })
       if (result === null) return
       writeSetting(DEFAULT_CALENDAR_KEY, result.sourceId)

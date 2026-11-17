@@ -16,6 +16,8 @@ export interface AccountCalendar {
   color?: string
   /** False for calendars shared read-only and for subscriptions. */
   writable: boolean
+  /** The account's main calendar; Google only allows out of office, focus time and working locations there. */
+  primary?: boolean
 }
 
 export interface AccountWithCalendars extends Account {
@@ -52,6 +54,8 @@ export interface CalendarEvent {
   videoUrl?: string
   /** The event's own color, when the provider lets an event override its calendar's color. */
   color?: string
+  /** Out of office or focus time, shown as a badge. */
+  kind?: 'outOfOffice' | 'focusTime'
   /** Set on Google working location entries ("Home", an office). Shown as a label, not as an event. */
   workingLocation?: WorkingLocation
   /** Set when MyCal created this event as a block for another event. */
@@ -88,7 +92,18 @@ export interface EventFields {
   busy: boolean
   location?: string
   description?: string
+  /** Set when creating one of Google's special event types; a plain event has none. */
+  special?: SpecialEvent
 }
+
+/** Which meetings Google declines for the user during out of office or focus time. */
+export type AutoDecline = 'none' | 'new' | 'all'
+
+/** Google's event types besides a plain event. They exist only on an account's main calendar. */
+export type SpecialEvent =
+  | { kind: 'outOfOffice'; autoDecline: AutoDecline; declineMessage?: string }
+  | { kind: 'focusTime'; autoDecline: AutoDecline; declineMessage?: string; doNotDisturb: boolean }
+  | { kind: 'workingLocation'; location: WorkingLocationChange }
 
 /** For an occurrence of a recurring event: change just it, or the whole series. */
 export type EditScope = 'this' | 'all'
@@ -140,4 +155,6 @@ export interface CalendarChoice {
   sourceId: string
   label: string
   color: string
+  /** New events here can be out of office, focus time or a working location. */
+  specialTypes?: boolean
 }

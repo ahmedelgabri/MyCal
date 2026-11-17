@@ -1,8 +1,8 @@
 import type { ComponentChildren, JSX, TargetedEvent } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 
-import type { BlockMode, CalendarChoice, EditScope, EventFields } from '../shared/types'
-import { fieldsFromForm, formValues, type FormValues } from './editing'
+import type { AutoDecline, BlockMode, CalendarChoice, EditScope, EventFields, WorkingLocation } from '../shared/types'
+import { fieldsFromForm, formValues, type EventKind, type FormValues } from './editing'
 import { openPopup } from './popup'
 
 type Close<T> = (value: T | null) => void
@@ -219,11 +219,28 @@ interface EditorOptions {
   /** Calendars to pick from: any writable one when creating, or those an existing event can move to. */
   calendars?: CalendarChoice[]
   sourceId: string
+  /** A new event: its type can be picked where the calendar allows it. */
+  creating?: boolean
 }
 
 type EditorResult = { sourceId: string; fields: EventFields }
 
-type TextField = 'title' | 'startDate' | 'startTime' | 'endDate' | 'endTime' | 'location'
+type TextField =
+  | 'title'
+  | 'startDate'
+  | 'startTime'
+  | 'endDate'
+  | 'endTime'
+  | 'location'
+  | 'declineMessage'
+  | 'placeName'
+
+const EVENT_KINDS: { kind: EventKind; label: string }[] = [
+  { kind: 'event', label: 'Event' },
+  { kind: 'outOfOffice', label: 'Out of office' },
+  { kind: 'focusTime', label: 'Focus time' },
+  { kind: 'workingLocation', label: 'Working location' },
+]
 
 /** A labelled form row: the label on the left, its controls on the right. */
 function Row({ label, children }: { label: string; children: ComponentChildren }): JSX.Element {
@@ -263,9 +280,17 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
     },
   })
 
+  // Google's special types exist only for new events on an account's main calendar.
+  const canPickType =
+    options.creating === true && options.calendars?.find((c) => c.sourceId === sourceId)?.specialTypes === true
+  const kind = canPickType ? values.kind : 'event'
+  const declines = kind === 'outOfOffice' || kind === 'focusTime'
+  // Out of office and focus time always have a start and end time.
+  const allDay = values.allDay && !declines
+
   const save = (): void => {
     try {
-      close({ sourceId, fields: fieldsFromForm(values) })
+      close({ sourceId, fields: fieldsFromForm({ ...values, kind, allDay }) })
     } catch (err) {
       setError((err as Error).message)
     }
@@ -281,7 +306,15 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
         }}
       >
         <h2 class="dialog-title">{options.title}</h2>
-        <input ref={title} type="text" class="editor-title" placeholder="Add title" {...text('title')} />
+        {/* A working location is named after its place. */}
+        <input
+          ref={title}
+          type="text"
+          class="editor-title"
+          placeholder="Add title"
+          hidden={kind === 'workingLocation'}
+          {...text('title')}
+        />
         {options.calendars && (
           <Row label="Calendar">
             <select
@@ -299,50 +332,125 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
             </select>
           </Row>
         )}
-        <Row label="All day">
-          <input
-            type="checkbox"
-            name="allDay"
-            checked={values.allDay}
-            onChange={(e) => {
-              set('allDay')(e.currentTarget.checked)
-            }}
-          />
-        </Row>
+        {canPickType && (
+          <Row label="Type">
+            <select
+              name="kind"
+              value={kind}
+              onChange={(e) => {
+                set('kind')(e.currentTarget.value as EventKind)
+              }}
+            >
+              {EVENT_KINDS.map((k) => (
+                <option key={k.kind} value={k.kind}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </Row>
+        )}
+        {!declines && (
+          <Row label="All day">
+            <input
+              type="checkbox"
+              name="allDay"
+              checked={values.allDay}
+              onChange={(e) => {
+                set('allDay')(e.currentTarget.checked)
+              }}
+            />
+          </Row>
+        )}
         <Row label="Starts">
           <input type="date" {...text('startDate')} />
-          <input type="time" hidden={values.allDay} {...text('startTime')} />
+          <input type="time" hidden={allDay} {...text('startTime')} />
         </Row>
         <Row label="Ends">
           <input type="date" {...text('endDate')} />
-          <input type="time" hidden={values.allDay} {...text('endTime')} />
+          <input type="time" hidden={allDay} {...text('endTime')} />
         </Row>
-        <Row label="Show as">
-          <select
-            name="busy"
-            value={String(values.busy)}
-            onChange={(e) => {
-              set('busy')(e.currentTarget.value === 'true')
-            }}
-          >
-            <option value="true">Busy</option>
-            <option value="false">Free</option>
-          </select>
-        </Row>
-        <Row label="Location">
-          <input type="text" placeholder="Add location" {...text('location')} />
-        </Row>
-        <Row label="Description">
-          <textarea
-            name="description"
-            rows={4}
-            placeholder="Add description"
-            value={values.description}
-            onInput={(e) => {
-              set('description')(e.currentTarget.value)
-            }}
-          />
-        </Row>
+        {kind === 'event' && (
+          <>
+            <Row label="Show as">
+              <select
+                name="busy"
+                value={String(values.busy)}
+                onChange={(e) => {
+                  set('busy')(e.currentTarget.value === 'true')
+                }}
+              >
+                <option value="true">Busy</option>
+                <option value="false">Free</option>
+              </select>
+            </Row>
+            <Row label="Location">
+              <input type="text" placeholder="Add location" {...text('location')} />
+            </Row>
+          </>
+        )}
+        {declines && (
+          <>
+            <Row label="Decline">
+              <select
+                name="autoDecline"
+                value={values.autoDecline}
+                onChange={(e) => {
+                  set('autoDecline')(e.currentTarget.value as AutoDecline)
+                }}
+              >
+                <option value="new">New meeting invitations</option>
+                <option value="all">New and existing meetings</option>
+                <option value="none">Nothing</option>
+              </select>
+            </Row>
+            <Row label="Message">
+              <input type="text" placeholder="Sent with declined invitations" {...text('declineMessage')} />
+            </Row>
+          </>
+        )}
+        {kind === 'focusTime' && (
+          <Row label="Chat">
+            <input
+              type="checkbox"
+              name="doNotDisturb"
+              aria-label="Do not disturb in chat"
+              checked={values.doNotDisturb}
+              onChange={(e) => {
+                set('doNotDisturb')(e.currentTarget.checked)
+              }}
+            />
+            <span>Do not disturb</span>
+          </Row>
+        )}
+        {kind === 'workingLocation' && (
+          <Row label="Place">
+            <select
+              name="placeKind"
+              value={values.placeKind}
+              onChange={(e) => {
+                set('placeKind')(e.currentTarget.value as WorkingLocation)
+              }}
+            >
+              <option value="home">Home</option>
+              <option value="office">Office</option>
+              <option value="other">Other location</option>
+            </select>
+            <input type="text" placeholder="Name" hidden={values.placeKind === 'home'} {...text('placeName')} />
+          </Row>
+        )}
+        {kind !== 'workingLocation' && (
+          <Row label="Description">
+            <textarea
+              name="description"
+              rows={4}
+              placeholder="Add description"
+              value={values.description}
+              onInput={(e) => {
+                set('description')(e.currentTarget.value)
+              }}
+            />
+          </Row>
+        )}
         {error !== null && <p class="editor-error">{error}</p>}
         <div class="dialog-actions">
           <Button onClick={() => close(null)}>Cancel</Button>

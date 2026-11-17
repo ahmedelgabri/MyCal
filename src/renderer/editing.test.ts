@@ -75,3 +75,25 @@ describe('slotStart', () => {
     expect(slotStart('2026-11-18')).toEqual(new Date(2026, 10, 18))
   })
 })
+
+describe('event types in the form', () => {
+  const values = { ...formValues(timed), title: 'Deep work' }
+
+  it('builds focus time with its options', () => {
+    const fields = fieldsFromForm({ ...values, kind: 'focusTime', autoDecline: 'all', declineMessage: ' Later ' })
+    expect(fields.special).toEqual({
+      kind: 'focusTime',
+      autoDecline: 'all',
+      declineMessage: 'Later',
+      doNotDisturb: true,
+    })
+  })
+
+  it('leaves a plain event without a special part', () => {
+    expect(fieldsFromForm(values)).not.toHaveProperty('special')
+  })
+
+  it('refuses all-day out of office, which Google does not accept', () => {
+    expect(() => fieldsFromForm({ ...values, kind: 'outOfOffice', allDay: true })).toThrow(/start and end time/u)
+  })
+})

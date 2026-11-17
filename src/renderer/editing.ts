@@ -1,4 +1,4 @@
-import type { CalendarEvent, EventFields } from '../shared/types'
+import type { AutoDecline, CalendarEvent, EventFields, SpecialEvent, WorkingLocation } from '../shared/types'
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
@@ -67,10 +67,49 @@ export interface FormValues {
   busy: boolean
   location: string
   description: string
+  /** The type of a new event; existing events keep theirs. */
+  kind: EventKind
+  autoDecline: AutoDecline
+  declineMessage: string
+  doNotDisturb: boolean
+  placeKind: WorkingLocation
+  placeName: string
+}
+
+export type EventKind = 'event' | SpecialEvent['kind']
+
+/** What the type-specific fields start as. */
+const SPECIAL_DEFAULTS = {
+  kind: 'event',
+  autoDecline: 'new',
+  declineMessage: '',
+  doNotDisturb: true,
+  placeKind: 'home',
+  placeName: '',
+} as const
+
+/** The special part of a new event, from the form's type fields. */
+function specialFromForm(values: FormValues): SpecialEvent | undefined {
+  const declineMessage = values.declineMessage.trim() || undefined
+  switch (values.kind) {
+    case 'event':
+      return undefined
+    case 'outOfOffice':
+      return { kind: 'outOfOffice', autoDecline: values.autoDecline, declineMessage }
+    case 'focusTime':
+      return { kind: 'focusTime', autoDecline: values.autoDecline, declineMessage, doNotDisturb: values.doNotDisturb }
+    case 'workingLocation':
+      return { kind: 'workingLocation', location: { kind: values.placeKind, label: values.placeName.trim() } }
+    default: {
+      const unhandled: never = values.kind
+      throw new TypeError(`Unknown event type: ${String(unhandled)}`)
+    }
+  }
 }
 
 export function formValues(fields: EventFields): FormValues {
   const base = {
+    ...SPECIAL_DEFAULTS,
     title: fields.title,
     allDay: fields.allDay,
     busy: fields.busy,
@@ -93,7 +132,13 @@ export function formValues(fields: EventFields): FormValues {
 
 /** Throws a message for the user when the range is empty or backwards. */
 export function fieldsFromForm(values: FormValues): EventFields {
+  const special = specialFromForm(values)
+  // Google only accepts out of office and focus time with a start and end time.
+  if (values.allDay && (values.kind === 'outOfOffice' || values.kind === 'focusTime')) {
+    throw new Error('Out of office and focus time need a start and end time.')
+  }
   const common = {
+    ...(special ? { special } : {}),
     title: values.title.trim() || '(no title)',
     allDay: values.allDay,
     busy: values.busy,

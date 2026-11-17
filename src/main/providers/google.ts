@@ -1,7 +1,10 @@
+import { hasText } from '../../shared/text'
 import type {
+  AutoDecline,
   CalendarEvent,
   EventFields,
   InviteResponse,
+  SpecialEvent,
   WorkingLocation,
   WorkingLocationChange,
 } from '../../shared/types'
@@ -157,6 +160,17 @@ function timeText(time: GoogleTime): string {
   throw new Error('Google returned an event without a start or end time')
 }
 
+/** The fields only some events have: a special type, the user's answer to an invitation, and an own color. */
+function optionalParts(event: GoogleEvent): Pick<CalendarEvent, 'kind' | 'response' | 'color'> {
+  const color = EVENT_COLORS[event.colorId ?? '']
+  const response = RESPONSES[event.attendees?.find((a) => a.self === true)?.responseStatus ?? '']
+  return {
+    ...(event.eventType === 'outOfOffice' || event.eventType === 'focusTime' ? { kind: event.eventType } : {}),
+    ...(response === undefined ? {} : { response }),
+    ...(color === undefined ? {} : { color }),
+  }
+}
+
 export function normalizeGoogleEvent(
   event: GoogleEvent,
   sourceId: string,
@@ -168,8 +182,6 @@ export function normalizeGoogleEvent(
   // Events without an organizer field were created on this calendar by its owner.
   const organizedByMe = event.organizer?.self ?? true
   const workingLocation = workingLocationOf(event)
-  const color = EVENT_COLORS[event.colorId ?? '']
-  const response = RESPONSES[event.attendees?.find((a) => a.self === true)?.responseStatus ?? '']
 
   return {
     id: event.id,
@@ -186,8 +198,7 @@ export function normalizeGoogleEvent(
     description: event.description,
     url: event.htmlLink,
     videoUrl: event.hangoutLink ?? event.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri,
-    ...(response === undefined ? {} : { response }),
-    ...(color === undefined ? {} : { color }),
+    ...optionalParts(event),
     ...(workingLocation === undefined ? {} : { workingLocation }),
   }
 }
@@ -197,11 +208,46 @@ export function normalizeGoogleEvent(
  * because patching an event between all-day and timed otherwise fails. The description
  * is only sent when it changed: it is HTML in Google and the editor works in plain text.
  */
+const AUTO_DECLINE_MODES: Record<AutoDecline, string> = {
+  none: 'declineNone',
+  new: 'declineOnlyNewConflictingInvitations',
+  all: 'declineAllConflictingInvitations',
+}
+
+/** The extra fields that make a new event out of office, focus time or a working location. */
+export function specialEventBody(special: SpecialEvent): Record<string, unknown> {
+  if (special.kind === 'workingLocation') {
+    return {
+      ...workingLocationBody(special.location, { forNewEntry: true }),
+      eventType: 'workingLocation',
+      visibility: 'public',
+      transparency: 'transparent',
+    }
+  }
+  const declining = {
+    autoDeclineMode: AUTO_DECLINE_MODES[special.autoDecline],
+    ...(hasText(special.declineMessage) ? { declineMessage: special.declineMessage } : {}),
+  }
+  return special.kind === 'outOfOffice'
+    ? { eventType: 'outOfOffice', transparency: 'opaque', outOfOfficeProperties: declining }
+    : {
+        eventType: 'focusTime',
+        transparency: 'opaque',
+        focusTimeProperties: { ...declining, chatStatus: special.doNotDisturb ? 'doNotDisturb' : 'available' },
+      }
+}
+
 export function googleEventBody(fields: EventFields, previous?: EventFields): Record<string, unknown> {
   const time = (value: string): Record<string, string | null> =>
     fields.allDay
       ? { date: value, dateTime: null, timeZone: null }
       : { dateTime: value, date: null, timeZone: localTimeZone() }
+  // An event's type is set when it is created and cannot change later.
+  const special = previous === undefined && fields.special ? specialEventBody(fields.special) : {}
+  // A working location has only its place and time; Google names it after the place.
+  if (fields.special?.kind === 'workingLocation' && previous === undefined) {
+    return { start: time(fields.start), end: time(fields.end), ...special }
+  }
   return {
     summary: fields.title,
     location: fields.location ?? '',
@@ -211,6 +257,7 @@ export function googleEventBody(fields: EventFields, previous?: EventFields): Re
     ...(previous === undefined || fields.description !== previous.description
       ? { description: fields.description ?? '' }
       : {}),
+    ...special,
   }
 }
 
@@ -232,6 +279,7 @@ export function normalizeGoogleCalendar(entry: GoogleCalendarListEntry): RemoteC
     title: entry.summaryOverride ?? entry.summary,
     color: entry.backgroundColor,
     writable: entry.accessRole === 'owner' || entry.accessRole === 'writer',
+    ...(entry.primary === true ? { primary: true } : {}),
   }
 }
 

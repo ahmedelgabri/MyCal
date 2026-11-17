@@ -1,7 +1,7 @@
 import { signal, type ReadonlySignal, type Signal } from '@preact/signals'
 import { QueryClient } from '@tanstack/preact-query'
 
-import type { AccountsResult, CalendarChoice, MacCalendars, SourceError } from '../shared/types'
+import type { AccountCalendar, AccountsResult, CalendarChoice, MacCalendars, SourceError } from '../shared/types'
 import { colorFor } from './colors'
 import { readJsonSetting, writeSetting } from './storage'
 
@@ -56,7 +56,7 @@ export function createSources(client: QueryClient): Sources {
     client.getQueryData<AccountsResult>(accountsQuery.queryKey)?.accounts ?? []
   const mac = (): MacCalendars => client.getQueryData<MacCalendars>(macCalendarsQuery.queryKey) ?? NO_MAC_CALENDARS
   // Account calendars without a provider color take the palette by account order.
-  const accountCalendars = (): { id: string; title: string; email: string; color: string; writable: boolean }[] =>
+  const accountCalendars = (): (AccountCalendar & { email: string; color: string })[] =>
     accounts().flatMap((account, i) =>
       account.calendars.map((c) => ({ ...c, email: account.email, color: c.color ?? colorFor(i) })),
     )
@@ -90,7 +90,12 @@ export function createSources(client: QueryClient): Sources {
     writableCalendars: () => [
       ...accountCalendars()
         .filter((c) => c.writable)
-        .map((c) => ({ sourceId: c.id, label: `${c.title} · ${c.email}`, color: c.color })),
+        .map((c) => ({
+          sourceId: c.id,
+          label: `${c.title} · ${c.email}`,
+          color: c.color,
+          ...(c.primary === true ? { specialTypes: true } : {}),
+        })),
       ...mac()
         .calendars.filter((c) => c.writable)
         .map((c) => ({ sourceId: c.id, label: `${c.title} · ${macAccountName(c.account)}`, color: c.color })),

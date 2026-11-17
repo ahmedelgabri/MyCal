@@ -7,6 +7,7 @@ import {
   normalizeGoogleCalendar,
   normalizeGoogleEvent,
   sortGoogleCalendars,
+  specialEventBody,
   workingLocationBody,
   type GoogleEvent,
 } from './google'
@@ -218,5 +219,53 @@ describe('exdateFor', () => {
   it('leaves out a day of an all-day series, or an instant of a timed one', () => {
     expect(exdateFor({ date: '2026-11-18' })).toBe('EXDATE;VALUE=DATE:20261118')
     expect(exdateFor({ dateTime: '2026-11-18T09:00:00+01:00' })).toBe('EXDATE:20261118T080000Z')
+  })
+})
+
+describe('special event types', () => {
+  const base = {
+    title: 'Away',
+    start: '2026-11-18T08:00:00.000Z',
+    end: '2026-11-18T16:00:00.000Z',
+    allDay: false,
+    busy: true,
+  }
+
+  it('creates out of office with its decline options', () => {
+    expect(specialEventBody({ kind: 'outOfOffice', autoDecline: 'new', declineMessage: 'Back Monday' })).toEqual({
+      eventType: 'outOfOffice',
+      transparency: 'opaque',
+      outOfOfficeProperties: { autoDeclineMode: 'declineOnlyNewConflictingInvitations', declineMessage: 'Back Monday' },
+    })
+  })
+
+  it('creates focus time with the chat status', () => {
+    expect(specialEventBody({ kind: 'focusTime', autoDecline: 'none', doNotDisturb: true })).toEqual({
+      eventType: 'focusTime',
+      transparency: 'opaque',
+      focusTimeProperties: { autoDeclineMode: 'declineNone', chatStatus: 'doNotDisturb' },
+    })
+  })
+
+  it('sends a working location with only its place and time', () => {
+    const fields = {
+      ...base,
+      special: { kind: 'workingLocation' as const, location: { kind: 'office' as const, label: 'HQ' } },
+    }
+    const body = googleEventBody(fields)
+    expect(body).toMatchObject({ eventType: 'workingLocation', summary: 'HQ', visibility: 'public' })
+    expect(body).not.toHaveProperty('description')
+    expect(body).not.toHaveProperty('location')
+  })
+
+  it('never changes the type of an existing event', () => {
+    const fields = { ...base, special: { kind: 'outOfOffice' as const, autoDecline: 'all' as const } }
+    expect(googleEventBody(fields, base)).not.toHaveProperty('eventType')
+  })
+
+  it('marks out of office and focus time, and the main calendar', () => {
+    const event = { id: 'o', start: { dateTime: base.start }, end: { dateTime: base.end }, eventType: 'outOfOffice' }
+    expect(normalizeGoogleEvent(event, 'acc', true)?.kind).toBe('outOfOffice')
+    expect(normalizeGoogleCalendar({ id: 'me', summary: 'Me', primary: true, accessRole: 'owner' }).primary).toBe(true)
   })
 })

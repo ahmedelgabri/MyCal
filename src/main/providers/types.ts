@@ -13,6 +13,7 @@ export interface RemoteCalendar {
   title: string
   color?: string
   writable: boolean
+  primary?: boolean
 }
 
 export interface ProviderAdapter {

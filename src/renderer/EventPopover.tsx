@@ -13,6 +13,8 @@ const RESPONSE_LABELS: Record<InviteResponse, string> = {
   declined: 'Declined',
 }
 
+const KIND_LABELS = { outOfOffice: 'Out of office', focusTime: 'Focus time' }
+
 export interface SourceLabel {
   calendar: string
   account: string
@@ -57,13 +59,19 @@ function plainText(html: string): string {
   return text.replaceAll(/\n{3,}/gu, '\n\n').trim()
 }
 
-function Details({ event, options }: { event: CalendarEvent; options: Options }): JSX.Element {
-  const source = options.describeSource(event.sourceId)
-  const badges = [
+/** Short labels under the calendar name: the event's type, the user's answer, free, read-only. */
+function badgesOf(event: CalendarEvent): string[] {
+  return [
+    event.kind && KIND_LABELS[event.kind],
     event.response && RESPONSE_LABELS[event.response],
     !event.busy && 'Free',
     !event.editable && 'Read-only',
   ].filter((b): b is string => Boolean(b))
+}
+
+function Details({ event, options }: { event: CalendarEvent; options: Options }): JSX.Element {
+  const source = options.describeSource(event.sourceId)
+  const badges = badgesOf(event)
   const blockedOn = [...new Set((event.blocks ?? []).map((b) => options.describeSource(b.sourceId).calendar))]
   const meeting = meetingLink(event)
   const actions = options.actions(event)
