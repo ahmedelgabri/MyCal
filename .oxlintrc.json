@@ -33,8 +33,10 @@
     "import/no-relative-parent-imports": "off",
     // undefined is a value the DOM and Google APIs use.
     "eslint/no-undefined": "off",
-    // The process modules are factory closures, so line counts measure the module, not complexity.
+    // Size limits are arbitrary; files and functions are split when that reads better, not to meet a count.
     "eslint/max-lines-per-function": "off",
+    "eslint/max-lines": "off",
+    "import/max-dependencies": "off",
     // Conflicts with typescript/promise-function-async, which stays on: functions returning promises are async.
     "eslint/require-await": "off",
     "typescript/require-await": "off",
@@ -54,16 +56,6 @@
       // The renderer runs in a sandboxed browser page.
       "files": ["src/renderer/**/*.ts"],
       "env": { "browser": true }
-    },
-    {
-      // The renderer entry point and the main-process IPC setup wire every module together.
-      "files": ["src/renderer/main.ts", "src/main/ipc.ts"],
-      "rules": { "import/max-dependencies": ["error", { "max": 15 }] }
-    },
-    {
-      // The calendar view wraps FullCalendar: its plugins, theme and styles take five of the imports.
-      "files": ["src/renderer/calendar-view.ts"],
-      "rules": { "import/max-dependencies": ["error", { "max": 12 }] }
     },
     {
       "files": [
