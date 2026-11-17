@@ -57,7 +57,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [x] Test Google writes on a throwaway calendar: create, edit, drag, delete, color
 - [x] Test Mac writes in the packaged MyCal, so the calendar permission belongs to MyCal
 - [x] Test blocks in both directions: create, move and delete the original
-- [ ] Install the DMG on a second Mac
+- [x] Install the DMG on a second Mac and sign in to Google
 - [ ] Move an event to another calendar in the same account
 
 ### Phase 2: local data, background running, notifications
