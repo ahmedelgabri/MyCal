@@ -120,6 +120,25 @@ function handleEvents(
   }
 }
 
+/** Google's events.move: the event keeps its ID and changes calendar. */
+function moveEvent(
+  calendars: FakeCalendar[],
+  match: RegExpExecArray,
+  destination: string,
+  res: http.ServerResponse,
+): void {
+  const from = calendars.find((c) => c.id === decodeURIComponent(match[1] ?? ''))
+  const to = calendars.find((c) => c.id === destination)
+  const event = from?.events.find((e) => e.id === decodeURIComponent(match[2] ?? ''))
+  if (!from || !to || !event) {
+    sendJson(res, 404, { error: { message: 'Not found' } })
+    return
+  }
+  from.events.splice(from.events.indexOf(event), 1)
+  to.events.push(event)
+  sendJson(res, 200, event)
+}
+
 /**
  * Stands in for Google's OAuth and Calendar API in end-to-end tests: one signed-in account whose calendars
  * and events live in memory.
@@ -145,6 +164,12 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     }
     if (request.method !== 'GET') writes.push({ method: request.method, path: request.path, body: request.body })
     if (handleCalendarList(request, res, calendars)) return
+
+    const move = /^\/calendars\/([^/]+)\/events\/([^/]+)\/move$/u.exec(request.path)
+    if (move && request.method === 'POST') {
+      moveEvent(calendars, move, request.query.get('destination') ?? '', res)
+      return
+    }
 
     const match = /^\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/u.exec(request.path)
     const calendar = calendars.find((c) => c.id === decodeURIComponent(match?.[1] ?? ''))

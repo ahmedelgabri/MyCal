@@ -43,6 +43,8 @@ export interface LinkStore {
   forSource: (source: EventKey) => Promise<BlockLink[]>
   /** Drops every link that has this event as original or as block. */
   removeEvent: (key: EventKey) => Promise<void>
+  /** After the original moved to another calendar, its blocks stay linked to it. */
+  renameSource: (from: EventKey, to: EventKey) => Promise<void>
   /** Mac event IDs include the start time, so a moved block gets a new ID. Applied in one write. */
   renameTargets: (renames: { from: EventKey; to: EventKey }[]) => Promise<void>
 }
@@ -74,6 +76,9 @@ export function createLinkStore(file: string): LinkStore {
     },
     async removeEvent(key) {
       await write((await read()).filter((l) => !sameKey(l.source, key) && !sameKey(l.target, key)))
+    },
+    async renameSource(from, to) {
+      await write((await read()).map((l) => (sameKey(l.source, from) ? { ...l, source: to } : l)))
     },
     async renameTargets(renames) {
       if (renames.length === 0) return

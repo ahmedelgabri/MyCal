@@ -3,12 +3,13 @@ import path from 'node:path'
 import { app, ipcMain, safeStorage, shell } from 'electron'
 
 import { channels } from '../shared/api'
+import { canMoveBetween, isMacSource } from '../shared/sources'
 import type { BlockMode, EditScope, EventChange, EventFields, EventKey, EventsResult, Provider } from '../shared/types'
 import { createAccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
 import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
-import { createEventKit, isMacSource } from './macos/eventkit'
+import { createEventKit } from './macos/eventkit'
 import { createProviders } from './providers'
 import { followSignInRedirect, type TestMode } from './test-mode'
 
@@ -48,6 +49,7 @@ export function registerIpc(testMode: TestMode | null): void {
     create: async (sourceId, fields) => mac.createEvent(sourceId, fields),
     update: async (change) => mac.updateEvent(change),
     delete: async (_sourceId, id, start, scope) => mac.deleteEvent(id, start, scope),
+    move: async (event, start, targetSourceId) => mac.moveEvent(event.id, start, targetSourceId),
   }
   const accountWriter: Writer = {
     create: async (sourceId, fields) => accounts.createEvent(sourceId, fields),
@@ -57,6 +59,11 @@ export function registerIpc(testMode: TestMode | null): void {
       return change.id
     },
     delete: async (sourceId, id, _start, scope) => accounts.deleteEvent(sourceId, id, scope),
+    // Google keeps an event's ID when it moves to another calendar.
+    move: async (event, _start, targetSourceId) => {
+      await accounts.moveEvent(event.sourceId, event.id, targetSourceId)
+      return event.id
+    },
   }
   const writerFor = (sourceId: string): Writer => (isMacSource(sourceId) ? macWriter : accountWriter)
 
@@ -84,6 +91,13 @@ export function registerIpc(testMode: TestMode | null): void {
       return blocks.forget({ sourceId, id }, start)
     },
   )
+  ipcMain.handle(channels.moveEvent, async (_e, event: EventKey, start: string, targetSourceId: string) => {
+    if (!canMoveBetween(event.sourceId, targetSourceId)) {
+      throw new Error('Events can only move between calendars of one account, or between calendars on this Mac.')
+    }
+    const id = await writerFor(event.sourceId).move(event, start, targetSourceId)
+    await links.renameSource(event, { sourceId: targetSourceId, id })
+  })
   ipcMain.handle(
     channels.blockEvent,
     async (_e, source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>

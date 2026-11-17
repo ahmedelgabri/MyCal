@@ -52,7 +52,6 @@ interface HelperCalendar {
 }
 
 export const macSourceId = (calendarId: string): string => `mac:${calendarId}`
-export const isMacSource = (sourceId: string): boolean => sourceId.startsWith('mac:')
 const calendarIdOf = (sourceId: string): string => sourceId.slice('mac:'.length)
 /** Event IDs are `<EventKit identifier>@<occurrence start>`; the helper needs the identifier alone. */
 const eventIdentifierOf = (id: string): string => id.slice(0, id.lastIndexOf('@'))
@@ -75,6 +74,8 @@ export interface EventKit {
   /** Returns the event's ID after the change; it includes the start time, so a move changes it. */
   updateEvent: (change: EventChange) => Promise<string>
   deleteEvent: (id: string, occurrenceStart: string, scope: EditScope) => Promise<void>
+  /** Returns the event's ID on the new calendar. */
+  moveEvent: (id: string, occurrenceStart: string, targetSourceId: string) => Promise<string>
   /** Without access this returns nothing rather than an error; the sidebar shows how to grant it. */
   events: (range: TimeRange) => Promise<{ events: CalendarEvent[]; errors: SourceError[] }>
 }
@@ -178,6 +179,15 @@ export function createEventKit(helperPath: string): EventKit {
         endShift: shift.end / 1000,
       })
       return updated.id
+    },
+
+    async moveEvent(id: string, occurrenceStart: string, targetSourceId: string): Promise<string> {
+      const moved = await write<HelperEvent>('move', {
+        eventId: eventIdentifierOf(id),
+        occurrenceStart,
+        calendarId: calendarIdOf(targetSourceId),
+      })
+      return moved.id
     },
 
     async deleteEvent(id: string, occurrenceStart: string, scope: EditScope): Promise<void> {

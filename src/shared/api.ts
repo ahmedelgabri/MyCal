@@ -25,6 +25,8 @@ export interface CalendarApi {
   updateEvent(change: EventChange): Promise<string[]>
   /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. Returns block warnings. */
   deleteEvent(sourceId: string, id: string, start: string, scope: EditScope): Promise<string[]>
+  /** Moves an event to another calendar of the same account, or between calendars on this Mac. */
+  moveEvent(event: EventKey, start: string, targetSourceId: string): Promise<void>
   /** Creates a linked block for `source` on another calendar. */
   blockEvent(source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode): Promise<void>
   removeBlock(block: EventKey, start: string): Promise<void>
@@ -44,6 +46,7 @@ export const channels = {
   createEvent: 'events:create',
   updateEvent: 'events:update',
   deleteEvent: 'events:delete',
+  moveEvent: 'events:move',
   blockEvent: 'blocks:create',
   removeBlock: 'blocks:remove',
   macCalendars: 'mac:calendars',

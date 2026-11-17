@@ -1,3 +1,4 @@
+import { canMoveBetween } from '../shared/sources'
 import type { CalendarEvent, EditScope, EventFields } from '../shared/types'
 import { askScope, confirmAction, openBlockDialog, openEditor, type CalendarChoice } from './dialogs'
 import { fieldsOf, movedFields } from './editing'
@@ -59,6 +60,14 @@ export function createEventActions(deps: Deps): EventActions {
     }
   }
 
+  /** The event's own calendar plus those it can move to. Recurring events and blocks stay where they are. */
+  function moveDestinations(event: CalendarEvent): CalendarChoice[] {
+    if (event.recurring || event.blockOf) return []
+    return deps
+      .writableCalendars()
+      .filter((choice) => choice.sourceId === event.sourceId || canMoveBetween(event.sourceId, choice.sourceId))
+  }
+
   function blockTargets(event: CalendarEvent): CalendarChoice[] {
     const taken = new Set([event.sourceId, ...(event.blocks ?? []).map((block) => block.sourceId)])
     return deps.writableCalendars().filter((choice) => !taken.has(choice.sourceId))
@@ -76,15 +85,28 @@ export function createEventActions(deps: Deps): EventActions {
 
     async edit(event) {
       deps.closePopover()
+      const destinations = moveDestinations(event)
       const result = await openEditor({
         title: 'Edit event',
         fields: fieldsOf(event),
         sourceId: event.sourceId,
+        ...(destinations.length > 1 ? { calendars: destinations } : {}),
       })
       if (result === null) return
       const scope = await scopeFor(event, 'change')
       if (scope === null) return
-      await run(async () => update(event, result.fields, scope))
+      await run(async () => {
+        const warnings = await update(event, result.fields, scope)
+        if (result.sourceId !== event.sourceId) {
+          // After the update the event starts at the new time; EventKit finds the occurrence by it.
+          await window.calendar.moveEvent(
+            { sourceId: event.sourceId, id: event.id },
+            result.fields.start,
+            result.sourceId,
+          )
+        }
+        return warnings
+      })
     },
 
     async remove(event) {

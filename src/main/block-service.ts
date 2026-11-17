@@ -7,6 +7,8 @@ export interface Writer {
   create: (sourceId: string, fields: EventFields) => Promise<CalendarEvent>
   /** Returns the event's ID after the change. */
   update: (change: EventChange) => Promise<string>
+  /** Moves an event to another calendar of the same account or Mac; returns its ID there. */
+  move: (event: EventKey, start: string, targetSourceId: string) => Promise<string>
   delete: (sourceId: string, id: string, start: string, scope: EditScope) => Promise<void>
 }
 

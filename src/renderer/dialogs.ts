@@ -159,7 +159,7 @@ export async function openBlockDialog(
 interface EditorOptions {
   title: string
   fields: EventFields
-  /** Offered when creating; an existing event stays in its calendar. */
+  /** Calendars to pick from: any writable one when creating, or those an existing event can move to. */
   calendars?: CalendarChoice[]
   sourceId: string
 }

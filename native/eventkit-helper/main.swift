@@ -85,6 +85,12 @@ func cgColor(hex: String) throws -> CGColor {
     return CGColor(srgbRed: channel(16), green: channel(8), blue: channel(0), alpha: 1)
 }
 
+struct MoveRequest: Decodable {
+    let eventId: String
+    let occurrenceStart: String
+    let calendarId: String
+}
+
 struct DeleteRequest: Decodable {
     let eventId: String
     let occurrenceStart: String
@@ -270,6 +276,18 @@ func run(_ arguments: [String]) async throws -> any Encodable {
         try store.saveCalendar(calendar, commit: true)
         return ["ok": true]
 
+    case "move":
+        try requireAccess()
+        let request = try readRequest(MoveRequest.self)
+        let found = try occurrence(store, id: request.eventId, start: request.occurrenceStart)
+        guard let calendar = store.calendar(withIdentifier: request.calendarId) else {
+            throw Failure(message: "Calendar not found")
+        }
+        if found.hasRecurrenceRules { throw Failure(message: "Recurring events cannot move to another calendar yet") }
+        found.calendar = calendar
+        try store.save(found, span: .thisEvent, commit: true)
+        return eventInfo(found)
+
     case "delete":
         try requireAccess()
         let request = try readRequest(DeleteRequest.self)
@@ -282,7 +300,7 @@ func run(_ arguments: [String]) async throws -> any Encodable {
         return ["ok": true]
 
     default:
-        throw Failure(message: "Usage: eventkit-helper status | request-access | calendars | events <start> <end> | create | update | delete")
+        throw Failure(message: "Usage: eventkit-helper status | request-access | calendars | events <start> <end> | create | update | move | delete")
     }
 }
 

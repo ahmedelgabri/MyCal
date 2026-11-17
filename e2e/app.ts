@@ -45,6 +45,7 @@ export function defaultCalendars(): FakeCalendar[] {
         },
       ],
     },
+    { id: 'team', summary: 'Team', backgroundColor: '#0b8043', accessRole: 'owner', events: [] },
   ]
 }
 

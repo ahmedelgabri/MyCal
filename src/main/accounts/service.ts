@@ -35,6 +35,7 @@ export interface AccountService {
   updateEvent: (change: EventChange) => Promise<void>
   setCalendarColor: (sourceId: string, color: string) => Promise<void>
   deleteEvent: (sourceId: string, eventId: string, scope: EditScope) => Promise<void>
+  moveEvent: (sourceId: string, eventId: string, targetSourceId: string) => Promise<void>
   /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
   events: (range: TimeRange) => Promise<EventsResult>
 }
@@ -149,6 +150,14 @@ export function createAccountService(
     async updateEvent(change: EventChange): Promise<void> {
       const { account, calendar, token } = await locate(change.sourceId)
       await providers[account.provider].updateEvent(token, calendar.id, change)
+    },
+
+    async moveEvent(sourceId: string, eventId: string, targetSourceId: string): Promise<void> {
+      const from = await locate(sourceId)
+      const to = await locate(targetSourceId)
+      if (from.account.id !== to.account.id) throw new Error('Events can only move between calendars of one account.')
+      if (!to.calendar.writable) throw new Error(`${to.calendar.title} is read-only.`)
+      await providers[from.account.provider].moveEvent(from.token, from.calendar.id, eventId, to.calendar.id)
     },
 
     async setCalendarColor(sourceId: string, color: string): Promise<void> {

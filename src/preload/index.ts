@@ -23,6 +23,7 @@ const api: CalendarApi = {
   createEvent: async (sourceId, fields) => invoke('createEvent', sourceId, fields),
   updateEvent: async (change) => invoke('updateEvent', change),
   deleteEvent: async (sourceId, id, start, scope) => invoke('deleteEvent', sourceId, id, start, scope),
+  moveEvent: async (event, start, targetSourceId) => invoke('moveEvent', event, start, targetSourceId),
   blockEvent: async (source, fields, targetSourceId, mode) =>
     invoke('blockEvent', source, fields, targetSourceId, mode),
   removeBlock: async (block, start) => invoke('removeBlock', block, start),

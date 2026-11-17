@@ -249,6 +249,11 @@ export function createGoogle(endpoints: GoogleEndpoints = GOOGLE_ENDPOINTS): Pro
       await sendJson('PATCH', url, accessToken, { backgroundColor: color, foregroundColor: '#ffffff' })
     },
 
+    async moveEvent(accessToken, calendarId, eventId, targetCalendarId) {
+      const url = `${eventUrl(api, calendarId, eventId)}/move?destination=${encodeURIComponent(targetCalendarId)}`
+      await sendJson('POST', url, accessToken)
+    },
+
     async deleteEvent(accessToken, calendarId, eventId, scope) {
       const target = scope === 'all' ? await seriesId(api, accessToken, calendarId, eventId) : eventId
       await sendJson('DELETE', eventUrl(api, calendarId, target), accessToken)
