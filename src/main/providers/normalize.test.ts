@@ -55,6 +55,18 @@ describe('Google event normalization', () => {
     expect(normalizeGoogleEvent(declined, 'acc', true)).toMatchObject({ busy: true, declined: true })
   })
 
+  it('marks working location entries and keeps them read-only', () => {
+    const home: GoogleEvent = {
+      ...timed,
+      summary: 'Home',
+      eventType: 'workingLocation',
+      workingLocationProperties: { type: 'homeOffice' },
+    }
+    expect(normalizeGoogleEvent(home, 'acc', true)).toMatchObject({ workingLocation: 'home', editable: false })
+    expect(normalizeGoogleEvent({ ...home, workingLocationProperties: {} }, 'acc', true)?.workingLocation).toBe('other')
+    expect(normalizeGoogleEvent(timed, 'acc', true)?.workingLocation).toBeUndefined()
+  })
+
   it('allows editing only on writable calendars, for events the user organizes or guests may change', () => {
     expect(normalizeGoogleEvent(timed, 'acc', false)?.editable).toBe(false)
     const invite = { ...timed, organizer: { self: false } }

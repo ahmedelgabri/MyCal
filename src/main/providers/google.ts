@@ -1,4 +1,4 @@
-import type { CalendarEvent, EventFields } from '../../shared/types'
+import type { CalendarEvent, EventFields, WorkingLocation } from '../../shared/types'
 import { localTimeZone, shiftNaive, wallClockShift } from './edits'
 import {
   collectPages,
@@ -36,6 +36,15 @@ export interface GoogleEvent {
   htmlLink?: string
   hangoutLink?: string
   conferenceData?: { entryPoints?: { entryPointType: string; uri: string }[] }
+  eventType?: string
+  workingLocationProperties?: { type?: 'homeOffice' | 'officeLocation' | 'customLocation' }
+}
+
+const WORKING_LOCATIONS: Record<string, WorkingLocation> = { homeOffice: 'home', officeLocation: 'office' }
+
+function workingLocationOf(event: GoogleEvent): WorkingLocation | undefined {
+  if (event.eventType !== 'workingLocation') return undefined
+  return WORKING_LOCATIONS[event.workingLocationProperties?.type ?? ''] ?? 'other'
 }
 
 export interface GoogleCalendarListEntry {
@@ -75,6 +84,7 @@ export function normalizeGoogleEvent(
   const allDay = event.start.date !== undefined
   // Events without an organizer field were created on this calendar by its owner.
   const organizedByMe = event.organizer?.self ?? true
+  const workingLocation = workingLocationOf(event)
 
   return {
     id: event.id,
@@ -86,11 +96,13 @@ export function normalizeGoogleEvent(
     busy: event.transparency !== 'transparent',
     declined: event.attendees?.some((a) => a.self === true && a.responseStatus === 'declined') ?? false,
     recurring: event.recurringEventId !== undefined,
-    editable: calendarWritable && (organizedByMe || event.guestsCanModify === true),
+    // Working locations are set in Google Calendar's settings, not edited as events.
+    editable: workingLocation === undefined && calendarWritable && (organizedByMe || event.guestsCanModify === true),
     location: event.location,
     description: event.description,
     url: event.htmlLink,
     videoUrl: event.hangoutLink ?? event.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri,
+    ...(workingLocation === undefined ? {} : { workingLocation }),
   }
 }
 

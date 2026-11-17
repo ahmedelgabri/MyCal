@@ -21,7 +21,6 @@ function byId<T extends HTMLElement>(id: string, type: new () => T): T {
 
 const HIDDEN_KEY = 'hidden-accounts'
 const VIEW_KEY = 'view'
-const SHOW_DECLINED_KEY = 'show-declined'
 const VIEWS = new Set<string>(['timeGridDay', 'timeGridWeek', 'dayGridMonth'])
 
 const hidden = new Set(readJsonSetting<string[]>(HIDDEN_KEY, []))
@@ -31,12 +30,20 @@ const FALLBACK_COLOR = '#8e8e93'
 const colorOf = (sourceId: string): string => panel.colorOf(sourceId) ?? macPanel.colorOf(sourceId) ?? FALLBACK_COLOR
 const isVisible = (sourceId: string): boolean => !hidden.has(sourceId)
 
-const showDeclined = byId('show-declined', HTMLInputElement)
-showDeclined.checked = readSetting(SHOW_DECLINED_KEY) === 'true'
-showDeclined.addEventListener('change', () => {
-  writeSetting(SHOW_DECLINED_KEY, String(showDeclined.checked))
-  view.redraw()
-})
+/** A sidebar checkbox stored under its element ID that redraws the calendar when it changes. */
+function displayToggle(id: string, byDefault: boolean): HTMLInputElement {
+  const input = byId(id, HTMLInputElement)
+  const saved = readSetting(id)
+  input.checked = saved === null ? byDefault : saved === 'true'
+  input.addEventListener('change', () => {
+    writeSetting(id, String(input.checked))
+    view.redraw()
+  })
+  return input
+}
+
+const showDeclined = displayToggle('show-declined', false)
+const showWorkingLocation = displayToggle('show-working-location', true)
 
 function actionButton(text: string, onClick: () => Promise<void>): HTMLButtonElement {
   const el = document.createElement('button')
@@ -98,6 +105,7 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
   colorOf,
   isVisible,
   showDeclined: () => showDeclined.checked,
+  showWorkingLocation: () => showWorkingLocation.checked,
   onEventClick: (event, anchor) => popover.open(event, anchor),
   onEventMove: (event, fields, revert) => {
     void actions.move(event, fields, revert)

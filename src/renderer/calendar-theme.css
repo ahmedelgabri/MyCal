@@ -147,3 +147,30 @@
     color-mix(in srgb, var(--fc-event-color) 14%, transparent) 5px 10px
   );
 }
+
+/* Working location ("Home", an office): a quiet label at the top of the day, not an event card. */
+.is-working-location.is-working-location {
+  min-height: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.is-working-location .ev-title {
+  padding: 0;
+}
+
+.ev-icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin: 0 4px 0 2px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

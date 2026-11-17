@@ -7,16 +7,20 @@ export const startOfDay = (d: Date): Date => new Date(d.getFullYear(), d.getMont
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/**
- * Google Calendar shows timed events of a day or longer in the all-day row, not across the time grid.
- * Returns the local days such an event touches, end exclusive, or null for shorter events.
- */
-export function daySpan(start: Date, end: Date): { start: string; end: string } | null {
-  if (end.getTime() - start.getTime() < DAY_MS) return null
+/** The local days a timed range touches, as all-day dates with an exclusive end. */
+export function daysTouched(start: Date, end: Date): { start: string; end: string } {
   const lastDay = startOfDay(end)
-  const endsAtMidnight = lastDay.getTime() === end.getTime()
+  const endsAtMidnight = lastDay.getTime() === end.getTime() && end > start
   const after = endsAtMidnight ? lastDay : new Date(lastDay.getFullYear(), lastDay.getMonth(), lastDay.getDate() + 1)
   return { start: localDate(start), end: localDate(after) }
+}
+
+/**
+ * Google Calendar shows timed events of a day or longer in the all-day row, not across the time grid.
+ * Returns the days such an event touches, or null for shorter events.
+ */
+export function daySpan(start: Date, end: Date): { start: string; end: string } | null {
+  return end.getTime() - start.getTime() < DAY_MS ? null : daysTouched(start, end)
 }
 
 export const sameDay = (a: Date, b: Date): boolean =>

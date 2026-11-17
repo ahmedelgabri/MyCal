@@ -7,8 +7,8 @@ import timeGridPlugin from 'fullcalendar/timegrid'
 import 'fullcalendar/skeleton.css'
 import 'fullcalendar/themes/forma/theme.css'
 import './calendar-theme.css'
-import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
-import { daySpan, FIRST_DAY_OF_WEEK } from './dates'
+import type { CalendarEvent, EventFields, SourceError, WorkingLocation } from '../shared/types'
+import { daySpan, daysTouched, FIRST_DAY_OF_WEEK } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays } from './editing'
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
@@ -17,6 +17,7 @@ interface Options {
   colorOf(sourceId: string): string
   isVisible(sourceId: string): boolean
   showDeclined(): boolean
+  showWorkingLocation(): boolean
   onEventClick(event: CalendarEvent, anchor: DOMRect): void
   /** A drag or resize; call `revert` if the change is cancelled or fails. */
   onEventMove(event: CalendarEvent, fields: EventFields, revert: () => void): void
@@ -48,12 +49,35 @@ const element = (className: string, text: string): HTMLElement => {
   return el
 }
 
+const WORKING_LOCATION_ICONS: Record<WorkingLocation, string> = {
+  home: 'M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5',
+  office: 'M3 13.5V3h7v10.5M10 6.5h3v7M5 5h1M7.5 5h1M5 7.5h1M7.5 7.5h1M5 10h1M7.5 10h1M2 13.5h12',
+  other: 'M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 9.8 8 14 8 14ZM8 8a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z',
+}
+
+function workingLocationIcon(kind: WorkingLocation): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('class', 'ev-icon')
+  svg.setAttribute('aria-hidden', 'true')
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path.setAttribute('d', WORKING_LOCATION_ICONS[kind])
+  svg.append(path)
+  return svg
+}
+
 export function createCalendarView(el: HTMLElement, options: Options): CalendarView {
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
   let cache: { key: string; events: CalendarEvent[] } | undefined
 
   const toInput = (event: CalendarEvent): EventInput => {
-    const span = event.allDay ? null : daySpan(new Date(event.start), new Date(event.end))
+    const range = { start: new Date(event.start), end: new Date(event.end) }
+    // Working locations sit in the all-day row even when they cover part of a day, like in Google Calendar.
+    const span = event.allDay
+      ? null
+      : event.workingLocation
+        ? daysTouched(range.start, range.end)
+        : daySpan(range.start, range.end)
     return {
       id: `${event.sourceId}|${event.id}`,
       title: event.title,
@@ -61,12 +85,18 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       end: span?.end ?? event.end,
       allDay: event.allDay || span !== null,
       color: options.colorOf(event.sourceId),
-      className: joinClassNames(!event.busy && 'is-free', event.declined && 'is-declined', event.blockOf && 'is-block'),
+      className: joinClassNames(
+        !event.busy && 'is-free',
+        event.declined && 'is-declined',
+        event.blockOf && 'is-block',
+        event.workingLocation && 'is-working-location',
+      ),
       // Only events the user may change can be dragged; the calendar must be writable too.
       editable: event.editable,
       // A long timed event moves by whole days in the all-day row; resizing it there would lose its times.
       durationEditable: event.editable && span === null,
-      extendedProps: { event, spansDays: span !== null },
+      // Working locations go first in the all-day row.
+      extendedProps: { event, spansDays: span !== null, order: event.workingLocation ? 0 : 1 },
     }
   }
 
@@ -89,6 +119,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     // Two half-hour slots make a 48px hour, Notion's density.
     slotMinHeight: 24,
     allDayHeaderContent: '',
+    eventOrder: 'order,start,-duration,allDay,title',
     views: {
       timeGrid: { dayHeaderAlign: 'center' },
       dayGrid: { dayHeaderAlign: 'center' },
@@ -116,6 +147,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     },
 
     eventContent: ({ event, isShort, isStart, timeClass, titleClass, view }) => {
+      const { workingLocation } = event.extendedProps['event'] as CalendarEvent
+      if (workingLocation) return { domNodes: [workingLocationIcon(workingLocation), element('ev-title', event.title)] }
       if (event.extendedProps['spansDays'] === true && isStart && event.start) {
         // Like Google Calendar: "On-call, 11:00" on the first day.
         const original = new Date((event.extendedProps['event'] as CalendarEvent).start)
@@ -142,8 +175,14 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
         options.onErrors(result.errors)
       }
       const showDeclined = options.showDeclined()
+      const showWorkingLocation = options.showWorkingLocation()
       return cache.events
-        .filter((e) => options.isVisible(e.sourceId) && (showDeclined || !e.declined))
+        .filter(
+          (e) =>
+            options.isVisible(e.sourceId) &&
+            (showDeclined || !e.declined) &&
+            (showWorkingLocation || !e.workingLocation),
+        )
         .map((event) => toInput(event))
     },
 
