@@ -32,6 +32,8 @@ export interface Settings {
    * Other zones are IANA names like `America/Los_Angeles`; an empty label shows the zone's short name.
    */
   zoneColumns: ZoneColumn[]
+  /** Day and week views show one row of all-day events, then "+N more". */
+  allDayCollapsed: boolean
   sidebarSide: 'left' | 'right'
   /** Toggled with ⌘\ or View > Toggle Sidebar. */
   sidebarHidden: boolean
@@ -51,6 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showWorkingLocation: true,
   slotHeight: 24,
   zoneColumns: [{ zone: 'local', label: '' }],
+  allDayCollapsed: false,
   sidebarSide: 'right',
   sidebarHidden: false,
   revealSidebarAtEdge: true,

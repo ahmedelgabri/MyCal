@@ -25,6 +25,8 @@ interface Options {
   onEventContextMenu(event: CalendarEvent): void
   /** A right-click on empty time, or on an empty part of a day in the all-day row or the month view. */
   onEmptyContextMenu(start: Date, allDay: boolean): void
+  /** The chevron in the corner of the all-day row. */
+  onToggleAllDay(): void
   /** A drag or resize; call `revert` if the change is cancelled or fails. */
   onEventMove(event: CalendarEvent, fields: EventFields, revert: () => void): void
   /** A drag across empty time, or a double-click on it (one hour, or one day in the all-day row). */
@@ -92,7 +94,9 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     initialView: 'timeGridWeek',
     headerToolbar: false,
     height: '100%',
-    ...settingsOptions(options.settings()),
+    ...settingsOptions(options.settings(), () => {
+      options.onToggleAllDay()
+    }),
     nowIndicator: true,
     // Half an hour early so the 8 AM label is not clipped by the all-day row.
     scrollTime: '07:30:00',
@@ -105,14 +109,11 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     // ISO weeks, as most of Europe counts them.
     weekNumberCalculation: 'ISO',
     eventOrder: 'order,start,-duration,allDay,title',
-    views: {
-      timeGrid: { dayHeaderAlign: 'center' },
-      dayGrid: { dayHeaderAlign: 'center' },
-    },
 
     // Class options add to Forma's classes rather than replacing them.
     dayHeaderInnerClass: 'nt-day-header-inner',
     slotHeaderClass: 'nt-slot-header',
+    allDayHeaderClass: 'nt-all-day-header',
     nonBusinessHoursClass: 'nt-off-hours',
     dayRowClass: 'nt-day-row',
     slotHeaderInnerClass: 'nt-slot-label',
@@ -263,7 +264,9 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     changeView: (view: ViewName) => calendar.changeView(view),
     redraw: () => calendar.refetchEvents(),
     applySettings: () => {
-      const next = settingsOptions(options.settings())
+      const next = settingsOptions(options.settings(), () => {
+        options.onToggleAllDay()
+      })
       calendar.resetOptions(next, Object.keys(next))
       calendar.refetchEvents()
     },

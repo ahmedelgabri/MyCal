@@ -223,3 +223,44 @@
 .nt-day-row .nt-off-hours.nt-off-hours {
   background: transparent;
 }
+
+/* The chevron sits at the top of the all-day row's corner, however tall the row is. */
+.nt-all-day-header.nt-all-day-header {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+/* The chevron in the all-day row's corner; it points right when the row is collapsed. */
+.nt-all-day-toggle {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.nt-all-day-toggle:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+.nt-all-day-toggle svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 120ms ease;
+}
+
+.nt-all-day-toggle.is-collapsed svg {
+  transform: rotate(-90deg);
+}

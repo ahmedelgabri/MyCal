@@ -177,6 +177,9 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
     popover.close()
     void menus.forEvent(event)
   },
+  onToggleAllDay: () => {
+    settings.update({ allDayCollapsed: !settings.get().allDayCollapsed })
+  },
   onEmptyContextMenu: (start, allDay) => {
     popover.close()
     void menus.forEmptyTime(start, allDay)

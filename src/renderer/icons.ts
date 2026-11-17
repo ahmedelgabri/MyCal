@@ -2,6 +2,7 @@ import type { WorkingLocation } from '../shared/types'
 
 /** 16×16 stroke icons, drawn in the current text color. */
 export const ICONS = {
+  chevron: 'm4.5 6 3.5 3.5L11.5 6',
   video:
     'M2.5 5.5A1.5 1.5 0 0 1 4 4h5.5A1.5 1.5 0 0 1 11 5.5v5A1.5 1.5 0 0 1 9.5 12H4a1.5 1.5 0 0 1-1.5-1.5v-5ZM11 7l2.5-1.5v5L11 9',
 }
