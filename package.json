@@ -12,6 +12,7 @@
     "start": "./scripts/build-helper.sh && install-electron && electron-vite preview",
     "test": "vitest run",
     "test:e2e": "pnpm build && playwright test",
+    "test:packaged": "playwright test --config playwright.packaged.config.ts",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit && tsc -p tsconfig.e2e.json --noEmit",
     "dist": "pnpm build && electron-builder --mac --arm64 --publish never",
     "format": "oxfmt",

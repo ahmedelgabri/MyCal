@@ -72,7 +72,7 @@
     },
     {
       // electron-vite and Playwright read their config from a default export.
-      "files": ["electron.vite.config.ts", "playwright.config.ts"],
+      "files": ["electron.vite.config.ts", "playwright.config.ts", "playwright.packaged.config.ts"],
       "rules": { "import/no-default-export": "off" }
     },
     {

@@ -14,7 +14,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 | --- | --- |
 | Dev environment | Nix flake (NoCC shell) with Node 24 and pnpm, loaded by direnv. Xcode builds the Swift helper. Nothing global. |
 | Code quality | oxfmt formats everything. oxlint runs every category except style and nursery, type-aware, warnings as errors. `pnpm check` runs types, lint, format and tests. |
-| CI | GitHub Actions through the Nix dev shell: types, lint, workflow lint (actionlint, zizmor auditor), format and tests on Linux; the full Apple Silicon build and DMG on macOS. |
+| CI | GitHub Actions through the Nix dev shell: types, lint, workflow lint (actionlint, zizmor auditor), format and tests on Linux; the full Apple Silicon build and DMG on macOS. It then starts the packaged app with an empty profile and checks that its window draws the calendar (`pnpm test:packaged`). |
 | App shell | Electron 45, electron-vite, TypeScript, sandboxed renderer. The UI is React components with TanStack Store for shared state and TanStack Query for lists loaded from the main process; FullCalendar draws the grid. Window size and position are remembered. |
 | Accounts | Google sign-in with OAuth + PKCE. Refresh tokens encrypted with async `safeStorage`. |
 | Calendars | Every Google calendar; every macOS Calendar calendar through EventKit. |
