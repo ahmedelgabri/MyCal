@@ -31,7 +31,7 @@
     "oxc/no-rest-spread-properties": "off",
     // Shared types live in src/shared, one level up from every process.
     "import/no-relative-parent-imports": "off",
-    // undefined is a value the DOM, Google and Graph APIs use.
+    // undefined is a value the DOM and Google APIs use.
     "eslint/no-undefined": "off",
     // The process modules are factory closures, so line counts measure the module, not complexity.
     "eslint/max-lines-per-function": "off",

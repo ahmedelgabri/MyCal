@@ -8,8 +8,6 @@ interface Options {
   onRemove: (account: AccountWithCalendars) => void
   onReconnect: (provider: Provider) => void
   onColor: (sourceId: string, anchor: DOMRect) => void
-  /** A color kept only in MyCal, for providers that cannot store one. */
-  colorOverride: (sourceId: string) => string | undefined
 }
 
 export interface AccountsPanel {
@@ -21,7 +19,7 @@ export interface AccountsPanel {
   render: () => void
 }
 
-const providerLabel: Record<Provider, string> = { google: 'Google', microsoft: 'Microsoft' }
+const providerLabel: Record<Provider, string> = { google: 'Google' }
 
 const belongsTo = (sourceId: string, accountId: string): boolean =>
   sourceId === accountId || sourceId.startsWith(`${accountId}/`)
@@ -109,11 +107,9 @@ export function createAccountsPanel(list: HTMLUListElement, options: Options): A
     setAccounts(next, errors) {
       accounts = next
       listErrors = errors
-      // A local choice wins, then the provider's color; the rest take the palette by account order.
+      // Calendars without a provider color take the palette by account order.
       colors = new Map(
-        next.flatMap((account, i) =>
-          account.calendars.map((c) => [c.id, options.colorOverride(c.id) ?? c.color ?? colorFor(i)] as const),
-        ),
+        next.flatMap((account, i) => account.calendars.map((c) => [c.id, c.color ?? colorFor(i)] as const)),
       )
       render()
     },

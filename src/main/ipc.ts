@@ -36,7 +36,7 @@ export function registerIpc(): void {
   }
   const accountWriter: Writer = {
     create: async (sourceId, fields) => accounts.createEvent(sourceId, fields),
-    // Google and Microsoft keep an event's ID when it moves.
+    // Google keeps an event's ID when it moves.
     update: async (change) => {
       await accounts.updateEvent(change)
       return change.id
@@ -76,13 +76,9 @@ export function registerIpc(): void {
   )
   ipcMain.handle(channels.removeBlock, async (_e, block: EventKey, start: string) => blocks.remove(block, start))
 
-  ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) => {
-    if (isMacSource(sourceId)) {
-      await mac.setCalendarColor(sourceId, color)
-      return 'saved'
-    }
-    return (await accounts.setCalendarColor(sourceId, color)) ? 'saved' : 'local'
-  })
+  ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) =>
+    isMacSource(sourceId) ? mac.setCalendarColor(sourceId, color) : accounts.setCalendarColor(sourceId, color),
+  )
 
   ipcMain.handle(channels.events, async (_e, start: string, end: string): Promise<EventsResult> => {
     const range = { start: new Date(start), end: new Date(end) }

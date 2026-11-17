@@ -1,6 +1,6 @@
 # MyCal
 
-Personal macOS desktop calendar for several Google and Microsoft accounts and every calendar configured on the Mac. The goal is to block time across calendars, with or without showing details. The UI is inspired by Notion Calendar.
+Personal macOS desktop calendar for several Google accounts and every calendar configured on the Mac. The goal is to block time across calendars, with or without showing details. The UI is inspired by Notion Calendar.
 
 Apple Silicon only, macOS 14 or later.
 
@@ -22,19 +22,16 @@ direnv allow
 pnpm install
 ```
 
-Create `.env.local` with the client IDs from the one-time setup below. electron-vite builds them into the main process. Google requires the secret for desktop clients too; it is not confidential for desktop apps.
+Create `.env.local` with the client ID and secret from the one-time setup below. electron-vite builds them into the main process. Google requires the secret for desktop clients too; it is not confidential for desktop apps.
 
 ```bash
 MAIN_VITE_GOOGLE_CLIENT_ID=
 MAIN_VITE_GOOGLE_CLIENT_SECRET=
-MAIN_VITE_MICROSOFT_CLIENT_ID=
 ```
 
-## One-time provider setup
+## One-time Google setup
 
 You do this once as the developer. After that, every account and device only clicks "Add calendar account" and signs in.
-
-### Google
 
 1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a project.
 2. Enable the **Google Calendar API** for the project.
@@ -42,16 +39,6 @@ You do this once as the developer. After that, every account and device only cli
 4. Under **Data Access**, add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar`.
 5. Under **Clients**, create an OAuth client of type **Desktop app**.
 6. Put its client ID and secret in `MAIN_VITE_GOOGLE_CLIENT_ID` and `MAIN_VITE_GOOGLE_CLIENT_SECRET`.
-
-### Microsoft
-
-1. Open [Microsoft Entra admin center](https://entra.microsoft.com/), go to **App registrations** and select **New registration**.
-2. Set **Supported account types** to **Accounts in any organizational directory and personal Microsoft accounts**.
-3. Add a redirect URI with platform **Public client/native (mobile & desktop)** and the value `http://localhost`. The port is chosen at sign-in time; Entra accepts any port for `localhost`.
-4. Under **API permissions**, add the delegated Microsoft Graph permissions `Calendars.ReadWrite`, `offline_access`, `openid`, `email` and `profile`.
-5. Put the **Application (client) ID** in `MAIN_VITE_MICROSOFT_CLIENT_ID`.
-
-Some Microsoft 365 directories require admin consent for third-party apps. If sign-in shows "Need admin approval", a directory admin has to approve the client ID.
 
 ## Commands
 
@@ -110,7 +97,7 @@ xattr -dr com.apple.quarantine /Applications/MyCal.app
 
 The OAuth client IDs from `.env.local` are built into the app, so the other Mac needs no setup. A Mac with device management may block unsigned apps or calendar access.
 
-If an account does not allow third-party OAuth apps, add it to macOS Calendar instead. MyCal then reads it through "This Mac" without any Entra app.
+If an account does not allow third-party OAuth apps, add it to macOS Calendar instead. MyCal then reads it through "This Mac".
 
 ## How it works
 

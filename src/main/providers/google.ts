@@ -149,7 +149,6 @@ export const google: ProviderAdapter = {
     clientId: requireEnv('MAIN_VITE_GOOGLE_CLIENT_ID', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID),
     clientSecret: requireEnv('MAIN_VITE_GOOGLE_CLIENT_SECRET', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET),
     scopes: ['openid', 'email', 'https://www.googleapis.com/auth/calendar'],
-    redirectHost: '127.0.0.1',
     // `consent` makes Google return a refresh token again when an account signs in a second time.
     extraAuthorizeParams: { access_type: 'offline', prompt: 'select_account consent' },
   }),

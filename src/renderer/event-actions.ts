@@ -1,6 +1,6 @@
 import type { CalendarEvent, EditScope, EventFields } from '../shared/types'
 import { askScope, confirmAction, openBlockDialog, openEditor, type CalendarChoice } from './dialogs'
-import { canEditDescription, fieldsOf, movedFields } from './editing'
+import { fieldsOf, movedFields } from './editing'
 import { errorText } from './errors'
 import { readSetting, writeSetting } from './storage'
 
@@ -80,7 +80,6 @@ export function createEventActions(deps: Deps): EventActions {
         title: 'Edit event',
         fields: fieldsOf(event),
         sourceId: event.sourceId,
-        canEditDescription,
       })
       if (result === null) return
       const scope = await scopeFor(event, 'change')
@@ -132,7 +131,6 @@ export function createEventActions(deps: Deps): EventActions {
         fields: movedFields(blank, start, end, allDay),
         calendars,
         sourceId,
-        canEditDescription,
       })
       if (result === null) return
       writeSetting(DEFAULT_CALENDAR_KEY, result.sourceId)

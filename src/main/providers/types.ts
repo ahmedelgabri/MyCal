@@ -33,8 +33,7 @@ export interface ProviderAdapter {
   ): Promise<CalendarEvent>
   updateEvent(accessToken: string, calendarId: string, change: EventChange): Promise<void>
   deleteEvent(accessToken: string, calendarId: string, eventId: string, scope: EditScope): Promise<void>
-  /** Absent when the provider cannot store an arbitrary color; the app then keeps it locally. */
-  setCalendarColor?(accessToken: string, calendarId: string, color: string): Promise<void>
+  setCalendarColor(accessToken: string, calendarId: string, color: string): Promise<void>
 }
 
 export function requireEnv(name: string, value: string | undefined): string {

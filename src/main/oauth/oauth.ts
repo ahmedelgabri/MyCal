@@ -11,10 +11,6 @@ export interface OAuthClient {
   /** Google requires the secret even for desktop clients; it is not confidential there. */
   clientSecret?: string
   scopes: string[]
-  /** Host in the redirect URI. Must match what is registered with the provider. */
-  redirectHost: '127.0.0.1' | 'localhost'
-  /** Microsoft expects the scopes again when refreshing; Google does not. */
-  scopeOnRefresh?: boolean
   extraAuthorizeParams?: Record<string, string>
 }
 
@@ -36,7 +32,7 @@ export async function signIn(client: OAuthClient): Promise<TokenSet> {
   const pkce = createPkce()
   const state = randomState()
   const receiver = await startLoopbackReceiver(state)
-  const redirectUri = `http://${client.redirectHost}:${receiver.port}/`
+  const redirectUri = `http://127.0.0.1:${receiver.port}/`
 
   try {
     const url = new URL(client.authorizeUrl)
@@ -69,7 +65,6 @@ export async function refreshTokens(client: OAuthClient, refreshToken: string): 
   return requestToken(client, {
     grant_type: 'refresh_token',
     refresh_token: refreshToken,
-    ...(client.scopeOnRefresh === true ? { scope: client.scopes.join(' ') } : {}),
   })
 }
 

@@ -33,8 +33,7 @@ export interface AccountService {
   remove: (id: string) => Promise<void>
   createEvent: (sourceId: string, fields: EventFields) => Promise<CalendarEvent>
   updateEvent: (change: EventChange) => Promise<void>
-  /** Returns false when the provider cannot store the color, so the caller keeps it locally. */
-  setCalendarColor: (sourceId: string, color: string) => Promise<boolean>
+  setCalendarColor: (sourceId: string, color: string) => Promise<void>
   deleteEvent: (sourceId: string, eventId: string, scope: EditScope) => Promise<void>
   /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
   events: (range: TimeRange) => Promise<EventsResult>
@@ -51,7 +50,7 @@ export function createAccountService(store: AccountStore): AccountService {
 
     const client = providers[account.provider].oauthClient()
     const tokens = await refreshTokens(client, await store.getRefreshToken(account.id))
-    // Microsoft rotates refresh tokens on every refresh; keep the newest one.
+    // Google may send a new refresh token with an access token; keep the newest one.
     if (hasText(tokens.refreshToken)) await store.save(account, tokens.refreshToken)
 
     accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
@@ -144,16 +143,13 @@ export function createAccountService(store: AccountStore): AccountService {
       await providers[account.provider].updateEvent(token, calendar.id, change)
     },
 
-    async setCalendarColor(sourceId: string, color: string): Promise<boolean> {
+    async setCalendarColor(sourceId: string, color: string): Promise<void> {
       const { account, calendar, token } = await locate(sourceId)
-      const adapter = providers[account.provider]
-      if (!adapter.setCalendarColor) return false
-      await adapter.setCalendarColor(token, calendar.id, color)
+      await providers[account.provider].setCalendarColor(token, calendar.id, color)
       calendarLists.set(
         account.id,
         (calendarLists.get(account.id) ?? []).map((c) => (c.id === calendar.id ? { ...c, color } : c)),
       )
-      return true
     },
 
     async deleteEvent(sourceId: string, eventId: string, scope: EditScope): Promise<void> {

@@ -95,6 +95,3 @@ export function fieldsFromForm(values: FormValues): EventFields {
   if (end <= start) throw new Error('The event must end after it starts.')
   return { ...common, start: start.toISOString(), end: end.toISOString() }
 }
-
-/** Microsoft only returns a short preview of the description, so it cannot be edited safely. */
-export const canEditDescription = (sourceId: string): boolean => !sourceId.startsWith('microsoft:')

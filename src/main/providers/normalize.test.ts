@@ -8,7 +8,6 @@ import {
   sortGoogleCalendars,
   type GoogleEvent,
 } from './google'
-import { graphEventBody, normalizeGraphEvent, type GraphEvent } from './microsoft'
 
 describe('Google event normalization', () => {
   const timed: GoogleEvent = {
@@ -89,64 +88,6 @@ describe('Google event normalization', () => {
   })
 })
 
-describe('Microsoft Graph event normalization', () => {
-  const timed: GraphEvent = {
-    id: 'm1',
-    subject: 'Standup',
-    isAllDay: false,
-    showAs: 'busy',
-    start: { dateTime: '2026-11-18T09:00:00.0000000', timeZone: 'UTC' },
-    end: { dateTime: '2026-11-18T09:15:00.0000000', timeZone: 'UTC' },
-  }
-
-  it('reads offset-less UTC times as UTC instants', () => {
-    expect(normalizeGraphEvent(timed, 'acc')).toEqual({
-      id: 'm1',
-      sourceId: 'acc',
-      title: 'Standup',
-      start: '2026-11-18T09:00:00.000Z',
-      end: '2026-11-18T09:15:00.000Z',
-      allDay: false,
-      busy: true,
-      declined: false,
-      recurring: false,
-      editable: true,
-    })
-  })
-
-  it('keeps all-day events as dates', () => {
-    const event = normalizeGraphEvent(
-      {
-        ...timed,
-        isAllDay: true,
-        start: { dateTime: '2026-11-20T00:00:00.0000000', timeZone: 'UTC' },
-        end: { dateTime: '2026-11-21T00:00:00.0000000', timeZone: 'UTC' },
-      },
-      'acc',
-    )
-    expect(event).toMatchObject({ start: '2026-11-20', end: '2026-11-21', allDay: true })
-  })
-
-  it('drops cancelled events', () => {
-    expect(normalizeGraphEvent({ ...timed, isCancelled: true }, 'acc')).toBeNull()
-  })
-
-  it('keeps free and declined apart', () => {
-    expect(normalizeGraphEvent({ ...timed, showAs: 'free' }, 'acc')).toMatchObject({ busy: false, declined: false })
-    expect(normalizeGraphEvent({ ...timed, responseStatus: { response: 'declined' } }, 'acc')).toMatchObject({
-      busy: true,
-      declined: true,
-    })
-  })
-
-  it('treats invitations as read-only and occurrences as recurring', () => {
-    expect(normalizeGraphEvent({ ...timed, isOrganizer: false, type: 'occurrence' }, 'acc')).toMatchObject({
-      editable: false,
-      recurring: true,
-    })
-  })
-})
-
 describe('Google calendar list', () => {
   it('prefers the name the user gave a shared calendar and keeps Google colors', () => {
     expect(
@@ -200,31 +141,5 @@ describe('Google request body', () => {
   it('leaves the HTML description alone unless the user changed it', () => {
     expect(googleEventBody(fields, fields)).not.toHaveProperty('description')
     expect(googleEventBody({ ...fields, description: 'New' }, fields)['description']).toBe('New')
-  })
-})
-
-describe('Graph request body', () => {
-  it('sends timed events as UTC and never the description', () => {
-    const body = graphEventBody({
-      title: 'Standup',
-      start: '2026-11-18T09:00:00.000Z',
-      end: '2026-11-18T09:15:00.000Z',
-      allDay: false,
-      busy: false,
-      description: 'only a preview',
-    })
-    expect(body).toEqual({
-      subject: 'Standup',
-      isAllDay: false,
-      showAs: 'free',
-      location: { displayName: '' },
-      start: { dateTime: '2026-11-18T09:00:00', timeZone: 'UTC' },
-      end: { dateTime: '2026-11-18T09:15:00', timeZone: 'UTC' },
-    })
-  })
-
-  it('starts and ends all-day events at midnight', () => {
-    const body = graphEventBody({ title: 'Off', start: '2026-11-20', end: '2026-11-21', allDay: true, busy: true })
-    expect(body['start']).toEqual({ dateTime: '2026-11-20T00:00:00', timeZone: 'UTC' })
   })
 })

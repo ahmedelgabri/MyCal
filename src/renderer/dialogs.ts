@@ -162,7 +162,6 @@ interface EditorOptions {
   /** Offered when creating; an existing event stays in its calendar. */
   calendars?: CalendarChoice[]
   sourceId: string
-  canEditDescription(sourceId: string): boolean
 }
 
 export async function openEditor(options: EditorOptions): Promise<{ sourceId: string; fields: EventFields } | null> {
@@ -211,16 +210,6 @@ export async function openEditor(options: EditorOptions): Promise<{ sourceId: st
       )
       rows.push(row('Calendar', calendar))
     }
-    const descriptionNote = document.createElement('p')
-    descriptionNote.className = 'editor-note'
-    descriptionNote.textContent = 'Outlook descriptions can only be edited in Outlook.'
-    const syncDescription = (): void => {
-      const editable = options.canEditDescription(calendar?.value ?? options.sourceId)
-      description.disabled = !editable
-      descriptionNote.hidden = editable
-    }
-    calendar?.addEventListener('change', syncDescription)
-    syncDescription()
     rows.push(
       row('All day', allDay),
       row('Starts', startDate, startTime),
@@ -228,7 +217,6 @@ export async function openEditor(options: EditorOptions): Promise<{ sourceId: st
       row('Show as', showAs),
       row('Location', location),
       row('Description', description),
-      descriptionNote,
     )
 
     const error = document.createElement('p')

@@ -22,11 +22,9 @@ function byId<T extends HTMLElement>(id: string, type: new () => T): T {
 const HIDDEN_KEY = 'hidden-accounts'
 const VIEW_KEY = 'view'
 const SHOW_DECLINED_KEY = 'show-declined'
-const COLOR_OVERRIDES_KEY = 'color-overrides'
 const VIEWS = new Set<string>(['timeGridDay', 'timeGridWeek', 'dayGridMonth'])
 
 const hidden = new Set(readJsonSetting<string[]>(HIDDEN_KEY, []))
-const colorOverrides = new Map(Object.entries(readJsonSetting<Record<string, string>>(COLOR_OVERRIDES_KEY, {})))
 
 /** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
 const FALLBACK_COLOR = '#8e8e93'
@@ -156,7 +154,6 @@ const panel = createAccountsPanel(byId('account-list', HTMLUListElement), {
   onColor: (sourceId, anchor) => {
     void changeColor(sourceId, anchor)
   },
-  colorOverride: (sourceId) => colorOverrides.get(sourceId),
 })
 
 async function requestMacAccess(): Promise<void> {
@@ -182,11 +179,7 @@ async function changeColor(sourceId: string, anchor: DOMRect): Promise<void> {
   const color = await openColorPicker(anchor, colorOf(sourceId))
   if (color === null) return
   try {
-    const result = await window.calendar.setCalendarColor(sourceId, color)
-    // Providers that store the color become the source of truth again.
-    if (result === 'local') colorOverrides.set(sourceId, color)
-    else colorOverrides.delete(sourceId)
-    writeSetting(COLOR_OVERRIDES_KEY, JSON.stringify(Object.fromEntries(colorOverrides)))
+    await window.calendar.setCalendarColor(sourceId, color)
 
     if (sourceId.startsWith('mac:')) {
       await loadMacCalendars()
@@ -213,7 +206,7 @@ async function loadMacCalendars(): Promise<void> {
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-provider]')) {
   button.addEventListener('click', () => {
     const { provider } = button.dataset
-    if (provider === 'google' || provider === 'microsoft') void addAccount(provider)
+    if (provider === 'google') void addAccount(provider)
   })
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {

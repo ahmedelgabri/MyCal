@@ -22,7 +22,7 @@ const rotatedCodec: Codec = {
       : { plain: reverse(cipher), stale: true },
 }
 
-const work = { id: 'microsoft:me@work.com', provider: 'microsoft', email: 'me@work.com' } as const
+const work = { id: 'google:me@work.com', provider: 'google', email: 'me@work.com' } as const
 const personal = { id: 'google:me@gmail.com', provider: 'google', email: 'me@gmail.com' } as const
 
 describe('account store', () => {

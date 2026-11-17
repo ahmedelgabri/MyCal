@@ -1,4 +1,5 @@
-export type Provider = 'google' | 'microsoft'
+/** Calendar providers MyCal signs in to. Calendars on this Mac come through EventKit instead. */
+export type Provider = 'google'
 
 export interface Account {
   id: string
@@ -45,7 +46,7 @@ export interface CalendarEvent {
   editable: boolean
   location?: string
   description?: string
-  /** Opens the event in its own app (Google Calendar, Outlook on the web). */
+  /** Opens the event in Google Calendar. */
   url?: string
   /** Meeting link, such as Google Meet, Teams or Zoom. */
   videoUrl?: string

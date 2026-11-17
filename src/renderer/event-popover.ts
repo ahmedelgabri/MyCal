@@ -27,7 +27,7 @@ const GAP = 8
 const MARGIN = 12
 
 const appName = (sourceId: string): string | undefined =>
-  sourceId.startsWith('google:') ? 'Google Calendar' : sourceId.startsWith('microsoft:') ? 'Outlook' : undefined
+  sourceId.startsWith('google:') ? 'Google Calendar' : undefined
 
 /**
  * Google descriptions are HTML from other people. Parsing with DOMParser never

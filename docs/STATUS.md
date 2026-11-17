@@ -4,7 +4,7 @@ Last updated: 2026-11-17
 
 ## Where things stand
 
-Phase 1 is built: a macOS app that shows, edits and blocks events across Google, Microsoft and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing, blocks and Microsoft have only been checked with sample data. Phase 2, automatic mirror sync, has not started.
+Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks have only been checked with sample data. Phase 2, automatic mirror sync, has not started.
 
 ## Done
 
@@ -14,12 +14,12 @@ Phase 1 is built: a macOS app that shows, edits and blocks events across Google,
 | Code quality | oxfmt formats everything. oxlint runs every category except style and nursery, type-aware, warnings as errors. `pnpm check` runs types, lint, format and tests. |
 | CI | GitHub Actions through the Nix dev shell: types, lint, workflow lint (actionlint, zizmor auditor), format and tests on Linux; the full Apple Silicon build and DMG on macOS. |
 | App shell | Electron 45, electron-vite, TypeScript, sandboxed renderer. Window size and position are remembered. |
-| Accounts | Google and Microsoft sign-in with OAuth + PKCE. Refresh tokens encrypted with async `safeStorage`. |
-| Calendars | Every Google calendar; Microsoft default calendar; every macOS Calendar calendar through EventKit. |
+| Accounts | Google sign-in with OAuth + PKCE. Refresh tokens encrypted with async `safeStorage`. |
+| Calendars | Every Google calendar; every macOS Calendar calendar through EventKit. |
 | Reading | Events with details, declined and free status, recurrence, and edit rights. |
-| Event popover | Title, time, calendar, badges, meeting link, location, description, open in Google or Outlook. |
+| Event popover | Title, time, calendar, badges, meeting link, location, description, open in Google Calendar. |
 | Editing | Drag, resize, create by drag, edit form, delete. "This event" or "All events" for recurring ones. |
-| Colors | Change a calendar's color. Written back to Google and macOS; kept locally for Microsoft. |
+| Colors | Change a calendar's color. Written back to Google and macOS. |
 | Blocks | "Block on…" another calendar, Busy or Copy details. Blocks follow edits and deletes made in MyCal. |
 | Declined | Hidden by default, with a "Show declined events" toggle. |
 | Security | Only http, https and mailto links leave the app; the window never navigates. |
@@ -30,10 +30,8 @@ Phase 1 is built: a macOS app that shows, edits and blocks events across Google,
 
 ## Known limits
 
-- **Blocks only follow changes made in MyCal.** Changes made in Google Calendar, Outlook or macOS Calendar reach blocks once phase 2 exists.
+- **Blocks only follow changes made in MyCal.** Changes made in Google Calendar or macOS Calendar reach blocks once phase 2 exists.
 - **Series edits and blocks.** For "All events", only the edited occurrence's block follows.
-- **Microsoft descriptions** are read-only in MyCal, because Graph only returns a 255-character preview.
-- **Microsoft calendars.** Only the default calendar is listed.
 - **Moving an event to another calendar** is not supported yet.
 - **Calendar access in dev.** In `pnpm dev`, macOS grants calendar access to the terminal app, not to MyCal. Any process in that terminal can read your calendars. Revoke it in System Settings, Privacy & Security, Calendars once the packaged app works.
 
@@ -47,7 +45,7 @@ Phase 1 is built: a macOS app that shows, edits and blocks events across Google,
 ### Phase 1: desktop app, accounts, editing
 
 - [x] Electron app with Notion-style week, day and month views
-- [x] Google and Microsoft sign-in, encrypted token storage
+- [x] Google sign-in, encrypted token storage
 - [x] Every Google calendar, Mac calendars through EventKit
 - [x] Event popover, declined toggle, calendar colors
 - [x] Create, drag, resize, edit, delete, with "This event" or "All events"
@@ -57,18 +55,14 @@ Phase 1 is built: a macOS app that shows, edits and blocks events across Google,
 - [ ] Test Google writes on a throwaway calendar: create, edit, drag, delete, "All events", color
 - [ ] Test Mac writes in the packaged MyCal, so the calendar permission belongs to MyCal
 - [ ] Test blocks in both directions: create, move and delete the original
-- [ ] Register the Entra app; test Microsoft sign-in, reading and writing
-- [ ] Check the Microsoft `localhost` redirect; if it fails, switch to `127.0.0.1`
-- [ ] Check Microsoft all-day events against a real one
 - [ ] Install the DMG on a second Mac
-- [ ] List every Microsoft calendar through `/me/calendars`
 - [ ] Move an event to another calendar in the same account
 
 ### Phase 2: automatic mirror sync, one direction
 
-- [ ] Tag blocks on the event itself (Google private extended property, Graph single-value extended property, a marker for EventKit) so links survive without `blocks.json`
+- [ ] Tag blocks on the event itself (Google private extended property, a marker for EventKit) so links survive without `blocks.json`
 - [ ] Mirror rules: source calendar, target calendar, Busy mode; a settings screen to add and remove them
-- [ ] Change detection: Google sync tokens, Graph `calendarView/delta`, EventKit change notifications
+- [ ] Change detection: Google sync tokens, EventKit change notifications
 - [ ] Sync engine: create, update and delete mirrors from changes; skip tagged, free and declined events
 - [ ] Expand recurring events into occurrences within a window (7 days back, 90 ahead)
 - [ ] Run on a timer while the app is open; show sync status and errors in the sidebar
@@ -79,7 +73,7 @@ Phase 1 is built: a macOS app that shows, edits and blocks events across Google,
 
 - [ ] Two-way rules with loop protection
 - [ ] Busy, Title or Details per rule
-- [ ] Private flag on mirrors (Google visibility, Graph sensitivity)
+- [ ] Private flag on mirrors (Google visibility)
 - [ ] No reminders on mirrors
 - [ ] When someone edits a mirror directly, restore it from the original and warn
 - [ ] Configurable recurrence window
@@ -87,7 +81,7 @@ Phase 1 is built: a macOS app that shows, edits and blocks events across Google,
 ### Phase 4: always-on sync service
 
 - [ ] Cloudflare Worker with D1 (accounts, calendars, links, devices, sync cursors) and a 5-minute cron
-- [ ] Web OAuth clients for Google and Microsoft; tokens encrypted in D1
+- [ ] Web OAuth client for Google; tokens encrypted in D1
 - [ ] Share provider adapters and the sync engine between the app and the Worker
 - [ ] Per-account backoff when a provider fails
 - [ ] The app talks to the service, with a local cache for offline use
@@ -109,3 +103,4 @@ Phase 1 is built: a macOS app that shows, edits and blocks events across Google,
 - [ ] Read-only ICS feeds for accounts without API access
 - [ ] Settings: week start, 12 or 24 hour time, default calendar
 - [ ] End-to-end tests against a dedicated test Google account
+- [ ] Outlook through Microsoft Graph, if needed. An earlier version is in the git history, removed in `feat: remove the Microsoft Outlook integration`
