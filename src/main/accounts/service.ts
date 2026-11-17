@@ -8,6 +8,7 @@ import type {
   EventChange,
   EventFields,
   EventsResult,
+  InviteReply,
   Provider,
   SourceError,
   WorkingLocationChange,
@@ -38,6 +39,7 @@ export interface AccountService {
   deleteEvent: (sourceId: string, eventId: string, scope: EditScope) => Promise<void>
   moveEvent: (sourceId: string, eventId: string, targetSourceId: string) => Promise<void>
   setWorkingLocation: (sourceId: string, eventId: string, change: WorkingLocationChange | null) => Promise<void>
+  respond: (sourceId: string, eventId: string, reply: InviteReply, scope: EditScope, note?: string) => Promise<void>
   /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
   events: (range: TimeRange) => Promise<EventsResult>
 }
@@ -157,6 +159,17 @@ export function createAccountService(
     async setWorkingLocation(sourceId: string, eventId: string, change: WorkingLocationChange | null): Promise<void> {
       const { account, calendar, token } = await locate(sourceId)
       await providers[account.provider].setWorkingLocation(token, calendar.id, eventId, change)
+    },
+
+    async respond(
+      sourceId: string,
+      eventId: string,
+      reply: InviteReply,
+      scope: EditScope,
+      note?: string,
+    ): Promise<void> {
+      const { account, calendar, token } = await locate(sourceId)
+      await providers[account.provider].respond(token, calendar.id, eventId, reply, scope, note)
     },
 
     async moveEvent(sourceId: string, eventId: string, targetSourceId: string): Promise<void> {

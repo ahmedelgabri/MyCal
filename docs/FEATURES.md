@@ -82,7 +82,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. Planned: `⌘K` 
 | Create a recurring event | ⬜ | Repeat field in the event form: none, daily, weekly, monthly, yearly, custom. |
 | Move an event to another calendar | 🧪 | Pick another calendar in the edit form. Only within one Google account or within the calendars on this Mac; recurring events and blocks stay where they are. |
 | Invite guests | ⬜ | Add and remove guests in the event form; see who accepted. Asks whether to email the guests. Google calendars only: EventKit cannot add guests. |
-| Reply to invites | ⬜ | Accept, maybe or decline, with an optional note. Google calendars only. |
+| Reply to invites | 🧪 | In the event popover: Yes, No or Maybe, with the current answer marked, and "No, with a note…" for a note to the organizer. Google tells the organizer. Google calendars only: macOS does not let apps answer invitations. A repeating event asks first: this event or all events. |
 | Guest autocomplete | ⬜ | Suggests people from the contacts of every connected Google account, including the Workspace directory, and from macOS Contacts. |
 | Event colors | ✅ | An event's own Google color overrides its calendar's color. |
 | Invitation answers | ✅ | Not answered is an outline, maybe is striped, declined is struck through. The popover shows the answer. |

@@ -10,6 +10,7 @@ import type {
   EventChange,
   EventFields,
   EventKey,
+  InviteReply,
   EventsResult,
   Provider,
   WorkingLocationChange,
@@ -104,6 +105,10 @@ export function registerIpc(testMode: TestMode | null): void {
   ipcMain.handle(channels.setWorkingLocation, async (_e, event: EventKey, change: WorkingLocationChange | null) =>
     accounts.setWorkingLocation(event.sourceId, event.id, change),
   )
+  ipcMain.handle(channels.respond, async (_e, event: EventKey, reply: InviteReply, scope: EditScope, note?: string) => {
+    if (isMacSource(event.sourceId)) throw new Error('macOS does not let apps answer invitations. Answer in Calendar.')
+    await accounts.respond(event.sourceId, event.id, reply, scope, note)
+  })
   ipcMain.handle(channels.moveEvent, async (_e, event: EventKey, start: string, targetSourceId: string) => {
     if (!canMoveBetween(event.sourceId, targetSourceId)) {
       throw new Error('Events can only move between calendars of one account, or between calendars on this Mac.')

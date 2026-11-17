@@ -75,6 +75,9 @@ window.calendar.onOpenSettings(() => {
 const popover = createEventPopover({
   use24Hour: () => settings.get().use24Hour,
   describeSource: (sourceId) => ({ ...sources.labelOf(sourceId), color: sources.colorOf(sourceId) }),
+  onReply: (event, reply, askNote) => {
+    void actions.respond(event, reply, askNote)
+  },
   actions: (event) => {
     const unblock: PopoverAction = { label: 'Remove block', run: async () => actions.removeBlock(event) }
     if (event.blockOf) return [unblock]

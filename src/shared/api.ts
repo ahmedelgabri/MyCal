@@ -8,6 +8,7 @@ import type {
   EventFields,
   EventKey,
   EventsResult,
+  InviteReply,
   MacCalendars,
   Provider,
   WorkingLocationChange,
@@ -28,6 +29,8 @@ export interface CalendarApi {
   deleteEvent(sourceId: string, id: string, start: string, scope: EditScope): Promise<string[]>
   /** Changes one day's Google working location entry, or removes it for that day with null. */
   setWorkingLocation(event: EventKey, change: WorkingLocationChange | null): Promise<void>
+  /** Answers an invitation on a Google calendar, for one occurrence or the series, with an optional note. */
+  respond(event: EventKey, reply: InviteReply, scope: EditScope, note?: string): Promise<void>
   /** Moves an event to another calendar of the same account, or between calendars on this Mac. */
   moveEvent(event: EventKey, start: string, targetSourceId: string): Promise<void>
   /** Creates a linked block for `source` on another calendar. */
@@ -62,6 +65,7 @@ export const channels = {
   deleteEvent: 'events:delete',
   moveEvent: 'events:move',
   setWorkingLocation: 'events:set-working-location',
+  respond: 'events:respond',
   blockEvent: 'blocks:create',
   removeBlock: 'blocks:remove',
   macCalendars: 'mac:calendars',

@@ -68,7 +68,7 @@ describe('Google event normalization', () => {
   it("reads the user's own answer to an invitation", () => {
     expect(answer('needsAction')).toBe('pending')
     expect(answer('tentative')).toBe('maybe')
-    expect(answer('accepted')).toBeUndefined()
+    expect(answer('accepted')).toBe('accepted')
   })
 
   it("uses the event's own color when it has one", () => {

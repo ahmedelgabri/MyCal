@@ -1,6 +1,13 @@
 import { canMoveBetween } from '../shared/sources'
-import type { CalendarChoice, CalendarEvent, EditScope, EventFields, WorkingLocationChange } from '../shared/types'
-import { askScope, confirmAction, openBlockDialog, openEditor } from './Dialogs'
+import type {
+  CalendarChoice,
+  CalendarEvent,
+  EditScope,
+  EventFields,
+  InviteReply,
+  WorkingLocationChange,
+} from '../shared/types'
+import { askScope, confirmAction, openBlockDialog, openEditor, promptText } from './Dialogs'
 import { fieldsOf, movedFields } from './editing'
 import { errorText } from './errors'
 import { readSetting, writeSetting } from './storage'
@@ -30,6 +37,11 @@ export interface EventActions {
   moveTo: (event: CalendarEvent, targetSourceId: string) => Promise<void>
   /** Changes one day's working location, such as Home to an office; null removes it for that day. */
   setWorkingLocation: (event: CalendarEvent, change: WorkingLocationChange | null) => Promise<void>
+  /**
+   * Answers an invitation; for a recurring event, after asking whether for this one or all of them. With
+   * `askNote`, asks for a note to the organizer too. Cancelling either sends nothing.
+   */
+  respond: (event: CalendarEvent, reply: InviteReply, askNote?: boolean) => Promise<void>
   /** The calendar new events go to first. */
   defaultCalendar: () => string | null
   setDefaultCalendar: (sourceId: string) => void
@@ -139,6 +151,15 @@ export function createEventActions(deps: Deps): EventActions {
 
     async setWorkingLocation(event, change) {
       await run(async () => window.calendar.setWorkingLocation({ sourceId: event.sourceId, id: event.id }, change))
+    },
+
+    async respond(event, reply, askNote = false) {
+      const scope = event.recurring ? await askScope('reply') : 'this'
+      if (scope === null) return
+      const note = askNote ? await promptText('Reply with a note', 'Note to the organizer', '') : undefined
+      if (note === null) return
+      deps.closePopover()
+      await run(async () => window.calendar.respond({ sourceId: event.sourceId, id: event.id }, reply, scope, note))
     },
 
     async duplicate(event) {

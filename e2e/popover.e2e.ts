@@ -13,3 +13,69 @@ test('names the meeting app on the join button, from a link in the location', as
   const join = page.getByRole('link', { name: 'Join Zoom' })
   await expect(join).toHaveAttribute('href', 'https://acme.zoom.us/j/987654321')
 })
+
+test('answers an invitation, and declines with a note', async ({ page, google }) => {
+  google.calendars[0]?.events.push({
+    id: 'review',
+    summary: 'Design review',
+    start: { dateTime: today(15) },
+    end: { dateTime: today(16) },
+    attendees: [
+      { email: 'lead@example.com', responseStatus: 'accepted' },
+      { email: 'e2e@example.com', self: true, responseStatus: 'needsAction' },
+    ],
+  })
+  const guests = (): unknown => google.calendars[0]?.events.find((e) => e.id === 'review')?.['attendees']
+  await signIn(page)
+  const review = page.locator('.ev-title', { hasText: 'Design review' })
+
+  await review.click()
+  await page.getByRole('group', { name: 'Going?' }).getByRole('button', { name: 'Yes' }).click()
+  // Only the user's own entry changes; the other guests are sent back as they were.
+  await expect.poll(guests).toEqual([
+    { email: 'lead@example.com', responseStatus: 'accepted' },
+    { email: 'e2e@example.com', self: true, responseStatus: 'accepted' },
+  ])
+
+  // The grid draws the answer first: an invitation not yet answered is an outline.
+  await expect(page.locator('.nt-event.is-accepted', { hasText: 'Design review' })).toBeVisible()
+  await review.click()
+  await expect(page.getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'No, with a note…' }).click()
+  await page.getByRole('dialog').getByLabel('Note to the organizer').fill('On leave that day')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect
+    .poll(guests)
+    .toContainEqual({ email: 'e2e@example.com', self: true, responseStatus: 'declined', comment: 'On leave that day' })
+  // Declined events are hidden unless Settings shows them.
+  await expect(review).toHaveCount(0)
+})
+
+test('asks whether a reply to a repeating event is for this one or all of them', async ({ page, google }) => {
+  const self = { email: 'e2e@example.com', self: true, responseStatus: 'needsAction' }
+  const time = { start: { dateTime: today(15) }, end: { dateTime: today(16) } }
+  google.calendars[0]?.events.push(
+    {
+      id: 'weekly',
+      summary: 'Weekly series',
+      start: { dateTime: '2020-01-06T15:00:00Z' },
+      end: { dateTime: '2020-01-06T16:00:00Z' },
+      attendees: [self],
+    },
+    { id: 'weekly_today', summary: 'Weekly', recurringEventId: 'weekly', ...time, attendees: [self] },
+  )
+  const answer = (id: string): unknown =>
+    (
+      google.calendars[0]?.events.find((e) => e.id === id)?.['attendees'] as { responseStatus: string }[] | undefined
+    )?.[0]?.responseStatus
+  await signIn(page)
+
+  await page.locator('.ev-title', { hasText: 'Weekly' }).click()
+  await page.getByRole('group', { name: 'Going?' }).getByRole('button', { name: 'Maybe' }).click()
+  await page
+    .getByRole('dialog', { name: 'Reply to recurring event' })
+    .getByRole('button', { name: 'All events' })
+    .click()
+  await expect.poll(() => answer('weekly')).toBe('tentative')
+  expect(answer('weekly_today')).toBe('needsAction')
+})

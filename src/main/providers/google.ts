@@ -3,6 +3,7 @@ import type {
   AutoDecline,
   CalendarEvent,
   EventFields,
+  InviteReply,
   InviteResponse,
   SpecialEvent,
   WorkingLocation,
@@ -50,7 +51,7 @@ export interface GoogleEvent {
   start: GoogleTime
   end: GoogleTime
   transparency?: 'opaque' | 'transparent'
-  attendees?: { self?: boolean; responseStatus?: string }[]
+  attendees?: { self?: boolean; responseStatus?: string; comment?: string }[]
   organizer?: { self?: boolean }
   guestsCanModify?: boolean
   recurringEventId?: string
@@ -86,7 +87,13 @@ const EVENT_COLORS: Record<string, string> = {
   '11': '#d50000',
 }
 
-const RESPONSES: Record<string, InviteResponse> = { needsAction: 'pending', tentative: 'maybe', declined: 'declined' }
+const RESPONSES: Record<string, InviteResponse> = {
+  needsAction: 'pending',
+  accepted: 'accepted',
+  tentative: 'maybe',
+  declined: 'declined',
+}
+const REPLY_STATUS: Record<InviteReply, string> = { accepted: 'accepted', maybe: 'tentative', declined: 'declined' }
 
 const WORKING_LOCATIONS: Record<string, WorkingLocation> = { homeOffice: 'home', officeLocation: 'office' }
 
@@ -373,6 +380,26 @@ export function createGoogle(endpoints: GoogleEndpoints = GOOGLE_ENDPOINTS): Pro
       await sendJson('PATCH', seriesUrl, accessToken, {
         recurrence: [...(series.recurrence ?? []), exdateFor(event.originalStartTime ?? event.start)],
       })
+    },
+
+    /**
+     * Answers an invitation. Google keeps the answer on the user's own entry in the guest list, and a
+     * change to that list replaces it, so the whole list is sent back with only that entry changed.
+     * `sendUpdates=all` tells the organizer, as answering in Google Calendar does.
+     */
+    async respond(accessToken, calendarId, eventId, reply, scope, note) {
+      const target = scope === 'all' ? await seriesId(api, accessToken, calendarId, eventId) : eventId
+      const url = eventUrl(api, calendarId, target)
+      const event = await getJson<GoogleEvent>(url, accessToken)
+      if (event.attendees?.some((a) => a.self === true) !== true) {
+        throw new Error('You are not on the guest list of this event.')
+      }
+      const attendees = event.attendees.map((attendee) =>
+        attendee.self === true
+          ? { ...attendee, responseStatus: REPLY_STATUS[reply], ...(note === undefined ? {} : { comment: note }) }
+          : attendee,
+      )
+      await sendJson('PATCH', `${url}?sendUpdates=all`, accessToken, { attendees })
     },
 
     async moveEvent(accessToken, calendarId, eventId, targetCalendarId) {

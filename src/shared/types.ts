@@ -64,7 +64,11 @@ export interface CalendarEvent {
   blocks?: EventKey[]
 }
 
-export type InviteResponse = 'pending' | 'maybe' | 'declined'
+/** The user's answer to an invitation; `pending` is no answer yet. */
+export type InviteResponse = 'pending' | 'accepted' | 'maybe' | 'declined'
+
+/** An answer the user can give. */
+export type InviteReply = Exclude<InviteResponse, 'pending'>
 
 export type WorkingLocation = 'home' | 'office' | 'other'
 

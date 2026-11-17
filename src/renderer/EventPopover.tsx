@@ -2,7 +2,8 @@ import { createStore, useSelector } from '@tanstack/react-store'
 import type { CSSProperties, JSX } from 'react'
 import { createRoot } from 'react-dom/client'
 
-import type { CalendarEvent, InviteResponse } from '../shared/types'
+import { isMacSource } from '../shared/sources'
+import type { CalendarEvent, InviteReply, InviteResponse } from '../shared/types'
 import { AnchoredPopover } from './AnchoredPopover'
 import { Button } from './components/ui/button'
 import { formatEventTime } from './dates'
@@ -11,9 +12,16 @@ import { meetingLink } from './meeting'
 
 const RESPONSE_LABELS: Record<InviteResponse, string> = {
   pending: 'Not answered',
+  accepted: 'Going',
   maybe: 'Maybe',
   declined: 'Declined',
 }
+
+const REPLIES: { reply: InviteReply; label: string }[] = [
+  { reply: 'accepted', label: 'Yes' },
+  { reply: 'declined', label: 'No' },
+  { reply: 'maybe', label: 'Maybe' },
+]
 
 const KIND_LABELS = { outOfOffice: 'Out of office', focusTime: 'Focus time' }
 
@@ -33,6 +41,8 @@ interface Options {
   describeSource: (sourceId: string) => SourceLabel
   use24Hour: () => boolean
   actions: (event: CalendarEvent) => PopoverAction[]
+  /** Answers the invitation; with `askNote`, after asking for a note to the organizer. */
+  onReply: (event: CalendarEvent, reply: InviteReply, askNote: boolean) => void
 }
 
 export interface EventPopover {
@@ -119,6 +129,34 @@ function Details({ event, options }: { event: CalendarEvent; options: Options })
       )}
       {filled(event.location) && <div className="popover-row popover-location">{event.location}</div>}
       {filled(event.description) && <div className="popover-description">{plainText(event.description)}</div>}
+      {/* macOS does not let apps answer invitations, so only Google events get the buttons. */}
+      {event.response !== undefined && !isMacSource(event.sourceId) && (
+        <div className="popover-footer" role="group" aria-label="Going?">
+          <span className="text-muted-foreground">Going?</span>
+          {REPLIES.map(({ reply, label }) => (
+            <Button
+              variant={event.response === reply ? 'default' : 'outline'}
+              size="sm"
+              key={reply}
+              aria-pressed={event.response === reply}
+              onClick={() => {
+                options.onReply(event, reply, false)
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              options.onReply(event, 'declined', true)
+            }}
+          >
+            No, with a note…
+          </Button>
+        </div>
+      )}
       {(actions.length > 0 || openIn !== undefined) && (
         <div className="popover-footer">
           {actions.map((action) => (

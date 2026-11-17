@@ -46,9 +46,15 @@ function Modal<T>({
 }
 
 /** For recurring events: change only this occurrence or the whole series. */
-export async function askScope(kind: 'change' | 'delete'): Promise<EditScope | null> {
+const SCOPE_TITLES = {
+  change: 'Change recurring event',
+  delete: 'Delete recurring event',
+  reply: 'Reply to recurring event',
+}
+
+export async function askScope(kind: keyof typeof SCOPE_TITLES): Promise<EditScope | null> {
   return openPopup<EditScope>((close) => (
-    <Modal close={close} title={kind === 'change' ? 'Change recurring event' : 'Delete recurring event'}>
+    <Modal close={close} title={SCOPE_TITLES[kind]}>
       <DialogFooter>
         <Button variant="outline" onClick={() => close(null)}>
           Cancel

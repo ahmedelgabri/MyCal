@@ -1,5 +1,12 @@
 import { hasText } from '../../shared/text'
-import type { CalendarEvent, EditScope, EventChange, EventFields, WorkingLocationChange } from '../../shared/types'
+import type {
+  CalendarEvent,
+  EditScope,
+  EventChange,
+  EventFields,
+  InviteReply,
+  WorkingLocationChange,
+} from '../../shared/types'
 import type { OAuthClient } from '../oauth/oauth'
 
 export interface TimeRange {
@@ -40,6 +47,15 @@ export interface ProviderAdapter {
     calendarId: string,
     eventId: string,
     change: WorkingLocationChange | null,
+  ): Promise<void>
+  /** Answers an invitation for the user, for one occurrence or the whole series, with an optional note. */
+  respond(
+    accessToken: string,
+    calendarId: string,
+    eventId: string,
+    reply: InviteReply,
+    scope: EditScope,
+    note?: string,
   ): Promise<void>
   /** Moves an event to another calendar of the same account; it keeps its ID. */
   moveEvent(accessToken: string, calendarId: string, eventId: string, targetCalendarId: string): Promise<void>
