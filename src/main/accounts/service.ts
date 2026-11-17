@@ -37,7 +37,7 @@ export interface AccountService {
   setCalendarColor: (sourceId: string, color: string) => Promise<void>
   deleteEvent: (sourceId: string, eventId: string, scope: EditScope) => Promise<void>
   moveEvent: (sourceId: string, eventId: string, targetSourceId: string) => Promise<void>
-  setWorkingLocation: (sourceId: string, eventId: string, change: WorkingLocationChange) => Promise<void>
+  setWorkingLocation: (sourceId: string, eventId: string, change: WorkingLocationChange | null) => Promise<void>
   /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
   events: (range: TimeRange) => Promise<EventsResult>
 }
@@ -154,7 +154,7 @@ export function createAccountService(
       await providers[account.provider].updateEvent(token, calendar.id, change)
     },
 
-    async setWorkingLocation(sourceId: string, eventId: string, change: WorkingLocationChange): Promise<void> {
+    async setWorkingLocation(sourceId: string, eventId: string, change: WorkingLocationChange | null): Promise<void> {
       const { account, calendar, token } = await locate(sourceId)
       await providers[account.provider].setWorkingLocation(token, calendar.id, eventId, change)
     },

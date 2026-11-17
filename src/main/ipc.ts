@@ -101,7 +101,7 @@ export function registerIpc(testMode: TestMode | null): void {
       return blocks.forget({ sourceId, id }, start)
     },
   )
-  ipcMain.handle(channels.setWorkingLocation, async (_e, event: EventKey, change: WorkingLocationChange) =>
+  ipcMain.handle(channels.setWorkingLocation, async (_e, event: EventKey, change: WorkingLocationChange | null) =>
     accounts.setWorkingLocation(event.sourceId, event.id, change),
   )
   ipcMain.handle(channels.moveEvent, async (_e, event: EventKey, start: string, targetSourceId: string) => {

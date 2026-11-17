@@ -46,7 +46,7 @@ export function createContextMenus(deps: Deps): {
       const current = event.workingLocation ?? 'other'
       const choice = await showMenu(workingLocationMenu(current))
       if (choice === 'home') await deps.actions.setWorkingLocation(event, { kind: 'home' })
-      if (choice === 'remove') await deps.actions.remove(event)
+      if (choice === 'remove') await deps.actions.setWorkingLocation(event, null)
       if (choice !== 'office' && choice !== 'other') return
       const kind = choice
       const label = await promptText(

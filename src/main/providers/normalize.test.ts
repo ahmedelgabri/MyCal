@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { localTimeZone } from './edits'
 import {
+  exdateFor,
   googleEventBody,
   normalizeGoogleCalendar,
   normalizeGoogleEvent,
@@ -191,6 +192,10 @@ describe('workingLocationBody', () => {
       },
     })
     expect(workingLocationBody({ kind: 'other', label: '' })).toMatchObject({ summary: 'Other' })
+    expect(workingLocationBody({ kind: 'home' }, { forNewEntry: true })).toEqual({
+      summary: 'Home',
+      workingLocationProperties: { type: 'homeOffice', homeOffice: {} },
+    })
   })
 })
 
@@ -206,5 +211,12 @@ describe('apiErrorMessage', () => {
 
   it('keeps a body that is not JSON', () => {
     expect(apiErrorMessage(502, 'Bad Gateway')).toBe('Google Calendar: Bad Gateway (error 502)')
+  })
+})
+
+describe('exdateFor', () => {
+  it('leaves out a day of an all-day series, or an instant of a timed one', () => {
+    expect(exdateFor({ date: '2026-11-18' })).toBe('EXDATE;VALUE=DATE:20261118')
+    expect(exdateFor({ dateTime: '2026-11-18T09:00:00+01:00' })).toBe('EXDATE:20261118T080000Z')
   })
 })

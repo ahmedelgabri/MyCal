@@ -38,7 +38,7 @@ export interface ProviderAdapter {
     accessToken: string,
     calendarId: string,
     eventId: string,
-    change: WorkingLocationChange,
+    change: WorkingLocationChange | null,
   ): Promise<void>
   /** Moves an event to another calendar of the same account; it keeps its ID. */
   moveEvent(accessToken: string, calendarId: string, eventId: string, targetCalendarId: string): Promise<void>

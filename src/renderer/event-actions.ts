@@ -28,8 +28,8 @@ export interface EventActions {
   /** Other calendars the event can move to. */
   moveTargets: (event: CalendarEvent) => CalendarChoice[]
   moveTo: (event: CalendarEvent, targetSourceId: string) => Promise<void>
-  /** Changes one day's working location, such as Home to an office. */
-  setWorkingLocation: (event: CalendarEvent, change: WorkingLocationChange) => Promise<void>
+  /** Changes one day's working location, such as Home to an office; null removes it for that day. */
+  setWorkingLocation: (event: CalendarEvent, change: WorkingLocationChange | null) => Promise<void>
   /** The calendar new events go to first. */
   defaultCalendar: () => string | null
   setDefaultCalendar: (sourceId: string) => void

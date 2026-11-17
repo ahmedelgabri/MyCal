@@ -26,8 +26,8 @@ export interface CalendarApi {
   updateEvent(change: EventChange): Promise<string[]>
   /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. Returns block warnings. */
   deleteEvent(sourceId: string, id: string, start: string, scope: EditScope): Promise<string[]>
-  /** Changes one day's Google working location entry. */
-  setWorkingLocation(event: EventKey, change: WorkingLocationChange): Promise<void>
+  /** Changes one day's Google working location entry, or removes it for that day with null. */
+  setWorkingLocation(event: EventKey, change: WorkingLocationChange | null): Promise<void>
   /** Moves an event to another calendar of the same account, or between calendars on this Mac. */
   moveEvent(event: EventKey, start: string, targetSourceId: string): Promise<void>
   /** Creates a linked block for `source` on another calendar. */

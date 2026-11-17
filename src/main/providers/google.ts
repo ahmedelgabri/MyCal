@@ -51,6 +51,10 @@ export interface GoogleEvent {
   organizer?: { self?: boolean }
   guestsCanModify?: boolean
   recurringEventId?: string
+  /** On an occurrence: when the series put it, before any move. */
+  originalStartTime?: GoogleTime
+  /** On a series: its RRULE and EXDATE lines. */
+  recurrence?: string[]
   location?: string
   description?: string
   htmlLink?: string
@@ -84,12 +88,26 @@ const RESPONSES: Record<string, InviteResponse> = { needsAction: 'pending', tent
 const WORKING_LOCATIONS: Record<string, WorkingLocation> = { homeOffice: 'home', officeLocation: 'office' }
 
 /**
+ * The recurrence line that leaves one occurrence out of a series: a date for all-day series, a UTC instant
+ * for timed ones.
+ */
+export function exdateFor(start: GoogleTime): string {
+  if (start.date !== undefined) return `EXDATE;VALUE=DATE:${start.date.replaceAll('-', '')}`
+  const instant = new Date(start.dateTime ?? '').toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
+  return `EXDATE:${instant}`
+}
+
+/**
  * Google's request body for a working location; the summary is what Google Calendar shows too. A patch
  * merges nested objects, so the other two kinds are cleared with null.
  */
-export function workingLocationBody({ kind, label }: WorkingLocationChange): Record<string, unknown> {
+export function workingLocationBody(
+  { kind, label }: WorkingLocationChange,
+  { forNewEntry = false } = {},
+): Record<string, unknown> {
   const name = label?.trim() ?? ''
-  const cleared = { homeOffice: null, officeLocation: null, customLocation: null }
+  // A new entry has nothing to clear.
+  const cleared = forNewEntry ? {} : { homeOffice: null, officeLocation: null, customLocation: null }
   if (kind === 'home') {
     return { summary: 'Home', workingLocationProperties: { ...cleared, type: 'homeOffice', homeOffice: {} } }
   }
@@ -279,9 +297,34 @@ export function createGoogle(endpoints: GoogleEndpoints = GOOGLE_ENDPOINTS): Pro
       await sendJson('PATCH', url, accessToken, { backgroundColor: color, foregroundColor: '#ffffff' })
     },
 
+    /**
+     * Google rejects any change to one occurrence of a repeating working location series
+     * ("malformedWorkingLocationEvent"), but accepts changes to the series and new one-day entries. So one
+     * day changes the way Google Calendar does it: a separate entry for the day, and the day left out of
+     * the series. The entry comes first, so a failure in between leaves two labels for the day, never none.
+     */
     async setWorkingLocation(accessToken, calendarId, eventId, change) {
-      // One day only: a working location schedule is a recurring series, and this patches its occurrence.
-      await sendJson('PATCH', eventUrl(api, calendarId, eventId), accessToken, workingLocationBody(change))
+      const event = await getJson<GoogleEvent>(eventUrl(api, calendarId, eventId), accessToken)
+      if (event.recurringEventId === undefined) {
+        if (change === null) await sendJson('DELETE', eventUrl(api, calendarId, eventId), accessToken)
+        else await sendJson('PATCH', eventUrl(api, calendarId, eventId), accessToken, workingLocationBody(change))
+        return
+      }
+      if (change !== null) {
+        await postJson<GoogleEvent>(eventUrl(api, calendarId), accessToken, {
+          ...workingLocationBody(change, { forNewEntry: true }),
+          eventType: 'workingLocation',
+          start: event.start,
+          end: event.end,
+          visibility: 'public',
+          transparency: 'transparent',
+        })
+      }
+      const seriesUrl = eventUrl(api, calendarId, event.recurringEventId)
+      const series = await getJson<GoogleEvent>(seriesUrl, accessToken)
+      await sendJson('PATCH', seriesUrl, accessToken, {
+        recurrence: [...(series.recurrence ?? []), exdateFor(event.originalStartTime ?? event.start)],
+      })
     },
 
     async moveEvent(accessToken, calendarId, eventId, targetCalendarId) {

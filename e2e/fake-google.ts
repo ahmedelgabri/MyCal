@@ -7,6 +7,8 @@ export interface FakeEvent {
   summary: string
   start: { dateTime?: string; date?: string }
   end: { dateTime?: string; date?: string }
+  recurringEventId?: string
+  eventType?: string
   [field: string]: unknown
 }
 
@@ -91,6 +93,14 @@ function handleCalendarList(request: ApiRequest, res: http.ServerResponse, calen
   return true
 }
 
+/** An occurrence whose series lists its day in an EXDATE line no longer exists. */
+function isExcluded(calendar: FakeCalendar, event: FakeEvent): boolean {
+  const series = calendar.events.find((e) => e.id === event.recurringEventId)
+  const day = (event.start.date ?? '').replaceAll('-', '')
+  const lines = (series?.recurrence as string[] | undefined) ?? []
+  return day !== '' && lines.some((line) => line.startsWith('EXDATE') && line.endsWith(day))
+}
+
 function handleEvents(
   request: ApiRequest,
   res: http.ServerResponse,
@@ -102,13 +112,26 @@ function handleEvents(
   if (request.method === 'GET' && eventId === undefined) {
     const min = Date.parse(request.query.get('timeMin') ?? '')
     const max = Date.parse(request.query.get('timeMax') ?? '')
-    sendJson(res, 200, { items: calendar.events.filter((e) => startOf(e) < max && endOf(e) > min) })
+    sendJson(res, 200, {
+      items: calendar.events.filter((e) => startOf(e) < max && endOf(e) > min && !isExcluded(calendar, e)),
+    })
   } else if (request.method === 'POST') {
     const created = { ...(request.body as object), id: newId() } as FakeEvent
     calendar.events.push(created)
     sendJson(res, 200, created)
   } else if (!event) {
     sendJson(res, 404, { error: { message: `No event ${eventId}` } })
+  } else if (
+    request.method === 'PATCH' &&
+    event.eventType === 'workingLocation' &&
+    event.recurringEventId !== undefined
+  ) {
+    // As real Google does: one occurrence of a repeating working location cannot change.
+    sendJson(res, 400, {
+      error: {
+        message: 'Attempt made to modify a working location event in a way that is not valid for this event type.',
+      },
+    })
   } else if (request.method === 'PATCH') {
     Object.assign(event, request.body)
     sendJson(res, 200, event)
