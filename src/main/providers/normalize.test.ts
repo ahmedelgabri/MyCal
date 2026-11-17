@@ -9,6 +9,7 @@ import {
   workingLocationBody,
   type GoogleEvent,
 } from './google'
+import { apiErrorMessage } from './types'
 
 describe('Google event normalization', () => {
   const timed: GoogleEvent = {
@@ -190,5 +191,20 @@ describe('workingLocationBody', () => {
       },
     })
     expect(workingLocationBody({ kind: 'other', label: '' })).toMatchObject({ summary: 'Other' })
+  })
+})
+
+describe('apiErrorMessage', () => {
+  it("shows Google's own explanation rather than the raw JSON", () => {
+    const body = JSON.stringify({
+      error: { code: 400, message: 'Attempt made to modify a working location event in a way that is not valid.' },
+    })
+    expect(apiErrorMessage(400, body)).toBe(
+      'Google Calendar: Attempt made to modify a working location event in a way that is not valid. (error 400)',
+    )
+  })
+
+  it('keeps a body that is not JSON', () => {
+    expect(apiErrorMessage(502, 'Bad Gateway')).toBe('Google Calendar: Bad Gateway (error 502)')
   })
 })

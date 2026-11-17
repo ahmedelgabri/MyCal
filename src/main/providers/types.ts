@@ -49,6 +49,21 @@ export function requireEnv(name: string, value: string | undefined): string {
   return value
 }
 
+/**
+ * What the user sees when Google refuses a request: its own explanation, such as "Attempt made to modify a
+ * working location event in a way that is not valid for this event type.", not the raw JSON.
+ */
+export function apiErrorMessage(status: number, body: string): string {
+  let message = body.trim()
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: string } | string; error_description?: string }
+    message = (typeof parsed.error === 'object' ? parsed.error.message : parsed.error_description) ?? message
+  } catch {
+    // Not JSON: keep the text as it is.
+  }
+  return `Google Calendar: ${message || 'no details'} (error ${status})`
+}
+
 /** Sends a JSON request; returns the parsed body, or undefined for 204 No Content. */
 export async function sendJson<T>(
   method: 'POST' | 'PATCH' | 'DELETE',
@@ -63,7 +78,7 @@ export async function sendJson<T>(
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!res.ok) {
-    throw new Error(`${method} ${new URL(url).pathname} failed with ${res.status}: ${await res.text()}`)
+    throw new Error(apiErrorMessage(res.status, await res.text()))
   }
   return res.status === 204 ? undefined : ((await res.json()) as T)
 }
@@ -96,7 +111,7 @@ export async function collectPages<T>(load: (cursor?: string) => Promise<Page<T>
 export async function getJson<T>(url: string, accessToken: string, headers: Record<string, string> = {}): Promise<T> {
   const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}`, ...headers } })
   if (!res.ok) {
-    throw new Error(`GET ${new URL(url).pathname} failed with ${res.status}: ${await res.text()}`)
+    throw new Error(apiErrorMessage(res.status, await res.text()))
   }
   return (await res.json()) as T
 }
