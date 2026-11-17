@@ -2,6 +2,18 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-17: Stay on Electron for now
+
+**Decision.** MyCal stays on Electron. Tauri was considered before the local database and sync engine make the backend much bigger.
+
+**Why not Tauri now.** It means rewriting the backend in Rust (about 1,400 lines plus tests), a second language and toolchain, and macOS-only CI for the Rust checks.
+
+**What Tauri would have given.** A much smaller app and lower memory and energy use while MyCal runs in the background all day. Notifications scheduled with macOS from inside the app, which fire even when MyCal is closed. A possible iPhone app later.
+
+**Notifications and background running.** MyCal must alert correctly at all times, so it runs from login in the background and keeps syncing while the Mac is awake. A sleeping Mac shows no notifications, so this needs no server. MyCal keeps its own timers and re-reads an event just before alerting, which is more accurate than a reminder macOS holds.
+
+**Revisit when.** Electron's memory or energy use in the background becomes a problem, reminders must fire after MyCal is quit, or an iPhone app becomes a goal. Keeping the sync code free of Electron APIs keeps a later move cheaper.
+
 ## 2026-11-17: Local-first, a sync server only later
 
 **Decision.** MyCal works without a server. Google and iCloud hold the shared data, and each Mac keeps a local copy. An always-on sync server can come later, only if stale blocks while every Mac is off become a real problem.
