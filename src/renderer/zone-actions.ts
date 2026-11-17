@@ -1,4 +1,4 @@
-import { promptText } from './dialogs'
+import { promptText } from './Dialogs'
 import { showMenu } from './Menu'
 import type { SettingsStore } from './settings'
 import { LOCAL_ZONE, zoneOf } from './settings'

@@ -1,5 +1,5 @@
 import type { CalendarChoice, CalendarEvent } from '../shared/types'
-import { promptText } from './dialogs'
+import { promptText } from './Dialogs'
 import type { EventActions } from './event-actions'
 import { meetingLink } from './meeting'
 import { showMenu } from './Menu'

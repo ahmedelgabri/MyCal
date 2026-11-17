@@ -1,6 +1,6 @@
 import { canMoveBetween } from '../shared/sources'
 import type { CalendarChoice, CalendarEvent, EditScope, EventFields, WorkingLocationChange } from '../shared/types'
-import { askScope, confirmAction, openBlockDialog, openEditor } from './dialogs'
+import { askScope, confirmAction, openBlockDialog, openEditor } from './Dialogs'
 import { fieldsOf, movedFields } from './editing'
 import { errorText } from './errors'
 import { readSetting, writeSetting } from './storage'

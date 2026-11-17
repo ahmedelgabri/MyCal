@@ -1,0 +1,360 @@
+import type { ComponentChildren, JSX, TargetedEvent } from 'preact'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+
+import type { BlockMode, CalendarChoice, EditScope, EventFields } from '../shared/types'
+import { fieldsFromForm, formValues, type FormValues } from './editing'
+import { openPopup } from './popup'
+
+type Close<T> = (value: T | null) => void
+
+/** A modal <dialog>: Escape, focus trapping and the backdrop come from the browser; both cancel. */
+function Dialog<T>({
+  close,
+  className = '',
+  children,
+}: {
+  close: Close<T>
+  className?: string
+  children: ComponentChildren
+}): JSX.Element {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    dialog.current?.showModal()
+  }, [])
+  return (
+    <dialog
+      ref={dialog}
+      class={`dialog ${className}`.trim()}
+      onCancel={(e) => {
+        e.preventDefault()
+        close(null)
+      }}
+      onMouseDown={(e) => {
+        // A click on the backdrop lands on the dialog element itself.
+        if (e.target === e.currentTarget) close(null)
+      }}
+    >
+      {children}
+    </dialog>
+  )
+}
+
+function Button({
+  kind = 'plain',
+  onClick,
+  children,
+}: {
+  kind?: 'primary' | 'danger' | 'plain'
+  onClick: () => void
+  children: ComponentChildren
+}): JSX.Element {
+  return (
+    <button type="button" class={`dialog-button is-${kind}`} onClick={onClick}>
+      {children}
+    </button>
+  )
+}
+
+/** For recurring events: change only this occurrence or the whole series. */
+export async function askScope(kind: 'change' | 'delete'): Promise<EditScope | null> {
+  return openPopup<EditScope>((close) => (
+    <Dialog close={close}>
+      <h2 class="dialog-title">{kind === 'change' ? 'Change recurring event' : 'Delete recurring event'}</h2>
+      <div class="dialog-actions">
+        <Button onClick={() => close(null)}>Cancel</Button>
+        <Button kind={kind === 'delete' ? 'danger' : 'plain'} onClick={() => close('all')}>
+          All events
+        </Button>
+        <Button kind="primary" onClick={() => close('this')}>
+          This event
+        </Button>
+      </div>
+    </Dialog>
+  ))
+}
+
+/** Asks before a destructive action; resolves true only when confirmed. */
+export async function confirmAction(question: string, action: string): Promise<boolean> {
+  const result = await openPopup<true>((close) => (
+    <Dialog close={close}>
+      <h2 class="dialog-title">{question}</h2>
+      <div class="dialog-actions">
+        <Button onClick={() => close(null)}>Cancel</Button>
+        <Button kind="danger" onClick={() => close(true)}>
+          {action}
+        </Button>
+      </div>
+    </Dialog>
+  ))
+  return result === true
+}
+
+function Prompt({
+  title,
+  label,
+  initial,
+  close,
+}: {
+  title: string
+  label: string
+  initial: string
+  close: Close<string>
+}): JSX.Element {
+  const [text, setText] = useState(initial)
+  const field = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    field.current?.select()
+  }, [])
+  return (
+    <Dialog close={close}>
+      <h2 class="dialog-title">{title}</h2>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          close(text.trim())
+        }}
+      >
+        <input
+          ref={field}
+          type="text"
+          class="dialog-input"
+          aria-label={label}
+          value={text}
+          onInput={(e) => {
+            setText(e.currentTarget.value)
+          }}
+        />
+      </form>
+      <div class="dialog-actions">
+        <Button onClick={() => close(null)}>Cancel</Button>
+        <Button kind="primary" onClick={() => close(text.trim())}>
+          Save
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+/** A one-line text prompt. Resolves with the trimmed text, or null when cancelled. */
+export async function promptText(title: string, label: string, value: string): Promise<string | null> {
+  return openPopup<string>((close) => <Prompt title={title} label={label} initial={value} close={close} />)
+}
+
+const BLOCK_MODES: { mode: BlockMode; label: string; hint: string }[] = [
+  { mode: 'busy', label: 'Busy', hint: 'Shows only "Busy" and the time' },
+  { mode: 'details', label: 'Copy details', hint: 'Shows the title, location and description' },
+]
+
+function BlockDialog({
+  title,
+  calendars,
+  close,
+}: {
+  title: string
+  calendars: CalendarChoice[]
+  close: Close<{ sourceId: string; mode: BlockMode }>
+}): JSX.Element {
+  const [sourceId, setSourceId] = useState(calendars[0]?.sourceId ?? '')
+  const [mode, setMode] = useState<BlockMode>('busy')
+  return (
+    <Dialog close={close}>
+      <div class="editor">
+        <h2 class="dialog-title">Block “{title}”</h2>
+        <label class="editor-row">
+          <span>Calendar</span>
+          <select
+            value={sourceId}
+            onChange={(e) => {
+              setSourceId(e.currentTarget.value)
+            }}
+          >
+            {calendars.map((c) => (
+              <option key={c.sourceId} value={c.sourceId}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div class="block-modes">
+          {BLOCK_MODES.map((choice) => (
+            <label class="block-mode" key={choice.mode}>
+              <input
+                type="radio"
+                name="mode"
+                value={choice.mode}
+                checked={mode === choice.mode}
+                onChange={() => {
+                  setMode(choice.mode)
+                }}
+              />
+              <span>
+                {choice.label}
+                <small>{choice.hint}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <Button onClick={() => close(null)}>Cancel</Button>
+        <Button kind="primary" onClick={() => close({ sourceId, mode })}>
+          Block time
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+/** Where to block an event, and whether the block shows its details. */
+export async function openBlockDialog(
+  title: string,
+  calendars: CalendarChoice[],
+): Promise<{ sourceId: string; mode: BlockMode } | null> {
+  return openPopup((close) => <BlockDialog title={title} calendars={calendars} close={close} />)
+}
+
+interface EditorOptions {
+  title: string
+  fields: EventFields
+  /** Calendars to pick from: any writable one when creating, or those an existing event can move to. */
+  calendars?: CalendarChoice[]
+  sourceId: string
+}
+
+type EditorResult = { sourceId: string; fields: EventFields }
+
+type TextField = 'title' | 'startDate' | 'startTime' | 'endDate' | 'endTime' | 'location'
+
+/** A labelled form row: the label on the left, its controls on the right. */
+function Row({ label, children }: { label: string; children: ComponentChildren }): JSX.Element {
+  return (
+    <label class="editor-row">
+      <span>{label}</span>
+      {children}
+    </label>
+  )
+}
+
+function Editor({ options, close }: { options: EditorOptions; close: Close<EditorResult> }): JSX.Element {
+  const [values, setValues] = useState<FormValues>(() => ({
+    ...formValues(options.fields),
+    title: options.fields.title === '(no title)' ? '' : options.fields.title,
+  }))
+  const [sourceId, setSourceId] = useState(options.sourceId)
+  const [error, setError] = useState<string | null>(null)
+  const title = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    title.current?.focus()
+  }, [])
+
+  const set =
+    <K extends keyof FormValues>(name: K) =>
+    (value: FormValues[K]): void => {
+      setValues((current) => ({ ...current, [name]: value }))
+    }
+  // The props every text-like field shares: its name, value and input handler.
+  const text = (
+    name: TextField,
+  ): { name: TextField; value: string; onInput: (e: TargetedEvent<HTMLInputElement>) => void } => ({
+    name,
+    value: values[name],
+    onInput: (e) => {
+      set(name)(e.currentTarget.value)
+    },
+  })
+
+  const save = (): void => {
+    try {
+      close({ sourceId, fields: fieldsFromForm(values) })
+    } catch (err) {
+      setError((err as Error).message)
+    }
+  }
+
+  return (
+    <Dialog close={close} className="is-editor">
+      <form
+        class="editor"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save()
+        }}
+      >
+        <h2 class="dialog-title">{options.title}</h2>
+        <input ref={title} type="text" class="editor-title" placeholder="Add title" {...text('title')} />
+        {options.calendars && (
+          <Row label="Calendar">
+            <select
+              name="calendar"
+              value={sourceId}
+              onChange={(e) => {
+                setSourceId(e.currentTarget.value)
+              }}
+            >
+              {options.calendars.map((c) => (
+                <option key={c.sourceId} value={c.sourceId}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </Row>
+        )}
+        <Row label="All day">
+          <input
+            type="checkbox"
+            name="allDay"
+            checked={values.allDay}
+            onChange={(e) => {
+              set('allDay')(e.currentTarget.checked)
+            }}
+          />
+        </Row>
+        <Row label="Starts">
+          <input type="date" {...text('startDate')} />
+          <input type="time" hidden={values.allDay} {...text('startTime')} />
+        </Row>
+        <Row label="Ends">
+          <input type="date" {...text('endDate')} />
+          <input type="time" hidden={values.allDay} {...text('endTime')} />
+        </Row>
+        <Row label="Show as">
+          <select
+            name="busy"
+            value={String(values.busy)}
+            onChange={(e) => {
+              set('busy')(e.currentTarget.value === 'true')
+            }}
+          >
+            <option value="true">Busy</option>
+            <option value="false">Free</option>
+          </select>
+        </Row>
+        <Row label="Location">
+          <input type="text" placeholder="Add location" {...text('location')} />
+        </Row>
+        <Row label="Description">
+          <textarea
+            name="description"
+            rows={4}
+            placeholder="Add description"
+            value={values.description}
+            onInput={(e) => {
+              set('description')(e.currentTarget.value)
+            }}
+          />
+        </Row>
+        {error !== null && <p class="editor-error">{error}</p>}
+        <div class="dialog-actions">
+          <Button onClick={() => close(null)}>Cancel</Button>
+          <Button kind="primary" onClick={save}>
+            Save
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+export async function openEditor(options: EditorOptions): Promise<EditorResult | null> {
+  return openPopup<EditorResult>((close) => <Editor options={options} close={close} />)
+}
