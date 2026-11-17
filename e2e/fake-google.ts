@@ -160,7 +160,8 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       method: req.method ?? 'GET',
       path: url.pathname.replace(/^\/calendar\/v3/u, ''),
       query: url.searchParams,
-      body: text === '' ? undefined : (JSON.parse(text) as unknown),
+      // Google drops null fields when it stores an event; MyCal sends `date: null` for timed events.
+      body: text === '' ? undefined : (JSON.parse(text, (_key, value: unknown) => value ?? undefined) as unknown),
     }
     if (request.method !== 'GET') writes.push({ method: request.method, path: request.path, body: request.body })
     if (handleCalendarList(request, res, calendars)) return
