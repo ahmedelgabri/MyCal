@@ -13,6 +13,9 @@ export interface Settings {
   workEnd: string
   showDeclined: boolean
   showWorkingLocation: boolean
+  sidebarSide: 'left' | 'right'
+  /** The sidebar slides in over the calendar when the pointer reaches its edge. */
+  hideSidebar: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -25,6 +28,8 @@ export const DEFAULT_SETTINGS: Settings = {
   workEnd: '18:00',
   showDeclined: false,
   showWorkingLocation: true,
+  sidebarSide: 'right',
+  hideSidebar: false,
 }
 
 const STORAGE_KEY = 'settings'

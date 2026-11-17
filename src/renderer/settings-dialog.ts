@@ -124,6 +124,14 @@ export function openSettings(store: SettingsStore): void {
       toggle(store, 'showDeclined', 'Show declined events'),
       toggle(store, 'showWorkingLocation', 'Show working location'),
     ),
+    section(
+      'Sidebar',
+      choice(store, 'sidebarSide', 'Position', [
+        { label: 'Right', value: 'right' },
+        { label: 'Left', value: 'left' },
+      ]),
+      toggle(store, 'hideSidebar', 'Hide until the pointer reaches the edge'),
+    ),
     actions,
   )
   dialog.addEventListener('close', () => {

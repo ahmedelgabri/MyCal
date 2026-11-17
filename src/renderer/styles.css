@@ -93,6 +93,50 @@ svg {
 }
 
 /* Room for the macOS traffic lights, and a handle to move the window. */
+/* On the right, the window buttons sit over the top bar, so the title makes room for them. */
+.app.is-sidebar-right {
+  grid-template-columns: 1fr var(--sidebar-width);
+}
+
+.app.is-sidebar-right .sidebar {
+  order: 2;
+  border-right: 0;
+  border-left: 1px solid var(--line);
+}
+
+.app.is-sidebar-right .topbar,
+.app.is-sidebar-hidden .topbar {
+  padding-left: 88px;
+}
+
+/* Hidden: the sidebar waits off screen with a thin strip showing, and slides over the calendar on hover. */
+.app.is-sidebar-hidden {
+  grid-template-columns: 1fr;
+}
+
+.app.is-sidebar-hidden .sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  width: var(--sidebar-width);
+  transform: translateX(calc(-100% + 6px));
+  transition: transform 160ms ease;
+}
+
+.app.is-sidebar-hidden.is-sidebar-right .sidebar {
+  right: 0;
+  left: auto;
+  transform: translateX(calc(100% - 6px));
+}
+
+.app.is-sidebar-hidden .sidebar:hover,
+.app.is-sidebar-hidden .sidebar:focus-within {
+  transform: none;
+  box-shadow: var(--shadow);
+}
+
 .sidebar-drag {
   height: var(--topbar-height);
   flex: none;

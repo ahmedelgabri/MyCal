@@ -34,7 +34,17 @@ const colorOf = (sourceId: string): string => panel.colorOf(sourceId) ?? macPane
 const isVisible = (sourceId: string): boolean => !hidden.has(sourceId)
 
 const settings = createSettingsStore()
+
+function applyLayout(): void {
+  const { sidebarSide, hideSidebar } = settings.get()
+  const app = document.querySelector('.app')
+  app?.classList.toggle('is-sidebar-right', sidebarSide === 'right')
+  app?.classList.toggle('is-sidebar-hidden', hideSidebar)
+}
+applyLayout()
+
 settings.onChange(() => {
+  applyLayout()
   view.applySettings()
   mini.redraw()
 })
