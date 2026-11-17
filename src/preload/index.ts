@@ -31,6 +31,11 @@ const api: CalendarApi = {
   requestMacAccess: async () => invoke('requestMacAccess'),
   openMacPrivacySettings: async () => invoke('openMacPrivacySettings'),
   setCalendarColor: async (sourceId, color) => invoke('setCalendarColor', sourceId, color),
+  onOpenSettings: (listener) => {
+    ipcRenderer.on(channels.onOpenSettings, () => {
+      listener()
+    })
+  },
 }
 
 contextBridge.exposeInMainWorld('calendar', api)

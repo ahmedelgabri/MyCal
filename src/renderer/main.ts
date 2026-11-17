@@ -10,6 +10,8 @@ import { createEventActions } from './event-actions'
 import { createEventPopover } from './event-popover'
 import { createMacPanel } from './mac-panel'
 import { createMiniMonth } from './mini-month'
+import { createSettingsStore } from './settings'
+import { openSettings } from './settings-dialog'
 import { readJsonSetting, readSetting, writeSetting } from './storage'
 
 /** Looks up an element from index.html and checks its type, so a renamed id fails loudly. */
@@ -30,20 +32,13 @@ const FALLBACK_COLOR = '#8e8e93'
 const colorOf = (sourceId: string): string => panel.colorOf(sourceId) ?? macPanel.colorOf(sourceId) ?? FALLBACK_COLOR
 const isVisible = (sourceId: string): boolean => !hidden.has(sourceId)
 
-/** A sidebar checkbox stored under its element ID that redraws the calendar when it changes. */
-function displayToggle(id: string, byDefault: boolean): HTMLInputElement {
-  const input = byId(id, HTMLInputElement)
-  const saved = readSetting(id)
-  input.checked = saved === null ? byDefault : saved === 'true'
-  input.addEventListener('change', () => {
-    writeSetting(id, String(input.checked))
-    view.redraw()
-  })
-  return input
-}
-
-const showDeclined = displayToggle('show-declined', false)
-const showWorkingLocation = displayToggle('show-working-location', true)
+const settings = createSettingsStore()
+settings.onChange(() => {
+  view.redraw()
+})
+window.calendar.onOpenSettings(() => {
+  openSettings(settings)
+})
 
 function actionButton(text: string, onClick: () => Promise<void>): HTMLButtonElement {
   const el = document.createElement('button')
@@ -104,8 +99,8 @@ const mini = createMiniMonth(byId('mini', HTMLElement), { onPick: (date) => view
 const view = createCalendarView(byId('calendar', HTMLDivElement), {
   colorOf,
   isVisible,
-  showDeclined: () => showDeclined.checked,
-  showWorkingLocation: () => showWorkingLocation.checked,
+  showDeclined: () => settings.get().showDeclined,
+  showWorkingLocation: () => settings.get().showWorkingLocation,
   onEventClick: (event, anchor) => popover.open(event, anchor),
   onEventMove: (event, fields, revert) => {
     void actions.move(event, fields, revert)

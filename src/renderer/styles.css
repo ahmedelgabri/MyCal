@@ -624,21 +624,35 @@ svg {
   font-size: 12px;
 }
 
-/* Settings at the bottom of the sidebar */
+/* Settings window (⌘,) */
 
-.settings {
-  margin-top: auto;
-  padding: 0 6px;
+.settings-dialog {
+  width: 420px;
 }
 
-.setting {
+.settings-section {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.settings-section h3 {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.settings-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: var(--text-2);
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.setting input {
+.settings-row input[type='checkbox'] {
   margin: 0;
   accent-color: var(--text-2);
 }

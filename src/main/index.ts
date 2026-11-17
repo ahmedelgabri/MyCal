@@ -4,6 +4,7 @@ import path from 'node:path'
 import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 
 import { registerIpc } from './ipc'
+import { installMenu } from './menu'
 import { blockRemoteFetch, readTestMode } from './test-mode'
 import { fitToDisplays, loadWindowState, trackWindowState } from './window-state'
 
@@ -81,6 +82,7 @@ async function createWindow(): Promise<void> {
 async function start(): Promise<void> {
   await app.whenReady()
   registerIpc(testMode)
+  installMenu()
   await createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow()

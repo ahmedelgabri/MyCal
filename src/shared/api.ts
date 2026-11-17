@@ -36,6 +36,8 @@ export interface CalendarApi {
   openMacPrivacySettings(): Promise<void>
   /** Writes the color to Google Calendar or macOS Calendar. */
   setCalendarColor(sourceId: string, color: string): Promise<void>
+  /** Called when the user picks MyCal > Settings… or presses ⌘,. */
+  onOpenSettings(listener: () => void): void
 }
 
 export const channels = {
@@ -53,4 +55,5 @@ export const channels = {
   requestMacAccess: 'mac:request-access',
   openMacPrivacySettings: 'mac:open-privacy-settings',
   setCalendarColor: 'calendars:set-color',
+  onOpenSettings: 'menu:open-settings',
 } as const satisfies Record<keyof CalendarApi, string>

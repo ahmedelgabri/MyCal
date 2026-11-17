@@ -1,0 +1,45 @@
+import type { ElectronApplication } from '@playwright/test'
+
+import { expect, signIn, test } from './app'
+import type { FakeCalendar } from './fake-google'
+
+/** Clicks MyCal > Settings… in the app menu, as ⌘, does. */
+async function openSettings(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ Menu }) => {
+    Menu.getApplicationMenu()?.getMenuItemById('settings')?.click()
+  })
+}
+
+const withDeclinedInvite = (calendars: FakeCalendar[]): void => {
+  calendars[0]?.events.push({
+    id: 'skipped',
+    summary: 'Skipped review',
+    start: { dateTime: new Date(new Date().setHours(15, 0, 0, 0)).toISOString() },
+    end: { dateTime: new Date(new Date().setHours(16, 0, 0, 0)).toISOString() },
+    attendees: [{ self: true, responseStatus: 'declined' }],
+  })
+}
+
+test('opens from the app menu and shows declined events when asked', async ({ app, page, google }) => {
+  withDeclinedInvite(google.calendars)
+  await signIn(page)
+  await expect(page.locator('.ev-title', { hasText: 'Lunch' })).toBeVisible()
+  await expect(page.locator('.ev-title', { hasText: 'Skipped review' })).toHaveCount(0)
+
+  await openSettings(app)
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByLabel('Show declined events').check()
+  await expect(page.locator('.ev-title', { hasText: 'Skipped review' })).toBeVisible()
+
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog).toBeHidden()
+})
+
+test('remembers settings after a reload', async ({ app, page, google }) => {
+  withDeclinedInvite(google.calendars)
+  await signIn(page)
+  await openSettings(app)
+  await page.getByRole('dialog', { name: 'Settings' }).getByLabel('Show declined events').check()
+  await page.reload()
+  await expect(page.locator('.ev-title', { hasText: 'Skipped review' })).toBeVisible()
+})
