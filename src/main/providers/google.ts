@@ -15,6 +15,8 @@ export interface GoogleEndpoints {
   api: string
   authorize: string
   token: string
+  /** Replaces the client ID and secret from `.env.local`, which test builds do not have. */
+  client?: { id: string; secret: string }
 }
 
 export const GOOGLE_ENDPOINTS: GoogleEndpoints = {
@@ -196,8 +198,11 @@ export function createGoogle(endpoints: GoogleEndpoints = GOOGLE_ENDPOINTS): Pro
     oauthClient: () => ({
       authorizeUrl: endpoints.authorize,
       tokenUrl: endpoints.token,
-      clientId: requireEnv('MAIN_VITE_GOOGLE_CLIENT_ID', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID),
-      clientSecret: requireEnv('MAIN_VITE_GOOGLE_CLIENT_SECRET', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET),
+      clientId:
+        endpoints.client?.id ?? requireEnv('MAIN_VITE_GOOGLE_CLIENT_ID', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID),
+      clientSecret:
+        endpoints.client?.secret ??
+        requireEnv('MAIN_VITE_GOOGLE_CLIENT_SECRET', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET),
       scopes: ['openid', 'email', 'https://www.googleapis.com/auth/calendar'],
       // `consent` makes Google return a refresh token again when an account signs in a second time.
       extraAuthorizeParams: { access_type: 'offline', prompt: 'select_account consent' },

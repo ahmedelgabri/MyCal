@@ -56,8 +56,8 @@
       "env": { "browser": true }
     },
     {
-      // The renderer entry point wires every module together.
-      "files": ["src/renderer/main.ts"],
+      // The renderer entry point and the main-process IPC setup wire every module together.
+      "files": ["src/renderer/main.ts", "src/main/ipc.ts"],
       "rules": { "import/max-dependencies": ["error", { "max": 15 }] }
     },
     {

@@ -5,11 +5,12 @@ import { app, ipcMain, safeStorage, shell } from 'electron'
 import { channels } from '../shared/api'
 import type { BlockMode, EditScope, EventChange, EventFields, EventKey, EventsResult, Provider } from '../shared/types'
 import { createAccountService } from './accounts/service'
-import { createAccountStore } from './accounts/store'
+import { createAccountStore, type Codec } from './accounts/store'
 import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
 import { createEventKit, isMacSource } from './macos/eventkit'
 import { createProviders } from './providers'
+import { followSignInRedirect, type TestMode } from './test-mode'
 
 const MAC_PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars'
 
@@ -19,19 +20,29 @@ function helperPath(): string {
     : path.join(app.getAppPath(), 'resources', 'bin', 'eventkit-helper')
 }
 
-export function registerIpc(): void {
-  const store = createAccountStore(path.join(app.getPath('userData'), 'accounts.json'), {
-    encrypt: async (plain) => (await safeStorage.encryptStringAsync(plain)).toString('base64'),
-    decrypt: async (cipher) => {
-      const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(Buffer.from(cipher, 'base64'))
-      return { plain: result, stale: shouldReEncrypt }
-    },
-  })
+/** Encrypts tokens with the macOS Keychain. Tests keep fake tokens in plain text and never touch the Keychain. */
+const keychainCodec: Codec = {
+  encrypt: async (plain: string) => (await safeStorage.encryptStringAsync(plain)).toString('base64'),
+  decrypt: async (cipher: string) => {
+    const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(Buffer.from(cipher, 'base64'))
+    return { plain: result, stale: shouldReEncrypt }
+  },
+}
+const plainCodec: Codec = {
+  encrypt: async (plain: string) => plain,
+  decrypt: async (cipher: string) => ({ plain: cipher, stale: false }),
+}
+
+export function registerIpc(testMode: TestMode | null): void {
+  const store = createAccountStore(
+    path.join(app.getPath('userData'), 'accounts.json'),
+    testMode ? plainCodec : keychainCodec,
+  )
   const accounts = createAccountService(store, {
-    providers: createProviders(),
-    openBrowser: async (url) => shell.openExternal(url),
+    providers: createProviders(testMode?.google),
+    openBrowser: testMode ? followSignInRedirect : async (url): Promise<void> => shell.openExternal(url),
   })
-  const mac = createEventKit(helperPath())
+  const mac = createEventKit(testMode?.helper ?? helperPath())
 
   const macWriter: Writer = {
     create: async (sourceId, fields) => mac.createEvent(sourceId, fields),

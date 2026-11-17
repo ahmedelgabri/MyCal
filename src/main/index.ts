@@ -1,11 +1,27 @@
+import os from 'node:os'
 import path from 'node:path'
 
 import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 
 import { registerIpc } from './ipc'
+import { blockRemoteFetch, readTestMode } from './test-mode'
 import { fitToDisplays, loadWindowState, trackWindowState } from './window-state'
 
 const SAFE_PROTOCOLS = new Set(['https:', 'http:', 'mailto:'])
+
+// oxlint-disable-next-line node/no-process-env -- end-to-end tests turn test mode on only through the environment.
+const testMode = readTestMode(process.env, { packaged: app.isPackaged, tmpdir: os.tmpdir() })
+if (testMode) {
+  app.setPath('userData', testMode.userData)
+  blockRemoteFetch()
+  // A test window behind other windows would otherwise stop laying out, and results would depend on the screen.
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+}
+
+/** Links leave the app through the default browser, except in tests, where nothing may open outside. */
+async function openExternal(url: string): Promise<void> {
+  if (testMode === null) await shell.openExternal(url)
+}
 
 function isSafeExternalUrl(url: string): boolean {
   return URL.canParse(url) && SAFE_PROTOCOLS.has(new URL(url).protocol)
@@ -34,19 +50,20 @@ async function createWindow(): Promise<void> {
       preload: path.join(import.meta.dirname, '../preload/index.cjs'),
       sandbox: true,
       contextIsolation: true,
+      backgroundThrottling: testMode === null,
     },
   })
 
   // Event details come from other people's invitations, so their links are untrusted.
   // Only web and mail links leave the app, and only through the default browser or mail app.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isSafeExternalUrl(url)) void shell.openExternal(url)
+    if (isSafeExternalUrl(url)) void openExternal(url)
     return { action: 'deny' }
   })
   // A plain link click would otherwise replace the app's own page.
   win.webContents.on('will-navigate', (event, url) => {
     event.preventDefault()
-    if (isSafeExternalUrl(url)) void shell.openExternal(url)
+    if (isSafeExternalUrl(url)) void openExternal(url)
   })
 
   if (saved?.maximized === true) win.maximize()
@@ -63,7 +80,7 @@ async function createWindow(): Promise<void> {
 
 async function start(): Promise<void> {
   await app.whenReady()
-  registerIpc()
+  registerIpc(testMode)
   await createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow()
