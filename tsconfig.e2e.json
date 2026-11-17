@@ -1,0 +1,9 @@
+{
+  // End-to-end tests run in Node but pass callbacks that run in the app's page, so they need DOM types too.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM"],
+    "types": ["node"]
+  },
+  "include": ["playwright.config.ts", "e2e"]
+}

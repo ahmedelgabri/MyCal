@@ -61,12 +61,19 @@
       "rules": { "import/max-dependencies": ["error", { "max": 15 }] }
     },
     {
-      "files": ["src/main/**/*.ts", "src/preload/**/*.ts", "electron.vite.config.ts", "**/*.test.ts"],
+      "files": [
+        "src/main/**/*.ts",
+        "src/preload/**/*.ts",
+        "electron.vite.config.ts",
+        "playwright.config.ts",
+        "e2e/**/*.ts",
+        "**/*.test.ts"
+      ],
       "env": { "node": true }
     },
     {
-      // electron-vite reads its config from a default export.
-      "files": ["electron.vite.config.ts"],
+      // electron-vite and Playwright read their config from a default export.
+      "files": ["electron.vite.config.ts", "playwright.config.ts"],
       "rules": { "import/no-default-export": "off" }
     },
     {
@@ -75,8 +82,8 @@
       "rules": { "import/unambiguous": "off" }
     },
     {
-      // Tests set TZ to pin time zones.
-      "files": ["**/*.test.ts"],
+      // Unit tests set TZ to pin time zones; end-to-end tests pass test mode settings to the app.
+      "files": ["**/*.test.ts", "e2e/**/*.ts"],
       "rules": { "node/no-process-env": "off" }
     }
   ]

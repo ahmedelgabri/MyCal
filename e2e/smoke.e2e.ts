@@ -1,0 +1,45 @@
+import { dragAcrossEmptyTime, expect, signIn, test } from './app'
+
+const dates = async (page: import('@playwright/test').Page): Promise<string> =>
+  (await page.locator('.dh-date').allTextContents()).join(',')
+
+test('shows events from a signed-in Google account', async ({ page }) => {
+  await signIn(page)
+  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+  await expect(page.locator('.ev-title', { hasText: 'Lunch' })).toBeVisible()
+})
+
+test('moves between weeks with the buttons and the keyboard', async ({ page }) => {
+  const thisWeek = await dates(page)
+  await page.locator('#next').click()
+  const nextWeek = await dates(page)
+  expect(nextWeek).not.toBe(thisWeek)
+
+  await page.keyboard.press('k')
+  await expect.poll(async () => dates(page)).toBe(thisWeek)
+  await page.keyboard.press('j')
+  await expect.poll(async () => dates(page)).toBe(nextWeek)
+  await page.locator('#today').click()
+  await expect.poll(async () => dates(page)).toBe(thisWeek)
+})
+
+test('switches between day, week and month views', async ({ page }) => {
+  await page.keyboard.press('m')
+  await expect(page.locator('.nt-day-number').first()).toBeVisible()
+  await page.keyboard.press('d')
+  await expect(page.locator('.dh-date')).toHaveCount(1)
+  await page.keyboard.press('w')
+  await expect(page.locator('.dh-date')).toHaveCount(7)
+})
+
+test('opens the new event form after dragging across empty time, and still navigates', async ({ page }) => {
+  await signIn(page)
+  await dragAcrossEmptyTime(page)
+
+  await expect(page.locator('dialog[open]')).toContainText('New event')
+  await page.keyboard.press('Escape')
+
+  const before = await dates(page)
+  await page.locator('#next').click()
+  await expect.poll(async () => dates(page)).not.toBe(before)
+})

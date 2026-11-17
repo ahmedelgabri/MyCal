@@ -48,6 +48,7 @@ You do this once as the developer. After that, every account and device only cli
 | `pnpm start`        | Build and run the production bundle                          |
 | `pnpm dist`         | Build `dist/MyCal-<version>-arm64.dmg`                       |
 | `pnpm test`         | Run unit tests                                               |
+| `pnpm test:e2e`     | Build, then run end-to-end tests against fake calendar data  |
 | `pnpm typecheck`    | Type-check main, preload and renderer                        |
 | `pnpm lint`         | Lint TypeScript with oxlint                                  |
 | `pnpm lint:actions` | Lint GitHub workflows with actionlint and zizmor             |

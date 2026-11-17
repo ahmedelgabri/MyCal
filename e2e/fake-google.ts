@@ -1,0 +1,178 @@
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+
+/** A Google Calendar event as the API returns it; only the fields MyCal reads. */
+export interface FakeEvent {
+  id: string
+  summary: string
+  start: { dateTime?: string; date?: string }
+  end: { dateTime?: string; date?: string }
+  [field: string]: unknown
+}
+
+export interface FakeCalendar {
+  id: string
+  summary: string
+  backgroundColor: string
+  accessRole: 'owner' | 'reader'
+  primary?: boolean
+  events: FakeEvent[]
+}
+
+export interface RecordedRequest {
+  method: string
+  path: string
+  body: unknown
+}
+
+export interface FakeGoogle {
+  url: string
+  email: string
+  calendars: FakeCalendar[]
+  /** Every write MyCal sent, for tests to check. */
+  writes: RecordedRequest[]
+  close: () => Promise<void>
+}
+
+const unsignedJwt = (claims: Record<string, unknown>): string =>
+  ['{"alg":"none"}', JSON.stringify(claims)].map((part) => Buffer.from(part).toString('base64url')).join('.') + '.'
+
+async function readBody(req: http.IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = []
+  for await (const chunk of req) chunks.push(chunk as Buffer)
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+const startOf = (event: FakeEvent): number => Date.parse(event.start.dateTime ?? `${event.start.date}T00:00:00`)
+const endOf = (event: FakeEvent): number => Date.parse(event.end.dateTime ?? `${event.end.date}T00:00:00`)
+
+function sendJson(res: http.ServerResponse, status: number, body?: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json' }).end(body === undefined ? '' : JSON.stringify(body))
+}
+
+/** Sign-in: redirect straight back with a code, as if the user approved, then hand out fake tokens. */
+function handleOAuth(url: URL, res: http.ServerResponse, email: string): boolean {
+  if (url.pathname === '/o/oauth2/v2/auth') {
+    const back = new URL(url.searchParams.get('redirect_uri') ?? '')
+    back.searchParams.set('code', 'e2e-code')
+    back.searchParams.set('state', url.searchParams.get('state') ?? '')
+    res.writeHead(302, { Location: back.toString() }).end()
+    return true
+  }
+  if (url.pathname === '/token') {
+    sendJson(res, 200, {
+      access_token: 'e2e-access',
+      refresh_token: 'e2e-refresh',
+      expires_in: 3600,
+      id_token: unsignedJwt({ email }),
+    })
+    return true
+  }
+  return false
+}
+
+interface ApiRequest {
+  method: string
+  path: string
+  query: URLSearchParams
+  body: unknown
+}
+
+function handleCalendarList(request: ApiRequest, res: http.ServerResponse, calendars: FakeCalendar[]): boolean {
+  if (request.path === '/users/me/calendarList') {
+    sendJson(res, 200, { items: calendars.map(({ events: _events, ...calendar }) => calendar) })
+    return true
+  }
+  const match = /^\/users\/me\/calendarList\/([^/]+)$/u.exec(request.path)
+  if (!match || request.method !== 'PATCH') return false
+  const calendar = calendars.find((c) => c.id === decodeURIComponent(match[1] ?? ''))
+  if (calendar) calendar.backgroundColor = String((request.body as { backgroundColor?: string }).backgroundColor)
+  sendJson(res, calendar ? 200 : 404, calendar)
+  return true
+}
+
+function handleEvents(
+  request: ApiRequest,
+  res: http.ServerResponse,
+  calendar: FakeCalendar,
+  eventId: string | undefined,
+  newId: () => string,
+): void {
+  const event = calendar.events.find((e) => e.id === eventId)
+  if (request.method === 'GET' && eventId === undefined) {
+    const min = Date.parse(request.query.get('timeMin') ?? '')
+    const max = Date.parse(request.query.get('timeMax') ?? '')
+    sendJson(res, 200, { items: calendar.events.filter((e) => startOf(e) < max && endOf(e) > min) })
+  } else if (request.method === 'POST') {
+    const created = { ...(request.body as object), id: newId() } as FakeEvent
+    calendar.events.push(created)
+    sendJson(res, 200, created)
+  } else if (!event) {
+    sendJson(res, 404, { error: { message: `No event ${eventId}` } })
+  } else if (request.method === 'PATCH') {
+    Object.assign(event, request.body)
+    sendJson(res, 200, event)
+  } else if (request.method === 'DELETE') {
+    calendar.events.splice(calendar.events.indexOf(event), 1)
+    sendJson(res, 204)
+  } else {
+    sendJson(res, 200, event)
+  }
+}
+
+/**
+ * Stands in for Google's OAuth and Calendar API in end-to-end tests: one signed-in account whose calendars
+ * and events live in memory.
+ */
+export async function startFakeGoogle(email: string, calendars: FakeCalendar[]): Promise<FakeGoogle> {
+  const writes: RecordedRequest[] = []
+  let created = 0
+  const newId = (): string => {
+    created += 1
+    return `created-${created}`
+  }
+
+  async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+    if (handleOAuth(url, res, email)) return
+
+    const text = await readBody(req)
+    const request: ApiRequest = {
+      method: req.method ?? 'GET',
+      path: url.pathname.replace(/^\/calendar\/v3/u, ''),
+      query: url.searchParams,
+      body: text === '' ? undefined : (JSON.parse(text) as unknown),
+    }
+    if (request.method !== 'GET') writes.push({ method: request.method, path: request.path, body: request.body })
+    if (handleCalendarList(request, res, calendars)) return
+
+    const match = /^\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/u.exec(request.path)
+    const calendar = calendars.find((c) => c.id === decodeURIComponent(match?.[1] ?? ''))
+    if (!match || !calendar) {
+      sendJson(res, 404, { error: { message: `Not found: ${request.method} ${url.pathname}` } })
+      return
+    }
+    handleEvents(request, res, calendar, match[2] === undefined ? undefined : decodeURIComponent(match[2]), newId)
+  }
+
+  const server = http.createServer((req, res) => {
+    void handle(req, res)
+  })
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  const { port } = server.address() as AddressInfo
+
+  return {
+    url: `http://127.0.0.1:${port}`,
+    email,
+    calendars,
+    writes,
+    close: async () =>
+      new Promise((resolve) => {
+        server.close(() => {
+          resolve()
+        })
+      }),
+  }
+}
