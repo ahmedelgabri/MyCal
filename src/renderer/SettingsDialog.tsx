@@ -3,7 +3,7 @@ import type { JSX, ReactNode } from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { openPopup } from './popup'
-import { COLOR_THEMES, type Settings, type SettingsStore } from './settings'
+import { CALENDAR_LOOKS, COLOR_THEMES, type Settings, type SettingsStore } from './settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
 
 const NOTHING_TO_CLEAN_UP = (): void => {
@@ -15,6 +15,10 @@ type BooleanSetting = { [K in keyof Settings]: Settings[K] extends boolean ? K :
 interface StoreProps {
   store: SettingsStore
 }
+
+/** "mycal" is MyCal's own choice in a list; the others are shadcn or FullCalendar names. */
+const optionLabel = (value: string): string =>
+  value === 'mycal' ? 'MyCal' : `${value.charAt(0).toUpperCase()}${value.slice(1)}`
 
 function Section({ title, children }: { title: string; children: ReactNode }): JSX.Element {
   return (
@@ -190,10 +194,13 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
           store={store}
           name="colorTheme"
           label="Colors"
-          choices={COLOR_THEMES.map((value) => ({
-            label: value === 'mycal' ? 'MyCal' : `${value.charAt(0).toUpperCase()}${value.slice(1)}`,
-            value,
-          }))}
+          choices={COLOR_THEMES.map((value) => ({ label: optionLabel(value), value }))}
+        />
+        <Choice
+          store={store}
+          name="calendarLook"
+          label="Calendar look"
+          choices={CALENDAR_LOOKS.map((value) => ({ label: optionLabel(value), value }))}
         />
       </Section>
       <Section title="Calendar">

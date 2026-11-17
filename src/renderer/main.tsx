@@ -43,7 +43,9 @@ const settings = createSettingsStore()
 function applyToMainProcess(): void {
   void window.calendar.setAppearance(settings.get().appearance)
   // base-colors.css has a block per theme; MyCal's own colors are the default without the attribute.
-  const { colorTheme } = settings.get()
+  const { colorTheme, calendarLook } = settings.get()
+  // calendar-theme.css keeps MyCal's own grid styles to its own look.
+  document.documentElement.dataset['calendarLook'] = calendarLook
   if (colorTheme === 'mycal') delete document.documentElement.dataset['colorTheme']
   else document.documentElement.dataset['colorTheme'] = colorTheme
   void window.calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(settings.get().shortcuts)))
