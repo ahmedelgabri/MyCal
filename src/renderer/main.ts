@@ -11,8 +11,9 @@ import { createEventActions } from './event-actions'
 import { createEventPopover } from './event-popover'
 import { createMacPanel } from './mac-panel'
 import { createMiniMonth } from './mini-month'
-import { createSettingsStore } from './settings'
+import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './settings-dialog'
+import { installShortcuts } from './shortcuts'
 import { readJsonSetting, readSetting, writeSetting } from './storage'
 
 /** Looks up an element from index.html and checks its type, so a renamed id fails loudly. */
@@ -47,6 +48,9 @@ settings.onChange(() => {
   applyLayout()
   view.applySettings()
   mini.redraw()
+})
+window.calendar.onZoom((step) => {
+  settings.update({ slotHeight: zoomedSlotHeight(settings.get().slotHeight, step) })
 })
 window.calendar.onOpenSettings(() => {
   openSettings(settings)
@@ -272,27 +276,7 @@ byId('today', HTMLButtonElement).addEventListener('click', () => view.today())
 byId('prev', HTMLButtonElement).addEventListener('click', () => view.prev())
 byId('next', HTMLButtonElement).addEventListener('click', () => view.next())
 
-const shortcuts = new Map<string, () => void>([
-  ['t', (): void => view.today()],
-  ['j', (): void => view.next()],
-  ['k', (): void => view.prev()],
-  ['ArrowRight', (): void => view.next()],
-  ['ArrowLeft', (): void => view.prev()],
-  ['d', (): void => view.changeView('timeGridDay')],
-  ['w', (): void => view.changeView('timeGridWeek')],
-  ['m', (): void => view.changeView('dayGridMonth')],
-])
-document.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return
-  if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], dialog')) return
-  const selected = popover.current
-  if ((e.key === 'Delete' || e.key === 'Backspace') && selected?.editable === true) {
-    e.preventDefault()
-    void actions.remove(selected)
-    return
-  }
-  shortcuts.get(e.key)?.()
-})
+installShortcuts({ view, selectedEvent: () => popover.current, remove: async (event) => actions.remove(event) })
 
 const savedView = readSetting(VIEW_KEY)
 if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)

@@ -1,4 +1,4 @@
-import type { ElectronApplication } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 
 import { expect, signIn, test } from './app'
 import type { FakeCalendar } from './fake-google'
@@ -67,4 +67,27 @@ test('hides weekends and week numbers', async ({ app, page }) => {
   await expect(page.getByRole('columnheader', { name: /^Week \d+$/u })).toHaveCount(1)
   await dialog.getByLabel('Show week numbers').uncheck()
   await expect(page.getByRole('columnheader', { name: /^Week \d+$/u })).toHaveCount(0)
+})
+
+/** The distance between the 08:00 and 09:00 labels. */
+async function hourHeight(page: Page): Promise<number> {
+  const eight = await page.locator('.nt-slot-label', { hasText: '08:00' }).boundingBox()
+  const nine = await page.locator('.nt-slot-label', { hasText: '09:00' }).boundingBox()
+  return (nine?.y ?? 0) - (eight?.y ?? 0)
+}
+
+test('zooms the time grid from the View menu and remembers it', async ({ app, page }) => {
+  const clickMenu = async (id: string): Promise<void> => {
+    await app.evaluate(({ Menu }, itemId) => {
+      Menu.getApplicationMenu()?.getMenuItemById(itemId)?.click()
+    }, id)
+  }
+
+  const normal = await hourHeight(page)
+  await clickMenu('zoom-in')
+  await expect.poll(async () => hourHeight(page)).toBeGreaterThan(normal)
+  await page.reload()
+  await expect.poll(async () => hourHeight(page)).toBeGreaterThan(normal)
+  await clickMenu('zoom-reset')
+  await expect.poll(async () => hourHeight(page)).toBe(normal)
 })

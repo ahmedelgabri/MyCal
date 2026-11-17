@@ -56,8 +56,9 @@ const DOUBLE_CLICK_MS = 400
 /** The FullCalendar options that come from Settings. */
 function settingsOptions(
   settings: Settings,
-): Pick<CalendarOptions, 'firstDay' | 'weekends' | 'weekNumbers' | 'businessHours'> {
+): Pick<CalendarOptions, 'firstDay' | 'weekends' | 'weekNumbers' | 'businessHours' | 'slotMinHeight'> {
   return {
+    slotMinHeight: settings.slotHeight,
     firstDay: settings.weekStart,
     weekends: settings.showWeekends,
     weekNumbers: settings.showWeekNumbers,
@@ -125,8 +126,6 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     dayMaxEvents: true,
     // Below this height an event gets one line with title and start time, like Notion.
     eventShortHeight: 34,
-    // Two half-hour slots make a 48px hour, Notion's density.
-    slotMinHeight: 24,
     allDayHeaderContent: '',
     // ISO weeks, as most of Europe counts them.
     weekNumberCalculation: 'ISO',

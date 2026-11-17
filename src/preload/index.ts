@@ -33,6 +33,11 @@ const api: CalendarApi = {
   setCalendarColor: async (sourceId, color) => invoke('setCalendarColor', sourceId, color),
   showContextMenu: async (items) => invoke('showContextMenu', items),
   copyText: async (text) => invoke('copyText', text),
+  onZoom: (listener) => {
+    ipcRenderer.on(channels.onZoom, (_event, step: number) => {
+      listener(step)
+    })
+  },
   onOpenSettings: (listener) => {
     ipcRenderer.on(channels.onOpenSettings, () => {
       listener()

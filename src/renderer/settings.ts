@@ -13,6 +13,8 @@ export interface Settings {
   workEnd: string
   showDeclined: boolean
   showWorkingLocation: boolean
+  /** Height of a half-hour slot in pixels; ⌘+ and ⌘− step through ZOOM_LEVELS. */
+  slotHeight: number
   sidebarSide: 'left' | 'right'
   /** The sidebar slides in over the calendar when the pointer reaches its edge. */
   hideSidebar: boolean
@@ -28,8 +30,20 @@ export const DEFAULT_SETTINGS: Settings = {
   workEnd: '18:00',
   showDeclined: false,
   showWorkingLocation: true,
+  slotHeight: 24,
   sidebarSide: 'right',
   hideSidebar: false,
+}
+
+/** Half-hour slot heights; 24 px makes Notion's 48 px hour. */
+export const ZOOM_LEVELS = [14, 18, 24, 32, 40, 52]
+
+/** The next zoom level up (1) or down (-1), or the default (0). */
+export function zoomedSlotHeight(current: number, step: number): number {
+  if (step === 0) return DEFAULT_SETTINGS.slotHeight
+  const index = ZOOM_LEVELS.findIndex((level) => level >= current)
+  const at = index === -1 ? ZOOM_LEVELS.length - 1 : index
+  return ZOOM_LEVELS[Math.min(Math.max(at + step, 0), ZOOM_LEVELS.length - 1)] ?? current
 }
 
 const STORAGE_KEY = 'settings'
