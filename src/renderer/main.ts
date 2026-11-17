@@ -62,9 +62,11 @@ document.addEventListener('mousemove', (e) => {
   // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
   if (!target?.closest('.sidebar, .sidebar-edge, .color-picker')) appEl.classList.remove('is-sidebar-peeking')
 })
-window.calendar.onToggleSidebar(() => {
+function toggleSidebar(): void {
   settings.update({ sidebarHidden: !settings.get().sidebarHidden })
-})
+}
+window.calendar.onToggleSidebar(toggleSidebar)
+byId('sidebar-toggle', HTMLButtonElement).addEventListener('click', toggleSidebar)
 
 settings.onChange(() => {
   applyLayout()

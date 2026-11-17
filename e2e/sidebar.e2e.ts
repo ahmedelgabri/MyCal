@@ -69,3 +69,11 @@ test('keeps the mini month in place while the calendar list scrolls', async ({ p
   await expect(page.getByText('Extra 30')).toBeInViewport()
   expect((await mini.boundingBox())?.y).toBe(before)
 })
+
+test('toggles the sidebar with the button in the top bar', async ({ page }) => {
+  const width = await page.evaluate(() => window.innerWidth)
+  await page.getByRole('button', { name: 'Toggle sidebar' }).click()
+  await expect.poll(async () => left(page, '.sidebar')).toBeGreaterThanOrEqual(width)
+  await page.getByRole('button', { name: 'Toggle sidebar' }).click()
+  await expect.poll(async () => left(page, '.sidebar')).toBeLessThan(width - 200)
+})

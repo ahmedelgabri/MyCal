@@ -1104,3 +1104,22 @@ svg {
 .zone-picker-offset {
   font-variant-numeric: tabular-nums;
 }
+
+/* The sidebar button sits on the sidebar's side of the top bar; its icon shows that side. */
+.topbar .title {
+  margin-right: auto;
+}
+
+.sidebar-toggle {
+  margin-left: 8px;
+  -webkit-app-region: no-drag;
+}
+
+.app:not(.is-sidebar-right) .sidebar-toggle {
+  order: -1;
+  margin: 0 8px 0 0;
+}
+
+.app:not(.is-sidebar-right) .sidebar-toggle svg {
+  transform: scaleX(-1);
+}
