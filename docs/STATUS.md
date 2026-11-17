@@ -29,7 +29,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 | UI | FullCalendar 7 with Forma, styled after Notion Calendar. Light and dark. |
 | Packaging | `pnpm dist` builds an ad-hoc signed Apple Silicon DMG named MyCal. |
 | Repository | `git@github.com:ahmedelgabri/MyCal.git`, branch `main`. |
-| Tests | 60 unit tests. No end-to-end tests yet: they need a dedicated test account. |
+| Tests | 67 unit tests. End-to-end tests with Playwright run the built app against a fake Google server and a fake EventKit helper, in CI on macOS. |
 
 ## Known limits
 
@@ -42,7 +42,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
 - `.envrc` still has `dotenv_if_exists .env.local`. Vite reads `.env.local` itself, and the line exports the Google client secret into the shell. Remove it by hand if you agree.
 - The app uses the default Electron icon.
-- In `pnpm dev`, every page load logs "ResizeObserver loop completed with undelivered notifications" as an unhandled error. It also happens on older commits; the cause is not investigated yet.
+- In `pnpm dev`, some page loads log "ResizeObserver loop completed with undelivered notifications". FullCalendar 7.1.5's time grid causes it: it applies new sizes inside its own ResizeObserver callback. It is harmless, and a bare time grid with no MyCal code shows it too. The end-to-end tests list it as the only allowed page error.
 
 ## Phases
 
@@ -150,7 +150,7 @@ A first idea, not settled. Revisit once the app can be tested on a second laptop
 - [ ] App icon
 - [ ] Banner and one-click reconnect for disconnected accounts
 - [ ] Read-only ICS feeds for accounts without API access
-- [ ] End-to-end tests against a dedicated test Google account
+- [ ] More end-to-end tests: edit, delete, move, "This event" and "All events", blocks, colors, Mac calendars
 - [ ] Outlook through Microsoft Graph, if needed. An earlier version is in the git history, removed in `feat: remove the Microsoft Outlook integration`
 
 ### Later, only if needed: sync server
