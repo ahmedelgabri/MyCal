@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { columnAt, columnDates, columnOf, nearEdge, startOfWeek } from './panning'
+import { columnAt, columnDates, columnOf, monthOfRows, nearEdge, startOfWeek } from './panning'
 
 const day = (date: number): Date => new Date(2026, 10, date)
 
@@ -53,5 +53,14 @@ describe('startOfWeek', () => {
     expect(startOfWeek(day(18), 1)).toEqual(day(16))
     expect(startOfWeek(day(18), 0)).toEqual(day(15))
     expect(startOfWeek(day(15), 1)).toEqual(day(9))
+  })
+})
+
+describe('monthOfRows', () => {
+  it('names the month that most of the six rows belong to', () => {
+    // Rows from Monday, October 26: one October week, then all of November.
+    expect(monthOfRows(new Date(2026, 9, 26))).toEqual(new Date(2026, 10, 1))
+    expect(monthOfRows(new Date(2026, 10, 9))).toEqual(new Date(2026, 10, 1))
+    expect(monthOfRows(new Date(2026, 10, 16))).toEqual(new Date(2026, 11, 1))
   })
 })

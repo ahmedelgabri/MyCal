@@ -18,8 +18,8 @@ async function positions(page: Page): Promise<{ grid: [number, number]; header: 
   }
 }
 
-async function gridBox(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
-  const box = await page.locator(GRID).boundingBox()
+async function gridBox(page: Page, selector = GRID): Promise<{ x: number; y: number; width: number; height: number }> {
+  const box = await page.locator(selector).boundingBox()
   if (!box) throw new Error('The time grid is missing')
   return box
 }
@@ -31,6 +31,12 @@ async function pan(page: Page, x: number, y: number, steps = 1): Promise<void> {
   await page.mouse.wheel(x, y)
   await page.waitForTimeout(20)
   if (steps > 1) await pan(page, x, y, steps - 1)
+}
+
+async function wheelDown(page: Page, y: number, steps: number): Promise<void> {
+  await page.mouse.wheel(0, y)
+  await page.waitForTimeout(20)
+  if (steps > 1) await wheelDown(page, y, steps - 1)
 }
 
 test('pans the week diagonally; the day header and the hour labels each follow on one axis', async ({ page }) => {
@@ -82,4 +88,26 @@ test('pans day by day in the day view, and leaves the month view alone', async (
   await page.keyboard.press('m')
   await expect(page.locator('.nt-day-number').first()).toBeVisible()
   await expect(page.locator('[data-pan-x]')).toHaveCount(0)
+})
+
+test('scrolls the month view through the weeks without end, resting on a week', async ({ page }) => {
+  await page.keyboard.press('m')
+  const rows = page.locator('[data-month-scroll]')
+  await expect(rows).toBeVisible()
+  const title = await page.locator('#title').textContent()
+  const start = await rows.evaluate((el) => el.scrollTop)
+
+  const box = await gridBox(page, '[data-month-scroll]')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  // More than the half year of weeks drawn below, in two scrolls with a rest between them.
+  await wheelDown(page, box.height, 6)
+  await expect.poll(async () => page.locator('#title').textContent()).not.toBe(title)
+  await expect.poll(async () => rows.evaluate((el) => el.scrollTop)).toBe(start)
+  const later = await page.locator('#title').textContent()
+  await wheelDown(page, box.height, 6)
+  await expect.poll(async () => page.locator('#title').textContent()).not.toBe(later)
+  await expect.poll(async () => rows.evaluate((el) => el.scrollTop)).toBe(start)
+
+  await page.locator('#today').click()
+  await expect.poll(async () => page.locator('#title').textContent()).toBe(title)
 })

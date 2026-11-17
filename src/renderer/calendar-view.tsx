@@ -22,12 +22,14 @@ import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import { placeEvent } from './event-placement'
 import { Icon, WORKING_LOCATION_ICONS } from './icons'
+import { createMonthScroll, MONTH_VIEW } from './month-scroll'
 import {
   addDays,
   columnAt,
   columnDates,
   columnOf,
   isPanView,
+  monthRange,
   nearEdge,
   PAN_VIEWS,
   startOfWeek,
@@ -125,6 +127,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   let focusOffset = 0
   // The grid's width without the hour labels. A guess until the grid exists and can be measured.
   let gridWidth = el.clientWidth
+  // The month view's rows area, for the same reason.
+  let monthSize = { width: el.clientWidth, height: el.clientHeight }
 
   /** The options from Settings, plus the wide range and the column width that make a view pannable. */
   function viewOptions(): CalendarOptions {
@@ -136,7 +140,18 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     })
     return {
       ...next,
-      views: { ...next.views, timeGridWeek: pannable('timeGridWeek'), timeGridDay: pannable('timeGridDay') },
+      views: {
+        ...next.views,
+        timeGridWeek: pannable('timeGridWeek'),
+        timeGridDay: pannable('timeGridDay'),
+        [MONTH_VIEW]: {
+          type: 'dayGrid',
+          visibleRange: monthRange,
+          scrollTimeReset: true,
+          // FullCalendar makes a row a sixth of the grid's width over this ratio, so six rows fill the grid.
+          aspectRatio: monthSize.width / monthSize.height,
+        },
+      },
     }
   }
 
@@ -169,8 +184,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     dayRowClass: 'nt-day-row',
     slotHeaderInnerClass: 'nt-slot-label',
     slotLaneClass: ({ isMinor }) => isMinor && 'nt-slot-minor',
-    dayCellClass: ({ isOther }) => isOther && 'nt-other-day',
-    dayCellTopInnerClass: ({ isOther }) => (isOther ? 'nt-day-number is-other' : 'nt-day-number'),
+    dayCellTopInnerClass: 'nt-day-number',
     columnEventClass: 'nt-column-event',
     columnEventTitleClass: ({ isShort }) => !isShort && 'nt-column-title',
     columnEventTimeClass: ({ isShort }) => !isShort && 'nt-column-time',
@@ -180,7 +194,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     dayHeaderContent: ({ date, isToday, view }) => (
       <>
         <div className="dh-weekday">{date.toLocaleDateString(undefined, { weekday: 'short' })}</div>
-        {view.type !== 'dayGridMonth' && <div className={`dh-date${isToday ? ' is-today' : ''}`}>{date.getDate()}</div>}
+        {view.type !== MONTH_VIEW && <div className={`dh-date${isToday ? ' is-today' : ''}`}>{date.getDate()}</div>}
       </>
     ),
 
@@ -206,7 +220,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       }
       const title = <div className={`${titleClass} ev-title`}>{event.title}</div>
       const { start } = event
-      if (event.allDay || view.type === 'dayGridMonth' || !start) return title
+      if (event.allDay || view.type === MONTH_VIEW || !start) return title
       const end = event.end ?? start
       return (
         <>
@@ -260,7 +274,11 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     viewDidMount: () => {
       sizes.disconnect()
       const grid = panGrid(el)
-      if (!grid) return
+      if (!grid) {
+        const rows = month.attach()
+        if (rows) sizes.observe(rows)
+        return
+      }
       sizes.observe(grid)
       // The grid's content gets its full width one step after the grid appears.
       if (grid.firstElementChild) sizes.observe(grid.firstElementChild)
@@ -269,30 +287,23 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     datesSet: ({ view }) => {
       // The first draw reports its dates before the calendar's API exists; `show` below places it.
       if (!ready) return
-      if (isPanView(view.type)) {
-        place()
-        return
-      }
-      options.onDatesChange({
-        type: view.type as ViewName,
-        start: view.activeStart,
-        end: view.activeEnd,
-        current: calendar.getDate(),
-      })
+      if (isPanView(view.type)) place()
+      else month.place()
     },
   }
 
   // The column width follows the grid's width: a window resize, the sidebar, or wider hour labels. Once
   // the columns have that width, the focus day goes back to the left edge.
   const sizes = new ResizeObserver(() => {
-    const width = panGrid(el)?.clientWidth
-    if (width === undefined) return
-    if (width === gridWidth) {
-      place()
-      return
-    }
-    gridWidth = width
-    applyViewOptions()
+    const grid = panGrid(el)
+    const rows = el.querySelector('[data-month-scroll]')
+    const resized =
+      (grid !== null && grid.clientWidth !== gridWidth) ||
+      (rows !== null && (rows.clientWidth !== monthSize.width || rows.clientHeight !== monthSize.height))
+    if (grid) gridWidth = grid.clientWidth
+    if (rows) monthSize = { width: rows.clientWidth, height: rows.clientHeight }
+    if (resized) applyViewOptions()
+    else placeView()
   })
 
   // FullCalendar is a React component; MyCal draws it here and steers it through its API. Each draw
@@ -309,6 +320,24 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   if (!calendarRef.current) throw new Error('FullCalendar did not start')
   const calendar = calendarRef.current.getApi()
   ready = true
+
+  // What was last reported as in view, to carry a date from one view to the next.
+  let inView = { start: focus, end: focus }
+  function reportView(start: Date, end: Date, current: Date): void {
+    inView = { start, end }
+    const { type } = calendar.view
+    options.onDatesChange({ type: type === MONTH_VIEW ? 'dayGridMonth' : (type as ViewName), start, end, current })
+  }
+  const month = createMonthScroll({
+    el,
+    calendar: () => calendar,
+    weekStart: () => options.settings().weekStart,
+    report: reportView,
+  })
+  function placeView(): void {
+    place()
+    month.place()
+  }
 
   /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
   function pan(): { grid: HTMLElement; columns: Date[]; columnWidth: number; visible: number; buffer: number } | null {
@@ -339,7 +368,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     const last = columns[index + visible - 1]
     if (!first || !last) return
     focus = first
-    options.onDatesChange({ type: calendar.view.type as ViewName, start: first, end: addDays(last, 1), current: first })
+    reportView(first, addDays(last, 1), first)
   }
 
   function show(date: Date): void {
@@ -398,7 +427,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
 
   function applyViewOptions(): void {
     draw()
-    place()
+    placeView()
   }
 
   // FullCalendar has no hooks for these. Events handle their own right-click first and prevent the default.
@@ -450,7 +479,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   function goTo(date: Date): void {
     const { type } = calendar.view
     if (isPanView(type)) show(firstDay(type, date))
-    else calendar.gotoDate(date)
+    else month.goTo(date)
   }
 
   return {
@@ -459,25 +488,20 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     },
     prev: () => {
       if (isPanView(calendar.view.type)) step(-1)
-      else calendar.prev()
+      else month.step(-1)
     },
     next: () => {
       if (isPanView(calendar.view.type)) step(1)
-      else calendar.next()
+      else month.step(1)
     },
     gotoDate: goTo,
     changeView: (view: ViewName) => {
-      // Stay on today when it is in view; otherwise keep the first day shown.
+      // Stay on today when it is in view; otherwise keep the first day shown, or the month's first day.
       const today = startOfDay(new Date())
-      const now = pan()
-      const shown = now ? now.columns.slice(columnOf(now.columns, focus)).slice(0, now.visible) : []
-      const date = shown.some((day) => day.getTime() === today.getTime())
-        ? today
-        : isPanView(calendar.view.type)
-          ? focus
-          : calendar.getDate()
+      const date =
+        today >= inView.start && today < inView.end ? today : isPanView(calendar.view.type) ? focus : month.shown()
       flushSync(() => {
-        calendar.changeView(view)
+        calendar.changeView(view === 'dayGridMonth' ? MONTH_VIEW : view)
       })
       goTo(date)
     },
@@ -488,7 +512,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       const { weekStart: nextWeekStart } = options.settings()
       if (nextWeekStart !== weekStart) {
         weekStart = nextWeekStart
-        goTo(focus)
+        goTo(isPanView(calendar.view.type) ? focus : month.shown())
       }
       calendar.refetchEvents()
     },

@@ -51,3 +51,30 @@ export function nearEdge(index: number, count: number, visible: number): boolean
   const margin = Math.max(visible, 2)
   return index < margin || index > count - visible - margin
 }
+
+/**
+ * The month view draws more weeks than fit, so it can scroll up and down through the weeks. `visible`
+ * rows fill the grid; `buffer` more are drawn above and below. When a scroll comes to rest near either
+ * end, the drawn range moves, so the scrolling has no end.
+ */
+export const MONTH_ROWS = { visible: 6, buffer: 26 }
+
+/**
+ * The weeks drawn around the week row at the grid's top edge. That row's first day is FullCalendar's
+ * current date, which is also the row FullCalendar scrolls to by itself after a draw.
+ */
+export const monthRange = (top: Date): { start: Date; end: Date } => ({
+  start: addDays(top, -MONTH_ROWS.buffer * 7),
+  end: addDays(top, (MONTH_ROWS.visible + MONTH_ROWS.buffer) * 7),
+})
+
+export function nearRowEdge(index: number, count: number): boolean {
+  const margin = MONTH_ROWS.buffer / 2
+  return index < margin || index > count - MONTH_ROWS.visible - margin
+}
+
+/** The month most of the six rows from `top` belong to: the month of the day in their middle. */
+export const monthOfRows = (top: Date): Date => {
+  const middle = addDays(top, (MONTH_ROWS.visible * 7) / 2)
+  return new Date(middle.getFullYear(), middle.getMonth(), 1)
+}

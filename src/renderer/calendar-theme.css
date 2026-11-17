@@ -74,16 +74,8 @@
 }
 
 /* Days outside the month are only dimmed, not shaded. */
-.nt-other-day.nt-other-day {
-  background: transparent;
-}
-
 .nt-day-number.nt-day-number {
   font-size: 12px;
-}
-
-.nt-day-number.is-other {
-  color: var(--text-3);
 }
 
 /* Notion draws only hour lines, and none in the time gutter. */

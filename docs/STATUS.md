@@ -4,7 +4,7 @@ Last updated: 2026-11-17
 
 ## Where things stand
 
-Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events get tested with the repeat field in phase 4. Phase 2, everyday views and settings, is done except for the move to shadcn components, the theme settings and month scrolling. After that comes phase 3, a local event database, background running and notifications. Then phase 4, the views and people features that build on local data. The UI should be stable before automatic sync (phase 5) starts.
+Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events get tested with the repeat field in phase 4. Phase 2, everyday views and settings, is done except for the move to shadcn components and the theme settings. After that comes phase 3, a local event database, background running and notifications. Then phase 4, the views and people features that build on local data. The UI should be stable before automatic sync (phase 5) starts.
 
 Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
@@ -81,7 +81,7 @@ UI work that does not need local data.
 - [x] Move the UI from Preact to React
 - [ ] Tailwind 4 and shadcn on Base UI: rebuild dialogs, menus, pickers and Settings on shadcn components
 - [ ] Settings to switch between FullCalendar's five theme flavors and between color themes
-- [ ] Month view scrolls up and down through the weeks without end
+- [x] Month view scrolls up and down through the weeks without end, resting on a week; the title names the month most of the rows belong to
 - [x] Create events with a double-click or a drag; a single click on an empty slot does nothing
 - [x] Right-click an event: Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting
 - [x] Right-click a calendar: Show only this calendar, Change color, Hide, Make default for new events

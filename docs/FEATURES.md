@@ -37,7 +37,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Working hours shading | ✅ | On by default. |
 | Time zones | ✅ | Up to 4 time zone columns, including this Mac's, managed in the grid's corner: + opens a search by city, region or GMT offset with each zone's current time; drag a name to reorder; click it to rename ("SF") or remove. |
 | Zoom the time grid | ✅ | Taller or shorter hours. |
-| Canvas panning | ✅ | In the day and week views, pan the grid freely with the trackpad, diagonally too: day headers move only sideways, hour labels only up and down. A pan has no end and comes to rest on a day boundary, so a week can start on any day; the title and the mini month follow. Today and the arrows jump. The month view does not pan. No scrollbars in the calendar area. |
+| Canvas panning | ✅ | In the day and week views, pan the grid freely with the trackpad, diagonally too: day headers move only sideways, hour labels only up and down. A pan has no end and comes to rest on a day boundary, so a week can start on any day; the title and the mini month follow. Today and the arrows jump. No scrollbars in the calendar area. The month view scrolls up and down through the weeks, also without end, and rests on a week. |
 | Mini month highlights | ✅ | Highlight the visible range. The mini month stays fixed; the calendar list below it scrolls. |
 | Week start and time format | ✅ | Settings. Default: Monday and 24 hour time. |
 | Command menu | ⬜ | `⌘K`: views, go to date, calendars, new event. |

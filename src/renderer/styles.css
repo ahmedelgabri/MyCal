@@ -1160,6 +1160,15 @@ svg {
   scroll-snap-align: start;
 }
 
+/* A scroll in the month view comes to rest with a week at the top edge. */
+#calendar [data-month-scroll] {
+  scroll-snap-type: y mandatory;
+}
+
+#calendar [data-month-scroll] [role='row'] {
+  scroll-snap-align: start;
+}
+
 /* Right-click and other menus, drawn in the page like macOS menus. */
 .context-menu {
   position: fixed;
