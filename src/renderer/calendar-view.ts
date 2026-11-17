@@ -13,7 +13,7 @@ import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './ed
 import { placeEvent } from './event-placement'
 import { workingLocationIcon } from './icons'
 import type { Settings } from './settings'
-import { element, settingsOptions } from './view-options'
+import { element, settingsOptions, type ViewHandlers } from './view-options'
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 
@@ -25,8 +25,8 @@ interface Options {
   onEventContextMenu(event: CalendarEvent): void
   /** A right-click on empty time, or on an empty part of a day in the all-day row or the month view. */
   onEmptyContextMenu(start: Date, allDay: boolean): void
-  /** The chevron in the corner of the all-day row. */
-  onToggleAllDay(): void
+  /** The time grid's own controls: the all-day chevron and the time zone corner. */
+  handlers: ViewHandlers
   /** A drag or resize; call `revert` if the change is cancelled or fails. */
   onEventMove(event: CalendarEvent, fields: EventFields, revert: () => void): void
   /** A drag across empty time, or a double-click on it (one hour, or one day in the all-day row). */
@@ -94,9 +94,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     initialView: 'timeGridWeek',
     headerToolbar: false,
     height: '100%',
-    ...settingsOptions(options.settings(), () => {
-      options.onToggleAllDay()
-    }),
+    ...settingsOptions(options.settings(), options.handlers),
     nowIndicator: true,
     // Half an hour early so the 8 AM label is not clipped by the all-day row.
     scrollTime: '07:30:00',
@@ -264,9 +262,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     changeView: (view: ViewName) => calendar.changeView(view),
     redraw: () => calendar.refetchEvents(),
     applySettings: () => {
-      const next = settingsOptions(options.settings(), () => {
-        options.onToggleAllDay()
-      })
+      const next = settingsOptions(options.settings(), options.handlers)
       calendar.resetOptions(next, Object.keys(next))
       calendar.refetchEvents()
     },

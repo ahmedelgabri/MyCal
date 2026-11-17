@@ -65,6 +65,34 @@ export async function askScope(kind: 'change' | 'delete'): Promise<EditScope | n
 }
 
 /** Asks before a destructive action; resolves true only when confirmed. */
+/** A one-line text prompt. Resolves with the trimmed text, or null when cancelled. */
+export async function promptText(title: string, label: string, value: string): Promise<string | null> {
+  return showDialog<string>((finish) => {
+    const form = document.createElement('form')
+    const field = document.createElement('input')
+    field.type = 'text'
+    field.value = value
+    field.setAttribute('aria-label', label)
+    field.className = 'dialog-input'
+    form.addEventListener('submit', (e) => {
+      e.preventDefault()
+      finish(field.value.trim())
+    })
+    form.append(field)
+    setTimeout(() => {
+      field.select()
+    })
+    return [
+      heading(title),
+      form,
+      actions(
+        button('Cancel', () => finish(null)),
+        button('Save', () => finish(field.value.trim()), 'primary'),
+      ),
+    ]
+  })
+}
+
 export async function confirmAction(question: string, action: string): Promise<boolean> {
   const result = await showDialog<true>((finish) => [
     heading(question),

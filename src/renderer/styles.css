@@ -204,6 +204,14 @@ svg {
   color: var(--text-2);
 }
 
+/* The ISO week after the month and year: "November 2026 W47". */
+.title .title-week {
+  margin-left: 10px;
+  color: var(--text-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .controls {
   display: flex;
   align-items: center;
@@ -814,6 +822,17 @@ svg {
   font-weight: 600;
 }
 
+.dialog-input {
+  width: 100%;
+  margin: 4px 0 14px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--hover);
+  color: inherit;
+  font: inherit;
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -1023,4 +1042,65 @@ svg {
 
 .mini {
   flex: none;
+}
+
+/* Time zone picker: a search box over a list of zones with their offset and current time. */
+.zone-picker {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-height: 360px;
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.zone-picker input {
+  margin: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--hover);
+  color: inherit;
+  font: inherit;
+}
+
+.zone-picker ul {
+  margin: 0;
+  padding: 0 4px 6px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.zone-picker li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.zone-picker li[aria-selected='true'],
+.zone-picker li:hover {
+  background: var(--active);
+}
+
+.zone-picker-region,
+.zone-picker-offset {
+  color: var(--text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.zone-picker-region {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.zone-picker-offset {
+  font-variant-numeric: tabular-nums;
 }

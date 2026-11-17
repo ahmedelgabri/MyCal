@@ -107,9 +107,9 @@
   gap: 10px;
 }
 
-/* Lines the zone names up with the hour labels below them. */
+/* Lines the zone names up with the hour labels below them; the corner cell has its own right padding. */
 .nt-zone-names {
-  margin: 0 8px 0 12px;
+  margin: 0 0 0 6px;
 }
 
 .nt-zone-time,
@@ -119,9 +119,46 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Zone names are buttons: click to rename or remove, drag onto another to reorder. */
 .nt-zone-name {
+  padding: 2px 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   color: var(--text-3);
+  font: inherit;
   font-size: 10px;
+  cursor: grab;
+}
+
+.nt-zone-name:hover {
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+.nt-zone-names {
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.nt-zone-add {
+  width: 18px;
+  height: 18px;
+  margin-right: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.nt-zone-add:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 
 .nt-column-event.nt-column-event {

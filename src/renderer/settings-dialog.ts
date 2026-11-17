@@ -1,5 +1,4 @@
 import type { Settings, SettingsStore } from './settings'
-import { timeZoneSettings } from './time-zone-settings'
 
 type BooleanSetting = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
 
@@ -125,7 +124,6 @@ export function openSettings(store: SettingsStore): void {
       toggle(store, 'showDeclined', 'Show declined events'),
       toggle(store, 'showWorkingLocation', 'Show working location'),
     ),
-    timeZoneSettings(store),
     section(
       'Sidebar',
       choice(store, 'sidebarSide', 'Position', [

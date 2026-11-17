@@ -5,6 +5,7 @@ import { createAccountsPanel } from './accounts-panel'
 import { createCalendarView, type ViewName } from './calendar-view'
 import { openColorPicker } from './color-picker'
 import { createContextMenus } from './context-menus'
+import { isoWeek } from './dates'
 import { confirmAction } from './dialogs'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
@@ -15,6 +16,7 @@ import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './settings-dialog'
 import { installShortcuts } from './shortcuts'
 import { readJsonSetting, readSetting, writeSetting } from './storage'
+import { zoneHandlers } from './zone-actions'
 
 /** Looks up an element from index.html and checks its type, so a renamed id fails loudly. */
 function byId<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -66,6 +68,7 @@ window.calendar.onToggleSidebar(() => {
 
 settings.onChange(() => {
   applyLayout()
+  renderTitle()
   view.applySettings()
   mini.redraw()
 })
@@ -168,6 +171,27 @@ const mini = createMiniMonth(byId('mini', HTMLElement), {
   showWeekNumbers: () => settings.get().showWeekNumbers,
 })
 
+let shownDates: { type: ViewName; start: Date; end: Date; current: Date } | undefined
+
+/** "November 2026", plus the ISO week in day and week views when week numbers are on. */
+function renderTitle(): void {
+  if (!shownDates) return
+  const { type, start, end, current } = shownDates
+  const month = document.createElement('strong')
+  month.textContent = current.toLocaleDateString(undefined, { month: 'long' })
+  const year = document.createElement('span')
+  year.textContent = String(current.getFullYear())
+  const title: (string | HTMLElement)[] = [month, ' ', year]
+  if (settings.get().showWeekNumbers && type !== 'dayGridMonth') {
+    // The middle of the range, so a Sunday-first week takes the ISO week most of its days are in.
+    const week = document.createElement('span')
+    week.className = 'title-week'
+    week.textContent = `W${isoWeek(new Date((start.getTime() + end.getTime()) / 2))}`
+    title.push(week)
+  }
+  byId('title', HTMLHeadingElement).replaceChildren(...title)
+}
+
 const view = createCalendarView(byId('calendar', HTMLDivElement), {
   colorOf,
   isVisible,
@@ -177,8 +201,11 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
     popover.close()
     void menus.forEvent(event)
   },
-  onToggleAllDay: () => {
-    settings.update({ allDayCollapsed: !settings.get().allDayCollapsed })
+  handlers: {
+    toggleAllDay: () => {
+      settings.update({ allDayCollapsed: !settings.get().allDayCollapsed })
+    },
+    ...zoneHandlers(settings),
   },
   onEmptyContextMenu: (start, allDay) => {
     popover.close()
@@ -194,13 +221,10 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
     panel.setErrors(errors)
     macPanel.setErrors(errors)
   },
-  onDatesChange: ({ type, start, end, current }) => {
-    const month = document.createElement('strong')
-    month.textContent = current.toLocaleDateString(undefined, { month: 'long' })
-    const year = document.createElement('span')
-    year.textContent = String(current.getFullYear())
-    byId('title', HTMLHeadingElement).replaceChildren(month, ' ', year)
-
+  onDatesChange: (dates) => {
+    shownDates = dates
+    renderTitle()
+    const { type, start, end, current } = dates
     for (const button of document.querySelectorAll<HTMLButtonElement>('.views button')) {
       button.setAttribute('aria-checked', String(button.dataset['view'] === type))
     }
