@@ -1,7 +1,6 @@
-import { dragAcrossEmptyTime, expect, signIn, test } from './app'
+import { dragAcrossEmptyTime, expect, lastLane, shownDays, signIn, test } from './app'
 
-const dates = async (page: import('@playwright/test').Page): Promise<string> =>
-  (await page.locator('.dh-date').allTextContents()).join(',')
+const dates = async (page: import('@playwright/test').Page): Promise<string> => (await shownDays(page)).join(',')
 
 test('shows events from a signed-in Google account', async ({ page }) => {
   await signIn(page)
@@ -27,9 +26,9 @@ test('switches between day, week and month views', async ({ page }) => {
   await page.keyboard.press('m')
   await expect(page.locator('.nt-day-number').first()).toBeVisible()
   await page.keyboard.press('d')
-  await expect(page.locator('.dh-date')).toHaveCount(1)
+  await expect.poll(async () => shownDays(page)).toHaveLength(1)
   await page.keyboard.press('w')
-  await expect(page.locator('.dh-date')).toHaveCount(7)
+  await expect.poll(async () => shownDays(page)).toHaveLength(7)
 })
 
 test('opens the new event form after dragging across empty time, and still navigates', async ({ page }) => {
@@ -46,7 +45,7 @@ test('opens the new event form after dragging across empty time, and still navig
 
 test('creates an event on double-click, not on a single click', async ({ page }) => {
   await signIn(page)
-  const lane = page.getByRole('row', { name: 'Timed' }).getByRole('cell').last()
+  const lane = await lastLane(page)
   await lane.click({ position: { x: 20, y: 300 } })
   await expect(page.locator('dialog[open]')).toHaveCount(0)
 

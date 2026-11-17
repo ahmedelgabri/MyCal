@@ -2,7 +2,14 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import { _electron as electron, test as base, expect, type ElectronApplication, type Page } from '@playwright/test'
+import {
+  _electron as electron,
+  test as base,
+  expect,
+  type ElectronApplication,
+  type Locator,
+  type Page,
+} from '@playwright/test'
 
 import { startFakeGoogle, type FakeCalendar, type FakeGoogle } from './fake-google'
 
@@ -135,9 +142,45 @@ export async function signIn(page: Page): Promise<void> {
   await expect(page.locator('#account-list')).toContainText(EMAIL)
 }
 
-/** Drags down across empty time in the last day column, the way a user creates an event. */
+/**
+ * The text of each match that is in view sideways in the calendar. The day and week views draw more days
+ * than fit, for panning, so a plain locator also finds the days off to both sides.
+ */
+export async function inView(page: Page, selector: string): Promise<string[]> {
+  return page.evaluate((sel) => {
+    // The pannable grid when there is one: day headers also slide out of view behind the hour labels.
+    const area = (
+      document.querySelector('[data-pan-x][data-pan-y]') ?? document.querySelector('#calendar')
+    )?.getBoundingClientRect()
+    if (!area) return []
+    return [...document.querySelectorAll(sel)]
+      .filter((el) => {
+        const box = el.getBoundingClientRect()
+        const middle = box.left + box.width / 2
+        return middle > area.left && middle < area.right
+      })
+      .map((el) => el.textContent)
+  }, selector)
+}
+
+/** The day numbers in the header that are in view. */
+export const shownDays = async (page: Page): Promise<string[]> => inView(page, '.dh-date')
+
+/** The last day column in view, where tests click on empty time. */
+export async function lastLane(page: Page): Promise<Locator> {
+  const days = await inView(page, '.dh-date')
+  const all = await page.locator('.dh-date').allTextContents()
+  // Day numbers repeat across months, so find the run of days in view rather than one number.
+  const first = all.findIndex((_, i) => days.every((day, offset) => all[i + offset] === day))
+  return page
+    .getByRole('row', { name: 'Timed' })
+    .getByRole('cell')
+    .nth(first + days.length - 1)
+}
+
+/** Drags down across empty time in the last day column in view, the way a user creates an event. */
 export async function dragAcrossEmptyTime(page: Page): Promise<void> {
-  const lane = page.getByRole('row', { name: 'Timed' }).getByRole('cell').last()
+  const lane = await lastLane(page)
   const box = await lane.boundingBox()
   if (!box) throw new Error('The time grid has no day columns')
   const x = box.x + box.width / 2

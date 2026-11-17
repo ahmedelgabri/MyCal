@@ -36,6 +36,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - **Blocks only follow changes made in MyCal.** Changes made in Google Calendar or macOS Calendar reach blocks once automatic sync exists (phase 5).
 - **Series edits and blocks.** For "All events", only the edited occurrence's block follows.
 - **Moving events** works only within one Google account or within the calendars on this Mac. Recurring events and blocks cannot move yet.
+- **Panning depends on a FullCalendar internal.** MyCal supplies its own scroll syncer for FullCalendar's pannable time grid ([DECISIONS.md](DECISIONS.md)). Check panning after each FullCalendar update; the end-to-end tests in `e2e/panning.e2e.ts` cover it.
 - **Calendar access in dev.** In `pnpm dev`, macOS grants calendar access to the terminal app, not to MyCal. Any process in that terminal can read your calendars. Revoke it in System Settings, Privacy & Security, Calendars once the packaged app works.
 
 ## Known issues
@@ -76,6 +77,7 @@ UI work that does not need local data.
 - [x] Up to 4 time zone columns, the current one included (default: only the current one)
 - [x] Zoom the time grid with `⌘+` and `⌘−`
 - [x] Mini month highlights the visible range
+- [x] Pan the day and week views like a canvas: any direction with the trackpad, resting on a day boundary. The day header moves only sideways, the hour labels only up and down. The month view does not pan
 - [x] Create events with a double-click or a drag; a single click on an empty slot does nothing
 - [x] Right-click an event: Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting
 - [x] Right-click a calendar: Show only this calendar, Change color, Hide, Make default for new events
@@ -103,7 +105,6 @@ UI work that builds on local data.
 
 - [ ] N-day view, 1 to 7 days
 - [ ] Year view with FullCalendar's multi-month plugin
-- [ ] Trackpad swipe for next and previous
 - [ ] Repeat field in the event form: none, daily, weekly, monthly, yearly, custom. Written as an RRULE to Google and as a recurrence rule to EventKit
 - [ ] Test recurring events on Google and Mac: "This event" and "All events" for drag, edit and delete
 - [ ] Stack copies of one event as overlapping cards, each with its calendar's border color. Copies are MyCal blocks and the same invite on several calendars, matched by iCalendar UID

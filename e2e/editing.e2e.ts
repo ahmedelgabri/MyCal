@@ -1,4 +1,4 @@
-import { EMAIL, expect, signIn, test } from './app'
+import { EMAIL, expect, lastLane, signIn, test } from './app'
 
 test('moves an event to another calendar of the same account', async ({ page, google }) => {
   await signIn(page)
@@ -26,7 +26,7 @@ test('offers no other calendars for an event whose account has only one', async 
 
 test('creates an event from the form', async ({ page, google }) => {
   await signIn(page)
-  const lane = page.getByRole('row', { name: 'Timed' }).getByRole('cell').last()
+  const lane = await lastLane(page)
   await lane.dblclick({ position: { x: 20, y: 300 } })
   const dialog = page.locator('dialog[open]')
   await dialog.getByPlaceholder('Add title').fill('Dentist')
@@ -63,7 +63,7 @@ test('blocks an event on another calendar as busy', async ({ page, google }) => 
 
 test('creates an out of office event with its decline options', async ({ page, google }) => {
   await signIn(page)
-  const lane = page.getByRole('row', { name: 'Timed' }).getByRole('cell').last()
+  const lane = await lastLane(page)
   await lane.dblclick({ position: { x: 20, y: 300 } })
   const dialog = page.locator('dialog[open]')
   await dialog.getByLabel('Type').selectOption({ label: 'Out of office' })
@@ -85,7 +85,7 @@ test('creates an out of office event with its decline options', async ({ page, g
 
 test('creates a working location, and offers types only on the main calendar', async ({ page, google }) => {
   await signIn(page)
-  const lane = page.getByRole('row', { name: 'Timed' }).getByRole('cell').last()
+  const lane = await lastLane(page)
   await lane.dblclick({ position: { x: 20, y: 300 } })
   const dialog = page.locator('dialog[open]')
   await dialog.locator('select[name="calendar"]').selectOption({ label: `Team · ${EMAIL}` })

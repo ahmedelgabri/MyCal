@@ -1,0 +1,173 @@
+import type { CalendarOptions } from 'fullcalendar'
+import type { Scroller, ScrollerSyncerInterface } from 'fullcalendar/protected-api'
+
+type ScrollerInterface = Parameters<ScrollerSyncerInterface['handleChildren']>[0][number]
+type Plugin = NonNullable<CalendarOptions['plugins']>[number]
+type StartHandler = (isDevice: boolean) => void
+type ScrollHandler = (isDevice: boolean, scroll: number) => void
+
+/** How long after a wheel event a scroll still counts as the user's own, as FullCalendar's scrollers do. */
+const WHEEL_MS = 500
+
+// Listeners for the whole page; FullCalendar never destroys its syncers, so they cannot own any.
+let mouseIsDown = false
+let lastWheel = -Infinity
+document.addEventListener(
+  'wheel',
+  () => {
+    lastWheel = performance.now()
+  },
+  { capture: true, passive: true },
+)
+document.addEventListener(
+  'mousedown',
+  () => {
+    mouseIsDown = true
+  },
+  true,
+)
+document.addEventListener(
+  'mouseup',
+  () => {
+    mouseIsDown = false
+  },
+  true,
+)
+
+/**
+ * True while a scroll comes from the user: the trackpad or wheel, or a drag that scrolls at the edges.
+ * Other scroll events come from layout, such as a position clamped when the content gets narrower.
+ */
+export const isUserScroll = (): boolean => mouseIsDown || performance.now() - lastWheel < WHEEL_MS
+
+/**
+ * Keeps a group of FullCalendar scrollers at the same position on one axis. The pannable time grid needs
+ * two: one moves the day header and the all-day row sideways with the grid, the other moves the hour
+ * labels up and down with it.
+ *
+ * FullCalendar's free package has the pannable layout but leaves this class to its paid scrollgrid
+ * plugin. This is MyCal's own, written against the internal `ScrollerSyncerInterface`, so a FullCalendar
+ * update can break it; docs/DECISIONS.md has the reasons.
+ */
+class ScrollSync implements ScrollerSyncerInterface {
+  private els: HTMLElement[] = []
+  /** Positions this class set itself. The scroll event each one causes must not be copied back. */
+  private readonly echoes = new WeakMap<HTMLElement, number>()
+  private scrolling = false
+  private readonly startHandlers = new Set<StartHandler>()
+  private readonly endHandlers = new Set<StartHandler>()
+  private readonly scrollHandlers = new Set<ScrollHandler>()
+
+  public constructor(private readonly horizontal = false) {}
+
+  /** Marks the group's elements, so MyCal's code and styles can find them: the grid itself has both. */
+  private get mark(): string {
+    return this.horizontal ? 'panX' : 'panY'
+  }
+
+  private read(el: HTMLElement): number {
+    return this.horizontal ? el.scrollLeft : el.scrollTop
+  }
+
+  private write(el: HTMLElement, position: number): void {
+    if (this.read(el) === position) return
+    if (this.horizontal) el.scrollLeft = position
+    else el.scrollTop = position
+    // Read back: the browser may round or clamp what was asked for.
+    this.echoes.set(el, this.read(el))
+  }
+
+  private readonly onScrollEnd = (): void => {
+    this.scrolling = false
+  }
+
+  private readonly onScroll = (e: Event): void => {
+    const source = e.currentTarget as HTMLElement
+    const position = this.read(source)
+    if (this.echoes.get(source) === position) {
+      this.echoes.delete(source)
+      return
+    }
+    for (const el of this.els) if (el !== source) this.write(el, position)
+
+    const isDevice = isUserScroll()
+    if (!this.scrolling) {
+      this.scrolling = true
+      for (const handler of this.startHandlers) handler(isDevice)
+    }
+    for (const handler of this.scrollHandlers) handler(isDevice, position)
+    // The time grid remembers where the user scrolled only when told a scroll ended, and returns to that
+    // place on every redraw. MyCal redraws in the middle of a pan, so it is told on every step.
+    if (isDevice) for (const handler of this.endHandlers) handler(true)
+  }
+
+  public handleChildren(scrollers: (ScrollerInterface | null)[]): void {
+    const els = scrollers.filter((s) => s !== null).map((s) => (s as Scroller).listener.el)
+    if (els.length === this.els.length && els.every((el, i) => el === this.els[i])) return
+    const position = this.els[0] ? this.read(this.els[0]) : undefined
+    this.unbind()
+    this.els = els
+    for (const el of els) {
+      el.dataset[this.mark] = ''
+      el.addEventListener('scroll', this.onScroll, { passive: true })
+      el.addEventListener('scrollend', this.onScrollEnd)
+      if (position !== undefined) this.write(el, position)
+    }
+  }
+
+  private unbind(): void {
+    for (const el of this.els) {
+      el.removeEventListener('scroll', this.onScroll)
+      el.removeEventListener('scrollend', this.onScrollEnd)
+    }
+    this.els = []
+  }
+
+  public destroy(): void {
+    this.unbind()
+  }
+
+  public get x(): number {
+    return this.els[0]?.scrollLeft ?? 0
+  }
+
+  public get y(): number {
+    return this.els[0]?.scrollTop ?? 0
+  }
+
+  public scrollTo({ x, y }: { x?: number; y?: number }): void {
+    const position = this.horizontal ? x : y
+    if (position === undefined) return
+    for (const el of this.els) this.write(el, position)
+  }
+
+  public addScrollStartListener(handler: StartHandler): void {
+    this.startHandlers.add(handler)
+  }
+
+  public removeScrollStartListener(handler: StartHandler): void {
+    this.startHandlers.delete(handler)
+  }
+
+  public addScrollEndListener(handler: StartHandler): void {
+    this.endHandlers.add(handler)
+  }
+
+  public removeScrollEndListener(handler: StartHandler): void {
+    this.endHandlers.delete(handler)
+  }
+
+  public addScrollListener(handler: ScrollHandler): void {
+    this.scrollHandlers.add(handler)
+  }
+
+  public removeScrollListener(handler: ScrollHandler): void {
+    this.scrollHandlers.delete(handler)
+  }
+}
+
+/** The grid that pans both ways, inside a calendar element. Absent in the month view. */
+export const panGrid = (calendarEl: HTMLElement): HTMLElement | null =>
+  calendarEl.querySelector<HTMLElement>('[data-pan-x][data-pan-y]')
+
+export const scrollSyncPlugin: Plugin = { name: 'mycal-scroll-sync', scrollerSyncerClass: ScrollSync }

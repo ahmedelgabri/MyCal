@@ -2,6 +2,25 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-17: Our own scroll syncer for canvas panning
+
+**Decision.** The day and week views pan like a canvas with FullCalendar's pannable time grid, which the free package contains. That layout needs a "scroller syncer" to keep the day header, the all-day row and the hour labels moving with the grid. FullCalendar ships one only in its paid scrollgrid plugin, so MyCal supplies its own (`src/renderer/scroll-sync.ts`) through the plugin slot the free package has for it.
+
+**Why.** The layout already does what MyCal needs: a day header that moves only sideways, hour labels that move only up and down, and a grid that moves both ways. The other paths cost more:
+
+- **FullCalendar Premium.** As of v7 its licenses are a paid commercial one, a non-commercial one for registered non-profits only, and AGPLv3 for projects that are fully open source. None fits a personal app without paying or adopting AGPLv3.
+- **Another library.** None of the ones checked offers endless sideways panning. EventCalendar (MIT) came closest; Schedule-X charges for drag features; TOAST UI Calendar is archived. A switch would mean rewriting the calendar layer and most end-to-end tests.
+- **Our own grid.** Notion Calendar does this. It gives full control, but means rebuilding event layout, drag, resize and selection.
+
+**What we accepted.**
+
+- MyCal writes its own version of a feature FullCalendar sells. The MIT license of the free package allows it; MyCal uses none of the paid code.
+- The syncer is written against `ScrollerSyncerInterface` and reads each scroller's element, both internal to FullCalendar. An update can break panning, so `e2e/panning.e2e.ts` must pass after every FullCalendar update.
+
+**How panning works.** A view draws its window of days plus a buffer on each side (two weeks in the week view, one in the day view). When a pan nears either end, MyCal moves the drawn range and shifts the scroll position by the same amount, so the pan has no end. CSS scroll snap brings it to rest on a day boundary.
+
+**Revisit when.** FullCalendar changes the syncer interface, or the workarounds grow. The next step would be our own time grid.
+
 ## 2026-11-17: Preact for the UI
 
 **Decision.** The renderer's UI is built from Preact components, with `@preact/signals` for shared state and `@tanstack/preact-query` for data loaded from the main process. TanStack Router comes in only if MyCal gets more than one screen.

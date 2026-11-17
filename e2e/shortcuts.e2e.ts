@@ -1,6 +1,6 @@
 import type { ElectronApplication, Page } from '@playwright/test'
 
-import { expect, test } from './app'
+import { expect, shownDays, test } from './app'
 
 async function openSettings(app: ElectronApplication, page: Page): Promise<import('@playwright/test').Locator> {
   await app.evaluate(({ Menu }) => {
@@ -9,7 +9,7 @@ async function openSettings(app: ElectronApplication, page: Page): Promise<impor
   return page.getByRole('dialog', { name: 'Settings' })
 }
 
-const dates = async (page: Page): Promise<string> => (await page.locator('.dh-date').allTextContents()).join(',')
+const dates = async (page: Page): Promise<string> => (await shownDays(page)).join(',')
 
 test('reassigns a page shortcut', async ({ app, page }) => {
   const thisWeek = await dates(page)

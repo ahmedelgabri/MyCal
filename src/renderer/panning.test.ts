@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+
+import { columnAt, columnDates, columnOf, nearEdge, startOfWeek } from './panning'
+
+const day = (date: number): Date => new Date(2026, 10, date)
+
+describe('columnDates', () => {
+  it('leaves out weekends when they are hidden', () => {
+    expect(columnDates(day(20), day(24), false)).toEqual([day(20), day(23)])
+  })
+})
+
+describe('columnOf', () => {
+  const columns = columnDates(day(16), day(30), false)
+
+  it('gives the next Monday for a hidden weekend day', () => {
+    expect(columns[columnOf(columns, day(21))]).toEqual(day(23))
+  })
+
+  it('gives the last column for a day past the range', () => {
+    expect(columnOf(columns, new Date(2027, 0, 1))).toBe(columns.length - 1)
+  })
+})
+
+describe('columnAt', () => {
+  it('rounds to the nearest column', () => {
+    expect(columnAt(149, 100, 35, 7)).toBe(1)
+    expect(columnAt(151, 100, 35, 7)).toBe(2)
+  })
+
+  it('stops where a full window still fits', () => {
+    expect(columnAt(9999, 100, 35, 7)).toBe(28)
+    expect(columnAt(-20, 100, 35, 7)).toBe(0)
+  })
+})
+
+describe('nearEdge', () => {
+  it('is false around the middle of the drawn range and true near both ends', () => {
+    expect(nearEdge(14, 35, 7)).toBe(false)
+    expect(nearEdge(6, 35, 7)).toBe(true)
+    expect(nearEdge(22, 35, 7)).toBe(true)
+  })
+
+  it('keeps a margin in the day view, where one column fills the window', () => {
+    expect(nearEdge(7, 15, 1)).toBe(false)
+    expect(nearEdge(1, 15, 1)).toBe(true)
+    expect(nearEdge(13, 15, 1)).toBe(true)
+  })
+})
+
+describe('startOfWeek', () => {
+  it('follows the week start setting', () => {
+    expect(startOfWeek(day(18), 1)).toEqual(day(16))
+    expect(startOfWeek(day(18), 0)).toEqual(day(15))
+    expect(startOfWeek(day(15), 1)).toEqual(day(9))
+  })
+})

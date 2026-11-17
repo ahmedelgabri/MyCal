@@ -8,10 +8,23 @@ import 'fullcalendar/skeleton.css'
 import 'fullcalendar/themes/forma/theme.css'
 import './calendar-theme.css'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
-import { daySpan, formatTime } from './dates'
+import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import { placeEvent } from './event-placement'
 import { Icon, WORKING_LOCATION_ICONS } from './icons'
+import {
+  addDays,
+  columnAt,
+  columnDates,
+  columnOf,
+  isPanView,
+  nearEdge,
+  PAN_VIEWS,
+  startOfWeek,
+  visibleColumns,
+  type PanViewName,
+} from './panning'
+import { isUserScroll, panGrid, scrollSyncPlugin } from './scroll-sync'
 import type { Settings } from './settings'
 import { settingsOptions, type ViewHandlers } from './view-options'
 
@@ -96,14 +109,37 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     }
   }
 
+  // The first day shown in the day and week views. FullCalendar draws more days around it, see panning.ts.
+  let focus = startOfDay(new Date())
+  // How far, in pixels, a pan has moved past the focus day's left edge.
+  let focusOffset = 0
+  // The grid's width without the hour labels. A guess until the grid exists and can be measured.
+  let gridWidth = el.clientWidth
+
+  /** The options from Settings, plus the wide range and the column width that make a view pannable. */
+  function viewOptions(): CalendarOptions {
+    const next = settingsOptions(options.settings(), options.handlers)
+    const pannable = (name: PanViewName): object => ({
+      duration: { days: PAN_VIEWS[name].days + 2 * PAN_VIEWS[name].buffer },
+      // Exactly one window of columns fills the grid; the rest is reached by panning.
+      dayMinWidth: gridWidth / visibleColumns(name, options.settings().showWeekends),
+    })
+    return {
+      ...next,
+      views: { ...next.views, timeGridWeek: pannable('timeGridWeek'), timeGridDay: pannable('timeGridDay') },
+    }
+  }
+
   // A typed variable, so every callback below is checked against FullCalendar's types.
   const calendarOptions: CalendarOptions = {
-    plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin, formaTheme],
+    plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin, formaTheme, scrollSyncPlugin],
     initialView: 'timeGridWeek',
     headerToolbar: false,
     height: '100%',
-    ...settingsOptions(options.settings(), options.handlers),
+    ...viewOptions(),
     nowIndicator: true,
+    // Panning moves the drawn range; the grid must stay at the hour the user scrolled to.
+    scrollTimeReset: false,
     // Half an hour early so the 8 AM label is not clipped by the all-day row.
     scrollTime: '07:30:00',
     slotDuration: '00:30:00',
@@ -212,7 +248,20 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       options.onEventClick(event.extendedProps['event'] as CalendarEvent, eventEl.getBoundingClientRect())
     },
 
+    viewDidMount: () => {
+      sizes.disconnect()
+      const grid = panGrid(el)
+      if (!grid) return
+      sizes.observe(grid)
+      // The grid's content gets its full width one step after the grid appears.
+      if (grid.firstElementChild) sizes.observe(grid.firstElementChild)
+    },
+
     datesSet: ({ view }) => {
+      if (isPanView(view.type)) {
+        place()
+        return
+      }
       options.onDatesChange({
         type: view.type as ViewName,
         start: view.activeStart,
@@ -222,6 +271,106 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     },
   }
   const calendar = new Calendar(el, calendarOptions)
+
+  /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
+  function pan(): { grid: HTMLElement; columns: Date[]; columnWidth: number; visible: number; buffer: number } | null {
+    const { type, activeStart, activeEnd } = calendar.view
+    const grid = panGrid(el)
+    if (!isPanView(type) || !grid) return null
+    const { showWeekends } = options.settings()
+    const columns = columnDates(activeStart, activeEnd, showWeekends)
+    const visible = visibleColumns(type, showWeekends)
+    const columnWidth = grid.scrollWidth / columns.length
+    // Until FullCalendar has measured the grid, the columns are squeezed into it and positions mean nothing.
+    if (Math.abs(columnWidth * visible - grid.clientWidth) > 1) return null
+    return { grid, columns, columnWidth, visible, buffer: PAN_VIEWS[type].buffer }
+  }
+
+  /** Puts the focus day at the grid's left edge, or as far past it as the pan was, and reports the days in view. */
+  function place(): void {
+    const now = pan()
+    if (!now) return
+    const { grid, columns, columnWidth, visible } = now
+    const index = columnOf(columns, focus)
+    grid.scrollLeft = index * columnWidth + focusOffset
+    reportDays(columns, index, visible)
+  }
+
+  function reportDays(columns: Date[], index: number, visible: number): void {
+    const first = columns[index]
+    const last = columns[index + visible - 1]
+    if (!first || !last) return
+    focus = first
+    options.onDatesChange({ type: calendar.view.type as ViewName, start: first, end: addDays(last, 1), current: first })
+  }
+
+  function show(date: Date): void {
+    const { type } = calendar.view
+    if (!isPanView(type)) return
+    focus = startOfDay(date)
+    focusOffset = 0
+    calendar.gotoDate(addDays(focus, -PAN_VIEWS[type].buffer))
+    place()
+  }
+
+  function step(direction: -1 | 1): void {
+    const now = pan()
+    if (!now) return
+    const day = now.columns[columnOf(now.columns, focus) + direction * now.visible]
+    if (day) show(day)
+  }
+
+  /** The day a view opens on: a week view shows a whole week, from the week start in Settings. */
+  const firstDay = (view: ViewName, date: Date): Date =>
+    view === 'timeGridWeek' ? startOfWeek(date, options.settings().weekStart) : date
+
+  // The title and the mini calendar follow the pan, and the drawn range moves before the pan can reach
+  // its end. Scroll events do not bubble, so this listens on the way down.
+  el.addEventListener(
+    'scroll',
+    (e) => {
+      if (!isUserScroll()) return
+      const now = pan()
+      if (!now || e.target !== now.grid) return
+      const { grid, columns, columnWidth, visible, buffer } = now
+      const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
+      const day = columns[index]
+      if (!day) return
+      focusOffset = grid.scrollLeft - index * columnWidth
+      if (day.getTime() === focus.getTime()) return
+      focus = day
+      if (nearEdge(index, columns.length, visible)) {
+        // The redraw returns the grid to the last height FullCalendar recorded, which this scroll step
+        // has not reached yet: the syncer records it only after this listener.
+        const top = grid.scrollTop
+        calendar.gotoDate(addDays(day, -buffer))
+        place()
+        grid.scrollTop = top
+      } else {
+        reportDays(columns, index, visible)
+      }
+    },
+    { capture: true, passive: true },
+  )
+
+  // The column width follows the grid's width: a window resize, the sidebar, or wider hour labels. Once
+  // the columns have that width, the focus day goes back to the left edge.
+  const sizes = new ResizeObserver(() => {
+    const width = panGrid(el)?.clientWidth
+    if (width === undefined) return
+    if (width === gridWidth) {
+      place()
+      return
+    }
+    gridWidth = width
+    applyViewOptions()
+  })
+
+  function applyViewOptions(): void {
+    const next = viewOptions()
+    calendar.resetOptions(next, Object.keys(next))
+    place()
+  }
 
   // FullCalendar has no hooks for these. Events handle their own right-click first and prevent the default.
   el.addEventListener('contextmenu', (e) => {
@@ -267,17 +416,50 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   }
 
   calendar.render()
+  show(firstDay('timeGridWeek', new Date()))
+  let { weekStart } = options.settings()
+
+  function goTo(date: Date): void {
+    const { type } = calendar.view
+    if (isPanView(type)) show(firstDay(type, date))
+    else calendar.gotoDate(date)
+  }
 
   return {
-    today: () => calendar.today(),
-    prev: () => calendar.prev(),
-    next: () => calendar.next(),
-    gotoDate: (date: Date) => calendar.gotoDate(date),
-    changeView: (view: ViewName) => calendar.changeView(view),
+    today: () => {
+      goTo(new Date())
+    },
+    prev: () => {
+      if (isPanView(calendar.view.type)) step(-1)
+      else calendar.prev()
+    },
+    next: () => {
+      if (isPanView(calendar.view.type)) step(1)
+      else calendar.next()
+    },
+    gotoDate: goTo,
+    changeView: (view: ViewName) => {
+      // Stay on today when it is in view; otherwise keep the first day shown.
+      const today = startOfDay(new Date())
+      const now = pan()
+      const shown = now ? now.columns.slice(columnOf(now.columns, focus)).slice(0, now.visible) : []
+      const date = shown.some((day) => day.getTime() === today.getTime())
+        ? today
+        : isPanView(calendar.view.type)
+          ? focus
+          : calendar.getDate()
+      calendar.changeView(view)
+      goTo(date)
+    },
     redraw: () => calendar.refetchEvents(),
     applySettings: () => {
-      const next = settingsOptions(options.settings(), options.handlers)
-      calendar.resetOptions(next, Object.keys(next))
+      applyViewOptions()
+      // A new week start moves the week in view to start on that day; other settings leave a pan alone.
+      const { weekStart: nextWeekStart } = options.settings()
+      if (nextWeekStart !== weekStart) {
+        weekStart = nextWeekStart
+        goTo(focus)
+      }
       calendar.refetchEvents()
     },
     reload: () => {

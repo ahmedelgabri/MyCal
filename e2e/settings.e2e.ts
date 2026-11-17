@@ -1,6 +1,6 @@
 import type { ElectronApplication, Page } from '@playwright/test'
 
-import { expect, signIn, test } from './app'
+import { expect, inView, shownDays, signIn, test } from './app'
 import type { FakeCalendar } from './fake-google'
 
 /** Clicks MyCal > Settings… in the app menu, as ⌘, does. */
@@ -46,7 +46,7 @@ test('remembers settings after a reload', async ({ app, page, google }) => {
 
 test('switches to 12 hour time and a Sunday week start', async ({ app, page }) => {
   await expect(page.locator('.nt-slot-label', { hasText: '08:00' })).toHaveCount(1)
-  await expect(page.locator('.dh-weekday').first()).toHaveText('Mon')
+  await expect.poll(async () => (await inView(page, '.dh-weekday'))[0]).toBe('Mon')
 
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
@@ -54,17 +54,17 @@ test('switches to 12 hour time and a Sunday week start', async ({ app, page }) =
   await dialog.getByLabel('Week starts on').selectOption({ label: 'Sunday' })
 
   await expect(page.locator('.nt-slot-label', { hasText: '8 AM' })).toHaveCount(1)
-  await expect(page.locator('.dh-weekday').first()).toHaveText('Sun')
+  await expect.poll(async () => (await inView(page, '.dh-weekday'))[0]).toBe('Sun')
   // The first header cell is the blank one above the week numbers.
   await expect(page.locator('.mini-weekday:not(:empty)').first()).toHaveText('S')
 })
 
 test('hides weekends and week numbers', async ({ app, page }) => {
-  await expect(page.locator('.dh-date')).toHaveCount(7)
+  await expect.poll(async () => shownDays(page)).toHaveLength(7)
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByLabel('Show weekends').uncheck()
-  await expect(page.locator('.dh-date')).toHaveCount(5)
+  await expect.poll(async () => shownDays(page)).toHaveLength(5)
   await expect(page.locator('#title .title-week')).toHaveText(/^W\d+$/u)
   await dialog.getByLabel('Show week numbers').uncheck()
   await expect(page.locator('#title .title-week')).toHaveCount(0)
