@@ -1,5 +1,6 @@
 import type { CalendarEvent, InviteResponse } from '../shared/types'
 import { formatEventTime } from './dates'
+import { meetingLink, type MeetingLink } from './meeting'
 
 const RESPONSE_LABELS: Record<InviteResponse, string> = {
   pending: 'Not answered',
@@ -53,6 +54,26 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
   return node
 }
 
+const VIDEO_ICON =
+  'M2.5 5.5A1.5 1.5 0 0 1 4 4h5.5A1.5 1.5 0 0 1 11 5.5v5A1.5 1.5 0 0 1 9.5 12H4a1.5 1.5 0 0 1-1.5-1.5v-5ZM11 7l2.5-1.5v5L11 9'
+
+/** "Join Zoom" with a camera in Zoom's color, or "Join meeting" for an app MyCal doesn't know. */
+function joinButton({ url, app }: MeetingLink): HTMLAnchorElement {
+  const join = document.createElement('a')
+  join.className = 'popover-join'
+  join.href = url
+  join.target = '_blank'
+  if (app) join.style.setProperty('--meeting', app.color)
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 16 16')
+  svg.setAttribute('aria-hidden', 'true')
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+  path.setAttribute('d', VIDEO_ICON)
+  svg.append(path)
+  join.append(svg, `Join ${app?.name ?? 'meeting'}`)
+  return join
+}
+
 export function createEventPopover(options: Options): EventPopover {
   const root = el('div', 'popover')
   root.hidden = true
@@ -101,12 +122,8 @@ export function createEventPopover(options: Options): EventPopover {
       rows.push(el('div', 'popover-row popover-block', `Blocked on ${[...new Set(names)].join(', ')}`))
     }
 
-    if (filled(event.videoUrl)) {
-      const join = el('a', 'popover-join', 'Join meeting')
-      join.href = event.videoUrl
-      join.target = '_blank'
-      rows.push(join)
-    }
+    const meeting = meetingLink(event)
+    if (meeting) rows.push(joinButton(meeting))
     if (filled(event.location)) rows.push(el('div', 'popover-row popover-location', event.location))
     if (filled(event.description)) rows.push(el('div', 'popover-description', plainText(event.description)))
 

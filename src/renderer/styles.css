@@ -587,14 +587,25 @@ svg {
 }
 
 .popover-join {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 10px 0 0 22px;
   padding: 5px 10px;
   border-radius: var(--radius);
-  background: #2383e2;
+  background: var(--meeting, #2383e2);
   color: #fff;
   font-weight: 500;
   text-decoration: none;
+}
+
+.popover-join svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
 }
 
 .popover-description {
