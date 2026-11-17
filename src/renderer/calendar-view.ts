@@ -70,6 +70,20 @@ function workingLocationIcon(kind: WorkingLocation): SVGSVGElement {
 export function createCalendarView(el: HTMLElement, options: Options): CalendarView {
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
   let cache: { key: string; events: CalendarEvent[] } | undefined
+  // Fetches can overlap, such as the first, empty load and the reload after a sign-in. Only the newest may
+  // fill the cache; otherwise a slow older fetch would replace newer events at the next redraw.
+  let newestFetch = 0
+
+  async function fetchEvents(key: string, start: Date, end: Date): Promise<CalendarEvent[]> {
+    newestFetch += 1
+    const fetchId = newestFetch
+    const result = await window.calendar.events(start.toISOString(), end.toISOString())
+    if (fetchId === newestFetch) {
+      cache = { key, events: result.events }
+      options.onErrors(result.errors)
+    }
+    return result.events
+  }
 
   const toInput = (event: CalendarEvent): EventInput => {
     const placement = placeEvent(event)
@@ -158,14 +172,10 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
 
     events: async (info: EventSourceFuncInfo): Promise<EventInput[]> => {
       const key = `${info.startStr}|${info.endStr}`
-      if (cache?.key !== key) {
-        const result = await window.calendar.events(info.start.toISOString(), info.end.toISOString())
-        cache = { key, events: result.events }
-        options.onErrors(result.errors)
-      }
+      const events = cache?.key === key ? cache.events : await fetchEvents(key, info.start, info.end)
       const showDeclined = options.showDeclined()
       const showWorkingLocation = options.showWorkingLocation()
-      return cache.events
+      return events
         .filter(
           (e) =>
             options.isVisible(e.sourceId) &&
