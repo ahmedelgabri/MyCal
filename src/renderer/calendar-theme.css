@@ -100,6 +100,30 @@
   font-size: 10.5px;
 }
 
+/* With extra time zones, each zone gets a column of labels; the local one is last, next to the grid. */
+.nt-slot-label.nt-slot-label,
+.nt-zone-names {
+  display: flex;
+  gap: 10px;
+}
+
+/* Lines the zone names up with the hour labels below them. */
+.nt-zone-names {
+  margin: 0 8px 0 12px;
+}
+
+.nt-zone-time,
+.nt-zone-name {
+  min-width: 34px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.nt-zone-name {
+  color: var(--text-3);
+  font-size: 10px;
+}
+
 .nt-column-event.nt-column-event {
   border-inline-start-width: 3px;
   border-radius: 4px;

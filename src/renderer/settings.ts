@@ -15,6 +15,8 @@ export interface Settings {
   showWorkingLocation: boolean
   /** Height of a half-hour slot in pixels; ⌘+ and ⌘− step through ZOOM_LEVELS. */
   slotHeight: number
+  /** Up to three more time zones shown next to the local one, as IANA names like `America/Los_Angeles`. */
+  timeZones: string[]
   sidebarSide: 'left' | 'right'
   /** The sidebar slides in over the calendar when the pointer reaches its edge. */
   hideSidebar: boolean
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showDeclined: false,
   showWorkingLocation: true,
   slotHeight: 24,
+  timeZones: [],
   sidebarSide: 'right',
   hideSidebar: false,
 }

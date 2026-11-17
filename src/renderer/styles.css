@@ -683,6 +683,8 @@ svg {
 
 .settings-dialog {
   width: 420px;
+  max-height: 85vh;
+  overflow-y: auto;
 }
 
 .settings-section {

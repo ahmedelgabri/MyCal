@@ -6,12 +6,23 @@ const timeOptions = (use24Hour: boolean): Intl.DateTimeFormatOptions =>
     ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
     : { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' }
 
-export const formatTime = (date: Date, use24Hour: boolean, locale?: string): string =>
-  date.toLocaleTimeString(locale, timeOptions(use24Hour))
+export const formatTime = (date: Date, use24Hour: boolean, locale?: string, timeZone?: string): string =>
+  date.toLocaleTimeString(locale, { ...timeOptions(use24Hour), timeZone })
 
-/** Hour labels in the time grid: "08:00", or "8 AM". */
-export const formatHour = (date: Date, use24Hour: boolean, locale?: string): string =>
-  use24Hour ? formatTime(date, true, locale) : date.toLocaleTimeString(locale, { hour: 'numeric', hourCycle: 'h12' })
+/** Hour labels in the time grid: "08:00", or "8 AM". Zones with half-hour offsets show their minutes. */
+export function formatHour(date: Date, use24Hour: boolean, locale?: string, timeZone?: string): string {
+  if (use24Hour) return formatTime(date, true, locale, timeZone)
+  const minutes = new Intl.DateTimeFormat('en', { minute: 'numeric', timeZone }).format(date)
+  return minutes === '0'
+    ? date.toLocaleTimeString(locale, { hour: 'numeric', hourCycle: 'h12', timeZone })
+    : formatTime(date, false, locale, timeZone)
+}
+
+/** A short name for a time zone at a given moment, such as "PST" or "GMT+1". */
+export function timeZoneLabel(timeZone: string, date: Date, locale?: string): string {
+  const parts = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'short' }).formatToParts(date)
+  return parts.find((part) => part.type === 'timeZoneName')?.value ?? timeZone
+}
 
 export const startOfDay = (d: Date): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 

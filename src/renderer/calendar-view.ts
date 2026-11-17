@@ -8,11 +8,12 @@ import 'fullcalendar/skeleton.css'
 import 'fullcalendar/themes/forma/theme.css'
 import './calendar-theme.css'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
-import { daySpan, formatHour, formatTime } from './dates'
+import { daySpan, formatTime } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays } from './editing'
 import { placeEvent } from './event-placement'
 import { workingLocationIcon } from './icons'
 import type { Settings } from './settings'
+import { element, settingsOptions } from './view-options'
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 
@@ -44,29 +45,7 @@ export interface CalendarView {
   reload: () => void
 }
 
-const element = (className: string, text: string): HTMLElement => {
-  const el = document.createElement('div')
-  el.className = className
-  el.textContent = text
-  return el
-}
-
 const DOUBLE_CLICK_MS = 400
-
-/** The FullCalendar options that come from Settings. */
-function settingsOptions(
-  settings: Settings,
-): Pick<CalendarOptions, 'firstDay' | 'weekends' | 'weekNumbers' | 'businessHours' | 'slotMinHeight'> {
-  return {
-    slotMinHeight: settings.slotHeight,
-    firstDay: settings.weekStart,
-    weekends: settings.showWeekends,
-    weekNumbers: settings.showWeekNumbers,
-    businessHours: settings.shadeWorkingHours
-      ? { daysOfWeek: [1, 2, 3, 4, 5], startTime: settings.workStart, endTime: settings.workEnd }
-      : false,
-  }
-}
 
 export function createCalendarView(el: HTMLElement, options: Options): CalendarView {
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
@@ -103,11 +82,6 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     }
   }
 
-  const slotLabel =
-    (): CalendarOptions['slotHeaderContent'] =>
-    ({ date, isMinor }) =>
-      isMinor ? '' : formatHour(date, options.settings().use24Hour)
-
   let lastClick: { time: number; at: number } | undefined
 
   // A typed variable, so every callback below is checked against FullCalendar's types.
@@ -126,7 +100,6 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     dayMaxEvents: true,
     // Below this height an event gets one line with title and start time, like Notion.
     eventShortHeight: 34,
-    allDayHeaderContent: '',
     // ISO weeks, as most of Europe counts them.
     weekNumberCalculation: 'ISO',
     eventOrder: 'order,start,-duration,allDay,title',
@@ -146,8 +119,6 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     columnEventTitleClass: ({ isShort }) => !isShort && 'nt-column-title',
     columnEventTimeClass: ({ isShort }) => !isShort && 'nt-column-time',
     eventClass: ({ isPast }) => isPast && 'is-past',
-
-    slotHeaderContent: slotLabel(),
 
     dayHeaderContent: ({ date, isToday, view }) => {
       const weekday = element('dh-weekday', date.toLocaleDateString(undefined, { weekday: 'short' }))
@@ -277,10 +248,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     changeView: (view: ViewName) => calendar.changeView(view),
     redraw: () => calendar.refetchEvents(),
     applySettings: () => {
-      const changed = settingsOptions(options.settings())
-      for (const [name, value] of Object.entries(changed)) calendar.setOption(name as keyof CalendarOptions, value)
-      // A new function makes FullCalendar draw the hour labels again in the new format.
-      calendar.setOption('slotHeaderContent', slotLabel())
+      const next = settingsOptions(options.settings())
+      calendar.resetOptions(next, Object.keys(next))
       calendar.refetchEvents()
     },
     reload: () => {

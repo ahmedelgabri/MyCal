@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { daySpan, formatEventTime, monthGrid } from './dates'
+import { daySpan, formatEventTime, formatHour, monthGrid, timeZoneLabel } from './dates'
 
 const iso = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -89,5 +89,23 @@ describe('daySpan', () => {
 
   it('does not add a day for an event that ends at midnight', () => {
     expect(daySpan(new Date(2026, 10, 30), new Date(2026, 11, 2))).toEqual({ start: '2026-11-30', end: '2026-12-02' })
+  })
+})
+
+describe('time zone columns', () => {
+  const noonUtc = new Date('2026-11-18T12:00:00Z')
+
+  it('writes the hour in another zone', () => {
+    expect(formatHour(noonUtc, true, 'en-US', 'America/Los_Angeles')).toBe('04:00')
+    expect(formatHour(noonUtc, false, 'en-US', 'America/Los_Angeles')).toBe('4 AM')
+  })
+
+  it('keeps the minutes for zones with half-hour offsets', () => {
+    expect(formatHour(noonUtc, true, 'en-US', 'Asia/Kolkata')).toBe('17:30')
+    expect(formatHour(noonUtc, false, 'en-US', 'Asia/Kolkata')).toMatch(/^5:30\sPM$/u)
+  })
+
+  it('names the zone briefly', () => {
+    expect(timeZoneLabel('America/Los_Angeles', noonUtc, 'en-US')).toBe('PST')
   })
 })
