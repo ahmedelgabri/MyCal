@@ -8,8 +8,9 @@ import 'fullcalendar/skeleton.css'
 import 'fullcalendar/themes/forma/theme.css'
 import './calendar-theme.css'
 import type { CalendarEvent, EventFields, SourceError, WorkingLocation } from '../shared/types'
-import { daySpan, daysTouched, FIRST_DAY_OF_WEEK } from './dates'
+import { daySpan, FIRST_DAY_OF_WEEK } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays } from './editing'
+import { placeEvent } from './event-placement'
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 
@@ -71,32 +72,19 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   let cache: { key: string; events: CalendarEvent[] } | undefined
 
   const toInput = (event: CalendarEvent): EventInput => {
-    const range = { start: new Date(event.start), end: new Date(event.end) }
-    // Working locations sit in the all-day row even when they cover part of a day, like in Google Calendar.
-    const span = event.allDay
-      ? null
-      : event.workingLocation
-        ? daysTouched(range.start, range.end)
-        : daySpan(range.start, range.end)
+    const placement = placeEvent(event)
     return {
       id: `${event.sourceId}|${event.id}`,
       title: event.title,
-      start: span?.start ?? event.start,
-      end: span?.end ?? event.end,
-      allDay: event.allDay || span !== null,
+      start: placement.start,
+      end: placement.end,
+      allDay: placement.allDay,
       color: event.color ?? options.colorOf(event.sourceId),
-      className: joinClassNames(
-        !event.busy && 'is-free',
-        event.response && `is-${event.response}`,
-        event.blockOf && 'is-block',
-        event.workingLocation && 'is-working-location',
-      ),
+      className: joinClassNames(...placement.classNames),
       // Only events the user may change can be dragged; the calendar must be writable too.
       editable: event.editable,
-      // A long timed event moves by whole days in the all-day row; resizing it there would lose its times.
-      durationEditable: event.editable && span === null,
-      // Working locations go first in the all-day row.
-      extendedProps: { event, spansDays: span !== null, order: event.workingLocation ? 0 : 1 },
+      durationEditable: event.editable && !placement.spansDays,
+      extendedProps: { event, spansDays: placement.spansDays, order: placement.order },
     }
   }
 
