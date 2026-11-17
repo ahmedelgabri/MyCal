@@ -93,16 +93,23 @@ test('zooms the time grid from the View menu and remembers it', async ({ app, pa
   await expect.poll(async () => hourHeight(page)).toBe(normal)
 })
 
-test('adds a time zone column next to the local one', async ({ app, page }) => {
+test('adds a named time zone column and moves it', async ({ app, page }) => {
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('button', { name: 'Add time zone' }).click()
-  await dialog.getByLabel('Time zone 1').selectOption('America/Los_Angeles')
+  await dialog.getByLabel('Time zone 1', { exact: true }).selectOption('America/Los_Angeles')
+  await dialog.getByLabel('Name for time zone 1').fill('SF')
+  await dialog.getByLabel('Name for time zone 1').press('Enter')
 
-  const eight = page.locator('.nt-slot-label').filter({ hasText: /08:00$/u })
+  const names = page.locator('.nt-zone-name')
+  // The local zone's short name depends on the machine: GMT+1 here, UTC on CI.
+  await expect(names).toHaveText(['SF', /^(GMT|UTC)/u])
+  const eight = page.locator('.nt-slot-label').filter({ hasText: /08:00/u }).first()
   await expect(eight.locator('.nt-zone-time')).toHaveCount(2)
-  await expect(page.locator('.nt-zone-name').first()).toHaveText(/^P[SD]T$/u)
 
-  await dialog.getByRole('button', { name: 'Remove' }).click()
-  await expect(page.locator('.nt-zone-name')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Move time zone 1 right' }).click()
+  await expect(names).toHaveText([/^(GMT|UTC)/u, 'SF'])
+
+  await dialog.getByRole('button', { name: 'Remove time zone 2' }).click()
+  await expect(names).toHaveCount(0)
 })

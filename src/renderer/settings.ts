@@ -1,6 +1,18 @@
 import { readJsonSetting, writeSetting } from './storage'
 
 /** Everything the Settings window controls. Missing values fall back to the defaults below. */
+export interface ZoneColumn {
+  zone: string
+  label: string
+}
+
+export const LOCAL_ZONE = 'local'
+export const MAX_ZONE_COLUMNS = 4
+
+/** The IANA zone a column shows; this Mac's zone for the local column. */
+export const zoneOf = (column: ZoneColumn): string =>
+  column.zone === LOCAL_ZONE ? Intl.DateTimeFormat().resolvedOptions().timeZone : column.zone
+
 export interface Settings {
   /** 0 is Sunday, 1 is Monday, as in Date.getDay(). */
   weekStart: number
@@ -15,8 +27,11 @@ export interface Settings {
   showWorkingLocation: boolean
   /** Height of a half-hour slot in pixels; ⌘+ and ⌘− step through ZOOM_LEVELS. */
   slotHeight: number
-  /** Up to three more time zones shown next to the local one, as IANA names like `America/Los_Angeles`. */
-  timeZones: string[]
+  /**
+   * The time grid's hour columns, left to right: up to four, one of them this Mac's zone (`zone: 'local'`).
+   * Other zones are IANA names like `America/Los_Angeles`; an empty label shows the zone's short name.
+   */
+  zoneColumns: ZoneColumn[]
   sidebarSide: 'left' | 'right'
   /** Toggled with ⌘\ or View > Toggle Sidebar. */
   sidebarHidden: boolean
@@ -35,7 +50,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showDeclined: false,
   showWorkingLocation: true,
   slotHeight: 24,
-  timeZones: [],
+  zoneColumns: [{ zone: 'local', label: '' }],
   sidebarSide: 'right',
   sidebarHidden: false,
   revealSidebarAtEdge: true,

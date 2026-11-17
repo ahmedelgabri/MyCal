@@ -719,7 +719,7 @@ svg {
 /* Settings window (⌘,) */
 
 .settings-dialog {
-  width: 420px;
+  width: 520px;
   max-height: 85vh;
   overflow-y: auto;
 }
@@ -744,6 +744,31 @@ svg {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+/* A zone row: picker, name, then the move and remove buttons. */
+.settings-zone {
+  display: grid;
+  grid-template-columns: 1fr 90px auto auto auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-zone select,
+.settings-zone-local {
+  min-width: 0;
+}
+
+.settings-zone-local {
+  color: var(--text-2);
+}
+
+.dialog-button.is-small {
+  padding: 3px 7px;
+}
+
+.dialog-button:disabled {
+  opacity: 0.35;
 }
 
 .settings-times {
@@ -837,7 +862,9 @@ svg {
 .editor select,
 .editor textarea,
 .settings-row select,
-.settings-times input {
+.settings-times input,
+.settings-zone select,
+.settings-zone input {
   font: inherit;
   color: inherit;
   background: var(--hover);

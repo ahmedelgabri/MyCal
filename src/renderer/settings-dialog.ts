@@ -1,4 +1,5 @@
 import type { Settings, SettingsStore } from './settings'
+import { timeZoneSettings } from './time-zone-settings'
 
 type BooleanSetting = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
 
@@ -82,61 +83,6 @@ function section(title: string, ...rows: HTMLElement[]): HTMLElement {
   return el
 }
 
-const MAX_EXTRA_ZONES = 3
-const ALL_ZONES = Intl.supportedValuesOf('timeZone')
-const zoneName = (zone: string): string => zone.replaceAll('_', ' ')
-
-/** Up to three more time zones next to the local one; each row picks a zone or removes it. */
-function timeZones(store: SettingsStore): HTMLElement {
-  const el = document.createElement('section')
-  el.className = 'settings-section'
-
-  const render = (): void => {
-    const zones = store.get().timeZones
-    const save = (next: string[]): void => {
-      store.update({ timeZones: next })
-      render()
-    }
-    const heading = document.createElement('h3')
-    heading.textContent = 'Time zones'
-    const local = document.createElement('div')
-    local.className = 'settings-row'
-    local.textContent = `${zoneName(Intl.DateTimeFormat().resolvedOptions().timeZone)} (this Mac)`
-
-    const rows = zones.map((zone, i) => {
-      const row = document.createElement('div')
-      row.className = 'settings-row'
-      const select = document.createElement('select')
-      select.setAttribute('aria-label', `Time zone ${i + 1}`)
-      select.append(...ALL_ZONES.map((z) => new Option(zoneName(z), z, false, z === zone)))
-      select.addEventListener('change', () => {
-        save(zones.with(i, select.value))
-      })
-      const remove = document.createElement('button')
-      remove.type = 'button'
-      remove.className = 'dialog-button'
-      remove.textContent = 'Remove'
-      remove.addEventListener('click', () => {
-        save(zones.toSpliced(i, 1))
-      })
-      row.append(select, remove)
-      return row
-    })
-
-    const add = document.createElement('button')
-    add.type = 'button'
-    add.className = 'dialog-button'
-    add.textContent = 'Add time zone'
-    add.hidden = zones.length >= MAX_EXTRA_ZONES
-    add.addEventListener('click', () => {
-      save([...zones, 'UTC'])
-    })
-    el.replaceChildren(heading, ...rows, local, add)
-  }
-  render()
-  return el
-}
-
 let open: HTMLDialogElement | undefined
 
 /** Changes apply as soon as they are made; the window only closes. */
@@ -179,7 +125,7 @@ export function openSettings(store: SettingsStore): void {
       toggle(store, 'showDeclined', 'Show declined events'),
       toggle(store, 'showWorkingLocation', 'Show working location'),
     ),
-    timeZones(store),
+    timeZoneSettings(store),
     section(
       'Sidebar',
       choice(store, 'sidebarSide', 'Position', [

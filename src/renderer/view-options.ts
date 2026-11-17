@@ -1,7 +1,7 @@
 import type { CalendarOptions } from 'fullcalendar'
 
 import { formatHour, timeZoneLabel } from './dates'
-import type { Settings } from './settings'
+import { zoneOf, type Settings } from './settings'
 
 export const element = (className: string, text: string): HTMLElement => {
   const el = document.createElement('div')
@@ -17,7 +17,8 @@ const WEEKDAYS = [1, 2, 3, 4, 5]
  * makes FullCalendar draw the labels again after a change.
  */
 export function settingsOptions(settings: Settings): CalendarOptions {
-  const { use24Hour, timeZones } = settings
+  const { use24Hour, zoneColumns } = settings
+  const zones = zoneColumns.map((column) => zoneOf(column))
   return {
     slotMinHeight: settings.slotHeight,
     firstDay: settings.weekStart,
@@ -27,21 +28,21 @@ export function settingsOptions(settings: Settings): CalendarOptions {
       ? { daysOfWeek: WEEKDAYS, startTime: settings.workStart, endTime: settings.workEnd }
       : false,
 
-    // Extra time zones get their own labels to the left of the local one, as in Google Calendar.
+    // Each zone column gets its own hour labels, in the order set in Settings.
     slotHeaderContent: ({ date, isMinor }) => {
       if (isMinor) return ''
-      const zones = [...timeZones, undefined]
       return { domNodes: zones.map((zone) => element('nt-zone-time', formatHour(date, use24Hour, undefined, zone))) }
     },
 
     // The zones' short names sit above their columns, in the all-day row's header.
     allDayHeaderContent: () => {
-      if (timeZones.length === 0) return ''
+      if (zoneColumns.length < 2) return ''
       const now = new Date()
-      const zones = [...timeZones, Intl.DateTimeFormat().resolvedOptions().timeZone]
       const names = document.createElement('div')
       names.className = 'nt-zone-names'
-      names.append(...zones.map((zone) => element('nt-zone-name', timeZoneLabel(zone, now))))
+      names.append(
+        ...zoneColumns.map((column, i) => element('nt-zone-name', column.label || timeZoneLabel(zones[i] ?? '', now))),
+      )
       return { domNodes: [names] }
     },
   }
