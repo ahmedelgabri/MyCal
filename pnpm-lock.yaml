@@ -178,9 +178,18 @@ importers:
       '@fontsource-variable/inter':
         specifier: ^5.3.0
         version: 5.3.0
+      '@preact/signals':
+        specifier: 2.11.4
+        version: 2.11.4(preact@10.29.8)
+      '@tanstack/preact-query':
+        specifier: 5.105.3
+        version: 5.105.3(preact@10.29.8)
       fullcalendar:
         specifier: ^7.1.5
         version: 7.1.5(temporal-polyfill@1.0.8)
+      preact:
+        specifier: 10.29.8
+        version: 10.29.8
       temporal-polyfill:
         specifier: ^1.0.8
         version: 1.0.8
@@ -701,6 +710,14 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
+  '@preact/signals-core@1.14.5':
+    resolution: {integrity: sha512-vcRv7Ityz5JVmeiVqIluLFzT/PDS/AlhHUpw3/aUWqcVUs6bDGIPXE/6RSC4evBNWYvnniozg5Syfj33al3gkg==}
+
+  '@preact/signals@2.11.4':
+    resolution: {integrity: sha512-Rb+5RPo9gWSaHtzJeauhHxiC8KP/IF2DEPkHPEOGOnuy2wnJzRqyeLRankUCYd6ADqtxS6GnWGv6Ie343d8aYw==}
+    peerDependencies:
+      preact: '>= 10.25.0 || >=11.0.0-0'
+
   '@rolldown/binding-android-arm-eabi@1.2.19':
     resolution: {integrity: sha512-e+Ebe0WT+9tbXmNKPIiC8YrWAHYwug3m6i4p3rZGGulfZri1jtI4HslT+OZnFf/OIHowWF71DTlHwXBP2SiA7A==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -812,6 +829,14 @@ packages:
   '@szmarczak/http-timer@4.0.6':
     resolution: {integrity: sha512-4BAffykYOgO+5nzBWYwE3W90sBgLJoUPRWWcL8wlyiM8IB8ipJz3UMJ9KXQd1RKQXpKp8Tutn80HZtWsu2u76w==}
     engines: {node: '>=10'}
+
+  '@tanstack/preact-query@5.105.3':
+    resolution: {integrity: sha512-jGMaE4sTZS7KDJgI1pmXSDGnYN3Kj6FQxurMMWc9Mtevdh4TDpYJte+okKVOGaAk73BJARilrSy7dgtFFU1gdg==}
+    peerDependencies:
+      preact: ^10.0.0 || ^11.0.0-0
+
+  '@tanstack/query-core@5.105.3':
+    resolution: {integrity: sha512-v1rbNy7MB/4Akth7CQH+CerV13K7Ok9hAusEsfz4sCjDdu3/kOSJPoWfoB+YjdEX1eBFBWKNAGE5nqZCgdlHDw==}
 
   '@tybys/wasm-util@0.10.4':
     resolution: {integrity: sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==}
@@ -2688,6 +2713,13 @@ snapshots:
     dependencies:
       playwright: 1.64.1
 
+  '@preact/signals-core@1.14.5': {}
+
+  '@preact/signals@2.11.4(preact@10.29.8)':
+    dependencies:
+      '@preact/signals-core': 1.14.5
+      preact: 10.29.8
+
   '@rolldown/binding-android-arm-eabi@1.2.19':
     optional: true
 
@@ -2747,6 +2779,13 @@ snapshots:
   '@szmarczak/http-timer@4.0.6':
     dependencies:
       defer-to-connect: 2.0.1
+
+  '@tanstack/preact-query@5.105.3(preact@10.29.8)':
+    dependencies:
+      '@tanstack/query-core': 5.105.3
+      preact: 10.29.8
+
+  '@tanstack/query-core@5.105.3': {}
 
   '@tybys/wasm-util@0.10.4':
     dependencies:

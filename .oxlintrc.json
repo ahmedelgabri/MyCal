@@ -54,7 +54,7 @@
   "overrides": [
     {
       // The renderer runs in a sandboxed browser page.
-      "files": ["src/renderer/**/*.ts"],
+      "files": ["src/renderer/**/*.{ts,tsx}"],
       "env": { "browser": true }
     },
     {
