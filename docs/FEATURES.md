@@ -74,6 +74,8 @@ Planned: `⌘K` command menu, `⌘,` settings, `⌘+` and `⌘−` zoom, and key
 | Recurring events | 🧪 | Edit, move or delete "This event" or "All events". |
 | Create a recurring event | ⬜ | Repeat field in the event form: none, daily, weekly, monthly, yearly, custom. |
 | Move an event to another calendar | ⬜ |  |
+| Invite guests | ⬜ | Add and remove guests in the event form; see who accepted. Google calendars only: EventKit cannot add guests. |
+| Guest autocomplete | ⬜ | Suggests people from the contacts of every connected Google account, including the Workspace directory. |
 | Hide declined events | ✅ | Hidden by default. "Show declined events" in the sidebar. |
 
 ## Blocks
