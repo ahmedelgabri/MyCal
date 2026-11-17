@@ -40,7 +40,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   build:
-    name: Build the macOS app
+    name: Build and test the macOS app
     needs: check
     # Apple Silicon, with Xcode for the Swift EventKit helper.
     runs-on: macos-latest
@@ -64,3 +64,6 @@ jobs:
       # Without OAuth client IDs the app builds but cannot sign in, so the DMG is not uploaded.
       - name: Build helper, app and DMG
         run: nix develop --command pnpm dist
+      # Runs the app built above against fake calendar data; see AGENTS.md. Electron downloads its binary lazily.
+      - name: End-to-end tests
+        run: nix develop --command bash -c 'pnpm exec install-electron && pnpm exec playwright test'
