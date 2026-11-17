@@ -1142,11 +1142,11 @@ svg {
   color: var(--text-2);
 }
 
-/* No scrollbars anywhere; the calendar, sidebar and lists still scroll with the trackpad. */
-* {
+/* No scrollbars in the calendar area; it still scrolls with the trackpad. The sidebar and lists keep theirs. */
+#calendar * {
   scrollbar-width: none;
 }
 
-*::-webkit-scrollbar {
+#calendar *::-webkit-scrollbar {
   display: none;
 }
