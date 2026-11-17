@@ -81,7 +81,9 @@ UI work that does not need local data.
 - [x] Move the UI from Preact to React
 - [x] Tailwind 4 and the shadcn setup on Base UI; a Colors setting switches between MyCal's colors and shadcn's seven base colors
 - [x] A setting for the calendar's look: FullCalendar's five shadcn flavors, or the current look. The flavors are shown as shipped; MyCal's own header and labels are not yet tuned for each
-- [ ] A setting for the component style (Mira, Lyra or Rhea), with dialogs, menus, pickers and Settings rebuilt on shadcn components
+- [x] A setting for the component style (Mira, Lyra or Rhea); the Settings window is built on those components
+- [ ] Rebuild the event form, the small dialogs, the menus, the pickers and the event popover on shadcn components
+- [ ] Choose one calendar look, one component style and one color theme; delete the others
 - [x] Month view scrolls up and down through the weeks without end, resting on a week; the title names the month most of the rows belong to
 - [x] Create events with a double-click or a drag; a single click on an empty slot does nothing
 - [x] Right-click an event: Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting

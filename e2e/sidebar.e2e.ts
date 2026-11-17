@@ -1,6 +1,6 @@
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 
-import { expect, signIn, test } from './app'
+import { expect, pick, signIn, test } from './app'
 
 async function clickMenu(app: ElectronApplication, id: string): Promise<void> {
   await app.evaluate(({ Menu }, itemId) => {
@@ -20,7 +20,7 @@ test('puts the sidebar on the right by default, and on the left when asked', asy
   expect(await left(page, '.sidebar')).toBeGreaterThan(await left(page, '.main'))
 
   const dialog = await openSettings(app, page)
-  await dialog.getByLabel('Position').selectOption({ label: 'Left' })
+  await pick(dialog, 'Position', 'Left')
   await expect.poll(async () => left(page, '.sidebar')).toBeLessThan(await left(page, '.main'))
 })
 
@@ -46,7 +46,7 @@ test('toggles the sidebar from the View menu and shows it only at the window edg
 test('shows week numbers in the mini month, following the setting', async ({ app, page }) => {
   await expect(page.locator('.mini-week', { hasText: /^47$/u })).toHaveCount(1)
   const dialog = await openSettings(app, page)
-  await dialog.getByLabel('Show week numbers').uncheck()
+  await dialog.getByRole('switch', { name: 'Show week numbers' }).uncheck()
   await expect(page.locator('.mini-week')).toHaveCount(0)
 })
 

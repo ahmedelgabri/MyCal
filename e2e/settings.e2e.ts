@@ -1,6 +1,6 @@
 import type { ElectronApplication, Page } from '@playwright/test'
 
-import { expect, inView, shownDays, signIn, test } from './app'
+import { expect, inView, pick, shownDays, signIn, test } from './app'
 import type { FakeCalendar } from './fake-google'
 
 /** Clicks MyCal > Settings… in the app menu, as ⌘, does. */
@@ -28,7 +28,7 @@ test('opens from the app menu and shows declined events when asked', async ({ ap
 
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await dialog.getByLabel('Show declined events').check()
+  await dialog.getByRole('switch', { name: 'Show declined events' }).check()
   await expect(page.locator('.ev-title', { hasText: 'Skipped review' })).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Done' }).click()
@@ -39,7 +39,7 @@ test('remembers settings after a reload', async ({ app, page, google }) => {
   withDeclinedInvite(google.calendars)
   await signIn(page)
   await openSettings(app)
-  await page.getByRole('dialog', { name: 'Settings' }).getByLabel('Show declined events').check()
+  await page.getByRole('dialog', { name: 'Settings' }).getByRole('switch', { name: 'Show declined events' }).check()
   await page.reload()
   await expect(page.locator('.ev-title', { hasText: 'Skipped review' })).toBeVisible()
 })
@@ -50,8 +50,8 @@ test('switches to 12 hour time and a Sunday week start', async ({ app, page }) =
 
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await dialog.getByLabel('Time format').selectOption({ label: '12 hour (1:00 PM)' })
-  await dialog.getByLabel('Week starts on').selectOption({ label: 'Sunday' })
+  await pick(dialog, 'Time format', '12 hour (1:00 PM)')
+  await pick(dialog, 'Week starts on', 'Sunday')
 
   await expect(page.locator('.nt-slot-label', { hasText: '8 AM' })).toHaveCount(1)
   await expect.poll(async () => (await inView(page, '.dh-weekday'))[0]).toBe('Sun')
@@ -63,10 +63,10 @@ test('hides weekends and week numbers', async ({ app, page }) => {
   await expect.poll(async () => shownDays(page)).toHaveLength(7)
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await dialog.getByLabel('Show weekends').uncheck()
+  await dialog.getByRole('switch', { name: 'Show weekends' }).uncheck()
   await expect.poll(async () => shownDays(page)).toHaveLength(5)
   await expect(page.locator('#title .title-week')).toHaveText(/^W\d+$/u)
-  await dialog.getByLabel('Show week numbers').uncheck()
+  await dialog.getByRole('switch', { name: 'Show week numbers' }).uncheck()
   await expect(page.locator('#title .title-week')).toHaveCount(0)
 })
 
@@ -99,9 +99,9 @@ test('switches between light and dark', async ({ app, page }) => {
   await expect.poll(theme).toBe('system')
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await dialog.getByLabel('Theme').selectOption({ label: 'Dark' })
+  await pick(dialog, 'Theme', 'Dark')
   await expect.poll(theme).toBe('dark')
-  await dialog.getByLabel('Theme').selectOption({ label: 'Light' })
+  await pick(dialog, 'Theme', 'Light')
   await expect.poll(theme).toBe('light')
 })
 
@@ -111,7 +111,7 @@ test('switches the color theme for the whole window', async ({ app, page }) => {
   const mycal = await sidebar()
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await dialog.getByLabel('Colors').selectOption({ label: 'Mauve' })
+  await pick(dialog, 'Colors', 'Mauve')
   await expect.poll(sidebar).not.toBe(mycal)
 
   await page.reload()
@@ -125,7 +125,7 @@ test('switches the calendar look and stays on the same days', async ({ app, page
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
 
-  await dialog.getByLabel('Calendar look').selectOption({ label: 'Pulse' })
+  await pick(dialog, 'Calendar look', 'Pulse')
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect.poll(async () => shownDays(page)).toEqual(days)
 

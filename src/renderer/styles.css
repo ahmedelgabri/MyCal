@@ -724,71 +724,12 @@ svg {
   font-size: 12px;
 }
 
-/* Settings window (⌘,) */
-
-.settings-dialog {
-  width: 520px;
-  max-height: 85vh;
-  overflow-y: auto;
-}
-
-.settings-section {
-  display: grid;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.settings-section h3 {
-  margin: 0;
-  color: var(--text-3);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.settings-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-/* A zone row: picker, name, then the move and remove buttons. */
-.settings-zone {
-  display: grid;
-  grid-template-columns: 1fr 90px auto auto auto;
-  align-items: center;
-  gap: 6px;
-}
-
-.settings-zone select,
-.settings-zone-local {
-  min-width: 0;
-}
-
-.settings-zone-local {
-  color: var(--text-2);
-}
-
 .dialog-button.is-small {
   padding: 3px 7px;
 }
 
 .dialog-button:disabled {
   opacity: 0.35;
-}
-
-.settings-times {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-3);
-}
-
-.settings-row input[type='checkbox'] {
-  margin: 0;
-  accent-color: var(--text-2);
 }
 
 /* Declined events, when shown: outlined and struck through. */
@@ -881,11 +822,7 @@ svg {
 
 .editor input,
 .editor select,
-.editor textarea,
-.settings-row select,
-.settings-times input,
-.settings-zone select,
-.settings-zone input {
+.editor textarea {
   font: inherit;
   color: inherit;
   background: var(--hover);
@@ -1124,24 +1061,6 @@ svg {
 
 .app:not(.is-sidebar-right) .sidebar-toggle svg {
   transform: scaleX(-1);
-}
-
-/* A shortcut's key in Settings; click to record a new one. */
-.shortcut-key {
-  min-width: 64px;
-  padding: 3px 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--corner);
-  background: var(--hover);
-  color: inherit;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-
-.shortcut-key.is-recording {
-  border-color: var(--today);
-  color: var(--text-2);
 }
 
 /* No scrollbars in the calendar area; it still scrolls with the trackpad. The sidebar and lists keep theirs. */

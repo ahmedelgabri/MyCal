@@ -26,10 +26,15 @@ export type ColorTheme = (typeof COLOR_THEMES)[number]
 export const CALENDAR_LOOKS = ['mycal', 'monarch', 'forma', 'breezy', 'pulse', 'classic'] as const
 export type CalendarLook = (typeof CALENDAR_LOOKS)[number]
 
+/** The shadcn style of dialogs, menus and form controls. */
+export const UI_STYLES = ['mira', 'lyra', 'rhea'] as const
+export type UiStyle = (typeof UI_STYLES)[number]
+
 export interface Settings {
   appearance: Appearance
   colorTheme: ColorTheme
   calendarLook: CalendarLook
+  uiStyle: UiStyle
   /** Keys the user picked, in accelerator format; actions not listed use their default. */
   shortcuts: Partial<Record<ShortcutAction, string>>
   /** 0 is Sunday, 1 is Monday, as in Date.getDay(). */
@@ -63,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: 'system',
   colorTheme: 'mycal',
   calendarLook: 'mycal',
+  uiStyle: 'mira',
   shortcuts: {},
   weekStart: 1,
   use24Hour: true,

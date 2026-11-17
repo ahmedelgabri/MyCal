@@ -142,6 +142,12 @@ export async function signIn(page: Page): Promise<void> {
   await expect(page.locator('#account-list')).toContainText(EMAIL)
 }
 
+/** Picks an option from a list such as "Time format", the way a user does: open it, then click the option. */
+export async function pick(scope: Locator, label: string, option: string): Promise<void> {
+  await scope.getByLabel(label).click()
+  await scope.page().getByRole('option', { name: option, exact: true }).click()
+}
+
 /**
  * The text of each match that is in view sideways in the calendar. The day and week views draw more days
  * than fit, for panning, so a plain locator also finds the days off to both sides.
