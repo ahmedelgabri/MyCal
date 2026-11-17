@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { CalendarEvent } from '../shared/types'
-import { placeEvent } from './event-placement'
+import { onlyGuestDeclined, placeEvent } from './event-placement'
 
 beforeAll(() => {
   process.env['TZ'] = 'Europe/Amsterdam'
@@ -51,5 +51,18 @@ describe('placeEvent', () => {
   it('styles free events, invitation answers and blocks', () => {
     const invite = { ...meeting, busy: false, response: 'maybe' as const, blockOf: { sourceId: 'x', id: 'y' } }
     expect(placeEvent(invite).classNames).toEqual(['is-free', 'is-maybe', 'is-block'])
+  })
+})
+
+describe('onlyGuestDeclined', () => {
+  const me = { email: 'me@example.com', response: 'accepted' as const, self: true }
+  const no = { email: 'ann@example.com', response: 'declined' as const }
+  const yes = { email: 'bob@example.com', response: 'accepted' as const }
+
+  it('is true only when the one other guest said no', () => {
+    expect(onlyGuestDeclined({ ...meeting, guests: [me, no] })).toBe(true)
+    expect(onlyGuestDeclined({ ...meeting, guests: [me, yes] })).toBe(false)
+    expect(onlyGuestDeclined({ ...meeting, guests: [me, no, yes] })).toBe(false)
+    expect(onlyGuestDeclined(meeting)).toBe(false)
   })
 })

@@ -201,6 +201,19 @@
   stroke-linejoin: round;
 }
 
+/* In front of a title: the only other guest said no. */
+.ev-cross {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  fill: none;
+  stroke: var(--today);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
 /* Invitations, drawn like Google Calendar: not answered is an outline, maybe is striped. */
 .is-pending.is-pending {
   background: var(--bg);

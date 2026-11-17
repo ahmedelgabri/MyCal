@@ -26,6 +26,14 @@ struct CalendarInfo: Encodable {
     let writable: Bool
 }
 
+struct GuestInfo: Encodable {
+    let email: String
+    let name: String?
+    let response: String
+    let `self`: Bool?
+    let organizer: Bool?
+}
+
 struct EventInfo: Encodable {
     let id: String
     let calendarId: String
@@ -35,6 +43,7 @@ struct EventInfo: Encodable {
     let allDay: Bool
     let busy: Bool
     let response: String?
+    let guests: [GuestInfo]?
     let recurring: Bool
     let editable: Bool
     let location: String?
@@ -177,14 +186,41 @@ func parseDate(_ text: String) throws -> Date {
     throw Failure(message: "Invalid date: \(text)")
 }
 
-/// The app's names for the user's answer to an invitation; nil when accepted or not an invitation.
+/// The app's names for the user's answer to an invitation; nil when the user is not a guest.
 func inviteResponse(_ status: EKParticipantStatus?) -> String? {
     switch status {
     case .pending: return "pending"
+    case .accepted: return "accepted"
     case .tentative: return "maybe"
     case .declined: return "declined"
     default: return nil
     }
+}
+
+/// A guest's answer. EventKit has more states (delegated, in process); the app shows those as no answer yet.
+func guestResponse(_ status: EKParticipantStatus) -> String {
+    switch status {
+    case .accepted, .completed: return "accepted"
+    case .tentative: return "maybe"
+    case .declined: return "declined"
+    default: return "pending"
+    }
+}
+
+/// The people invited. Rooms and resources are left out. A guest's address is a mailto: URL.
+func guestInfos(_ event: EKEvent) -> [GuestInfo]? {
+    guard let attendees = event.attendees, !attendees.isEmpty else { return nil }
+    return attendees
+        .filter { $0.participantType == .person || $0.participantType == .unknown }
+        .map { guest in
+            GuestInfo(
+                email: guest.url.scheme == "mailto" ? String(guest.url.absoluteString.dropFirst("mailto:".count)) : "",
+                name: guest.name,
+                response: guestResponse(guest.participantStatus),
+                self: guest.isCurrentUser ? true : nil,
+                organizer: guest.participantRole == .chair ? true : nil
+            )
+        }
 }
 
 func eventInfo(_ event: EKEvent) -> EventInfo {
@@ -200,6 +236,7 @@ func eventInfo(_ event: EKEvent) -> EventInfo {
         allDay: event.isAllDay,
         busy: event.availability != .free,
         response: response,
+        guests: guestInfos(event),
         recurring: event.hasRecurrenceRules,
         // Invitations from others can only be answered, not changed.
         editable: event.calendar.allowsContentModifications && (event.organizer?.isCurrentUser ?? true),

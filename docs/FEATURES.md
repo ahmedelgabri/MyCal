@@ -86,6 +86,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. Planned: `⌘K` 
 | Guest autocomplete | ⬜ | Suggests people from the contacts of every connected Google account, including the Workspace directory, and from macOS Contacts. |
 | Event colors | ✅ | An event's own Google color overrides its calendar's color. |
 | Invitation answers | ✅ | Not answered is an outline, maybe is striped, declined is struck through. The popover shows the answer. |
+| Guest list | 🧪 | The event popover lists the people invited, the organizer first, with name, address and answer (Yes, No, Maybe, No answer). Rooms are left out. When the only other guest said no, the event shows a red ✕ before its title. Google and Mac calendars. |
 | Free events | ✅ | Lighter fill than busy events. |
 | Long timed events | ✅ | Events of a day or longer show in the all-day row with their start time. Dragging moves them by whole days. |
 | Change a working location | ✅ | Click the label: Home, Office…, Other location…, or Remove for this day. Written to Google for that day. |

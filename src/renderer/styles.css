@@ -693,6 +693,48 @@ svg {
   color: var(--text-2);
 }
 
+/* The guest list: name and address on the left, the answer on the right. */
+.popover-guests {
+  display: grid;
+  gap: 6px;
+  max-height: 180px;
+  margin: 10px 0 0 22px;
+  padding: 10px 0 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.popover-guests li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.popover-guest {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.popover-guest small,
+.popover-guest-answer {
+  color: var(--text-2);
+}
+
+.popover-guest-answer {
+  flex: none;
+}
+
+[data-answer='accepted'] .popover-guest-answer {
+  color: #0b8043;
+}
+
+[data-answer='declined'] .popover-guest-answer {
+  color: var(--today);
+}
+
 .popover-footer {
   display: flex;
   flex-wrap: wrap;

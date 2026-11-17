@@ -13,6 +13,12 @@ export interface EventPlacement {
   order: number
 }
 
+/** True for a meeting with one other person who said no: there is no one left to meet. */
+export function onlyGuestDeclined(event: CalendarEvent): boolean {
+  const others = (event.guests ?? []).filter((guest) => guest.self !== true)
+  return others.length === 1 && others[0]?.response === 'declined'
+}
+
 export function placeEvent(event: CalendarEvent): EventPlacement {
   const start = new Date(event.start)
   const end = new Date(event.end)

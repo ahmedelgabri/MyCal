@@ -79,3 +79,28 @@ test('asks whether a reply to a repeating event is for this one or all of them',
   await expect.poll(() => answer('weekly')).toBe('tentative')
   expect(answer('weekly_today')).toBe('needsAction')
 })
+
+test('lists the guests with their answers, and marks a meeting the only other guest declined', async ({
+  page,
+  google,
+}) => {
+  google.calendars[0]?.events.push({
+    id: 'one-on-one',
+    summary: 'Catch-up',
+    start: { dateTime: today(15) },
+    end: { dateTime: today(16) },
+    attendees: [
+      { email: 'e2e@example.com', self: true, organizer: true, responseStatus: 'accepted' },
+      { email: 'ann@example.com', displayName: 'Ann Lee', responseStatus: 'declined' },
+      { email: 'room-4@resource.calendar.google.com', resource: true, responseStatus: 'accepted' },
+    ],
+  })
+  await signIn(page)
+  const card = page.locator('.nt-event', { hasText: 'Catch-up' })
+  await expect(card.getByRole('img', { name: 'The other guest declined' })).toBeVisible()
+
+  await card.click()
+  const guests = page.getByRole('list', { name: 'Guests' }).getByRole('listitem')
+  // The organizer first; the room is not a guest.
+  await expect(guests).toHaveText(['e2e@example.com (you) · organizerYes', 'Ann Leeann@example.comNo'])
+})

@@ -19,8 +19,8 @@ import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import { placeOverlaps, type Span } from './event-overlap'
-import { placeEvent } from './event-placement'
-import { Icon, WORKING_LOCATION_ICONS } from './icons'
+import { onlyGuestDeclined, placeEvent } from './event-placement'
+import { Icon, ICONS, WORKING_LOCATION_ICONS } from './icons'
 import { createMonthScroll, MONTH_VIEW } from './month-scroll'
 import {
   addDays,
@@ -274,7 +274,16 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
           </div>
         )
       }
-      const title = <div className={`${titleClass} ev-title`}>{event.title}</div>
+      const title = (
+        <div className={`${titleClass} ev-title`}>
+          {original && onlyGuestDeclined(original) && (
+            <span role="img" aria-label="The other guest declined" title="The other guest declined">
+              <Icon path={ICONS.cross} className="ev-cross" />
+            </span>
+          )}
+          {event.title}
+        </div>
+      )
       const { start } = event
       if (event.allDay || view.type === MONTH_VIEW || !start) return title
       const end = event.end ?? start

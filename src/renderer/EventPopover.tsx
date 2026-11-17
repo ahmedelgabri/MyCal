@@ -3,7 +3,7 @@ import type { CSSProperties, JSX } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { isMacSource } from '../shared/sources'
-import type { CalendarEvent, InviteReply, InviteResponse } from '../shared/types'
+import type { CalendarEvent, Guest, InviteReply, InviteResponse } from '../shared/types'
 import { AnchoredPopover } from './AnchoredPopover'
 import { Button } from './components/ui/button'
 import { formatEventTime } from './dates'
@@ -15,6 +15,36 @@ const RESPONSE_LABELS: Record<InviteResponse, string> = {
   accepted: 'Going',
   maybe: 'Maybe',
   declined: 'Declined',
+}
+
+/** A guest's answer as the guest list words it. */
+const GUEST_ANSWERS: Record<InviteResponse, string> = {
+  pending: 'No answer',
+  accepted: 'Yes',
+  maybe: 'Maybe',
+  declined: 'No',
+}
+
+/** The people invited, each with their address and answer; the organizer first. */
+function Guests({ guests }: { guests: Guest[] }): JSX.Element {
+  const ordered = guests.toSorted((a, b) => Number(b.organizer === true) - Number(a.organizer === true))
+  return (
+    <ul className="popover-guests" aria-label="Guests">
+      {ordered.map((guest) => (
+        <li key={guest.email || guest.name} data-answer={guest.response}>
+          <span className="popover-guest">
+            <span>
+              {guest.name ?? guest.email}
+              {guest.self === true && ' (you)'}
+              {guest.organizer === true && ' · organizer'}
+            </span>
+            {guest.name !== undefined && guest.email !== '' && <small>{guest.email}</small>}
+          </span>
+          <span className="popover-guest-answer">{GUEST_ANSWERS[guest.response]}</span>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 const REPLIES: { reply: InviteReply; label: string }[] = [
@@ -128,6 +158,7 @@ function Details({ event, options }: { event: CalendarEvent; options: Options })
         </a>
       )}
       {filled(event.location) && <div className="popover-row popover-location">{event.location}</div>}
+      {event.guests && <Guests guests={event.guests} />}
       {filled(event.description) && <div className="popover-description">{plainText(event.description)}</div>}
       {/* macOS does not let apps answer invitations, so only Google events get the buttons. */}
       {event.response !== undefined && !isMacSource(event.sourceId) && (

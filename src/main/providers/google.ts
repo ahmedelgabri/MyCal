@@ -3,6 +3,7 @@ import type {
   AutoDecline,
   CalendarEvent,
   EventFields,
+  Guest,
   InviteReply,
   InviteResponse,
   SpecialEvent,
@@ -51,7 +52,16 @@ export interface GoogleEvent {
   start: GoogleTime
   end: GoogleTime
   transparency?: 'opaque' | 'transparent'
-  attendees?: { self?: boolean; responseStatus?: string; comment?: string }[]
+  attendees?: {
+    email?: string
+    displayName?: string
+    self?: boolean
+    organizer?: boolean
+    /** A room or a piece of equipment, not a person. */
+    resource?: boolean
+    responseStatus?: string
+    comment?: string
+  }[]
   organizer?: { self?: boolean }
   guestsCanModify?: boolean
   recurringEventId?: string
@@ -167,13 +177,27 @@ function timeText(time: GoogleTime): string {
   throw new Error('Google returned an event without a start or end time')
 }
 
-/** The fields only some events have: a special type, the user's answer to an invitation, and an own color. */
-function optionalParts(event: GoogleEvent): Pick<CalendarEvent, 'kind' | 'response' | 'color'> {
+function guestsOf(event: GoogleEvent): Guest[] {
+  return (event.attendees ?? [])
+    .filter((attendee) => attendee.resource !== true)
+    .map((attendee) => ({
+      email: attendee.email ?? '',
+      ...(attendee.displayName === undefined ? {} : { name: attendee.displayName }),
+      response: RESPONSES[attendee.responseStatus ?? ''] ?? 'pending',
+      ...(attendee.self === true ? { self: true } : {}),
+      ...(attendee.organizer === true ? { organizer: true } : {}),
+    }))
+}
+
+/** The fields only some events have: a special type, guests and the user's answer, and an own color. */
+function optionalParts(event: GoogleEvent): Pick<CalendarEvent, 'kind' | 'response' | 'color' | 'guests'> {
+  const guests = guestsOf(event)
   const color = EVENT_COLORS[event.colorId ?? '']
   const response = RESPONSES[event.attendees?.find((a) => a.self === true)?.responseStatus ?? '']
   return {
     ...(event.eventType === 'outOfOffice' || event.eventType === 'focusTime' ? { kind: event.eventType } : {}),
     ...(response === undefined ? {} : { response }),
+    ...(guests.length === 0 ? {} : { guests }),
     ...(color === undefined ? {} : { color }),
   }
 }

@@ -40,8 +40,10 @@ export interface CalendarEvent {
   allDay: boolean
   /** False for events marked free; they do not block time. */
   busy: boolean
-  /** The user's answer to an invitation. Unset when accepted or when the event is not an invitation. */
+  /** The user's answer to an invitation. Unset when the user is not on the guest list. */
   response?: InviteResponse
+  /** The people invited, the user included. Unset for an event without guests. */
+  guests?: Guest[]
   /** An occurrence of a recurring series. */
   recurring: boolean
   /** False when the calendar is read-only or someone else organizes the event. */
@@ -64,7 +66,16 @@ export interface CalendarEvent {
   blocks?: EventKey[]
 }
 
-/** The user's answer to an invitation; `pending` is no answer yet. */
+export interface Guest {
+  email: string
+  name?: string
+  response: InviteResponse
+  /** The user. */
+  self?: boolean
+  organizer?: boolean
+}
+
+/** A guest's answer to an invitation; `pending` is no answer yet. */
 export type InviteResponse = 'pending' | 'accepted' | 'maybe' | 'declined'
 
 /** An answer the user can give. */

@@ -6,6 +6,7 @@ import type {
   EditScope,
   EventChange,
   EventFields,
+  Guest,
   InviteResponse,
   MacAccess,
   MacCalendars,
@@ -41,6 +42,7 @@ export interface HelperEvent {
   allDay: boolean
   busy: boolean
   response?: InviteResponse
+  guests?: Guest[]
   recurring: boolean
   editable: boolean
   location?: string
@@ -111,6 +113,7 @@ export function normalizeMacEvent(event: HelperEvent): CalendarEvent {
     allDay: event.allDay,
     busy: event.busy,
     ...(event.response === undefined ? {} : { response: event.response }),
+    ...(event.guests === undefined || event.guests.length === 0 ? {} : { guests: event.guests }),
     recurring: event.recurring,
     editable: event.editable,
     location: hasText(event.location) ? event.location : undefined,
