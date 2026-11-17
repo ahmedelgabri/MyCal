@@ -36,13 +36,33 @@ const isVisible = (sourceId: string): boolean => !hidden.has(sourceId)
 
 const settings = createSettingsStore()
 
+const appEl = byId('app', HTMLDivElement)
+const sidebarEdge = byId('sidebar-edge', HTMLDivElement)
+
 function applyLayout(): void {
-  const { sidebarSide, hideSidebar } = settings.get()
-  const app = document.querySelector('.app')
-  app?.classList.toggle('is-sidebar-right', sidebarSide === 'right')
-  app?.classList.toggle('is-sidebar-hidden', hideSidebar)
+  const { sidebarSide, sidebarHidden, revealSidebarAtEdge } = settings.get()
+  appEl.classList.toggle('is-sidebar-right', sidebarSide === 'right')
+  appEl.classList.toggle('is-sidebar-hidden', sidebarHidden)
+  appEl.classList.remove('is-sidebar-peeking')
+  sidebarEdge.hidden = !(sidebarHidden && revealSidebarAtEdge)
+  sidebarEdge.classList.toggle('is-right', sidebarSide === 'right')
 }
 applyLayout()
+
+// A hidden sidebar comes back only when the pointer reaches the window's edge, and goes as soon as the
+// pointer is anywhere outside it.
+sidebarEdge.addEventListener('mouseenter', () => {
+  appEl.classList.add('is-sidebar-peeking')
+})
+document.addEventListener('mousemove', (e) => {
+  if (!appEl.classList.contains('is-sidebar-peeking')) return
+  const target = e.target instanceof Element ? e.target : null
+  // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
+  if (!target?.closest('.sidebar, .sidebar-edge, .color-picker')) appEl.classList.remove('is-sidebar-peeking')
+})
+window.calendar.onToggleSidebar(() => {
+  settings.update({ sidebarHidden: !settings.get().sidebarHidden })
+})
 
 settings.onChange(() => {
   applyLayout()

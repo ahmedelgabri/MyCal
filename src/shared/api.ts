@@ -42,6 +42,8 @@ export interface CalendarApi {
   copyText(text: string): Promise<void>
   /** Called when the user picks MyCal > Settings… or presses ⌘,. */
   onOpenSettings(listener: () => void): void
+  /** View > Toggle Sidebar (⌘\\). */
+  onToggleSidebar(listener: () => void): void
   /** View > Zoom In (1), Zoom Out (-1) or Actual Size (0). */
   onZoom(listener: (step: number) => void): void
 }
@@ -65,4 +67,5 @@ export const channels = {
   copyText: 'clipboard:write',
   onOpenSettings: 'menu:open-settings',
   onZoom: 'menu:zoom',
+  onToggleSidebar: 'menu:toggle-sidebar',
 } as const satisfies Record<keyof CalendarApi, string>

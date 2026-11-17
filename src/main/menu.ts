@@ -45,6 +45,13 @@ export function installMenu(): void {
     {
       label: 'View',
       submenu: [
+        {
+          id: 'toggle-sidebar',
+          label: 'Toggle Sidebar',
+          accelerator: 'CmdOrCtrl+\\',
+          click: () => send(channels.onToggleSidebar),
+        },
+        { type: 'separator' },
         ...zoomItems,
         { type: 'separator' },
         { role: 'togglefullscreen' },

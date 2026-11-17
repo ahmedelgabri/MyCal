@@ -18,8 +18,10 @@ export interface Settings {
   /** Up to three more time zones shown next to the local one, as IANA names like `America/Los_Angeles`. */
   timeZones: string[]
   sidebarSide: 'left' | 'right'
-  /** The sidebar slides in over the calendar when the pointer reaches its edge. */
-  hideSidebar: boolean
+  /** Toggled with ⌘\ or View > Toggle Sidebar. */
+  sidebarHidden: boolean
+  /** While hidden, the sidebar slides over the calendar when the pointer reaches the window's edge. */
+  revealSidebarAtEdge: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -35,7 +37,8 @@ export const DEFAULT_SETTINGS: Settings = {
   slotHeight: 24,
   timeZones: [],
   sidebarSide: 'right',
-  hideSidebar: false,
+  sidebarHidden: false,
+  revealSidebarAtEdge: true,
 }
 
 /** Half-hour slot heights; 24 px makes Notion's 48 px hour. */

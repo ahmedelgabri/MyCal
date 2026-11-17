@@ -9,7 +9,7 @@
     <title>Calendar</title>
   </head>
   <body>
-    <div class="app">
+    <div class="app" id="app">
       <aside class="sidebar">
         <div class="sidebar-drag"></div>
         <section class="mini" id="mini" aria-label="Month overview"></section>
@@ -54,6 +54,7 @@
         <div class="calendar" id="calendar"></div>
       </main>
     </div>
+    <div class="sidebar-edge" id="sidebar-edge" hidden></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script type="module" src="./main.ts"></script>
   </body>

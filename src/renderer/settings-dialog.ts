@@ -186,7 +186,8 @@ export function openSettings(store: SettingsStore): void {
         { label: 'Right', value: 'right' },
         { label: 'Left', value: 'left' },
       ]),
-      toggle(store, 'hideSidebar', 'Hide until the pointer reaches the edge'),
+      toggle(store, 'sidebarHidden', 'Hide sidebar (⌘\\)'),
+      toggle(store, 'revealSidebarAtEdge', 'When hidden, show it at the window edge'),
     ),
     actions,
   )
