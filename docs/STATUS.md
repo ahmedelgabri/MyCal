@@ -98,8 +98,10 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [ ] Stack copies of one event as overlapping cards, each with its calendar's border color. Copies are MyCal blocks and the same invite on several calendars, matched by iCalendar UID
 - [ ] Meeting links show the app's icon and name: Google Meet, Zoom, Microsoft Teams and others
 - [ ] Look up a person's Google calendar and overlay it on yours; optionally save it to the sidebar. Without sharing, Google only gives busy and free times
-- [ ] Guests: show them in the popover with their response; add and remove them in the event form (Google calendars)
+- [ ] Guests: show them in the popover with their response; add and remove them in the event form (Google calendars). On save, ask whether to email the guests
+- [ ] Reply to invites: accept, maybe or decline, with an optional note (Google calendars)
 - [ ] Guest autocomplete from the contacts of every connected Google account (People API: contacts, other contacts, and the Workspace directory), cached locally. Needs new scopes, so existing accounts sign in again
+- [ ] Guest autocomplete also from macOS Contacts, through the Swift helper (needs the Contacts permission)
 - [ ] Command menu (`⌘K`): views, go to date, calendars, new event
 
 ### Phase 4: automatic mirror sync, one direction
