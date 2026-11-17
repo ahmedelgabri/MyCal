@@ -143,5 +143,5 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. Planned: `⌘K` 
 | --- | --- | --- |
 | macOS app for Apple Silicon | ✅ | `pnpm dist` builds a DMG. Ad hoc signed, so the first open needs right-click, Open. |
 | Safe links | ✅ | Only http, https and mailto links open, in the default browser. |
-| App icon | ⬜ | Uses the default Electron icon. |
+| App icon and logo | 🧪 | The sunrise mark: the packaged app's icon, a Dock icon that follows light and dark while MyCal runs, and the mark with the name at the top of the sidebar. The accent color (today, the current time line) is the mark's red. |
 | Web version | ⬜ | Not planned. See [DECISIONS.md](DECISIONS.md). |

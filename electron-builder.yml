@@ -5,10 +5,13 @@ directories:
 files:
   - out/**/*
   - package.json
+  # The Dock icons. The main process loads them from here; the build does not copy them into out/.
+  - resources/brand/**/*
 extraResources:
   - from: resources/bin/eventkit-helper
     to: bin/eventkit-helper
 mac:
+  icon: build/icon.icns
   category: public.app-category.productivity
   minimumSystemVersion: '14.0'
   target:

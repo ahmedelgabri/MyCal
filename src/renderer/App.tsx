@@ -3,6 +3,7 @@ import { useSelector, type ReadonlyStore, type Store } from '@tanstack/react-sto
 import type { JSX } from 'react'
 
 import { CalendarSources, type CalendarSourcesProps } from './CalendarSources'
+import { Logo } from './Logo'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
 import type { SettingsStore } from './settings'
 import { TopBar, type TopBarProps } from './TopBar'
@@ -56,7 +57,9 @@ export function App(props: Props): JSX.Element {
             props.onCalendarMenu(sourceId, row.getBoundingClientRect())
           }}
         >
-          <div className="sidebar-drag" />
+          <div className="sidebar-drag">
+            <Logo />
+          </div>
           <section className="mini" id="mini" aria-label="Month overview">
             <MiniMonth state={props.miniMonth} settings={settings} onPick={props.onPickDate} />
           </section>

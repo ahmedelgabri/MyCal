@@ -42,7 +42,6 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 ## Known issues
 
 - `.envrc` still has `dotenv_if_exists .env.local`. Vite reads `.env.local` itself, and the line exports the Google client secret into the shell. Remove it by hand if you agree.
-- The app uses the default Electron icon.
 - In `pnpm dev`, some page loads log "ResizeObserver loop completed with undelivered notifications". FullCalendar 7.1.5's time grid causes it: it applies new sizes inside its own ResizeObserver callback. It is harmless, and a bare time grid with no MyCal code shows it too. The end-to-end tests list it as the only allowed page error.
 
 ## Phases
@@ -153,7 +152,7 @@ A first idea, not settled. Revisit once the app can be tested on a second laptop
 
 ### Phase 8: polish
 
-- [ ] App icon
+- [x] App icon and logo: the sunrise mark. `build/icon.icns` for the packaged app, a Dock icon that follows light and dark, and the mark with the name at the top of the sidebar. The menu bar icon comes with background running in phase 3
 - [ ] Banner and one-click reconnect for disconnected accounts
 - [ ] Read-only ICS feeds for accounts without API access
 - [ ] More end-to-end tests: edit, delete, move, "This event" and "All events", blocks, colors, Mac calendars

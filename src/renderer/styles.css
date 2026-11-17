@@ -10,7 +10,7 @@
   --line-strong: #e3e2e0;
   --hover: rgba(55, 53, 47, 0.06);
   --active: rgba(55, 53, 47, 0.1);
-  --today: #eb5757;
+  --today: #e5533a;
   --shadow: 0 0 0 1px rgba(15, 15, 15, 0.05), 0 3px 6px rgba(15, 15, 15, 0.1), 0 9px 24px rgba(15, 15, 15, 0.2);
   --corner: 6px;
   --sidebar-width: 248px;
@@ -162,9 +162,40 @@ svg {
 }
 
 .sidebar-drag {
+  display: flex;
+  align-items: center;
   height: var(--topbar-height);
+  padding: 0 18px;
   flex: none;
   -webkit-app-region: drag;
+}
+
+/* With the sidebar on the left, the window's traffic lights sit in this corner. */
+.app:not(.is-sidebar-right) .sidebar-drag {
+  padding-left: 84px;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.logo-mark {
+  width: 22px;
+  height: 22px;
+}
+
+/* Bold "My", lighter "Cal". */
+.logo-name {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.logo-name span {
+  color: var(--text-2);
+  font-weight: 400;
 }
 
 .main {
