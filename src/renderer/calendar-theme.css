@@ -92,6 +92,14 @@
   font-size: 10.5px;
 }
 
+/*
+ * Room above midnight for the top half of its label, which would otherwise be cut off. The hour labels
+ * and the grid scroll together, so both get the same room.
+ */
+[data-pan-y] > :first-child {
+  margin-top: 8px;
+}
+
 /* With extra time zones, each zone gets a column of labels; the local one is last, next to the grid. */
 .nt-slot-label.nt-slot-label,
 .nt-zone-names {

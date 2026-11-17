@@ -76,6 +76,19 @@ test('keeps panning past the days drawn at first, and the title follows', async 
   await expect(page.locator('.dh-date.is-today')).toBeInViewport()
 })
 
+test('shows the midnight label in full when scrolled to the top', async ({ page }) => {
+  await pan(page, 0, -5000)
+  const hours = page.locator('[data-pan-y]:not([data-pan-x])')
+  await expect.poll(async () => hours.evaluate((el) => el.scrollTop)).toBe(0)
+  const edge = await hours.evaluate((el) => el.getBoundingClientRect().top)
+  const label = await page
+    .locator('.nt-slot-label')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().top)
+  expect(label).toBeGreaterThanOrEqual(edge)
+  expect((await positions(page)).grid[1]).toBe(0)
+})
+
 test('pans day by day in the day view, and leaves the month view alone', async ({ page }) => {
   await page.keyboard.press('d')
   await expect.poll(async () => shownDays(page)).toHaveLength(1)
