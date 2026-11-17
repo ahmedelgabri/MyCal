@@ -13,8 +13,8 @@ import { isoWeek } from './dates'
 import { confirmAction } from './Dialogs'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
-import { createEventPopover } from './event-popover'
-import { createMiniMonth } from './mini-month'
+import { createEventPopover, type PopoverAction } from './EventPopover'
+import { createMiniMonth } from './MiniMonth'
 import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './SettingsDialog'
 import { menuShortcuts, resolveShortcuts } from './shortcut-keys'
@@ -74,7 +74,6 @@ settings.onChange(() => {
   applyLayout()
   renderTitle()
   view.applySettings()
-  mini.redraw()
 })
 window.calendar.onZoom((step) => {
   settings.update({ slotHeight: zoomedSlotHeight(settings.get().slotHeight, step) })
@@ -83,30 +82,20 @@ window.calendar.onOpenSettings(() => {
   openSettings(settings)
 })
 
-function actionButton(text: string, onClick: () => Promise<void>): HTMLButtonElement {
-  const el = document.createElement('button')
-  el.type = 'button'
-  el.className = 'popover-action'
-  el.textContent = text
-  el.addEventListener('click', () => {
-    void onClick()
-  })
-  return el
-}
-
 const popover = createEventPopover({
   use24Hour: () => settings.get().use24Hour,
   describeSource: (sourceId) => ({ ...sources.labelOf(sourceId), color: sources.colorOf(sourceId) }),
   actions: (event) => {
-    if (event.blockOf) return [actionButton('Remove block', async () => actions.removeBlock(event))]
-    const buttons = event.editable
+    const unblock: PopoverAction = { label: 'Remove block', run: async () => actions.removeBlock(event) }
+    if (event.blockOf) return [unblock]
+    const buttons: PopoverAction[] = event.editable
       ? [
-          actionButton('Edit', async () => actions.edit(event)),
-          actionButton('Delete', async () => actions.remove(event)),
+          { label: 'Edit', run: async () => actions.edit(event) },
+          { label: 'Delete', run: async () => actions.remove(event) },
         ]
       : []
     if (actions.blockTargets(event).length > 0) {
-      buttons.push(actionButton('Block on…', async () => actions.block(event)))
+      buttons.push({ label: 'Block on…', run: async () => actions.block(event) })
     }
     return buttons
   },
@@ -149,10 +138,8 @@ function toast(message: string): void {
   setTimeout(() => el.classList.remove('is-visible'), 6000)
 }
 
-const mini = createMiniMonth(byId('mini', HTMLElement), {
-  onPick: (date) => view.gotoDate(date),
-  weekStart: () => settings.get().weekStart,
-  showWeekNumbers: () => settings.get().showWeekNumbers,
+const mini = createMiniMonth(byId('mini', HTMLElement), settings, (date) => {
+  view.gotoDate(date)
 })
 
 let shownDates: { type: ViewName; start: Date; end: Date; current: Date } | undefined
