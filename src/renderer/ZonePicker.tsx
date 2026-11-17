@@ -1,8 +1,10 @@
 import type { JSX } from 'react'
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
+import { AnchoredPopover } from './AnchoredPopover'
+import { Input } from './components/ui'
 import { formatTime } from './dates'
-import { openPopup, useDismiss, usePlacement } from './popup'
+import { openPopup } from './popup'
 import { searchZones, zoneCatalog } from './zone-columns'
 
 const MAX_RESULTS = 60
@@ -21,22 +23,22 @@ function ZonePicker({
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const results = useMemo(() => searchZones(catalog, query).slice(0, MAX_RESULTS), [catalog, query])
-  const panel = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLUListElement>(null)
-
-  usePlacement(panel, anchor.left, anchor.bottom + 4)
-  const inside = useCallback((target: Node) => panel.current?.contains(target) === true, [])
-  const dismiss = useCallback(() => {
-    close(null)
-  }, [close])
-  useDismiss(inside, dismiss)
   useLayoutEffect(() => {
     list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
   }, [active, results])
 
   return (
-    <div className="zone-picker" ref={panel}>
-      <input
+    <AnchoredPopover
+      anchor={anchor}
+      side="bottom"
+      label="Add time zone"
+      className="w-80 gap-2"
+      onClose={() => {
+        close(null)
+      }}
+    >
+      <Input
         type="search"
         placeholder="Search city, country or GMT+2"
         aria-label="Search time zones"
@@ -57,26 +59,27 @@ function ZonePicker({
           }
         }}
       />
-      <ul role="listbox" aria-label="Time zones" ref={list}>
+      <ul role="listbox" aria-label="Time zones" ref={list} className="max-h-64 overflow-y-auto">
         {results.map((entry, i) => (
           <li
             key={entry.zone}
             role="option"
             aria-selected={i === active}
+            className="flex cursor-default items-baseline gap-2 rounded-sm px-2 py-1 hover:bg-accent aria-selected:bg-accent"
             onMouseDown={(e) => {
               e.preventDefault()
               close(entry.zone)
             }}
           >
-            <span className="zone-picker-name">{entry.city}</span>
-            <span className="zone-picker-region">{entry.region}</span>
-            <span className="zone-picker-offset">
+            <span className="font-medium">{entry.city}</span>
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">{entry.region}</span>
+            <span className="text-muted-foreground tabular-nums">
               {entry.offset} · {formatTime(now, use24Hour, undefined, entry.zone)}
             </span>
           </li>
         ))}
       </ul>
-    </div>
+    </AnchoredPopover>
   )
 }
 

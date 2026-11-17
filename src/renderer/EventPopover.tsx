@@ -1,8 +1,10 @@
 import { createStore, useSelector } from '@tanstack/react-store'
-import { useLayoutEffect, useRef, type CSSProperties, type JSX } from 'react'
+import type { CSSProperties, JSX } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import type { CalendarEvent, InviteResponse } from '../shared/types'
+import { AnchoredPopover } from './AnchoredPopover'
+import { Button } from './components/ui'
 import { formatEventTime } from './dates'
 import { Icon, ICONS } from './icons'
 import { meetingLink } from './meeting'
@@ -42,9 +44,6 @@ export interface EventPopover {
 
 /** Optional text fields count only when they have content. */
 const filled = (text: string | undefined): text is string => text !== undefined && text !== ''
-
-const GAP = 8
-const MARGIN = 12
 
 const appName = (sourceId: string): string | undefined =>
   sourceId.startsWith('google:') ? 'Google Calendar' : undefined
@@ -123,16 +122,16 @@ function Details({ event, options }: { event: CalendarEvent; options: Options })
       {(actions.length > 0 || openIn !== undefined) && (
         <div className="popover-footer">
           {actions.map((action) => (
-            <button
-              type="button"
-              className="popover-action"
+            <Button
+              variant="outline"
+              size="sm"
               key={action.label}
               onClick={() => {
                 void action.run()
               }}
             >
               {action.label}
-            </button>
+            </Button>
           ))}
           {openIn !== undefined && (
             <a className="popover-link" href={event.url} target="_blank" rel="noreferrer">
@@ -152,42 +151,28 @@ export function createEventPopover(options: Options): EventPopover {
   }
 
   function Popover(): JSX.Element | null {
-    const root = useRef<HTMLDivElement>(null)
     const state = useSelector(shown)
-    // Beside the event when there is room, otherwise on its other side; always inside the window.
-    useLayoutEffect(() => {
-      const el = root.current
-      if (!el || !state) return
-      const { width, height } = el.getBoundingClientRect()
-      let left = state.anchor.right + GAP
-      if (left + width > window.innerWidth - MARGIN) left = state.anchor.left - GAP - width
-      const top = Math.min(Math.max(MARGIN, state.anchor.top), window.innerHeight - MARGIN - height)
-      el.style.left = `${Math.max(MARGIN, left)}px`
-      el.style.top = `${Math.max(MARGIN, top)}px`
-    }, [state])
     if (!state) return null
     return (
-      <div
-        className="popover"
-        role="dialog"
-        ref={root}
-        style={{ '--ev': options.describeSource(state.event.sourceId).color } as CSSProperties}
+      <AnchoredPopover
+        // A new popover for each event, so it is placed again.
+        key={`${state.event.sourceId}|${state.event.id}`}
+        anchor={state.anchor}
+        side="right"
+        label={state.event.title}
+        className="w-80 gap-0 p-3.5 select-text"
+        onClose={close}
       >
-        <Details event={state.event} options={options} />
-      </div>
+        <div style={{ '--ev': options.describeSource(state.event.sourceId).color } as CSSProperties}>
+          <Details event={state.event} options={options} />
+        </div>
+      </AnchoredPopover>
     )
   }
 
   const host = document.createElement('div')
   document.body.append(host)
   createRoot(host).render(<Popover />)
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && shown.get()) close()
-  })
-  document.addEventListener('mousedown', (e) => {
-    if (shown.get() && !host.contains(e.target as Node)) close()
-  })
 
   return {
     open(event, anchor) {

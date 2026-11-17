@@ -610,21 +610,6 @@ svg {
   color: var(--text-2);
 }
 
-/* Event popover */
-
-.popover {
-  position: fixed;
-  z-index: 20;
-  width: 320px;
-  max-height: calc(100vh - 24px);
-  overflow-y: auto;
-  padding: 14px 16px;
-  border-radius: 10px;
-  background: var(--bg);
-  box-shadow: var(--shadow);
-  user-select: text;
-}
-
 .popover-head {
   display: flex;
   align-items: flex-start;
@@ -729,20 +714,6 @@ svg {
   text-decoration: line-through;
 }
 
-/* Footer buttons in the event popover */
-
-.popover-action {
-  padding: 4px 10px;
-  border-radius: var(--corner);
-  border: 1px solid var(--line-strong);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.popover-action:hover {
-  background: var(--hover);
-}
-
 /* Calendar color */
 
 .calendar-color {
@@ -775,34 +746,6 @@ svg {
   background: var(--active);
 }
 
-.color-picker {
-  position: fixed;
-  z-index: 30;
-  display: grid;
-  grid-template-columns: repeat(6, 22px);
-  gap: 6px;
-  padding: 10px;
-  border-radius: 8px;
-  background: var(--bg);
-  box-shadow: var(--shadow);
-}
-
-.color-swatch {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-}
-
-.color-swatch:hover {
-  transform: scale(1.12);
-}
-
-.color-swatch[aria-selected='true'] {
-  box-shadow:
-    0 0 0 2px var(--bg),
-    0 0 0 3.5px var(--text-2);
-}
-
 /* Blocks */
 
 .popover-block {
@@ -812,67 +755,6 @@ svg {
 
 .mini {
   flex: none;
-}
-
-/* Time zone picker: a search box over a list of zones with their offset and current time. */
-.zone-picker {
-  position: fixed;
-  z-index: 30;
-  display: flex;
-  flex-direction: column;
-  width: 320px;
-  max-height: 360px;
-  border-radius: 8px;
-  background: var(--bg);
-  box-shadow: var(--shadow);
-}
-
-.zone-picker input {
-  margin: 8px;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--corner);
-  background: var(--hover);
-  color: inherit;
-  font: inherit;
-}
-
-.zone-picker ul {
-  margin: 0;
-  padding: 0 4px 6px;
-  overflow-y: auto;
-  list-style: none;
-}
-
-.zone-picker li {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: baseline;
-  gap: 8px;
-  padding: 5px 8px;
-  border-radius: var(--corner);
-  cursor: pointer;
-}
-
-.zone-picker li[aria-selected='true'],
-.zone-picker li:hover {
-  background: var(--active);
-}
-
-.zone-picker-region,
-.zone-picker-offset {
-  color: var(--text-3);
-  font-size: 11.5px;
-  white-space: nowrap;
-}
-
-.zone-picker-region {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.zone-picker-offset {
-  font-variant-numeric: tabular-nums;
 }
 
 /* The sidebar button sits on the sidebar's side of the top bar; its icon shows that side. */
@@ -919,52 +801,4 @@ svg {
 
 #calendar [data-month-scroll] [role='row'] {
   scroll-snap-align: start;
-}
-
-/* Right-click and other menus, drawn in the page like macOS menus. */
-.context-menu {
-  position: fixed;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  min-width: 180px;
-  padding: 4px;
-  border-radius: 8px;
-  background: var(--bg);
-  box-shadow: var(--shadow);
-}
-
-.context-menu [role='menuitem'] {
-  padding: 5px 10px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: start;
-  cursor: default;
-}
-
-.context-menu [role='menuitem'][aria-haspopup='menu']::after {
-  float: right;
-  margin-left: 16px;
-  color: var(--text-3);
-  /* Decoration only: empty alternative text keeps "›" out of the item's accessible name. */
-  content: '›' / '';
-}
-
-.context-menu [role='menuitem']:hover:not(:disabled),
-.context-menu [role='menuitem']:focus-visible {
-  outline: none;
-  background: var(--active);
-}
-
-.context-menu [role='menuitem']:disabled {
-  color: var(--text-3);
-}
-
-.context-menu [role='separator'] {
-  height: 1px;
-  margin: 4px 6px;
-  background: var(--line);
 }

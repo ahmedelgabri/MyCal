@@ -37,10 +37,13 @@ export function installShortcuts({ view, keys, selectedEvent, remove }: Deps): v
   }
 
   document.addEventListener('keydown', (e) => {
-    // Typing in a field, an open dialog or an open list is not a shortcut.
+    // Typing in a field, an open dialog or an open list is not a shortcut. An event's popover is no dialog
+    // in this sense: Delete removes the event it shows.
     if (
       e.target instanceof Element &&
-      e.target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="listbox"], [role="menu"]')
+      e.target.closest(
+        'input, textarea, select, [contenteditable], [data-slot="dialog-content"], [role="listbox"], [role="menu"]',
+      )
     )
       return
     const pressed = keyFromEvent(e)

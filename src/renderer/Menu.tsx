@@ -1,13 +1,17 @@
-import type { JSX } from 'react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, type JSX } from 'react'
 
 import type { ContextMenuItem } from '../shared/types'
-import { openPopup, useDismiss, usePlacement } from './popup'
-
-type Entry = Exclude<ContextMenuItem, { separator: true }>
-
-/** On its way to a submenu the pointer often crosses other items; they close it only if it rests on them. */
-const SUBMENU_GRACE_MS = 250
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from './components/ui'
+import { openPopup } from './popup'
 
 // Menus open where the pointer last was: right-clicks and clicks both land here first.
 let pointer = { x: 0, y: 0 }
@@ -19,152 +23,74 @@ document.addEventListener(
   true,
 )
 
-interface Level {
-  items: ContextMenuItem[]
-  x: number
-  y: number
-}
-
-const enabledItems = (el: HTMLElement | null): HTMLButtonElement[] =>
-  [...(el?.querySelectorAll<HTMLButtonElement>(':scope > [role="menuitem"]') ?? [])].filter((b) => !b.disabled)
-
-function MenuList({
-  level,
-  depth,
-  onOpenSubmenu,
-  onRestOnItem,
-  onPointerEnterList,
-  onChoose,
-  onKeyDown,
-}: {
-  level: Level
-  depth: number
-  onOpenSubmenu: (depth: number, item: Entry, from: HTMLElement) => void
-  onRestOnItem: (depth: number) => void
-  onPointerEnterList: () => void
-  onChoose: (id: string) => void
-  onKeyDown: (e: KeyboardEvent, depth: number, list: HTMLElement) => void
-}): JSX.Element {
-  const list = useRef<HTMLDivElement>(null)
-  usePlacement(list, level.x, level.y)
-  useLayoutEffect(() => {
-    enabledItems(list.current)[0]?.focus()
-  }, [])
+function Items({ items, onChoose }: { items: ContextMenuItem[]; onChoose: (id: string) => void }): JSX.Element {
   return (
-    <div
-      className="context-menu"
-      role="menu"
-      ref={list}
-      onPointerEnter={onPointerEnterList}
-      onKeyDown={(e) => {
-        if (list.current) onKeyDown(e.nativeEvent, depth, list.current)
-      }}
-    >
-      {level.items.map((item, i) => {
-        if ('separator' in item) return <div key={`separator-${i}`} role="separator" />
-        const { submenu } = item
-        const open = (e: { currentTarget: HTMLElement }): void => {
-          onOpenSubmenu(depth, item, e.currentTarget)
+    <>
+      {items.map((item, i) => {
+        if ('separator' in item) return <DropdownMenuSeparator key={`separator-${i}`} />
+        if (item.submenu) {
+          return (
+            <DropdownMenuSub key={item.id}>
+              <DropdownMenuSubTrigger disabled={item.enabled === false}>{item.label}</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-auto min-w-40">
+                <Items items={item.submenu} onChoose={onChoose} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )
         }
         return (
-          <button
+          <DropdownMenuItem
             key={item.id}
-            type="button"
-            role="menuitem"
             disabled={item.enabled === false}
-            aria-haspopup={submenu ? 'menu' : undefined}
-            onClick={
-              submenu
-                ? open
-                : () => {
-                    onChoose(item.id)
-                  }
-            }
-            onPointerEnter={
-              submenu
-                ? open
-                : () => {
-                    onRestOnItem(depth)
-                  }
-            }
+            onClick={() => {
+              onChoose(item.id)
+            }}
           >
             {item.label}
-          </button>
+          </DropdownMenuItem>
         )
       })}
-    </div>
+    </>
   )
 }
 
 /** A menu with submenus, drawn in the page so it matches MyCal and tests can click it. */
 function Menu({ items, close }: { items: ContextMenuItem[]; close: (id: string | null) => void }): JSX.Element {
-  const [levels, setLevels] = useState<Level[]>([{ items, x: pointer.x, y: pointer.y }])
-  const box = useRef<HTMLDivElement>(null)
-  const closing = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(
-    () => (): void => {
-      clearTimeout(closing.current)
-    },
-    [],
-  )
-
-  const inside = useCallback((target: Node) => box.current?.contains(target) === true, [])
-  // Inside the menu, Escape closes one level at a time (keyDown below stops it here); a press outside closes all.
-  const dismiss = useCallback(() => {
-    close(null)
-  }, [close])
-  useDismiss(inside, dismiss)
-
-  const openSubmenu = (depth: number, item: Entry, from: HTMLElement): void => {
-    clearTimeout(closing.current)
-    const { submenu } = item
-    if (!submenu) return
-    const rect = from.getBoundingClientRect()
-    setLevels((current) => [...current.slice(0, depth + 1), { items: submenu, x: rect.right - 2, y: rect.top - 4 }])
+  // A menu closes itself after a choice; only the first of the two reports counts.
+  const closed = useRef(false)
+  const finish = (id: string | null): void => {
+    if (closed.current) return
+    closed.current = true
+    close(id)
   }
-  const restOnItem = (depth: number): void => {
-    clearTimeout(closing.current)
-    closing.current = setTimeout(() => {
-      setLevels((current) => current.slice(0, depth + 1))
-    }, SUBMENU_GRACE_MS)
-  }
-
-  const keyDown = (e: KeyboardEvent, depth: number, list: HTMLElement): void => {
-    const buttons = enabledItems(list)
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
-    e.stopPropagation()
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      const step = e.key === 'ArrowDown' ? 1 : -1
-      buttons[(index + step + buttons.length) % buttons.length]?.focus()
-    } else if (e.key === 'ArrowRight' && buttons[index]?.getAttribute('aria-haspopup') === 'menu') {
-      buttons[index]?.click()
-    } else if ((e.key === 'ArrowLeft' || e.key === 'Escape') && depth > 0) {
-      e.preventDefault()
-      setLevels((current) => current.slice(0, depth))
-    } else if (e.key === 'Escape') {
-      close(null)
+  const content = useRef<HTMLDivElement>(null)
+  // Opened with the pointer, a menu takes focus itself; MyCal's menus start on their first item, as macOS menus
+  // opened from the keyboard do, so the arrow keys and Enter work at once.
+  useEffect(() => {
+    // One frame later, after the menu has taken focus.
+    const frame = requestAnimationFrame(() => {
+      content.current?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus()
+    })
+    return (): void => {
+      cancelAnimationFrame(frame)
     }
-  }
-
+  }, [])
   return (
-    <div ref={box}>
-      {levels.map((level, depth) => (
-        <MenuList
-          // A new submenu replaces the old one at that depth, so it mounts fresh and takes focus.
-          key={`${depth}-${level.x}-${level.y}`}
-          level={level}
-          depth={depth}
-          onOpenSubmenu={openSubmenu}
-          onRestOnItem={restOnItem}
-          onPointerEnterList={() => {
-            clearTimeout(closing.current)
-          }}
-          onChoose={close}
-          onKeyDown={keyDown}
-        />
-      ))}
-    </div>
+    <DropdownMenu
+      open
+      onOpenChange={(open) => {
+        if (!open) finish(null)
+      }}
+    >
+      {/* The menu opens at a point, not from a button: an empty anchor sits where the pointer was. */}
+      <DropdownMenuTrigger
+        nativeButton={false}
+        render={<span aria-hidden="true" style={{ position: 'fixed', left: pointer.x, top: pointer.y }} />}
+      />
+      <DropdownMenuContent ref={content} className="w-auto min-w-44" sideOffset={0}>
+        <Items items={items} onChoose={finish} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

@@ -1,7 +1,7 @@
 import type { JSX } from 'react'
-import { useCallback, useRef } from 'react'
 
-import { openPopup, useDismiss, usePlacement } from './popup'
+import { AnchoredPopover } from './AnchoredPopover'
+import { openPopup } from './popup'
 
 /** Google Calendar's calendar colors, so a color picked here looks familiar there too. */
 export const CALENDAR_COLORS = [
@@ -28,30 +28,35 @@ function ColorPicker({
   current: string
   close: (color: string | null) => void
 }): JSX.Element {
-  const panel = useRef<HTMLDivElement>(null)
-  usePlacement(panel, anchor.right + 6, anchor.top - 4)
-  const inside = useCallback((target: Node) => panel.current?.contains(target) === true, [])
-  const dismiss = useCallback(() => {
-    close(null)
-  }, [close])
-  useDismiss(inside, dismiss)
   return (
-    <div className="color-picker" role="listbox" ref={panel}>
-      {CALENDAR_COLORS.map((color) => (
-        <button
-          key={color}
-          type="button"
-          className="color-swatch"
-          style={{ background: color }}
-          role="option"
-          aria-label={color}
-          aria-selected={color.toLowerCase() === current.toLowerCase()}
-          onClick={() => {
-            close(color)
-          }}
-        />
-      ))}
-    </div>
+    <AnchoredPopover
+      anchor={anchor}
+      side="bottom"
+      align="end"
+      label="Calendar color"
+      className="w-auto"
+      onClose={() => {
+        close(null)
+      }}
+    >
+      {/* main.tsx keeps a peeking sidebar open while the pointer is in here. */}
+      <div className="grid grid-cols-6 gap-1.5" role="listbox" aria-label="Colors" data-color-picker>
+        {CALENDAR_COLORS.map((color) => (
+          <button
+            key={color}
+            type="button"
+            className="size-5.5 rounded-full outline-offset-2 aria-selected:outline-2 aria-selected:outline-foreground"
+            style={{ background: color }}
+            role="option"
+            aria-label={color}
+            aria-selected={color.toLowerCase() === current.toLowerCase()}
+            onClick={() => {
+              close(color)
+            }}
+          />
+        ))}
+      </div>
+    </AnchoredPopover>
   )
 }
 

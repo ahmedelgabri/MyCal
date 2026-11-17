@@ -63,7 +63,7 @@ document.addEventListener('mousemove', (e) => {
   if (!sidebarPeeking.get()) return
   const target = e.target instanceof Element ? e.target : null
   // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
-  if (!target?.closest('.sidebar, .sidebar-edge, .color-picker')) sidebarPeeking.setState(() => false)
+  if (!target?.closest('.sidebar, .sidebar-edge, [data-color-picker]')) sidebarPeeking.setState(() => false)
 })
 function toggleSidebar(): void {
   settings.update({ sidebarHidden: !settings.get().sidebarHidden })
