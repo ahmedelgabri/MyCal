@@ -14,6 +14,7 @@ MyCal is a personal macOS calendar app: Electron, TypeScript, React (with TanSta
 - The repo uses `jj`, not `git`. Make small, atomic commits with Conventional Commits messages.
 - `pnpm check` must pass before a commit: types, oxlint, workflow lint, format check and tests.
 - Keep the repo free of personal details, such as employers or work machines.
+- Add packages as dev dependencies (`pnpm add -D`). Vite bundles everything the app imports into `out/`; electron-builder would also copy every package under `dependencies` into the app, unused.
 - No low value tests, don't write them. And if you did, delete them.
 - No low value comments, don't write them. And if you did, delete them.
 
