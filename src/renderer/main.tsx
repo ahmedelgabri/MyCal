@@ -1,6 +1,6 @@
 import '@fontsource-variable/inter'
 import './styles.css'
-import { effect } from '@preact/signals'
+import { effect, signal } from '@preact/signals'
 import { QueryClient, QueryClientProvider } from '@tanstack/preact-query'
 import { render } from 'preact'
 
@@ -9,7 +9,6 @@ import { createCalendarView, type ViewName } from './calendar-view'
 import { CalendarSources } from './CalendarSources'
 import { openColorPicker } from './ColorPicker'
 import { createContextMenus } from './context-menus'
-import { isoWeek } from './dates'
 import { confirmAction } from './Dialogs'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
@@ -21,6 +20,7 @@ import { menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import { installShortcuts } from './shortcuts'
 import { createSources } from './sources'
 import { readSetting, writeSetting } from './storage'
+import { TopBar, type ShownDates } from './TopBar'
 import { zoneHandlers } from './zone-actions'
 
 /** Looks up an element from index.html and checks its type, so a renamed id fails loudly. */
@@ -68,11 +68,9 @@ function toggleSidebar(): void {
   settings.update({ sidebarHidden: !settings.get().sidebarHidden })
 }
 window.calendar.onToggleSidebar(toggleSidebar)
-byId('sidebar-toggle', HTMLButtonElement).addEventListener('click', toggleSidebar)
 
 settings.onChange(() => {
   applyLayout()
-  renderTitle()
   view.applySettings()
 })
 window.calendar.onZoom((step) => {
@@ -142,26 +140,7 @@ const mini = createMiniMonth(byId('mini', HTMLElement), settings, (date) => {
   view.gotoDate(date)
 })
 
-let shownDates: { type: ViewName; start: Date; end: Date; current: Date } | undefined
-
-/** "November 2026", plus the ISO week in day and week views when week numbers are on. */
-function renderTitle(): void {
-  if (!shownDates) return
-  const { type, start, end, current } = shownDates
-  const month = document.createElement('strong')
-  month.textContent = current.toLocaleDateString(undefined, { month: 'long' })
-  const year = document.createElement('span')
-  year.textContent = String(current.getFullYear())
-  const title: (string | HTMLElement)[] = [month, ' ', year]
-  if (settings.get().showWeekNumbers && type !== 'dayGridMonth') {
-    // The middle of the range, so a Sunday-first week takes the ISO week most of its days are in.
-    const week = document.createElement('span')
-    week.className = 'title-week'
-    week.textContent = `W${isoWeek(new Date((start.getTime() + end.getTime()) / 2))}`
-    title.push(week)
-  }
-  byId('title', HTMLHeadingElement).replaceChildren(...title)
-}
+const shownDates = signal<ShownDates>()
 
 const view = createCalendarView(byId('calendar', HTMLDivElement), {
   colorOf: (sourceId) => sources.colorOf(sourceId),
@@ -196,12 +175,8 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
     sources.eventErrors.value = errors
   },
   onDatesChange: (dates) => {
-    shownDates = dates
-    renderTitle()
+    shownDates.value = dates
     const { type, start, end, current } = dates
-    for (const button of document.querySelectorAll<HTMLButtonElement>('.views button')) {
-      button.setAttribute('aria-checked', String(button.dataset['view'] === type))
-    }
     writeSetting(VIEW_KEY, type)
     // A month is already obvious in the mini calendar; highlight only weeks and days.
     mini.show(current, type === 'dayGridMonth' ? null : { start, end })
@@ -285,15 +260,26 @@ async function loadMacCalendars(): Promise<void> {
   // Mac calendar colors arrive after the first render.
   view.redraw()
 }
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-view]')) {
-  button.addEventListener('click', () => {
-    const name = button.dataset['view']
-    if (name !== undefined && VIEWS.has(name)) view.changeView(name as ViewName)
-  })
-}
-byId('today', HTMLButtonElement).addEventListener('click', () => view.today())
-byId('prev', HTMLButtonElement).addEventListener('click', () => view.prev())
-byId('next', HTMLButtonElement).addEventListener('click', () => view.next())
+render(
+  <TopBar
+    dates={shownDates}
+    settings={settings}
+    onToday={() => {
+      view.today()
+    }}
+    onPrevious={() => {
+      view.prev()
+    }}
+    onNext={() => {
+      view.next()
+    }}
+    onView={(name) => {
+      view.changeView(name)
+    }}
+    onToggleSidebar={toggleSidebar}
+  />,
+  byId('topbar', HTMLElement),
+)
 
 installShortcuts({
   view,

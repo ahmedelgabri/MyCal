@@ -16,34 +16,7 @@
         <div class="sidebar-scroll" id="calendar-sources"></div>
       </aside>
       <main class="main">
-        <header class="topbar">
-          <h1 class="title" id="title"></h1>
-          <div class="controls">
-            <button type="button" class="pill" id="today" title="Today (T)">Today</button>
-            <div class="nav">
-              <button type="button" class="icon" id="prev" title="Previous (K)" aria-label="Previous">
-                <svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5" /></svg>
-              </button>
-              <button type="button" class="icon" id="next" title="Next (J)" aria-label="Next">
-                <svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" /></svg>
-              </button>
-            </div>
-            <div class="views" role="radiogroup" aria-label="View">
-              <button type="button" role="radio" data-view="timeGridDay" title="Day (D)">Day</button>
-              <button type="button" role="radio" data-view="timeGridWeek" title="Week (W)">Week</button>
-              <button type="button" role="radio" data-view="dayGridMonth" title="Month (M)">Month</button>
-            </div>
-          </div>
-          <button
-            type="button"
-            class="icon sidebar-toggle"
-            id="sidebar-toggle"
-            title="Toggle sidebar (⌘\)"
-            aria-label="Toggle sidebar"
-          >
-            <svg viewBox="0 0 16 16"><path d="M2.5 3.5h11v9h-11zM10 3.5v9" /></svg>
-          </button>
-        </header>
+        <header class="topbar" id="topbar"></header>
         <div class="calendar" id="calendar"></div>
       </main>
     </div>
