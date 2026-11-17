@@ -69,7 +69,8 @@ async function createWindow(): Promise<void> {
     if (isSafeExternalUrl(url)) void openExternal(url)
   })
 
-  if (saved?.maximized === true) win.maximize()
+  // MyCal always opens maximized; the remembered bounds are where the window goes when un-maximized.
+  if (testMode === null) win.maximize()
   trackWindowState(win, stateFile)
 
   // oxlint-disable-next-line node/no-process-env -- electron-vite passes its dev server URL only this way.
