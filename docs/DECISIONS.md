@@ -2,6 +2,31 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-17: Local-first, a sync server only later
+
+**Decision.** MyCal works without a server. Google and iCloud hold the shared data, and each Mac keeps a local copy. An always-on sync server can come later, only if stale blocks while every Mac is off become a real problem.
+
+**Why.**
+
+- **Fast and offline.** A local event database and a queue of pending writes make navigation, startup and edits instant, and keep the app usable offline.
+- **No server to run or secure.** Refresh tokens stay on each Mac.
+- **iCloud needs a Mac anyway.** A server cannot reach EventKit, so iCloud rules sync only while a Mac runs MyCal, server or not.
+
+**How it works.**
+
+- Blocks and mirrors are tagged on the events themselves, so every Mac recognizes them.
+- Mirror event IDs are deterministic where the provider allows it (Google), so two Macs cannot create the same mirror twice.
+- Rules, the account list and the primary account role live in the primary Google account's Drive app data folder. Each Mac signs in to each account itself; tokens never sync.
+- MyCal runs at login so sync covers most of the day.
+
+**What we gave up.**
+
+- Sync while no Mac runs MyCal. Changes made on a phone wait until a Mac opens MyCal.
+- Instant change notifications from Google, which need a public endpoint. MyCal polls with sync tokens instead.
+- Enforced account removal. Removing an account is a flag in the shared config that each Mac follows.
+
+**Keeping the server cheap to add.** The sync engine stays free of desktop APIs and gets tokens through an interface. Every write is safe to run twice. Each rule says whether it can run anywhere or only on a Mac.
+
 ## 2026-11-17: Desktop app, not a web app
 
 **Decision.** MyCal stays a macOS desktop app (Electron). It does not become a web app or a PWA.
