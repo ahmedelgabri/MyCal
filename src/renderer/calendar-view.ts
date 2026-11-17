@@ -147,7 +147,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     },
 
     eventContent: ({ event, isShort, isStart, timeClass, titleClass, view }) => {
-      const { workingLocation } = event.extendedProps['event'] as CalendarEvent
+      // The placeholder FullCalendar draws while dragging across empty time has no event behind it.
+      const workingLocation = (event.extendedProps['event'] as CalendarEvent | undefined)?.workingLocation
       if (workingLocation) return { domNodes: [workingLocationIcon(workingLocation), element('ev-title', event.title)] }
       if (event.extendedProps['spansDays'] === true && isStart && event.start) {
         // Like Google Calendar: "On-call, 11:00" on the first day.
