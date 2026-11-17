@@ -1,3 +1,5 @@
+import { signal, type ReadonlySignal } from '@preact/signals'
+
 import type { ShortcutAction } from './shortcut-keys'
 import { readJsonSetting, writeSetting } from './storage'
 
@@ -81,6 +83,8 @@ export function zoomedSlotHeight(current: number, step: number): number {
 const STORAGE_KEY = 'settings'
 
 export interface SettingsStore {
+  /** The current settings as a signal: components that read `.value` draw again when it changes. */
+  state: ReadonlySignal<Settings>
   get: () => Settings
   update: (patch: Partial<Settings>) => void
   /** Called after every update with the new settings. */
@@ -88,14 +92,15 @@ export interface SettingsStore {
 }
 
 export function createSettingsStore(): SettingsStore {
-  let current: Settings = { ...DEFAULT_SETTINGS, ...readJsonSetting<Partial<Settings>>(STORAGE_KEY, {}) }
+  const state = signal<Settings>({ ...DEFAULT_SETTINGS, ...readJsonSetting<Partial<Settings>>(STORAGE_KEY, {}) })
   const listeners: ((settings: Settings) => void)[] = []
   return {
-    get: () => current,
+    state,
+    get: () => state.value,
     update(patch) {
-      current = { ...current, ...patch }
-      writeSetting(STORAGE_KEY, JSON.stringify(current))
-      for (const listener of listeners) listener(current)
+      state.value = { ...state.value, ...patch }
+      writeSetting(STORAGE_KEY, JSON.stringify(state.value))
+      for (const listener of listeners) listener(state.value)
     },
     onChange(listener) {
       listeners.push(listener)
