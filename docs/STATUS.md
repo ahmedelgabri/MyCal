@@ -4,7 +4,7 @@ Last updated: 2026-11-17
 
 ## Where things stand
 
-Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events get tested with the repeat field in phase 3. Phase 2 is next: a local event database, background running and notifications, so the app is fast, works offline and alerts correctly. Then phase 3, views, navigation and settings. The UI should be stable before automatic sync (phase 4) starts.
+Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events get tested with the repeat field in phase 4. Next: moving an event to another calendar closes phase 1. Then phase 2, everyday views and settings; phase 3, a local event database, background running and notifications; and phase 4, the views and people features that build on local data. The UI should be stable before automatic sync (phase 5) starts.
 
 Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
@@ -33,7 +33,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limits
 
-- **Blocks only follow changes made in MyCal.** Changes made in Google Calendar or macOS Calendar reach blocks once automatic sync exists (phase 4).
+- **Blocks only follow changes made in MyCal.** Changes made in Google Calendar or macOS Calendar reach blocks once automatic sync exists (phase 5).
 - **Series edits and blocks.** For "All events", only the edited occurrence's block follows.
 - **Moving an event to another calendar** is not supported yet.
 - **Calendar access in dev.** In `pnpm dev`, macOS grants calendar access to the terminal app, not to MyCal. Any process in that terminal can read your calendars. Revoke it in System Settings, Privacy & Security, Calendars once the packaged app works.
@@ -62,7 +62,25 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [x] Install the DMG on a second Mac and sign in to Google
 - [ ] Move an event to another calendar in the same account
 
-### Phase 2: local data, background running, notifications
+### Phase 2: everyday views and settings
+
+UI work that does not need local data.
+
+- [ ] Settings window (`⌘,`) that holds every setting below
+- [ ] Week start (default Monday) and 12 or 24 hour time (default 24)
+- [ ] Sidebar on the right or left (default right); hide it and show it on hover
+- [ ] Hide weekends toggle (weekends shown by default)
+- [ ] Week numbers (default on)
+- [ ] Working hours shading (default on)
+- [ ] Up to 4 time zone columns, the current one included (default: only the current one)
+- [ ] Zoom the time grid with `⌘+` and `⌘−`
+- [ ] Mini month highlights the visible range
+- [ ] Create events with a double-click or a drag; a single click on an empty slot does nothing
+- [ ] Right-click an event: Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting
+- [ ] Right-click a calendar: Show only this calendar, Change color, Hide, Make default for new events
+- [ ] Meeting links show the app's icon and name: Google Meet, Zoom, Microsoft Teams and others
+
+### Phase 3: local data, background running, notifications
 
 - [ ] Check that `node:sqlite` works inside Electron 45; otherwise one JSON file per calendar
 - [ ] Local event database for about 3 months back and 12 months ahead; startup and navigation read from it
@@ -78,27 +96,16 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [ ] Turn MyCal notifications on or off per calendar, to avoid double alerts with Google Calendar and macOS Calendar
 - [ ] Blocks and mirrors never notify
 
-### Phase 3: views, navigation and settings
+### Phase 4: more views and people
 
-- [ ] Settings window (`⌘,`) that holds every setting below
-- [ ] Week start (default Monday) and 12 or 24 hour time (default 24)
-- [ ] Sidebar on the right or left (default right); hide it and show it on hover
+UI work that builds on local data.
+
 - [ ] N-day view, 1 to 7 days
 - [ ] Year view with FullCalendar's multi-month plugin
-- [ ] Hide weekends toggle (weekends shown by default)
-- [ ] Week numbers (default on)
-- [ ] Working hours shading (default on)
-- [ ] Up to 4 time zone columns, the current one included (default: only the current one)
-- [ ] Zoom the time grid with `⌘+` and `⌘−`
 - [ ] Trackpad swipe for next and previous
-- [ ] Mini month highlights the visible range
-- [ ] Create events with a double-click or a drag; a single click on an empty slot does nothing
 - [ ] Repeat field in the event form: none, daily, weekly, monthly, yearly, custom. Written as an RRULE to Google and as a recurrence rule to EventKit
 - [ ] Test recurring events on Google and Mac: "This event" and "All events" for drag, edit and delete
-- [ ] Right-click an event: Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting. Change calendar needs "Move an event to another calendar" from phase 1
-- [ ] Right-click a calendar: Show only this calendar, Change color, Hide, Make default for new events
 - [ ] Stack copies of one event as overlapping cards, each with its calendar's border color. Copies are MyCal blocks and the same invite on several calendars, matched by iCalendar UID
-- [ ] Meeting links show the app's icon and name: Google Meet, Zoom, Microsoft Teams and others
 - [ ] Look up a person's Google calendar and overlay it on yours; optionally save it to the sidebar. Without sharing, Google only gives busy and free times
 - [ ] Guests: show them in the popover with their response; add and remove them in the event form (Google calendars). On save, ask whether to email the guests
 - [ ] Reply to invites: accept, maybe or decline, with an optional note (Google calendars)
@@ -106,7 +113,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [ ] Guest autocomplete also from macOS Contacts, through the Swift helper (needs the Contacts permission)
 - [ ] Command menu (`⌘K`): views, go to date, calendars, new event
 
-### Phase 4: automatic mirror sync, one direction
+### Phase 5: automatic mirror sync, one direction
 
 - [ ] Tag blocks on the event itself (Google private extended property, a marker for EventKit) so links survive without `blocks.json`
 - [ ] Deterministic mirror IDs on Google targets, so two Macs cannot create the same mirror
@@ -118,7 +125,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [ ] Move manual blocks into the same model
 - [ ] Unit tests for the engine with recorded provider responses
 
-### Phase 5: both directions and display modes
+### Phase 6: both directions and display modes
 
 - [ ] Two-way rules with loop protection
 - [ ] Busy, Title or Details per rule
@@ -127,7 +134,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [ ] When someone edits a mirror directly, restore it from the original and warn
 - [ ] Configurable recurrence window
 
-### Phase 6: primary account and several Macs
+### Phase 7: primary account and several Macs
 
 A first idea, not settled. Revisit once the app can be tested on a second laptop with another account.
 
@@ -138,7 +145,7 @@ A first idea, not settled. Revisit once the app can be tested on a second laptop
 - [ ] Removing a linked account deletes its mirrors in both directions and marks it removed in the shared config; each Mac signs it out on its next sync
 - [ ] Reset everything, primary account only, with a typed confirmation
 
-### Phase 7: polish
+### Phase 8: polish
 
 - [ ] App icon
 - [ ] Banner and one-click reconnect for disconnected accounts
