@@ -37,7 +37,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Working hours shading | ✅ | On by default. |
 | Time zones | ✅ | Up to 4 time zone columns, including this Mac's, managed in the grid's corner: + opens a search by city, region or GMT offset with each zone's current time; drag a name to reorder; click it to rename ("SF") or remove. |
 | Zoom the time grid | ✅ | Taller or shorter hours. |
-| Overlapping events | ✅ | As in Notion Calendar: an event that starts at least 30 minutes after another began is drawn over it, a step in from the left, at nearly the full width, so its title has room and wraps onto more lines. Events that start together share the width side by side. |
+| Overlapping events | ✅ | As in Notion Calendar: an event that starts below the title and time of another is drawn over it, a step in from the left, at nearly the full width, so its title has room and wraps onto more lines. Events that start closer together share the width, each partly over the one before, so every title and time stays readable. Past events are paler but solid. |
 | Canvas panning | ✅ | In the day and week views, pan the grid freely with the trackpad, diagonally too: day headers move only sideways, hour labels only up and down. A pan has no end and comes to rest on a day boundary, so a week can start on any day; the title and the mini month follow. Today and the arrows jump. No scrollbars in the calendar area. The month view scrolls up and down through the weeks, also without end, and rests on a week. |
 | Mini month highlights | ✅ | Highlight the visible range. The mini month stays fixed; the calendar list below it scrolls. |
 | Week start and time format | ✅ | Settings. Default: Monday and 24 hour time. |

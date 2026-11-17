@@ -34,7 +34,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 - MyCal writes its own version of a feature FullCalendar sells. The MIT license of the free package allows it; MyCal uses none of the paid code.
 - The syncer is written against `ScrollerSyncerInterface` and reads each scroller's element, both internal to FullCalendar. An update can break panning, so `e2e/panning.e2e.ts` must pass after every FullCalendar update.
 
-**How panning works.** A view draws its window of days plus a buffer on each side (two weeks in the week view, one in the day view). When a pan nears either end, MyCal moves the drawn range and shifts the scroll position by the same amount, so the pan has no end. CSS scroll snap brings it to rest on a day boundary.
+**How panning works.** A view draws its window of days plus a buffer on each side (six weeks in the week view, two in the day view). When a pan comes to rest near either end, MyCal moves the drawn range and shifts the scroll position by the same amount, so the pan has no end. It does not do this in the middle of a pan: the trackpad's momentum is still setting the scroll position then, and the two would fight. CSS scroll snap brings it to rest on a day boundary.
 
 **Revisit when.** FullCalendar changes the syncer interface, or the workarounds grow. The next step would be our own time grid.
 

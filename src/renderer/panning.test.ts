@@ -36,15 +36,15 @@ describe('columnAt', () => {
 
 describe('nearEdge', () => {
   it('is false around the middle of the drawn range and true near both ends', () => {
-    expect(nearEdge(14, 35, 7)).toBe(false)
-    expect(nearEdge(6, 35, 7)).toBe(true)
-    expect(nearEdge(22, 35, 7)).toBe(true)
+    expect(nearEdge(42, 91, 7)).toBe(false)
+    expect(nearEdge(13, 91, 7)).toBe(true)
+    expect(nearEdge(71, 91, 7)).toBe(true)
   })
 
   it('keeps a margin in the day view, where one column fills the window', () => {
-    expect(nearEdge(7, 15, 1)).toBe(false)
-    expect(nearEdge(1, 15, 1)).toBe(true)
-    expect(nearEdge(13, 15, 1)).toBe(true)
+    expect(nearEdge(14, 29, 1)).toBe(false)
+    expect(nearEdge(3, 29, 1)).toBe(true)
+    expect(nearEdge(25, 29, 1)).toBe(true)
   })
 })
 

@@ -174,14 +174,16 @@ export const shownDays = async (page: Page): Promise<string[]> => inView(page, '
 
 /** The last day column in view, where tests click on empty time. */
 export async function lastLane(page: Page): Promise<Locator> {
-  const days = await inView(page, '.dh-date')
-  const all = await page.locator('.dh-date').allTextContents()
-  // Day numbers repeat across months, so find the run of days in view rather than one number.
-  const first = all.findIndex((_, i) => days.every((day, offset) => all[i + offset] === day))
-  return page
-    .getByRole('row', { name: 'Timed' })
-    .getByRole('cell')
-    .nth(first + days.length - 1)
+  const lanes = page.getByRole('row', { name: 'Timed' }).getByRole('cell')
+  const inViewNow = await lanes.evaluateAll((cells) => {
+    const area = document.querySelector('[data-pan-x][data-pan-y]')?.getBoundingClientRect()
+    return cells.map((cell) => {
+      const box = cell.getBoundingClientRect()
+      const middle = box.left + box.width / 2
+      return area !== undefined && middle > area.left && middle < area.right
+    })
+  })
+  return lanes.nth(inViewNow.lastIndexOf(true))
 }
 
 /** Drags down across empty time in the last day column in view, the way a user creates an event. */

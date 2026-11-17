@@ -118,8 +118,19 @@
   color: var(--text);
 }
 
-.is-past.is-past {
+/* Past events are paler. In the time grid they stay solid, since events are drawn over each other there. */
+.is-past.is-past:not(.nt-column-event) {
   opacity: 0.55;
+}
+
+.nt-column-event.is-past {
+  border-color: color-mix(in oklab, var(--fc-event-color) 50%, var(--bg));
+  background-color: color-mix(in oklab, var(--fc-event-color) 10%, var(--bg));
+}
+
+.nt-column-event.is-past .ev-title,
+.nt-column-event.is-past .ev-time {
+  opacity: 0.6;
 }
 
 /* Free: does not block time, so it gets a lighter fill than busy events but stays the same kind of card. */

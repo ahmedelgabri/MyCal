@@ -41,6 +41,11 @@ import { settingsOptions, type ViewHandlers } from './view-options'
 
 /** How far in, in pixels, an event sits for each event it is drawn over. */
 const OVERLAP_INDENT = 12
+/** The height of an event's title and time. An event drawn over another must start below these. */
+const EVENT_HEADER_PX = 40
+/** Events that share the width reach this far under the next one, as a share of their own width. */
+const SHARED_OVERLAP = 0.5
+const HALF_HOUR_MS = 30 * 60 * 1000
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 
@@ -182,8 +187,13 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       const span = { start: start.getTime(), end: (end ?? start).getTime() }
       columns.set(column, [...(columns.get(column) ?? []), { box, span }])
     }
+    // A slot is half an hour, so this is how long the title and time of an event are at the current zoom.
+    const headerMs = (EVENT_HEADER_PX / options.settings().slotHeight) * HALF_HOUR_MS
     for (const events of columns.values()) {
-      const placements = placeOverlaps(events.map((e) => e.span))
+      const placements = placeOverlaps(
+        events.map((e) => e.span),
+        headerMs,
+      )
       for (const [i, { box }] of events.entries()) {
         const placement = placements[i]
         if (!placement) continue
@@ -193,9 +203,10 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
           box.style.setProperty(property, value, 'important')
         }
         set('inset-inline-start', `calc(${depth * OVERLAP_INDENT}px + ${column} * ${width})`)
-        set('inset-inline-end', `calc(${count - column - 1} * ${width})`)
+        const after = count - column - 1
+        set('inset-inline-end', `calc(${Math.max(after - SHARED_OVERLAP, 0)} * ${width})`)
         set('margin-inline-end', '0')
-        set('z-index', String(depth + 1))
+        set('z-index', String(depth * count + column + 1))
       }
     }
   }
@@ -449,33 +460,40 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   const firstDay = (view: ViewName, date: Date): Date =>
     view === 'timeGridWeek' ? startOfWeek(date, options.settings().weekStart) : date
 
-  // The title and the mini calendar follow the pan, and the drawn range moves before the pan can reach
-  // its end. Scroll events do not bubble, so this listens on the way down.
+  // The title and the mini calendar follow the pan. Scroll events do not bubble, so these listen on the
+  // way down.
   el.addEventListener(
     'scroll',
     (e) => {
       if (!isUserScroll()) return
       const now = pan()
       if (!now || e.target !== now.grid) return
-      const { grid, columns, columnWidth, visible, buffer } = now
+      const { grid, columns, columnWidth, visible } = now
       const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
       const day = columns[index]
       if (!day) return
       focusOffset = grid.scrollLeft - index * columnWidth
-      if (day.getTime() === focus.getTime()) return
+      if (day.getTime() !== focus.getTime()) reportDays(columns, index, visible)
+    },
+    { capture: true, passive: true },
+  )
+  // The drawn range moves only once a pan has come to rest. Moving it in the middle of a pan means
+  // setting the scroll position while the trackpad's momentum is still setting it too.
+  el.addEventListener(
+    'scrollend',
+    (e) => {
+      const now = pan()
+      if (!now || e.target !== now.grid) return
+      const { grid, columns, columnWidth, visible, buffer } = now
+      const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
+      const day = columns[index]
+      if (!day || !nearEdge(index, columns.length, visible)) return
       focus = day
-      if (nearEdge(index, columns.length, visible)) {
-        // The redraw returns the grid to the last height FullCalendar recorded, which this scroll step
-        // has not reached yet: the syncer records it only after this listener.
-        const top = grid.scrollTop
-        flushSync(() => {
-          calendar.gotoDate(addDays(day, -buffer))
-        })
-        place()
-        grid.scrollTop = top
-      } else {
-        reportDays(columns, index, visible)
-      }
+      focusOffset = 0
+      flushSync(() => {
+        calendar.gotoDate(addDays(day, -buffer))
+      })
+      place()
     },
     { capture: true, passive: true },
   )
