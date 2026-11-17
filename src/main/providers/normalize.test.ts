@@ -18,6 +18,14 @@ describe('Google event normalization', () => {
     end: { dateTime: '2026-11-18T15:00:00+01:00' },
   }
 
+  /** The user's own invitation response, among other guests. */
+  const answer = (responseStatus: string): string | undefined =>
+    normalizeGoogleEvent(
+      { ...timed, attendees: [{ responseStatus: 'accepted' }, { self: true, responseStatus }] },
+      'acc',
+      true,
+    )?.response
+
   it('converts timed events to UTC instants', () => {
     expect(normalizeGoogleEvent(timed, 'acc', true)).toEqual({
       id: 'g1',
@@ -27,7 +35,6 @@ describe('Google event normalization', () => {
       end: '2026-11-18T14:00:00.000Z',
       allDay: false,
       busy: true,
-      declined: false,
       recurring: false,
       editable: true,
     })
@@ -47,12 +54,17 @@ describe('Google event normalization', () => {
   })
 
   it('keeps free and declined apart', () => {
-    expect(normalizeGoogleEvent({ ...timed, transparency: 'transparent' }, 'acc', true)).toMatchObject({
-      busy: false,
-      declined: false,
-    })
+    const free = normalizeGoogleEvent({ ...timed, transparency: 'transparent' }, 'acc', true)
+    expect(free).toMatchObject({ busy: false })
+    expect(free?.response).toBeUndefined()
     const declined = { ...timed, attendees: [{ self: true, responseStatus: 'declined' }] }
-    expect(normalizeGoogleEvent(declined, 'acc', true)).toMatchObject({ busy: true, declined: true })
+    expect(normalizeGoogleEvent(declined, 'acc', true)).toMatchObject({ busy: true, response: 'declined' })
+  })
+
+  it("reads the user's own answer to an invitation", () => {
+    expect(answer('needsAction')).toBe('pending')
+    expect(answer('tentative')).toBe('maybe')
+    expect(answer('accepted')).toBeUndefined()
   })
 
   it("uses the event's own color when it has one", () => {

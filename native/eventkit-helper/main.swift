@@ -34,7 +34,7 @@ struct EventInfo: Encodable {
     let end: Date
     let allDay: Bool
     let busy: Bool
-    let declined: Bool
+    let response: String?
     let recurring: Bool
     let editable: Bool
     let location: String?
@@ -171,8 +171,18 @@ func parseDate(_ text: String) throws -> Date {
     throw Failure(message: "Invalid date: \(text)")
 }
 
+/// The app's names for the user's answer to an invitation; nil when accepted or not an invitation.
+func inviteResponse(_ status: EKParticipantStatus?) -> String? {
+    switch status {
+    case .pending: return "pending"
+    case .tentative: return "maybe"
+    case .declined: return "declined"
+    default: return nil
+    }
+}
+
 func eventInfo(_ event: EKEvent) -> EventInfo {
-    let declined = event.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false
+    let response = inviteResponse(event.attendees?.first { $0.isCurrentUser }?.participantStatus)
     // Every occurrence of a recurring event shares one eventIdentifier.
     let occurrence = Int(event.startDate.timeIntervalSince1970)
     return EventInfo(
@@ -183,7 +193,7 @@ func eventInfo(_ event: EKEvent) -> EventInfo {
         end: event.endDate,
         allDay: event.isAllDay,
         busy: event.availability != .free,
-        declined: declined,
+        response: response,
         recurring: event.hasRecurrenceRules,
         // Invitations from others can only be answered, not changed.
         editable: event.calendar.allowsContentModifications && (event.organizer?.isCurrentUser ?? true),

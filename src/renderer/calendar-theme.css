@@ -174,3 +174,19 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* Invitations, drawn like Google Calendar: not answered is an outline, maybe is striped. */
+.is-pending.is-pending {
+  background: var(--fc-forma-background);
+  border: 1px solid var(--fc-event-color);
+  border-inline-start-width: 3px;
+  box-shadow: none;
+}
+
+.is-maybe.is-maybe {
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 4px,
+    color-mix(in srgb, var(--fc-event-color) 22%, transparent) 4px 8px
+  );
+}

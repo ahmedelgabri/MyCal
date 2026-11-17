@@ -87,7 +87,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       color: event.color ?? options.colorOf(event.sourceId),
       className: joinClassNames(
         !event.busy && 'is-free',
-        event.declined && 'is-declined',
+        event.response && `is-${event.response}`,
         event.blockOf && 'is-block',
         event.workingLocation && 'is-working-location',
       ),
@@ -180,7 +180,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
         .filter(
           (e) =>
             options.isVisible(e.sourceId) &&
-            (showDeclined || !e.declined) &&
+            (showDeclined || e.response !== 'declined') &&
             (showWorkingLocation || !e.workingLocation),
         )
         .map((event) => toInput(event))

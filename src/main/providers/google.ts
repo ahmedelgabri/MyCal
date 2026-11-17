@@ -1,4 +1,4 @@
-import type { CalendarEvent, EventFields, WorkingLocation } from '../../shared/types'
+import type { CalendarEvent, EventFields, InviteResponse, WorkingLocation } from '../../shared/types'
 import { localTimeZone, shiftNaive, wallClockShift } from './edits'
 import {
   collectPages,
@@ -59,6 +59,8 @@ const EVENT_COLORS: Record<string, string> = {
   '11': '#d50000',
 }
 
+const RESPONSES: Record<string, InviteResponse> = { needsAction: 'pending', tentative: 'maybe', declined: 'declined' }
+
 const WORKING_LOCATIONS: Record<string, WorkingLocation> = { homeOffice: 'home', officeLocation: 'office' }
 
 function workingLocationOf(event: GoogleEvent): WorkingLocation | undefined {
@@ -105,6 +107,7 @@ export function normalizeGoogleEvent(
   const organizedByMe = event.organizer?.self ?? true
   const workingLocation = workingLocationOf(event)
   const color = EVENT_COLORS[event.colorId ?? '']
+  const response = RESPONSES[event.attendees?.find((a) => a.self === true)?.responseStatus ?? '']
 
   return {
     id: event.id,
@@ -114,7 +117,6 @@ export function normalizeGoogleEvent(
     end: timeText(event.end),
     allDay,
     busy: event.transparency !== 'transparent',
-    declined: event.attendees?.some((a) => a.self === true && a.responseStatus === 'declined') ?? false,
     recurring: event.recurringEventId !== undefined,
     // Working locations are set in Google Calendar's settings, not edited as events.
     editable: workingLocation === undefined && calendarWritable && (organizedByMe || event.guestsCanModify === true),
@@ -122,6 +124,7 @@ export function normalizeGoogleEvent(
     description: event.description,
     url: event.htmlLink,
     videoUrl: event.hangoutLink ?? event.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri,
+    ...(response === undefined ? {} : { response }),
     ...(color === undefined ? {} : { color }),
     ...(workingLocation === undefined ? {} : { workingLocation }),
   }

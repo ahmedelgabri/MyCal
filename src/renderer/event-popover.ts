@@ -1,5 +1,11 @@
-import type { CalendarEvent } from '../shared/types'
+import type { CalendarEvent, InviteResponse } from '../shared/types'
 import { formatEventTime } from './dates'
+
+const RESPONSE_LABELS: Record<InviteResponse, string> = {
+  pending: 'Not answered',
+  maybe: 'Maybe',
+  declined: 'Declined',
+}
 
 export interface SourceLabel {
   calendar: string
@@ -66,9 +72,11 @@ export function createEventPopover(options: Options): EventPopover {
     if (source.account && source.account !== source.calendar) calendar.textContent += ` · ${source.account}`
     rows.push(calendar)
 
-    const badges = [event.declined && 'Declined', !event.busy && 'Free', !event.editable && 'Read-only'].filter(
-      (b): b is string => Boolean(b),
-    )
+    const badges = [
+      event.response && RESPONSE_LABELS[event.response],
+      !event.busy && 'Free',
+      !event.editable && 'Read-only',
+    ].filter((b): b is string => Boolean(b))
     if (badges.length > 0) {
       const line = el('div', 'popover-row popover-badges')
       line.append(...badges.map((b) => el('span', 'badge', b)))

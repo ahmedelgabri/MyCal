@@ -22,7 +22,6 @@ const event = (sourceId: string, id: string): CalendarEvent => ({
   id,
   sourceId,
   busy: true,
-  declined: false,
   recurring: false,
   editable: true,
 })

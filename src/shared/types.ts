@@ -38,8 +38,8 @@ export interface CalendarEvent {
   allDay: boolean
   /** False for events marked free; they do not block time. */
   busy: boolean
-  /** The user declined the invitation. */
-  declined: boolean
+  /** The user's answer to an invitation. Unset when accepted or when the event is not an invitation. */
+  response?: InviteResponse
   /** An occurrence of a recurring series. */
   recurring: boolean
   /** False when the calendar is read-only or someone else organizes the event. */
@@ -59,6 +59,8 @@ export interface CalendarEvent {
   /** Blocks MyCal created for this event on other calendars. */
   blocks?: EventKey[]
 }
+
+export type InviteResponse = 'pending' | 'maybe' | 'declined'
 
 export type WorkingLocation = 'home' | 'office' | 'other'
 
