@@ -6,6 +6,7 @@ import {
   normalizeGoogleCalendar,
   normalizeGoogleEvent,
   sortGoogleCalendars,
+  workingLocationBody,
   type GoogleEvent,
 } from './google'
 
@@ -170,5 +171,24 @@ describe('Google request body', () => {
   it('leaves the HTML description alone unless the user changed it', () => {
     expect(googleEventBody(fields, fields)).not.toHaveProperty('description')
     expect(googleEventBody({ ...fields, description: 'New' }, fields)['description']).toBe('New')
+  })
+})
+
+describe('workingLocationBody', () => {
+  it('builds Google working locations for home, an office and another place', () => {
+    expect(workingLocationBody({ kind: 'home' })).toEqual({
+      summary: 'Home',
+      workingLocationProperties: { type: 'homeOffice', homeOffice: {}, officeLocation: null, customLocation: null },
+    })
+    expect(workingLocationBody({ kind: 'office', label: ' Amsterdam office ' })).toEqual({
+      summary: 'Amsterdam office',
+      workingLocationProperties: {
+        type: 'officeLocation',
+        homeOffice: null,
+        officeLocation: { label: 'Amsterdam office' },
+        customLocation: null,
+      },
+    })
+    expect(workingLocationBody({ kind: 'other', label: '' })).toMatchObject({ summary: 'Other' })
   })
 })

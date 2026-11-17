@@ -64,6 +64,12 @@ export type InviteResponse = 'pending' | 'maybe' | 'declined'
 
 export type WorkingLocation = 'home' | 'office' | 'other'
 
+/** A day's new working location; offices and other places carry a name, like "Amsterdam office". */
+export interface WorkingLocationChange {
+  kind: WorkingLocation
+  label?: string
+}
+
 /** Identifies one event (or occurrence) across sources. */
 export interface EventKey {
   sourceId: string

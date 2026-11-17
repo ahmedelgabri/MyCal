@@ -10,6 +10,7 @@ import type {
   EventsResult,
   Provider,
   SourceError,
+  WorkingLocationChange,
 } from '../../shared/types'
 import { readIdTokenClaims, refreshTokens, signIn } from '../oauth/oauth'
 import type { Providers } from '../providers'
@@ -36,6 +37,7 @@ export interface AccountService {
   setCalendarColor: (sourceId: string, color: string) => Promise<void>
   deleteEvent: (sourceId: string, eventId: string, scope: EditScope) => Promise<void>
   moveEvent: (sourceId: string, eventId: string, targetSourceId: string) => Promise<void>
+  setWorkingLocation: (sourceId: string, eventId: string, change: WorkingLocationChange) => Promise<void>
   /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
   events: (range: TimeRange) => Promise<EventsResult>
 }
@@ -150,6 +152,11 @@ export function createAccountService(
     async updateEvent(change: EventChange): Promise<void> {
       const { account, calendar, token } = await locate(change.sourceId)
       await providers[account.provider].updateEvent(token, calendar.id, change)
+    },
+
+    async setWorkingLocation(sourceId: string, eventId: string, change: WorkingLocationChange): Promise<void> {
+      const { account, calendar, token } = await locate(sourceId)
+      await providers[account.provider].setWorkingLocation(token, calendar.id, eventId, change)
     },
 
     async moveEvent(sourceId: string, eventId: string, targetSourceId: string): Promise<void> {

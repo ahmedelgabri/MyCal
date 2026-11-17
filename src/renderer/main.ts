@@ -199,7 +199,11 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
   colorOf,
   isVisible,
   settings: () => settings.get(),
-  onEventClick: (event, anchor) => popover.open(event, anchor),
+  onEventClick: (event, anchor) => {
+    // A working location is changed from a short menu rather than read in a popover.
+    if (event.workingLocation) void menus.forWorkingLocation(event)
+    else popover.open(event, anchor)
+  },
   onEventContextMenu: (event) => {
     popover.close()
     void menus.forEvent(event)

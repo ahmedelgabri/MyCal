@@ -11,6 +11,7 @@ import type {
   EventsResult,
   MacCalendars,
   Provider,
+  WorkingLocationChange,
 } from './types'
 
 /** The API the preload script exposes to the renderer as `window.calendar`. */
@@ -26,6 +27,8 @@ export interface CalendarApi {
   updateEvent(change: EventChange): Promise<string[]>
   /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. Returns block warnings. */
   deleteEvent(sourceId: string, id: string, start: string, scope: EditScope): Promise<string[]>
+  /** Changes one day's Google working location entry. */
+  setWorkingLocation(event: EventKey, change: WorkingLocationChange): Promise<void>
   /** Moves an event to another calendar of the same account, or between calendars on this Mac. */
   moveEvent(event: EventKey, start: string, targetSourceId: string): Promise<void>
   /** Creates a linked block for `source` on another calendar. */
@@ -59,6 +62,7 @@ export const channels = {
   updateEvent: 'events:update',
   deleteEvent: 'events:delete',
   moveEvent: 'events:move',
+  setWorkingLocation: 'events:set-working-location',
   blockEvent: 'blocks:create',
   removeBlock: 'blocks:remove',
   macCalendars: 'mac:calendars',

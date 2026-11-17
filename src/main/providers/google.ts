@@ -1,4 +1,10 @@
-import type { CalendarEvent, EventFields, InviteResponse, WorkingLocation } from '../../shared/types'
+import type {
+  CalendarEvent,
+  EventFields,
+  InviteResponse,
+  WorkingLocation,
+  WorkingLocationChange,
+} from '../../shared/types'
 import { localTimeZone, shiftNaive, wallClockShift } from './edits'
 import {
   collectPages,
@@ -76,6 +82,30 @@ const EVENT_COLORS: Record<string, string> = {
 const RESPONSES: Record<string, InviteResponse> = { needsAction: 'pending', tentative: 'maybe', declined: 'declined' }
 
 const WORKING_LOCATIONS: Record<string, WorkingLocation> = { homeOffice: 'home', officeLocation: 'office' }
+
+/**
+ * Google's request body for a working location; the summary is what Google Calendar shows too. A patch
+ * merges nested objects, so the other two kinds are cleared with null.
+ */
+export function workingLocationBody({ kind, label }: WorkingLocationChange): Record<string, unknown> {
+  const name = label?.trim() ?? ''
+  const cleared = { homeOffice: null, officeLocation: null, customLocation: null }
+  if (kind === 'home') {
+    return { summary: 'Home', workingLocationProperties: { ...cleared, type: 'homeOffice', homeOffice: {} } }
+  }
+  if (kind === 'office') {
+    const office = name || 'Office'
+    return {
+      summary: office,
+      workingLocationProperties: { ...cleared, type: 'officeLocation', officeLocation: { label: office } },
+    }
+  }
+  const place = name || 'Other'
+  return {
+    summary: place,
+    workingLocationProperties: { ...cleared, type: 'customLocation', customLocation: { label: place } },
+  }
+}
 
 function workingLocationOf(event: GoogleEvent): WorkingLocation | undefined {
   if (event.eventType !== 'workingLocation') return undefined
@@ -247,6 +277,11 @@ export function createGoogle(endpoints: GoogleEndpoints = GOOGLE_ENDPOINTS): Pro
       // colorRgbFormat lets the calendar list take any hex color instead of a palette index.
       const url = `${api}/users/me/calendarList/${encodeURIComponent(calendarId)}?colorRgbFormat=true`
       await sendJson('PATCH', url, accessToken, { backgroundColor: color, foregroundColor: '#ffffff' })
+    },
+
+    async setWorkingLocation(accessToken, calendarId, eventId, change) {
+      // One day only: a working location schedule is a recurring series, and this patches its occurrence.
+      await sendJson('PATCH', eventUrl(api, calendarId, eventId), accessToken, workingLocationBody(change))
     },
 
     async moveEvent(accessToken, calendarId, eventId, targetCalendarId) {

@@ -1,5 +1,5 @@
 import { hasText } from '../../shared/text'
-import type { CalendarEvent, EditScope, EventChange, EventFields } from '../../shared/types'
+import type { CalendarEvent, EditScope, EventChange, EventFields, WorkingLocationChange } from '../../shared/types'
 import type { OAuthClient } from '../oauth/oauth'
 
 export interface TimeRange {
@@ -34,6 +34,12 @@ export interface ProviderAdapter {
   updateEvent(accessToken: string, calendarId: string, change: EventChange): Promise<void>
   deleteEvent(accessToken: string, calendarId: string, eventId: string, scope: EditScope): Promise<void>
   setCalendarColor(accessToken: string, calendarId: string, color: string): Promise<void>
+  setWorkingLocation(
+    accessToken: string,
+    calendarId: string,
+    eventId: string,
+    change: WorkingLocationChange,
+  ): Promise<void>
   /** Moves an event to another calendar of the same account; it keeps its ID. */
   moveEvent(accessToken: string, calendarId: string, eventId: string, targetCalendarId: string): Promise<void>
 }

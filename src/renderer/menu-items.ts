@@ -1,4 +1,4 @@
-import type { CalendarChoice, CalendarEvent, ContextMenuItem } from '../shared/types'
+import type { CalendarChoice, CalendarEvent, ContextMenuItem, WorkingLocation } from '../shared/types'
 import { meetingLink } from './meeting'
 
 const SEPARATOR: ContextMenuItem = { separator: true }
@@ -39,6 +39,17 @@ export function eventMenu(event: CalendarEvent, context: EventMenuContext): Cont
   if (event.url !== undefined && event.url !== '') items.push({ id: 'copy-link', label: 'Copy link' })
   if (event.editable && !event.blockOf) items.push(SEPARATOR, { id: 'delete', label: 'Delete' })
   return tidy(items)
+}
+
+/** Item IDs: home, office, other, remove. The current kind is shown checked by being disabled. */
+export function workingLocationMenu(current: WorkingLocation): ContextMenuItem[] {
+  return [
+    { id: 'home', label: 'Home', enabled: current !== 'home' },
+    { id: 'office', label: 'Office…' },
+    { id: 'other', label: 'Other location…' },
+    SEPARATOR,
+    { id: 'remove', label: 'Remove for this day' },
+  ]
 }
 
 /** Item IDs: new. */

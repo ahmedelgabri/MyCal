@@ -13,6 +13,7 @@ import type {
   EventKey,
   EventsResult,
   Provider,
+  WorkingLocationChange,
 } from '../shared/types'
 import { createAccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
@@ -100,6 +101,9 @@ export function registerIpc(testMode: TestMode | null): void {
       await writerFor(sourceId).delete(sourceId, id, start, scope)
       return blocks.forget({ sourceId, id }, start)
     },
+  )
+  ipcMain.handle(channels.setWorkingLocation, async (_e, event: EventKey, change: WorkingLocationChange) =>
+    accounts.setWorkingLocation(event.sourceId, event.id, change),
   )
   ipcMain.handle(channels.moveEvent, async (_e, event: EventKey, start: string, targetSourceId: string) => {
     if (!canMoveBetween(event.sourceId, targetSourceId)) {

@@ -1,7 +1,8 @@
 import type { CalendarChoice, CalendarEvent } from '../shared/types'
+import { promptText } from './dialogs'
 import type { EventActions } from './event-actions'
 import { meetingLink } from './meeting'
-import { calendarMenu, emptyTimeMenu, eventMenu } from './menu-items'
+import { calendarMenu, emptyTimeMenu, eventMenu, workingLocationMenu } from './menu-items'
 
 interface Deps {
   actions: EventActions
@@ -17,6 +18,7 @@ export function createContextMenus(deps: Deps): {
   forEvent: (event: CalendarEvent) => Promise<void>
   forCalendar: (sourceId: string, anchor: DOMRect) => Promise<void>
   forEmptyTime: (start: Date, allDay: boolean) => Promise<void>
+  forWorkingLocation: (event: CalendarEvent) => Promise<void>
 } {
   return {
     async forEvent(event) {
@@ -37,6 +39,21 @@ export function createContextMenus(deps: Deps): {
       else if (choice === 'remove-block') await actions.removeBlock(event)
       else if (choice === 'copy-link' && event.url !== undefined) await window.calendar.copyText(event.url)
       else if (choice === 'delete') await actions.remove(event)
+    },
+
+    async forWorkingLocation(event) {
+      const current = event.workingLocation ?? 'other'
+      const choice = await window.calendar.showContextMenu(workingLocationMenu(current))
+      if (choice === 'home') await deps.actions.setWorkingLocation(event, { kind: 'home' })
+      if (choice === 'remove') await deps.actions.remove(event)
+      if (choice !== 'office' && choice !== 'other') return
+      const kind = choice
+      const label = await promptText(
+        kind === 'office' ? 'Which office?' : 'Where are you working?',
+        'Location name',
+        current === kind ? event.title : '',
+      )
+      if (label !== null) await deps.actions.setWorkingLocation(event, { kind, label })
     },
 
     async forEmptyTime(start, allDay) {

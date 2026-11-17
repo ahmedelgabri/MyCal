@@ -1,5 +1,5 @@
 import { canMoveBetween } from '../shared/sources'
-import type { CalendarChoice, CalendarEvent, EditScope, EventFields } from '../shared/types'
+import type { CalendarChoice, CalendarEvent, EditScope, EventFields, WorkingLocationChange } from '../shared/types'
 import { askScope, confirmAction, openBlockDialog, openEditor } from './dialogs'
 import { fieldsOf, movedFields } from './editing'
 import { errorText } from './errors'
@@ -28,6 +28,8 @@ export interface EventActions {
   /** Other calendars the event can move to. */
   moveTargets: (event: CalendarEvent) => CalendarChoice[]
   moveTo: (event: CalendarEvent, targetSourceId: string) => Promise<void>
+  /** Changes one day's working location, such as Home to an office. */
+  setWorkingLocation: (event: CalendarEvent, change: WorkingLocationChange) => Promise<void>
   /** The calendar new events go to first. */
   defaultCalendar: () => string | null
   setDefaultCalendar: (sourceId: string) => void
@@ -133,6 +135,10 @@ export function createEventActions(deps: Deps): EventActions {
       await run(async () =>
         window.calendar.moveEvent({ sourceId: event.sourceId, id: event.id }, event.start, targetSourceId),
       )
+    },
+
+    async setWorkingLocation(event, change) {
+      await run(async () => window.calendar.setWorkingLocation({ sourceId: event.sourceId, id: event.id }, change))
     },
 
     async duplicate(event) {
