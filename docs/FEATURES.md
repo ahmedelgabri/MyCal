@@ -1,0 +1,130 @@
+# Features
+
+What MyCal does today, and what is planned. `docs/STATUS.md` tracks the work; this file tracks what the app does.
+
+Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not built
+
+## Accounts and calendars
+
+| Feature | State | Notes |
+| --- | --- | --- |
+| Sign in with Google | ✅ | OAuth with PKCE in the browser. Tokens are encrypted with macOS `safeStorage`. |
+| Several Google accounts | ✅ | Each account is listed in the sidebar with its calendars. |
+| Remove an account | ✅ | Asks for confirmation. Removes it from this computer only. |
+| Every Google calendar | ✅ | Owned, shared and subscribed calendars. |
+| Calendars on this Mac | ✅ | Every macOS Calendar calendar through EventKit (iCloud, Exchange, local and others). Asks for permission first. |
+| Show or hide a calendar | ✅ | Click the calendar in the sidebar. Remembered between launches. |
+| Right-click a calendar | ⬜ | Show only this calendar, Change color, Hide, Make default for new events. |
+| Other people's calendars | ⬜ | Look up a person's Google calendar and overlay it on yours; optionally save it to the sidebar. Without sharing, Google only gives busy and free times. |
+| Change a calendar's color | ✅ | Written back to Google or macOS, so other apps show the same color. |
+| Outlook | ⬜ | Removed for now. An earlier version is in the git history. |
+| Primary account and devices | ⬜ | Planned. The primary account manages the others. |
+
+## Views and navigation
+
+| Feature | State | Notes |
+| --- | --- | --- |
+| Day, week and month views | ✅ | The last view is remembered. |
+| Mini month in the sidebar | ✅ | Click a day to go to it. |
+| Today, previous, next | ✅ | Buttons in the top bar. |
+| Current time line | ✅ |  |
+| Light and dark mode | ✅ | Follows macOS. |
+| Window size and position | ✅ | Remembered, and moved back on screen if a display is gone. |
+| N-day view | ⬜ | Show 1 to 7 days. |
+| Year view | ⬜ | FullCalendar's multi-month plugin. |
+| Hide weekends | ⬜ | Toggle. Weekends shown by default. |
+| Week numbers | ⬜ | On by default. |
+| Working hours shading | ⬜ | On by default. |
+| Time zones | ⬜ | Up to 4 time zone columns, including the current one. Default: one column, the current time zone. |
+| Zoom the time grid | ⬜ | Taller or shorter hours. |
+| Trackpad swipe | ⬜ | Swipe left or right for next or previous. |
+| Mini month highlights | ⬜ | Highlight the visible range. |
+| Week start and time format | ⬜ | Settings. Default: Monday and 24 hour time. Week start is fixed to Monday today. |
+| Command menu | ⬜ | `⌘K`: views, go to date, calendars, new event. |
+
+## Keyboard shortcuts
+
+| Key                     | Action                      |
+| ----------------------- | --------------------------- |
+| `T`                     | Today                       |
+| `J` or `→`              | Next                        |
+| `K` or `←`              | Previous                    |
+| `D`                     | Day view                    |
+| `W`                     | Week view                   |
+| `M`                     | Month view                  |
+| `Delete` or `Backspace` | Delete the open event       |
+| `Esc`                   | Close the popover or dialog |
+
+Planned: `⌘K` command menu, `⌘,` settings, `⌘+` and `⌘−` zoom, and keys for the N-day and year views.
+
+## Events
+
+| Feature | State | Notes |
+| --- | --- | --- |
+| Event details popover | ✅ | Title, time, calendar, location, description, badges (Declined, Free, Read-only). |
+| Join meeting button | ✅ | For events with a video link. |
+| Meeting app icon and name | ⬜ | The join button shows the app's icon and name: Google Meet, Zoom, Microsoft Teams and others. |
+| Open in Google Calendar | ✅ | From the popover. |
+| Create an event | ✅ | Drag on the grid, then fill in the form. Remembers the last calendar used. Planned: double-click or drag; a single click on an empty slot does nothing. |
+| Right-click an event | ⬜ | Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting. |
+| Stack copies of the same event | ⬜ | MyCal blocks, and the same invite on several calendars (matched by iCalendar UID), show as overlapping cards instead of side by side. Each card keeps its calendar's border color. |
+| Edit an event | ✅ | Title, time, all day, busy or free, location, description. |
+| Drag and resize | ✅ | Changes the time directly. |
+| Delete an event | ✅ | Asks for confirmation. |
+| Recurring events | 🧪 | Edit, move or delete "This event" or "All events". |
+| Create a recurring event | ⬜ | Repeat field in the event form: none, daily, weekly, monthly, yearly, custom. |
+| Move an event to another calendar | ⬜ |  |
+| Hide declined events | ✅ | Hidden by default. "Show declined events" in the sidebar. |
+
+## Blocks
+
+| Feature | State | Notes |
+| --- | --- | --- |
+| Block an event on another calendar | ✅ | "Block on…" in the popover. Works across Google and Mac calendars. |
+| Busy or Copy details | ✅ | Busy hides the title and details. Copy details copies them. |
+| Blocks follow changes made in MyCal | ✅ | Edits, moves and deletes update or remove the blocks. |
+| Remove a block | ✅ | "Remove block" in the block's popover. |
+| See where an event is blocked | ✅ | The popover lists the calendars. |
+| Blocks follow changes made in other apps | ⬜ | Needs automatic sync. |
+| Automatic sync rules | ⬜ | Mirror one calendar into another, in one or both directions. |
+| Sync server | ⬜ | Only if needed: keeps blocks in sync while every Mac is off. See [DECISIONS.md](DECISIONS.md). |
+
+## Notifications
+
+| Feature | State | Notes |
+| --- | --- | --- |
+| Event reminders | ⬜ | From Google reminders and calendar defaults, and EventKit alarms. Checked against fresh data just before alerting. |
+| Join from the notification | ⬜ | Join button for meeting links. Clicking the notification opens the event. |
+| Notifications per calendar | ⬜ | On or off per calendar, to avoid double alerts with Google Calendar and macOS Calendar. |
+| No alerts for blocks and mirrors | ⬜ |  |
+
+## Speed and background
+
+| Feature                       | State | Notes                                                                    |
+| ----------------------------- | ----- | ------------------------------------------------------------------------ |
+| Local event database          | ⬜    | Startup and navigation read from disk; works offline.                    |
+| Background sync               | ⬜    | Google about every minute, Mac calendars right away, and on wake.        |
+| Instant edits                 | ⬜    | Changes show at once and are written in the background; retried offline. |
+| Runs at login in the menu bar | ⬜    | Closing the window keeps sync and notifications running.                 |
+
+## Sidebar
+
+| Feature          | State | Notes                                                   |
+| ---------------- | ----- | ------------------------------------------------------- |
+| Sidebar position | ⬜    | Right or left. Default: right. It is on the left today. |
+| Hide the sidebar | ⬜    | Hidden sidebar shows on hover.                          |
+
+## Settings
+
+| Feature | State | Notes |
+| --- | --- | --- |
+| Settings window | ⬜ | `⌘,`. Controls every setting in this file: views, time zones, week start, time format, sidebar and so on. |
+
+## App and platform
+
+| Feature | State | Notes |
+| --- | --- | --- |
+| macOS app for Apple Silicon | ✅ | `pnpm dist` builds a DMG. Ad hoc signed, so the first open needs right-click, Open. |
+| Safe links | ✅ | Only http, https and mailto links open, in the default browser. |
+| App icon | ⬜ | Uses the default Electron icon. |
+| Web version | ⬜ | Not planned. See [DECISIONS.md](DECISIONS.md). |
