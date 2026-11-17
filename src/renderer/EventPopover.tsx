@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks'
 
 import type { CalendarEvent, InviteResponse } from '../shared/types'
 import { formatEventTime } from './dates'
-import { ICONS } from './icons'
+import { Icon, ICONS } from './icons'
 import { meetingLink } from './meeting'
 
 const RESPONSE_LABELS: Record<InviteResponse, string> = {
@@ -106,9 +106,7 @@ function Details({ event, options }: { event: CalendarEvent; options: Options })
           rel="noreferrer"
           style={meeting.app ? { '--meeting': meeting.app.color } : undefined}
         >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d={ICONS.video} />
-          </svg>
+          <Icon path={ICONS.video} />
           Join {meeting.app?.name ?? 'meeting'}
         </a>
       )}

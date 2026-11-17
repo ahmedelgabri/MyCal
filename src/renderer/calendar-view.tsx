@@ -11,9 +11,9 @@ import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { daySpan, formatTime } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import { placeEvent } from './event-placement'
-import { workingLocationIcon } from './icons'
+import { Icon, WORKING_LOCATION_ICONS } from './icons'
 import type { Settings } from './settings'
-import { element, settingsOptions, type ViewHandlers } from './view-options'
+import { settingsOptions, type ViewHandlers } from './view-options'
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 
@@ -132,38 +132,45 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     // nt-event marks every event, so clicks on empty time can tell events apart.
     eventClass: ({ isPast }) => joinClassNames('nt-event', isPast && 'is-past'),
 
-    dayHeaderContent: ({ date, isToday, view }) => {
-      const weekday = element('dh-weekday', date.toLocaleDateString(undefined, { weekday: 'short' }))
-      if (view.type === 'dayGridMonth') return { domNodes: [weekday] }
-      const day = element(`dh-date${isToday ? ' is-today' : ''}`, String(date.getDate()))
-      return { domNodes: [weekday, day] }
-    },
+    dayHeaderContent: ({ date, isToday, view }) => (
+      <>
+        <div class="dh-weekday">{date.toLocaleDateString(undefined, { weekday: 'short' })}</div>
+        {view.type !== 'dayGridMonth' && <div class={`dh-date${isToday ? ' is-today' : ''}`}>{date.getDate()}</div>}
+      </>
+    ),
 
     eventContent: ({ event, isShort, isStart, timeClass, titleClass, view }) => {
       // The placeholder FullCalendar draws while dragging across empty time has no event behind it.
-      const workingLocation = (event.extendedProps['event'] as CalendarEvent | undefined)?.workingLocation
-      if (workingLocation)
-        return {
-          domNodes: [workingLocationIcon(workingLocation), element('ev-title', event.title)],
-        }
-      if (event.extendedProps['spansDays'] === true && isStart && event.start) {
-        // Like Google Calendar: "On-call, 11:00" on the first day.
-        const original = new Date((event.extendedProps['event'] as CalendarEvent).start)
-        const time = formatTime(original, options.settings().use24Hour)
-        return { domNodes: [element(`${titleClass} ev-title`, `${event.title}, ${time}`)] }
+      const original = event.extendedProps['event'] as CalendarEvent | undefined
+      if (original?.workingLocation) {
+        return (
+          <>
+            <Icon path={WORKING_LOCATION_ICONS[original.workingLocation]} className="ev-icon" />
+            <div class="ev-title">{event.title}</div>
+          </>
+        )
       }
-      const title = element(`${titleClass} ev-title`, event.title)
-      if (event.allDay || view.type === 'dayGridMonth') return { domNodes: [title] }
-
-      const { start } = event
-      if (!start) return { domNodes: [title] }
       const { use24Hour } = options.settings()
+      if (original && event.extendedProps['spansDays'] === true && isStart) {
+        // Like Google Calendar: "On-call, 11:00" on the first day.
+        return (
+          <div class={`${titleClass} ev-title`}>
+            {event.title}, {formatTime(new Date(original.start), use24Hour)}
+          </div>
+        )
+      }
+      const title = <div class={`${titleClass} ev-title`}>{event.title}</div>
+      const { start } = event
+      if (event.allDay || view.type === 'dayGridMonth' || !start) return title
       const end = event.end ?? start
-      const time = element(
-        `${timeClass} ev-time`,
-        isShort ? formatTime(start, use24Hour) : `${formatTime(start, use24Hour)} – ${formatTime(end, use24Hour)}`,
+      return (
+        <>
+          {title}
+          <div class={`${timeClass} ev-time`}>
+            {isShort ? formatTime(start, use24Hour) : `${formatTime(start, use24Hour)} – ${formatTime(end, use24Hour)}`}
+          </div>
+        </>
       )
-      return { domNodes: [title, time] }
     },
 
     events: async (info: EventSourceFuncInfo): Promise<EventInput[]> => {

@@ -1,0 +1,137 @@
+import type { CalendarOptions } from 'fullcalendar'
+import type { JSX } from 'preact'
+
+import { formatHour, timeZoneLabel } from './dates'
+import { Icon, ICONS } from './icons'
+import { MAX_ZONE_COLUMNS, zoneOf, type Settings } from './settings'
+
+const WEEKDAYS = [1, 2, 3, 4, 5]
+const ZONE_DRAG_TYPE = 'application/x-mycal-zone'
+
+/**
+ * The FullCalendar options that come from Settings. The label functions are new on every call, which
+ * makes FullCalendar draw the labels again after a change.
+ */
+/** What the time grid's own controls do; the app supplies these. */
+export interface ViewHandlers {
+  toggleAllDay: () => void
+  addZone: (anchor: DOMRect) => Promise<void>
+  /** Rename or remove a zone column. */
+  zoneMenu: (index: number) => Promise<void>
+  moveZone: (from: number, to: number) => void
+}
+
+/**
+ * The corner above the hour labels: each zone column's name above its labels, then a + to add a zone.
+ * Names can be dragged onto each other to reorder the columns, and clicked to rename or remove them.
+ */
+function ZoneHeader({ settings, handlers }: { settings: Settings; handlers: ViewHandlers }): JSX.Element {
+  const now = new Date()
+  return (
+    <div class="nt-zone-names">
+      {/* First, at the left edge, so the names stay right-aligned over their columns like the hour labels. */}
+      {settings.zoneColumns.length < MAX_ZONE_COLUMNS && (
+        <button
+          type="button"
+          class="nt-zone-add"
+          aria-label="Add time zone"
+          onClick={(e) => {
+            void handlers.addZone(e.currentTarget.getBoundingClientRect())
+          }}
+        >
+          +
+        </button>
+      )}
+      {settings.zoneColumns.map((column, i) => {
+        const zone = zoneOf(column)
+        return (
+          <button
+            type="button"
+            class="nt-zone-name"
+            key={column.zone}
+            draggable
+            title={`${zone.replaceAll('_', ' ')}. Drag to reorder, click to rename or remove.`}
+            onClick={() => {
+              void handlers.zoneMenu(i)
+            }}
+            onDragStart={(e) => {
+              e.dataTransfer?.setData(ZONE_DRAG_TYPE, String(i))
+            }}
+            onDragOver={(e) => {
+              e.preventDefault()
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              const from = Number(e.dataTransfer?.getData(ZONE_DRAG_TYPE))
+              if (Number.isInteger(from) && from !== i) handlers.moveZone(from, i)
+            }}
+          >
+            {column.label || timeZoneLabel(zone, now)}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * The FullCalendar options that come from Settings. The content functions are new on every call, which
+ * makes FullCalendar draw those parts again after a change.
+ */
+export function settingsOptions(settings: Settings, handlers: ViewHandlers): CalendarOptions {
+  const { use24Hour, zoneColumns } = settings
+  const zones = zoneColumns.map((column) => zoneOf(column))
+  return {
+    slotMinHeight: settings.slotHeight,
+    firstDay: settings.weekStart,
+    weekends: settings.showWeekends,
+    views: {
+      // The time grid's week number corner holds the time zone names; the week goes in the title instead.
+      // dayMaxEvents would win over dayMaxEventRows, so the all-day row turns it off.
+      timeGrid: {
+        dayHeaderAlign: 'center',
+        weekNumbers: true,
+        dayMaxEvents: false,
+        dayMaxEventRows: settings.allDayCollapsed ? 1 : false,
+      },
+      dayGrid: { dayHeaderAlign: 'center', weekNumbers: settings.showWeekNumbers },
+    },
+    businessHours: settings.shadeWorkingHours
+      ? { daysOfWeek: WEEKDAYS, startTime: settings.workStart, endTime: settings.workEnd }
+      : false,
+
+    weekNumberHeaderContent: () => <ZoneHeader settings={settings} handlers={handlers} />,
+    // FullCalendar hides the corner from screen readers, since it normally holds only a week number;
+    // the zone names and + are controls, so they must stay reachable.
+    weekNumberHeaderDidMount: ({ el }) => {
+      for (const hidden of el.querySelectorAll('[aria-hidden="true"]')) hidden.removeAttribute('aria-hidden')
+    },
+
+    // Each zone column gets its own hour labels, in the order shown in the corner.
+    slotHeaderContent: ({ date, isMinor }) => {
+      if (isMinor) return ''
+      // A fragment, not an array: FullCalendar reads a plain array as its own object-content format.
+      return (
+        <>
+          {zones.map((zone) => (
+            <div class="nt-zone-time" key={zone}>
+              {formatHour(date, use24Hour, undefined, zone)}
+            </div>
+          ))}
+        </>
+      )
+    },
+
+    allDayHeaderContent: () => (
+      <button
+        type="button"
+        class={`nt-all-day-toggle${settings.allDayCollapsed ? ' is-collapsed' : ''}`}
+        aria-label={settings.allDayCollapsed ? 'Show all all-day events' : 'Collapse all-day events'}
+        aria-expanded={!settings.allDayCollapsed}
+        onClick={handlers.toggleAllDay}
+      >
+        <Icon path={ICONS.chevron} />
+      </button>
+    ),
+  }
+}
