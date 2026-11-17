@@ -37,8 +37,11 @@ export function installShortcuts({ view, keys, selectedEvent, remove }: Deps): v
   }
 
   document.addEventListener('keydown', (e) => {
-    // Typing in a field or an open dialog is not a shortcut. A dialog that just closed may still hold focus.
-    if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], dialog[open]'))
+    // Typing in a field, an open dialog or an open list is not a shortcut.
+    if (
+      e.target instanceof Element &&
+      e.target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="listbox"], [role="menu"]')
+    )
       return
     const pressed = keyFromEvent(e)
     if (pressed === null) return

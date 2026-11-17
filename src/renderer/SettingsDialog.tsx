@@ -1,21 +1,8 @@
 import { useSelector } from '@tanstack/react-store'
 import { useLayoutEffect, useState, type JSX, type ReactNode } from 'react'
 
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Switch,
-} from './components/ui'
+import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Switch } from './components/ui'
+import { ListSelect } from './ListSelect'
 import { openPopup } from './popup'
 import { CALENDAR_LOOKS, COLOR_THEMES, UI_STYLES, type Settings, type SettingsStore } from './settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
@@ -69,30 +56,19 @@ function Choice<K extends keyof Settings>({
 }: StoreProps & { name: K; label: string; choices: { label: string; value: Settings[K] }[] }): JSX.Element {
   const settings = useSelector(store.state)
   // The list works with text values; a setting can be a number or a boolean, so each choice goes by its place.
-  const items = choices.map((choice, i) => ({ label: choice.label, value: String(i) }))
   return (
     <div className={ROW}>
       <span>{label}</span>
-      <Select
+      <ListSelect
+        label={label}
         name={name}
-        items={items}
         value={String(choices.findIndex((c) => c.value === settings[name]))}
-        onValueChange={(index) => {
+        options={choices.map((choice, i) => ({ label: choice.label, value: String(i) }))}
+        onChange={(index) => {
           const picked = choices[Number(index)]
           if (picked) store.update({ [name]: picked.value })
         }}
-      >
-        <SelectTrigger aria-label={label}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      />
     </div>
   )
 }

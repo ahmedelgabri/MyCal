@@ -35,7 +35,7 @@ test('opens the new event form after dragging across empty time, and still navig
   await signIn(page)
   await dragAcrossEmptyTime(page)
 
-  await expect(page.locator('dialog[open]')).toContainText('New event')
+  await expect(page.getByRole('dialog')).toContainText('New event')
   await page.keyboard.press('Escape')
 
   const before = await dates(page)
@@ -47,10 +47,10 @@ test('creates an event on double-click, not on a single click', async ({ page })
   await signIn(page)
   const lane = await lastLane(page)
   await lane.click({ position: { x: 20, y: 300 } })
-  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await lane.dblclick({ position: { x: 20, y: 300 } })
-  await expect(page.locator('dialog[open]')).toContainText('New event')
+  await expect(page.getByRole('dialog')).toContainText('New event')
 })
 
 test('collapses and expands the all-day row', async ({ page, google }) => {

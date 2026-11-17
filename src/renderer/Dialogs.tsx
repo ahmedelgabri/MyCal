@@ -1,90 +1,87 @@
-import type { ChangeEvent, JSX, ReactNode } from 'react'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState, type ChangeEvent, type JSX, type ReactNode, type RefObject } from 'react'
 
 import type { AutoDecline, BlockMode, CalendarChoice, EditScope, EventFields, WorkingLocation } from '../shared/types'
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  RadioGroup,
+  RadioGroupItem,
+  Textarea,
+} from './components/ui'
 import { fieldsFromForm, formValues, type EventKind, type FormValues } from './editing'
+import { ListSelect } from './ListSelect'
 import { openPopup } from './popup'
 
 type Close<T> = (value: T | null) => void
 
-/** A modal <dialog>: Escape, focus trapping and the backdrop come from the browser; both cancel. */
-function Dialog<T>({
+/** A modal dialog with a title. Escape and a click outside it cancel. */
+function Modal<T>({
   close,
-  className = '',
+  title,
+  className,
+  initialFocus,
   children,
 }: {
   close: Close<T>
+  title: string
   className?: string
+  /** The field to start in; the first control by default. */
+  initialFocus?: RefObject<HTMLElement | null>
   children: ReactNode
 }): JSX.Element {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => {
-    dialog.current?.showModal()
-  }, [])
   return (
-    <dialog
-      ref={dialog}
-      className={`dialog ${className}`.trim()}
-      onCancel={(e) => {
-        e.preventDefault()
-        close(null)
-      }}
-      onMouseDown={(e) => {
-        // A click on the backdrop lands on the dialog element itself.
-        if (e.target === e.currentTarget) close(null)
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close(null)
       }}
     >
-      {children}
-    </dialog>
-  )
-}
-
-function Button({
-  kind = 'plain',
-  onClick,
-  children,
-}: {
-  kind?: 'primary' | 'danger' | 'plain'
-  onClick: () => void
-  children: ReactNode
-}): JSX.Element {
-  return (
-    <button type="button" className={`dialog-button is-${kind}`} onClick={onClick}>
-      {children}
-    </button>
+      <DialogContent className={className} showCloseButton={false} initialFocus={initialFocus}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        {children}
+      </DialogContent>
+    </Dialog>
   )
 }
 
 /** For recurring events: change only this occurrence or the whole series. */
 export async function askScope(kind: 'change' | 'delete'): Promise<EditScope | null> {
   return openPopup<EditScope>((close) => (
-    <Dialog close={close}>
-      <h2 className="dialog-title">{kind === 'change' ? 'Change recurring event' : 'Delete recurring event'}</h2>
-      <div className="dialog-actions">
-        <Button onClick={() => close(null)}>Cancel</Button>
-        <Button kind={kind === 'delete' ? 'danger' : 'plain'} onClick={() => close('all')}>
+    <Modal close={close} title={kind === 'change' ? 'Change recurring event' : 'Delete recurring event'}>
+      <DialogFooter>
+        <Button variant="outline" onClick={() => close(null)}>
+          Cancel
+        </Button>
+        <Button variant={kind === 'delete' ? 'destructive' : 'outline'} onClick={() => close('all')}>
           All events
         </Button>
-        <Button kind="primary" onClick={() => close('this')}>
-          This event
-        </Button>
-      </div>
-    </Dialog>
+        <Button onClick={() => close('this')}>This event</Button>
+      </DialogFooter>
+    </Modal>
   ))
 }
 
 /** Asks before a destructive action; resolves true only when confirmed. */
 export async function confirmAction(question: string, action: string): Promise<boolean> {
   const result = await openPopup<true>((close) => (
-    <Dialog close={close}>
-      <h2 className="dialog-title">{question}</h2>
-      <div className="dialog-actions">
-        <Button onClick={() => close(null)}>Cancel</Button>
-        <Button kind="danger" onClick={() => close(true)}>
+    <Modal close={close} title={question}>
+      <DialogFooter>
+        <Button variant="outline" onClick={() => close(null)}>
+          Cancel
+        </Button>
+        <Button variant="destructive" onClick={() => close(true)}>
           {action}
         </Button>
-      </div>
-    </Dialog>
+      </DialogFooter>
+    </Modal>
   ))
   return result === true
 }
@@ -102,36 +99,35 @@ function Prompt({
 }): JSX.Element {
   const [text, setText] = useState(initial)
   const field = useRef<HTMLInputElement>(null)
-  useLayoutEffect(() => {
-    field.current?.select()
-  }, [])
   return (
-    <Dialog close={close}>
-      <h2 className="dialog-title">{title}</h2>
+    <Modal close={close} title={title} initialFocus={field}>
       <form
+        className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault()
           close(text.trim())
         }}
       >
-        <input
+        <Input
           ref={field}
           type="text"
-          className="dialog-input"
           aria-label={label}
           value={text}
+          onFocus={(e) => {
+            e.currentTarget.select()
+          }}
           onChange={(e) => {
             setText(e.currentTarget.value)
           }}
         />
+        <DialogFooter>
+          <Button variant="outline" onClick={() => close(null)}>
+            Cancel
+          </Button>
+          <Button type="submit">Save</Button>
+        </DialogFooter>
       </form>
-      <div className="dialog-actions">
-        <Button onClick={() => close(null)}>Cancel</Button>
-        <Button kind="primary" onClick={() => close(text.trim())}>
-          Save
-        </Button>
-      </div>
-    </Dialog>
+    </Modal>
   )
 }
 
@@ -145,6 +141,19 @@ const BLOCK_MODES: { mode: BlockMode; label: string; hint: string }[] = [
   { mode: 'details', label: 'Copy details', hint: 'Shows the title, location and description' },
 ]
 
+/** A labelled form row: the label on the left, its controls on the right. */
+function Row({ label, children }: { label: string; children: ReactNode }): JSX.Element {
+  return (
+    <div className="grid grid-cols-[6rem_1fr] items-center gap-3">
+      <span className="text-muted-foreground">{label}</span>
+      <div className="flex min-w-0 items-center gap-2">{children}</div>
+    </div>
+  )
+}
+
+const calendarOptions = (calendars: CalendarChoice[]): { label: string; value: string }[] =>
+  calendars.map((c) => ({ label: c.label, value: c.sourceId }))
+
 function BlockDialog({
   title,
   calendars,
@@ -157,51 +166,39 @@ function BlockDialog({
   const [sourceId, setSourceId] = useState(calendars[0]?.sourceId ?? '')
   const [mode, setMode] = useState<BlockMode>('busy')
   return (
-    <Dialog close={close}>
-      <div className="editor">
-        <h2 className="dialog-title">Block “{title}”</h2>
-        <label className="editor-row">
-          <span>Calendar</span>
-          <select
-            value={sourceId}
-            onChange={(e) => {
-              setSourceId(e.currentTarget.value)
-            }}
-          >
-            {calendars.map((c) => (
-              <option key={c.sourceId} value={c.sourceId}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="block-modes">
-          {BLOCK_MODES.map((choice) => (
-            <label className="block-mode" key={choice.mode}>
-              <input
-                type="radio"
-                name="mode"
-                value={choice.mode}
-                checked={mode === choice.mode}
-                onChange={() => {
-                  setMode(choice.mode)
-                }}
-              />
-              <span>
-                {choice.label}
-                <small>{choice.hint}</small>
-              </span>
-            </label>
-          ))}
-        </div>
-      </div>
-      <div className="dialog-actions">
-        <Button onClick={() => close(null)}>Cancel</Button>
-        <Button kind="primary" onClick={() => close({ sourceId, mode })}>
-          Block time
+    <Modal close={close} title={`Block “${title}”`}>
+      <Row label="Calendar">
+        <ListSelect
+          label="Calendar"
+          className="w-full"
+          value={sourceId}
+          options={calendarOptions(calendars)}
+          onChange={setSourceId}
+        />
+      </Row>
+      <RadioGroup
+        value={mode}
+        onValueChange={(next) => {
+          setMode(next as BlockMode)
+        }}
+      >
+        {BLOCK_MODES.map((choice) => (
+          <label className="flex items-start gap-2" key={choice.mode}>
+            <RadioGroupItem value={choice.mode} aria-label={`${choice.label}: ${choice.hint}`} className="mt-0.5" />
+            <span className="grid">
+              {choice.label}
+              <small className="text-muted-foreground">{choice.hint}</small>
+            </span>
+          </label>
+        ))}
+      </RadioGroup>
+      <DialogFooter>
+        <Button variant="outline" onClick={() => close(null)}>
+          Cancel
         </Button>
-      </div>
-    </Dialog>
+        <Button onClick={() => close({ sourceId, mode })}>Block time</Button>
+      </DialogFooter>
+    </Modal>
   )
 }
 
@@ -242,13 +239,85 @@ const EVENT_KINDS: { kind: EventKind; label: string }[] = [
   { kind: 'workingLocation', label: 'Working location' },
 ]
 
-/** A labelled form row: the label on the left, its controls on the right. */
-function Row({ label, children }: { label: string; children: ReactNode }): JSX.Element {
+type Setter = <K extends keyof FormValues>(name: K) => (value: FormValues[K]) => void
+type TextProps = (name: TextField) => {
+  name: TextField
+  value: string
+  onChange: (e: ChangeEvent<HTMLInputElement>) => void
+}
+
+/** The fields only Google's special event types have. */
+function SpecialFields({
+  kind,
+  values,
+  set,
+  text,
+}: {
+  kind: EventKind
+  values: FormValues
+  set: Setter
+  text: TextProps
+}): JSX.Element {
   return (
-    <label className="editor-row">
-      <span>{label}</span>
-      {children}
-    </label>
+    <>
+      {(kind === 'outOfOffice' || kind === 'focusTime') && (
+        <>
+          <Row label="Decline">
+            <ListSelect<AutoDecline>
+              label="Decline"
+              name="autoDecline"
+              className="w-full"
+              value={values.autoDecline}
+              options={[
+                { label: 'New meeting invitations', value: 'new' },
+                { label: 'New and existing meetings', value: 'all' },
+                { label: 'Nothing', value: 'none' },
+              ]}
+              onChange={set('autoDecline')}
+            />
+          </Row>
+          <Row label="Message">
+            <Input
+              type="text"
+              aria-label="Message"
+              placeholder="Sent with declined invitations"
+              {...text('declineMessage')}
+            />
+          </Row>
+        </>
+      )}
+      {kind === 'focusTime' && (
+        <Row label="Chat">
+          <label className="flex items-center gap-2">
+            <Checkbox
+              name="doNotDisturb"
+              aria-label="Do not disturb in chat"
+              checked={values.doNotDisturb}
+              onCheckedChange={set('doNotDisturb')}
+            />
+            Do not disturb
+          </label>
+        </Row>
+      )}
+      {kind === 'workingLocation' && (
+        <Row label="Place">
+          <ListSelect<WorkingLocation>
+            label="Place"
+            name="placeKind"
+            value={values.placeKind}
+            options={[
+              { label: 'Home', value: 'home' },
+              { label: 'Office', value: 'office' },
+              { label: 'Other location', value: 'other' },
+            ]}
+            onChange={set('placeKind')}
+          />
+          {values.placeKind !== 'home' && (
+            <Input type="text" aria-label="Place name" placeholder="Name" {...text('placeName')} />
+          )}
+        </Row>
+      )}
+    </>
   )
 }
 
@@ -260,19 +329,12 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
   const [sourceId, setSourceId] = useState(options.sourceId)
   const [error, setError] = useState<string | null>(null)
   const title = useRef<HTMLInputElement>(null)
-  useLayoutEffect(() => {
-    title.current?.focus()
-  }, [])
 
-  const set =
-    <K extends keyof FormValues>(name: K) =>
-    (value: FormValues[K]): void => {
-      setValues((current) => ({ ...current, [name]: value }))
-    }
+  const set: Setter = (name) => (value) => {
+    setValues((current) => ({ ...current, [name]: value }))
+  }
   // The props every text-like field shares: its name, value and input handler.
-  const text = (
-    name: TextField,
-  ): { name: TextField; value: string; onChange: (e: ChangeEvent<HTMLInputElement>) => void } => ({
+  const text: TextProps = (name) => ({
     name,
     value: values[name],
     onChange: (e) => {
@@ -297,151 +359,89 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
   }
 
   return (
-    <Dialog close={close} className="is-editor">
+    <Modal close={close} title={options.title} className="sm:max-w-md" initialFocus={title}>
       <form
-        className="editor"
+        className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault()
           save()
         }}
       >
-        <h2 className="dialog-title">{options.title}</h2>
         {/* A working location is named after its place. */}
-        <input
-          ref={title}
-          type="text"
-          className="editor-title"
-          placeholder="Add title"
-          hidden={kind === 'workingLocation'}
-          {...text('title')}
-        />
+        {kind !== 'workingLocation' && (
+          <Input
+            ref={title}
+            type="text"
+            className="h-9 text-base font-medium"
+            placeholder="Add title"
+            {...text('title')}
+          />
+        )}
         {options.calendars && (
           <Row label="Calendar">
-            <select
+            <ListSelect
+              label="Calendar"
               name="calendar"
+              className="w-full"
               value={sourceId}
-              onChange={(e) => {
-                setSourceId(e.currentTarget.value)
-              }}
-            >
-              {options.calendars.map((c) => (
-                <option key={c.sourceId} value={c.sourceId}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+              options={calendarOptions(options.calendars)}
+              onChange={setSourceId}
+            />
           </Row>
         )}
         {canPickType && (
           <Row label="Type">
-            <select
+            <ListSelect
+              label="Type"
               name="kind"
+              className="w-full"
               value={kind}
-              onChange={(e) => {
-                set('kind')(e.currentTarget.value as EventKind)
-              }}
-            >
-              {EVENT_KINDS.map((k) => (
-                <option key={k.kind} value={k.kind}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
+              options={EVENT_KINDS.map((k) => ({ label: k.label, value: k.kind }))}
+              onChange={set('kind')}
+            />
           </Row>
         )}
         {!declines && (
           <Row label="All day">
-            <input
-              type="checkbox"
-              name="allDay"
-              checked={values.allDay}
-              onChange={(e) => {
-                set('allDay')(e.currentTarget.checked)
-              }}
-            />
+            <Checkbox name="allDay" aria-label="All day" checked={values.allDay} onCheckedChange={set('allDay')} />
           </Row>
         )}
         <Row label="Starts">
-          <input type="date" {...text('startDate')} />
-          <input type="time" hidden={allDay} {...text('startTime')} />
+          <Input type="date" aria-label="Start date" {...text('startDate')} />
+          {!allDay && <Input type="time" aria-label="Start time" className="w-28 shrink-0" {...text('startTime')} />}
         </Row>
         <Row label="Ends">
-          <input type="date" {...text('endDate')} />
-          <input type="time" hidden={allDay} {...text('endTime')} />
+          <Input type="date" aria-label="End date" {...text('endDate')} />
+          {!allDay && <Input type="time" aria-label="End time" className="w-28 shrink-0" {...text('endTime')} />}
         </Row>
         {kind === 'event' && (
           <>
             <Row label="Show as">
-              <select
+              <ListSelect
+                label="Show as"
                 name="busy"
-                value={String(values.busy)}
-                onChange={(e) => {
-                  set('busy')(e.currentTarget.value === 'true')
+                className="w-full"
+                value={values.busy ? 'busy' : 'free'}
+                options={[
+                  { label: 'Busy', value: 'busy' },
+                  { label: 'Free', value: 'free' },
+                ]}
+                onChange={(shown) => {
+                  set('busy')(shown === 'busy')
                 }}
-              >
-                <option value="true">Busy</option>
-                <option value="false">Free</option>
-              </select>
+              />
             </Row>
             <Row label="Location">
-              <input type="text" placeholder="Add location" {...text('location')} />
+              <Input type="text" aria-label="Location" placeholder="Add location" {...text('location')} />
             </Row>
           </>
         )}
-        {declines && (
-          <>
-            <Row label="Decline">
-              <select
-                name="autoDecline"
-                value={values.autoDecline}
-                onChange={(e) => {
-                  set('autoDecline')(e.currentTarget.value as AutoDecline)
-                }}
-              >
-                <option value="new">New meeting invitations</option>
-                <option value="all">New and existing meetings</option>
-                <option value="none">Nothing</option>
-              </select>
-            </Row>
-            <Row label="Message">
-              <input type="text" placeholder="Sent with declined invitations" {...text('declineMessage')} />
-            </Row>
-          </>
-        )}
-        {kind === 'focusTime' && (
-          <Row label="Chat">
-            <input
-              type="checkbox"
-              name="doNotDisturb"
-              aria-label="Do not disturb in chat"
-              checked={values.doNotDisturb}
-              onChange={(e) => {
-                set('doNotDisturb')(e.currentTarget.checked)
-              }}
-            />
-            <span>Do not disturb</span>
-          </Row>
-        )}
-        {kind === 'workingLocation' && (
-          <Row label="Place">
-            <select
-              name="placeKind"
-              value={values.placeKind}
-              onChange={(e) => {
-                set('placeKind')(e.currentTarget.value as WorkingLocation)
-              }}
-            >
-              <option value="home">Home</option>
-              <option value="office">Office</option>
-              <option value="other">Other location</option>
-            </select>
-            <input type="text" placeholder="Name" hidden={values.placeKind === 'home'} {...text('placeName')} />
-          </Row>
-        )}
+        <SpecialFields kind={kind} values={values} set={set} text={text} />
         {kind !== 'workingLocation' && (
           <Row label="Description">
-            <textarea
+            <Textarea
               name="description"
+              aria-label="Description"
               rows={4}
               placeholder="Add description"
               value={values.description}
@@ -451,15 +451,15 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
             />
           </Row>
         )}
-        {error !== null && <p className="editor-error">{error}</p>}
-        <div className="dialog-actions">
-          <Button onClick={() => close(null)}>Cancel</Button>
-          <Button kind="primary" onClick={save}>
-            Save
+        {error !== null && <p className="text-destructive">{error}</p>}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => close(null)}>
+            Cancel
           </Button>
-        </div>
+          <Button type="submit">Save</Button>
+        </DialogFooter>
       </form>
-    </Dialog>
+    </Modal>
   )
 }
 

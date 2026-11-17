@@ -1,12 +1,12 @@
-import { EMAIL, expect, lastLane, signIn, test } from './app'
+import { EMAIL, expect, lastLane, pick, signIn, test } from './app'
 
 test('moves an event to another calendar of the same account', async ({ page, google }) => {
   await signIn(page)
   await page.locator('.ev-title', { hasText: 'Standup' }).click()
   await page.getByRole('button', { name: 'Edit' }).click()
 
-  const dialog = page.locator('dialog[open]')
-  await dialog.locator('select[name="calendar"]').selectOption({ label: `Team · ${EMAIL}` })
+  const dialog = page.getByRole('dialog')
+  await pick(dialog, 'Calendar', `Team · ${EMAIL}`)
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
 
@@ -21,14 +21,14 @@ test('offers no other calendars for an event whose account has only one', async 
   await signIn(page)
   await page.locator('.ev-title', { hasText: 'Standup' }).click()
   await page.getByRole('button', { name: 'Edit' }).click()
-  await expect(page.locator('dialog[open] select[name="calendar"]')).toHaveCount(0)
+  await expect(page.getByRole('dialog').getByLabel('Calendar')).toHaveCount(0)
 })
 
 test('creates an event from the form', async ({ page, google }) => {
   await signIn(page)
   const lane = await lastLane(page)
   await lane.dblclick({ position: { x: 20, y: 300 } })
-  const dialog = page.locator('dialog[open]')
+  const dialog = page.getByRole('dialog')
   await dialog.getByPlaceholder('Add title').fill('Dentist')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
@@ -40,14 +40,14 @@ test('renames an event, then deletes it after confirming', async ({ page, google
   await signIn(page)
   await page.locator('.ev-title', { hasText: 'Standup' }).click()
   await page.getByRole('button', { name: 'Edit' }).click()
-  const dialog = page.locator('dialog[open]')
+  const dialog = page.getByRole('dialog')
   await dialog.getByPlaceholder('Add title').fill('Daily standup')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('.ev-title', { hasText: 'Daily standup' })).toBeVisible()
 
   await page.locator('.ev-title', { hasText: 'Daily standup' }).click()
   await page.getByRole('button', { name: 'Delete' }).click()
-  await page.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await expect.poll(() => google.calendars[0]?.events.map((e) => e.id)).not.toContain('standup')
 })
 
@@ -55,7 +55,7 @@ test('blocks an event on another calendar as busy', async ({ page, google }) => 
   await signIn(page)
   await page.locator('.ev-title', { hasText: 'Standup' }).click()
   await page.getByRole('button', { name: 'Block on…' }).click()
-  const dialog = page.locator('dialog[open]')
+  const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('radio', { name: /Busy/u })).toBeChecked()
   await dialog.getByRole('button', { name: 'Block time' }).click()
   await expect.poll(() => google.calendars.find((c) => c.id === 'team')?.events.map((e) => e.summary)).toEqual(['Busy'])
@@ -65,11 +65,11 @@ test('creates an out of office event with its decline options', async ({ page, g
   await signIn(page)
   const lane = await lastLane(page)
   await lane.dblclick({ position: { x: 20, y: 300 } })
-  const dialog = page.locator('dialog[open]')
-  await dialog.getByLabel('Type').selectOption({ label: 'Out of office' })
+  const dialog = page.getByRole('dialog')
+  await pick(dialog, 'Type', 'Out of office')
   await expect(dialog.getByLabel('All day')).toHaveCount(0)
   await dialog.getByPlaceholder('Add title').fill('Dentist')
-  await dialog.getByLabel('Decline').selectOption({ label: 'New and existing meetings' })
+  await pick(dialog, 'Decline', 'New and existing meetings')
   await dialog.getByLabel('Message').fill('Back at 3')
   await dialog.getByRole('button', { name: 'Save' }).click()
 
@@ -87,13 +87,13 @@ test('creates a working location, and offers types only on the main calendar', a
   await signIn(page)
   const lane = await lastLane(page)
   await lane.dblclick({ position: { x: 20, y: 300 } })
-  const dialog = page.locator('dialog[open]')
-  await dialog.locator('select[name="calendar"]').selectOption({ label: `Team · ${EMAIL}` })
+  const dialog = page.getByRole('dialog')
+  await pick(dialog, 'Calendar', `Team · ${EMAIL}`)
   await expect(dialog.getByLabel('Type')).toHaveCount(0)
-  await dialog.locator('select[name="calendar"]').selectOption({ label: `${EMAIL} · ${EMAIL}` })
+  await pick(dialog, 'Calendar', `${EMAIL} · ${EMAIL}`)
 
-  await dialog.getByLabel('Type').selectOption({ label: 'Working location' })
-  await dialog.getByLabel('Place').selectOption({ label: 'Office' })
+  await pick(dialog, 'Type', 'Working location')
+  await pick(dialog, 'Place', 'Office')
   await dialog.getByPlaceholder('Name').fill('HQ')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect
