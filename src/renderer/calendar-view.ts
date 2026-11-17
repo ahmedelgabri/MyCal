@@ -59,12 +59,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     end: event.end,
     allDay: event.allDay,
     color: options.colorOf(event.sourceId),
-    // Free and declined events do not block time, so both are drawn as outlines.
-    className: joinClassNames(
-      (!event.busy || event.declined) && 'is-free',
-      event.declined && 'is-declined',
-      event.blockOf && 'is-block',
-    ),
+    className: joinClassNames(!event.busy && 'is-free', event.declined && 'is-declined', event.blockOf && 'is-block'),
     // Only events the user may change can be dragged; the calendar must be writable too.
     editable: event.editable,
     extendedProps: { event },

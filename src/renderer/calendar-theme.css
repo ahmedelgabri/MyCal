@@ -118,8 +118,14 @@
   padding-top: 0;
 }
 
-/* Free or declined: does not block time, so it is drawn as a light outline. */
+/* Free: does not block time, so it gets a lighter fill than busy events but stays the same kind of card. */
 .is-free.is-free {
+  background: color-mix(in oklab, var(--fc-event-color) 9%, var(--fc-forma-background));
+  box-shadow: none;
+}
+
+/* Declined: drawn as a light outline. */
+.is-declined.is-declined {
   background: transparent;
   border: 1px dashed color-mix(in srgb, var(--fc-event-color) 55%, transparent);
   border-inline-start: 3px solid var(--fc-event-color);
