@@ -1,6 +1,6 @@
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 
-import { expect, test } from './app'
+import { expect, signIn, test } from './app'
 
 async function clickMenu(app: ElectronApplication, id: string): Promise<void> {
   await app.evaluate(({ Menu }, itemId) => {
@@ -41,4 +41,31 @@ test('toggles the sidebar from the View menu and shows it only at the window edg
 
   await clickMenu(app, 'toggle-sidebar')
   await expect.poll(async () => left(page, '.sidebar')).toBeLessThan(width - 200)
+})
+
+test('shows week numbers in the mini month, following the setting', async ({ app, page }) => {
+  await expect(page.locator('.mini-week', { hasText: /^47$/u })).toHaveCount(1)
+  const dialog = await openSettings(app, page)
+  await dialog.getByLabel('Show week numbers').uncheck()
+  await expect(page.locator('.mini-week')).toHaveCount(0)
+})
+
+test('keeps the mini month in place while the calendar list scrolls', async ({ page, google }) => {
+  for (let i = 1; i <= 30; i += 1) {
+    google.calendars.push({
+      id: `extra-${i}`,
+      summary: `Extra ${i}`,
+      backgroundColor: '#888888',
+      accessRole: 'reader',
+      events: [],
+    })
+  }
+  await signIn(page)
+  const mini = page.locator('#mini')
+  const before = (await mini.boundingBox())?.y
+  await page.locator('.sidebar-scroll').evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await expect(page.getByText('Extra 30')).toBeInViewport()
+  expect((await mini.boundingBox())?.y).toBe(before)
 })

@@ -44,6 +44,15 @@ export function daySpan(start: Date, end: Date): { start: string; end: string } 
   return end.getTime() - start.getTime() < DAY_MS ? null : daysTouched(start, end)
 }
 
+/** The ISO 8601 week number: weeks start on Monday, and week 1 holds the year's first Thursday. */
+export function isoWeek(date: Date): number {
+  // In UTC, so DST changes don't shift whole-day arithmetic. Moves to the Thursday of the same week.
+  const thursday = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7))
+  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1)
+  return Math.ceil(((thursday.getTime() - yearStart) / DAY_MS + 1) / 7)
+}
+
 export const sameDay = (a: Date, b: Date): boolean =>
   a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 

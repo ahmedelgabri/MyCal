@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { daySpan, formatEventTime, formatHour, monthGrid, timeZoneLabel } from './dates'
+import { daySpan, formatEventTime, formatHour, isoWeek, monthGrid, timeZoneLabel } from './dates'
 
 const iso = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -107,5 +107,16 @@ describe('time zone columns', () => {
 
   it('names the zone briefly', () => {
     expect(timeZoneLabel('America/Los_Angeles', noonUtc, 'en-US')).toBe('PST')
+  })
+})
+
+describe('isoWeek', () => {
+  it('numbers weeks from the one with the first Thursday', () => {
+    expect(isoWeek(new Date(2026, 10, 17))).toBe(47)
+    // January 1, 2027 is a Friday, so it still belongs to week 53 of 2026.
+    expect(isoWeek(new Date(2027, 0, 1))).toBe(53)
+    expect(isoWeek(new Date(2027, 0, 4))).toBe(1)
+    // December 29, 2025 is a Monday in week 1 of 2026.
+    expect(isoWeek(new Date(2025, 11, 29))).toBe(1)
   })
 })

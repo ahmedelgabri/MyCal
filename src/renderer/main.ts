@@ -165,6 +165,7 @@ function toast(message: string): void {
 const mini = createMiniMonth(byId('mini', HTMLElement), {
   onPick: (date) => view.gotoDate(date),
   weekStart: () => settings.get().weekStart,
+  showWeekNumbers: () => settings.get().showWeekNumbers,
 })
 
 const view = createCalendarView(byId('calendar', HTMLDivElement), {

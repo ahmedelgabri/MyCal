@@ -55,7 +55,8 @@ test('switches to 12 hour time and a Sunday week start', async ({ app, page }) =
 
   await expect(page.locator('.nt-slot-label', { hasText: '8 AM' })).toHaveCount(1)
   await expect(page.locator('.dh-weekday').first()).toHaveText('Sun')
-  await expect(page.locator('.mini-weekday').first()).toHaveText('S')
+  // The first header cell is the blank one above the week numbers.
+  await expect(page.locator('.mini-weekday:not(:empty)').first()).toHaveText('S')
 })
 
 test('hides weekends and week numbers', async ({ app, page }) => {

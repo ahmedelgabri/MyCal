@@ -1,9 +1,10 @@
-import { monthGrid, sameDay, startOfDay } from './dates'
+import { isoWeek, monthGrid, sameDay, startOfDay } from './dates'
 
 interface Options {
   onPick: (date: Date) => void
   /** 0 is Sunday, 1 is Monday. */
   weekStart: () => number
+  showWeekNumbers: () => boolean
 }
 
 export interface MiniMonth {
@@ -12,6 +13,9 @@ export interface MiniMonth {
   /** Draws again, for a new week start. */
   redraw: () => void
 }
+
+/** A row's ISO week, from its Thursday, so Sunday-first rows get the week most of their days belong to. */
+const weekNumber = (week: Date[]): number => isoWeek(week.find((d) => d.getDay() === 4) ?? week[0] ?? new Date())
 
 export function createMiniMonth(el: HTMLElement, options: Options): MiniMonth {
   let shown = new Date()
@@ -22,6 +26,7 @@ export function createMiniMonth(el: HTMLElement, options: Options): MiniMonth {
     const weeks = monthGrid(shown, options.weekStart())
     const month = shown.toLocaleDateString(undefined, { month: 'long' })
     const weekdays = (weeks[0] ?? []).map((d) => d.toLocaleDateString(undefined, { weekday: 'narrow' }))
+    const showWeeks = options.showWeekNumbers()
 
     el.innerHTML = `
       <div class="mini-head">
@@ -31,11 +36,13 @@ export function createMiniMonth(el: HTMLElement, options: Options): MiniMonth {
           <button type="button" class="icon small" data-step="1" aria-label="Next month"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5" /></svg></button>
         </span>
       </div>
-      <div class="mini-grid">
+      <div class="mini-grid${showWeeks ? ' has-weeks' : ''}">
+        ${showWeeks ? '<span class="mini-weekday"></span>' : ''}
         ${weekdays.map((w) => `<span class="mini-weekday">${w}</span>`).join('')}
         ${weeks
-          .flat()
+          .flatMap((week) => (showWeeks ? [weekNumber(week), ...week] : week))
           .map((d) => {
+            if (typeof d === 'number') return `<span class="mini-week">${d}</span>`
             const classes = [
               'mini-day',
               d.getMonth() !== shown.getMonth() && 'is-outside',
