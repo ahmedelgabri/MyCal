@@ -1,6 +1,7 @@
-import { render, type ComponentChildren, type JSX } from 'preact'
+import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
+import { openPopup } from './popup'
 import type { Settings, SettingsStore } from './settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
 
@@ -236,22 +237,18 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
   )
 }
 
-let host: HTMLElement | undefined
+let isOpen = false
 
 export function openSettings(store: SettingsStore): void {
-  if (host) return
-  const container = document.createElement('div')
-  document.body.append(container)
-  host = container
-  render(
+  if (isOpen) return
+  isOpen = true
+  void openPopup<never>((close) => (
     <SettingsDialog
       store={store}
       onClose={() => {
-        render(null, container)
-        container.remove()
-        host = undefined
+        isOpen = false
+        close(null)
       }}
-    />,
-    container,
-  )
+    />
+  ))
 }

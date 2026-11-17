@@ -1,29 +1,29 @@
 import '@fontsource-variable/inter'
 import './styles.css'
 import { effect, signal } from '@preact/signals'
-import { QueryClient, QueryClientProvider } from '@tanstack/preact-query'
+import { QueryClient } from '@tanstack/preact-query'
 import { render } from 'preact'
 
 import type { Provider } from '../shared/types'
+import { App, type Toast } from './App'
 import { createCalendarView, type ViewName } from './calendar-view'
-import { CalendarSources } from './CalendarSources'
 import { openColorPicker } from './ColorPicker'
 import { createContextMenus } from './context-menus'
 import { confirmAction } from './Dialogs'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
-import { createMiniMonth } from './MiniMonth'
+import { createMiniMonthState } from './MiniMonth'
 import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './SettingsDialog'
 import { menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import { installShortcuts } from './shortcuts'
 import { createSources } from './sources'
 import { readSetting, writeSetting } from './storage'
-import { TopBar, type ShownDates } from './TopBar'
+import type { ShownDates } from './TopBar'
 import { zoneHandlers } from './zone-actions'
 
-/** Looks up an element from index.html and checks its type, so a renamed id fails loudly. */
+/** Looks up an element by id and checks its type, so a renamed id fails loudly. */
 function byId<T extends HTMLElement>(id: string, type: new () => T): T {
   const el = document.querySelector(`#${id}`)
   if (!(el instanceof type)) throw new TypeError(`Missing #${id} in index.html`)
@@ -38,31 +38,21 @@ const sources = createSources(queryClient)
 
 const settings = createSettingsStore()
 
-const appEl = byId('app', HTMLDivElement)
-const sidebarEdge = byId('sidebar-edge', HTMLDivElement)
-
-function applyLayout(): void {
-  const { sidebarSide, sidebarHidden, revealSidebarAtEdge, appearance } = settings.get()
-  void window.calendar.setAppearance(appearance)
+/** Settings the main process acts on: the appearance and the app menu's keys. */
+function applyToMainProcess(): void {
+  void window.calendar.setAppearance(settings.get().appearance)
   void window.calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(settings.get().shortcuts)))
-  appEl.classList.toggle('is-sidebar-right', sidebarSide === 'right')
-  appEl.classList.toggle('is-sidebar-hidden', sidebarHidden)
-  appEl.classList.remove('is-sidebar-peeking')
-  sidebarEdge.hidden = !(sidebarHidden && revealSidebarAtEdge)
-  sidebarEdge.classList.toggle('is-right', sidebarSide === 'right')
 }
-applyLayout()
+applyToMainProcess()
 
-// A hidden sidebar comes back only when the pointer reaches the window's edge, and goes as soon as the
-// pointer is anywhere outside it.
-sidebarEdge.addEventListener('mouseenter', () => {
-  appEl.classList.add('is-sidebar-peeking')
-})
+// A hidden sidebar comes back only when the pointer reaches the window's edge (the strip in App), and goes
+// as soon as the pointer is anywhere outside it.
+const sidebarPeeking = signal(false)
 document.addEventListener('mousemove', (e) => {
-  if (!appEl.classList.contains('is-sidebar-peeking')) return
+  if (!sidebarPeeking.value) return
   const target = e.target instanceof Element ? e.target : null
   // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
-  if (!target?.closest('.sidebar, .sidebar-edge, .color-picker')) appEl.classList.remove('is-sidebar-peeking')
+  if (!target?.closest('.sidebar, .sidebar-edge, .color-picker')) sidebarPeeking.value = false
 })
 function toggleSidebar(): void {
   settings.update({ sidebarHidden: !settings.get().sidebarHidden })
@@ -70,7 +60,8 @@ function toggleSidebar(): void {
 window.calendar.onToggleSidebar(toggleSidebar)
 
 settings.onChange(() => {
-  applyLayout()
+  applyToMainProcess()
+  sidebarPeeking.value = false
   view.applySettings()
 })
 window.calendar.onZoom((step) => {
@@ -121,26 +112,71 @@ const menus = createContextMenus({
   },
 })
 
-document.querySelector('.sidebar')?.addEventListener('contextmenu', (e) => {
-  const item = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-source-id]') : null
-  const sourceId = item?.dataset['sourceId']
-  if (!item || sourceId === undefined) return
-  e.preventDefault()
-  void menus.forCalendar(sourceId, item.getBoundingClientRect())
-})
-
+const TOAST_MS = 6000
+const toastState = signal<Toast>({ message: '', visible: false })
+let toastTimer: ReturnType<typeof setTimeout> | undefined
 function toast(message: string): void {
-  const el = byId('toast', HTMLDivElement)
-  el.textContent = message
-  el.classList.add('is-visible')
-  setTimeout(() => el.classList.remove('is-visible'), 6000)
+  clearTimeout(toastTimer)
+  toastState.value = { message, visible: true }
+  toastTimer = setTimeout(() => {
+    toastState.value = { message, visible: false }
+  }, TOAST_MS)
 }
 
-const mini = createMiniMonth(byId('mini', HTMLElement), settings, (date) => {
-  view.gotoDate(date)
-})
-
+const mini = createMiniMonthState()
 const shownDates = signal<ShownDates>()
+
+// The whole window is drawn first; FullCalendar then fills the #calendar element it finds there.
+render(
+  <App
+    queryClient={queryClient}
+    settings={settings}
+    sidebarPeeking={sidebarPeeking}
+    toast={toastState}
+    miniMonth={mini}
+    onPickDate={(date) => {
+      view.gotoDate(date)
+    }}
+    onCalendarMenu={(sourceId, anchor) => {
+      void menus.forCalendar(sourceId, anchor)
+    }}
+    sources={{
+      sources,
+      onAddAccount: (provider) => {
+        void addAccount(provider)
+      },
+      onRemoveAccount: (account) => {
+        void removeAccount(account)
+      },
+      onColor: (sourceId, anchor) => {
+        void changeColor(sourceId, anchor)
+      },
+      onRequestMacAccess: () => {
+        void requestMacAccess()
+      },
+      onOpenMacSettings: () => {
+        void window.calendar.openMacPrivacySettings()
+      },
+    }}
+    topBar={{
+      dates: shownDates,
+      onToday: () => {
+        view.today()
+      },
+      onPrevious: () => {
+        view.prev()
+      },
+      onNext: () => {
+        view.next()
+      },
+      onView: (name) => {
+        view.changeView(name)
+      },
+      onToggleSidebar: toggleSidebar,
+    }}
+  />,
+  byId('root', HTMLDivElement),
+)
 
 const view = createCalendarView(byId('calendar', HTMLDivElement), {
   colorOf: (sourceId) => sources.colorOf(sourceId),
@@ -210,30 +246,6 @@ async function requestMacAccess(): Promise<void> {
   view.reload()
 }
 
-render(
-  <QueryClientProvider client={queryClient}>
-    <CalendarSources
-      sources={sources}
-      onAddAccount={(provider) => {
-        void addAccount(provider)
-      }}
-      onRemoveAccount={(account) => {
-        void removeAccount(account)
-      }}
-      onColor={(sourceId, anchor) => {
-        void changeColor(sourceId, anchor)
-      }}
-      onRequestMacAccess={() => {
-        void requestMacAccess()
-      }}
-      onOpenMacSettings={() => {
-        void window.calendar.openMacPrivacySettings()
-      }}
-    />
-  </QueryClientProvider>,
-  byId('calendar-sources', HTMLDivElement),
-)
-
 async function changeColor(sourceId: string, anchor: DOMRect): Promise<void> {
   const color = await openColorPicker(anchor, sources.colorOf(sourceId))
   if (color === null) return
@@ -260,26 +272,6 @@ async function loadMacCalendars(): Promise<void> {
   // Mac calendar colors arrive after the first render.
   view.redraw()
 }
-render(
-  <TopBar
-    dates={shownDates}
-    settings={settings}
-    onToday={() => {
-      view.today()
-    }}
-    onPrevious={() => {
-      view.prev()
-    }}
-    onNext={() => {
-      view.next()
-    }}
-    onView={(name) => {
-      view.changeView(name)
-    }}
-    onToggleSidebar={toggleSidebar}
-  />,
-  byId('topbar', HTMLElement),
-)
 
 installShortcuts({
   view,

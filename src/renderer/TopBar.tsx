@@ -13,7 +13,7 @@ export interface ShownDates {
   current: Date
 }
 
-interface Props {
+export interface TopBarProps {
   dates: ReadonlySignal<ShownDates | undefined>
   settings: SettingsStore
   onToday: () => void
@@ -30,7 +30,7 @@ const VIEW_BUTTONS: { view: ViewName; label: string; shortcut: ShortcutAction }[
 ]
 
 /** The title, navigation, view switch and sidebar button. Tooltips show each action's current shortcut. */
-export function TopBar({ dates, settings, ...on }: Props): JSX.Element {
+export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
   const shown = dates.value
   const { showWeekNumbers, shortcuts } = settings.state.value
   const keys = resolveShortcuts(shortcuts)
