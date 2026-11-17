@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { EventFields } from '../shared/types'
-import { fieldsFromForm, formValues, movedFields } from './editing'
+import { fieldsFromForm, formValues, movedFields, shiftedByDays } from './editing'
 
 beforeAll(() => {
   process.env['TZ'] = 'Europe/Amsterdam'
@@ -54,6 +54,17 @@ describe('movedFields', () => {
       allDay: true,
       start: '2026-11-20',
       end: '2026-11-21',
+    })
+  })
+})
+
+describe('shiftedByDays', () => {
+  it('keeps the local times when the move crosses the end of DST', () => {
+    // 11:00 in Amsterdam is 09:00 UTC in summer and 10:00 UTC in winter; the DST change is on Oct 25 2026.
+    const oncall = { ...timed, start: '2026-10-23T09:00:00.000Z', end: '2026-10-30T10:00:00.000Z' }
+    expect(shiftedByDays(oncall, 7)).toMatchObject({
+      start: '2026-10-30T10:00:00.000Z',
+      end: '2026-11-06T10:00:00.000Z',
     })
   })
 })

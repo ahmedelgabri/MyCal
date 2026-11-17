@@ -8,8 +8,8 @@ import 'fullcalendar/skeleton.css'
 import 'fullcalendar/themes/forma/theme.css'
 import './calendar-theme.css'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
-import { FIRST_DAY_OF_WEEK } from './dates'
-import { fieldsOf, movedFields } from './editing'
+import { daySpan, FIRST_DAY_OF_WEEK } from './dates'
+import { fieldsOf, localDate, movedFields, shiftedByDays } from './editing'
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 
@@ -52,18 +52,23 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
   let cache: { key: string; events: CalendarEvent[] } | undefined
 
-  const toInput = (event: CalendarEvent): EventInput => ({
-    id: `${event.sourceId}|${event.id}`,
-    title: event.title,
-    start: event.start,
-    end: event.end,
-    allDay: event.allDay,
-    color: options.colorOf(event.sourceId),
-    className: joinClassNames(!event.busy && 'is-free', event.declined && 'is-declined', event.blockOf && 'is-block'),
-    // Only events the user may change can be dragged; the calendar must be writable too.
-    editable: event.editable,
-    extendedProps: { event },
-  })
+  const toInput = (event: CalendarEvent): EventInput => {
+    const span = event.allDay ? null : daySpan(new Date(event.start), new Date(event.end))
+    return {
+      id: `${event.sourceId}|${event.id}`,
+      title: event.title,
+      start: span?.start ?? event.start,
+      end: span?.end ?? event.end,
+      allDay: event.allDay || span !== null,
+      color: options.colorOf(event.sourceId),
+      className: joinClassNames(!event.busy && 'is-free', event.declined && 'is-declined', event.blockOf && 'is-block'),
+      // Only events the user may change can be dragged; the calendar must be writable too.
+      editable: event.editable,
+      // A long timed event moves by whole days in the all-day row; resizing it there would lose its times.
+      durationEditable: event.editable && span === null,
+      extendedProps: { event, spansDays: span !== null },
+    }
+  }
 
   // A typed variable, so every callback below is checked against FullCalendar's types.
   const calendarOptions: CalendarOptions = {
@@ -110,7 +115,12 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       return { domNodes: [weekday, day] }
     },
 
-    eventContent: ({ event, isShort, timeClass, titleClass, view }) => {
+    eventContent: ({ event, isShort, isStart, timeClass, titleClass, view }) => {
+      if (event.extendedProps['spansDays'] === true && isStart && event.start) {
+        // Like Google Calendar: "On-call, 11:00" on the first day.
+        const original = new Date((event.extendedProps['event'] as CalendarEvent).start)
+        return { domNodes: [element(`${titleClass} ev-title`, `${event.title}, ${formatTime(original)}`)] }
+      }
       const title = element(`${titleClass} ev-title`, event.title)
       if (event.allDay || view.type === 'dayGridMonth') return { domNodes: [title] }
 
@@ -169,6 +179,17 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     const original = event.extendedProps['event'] as CalendarEvent
     if (!event.start) {
       revert()
+      return
+    }
+    if (event.extendedProps['spansDays'] === true) {
+      // Dropped back into the all-day row: move by whole days. Dropped into the time grid: not supported.
+      const span = daySpan(new Date(original.start), new Date(original.end))
+      if (!event.allDay || span === null) {
+        revert()
+        return
+      }
+      const days = Math.round((Date.parse(localDate(event.start)) - Date.parse(span.start)) / (24 * 60 * 60 * 1000))
+      options.onEventMove(original, shiftedByDays(fieldsOf(original), days), revert)
       return
     }
     options.onEventMove(original, movedFields(fieldsOf(original), event.start, event.end, event.allDay), revert)

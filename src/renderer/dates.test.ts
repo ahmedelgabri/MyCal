@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatEventTime, monthGrid } from './dates'
+import { daySpan, formatEventTime, monthGrid } from './dates'
 
 const iso = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -54,5 +54,23 @@ describe('formatEventTime', () => {
     expect(formatEventTime({ start: '2026-11-20', end: '2026-11-23', allDay: true }, 'en-US')).toMatch(
       /^Fri, Nov 20\s–\sSun, Nov 22$/u,
     )
+  })
+})
+
+describe('daySpan', () => {
+  it('leaves events shorter than a day in the time grid', () => {
+    expect(daySpan(new Date(2026, 10, 30, 22), new Date(2026, 11, 1, 9))).toBeNull()
+  })
+
+  it('covers every day a multi-day timed event touches', () => {
+    // On-call from Monday 11:00 to the next Monday 11:00 touches eight days.
+    expect(daySpan(new Date(2026, 10, 30, 11), new Date(2026, 11, 7, 11))).toEqual({
+      start: '2026-11-30',
+      end: '2026-12-08',
+    })
+  })
+
+  it('does not add a day for an event that ends at midnight', () => {
+    expect(daySpan(new Date(2026, 10, 30), new Date(2026, 11, 2))).toEqual({ start: '2026-11-30', end: '2026-12-02' })
   })
 })

@@ -38,6 +38,16 @@ export function movedFields(previous: EventFields, start: Date, end: Date | null
   }
 }
 
+/** Moves a timed event by whole days, keeping its local start and end times across DST changes. */
+export function shiftedByDays(previous: EventFields, days: number): EventFields {
+  const shift = (value: string): string => {
+    const date = new Date(value)
+    date.setDate(date.getDate() + days)
+    return date.toISOString()
+  }
+  return { ...previous, start: shift(previous.start), end: shift(previous.end) }
+}
+
 /** What the edit form shows. All-day events show their last day, as people read them. */
 export interface FormValues {
   title: string
