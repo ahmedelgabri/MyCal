@@ -14,7 +14,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Every Google calendar | ✅ | Owned, shared and subscribed calendars. |
 | Calendars on this Mac | ✅ | Every macOS Calendar calendar through EventKit (iCloud, Exchange, local and others). Asks for permission first. |
 | Show or hide a calendar | ✅ | Click the calendar in the sidebar. Remembered between launches. |
-| Right-click a calendar | ⬜ | Show only this calendar, Change color, Hide, Make default for new events. |
+| Right-click a calendar | ✅ | Show only this calendar, Change color, Hide, Make default for new events. |
 | Other people's calendars | ⬜ | Look up a person's Google calendar and overlay it on yours; optionally save it to the sidebar. Without sharing, Google only gives busy and free times. |
 | Change a calendar's color | ✅ | Written back to Google or macOS, so other apps show the same color. |
 | Outlook | ⬜ | Removed for now. An earlier version is in the git history. |
@@ -35,8 +35,8 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Hide weekends | ✅ | Toggle. Weekends shown by default. |
 | Week numbers | ✅ | On by default. |
 | Working hours shading | ✅ | On by default. |
-| Time zones | ⬜ | Up to 4 time zone columns, including the current one. Default: one column, the current time zone. |
-| Zoom the time grid | ⬜ | Taller or shorter hours. |
+| Time zones | ✅ | Up to 4 time zone columns, including the current one. Default: one column, the current time zone. |
+| Zoom the time grid | ✅ | Taller or shorter hours. |
 | Trackpad swipe | ⬜ | Swipe left or right for next or previous. |
 | Mini month highlights | ✅ | Highlight the visible range. |
 | Week start and time format | ✅ | Settings. Default: Monday and 24 hour time. |
@@ -55,7 +55,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | `Delete` or `Backspace` | Delete the open event       |
 | `Esc`                   | Close the popover or dialog |
 
-Planned: `⌘K` command menu, `⌘,` settings, `⌘+` and `⌘−` zoom, and keys for the N-day and year views.
+`⌘,` opens Settings. `⌘+`, `⌘−` and `⌘0` zoom the time grid. Planned: `⌘K` command menu, and keys for the N-day and year views.
 
 ## Events
 
@@ -66,7 +66,7 @@ Planned: `⌘K` command menu, `⌘,` settings, `⌘+` and `⌘−` zoom, and key
 | Meeting app icon and name | ✅ | The join button shows the app's icon and name: Google Meet, Zoom, Microsoft Teams and others. |
 | Open in Google Calendar | ✅ | From the popover. |
 | Create an event | ✅ | Drag on the grid, then fill in the form. Remembers the last calendar used. Double-click or drag; a single click on an empty slot does nothing. |
-| Right-click an event | ⬜ | Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting. |
+| Right-click an event | ✅ | Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting. |
 | Stack copies of the same event | ⬜ | MyCal blocks, and the same invite on several calendars (matched by iCalendar UID), show as overlapping cards instead of side by side. Each card keeps its calendar's border color. |
 | Edit an event | ✅ | Title, time, all day, busy or free, location, description. |
 | Drag and resize | ✅ | Changes the time directly. |
@@ -117,10 +117,10 @@ Planned: `⌘K` command menu, `⌘,` settings, `⌘+` and `⌘−` zoom, and key
 
 ## Sidebar
 
-| Feature          | State | Notes                                                   |
-| ---------------- | ----- | ------------------------------------------------------- |
-| Sidebar position | ⬜    | Right or left. Default: right. It is on the left today. |
-| Hide the sidebar | ⬜    | Hidden sidebar shows on hover.                          |
+| Feature          | State | Notes                                                                         |
+| ---------------- | ----- | ----------------------------------------------------------------------------- |
+| Sidebar position | ✅    | Right or left. Default: right.                                                |
+| Hide the sidebar | ✅    | "Hide until the pointer reaches the edge" in Settings; it slides in on hover. |
 
 ## Settings
 
