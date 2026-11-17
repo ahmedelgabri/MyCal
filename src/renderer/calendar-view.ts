@@ -49,7 +49,17 @@ export interface CalendarView {
   reload: () => void
 }
 
-const DOUBLE_CLICK_MS = 400
+/**
+ * The slot under the pointer, read from the grid elements there: day cells carry data-date and the time
+ * grid's slot rows data-time. Without a time, the pointer is in the all-day row or the month view.
+ */
+function slotUnder(e: MouseEvent): { start: Date; allDay: boolean } | null {
+  const stack = document.elementsFromPoint(e.clientX, e.clientY).filter((n) => n instanceof HTMLElement)
+  const date = stack.find((n) => n.dataset['date'] !== undefined)?.dataset['date']
+  if (date === undefined) return null
+  const time = stack.find((n) => n.dataset['time'] !== undefined)?.dataset['time']
+  return { start: slotStart(date, time), allDay: time === undefined }
+}
 
 export function createCalendarView(el: HTMLElement, options: Options): CalendarView {
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
@@ -86,8 +96,6 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     }
   }
 
-  let lastClick: { time: number; at: number } | undefined
-
   // A typed variable, so every callback below is checked against FullCalendar's types.
   const calendarOptions: CalendarOptions = {
     plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin, formaTheme],
@@ -121,7 +129,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     columnEventClass: 'nt-column-event',
     columnEventTitleClass: ({ isShort }) => !isShort && 'nt-column-title',
     columnEventTimeClass: ({ isShort }) => !isShort && 'nt-column-time',
-    eventClass: ({ isPast }) => isPast && 'is-past',
+    // nt-event marks every event, so clicks on empty time can tell events apart.
+    eventClass: ({ isPast }) => joinClassNames('nt-event', isPast && 'is-past'),
 
     dayHeaderContent: ({ date, isToday, view }) => {
       const weekday = element('dh-weekday', date.toLocaleDateString(undefined, { weekday: 'short' }))
@@ -179,17 +188,6 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       calendar.unselect()
       options.onSelect(start, end, allDay)
     },
-    // FullCalendar has no double-click hook, so two clicks on the same slot in quick succession count as one.
-    dateClick: ({ date, allDay }) => {
-      const now = Date.now()
-      const isDouble = lastClick?.time === date.getTime() && now - lastClick.at < DOUBLE_CLICK_MS
-      lastClick = isDouble ? undefined : { time: date.getTime(), at: now }
-      if (!isDouble) return
-      const end = allDay
-        ? new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
-        : new Date(date.getTime() + 60 * 60 * 1000)
-      options.onSelect(date, end, allDay)
-    },
 
     eventDrop: ({ event, revert }) => moved(event, revert),
     eventResize: ({ event, revert }) => moved(event, revert),
@@ -218,15 +216,24 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   }
   const calendar = new Calendar(el, calendarOptions)
 
-  // FullCalendar has no hook for this. Events handle their own right-click first and prevent the default.
+  // FullCalendar has no hooks for these. Events handle their own right-click first and prevent the default.
   el.addEventListener('contextmenu', (e) => {
     if (e.defaultPrevented) return
-    const stack = document.elementsFromPoint(e.clientX, e.clientY).filter((n) => n instanceof HTMLElement)
-    const date = stack.find((n) => n.dataset['date'] !== undefined)?.dataset['date']
-    if (date === undefined) return
-    const time = stack.find((n) => n.dataset['time'] !== undefined)?.dataset['time']
+    const slot = slotUnder(e)
+    if (!slot) return
     e.preventDefault()
-    options.onEmptyContextMenu(slotStart(date, time), time === undefined)
+    options.onEmptyContextMenu(slot.start, slot.allDay)
+  })
+  // The browser's own double-click, so it follows the macOS double-click speed. One hour, or one day.
+  el.addEventListener('dblclick', (e) => {
+    if (e.target instanceof Element && e.target.closest('.nt-event')) return
+    const slot = slotUnder(e)
+    if (!slot) return
+    const { start, allDay } = slot
+    const end = allDay
+      ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
+      : new Date(start.getTime() + 60 * 60 * 1000)
+    options.onSelect(start, end, allDay)
   })
 
   function moved(
