@@ -5,6 +5,12 @@ export interface Settings {
   /** 0 is Sunday, 1 is Monday, as in Date.getDay(). */
   weekStart: number
   use24Hour: boolean
+  showWeekends: boolean
+  showWeekNumbers: boolean
+  /** Shades time outside working hours, Monday to Friday. Times are `HH:MM`. */
+  shadeWorkingHours: boolean
+  workStart: string
+  workEnd: string
   showDeclined: boolean
   showWorkingLocation: boolean
 }
@@ -12,6 +18,11 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   weekStart: 1,
   use24Hour: true,
+  showWeekends: true,
+  showWeekNumbers: true,
+  shadeWorkingHours: true,
+  workStart: '09:00',
+  workEnd: '18:00',
   showDeclined: false,
   showWorkingLocation: true,
 }

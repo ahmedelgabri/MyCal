@@ -66,6 +66,20 @@ function workingLocationIcon(kind: WorkingLocation): SVGSVGElement {
   return svg
 }
 
+/** The FullCalendar options that come from Settings. */
+function settingsOptions(
+  settings: Settings,
+): Pick<CalendarOptions, 'firstDay' | 'weekends' | 'weekNumbers' | 'businessHours'> {
+  return {
+    firstDay: settings.weekStart,
+    weekends: settings.showWeekends,
+    weekNumbers: settings.showWeekNumbers,
+    businessHours: settings.shadeWorkingHours
+      ? { daysOfWeek: [1, 2, 3, 4, 5], startTime: settings.workStart, endTime: settings.workEnd }
+      : false,
+  }
+}
+
 export function createCalendarView(el: HTMLElement, options: Options): CalendarView {
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
   let cache: { key: string; events: CalendarEvent[] } | undefined
@@ -112,7 +126,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     initialView: 'timeGridWeek',
     headerToolbar: false,
     height: '100%',
-    firstDay: options.settings().weekStart,
+    ...settingsOptions(options.settings()),
     nowIndicator: true,
     // Half an hour early so the 8 AM label is not clipped by the all-day row.
     scrollTime: '07:30:00',
@@ -125,6 +139,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     // Two half-hour slots make a 48px hour, Notion's density.
     slotMinHeight: 24,
     allDayHeaderContent: '',
+    // ISO weeks, as most of Europe counts them.
+    weekNumberCalculation: 'ISO',
     eventOrder: 'order,start,-duration,allDay,title',
     views: {
       timeGrid: { dayHeaderAlign: 'center' },
@@ -248,7 +264,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     changeView: (view: ViewName) => calendar.changeView(view),
     redraw: () => calendar.refetchEvents(),
     applySettings: () => {
-      calendar.setOption('firstDay', options.settings().weekStart)
+      const changed = settingsOptions(options.settings())
+      for (const [name, value] of Object.entries(changed)) calendar.setOption(name as keyof CalendarOptions, value)
       // A new function makes FullCalendar draw the hour labels again in the new format.
       calendar.setOption('slotHeaderContent', slotLabel())
       calendar.refetchEvents()

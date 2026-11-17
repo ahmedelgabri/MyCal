@@ -45,6 +45,34 @@ const WEEKDAYS = Array.from({ length: 7 }, (_day, i) => ({
   value: i,
 }))
 
+function timeInput(store: SettingsStore, key: 'workStart' | 'workEnd', label: string): HTMLInputElement {
+  const input = document.createElement('input')
+  input.type = 'time'
+  input.name = key
+  input.value = store.get()[key]
+  input.setAttribute('aria-label', label)
+  input.addEventListener('change', () => {
+    if (input.value !== '') store.update({ [key]: input.value })
+  })
+  return input
+}
+
+function workingHours(store: SettingsStore): HTMLDivElement {
+  const row = document.createElement('div')
+  row.className = 'settings-row'
+  const text = document.createElement('span')
+  text.textContent = 'Working hours'
+  const times = document.createElement('span')
+  times.className = 'settings-times'
+  times.append(
+    timeInput(store, 'workStart', 'Working hours start'),
+    '–',
+    timeInput(store, 'workEnd', 'Working hours end'),
+  )
+  row.append(text, times)
+  return row
+}
+
 function section(title: string, ...rows: HTMLElement[]): HTMLElement {
   const el = document.createElement('section')
   el.className = 'settings-section'
@@ -86,6 +114,10 @@ export function openSettings(store: SettingsStore): void {
         { label: '24 hour (13:00)', value: true },
         { label: '12 hour (1:00 PM)', value: false },
       ]),
+      toggle(store, 'showWeekends', 'Show weekends'),
+      toggle(store, 'showWeekNumbers', 'Show week numbers'),
+      toggle(store, 'shadeWorkingHours', 'Shade time outside working hours'),
+      workingHours(store),
     ),
     section(
       'Events',

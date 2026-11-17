@@ -57,3 +57,14 @@ test('switches to 12 hour time and a Sunday week start', async ({ app, page }) =
   await expect(page.locator('.dh-weekday').first()).toHaveText('Sun')
   await expect(page.locator('.mini-weekday').first()).toHaveText('S')
 })
+
+test('hides weekends and week numbers', async ({ app, page }) => {
+  await expect(page.locator('.dh-date')).toHaveCount(7)
+  await openSettings(app)
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByLabel('Show weekends').uncheck()
+  await expect(page.locator('.dh-date')).toHaveCount(5)
+  await expect(page.getByRole('columnheader', { name: /^Week \d+$/u })).toHaveCount(1)
+  await dialog.getByLabel('Show week numbers').uncheck()
+  await expect(page.getByRole('columnheader', { name: /^Week \d+$/u })).toHaveCount(0)
+})

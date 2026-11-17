@@ -652,6 +652,13 @@ svg {
   gap: 12px;
 }
 
+.settings-times {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+}
+
 .settings-row input[type='checkbox'] {
   margin: 0;
   accent-color: var(--text-2);
@@ -735,7 +742,8 @@ svg {
 .editor input,
 .editor select,
 .editor textarea,
-.settings-row select {
+.settings-row select,
+.settings-times input {
   font: inherit;
   color: inherit;
   background: var(--hover);
