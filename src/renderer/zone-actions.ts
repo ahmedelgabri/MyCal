@@ -4,7 +4,7 @@ import type { SettingsStore } from './settings'
 import { LOCAL_ZONE, zoneOf } from './settings'
 import type { ViewHandlers } from './view-options'
 import { addZoneColumn, moveZoneColumn, removeZoneColumn } from './zone-columns'
-import { openZonePicker } from './zone-picker'
+import { openZonePicker } from './ZonePicker'
 
 /** The time zone corner's actions, kept in Settings. */
 export function zoneHandlers(settings: SettingsStore): Omit<ViewHandlers, 'toggleAllDay'> {

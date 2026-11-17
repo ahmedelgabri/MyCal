@@ -35,3 +35,12 @@ test('creates an event from a right-click on empty time', async ({ page }) => {
   expect(await chooseFromMenu(page, ['New event…'])).toEqual(['New event…'])
   await expect(page.locator('dialog[open]')).toContainText('New event')
 })
+
+test('changes a calendar’s color with the color picker', async ({ page, google }) => {
+  await signIn(page)
+  await page.locator('[data-source-id$="/team"]').hover()
+  await page.getByRole('button', { name: 'Change color of Team' }).click()
+  await page.getByRole('option', { name: '#8e24aa' }).click()
+  await expect.poll(() => google.calendars.find((c) => c.id === 'team')?.backgroundColor).toBe('#8e24aa')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+})
