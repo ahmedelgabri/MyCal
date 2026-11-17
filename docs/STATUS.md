@@ -4,7 +4,7 @@ Last updated: 2026-11-17
 
 ## Where things stand
 
-Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events are not tested yet. Phase 2, views, navigation and settings, is next: the UI should be stable before automatic sync (phase 3) starts.
+Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events are not tested yet. Phase 2 is next: a local event database, background running and notifications, so the app is fast, works offline and alerts correctly. Then phase 3, views, navigation and settings. The UI should be stable before automatic sync (phase 4) starts.
 
 Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
@@ -32,7 +32,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limits
 
-- **Blocks only follow changes made in MyCal.** Changes made in Google Calendar or macOS Calendar reach blocks once automatic sync exists (phase 3).
+- **Blocks only follow changes made in MyCal.** Changes made in Google Calendar or macOS Calendar reach blocks once automatic sync exists (phase 4).
 - **Series edits and blocks.** For "All events", only the edited occurrence's block follows.
 - **Moving an event to another calendar** is not supported yet.
 - **Calendar access in dev.** In `pnpm dev`, macOS grants calendar access to the terminal app, not to MyCal. Any process in that terminal can read your calendars. Revoke it in System Settings, Privacy & Security, Calendars once the packaged app works.
@@ -61,7 +61,23 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [ ] Install the DMG on a second Mac
 - [ ] Move an event to another calendar in the same account
 
-### Phase 2: views, navigation and settings
+### Phase 2: local data, background running, notifications
+
+- [ ] Check that `node:sqlite` works inside Electron 45; otherwise one JSON file per calendar
+- [ ] Local event database for about 3 months back and 12 months ahead; startup and navigation read from it
+- [ ] Background sync into the database: Google sync tokens about every minute, EventKit change notifications, and a sync on wake and on network change
+- [ ] The main process pushes changes to the window; no full reloads
+- [ ] Prefetch the ranges next to the visible one
+- [ ] Optimistic edits: create, move, edit and delete show at once; a queue of pending writes retries offline; a final failure undoes the change and says why. Blocks follow through the same queue
+- [ ] Keep the sync code free of Electron APIs; tokens come from a `TokenSource` interface, so a server can run it later
+- [ ] Run at login, hidden, with a menu bar icon; closing the window keeps sync and notifications running and closes the renderer to save memory
+- [ ] Reminders from Google (event reminders and calendar defaults) and EventKit alarms
+- [ ] Notification timers in the main process; re-read the event just before alerting, and skip or reschedule it if it moved, was deleted or declined
+- [ ] Notifications with a Join button for meeting links; clicking opens the event in MyCal
+- [ ] Turn MyCal notifications on or off per calendar, to avoid double alerts with Google Calendar and macOS Calendar
+- [ ] Blocks and mirrors never notify
+
+### Phase 3: views, navigation and settings
 
 - [ ] Settings window (`⌘,`) that holds every setting below
 - [ ] Week start (default Monday) and 12 or 24 hour time (default 24)
@@ -84,18 +100,19 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [ ] Look up a person's Google calendar and overlay it on yours; optionally save it to the sidebar. Without sharing, Google only gives busy and free times
 - [ ] Command menu (`⌘K`): views, go to date, calendars, new event
 
-### Phase 3: automatic mirror sync, one direction
+### Phase 4: automatic mirror sync, one direction
 
 - [ ] Tag blocks on the event itself (Google private extended property, a marker for EventKit) so links survive without `blocks.json`
-- [ ] Mirror rules: source calendar, target calendar, Busy mode; a settings screen to add and remove them
-- [ ] Change detection: Google sync tokens, EventKit change notifications
-- [ ] Sync engine: create, update and delete mirrors from changes; skip tagged, free and declined events
+- [ ] Deterministic mirror IDs on Google targets, so two Macs cannot create the same mirror
+- [ ] Mirror rules: source calendar, target calendar, Busy mode; a settings screen to add and remove them. Each rule says whether it can run anywhere or only on a Mac (iCloud)
+- [ ] Sync engine: create, update and delete mirrors from changes in the local database; skip tagged, free and declined events
+- [ ] Every write is safe to run twice
 - [ ] Expand recurring events into occurrences within a window (7 days back, 90 ahead)
-- [ ] Run on a timer while the app is open; show sync status and errors in the sidebar
+- [ ] Show sync status and errors in the sidebar
 - [ ] Move manual blocks into the same model
 - [ ] Unit tests for the engine with recorded provider responses
 
-### Phase 4: both directions and display modes
+### Phase 5: both directions and display modes
 
 - [ ] Two-way rules with loop protection
 - [ ] Busy, Title or Details per rule
@@ -104,22 +121,13 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [ ] When someone edits a mirror directly, restore it from the original and warn
 - [ ] Configurable recurrence window
 
-### Phase 5: always-on sync service
-
-- [ ] Cloudflare Worker with D1 (accounts, calendars, links, devices, sync cursors) and a 5-minute cron
-- [ ] Web OAuth client for Google; tokens encrypted in D1
-- [ ] Share provider adapters and the sync engine between the app and the Worker
-- [ ] Per-account backoff when a provider fails
-- [ ] The app talks to the service, with a local cache for offline use
-- [ ] Mac calendars keep syncing through the app while it runs
-- [ ] Optional: a web client that reuses the renderer against the service
-
-### Phase 6: primary account and devices
+### Phase 6: primary account and several Macs
 
 - [ ] The first account signed in becomes the primary account; others link under it
-- [ ] Pair other devices with a one-time code; each gets a scoped key
-- [ ] Only the primary account links or removes accounts, manages devices, and sets rules for its own calendars
-- [ ] Removing a linked account deletes its mirrors in both directions and revokes its token
+- [ ] Rules and the account list live in the primary Google account's Drive app data folder (check the `drive.appdata` scope category first)
+- [ ] Each Mac signs in to each account itself; tokens never sync
+- [ ] Only the primary account links or removes accounts and sets rules for its own calendars
+- [ ] Removing a linked account deletes its mirrors in both directions and marks it removed in the shared config; each Mac signs it out on its next sync
 - [ ] Reset everything, primary account only, with a typed confirmation
 
 ### Phase 7: polish
@@ -129,3 +137,14 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [ ] Read-only ICS feeds for accounts without API access
 - [ ] End-to-end tests against a dedicated test Google account
 - [ ] Outlook through Microsoft Graph, if needed. An earlier version is in the git history, removed in `feat: remove the Microsoft Outlook integration`
+
+### Later, only if needed: sync server
+
+Only if stale blocks while every Mac is off become a real problem. See [DECISIONS.md](DECISIONS.md).
+
+- [ ] Cloudflare Worker with D1 (tokens, sync cursors, device keys) and a cron job
+- [ ] Web OAuth client for Google; a Mac hands the server its sign-in for each account; tokens encrypted in D1
+- [ ] The server runs the same sync engine for rules that can run anywhere; iCloud rules stay on the Macs
+- [ ] Google change notifications through a webhook
+- [ ] A key per Mac, so only your Macs can talk to the server
+- [ ] Per-account backoff when a provider fails
