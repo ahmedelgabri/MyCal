@@ -4,7 +4,7 @@ Last updated: 2026-11-17
 
 ## Where things stand
 
-Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events are not tested yet. Phase 2 is next: a local event database, background running and notifications, so the app is fast, works offline and alerts correctly. Then phase 3, views, navigation and settings. The UI should be stable before automatic sync (phase 4) starts.
+Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events get tested with the repeat field in phase 3. Phase 2 is next: a local event database, background running and notifications, so the app is fast, works offline and alerts correctly. Then phase 3, views, navigation and settings. The UI should be stable before automatic sync (phase 4) starts.
 
 Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
@@ -57,7 +57,6 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [x] Test Google writes on a throwaway calendar: create, edit, drag, delete, color
 - [x] Test Mac writes in the packaged MyCal, so the calendar permission belongs to MyCal
 - [x] Test blocks in both directions: create, move and delete the original
-- [ ] Test recurring events on Google and Mac: "This event" and "All events" for drag, edit and delete
 - [ ] Install the DMG on a second Mac
 - [ ] Move an event to another calendar in the same account
 
@@ -93,6 +92,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 - [ ] Mini month highlights the visible range
 - [ ] Create events with a double-click or a drag; a single click on an empty slot does nothing
 - [ ] Repeat field in the event form: none, daily, weekly, monthly, yearly, custom. Written as an RRULE to Google and as a recurrence rule to EventKit
+- [ ] Test recurring events on Google and Mac: "This event" and "All events" for drag, edit and delete
 - [ ] Right-click an event: Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting. Change calendar needs "Move an event to another calendar" from phase 1
 - [ ] Right-click a calendar: Show only this calendar, Change color, Hide, Make default for new events
 - [ ] Stack copies of one event as overlapping cards, each with its calendar's border color. Copies are MyCal blocks and the same invite on several calendars, matched by iCalendar UID
