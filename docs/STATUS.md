@@ -24,6 +24,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 | Colors | Change a calendar's color. Written back to Google and macOS. |
 | Blocks | "Block on…" another calendar, Busy or Copy details. Blocks follow edits and deletes made in MyCal. |
 | Declined | Hidden by default, with a "Show declined events" toggle. |
+| Google display | Event colors, invitation answers (not answered, maybe), working location labels with a toggle, long timed events in the all-day row, a lighter fill for free events. |
 | Security | Only http, https and mailto links leave the app; the window never navigates. |
 | UI | FullCalendar 7 with Forma, styled after Notion Calendar. Light and dark. |
 | Packaging | `pnpm dist` builds an ad-hoc signed Apple Silicon DMG named MyCal. |
@@ -41,6 +42,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
 - `.envrc` still has `dotenv_if_exists .env.local`. Vite reads `.env.local` itself, and the line exports the Google client secret into the shell. Remove it by hand if you agree.
 - The app uses the default Electron icon.
+- In `pnpm dev`, every page load logs "ResizeObserver loop completed with undelivered notifications" as an unhandled error. It also happens on older commits; the cause is not investigated yet.
 
 ## Phases
 

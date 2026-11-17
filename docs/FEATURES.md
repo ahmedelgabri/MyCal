@@ -77,6 +77,11 @@ Planned: `⌘K` command menu, `⌘,` settings, `⌘+` and `⌘−` zoom, and key
 | Invite guests | ⬜ | Add and remove guests in the event form; see who accepted. Asks whether to email the guests. Google calendars only: EventKit cannot add guests. |
 | Reply to invites | ⬜ | Accept, maybe or decline, with an optional note. Google calendars only. |
 | Guest autocomplete | ⬜ | Suggests people from the contacts of every connected Google account, including the Workspace directory, and from macOS Contacts. |
+| Event colors | ✅ | An event's own Google color overrides its calendar's color. |
+| Invitation answers | ✅ | Not answered is an outline, maybe is striped, declined is struck through. The popover shows the answer. |
+| Free events | ✅ | Lighter fill than busy events. |
+| Long timed events | ✅ | Events of a day or longer show in the all-day row with their start time. Dragging moves them by whole days. |
+| Working location | ✅ | A small label with an icon at the top of each day. "Show working location" in the sidebar, on by default. |
 | Hide declined events | ✅ | Hidden by default. "Show declined events" in the sidebar. |
 
 ## Blocks
