@@ -14,6 +14,8 @@ MyCal is a personal macOS calendar app: Electron, TypeScript, Preact (with signa
 - The repo uses `jj`, not `git`. Make small, atomic commits with Conventional Commits messages.
 - `pnpm check` must pass before a commit: types, oxlint, workflow lint, format check and tests.
 - Keep the repo free of personal details, such as employers or work machines.
+- No low value tests, don't write them. And if you did, delete them.
+- No low value comments, don't write them. And if you did, delete them.
 
 ## Tests
 
