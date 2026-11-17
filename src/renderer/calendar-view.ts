@@ -22,7 +22,7 @@ interface Options {
   onEventClick(event: CalendarEvent, anchor: DOMRect): void
   /** A drag or resize; call `revert` if the change is cancelled or fails. */
   onEventMove(event: CalendarEvent, fields: EventFields, revert: () => void): void
-  /** A drag across empty time. */
+  /** A drag across empty time, or a double-click on it (one hour, or one day in the all-day row). */
   onSelect(start: Date, end: Date, allDay: boolean): void
   onErrors(errors: SourceError[]): void
   onDatesChange(view: { type: ViewName; start: Date; end: Date; current: Date }): void
@@ -65,6 +65,8 @@ function workingLocationIcon(kind: WorkingLocation): SVGSVGElement {
   svg.append(path)
   return svg
 }
+
+const DOUBLE_CLICK_MS = 400
 
 /** The FullCalendar options that come from Settings. */
 function settingsOptions(
@@ -119,6 +121,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     (): CalendarOptions['slotHeaderContent'] =>
     ({ date, isMinor }) =>
       isMinor ? '' : formatHour(date, options.settings().use24Hour)
+
+  let lastClick: { time: number; at: number } | undefined
 
   // A typed variable, so every callback below is checked against FullCalendar's types.
   const calendarOptions: CalendarOptions = {
@@ -208,9 +212,22 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
 
     selectable: true,
     selectMirror: true,
+    // A plain click on empty time selects nothing; a drag of a few pixels does.
+    selectMinDistance: 5,
     select: ({ start, end, allDay }) => {
       calendar.unselect()
       options.onSelect(start, end, allDay)
+    },
+    // FullCalendar has no double-click hook, so two clicks on the same slot in quick succession count as one.
+    dateClick: ({ date, allDay }) => {
+      const now = Date.now()
+      const isDouble = lastClick?.time === date.getTime() && now - lastClick.at < DOUBLE_CLICK_MS
+      lastClick = isDouble ? undefined : { time: date.getTime(), at: now }
+      if (!isDouble) return
+      const end = allDay
+        ? new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1)
+        : new Date(date.getTime() + 60 * 60 * 1000)
+      options.onSelect(date, end, allDay)
     },
 
     eventDrop: ({ event, revert }) => moved(event, revert),

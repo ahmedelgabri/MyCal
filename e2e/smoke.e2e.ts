@@ -43,3 +43,13 @@ test('opens the new event form after dragging across empty time, and still navig
   await page.locator('#next').click()
   await expect.poll(async () => dates(page)).not.toBe(before)
 })
+
+test('creates an event on double-click, not on a single click', async ({ page }) => {
+  await signIn(page)
+  const lane = page.getByRole('row', { name: 'Timed' }).getByRole('cell').last()
+  await lane.click({ position: { x: 20, y: 300 } })
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+
+  await lane.dblclick({ position: { x: 20, y: 300 } })
+  await expect(page.locator('dialog[open]')).toContainText('New event')
+})
