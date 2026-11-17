@@ -236,74 +236,68 @@
   transform: rotate(-90deg);
 }
 
+/* Forma sets 16px on its root; doubling the class beats it without !important. */
+.calendar.calendar {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+/* Doubled classes win over Forma's single-class utilities without !important. */
+
+.nt-day-header-inner.nt-day-header-inner {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 0 8px;
+}
+
+/* Days outside the month are only dimmed, not shaded. */
+.nt-day-number.nt-day-number {
+  font-size: 12px;
+}
+
+/* Notion draws only hour lines, and none in the time gutter. */
+.nt-slot-minor.nt-slot-minor,
+.nt-slot-header.nt-slot-header {
+  border-color: transparent;
+}
+
+/* The hour label sits centered on its line. */
+.nt-slot-label.nt-slot-label {
+  margin: 0 8px 0 12px;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  font-size: 10.5px;
+}
+
 /*
- * MyCal's own look, on the plain Forma theme. A shadcn flavor (Settings, Calendar look) brings its own
- * spacing, lines and event cards, so these rules stay out of its way.
+ * Room above midnight for the top half of its label, which would otherwise be cut off. The hour labels
+ * and the grid scroll together, so both get the same room.
  */
-[data-calendar-look='mycal'] {
-  /* Forma sets 16px on its root; doubling the class beats it without !important. */
-  .calendar.calendar {
-    font-size: 12px;
-    line-height: 1.35;
-  }
+[data-pan-y] > :first-child {
+  margin-top: 8px;
+}
 
-  /* Doubled classes win over Forma's single-class utilities without !important. */
+.nt-column-event.nt-column-event {
+  border-inline-start-width: 3px;
+  border-radius: 4px;
+}
 
-  .nt-day-header-inner.nt-day-header-inner {
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 10px 0 8px;
-  }
+/* Title and time sit close together, as in Notion. */
+.nt-column-title.nt-column-title {
+  padding-block: 3px 0;
+}
 
-  /* Days outside the month are only dimmed, not shaded. */
-  .nt-day-number.nt-day-number {
-    font-size: 12px;
-  }
+.nt-column-time.nt-column-time {
+  padding-top: 0;
+}
 
-  /* Notion draws only hour lines, and none in the time gutter. */
-  .nt-slot-minor.nt-slot-minor,
-  .nt-slot-header.nt-slot-header {
-    border-color: transparent;
-  }
+/* Outside working hours: a faint shade in the time grid only, not in the all-day row or the month view. */
+.nt-off-hours.nt-off-hours {
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
 
-  /* The hour label sits centered on its line. */
-  .nt-slot-label.nt-slot-label {
-    margin: 0 8px 0 12px;
-    transform: translateY(-50%);
-    color: var(--text-3);
-    font-size: 10.5px;
-  }
-
-  /*
-   * Room above midnight for the top half of its label, which would otherwise be cut off. The hour labels
-   * and the grid scroll together, so both get the same room.
-   */
-  [data-pan-y] > :first-child {
-    margin-top: 8px;
-  }
-
-  .nt-column-event.nt-column-event {
-    border-inline-start-width: 3px;
-    border-radius: 4px;
-  }
-
-  /* Title and time sit close together, as in Notion. */
-  .nt-column-title.nt-column-title {
-    padding-block: 3px 0;
-  }
-
-  .nt-column-time.nt-column-time {
-    padding-top: 0;
-  }
-
-  /* Outside working hours: a faint shade in the time grid only, not in the all-day row or the month view. */
-  .nt-off-hours.nt-off-hours {
-    background: color-mix(in srgb, var(--text) 2.5%, transparent);
-  }
-
-  .nt-day-row .nt-off-hours.nt-off-hours {
-    background: transparent;
-  }
+.nt-day-row .nt-off-hours.nt-off-hours {
+  background: transparent;
 }

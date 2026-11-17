@@ -4,7 +4,7 @@ Last updated: 2026-11-17
 
 ## Where things stand
 
-Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events get tested with the repeat field in phase 4. Phase 2, everyday views and settings, is done except for the move to shadcn components and the theme settings. After that comes phase 3, a local event database, background running and notifications. Then phase 4, the views and people features that build on local data. The UI should be stable before automatic sync (phase 5) starts.
+Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks work with real calendars too; recurring events get tested with the repeat field in phase 4. Phase 2, everyday views and settings, is done. After that comes phase 3, a local event database, background running and notifications. Then phase 4, the views and people features that build on local data. The UI should be stable before automatic sync (phase 5) starts.
 
 Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
@@ -79,11 +79,7 @@ UI work that does not need local data.
 - [x] Mini month highlights the visible range
 - [x] Pan the day and week views like a canvas: any direction with the trackpad, resting on a day boundary. The day header moves only sideways, the hour labels only up and down. The month view does not pan
 - [x] Move the UI from Preact to React
-- [x] Tailwind 4 and the shadcn setup on Base UI; a Colors setting switches between MyCal's colors and shadcn's seven base colors
-- [x] A setting for the calendar's look: FullCalendar's five shadcn flavors, or the current look. The flavors are shown as shipped; MyCal's own header and labels are not yet tuned for each
-- [x] A setting for the component style (Mira, Lyra or Rhea); the Settings window is built on those components
-- [ ] Rebuild the event form, the small dialogs, the menus, the pickers and the event popover on shadcn components
-- [ ] Choose one calendar look, one component style and one color theme; delete the others
+- [x] Tailwind 4 and shadcn components on Base UI, in shadcn's Mira style: Settings, the event form, the small dialogs, the menus, the pickers and the event popover
 - [x] Month view scrolls up and down through the weeks without end, resting on a week; the title names the month most of the rows belong to
 - [x] Create events with a double-click or a drag; a single click on an empty slot does nothing
 - [x] Right-click an event: Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting

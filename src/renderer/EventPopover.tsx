@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 
 import type { CalendarEvent, InviteResponse } from '../shared/types'
 import { AnchoredPopover } from './AnchoredPopover'
-import { Button } from './components/ui'
+import { Button } from './components/ui/button'
 import { formatEventTime } from './dates'
 import { Icon, ICONS } from './icons'
 import { meetingLink } from './meeting'

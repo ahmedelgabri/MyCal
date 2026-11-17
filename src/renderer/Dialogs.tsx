@@ -1,19 +1,12 @@
 import { useRef, useState, type ChangeEvent, type JSX, type ReactNode, type RefObject } from 'react'
 
 import type { AutoDecline, BlockMode, CalendarChoice, EditScope, EventFields, WorkingLocation } from '../shared/types'
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  RadioGroup,
-  RadioGroupItem,
-  Textarea,
-} from './components/ui'
+import { Button } from './components/ui/button'
+import { Checkbox } from './components/ui/checkbox'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog'
+import { Input } from './components/ui/input'
+import { RadioGroup, RadioGroupItem } from './components/ui/radio-group'
+import { Textarea } from './components/ui/textarea'
 import { fieldsFromForm, formValues, type EventKind, type FormValues } from './editing'
 import { ListSelect } from './ListSelect'
 import { openPopup } from './popup'

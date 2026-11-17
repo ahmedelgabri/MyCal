@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from 'react'
 
-import { Popover, PopoverContent, PopoverTrigger } from './components/ui'
+import { Popover, PopoverContent, PopoverTrigger } from './components/ui/popover'
 
 /**
  * A popover beside a place on screen, such as an event or a sidebar row, instead of beside a button that

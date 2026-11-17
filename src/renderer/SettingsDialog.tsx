@@ -1,10 +1,13 @@
 import { useSelector } from '@tanstack/react-store'
 import { useLayoutEffect, useState, type JSX, type ReactNode } from 'react'
 
-import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, Input, Switch } from './components/ui'
+import { Button } from './components/ui/button'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog'
+import { Input } from './components/ui/input'
+import { Switch } from './components/ui/switch'
 import { ListSelect } from './ListSelect'
 import { openPopup } from './popup'
-import { CALENDAR_LOOKS, COLOR_THEMES, UI_STYLES, type Settings, type SettingsStore } from './settings'
+import type { Settings, SettingsStore } from './settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
 
 const NOTHING_TO_CLEAN_UP = (): void => {
@@ -16,10 +19,6 @@ type BooleanSetting = { [K in keyof Settings]: Settings[K] extends boolean ? K :
 interface StoreProps {
   store: SettingsStore
 }
-
-/** "mycal" is MyCal's own choice in a list; the others are shadcn or FullCalendar names. */
-const optionLabel = (value: string): string =>
-  value === 'mycal' ? 'MyCal' : `${value.charAt(0).toUpperCase()}${value.slice(1)}`
 
 const ROW = 'flex min-h-8 items-center justify-between gap-4'
 
@@ -184,24 +183,6 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
               { label: 'Light', value: 'light' },
               { label: 'Dark', value: 'dark' },
             ]}
-          />
-          <Choice
-            store={store}
-            name="colorTheme"
-            label="Colors"
-            choices={COLOR_THEMES.map((value) => ({ label: optionLabel(value), value }))}
-          />
-          <Choice
-            store={store}
-            name="calendarLook"
-            label="Calendar look"
-            choices={CALENDAR_LOOKS.map((value) => ({ label: optionLabel(value), value }))}
-          />
-          <Choice
-            store={store}
-            name="uiStyle"
-            label="Component style"
-            choices={UI_STYLES.map((value) => ({ label: optionLabel(value), value }))}
           />
         </Section>
         <Section title="Calendar">

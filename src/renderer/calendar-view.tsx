@@ -1,6 +1,5 @@
 import FullCalendar, {
   joinClassNames,
-  type CalendarApi,
   type CalendarOptions,
   type CalendarRef,
   type EventInput,
@@ -8,6 +7,7 @@ import FullCalendar, {
 } from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/react/daygrid'
 import interactionPlugin from '@fullcalendar/react/interaction'
+import formaTheme from '@fullcalendar/react/themes/forma'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
 
 import '@fullcalendar/react/skeleton.css'
@@ -16,7 +16,6 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
-import { lookOptions } from './calendar-looks'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import { placeEvent } from './event-placement'
@@ -156,7 +155,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
 
   // A typed variable, so every callback below is checked against FullCalendar's types.
   const calendarOptions: CalendarOptions = {
-    plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin, scrollSyncPlugin],
+    plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin, formaTheme, scrollSyncPlugin],
+    initialView: 'timeGridWeek',
     headerToolbar: false,
     height: '100%',
     nowIndicator: true,
@@ -249,7 +249,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     // A plain click on empty time selects nothing; a drag of a few pixels does.
     selectMinDistance: 5,
     select: ({ start, end, allDay }) => {
-      calendar.api.unselect()
+      calendar.unselect()
       options.onSelect(start, end, allDay)
     },
 
@@ -283,7 +283,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     },
 
     datesSet: ({ view }) => {
-      // A first draw reports its dates before the calendar's API exists; the code that drew it places it.
+      // The first draw reports its dates before the calendar's API exists; `show` below places it.
       if (!calendarRef.current) return
       if (isPanView(view.type)) place()
       else month.place()
@@ -308,35 +308,25 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   // finishes before the next line runs, since the code below reads the grid right after a change.
   const root = createRoot(el)
   const calendarRef = createRef<CalendarRef>()
-  // FullCalendar's name for the view on screen, kept so a new look opens on the same view.
-  let viewType = 'timeGridWeek'
   function draw(): void {
-    const look = options.settings().calendarLook
-    const all = lookOptions(look, { ...calendarOptions, ...viewOptions(), initialView: viewType })
     flushSync(() => {
-      // A look brings its own plugins and classes, so each look is a calendar of its own.
-      root.render(<FullCalendar key={look} ref={calendarRef} {...all} />)
+      root.render(<FullCalendar ref={calendarRef} {...calendarOptions} {...viewOptions()} />)
     })
   }
   draw()
-  /** The calendar's API. It is a new object after a change of look. */
-  const calendar = {
-    get api(): CalendarApi {
-      if (!calendarRef.current) throw new Error('FullCalendar is not drawn')
-      return calendarRef.current.getApi()
-    },
-  }
+  if (!calendarRef.current) throw new Error('FullCalendar did not start')
+  const calendar = calendarRef.current.getApi()
 
   // What was last reported as in view, to carry a date from one view to the next.
   let inView = { start: focus, end: focus }
   function reportView(start: Date, end: Date, current: Date): void {
     inView = { start, end }
-    const { type } = calendar.api.view
+    const { type } = calendar.view
     options.onDatesChange({ type: type === MONTH_VIEW ? 'dayGridMonth' : (type as ViewName), start, end, current })
   }
   const month = createMonthScroll({
     el,
-    calendar: () => calendar.api,
+    calendar: () => calendar,
     weekStart: () => options.settings().weekStart,
     report: reportView,
   })
@@ -347,7 +337,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
 
   /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
   function pan(): { grid: HTMLElement; columns: Date[]; columnWidth: number; visible: number; buffer: number } | null {
-    const { type, activeStart, activeEnd } = calendar.api.view
+    const { type, activeStart, activeEnd } = calendar.view
     const grid = panGrid(el)
     if (!isPanView(type) || !grid) return null
     const { showWeekends } = options.settings()
@@ -378,13 +368,13 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   }
 
   function show(date: Date): void {
-    const { type } = calendar.api.view
+    const { type } = calendar.view
     if (!isPanView(type)) return
     focus = startOfDay(date)
     focusOffset = 0
     const start = addDays(focus, -PAN_VIEWS[type].buffer)
     flushSync(() => {
-      calendar.api.gotoDate(start)
+      calendar.gotoDate(start)
     })
     place()
   }
@@ -420,7 +410,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
         // has not reached yet: the syncer records it only after this listener.
         const top = grid.scrollTop
         flushSync(() => {
-          calendar.api.gotoDate(addDays(day, -buffer))
+          calendar.gotoDate(addDays(day, -buffer))
         })
         place()
         grid.scrollTop = top
@@ -480,17 +470,17 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   }
 
   show(firstDay('timeGridWeek', new Date()))
-  let { weekStart, calendarLook: look } = options.settings()
+  let { weekStart } = options.settings()
 
-  /** The date to keep when the view or the look changes: today when it is in view, otherwise where the view starts. */
+  /** The date to keep when the view changes: today when it is in view, otherwise where the view starts. */
   function anchor(): Date {
     const today = startOfDay(new Date())
     if (today >= inView.start && today < inView.end) return today
-    return isPanView(calendar.api.view.type) ? focus : month.shown()
+    return isPanView(calendar.view.type) ? focus : month.shown()
   }
 
   function goTo(date: Date): void {
-    const { type } = calendar.api.view
+    const { type } = calendar.view
     if (isPanView(type)) show(firstDay(type, date))
     else month.goTo(date)
   }
@@ -500,44 +490,35 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       goTo(new Date())
     },
     prev: () => {
-      if (isPanView(calendar.api.view.type)) step(-1)
+      if (isPanView(calendar.view.type)) step(-1)
       else month.step(-1)
     },
     next: () => {
-      if (isPanView(calendar.api.view.type)) step(1)
+      if (isPanView(calendar.view.type)) step(1)
       else month.step(1)
     },
     gotoDate: goTo,
     changeView: (view: ViewName) => {
       const date = anchor()
-      viewType = view === 'dayGridMonth' ? MONTH_VIEW : view
       flushSync(() => {
-        calendar.api.changeView(viewType)
+        calendar.changeView(view === 'dayGridMonth' ? MONTH_VIEW : view)
       })
       goTo(date)
     },
-    redraw: () => calendar.api.refetchEvents(),
+    redraw: () => calendar.refetchEvents(),
     applySettings: () => {
-      const { calendarLook } = options.settings()
-      if (calendarLook === look) {
-        applyViewOptions()
-      } else {
-        const date = anchor()
-        look = calendarLook
-        draw()
-        goTo(date)
-      }
+      applyViewOptions()
       // A new week start moves the week in view to start on that day; other settings leave a pan alone.
       const { weekStart: nextWeekStart } = options.settings()
       if (nextWeekStart !== weekStart) {
         weekStart = nextWeekStart
-        goTo(isPanView(calendar.api.view.type) ? focus : month.shown())
+        goTo(isPanView(calendar.view.type) ? focus : month.shown())
       }
-      calendar.api.refetchEvents()
+      calendar.refetchEvents()
     },
     reload: () => {
       cache = undefined
-      calendar.api.refetchEvents()
+      calendar.refetchEvents()
     },
   }
 }

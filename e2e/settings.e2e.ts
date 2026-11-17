@@ -104,33 +104,3 @@ test('switches between light and dark', async ({ app, page }) => {
   await pick(dialog, 'Theme', 'Light')
   await expect.poll(theme).toBe('light')
 })
-
-test('switches the color theme for the whole window', async ({ app, page }) => {
-  const sidebar = async (): Promise<string> =>
-    page.locator('.sidebar').evaluate((el) => getComputedStyle(el).backgroundColor)
-  const mycal = await sidebar()
-  await openSettings(app)
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await pick(dialog, 'Colors', 'Mauve')
-  await expect.poll(sidebar).not.toBe(mycal)
-
-  await page.reload()
-  await expect.poll(sidebar).not.toBe(mycal)
-})
-
-test('switches the calendar look and stays on the same days', async ({ app, page }) => {
-  await signIn(page)
-  await page.locator('#next').click()
-  const days = await shownDays(page)
-  await openSettings(app)
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
-
-  await pick(dialog, 'Calendar look', 'Pulse')
-  await dialog.getByRole('button', { name: 'Done' }).click()
-  await expect.poll(async () => shownDays(page)).toEqual(days)
-
-  // The new calendar still pans and still shows events.
-  await page.locator('#today').click()
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
-  await expect(page.locator('[data-pan-x][data-pan-y]')).toHaveCount(1)
-})

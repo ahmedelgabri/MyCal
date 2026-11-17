@@ -10,7 +10,6 @@
 @import '@fullcalendar/react/themes/forma/theme.css' layer(fc);
 @import './styles.css' layer(mycal);
 @import './calendar-theme.css' layer(mycal);
-@import './base-colors.css';
 
 @source './';
 
@@ -60,7 +59,7 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* The "MyCal" color theme, the default: the Notion-like colors in styles.css under shadcn's names. */
+/* MyCal's Notion-like colors from styles.css, under the names shadcn's components use. */
 :root {
   --radius: 0.625rem;
   --background: #ffffff;
@@ -128,11 +127,4 @@
   * {
     @apply border-border outline-ring/50;
   }
-}
-
-/* shadcn's Lyra style sets everything in a monospace font. */
-@import '@fontsource-variable/jetbrains-mono';
-
-:root[data-ui-style='lyra'] body {
-  font-family: 'JetBrains Mono Variable', monospace;
 }

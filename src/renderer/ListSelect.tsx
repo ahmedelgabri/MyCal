@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './components/ui/select'
 
 /** A list to pick one option from, named by `label` for screen readers and tests. */
 export function ListSelect<Value extends string>({

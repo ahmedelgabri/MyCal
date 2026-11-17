@@ -49,11 +49,14 @@ test('works with the keyboard', async ({ page, google }) => {
   await signIn(page)
   const standup = page.locator('.ev-title', { hasText: 'Standup' })
   await standup.click({ button: 'right' })
-  await expect(page.getByRole('menuitem', { name: 'Edit…' })).toBeFocused()
+  await expect(page.getByRole('menu')).toHaveCount(1)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)
 
+  // Like a macOS menu opened with the pointer, it starts with no item picked; the first arrow picks one.
   await standup.click({ button: 'right' })
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitem', { name: 'Edit…' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowRight')

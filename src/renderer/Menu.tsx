@@ -1,4 +1,4 @@
-import { useEffect, useRef, type JSX } from 'react'
+import { useRef, type JSX } from 'react'
 
 import type { ContextMenuItem } from '../shared/types'
 import {
@@ -10,7 +10,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from './components/ui'
+} from './components/ui/dropdown-menu'
 import { openPopup } from './popup'
 
 // Menus open where the pointer last was: right-clicks and clicks both land here first.
@@ -63,18 +63,6 @@ function Menu({ items, close }: { items: ContextMenuItem[]; close: (id: string |
     closed.current = true
     close(id)
   }
-  const content = useRef<HTMLDivElement>(null)
-  // Opened with the pointer, a menu takes focus itself; MyCal's menus start on their first item, as macOS menus
-  // opened from the keyboard do, so the arrow keys and Enter work at once.
-  useEffect(() => {
-    // One frame later, after the menu has taken focus.
-    const frame = requestAnimationFrame(() => {
-      content.current?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus()
-    })
-    return (): void => {
-      cancelAnimationFrame(frame)
-    }
-  }, [])
   return (
     <DropdownMenu
       open
@@ -87,7 +75,7 @@ function Menu({ items, close }: { items: ContextMenuItem[]; close: (id: string |
         nativeButton={false}
         render={<span aria-hidden="true" style={{ position: 'fixed', left: pointer.x, top: pointer.y }} />}
       />
-      <DropdownMenuContent ref={content} className="w-auto min-w-44" sideOffset={0}>
+      <DropdownMenuContent className="w-auto min-w-44" sideOffset={0}>
         <Items items={items} onChoose={finish} />
       </DropdownMenuContent>
     </DropdownMenu>

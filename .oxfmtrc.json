@@ -14,10 +14,5 @@
   "proseWrap": "never",
   "sortImports": {},
   "sortPackageJson": true,
-  "ignorePatterns": [
-    "pnpm-lock.yaml",
-    "flake.lock",
-    "src/renderer/components/calendar/*.tsx",
-    "src/renderer/components/ui/*/*"
-  ]
+  "ignorePatterns": ["pnpm-lock.yaml", "flake.lock", "src/renderer/components/ui/*.tsx"]
 }

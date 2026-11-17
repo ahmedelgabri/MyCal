@@ -18,8 +18,8 @@
     "reportUnusedDisableDirectives": "error"
   },
   "env": { "es2024": true },
-  // Code copied from FullCalendar's shadcn registry and from shadcn, kept as shipped; see the READMEs next to it.
-  "ignorePatterns": ["src/renderer/components/calendar/*.tsx", "src/renderer/components/ui/*/*"],
+  // Components copied from shadcn and kept as shipped; see the README next to them.
+  "ignorePatterns": ["src/renderer/components/ui/*.tsx"],
   "rules": {
     // Configured, not off.
     "eslint/no-void": ["error", { "allowAsStatement": true }],

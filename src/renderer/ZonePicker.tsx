@@ -2,7 +2,7 @@ import type { JSX } from 'react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { AnchoredPopover } from './AnchoredPopover'
-import { Input } from './components/ui'
+import { Input } from './components/ui/input'
 import { formatTime } from './dates'
 import { openPopup } from './popup'
 import { searchZones, zoneCatalog } from './zone-columns'

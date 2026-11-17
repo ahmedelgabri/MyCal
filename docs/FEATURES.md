@@ -134,9 +134,6 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. Planned: `⌘K` 
 | Feature | State | Notes |
 | --- | --- | --- |
 | Settings window | ✅ | `⌘,`. Controls every setting in this file: views, time zones, week start, time format, sidebar and so on. |
-| Color themes | ✅ | Settings, Colors: MyCal's own colors (default) or one of shadcn's seven base colors (Neutral, Stone, Zinc, Mauve, Olive, Mist, Taupe). Each has a light and a dark set, chosen by the Theme setting. |
-| Calendar looks | ✅ | Settings, Calendar look: MyCal's own look (default) or FullCalendar's five shadcn flavors (Monarch, Forma, Breezy, Pulse, Classic) or the current look, to compare until one is chosen. |
-| Component styles | ✅ | Settings, Component style: shadcn's Mira, Lyra or Rhea, to compare until one is chosen. The Settings window uses them; the event form, menus, pickers and popover do not yet. |
 
 ## App and platform
 

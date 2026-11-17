@@ -18,23 +18,8 @@ export const zoneOf = (column: ZoneColumn): string =>
 
 export type Appearance = 'system' | 'light' | 'dark'
 
-/** MyCal's own Notion-like colors, or one of shadcn's base colors. Both have a light and a dark set. */
-export const COLOR_THEMES = ['mycal', 'neutral', 'stone', 'zinc', 'mauve', 'olive', 'mist', 'taupe'] as const
-export type ColorTheme = (typeof COLOR_THEMES)[number]
-
-/** How the calendar grid is drawn: MyCal's own look on the plain Forma theme, or one of the shadcn flavors. */
-export const CALENDAR_LOOKS = ['mycal', 'monarch', 'forma', 'breezy', 'pulse', 'classic'] as const
-export type CalendarLook = (typeof CALENDAR_LOOKS)[number]
-
-/** The shadcn style of dialogs, menus and form controls. */
-export const UI_STYLES = ['mira', 'lyra', 'rhea'] as const
-export type UiStyle = (typeof UI_STYLES)[number]
-
 export interface Settings {
   appearance: Appearance
-  colorTheme: ColorTheme
-  calendarLook: CalendarLook
-  uiStyle: UiStyle
   /** Keys the user picked, in accelerator format; actions not listed use their default. */
   shortcuts: Partial<Record<ShortcutAction, string>>
   /** 0 is Sunday, 1 is Monday, as in Date.getDay(). */
@@ -66,9 +51,6 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   appearance: 'system',
-  colorTheme: 'mycal',
-  calendarLook: 'mycal',
-  uiStyle: 'mira',
   shortcuts: {},
   weekStart: 1,
   use24Hour: true,
