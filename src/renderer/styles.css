@@ -1141,3 +1141,12 @@ svg {
   border-color: var(--today);
   color: var(--text-2);
 }
+
+/* No scrollbars anywhere; the calendar, sidebar and lists still scroll with the trackpad. */
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+}
