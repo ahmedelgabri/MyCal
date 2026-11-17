@@ -6,6 +6,8 @@ Last updated: 2026-11-17
 
 Phase 1 is built: a macOS app that shows, edits and blocks events across Google and the calendars on this Mac. Reading works with real Google and Mac calendars. Writing and blocks have only been checked with sample data. Phase 2, automatic mirror sync, has not started.
 
+Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
+
 ## Done
 
 | Area | State |
