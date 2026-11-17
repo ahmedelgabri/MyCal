@@ -15,6 +15,7 @@ export interface SourceLabel {
 
 interface Options {
   describeSource: (sourceId: string) => SourceLabel
+  use24Hour: () => boolean
   /** Buttons for the footer; editing actions add themselves here. */
   actions?: (event: CalendarEvent) => HTMLElement[]
 }
@@ -66,7 +67,10 @@ export function createEventPopover(options: Options): EventPopover {
     const head = el('div', 'popover-head')
     head.append(el('span', 'popover-swatch'), el('h2', 'popover-title', event.title))
 
-    const rows: HTMLElement[] = [head, el('div', 'popover-row popover-time', formatEventTime(event))]
+    const rows: HTMLElement[] = [
+      head,
+      el('div', 'popover-row popover-time', formatEventTime(event, { use24Hour: options.use24Hour() })),
+    ]
 
     const calendar = el('div', 'popover-row popover-muted', source.calendar)
     if (source.account && source.account !== source.calendar) calendar.textContent += ` · ${source.account}`

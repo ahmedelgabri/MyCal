@@ -34,7 +34,8 @@ const isVisible = (sourceId: string): boolean => !hidden.has(sourceId)
 
 const settings = createSettingsStore()
 settings.onChange(() => {
-  view.redraw()
+  view.applySettings()
+  mini.redraw()
 })
 window.calendar.onOpenSettings(() => {
   openSettings(settings)
@@ -52,6 +53,7 @@ function actionButton(text: string, onClick: () => Promise<void>): HTMLButtonEle
 }
 
 const popover = createEventPopover({
+  use24Hour: () => settings.get().use24Hour,
   describeSource: (sourceId) => ({
     ...(panel.labelOf(sourceId) ?? macPanel.labelOf(sourceId) ?? { calendar: 'Calendar', account: '' }),
     color: colorOf(sourceId),
@@ -94,13 +96,15 @@ function toast(message: string): void {
   setTimeout(() => el.classList.remove('is-visible'), 6000)
 }
 
-const mini = createMiniMonth(byId('mini', HTMLElement), { onPick: (date) => view.gotoDate(date) })
+const mini = createMiniMonth(byId('mini', HTMLElement), {
+  onPick: (date) => view.gotoDate(date),
+  weekStart: () => settings.get().weekStart,
+})
 
 const view = createCalendarView(byId('calendar', HTMLDivElement), {
   colorOf,
   isVisible,
-  showDeclined: () => settings.get().showDeclined,
-  showWorkingLocation: () => settings.get().showWorkingLocation,
+  settings: () => settings.get(),
   onEventClick: (event, anchor) => popover.open(event, anchor),
   onEventMove: (event, fields, revert) => {
     void actions.move(event, fields, revert)

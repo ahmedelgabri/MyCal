@@ -2,11 +2,16 @@ import { readJsonSetting, writeSetting } from './storage'
 
 /** Everything the Settings window controls. Missing values fall back to the defaults below. */
 export interface Settings {
+  /** 0 is Sunday, 1 is Monday, as in Date.getDay(). */
+  weekStart: number
+  use24Hour: boolean
   showDeclined: boolean
   showWorkingLocation: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  weekStart: 1,
+  use24Hour: true,
   showDeclined: false,
   showWorkingLocation: true,
 }

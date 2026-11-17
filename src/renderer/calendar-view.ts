@@ -8,17 +8,17 @@ import 'fullcalendar/skeleton.css'
 import 'fullcalendar/themes/forma/theme.css'
 import './calendar-theme.css'
 import type { CalendarEvent, EventFields, SourceError, WorkingLocation } from '../shared/types'
-import { daySpan, FIRST_DAY_OF_WEEK } from './dates'
+import { daySpan, formatHour, formatTime } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays } from './editing'
 import { placeEvent } from './event-placement'
+import type { Settings } from './settings'
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 
 interface Options {
   colorOf(sourceId: string): string
   isVisible(sourceId: string): boolean
-  showDeclined(): boolean
-  showWorkingLocation(): boolean
+  settings(): Settings
   onEventClick(event: CalendarEvent, anchor: DOMRect): void
   /** A drag or resize; call `revert` if the change is cancelled or fails. */
   onEventMove(event: CalendarEvent, fields: EventFields, revert: () => void): void
@@ -36,12 +36,11 @@ export interface CalendarView {
   changeView: (view: ViewName) => void
   /** Re-applies visibility using the cached events. */
   redraw: () => void
+  /** Picks up a new week start or time format, then redraws. */
+  applySettings: () => void
   /** Fetches fresh events from the providers. */
   reload: () => void
 }
-
-// FullCalendar formats with its bundled English locale; Intl follows the system's 12 or 24 hour setting.
-const formatTime = (d: Date): string => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 
 const element = (className: string, text: string): HTMLElement => {
   const el = document.createElement('div')
@@ -102,13 +101,18 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     }
   }
 
+  const slotLabel =
+    (): CalendarOptions['slotHeaderContent'] =>
+    ({ date, isMinor }) =>
+      isMinor ? '' : formatHour(date, options.settings().use24Hour)
+
   // A typed variable, so every callback below is checked against FullCalendar's types.
   const calendarOptions: CalendarOptions = {
     plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin, formaTheme],
     initialView: 'timeGridWeek',
     headerToolbar: false,
     height: '100%',
-    firstDay: FIRST_DAY_OF_WEEK,
+    firstDay: options.settings().weekStart,
     nowIndicator: true,
     // Half an hour early so the 8 AM label is not clipped by the all-day row.
     scrollTime: '07:30:00',
@@ -139,7 +143,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     columnEventTimeClass: ({ isShort }) => !isShort && 'nt-column-time',
     eventClass: ({ isPast }) => isPast && 'is-past',
 
-    slotHeaderContent: ({ date, isMinor }) => (isMinor ? '' : date.toLocaleTimeString(undefined, { hour: 'numeric' })),
+    slotHeaderContent: slotLabel(),
 
     dayHeaderContent: ({ date, isToday, view }) => {
       const weekday = element('dh-weekday', date.toLocaleDateString(undefined, { weekday: 'short' }))
@@ -155,17 +159,19 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       if (event.extendedProps['spansDays'] === true && isStart && event.start) {
         // Like Google Calendar: "On-call, 11:00" on the first day.
         const original = new Date((event.extendedProps['event'] as CalendarEvent).start)
-        return { domNodes: [element(`${titleClass} ev-title`, `${event.title}, ${formatTime(original)}`)] }
+        const time = formatTime(original, options.settings().use24Hour)
+        return { domNodes: [element(`${titleClass} ev-title`, `${event.title}, ${time}`)] }
       }
       const title = element(`${titleClass} ev-title`, event.title)
       if (event.allDay || view.type === 'dayGridMonth') return { domNodes: [title] }
 
       const { start } = event
       if (!start) return { domNodes: [title] }
+      const { use24Hour } = options.settings()
       const end = event.end ?? start
       const time = element(
         `${timeClass} ev-time`,
-        isShort ? formatTime(start) : `${formatTime(start)} – ${formatTime(end)}`,
+        isShort ? formatTime(start, use24Hour) : `${formatTime(start, use24Hour)} – ${formatTime(end, use24Hour)}`,
       )
       return { domNodes: [title, time] }
     },
@@ -173,8 +179,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     events: async (info: EventSourceFuncInfo): Promise<EventInput[]> => {
       const key = `${info.startStr}|${info.endStr}`
       const events = cache?.key === key ? cache.events : await fetchEvents(key, info.start, info.end)
-      const showDeclined = options.showDeclined()
-      const showWorkingLocation = options.showWorkingLocation()
+      const { showDeclined, showWorkingLocation } = options.settings()
       return events
         .filter(
           (e) =>
@@ -242,6 +247,12 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     gotoDate: (date: Date) => calendar.gotoDate(date),
     changeView: (view: ViewName) => calendar.changeView(view),
     redraw: () => calendar.refetchEvents(),
+    applySettings: () => {
+      calendar.setOption('firstDay', options.settings().weekStart)
+      // A new function makes FullCalendar draw the hour labels again in the new format.
+      calendar.setOption('slotHeaderContent', slotLabel())
+      calendar.refetchEvents()
+    },
     reload: () => {
       cache = undefined
       calendar.refetchEvents()

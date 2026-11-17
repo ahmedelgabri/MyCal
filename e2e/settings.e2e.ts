@@ -43,3 +43,17 @@ test('remembers settings after a reload', async ({ app, page, google }) => {
   await page.reload()
   await expect(page.locator('.ev-title', { hasText: 'Skipped review' })).toBeVisible()
 })
+
+test('switches to 12 hour time and a Sunday week start', async ({ app, page }) => {
+  await expect(page.locator('.nt-slot-label', { hasText: '08:00' })).toHaveCount(1)
+  await expect(page.locator('.dh-weekday').first()).toHaveText('Mon')
+
+  await openSettings(app)
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByLabel('Time format').selectOption({ label: '12 hour (1:00 PM)' })
+  await dialog.getByLabel('Week starts on').selectOption({ label: 'Sunday' })
+
+  await expect(page.locator('.nt-slot-label', { hasText: '8 AM' })).toHaveCount(1)
+  await expect(page.locator('.dh-weekday').first()).toHaveText('Sun')
+  await expect(page.locator('.mini-weekday').first()).toHaveText('S')
+})

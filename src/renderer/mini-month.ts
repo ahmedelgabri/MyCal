@@ -2,11 +2,15 @@ import { monthGrid, sameDay, startOfDay } from './dates'
 
 interface Options {
   onPick: (date: Date) => void
+  /** 0 is Sunday, 1 is Monday. */
+  weekStart: () => number
 }
 
 export interface MiniMonth {
   /** Highlights the main view's range, if any, and follows it to its month. */
   show: (current: Date, visible: { start: Date; end: Date } | null) => void
+  /** Draws again, for a new week start. */
+  redraw: () => void
 }
 
 export function createMiniMonth(el: HTMLElement, options: Options): MiniMonth {
@@ -15,7 +19,7 @@ export function createMiniMonth(el: HTMLElement, options: Options): MiniMonth {
 
   function render(): void {
     const today = new Date()
-    const weeks = monthGrid(shown)
+    const weeks = monthGrid(shown, options.weekStart())
     const month = shown.toLocaleDateString(undefined, { month: 'long' })
     const weekdays = (weeks[0] ?? []).map((d) => d.toLocaleDateString(undefined, { weekday: 'narrow' }))
 
@@ -65,5 +69,6 @@ export function createMiniMonth(el: HTMLElement, options: Options): MiniMonth {
       shown = current
       render()
     },
+    redraw: render,
   }
 }

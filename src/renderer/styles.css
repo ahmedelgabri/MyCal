@@ -734,7 +734,8 @@ svg {
 
 .editor input,
 .editor select,
-.editor textarea {
+.editor textarea,
+.settings-row select {
   font: inherit;
   color: inherit;
   background: var(--hover);

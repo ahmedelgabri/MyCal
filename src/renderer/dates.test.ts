@@ -8,7 +8,7 @@ const iso = (d: Date): string =>
 describe('monthGrid', () => {
   it('starts on the Monday on or before the first of the month', () => {
     // November 2026 starts on a Sunday.
-    const days = monthGrid(new Date(2026, 10, 16))
+    const days = monthGrid(new Date(2026, 10, 16), 1)
       .flat()
       .map((day) => iso(day))
     expect(days[0]).toBe('2026-10-26')
@@ -17,17 +17,25 @@ describe('monthGrid', () => {
 
   it('starts on the first itself when the month begins on a Monday', () => {
     // June 2026 starts on a Monday.
-    const days = monthGrid(new Date(2026, 5, 10))
+    const days = monthGrid(new Date(2026, 5, 10), 1)
       .flat()
       .map((day) => iso(day))
     expect(days[0]).toBe('2026-06-01')
   })
 
+  it('starts on Sunday when the week starts on Sunday', () => {
+    // November 2026 starts on a Sunday, so it is the first cell.
+    const days = monthGrid(new Date(2026, 10, 16), 0)
+      .flat()
+      .map((day) => iso(day))
+    expect(days[0]).toBe('2026-11-01')
+  })
+
   it('always has six weeks of seven consecutive days', () => {
-    const days = monthGrid(new Date(2026, 1, 1)).flat()
+    const days = monthGrid(new Date(2026, 1, 1), 1).flat()
     expect(days).toHaveLength(42)
     // Crosses the DST change in late March without skipping or repeating a day.
-    const march = monthGrid(new Date(2026, 2, 1))
+    const march = monthGrid(new Date(2026, 2, 1), 1)
       .flat()
       .map((day) => iso(day))
     expect(new Set(march).size).toBe(42)
@@ -40,18 +48,27 @@ describe('formatEventTime', () => {
   it('shows one date and a time range for a timed event', () => {
     const text = formatEventTime(
       { start: '2026-11-18T14:00:00.000Z', end: '2026-11-18T15:00:00.000Z', allDay: false },
-      'en-US',
-      'UTC',
+      { use24Hour: false, locale: 'en-US', timeZone: 'UTC' },
     )
     expect(text).toMatch(/^Wed, Nov 18, 2:00\s–\s3:00\sPM$/u)
   })
 
+  it('uses 24 hour time by default', () => {
+    const text = formatEventTime(
+      { start: '2026-11-18T09:00:00.000Z', end: '2026-11-18T15:00:00.000Z', allDay: false },
+      { locale: 'en-US', timeZone: 'UTC' },
+    )
+    expect(text).toMatch(/^Wed, Nov 18, 09:00\s–\s15:00$/u)
+  })
+
   it('shows a single day for a one-day all-day event', () => {
-    expect(formatEventTime({ start: '2026-11-20', end: '2026-11-21', allDay: true }, 'en-US')).toBe('Fri, Nov 20')
+    expect(formatEventTime({ start: '2026-11-20', end: '2026-11-21', allDay: true }, { locale: 'en-US' })).toBe(
+      'Fri, Nov 20',
+    )
   })
 
   it('shows the last included day for a multi-day all-day event', () => {
-    expect(formatEventTime({ start: '2026-11-20', end: '2026-11-23', allDay: true }, 'en-US')).toMatch(
+    expect(formatEventTime({ start: '2026-11-20', end: '2026-11-23', allDay: true }, { locale: 'en-US' })).toMatch(
       /^Fri, Nov 20\s–\sSun, Nov 22$/u,
     )
   })

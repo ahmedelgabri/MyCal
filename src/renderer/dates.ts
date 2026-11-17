@@ -1,7 +1,17 @@
 import { localDate } from './editing'
 
-/** Monday-first, like most of Europe and Notion Calendar's default outside the US. */
-export const FIRST_DAY_OF_WEEK = 1
+/** Times as Google Calendar writes them: "09:30" and "13:00", or "9:30 AM" and "1:00 PM". */
+const timeOptions = (use24Hour: boolean): Intl.DateTimeFormatOptions =>
+  use24Hour
+    ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+    : { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' }
+
+export const formatTime = (date: Date, use24Hour: boolean, locale?: string): string =>
+  date.toLocaleTimeString(locale, timeOptions(use24Hour))
+
+/** Hour labels in the time grid: "08:00", or "8 AM". */
+export const formatHour = (date: Date, use24Hour: boolean, locale?: string): string =>
+  use24Hour ? formatTime(date, true, locale) : date.toLocaleTimeString(locale, { hour: 'numeric', hourCycle: 'h12' })
 
 export const startOfDay = (d: Date): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 
@@ -30,9 +40,9 @@ export const sameDay = (a: Date, b: Date): boolean =>
  * Six full weeks covering the month of `day`, as the mini calendar shows
  * them. Six rows keep the sidebar height stable between months.
  */
-export function monthGrid(day: Date): Date[][] {
+export function monthGrid(day: Date, weekStart: number): Date[][] {
   const first = new Date(day.getFullYear(), day.getMonth(), 1)
-  const offset = (first.getDay() - FIRST_DAY_OF_WEEK + 7) % 7
+  const offset = (first.getDay() - weekStart + 7) % 7
   const start = new Date(first.getFullYear(), first.getMonth(), 1 - offset)
 
   return Array.from({ length: 6 }, (_week, week) =>
@@ -46,8 +56,7 @@ export function monthGrid(day: Date): Date[][] {
 /** "Wed, Nov 18, 3:00 – 4:00 PM", or a date range for all-day events. */
 export function formatEventTime(
   event: { start: string; end: string; allDay: boolean },
-  locale?: string,
-  timeZone?: string,
+  { use24Hour = true, locale, timeZone }: { use24Hour?: boolean; locale?: string; timeZone?: string } = {},
 ): string {
   if (event.allDay) {
     const [sy, sm, sd] = event.start.split('-').map(Number) as [number, number, number]
@@ -62,8 +71,7 @@ export function formatEventTime(
     weekday: 'short',
     month: 'short',
     day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
+    ...timeOptions(use24Hour),
     timeZone,
   }).formatRange(new Date(event.start), new Date(event.end))
 }

@@ -18,6 +18,33 @@ function toggle(store: SettingsStore, key: BooleanSetting, label: string): HTMLL
   return row
 }
 
+function choice<K extends keyof Settings>(
+  store: SettingsStore,
+  key: K,
+  label: string,
+  choices: { label: string; value: Settings[K] }[],
+): HTMLLabelElement {
+  const row = document.createElement('label')
+  row.className = 'settings-row'
+  const select = document.createElement('select')
+  select.name = key
+  select.append(...choices.map((c, i) => new Option(c.label, String(i), false, c.value === store.get()[key])))
+  select.addEventListener('change', () => {
+    const picked = choices[select.selectedIndex]
+    if (picked) store.update({ [key]: picked.value })
+  })
+  const text = document.createElement('span')
+  text.textContent = label
+  row.append(text, select)
+  return row
+}
+
+// November 1, 2026 is a Sunday, so day i of that week has getDay() === i.
+const WEEKDAYS = Array.from({ length: 7 }, (_day, i) => ({
+  label: new Date(2026, 10, 1 + i).toLocaleDateString(undefined, { weekday: 'long' }),
+  value: i,
+}))
+
 function section(title: string, ...rows: HTMLElement[]): HTMLElement {
   const el = document.createElement('section')
   el.className = 'settings-section'
@@ -52,6 +79,14 @@ export function openSettings(store: SettingsStore): void {
 
   dialog.append(
     title,
+    section(
+      'Calendar',
+      choice(store, 'weekStart', 'Week starts on', WEEKDAYS),
+      choice(store, 'use24Hour', 'Time format', [
+        { label: '24 hour (13:00)', value: true },
+        { label: '12 hour (1:00 PM)', value: false },
+      ]),
+    ),
     section(
       'Events',
       toggle(store, 'showDeclined', 'Show declined events'),
