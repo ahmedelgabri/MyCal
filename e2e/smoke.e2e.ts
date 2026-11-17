@@ -1,6 +1,12 @@
-import { dragAcrossEmptyTime, expect, lastLane, shownDays, signIn, test } from './app'
+import { dragAcrossEmptyTime, expect, lastLane, shownDays, signIn, test, today } from './app'
 
 const dates = async (page: import('@playwright/test').Page): Promise<string> => (await shownDays(page)).join(',')
+
+/** An event card's left edge and width; zeros until it is drawn. */
+async function eventBox(page: import('@playwright/test').Page, title: string): Promise<{ x: number; width: number }> {
+  const found = await page.locator('.nt-event', { hasText: title }).boundingBox()
+  return found ?? { x: 0, width: 0 }
+}
 
 test('shows events from a signed-in Google account', async ({ page }) => {
   await signIn(page)
@@ -73,4 +79,22 @@ test('collapses and expands the all-day row', async ({ page, google }) => {
 
   await page.getByRole('button', { name: 'Show all all-day events' }).click()
   await expect(allDayTitles).toHaveCount(3)
+})
+
+test('draws an event over a longer one it overlaps, at nearly the full width', async ({ page, google }) => {
+  google.calendars[0]?.events.push({
+    id: 'workshop',
+    summary: 'Workshop',
+    start: { dateTime: today(8) },
+    end: { dateTime: today(17) },
+  })
+  await signIn(page)
+  const box = async (title: string): Promise<{ x: number; width: number }> => eventBox(page, title)
+  await expect(page.locator('.nt-event', { hasText: 'Workshop' })).toBeVisible()
+  const workshop = await box('Workshop')
+  // Standup starts later, so it sits on top, a step in from the left, and reaches the same right edge.
+  await expect.poll(async () => (await box('Standup')).x).toBeGreaterThan(workshop.x)
+  const standup = await box('Standup')
+  expect(standup.x + standup.width).toBeCloseTo(workshop.x + workshop.width, 0)
+  expect(standup.width).toBeGreaterThan(workshop.width * 0.8)
 })

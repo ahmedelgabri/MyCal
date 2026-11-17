@@ -143,6 +143,17 @@
   white-space: nowrap;
 }
 
+/* A title wraps while its event has room for more lines; a short event keeps one line. */
+.nt-column-title.ev-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* An event drawn over another gets an edge in the grid's color, so the two stay apart. */
+.nt-column-event.nt-column-event {
+  box-shadow: 0 0 0 1px var(--bg);
+}
+
 /* A block MyCal created: hatched, so it reads as "held for something elsewhere". */
 .is-block.is-block {
   background-image: repeating-linear-gradient(

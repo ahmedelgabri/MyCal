@@ -18,6 +18,7 @@ import { createRoot } from 'react-dom/client'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
+import { placeOverlaps, type Span } from './event-overlap'
 import { placeEvent } from './event-placement'
 import { Icon, WORKING_LOCATION_ICONS } from './icons'
 import { createMonthScroll, MONTH_VIEW } from './month-scroll'
@@ -37,6 +38,9 @@ import {
 import { isUserScroll, panGrid, scrollSyncPlugin } from './scroll-sync'
 import type { Settings } from './settings'
 import { settingsOptions, type ViewHandlers } from './view-options'
+
+/** How far in, in pixels, an event sits for each event it is drawn over. */
+const OVERLAP_INDENT = 12
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
 
@@ -153,6 +157,49 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     }
   }
 
+  // The timed events on screen, by their element, for placing those that overlap.
+  const timedEvents = new Map<HTMLElement, { start: Date | null; end: Date | null }>()
+  let overlapFrame: number | undefined
+  /** Many events appear in one draw; they are placed once, before the next paint. */
+  function overlapsChanged(): void {
+    overlapFrame ??= requestAnimationFrame(() => {
+      overlapFrame = undefined
+      layOutOverlaps()
+    })
+  }
+
+  /**
+   * Places the events of each day column with placeOverlaps, in place of FullCalendar's side-by-side
+   * columns. FullCalendar sets each event's box with inline styles; these are set as important, so they
+   * stay when FullCalendar writes its own again.
+   */
+  function layOutOverlaps(): void {
+    const columns = new Map<Element, { box: HTMLElement; span: Span }[]>()
+    for (const [eventEl, { start, end }] of timedEvents) {
+      const box = eventEl.parentElement
+      const column = eventEl.closest('[data-date]')
+      if (!box || !column || !start) continue
+      const span = { start: start.getTime(), end: (end ?? start).getTime() }
+      columns.set(column, [...(columns.get(column) ?? []), { box, span }])
+    }
+    for (const events of columns.values()) {
+      const placements = placeOverlaps(events.map((e) => e.span))
+      for (const [i, { box }] of events.entries()) {
+        const placement = placements[i]
+        if (!placement) continue
+        const { depth, column, columns: count } = placement
+        const width = `(100% - ${depth * OVERLAP_INDENT}px) / ${count}`
+        const set = (property: string, value: string): void => {
+          box.style.setProperty(property, value, 'important')
+        }
+        set('inset-inline-start', `calc(${depth * OVERLAP_INDENT}px + ${column} * ${width})`)
+        set('inset-inline-end', `calc(${count - column - 1} * ${width})`)
+        set('margin-inline-end', '0')
+        set('z-index', String(depth + 1))
+      }
+    }
+  }
+
   // A typed variable, so every callback below is checked against FullCalendar's types.
   const calendarOptions: CalendarOptions = {
     plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin, formaTheme, scrollSyncPlugin],
@@ -165,7 +212,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     // Half an hour early so the 8 AM label is not clipped by the all-day row.
     scrollTime: '07:30:00',
     slotDuration: '00:30:00',
-    // Overlapping events sit side by side instead of stacking.
+    // MyCal places overlapping events itself, see layOutOverlaps below.
     slotEventOverlap: false,
     dayMaxEvents: true,
     // Below this height an event gets one line with title and start time, like Notion.
@@ -259,10 +306,22 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     eventDidMount: ({ event, el: eventEl }) => {
       const original = event.extendedProps['event'] as CalendarEvent | undefined
       if (!original) return
+      if (!event.allDay) {
+        timedEvents.set(eventEl, event)
+        overlapsChanged()
+      }
       eventEl.addEventListener('contextmenu', (e) => {
         e.preventDefault()
         options.onEventContextMenu(original)
       })
+    },
+
+    eventWillUnmount: ({ el: eventEl }) => {
+      if (timedEvents.delete(eventEl)) overlapsChanged()
+    },
+    // A drag or a resize changes an event's times without drawing it again.
+    eventsSet: () => {
+      overlapsChanged()
     },
 
     eventClick: ({ event, el: eventEl }) => {

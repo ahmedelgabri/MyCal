@@ -55,12 +55,14 @@ test('works with the keyboard', async ({ page, google }) => {
 
   // Like a macOS menu opened with the pointer, it starts with no item picked; the first arrow picks one.
   await standup.click({ button: 'right' })
+  await expect(page.getByRole('menu')).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(page.getByRole('menuitem', { name: 'Edit…' })).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('menu')).toHaveCount(2)
+  await expect(page.getByRole('menuitem', { name: `Team · ${EMAIL}` })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect.poll(() => google.calendars.find((c) => c.id === 'team')?.events.map((e) => e.id)).toEqual(['standup'])
 })
