@@ -214,3 +214,12 @@
     color-mix(in srgb, var(--fc-event-color) 22%, transparent) 4px 8px
   );
 }
+
+/* Outside working hours: a faint shade in the time grid only, not in the all-day row or the month view. */
+.nt-off-hours.nt-off-hours {
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+
+.nt-day-row .nt-off-hours.nt-off-hours {
+  background: transparent;
+}

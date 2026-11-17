@@ -111,6 +111,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     // Class options add to Forma's classes rather than replacing them.
     dayHeaderInnerClass: 'nt-day-header-inner',
     slotHeaderClass: 'nt-slot-header',
+    nonBusinessHoursClass: 'nt-off-hours',
+    dayRowClass: 'nt-day-row',
     slotHeaderInnerClass: 'nt-slot-label',
     slotLaneClass: ({ isMinor }) => isMinor && 'nt-slot-minor',
     dayCellClass: ({ isOther }) => isOther && 'nt-other-day',
