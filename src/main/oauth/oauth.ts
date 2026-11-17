@@ -1,5 +1,3 @@
-import { shell } from 'electron'
-
 import { hasText } from '../../shared/text'
 import { startLoopbackReceiver } from './loopback'
 import { createPkce, randomState } from './pkce'
@@ -28,7 +26,8 @@ interface TokenResponse {
   expires_in: number
 }
 
-export async function signIn(client: OAuthClient): Promise<TokenSet> {
+/** `openBrowser` shows the provider's sign-in page; the provider then redirects to a local receiver. */
+export async function signIn(client: OAuthClient, openBrowser: (url: string) => Promise<void>): Promise<TokenSet> {
   const pkce = createPkce()
   const state = randomState()
   const receiver = await startLoopbackReceiver(state)
@@ -47,7 +46,7 @@ export async function signIn(client: OAuthClient): Promise<TokenSet> {
       ...client.extraAuthorizeParams,
     }).toString()
 
-    await shell.openExternal(url.toString())
+    await openBrowser(url.toString())
     const code = await receiver.code
 
     return await requestToken(client, {

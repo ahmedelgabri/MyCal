@@ -10,9 +10,21 @@ import {
   type RemoteCalendar,
 } from './types'
 
-const API = 'https://www.googleapis.com/calendar/v3'
-const eventUrl = (calendarId: string, eventId?: string): string =>
-  `${API}/calendars/${encodeURIComponent(calendarId)}/events${eventId === undefined ? '' : `/${encodeURIComponent(eventId)}`}`
+/** Where MyCal talks to Google. End-to-end tests point these at a local stand-in. */
+export interface GoogleEndpoints {
+  api: string
+  authorize: string
+  token: string
+}
+
+export const GOOGLE_ENDPOINTS: GoogleEndpoints = {
+  api: 'https://www.googleapis.com/calendar/v3',
+  authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
+  token: 'https://oauth2.googleapis.com/token',
+}
+
+const eventUrl = (api: string, calendarId: string, eventId?: string): string =>
+  `${api}/calendars/${encodeURIComponent(calendarId)}/events${eventId === undefined ? '' : `/${encodeURIComponent(eventId)}`}`
 
 interface GoogleTime {
   dateTime?: string
@@ -159,8 +171,8 @@ function shiftGoogleTime(time: GoogleTime, deltaMs: number): GoogleTime {
   return { dateTime: shiftNaive(time.dateTime, deltaMs), timeZone: time.timeZone ?? localTimeZone() }
 }
 
-async function seriesId(accessToken: string, calendarId: string, eventId: string): Promise<string> {
-  const instance = await getJson<GoogleEvent>(eventUrl(calendarId, eventId), accessToken)
+async function seriesId(api: string, accessToken: string, calendarId: string, eventId: string): Promise<string> {
+  const instance = await getJson<GoogleEvent>(eventUrl(api, calendarId, eventId), accessToken)
   return instance.recurringEventId ?? eventId
 }
 
@@ -178,76 +190,79 @@ export function sortGoogleCalendars(entries: GoogleCalendarListEntry[]): GoogleC
   return entries.toSorted((a, b) => Number(b.primary === true) - Number(a.primary === true))
 }
 
-export const google: ProviderAdapter = {
-  oauthClient: () => ({
-    authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
-    tokenUrl: 'https://oauth2.googleapis.com/token',
-    clientId: requireEnv('MAIN_VITE_GOOGLE_CLIENT_ID', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID),
-    clientSecret: requireEnv('MAIN_VITE_GOOGLE_CLIENT_SECRET', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET),
-    scopes: ['openid', 'email', 'https://www.googleapis.com/auth/calendar'],
-    // `consent` makes Google return a refresh token again when an account signs in a second time.
-    extraAuthorizeParams: { access_type: 'offline', prompt: 'select_account consent' },
-  }),
+export function createGoogle(endpoints: GoogleEndpoints = GOOGLE_ENDPOINTS): ProviderAdapter {
+  const { api } = endpoints
+  return {
+    oauthClient: () => ({
+      authorizeUrl: endpoints.authorize,
+      tokenUrl: endpoints.token,
+      clientId: requireEnv('MAIN_VITE_GOOGLE_CLIENT_ID', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID),
+      clientSecret: requireEnv('MAIN_VITE_GOOGLE_CLIENT_SECRET', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET),
+      scopes: ['openid', 'email', 'https://www.googleapis.com/auth/calendar'],
+      // `consent` makes Google return a refresh token again when an account signs in a second time.
+      extraAuthorizeParams: { access_type: 'offline', prompt: 'select_account consent' },
+    }),
 
-  emailFromClaims: (claims) => String(claims['email']),
+    emailFromClaims: (claims) => String(claims['email']),
 
-  async listCalendars(accessToken) {
-    const entries = await collectPages(async (cursor) => {
-      const url = new URL(`${API}/users/me/calendarList`)
-      if (cursor !== undefined) url.searchParams.set('pageToken', cursor)
-      const page = await getJson<GoogleCalendarListPage>(url.toString(), accessToken)
-      return { items: page.items, next: page.nextPageToken }
-    })
-    return sortGoogleCalendars(entries).map((entry) => normalizeGoogleCalendar(entry))
-  },
+    async listCalendars(accessToken) {
+      const entries = await collectPages(async (cursor) => {
+        const url = new URL(`${api}/users/me/calendarList`)
+        if (cursor !== undefined) url.searchParams.set('pageToken', cursor)
+        const page = await getJson<GoogleCalendarListPage>(url.toString(), accessToken)
+        return { items: page.items, next: page.nextPageToken }
+      })
+      return sortGoogleCalendars(entries).map((entry) => normalizeGoogleCalendar(entry))
+    },
 
-  async createEvent(accessToken, calendar, sourceId, fields) {
-    const created = await postJson<GoogleEvent>(eventUrl(calendar.id), accessToken, googleEventBody(fields))
-    const event = normalizeGoogleEvent(created, sourceId, calendar.writable)
-    if (event === null) throw new Error('Google returned the new event as cancelled')
-    return event
-  },
+    async createEvent(accessToken, calendar, sourceId, fields) {
+      const created = await postJson<GoogleEvent>(eventUrl(api, calendar.id), accessToken, googleEventBody(fields))
+      const event = normalizeGoogleEvent(created, sourceId, calendar.writable)
+      if (event === null) throw new Error('Google returned the new event as cancelled')
+      return event
+    },
 
-  async updateEvent(accessToken, calendarId, { id, previous, fields, scope }) {
-    if (scope === 'this') {
-      await sendJson('PATCH', eventUrl(calendarId, id), accessToken, googleEventBody(fields, previous))
-      return
-    }
-    const masterId = await seriesId(accessToken, calendarId, id)
-    const master = await getJson<GoogleEvent>(eventUrl(calendarId, masterId), accessToken)
-    const shift = wallClockShift(previous, fields)
-    const { start: _start, end: _end, ...rest } = googleEventBody(fields, previous)
-    await sendJson('PATCH', eventUrl(calendarId, masterId), accessToken, {
-      ...rest,
-      start: shiftGoogleTime(master.start, shift.start),
-      end: shiftGoogleTime(master.end, shift.end),
-    })
-  },
+    async updateEvent(accessToken, calendarId, { id, previous, fields, scope }) {
+      if (scope === 'this') {
+        await sendJson('PATCH', eventUrl(api, calendarId, id), accessToken, googleEventBody(fields, previous))
+        return
+      }
+      const masterId = await seriesId(api, accessToken, calendarId, id)
+      const master = await getJson<GoogleEvent>(eventUrl(api, calendarId, masterId), accessToken)
+      const shift = wallClockShift(previous, fields)
+      const { start: _start, end: _end, ...rest } = googleEventBody(fields, previous)
+      await sendJson('PATCH', eventUrl(api, calendarId, masterId), accessToken, {
+        ...rest,
+        start: shiftGoogleTime(master.start, shift.start),
+        end: shiftGoogleTime(master.end, shift.end),
+      })
+    },
 
-  async setCalendarColor(accessToken, calendarId, color) {
-    // colorRgbFormat lets the calendar list take any hex color instead of a palette index.
-    const url = `${API}/users/me/calendarList/${encodeURIComponent(calendarId)}?colorRgbFormat=true`
-    await sendJson('PATCH', url, accessToken, { backgroundColor: color, foregroundColor: '#ffffff' })
-  },
+    async setCalendarColor(accessToken, calendarId, color) {
+      // colorRgbFormat lets the calendar list take any hex color instead of a palette index.
+      const url = `${api}/users/me/calendarList/${encodeURIComponent(calendarId)}?colorRgbFormat=true`
+      await sendJson('PATCH', url, accessToken, { backgroundColor: color, foregroundColor: '#ffffff' })
+    },
 
-  async deleteEvent(accessToken, calendarId, eventId, scope) {
-    const target = scope === 'all' ? await seriesId(accessToken, calendarId, eventId) : eventId
-    await sendJson('DELETE', eventUrl(calendarId, target), accessToken)
-  },
+    async deleteEvent(accessToken, calendarId, eventId, scope) {
+      const target = scope === 'all' ? await seriesId(api, accessToken, calendarId, eventId) : eventId
+      await sendJson('DELETE', eventUrl(api, calendarId, target), accessToken)
+    },
 
-  async fetchEvents(accessToken, calendar, sourceId, range) {
-    const items = await collectPages(async (cursor) => {
-      const url = new URL(eventUrl(calendar.id))
-      url.search = new URLSearchParams({
-        timeMin: range.start.toISOString(),
-        timeMax: range.end.toISOString(),
-        singleEvents: 'true',
-        maxResults: '2500',
-        ...(cursor === undefined ? {} : { pageToken: cursor }),
-      }).toString()
-      const page = await getJson<GoogleEventsPage>(url.toString(), accessToken)
-      return { items: page.items, next: page.nextPageToken }
-    })
-    return items.flatMap((item) => normalizeGoogleEvent(item, sourceId, calendar.writable) ?? [])
-  },
+    async fetchEvents(accessToken, calendar, sourceId, range) {
+      const items = await collectPages(async (cursor) => {
+        const url = new URL(eventUrl(api, calendar.id))
+        url.search = new URLSearchParams({
+          timeMin: range.start.toISOString(),
+          timeMax: range.end.toISOString(),
+          singleEvents: 'true',
+          maxResults: '2500',
+          ...(cursor === undefined ? {} : { pageToken: cursor }),
+        }).toString()
+        const page = await getJson<GoogleEventsPage>(url.toString(), accessToken)
+        return { items: page.items, next: page.nextPageToken }
+      })
+      return items.flatMap((item) => normalizeGoogleEvent(item, sourceId, calendar.writable) ?? [])
+    },
+  }
 }

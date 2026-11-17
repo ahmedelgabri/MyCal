@@ -9,6 +9,7 @@ import { createAccountStore } from './accounts/store'
 import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
 import { createEventKit, isMacSource } from './macos/eventkit'
+import { createProviders } from './providers'
 
 const MAC_PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars'
 
@@ -26,7 +27,10 @@ export function registerIpc(): void {
       return { plain: result, stale: shouldReEncrypt }
     },
   })
-  const accounts = createAccountService(store)
+  const accounts = createAccountService(store, {
+    providers: createProviders(),
+    openBrowser: async (url) => shell.openExternal(url),
+  })
   const mac = createEventKit(helperPath())
 
   const macWriter: Writer = {

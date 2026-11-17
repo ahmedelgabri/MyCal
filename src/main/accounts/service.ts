@@ -12,7 +12,7 @@ import type {
   SourceError,
 } from '../../shared/types'
 import { readIdTokenClaims, refreshTokens, signIn } from '../oauth/oauth'
-import { providers } from '../providers'
+import type { Providers } from '../providers'
 import type { RemoteCalendar, TimeRange } from '../providers/types'
 import { errorMessage, settle } from '../settle'
 import type { AccountStore } from './store'
@@ -39,7 +39,15 @@ export interface AccountService {
   events: (range: TimeRange) => Promise<EventsResult>
 }
 
-export function createAccountService(store: AccountStore): AccountService {
+export interface AccountServiceDeps {
+  providers: Providers
+  openBrowser: (url: string) => Promise<void>
+}
+
+export function createAccountService(
+  store: AccountStore,
+  { providers, openBrowser }: AccountServiceDeps,
+): AccountService {
   const accessTokens = new Map<string, CachedAccessToken>()
   // Calendar lists change rarely; events reuse the last list instead of fetching it each time.
   const calendarLists = new Map<string, RemoteCalendar[]>()
@@ -114,7 +122,7 @@ export function createAccountService(store: AccountStore): AccountService {
 
     async add(provider: Provider): Promise<Account> {
       const adapter = providers[provider]
-      const tokens = await signIn(adapter.oauthClient())
+      const tokens = await signIn(adapter.oauthClient(), openBrowser)
       if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
         throw new Error('The provider did not return an ID token and a refresh token')
       }

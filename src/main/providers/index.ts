@@ -1,5 +1,9 @@
 import type { Provider } from '../../shared/types'
-import { google } from './google'
+import { createGoogle, GOOGLE_ENDPOINTS, type GoogleEndpoints } from './google'
 import type { ProviderAdapter } from './types'
 
-export const providers: Record<Provider, ProviderAdapter> = { google }
+export type Providers = Record<Provider, ProviderAdapter>
+
+export function createProviders(google: GoogleEndpoints = GOOGLE_ENDPOINTS): Providers {
+  return { google: createGoogle(google) }
+}
