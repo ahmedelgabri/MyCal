@@ -1,5 +1,5 @@
 import '@fontsource-variable/inter'
-import './styles.css'
+import './app.css'
 import { QueryClient } from '@tanstack/react-query'
 import { createStore } from '@tanstack/react-store'
 import { flushSync } from 'react-dom'
@@ -39,9 +39,13 @@ const sources = createSources(queryClient)
 
 const settings = createSettingsStore()
 
-/** Settings the main process acts on: the appearance and the app menu's keys. */
+/** Settings that act outside the components: the appearance, the color theme and the app menu's keys. */
 function applyToMainProcess(): void {
   void window.calendar.setAppearance(settings.get().appearance)
+  // base-colors.css has a block per theme; MyCal's own colors are the default without the attribute.
+  const { colorTheme } = settings.get()
+  if (colorTheme === 'mycal') delete document.documentElement.dataset['colorTheme']
+  else document.documentElement.dataset['colorTheme'] = colorTheme
   void window.calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(settings.get().shortcuts)))
 }
 applyToMainProcess()

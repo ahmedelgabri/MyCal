@@ -79,8 +79,9 @@ UI work that does not need local data.
 - [x] Mini month highlights the visible range
 - [x] Pan the day and week views like a canvas: any direction with the trackpad, resting on a day boundary. The day header moves only sideways, the hour labels only up and down. The month view does not pan
 - [x] Move the UI from Preact to React
-- [ ] Tailwind 4 and shadcn on Base UI: rebuild dialogs, menus, pickers and Settings on shadcn components
-- [ ] Settings to switch between FullCalendar's five theme flavors and between color themes
+- [x] Tailwind 4 and the shadcn setup on Base UI; a Colors setting switches between MyCal's colors and shadcn's seven base colors
+- [ ] A setting for the calendar's look: FullCalendar's five shadcn flavors, or the current look
+- [ ] A setting for the component style (Mira, Lyra or Rhea), with dialogs, menus, pickers and Settings rebuilt on shadcn components
 - [x] Month view scrolls up and down through the weeks without end, resting on a week; the title names the month most of the rows belong to
 - [x] Create events with a double-click or a drag; a single click on an empty slot does nothing
 - [x] Right-click an event: Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting

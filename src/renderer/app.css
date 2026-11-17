@@ -1,0 +1,131 @@
+/*
+ * The one stylesheet the app loads. Layers set who wins: Tailwind's reset loses to FullCalendar's theme
+ * and to MyCal's own older styles, and those lose to the utility classes on shadcn components.
+ */
+@layer theme, base, fc, mycal, components, utilities;
+
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fullcalendar/react/themes/forma/theme.css' layer(fc);
+@import './styles.css' layer(mycal);
+@import './calendar-theme.css' layer(mycal);
+@import './base-colors.css';
+
+@source './';
+
+/* Dark follows the system setting, which the Appearance setting steers through Electron. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+@theme inline {
+  --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: var(--font-sans);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* The "MyCal" color theme, the default: the Notion-like colors in styles.css under shadcn's names. */
+:root {
+  --radius: 0.625rem;
+  --background: #ffffff;
+  --foreground: #37352f;
+  --card: #ffffff;
+  --card-foreground: #37352f;
+  --popover: #ffffff;
+  --popover-foreground: #37352f;
+  --primary: #37352f;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f1ef;
+  --secondary-foreground: #37352f;
+  --muted: #f1f1ef;
+  --muted-foreground: #787774;
+  --accent: #f1f1ef;
+  --accent-foreground: #37352f;
+  --destructive: #eb5757;
+  --border: #ededec;
+  --input: #e3e2e0;
+  --ring: rgba(55, 53, 47, 0.35);
+  --chart-1: #d3d1cb;
+  --chart-2: #787774;
+  --chart-3: #5f5e5b;
+  --chart-4: #4b4a47;
+  --chart-5: #37352f;
+  --sidebar-foreground: #37352f;
+  --sidebar-primary: #37352f;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #efefed;
+  --sidebar-accent-foreground: #37352f;
+  --sidebar-border: #ededec;
+  --sidebar-ring: rgba(55, 53, 47, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #191919;
+    --foreground: rgba(255, 255, 255, 0.87);
+    --card: #202020;
+    --card-foreground: rgba(255, 255, 255, 0.87);
+    --popover: #252525;
+    --popover-foreground: rgba(255, 255, 255, 0.87);
+    --primary: rgba(255, 255, 255, 0.87);
+    --primary-foreground: #191919;
+    --secondary: #2c2c2c;
+    --secondary-foreground: rgba(255, 255, 255, 0.87);
+    --muted: #2c2c2c;
+    --muted-foreground: rgba(255, 255, 255, 0.55);
+    --accent: #2c2c2c;
+    --accent-foreground: rgba(255, 255, 255, 0.87);
+    --border: rgba(255, 255, 255, 0.07);
+    --input: rgba(255, 255, 255, 0.12);
+    --ring: rgba(255, 255, 255, 0.35);
+    --sidebar-foreground: rgba(255, 255, 255, 0.87);
+    --sidebar-primary: rgba(255, 255, 255, 0.87);
+    --sidebar-primary-foreground: #191919;
+    --sidebar-accent: #2c2c2c;
+    --sidebar-accent-foreground: rgba(255, 255, 255, 0.87);
+    --sidebar-border: rgba(255, 255, 255, 0.07);
+    --sidebar-ring: rgba(255, 255, 255, 0.35);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+}

@@ -104,3 +104,16 @@ test('switches between light and dark', async ({ app, page }) => {
   await dialog.getByLabel('Theme').selectOption({ label: 'Light' })
   await expect.poll(theme).toBe('light')
 })
+
+test('switches the color theme for the whole window', async ({ app, page }) => {
+  const sidebar = async (): Promise<string> =>
+    page.locator('.sidebar').evaluate((el) => getComputedStyle(el).backgroundColor)
+  const mycal = await sidebar()
+  await openSettings(app)
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByLabel('Colors').selectOption({ label: 'Mauve' })
+  await expect.poll(sidebar).not.toBe(mycal)
+
+  await page.reload()
+  await expect.poll(sidebar).not.toBe(mycal)
+})

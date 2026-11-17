@@ -3,7 +3,7 @@ import type { JSX, ReactNode } from 'react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { openPopup } from './popup'
-import type { Settings, SettingsStore } from './settings'
+import { COLOR_THEMES, type Settings, type SettingsStore } from './settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
 
 const NOTHING_TO_CLEAN_UP = (): void => {
@@ -185,6 +185,15 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
             { label: 'Light', value: 'light' },
             { label: 'Dark', value: 'dark' },
           ]}
+        />
+        <Choice
+          store={store}
+          name="colorTheme"
+          label="Colors"
+          choices={COLOR_THEMES.map((value) => ({
+            label: value === 'mycal' ? 'MyCal' : `${value.charAt(0).toUpperCase()}${value.slice(1)}`,
+            value,
+          }))}
         />
       </Section>
       <Section title="Calendar">

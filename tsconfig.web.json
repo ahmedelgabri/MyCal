@@ -4,7 +4,8 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["vite/client"],
     "jsx": "react-jsx",
-    "jsxImportSource": "react"
+    "jsxImportSource": "react",
+    "paths": { "@/*": ["./src/renderer/*"] }
   },
   "include": ["src/renderer", "src/shared"],
   "exclude": ["src/renderer/**/*.test.ts"]

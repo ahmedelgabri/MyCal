@@ -11,8 +11,6 @@ import formaTheme from '@fullcalendar/react/themes/forma'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
 
 import '@fullcalendar/react/skeleton.css'
-import '@fullcalendar/react/themes/forma/theme.css'
-import './calendar-theme.css'
 import { createRef } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
