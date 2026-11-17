@@ -54,6 +54,8 @@ export function createMacPanel(section: HTMLElement, body: HTMLElement, options:
         ...calendars.map((calendar) => {
           const item = document.createElement('li')
           item.className = 'account'
+          // The sidebar's right-click menu finds the calendar by this.
+          item.dataset['sourceId'] = calendar.id
           item.style.setProperty('--ev', calendar.color)
           item.append(
             createSourceToggle({

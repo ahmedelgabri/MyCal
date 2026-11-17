@@ -1,5 +1,6 @@
 import type { CalendarEvent, InviteResponse } from '../shared/types'
 import { formatEventTime } from './dates'
+import { ICONS, svgIcon } from './icons'
 import { meetingLink, type MeetingLink } from './meeting'
 
 const RESPONSE_LABELS: Record<InviteResponse, string> = {
@@ -54,9 +55,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
   return node
 }
 
-const VIDEO_ICON =
-  'M2.5 5.5A1.5 1.5 0 0 1 4 4h5.5A1.5 1.5 0 0 1 11 5.5v5A1.5 1.5 0 0 1 9.5 12H4a1.5 1.5 0 0 1-1.5-1.5v-5ZM11 7l2.5-1.5v5L11 9'
-
 /** "Join Zoom" with a camera in Zoom's color, or "Join meeting" for an app MyCal doesn't know. */
 function joinButton({ url, app }: MeetingLink): HTMLAnchorElement {
   const join = document.createElement('a')
@@ -64,13 +62,7 @@ function joinButton({ url, app }: MeetingLink): HTMLAnchorElement {
   join.href = url
   join.target = '_blank'
   if (app) join.style.setProperty('--meeting', app.color)
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 16 16')
-  svg.setAttribute('aria-hidden', 'true')
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  path.setAttribute('d', VIDEO_ICON)
-  svg.append(path)
-  join.append(svg, `Join ${app?.name ?? 'meeting'}`)
+  join.append(svgIcon(ICONS.video), `Join ${app?.name ?? 'meeting'}`)
   return join
 }
 

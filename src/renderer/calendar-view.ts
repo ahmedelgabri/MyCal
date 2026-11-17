@@ -7,10 +7,11 @@ import timeGridPlugin from 'fullcalendar/timegrid'
 import 'fullcalendar/skeleton.css'
 import 'fullcalendar/themes/forma/theme.css'
 import './calendar-theme.css'
-import type { CalendarEvent, EventFields, SourceError, WorkingLocation } from '../shared/types'
+import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { daySpan, formatHour, formatTime } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays } from './editing'
 import { placeEvent } from './event-placement'
+import { workingLocationIcon } from './icons'
 import type { Settings } from './settings'
 
 export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
@@ -20,6 +21,7 @@ interface Options {
   isVisible(sourceId: string): boolean
   settings(): Settings
   onEventClick(event: CalendarEvent, anchor: DOMRect): void
+  onEventContextMenu(event: CalendarEvent): void
   /** A drag or resize; call `revert` if the change is cancelled or fails. */
   onEventMove(event: CalendarEvent, fields: EventFields, revert: () => void): void
   /** A drag across empty time, or a double-click on it (one hour, or one day in the all-day row). */
@@ -47,23 +49,6 @@ const element = (className: string, text: string): HTMLElement => {
   el.className = className
   el.textContent = text
   return el
-}
-
-const WORKING_LOCATION_ICONS: Record<WorkingLocation, string> = {
-  home: 'M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5',
-  office: 'M3 13.5V3h7v10.5M10 6.5h3v7M5 5h1M7.5 5h1M5 7.5h1M7.5 7.5h1M5 10h1M7.5 10h1M2 13.5h12',
-  other: 'M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 9.8 8 14 8 14ZM8 8a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z',
-}
-
-function workingLocationIcon(kind: WorkingLocation): SVGSVGElement {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  svg.setAttribute('viewBox', '0 0 16 16')
-  svg.setAttribute('class', 'ev-icon')
-  svg.setAttribute('aria-hidden', 'true')
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-  path.setAttribute('d', WORKING_LOCATION_ICONS[kind])
-  svg.append(path)
-  return svg
 }
 
 const DOUBLE_CLICK_MS = 400
@@ -175,7 +160,10 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     eventContent: ({ event, isShort, isStart, timeClass, titleClass, view }) => {
       // The placeholder FullCalendar draws while dragging across empty time has no event behind it.
       const workingLocation = (event.extendedProps['event'] as CalendarEvent | undefined)?.workingLocation
-      if (workingLocation) return { domNodes: [workingLocationIcon(workingLocation), element('ev-title', event.title)] }
+      if (workingLocation)
+        return {
+          domNodes: [workingLocationIcon(workingLocation), element('ev-title', event.title)],
+        }
       if (event.extendedProps['spansDays'] === true && isStart && event.start) {
         // Like Google Calendar: "On-call, 11:00" on the first day.
         const original = new Date((event.extendedProps['event'] as CalendarEvent).start)
@@ -232,6 +220,15 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
 
     eventDrop: ({ event, revert }) => moved(event, revert),
     eventResize: ({ event, revert }) => moved(event, revert),
+
+    eventDidMount: ({ event, el: eventEl }) => {
+      const original = event.extendedProps['event'] as CalendarEvent | undefined
+      if (!original) return
+      eventEl.addEventListener('contextmenu', (e) => {
+        e.preventDefault()
+        options.onEventContextMenu(original)
+      })
+    },
 
     eventClick: ({ event, el: eventEl }) => {
       options.onEventClick(event.extendedProps['event'] as CalendarEvent, eventEl.getBoundingClientRect())

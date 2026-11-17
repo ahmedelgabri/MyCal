@@ -84,6 +84,8 @@ export function createAccountsPanel(list: HTMLUListElement, options: Options): A
           ...account.calendars.map((calendar) => {
             const item = document.createElement('li')
             item.className = 'account'
+            // The sidebar's right-click menu finds the calendar by this.
+            item.dataset['sourceId'] = calendar.id
             item.style.setProperty('--ev', calendarColor(calendar.id))
             item.append(
               createSourceToggle({

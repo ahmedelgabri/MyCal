@@ -31,6 +31,8 @@ const api: CalendarApi = {
   requestMacAccess: async () => invoke('requestMacAccess'),
   openMacPrivacySettings: async () => invoke('openMacPrivacySettings'),
   setCalendarColor: async (sourceId, color) => invoke('setCalendarColor', sourceId, color),
+  showContextMenu: async (items) => invoke('showContextMenu', items),
+  copyText: async (text) => invoke('copyText', text),
   onOpenSettings: (listener) => {
     ipcRenderer.on(channels.onOpenSettings, () => {
       listener()

@@ -1,14 +1,24 @@
 import path from 'node:path'
 
-import { app, ipcMain, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, safeStorage, shell } from 'electron'
 
 import { channels } from '../shared/api'
 import { canMoveBetween, isMacSource } from '../shared/sources'
-import type { BlockMode, EditScope, EventChange, EventFields, EventKey, EventsResult, Provider } from '../shared/types'
+import type {
+  BlockMode,
+  ContextMenuItem,
+  EditScope,
+  EventChange,
+  EventFields,
+  EventKey,
+  EventsResult,
+  Provider,
+} from '../shared/types'
 import { createAccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
 import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
+import { showContextMenu } from './context-menu'
 import { createEventKit } from './macos/eventkit'
 import { createProviders } from './providers'
 import { followSignInRedirect, type TestMode } from './test-mode'
@@ -104,6 +114,11 @@ export function registerIpc(testMode: TestMode | null): void {
       blocks.create(source, fields, targetSourceId, mode),
   )
   ipcMain.handle(channels.removeBlock, async (_e, block: EventKey, start: string) => blocks.remove(block, start))
+
+  ipcMain.handle(channels.showContextMenu, async (e, items: ContextMenuItem[]) =>
+    showContextMenu(BrowserWindow.fromWebContents(e.sender), items, testMode !== null),
+  )
+  ipcMain.handle(channels.copyText, async (_e, text: string) => clipboard.writeText(text))
 
   ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) =>
     isMacSource(sourceId) ? mac.setCalendarColor(sourceId, color) : accounts.setCalendarColor(sourceId, color),

@@ -1,0 +1,54 @@
+import type { CalendarChoice, CalendarEvent } from '../shared/types'
+import type { EventActions } from './event-actions'
+import { meetingLink } from './meeting'
+import { calendarMenu, eventMenu } from './menu-items'
+
+interface Deps {
+  actions: EventActions
+  writableCalendars: () => CalendarChoice[]
+  isVisible: (sourceId: string) => boolean
+  toggleVisible: (sourceId: string) => void
+  showOnly: (sourceId: string) => void
+  changeColor: (sourceId: string, anchor: DOMRect) => void
+}
+
+/** Shows the right-click menus as native macOS menus and runs the chosen item. */
+export function createContextMenus(deps: Deps): {
+  forEvent: (event: CalendarEvent) => Promise<void>
+  forCalendar: (sourceId: string, anchor: DOMRect) => Promise<void>
+} {
+  return {
+    async forEvent(event) {
+      const { actions } = deps
+      const canDuplicate = deps.writableCalendars().some((c) => c.sourceId === event.sourceId)
+      const items = eventMenu(event, {
+        moveTargets: actions.moveTargets(event),
+        blockTargets: actions.blockTargets(event),
+        canDuplicate,
+      })
+      const choice = await window.calendar.showContextMenu(items)
+      const link = meetingLink(event)
+      if (choice === 'join' && link) window.open(link.url)
+      else if (choice === 'edit') await actions.edit(event)
+      else if (choice === 'duplicate') await actions.duplicate(event)
+      else if (choice?.startsWith('move:') === true) await actions.moveTo(event, choice.slice('move:'.length))
+      else if (choice === 'block') await actions.block(event)
+      else if (choice === 'remove-block') await actions.removeBlock(event)
+      else if (choice === 'copy-link' && event.url !== undefined) await window.calendar.copyText(event.url)
+      else if (choice === 'delete') await actions.remove(event)
+    },
+
+    async forCalendar(sourceId, anchor) {
+      const items = calendarMenu({
+        visible: deps.isVisible(sourceId),
+        writable: deps.writableCalendars().some((c) => c.sourceId === sourceId),
+        isDefault: deps.actions.defaultCalendar() === sourceId,
+      })
+      const choice = await window.calendar.showContextMenu(items)
+      if (choice === 'only') deps.showOnly(sourceId)
+      else if (choice === 'toggle') deps.toggleVisible(sourceId)
+      else if (choice === 'color') deps.changeColor(sourceId, anchor)
+      else if (choice === 'default') deps.actions.setDefaultCalendar(sourceId)
+    },
+  }
+}

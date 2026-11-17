@@ -123,3 +123,15 @@ export interface MacCalendars {
   access: MacAccess
   calendars: MacCalendar[]
 }
+
+/** A native right-click menu, built by the renderer and shown by the main process. */
+export type ContextMenuItem =
+  | { separator: true }
+  | { id: string; label: string; enabled?: boolean; submenu?: ContextMenuItem[] }
+
+/** A calendar offered in a picker, such as where to create, move or block an event. */
+export interface CalendarChoice {
+  sourceId: string
+  label: string
+  color: string
+}

@@ -1,11 +1,5 @@
-import type { BlockMode, EditScope, EventFields } from '../shared/types'
+import type { BlockMode, CalendarChoice, EditScope, EventFields } from '../shared/types'
 import { fieldsFromForm, formValues, type FormValues } from './editing'
-
-export interface CalendarChoice {
-  sourceId: string
-  label: string
-  color: string
-}
 
 /** One reusable <dialog>; it handles Escape, focus trapping and the backdrop. */
 async function showDialog<T>(

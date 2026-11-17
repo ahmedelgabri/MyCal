@@ -4,6 +4,7 @@ import type { Provider } from '../shared/types'
 import { createAccountsPanel } from './accounts-panel'
 import { createCalendarView, type ViewName } from './calendar-view'
 import { openColorPicker } from './color-picker'
+import { createContextMenus } from './context-menus'
 import { confirmAction } from './dialogs'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
@@ -80,14 +81,45 @@ const actions = createEventActions({
   closePopover: () => popover.close(),
 })
 
-function toggleSource(sourceId: string): void {
-  if (hidden.has(sourceId)) hidden.delete(sourceId)
-  else hidden.add(sourceId)
+function saveHidden(): void {
   writeSetting(HIDDEN_KEY, JSON.stringify([...hidden]))
   panel.render()
   macPanel.render()
   view.redraw()
 }
+
+function toggleSource(sourceId: string): void {
+  if (hidden.has(sourceId)) hidden.delete(sourceId)
+  else hidden.add(sourceId)
+  saveHidden()
+}
+
+/** Every calendar listed in the sidebar, in order. */
+const listedCalendars = (): string[] =>
+  [...document.querySelectorAll<HTMLElement>('.sidebar [data-source-id]')].flatMap((el) => el.dataset['sourceId'] ?? [])
+
+const menus = createContextMenus({
+  actions,
+  writableCalendars: () => [...panel.writableCalendars(), ...macPanel.writableCalendars()],
+  isVisible,
+  toggleVisible: toggleSource,
+  showOnly: (sourceId) => {
+    hidden.clear()
+    for (const other of listedCalendars()) if (other !== sourceId) hidden.add(other)
+    saveHidden()
+  },
+  changeColor: (sourceId, anchor) => {
+    void changeColor(sourceId, anchor)
+  },
+})
+
+document.querySelector('.sidebar')?.addEventListener('contextmenu', (e) => {
+  const item = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-source-id]') : null
+  const sourceId = item?.dataset['sourceId']
+  if (!item || sourceId === undefined) return
+  e.preventDefault()
+  void menus.forCalendar(sourceId, item.getBoundingClientRect())
+})
 
 function toast(message: string): void {
   const el = byId('toast', HTMLDivElement)
@@ -106,6 +138,10 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
   isVisible,
   settings: () => settings.get(),
   onEventClick: (event, anchor) => popover.open(event, anchor),
+  onEventContextMenu: (event) => {
+    popover.close()
+    void menus.forEvent(event)
+  },
   onEventMove: (event, fields, revert) => {
     void actions.move(event, fields, revert)
   },

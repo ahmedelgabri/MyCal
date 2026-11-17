@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+
+import type { CalendarEvent, ContextMenuItem } from '../shared/types'
+import { calendarMenu, eventMenu } from './menu-items'
+
+const labels = (items: ContextMenuItem[]): string[] => items.map((item) => ('separator' in item ? '—' : item.label))
+
+const meeting: CalendarEvent = {
+  id: 'e1',
+  sourceId: 'google:me@x.com/me@x.com',
+  title: 'Planning',
+  start: '2026-11-18T09:00:00.000Z',
+  end: '2026-11-18T10:00:00.000Z',
+  allDay: false,
+  busy: true,
+  recurring: false,
+  editable: true,
+  url: 'https://calendar.google.com/event?eid=1',
+  videoUrl: 'https://meet.google.com/abc-defg-hij',
+}
+
+const team = { sourceId: 'google:me@x.com/team', label: 'Team · me@x.com', color: '#0b8043' }
+
+describe('eventMenu', () => {
+  it('offers everything for an event the user owns', () => {
+    expect(labels(eventMenu(meeting, { moveTargets: [team], blockTargets: [team], canDuplicate: true }))).toEqual([
+      'Join Google Meet',
+      '—',
+      'Edit…',
+      'Duplicate',
+      'Change calendar',
+      '—',
+      'Block on…',
+      'Copy link',
+      '—',
+      'Delete',
+    ])
+  })
+
+  it('leaves out edits for an invitation from someone else, without stray separators', () => {
+    const invite = { ...meeting, editable: false, videoUrl: undefined }
+    expect(labels(eventMenu(invite, { moveTargets: [], blockTargets: [], canDuplicate: false }))).toEqual(['Copy link'])
+  })
+
+  it('offers only removal for a block', () => {
+    const block = { ...meeting, url: undefined, videoUrl: undefined, blockOf: { sourceId: 'mac:A', id: 'x' } }
+    expect(labels(eventMenu(block, { moveTargets: [team], blockTargets: [team], canDuplicate: true }))).toEqual([
+      'Edit…',
+      'Change calendar',
+      '—',
+      'Remove block',
+    ])
+  })
+})
+
+describe('calendarMenu', () => {
+  it('offers to make a writable calendar the default, unless it already is', () => {
+    expect(labels(calendarMenu({ visible: true, writable: true, isDefault: false }))).toEqual([
+      'Show only this calendar',
+      'Hide',
+      '—',
+      'Change color…',
+      'Make default for new events',
+    ])
+    expect(calendarMenu({ visible: false, writable: true, isDefault: true }).at(-1)).toMatchObject({ enabled: false })
+    expect(labels(calendarMenu({ visible: false, writable: false, isDefault: false }))).toEqual([
+      'Show only this calendar',
+      'Show',
+      '—',
+      'Change color…',
+    ])
+  })
+})

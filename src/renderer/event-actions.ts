@@ -1,6 +1,6 @@
 import { canMoveBetween } from '../shared/sources'
-import type { CalendarEvent, EditScope, EventFields } from '../shared/types'
-import { askScope, confirmAction, openBlockDialog, openEditor, type CalendarChoice } from './dialogs'
+import type { CalendarChoice, CalendarEvent, EditScope, EventFields } from '../shared/types'
+import { askScope, confirmAction, openBlockDialog, openEditor } from './dialogs'
 import { fieldsOf, movedFields } from './editing'
 import { errorText } from './errors'
 import { readSetting, writeSetting } from './storage'
@@ -23,6 +23,14 @@ export interface EventActions {
   block: (event: CalendarEvent) => Promise<void>
   removeBlock: (event: CalendarEvent) => Promise<void>
   create: (start: Date, end: Date, allDay: boolean) => Promise<void>
+  /** A copy on the same calendar, created at once. */
+  duplicate: (event: CalendarEvent) => Promise<void>
+  /** Other calendars the event can move to. */
+  moveTargets: (event: CalendarEvent) => CalendarChoice[]
+  moveTo: (event: CalendarEvent, targetSourceId: string) => Promise<void>
+  /** The calendar new events go to first. */
+  defaultCalendar: () => string | null
+  setDefaultCalendar: (sourceId: string) => void
 }
 
 const DEFAULT_CALENDAR_KEY = 'default-calendar'
@@ -117,6 +125,25 @@ export function createEventActions(deps: Deps): EventActions {
     },
 
     blockTargets,
+
+    moveTargets: (event) => moveDestinations(event).filter((choice) => choice.sourceId !== event.sourceId),
+
+    async moveTo(event, targetSourceId) {
+      deps.closePopover()
+      await run(async () =>
+        window.calendar.moveEvent({ sourceId: event.sourceId, id: event.id }, event.start, targetSourceId),
+      )
+    },
+
+    async duplicate(event) {
+      deps.closePopover()
+      await run(async () => window.calendar.createEvent(event.sourceId, fieldsOf(event)))
+    },
+
+    defaultCalendar: () => readSetting(DEFAULT_CALENDAR_KEY),
+    setDefaultCalendar: (sourceId) => {
+      writeSetting(DEFAULT_CALENDAR_KEY, sourceId)
+    },
 
     async block(event) {
       deps.closePopover()

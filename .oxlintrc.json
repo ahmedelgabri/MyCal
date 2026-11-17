@@ -61,6 +61,11 @@
       "rules": { "import/max-dependencies": ["error", { "max": 15 }] }
     },
     {
+      // The calendar view wraps FullCalendar: its plugins, theme and styles take five of the imports.
+      "files": ["src/renderer/calendar-view.ts"],
+      "rules": { "import/max-dependencies": ["error", { "max": 12 }] }
+    },
+    {
       "files": [
         "src/main/**/*.ts",
         "src/preload/**/*.ts",

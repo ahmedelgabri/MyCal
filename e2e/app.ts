@@ -4,6 +4,7 @@ import path from 'node:path'
 
 import { _electron as electron, test as base, expect, type ElectronApplication, type Page } from '@playwright/test'
 
+import type { ContextMenuItem } from '../src/shared/types'
 import { startFakeGoogle, type FakeCalendar, type FakeGoogle } from './fake-google'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -146,4 +147,36 @@ export async function dragAcrossEmptyTime(page: Page): Promise<void> {
   await page.mouse.down()
   await page.mouse.move(x, y + 40, { steps: 5 })
   await page.mouse.up()
+}
+
+type MenuEntry = Exclude<ContextMenuItem, { separator: true }>
+
+/** What test mode leaves in the main process instead of showing a menu; see src/main/context-menu.ts. */
+interface PendingMenu {
+  items: ContextMenuItem[]
+  choose: (id: string | null) => void
+}
+
+/**
+ * Waits for the right-click menu the app asked for and picks an item by its labels, such as
+ * `['Change calendar', 'Team · e2e@example.com']`. In test mode the main process keeps the menu instead of
+ * showing it. Returns the top-level labels, with separators as "—".
+ */
+export async function chooseFromMenu(app: ElectronApplication, labels: string[]): Promise<string[]> {
+  await expect
+    .poll(async () => app.evaluate(() => (globalThis as { e2eContextMenu?: unknown }).e2eContextMenu !== undefined))
+    .toBe(true)
+  const items = await app.evaluate(() => (globalThis as { e2eContextMenu?: PendingMenu }).e2eContextMenu?.items ?? [])
+  let level: ContextMenuItem[] = items
+  let picked: MenuEntry | undefined
+  for (const label of labels) {
+    picked = level.find((item): item is MenuEntry => !('separator' in item) && item.label === label)
+    if (!picked) throw new Error(`No menu item "${label}"`)
+    level = picked.submenu ?? []
+  }
+  const id = picked?.id ?? null
+  await app.evaluate((_electron, chosen) => {
+    ;(globalThis as { e2eContextMenu?: PendingMenu }).e2eContextMenu?.choose(chosen)
+  }, id)
+  return items.map((item) => ('separator' in item ? '—' : item.label))
 }
