@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-17: Preact for the UI
+
+**Decision.** The renderer's UI is built from Preact components, with `@preact/signals` for shared state and `@tanstack/preact-query` for data loaded from the main process. TanStack Router comes in only if MyCal gets more than one screen.
+
+**Why.** The UI started as hand-written DOM code. With Settings, pickers, menus, dialogs and sidebar lists, each part rebuilt its own DOM and tracked its own state, and every new piece cost more. FullCalendar 7 already depends on Preact, so MyCal uses the same version and ships a single copy.
+
+**What stays as it is.** FullCalendar draws the calendar grid; MyCal configures it rather than wrapping it in components. Menus, pickers and dialogs keep promise-based calls (`showMenu`, `openEditor`), so the code that uses them did not change.
+
 ## 2026-11-17: Stay on Electron for now
 
 **Decision.** MyCal stays on Electron. Tauri was considered before the local database and sync engine make the backend much bigger.

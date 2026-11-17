@@ -15,7 +15,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 | Dev environment | Nix flake (NoCC shell) with Node 24 and pnpm, loaded by direnv. Xcode builds the Swift helper. Nothing global. |
 | Code quality | oxfmt formats everything. oxlint runs every category except style and nursery, type-aware, warnings as errors. `pnpm check` runs types, lint, format and tests. |
 | CI | GitHub Actions through the Nix dev shell: types, lint, workflow lint (actionlint, zizmor auditor), format and tests on Linux; the full Apple Silicon build and DMG on macOS. |
-| App shell | Electron 45, electron-vite, TypeScript, sandboxed renderer. Window size and position are remembered. |
+| App shell | Electron 45, electron-vite, TypeScript, sandboxed renderer. The UI is Preact components with signals for shared state and TanStack Query for lists loaded from the main process; FullCalendar draws the grid. Window size and position are remembered. |
 | Accounts | Google sign-in with OAuth + PKCE. Refresh tokens encrypted with async `safeStorage`. |
 | Calendars | Every Google calendar; every macOS Calendar calendar through EventKit. |
 | Reading | Events with details, declined and free status, recurrence, and edit rights. |
@@ -29,7 +29,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 | UI | FullCalendar 7 with Forma, styled after Notion Calendar. Light and dark. |
 | Packaging | `pnpm dist` builds an ad-hoc signed Apple Silicon DMG named MyCal. |
 | Repository | `git@github.com:ahmedelgabri/MyCal.git`, branch `main`. |
-| Tests | 74 unit tests. End-to-end tests with Playwright run the built app against a fake Google server and a fake EventKit helper, in CI on macOS. |
+| Tests | 107 unit tests. End-to-end tests with Playwright run the built app against a fake Google server and a fake EventKit helper, in CI on macOS. |
 
 ## Known limits
 

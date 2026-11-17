@@ -1,6 +1,6 @@
 # MyCal: notes for coding agents
 
-MyCal is a personal macOS calendar app: Electron, TypeScript, FullCalendar 7, and a Swift EventKit helper. `README.md` explains setup and how it works.
+MyCal is a personal macOS calendar app: Electron, TypeScript, Preact (with signals and TanStack Query) around FullCalendar 7, and a Swift EventKit helper. `README.md` explains setup and how it works.
 
 ## Where things are
 
