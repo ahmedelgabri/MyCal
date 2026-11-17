@@ -34,7 +34,7 @@ export function annotateBlocks(events: CalendarEvent[], links: BlockLink[]): Cal
 }
 
 /**
- * Block links live in one JSON file next to the accounts. Phase 2 sync will also tag the
+ * Block links live in one JSON file next to the accounts. Automatic sync will also tag the
  * events themselves; until then this file is how MyCal knows which events are blocks.
  */
 export interface LinkStore {

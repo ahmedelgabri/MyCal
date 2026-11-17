@@ -15,7 +15,7 @@ export interface BlockService {
   /**
    * Moves the original's blocks along after it changed. Only blocks of the edited
    * occurrence follow; for a whole-series change, other occurrences' blocks catch up
-   * with phase 2 sync. Failures come back as warnings, since the original already changed.
+   * with automatic sync. Failures come back as warnings, since the original already changed.
    */
   follow: (change: EventChange) => Promise<string[]>
   /** Deletes the original's blocks, then forgets every link that involves the event. */
