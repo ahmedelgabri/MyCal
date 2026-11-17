@@ -55,6 +55,11 @@ describe('Google event normalization', () => {
     expect(normalizeGoogleEvent(declined, 'acc', true)).toMatchObject({ busy: true, declined: true })
   })
 
+  it("uses the event's own color when it has one", () => {
+    expect(normalizeGoogleEvent({ ...timed, colorId: '6' }, 'acc', true)?.color).toBe('#f4511e')
+    expect(normalizeGoogleEvent(timed, 'acc', true)?.color).toBeUndefined()
+  })
+
   it('marks working location entries and keeps them read-only', () => {
     const home: GoogleEvent = {
       ...timed,

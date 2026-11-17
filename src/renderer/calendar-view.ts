@@ -84,7 +84,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       start: span?.start ?? event.start,
       end: span?.end ?? event.end,
       allDay: event.allDay || span !== null,
-      color: options.colorOf(event.sourceId),
+      color: event.color ?? options.colorOf(event.sourceId),
       className: joinClassNames(
         !event.busy && 'is-free',
         event.declined && 'is-declined',

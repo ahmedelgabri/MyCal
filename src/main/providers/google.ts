@@ -37,7 +37,26 @@ export interface GoogleEvent {
   hangoutLink?: string
   conferenceData?: { entryPoints?: { entryPointType: string; uri: string }[] }
   eventType?: string
+  colorId?: string
   workingLocationProperties?: { type?: 'homeOffice' | 'officeLocation' | 'customLocation' }
+}
+
+/**
+ * Google's event color IDs as Google Calendar shows them. The API's colors endpoint still returns the
+ * older, paler palette, which would not match what the user sees in Google Calendar.
+ */
+const EVENT_COLORS: Record<string, string> = {
+  '1': '#7986cb',
+  '2': '#33b679',
+  '3': '#8e24aa',
+  '4': '#e67c73',
+  '5': '#f6bf26',
+  '6': '#f4511e',
+  '7': '#039be5',
+  '8': '#616161',
+  '9': '#3f51b5',
+  '10': '#0b8043',
+  '11': '#d50000',
 }
 
 const WORKING_LOCATIONS: Record<string, WorkingLocation> = { homeOffice: 'home', officeLocation: 'office' }
@@ -85,6 +104,7 @@ export function normalizeGoogleEvent(
   // Events without an organizer field were created on this calendar by its owner.
   const organizedByMe = event.organizer?.self ?? true
   const workingLocation = workingLocationOf(event)
+  const color = EVENT_COLORS[event.colorId ?? '']
 
   return {
     id: event.id,
@@ -102,6 +122,7 @@ export function normalizeGoogleEvent(
     description: event.description,
     url: event.htmlLink,
     videoUrl: event.hangoutLink ?? event.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri,
+    ...(color === undefined ? {} : { color }),
     ...(workingLocation === undefined ? {} : { workingLocation }),
   }
 }

@@ -50,6 +50,8 @@ export interface CalendarEvent {
   url?: string
   /** Meeting link, such as Google Meet, Teams or Zoom. */
   videoUrl?: string
+  /** The event's own color, when the provider lets an event override its calendar's color. */
+  color?: string
   /** Set on Google working location entries ("Home", an office). Shown as a label, not as an event. */
   workingLocation?: WorkingLocation
   /** Set when MyCal created this event as a block for another event. */
