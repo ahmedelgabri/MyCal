@@ -1150,3 +1150,51 @@ svg {
 #calendar *::-webkit-scrollbar {
   display: none;
 }
+
+/* Right-click and other menus, drawn in the page like macOS menus. */
+.context-menu {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.context-menu [role='menuitem'] {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: default;
+}
+
+.context-menu [role='menuitem'][aria-haspopup='menu']::after {
+  float: right;
+  margin-left: 16px;
+  color: var(--text-3);
+  /* Decoration only: empty alternative text keeps "›" out of the item's accessible name. */
+  content: '›' / '';
+}
+
+.context-menu [role='menuitem']:hover:not(:disabled),
+.context-menu [role='menuitem']:focus-visible {
+  outline: none;
+  background: var(--active);
+}
+
+.context-menu [role='menuitem']:disabled {
+  color: var(--text-3);
+}
+
+.context-menu [role='separator'] {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}

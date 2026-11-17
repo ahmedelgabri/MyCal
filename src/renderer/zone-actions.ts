@@ -1,4 +1,5 @@
 import { promptText } from './dialogs'
+import { showMenu } from './menu'
 import type { SettingsStore } from './settings'
 import { LOCAL_ZONE, zoneOf } from './settings'
 import type { ViewHandlers } from './view-options'
@@ -19,7 +20,7 @@ export function zoneHandlers(settings: SettingsStore): Omit<ViewHandlers, 'toggl
     async zoneMenu(index) {
       const column = columns()[index]
       if (!column) return
-      const choice = await window.calendar.showContextMenu([
+      const choice = await showMenu([
         { id: 'rename', label: 'Rename…' },
         { id: 'remove', label: 'Remove', enabled: column.zone !== LOCAL_ZONE },
       ])

@@ -1,12 +1,11 @@
 import path from 'node:path'
 
-import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, safeStorage, shell } from 'electron'
+import { app, clipboard, ipcMain, nativeTheme, safeStorage, shell } from 'electron'
 
 import { channels } from '../shared/api'
 import { canMoveBetween, isMacSource } from '../shared/sources'
 import type {
   BlockMode,
-  ContextMenuItem,
   EditScope,
   EventChange,
   EventFields,
@@ -19,7 +18,6 @@ import { createAccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
 import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
-import { showContextMenu } from './context-menu'
 import { createEventKit } from './macos/eventkit'
 import { installMenu } from './menu'
 import { createProviders } from './providers'
@@ -120,9 +118,6 @@ export function registerIpc(testMode: TestMode | null): void {
   )
   ipcMain.handle(channels.removeBlock, async (_e, block: EventKey, start: string) => blocks.remove(block, start))
 
-  ipcMain.handle(channels.showContextMenu, async (e, items: ContextMenuItem[]) =>
-    showContextMenu(BrowserWindow.fromWebContents(e.sender), items, testMode !== null),
-  )
   ipcMain.handle(channels.setMenuShortcuts, (_e, keys: Record<string, string>) => {
     installMenu(keys)
   })

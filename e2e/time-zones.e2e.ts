@@ -1,6 +1,6 @@
 import { chooseFromMenu, expect, test } from './app'
 
-test('adds, renames, reorders and removes time zones from the grid corner', async ({ app, page }) => {
+test('adds, renames, reorders and removes time zones from the grid corner', async ({ page }) => {
   const names = page.locator('.nt-zone-name')
   await expect(names).toHaveCount(1)
 
@@ -15,7 +15,7 @@ test('adds, renames, reorders and removes time zones from the grid corner', asyn
   await expect(eight.locator('.nt-zone-time')).toHaveCount(2)
 
   await names.first().click()
-  await chooseFromMenu(app, ['Rename…'])
+  await chooseFromMenu(page, ['Rename…'])
   await page.getByRole('textbox', { name: 'Name' }).fill('SF')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(names.first()).toHaveText('SF')
@@ -24,6 +24,6 @@ test('adds, renames, reorders and removes time zones from the grid corner', asyn
   await expect(names.last()).toHaveText('SF')
 
   await names.last().click()
-  await chooseFromMenu(app, ['Remove'])
+  await chooseFromMenu(page, ['Remove'])
   await expect(names).toHaveCount(1)
 })

@@ -4,7 +4,6 @@ import path from 'node:path'
 
 import { _electron as electron, test as base, expect, type ElectronApplication, type Page } from '@playwright/test'
 
-import type { ContextMenuItem } from '../src/shared/types'
 import { startFakeGoogle, type FakeCalendar, type FakeGoogle } from './fake-google'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -149,34 +148,20 @@ export async function dragAcrossEmptyTime(page: Page): Promise<void> {
   await page.mouse.up()
 }
 
-type MenuEntry = Exclude<ContextMenuItem, { separator: true }>
-
-/** What test mode leaves in the main process instead of showing a menu; see src/main/context-menu.ts. */
-interface PendingMenu {
-  items: ContextMenuItem[]
-  choose: (id: string | null) => void
-}
-
 /**
- * Waits for the right-click menu the app asked for and picks an item by its labels, such as
- * `['Change calendar', 'Team · e2e@example.com']`. In test mode the main process keeps the menu instead of
- * showing it. Returns the top-level labels, with separators as "—".
+ * Picks an item from the open menu by its labels, such as `['Change calendar', 'Team · e2e@example.com']`,
+ * clicking through submenus the way a user does. Returns the first menu's labels, with separators as "—".
  */
-export async function chooseFromMenu(app: ElectronApplication, labels: string[]): Promise<string[]> {
-  await expect
-    .poll(async () => app.evaluate(() => (globalThis as { e2eContextMenu?: unknown }).e2eContextMenu !== undefined))
-    .toBe(true)
-  const items = await app.evaluate(() => (globalThis as { e2eContextMenu?: PendingMenu }).e2eContextMenu?.items ?? [])
-  let level: ContextMenuItem[] = items
-  let picked: MenuEntry | undefined
-  for (const label of labels) {
-    picked = level.find((item): item is MenuEntry => !('separator' in item) && item.label === label)
-    if (!picked) throw new Error(`No menu item "${label}"`)
-    level = picked.submenu ?? []
+export async function chooseFromMenu(page: Page, labels: string[]): Promise<string[]> {
+  const first = page.getByRole('menu').first()
+  await first.waitFor()
+  const shown = await first
+    .locator(':scope > *')
+    .evaluateAll((els) => els.map((el) => (el.getAttribute('role') === 'separator' ? '—' : (el.textContent ?? ''))))
+  // One level at a time: each submenu only exists once its parent item is clicked.
+  for (const [depth, label] of labels.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- see above.
+    await page.getByRole('menu').nth(depth).getByRole('menuitem', { name: label, exact: true }).click()
   }
-  const id = picked?.id ?? null
-  await app.evaluate((_electron, chosen) => {
-    ;(globalThis as { e2eContextMenu?: PendingMenu }).e2eContextMenu?.choose(chosen)
-  }, id)
-  return items.map((item) => ('separator' in item ? '—' : item.label))
+  return shown
 }

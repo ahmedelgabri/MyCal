@@ -3,7 +3,6 @@ import type {
   AccountsResult,
   BlockMode,
   CalendarEvent,
-  ContextMenuItem,
   EditScope,
   EventChange,
   EventFields,
@@ -40,8 +39,6 @@ export interface CalendarApi {
   openMacPrivacySettings(): Promise<void>
   /** Writes the color to Google Calendar or macOS Calendar. */
   setCalendarColor(sourceId: string, color: string): Promise<void>
-  /** Shows a native menu at the pointer; resolves with the chosen item's ID, or null when dismissed. */
-  showContextMenu(items: ContextMenuItem[]): Promise<string | null>
   copyText(text: string): Promise<void>
   /** The app menu's keys, in accelerator format, keyed by menu item ID. Rebuilds the menu. */
   setMenuShortcuts(keys: Record<string, string>): Promise<void>
@@ -71,7 +68,6 @@ export const channels = {
   requestMacAccess: 'mac:request-access',
   openMacPrivacySettings: 'mac:open-privacy-settings',
   setCalendarColor: 'calendars:set-color',
-  showContextMenu: 'menu:context',
   copyText: 'clipboard:write',
   setMenuShortcuts: 'menu:set-shortcuts',
   setAppearance: 'window:set-appearance',
