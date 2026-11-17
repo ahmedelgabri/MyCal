@@ -28,16 +28,16 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Mini month in the sidebar | ✅ | Click a day to go to it. |
 | Today, previous, next | ✅ | Buttons in the top bar. |
 | Current time line | ✅ |  |
-| Light and dark mode | ✅ | Follows macOS. |
-| Window size and position | ✅ | Remembered, and moved back on screen if a display is gone. |
+| Light and dark mode | ✅ | System (default), Light or Dark in Settings. |
+| Window size and position | ✅ | Opens maximized; the last normal size and position are remembered for when it is un-maximized. |
 | N-day view | ⬜ | Show 1 to 7 days. |
 | Year view | ⬜ | FullCalendar's multi-month plugin. |
 | Hide weekends | ✅ | Toggle. Weekends shown by default. |
-| Week numbers | ✅ | On by default, in the grid's corner and the mini month. |
+| Week numbers | ✅ | On by default: next to the month in the title ("November 2026 W47"), in the mini month, and per row in the month view. |
 | Working hours shading | ✅ | On by default. |
-| Time zones | ✅ | Up to 4 time zone columns, including this Mac's. Each can have a name, like "SF", and move left or right. The picker shows each zone's current time. Default: one column, this Mac's zone. |
+| Time zones | ✅ | Up to 4 time zone columns, including this Mac's, managed in the grid's corner: + opens a search by city, region or GMT offset with each zone's current time; drag a name to reorder; click it to rename ("SF") or remove. |
 | Zoom the time grid | ✅ | Taller or shorter hours. |
-| Trackpad swipe | ⬜ | Swipe left or right for next or previous. |
+| Canvas panning | ⬜ | Pan the grid freely with the trackpad, diagonally too: day headers move only sideways, hour labels only up and down. No scrollbars anywhere (done). |
 | Mini month highlights | ✅ | Highlight the visible range. The mini month stays fixed; the calendar list below it scrolls. |
 | Week start and time format | ✅ | Settings. Default: Monday and 24 hour time. |
 | Command menu | ⬜ | `⌘K`: views, go to date, calendars, new event. |
@@ -58,7 +58,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | `⌘\`                    | Hide or show the sidebar    |
 | `⌘+`, `⌘−`, `⌘0`        | Zoom the time grid          |
 
-Planned: `⌘K` command menu, and keys for the N-day and year views.
+Every shortcut can be changed in Settings > Keyboard shortcuts. Planned: `⌘K` command menu, and keys for the N-day and year views.
 
 ## Events
 
@@ -86,6 +86,7 @@ Planned: `⌘K` command menu, and keys for the N-day and year views.
 | Invitation answers | ✅ | Not answered is an outline, maybe is striped, declined is struck through. The popover shows the answer. |
 | Free events | ✅ | Lighter fill than busy events. |
 | Long timed events | ✅ | Events of a day or longer show in the all-day row with their start time. Dragging moves them by whole days. |
+| Change a working location | ✅ | Click the label: Home, Office…, Other location…, or Remove for this day. Written to Google for that day. |
 | Working location | ✅ | A small label with an icon at the top of each day. "Show working location" in Settings, on by default. |
 | Hide declined events | ✅ | Hidden by default. "Show declined events" in Settings. |
 
@@ -125,7 +126,7 @@ Planned: `⌘K` command menu, and keys for the N-day and year views.
 | Feature | State | Notes |
 | --- | --- | --- |
 | Sidebar position | ✅ | Right or left. Default: right. |
-| Hide the sidebar | ✅ | `⌘\` or View > Toggle Sidebar. While hidden, it slides in when the pointer reaches the window's edge (can be turned off). |
+| Hide the sidebar | ✅ | A button in the top bar, `⌘\` or View > Toggle Sidebar. While hidden, it slides in when the pointer reaches the window's edge (can be turned off). |
 
 ## Settings
 
