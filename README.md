@@ -56,12 +56,15 @@ You do this once as the developer. After that, every account and device only cli
 
 ## Keyboard shortcuts
 
-| Key             | Action                  |
-| --------------- | ----------------------- |
-| `T`             | Go to today             |
-| `J` or `→`      | Next period             |
-| `K` or `←`      | Previous period         |
-| `D` / `W` / `M` | Day, week or month view |
+| Key                | Action                   |
+| ------------------ | ------------------------ |
+| `T`                | Go to today              |
+| `J` or `→`         | Next period              |
+| `K` or `←`         | Previous period          |
+| `D` / `W` / `M`    | Day, week or month view  |
+| `⌘,`               | Settings                 |
+| `⌘\`               | Hide or show the sidebar |
+| `⌘+` / `⌘−` / `⌘0` | Zoom the time grid       |
 
 ## Using it
 

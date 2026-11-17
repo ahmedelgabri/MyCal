@@ -33,12 +33,12 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | N-day view | ⬜ | Show 1 to 7 days. |
 | Year view | ⬜ | FullCalendar's multi-month plugin. |
 | Hide weekends | ✅ | Toggle. Weekends shown by default. |
-| Week numbers | ✅ | On by default. |
+| Week numbers | ✅ | On by default, in the grid's corner and the mini month. |
 | Working hours shading | ✅ | On by default. |
-| Time zones | ✅ | Up to 4 time zone columns, including the current one. Default: one column, the current time zone. |
+| Time zones | ✅ | Up to 4 time zone columns, including this Mac's. Each can have a name, like "SF", and move left or right. The picker shows each zone's current time. Default: one column, this Mac's zone. |
 | Zoom the time grid | ✅ | Taller or shorter hours. |
 | Trackpad swipe | ⬜ | Swipe left or right for next or previous. |
-| Mini month highlights | ✅ | Highlight the visible range. |
+| Mini month highlights | ✅ | Highlight the visible range. The mini month stays fixed; the calendar list below it scrolls. |
 | Week start and time format | ✅ | Settings. Default: Monday and 24 hour time. |
 | Command menu | ⬜ | `⌘K`: views, go to date, calendars, new event. |
 
@@ -54,8 +54,11 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | `M`                     | Month view                  |
 | `Delete` or `Backspace` | Delete the open event       |
 | `Esc`                   | Close the popover or dialog |
+| `⌘,`                    | Settings                    |
+| `⌘\`                    | Hide or show the sidebar    |
+| `⌘+`, `⌘−`, `⌘0`        | Zoom the time grid          |
 
-`⌘,` opens Settings. `⌘+`, `⌘−` and `⌘0` zoom the time grid. Planned: `⌘K` command menu, and keys for the N-day and year views.
+Planned: `⌘K` command menu, and keys for the N-day and year views.
 
 ## Events
 
@@ -67,6 +70,8 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Open in Google Calendar | ✅ | From the popover. |
 | Create an event | ✅ | Drag on the grid, then fill in the form. Remembers the last calendar used. Double-click or drag; a single click on an empty slot does nothing. |
 | Right-click an event | ✅ | Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting. |
+| Right-click empty time | ✅ | New event… at that time, or that day in the all-day row and the month view. |
+| Collapse the all-day row | ✅ | The chevron in its corner: one line per day, or every all-day event. |
 | Stack copies of the same event | ⬜ | MyCal blocks, and the same invite on several calendars (matched by iCalendar UID), show as overlapping cards instead of side by side. Each card keeps its calendar's border color. |
 | Edit an event | ✅ | Title, time, all day, busy or free, location, description. |
 | Drag and resize | ✅ | Changes the time directly. |
@@ -117,10 +122,10 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 
 ## Sidebar
 
-| Feature          | State | Notes                                                                         |
-| ---------------- | ----- | ----------------------------------------------------------------------------- |
-| Sidebar position | ✅    | Right or left. Default: right.                                                |
-| Hide the sidebar | ✅    | "Hide until the pointer reaches the edge" in Settings; it slides in on hover. |
+| Feature | State | Notes |
+| --- | --- | --- |
+| Sidebar position | ✅ | Right or left. Default: right. |
+| Hide the sidebar | ✅ | `⌘\` or View > Toggle Sidebar. While hidden, it slides in when the pointer reaches the window's edge (can be turned off). |
 
 ## Settings
 
