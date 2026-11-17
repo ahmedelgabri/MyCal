@@ -67,19 +67,19 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
 UI work that does not need local data.
 
-- [ ] Settings window (`⌘,`) that holds every setting below
-- [ ] Week start (default Monday) and 12 or 24 hour time (default 24)
+- [x] Settings window (`⌘,`) that holds every setting below
+- [x] Week start (default Monday) and 12 or 24 hour time (default 24)
 - [ ] Sidebar on the right or left (default right); hide it and show it on hover
-- [ ] Hide weekends toggle (weekends shown by default)
-- [ ] Week numbers (default on)
-- [ ] Working hours shading (default on)
+- [x] Hide weekends toggle (weekends shown by default)
+- [x] Week numbers (default on)
+- [x] Working hours shading (default on), 09:00 to 18:00, Monday to Friday, hours adjustable
 - [ ] Up to 4 time zone columns, the current one included (default: only the current one)
 - [ ] Zoom the time grid with `⌘+` and `⌘−`
-- [ ] Mini month highlights the visible range
-- [ ] Create events with a double-click or a drag; a single click on an empty slot does nothing
+- [x] Mini month highlights the visible range
+- [x] Create events with a double-click or a drag; a single click on an empty slot does nothing
 - [ ] Right-click an event: Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting
 - [ ] Right-click a calendar: Show only this calendar, Change color, Hide, Make default for new events
-- [ ] Meeting links show the app's icon and name: Google Meet, Zoom, Microsoft Teams and others
+- [x] Meeting links show the app's name and color: Google Meet, Zoom, Microsoft Teams and others, also from links in the location or description
 
 ### Phase 3: local data, background running, notifications
 

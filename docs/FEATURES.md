@@ -32,14 +32,14 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Window size and position | ✅ | Remembered, and moved back on screen if a display is gone. |
 | N-day view | ⬜ | Show 1 to 7 days. |
 | Year view | ⬜ | FullCalendar's multi-month plugin. |
-| Hide weekends | ⬜ | Toggle. Weekends shown by default. |
-| Week numbers | ⬜ | On by default. |
-| Working hours shading | ⬜ | On by default. |
+| Hide weekends | ✅ | Toggle. Weekends shown by default. |
+| Week numbers | ✅ | On by default. |
+| Working hours shading | ✅ | On by default. |
 | Time zones | ⬜ | Up to 4 time zone columns, including the current one. Default: one column, the current time zone. |
 | Zoom the time grid | ⬜ | Taller or shorter hours. |
 | Trackpad swipe | ⬜ | Swipe left or right for next or previous. |
-| Mini month highlights | ⬜ | Highlight the visible range. |
-| Week start and time format | ⬜ | Settings. Default: Monday and 24 hour time. Week start is fixed to Monday today. |
+| Mini month highlights | ✅ | Highlight the visible range. |
+| Week start and time format | ✅ | Settings. Default: Monday and 24 hour time. |
 | Command menu | ⬜ | `⌘K`: views, go to date, calendars, new event. |
 
 ## Keyboard shortcuts
@@ -63,9 +63,9 @@ Planned: `⌘K` command menu, `⌘,` settings, `⌘+` and `⌘−` zoom, and key
 | --- | --- | --- |
 | Event details popover | ✅ | Title, time, calendar, location, description, badges (Declined, Free, Read-only). |
 | Join meeting button | ✅ | For events with a video link. |
-| Meeting app icon and name | ⬜ | The join button shows the app's icon and name: Google Meet, Zoom, Microsoft Teams and others. |
+| Meeting app icon and name | ✅ | The join button shows the app's icon and name: Google Meet, Zoom, Microsoft Teams and others. |
 | Open in Google Calendar | ✅ | From the popover. |
-| Create an event | ✅ | Drag on the grid, then fill in the form. Remembers the last calendar used. Planned: double-click or drag; a single click on an empty slot does nothing. |
+| Create an event | ✅ | Drag on the grid, then fill in the form. Remembers the last calendar used. Double-click or drag; a single click on an empty slot does nothing. |
 | Right-click an event | ⬜ | Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting. |
 | Stack copies of the same event | ⬜ | MyCal blocks, and the same invite on several calendars (matched by iCalendar UID), show as overlapping cards instead of side by side. Each card keeps its calendar's border color. |
 | Edit an event | ✅ | Title, time, all day, busy or free, location, description. |
@@ -81,8 +81,8 @@ Planned: `⌘K` command menu, `⌘,` settings, `⌘+` and `⌘−` zoom, and key
 | Invitation answers | ✅ | Not answered is an outline, maybe is striped, declined is struck through. The popover shows the answer. |
 | Free events | ✅ | Lighter fill than busy events. |
 | Long timed events | ✅ | Events of a day or longer show in the all-day row with their start time. Dragging moves them by whole days. |
-| Working location | ✅ | A small label with an icon at the top of each day. "Show working location" in the sidebar, on by default. |
-| Hide declined events | ✅ | Hidden by default. "Show declined events" in the sidebar. |
+| Working location | ✅ | A small label with an icon at the top of each day. "Show working location" in Settings, on by default. |
+| Hide declined events | ✅ | Hidden by default. "Show declined events" in Settings. |
 
 ## Blocks
 
@@ -126,7 +126,7 @@ Planned: `⌘K` command menu, `⌘,` settings, `⌘+` and `⌘−` zoom, and key
 
 | Feature | State | Notes |
 | --- | --- | --- |
-| Settings window | ⬜ | `⌘,`. Controls every setting in this file: views, time zones, week start, time format, sidebar and so on. |
+| Settings window | ✅ | `⌘,`. Controls every setting in this file: views, time zones, week start, time format, sidebar and so on. |
 
 ## App and platform
 
