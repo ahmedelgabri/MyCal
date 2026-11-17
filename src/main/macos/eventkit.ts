@@ -15,12 +15,17 @@ import { wallClockShift } from '../providers/edits'
 import type { TimeRange } from '../providers/types'
 import { errorMessage } from '../settle'
 
-async function run(path: string, args: string[], input?: string): Promise<string> {
+export async function run(path: string, args: string[], input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = execFile(path, args, { timeout: 15_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
       // The helper explains failures on stderr; that beats Node's generic "Command failed".
       if (err) reject(new Error(stderr.trim() || err.message))
       else resolve(stdout)
+    })
+    // Read commands ignore their input and can exit before it is written, which closes the pipe (EPIPE).
+    // That is expected; a real failure still shows in the exit code and stderr above.
+    child.stdin?.on('error', (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'EPIPE') reject(error)
     })
     child.stdin?.end(input ?? '')
   })

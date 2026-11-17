@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { helperFields, normalizeMacEvent, type HelperEvent } from './eventkit'
+import { helperFields, normalizeMacEvent, run, type HelperEvent } from './eventkit'
 
 describe('Mac event normalization', () => {
   beforeAll(() => {
@@ -81,5 +81,12 @@ describe('helper fields', () => {
   it('leaves notes out when they did not change, so rich notes in Calendar survive', () => {
     expect(helperFields(fields, fields)).not.toHaveProperty('notes', expect.anything())
     expect(helperFields({ ...fields, description: 'Longer' }, fields).notes).toBe('Longer')
+  })
+})
+
+describe('run', () => {
+  it('does not crash when the helper exits before reading its input', async () => {
+    // `true` ignores stdin and exits at once, so writing a large input hits a closed pipe (EPIPE).
+    await expect(run('/usr/bin/true', [], 'x'.repeat(4 * 1024 * 1024))).resolves.toBe('')
   })
 })
