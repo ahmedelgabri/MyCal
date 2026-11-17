@@ -1,7 +1,7 @@
 import type { CalendarChoice, CalendarEvent } from '../shared/types'
 import type { EventActions } from './event-actions'
 import { meetingLink } from './meeting'
-import { calendarMenu, eventMenu } from './menu-items'
+import { calendarMenu, emptyTimeMenu, eventMenu } from './menu-items'
 
 interface Deps {
   actions: EventActions
@@ -16,6 +16,7 @@ interface Deps {
 export function createContextMenus(deps: Deps): {
   forEvent: (event: CalendarEvent) => Promise<void>
   forCalendar: (sourceId: string, anchor: DOMRect) => Promise<void>
+  forEmptyTime: (start: Date, allDay: boolean) => Promise<void>
 } {
   return {
     async forEvent(event) {
@@ -36,6 +37,14 @@ export function createContextMenus(deps: Deps): {
       else if (choice === 'remove-block') await actions.removeBlock(event)
       else if (choice === 'copy-link' && event.url !== undefined) await window.calendar.copyText(event.url)
       else if (choice === 'delete') await actions.remove(event)
+    },
+
+    async forEmptyTime(start, allDay) {
+      if ((await window.calendar.showContextMenu(emptyTimeMenu())) !== 'new') return
+      const end = allDay
+        ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
+        : new Date(start.getTime() + 60 * 60 * 1000)
+      await deps.actions.create(start, end, allDay)
     },
 
     async forCalendar(sourceId, anchor) {

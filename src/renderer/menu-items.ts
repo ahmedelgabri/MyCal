@@ -41,6 +41,11 @@ export function eventMenu(event: CalendarEvent, context: EventMenuContext): Cont
   return tidy(items)
 }
 
+/** Item IDs: new. */
+export function emptyTimeMenu(): ContextMenuItem[] {
+  return [{ id: 'new', label: 'New event…' }]
+}
+
 export interface CalendarMenuContext {
   visible: boolean
   writable: boolean

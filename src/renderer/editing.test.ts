@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { EventFields } from '../shared/types'
-import { fieldsFromForm, formValues, movedFields, shiftedByDays } from './editing'
+import { fieldsFromForm, formValues, movedFields, shiftedByDays, slotStart } from './editing'
 
 beforeAll(() => {
   process.env['TZ'] = 'Europe/Amsterdam'
@@ -66,5 +66,12 @@ describe('shiftedByDays', () => {
       start: '2026-10-30T10:00:00.000Z',
       end: '2026-11-06T10:00:00.000Z',
     })
+  })
+})
+
+describe('slotStart', () => {
+  it('reads a timed slot and an all-day cell', () => {
+    expect(slotStart('2026-11-18', '14:30:00')).toEqual(new Date(2026, 10, 18, 14, 30))
+    expect(slotStart('2026-11-18')).toEqual(new Date(2026, 10, 18))
   })
 })

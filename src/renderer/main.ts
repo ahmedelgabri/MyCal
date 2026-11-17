@@ -177,6 +177,10 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
     popover.close()
     void menus.forEvent(event)
   },
+  onEmptyContextMenu: (start, allDay) => {
+    popover.close()
+    void menus.forEmptyTime(start, allDay)
+  },
   onEventMove: (event, fields, revert) => {
     void actions.move(event, fields, revert)
   },

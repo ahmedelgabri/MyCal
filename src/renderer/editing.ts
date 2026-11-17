@@ -19,6 +19,14 @@ const addDays = (value: string, days: number): string => {
   return localDate(date)
 }
 
+/** The local start of a grid slot from FullCalendar's `data-date` and `data-time`, or midnight without a time. */
+export function slotStart(date: string, time?: string): Date {
+  const start = parseLocalDate(date)
+  const [hours = 0, minutes = 0] = (time ?? '').split(':').map(Number)
+  start.setHours(hours, minutes)
+  return start
+}
+
 export function fieldsOf(event: CalendarEvent): EventFields {
   const { title, start, end, allDay, busy, location, description } = event
   return { title, start, end, allDay, busy, location, description }

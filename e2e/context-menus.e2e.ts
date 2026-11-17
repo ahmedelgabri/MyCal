@@ -27,3 +27,11 @@ test('shows only one calendar from the sidebar right-click menu', async ({ app, 
   await chooseFromMenu(app, ['Show'])
   await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
 })
+
+test('creates an event from a right-click on empty time', async ({ app, page }) => {
+  await signIn(page)
+  const lane = page.getByRole('row', { name: 'Timed' }).getByRole('cell').last()
+  await lane.click({ button: 'right', position: { x: 20, y: 300 } })
+  expect(await chooseFromMenu(app, ['New event…'])).toEqual(['New event…'])
+  await expect(page.locator('dialog[open]')).toContainText('New event')
+})

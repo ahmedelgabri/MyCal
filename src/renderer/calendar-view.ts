@@ -9,7 +9,7 @@ import 'fullcalendar/themes/forma/theme.css'
 import './calendar-theme.css'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { daySpan, formatTime } from './dates'
-import { fieldsOf, localDate, movedFields, shiftedByDays } from './editing'
+import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import { placeEvent } from './event-placement'
 import { workingLocationIcon } from './icons'
 import type { Settings } from './settings'
@@ -23,6 +23,8 @@ interface Options {
   settings(): Settings
   onEventClick(event: CalendarEvent, anchor: DOMRect): void
   onEventContextMenu(event: CalendarEvent): void
+  /** A right-click on empty time, or on an empty part of a day in the all-day row or the month view. */
+  onEmptyContextMenu(start: Date, allDay: boolean): void
   /** A drag or resize; call `revert` if the change is cancelled or fails. */
   onEventMove(event: CalendarEvent, fields: EventFields, revert: () => void): void
   /** A drag across empty time, or a double-click on it (one hour, or one day in the all-day row). */
@@ -216,6 +218,17 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     },
   }
   const calendar = new Calendar(el, calendarOptions)
+
+  // FullCalendar has no hook for this. Events handle their own right-click first and prevent the default.
+  el.addEventListener('contextmenu', (e) => {
+    if (e.defaultPrevented) return
+    const stack = document.elementsFromPoint(e.clientX, e.clientY).filter((n) => n instanceof HTMLElement)
+    const date = stack.find((n) => n.dataset['date'] !== undefined)?.dataset['date']
+    if (date === undefined) return
+    const time = stack.find((n) => n.dataset['time'] !== undefined)?.dataset['time']
+    e.preventDefault()
+    options.onEmptyContextMenu(slotStart(date, time), time === undefined)
+  })
 
   function moved(
     event: { start: Date | null; end: Date | null; allDay: boolean; extendedProps: Record<string, unknown> },
