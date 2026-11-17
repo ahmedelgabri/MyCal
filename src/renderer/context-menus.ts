@@ -2,7 +2,7 @@ import type { CalendarChoice, CalendarEvent } from '../shared/types'
 import { promptText } from './dialogs'
 import type { EventActions } from './event-actions'
 import { meetingLink } from './meeting'
-import { showMenu } from './menu'
+import { showMenu } from './Menu'
 import { calendarMenu, emptyTimeMenu, eventMenu, workingLocationMenu } from './menu-items'
 
 interface Deps {

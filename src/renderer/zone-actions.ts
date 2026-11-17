@@ -1,5 +1,5 @@
 import { promptText } from './dialogs'
-import { showMenu } from './menu'
+import { showMenu } from './Menu'
 import type { SettingsStore } from './settings'
 import { LOCAL_ZONE, zoneOf } from './settings'
 import type { ViewHandlers } from './view-options'

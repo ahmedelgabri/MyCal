@@ -44,3 +44,20 @@ test('changes a calendar’s color with the color picker', async ({ page, google
   await expect.poll(() => google.calendars.find((c) => c.id === 'team')?.backgroundColor).toBe('#8e24aa')
   await expect(page.getByRole('listbox')).toHaveCount(0)
 })
+
+test('works with the keyboard', async ({ page, google }) => {
+  await signIn(page)
+  const standup = page.locator('.ev-title', { hasText: 'Standup' })
+  await standup.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Edit…' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+
+  await standup.click({ button: 'right' })
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('menu')).toHaveCount(2)
+  await page.keyboard.press('Enter')
+  await expect.poll(() => google.calendars.find((c) => c.id === 'team')?.events.map((e) => e.id)).toEqual(['standup'])
+})
