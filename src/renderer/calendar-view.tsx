@@ -19,56 +19,36 @@ import { flushSync } from 'react-dom'
 import { startMs } from '../shared/event-time'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { useAllDayFit } from './all-day-row'
+import { useOverlapLayout, type OverlapLayout } from './overlap-layout'
+import { usePanning, type Panning } from './use-panning'
+import { FC_VIEWS, hasDayCells, VIEW_NAMES, type ViewName } from './views'
+
+export type { ViewName } from './views'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import { stackCopies, type Stacked } from './event-copies'
 import { drawnId, eventChanges } from './event-diff'
-import { placeOverlaps, type Span } from './event-overlap'
 import { onlyGuestDeclined, placeEvent } from './event-placement'
 import { Icon, ICONS, WORKING_LOCATION_ICONS } from './icons'
 import { MONTH_VIEW, useMonthScroll, type MonthScroll } from './month-scroll'
 import {
   addDays,
-  columnAt,
-  columnDates,
-  columnOf,
   daysShown,
   isPanView,
   monthRange,
-  nearEdge,
   PAN_VIEWS,
-  startOfWeek,
   visibleColumns,
   yearInView,
   type PanViewName,
 } from './panning'
-import { isUserScroll, panGrid, scrollSyncPlugin } from './scroll-sync'
+import { panGrid, scrollSyncPlugin } from './scroll-sync'
 import type { Settings } from './settings'
 import { settingsOptions, type ViewHandlers } from './view-options'
 import { dotsByDay } from './year-dots'
 import { useYearScroll, YEAR_VIEW, yearRange, type YearScroll } from './year-scroll'
 
-/** How far in, in pixels, an event sits for each event it is drawn over. */
-const OVERLAP_INDENT = 12
-/** The height of an event's title and time. An event drawn over another must start below these. */
-const EVENT_HEADER_PX = 40
-/** Events that share the width reach this far under the next one, as a share of their own width. */
-const SHARED_OVERLAP = 0.5
-/** How far, in pixels, each card of a stack of copies sits in from the card under it. */
-const STACK_STEP = 6
-/** More copies of one event than anyone has; keeps the cards of a stack between two overlap layers. */
-const MAX_STACK = 16
 /** The width, in pixels, of the stripe each further copy gets on an event drawn in a day cell. */
 const COPY_STRIPE_PX = 3
-const HALF_HOUR_MS = 30 * 60 * 1000
-
-export type ViewName = 'timeGridDay' | 'timeGridDays' | 'timeGridWeek' | 'dayGridMonth' | 'multiMonthYear'
-
-/** MyCal's own month and year views, by the name the rest of the app knows them by. */
-const FC_VIEWS: Partial<Record<ViewName, string>> = { dayGridMonth: MONTH_VIEW, multiMonthYear: YEAR_VIEW }
-const VIEW_NAMES: Record<string, ViewName> = { [MONTH_VIEW]: 'dayGridMonth', [YEAR_VIEW]: 'multiMonthYear' }
-/** The month and year views draw days as cells; the others draw them as columns of hours. */
-const hasDayCells = (type: string): boolean => type === MONTH_VIEW || type === YEAR_VIEW
 
 interface Options {
   colorOf(sourceId: string): string
@@ -166,14 +146,15 @@ interface Controller {
 
 /** What the component's hooks own and the controller steers. */
 interface Parts {
-  allDayRow: ReturnType<typeof useAllDayFit>
   month: MonthScroll
   year: YearScroll
+  panning: Panning
+  overlaps: OverlapLayout
 }
 
 /** `redraw` draws the component again, with the view options of that moment. */
 function createController(el: HTMLElement, options: Options, parts: Parts, redraw: () => void): Controller {
-  const { allDayRow, month, year } = parts
+  const { month, year, panning, overlaps } = parts
   // Ends the listeners on the calendar's element when the component goes.
   const stopped = new AbortController()
   const { signal } = stopped
@@ -272,10 +253,6 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
     }
   }
 
-  // The first day shown in the day and week views. FullCalendar draws more days around it, see panning.ts.
-  let focus = startOfWeek(startOfDay(new Date()), options.settings().weekStart)
-  // How far, in pixels, a pan has moved past the focus day's left edge.
-  let focusOffset = 0
   // The grid's width without the hour labels. A guess until the grid exists and can be measured.
   let gridWidth = el.clientWidth
   // The month view's rows area, for the same reason.
@@ -324,77 +301,11 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
   let shownView: ViewName = 'timeGridWeek'
   // Where each event is drawn, to open an event's details next to it.
   const eventElements = new Map<string, HTMLElement>()
-  // The timed events on screen, by their element, for placing those that overlap.
-  const timedEvents = new Map<
-    HTMLElement,
-    { start: Date | null; end: Date | null; extendedProps: Record<string, unknown> }
-  >()
-  let overlapFrame: number | undefined
-  /** Many events appear in one draw; they are placed once, before the next paint. */
-  function overlapsChanged(): void {
-    overlapFrame ??= requestAnimationFrame(() => {
-      overlapFrame = undefined
-      layOutOverlaps()
-    })
-  }
-
-  /**
-   * Places the events of each day column with placeOverlaps, in place of FullCalendar's side-by-side
-   * columns. FullCalendar sets each event's box with inline styles; these are set as important, so they
-   * stay when FullCalendar writes its own again.
-   */
-  function layOutOverlaps(): void {
-    interface Card {
-      box: HTMLElement
-      span: Span
-      stack: Stacked['stack']
-    }
-    const columns = new Map<Element, Card[]>()
-    for (const [eventEl, { start, end, extendedProps }] of timedEvents) {
-      const box = eventEl.parentElement
-      const column = eventEl.closest('[data-date]')
-      if (!box || !column || !start) continue
-      const span = { start: start.getTime(), end: (end ?? start).getTime() }
-      const stack = extendedProps['stack'] as Stacked['stack']
-      columns.set(column, [...(columns.get(column) ?? []), { box, span, stack }])
-    }
-    // A slot is half an hour, so this is how long the title and time of an event are at the current zoom.
-    const headerMs = (EVENT_HEADER_PX / options.settings().slotHeight) * HALF_HOUR_MS
-    for (const cards of columns.values()) {
-      // The copies of one event take one place, the top card's; the others go under it.
-      const placed = cards.filter((card) => !card.stack || card.stack.place === 0)
-      const placements = placeOverlaps(
-        placed.map((card) => card.span),
-        headerMs,
-      )
-      for (const [i, top] of placed.entries()) {
-        const placement = placements[i]
-        if (!placement) continue
-        const { depth, column, columns: count } = placement
-        const width = `(100% - ${depth * OVERLAP_INDENT}px) / ${count}`
-        const after = count - column - 1
-        const copies = top.stack ? cards.filter((card) => card.stack?.id === top.stack?.id) : [top]
-        for (const { box, stack } of copies) {
-          // Each card of a stack sits a step further in than the one under it, so every card's
-          // colored edge shows. The top card is the furthest in.
-          const above = copies.length - 1 - (stack?.place ?? 0)
-          const set = (property: string, value: string): void => {
-            box.style.setProperty(property, value, 'important')
-          }
-          set('inset-inline-start', `calc(${depth * OVERLAP_INDENT + above * STACK_STEP}px + ${column} * ${width})`)
-          set('inset-inline-end', `calc(${Math.max(after - SHARED_OVERLAP, 0)} * ${width})`)
-          set('margin-inline-end', '0')
-          set('z-index', String((depth * count + column + 1) * MAX_STACK + above))
-        }
-      }
-    }
-  }
-
   // A typed variable, so every callback below is checked against FullCalendar's types.
   const calendarOptions: CalendarOptions = {
     plugins: [timeGridPlugin, dayGridPlugin, multiMonthPlugin, interactionPlugin, formaTheme, scrollSyncPlugin],
     initialView: 'timeGridWeek',
-    initialDate: addDays(focus, -PAN_VIEWS.timeGridWeek.buffer),
+    initialDate: addDays(panning.focus(), -PAN_VIEWS.timeGridWeek.buffer),
     headerToolbar: false,
     height: '100%',
     nowIndicator: true,
@@ -532,10 +443,7 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
         eventEl.style.paddingInlineStart = `${stripes.length * COPY_STRIPE_PX}px`
         eventEl.dataset['copies'] = String(stripes.length + 1)
       }
-      if (!event.allDay) {
-        timedEvents.set(eventEl, event)
-        overlapsChanged()
-      }
+      if (!event.allDay) overlaps.add(eventEl, event)
       eventEl.addEventListener('contextmenu', (e) => {
         e.preventDefault()
         options.onEventContextMenu(original)
@@ -555,11 +463,11 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
       if (original && eventElements.get(occurrenceKey(original)) === eventEl) {
         eventElements.delete(occurrenceKey(original))
       }
-      if (timedEvents.delete(eventEl)) overlapsChanged()
+      overlaps.remove(eventEl)
     },
     // A drag or a resize changes an event's times without drawing it again.
     eventsSet: () => {
-      overlapsChanged()
+      overlaps.changed()
     },
 
     eventClick: ({ event, el: eventEl }) => {
@@ -583,7 +491,7 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
     datesSet: ({ view }) => {
       // The first draw reports its dates before the calendar's API is here; `start` below places it.
       if (!started) return
-      if (isPanView(view.type)) place()
+      if (isPanView(view.type)) panning.place()
       else if (view.type === YEAR_VIEW) year.place()
       else month.place()
     },
@@ -611,113 +519,17 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
   let calendar: CalendarApi
 
   // What was last reported as in view, to carry a date from one view to the next.
-  let inView = { start: focus, end: focus }
+  let inView = { start: panning.focus(), end: panning.focus() }
   function reportView(start: Date, end: Date, current: Date): void {
     inView = { start, end }
     const { type } = calendar.view
     options.onDatesChange({ type: VIEW_NAMES[type] ?? (type as ViewName), start, end, current })
   }
   function placeView(): void {
-    place()
+    panning.place()
     month.place()
     year.place()
   }
-
-  /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
-  function pan(): { grid: HTMLElement; columns: Date[]; columnWidth: number; visible: number; buffer: number } | null {
-    const { type, activeStart, activeEnd } = calendar.view
-    const grid = panGrid(el)
-    if (!isPanView(type) || !grid) return null
-    const { showWeekends, dayCount } = options.settings()
-    const columns = columnDates(activeStart, activeEnd, showWeekends)
-    const visible = visibleColumns(type, showWeekends, dayCount)
-    const columnWidth = grid.scrollWidth / columns.length
-    // Until FullCalendar has measured the grid, the columns are squeezed into it and positions mean nothing.
-    if (Math.abs(columnWidth * visible - grid.clientWidth) > 1) return null
-    return { grid, columns, columnWidth, visible, buffer: PAN_VIEWS[type].buffer }
-  }
-
-  /** Puts the focus day at the grid's left edge, or as far past it as the pan was, and reports the days in view. */
-  function place(): void {
-    const now = pan()
-    if (!now) return
-    const { grid, columns, columnWidth, visible } = now
-    const index = columnOf(columns, focus)
-    grid.scrollLeft = index * columnWidth + focusOffset
-    allDayRow.changed(true)
-    reportDays(columns, index, visible)
-  }
-
-  function reportDays(columns: Date[], index: number, visible: number): void {
-    const first = columns[index]
-    const last = columns[index + visible - 1]
-    if (!first || !last) return
-    focus = first
-    reportView(first, addDays(last, 1), first)
-  }
-
-  function show(date: Date): void {
-    const { type } = calendar.view
-    if (!isPanView(type)) return
-    focus = startOfDay(date)
-    focusOffset = 0
-    const start = addDays(focus, -PAN_VIEWS[type].buffer)
-    flushSync(() => {
-      calendar.gotoDate(start)
-    })
-    place()
-  }
-
-  function step(direction: -1 | 1): void {
-    const now = pan()
-    if (!now) return
-    const day = now.columns[columnOf(now.columns, focus) + direction * now.visible]
-    if (day) show(day)
-  }
-
-  /** The day a view opens on: a week view shows a whole week, from the week start in Settings. */
-  const firstDay = (view: ViewName, date: Date): Date =>
-    view === 'timeGridWeek' ? startOfWeek(date, options.settings().weekStart) : date
-
-  // The title and the mini calendar follow the pan. Scroll events do not bubble, so these listen on the
-  // way down.
-  el.addEventListener(
-    'scroll',
-    (e) => {
-      if (!isUserScroll()) return
-      const now = pan()
-      if (!now || e.target !== now.grid) return
-      const { grid, columns, columnWidth, visible } = now
-      const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
-      const day = columns[index]
-      if (!day) return
-      focusOffset = grid.scrollLeft - index * columnWidth
-      allDayRow.changed(false)
-      if (day.getTime() !== focus.getTime()) reportDays(columns, index, visible)
-    },
-    { capture: true, passive: true, signal },
-  )
-  // The drawn range moves only once a pan has come to rest. Moving it in the middle of a pan means
-  // setting the scroll position while the trackpad's momentum is still setting it too.
-  el.addEventListener(
-    'scrollend',
-    (e) => {
-      const now = pan()
-      if (!now || e.target !== now.grid) return
-      allDayRow.changed(true)
-      const { grid, columns, columnWidth, visible, buffer } = now
-      const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
-      const day = columns[index]
-      if (!day || !nearEdge(index, columns.length, visible)) return
-      focus = day
-      focusOffset = 0
-      flushSync(() => {
-        calendar.gotoDate(addDays(day, -buffer))
-      })
-      place()
-    },
-    { capture: true, passive: true, signal },
-  )
 
   function applyViewOptions(): void {
     draw()
@@ -787,13 +599,13 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
   /** Where the view on screen starts: its first day, month or year. */
   function shownStart(): Date {
     const { type } = calendar.view
-    if (isPanView(type)) return focus
+    if (isPanView(type)) return panning.focus()
     return type === YEAR_VIEW ? year.shown() : month.shown()
   }
 
   function goTo(date: Date): void {
     const { type } = calendar.view
-    if (isPanView(type)) show(firstDay(type, date))
+    if (isPanView(type)) panning.show(panning.firstDay(type, date))
     else if (type === YEAR_VIEW) year.goTo(date)
     else month.goTo(date)
   }
@@ -801,7 +613,7 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
   /** The year view has no scrolling of its own: it moves a year at a time. */
   function stepView(direction: -1 | 1): void {
     const { type } = calendar.view
-    if (isPanView(type)) step(direction)
+    if (isPanView(type)) panning.step(direction)
     else if (type === YEAR_VIEW) year.step(direction)
     else month.step(direction)
   }
@@ -880,7 +692,7 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
     start(api) {
       calendar = api
       started = true
-      place()
+      panning.place()
     },
     stop() {
       stopped.abort()
@@ -926,13 +738,23 @@ export function CalendarView({ options, handle }: Props): JSX.Element {
     report: (start, end) => report.current?.(start, end, start),
   })
 
+  const panning = usePanning({
+    el: () => el.current,
+    calendar: api,
+    settings: () => options.settings(),
+    fitAllDay: allDayRow.changed,
+    report: (start, end, current) => report.current?.(start, end, current),
+  })
+  const overlaps = useOverlapLayout(() => options.settings().slotHeight)
+
   // The controller measures the element for the column width, so the element is there before FullCalendar.
   useLayoutEffect(() => {
-    const made = el.current ? createController(el.current, options, { allDayRow, month, year }, redraw) : null
+    const parts = { month, year, panning, overlaps }
+    const made = el.current ? createController(el.current, options, parts, redraw) : null
     report.current = made?.reportView ?? null
     setController(made)
     return (): void => made?.stop()
-  }, [options, allDayRow, month, year])
+  }, [options, month, year, panning, overlaps])
   useLayoutEffect(() => {
     const drawn = calendarRef.current?.getApi()
     if (controller && drawn) controller.start(drawn)

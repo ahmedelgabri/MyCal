@@ -1,0 +1,168 @@
+import type { CalendarApi } from '@fullcalendar/react'
+import { useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
+
+import { startOfDay } from './dates'
+import {
+  addDays,
+  columnAt,
+  columnDates,
+  columnOf,
+  isPanView,
+  nearEdge,
+  PAN_VIEWS,
+  startOfWeek,
+  visibleColumns,
+} from './panning'
+import { isUserScroll, panGrid } from './scroll-sync'
+import type { Settings } from './settings'
+import type { ViewName } from './views'
+
+interface Deps {
+  /** The calendar's element, once it is on screen. */
+  el: () => HTMLElement | null
+  calendar: () => CalendarApi
+  settings: () => Settings
+  /** Fits the all-day row to the days in view; not exactly in the middle of a pan. */
+  fitAllDay: (exact: boolean) => void
+  /** Called with the days in view. */
+  report: (start: Date, end: Date, current: Date) => void
+}
+
+export interface Panning {
+  /** Puts the focus day at the grid's left edge, or as far past it as the pan was, and reports the days in view. */
+  place: () => void
+  /** Shows a day at the grid's left edge. */
+  show: (date: Date) => void
+  step: (direction: -1 | 1) => void
+  /** The first day shown. */
+  focus: () => Date
+  /** The day a view opens on: a week view shows a whole week, from the week start in Settings. */
+  firstDay: (view: ViewName, date: Date) => Date
+}
+
+/**
+ * The day and week views that pan sideways: FullCalendar draws weeks to both sides of the days in view,
+ * see panning.ts. Call it once, with functions that stay the same.
+ */
+export function usePanning(deps: Deps): Panning {
+  const [made] = useState(() => createPanning(deps))
+  useEffect(() => made.listen(), [made])
+  return made.panning
+}
+
+function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
+  panning: Panning
+  listen: () => () => void
+} {
+  // The first day shown in the day and week views. FullCalendar draws more days around it, see panning.ts.
+  let focus = startOfWeek(startOfDay(new Date()), settings().weekStart)
+  // How far, in pixels, a pan has moved past the focus day's left edge.
+  let focusOffset = 0
+
+  /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
+  function pan(): { grid: HTMLElement; columns: Date[]; columnWidth: number; visible: number; buffer: number } | null {
+    const { type, activeStart, activeEnd } = calendar().view
+    const root = el()
+    const grid = root && panGrid(root)
+    if (!isPanView(type) || !grid) return null
+    const { showWeekends, dayCount } = settings()
+    const columns = columnDates(activeStart, activeEnd, showWeekends)
+    const visible = visibleColumns(type, showWeekends, dayCount)
+    const columnWidth = grid.scrollWidth / columns.length
+    // Until FullCalendar has measured the grid, the columns are squeezed into it and positions mean nothing.
+    if (Math.abs(columnWidth * visible - grid.clientWidth) > 1) return null
+    return { grid, columns, columnWidth, visible, buffer: PAN_VIEWS[type].buffer }
+  }
+
+  /** Puts the focus day at the grid's left edge, or as far past it as the pan was, and reports the days in view. */
+  function place(): void {
+    const now = pan()
+    if (!now) return
+    const { grid, columns, columnWidth, visible } = now
+    const index = columnOf(columns, focus)
+    grid.scrollLeft = index * columnWidth + focusOffset
+    fitAllDay(true)
+    reportDays(columns, index, visible)
+  }
+
+  function reportDays(columns: Date[], index: number, visible: number): void {
+    const first = columns[index]
+    const last = columns[index + visible - 1]
+    if (!first || !last) return
+    focus = first
+    report(first, addDays(last, 1), first)
+  }
+
+  function show(date: Date): void {
+    const { type } = calendar().view
+    if (!isPanView(type)) return
+    focus = startOfDay(date)
+    focusOffset = 0
+    const start = addDays(focus, -PAN_VIEWS[type].buffer)
+    flushSync(() => {
+      calendar().gotoDate(start)
+    })
+    place()
+  }
+
+  function step(direction: -1 | 1): void {
+    const now = pan()
+    if (!now) return
+    const day = now.columns[columnOf(now.columns, focus) + direction * now.visible]
+    if (day) show(day)
+  }
+
+  /** The day a view opens on: a week view shows a whole week, from the week start in Settings. */
+  const firstDay = (view: ViewName, date: Date): Date =>
+    view === 'timeGridWeek' ? startOfWeek(date, settings().weekStart) : date
+
+  function listen(): () => void {
+    const stopped = new AbortController()
+    const { signal } = stopped
+    // The title and the mini calendar follow the pan. Scroll events do not bubble, so these listen on the
+    // way down.
+    el()?.addEventListener(
+      'scroll',
+      (e) => {
+        if (!isUserScroll()) return
+        const now = pan()
+        if (!now || e.target !== now.grid) return
+        const { grid, columns, columnWidth, visible } = now
+        const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
+        const day = columns[index]
+        if (!day) return
+        focusOffset = grid.scrollLeft - index * columnWidth
+        fitAllDay(false)
+        if (day.getTime() !== focus.getTime()) reportDays(columns, index, visible)
+      },
+      { capture: true, passive: true, signal },
+    )
+    // The drawn range moves only once a pan has come to rest. Moving it in the middle of a pan means
+    // setting the scroll position while the trackpad's momentum is still setting it too.
+    el()?.addEventListener(
+      'scrollend',
+      (e) => {
+        const now = pan()
+        if (!now || e.target !== now.grid) return
+        fitAllDay(true)
+        const { grid, columns, columnWidth, visible, buffer } = now
+        const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
+        const day = columns[index]
+        if (!day || !nearEdge(index, columns.length, visible)) return
+        focus = day
+        focusOffset = 0
+        flushSync(() => {
+          calendar().gotoDate(addDays(day, -buffer))
+        })
+        place()
+      },
+      { capture: true, passive: true, signal },
+    )
+    return (): void => {
+      stopped.abort()
+    }
+  }
+
+  return { panning: { place, show, step, focus: () => focus, firstDay }, listen }
+}
