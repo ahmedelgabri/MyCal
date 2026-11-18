@@ -108,6 +108,12 @@ test('scrolls the month view through the weeks without end, resting on a week', 
   const rows = page.locator('[data-month-scroll]')
   await expect(rows).toBeVisible()
   const title = await page.locator('#title').textContent()
+  // FullCalendar gives the rows their height one step after they appear; the rest position is only known then.
+  await expect
+    .poll(async () =>
+      rows.evaluate((el) => (el.clientHeight * el.querySelectorAll('[role=row]').length) / el.scrollHeight),
+    )
+    .toBeCloseTo(6)
   const start = await rows.evaluate((el) => el.scrollTop)
 
   const box = await gridBox(page, '[data-month-scroll]')
