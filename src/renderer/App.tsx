@@ -6,6 +6,7 @@ import type { AccountWithCalendars, SyncStatus } from '../shared/types'
 import { CalendarView } from './calendar-view'
 import { CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
 import { Logo } from './Logo'
+import { useMenuPointer } from './Menu'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
 import { Popups } from './popup'
 import type { SettingsStore } from './settings'
@@ -37,6 +38,8 @@ interface Props {
   topBar: Omit<TopBarProps, 'settings'>
   calendar: ComponentProps<typeof CalendarView>
   shortcuts: ShortcutDeps
+  /** Draws the details of the event that is open. */
+  EventPopover: () => JSX.Element | null
   /** What to do when this Mac loses or gets its connection, and once a minute while MyCal is in view. */
   connection: { onOffline: () => void; onOnline: () => void; onMinuteInView: () => void }
 }
@@ -97,6 +100,8 @@ export function App(props: Props): JSX.Element {
   useShortcuts(props.shortcuts)
   useConnection(props.connection)
   useSidebarPeek(sidebarPeeking)
+  useMenuPointer()
+  const { EventPopover } = props
 
   return (
     <QueryClientProvider client={props.queryClient}>
@@ -140,6 +145,7 @@ export function App(props: Props): JSX.Element {
           }}
         />
       )}
+      <EventPopover />
       <Popups />
       <div className={`toast${toast.visible ? ' is-visible' : ''}`} id="toast" role="status" aria-live="polite">
         {toast.message}

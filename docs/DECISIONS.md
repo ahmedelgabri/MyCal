@@ -2,6 +2,16 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-18: In the renderer, DOM code is React
+
+**Decision.** Code in the renderer that touches the DOM is a React component or a hook: listeners, observers, measuring, scroll positions and style elements start in an effect, use refs, and end with the component. Plain modules hold logic with no DOM: dates, panning math, the event diff, placement.
+
+**Why.** The calendar was drawn by a plain controller with its own React root, next to plain helper modules that put listeners on its element and style elements in the document head. The rest of the window was React. Two ways to own the DOM meant knowing, for each piece, which side set it up and whether anything ever took it down.
+
+**What it looks like.** `App` renders `CalendarView`, which draws FullCalendar as its child and gives the app a handle. The month scroll, the year scroll and the all-day row fit are hooks of `CalendarView`. Shortcuts, the connection listeners and the peeking sidebar are hooks of `App`, which also draws the popups and the event popover.
+
+**Exceptions.** `scroll-sync.ts` is a class, because FullCalendar's plugin interface asks for one. Inside `CalendarView`, the code that steers FullCalendar (panning, column widths, overlapping events) is still one controller, made in an effect for the component's element and ended with it. It can be split into hooks; that is the delicate part and is not done.
+
 ## 2026-11-18: A guest does not change someone else's event from MyCal
 
 **Decision.** An event another person organizes is read-only in MyCal, also when the organizer turned on "Guests can modify event". The popover then says that guests can change it in Google Calendar and links there. A try to drag it shows the same in a message.

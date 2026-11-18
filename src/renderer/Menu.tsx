@@ -1,4 +1,4 @@
-import { useRef, type JSX } from 'react'
+import { useEffect, useRef, type JSX } from 'react'
 
 import type { ContextMenuItem } from '../shared/types'
 import {
@@ -15,13 +15,23 @@ import { openPopup } from './popup'
 
 // Menus open where the pointer last was: right-clicks and clicks both land here first.
 let pointer = { x: 0, y: 0 }
-document.addEventListener(
-  'pointerdown',
-  (e) => {
-    pointer = { x: e.clientX, y: e.clientY }
-  },
-  true,
-)
+
+/** Keeps track of where the pointer last went down. The app calls this once. */
+export function useMenuPointer(): void {
+  useEffect(() => {
+    const stopped = new AbortController()
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        pointer = { x: e.clientX, y: e.clientY }
+      },
+      { capture: true, signal: stopped.signal },
+    )
+    return (): void => {
+      stopped.abort()
+    }
+  }, [])
+}
 
 function Items({ items, onChoose }: { items: ContextMenuItem[]; onChoose: (id: string) => void }): JSX.Element {
   return (

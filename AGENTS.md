@@ -16,6 +16,7 @@ MyCal is a personal macOS calendar app: Electron, TypeScript, React (with TanSta
 - `pnpm check` must pass before a commit: types, oxlint, workflow lint, format check and tests.
 - Keep the repo free of personal details, such as employers or work machines.
 - Add packages as dev dependencies (`pnpm add -D`). Vite bundles everything the app imports into `out/`; electron-builder would also copy every package under `dependencies` into the app, unused.
+- In the renderer, code that touches the DOM is React: a component or a hook, with refs and effects. Plain modules are for logic with no DOM. `docs/DECISIONS.md` has the exceptions.
 - No low value tests, don't write them. And if you did, delete them.
 - No low value comments, don't write them. And if you did, delete them.
 

@@ -1,6 +1,5 @@
 import { createStore, useSelector } from '@tanstack/react-store'
 import type { CSSProperties, JSX } from 'react'
-import { createRoot } from 'react-dom/client'
 
 import { meetingLink } from '../shared/meeting'
 import { isMacSource } from '../shared/sources'
@@ -76,6 +75,8 @@ interface Options {
 }
 
 export interface EventPopover {
+  /** Draws the popover while an event is open. The app has one of these. */
+  Popover: () => JSX.Element | null
   open: (event: CalendarEvent, anchor: DOMRect) => void
   close: () => void
   /** The event whose popover is open, if any. */
@@ -246,11 +247,8 @@ export function createEventPopover(options: Options): EventPopover {
     )
   }
 
-  const host = document.createElement('div')
-  document.body.append(host)
-  createRoot(host).render(<Popover />)
-
   return {
+    Popover,
     open(event, anchor) {
       shown.setState(() => ({ event, anchor }))
     },

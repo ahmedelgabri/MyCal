@@ -258,6 +258,7 @@ flushSync(() => {
       queryClient={queryClient}
       calendar={{ options: calendarOptions, handle: viewRef }}
       shortcuts={shortcuts}
+      EventPopover={popover.Popover}
       connection={connection}
       settings={settings}
       sidebarPeeking={sidebarPeeking}
