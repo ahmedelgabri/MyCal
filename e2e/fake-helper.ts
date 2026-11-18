@@ -10,6 +10,9 @@ export interface MacData {
   calendars: { id: string; title: string; source: string; color: string; writable: boolean }[]
   events: { id: string; calendarId: string; start: string; end: string; [field: string]: unknown }[]
   writes: { command: string; request: unknown }[]
+  /** macOS Contacts: whether MyCal may read it, and the people in it. Asking turns `notDetermined` into `granted`. */
+  contactsStatus?: string
+  contacts?: { name?: string; email: string }[]
 }
 
 const file = process.env['MYCAL_E2E_MAC_DATA'] ?? ''
@@ -33,6 +36,20 @@ function result(): unknown {
       return { status: data.status }
     case 'calendars':
       return data.calendars
+    case 'contacts-status':
+      return { status: data.contactsStatus ?? 'notDetermined' }
+    case 'contacts-request': {
+      // As when the user clicks Allow in the macOS prompt.
+      if ((data.contactsStatus ?? 'notDetermined') === 'notDetermined') data.contactsStatus = 'granted'
+      writeFileSync(file, JSON.stringify(data))
+      return { status: data.contactsStatus }
+    }
+    case 'contacts': {
+      if (data.contactsStatus !== 'granted') throw new Error('MyCal has no access to Contacts')
+      const { text, limit } = JSON.parse(readFileSync(0, 'utf8')) as { text: string; limit: number }
+      const has = (value: string | undefined): boolean => value?.toLowerCase().includes(text.toLowerCase()) === true
+      return (data.contacts ?? []).filter((contact) => has(contact.name) || has(contact.email)).slice(0, limit)
+    }
     // No fake event repeats yet.
     case 'rule':
       return { other: false }

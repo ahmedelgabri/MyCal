@@ -10,10 +10,14 @@
 //   eventkit-helper update   < {"eventId", "occurrenceStart", "scope", "fields", "startShift", "endShift"}
 //   eventkit-helper delete   < {"eventId", "occurrenceStart", "scope"}
 //   eventkit-helper set-color < {"calendarId", "color": "#rrggbb"}
+//   eventkit-helper contacts-status
+//   eventkit-helper contacts-request
+//   eventkit-helper contacts < {"text", "limit"}
 //
 // Writes read JSON from stdin, so event text never appears in process arguments.
 
 import AppKit
+import Contacts
 import EventKit
 import Foundation
 
@@ -254,6 +258,51 @@ func statusName(_ status: EKAuthorizationStatus) -> String {
     }
 }
 
+func contactsStatusName(_ status: CNAuthorizationStatus) -> String {
+    switch status {
+    case .authorized: "granted"
+    case .notDetermined: "notDetermined"
+    default: "denied"
+    }
+}
+
+struct ContactsRequest: Decodable {
+    let text: String
+    let limit: Int
+}
+
+struct ContactInfo: Encodable {
+    let email: String
+    let name: String?
+}
+
+/// The mail addresses of the people in Contacts whose name or address has the text; those that start
+/// with it come first. Only names and addresses are read.
+func matchingContacts(_ request: ContactsRequest) throws -> [ContactInfo] {
+    guard CNContactStore.authorizationStatus(for: .contacts) == .authorized else {
+        throw Failure(message: "MyCal has no access to Contacts")
+    }
+    let keys = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactOrganizationNameKey, CNContactEmailAddressesKey]
+    let fetch = CNContactFetchRequest(keysToFetch: keys.map { $0 as CNKeyDescriptor })
+    let text = request.text.lowercased()
+    var starting: [ContactInfo] = []
+    var containing: [ContactInfo] = []
+    try CNContactStore().enumerateContacts(with: fetch) { contact, _ in
+        let person = [contact.givenName, contact.familyName].filter { !$0.isEmpty }.joined(separator: " ")
+        let name = person.isEmpty ? contact.organizationName : person
+        for address in contact.emailAddresses {
+            let email = (address.value as String).lowercased()
+            let found = ContactInfo(email: email, name: name.isEmpty ? nil : name)
+            if name.lowercased().hasPrefix(text) || email.hasPrefix(text) {
+                starting.append(found)
+            } else if name.lowercased().contains(text) || email.contains(text) {
+                containing.append(found)
+            }
+        }
+    }
+    return Array((starting + containing).prefix(request.limit))
+}
+
 func hex(_ color: CGColor) -> String {
     guard let rgb = NSColor(cgColor: color)?.usingColorSpace(.sRGB) else { return "#8e8e93" }
     let channel = { (value: CGFloat) in Int((value * 255).rounded()) }
@@ -357,6 +406,17 @@ func run(_ arguments: [String]) async throws -> any Encodable {
     case "request-access":
         _ = try await store.requestFullAccessToEvents()
         return ["status": statusName(EKEventStore.authorizationStatus(for: .event))]
+
+    case "contacts-status":
+        return ["status": contactsStatusName(CNContactStore.authorizationStatus(for: .contacts))]
+
+    case "contacts-request":
+        // Throws when the user says no; the status below says so too.
+        _ = try? await CNContactStore().requestAccess(for: .contacts)
+        return ["status": contactsStatusName(CNContactStore.authorizationStatus(for: .contacts))]
+
+    case "contacts":
+        return try matchingContacts(try readRequest(ContactsRequest.self))
 
     case "calendars":
         try requireAccess()

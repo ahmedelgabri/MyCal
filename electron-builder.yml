@@ -27,5 +27,6 @@ mac:
   hardenedRuntime: false
   extendInfo:
     NSCalendarsFullAccessUsageDescription: MyCal shows events from calendars on this Mac next to your other accounts.
+    NSContactsUsageDescription: MyCal suggests people from your contacts when you invite guests to an event.
 dmg:
   icon: build/icon.icns

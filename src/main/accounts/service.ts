@@ -98,7 +98,8 @@ export interface AccountServiceDeps {
 
 const CONTACT_SUGGESTIONS = 'contact-suggestions'
 const CONTACTS_EVERY_MS = 24 * 60 * 60 * 1000
-const MAX_SUGGESTIONS = 8
+/** How many people the guest field suggests at most. */
+export const MAX_SUGGESTIONS = 8
 
 const signInAgain = (account: Account): Error =>
   new Error(`MyCal is signed out of ${account.email}. Sign in again to see and change its events.`)

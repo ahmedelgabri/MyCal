@@ -13,6 +13,7 @@ import type {
   GoogleClient,
   GoogleClientStatus,
   InviteReply,
+  MacAccess,
   MacCalendars,
   NotificationPrefs,
   Provider,
@@ -41,6 +42,13 @@ export interface CalendarApi {
   repeatOf(event: EventKey, start: string): Promise<CurrentRepeat>
   /** Turns guest suggestions from the accounts' contacts on or off. Off also forgets the contacts MyCal read. */
   setContactSuggestions(enabled: boolean): Promise<void>
+  /**
+   * Turns guest suggestions from macOS Contacts on or off. Turning it on asks macOS for access the first
+   * time; the answer comes back, and it stays off unless that is `granted`.
+   */
+  setMacContactSuggestions(enabled: boolean): Promise<MacAccess>
+  /** Opens the Contacts page of the macOS privacy settings. */
+  openContactsPrivacySettings(): Promise<void>
   /** People whose name or address has the text, to suggest as guests. */
   searchContacts(text: string): Promise<Contact[]>
   /** Changes one day's Google working location entry, or removes it for that day with null. */
@@ -107,6 +115,8 @@ export const channels = {
   repeatOf: 'events:repeat-of',
   setContactSuggestions: 'contacts:set-suggestions',
   searchContacts: 'contacts:search',
+  setMacContactSuggestions: 'contacts:set-mac-suggestions',
+  openContactsPrivacySettings: 'contacts:open-privacy-settings',
   moveEvent: 'events:move',
   setWorkingLocation: 'events:set-working-location',
   respond: 'events:respond',

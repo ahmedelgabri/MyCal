@@ -28,6 +28,8 @@ export interface Settings {
   mutedCalendars: string[]
   /** Suggests guests from the Google accounts' contacts. Needs extra permissions, so it is off until asked for. */
   suggestGuests: boolean
+  /** Suggests guests from macOS Contacts. Needs the macOS permission, so it is off until asked for. */
+  suggestMacContacts: boolean
   /** Keys the user picked, in accelerator format; actions not listed use their default. */
   shortcuts: Partial<Record<ShortcutAction, string>>
   /** How many days the N-day view shows, 2 to 6. */
@@ -64,6 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
   openAtLogin: false,
   notifications: true,
   suggestGuests: false,
+  suggestMacContacts: false,
   mutedCalendars: [],
   shortcuts: {},
   dayCount: 4,

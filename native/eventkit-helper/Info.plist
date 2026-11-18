@@ -6,6 +6,8 @@
 	<string>local.mycal.eventkit-helper</string>
 	<key>CFBundleName</key>
 	<string>eventkit-helper</string>
+	<key>NSContactsUsageDescription</key>
+	<string>MyCal suggests people from your contacts when you invite guests to an event.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>MyCal shows events from calendars on this Mac next to your other accounts.</string>
 </dict>

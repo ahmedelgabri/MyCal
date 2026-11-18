@@ -187,6 +187,46 @@ function GuestSuggestionsToggle({ store }: StoreProps): JSX.Element {
   )
 }
 
+/** Turning it on needs the macOS permission; without it the switch goes back to off and says why. */
+function MacContactsToggle({ store }: StoreProps): JSX.Element {
+  const { suggestMacContacts } = useSelector(store.state)
+  const [refused, setRefused] = useState(false)
+  const set = async (enabled: boolean): Promise<void> => {
+    const access = await window.calendar.setMacContactSuggestions(enabled)
+    store.update({ suggestMacContacts: enabled && access === 'granted' })
+    setRefused(enabled && access !== 'granted')
+  }
+  return (
+    <>
+      <label className={ROW}>
+        <span>Suggest guests from Contacts on this Mac</span>
+        <Switch
+          name="suggestMacContacts"
+          checked={suggestMacContacts}
+          onCheckedChange={(checked) => {
+            void set(checked)
+          }}
+        />
+      </label>
+      {refused && (
+        <p className="text-xs text-muted-foreground">
+          macOS does not let MyCal read Contacts.{' '}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => {
+              void window.calendar.openContactsPrivacySettings()
+            }}
+          >
+            Open Privacy settings
+          </button>{' '}
+          and turn MyCal on under Contacts, then try again.
+        </p>
+      )}
+    </>
+  )
+}
+
 /** Changes apply as soon as they are made; the window only closes. */
 function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }): JSX.Element {
   return (
@@ -246,6 +286,7 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
         </Section>
         <Section title="Events">
           <GuestSuggestionsToggle store={store} />
+          <MacContactsToggle store={store} />
           <Toggle store={store} name="showDeclined" label="Show declined events" />
           <Toggle store={store} name="showWorkingLocation" label="Show working location" />
         </Section>

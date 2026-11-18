@@ -3,6 +3,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { hasText } from '../../shared/text'
 import type {
   CalendarEvent,
+  Contact,
   CurrentRepeat,
   EditScope,
   EventChange,
@@ -90,6 +91,10 @@ export interface EventKit {
   calendars: () => Promise<MacCalendars>
   /** Shows the macOS prompt the first time; later calls only report the status. */
   requestAccess: () => Promise<MacCalendars>
+  /** Whether MyCal may read macOS Contacts. With `ask`, macOS shows its prompt the first time. */
+  contactsAccess: (ask: boolean) => Promise<MacAccess>
+  /** People in macOS Contacts whose name or mail address has the text. Nothing without access. */
+  searchContacts: (text: string, limit: number) => Promise<Contact[]>
   /** How an event repeats, read from its series. */
   repeatOf: (id: string, occurrenceStart: string) => Promise<CurrentRepeat>
   /**
@@ -258,6 +263,17 @@ export function createEventKit(helperPath: string, restart = WATCH_RESTART): Eve
         calendarId: calendarIdOf(targetSourceId),
       })
       return moved.id
+    },
+
+    async contactsAccess(ask: boolean): Promise<MacAccess> {
+      if (!supported) return 'unsupported'
+      return (await helper<{ status: MacAccess }>(ask ? 'contacts-request' : 'contacts-status')).status
+    },
+
+    async searchContacts(text: string, limit: number): Promise<Contact[]> {
+      if (!supported) return []
+      // The text goes in through stdin, like event text, so it is not in the process list.
+      return write<Contact[]>('contacts', { text, limit })
     },
 
     async repeatOf(id: string, occurrenceStart: string): Promise<CurrentRepeat> {

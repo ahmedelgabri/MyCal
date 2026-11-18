@@ -62,6 +62,7 @@ A Mac with device management may block the app or calendar access. If an account
 | Your Google address | Scopes `openid` and `email` | Shows which account is which |
 | Your Google contacts, read only | Only if you turn on "Suggest guests from Google contacts" in Settings; the scopes are `contacts.readonly`, `contacts.other.readonly` and `directory.readonly` | Reads names and mail addresses of your contacts, the people you wrote to and your organization's directory, to suggest guests |
 | Calendars in macOS Calendar, read and write | The macOS prompt for full calendar access | The same, through Apple's EventKit |
+| Contacts on this Mac, read only | Only if you turn on "Suggest guests from Contacts on this Mac" in Settings; then the macOS prompt for Contacts | Reads names and mail addresses while you type a guest. MyCal does not store them |
 | The macOS Keychain | The macOS password prompt, at the first start and after every update | Keeps one encryption key, "MyCal Safe Storage" |
 
 ### What is stored on your Mac

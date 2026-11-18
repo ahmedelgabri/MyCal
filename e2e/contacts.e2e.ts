@@ -1,4 +1,5 @@
-import { clickMenuItem, EMAIL, expect, lastLane, signIn, test } from './app'
+import { clickMenuItem, desktop, EMAIL, expect, lastLane, signIn, test } from './app'
+import type { MacData } from './fake-helper'
 
 test("suggests guests from the account's contacts once the user turns that on", async ({ app, page, google }) => {
   google.contacts = [
@@ -49,4 +50,49 @@ test('says why when the People API is not enabled in the Google project', async 
     .getByRole('button', { name: 'Continue' })
     .click()
   await expect(settings).toContainText('People API has not been used in this project before or it is disabled.')
+})
+
+const withContacts = (contactsStatus: string): MacData => ({
+  status: 'notDetermined',
+  calendars: [],
+  events: [],
+  writes: [],
+  contactsStatus,
+  contacts: [{ name: 'Katherine Johnson', email: 'katherine@example.com' }],
+})
+
+test.describe('Contacts on this Mac', () => {
+  test.use({ macCalendar: withContacts('notDetermined') })
+
+  test('suggests guests from them once the user turns that on and allows it', async ({ app, page }) => {
+    await signIn(page)
+    await clickMenuItem(app, 'settings')
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    const toggle = settings.getByRole('switch', { name: 'Suggest guests from Contacts on this Mac' })
+    await toggle.click()
+    await expect(toggle).toBeChecked()
+    await settings.getByRole('button', { name: 'Done' }).click()
+
+    await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
+    const form = page.getByRole('dialog', { name: 'New event' })
+    await form.getByLabel('Add a guest').fill('john')
+    await expect(form.getByRole('option')).toHaveText(['Katherine Johnsonkatherine@example.com'])
+  })
+})
+
+test.describe('Contacts on this Mac, refused', () => {
+  test.use({ macCalendar: withContacts('denied') })
+
+  test('stays off and points to the privacy settings when macOS refuses', async ({ app, page }) => {
+    await clickMenuItem(app, 'settings')
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    const toggle = settings.getByRole('switch', { name: 'Suggest guests from Contacts on this Mac' })
+    await toggle.click()
+    await expect(settings).toContainText('macOS does not let MyCal read Contacts.')
+    await expect(toggle).not.toBeChecked()
+    await settings.getByRole('button', { name: 'Open Privacy settings' }).click()
+    await expect
+      .poll(async () => (await desktop(app)).opened)
+      .toEqual(['x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts'])
+  })
 })

@@ -10,6 +10,7 @@ import { hasText } from '../shared/text'
 import type {
   BlockMode,
   CalendarEvent,
+  Contact,
   EditScope,
   EventChange,
   EventFields,
@@ -17,11 +18,12 @@ import type {
   GoogleClient,
   InviteReply,
   EventsResult,
+  MacAccess,
   NotificationPrefs,
   Provider,
   WorkingLocationChange,
 } from '../shared/types'
-import { createAccountService } from './accounts/service'
+import { createAccountService, MAX_SUGGESTIONS } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
 import { startAlerts, type Alerts } from './alerts'
 import { createBlockService, type Writer } from './block-service'
@@ -38,6 +40,9 @@ import { openEventStore } from './store/event-store'
 import { followSignInRedirect, type TestMode } from './test-mode'
 
 const NEW_ISSUE_URL = 'https://github.com/ahmedelgabri/MyCal/issues/new/choose'
+const MAC_CONTACTS_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts'
+/** The name under which the event store keeps whether macOS Contacts may be searched for guests. */
+const MAC_CONTACTS = 'mac-contact-suggestions'
 const MAC_PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars'
 
 function helperPath(): string {
@@ -281,7 +286,20 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.setContactSuggestions, (_e, enabled: boolean) => {
     accounts.setContactSuggestions(enabled)
   })
-  ipcMain.handle(channels.searchContacts, (_e, text: string) => accounts.searchContacts(text))
+  ipcMain.handle(channels.setMacContactSuggestions, async (_e, enabled: boolean): Promise<MacAccess> => {
+    const access = await mac.contactsAccess(enabled)
+    eventStore.saveSetting(MAC_CONTACTS, enabled && access === 'granted' ? 'on' : 'off')
+    return access
+  })
+  ipcMain.handle(channels.openContactsPrivacySettings, async () => desktop.open(MAC_CONTACTS_SETTINGS))
+  ipcMain.handle(channels.searchContacts, async (_e, text: string): Promise<Contact[]> => {
+    const fromAccounts = accounts.searchContacts(text)
+    if (eventStore.setting(MAC_CONTACTS) !== 'on' || text.trim() === '') return fromAccounts
+    // Contacts on this Mac are read when asked for and never stored by MyCal.
+    const fromMac = await mac.searchContacts(text.trim(), MAX_SUGGESTIONS).catch(() => [])
+    const known = new Set(fromAccounts.map((contact) => contact.email))
+    return [...fromAccounts, ...fromMac.filter((contact) => !known.has(contact.email))].slice(0, MAX_SUGGESTIONS)
+  })
   // Contacts change slowly: once at the start and then once a day is enough.
   void accounts.refreshContacts()
   setInterval(() => {
