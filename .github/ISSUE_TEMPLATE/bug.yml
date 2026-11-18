@@ -1,0 +1,59 @@
+name: Problem report
+description: Something in MyCal does not work, or works in a way you did not expect.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing MyCal. One problem per issue, please.
+        Do not paste event titles, guest names or mail addresses you do not want others to read.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw. A screenshot or a short screen recording helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen again
+      placeholder: |
+        1. Open the week view
+        2. Drag an event to another day
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often does it happen
+      options:
+        - Every time
+        - Sometimes
+        - It happened once
+    validations:
+      required: true
+  - type: dropdown
+    id: calendar
+    attributes:
+      label: Which kind of calendar
+      multiple: true
+      options:
+        - Google
+        - A calendar on this Mac (iCloud, Exchange, other)
+        - Does not depend on the calendar
+  - type: textarea
+    id: debug
+    attributes:
+      label: Debug info
+      description: In MyCal, choose Help > Copy Debug Info and paste here. It holds no events, calendar names or addresses.
+      render: text
+    validations:
+      required: true

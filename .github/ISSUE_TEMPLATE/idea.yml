@@ -1,0 +1,16 @@
+name: Idea or request
+description: Something MyCal should do, or do differently.
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The situation you are in, not only the feature. "I move meetings between two accounts every week" says more than "add a move button".
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How you do it today
+      description: In MyCal or in another calendar app.

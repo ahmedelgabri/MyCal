@@ -146,5 +146,6 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | --- | --- | --- |
 | macOS app for Apple Silicon | ✅ | `pnpm dist` builds a DMG. Ad hoc signed, so the first open needs right-click, Open. |
 | Safe links | ✅ | Only http, https and mailto links open, in the default browser. |
+| Debug info for problem reports | 🧪 | Help > Copy Debug Info: version, counts of accounts and calendars, sync state and recent problems, with no events, calendar names or addresses. Help > Report a Problem… opens a new GitHub issue. |
 | App icon and logo | 🧪 | The sunrise mark: the packaged app's icon, which follows the macOS icon style (light, dark, clear, tinted) on macOS 26 and later, a Dock icon that follows light and dark while MyCal runs, and the mark with the name at the top of the sidebar. The accent color (today, the current time line) is the mark's red. |
 | Web version | ⬜ | Not planned. See [DECISIONS.md](DECISIONS.md). |

@@ -7,6 +7,16 @@ function send(channel: string, ...args: unknown[]): void {
   win?.webContents.send(channel, ...args)
 }
 
+/** What the Help menu does. The main process sets these once it can answer them. */
+export const help = {
+  copyDebugInfo: (): void => {
+    // Set in ipc.ts.
+  },
+  reportProblem: (): void => {
+    // Set in ipc.ts.
+  },
+}
+
 /** Default keys for the menu items the user can reassign in Settings, by item ID. */
 const DEFAULT_KEYS: Record<string, string> = {
   settings: 'Cmd+,',
@@ -78,6 +88,23 @@ export function installMenu(keys: Record<string, string> = {}): void {
       ],
     },
     { role: 'windowMenu' },
+    {
+      role: 'help',
+      submenu: [
+        {
+          label: 'Copy Debug Info',
+          click: () => {
+            help.copyDebugInfo()
+          },
+        },
+        {
+          label: 'Report a Problem…',
+          click: () => {
+            help.reportProblem()
+          },
+        },
+      ],
+    },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }

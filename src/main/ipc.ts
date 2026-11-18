@@ -26,15 +26,17 @@ import { createAccountStore, type Codec } from './accounts/store'
 import { startAlerts, type Alerts } from './alerts'
 import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
+import { createProblemLog, debugReport } from './debug-info'
 import { createGoogleClientStore } from './google-client'
 import { createEventKit } from './macos/eventkit'
-import { installMenu } from './menu'
+import { help, installMenu } from './menu'
 import { createWriteQueue, withPendingWrites, type PendingWrite } from './pending-writes'
 import { createProviders } from './providers'
 import type { TimeRange } from './providers/types'
 import { openEventStore } from './store/event-store'
 import { followSignInRedirect, type TestMode } from './test-mode'
 
+const NEW_ISSUE_URL = 'https://github.com/ahmedelgabri/MyCal/issues/new/choose'
 const MAC_PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars'
 
 function helperPath(): string {
@@ -101,6 +103,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     testMode ? testMode.googleClient : builtInGoogleClient(),
   )
   const eventStore = openEventStore(path.join(app.getPath('userData'), 'events.db'))
+  const problems = createProblemLog()
   let alerts: Alerts | null = null
   /** The events MyCal holds changed: the window draws them again, and the alert timers follow. */
   const eventsChanged = (): void => {
@@ -116,6 +119,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     onEventsChanged: eventsChanged,
     onSyncStatus: (status) => {
       send(channels.onSyncStatus, status)
+      if (status.state !== 'ok') problems.add(`Sync ${status.state}: ${status.message}`)
       // An account answered again: send what the user changed in the meantime.
       if (status.state === 'ok') void writes.drain()
     },
@@ -200,6 +204,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     },
     onSettled: eventsChanged,
     onRefused: (message) => {
+      problems.add(`Change refused: ${message}`)
       notice([message])
     },
   })
@@ -313,6 +318,38 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     alerts?.setPrefs(prefs)
   })
   ipcMain.handle(channels.takeEventToShow, () => alerts?.takeEventToShow() ?? null)
+  const copyDebugInfo = async (): Promise<void> => {
+    const [listed, macCalendars, client] = await Promise.all([accounts.list(), mac.calendars(), googleClient.status()])
+    const sync = accounts.syncStatus()
+    await clipboard.writeText(
+      debugReport(
+        {
+          MyCal: app.getVersion(),
+          Packaged: app.isPackaged,
+          Electron: process.versions.electron,
+          macOS: process.getSystemVersion(),
+          Chip: process.arch,
+          'Google client': client.source,
+          'Google accounts': listed.accounts.length,
+          'Google calendars': listed.accounts.reduce((count, account) => count + account.calendars.length, 0),
+          'Mac calendar access': macCalendars.access,
+          'Mac calendars': macCalendars.calendars.length,
+          Sync: sync.state,
+          'Last answer from an account': sync.lastSuccess === null ? 'none' : new Date(sync.lastSuccess).toISOString(),
+          'Changes waiting to be sent': writes.pending().length,
+          'Opened at login': app.getLoginItemSettings().openAtLogin,
+        },
+        problems.recent(),
+      ),
+    )
+    notice(['Debug info copied. It holds no events, calendar names or addresses.'])
+  }
+  help.copyDebugInfo = (): void => {
+    void copyDebugInfo()
+  }
+  help.reportProblem = (): void => {
+    if (testMode === null) void shell.openExternal(NEW_ISSUE_URL)
+  }
   ipcMain.handle(channels.syncStatus, () => accounts.syncStatus())
   ipcMain.handle(channels.googleClient, async () => googleClient.status())
   ipcMain.handle(channels.saveGoogleClient, async (_e, client: GoogleClient | null) => googleClient.save(client))
@@ -325,6 +362,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.events, async (_e, start: string, end: string): Promise<EventsResult> => {
     const range = { start: new Date(start), end: new Date(end) }
     const results = await Promise.all([accounts.events(range), mac.events(range)])
+    for (const error of results.flatMap((r) => r.errors)) problems.add(`Events: ${error.message}`)
     // The window asks again after every change the user makes, so the alert timers follow those too.
     alerts?.replan()
     return { events: await asShown(results.flatMap((r) => r.events)), errors: results.flatMap((r) => r.errors) }
