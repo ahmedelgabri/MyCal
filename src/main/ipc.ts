@@ -334,6 +334,15 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   setInterval(() => {
     void accounts.refreshContacts()
   }, CONTACTS_CHECK_MS)
+  ipcMain.handle(channels.lookUpPerson, async (_e, address: string, saved: boolean) =>
+    accounts.lookUpPerson(address, saved),
+  )
+  ipcMain.handle(channels.removePerson, (_e, sourceId: string) => {
+    accounts.removePerson(sourceId)
+  })
+  ipcMain.handle(channels.savePerson, (_e, sourceId: string) => {
+    accounts.savePerson(sourceId)
+  })
   ipcMain.handle(channels.listFeeds, async () => feeds.list())
   ipcMain.handle(channels.addFeed, async (_e, link: string, title: string) => feeds.add(link, title))
   ipcMain.handle(channels.removeFeed, (_e, sourceId: string) => {

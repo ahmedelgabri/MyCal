@@ -19,6 +19,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Change a calendar's color | ✅ | Written back to Google or macOS, so other apps show the same color. |
 | Outlook | ⬜ | Removed for now. An earlier version is in the git history. |
 | Calendars from a link (ICS) | 🧪 | Read-only, for accounts that do not let apps sign in: paste the calendar's private iCal link (https or webcal). MyCal reads events, series with their changed and left-out days, time zones from the feed, guests and alerts. It fetches the link again every 15 minutes (Settings: 1, 5, 10, 15 or 30), keeps the last text for use without a connection, and marks the calendar in the sidebar when the link fails. Not yet tried with a real feed from Google or Outlook. |
+| Other people's calendars | 🧪 | Type a person's mail address under People in the sidebar, or in the command menu, to see their Google calendar next to yours. If it is shared with one of your accounts you see their events, read-only; if not, only when they are busy. A person added in the sidebar stays; one from the command menu stays until MyCal quits unless you click Keep. Each has a color and a checkbox like a calendar. A meeting you both are in is drawn once, as a stack. Not yet tried with real accounts. |
 | Primary account and devices | ⬜ | Planned. The primary account manages the others. |
 
 ## Views and navigation

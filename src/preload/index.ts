@@ -32,6 +32,9 @@ const api: CalendarApi = {
   deleteEvent: async (sourceId, id, start, scope, notifyGuests) =>
     invoke('deleteEvent', sourceId, id, start, scope, notifyGuests),
   repeatOf: async (event, start) => invoke('repeatOf', event, start),
+  lookUpPerson: async (address, saved) => invoke('lookUpPerson', address, saved),
+  removePerson: async (sourceId) => invoke('removePerson', sourceId),
+  savePerson: async (sourceId) => invoke('savePerson', sourceId),
   listFeeds: async () => invoke('listFeeds'),
   addFeed: async (link, title) => invoke('addFeed', link, title),
   removeFeed: async (sourceId) => invoke('removeFeed', sourceId),

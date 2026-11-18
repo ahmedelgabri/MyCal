@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type ChangeEvent, type JSX, type ReactNode, type RefObject } from 'react'
+import { useRef, useState, type ChangeEvent, type JSX, type ReactNode, type RefObject } from 'react'
 
 import { isMacSource } from '../shared/sources'
 import type {
   AutoDecline,
   BlockMode,
   CalendarChoice,
-  Contact,
   CurrentRepeat,
   EditScope,
   EventFields,
@@ -17,6 +16,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from './components/ui/input'
 import { RadioGroup, RadioGroupItem } from './components/ui/radio-group'
 import { Textarea } from './components/ui/textarea'
+import { ContactLine, useContactSuggestions } from './contact-suggestions'
 import { fieldsFromForm, formValues, monthPlace, withGuest, type EventKind, type FormValues } from './editing'
 import { ListSelect } from './ListSelect'
 import { openPopup } from './popup'
@@ -485,21 +485,10 @@ function GuestFields({
   set: Setter
   onError: (message: string | null) => void
 }): JSX.Element {
-  // People from the accounts' contacts whose name or address has what is typed. Empty while guest
-  // suggestions are off in Settings.
-  const [suggestions, setSuggestions] = useState<Contact[]>([])
-  useEffect(() => {
-    let current = true
-    const search = async (): Promise<void> => {
-      const found = await window.calendar.searchContacts(values.guestDraft)
-      // An answer for text that was typed over since is dropped.
-      if (current) setSuggestions(found.filter((contact) => !values.guests.includes(contact.email)))
-    }
-    void search()
-    return (): void => {
-      current = false
-    }
-  }, [values.guestDraft, values.guests])
+  // Someone already invited is not suggested again.
+  const suggestions = useContactSuggestions(values.guestDraft).filter(
+    (contact) => !values.guests.includes(contact.email),
+  )
 
   const add = (address: string): void => {
     try {
@@ -529,12 +518,7 @@ function GuestFields({
             }}
             onSubmit={add}
           >
-            {(contact) => (
-              <>
-                {contact.name !== undefined && <span className="font-medium">{contact.name}</span>}
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">{contact.email}</span>
-              </>
-            )}
+            {(contact) => <ContactLine contact={contact} />}
           </SearchList>
           {values.guests.length > 0 && (
             <ul className="grid gap-1" aria-label="Guests">

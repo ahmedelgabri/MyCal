@@ -25,6 +25,11 @@ export interface RemoteCalendar {
   primary?: boolean
   /** The calendar's own alert times, in minutes before the start, for events that use the default. */
   defaultReminders?: number[]
+  /**
+   * Another person's calendar that the user looked up by its address; it is not in the account's own
+   * list. `saved` is false for one that is shown until MyCal quits.
+   */
+  person?: { saved: boolean }
 }
 
 export interface ProviderAdapter {

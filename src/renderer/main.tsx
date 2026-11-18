@@ -115,6 +115,9 @@ window.calendar.onOpenCommandMenu(() => {
     showOnlyCalendar: (sourceId) => {
       sources.showOnly(sourceId)
     },
+    showPerson: (address) => {
+      void lookUpPerson(address, false)
+    },
   })
 })
 
@@ -235,6 +238,15 @@ flushSync(() => {
         },
         onAddFeed: () => {
           void addFeed()
+        },
+        onLookUpPerson: (address) => {
+          void lookUpPerson(address, true)
+        },
+        onRemovePerson: (sourceId) => {
+          void changePeople(async () => window.calendar.removePerson(sourceId))
+        },
+        onSavePerson: (sourceId) => {
+          void changePeople(async () => window.calendar.savePerson(sourceId))
         },
         onRemoveFeed: (feed) => {
           void removeFeed(feed)
@@ -365,6 +377,20 @@ async function signInAgain(account: { id: string; email: string }): Promise<void
 window.calendar.onAccountsChanged(() => {
   void refreshAccounts()
 })
+
+/** Shows another person's calendar. Kept in the sidebar when `saved`, otherwise until MyCal quits. */
+async function lookUpPerson(address: string, saved: boolean): Promise<void> {
+  await changePeople(async () => window.calendar.lookUpPerson(address, saved))
+}
+
+async function changePeople(change: () => Promise<void>): Promise<void> {
+  try {
+    await change()
+    await refreshAccounts()
+  } catch (error) {
+    toast(errorText(error))
+  }
+}
 
 async function addFeed(): Promise<void> {
   const asked = await openFeedDialog()

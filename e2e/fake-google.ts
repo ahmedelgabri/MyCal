@@ -48,6 +48,11 @@ export interface FakeGoogle {
   contacts: { name?: string; email: string }[]
   /** False while the People API is not enabled in the user's Google project. */
   peopleApi: boolean
+  /**
+   * Other people's calendars, by their address as the calendar's ID. `shared` lets the account read the
+   * events; without it Google only tells when the person is busy.
+   */
+  people: (FakeCalendar & { shared: boolean })[]
   /** Calendar feeds by name, served as `<url>/feeds/<name>`: any server can publish one, so this one does too. */
   feeds: Record<string, string>
   close: () => Promise<void>
@@ -106,8 +111,12 @@ function handlePeople(path: string, res: http.ServerResponse, google: FakeGoogle
   else sendJson(res, 403, { error: { message: 'Must be a G Suite domain user.' } })
 }
 
-/** What is not the Calendar API: the calendar feeds this server publishes, and the People API. */
-function handleOtherServices(path: string, res: http.ServerResponse, google: FakeGoogle): boolean {
+/** What is not a calendar's events: when people are busy, the calendar feeds this server publishes, and the People API. */
+function handleOtherServices(path: string, body: string, res: http.ServerResponse, google: FakeGoogle): boolean {
+  if (path === '/calendar/v3/freeBusy') {
+    sendJson(res, 200, busyTimes(JSON.parse(body) as BusyQuery, google.people))
+    return true
+  }
   if (path.startsWith('/feeds/')) {
     const feed = google.feeds[path.slice('/feeds/'.length)]
     if (feed === undefined) sendJson(res, 404, { error: { message: 'Not found' } })
@@ -224,6 +233,28 @@ function handleEvents(
   }
 }
 
+interface BusyQuery {
+  timeMin: string
+  timeMax: string
+  items: { id: string }[]
+}
+
+/** Google's freeBusy.query: when each asked-for calendar is busy, whether it is shared or not. */
+function busyTimes({ timeMin, timeMax, items }: BusyQuery, people: FakeCalendar[]): unknown {
+  return {
+    calendars: Object.fromEntries(
+      items.map(({ id }) => {
+        const person = people.find((calendar) => calendar.id === id)
+        if (!person) return [id, { errors: [{ domain: 'global', reason: 'notFound' }], busy: [] }]
+        const busy = person.events
+          .filter((event) => startOf(event) < Date.parse(timeMax) && endOf(event) > Date.parse(timeMin))
+          .map((event) => ({ start: event.start.dateTime, end: event.end.dateTime }))
+        return [id, { busy }]
+      }),
+    ),
+  }
+}
+
 /** Google's events.move: the event keeps its ID and changes calendar. */
 function moveEvent(
   calendars: FakeCalendar[],
@@ -274,7 +305,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       return
     }
 
-    if (handleOtherServices(url.pathname, res, google)) return
+    if (handleOtherServices(url.pathname, text, res, google)) return
     const request: ApiRequest = {
       method: req.method ?? 'GET',
       path: url.pathname.replace(/^\/calendar\/v3/u, ''),
@@ -299,7 +330,8 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     }
 
     const match = /^\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/u.exec(request.path)
-    const calendar = calendars.find((c) => c.id === decodeURIComponent(match?.[1] ?? ''))
+    const readable = [...calendars, ...google.people.filter((person) => person.shared)]
+    const calendar = readable.find((c) => c.id === decodeURIComponent(match?.[1] ?? ''))
     if (!match || !calendar) {
       sendJson(res, 404, { error: { message: `Not found: ${request.method} ${url.pathname}` } })
       return
@@ -332,6 +364,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     contacts: [],
     peopleApi: true,
     feeds: {},
+    people: [],
     close: async () =>
       new Promise((resolve) => {
         server.close(() => {

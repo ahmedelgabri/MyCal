@@ -60,6 +60,14 @@ export interface AccountService {
   refreshContacts: () => Promise<void>
   /** Contacts whose name or address has the text, for suggesting guests. Nothing while suggestions are off. */
   searchContacts: (text: string) => Contact[]
+  /**
+   * Looks up another person's calendar by its address, through the first account that may see it, and
+   * shows it with the user's own. `saved` keeps it for the next start.
+   */
+  lookUpPerson: (address: string, saved: boolean) => Promise<void>
+  removePerson: (sourceId: string) => void
+  /** Keeps a person's calendar that was only looked up. */
+  savePerson: (sourceId: string) => void
   /** How an event repeats, read from its series at the account. */
   repeatOf: (sourceId: string, eventId: string) => Promise<CurrentRepeat>
   /** Whether the accounts were reachable the last time MyCal tried. */
@@ -100,6 +108,18 @@ const CONTACT_SUGGESTIONS = 'contact-suggestions'
 const CONTACTS_EVERY_MS = 24 * 60 * 60 * 1000
 /** How many people the guest field suggests at most. */
 export const MAX_SUGGESTIONS = 8
+
+/** Another person's calendar, read through one of the user's accounts. */
+interface Person {
+  accountId: string
+  email: string
+  saved: boolean
+  color?: string
+}
+
+/** The name under which the event store keeps the people whose calendars the user saved. */
+const PEOPLE = 'people'
+const DAY_MS = 24 * 60 * 60 * 1000
 
 const signInAgain = (account: Account): Error =>
   new Error(`MyCal is signed out of ${account.email}. Sign in again to see and change its events.`)
@@ -186,9 +206,30 @@ export function createAccountService(
     return calendars
   }
 
+  // Other people's calendars the user looked up. Those not saved are gone when MyCal quits.
+  let people: Person[] = (JSON.parse(stored.setting(PEOPLE) ?? '[]') as Omit<Person, 'saved'>[]).map((person) => ({
+    ...person,
+    saved: true,
+  }))
+  const keepPeople = (): void => {
+    const saved = people.filter((person) => person.saved).map(({ saved: _saved, ...person }) => person)
+    stored.saveSetting(PEOPLE, JSON.stringify(saved))
+  }
+  const personCalendar = ({ email, saved, color }: Person): RemoteCalendar => ({
+    id: email,
+    title: email,
+    writable: false,
+    person: { saved },
+    ...(color === undefined ? {} : { color }),
+  })
+  /** The people looked up through an account, as calendars after the account's own. */
+  const peopleOf = (account: Account): RemoteCalendar[] =>
+    people.filter((person) => person.accountId === account.id).map((person) => personCalendar(person))
+
   /** The account's calendars: as fetched since MyCal started, else as last stored, else fetched now. */
   async function calendarsOf(account: Account): Promise<RemoteCalendar[]> {
-    return calendarLists.get(account.id) ?? stored.calendars(account.id) ?? (await fetchCalendarList(account))
+    const own = calendarLists.get(account.id) ?? stored.calendars(account.id) ?? (await fetchCalendarList(account))
+    return [...own, ...peopleOf(account)]
   }
 
   /** Source IDs are `<account id>/<calendar id>`; account IDs never contain a slash. */
@@ -354,9 +395,8 @@ export function createAccountService(
         const needsSignIn = signedOut.has(account.id)
         // A signed-out account gets its own banner with a button; an error line would say it twice.
         if (!outcome.ok && !needsSignIn) errors.push({ sourceId: account.id, message: errorMessage(outcome.error) })
-        const calendars = outcome.ok
-          ? outcome.value
-          : (calendarLists.get(account.id) ?? stored.calendars(account.id) ?? [])
+        const own = outcome.ok ? outcome.value : (calendarLists.get(account.id) ?? stored.calendars(account.id) ?? [])
+        const calendars = [...own, ...peopleOf(account)]
         withCalendars.push({
           ...account,
           calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
@@ -461,8 +501,70 @@ export function createAccountService(
       )
     },
 
+    async lookUpPerson(address: string, saved: boolean): Promise<void> {
+      const email = address.trim().toLowerCase()
+      if (!/^[^\s@]+@[^\s@]+$/u.test(email)) throw new Error(`"${address.trim()}" is not a mail address.`)
+      const known = people.find((person) => person.email === email)
+      if (known) {
+        // Looked up before; saving it now is all that can change.
+        known.saved ||= saved
+        keepPeople()
+        return
+      }
+      const now = Date.now()
+      const today = { start: new Date(now), end: new Date(now + DAY_MS) }
+      for (const account of await store.list()) {
+        const person: Person = { accountId: account.id, email, saved }
+        // oxlint-disable-next-line no-await-in-loop -- the first account that can see the calendar is the one to use.
+        const own = await calendarsOf(account)
+        if (account.email === email || own.some((calendar) => calendar.id === email)) {
+          throw new Error(`${email} is one of your own calendars.`)
+        }
+        try {
+          // oxlint-disable-next-line no-await-in-loop
+          await providers[account.provider].fetchEvents(
+            // oxlint-disable-next-line no-await-in-loop
+            await accessTokenFor(account),
+            personCalendar(person),
+            calendarSourceId(account.id, email),
+            today,
+          )
+          people.push(person)
+          keepPeople()
+          return
+        } catch (error) {
+          // Not visible through this account; another one may be in the same organization.
+          if (!(error instanceof ApiError) || (error.status !== 403 && error.status !== 404)) throw error
+        }
+      }
+      throw new Error(
+        `MyCal found no calendar for ${email}. It does not exist, or none of your accounts may see when that person is busy.`,
+      )
+    },
+
+    removePerson(sourceId: string): void {
+      people = people.filter((person) => calendarSourceId(person.accountId, person.email) !== sourceId)
+      keepPeople()
+      stored.forgetCalendar(sourceId)
+    },
+
+    savePerson(sourceId: string): void {
+      people = people.map((person) =>
+        calendarSourceId(person.accountId, person.email) === sourceId ? { ...person, saved: true } : person,
+      )
+      keepPeople()
+    },
+
     async setCalendarColor(sourceId: string, color: string): Promise<void> {
       const { account, calendar, token } = await locate(sourceId)
+      if (calendar.person) {
+        // Another person's calendar is not in the account's list at Google; its color lives here.
+        people = people.map((person) =>
+          person.accountId === account.id && person.email === calendar.id ? { ...person, color } : person,
+        )
+        keepPeople()
+        return
+      }
       await providers[account.provider].setCalendarColor(token, calendar.id, color)
       calendarLists.set(
         account.id,

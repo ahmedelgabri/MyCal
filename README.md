@@ -73,7 +73,7 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 | --- | --- | --- |
 | `accounts.json` | Your account addresses and the Google refresh tokens | Tokens: yes |
 | `google-client.json` | Your Google client ID and secret | Yes |
-| `events.db` | Events you looked at: titles, times, places, descriptions, guests and their answers. With guest suggestions on, also the names and mail addresses of your contacts | **No** |
+| `events.db` | Events you looked at, yours and those of the people you added under People: titles, times, places, descriptions, guests and their answers. With guest suggestions on, also the names and mail addresses of your contacts | **No** |
 | `events.db`, calendars from links | The link of each, and the calendar's text as last fetched | Link: yes. Text: **no** |
 | `blocks.json` | Which block belongs to which event (IDs only) | No |
 | `notifications.json` | Whether notifications are on, and for which calendars | No |
@@ -136,6 +136,7 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 - **Colors:** hover a calendar in the sidebar and click its color dot.
 - **Notifications:** MyCal notifies you before events, at the alert times set on the event or its calendar. The notification has a Join button for meeting links; a click on it opens the event. Turn all of them off in Settings, or one calendar's with a right-click on it in the sidebar. macOS asks once whether MyCal may show notifications. If macOS Calendar already alerts for a calendar on this Mac, turn that calendar's notifications off in MyCal to avoid two alerts.
 - **Report a problem:** Help > Copy Debug Info puts MyCal's version, counts of accounts and calendars, the sync state and its recent problems on the clipboard. It holds no events, calendar names or addresses. Help > Report a Problem… opens a new issue to paste it into.
+- **Another person's calendar:** type their mail address under **People** in the sidebar. If their Google calendar is shared with one of your accounts you see their events; if not, only when they are busy. From the command menu, typing an address shows the calendar until MyCal quits, unless you click Keep.
 - **A calendar from a link:** for an account that does not let apps sign in, choose **Add calendar account**, **Calendar from a link…** and paste the calendar's private iCal (ICS) link. MyCal shows it read-only and fetches it again every 15 minutes; Settings can change that to 1, 5, 10 or 30. The link works like a password to the calendar, so MyCal keeps it encrypted.
 - **Declined invitations** are hidden unless "Show declined events" is on in Settings.
 - **Closing the window does not quit MyCal.** It stays in the menu bar, where it sends changes that wait for a connection and keeps its stored events fresh. Open it again from the menu bar icon or the Dock; quit with `⌘Q` or from the menu bar icon. Settings has "Open at login, in the menu bar", which is off unless you turn it on.

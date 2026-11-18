@@ -19,6 +19,7 @@ function context(): CommandContext {
     toggleSidebar: vi.fn<() => void>(),
     toggleCalendar: vi.fn<(sourceId: string) => void>(),
     showOnlyCalendar: vi.fn<(sourceId: string) => void>(),
+    showPerson: vi.fn<(address: string) => void>(),
   }
 }
 
@@ -41,6 +42,14 @@ describe('commandsFor', () => {
     )
     first?.run()
     expect(using.goTo).toHaveBeenCalledWith(new Date(2027, 2, 3))
+  })
+
+  it('offers to show the calendar of a typed mail address', () => {
+    const using = context()
+    const [first] = commandsFor(' ada@example.com ', using)
+    expect(first?.label).toBe('Show the calendar of ada@example.com')
+    first?.run()
+    expect(using.showPerson).toHaveBeenCalledWith('ada@example.com')
   })
 
   it('shows the key that does the same, where there is one', () => {

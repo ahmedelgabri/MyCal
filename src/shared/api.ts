@@ -39,6 +39,14 @@ export interface CalendarApi {
   updateEvent(change: EventChange): Promise<string[]>
   /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. Returns block warnings. */
   deleteEvent(sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean): Promise<string[]>
+  /**
+   * Shows another person's calendar next to the user's, by its mail address. Without sharing, Google
+   * only gives when the person is busy. `saved` keeps it in the sidebar for the next start.
+   */
+  lookUpPerson(address: string, saved: boolean): Promise<void>
+  removePerson(sourceId: string): Promise<void>
+  /** Keeps a person's calendar that was only looked up. */
+  savePerson(sourceId: string): Promise<void>
   /** The calendars MyCal reads from links. */
   listFeeds(): Promise<CalendarFeed[]>
   /** Subscribes to the calendar at a link (https or webcal). An empty title takes the calendar's own name. */
@@ -123,6 +131,9 @@ export const channels = {
   updateEvent: 'events:update',
   deleteEvent: 'events:delete',
   repeatOf: 'events:repeat-of',
+  lookUpPerson: 'people:look-up',
+  removePerson: 'people:remove',
+  savePerson: 'people:save',
   listFeeds: 'feeds:list',
   addFeed: 'feeds:add',
   removeFeed: 'feeds:remove',

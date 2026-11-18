@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { useSelector } from '@tanstack/react-store'
-import { useRef, type CSSProperties, type JSX } from 'react'
+import { useRef, useState, type CSSProperties, type JSX } from 'react'
 
 import type { AccountWithCalendars, CalendarFeed, MacCalendars, Provider, SourceError } from '../shared/types'
 import { colorFor } from './colors'
+import { ContactLine, useContactSuggestions } from './contact-suggestions'
+import { SearchList } from './SearchList'
 import { accountsQuery, feedsQuery, macAccountName, macCalendarsQuery, NO_MAC_CALENDARS, type Sources } from './sources'
 
 const PROVIDER_LABELS: Record<Provider, string> = { google: 'Google' }
@@ -18,6 +20,11 @@ export interface CalendarSourcesProps {
   /** Asks for a calendar's link and subscribes to it. */
   onAddFeed: () => void
   onRemoveFeed: (feed: CalendarFeed) => void
+  /** Shows another person's calendar, by its address, and keeps it in the sidebar. */
+  onLookUpPerson: (address: string) => void
+  onRemovePerson: (sourceId: string) => void
+  /** Keeps a person's calendar that was only looked up. */
+  onSavePerson: (sourceId: string) => void
   onColor: (sourceId: string, anchor: DOMRect) => void
   onRequestMacAccess: () => void
   onOpenMacSettings: () => void
@@ -103,9 +110,11 @@ function AccountGroup({
         </button>
       </div>
       <ul className="account-list">
-        {account.calendars.map((c) => (
-          <CalendarRow key={c.id} {...props} id={c.id} title={c.title} color={c.color ?? colorFor(index)} />
-        ))}
+        {account.calendars
+          .filter((c) => !c.person)
+          .map((c) => (
+            <CalendarRow key={c.id} {...props} id={c.id} title={c.title} color={c.color ?? colorFor(index)} />
+          ))}
       </ul>
     </li>
   )
@@ -147,6 +156,82 @@ function AddAccount({
         </button>
       </div>
     </details>
+  )
+}
+
+/**
+ * Other people's calendars, looked up by address: a field to add one, and a row for each with its
+ * checkbox and color. One that was only looked up from the command menu can be kept.
+ */
+function PeopleSection({
+  accounts,
+  ...props
+}: CalendarSourcesProps & { accounts: AccountWithCalendars[] }): JSX.Element | null {
+  const [address, setAddress] = useState('')
+  const suggestions = useContactSuggestions(address)
+  // A person's calendar is read through an account, so without one there is nobody to look up.
+  if (accounts.length === 0) return null
+  const people = accounts.flatMap((account) => account.calendars.filter((c) => c.person))
+  const lookUp = (typed: string): void => {
+    if (typed.trim() === '') return
+    props.onLookUpPerson(typed)
+    setAddress('')
+  }
+  return (
+    <section className="calendars" id="people-section">
+      <h2 className="section-title">People</h2>
+      <ul className="account-list">
+        {people.map((person) => (
+          <li className="account-group" key={person.id}>
+            <ul className="account-list">
+              <CalendarRow {...props} id={person.id} title={person.title} color={props.sources.colorOf(person.id)} />
+            </ul>
+            <div className="person-actions">
+              {person.person?.saved === false && (
+                <button
+                  type="button"
+                  className="sidebar-action"
+                  onClick={() => {
+                    props.onSavePerson(person.id)
+                  }}
+                >
+                  Keep
+                </button>
+              )}
+              <button
+                type="button"
+                className="sidebar-action"
+                aria-label={`Remove ${person.title}`}
+                onClick={() => {
+                  props.onRemovePerson(person.id)
+                }}
+              >
+                Remove
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="person-add">
+        <SearchList
+          type="email"
+          autoFocus={false}
+          placeholder="Show a person's calendar"
+          inputLabel="Person's mail address"
+          listLabel="Suggested people"
+          query={address}
+          onQuery={setAddress}
+          results={suggestions}
+          keyOf={(contact) => contact.email}
+          onPick={(contact) => {
+            lookUp(contact.email)
+          }}
+          onSubmit={lookUp}
+        >
+          {(contact) => <ContactLine contact={contact} />}
+        </SearchList>
+      </div>
+    </section>
   )
 }
 
@@ -266,6 +351,7 @@ export function CalendarSources(props: CalendarSourcesProps): JSX.Element {
         </ul>
         <AddAccount onAddAccount={props.onAddAccount} onAddFeed={props.onAddFeed} />
       </section>
+      <PeopleSection {...props} accounts={accounts?.accounts ?? []} />
       <FeedSection {...props} feeds={feeds} />
       <MacSection {...props} mac={mac} />
     </>

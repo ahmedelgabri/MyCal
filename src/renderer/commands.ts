@@ -25,6 +25,8 @@ export interface CommandContext {
   toggleSidebar: () => void
   toggleCalendar: (sourceId: string) => void
   showOnlyCalendar: (sourceId: string) => void
+  /** Shows another person's calendar until MyCal quits. */
+  showPerson: (address: string) => void
 }
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }
@@ -80,6 +82,17 @@ export function commandsFor(query: string, context: CommandContext): Command[] {
   const matching = allCommands(context).filter((command) =>
     words.every((word) => command.label.toLowerCase().includes(word)),
   )
+  const address = query.trim()
+  // A mail address by itself: whose calendar it is, is the only thing it can ask for.
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(address)) {
+    const show: Command = {
+      id: 'show-person',
+      label: `Show the calendar of ${address}`,
+      hint: 'Person',
+      run: () => context.showPerson(address),
+    }
+    return [show, ...matching]
+  }
   const date = parseDate(query, context.now, context.dayFirst)
   if (!date) return matching
   const goTo: Command = {

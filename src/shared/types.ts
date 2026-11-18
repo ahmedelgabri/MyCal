@@ -18,6 +18,11 @@ export interface AccountCalendar {
   writable: boolean
   /** The account's main calendar; Google only allows out of office, focus time and working locations there. */
   primary?: boolean
+  /**
+   * Another person's calendar, looked up by its address through this account. `saved` is false for one
+   * that is shown until MyCal quits.
+   */
+  person?: { saved: boolean }
 }
 
 export interface AccountWithCalendars extends Account {

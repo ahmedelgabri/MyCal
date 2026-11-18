@@ -77,15 +77,24 @@ export function createSources(client: QueryClient): Sources {
       color: feed.color ?? colorFor(accounts().length + i),
     }))
   // Account calendars without a provider color take the palette by account order.
-  const accountCalendars = (): (AccountCalendar & { email: string; color: string })[] =>
-    accounts().flatMap((account, i) =>
-      account.calendars.map((c) => ({ ...c, email: account.email, color: c.color ?? colorFor(i) })),
+  const accountCalendars = (): (AccountCalendar & { email: string; color: string })[] => {
+    // Each person looked up takes the next palette color after the accounts, so they tell apart from the
+    // account they are read through.
+    let person = accounts().length
+    return accounts().flatMap((account, i) =>
+      account.calendars.map((c) => {
+        const fallback = c.person ? colorFor(person) : colorFor(i)
+        if (c.person) person += 1
+        return { ...c, email: account.email, color: c.color ?? fallback }
+      }),
     )
+  }
   /** Every calendar as a choice in a list, named with its account. */
   const choices = (): (CalendarChoice & { writable: boolean })[] => [
     ...accountCalendars().map((c) => ({
       sourceId: c.id,
-      label: `${c.title} · ${c.email}`,
+      // Another person's calendar is named by its address; the account it is read through adds nothing.
+      label: c.person ? c.title : `${c.title} · ${c.email}`,
       color: c.color,
       writable: c.writable,
       ...(c.primary === true ? { specialTypes: true } : {}),
@@ -125,7 +134,7 @@ export function createSources(client: QueryClient): Sources {
       FALLBACK_COLOR,
     labelOf(sourceId) {
       const fromAccount = accountCalendars().find((c) => c.id === sourceId)
-      if (fromAccount) return { calendar: fromAccount.title, account: fromAccount.email }
+      if (fromAccount) return { calendar: fromAccount.title, account: fromAccount.person ? '' : fromAccount.email }
       const feed = feeds().find((f) => f.id === sourceId)
       if (feed) return { calendar: feed.title, account: feed.host }
       const fromMac = mac().calendars.find((c) => c.id === sourceId)

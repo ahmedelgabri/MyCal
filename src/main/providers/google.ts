@@ -382,6 +382,32 @@ function seriesRecurrence(master: GoogleEvent, fields: EventFields): { recurrenc
   return { recurrence: [`RRULE:${toRRule(fields.repeat, fields.allDay)}`, ...kept] }
 }
 
+/** When a person is busy, as events without any detail. For a calendar the user cannot read. */
+async function busyTimes(
+  api: string,
+  accessToken: string,
+  calendarId: string,
+  sourceId: string,
+  span: { timeMin: string; timeMax: string },
+): Promise<CalendarEvent[]> {
+  const answer = await postJson<{
+    calendars?: Record<string, { busy?: { start: string; end: string }[]; errors?: { reason: string }[] }>
+  }>(`${api}/freeBusy`, accessToken, { ...span, items: [{ id: calendarId }] })
+  const found = answer.calendars?.[calendarId]
+  if (!found || (found.errors?.length ?? 0) > 0) throw new ApiError(404, `There is no calendar for ${calendarId}.`)
+  return (found.busy ?? []).map(({ start, end }) => ({
+    id: `busy-${start}`,
+    sourceId,
+    title: 'Busy',
+    start: new Date(start).toISOString(),
+    end: new Date(end).toISOString(),
+    allDay: false,
+    busy: true,
+    recurring: false,
+    editable: false,
+  }))
+}
+
 /** Moves a series start or end by a wall-clock delta, in the series' own time zone. */
 function shiftGoogleTime(time: GoogleTime, deltaMs: number): GoogleTime {
   if (time.date !== undefined) return { date: shiftNaive(time.date, deltaMs) }
@@ -617,15 +643,21 @@ export function createGoogle(
     },
 
     async fetchEvents(accessToken, calendar, sourceId, range) {
-      const listed = await listEvents(api, accessToken, calendar.id, {
-        timeMin: range.start.toISOString(),
-        timeMax: range.end.toISOString(),
+      const span = { timeMin: range.start.toISOString(), timeMax: range.end.toISOString() }
+      const listed = await listEvents(api, accessToken, calendar.id, span).catch((error: unknown) => {
+        // Another person's calendar that is not shared with the user: Google still says when they are busy.
+        const hidden = error instanceof ApiError && (error.status === 403 || error.status === 404)
+        if (calendar.person && hidden) return 'not shared' as const
+        throw error
       })
+      if (listed === 'not shared') return { events: await busyTimes(api, accessToken, calendar.id, sourceId, span) }
       if (listed === null) throw new Error('Google refused to list the events')
       return {
-        events: listed.items.flatMap(
-          (item) => normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders) ?? [],
-        ),
+        events: listed.items.flatMap((item) => {
+          const event = normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders)
+          // A calendar shared as "free and busy only" gives its events without their titles.
+          return event ? [calendar.person && !hasText(item.summary) ? { ...event, title: 'Busy' } : event] : []
+        }),
         ...(listed.syncToken === undefined ? {} : { syncToken: listed.syncToken }),
       }
     },

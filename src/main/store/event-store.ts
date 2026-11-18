@@ -60,6 +60,8 @@ export interface EventStore {
   /** A choice the main process must know without a window, by name; null when never made. */
   setting: (name: string) => string | null
   saveSetting: (name: string, value: string) => void
+  /** Removes the events of one calendar. */
+  forgetCalendar: (sourceId: string) => void
   /** Removes everything for the calendars of an account. */
   forget: (accountId: string) => void
   close: () => void
@@ -382,6 +384,12 @@ export function openEventStore(file: string): EventStore {
 
     saveSetting(name, value) {
       db.prepare('INSERT OR REPLACE INTO settings VALUES (?, ?)').run(name, value)
+    },
+
+    forgetCalendar(sourceId) {
+      db.prepare('DELETE FROM events WHERE source_id = ?').run(sourceId)
+      db.prepare('DELETE FROM sync_tokens WHERE source_id = ?').run(sourceId)
+      deleteHeld.run(sourceId)
     },
 
     forget(accountId) {

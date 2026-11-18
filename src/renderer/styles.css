@@ -928,3 +928,21 @@ button.sync-status:hover {
   padding: 8px 16px;
   font-size: 13px;
 }
+
+/* Other people's calendars: what can be done with one, and the field to add one. */
+.person-actions {
+  display: flex;
+  gap: 8px;
+  padding: 0 6px 4px 30px;
+}
+
+.person-actions .sidebar-action {
+  width: auto;
+  font-size: 12px;
+}
+
+.person-add {
+  display: grid;
+  gap: 4px;
+  padding: 4px 6px;
+}
