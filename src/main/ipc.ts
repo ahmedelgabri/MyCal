@@ -63,6 +63,8 @@ const plainCodec: Codec = {
 const STALE_AFTER_MS = 20_000
 /** How often MyCal checks whether the stored events are due for a fill. */
 const FILL_CHECK_MS = 30 * 60 * 1000
+/** How often MyCal asks the accounts what changed. */
+const SYNC_MS = 60_000
 /** How often writes that wait for a connection are tried again. */
 const RETRY_WRITES_MS = 30_000
 
@@ -154,6 +156,12 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     })
   }
   setInterval(fillStore, FILL_CHECK_MS)
+  // Between fills, each calendar is asked only for what changed. That keeps events made elsewhere, and
+  // their alerts, current while MyCal has no window.
+  const syncChanges = (): void => {
+    void accounts.syncChanges()
+  }
+  setInterval(syncChanges, SYNC_MS)
   ipcMain.handle(channels.listAccounts, async () => {
     const listed = await accounts.list()
     fillStore()
@@ -206,6 +214,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   powerMonitor.on('resume', () => {
     void writes.drain()
     fillStore()
+    syncChanges()
     eventsChanged()
   })
 
@@ -294,7 +303,6 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
             : await accounts.refreshEvents(event.sourceId, startOf(event))
           return fresh.find((candidate) => candidate.id === event.id)
         },
-        refreshAhead: accounts.events,
         onOpenEvent: () => {
           openWindow()
           // A window that is open asks for the event now; one that just opened asks when it has loaded.

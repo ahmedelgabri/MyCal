@@ -19,6 +19,20 @@ export interface EventStore {
   readAny: (sourceId: string, range: TimeRange) => { events: CalendarEvent[]; fetchedAt: number | null }
   /** Replaces what is held for the range with a fresh fetch. Returns true if that changed any event. */
   write: (sourceId: string, range: TimeRange, events: CalendarEvent[], fetchedAt: number) => boolean
+  /**
+   * Stores what a sync reported: events that changed and IDs of events that are gone. Events outside the
+   * synced range are left out. `unknown` is true when a removed ID matches nothing stored, which
+   * happens when a whole series goes: its occurrences are stored under their own IDs.
+   */
+  applyChanges: (
+    sourceId: string,
+    changed: CalendarEvent[],
+    removed: string[],
+  ) => { changed: boolean; unknown: boolean }
+  /** The calendar's sync token and the range it covers, or null. */
+  syncToken: (sourceId: string) => { token: string; range: TimeRange } | null
+  /** Keeps the token of a full fetch of `range`; null forgets it. */
+  saveSyncToken: (sourceId: string, range: TimeRange, token: string | null) => void
   /** Forgets which ranges are held, so the next read fetches again. Used after a change made in MyCal. */
   invalidate: (sourceId: string) => void
   /** An account's calendar list as last fetched, so a start without a connection still knows its calendars. */
@@ -92,6 +106,12 @@ export function openEventStore(file: string): EventStore {
     CREATE TABLE IF NOT EXISTS pending_writes (
       key INTEGER PRIMARY KEY AUTOINCREMENT,
       data TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS sync_tokens (
+      source_id TEXT PRIMARY KEY,
+      token TEXT NOT NULL,
+      start_ms INTEGER NOT NULL,
+      end_ms INTEGER NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS held (
       source_id TEXT NOT NULL,
@@ -183,10 +203,64 @@ export function openEventStore(file: string): EventStore {
       deleteHeld.run(sourceId)
     },
 
+    syncToken(sourceId) {
+      const row = db.prepare('SELECT token, start_ms, end_ms FROM sync_tokens WHERE source_id = ?').get(sourceId)
+      if (!row) return null
+      return {
+        token: String(row['token']),
+        range: { start: new Date(Number(row['start_ms'])), end: new Date(Number(row['end_ms'])) },
+      }
+    },
+
+    saveSyncToken(sourceId, range, token) {
+      if (token === null) db.prepare('DELETE FROM sync_tokens WHERE source_id = ?').run(sourceId)
+      else {
+        db.prepare('INSERT OR REPLACE INTO sync_tokens VALUES (?, ?, ?, ?)').run(
+          sourceId,
+          token,
+          range.start.getTime(),
+          range.end.getTime(),
+        )
+      }
+    },
+
+    applyChanges(sourceId, changed, removed) {
+      const synced = this.syncToken(sourceId)?.range
+      const within = synced ? span(synced) : null
+      const result = { changed: false, unknown: false }
+      const selectOne = db.prepare('SELECT data FROM events WHERE source_id = ? AND id = ?')
+      const deleteOne = db.prepare('DELETE FROM events WHERE source_id = ? AND id = ?')
+      db.exec('BEGIN')
+      try {
+        for (const id of removed) {
+          if (deleteOne.run(sourceId, id).changes === 0) result.unknown = true
+          else result.changed = true
+        }
+        for (const event of changed) {
+          const start = toMs(event.start)
+          const end = toMs(event.end)
+          const data = JSON.stringify(event)
+          if (within && (start >= within.end || end <= within.start)) {
+            // It moved out of the range MyCal keeps.
+            if (deleteOne.run(sourceId, event.id).changes > 0) result.changed = true
+          } else if (selectOne.get(sourceId, event.id)?.['data'] !== data) {
+            insertEvent.run(sourceId, event.id, start, end, data)
+            result.changed = true
+          }
+        }
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+      return result
+    },
+
     forget(accountId) {
       // An account's calendars have source IDs that start with the account's ID and a slash.
       db.prepare('DELETE FROM events WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')
       db.prepare('DELETE FROM held WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')
+      db.prepare('DELETE FROM sync_tokens WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')
       db.prepare('DELETE FROM calendars WHERE account_id = ?').run(accountId)
     },
 

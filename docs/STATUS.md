@@ -93,11 +93,11 @@ UI work that does not need local data.
 - [x] A start without a connection: calendar lists are stored too, and a range that is only partly held shows the part that is
 - [x] Connection line at the bottom of the sidebar: Connected with the time of the last update, Offline or Cannot sync with the time the events on screen are from; a click tries again. MyCal also tries again when the Mac is back online, and looks for changes once a minute while in view
 - [x] Fill the store ahead of use: 3 months back to 12 months ahead for every Google calendar, at the start and again when the stored copy is older than 6 hours. One request per calendar; the days in view are still fetched again when older than 20 seconds
-- [ ] Google sync tokens, to fetch only what changed. Needs a check against a real account first: the docs do not say whether a sync limited to a time span returns a token
+- [x] Google sync tokens: the fill keeps the token of each calendar, and every minute MyCal asks each calendar only for what changed since. Checked against two real accounts: a list limited to a time span returns a token when it has no `orderBy`; a request with the token accepts `singleEvents` but refuses a time span. A token that is too old, or a removed ID that matches nothing stored (a deleted series), makes MyCal fetch that calendar in full again. Not yet seen with a real change
 - [ ] Calendars on this Mac in the store
 - [x] Changes in macOS Calendar show at once: the helper's `watch` command reports EventKit's change notifications, and the window reads the Mac calendars again. Tested with the fake helper; not yet seen with a real change in Calendar
 - [x] At wake from sleep MyCal sends waiting changes, fills the store if it is due and has the window look for changes. A return of the connection already did the same
-- [ ] Background sync into the database with Google sync tokens, about every minute
+- [x] Background sync into the database with Google sync tokens, every minute and at wake
 - [ ] The main process pushes changes to the window; no full reloads
 - [x] Prefetch the ranges next to the visible one: covered by the fill above
 - [x] Changes show at once: creating, moving, editing and deleting an event on a Google calendar is drawn immediately, marked as not saved, and sent from a queue kept on disk. Without a connection the queue waits and sends in order when the account answers again; a change the account refuses is undone with a message. Blocks follow once the account has the change. Replies, working locations, moves between calendars and blocks are still sent directly, after the queue
@@ -105,7 +105,7 @@ UI work that does not need local data.
 - [x] Menu bar icon with Open and Quit. Closing the window keeps MyCal running there: it sends waiting changes and keeps the stored events fresh, and the window's process is gone until it is opened again
 - [x] "Open at login, in the menu bar" in Settings, off by default. Not tested in an installed build; Electron's docs say login items only work reliably for a notarized app
 - [x] Reminders from Google (event reminders and calendar defaults) and from EventKit alarms
-- [x] Notifications from the main process: a timer per alert for its exact time, set again whenever the held events change; the event is read again 20 seconds before, and one that moved, was deleted or was declined stays quiet. The day ahead is fetched every minute. Not yet seen with a real account. Open: whether macOS App Nap slows the timers while MyCal has no window
+- [x] Notifications from the main process: a timer per alert for its exact time, set again whenever the held events change; the event is read again 20 seconds before, and one that moved, was deleted or was declined stays quiet. Changes made elsewhere arrive with the sync every minute. Not yet seen with a real account. Open: whether macOS App Nap slows the timers while MyCal has no window
 - [x] Notifications with a Join button for meeting links; clicking opens the event in MyCal
 - [x] Turn MyCal notifications on or off, in Settings for all and per calendar from the sidebar
 - [x] Blocks never notify (mirrors come with phase 5)

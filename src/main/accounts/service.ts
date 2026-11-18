@@ -49,6 +49,11 @@ export interface AccountService {
   events: (range: TimeRange) => Promise<EventsResult>
   /** Whether the accounts were reachable the last time MyCal tried. */
   syncStatus: () => SyncStatus
+  /**
+   * Asks every calendar that was filled what changed since, and stores it. One small request per
+   * calendar, so it can run every minute.
+   */
+  syncChanges: () => Promise<void>
   /** The events the store holds for a range, without asking the accounts. */
   storedEvents: (range: TimeRange) => Promise<CalendarEvent[]>
   /** Fetches one calendar's events for a range now, stores them and returns them. */
@@ -163,6 +168,35 @@ export function createAccountService(
     }
   }
 
+  /**
+   * Fetches a calendar's whole range, stores it and keeps the sync token that comes with it. Returns
+   * true if that changed any stored event.
+   */
+  async function fetchInFull(account: Account, calendar: RemoteCalendar, range: TimeRange): Promise<boolean> {
+    const sourceId = calendarSourceId(account.id, calendar.id)
+    const fresh = await reach(async () =>
+      providers[account.provider].fetchEvents(await accessTokenFor(account), calendar, sourceId, range),
+    )
+    stored.saveSyncToken(sourceId, range, fresh.syncToken ?? null)
+    return stored.write(sourceId, range, fresh.events, Date.now())
+  }
+
+  /** Stores what changed on one calendar since its last sync. Returns true if any stored event changed. */
+  async function syncCalendar(account: Account, calendar: RemoteCalendar): Promise<boolean> {
+    const sourceId = calendarSourceId(account.id, calendar.id)
+    const last = stored.syncToken(sourceId)
+    // No token yet: the fill gets the first one.
+    if (!last) return false
+    const changes = await reach(async () =>
+      providers[account.provider].fetchChanges(await accessTokenFor(account), calendar, sourceId, last.token),
+    )
+    const applied = changes && stored.applyChanges(sourceId, changes.changed, changes.removed)
+    // The token is too old, or something went that MyCal cannot find: start over.
+    if (!changes || !applied || applied.unknown) return fetchInFull(account, calendar, last.range)
+    stored.saveSyncToken(sourceId, last.range, changes.syncToken)
+    return applied.changed
+  }
+
   // One background fetch at a time per calendar and range; the window asks again while one is running.
   const refreshing = new Set<string>()
   /**
@@ -190,10 +224,12 @@ export function createAccountService(
     const outcomes = await settle(calendars, async (calendar) => {
       const sourceId = calendarSourceId(account.id, calendar.id)
       // The token is fetched with the events, so stored events can be shown without a connection.
-      const fetch = async (): Promise<CalendarEvent[]> =>
-        reach(async () =>
+      const fetch = async (): Promise<CalendarEvent[]> => {
+        const fetched = await reach(async () =>
           providers[account.provider].fetchEvents(await accessTokenFor(account), calendar, sourceId, range),
         )
+        return fetched.events
+      }
       const held = stored.read(sourceId, range)
       if (held !== null) {
         if (Date.now() - held.fetchedAt >= staleAfterMs) refreshInBackground(sourceId, range, fetch)
@@ -335,7 +371,9 @@ export function createAccountService(
 
     async refreshEvents(sourceId: string, range: TimeRange): Promise<CalendarEvent[]> {
       const { account, calendar, token } = await locate(sourceId)
-      const fresh = await reach(async () => providers[account.provider].fetchEvents(token, calendar, sourceId, range))
+      const { events: fresh } = await reach(async () =>
+        providers[account.provider].fetchEvents(token, calendar, sourceId, range),
+      )
       if (stored.write(sourceId, range, fresh, Date.now())) onEventsChanged()
       return fresh
     },
@@ -356,13 +394,24 @@ export function createAccountService(
           if (held !== null && now.getTime() - held.fetchedAt < FILL.everyMs) continue
           try {
             // oxlint-disable-next-line no-await-in-loop
-            const fresh = await reach(async () =>
-              providers[account.provider].fetchEvents(await accessTokenFor(account), calendar, sourceId, range),
-            )
-            if (stored.write(sourceId, range, fresh, Date.now())) changed = true
+            if (await fetchInFull(account, calendar, range)) changed = true
           } catch {
             // Not reachable now; the next fill tries again.
           }
+        }
+      }
+      if (changed) onEventsChanged()
+    },
+
+    async syncChanges(): Promise<void> {
+      let changed = false
+      for (const account of await store.list()) {
+        // oxlint-disable-next-line no-await-in-loop
+        const calendars = await calendarsOf(account).catch(() => [])
+        for (const calendar of calendars) {
+          // Not reachable now: the next sync tries again with the same token.
+          // oxlint-disable-next-line no-await-in-loop
+          if (await syncCalendar(account, calendar).catch(() => false)) changed = true
         }
       }
       if (changed) onEventsChanged()

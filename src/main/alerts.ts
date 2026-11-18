@@ -8,9 +8,8 @@ import { createNotifier } from './notifier'
 import type { TimeRange } from './providers/types'
 import { reminderText, type Reminder } from './reminders'
 
-/** How often the day ahead is fetched again, so events made elsewhere alert while MyCal has no window. */
-const REFRESH_MS = 60_000
-const DAY_MS = 24 * 60 * 60 * 1000
+/** The timers are also set again on this beat, as later alerts come within their reach. */
+const REPLAN_MS = 60_000
 
 const DEFAULT_PREFS: NotificationPrefs = { enabled: true, muted: [], use24Hour: true }
 
@@ -21,8 +20,6 @@ interface Deps {
   heldEvents: (range: TimeRange) => Promise<CalendarEvent[]>
   /** The event as its calendar has it right now; undefined if it is gone. */
   reread: (event: CalendarEvent) => Promise<CalendarEvent | undefined>
-  /** Reads a range the usual way, which fetches it again when it is stale. */
-  refreshAhead: (range: TimeRange) => Promise<unknown>
   /** The user clicked an alert: bring the window up and have it show the event. */
   onOpenEvent: () => void
 }
@@ -44,7 +41,7 @@ function readPrefs(file: string): NotificationPrefs {
 }
 
 /** Shows a macOS notification at each alert time of the events MyCal holds, from every calendar. */
-export function startAlerts({ file, heldEvents, reread, refreshAhead, onOpenEvent }: Deps): Alerts {
+export function startAlerts({ file, heldEvents, reread, onOpenEvent }: Deps): Alerts {
   let prefs = readPrefs(file)
   let eventToShow: CalendarEvent | null = null
   // Electron drops a notification's listeners when nothing refers to it any more.
@@ -86,15 +83,8 @@ export function startAlerts({ file, heldEvents, reread, refreshAhead, onOpenEven
     void notifier.plan()
   }
 
-  const refresh = async (): Promise<void> => {
-    const now = Date.now()
-    await refreshAhead({ start: new Date(now), end: new Date(now + DAY_MS) })
-    replan()
-  }
-  void refresh()
-  setInterval(() => {
-    void refresh()
-  }, REFRESH_MS)
+  replan()
+  setInterval(replan, REPLAN_MS)
 
   return {
     replan,

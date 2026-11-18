@@ -29,12 +29,17 @@ export interface ProviderAdapter {
   oauthClient(): Promise<OAuthClient>
   emailFromClaims(claims: Record<string, unknown>): string
   listCalendars(accessToken: string): Promise<RemoteCalendar[]>
-  fetchEvents(
+  fetchEvents(accessToken: string, calendar: RemoteCalendar, sourceId: string, range: TimeRange): Promise<FetchedEvents>
+  /**
+   * What changed on a calendar since a sync token was given. Null when the provider no longer accepts
+   * the token; the events must then be fetched in full again.
+   */
+  fetchChanges(
     accessToken: string,
     calendar: RemoteCalendar,
     sourceId: string,
-    range: TimeRange,
-  ): Promise<CalendarEvent[]>
+    syncToken: string,
+  ): Promise<EventChanges | null>
   createEvent(
     accessToken: string,
     calendar: RemoteCalendar,
@@ -107,6 +112,19 @@ export async function postJson<T>(
   const result = await sendJson<T>('POST', url, accessToken, body, headers)
   if (result === undefined) throw new Error(`POST ${new URL(url).pathname} returned no content`)
   return result
+}
+
+export interface FetchedEvents {
+  events: CalendarEvent[]
+  /** Given to `fetchChanges` later, it returns only what changed since this fetch. */
+  syncToken?: string
+}
+
+export interface EventChanges {
+  changed: CalendarEvent[]
+  /** IDs of events that were deleted or cancelled. */
+  removed: string[]
+  syncToken: string
 }
 
 export interface Page<T> {

@@ -14,7 +14,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 **What stays possible.**
 
-- An event created or moved elsewhere less than about a minute before its alert time can be missed or shown late. MyCal fetches the day ahead once a minute; sooner needs change notifications from Google, which need a server.
+- An event created or moved elsewhere less than about a minute before its alert time can be missed or shown late. MyCal asks Google what changed once a minute; sooner needs change notifications from Google, which need a server.
 - An alert that came due while the Mac slept shows at wake, if its event started less than 5 minutes ago.
 - macOS can slow the timers of an app that has no window (App Nap). Not measured yet.
 - Alerts set to email are ignored.

@@ -12,7 +12,15 @@ import type {
   WorkingLocationChange,
 } from '../../shared/types'
 import { localTimeZone, shiftNaive, wallClockShift } from './edits'
-import { collectPages, getJson, postJson, sendJson, type ProviderAdapter, type RemoteCalendar } from './types'
+import {
+  apiErrorMessage,
+  collectPages,
+  getJson,
+  postJson,
+  sendJson,
+  type ProviderAdapter,
+  type RemoteCalendar,
+} from './types'
 
 /** Where MyCal talks to Google. End-to-end tests point these at a local stand-in. */
 export interface GoogleEndpoints {
@@ -170,6 +178,37 @@ interface GoogleCalendarListPage {
 interface GoogleEventsPage {
   items: GoogleEvent[]
   nextPageToken?: string
+  /** On the last page of a list that has no `orderBy`. */
+  nextSyncToken?: string
+}
+
+/**
+ * Every page of an events list, as single occurrences, with the sync token of the last page. Null when
+ * Google answers 410 Gone: the sync token in `query` is too old.
+ */
+async function listEvents(
+  api: string,
+  accessToken: string,
+  calendarId: string,
+  query: Record<string, string>,
+  pageToken?: string,
+): Promise<{ items: GoogleEvent[]; syncToken?: string } | null> {
+  const url = new URL(eventUrl(api, calendarId))
+  url.search = new URLSearchParams({
+    ...query,
+    singleEvents: 'true',
+    maxResults: '2500',
+    ...(pageToken === undefined ? {} : { pageToken }),
+  }).toString()
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } })
+  if (res.status === 410) return null
+  if (!res.ok) throw new Error(apiErrorMessage(res.status, await res.text()))
+  const page = (await res.json()) as GoogleEventsPage
+  if (!hasText(page.nextPageToken)) {
+    return { items: page.items, ...(page.nextSyncToken === undefined ? {} : { syncToken: page.nextSyncToken }) }
+  }
+  const rest = await listEvents(api, accessToken, calendarId, query, page.nextPageToken)
+  return rest && { ...rest, items: [...page.items, ...rest.items] }
 }
 
 /** All-day events carry a date; timed ones a date-time with offset, stored as a UTC instant. */
@@ -451,21 +490,30 @@ export function createGoogle(
     },
 
     async fetchEvents(accessToken, calendar, sourceId, range) {
-      const items = await collectPages(async (cursor) => {
-        const url = new URL(eventUrl(api, calendar.id))
-        url.search = new URLSearchParams({
-          timeMin: range.start.toISOString(),
-          timeMax: range.end.toISOString(),
-          singleEvents: 'true',
-          maxResults: '2500',
-          ...(cursor === undefined ? {} : { pageToken: cursor }),
-        }).toString()
-        const page = await getJson<GoogleEventsPage>(url.toString(), accessToken)
-        return { items: page.items, next: page.nextPageToken }
+      const listed = await listEvents(api, accessToken, calendar.id, {
+        timeMin: range.start.toISOString(),
+        timeMax: range.end.toISOString(),
       })
-      return items.flatMap(
-        (item) => normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders) ?? [],
-      )
+      if (listed === null) throw new Error('Google refused to list the events')
+      return {
+        events: listed.items.flatMap(
+          (item) => normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders) ?? [],
+        ),
+        ...(listed.syncToken === undefined ? {} : { syncToken: listed.syncToken }),
+      }
+    },
+
+    async fetchChanges(accessToken, calendar, sourceId, syncToken) {
+      // Google keeps the time span of the list the token came from; it refuses one given again.
+      const listed = await listEvents(api, accessToken, calendar.id, { syncToken })
+      if (listed?.syncToken === undefined) return null
+      return {
+        changed: listed.items.flatMap(
+          (item) => normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders) ?? [],
+        ),
+        removed: listed.items.filter((item) => item.status === 'cancelled').map((item) => item.id),
+        syncToken: listed.syncToken,
+      }
     },
   }
 }

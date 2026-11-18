@@ -32,7 +32,7 @@ function google(reachable: boolean): Providers {
   const adapter: Partial<ProviderAdapter> = {
     oauthClient: async () => ({ authorizeUrl: '', tokenUrl: 'https://token.invalid', clientId: 'id', scopes: [] }),
     listCalendars: async () => answer([{ id: 'work', title: 'Work', writable: true }]),
-    fetchEvents: async () => answer([standup]),
+    fetchEvents: async () => answer({ events: [standup] }),
   }
   return { google: adapter as ProviderAdapter }
 }
@@ -106,5 +106,59 @@ describe('account service without a connection', () => {
     // Further out than the fill reaches, there is nothing to show.
     const farOut = { start: new Date('2028-07-01T00:00:00Z'), end: new Date('2028-07-08T00:00:00Z') }
     expect((await start(google(false), events).service.events(farOut)).errors).toHaveLength(1)
+  })
+})
+
+const titles = async (service: AccountService): Promise<string[]> =>
+  (await service.storedEvents(week)).map((event) => event.title)
+
+describe('account service sync', () => {
+  const today = new Date('2026-11-18T12:00:00Z')
+  const renamed = { ...standup, title: 'Daily sync' }
+  const lunch = {
+    ...standup,
+    id: 'lunch',
+    title: 'Lunch',
+    start: '2026-11-18T12:00:00.000Z',
+    end: '2026-11-18T13:00:00.000Z',
+  }
+
+  /** A filled store, and a Google that answers the next sync with `changes`. */
+  async function filled(changes: Awaited<ReturnType<ProviderAdapter['fetchChanges']>>): Promise<{
+    service: AccountService
+    fetches: () => number
+  }> {
+    const providers = google(true)
+    let fetches = 0
+    providers.google.fetchEvents = async (): ReturnType<ProviderAdapter['fetchEvents']> => {
+      fetches += 1
+      return { events: fetches === 1 ? [standup] : [lunch], syncToken: `token-${fetches}` }
+    }
+    providers.google.fetchChanges = async (): ReturnType<ProviderAdapter['fetchChanges']> => changes
+    const { service } = start(providers, openEventStore(':memory:'))
+    await service.fillStore(today)
+    return { service, fetches: () => fetches }
+  }
+  it('stores what changed and what went, without fetching everything again', async () => {
+    const changed = await filled({ changed: [renamed, lunch], removed: [], syncToken: 'next' })
+    await changed.service.syncChanges()
+    expect(await titles(changed.service)).toEqual(['Daily sync', 'Lunch'])
+
+    const removed = await filled({ changed: [], removed: ['standup'], syncToken: 'next' })
+    await removed.service.syncChanges()
+    expect(await titles(removed.service)).toEqual([])
+    expect(removed.fetches()).toBe(1)
+  })
+
+  it('fetches everything again when the token is too old, or when something unknown went', async () => {
+    const expired = await filled(null)
+    await expired.service.syncChanges()
+    expect(await titles(expired.service)).toEqual(['Lunch'])
+
+    // A deleted series comes as one ID, while its occurrences are stored under their own.
+    const series = await filled({ changed: [], removed: ['some-series'], syncToken: 'next' })
+    await series.service.syncChanges()
+    expect(await titles(series.service)).toEqual(['Lunch'])
+    expect(series.fetches()).toBe(2)
   })
 })
