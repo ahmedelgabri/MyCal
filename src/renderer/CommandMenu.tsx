@@ -2,6 +2,7 @@ import { useState, type JSX } from 'react'
 
 import { commandsFor, type Command, type CommandContext } from './commands'
 import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog'
+import { useContactSuggestions } from './contact-suggestions'
 import { openPopup } from './popup'
 import { SearchList } from './SearchList'
 
@@ -13,6 +14,7 @@ function CommandMenu({
   close: (command: Command | null) => void
 }): JSX.Element {
   const [query, setQuery] = useState('')
+  const people = useContactSuggestions(query)
   return (
     <Dialog
       open
@@ -23,12 +25,12 @@ function CommandMenu({
       <DialogContent className="gap-2 sm:max-w-lg" showCloseButton={false}>
         <DialogTitle className="sr-only">Command menu</DialogTitle>
         <SearchList
-          placeholder="Go to a date, or search for a command"
+          placeholder="Go to a date, find a person, or search for a command"
           inputLabel="Command"
           listLabel="Commands"
           query={query}
           onQuery={setQuery}
-          results={commandsFor(query, context)}
+          results={commandsFor(query, context, people)}
           keyOf={(command) => command.id}
           onPick={close}
         >

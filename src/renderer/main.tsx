@@ -90,9 +90,6 @@ window.calendar.onOpenCommandMenu(() => {
     now,
     dayFirst: isDayFirst(),
     dayCount: settings.get().dayCount,
-    calendars: sources
-      .calendars()
-      .map(({ sourceId, label }) => ({ sourceId, label, visible: sources.isVisible(sourceId) })),
     keyFor: (action) => displayKey(keys[action]),
     goTo: (date) => {
       view.gotoDate(date)
@@ -109,12 +106,6 @@ window.calendar.onOpenCommandMenu(() => {
       openSettings(settings)
     },
     toggleSidebar,
-    toggleCalendar: (sourceId) => {
-      sources.toggle(sourceId)
-    },
-    showOnlyCalendar: (sourceId) => {
-      sources.showOnly(sourceId)
-    },
     showPerson: (address) => {
       void lookUpPerson(address, false)
     },

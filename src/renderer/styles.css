@@ -929,7 +929,7 @@ button.sync-status:hover {
   font-size: 13px;
 }
 
-/* Other people's calendars: what can be done with one, and the field to add one. */
+/* Other people's calendars: what can be done with one, and the field that looks one up. */
 .person-actions {
   display: flex;
   gap: 8px;
@@ -941,8 +941,7 @@ button.sync-status:hover {
   font-size: 12px;
 }
 
-.person-add {
+.person-search {
   display: grid;
   gap: 4px;
-  padding: 4px 6px;
 }

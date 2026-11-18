@@ -1,3 +1,4 @@
+import type { Contact } from '../shared/types'
 import { parseDate } from './go-to-date'
 
 /** One line of the command menu. */
@@ -15,7 +16,6 @@ export interface CommandContext {
   dayFirst: boolean
   /** How many days the days view shows. */
   dayCount: number
-  calendars: { sourceId: string; label: string; visible: boolean }[]
   /** The key for an action, as shown to the user; empty when it has none. */
   keyFor: (action: 'today' | 'dayView' | 'weekView' | 'monthView' | 'yearView' | 'settings' | 'toggleSidebar') => string
   goTo: (date: Date) => void
@@ -23,8 +23,6 @@ export interface CommandContext {
   newEvent: () => void
   openSettings: () => void
   toggleSidebar: () => void
-  toggleCalendar: (sourceId: string) => void
-  showOnlyCalendar: (sourceId: string) => void
   /** Shows another person's calendar until MyCal quits. */
   showPerson: (address: string) => void
 }
@@ -56,42 +54,32 @@ function allCommands(context: CommandContext): Command[] {
       ...withHint(keyFor('toggleSidebar')),
       run: context.toggleSidebar,
     },
-    ...context.calendars.flatMap(({ sourceId, label, visible }) => [
-      {
-        id: `only:${sourceId}`,
-        label: `Show only ${label}`,
-        hint: 'Calendar',
-        run: () => context.showOnlyCalendar(sourceId),
-      },
-      {
-        id: `toggle:${sourceId}`,
-        label: `${visible ? 'Hide' : 'Show'} ${label}`,
-        hint: 'Calendar',
-        run: () => context.toggleCalendar(sourceId),
-      },
-    ]),
   ]
 }
 
+const showPerson = (context: CommandContext, address: string, name?: string): Command => ({
+  id: `person:${address}`,
+  label: `Show the calendar of ${name ?? address}`,
+  hint: name === undefined ? 'Person' : address,
+  run: () => context.showPerson(address),
+})
+
 /**
  * The commands that match what is typed: every word must be in the command's name. Text that reads as a
- * date, such as "tomorrow", "18 nov" or "week 47", gives "Go to" that date first.
+ * date, such as "tomorrow", "18 nov" or "week 47", gives "Go to" that date first. `people` are the
+ * contacts that match the text; each gives a command that shows that person's calendar.
  */
-export function commandsFor(query: string, context: CommandContext): Command[] {
+export function commandsFor(query: string, context: CommandContext, people: Contact[] = []): Command[] {
   const words = query.toLowerCase().split(/\s+/u).filter(Boolean)
-  const matching = allCommands(context).filter((command) =>
-    words.every((word) => command.label.toLowerCase().includes(word)),
-  )
+  const matching = [
+    ...allCommands(context).filter((command) => words.every((word) => command.label.toLowerCase().includes(word))),
+    ...people.map((person) => showPerson(context, person.email, person.name)),
+  ]
   const address = query.trim()
   // A mail address by itself: whose calendar it is, is the only thing it can ask for.
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(address)) {
-    const show: Command = {
-      id: 'show-person',
-      label: `Show the calendar of ${address}`,
-      hint: 'Person',
-      run: () => context.showPerson(address),
-    }
-    return [show, ...matching]
+    const typed = showPerson(context, address)
+    return [typed, ...matching.filter((command) => command.id !== typed.id)]
   }
   const date = parseDate(query, context.now, context.dayFirst)
   if (!date) return matching

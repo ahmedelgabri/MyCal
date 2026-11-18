@@ -3,7 +3,7 @@ import { useSelector, type ReadonlyStore, type Store } from '@tanstack/react-sto
 import type { JSX } from 'react'
 
 import type { AccountWithCalendars, SyncStatus } from '../shared/types'
-import { CalendarSources, type CalendarSourcesProps } from './CalendarSources'
+import { CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
 import { Logo } from './Logo'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
 import type { SettingsStore } from './settings'
@@ -71,6 +71,7 @@ export function App(props: Props): JSX.Element {
           <section className="mini" id="mini" aria-label="Month overview">
             <MiniMonth state={props.miniMonth} settings={settings} onPick={props.onPickDate} />
           </section>
+          <PersonSearch onLookUpPerson={props.sources.onLookUpPerson} />
           <div className="sidebar-scroll" id="calendar-sources">
             <CalendarSources {...props.sources} />
           </div>

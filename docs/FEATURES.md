@@ -19,7 +19,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Change a calendar's color | ✅ | Written back to Google or macOS, so other apps show the same color. |
 | Outlook | ⬜ | Removed for now. An earlier version is in the git history. |
 | Calendars from a link (ICS) | 🧪 | Read-only, for accounts that do not let apps sign in: paste the calendar's private iCal link (https or webcal). MyCal reads events, series with their changed and left-out days, time zones from the feed, guests and alerts. It fetches the link again every 15 minutes (Settings: 1, 5, 10, 15 or 30), keeps the last text for use without a connection, and marks the calendar in the sidebar when the link fails. Not yet tried with a real feed from Google or Outlook. |
-| Other people's calendars | 🧪 | Type a person's mail address under People in the sidebar, or in the command menu, to see their Google calendar next to yours. If it is shared with one of your accounts you see their events, read-only; if not, only when they are busy. A person added in the sidebar stays; one from the command menu stays until MyCal quits unless you click Keep. Each has a color and a checkbox like a calendar. A meeting you both are in is drawn once, as a stack. Not yet tried with real accounts. |
+| Other people's calendars | 🧪 | Type a person's mail address in the field under the mini calendar, or in the command menu, to see their Google calendar next to yours. If it is shared with one of your accounts you see their events, read-only; if not, only when they are busy. A person added in the sidebar stays; one from the command menu stays until MyCal quits unless you click Keep. With guest suggestions on, both places also find people by name. Each has a color and a checkbox like a calendar. A meeting you both are in is drawn once, as a stack. Not yet tried with real accounts. |
 | Primary account and devices | ⬜ | Planned. The primary account manages the others. |
 
 ## Views and navigation
@@ -43,7 +43,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Canvas panning | ✅ | In the day and week views, pan the grid freely with the trackpad, diagonally too: day headers move only sideways, hour labels only up and down. A pan has no end and comes to rest on a day boundary, so a week can start on any day; the title and the mini month follow. Today and the arrows jump. No scrollbars in the calendar area. The month view scrolls up and down through the weeks, also without end, and rests on a week. |
 | Mini month highlights | ✅ | Highlight the visible range. The mini month stays fixed; the calendar list below it scrolls. |
 | Week start and time format | ✅ | Settings. Default: Monday and 24 hour time. |
-| Command menu | ⬜ | `⌘K`: views, go to date, calendars, new event. |
+| Command menu | ⬜ | `⌘K`: views, go to date, people's calendars, new event. |
 
 ## Keyboard shortcuts
 
@@ -63,7 +63,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 
 Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys `2` to `6` show that many days and `7` shows the week; they are fixed.
 
-**Command menu (`⌘K`, or View > Command Menu…).** Type to find a command: the views, today, a new event, Settings, the sidebar, and "Show only", "Hide" or "Show" for each calendar. Type a date to go there: `tomorrow`, `friday`, `next friday`, `18 nov`, `nov 18 2027`, `18/11`, `2026-12-01`, `december`, `2027` or `week 47`. A date without a year means the next time it comes.
+**Command menu (`⌘K`, or View > Command Menu…).** Type to find a command: the views, today, a new event, Settings and the sidebar. Calendars are shown and hidden in the sidebar, not here. Type a mail address, or a name when guest suggestions are on, to show that person's calendar. Type a date to go there: `tomorrow`, `friday`, `next friday`, `18 nov`, `nov 18 2027`, `18/11`, `2026-12-01`, `december`, `2027` or `week 47`. A date without a year means the next time it comes.
 
 ## Events
 

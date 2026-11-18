@@ -159,24 +159,51 @@ function AddAccount({
   )
 }
 
+/** The field that shows another person's calendar, by name or address. It stays above the scrolling lists. */
+export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onLookUpPerson'>): JSX.Element | null {
+  const accounts = useQuery(accountsQuery).data?.accounts ?? []
+  const [address, setAddress] = useState('')
+  const suggestions = useContactSuggestions(address)
+  // A person's calendar is read through an account, so without one there is nobody to look up.
+  if (accounts.length === 0) return null
+  const lookUp = (typed: string): void => {
+    if (typed.trim() === '') return
+    onLookUpPerson(typed)
+    setAddress('')
+  }
+  return (
+    <div className="person-search" id="person-search">
+      <SearchList
+        type="email"
+        autoFocus={false}
+        placeholder="Show a person's calendar"
+        inputLabel="Person's mail address"
+        listLabel="Suggested people"
+        query={address}
+        onQuery={setAddress}
+        results={suggestions}
+        keyOf={(contact) => contact.email}
+        onPick={(contact) => {
+          lookUp(contact.email)
+        }}
+        onSubmit={lookUp}
+      >
+        {(contact) => <ContactLine contact={contact} />}
+      </SearchList>
+    </div>
+  )
+}
+
 /**
- * Other people's calendars, looked up by address: a field to add one, and a row for each with its
- * checkbox and color. One that was only looked up from the command menu can be kept.
+ * Other people's calendars: a row for each with its checkbox and color. One that was only looked up
+ * from the command menu can be kept.
  */
 function PeopleSection({
   accounts,
   ...props
 }: CalendarSourcesProps & { accounts: AccountWithCalendars[] }): JSX.Element | null {
-  const [address, setAddress] = useState('')
-  const suggestions = useContactSuggestions(address)
-  // A person's calendar is read through an account, so without one there is nobody to look up.
-  if (accounts.length === 0) return null
   const people = accounts.flatMap((account) => account.calendars.filter((c) => c.person))
-  const lookUp = (typed: string): void => {
-    if (typed.trim() === '') return
-    props.onLookUpPerson(typed)
-    setAddress('')
-  }
+  if (people.length === 0) return null
   return (
     <section className="calendars" id="people-section">
       <h2 className="section-title">People</h2>
@@ -212,25 +239,6 @@ function PeopleSection({
           </li>
         ))}
       </ul>
-      <div className="person-add">
-        <SearchList
-          type="email"
-          autoFocus={false}
-          placeholder="Show a person's calendar"
-          inputLabel="Person's mail address"
-          listLabel="Suggested people"
-          query={address}
-          onQuery={setAddress}
-          results={suggestions}
-          keyOf={(contact) => contact.email}
-          onPick={(contact) => {
-            lookUp(contact.email)
-          }}
-          onSubmit={lookUp}
-        >
-          {(contact) => <ContactLine contact={contact} />}
-        </SearchList>
-      </div>
     </section>
   )
 }
