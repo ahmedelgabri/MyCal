@@ -1,4 +1,10 @@
-# MyCal
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/mark-dark.svg">
+    <img src="docs/brand/mark-light.svg" alt="" width="40" height="40" align="top">
+  </picture>
+  MyCal
+</h1>
 
 Personal macOS desktop calendar for several Google accounts and every calendar configured on the Mac. The goal is to block time across calendars, with or without showing details. The UI is inspired by Notion Calendar.
 
@@ -102,6 +108,20 @@ xattr -dr com.apple.quarantine /Applications/MyCal.app
 The OAuth client IDs from `.env.local` are built into the app, so the other Mac needs no setup. A Mac with device management may block unsigned apps or calendar access.
 
 If an account does not allow third-party OAuth apps, add it to macOS Calendar instead. MyCal then reads it through "This Mac".
+
+## Branding
+
+The mark is a sun rising over a line: a new day on the calendar. Its red, `#e5533a`, is also the app's accent color, used for today and the current time.
+
+| Where                                               | File                                            |
+| --------------------------------------------------- | ----------------------------------------------- |
+| App icon on macOS 26 and later, in every icon style | `build/icon.icon`, a layered Icon Composer file |
+| App icon on older macOS, and the DMG                | `build/icon.icns`                               |
+| Dock icon while MyCal runs, light and dark          | `resources/brand/`                              |
+| Logo in the sidebar                                 | `src/renderer/Logo.tsx`                         |
+| The mark as SVG                                     | `docs/brand/`                                   |
+
+Building the app icon needs Xcode 26 or later.
 
 ## How it works
 

@@ -152,7 +152,7 @@ A first idea, not settled. Revisit once the app can be tested on a second laptop
 
 ### Phase 8: polish
 
-- [x] App icon and logo: the sunrise mark. `build/icon.icns` for the packaged app, a Dock icon that follows light and dark, and the mark with the name at the top of the sidebar. The menu bar icon comes with background running in phase 3
+- [x] App icon and logo: the sunrise mark. `build/icon.icon` for the packaged app, which macOS 26 and later draw in every icon style (`build/icon.icns` for older macOS and the DMG), a Dock icon that follows light and dark, and the mark with the name at the top of the sidebar. The menu bar icon comes with background running in phase 3
 - [ ] Banner and one-click reconnect for disconnected accounts
 - [ ] Read-only ICS feeds for accounts without API access
 - [ ] More end-to-end tests: edit, delete, move, "This event" and "All events", blocks, colors, Mac calendars
