@@ -22,6 +22,8 @@ export interface AccountCalendar {
 
 export interface AccountWithCalendars extends Account {
   calendars: AccountCalendar[]
+  /** The provider no longer accepts MyCal's sign-in for this account; the user must sign in again. */
+  needsSignIn?: true
 }
 
 export interface AccountsResult {

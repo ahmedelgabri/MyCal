@@ -39,6 +39,11 @@ export interface FakeGoogle {
   offline: boolean
   /** While true, every change to an event is refused, as for a calendar the user may not change. */
   refuseWrites: boolean
+  /**
+   * While true, Google has taken MyCal's access back: the API answers 401 and a refresh token gets
+   * `invalid_grant`. A new sign-in in the browser still works, and sets this to false.
+   */
+  revoked: boolean
   close: () => Promise<void>
 }
 
@@ -218,9 +223,21 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
 
   async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-    if (handleOAuth(url, res, email)) return
-
     const text = await readBody(req)
+    if (url.pathname === '/token' && google.revoked) {
+      if (text.includes('grant_type=refresh_token')) {
+        sendJson(res, 400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' })
+        return
+      }
+      // A new sign-in: access is back.
+      google.revoked = false
+    }
+    if (handleOAuth(url, res, email)) return
+    if (google.revoked) {
+      sendJson(res, 401, { error: { message: 'Invalid Credentials' } })
+      return
+    }
+
     const request: ApiRequest = {
       method: req.method ?? 'GET',
       path: url.pathname.replace(/^\/calendar\/v3/u, ''),
@@ -274,6 +291,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     writes,
     offline: false,
     refuseWrites: false,
+    revoked: false,
     close: async () =>
       new Promise((resolve) => {
         server.close(() => {

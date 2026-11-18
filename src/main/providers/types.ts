@@ -94,6 +94,16 @@ export function apiErrorMessage(status: number, body: string): string {
 }
 
 /** Sends a JSON request; returns the parsed body, or undefined for 204 No Content. */
+/** A provider's refusal, with its HTTP status, so a caller can tell "sign in again" (401) from the rest. */
+export class ApiError extends Error {
+  public readonly status: number
+
+  public constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
 export async function sendJson<T>(
   method: 'POST' | 'PATCH' | 'DELETE',
   url: string,
@@ -107,7 +117,7 @@ export async function sendJson<T>(
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!res.ok) {
-    throw new Error(apiErrorMessage(res.status, await res.text()))
+    throw new ApiError(res.status, apiErrorMessage(res.status, await res.text()))
   }
   return res.status === 204 ? undefined : ((await res.json()) as T)
 }
@@ -153,7 +163,7 @@ export async function collectPages<T>(load: (cursor?: string) => Promise<Page<T>
 export async function getJson<T>(url: string, accessToken: string, headers: Record<string, string> = {}): Promise<T> {
   const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}`, ...headers } })
   if (!res.ok) {
-    throw new Error(apiErrorMessage(res.status, await res.text()))
+    throw new ApiError(res.status, apiErrorMessage(res.status, await res.text()))
   }
   return (await res.json()) as T
 }

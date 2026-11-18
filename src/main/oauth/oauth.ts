@@ -27,7 +27,18 @@ interface TokenResponse {
 }
 
 /** `openBrowser` shows the provider's sign-in page; the provider then redirects to a local receiver. */
-export async function signIn(client: OAuthClient, openBrowser: (url: string) => Promise<void>): Promise<TokenSet> {
+/**
+ * The provider no longer accepts a refresh token: the user took MyCal's access away, changed the
+ * password, or the sign-in ran out. Only a new sign-in helps.
+ */
+export class SignInExpiredError extends Error {}
+
+/** `loginHint` is the address the sign-in page starts with, for signing in to a known account again. */
+export async function signIn(
+  client: OAuthClient,
+  openBrowser: (url: string) => Promise<void>,
+  loginHint?: string,
+): Promise<TokenSet> {
   const pkce = createPkce()
   const state = randomState()
   const receiver = await startLoopbackReceiver(state)
@@ -44,6 +55,7 @@ export async function signIn(client: OAuthClient, openBrowser: (url: string) => 
       code_challenge: pkce.challenge,
       code_challenge_method: 'S256',
       ...client.extraAuthorizeParams,
+      ...(loginHint === undefined ? {} : { login_hint: loginHint }),
     }).toString()
 
     await openBrowser(url.toString())
@@ -78,7 +90,8 @@ async function requestToken(client: OAuthClient, params: Record<string, string>)
   })
   const json = (await res.json()) as TokenResponse & { error?: string; error_description?: string }
   if (!res.ok) {
-    throw new Error(`Token request failed: ${json.error_description ?? json.error ?? res.status}`)
+    const message = `Token request failed: ${json.error_description ?? json.error ?? res.status}`
+    throw json.error === 'invalid_grant' ? new SignInExpiredError(message) : new Error(message)
   }
 
   return {

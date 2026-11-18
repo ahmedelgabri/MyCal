@@ -20,6 +20,12 @@ const api: CalendarApi = {
   listAccounts: async () => invoke('listAccounts'),
   addAccount: async (provider) => invoke('addAccount', provider),
   removeAccount: async (id) => invoke('removeAccount', id),
+  reconnectAccount: async (id) => invoke('reconnectAccount', id),
+  onAccountsChanged: (listener) => {
+    ipcRenderer.on(channels.onAccountsChanged, () => {
+      listener()
+    })
+  },
   events: async (start, end) => invoke('events', start, end),
   createEvent: async (sourceId, fields) => invoke('createEvent', sourceId, fields),
   updateEvent: async (change) => invoke('updateEvent', change),

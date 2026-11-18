@@ -25,6 +25,10 @@ export interface CalendarApi {
   listAccounts(): Promise<AccountsResult>
   addAccount(provider: Provider): Promise<Account>
   removeAccount(id: string): Promise<void>
+  /** Signs in again to an account that is signed out. Opens the browser; resolves when the sign-in is done. */
+  reconnectAccount(id: string): Promise<void>
+  /** An account was found signed out, or was signed in again; list the accounts again. */
+  onAccountsChanged(listener: () => void): void
   /** Start and end are ISO 8601 instants. */
   events(start: string, end: string): Promise<EventsResult>
   createEvent(sourceId: string, fields: EventFields): Promise<CalendarEvent>
@@ -87,6 +91,8 @@ export const channels = {
   listAccounts: 'accounts:list',
   addAccount: 'accounts:add',
   removeAccount: 'accounts:remove',
+  reconnectAccount: 'accounts:reconnect',
+  onAccountsChanged: 'accounts:changed',
   events: 'events:range',
   createEvent: 'events:create',
   updateEvent: 'events:update',

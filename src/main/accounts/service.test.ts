@@ -52,6 +52,7 @@ function start(providers: Providers, events: EventStore): { service: AccountServ
     events,
     staleAfterMs: 60_000,
     onEventsChanged: vi.fn<() => void>(),
+    onAccountsChanged: vi.fn<() => void>(),
     onSyncStatus: (status) => {
       statuses.push(status)
     },
@@ -160,5 +161,21 @@ describe('account service sync', () => {
     await series.service.syncChanges()
     expect(await titles(series.service)).toEqual(['Lunch'])
     expect(series.fetches()).toBe(2)
+  })
+})
+
+describe('a signed-out account', () => {
+  it('is marked, keeps showing what MyCal holds, and comes back after a new sign-in', async () => {
+    const events = openEventStore(':memory:')
+    await start(google(true), events).service.events(week)
+
+    // After a restart the access token is gone, and Google refuses the refresh token.
+    const providers = google(true)
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'invalid_grant' }, { status: 400 }))
+    const { service } = start(providers, events)
+    const listed = await service.list()
+    expect(listed.accounts[0]).toMatchObject({ email: account.email, needsSignIn: true })
+    expect(listed.errors).toEqual([])
+    expect((await service.events(week)).events.map((e) => e.title)).toEqual(['Standup'])
   })
 })

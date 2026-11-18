@@ -183,6 +183,9 @@ flushSync(() => {
       }}
       sync={syncStatus}
       onRetrySync={syncNow}
+      onSignInAgain={(account) => {
+        void signInAgain(account)
+      }}
       sources={{
         sources,
         onAddAccount: (provider) => {
@@ -300,6 +303,19 @@ async function addAccount(provider: Provider): Promise<void> {
     toast(errorText(error))
   }
 }
+
+async function signInAgain(account: { id: string; email: string }): Promise<void> {
+  try {
+    await window.calendar.reconnectAccount(account.id)
+    toast(`Signed in to ${account.email} again`)
+  } catch (error) {
+    toast(errorText(error))
+  }
+}
+// Found signed out while MyCal ran, or signed in again: the sidebar and the banner follow.
+window.calendar.onAccountsChanged(() => {
+  void refreshAccounts()
+})
 
 async function removeAccount(account: { id: string; email: string }): Promise<void> {
   if (!(await confirmAction(`Remove ${account.email} from this computer?`, 'Remove'))) return

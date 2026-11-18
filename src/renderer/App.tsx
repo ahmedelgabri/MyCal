@@ -2,11 +2,12 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type ReadonlyStore, type Store } from '@tanstack/react-store'
 import type { JSX } from 'react'
 
-import type { SyncStatus } from '../shared/types'
+import type { AccountWithCalendars, SyncStatus } from '../shared/types'
 import { CalendarSources, type CalendarSourcesProps } from './CalendarSources'
 import { Logo } from './Logo'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
 import type { SettingsStore } from './settings'
+import { SignedOutBanner } from './SignedOutBanner'
 import { SyncStatusLine } from './SyncStatusLine'
 import { TopBar, type TopBarProps } from './TopBar'
 
@@ -29,6 +30,8 @@ interface Props {
   /** Whether the accounts can be reached, for the line at the bottom of the sidebar. */
   sync: Pick<ReadonlyStore<SyncStatus>, 'get' | 'subscribe'>
   onRetrySync: () => void
+  /** Signs in again to an account MyCal is signed out of. */
+  onSignInAgain: (account: AccountWithCalendars) => void
   topBar: Omit<TopBarProps, 'settings'>
 }
 
@@ -77,6 +80,7 @@ export function App(props: Props): JSX.Element {
           <header className="topbar" id="topbar">
             <TopBar {...props.topBar} settings={settings} />
           </header>
+          <SignedOutBanner onSignIn={props.onSignInAgain} />
           <div className="calendar" id="calendar" />
         </main>
       </div>

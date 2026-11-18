@@ -122,6 +122,9 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     // Tests change the fake Google server directly and expect the window to follow at once.
     staleAfterMs: testMode ? 0 : STALE_AFTER_MS,
     onEventsChanged: eventsChanged,
+    onAccountsChanged: () => {
+      send(channels.onAccountsChanged)
+    },
     onSyncStatus: (status) => {
       send(channels.onSyncStatus, status)
       if (status.state !== 'ok') problems.add(`Sync ${status.state}: ${status.message}`)
@@ -178,6 +181,13 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   })
   ipcMain.handle(channels.addAccount, async (_e, provider: Provider) => accounts.add(provider))
   ipcMain.handle(channels.removeAccount, async (_e, id: string) => accounts.remove(id))
+  ipcMain.handle(channels.reconnectAccount, async (_e, id: string) => {
+    await accounts.reconnect(id)
+    // Back in: send what waited and catch up on what changed meanwhile.
+    void writes.drain()
+    fillStore()
+    syncChanges()
+  })
   ipcMain.handle(channels.macCalendars, async () => mac.calendars())
   // A change made in macOS Calendar, or by a sync of one of its accounts, shows in the window at once.
   const watchMac = (): void => {

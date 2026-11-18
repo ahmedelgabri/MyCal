@@ -13,6 +13,7 @@ import type {
 } from '../../shared/types'
 import { fromRRule, localTimeZone, shiftNaive, toRRule, wallClockShift } from './edits'
 import {
+  ApiError,
   apiErrorMessage,
   collectPages,
   getJson,
@@ -202,7 +203,7 @@ async function listEvents(
   }).toString()
   const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } })
   if (res.status === 410) return null
-  if (!res.ok) throw new Error(apiErrorMessage(res.status, await res.text()))
+  if (!res.ok) throw new ApiError(res.status, apiErrorMessage(res.status, await res.text()))
   const page = (await res.json()) as GoogleEventsPage
   if (!hasText(page.nextPageToken)) {
     return { items: page.items, ...(page.nextSyncToken === undefined ? {} : { syncToken: page.nextSyncToken }) }
