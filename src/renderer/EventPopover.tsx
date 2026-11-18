@@ -103,6 +103,7 @@ function badgesOf(event: CalendarEvent): string[] {
   return [
     event.kind && KIND_LABELS[event.kind],
     event.response && RESPONSE_LABELS[event.response],
+    event.pending === true && 'Not saved yet',
     !event.busy && 'Free',
     !event.editable && 'Read-only',
   ].filter((b): b is string => Boolean(b))

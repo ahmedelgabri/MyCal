@@ -35,6 +35,8 @@ export interface FakeGoogle {
   writes: RecordedRequest[]
   /** While true, every request is cut off, as when the Mac has no connection. */
   offline: boolean
+  /** While true, every change to an event is refused, as for a calendar the user may not change. */
+  refuseWrites: boolean
   close: () => Promise<void>
 }
 
@@ -203,6 +205,10 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       sendJson(res, 404, { error: { message: `Not found: ${request.method} ${url.pathname}` } })
       return
     }
+    if (google.refuseWrites && request.method !== 'GET') {
+      sendJson(res, 403, { error: { message: 'You need to have writer access to this calendar.' } })
+      return
+    }
     handleEvents(request, res, calendar, match[2] === undefined ? undefined : decodeURIComponent(match[2]), newId)
   }
 
@@ -221,6 +227,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     calendars,
     writes,
     offline: false,
+    refuseWrites: false,
     close: async () =>
       new Promise((resolve) => {
         server.close(() => {

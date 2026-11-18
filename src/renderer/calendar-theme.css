@@ -201,6 +201,11 @@
   stroke-linejoin: round;
 }
 
+/* A change the account has not confirmed yet: the event is there, a little washed out. */
+.is-saving.is-saving {
+  filter: saturate(0.35);
+}
+
 /* In front of a title: the only other guest said no. */
 .ev-cross {
   display: inline-block;

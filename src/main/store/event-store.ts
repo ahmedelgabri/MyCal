@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 
 import type { CalendarEvent } from '../../shared/types'
+import type { PendingWrite, QueuedWrite } from '../pending-writes'
 import type { RemoteCalendar, TimeRange } from '../providers/types'
 
 /**
@@ -23,6 +24,10 @@ export interface EventStore {
   /** An account's calendar list as last fetched, so a start without a connection still knows its calendars. */
   calendars: (accountId: string) => RemoteCalendar[] | null
   saveCalendars: (accountId: string, calendars: RemoteCalendar[]) => void
+  /** The user's changes that the account has not confirmed yet, oldest first. */
+  pendingWrites: () => QueuedWrite[]
+  addPendingWrite: (write: PendingWrite) => void
+  removePendingWrite: (key: number) => void
   /** Removes everything for the calendars of an account. */
   forget: (accountId: string) => void
   close: () => void
@@ -82,6 +87,10 @@ export function openEventStore(file: string): EventStore {
     CREATE INDEX IF NOT EXISTS events_by_time ON events (source_id, start_ms, end_ms);
     CREATE TABLE IF NOT EXISTS calendars (
       account_id TEXT PRIMARY KEY,
+      data TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS pending_writes (
+      key INTEGER PRIMARY KEY AUTOINCREMENT,
       data TEXT NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS held (
@@ -154,6 +163,20 @@ export function openEventStore(file: string): EventStore {
         throw error
       }
       return before.length !== rows.length || rows.some((row, i) => row.data !== before[i])
+    },
+
+    pendingWrites: () =>
+      db
+        .prepare('SELECT key, data FROM pending_writes ORDER BY key')
+        .all()
+        .map((row) => ({ key: Number(row['key']), write: JSON.parse(String(row['data'])) as PendingWrite })),
+
+    addPendingWrite(write) {
+      db.prepare('INSERT INTO pending_writes (data) VALUES (?)').run(JSON.stringify(write))
+    },
+
+    removePendingWrite(key) {
+      db.prepare('DELETE FROM pending_writes WHERE key = ?').run(key)
     },
 
     invalidate(sourceId) {

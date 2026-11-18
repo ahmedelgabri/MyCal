@@ -80,6 +80,8 @@ const popover = createEventPopover({
     void actions.respond(event, reply, askNote)
   },
   actions: (event) => {
+    // Until the account has it, an event cannot be changed again.
+    if (event.pending === true) return []
     const unblock: PopoverAction = { label: 'Remove block', run: async () => actions.removeBlock(event) }
     if (event.blockOf) return [unblock]
     const buttons: PopoverAction[] = event.editable
@@ -250,6 +252,7 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
 window.calendar.onEventsChanged(() => {
   view.reload()
 })
+window.calendar.onNotice(toast)
 
 // Showing or hiding a calendar draws the calendar again from the events it already has.
 sources.hidden.subscribe(() => {

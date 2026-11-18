@@ -27,6 +27,7 @@ export function placeEvent(event: CalendarEvent): EventPlacement {
   const span = event.allDay ? null : event.workingLocation ? daysTouched(start, end) : daySpan(start, end)
   const classNames = [
     !event.busy && 'is-free',
+    event.pending === true && 'is-saving',
     event.response && `is-${event.response}`,
     event.blockOf && 'is-block',
     event.workingLocation && 'is-working-location',

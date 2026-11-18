@@ -98,7 +98,7 @@ UI work that does not need local data.
 - [ ] Background sync into the database: Google sync tokens about every minute, EventKit change notifications, and a sync on wake and on network change
 - [ ] The main process pushes changes to the window; no full reloads
 - [x] Prefetch the ranges next to the visible one: covered by the fill above
-- [ ] Optimistic edits: create, move, edit and delete show at once; a queue of pending writes retries offline; a final failure undoes the change and says why. Blocks follow through the same queue
+- [x] Changes show at once: creating, moving, editing and deleting an event on a Google calendar is drawn immediately, marked as not saved, and sent from a queue kept on disk. Without a connection the queue waits and sends in order when the account answers again; a change the account refuses is undone with a message. Blocks follow once the account has the change. Replies, working locations, moves between calendars and blocks are still sent directly, after the queue
 - [ ] Keep the sync code free of Electron APIs; tokens come from a `TokenSource` interface, so a server can run it later
 - [ ] Run at login, hidden, with a menu bar icon; closing the window keeps sync and notifications running and closes the renderer to save memory
 - [ ] Reminders from Google (event reminders and calendar defaults) and EventKit alarms

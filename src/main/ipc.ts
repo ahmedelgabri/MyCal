@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 
 import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, safeStorage, shell } from 'electron'
@@ -7,6 +8,7 @@ import { canMoveBetween, isMacSource } from '../shared/sources'
 import { hasText } from '../shared/text'
 import type {
   BlockMode,
+  CalendarEvent,
   EditScope,
   EventChange,
   EventFields,
@@ -24,6 +26,7 @@ import { annotateBlocks, createLinkStore } from './blocks'
 import { createGoogleClientStore } from './google-client'
 import { createEventKit } from './macos/eventkit'
 import { installMenu } from './menu'
+import { createWriteQueue, withPendingWrites, type PendingWrite } from './pending-writes'
 import { createProviders } from './providers'
 import { openEventStore } from './store/event-store'
 import { followSignInRedirect, type TestMode } from './test-mode'
@@ -54,12 +57,24 @@ const plainCodec: Codec = {
  * window follows if they changed.
  */
 const STALE_AFTER_MS = 20_000
+/** How often writes that wait for a connection are tried again. */
+const RETRY_WRITES_MS = 30_000
 
 /** The client a build carries when `.env.local` had one at build time. Published builds have none. */
 function builtInGoogleClient(): GoogleClient | null {
   const id = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID
   const secret = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET
   return hasText(id) && hasText(secret) ? { id, secret } : null
+}
+
+/** Tells every window something it did not ask for. */
+function send(channel: string, ...args: unknown[]): void {
+  for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channel, ...args)
+}
+
+/** Shows the user lines no request of theirs is waiting for, such as a change an account refused. */
+function notice(lines: string[]): void {
+  if (lines.length > 0) send(channels.onNotice, lines.join('\n'))
 }
 
 export function registerIpc(testMode: TestMode | null): void {
@@ -71,17 +86,20 @@ export function registerIpc(testMode: TestMode | null): void {
     codec,
     testMode ? testMode.googleClient : builtInGoogleClient(),
   )
+  const eventStore = openEventStore(path.join(app.getPath('userData'), 'events.db'))
   const accounts = createAccountService(store, {
     providers: createProviders(async () => googleClient.current(), testMode?.google),
     openBrowser: testMode ? followSignInRedirect : async (url): Promise<void> => shell.openExternal(url),
-    events: openEventStore(path.join(app.getPath('userData'), 'events.db')),
+    events: eventStore,
     // Tests change the fake Google server directly and expect the window to follow at once.
     staleAfterMs: testMode ? 0 : STALE_AFTER_MS,
     onEventsChanged: () => {
-      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channels.onEventsChanged)
+      send(channels.onEventsChanged)
     },
     onSyncStatus: (status) => {
-      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channels.onSyncStatus, status)
+      send(channels.onSyncStatus, status)
+      // An account answered again: send what the user changed in the meantime.
+      if (status.state === 'ok') void writes.drain()
     },
   })
   const mac = createEventKit(testMode?.helper ?? helperPath())
@@ -126,40 +144,92 @@ export function registerIpc(testMode: TestMode | null): void {
   ipcMain.handle(channels.requestMacAccess, async () => mac.requestAccess())
   ipcMain.handle(channels.openMacPrivacySettings, async () => shell.openExternal(MAC_PRIVACY_SETTINGS))
 
-  ipcMain.handle(channels.createEvent, async (_e, sourceId: string, fields: EventFields) =>
-    writerFor(sourceId).create(sourceId, fields),
-  )
+  // Changes to account calendars are shown at once and sent from a queue, so they also work without a
+  // connection. Blocks follow once the account has the change. Changes to calendars on this Mac are
+  // local and fast, so they are made directly.
+  const writes = createWriteQueue({
+    store: eventStore,
+    async perform(write) {
+      if (write.kind === 'create') {
+        await accounts.createEvent(write.sourceId, write.fields)
+      } else if (write.kind === 'update') {
+        await accounts.updateEvent(write.change)
+        notice(await blocks.follow(write.change))
+      } else {
+        await accounts.deleteEvent(write.sourceId, write.id, write.scope)
+        notice(await blocks.forget({ sourceId: write.sourceId, id: write.id }, write.start))
+      }
+    },
+    onSettled: () => {
+      send(channels.onEventsChanged)
+    },
+    onRefused: (message) => {
+      notice([message])
+    },
+  })
+  // Writes left from the last run, and a retry for those that wait for a connection.
+  void writes.drain()
+  setInterval(() => {
+    void writes.drain()
+  }, RETRY_WRITES_MS)
+
+  ipcMain.handle(channels.createEvent, async (_e, sourceId: string, fields: EventFields): Promise<CalendarEvent> => {
+    if (isMacSource(sourceId)) return macWriter.create(sourceId, fields)
+    const write: PendingWrite = { kind: 'create', sourceId, tempId: `pending-${randomUUID()}`, fields }
+    writes.add(write)
+    const [created] = withPendingWrites([], [write])
+    if (!created) throw new Error('The event could not be queued.')
+    return created
+  })
   ipcMain.handle(channels.updateEvent, async (_e, change: EventChange): Promise<string[]> => {
-    await writerFor(change.sourceId).update(change)
-    return blocks.follow(change)
+    if (isMacSource(change.sourceId)) {
+      await macWriter.update(change)
+      return blocks.follow(change)
+    }
+    writes.add({ kind: 'update', change })
+    return []
   })
   ipcMain.handle(
     channels.deleteEvent,
     async (_e, sourceId: string, id: string, start: string, scope: EditScope): Promise<string[]> => {
-      await writerFor(sourceId).delete(sourceId, id, start, scope)
-      return blocks.forget({ sourceId, id }, start)
+      if (isMacSource(sourceId)) {
+        await macWriter.delete(sourceId, id, start, scope)
+        return blocks.forget({ sourceId, id }, start)
+      }
+      writes.add({ kind: 'delete', sourceId, id, start, scope })
+      return []
     },
   )
-  ipcMain.handle(channels.setWorkingLocation, async (_e, event: EventKey, change: WorkingLocationChange | null) =>
-    accounts.setWorkingLocation(event.sourceId, event.id, change),
-  )
+  // The changes below go to the account directly. Queued writes go first, so the account gets every
+  // change in the order the user made it.
+  ipcMain.handle(channels.setWorkingLocation, async (_e, event: EventKey, change: WorkingLocationChange | null) => {
+    await writes.drain()
+    await accounts.setWorkingLocation(event.sourceId, event.id, change)
+  })
   ipcMain.handle(channels.respond, async (_e, event: EventKey, reply: InviteReply, scope: EditScope, note?: string) => {
     if (isMacSource(event.sourceId)) throw new Error('macOS does not let apps answer invitations. Answer in Calendar.')
+    await writes.drain()
     await accounts.respond(event.sourceId, event.id, reply, scope, note)
   })
   ipcMain.handle(channels.moveEvent, async (_e, event: EventKey, start: string, targetSourceId: string) => {
     if (!canMoveBetween(event.sourceId, targetSourceId)) {
       throw new Error('Events can only move between calendars of one account, or between calendars on this Mac.')
     }
+    await writes.drain()
     const id = await writerFor(event.sourceId).move(event, start, targetSourceId)
     await links.renameSource(event, { sourceId: targetSourceId, id })
   })
   ipcMain.handle(
     channels.blockEvent,
-    async (_e, source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>
-      blocks.create(source, fields, targetSourceId, mode),
+    async (_e, source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) => {
+      await writes.drain()
+      await blocks.create(source, fields, targetSourceId, mode)
+    },
   )
-  ipcMain.handle(channels.removeBlock, async (_e, block: EventKey, start: string) => blocks.remove(block, start))
+  ipcMain.handle(channels.removeBlock, async (_e, block: EventKey, start: string) => {
+    await writes.drain()
+    await blocks.remove(block, start)
+  })
 
   ipcMain.handle(channels.setMenuShortcuts, (_e, keys: Record<string, string>) => {
     installMenu(keys)
@@ -181,7 +251,10 @@ export function registerIpc(testMode: TestMode | null): void {
     const results = await Promise.all([accounts.events(range), mac.events(range)])
     return {
       events: annotateBlocks(
-        results.flatMap((r) => r.events),
+        withPendingWrites(
+          results.flatMap((r) => r.events),
+          writes.pending(),
+        ),
         await links.list(),
       ),
       errors: results.flatMap((r) => r.errors),

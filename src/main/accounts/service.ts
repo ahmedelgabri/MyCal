@@ -145,13 +145,17 @@ export function createAccountService(
 
   /**
    * Runs a change made in MyCal. Afterwards the stored events of those calendars are out of date, also
-   * when the change failed half way, so the next read fetches them again.
+   * when the account refused the change half way, so the next read fetches them again.
    */
   async function changing<T>(sourceIds: string[], change: () => Promise<T>): Promise<T> {
     try {
-      return await change()
-    } finally {
+      const result = await reach(change)
       for (const sourceId of sourceIds) stored.invalidate(sourceId)
+      return result
+    } catch (error) {
+      // Without a connection nothing changed at the account, and the stored events are all there is to show.
+      if (!(error instanceof TypeError)) for (const sourceId of sourceIds) stored.invalidate(sourceId)
+      throw error
     }
   }
 

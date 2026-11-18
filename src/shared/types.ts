@@ -46,6 +46,8 @@ export interface CalendarEvent {
   guests?: Guest[]
   /** An occurrence of a recurring series. */
   recurring: boolean
+  /** A change made in MyCal that the account has not confirmed yet: it is on its way, or waits for a connection. */
+  pending?: boolean
   /** False when the calendar is read-only or someone else organizes the event. */
   editable: boolean
   location?: string

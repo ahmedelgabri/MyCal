@@ -60,6 +60,8 @@ export interface CalendarApi {
   onToggleSidebar(listener: () => void): void
   /** Events shown from this Mac's store turned out to have changed; fetch them again. */
   onEventsChanged(listener: () => void): void
+  /** Something the user should know that no request of theirs is waiting for, such as a change an account refused. */
+  onNotice(listener: (message: string) => void): void
   /** Whether the calendar accounts can be reached. */
   syncStatus(): Promise<SyncStatus>
   onSyncStatus(listener: (status: SyncStatus) => void): void
@@ -93,6 +95,7 @@ export const channels = {
   onZoom: 'menu:zoom',
   onToggleSidebar: 'menu:toggle-sidebar',
   onEventsChanged: 'events:changed',
+  onNotice: 'notice',
   syncStatus: 'sync:status',
   onSyncStatus: 'sync:status-changed',
 } as const satisfies Record<keyof CalendarApi, string>
