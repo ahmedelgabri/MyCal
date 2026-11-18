@@ -11,6 +11,7 @@ A personal macOS calendar for several Google accounts and every calendar set up 
 Apple Silicon only, macOS 14 or later.
 
 - [Install](#install)
+- [Security and privacy](#security-and-privacy)
 - [Google project](#google-project)
 - [Using MyCal](#using-mycal)
 - [Calendars on this Mac](#calendars-on-this-mac)
@@ -22,6 +23,9 @@ Apple Silicon only, macOS 14 or later.
 More detail is in [docs/FEATURES.md](docs/FEATURES.md) (what MyCal does), [docs/STATUS.md](docs/STATUS.md) (the plan) and [docs/DECISIONS.md](docs/DECISIONS.md) (why it is built this way).
 
 ## Install
+
+> [!IMPORTANT]
+> MyCal is early software, not signed by Apple, and it gets full read and write access to the calendars you connect. Read [Security and privacy](#security-and-privacy) before you install it.
 
 1. Download the newest `MyCal-<version>-arm64.dmg` from [Releases](https://github.com/ahmedelgabri/MyCal/releases). Every push to `main` publishes one.
 2. Open it and drag MyCal to Applications.
@@ -37,6 +41,66 @@ More detail is in [docs/FEATURES.md](docs/FEATURES.md) (what MyCal does), [docs/
 macOS asks once for your password, so MyCal can keep its encryption key in the Keychain. Choose **Always Allow**. Once releases are signed with the project's certificate (see [Signing](#build-sign-and-release)), it does not ask again after an update.
 
 A Mac with device management may block the app or calendar access. If an account does not allow third-party apps, add it to macOS Calendar instead; MyCal then reads it through [Calendars on this Mac](#calendars-on-this-mac).
+
+## Security and privacy
+
+> [!WARNING]
+> MyCal can create, change and delete events in every calendar you connect, and Google emails organizers when you answer an invitation. It is under active development. Use it with accounts where a mistake is acceptable.
+
+### What you trust when you install it
+
+- **The build.** Releases are built by this repository's GitHub Actions from the public source. They are **not signed or notarized by Apple**, so macOS cannot vouch for them and you bypass Gatekeeper yourself to open the app.
+- **The signature.** Releases are signed with a self-signed certificate, "MyCal Self-Signed". It proves nothing about who built the app; its only job is to make every release look like the same app to your Keychain. Its private key is a secret of this repository. Whoever controls the repository, or gets that key, can sign an app that your Keychain takes for MyCal.
+- **No updates by themselves.** MyCal does not update itself and does not check for updates. You install a new release by hand.
+
+### What MyCal can access
+
+| Access | How it is granted | What MyCal does with it |
+| --- | --- | --- |
+| Your Google calendars, read and write | You sign in; the scope is `https://www.googleapis.com/auth/calendar` | Reads events and calendar lists; creates, changes, moves and deletes events; answers invitations |
+| Your Google address | Scopes `openid` and `email` | Shows which account is which |
+| Calendars in macOS Calendar, read and write | The macOS prompt for full calendar access | The same, through Apple's EventKit |
+| The macOS Keychain | The macOS password prompt at the first start | Keeps one encryption key, "MyCal Safe Storage" |
+
+### What is stored on your Mac
+
+Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywhere else by MyCal.
+
+| File | What is in it | Encrypted |
+| --- | --- | --- |
+| `accounts.json` | Your account addresses and the Google refresh tokens | Tokens: yes |
+| `google-client.json` | Your Google client ID and secret | Yes |
+| `events.db` | Events you looked at: titles, times, places, descriptions, guests and their answers | **No** |
+| `blocks.json` | Which block belongs to which event (IDs only) | No |
+| `window-state.json` and the browser storage folders | Window position and your settings | No |
+
+> [!CAUTION]
+> `events.db` is a plain SQLite file. Anyone who can read your user folder, including backups of it, can read those events. Refresh tokens and the client secret are encrypted with a key that only exists in your Keychain.
+
+- **The Keychain prompt.** At the first start macOS asks for your password so MyCal can create its key. "Always Allow" lets apps with MyCal's signature read that key without asking again.
+- **Access tokens** live in memory only. The window (the part that draws the UI) never sees tokens or the client secret; only the main process does.
+
+### What leaves your Mac
+
+- MyCal itself sends requests only to Google: `accounts.google.com` and `oauth2.googleapis.com` to sign in, and `www.googleapis.com` for calendars. Sign-in happens in your browser, not inside MyCal.
+- MyCal has no server, no analytics, no crash reports and no telemetry.
+- Links in events open in your browser or mail app. Event descriptions come from other people, so MyCal shows them as text only and loads nothing from them.
+
+### Your Google project
+
+- The client ID and secret you create identify **your** project to Google. Do not share them or a build made with them (`pnpm dist` with `.env.local` builds them in; releases never contain any).
+- Google shows an "unverified app" warning when you sign in, because your project is not reviewed by Google. That is expected for a personal project.
+- Google does not treat the secret of a desktop client as confidential, so the encryption protects it from casual reading, not from a determined attacker on your Mac.
+
+### Removing MyCal and its access
+
+1. Remove MyCal's access at Google: [myaccount.google.com/connections](https://myaccount.google.com/connections). Removing an account inside MyCal only deletes the token from your Mac; it does not tell Google.
+2. Delete `~/Library/Application Support/MyCal/`.
+3. In Keychain Access, delete "MyCal Safe Storage".
+4. In System Settings, Privacy & Security, Calendars, turn MyCal off.
+5. Delete the Google Cloud project, if you made it only for MyCal.
+
+Developers: the signing certificate and the repository secrets are described in [Build, sign and release](#build-sign-and-release).
 
 ## Google project
 
@@ -187,7 +251,16 @@ This creates a certificate named "MyCal Self-Signed", puts it in your login keyc
 
 - macOS asks for the Keychain password one more time after the switch, since the signature changed.
 - The certificate is not from Apple, so the "unverified developer" warning at the first open stays.
-- Anyone with the key can sign an app that the Keychain takes for MyCal. The script keeps it only in your keychain and the repository's secrets.
+
+> [!CAUTION]
+> The certificate's private key is the thing to protect. Anyone with it can sign an app that the Keychain of every MyCal user takes for MyCal, and that app could then read their stored tokens. The script keeps the key in two places only: your login keychain and the repository's secrets. Do not export it, and limit who can change this repository's workflows and secrets, since a workflow can use the secret.
+
+| Secret | What it is | Used by |
+| --- | --- | --- |
+| `MACOS_CERTIFICATE_P12` | The certificate and its private key, as a base64 `.p12` file | The "Import the signing certificate" step in CI |
+| `MACOS_CERTIFICATE_PASSWORD` | The password of that file | The same step |
+
+Pull requests from forks do not get these secrets, so their builds stay ad hoc signed. To replace the certificate, delete "MyCal Self-Signed" in Keychain Access and run the script again; every user is then asked for the Keychain password once more.
 
 ## Branding
 
