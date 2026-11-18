@@ -27,6 +27,7 @@ import {
   columnAt,
   columnDates,
   columnOf,
+  daysShown,
   isPanView,
   monthRange,
   nearEdge,
@@ -47,7 +48,7 @@ const EVENT_HEADER_PX = 40
 const SHARED_OVERLAP = 0.5
 const HALF_HOUR_MS = 30 * 60 * 1000
 
-export type ViewName = 'timeGridDay' | 'timeGridWeek' | 'dayGridMonth'
+export type ViewName = 'timeGridDay' | 'timeGridDays' | 'timeGridWeek' | 'dayGridMonth'
 
 interface Options {
   colorOf(sourceId: string): string
@@ -140,16 +141,18 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   /** The options from Settings, plus the wide range and the column width that make a view pannable. */
   function viewOptions(): CalendarOptions {
     const next = settingsOptions(options.settings(), options.handlers)
+    const { showWeekends, dayCount } = options.settings()
     const pannable = (name: PanViewName): object => ({
-      duration: { days: PAN_VIEWS[name].days + 2 * PAN_VIEWS[name].buffer },
+      duration: { days: daysShown(name, dayCount) + 2 * PAN_VIEWS[name].buffer },
       // Exactly one window of columns fills the grid; the rest is reached by panning.
-      dayMinWidth: gridWidth / visibleColumns(name, options.settings().showWeekends),
+      dayMinWidth: gridWidth / visibleColumns(name, showWeekends, dayCount),
     })
     return {
       ...next,
       views: {
         ...next.views,
         timeGridWeek: pannable('timeGridWeek'),
+        timeGridDays: { type: 'timeGrid', ...pannable('timeGridDays') },
         timeGridDay: pannable('timeGridDay'),
         [MONTH_VIEW]: {
           type: 'dayGrid',
@@ -419,9 +422,9 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     const { type, activeStart, activeEnd } = calendar.view
     const grid = panGrid(el)
     if (!isPanView(type) || !grid) return null
-    const { showWeekends } = options.settings()
+    const { showWeekends, dayCount } = options.settings()
     const columns = columnDates(activeStart, activeEnd, showWeekends)
-    const visible = visibleColumns(type, showWeekends)
+    const visible = visibleColumns(type, showWeekends, dayCount)
     const columnWidth = grid.scrollWidth / columns.length
     // Until FullCalendar has measured the grid, the columns are squeezed into it and positions mean nothing.
     if (Math.abs(columnWidth * visible - grid.clientWidth) > 1) return null

@@ -30,7 +30,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Current time line | ✅ |  |
 | Light and dark mode | ✅ | System (default), Light or Dark in Settings. |
 | Window size and position | ✅ | Opens maximized; the last normal size and position are remembered for when it is un-maximized. |
-| N-day view | ⬜ | Show 1 to 7 days. |
+| N-day view | ✅ | Press `2` to `7` to show that many days, or use the button in the top bar. The count is also in Settings. Pans like the day and week views. |
 | Year view | ⬜ | FullCalendar's multi-month plugin. |
 | Hide weekends | ✅ | Toggle. Weekends shown by default. |
 | Week numbers | ✅ | On by default: next to the month in the title ("November 2026 W47"), in the mini month, and per row in the month view. |
@@ -59,7 +59,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | `⌘\`                    | Hide or show the sidebar    |
 | `⌘+`, `⌘−`, `⌘0`        | Zoom the time grid          |
 
-Every shortcut can be changed in Settings > Keyboard shortcuts. Planned: `⌘K` command menu, and keys for the N-day and year views.
+Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys `2` to `7` show that many days; they are fixed. Planned: `⌘K` command menu, and a key for the year view.
 
 ## Events
 

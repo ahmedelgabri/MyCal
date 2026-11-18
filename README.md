@@ -137,6 +137,7 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 | `J` or `→`         | Next period              |
 | `K` or `←`         | Previous period          |
 | `D` / `W` / `M`    | Day, week or month view  |
+| `2` to `7`         | Show that many days      |
 | `⌘,`               | Settings                 |
 | `⌘\`               | Hide or show the sidebar |
 | `⌘+` / `⌘−` / `⌘0` | Zoom the time grid       |

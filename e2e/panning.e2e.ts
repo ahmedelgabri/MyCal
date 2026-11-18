@@ -124,3 +124,21 @@ test('scrolls the month view through the weeks without end, resting on a week', 
   await page.locator('#today').click()
   await expect.poll(async () => page.locator('#title').textContent()).toBe(title)
 })
+
+test('shows as many days as the number key pressed, steps by that many and remembers it', async ({ page }) => {
+  await page.keyboard.press('3')
+  await expect.poll(async () => shownDays(page)).toHaveLength(3)
+  await expect(page.locator('[data-view="timeGridDays"]')).toHaveText('3 days')
+
+  const first = await shownDays(page)
+  await page.locator('#next').click()
+  await expect.poll(async () => shownDays(page)).not.toEqual(first)
+  expect(await shownDays(page)).toHaveLength(3)
+  expect(await shownDays(page)).not.toContain(first[2])
+
+  await page.reload()
+  await expect.poll(async () => shownDays(page)).toHaveLength(3)
+
+  await page.keyboard.press('5')
+  await expect.poll(async () => shownDays(page)).toHaveLength(5)
+})

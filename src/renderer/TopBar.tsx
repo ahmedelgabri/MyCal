@@ -23,8 +23,10 @@ export interface TopBarProps {
   onToggleSidebar: () => void
 }
 
-const VIEW_BUTTONS: { view: ViewName; label: string; shortcut: ShortcutAction }[] = [
+/** The N-day view has no key of its own in Settings: the number keys 2 to 7 show that many days. */
+const VIEW_BUTTONS: { view: ViewName; label: string; shortcut?: ShortcutAction }[] = [
   { view: 'timeGridDay', label: 'Day', shortcut: 'dayView' },
+  { view: 'timeGridDays', label: 'Days' },
   { view: 'timeGridWeek', label: 'Week', shortcut: 'weekView' },
   { view: 'dayGridMonth', label: 'Month', shortcut: 'monthView' },
 ]
@@ -32,7 +34,7 @@ const VIEW_BUTTONS: { view: ViewName; label: string; shortcut: ShortcutAction }[
 /** The title, navigation, view switch and sidebar button. Tooltips show each action's current shortcut. */
 export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
   const shown = useSelector(dates)
-  const { showWeekNumbers, shortcuts } = useSelector(settings.state)
+  const { showWeekNumbers, shortcuts, dayCount } = useSelector(settings.state)
   const keys = resolveShortcuts(shortcuts)
   const hint = (label: string, action: ShortcutAction): string =>
     keys[action] === '' ? label : `${label} (${displayKey(keys[action])})`
@@ -92,12 +94,12 @@ export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
               key={view}
               data-view={view}
               aria-checked={shown?.type === view}
-              title={hint(label, shortcut)}
+              title={shortcut ? hint(label, shortcut) : `${dayCount} days (2 to 7)`}
               onClick={() => {
                 on.onView(view)
               }}
             >
-              {label}
+              {view === 'timeGridDays' ? `${dayCount} days` : label}
             </button>
           ))}
         </div>

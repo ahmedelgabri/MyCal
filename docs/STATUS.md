@@ -114,7 +114,7 @@ UI work that does not need local data.
 
 UI work that builds on local data.
 
-- [ ] N-day view, 1 to 7 days
+- [x] N-day view: the keys `2` to `7` show that many days, and the top bar has a button for it with the current count. It pans like the day and week views. One day is the day view
 - [ ] Year view with FullCalendar's multi-month plugin
 - [ ] Repeat field in the event form: none, daily, weekly, monthly, yearly, custom. Written as an RRULE to Google and as a recurrence rule to EventKit
 - [ ] Test recurring events on Google and Mac: "This event" and "All events" for drag, edit and delete

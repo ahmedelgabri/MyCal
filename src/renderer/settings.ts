@@ -28,6 +28,8 @@ export interface Settings {
   mutedCalendars: string[]
   /** Keys the user picked, in accelerator format; actions not listed use their default. */
   shortcuts: Partial<Record<ShortcutAction, string>>
+  /** How many days the N-day view shows, 2 to 7. */
+  dayCount: number
   /** 0 is Sunday, 1 is Monday, as in Date.getDay(). */
   weekStart: number
   use24Hour: boolean
@@ -61,6 +63,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: true,
   mutedCalendars: [],
   shortcuts: {},
+  dayCount: 4,
   weekStart: 1,
   use24Hour: true,
   showWeekends: true,

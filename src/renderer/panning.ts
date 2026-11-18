@@ -1,14 +1,19 @@
 import { startOfDay } from './dates'
 
 /**
- * The day and week views draw more days than fit, so the grid can pan sideways like a canvas. `days` is
+ * The time grid views draw more days than fit, so the grid can pan sideways like a canvas. `days` is
  * how many days a full window shows; `buffer` is how many more are drawn on each side. When a pan comes
- * to rest near either end, the drawn range moves, so panning has no end.
+ * to rest near either end, the drawn range moves, so panning has no end. `timeGridDays` shows as many
+ * days as Settings says, see `daysShown`.
  */
 export const PAN_VIEWS = {
   timeGridWeek: { days: 7, buffer: 42 },
+  timeGridDays: { days: 0, buffer: 28 },
   timeGridDay: { days: 1, buffer: 14 },
 } as const
+
+/** How many days the N-day view can show. One day is the day view. */
+export const DAY_COUNTS = [2, 3, 4, 5, 6, 7]
 
 export type PanViewName = keyof typeof PAN_VIEWS
 
@@ -23,9 +28,13 @@ export function startOfWeek(date: Date, weekStart: number): Date {
 
 const isWeekend = (date: Date): boolean => date.getDay() === 0 || date.getDay() === 6
 
-export function visibleColumns(view: PanViewName, showWeekends: boolean): number {
-  const { days } = PAN_VIEWS[view]
-  return days === 7 && !showWeekends ? 5 : days
+/** The days a full window of a view covers. */
+export const daysShown = (view: PanViewName, dayCount: number): number =>
+  view === 'timeGridDays' ? dayCount : PAN_VIEWS[view].days
+
+/** A week without its weekend has five columns. The N-day view always has N: it skips to the next weekdays. */
+export function visibleColumns(view: PanViewName, showWeekends: boolean, dayCount: number): number {
+  return view === 'timeGridWeek' && !showWeekends ? 5 : daysShown(view, dayCount)
 }
 
 export function columnDates(start: Date, end: Date, showWeekends: boolean): Date[] {

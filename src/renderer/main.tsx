@@ -34,7 +34,7 @@ function byId<T extends HTMLElement>(id: string, type: new () => T): T {
 }
 
 const VIEW_KEY = 'view'
-const VIEWS = new Set<string>(['timeGridDay', 'timeGridWeek', 'dayGridMonth'])
+const VIEWS = new Set<string>(['timeGridDay', 'timeGridDays', 'timeGridWeek', 'dayGridMonth'])
 
 const queryClient = new QueryClient()
 const sources = createSources(queryClient)
@@ -338,6 +338,10 @@ async function loadMacCalendars(): Promise<void> {
 
 installShortcuts({
   view,
+  showDays: (count) => {
+    settings.update({ dayCount: count })
+    view.changeView('timeGridDays')
+  },
   keys: () => resolveShortcuts(settings.get().shortcuts),
   selectedEvent: () => popover.current,
   remove: async (event) => actions.remove(event),

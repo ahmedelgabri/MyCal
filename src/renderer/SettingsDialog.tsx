@@ -7,6 +7,7 @@ import { Input } from './components/ui/input'
 import { Switch } from './components/ui/switch'
 import { openGoogleSetup } from './GoogleSetup'
 import { ListSelect } from './ListSelect'
+import { DAY_COUNTS } from './panning'
 import { openPopup } from './popup'
 import type { Settings, SettingsStore } from './settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
@@ -192,6 +193,12 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
         </Section>
         <Section title="Calendar">
           <Choice store={store} name="weekStart" label="Week starts on" choices={WEEKDAYS} />
+          <Choice
+            store={store}
+            name="dayCount"
+            label="Days in the days view (keys 2 to 7)"
+            choices={DAY_COUNTS.map((count) => ({ label: `${count} days`, value: count }))}
+          />
           <Choice
             store={store}
             name="use24Hour"

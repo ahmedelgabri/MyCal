@@ -1,9 +1,12 @@
 import type { CalendarEvent } from '../shared/types'
 import type { CalendarView } from './calendar-view'
+import { DAY_COUNTS } from './panning'
 import { EXTRA_KEYS, keyFromEvent, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
 
 interface Deps {
   view: CalendarView
+  /** Shows the N-day view with this many days. */
+  showDays: (count: number) => void
   /** The key for each action, from Settings. */
   keys: () => Record<ShortcutAction, string>
   /** The event whose popover is open, if any. */
@@ -20,7 +23,7 @@ const handled =
   }
 
 /** The page's shortcuts. Those shown in the app menu, such as Settings, are handled by the menu instead. */
-export function installShortcuts({ view, keys, selectedEvent, remove }: Deps): void {
+export function installShortcuts({ view, showDays, keys, selectedEvent, remove }: Deps): void {
   const run: Partial<Record<ShortcutAction, () => boolean>> = {
     today: handled(() => view.today()),
     next: handled(() => view.next()),
@@ -52,6 +55,14 @@ export function installShortcuts({ view, keys, selectedEvent, remove }: Deps): v
     const match = SHORTCUTS.find(
       ({ action, menuId }) => menuId === undefined && (current[action] === pressed || EXTRA_KEYS[action] === pressed),
     )
-    if (match && run[match.action]?.() === true) e.preventDefault()
+    if (match) {
+      if (run[match.action]?.() === true) e.preventDefault()
+      return
+    }
+    // A number shows that many days, unless Settings gave the key to something else.
+    if (DAY_COUNTS.includes(Number(pressed))) {
+      showDays(Number(pressed))
+      e.preventDefault()
+    }
   })
 }
