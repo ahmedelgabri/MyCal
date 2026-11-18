@@ -23,7 +23,9 @@ test('the packaged app opens its window and draws the calendar', async () => {
   try {
     expect(await app.evaluate(({ app: electronApp }) => electronApp.isPackaged)).toBe(true)
     const page = await app.firstWindow()
-    await expect(page.getByRole('columnheader').first()).toBeVisible()
+    // A build without a Google client asks for one at once, and that dialog hides the calendar behind it
+    // from role queries.
+    await expect(page.getByRole('columnheader', { includeHidden: true }).first()).toBeVisible()
   } finally {
     await app.close()
     await rm(profile, { recursive: true, force: true })
