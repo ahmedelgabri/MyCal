@@ -70,6 +70,7 @@ export interface GoogleEvent {
   organizer?: { self?: boolean }
   guestsCanModify?: boolean
   recurringEventId?: string
+  iCalUID?: string
   reminders?: { useDefault?: boolean; overrides?: GoogleReminder[] }
   /** On an occurrence: when the series put it, before any move. */
   originalStartTime?: GoogleTime
@@ -266,6 +267,7 @@ export function normalizeGoogleEvent(
 
   return {
     id: event.id,
+    ...(hasText(event.iCalUID) ? { uid: event.iCalUID } : {}),
     sourceId,
     title: event.summary ?? '(no title)',
     start: timeText(event.start),

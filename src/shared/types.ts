@@ -53,6 +53,11 @@ export interface AccountsResult {
 
 export interface CalendarEvent {
   id: string
+  /**
+   * The event's iCalendar UID: the same on every calendar that has a copy of it, such as each guest's.
+   * The occurrences of a series share one.
+   */
+  uid?: string
   /** The account or Mac calendar the event comes from. Drives color and visibility. */
   sourceId: string
   title: string

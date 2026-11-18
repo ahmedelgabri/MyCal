@@ -38,6 +38,7 @@ export async function run(path: string, args: string[], input?: string): Promise
 /** The JSON the Swift helper prints. Dates are ISO 8601 instants. */
 export interface HelperEvent {
   id: string
+  uid?: string
   calendarId: string
   title: string
   start: string
@@ -132,6 +133,7 @@ export function normalizeMacEvent(event: HelperEvent): CalendarEvent {
 
   return {
     id: event.id,
+    ...(hasText(event.uid) ? { uid: event.uid } : {}),
     sourceId: macSourceId(event.calendarId),
     title: hasText(event.title) ? event.title : '(no title)',
     start: startText,

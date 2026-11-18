@@ -70,6 +70,7 @@ function toEvent(
   return {
     // A series has one UID; the start tells its occurrences apart.
     id: recurring ? `${item.uid}_${start}` : item.uid,
+    uid: item.uid,
     sourceId,
     title: text('summary') ?? '(no title)',
     start,

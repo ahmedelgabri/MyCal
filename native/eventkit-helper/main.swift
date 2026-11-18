@@ -40,6 +40,8 @@ struct GuestInfo: Encodable {
 
 struct EventInfo: Encodable {
     let id: String
+    /// The iCalendar UID, the same on every calendar that has a copy of the event.
+    let uid: String?
     let calendarId: String
     let title: String
     let start: Date
@@ -378,6 +380,7 @@ func eventInfo(_ event: EKEvent) -> EventInfo {
     let occurrence = Int(event.startDate.timeIntervalSince1970)
     return EventInfo(
         id: "\(event.eventIdentifier ?? event.calendarItemIdentifier)@\(occurrence)",
+        uid: event.calendarItemExternalIdentifier,
         calendarId: event.calendar.calendarIdentifier,
         title: event.title ?? "",
         start: event.startDate,

@@ -271,6 +271,7 @@ flushSync(() => {
 
 const view = createCalendarView(byId('calendar', HTMLDivElement), {
   colorOf: (sourceId) => sources.colorOf(sourceId),
+  orderOf: (sourceId) => sources.calendars().findIndex((calendar) => calendar.sourceId === sourceId),
   isVisible: (sourceId) => sources.isVisible(sourceId),
   settings: () => settings.get(),
   onEventClick: (event, anchor) => {

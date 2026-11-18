@@ -15,12 +15,20 @@ const event = (id: string, title: string): CalendarEvent => ({
   editable: true,
 })
 
+const drawn = (...events: CalendarEvent[]): { event: CalendarEvent }[] => events.map((e) => ({ event: e }))
+
 it('leaves an unchanged event alone, redraws a changed one, and adds and removes the rest', () => {
-  const before = [event('same', 'Standup'), event('renamed', 'Lunch'), event('gone', 'Dentist')]
-  const after = [event('same', 'Standup'), event('renamed', 'Lunch with Ada'), event('new', 'Review')]
+  const before = drawn(event('same', 'Standup'), event('renamed', 'Lunch'), event('gone', 'Dentist'))
+  const after = drawn(event('same', 'Standup'), event('renamed', 'Lunch with Ada'), event('new', 'Review'))
   expect(eventChanges(before, after)).toEqual({
     remove: ['a/work|renamed', 'a/work|gone'],
-    add: [event('renamed', 'Lunch with Ada'), event('new', 'Review')],
+    add: drawn(event('renamed', 'Lunch with Ada'), event('new', 'Review')),
   })
   expect(eventChanges(before, before)).toEqual({ remove: [], add: [] })
+})
+
+it('redraws an event whose look changed though the event did not, as when it gets a copy', () => {
+  const alone = [{ event: event('same', 'Standup') }]
+  const stacked = [{ event: event('same', 'Standup'), stack: { place: 0 } }]
+  expect(eventChanges(alone, stacked)).toEqual({ remove: ['a/work|same'], add: stacked })
 })

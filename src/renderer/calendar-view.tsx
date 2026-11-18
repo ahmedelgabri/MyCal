@@ -20,6 +20,7 @@ import { startMs } from '../shared/event-time'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
+import { stackCopies, type Stacked } from './event-copies'
 import { drawnId, eventChanges } from './event-diff'
 import { placeOverlaps, type Span } from './event-overlap'
 import { onlyGuestDeclined, placeEvent } from './event-placement'
@@ -52,6 +53,12 @@ const OVERLAP_INDENT = 12
 const EVENT_HEADER_PX = 40
 /** Events that share the width reach this far under the next one, as a share of their own width. */
 const SHARED_OVERLAP = 0.5
+/** How far, in pixels, each card of a stack of copies sits in from the card under it. */
+const STACK_STEP = 6
+/** More copies of one event than anyone has; keeps the cards of a stack between two overlap layers. */
+const MAX_STACK = 16
+/** The width, in pixels, of the stripe each further copy gets on an event drawn in a day cell. */
+const COPY_STRIPE_PX = 3
 const HALF_HOUR_MS = 30 * 60 * 1000
 
 export type ViewName = 'timeGridDay' | 'timeGridDays' | 'timeGridWeek' | 'dayGridMonth' | 'multiMonthYear'
@@ -64,6 +71,8 @@ const hasDayCells = (type: string): boolean => type === MONTH_VIEW || type === Y
 
 interface Options {
   colorOf(sourceId: string): string
+  /** A calendar's place in the sidebar, for which copy of an event goes on top. */
+  orderOf(sourceId: string): number
   isVisible(sourceId: string): boolean
   settings(): Settings
   onEventClick(event: CalendarEvent, anchor: DOMRect): void
@@ -133,6 +142,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     return result.events
   }
 
+  const colorOf = (event: CalendarEvent): string => event.color ?? options.colorOf(event.sourceId)
+
   /** The events the sidebar and Settings let through. */
   function shownOf(events: CalendarEvent[]): CalendarEvent[] {
     const { showDeclined, showWorkingLocation } = options.settings()
@@ -141,6 +152,18 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
         options.isVisible(e.sourceId) &&
         (showDeclined || e.response !== 'declined') &&
         (showWorkingLocation || !e.workingLocation),
+    )
+  }
+
+  /**
+   * What FullCalendar gets to draw: the events let through, with the copies of one event in a stack.
+   * In the time grid each copy is a card. A day cell has no room for cards on each other, so there
+   * only the top copy is drawn, with a stripe for each of the others.
+   */
+  function drawnOf(events: CalendarEvent[]): Stacked[] {
+    return stackCopies(shownOf(events), { colorOf, orderOf: (sourceId) => options.orderOf(sourceId) }).filter(
+      ({ event, stack }) =>
+        !stack || stack.place === 0 || !(hasDayCells(FC_VIEWS[shownView] ?? '') || placeEvent(event).allDay),
     )
   }
 
@@ -161,10 +184,10 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       const fresh = await fetchEvents(held.key, held.start, held.end)
       // The view moved to other dates meanwhile; its own fetch has the new events.
       if (cache?.events !== fresh) return
-      const { remove, add } = eventChanges(shownOf(held.events), shownOf(fresh))
+      const { remove, add } = eventChanges(drawnOf(held.events), drawnOf(fresh))
       for (const id of remove) calendar.getEventById(id)?.remove()
       // `true` puts the event with the fetched ones, so the next fetch replaces it like them.
-      for (const event of add) calendar.addEvent(toInput(event), true)
+      for (const item of add) calendar.addEvent(toInput(item), true)
     } catch {
       // The main process did not answer; a plain fetch reports that the usual way.
       cache = undefined
@@ -172,7 +195,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     }
   }
 
-  const toInput = (event: CalendarEvent): EventInput => {
+  const toInput = ({ event, stack }: Stacked): EventInput => {
     const placement = placeEvent(event)
     return {
       id: drawnId(event),
@@ -180,12 +203,12 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       start: placement.start,
       end: placement.end,
       allDay: placement.allDay,
-      color: event.color ?? options.colorOf(event.sourceId),
+      color: colorOf(event),
       className: joinClassNames(...placement.classNames),
       // Only events the user may change can be dragged; the calendar must be writable too.
       editable: event.editable,
       durationEditable: event.editable && !placement.spansDays,
-      extendedProps: { event, spansDays: placement.spansDays, order: placement.order },
+      extendedProps: { event, stack, spansDays: placement.spansDays, order: placement.order },
     }
   }
 
@@ -237,10 +260,15 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     }
   }
 
+  // The view the user chose. FullCalendar's own word for it lags behind during a change.
+  let shownView: ViewName = 'timeGridWeek'
   // Where each event is drawn, to open an event's details next to it.
   const eventElements = new Map<string, HTMLElement>()
   // The timed events on screen, by their element, for placing those that overlap.
-  const timedEvents = new Map<HTMLElement, { start: Date | null; end: Date | null }>()
+  const timedEvents = new Map<
+    HTMLElement,
+    { start: Date | null; end: Date | null; extendedProps: Record<string, unknown> }
+  >()
   let overlapFrame: number | undefined
   /** Many events appear in one draw; they are placed once, before the next paint. */
   function overlapsChanged(): void {
@@ -256,34 +284,48 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
    * stay when FullCalendar writes its own again.
    */
   function layOutOverlaps(): void {
-    const columns = new Map<Element, { box: HTMLElement; span: Span }[]>()
-    for (const [eventEl, { start, end }] of timedEvents) {
+    interface Card {
+      box: HTMLElement
+      span: Span
+      stack: Stacked['stack']
+    }
+    const columns = new Map<Element, Card[]>()
+    for (const [eventEl, { start, end, extendedProps }] of timedEvents) {
       const box = eventEl.parentElement
       const column = eventEl.closest('[data-date]')
       if (!box || !column || !start) continue
       const span = { start: start.getTime(), end: (end ?? start).getTime() }
-      columns.set(column, [...(columns.get(column) ?? []), { box, span }])
+      const stack = extendedProps['stack'] as Stacked['stack']
+      columns.set(column, [...(columns.get(column) ?? []), { box, span, stack }])
     }
     // A slot is half an hour, so this is how long the title and time of an event are at the current zoom.
     const headerMs = (EVENT_HEADER_PX / options.settings().slotHeight) * HALF_HOUR_MS
-    for (const events of columns.values()) {
+    for (const cards of columns.values()) {
+      // The copies of one event take one place, the top card's; the others go under it.
+      const placed = cards.filter((card) => !card.stack || card.stack.place === 0)
       const placements = placeOverlaps(
-        events.map((e) => e.span),
+        placed.map((card) => card.span),
         headerMs,
       )
-      for (const [i, { box }] of events.entries()) {
+      for (const [i, top] of placed.entries()) {
         const placement = placements[i]
         if (!placement) continue
         const { depth, column, columns: count } = placement
         const width = `(100% - ${depth * OVERLAP_INDENT}px) / ${count}`
-        const set = (property: string, value: string): void => {
-          box.style.setProperty(property, value, 'important')
-        }
-        set('inset-inline-start', `calc(${depth * OVERLAP_INDENT}px + ${column} * ${width})`)
         const after = count - column - 1
-        set('inset-inline-end', `calc(${Math.max(after - SHARED_OVERLAP, 0)} * ${width})`)
-        set('margin-inline-end', '0')
-        set('z-index', String(depth * count + column + 1))
+        const copies = top.stack ? cards.filter((card) => card.stack?.id === top.stack?.id) : [top]
+        for (const { box, stack } of copies) {
+          // Each card of a stack sits a step further in than the one under it, so every card's
+          // colored edge shows. The top card is the furthest in.
+          const above = copies.length - 1 - (stack?.place ?? 0)
+          const set = (property: string, value: string): void => {
+            box.style.setProperty(property, value, 'important')
+          }
+          set('inset-inline-start', `calc(${depth * OVERLAP_INDENT + above * STACK_STEP}px + ${column} * ${width})`)
+          set('inset-inline-end', `calc(${Math.max(after - SHARED_OVERLAP, 0)} * ${width})`)
+          set('margin-inline-end', '0')
+          set('z-index', String((depth * count + column + 1) * MAX_STACK + above))
+        }
       }
     }
   }
@@ -386,17 +428,13 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
       const key = `${start.toISOString()}|${end.toISOString()}`
       const events = cache?.key === key ? cache.events : await fetchEvents(key, start, end)
+      if (shownYear === undefined) return drawnOf(events).map((item) => toInput(item))
       const shown = shownOf(events)
-      if (shownYear === undefined) return shown.map((event) => toInput(event))
       // A day in the year view is too small for its events. FullCalendar gets none to lay out; each
       // event is a dot in its color. A working location is a label for the day, not an event.
       const dots = shown
         .filter((event) => !event.workingLocation)
-        .map(({ start: from, end: to, color, sourceId }) => ({
-          start: from,
-          end: to,
-          color: color ?? options.colorOf(sourceId),
-        }))
+        .map((event) => ({ start: event.start, end: event.end, color: colorOf(event) }))
       year.mark(dotsByDay(dots))
       return []
     },
@@ -417,6 +455,17 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       const original = event.extendedProps['event'] as CalendarEvent | undefined
       if (!original) return
       eventElements.set(occurrenceKey(original), eventEl)
+      const stack = event.extendedProps['stack'] as Stacked['stack']
+      // In a day cell only the top copy is drawn: one stripe for each of the other calendars.
+      const stripes = (stack?.colors ?? []).slice(1)
+      if (stripes.length > 0 && (event.allDay || hasDayCells(FC_VIEWS[shownView] ?? ''))) {
+        eventEl.style.boxShadow = stripes
+          .map((color, i) => `inset ${(i + 1) * COPY_STRIPE_PX}px 0 0 ${color}`)
+          .toReversed()
+          .join(', ')
+        eventEl.style.paddingInlineStart = `${stripes.length * COPY_STRIPE_PX}px`
+        eventEl.dataset['copies'] = String(stripes.length + 1)
+      }
       if (!event.allDay) {
         timedEvents.set(eventEl, event)
         overlapsChanged()
@@ -695,6 +744,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
 
   function switchView(view: ViewName, date: Date): void {
     const fromYear = calendar.view.type === YEAR_VIEW
+    // Before the change: FullCalendar asks for the new view's events while it still names the old view.
+    shownView = view
     flushSync(() => {
       calendar.changeView(FC_VIEWS[view] ?? view)
     })

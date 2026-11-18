@@ -1,0 +1,75 @@
+import type { CalendarEvent } from '../shared/types'
+import { drawnId } from './event-diff'
+
+/** An event with its place in a stack of copies, when it has copies. */
+export interface Stacked {
+  event: CalendarEvent
+  /**
+   * Set when the same event is on several calendars shown. `id` names the stack, `place` 0 is the top
+   * card, the one read and clicked, and `colors` are the calendars' colors from the top card down.
+   */
+  stack?: { id: string; place: number; colors: string[] }
+}
+
+const sameTime = (a: CalendarEvent, b: CalendarEvent): boolean => a.start === b.start && a.end === b.end
+
+interface Options {
+  colorOf: (event: CalendarEvent) => string
+  /** A calendar's place in the sidebar; the lower, the further up. */
+  orderOf: (sourceId: string) => number
+}
+
+/**
+ * Finds the copies of one event among the events shown and puts them in stacks. Two events are copies
+ * when they are at the same time and either have the same iCalendar UID, as each guest's copy of an
+ * invitation has, or one is a block MyCal made for the other.
+ *
+ * On top goes an original over its blocks, then a copy the user can edit, then the calendar listed
+ * first in the sidebar.
+ */
+export function stackCopies(events: CalendarEvent[], { colorOf, orderOf }: Options): Stacked[] {
+  // Each event starts as its own group; copies are merged into the group of the first one found.
+  const groupOf = new Map<CalendarEvent, CalendarEvent[]>(events.map((event) => [event, [event]]))
+  const merge = (a: CalendarEvent, b: CalendarEvent): void => {
+    const into = groupOf.get(a)
+    const from = groupOf.get(b)
+    if (!into || !from || into === from) return
+    into.push(...from)
+    for (const moved of from) groupOf.set(moved, into)
+  }
+  const byUid = new Map<string, CalendarEvent>()
+  const byId = new Map(events.map((event) => [drawnId(event), event]))
+  for (const event of events) {
+    if (event.uid !== undefined) {
+      const key = `${event.uid}|${event.start}|${event.end}`
+      const first = byUid.get(key)
+      if (first) merge(first, event)
+      else byUid.set(key, event)
+    }
+    const original = event.blockOf && byId.get(drawnId(event.blockOf))
+    // A block that fell behind its original is at another time; the two then show apart.
+    if (original && sameTime(original, event)) merge(original, event)
+  }
+
+  const rank = (event: CalendarEvent): number[] => [
+    event.blockOf ? 1 : 0,
+    event.editable ? 0 : 1,
+    orderOf(event.sourceId),
+  ]
+  const before = (a: CalendarEvent, b: CalendarEvent): number => {
+    const [x, y] = [rank(a), rank(b)]
+    return x.map((value, i) => value - (y[i] ?? 0)).find((difference) => difference !== 0) ?? 0
+  }
+  const sorted = new Map<CalendarEvent[], CalendarEvent[]>()
+  return events.map((event) => {
+    const group = groupOf.get(event) ?? [event]
+    if (group.length === 1) return { event }
+    const stack = sorted.get(group) ?? group.toSorted(before)
+    sorted.set(group, stack)
+    const [top = event] = stack
+    return {
+      event,
+      stack: { id: drawnId(top), place: stack.indexOf(event), colors: stack.map((copy) => colorOf(copy)) },
+    }
+  })
+}

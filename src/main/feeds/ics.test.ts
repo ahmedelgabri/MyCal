@@ -81,6 +81,7 @@ END:VEVENT`),
     expect(feed.eventsIn('ics:1', november)).toEqual([
       {
         id: 'offsite',
+        uid: 'offsite',
         sourceId: 'ics:1',
         title: 'Offsite',
         start: '2026-11-26',
