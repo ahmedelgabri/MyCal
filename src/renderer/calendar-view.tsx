@@ -3,8 +3,6 @@ import FullCalendar, {
   type CalendarApi,
   type CalendarOptions,
   type CalendarRef,
-  type EventInput,
-  type EventSourceFuncInfo,
 } from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/react/daygrid'
 import interactionPlugin from '@fullcalendar/react/interaction'
@@ -19,32 +17,23 @@ import { flushSync } from 'react-dom'
 import { startMs } from '../shared/event-time'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { useAllDayFit } from './all-day-row'
+import { createEventFeed } from './calendar-events'
 import { useOverlapLayout, type OverlapLayout } from './overlap-layout'
+import { useGridSizes, type GridSizes } from './use-grid-sizes'
 import { usePanning, type Panning } from './use-panning'
 import { FC_VIEWS, hasDayCells, VIEW_NAMES, type ViewName } from './views'
 
 export type { ViewName } from './views'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
-import { stackCopies, type Stacked } from './event-copies'
-import { drawnId, eventChanges } from './event-diff'
-import { onlyGuestDeclined, placeEvent } from './event-placement'
+import type { Stacked } from './event-copies'
+import { onlyGuestDeclined } from './event-placement'
 import { Icon, ICONS, WORKING_LOCATION_ICONS } from './icons'
 import { MONTH_VIEW, useMonthScroll, type MonthScroll } from './month-scroll'
-import {
-  addDays,
-  daysShown,
-  isPanView,
-  monthRange,
-  PAN_VIEWS,
-  visibleColumns,
-  yearInView,
-  type PanViewName,
-} from './panning'
-import { panGrid, scrollSyncPlugin } from './scroll-sync'
+import { addDays, daysShown, isPanView, monthRange, PAN_VIEWS, visibleColumns, type PanViewName } from './panning'
+import { scrollSyncPlugin } from './scroll-sync'
 import type { Settings } from './settings'
 import { settingsOptions, type ViewHandlers } from './view-options'
-import { dotsByDay } from './year-dots'
 import { useYearScroll, YEAR_VIEW, yearRange, type YearScroll } from './year-scroll'
 
 /** The width, in pixels, of the stripe each further copy gets on an event drawn in a day cell. */
@@ -130,134 +119,44 @@ function slotUnder(e: MouseEvent): { start: Date; allDay: boolean } | null {
   return { start: slotStart(date, time), allDay: time === undefined }
 }
 
-type Drawn = Stacked & { color: string }
-
-/** What steers FullCalendar for the component below: its options, and what to do once it is drawn. */
-interface Controller {
+/**
+ * What steers FullCalendar for the component below, through its options and its API: panning, the endless
+ * month and the year need more than the options give.
+ */
+interface Steering {
   calendarOptions: CalendarOptions
   viewOptions: () => CalendarOptions
   /** Called once FullCalendar is on screen. */
-  start: (api: CalendarApi) => void
+  start: () => void
   /** Tells the app which dates are in view. */
   reportView: (start: Date, end: Date, current: Date) => void
-  stop: () => void
+  /** Puts every view's scroll position back, after a size was reported. */
+  placeView: () => void
+  /** Draws the view again with the sizes and settings of this moment. */
+  applyViewOptions: () => void
+  /** A right-click on empty time or an empty part of a day. */
+  onEmptyContextMenu: (e: MouseEvent) => void
+  /** A double-click there. */
+  onEmptyDoubleClick: (e: MouseEvent) => void
   handle: CalendarHandle
 }
 
-/** What the component's hooks own and the controller steers. */
+/** What the component and its hooks own, and the steering uses. */
 interface Parts {
+  /** The calendar's element, once it is on screen. */
+  el: () => HTMLElement | null
+  calendar: () => CalendarApi
+  options: Options
   month: MonthScroll
   year: YearScroll
   panning: Panning
   overlaps: OverlapLayout
+  sizes: GridSizes
+  /** Draws the component again, with the view options of that moment. */
+  redraw: () => void
 }
 
-/** `redraw` draws the component again, with the view options of that moment. */
-function createController(el: HTMLElement, options: Options, parts: Parts, redraw: () => void): Controller {
-  const { month, year, panning, overlaps } = parts
-  // Ends the listeners on the calendar's element when the component goes.
-  const stopped = new AbortController()
-  const { signal } = stopped
-
-  // Remember the last fetch so toggling a calendar's visibility does not hit the network.
-  let cache: { key: string; start: Date; end: Date; events: CalendarEvent[] } | undefined
-  // Fetches can overlap, such as the first, empty load and the reload after a sign-in. Only the newest may
-  // fill the cache; otherwise a slow older fetch would replace newer events at the next redraw.
-  let newestFetch = 0
-
-  async function fetchEvents(key: string, start: Date, end: Date): Promise<CalendarEvent[]> {
-    newestFetch += 1
-    const fetchId = newestFetch
-    const result = await window.calendar.events(start.toISOString(), end.toISOString())
-    if (fetchId === newestFetch) {
-      cache = { key, start, end, events: result.events }
-      options.onErrors(result.errors)
-    }
-    return result.events
-  }
-
-  const colorOf = (event: CalendarEvent): string => event.color ?? options.colorOf(event.sourceId)
-
-  /** The events the sidebar and Settings let through. */
-  function shownOf(events: CalendarEvent[]): CalendarEvent[] {
-    const { showDeclined, showWorkingLocation } = options.settings()
-    return events.filter(
-      (e) =>
-        options.isVisible(e.sourceId) &&
-        (showDeclined || e.response !== 'declined') &&
-        (showWorkingLocation || !e.workingLocation),
-    )
-  }
-
-  /**
-   * What FullCalendar gets to draw: the events let through, with the copies of one event in a stack.
-   * In the time grid each copy is a card. A day cell has no room for cards on each other, so there
-   * only the top copy is drawn, with a stripe for each of the others.
-   */
-  function drawnOf(events: CalendarEvent[]): Drawn[] {
-    return stackCopies(shownOf(events), { colorOf, orderOf: (sourceId) => options.orderOf(sourceId) })
-      .filter(
-        ({ event, stack }) =>
-          !stack || stack.place === 0 || !(hasDayCells(FC_VIEWS[shownView] ?? '') || placeEvent(event).allDay),
-      )
-      .map((item) => ({ ...item, color: colorOf(item.event) }))
-  }
-  // What is on screen now. A calendar's color can change while its events stay the same, as when the list
-  // of calendars arrives after the events from the store, so this is kept and not worked out again.
-  let onScreen: Drawn[] = []
-
-  /**
-   * Fetches the dates on screen again and changes only what changed: an event that is the same stays as
-   * it is, with its element. A plain refetch would draw every event again, which flickers and takes an
-   * event away from under the pointer.
-   */
-  async function followChanges(): Promise<void> {
-    const held = cache
-    // Nothing drawn from a fetch yet, or the year view, which draws dots and no events.
-    if (!held || calendar.view.type === YEAR_VIEW) {
-      cache = undefined
-      calendar.refetchEvents()
-      return
-    }
-    try {
-      const fresh = await fetchEvents(held.key, held.start, held.end)
-      // The view moved to other dates meanwhile; its own fetch has the new events.
-      if (cache?.events !== fresh) return
-      const next = drawnOf(fresh)
-      const { remove, add } = eventChanges(onScreen, next)
-      onScreen = next
-      for (const id of remove) calendar.getEventById(id)?.remove()
-      // `true` puts the event with the fetched ones, so the next fetch replaces it like them.
-      for (const item of add) calendar.addEvent(toInput(item), true)
-    } catch {
-      // The main process did not answer; a plain fetch reports that the usual way.
-      cache = undefined
-      calendar.refetchEvents()
-    }
-  }
-
-  const toInput = ({ event, stack, color }: Drawn): EventInput => {
-    const placement = placeEvent(event)
-    return {
-      id: drawnId(event),
-      title: event.title,
-      start: placement.start,
-      end: placement.end,
-      allDay: placement.allDay,
-      color,
-      className: joinClassNames(...placement.classNames),
-      // Only events the user may change can be dragged; the calendar must be writable too.
-      editable: event.editable,
-      durationEditable: event.editable && !placement.spansDays,
-      extendedProps: { event, stack, spansDays: placement.spansDays, order: placement.order },
-    }
-  }
-
-  // The grid's width without the hour labels. A guess until the grid exists and can be measured.
-  let gridWidth = el.clientWidth
-  // The month view's rows area, for the same reason.
-  let monthSize = { width: el.clientWidth, height: el.clientHeight }
-
+function createSteering({ el, calendar, options, month, year, panning, overlaps, sizes, redraw }: Parts): Steering {
   /** The options from Settings, plus the wide range and the column width that make a view pannable. */
   function viewOptions(): CalendarOptions {
     const next = settingsOptions(options.settings(), options.handlers)
@@ -265,7 +164,7 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
     const pannable = (name: PanViewName): object => ({
       duration: { days: daysShown(name, dayCount) + 2 * PAN_VIEWS[name].buffer },
       // Exactly one window of columns fills the grid; the rest is reached by panning.
-      dayMinWidth: gridWidth / visibleColumns(name, showWeekends, dayCount),
+      dayMinWidth: sizes.gridWidth() / visibleColumns(name, showWeekends, dayCount),
     })
     return {
       ...next,
@@ -279,7 +178,7 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
           visibleRange: monthRange,
           scrollTimeReset: true,
           // FullCalendar makes a row a sixth of the grid's width over this ratio, so six rows fill the grid.
-          aspectRatio: monthSize.width / monthSize.height,
+          aspectRatio: sizes.monthSize().width / sizes.monthSize().height,
         },
         [YEAR_VIEW]: {
           type: 'multiMonth',
@@ -299,6 +198,7 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
 
   // The view the user chose. FullCalendar's own word for it lags behind during a change.
   let shownView: ViewName = 'timeGridWeek'
+  const feed = createEventFeed({ options, calendar, shownView: () => shownView, markYear: year.mark })
   // Where each event is drawn, to open an event's details next to it.
   const eventElements = new Map<string, HTMLElement>()
   // A typed variable, so every callback below is checked against FullCalendar's types.
@@ -389,39 +289,14 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
       )
     },
 
-    events: async (info: EventSourceFuncInfo): Promise<EventInput[]> => {
-      // The year view draws the years before and after too, so the months scroll on, but it loads only
-      // the year in view: three years of events made it freeze. A scroll that rests in another year
-      // draws again around that year, which loads its events.
-      // FullCalendar asks for events before its own view and date say what is drawn, so the range it
-      // asks for decides.
-      const shownYear = yearInView(info.start, info.end)
-      const start = shownYear === undefined ? info.start : new Date(shownYear, 0, 1)
-      const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
-      const key = `${start.toISOString()}|${end.toISOString()}`
-      const events = cache?.key === key ? cache.events : await fetchEvents(key, start, end)
-      if (shownYear === undefined) {
-        const items = drawnOf(events)
-        // FullCalendar draws only the answer to its newest fetch, the one that fills the cache.
-        if (cache?.events === events) onScreen = items
-        return items.map((item) => toInput(item))
-      }
-      const shown = shownOf(events)
-      // A day in the year view is too small for its events. FullCalendar gets none to lay out; each
-      // event is a dot in its color. A working location is a label for the day, not an event.
-      const dots = shown
-        .filter((event) => !event.workingLocation)
-        .map((event) => ({ start: event.start, end: event.end, color: colorOf(event) }))
-      year.mark(dotsByDay(dots))
-      return []
-    },
+    events: feed.source,
 
     selectable: true,
     selectMirror: true,
     // A plain click on empty time selects nothing; a drag of a few pixels does.
     selectMinDistance: 5,
     select: ({ start, end, allDay }) => {
-      calendar.unselect()
+      calendar().unselect()
       options.onSelect(start, end, allDay)
     },
 
@@ -475,17 +350,8 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
     },
 
     viewDidMount: ({ view }) => {
-      sizes.disconnect()
-      const grid = panGrid(el)
-      if (!grid) {
-        // Each view scrolls in its own way, so each marks its own scroller.
-        const rows = view.type === YEAR_VIEW ? year.attach() : month.attach()
-        if (rows) sizes.observe(rows)
-        return
-      }
-      sizes.observe(grid)
-      // The grid's content gets its full width one step after the grid appears.
-      if (grid.firstElementChild) sizes.observe(grid.firstElementChild)
+      // Each view scrolls in its own way, so each marks its own scroller.
+      sizes.watch(() => (view.type === YEAR_VIEW ? year.attach() : month.attach()))
     },
 
     datesSet: ({ view }) => {
@@ -497,32 +363,17 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
     },
   }
 
-  // The column width follows the grid's width: a window resize, the sidebar, or wider hour labels. Once
-  // the columns have that width, the focus day goes back to the left edge.
-  const sizes = new ResizeObserver(() => {
-    const grid = panGrid(el)
-    const rows = el.querySelector('[data-month-scroll]')
-    const resized =
-      (grid !== null && grid.clientWidth !== gridWidth) ||
-      (rows !== null && (rows.clientWidth !== monthSize.width || rows.clientHeight !== monthSize.height))
-    if (grid) gridWidth = grid.clientWidth
-    if (rows) monthSize = { width: rows.clientWidth, height: rows.clientHeight }
-    if (resized) applyViewOptions()
-    else placeView()
-  })
-
   // Each draw finishes before the next line runs, since the code below reads the grid right after a change.
   function draw(): void {
     flushSync(redraw)
   }
   let started = false
-  let calendar: CalendarApi
 
   // What was last reported as in view, to carry a date from one view to the next.
   let inView = { start: panning.focus(), end: panning.focus() }
   function reportView(start: Date, end: Date, current: Date): void {
     inView = { start, end }
-    const { type } = calendar.view
+    const { type } = calendar().view
     options.onDatesChange({ type: VIEW_NAMES[type] ?? (type as ViewName), start, end, current })
   }
   function placeView(): void {
@@ -537,32 +388,24 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
   }
 
   // FullCalendar has no hooks for these. Events handle their own right-click first and prevent the default.
-  el.addEventListener(
-    'contextmenu',
-    (e) => {
-      if (e.defaultPrevented) return
-      const slot = slotUnder(e)
-      if (!slot) return
-      e.preventDefault()
-      options.onEmptyContextMenu(slot.start, slot.allDay)
-    },
-    { signal },
-  )
+  function onEmptyContextMenu(e: MouseEvent): void {
+    if (e.defaultPrevented) return
+    const slot = slotUnder(e)
+    if (!slot) return
+    e.preventDefault()
+    options.onEmptyContextMenu(slot.start, slot.allDay)
+  }
   // The browser's own double-click, so it follows the macOS double-click speed. One hour, or one day.
-  el.addEventListener(
-    'dblclick',
-    (e) => {
-      if (e.target instanceof Element && e.target.closest('.nt-event')) return
-      const slot = slotUnder(e)
-      if (!slot) return
-      const { start, allDay } = slot
-      const end = allDay
-        ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
-        : new Date(start.getTime() + 60 * 60 * 1000)
-      options.onSelect(start, end, allDay)
-    },
-    { signal },
-  )
+  function onEmptyDoubleClick(e: MouseEvent): void {
+    if (e.target instanceof Element && e.target.closest('.nt-event')) return
+    const slot = slotUnder(e)
+    if (!slot) return
+    const { start, allDay } = slot
+    const end = allDay
+      ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
+      : new Date(start.getTime() + 60 * 60 * 1000)
+    options.onSelect(start, end, allDay)
+  }
 
   function moved(
     event: { start: Date | null; end: Date | null; allDay: boolean; extendedProps: Record<string, unknown> },
@@ -598,13 +441,13 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
 
   /** Where the view on screen starts: its first day, month or year. */
   function shownStart(): Date {
-    const { type } = calendar.view
+    const { type } = calendar().view
     if (isPanView(type)) return panning.focus()
     return type === YEAR_VIEW ? year.shown() : month.shown()
   }
 
   function goTo(date: Date): void {
-    const { type } = calendar.view
+    const { type } = calendar().view
     if (isPanView(type)) panning.show(panning.firstDay(type, date))
     else if (type === YEAR_VIEW) year.goTo(date)
     else month.goTo(date)
@@ -612,23 +455,23 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
 
   /** The year view has no scrolling of its own: it moves a year at a time. */
   function stepView(direction: -1 | 1): void {
-    const { type } = calendar.view
+    const { type } = calendar().view
     if (isPanView(type)) panning.step(direction)
     else if (type === YEAR_VIEW) year.step(direction)
     else month.step(direction)
   }
 
   function switchView(view: ViewName, date: Date): void {
-    const fromYear = calendar.view.type === YEAR_VIEW
+    const fromYear = calendar().view.type === YEAR_VIEW
     // Before the change: FullCalendar asks for the new view's events while it still names the old view.
     shownView = view
     flushSync(() => {
-      calendar.changeView(FC_VIEWS[view] ?? view)
+      calendar().changeView(FC_VIEWS[view] ?? view)
     })
     goTo(date)
     // FullCalendar keeps the events it has while the new dates lie inside the old ones. The year view
     // gave it none, so a view opened from there must ask again.
-    if (fromYear) calendar.refetchEvents()
+    if (fromYear) calendar().refetchEvents()
   }
 
   const handle: CalendarHandle = {
@@ -645,7 +488,7 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
     changeView: (view: ViewName) => {
       switchView(view, anchor())
     },
-    redraw: () => calendar.refetchEvents(),
+    redraw: () => calendar().refetchEvents(),
     applySettings: () => {
       applyViewOptions()
       // A new week start moves the week in view to start on that day; other settings leave a pan alone.
@@ -654,21 +497,21 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
         weekStart = nextWeekStart
         goTo(shownStart())
       }
-      calendar.refetchEvents()
+      calendar().refetchEvents()
     },
     reload: () => {
-      void followChanges()
+      void feed.follow()
     },
     async showEvent(event) {
       const start = new Date(startMs(event))
       goTo(start)
-      if (!event.allDay && isPanView(calendar.view.type)) {
+      if (!event.allDay && isPanView(calendar().view.type)) {
         // An hour above the event, so it does not sit at the very top edge.
         const sinceMidnight = start.getTime() - startOfDay(start).getTime()
-        calendar.scrollToTime({ milliseconds: Math.max(sinceMidnight - HOUR_MS, 0) })
+        calendar().scrollToTime({ milliseconds: Math.max(sinceMidnight - HOUR_MS, 0) })
       }
       const deadline = performance.now() + SHOW_EVENT_WAIT_MS
-      const area = el.getBoundingClientRect()
+      const area = el()?.getBoundingClientRect() ?? new DOMRect()
       // The events of a day not looked at before are drawn a moment after the day itself.
       const drawn = async (): Promise<DOMRect> => {
         const box = eventElements.get(occurrenceKey(event))
@@ -689,14 +532,13 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
     calendarOptions,
     viewOptions,
     reportView,
-    start(api) {
-      calendar = api
+    placeView,
+    applyViewOptions,
+    onEmptyContextMenu,
+    onEmptyDoubleClick,
+    start() {
       started = true
       panning.place()
-    },
-    stop() {
-      stopped.abort()
-      sizes.disconnect()
     },
     handle,
   }
@@ -705,69 +547,87 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
 interface Props {
   options: Options
   /** How the rest of the app steers the calendar. */
-  handle: Ref<CalendarHandle | null>
+  handle: Ref<CalendarHandle>
 }
 
-/**
- * The calendar grid. FullCalendar draws it; a controller made for this element steers FullCalendar
- * through its API, since panning, the endless month and the year need more than its options give.
- */
+/** The calendar grid. FullCalendar draws it; the hooks here own what MyCal adds to it. */
 export function CalendarView({ options, handle }: Props): JSX.Element {
   const el = useRef<HTMLDivElement>(null)
   const calendarRef = useRef<CalendarRef>(null)
   const dim = useRef<HTMLStyleElement>(null)
   const dots = useRef<HTMLStyleElement>(null)
   const [, redraw] = useReducer((draws: number) => draws + 1, 0)
-  const [controller, setController] = useState<Controller | null>(null)
-  // The scrollers report through the controller, which is made after them.
-  const report = useRef<Controller['reportView']>(null)
+  const [ready, setReady] = useState(false)
 
+  // The parts below are made once and call each other when something happens, not while this draws. So
+  // the ones made first can name the steering, which is made last.
+  const root = (): HTMLElement | null => el.current
   const api = (): CalendarApi => apiOf(calendarRef.current)
+  const report = (start: Date, end: Date, current: Date): void => {
+    steering.reportView(start, end, current)
+  }
   const allDayRow = useAllDayFit(el)
   const month = useMonthScroll({
-    el: () => el.current,
+    el: root,
     dim: () => dim.current,
     calendar: api,
     weekStart: () => options.settings().weekStart,
-    report: (start, end, current) => report.current?.(start, end, current),
+    report,
   })
   const year = useYearScroll({
-    el: () => el.current,
+    el: root,
     dots: () => dots.current,
     calendar: api,
-    report: (start, end) => report.current?.(start, end, start),
+    report: (start, end) => {
+      report(start, end, start)
+    },
   })
-
   const panning = usePanning({
-    el: () => el.current,
+    el: root,
     calendar: api,
     settings: () => options.settings(),
     fitAllDay: allDayRow.changed,
-    report: (start, end, current) => report.current?.(start, end, current),
+    report,
   })
   const overlaps = useOverlapLayout(() => options.settings().slotHeight)
+  const sizes = useGridSizes({
+    el: root,
+    onResized: () => {
+      steering.applyViewOptions()
+    },
+    onSettled: () => {
+      steering.placeView()
+    },
+  })
+  const [steering] = useState(() =>
+    createSteering({ el: root, calendar: api, options, month, year, panning, overlaps, sizes, redraw }),
+  )
 
-  // The controller measures the element for the column width, so the element is there before FullCalendar.
+  // The column width comes from the element's size, so the element is there before FullCalendar.
   useLayoutEffect(() => {
-    const parts = { month, year, panning, overlaps }
-    const made = el.current ? createController(el.current, options, parts, redraw) : null
-    report.current = made?.reportView ?? null
-    setController(made)
-    return (): void => made?.stop()
-  }, [options, month, year, panning, overlaps])
+    sizes.measure()
+    setReady(true)
+  }, [sizes])
   useLayoutEffect(() => {
-    const drawn = calendarRef.current?.getApi()
-    if (controller && drawn) controller.start(drawn)
-  }, [controller])
-  useImperativeHandle<CalendarHandle | null, CalendarHandle | null>(handle, () => controller?.handle ?? null, [
-    controller,
-  ])
+    if (ready) steering.start()
+  }, [ready, steering])
+  useImperativeHandle(handle, () => steering.handle, [steering])
 
   return (
-    <div className="calendar" id="calendar" ref={el}>
+    <div
+      className="calendar"
+      id="calendar"
+      ref={el}
+      onContextMenu={(e) => {
+        steering.onEmptyContextMenu(e.nativeEvent)
+      }}
+      onDoubleClick={(e) => {
+        steering.onEmptyDoubleClick(e.nativeEvent)
+      }}
+    >
       <style ref={dim} />
       <style ref={dots} />
-      {controller && <FullCalendar ref={calendarRef} {...controller.calendarOptions} {...controller.viewOptions()} />}
+      {ready && <FullCalendar ref={calendarRef} {...steering.calendarOptions} {...steering.viewOptions()} />}
     </div>
   )
 }

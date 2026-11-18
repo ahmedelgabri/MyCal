@@ -10,7 +10,9 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 **What it looks like.** `App` renders `CalendarView`, which draws FullCalendar as its child and gives the app a handle. The month scroll, the year scroll and the all-day row fit are hooks of `CalendarView`. Shortcuts, the connection listeners and the peeking sidebar are hooks of `App`, which also draws the popups and the event popover.
 
-**Exceptions.** `scroll-sync.ts` is a class, because FullCalendar's plugin interface asks for one. Inside `CalendarView`, the code that steers FullCalendar (panning, column widths, overlapping events) is still one controller, made in an effect for the component's element and ended with it. It can be split into hooks; that is the delicate part and is not done.
+**What it looks like, continued.** Panning, the layout of overlapping events and the grid sizes are hooks of `CalendarView` too. What is left in `calendar-view.tsx` is the steering: FullCalendar's options and the moves between dates and views, made once when the component first draws. It sets up no listener or observer of its own.
+
+**Exceptions.** `scroll-sync.ts` is a class, because FullCalendar's plugin interface asks for one. Each event's element gets its right-click and drag-hint listeners in FullCalendar's `eventDidMount`, since FullCalendar owns those elements.
 
 ## 2026-11-18: A guest does not change someone else's event from MyCal
 

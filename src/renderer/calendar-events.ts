@@ -1,0 +1,162 @@
+import { joinClassNames, type CalendarApi, type EventInput, type EventSourceFuncInfo } from '@fullcalendar/react'
+
+import type { CalendarEvent, SourceError } from '../shared/types'
+import { stackCopies, type Stacked } from './event-copies'
+import { drawnId, eventChanges } from './event-diff'
+import { placeEvent } from './event-placement'
+import { yearInView } from './panning'
+import type { Settings } from './settings'
+import { FC_VIEWS, hasDayCells, type ViewName } from './views'
+import { dotsByDay } from './year-dots'
+import { YEAR_VIEW } from './year-scroll'
+
+/** An event as it is drawn: its place in a stack of copies and its color. */
+type Drawn = Stacked & { color: string }
+
+interface Deps {
+  options: {
+    colorOf: (sourceId: string) => string
+    orderOf: (sourceId: string) => number
+    isVisible: (sourceId: string) => boolean
+    settings: () => Settings
+    onErrors: (errors: SourceError[]) => void
+  }
+  calendar: () => CalendarApi
+  /** The view the user chose. FullCalendar's own word for it lags behind during a change. */
+  shownView: () => ViewName
+  /** Draws the year view's dots, by day. */
+  markYear: (days: Map<string, string[]>) => void
+}
+
+export interface EventFeed {
+  /** What FullCalendar calls for the events of the dates it draws. */
+  source: (info: EventSourceFuncInfo) => Promise<EventInput[]>
+  /** Fetches the dates on screen again and changes only what changed. */
+  follow: () => Promise<void>
+}
+
+/** Where the calendar's events come from: fetched, kept for a redraw, and made into what FullCalendar draws. */
+export function createEventFeed({ options, calendar, shownView, markYear }: Deps): EventFeed {
+  // Remember the last fetch so toggling a calendar's visibility does not hit the network.
+  let cache: { key: string; start: Date; end: Date; events: CalendarEvent[] } | undefined
+  // Fetches can overlap, such as the first, empty load and the reload after a sign-in. Only the newest may
+  // fill the cache; otherwise a slow older fetch would replace newer events at the next redraw.
+  let newestFetch = 0
+
+  async function fetchEvents(key: string, start: Date, end: Date): Promise<CalendarEvent[]> {
+    newestFetch += 1
+    const fetchId = newestFetch
+    const result = await window.calendar.events(start.toISOString(), end.toISOString())
+    if (fetchId === newestFetch) {
+      cache = { key, start, end, events: result.events }
+      options.onErrors(result.errors)
+    }
+    return result.events
+  }
+
+  const colorOf = (event: CalendarEvent): string => event.color ?? options.colorOf(event.sourceId)
+
+  /** The events the sidebar and Settings let through. */
+  function shownOf(events: CalendarEvent[]): CalendarEvent[] {
+    const { showDeclined, showWorkingLocation } = options.settings()
+    return events.filter(
+      (e) =>
+        options.isVisible(e.sourceId) &&
+        (showDeclined || e.response !== 'declined') &&
+        (showWorkingLocation || !e.workingLocation),
+    )
+  }
+
+  /**
+   * What FullCalendar gets to draw: the events let through, with the copies of one event in a stack.
+   * In the time grid each copy is a card. A day cell has no room for cards on each other, so there
+   * only the top copy is drawn, with a stripe for each of the others.
+   */
+  function drawnOf(events: CalendarEvent[]): Drawn[] {
+    return stackCopies(shownOf(events), { colorOf, orderOf: (sourceId) => options.orderOf(sourceId) })
+      .filter(
+        ({ event, stack }) =>
+          !stack || stack.place === 0 || !(hasDayCells(FC_VIEWS[shownView()] ?? '') || placeEvent(event).allDay),
+      )
+      .map((item) => ({ ...item, color: colorOf(item.event) }))
+  }
+  // What is on screen now. A calendar's color can change while its events stay the same, as when the list
+  // of calendars arrives after the events from the store, so this is kept and not worked out again.
+  let onScreen: Drawn[] = []
+
+  /**
+   * Fetches the dates on screen again and changes only what changed: an event that is the same stays as
+   * it is, with its element. A plain refetch would draw every event again, which flickers and takes an
+   * event away from under the pointer.
+   */
+  async function followChanges(): Promise<void> {
+    const held = cache
+    // Nothing drawn from a fetch yet, or the year view, which draws dots and no events.
+    if (!held || calendar().view.type === YEAR_VIEW) {
+      cache = undefined
+      calendar().refetchEvents()
+      return
+    }
+    try {
+      const fresh = await fetchEvents(held.key, held.start, held.end)
+      // The view moved to other dates meanwhile; its own fetch has the new events.
+      if (cache?.events !== fresh) return
+      const next = drawnOf(fresh)
+      const { remove, add } = eventChanges(onScreen, next)
+      onScreen = next
+      for (const id of remove) calendar().getEventById(id)?.remove()
+      // `true` puts the event with the fetched ones, so the next fetch replaces it like them.
+      for (const item of add) calendar().addEvent(toInput(item), true)
+    } catch {
+      // The main process did not answer; a plain fetch reports that the usual way.
+      cache = undefined
+      calendar().refetchEvents()
+    }
+  }
+
+  const toInput = ({ event, stack, color }: Drawn): EventInput => {
+    const placement = placeEvent(event)
+    return {
+      id: drawnId(event),
+      title: event.title,
+      start: placement.start,
+      end: placement.end,
+      allDay: placement.allDay,
+      color,
+      className: joinClassNames(...placement.classNames),
+      // Only events the user may change can be dragged; the calendar must be writable too.
+      editable: event.editable,
+      durationEditable: event.editable && !placement.spansDays,
+      extendedProps: { event, stack, spansDays: placement.spansDays, order: placement.order },
+    }
+  }
+
+  async function source(info: EventSourceFuncInfo): Promise<EventInput[]> {
+    // The year view draws the years before and after too, so the months scroll on, but it loads only
+    // the year in view: three years of events made it freeze. A scroll that rests in another year
+    // draws again around that year, which loads its events.
+    // FullCalendar asks for events before its own view and date say what is drawn, so the range it
+    // asks for decides.
+    const shownYear = yearInView(info.start, info.end)
+    const start = shownYear === undefined ? info.start : new Date(shownYear, 0, 1)
+    const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
+    const key = `${start.toISOString()}|${end.toISOString()}`
+    const events = cache?.key === key ? cache.events : await fetchEvents(key, start, end)
+    if (shownYear === undefined) {
+      const items = drawnOf(events)
+      // FullCalendar draws only the answer to its newest fetch, the one that fills the cache.
+      if (cache?.events === events) onScreen = items
+      return items.map((item) => toInput(item))
+    }
+    const shown = shownOf(events)
+    // A day in the year view is too small for its events. FullCalendar gets none to lay out; each
+    // event is a dot in its color. A working location is a label for the day, not an event.
+    const dots = shown
+      .filter((event) => !event.workingLocation)
+      .map((event) => ({ start: event.start, end: event.end, color: colorOf(event) }))
+    markYear(dotsByDay(dots))
+    return []
+  }
+
+  return { source, follow: followChanges }
+}
