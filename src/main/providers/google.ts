@@ -2,6 +2,7 @@ import { hasText } from '../../shared/text'
 import type {
   AutoDecline,
   CalendarEvent,
+  Contact,
   EventFields,
   GoogleClient,
   Guest,
@@ -11,6 +12,7 @@ import type {
   WorkingLocation,
   WorkingLocationChange,
 } from '../../shared/types'
+import { settle } from '../settle'
 import { fromRRule, localTimeZone, shiftNaive, toRRule, wallClockShift } from './edits'
 import {
   ApiError,
@@ -26,12 +28,15 @@ import {
 /** Where MyCal talks to Google. End-to-end tests point these at a local stand-in. */
 export interface GoogleEndpoints {
   api: string
+  /** The People API, for guest suggestions. */
+  people: string
   authorize: string
   token: string
 }
 
 export const GOOGLE_ENDPOINTS: GoogleEndpoints = {
   api: 'https://www.googleapis.com/calendar/v3',
+  people: 'https://people.googleapis.com/v1',
   authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
   token: 'https://oauth2.googleapis.com/token',
 }
@@ -405,6 +410,27 @@ export function sortGoogleCalendars(entries: GoogleCalendarListEntry[]): GoogleC
   return entries.toSorted((a, b) => Number(b.primary === true) - Number(a.primary === true))
 }
 
+/** The first lets MyCal read contacts; the others add the people written to and the organization's directory. */
+const READ_CONTACTS = 'https://www.googleapis.com/auth/contacts.readonly'
+const CONTACT_SCOPES = [
+  READ_CONTACTS,
+  'https://www.googleapis.com/auth/contacts.other.readonly',
+  'https://www.googleapis.com/auth/directory.readonly',
+]
+
+interface Person {
+  names?: { displayName?: string }[]
+  emailAddresses?: { value?: string }[]
+}
+
+/** A page of any of the People API's three lists; each puts its people under its own name. */
+interface PeoplePage {
+  connections?: Person[]
+  otherContacts?: Person[]
+  people?: Person[]
+  nextPageToken?: string
+}
+
 export function createGoogle(
   endpoints: GoogleEndpoints,
   /** The OAuth client to sign in with; null until the user has entered one or the build carries one. */
@@ -427,6 +453,44 @@ export function createGoogle(
     },
 
     emailFromClaims: (claims) => String(claims['email']),
+
+    contactScopes: CONTACT_SCOPES,
+    canReadContacts: (granted) => granted.split(' ').includes(READ_CONTACTS),
+
+    async fetchContacts(accessToken) {
+      const { people } = endpoints
+      const lists = [
+        { url: `${people}/people/me/connections?personFields=names,emailAddresses`, key: 'connections' },
+        { url: `${people}/otherContacts?readMask=names,emailAddresses`, key: 'otherContacts' },
+        {
+          url: `${people}/people:listDirectoryPeople?readMask=names,emailAddresses&sources=DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE&sources=DIRECTORY_SOURCE_TYPE_DOMAIN_CONTACT`,
+          key: 'people',
+        },
+      ] as const
+      const outcomes = await settle([...lists], async ({ url, key }) =>
+        collectPages(async (cursor) => {
+          const page = await getJson<PeoplePage>(
+            `${url}&pageSize=1000${cursor === undefined ? '' : `&pageToken=${encodeURIComponent(cursor)}`}`,
+            accessToken,
+          )
+          return { items: page[key] ?? [], next: page.nextPageToken }
+        }),
+      )
+      // An account outside an organization has no directory, and a user may allow only part: one list
+      // that answers is enough. With none, the first refusal says why, such as the API not being enabled.
+      const failed = outcomes.find((outcome) => !outcome.ok)
+      if (failed && outcomes.every((outcome) => !outcome.ok)) throw failed.error
+      const byEmail = new Map<string, Contact>()
+      for (const person of outcomes.flatMap((outcome) => (outcome.ok ? outcome.value : []))) {
+        const name = person.names?.[0]?.displayName
+        for (const { value } of person.emailAddresses ?? []) {
+          const email = value?.toLowerCase()
+          // The first list a person is in wins: own contacts carry the name the user gave them.
+          if (hasText(email) && !byEmail.has(email)) byEmail.set(email, { email, ...(hasText(name) ? { name } : {}) })
+        }
+      }
+      return [...byEmail.values()]
+    },
 
     async listCalendars(accessToken) {
       const entries = await collectPages(async (cursor) => {

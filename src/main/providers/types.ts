@@ -1,6 +1,7 @@
 import { hasText } from '../../shared/text'
 import type {
   CalendarEvent,
+  Contact,
   CurrentRepeat,
   EditScope,
   EventChange,
@@ -48,6 +49,12 @@ export interface ProviderAdapter {
     fields: EventFields,
   ): Promise<CalendarEvent>
   updateEvent(accessToken: string, calendarId: string, change: EventChange): Promise<void>
+  /** The extra scopes that let MyCal read the account's contacts. Asked for only when the user wants guest suggestions. */
+  contactScopes: string[]
+  /** Whether a sign-in that returned these scopes may read contacts. */
+  canReadContacts(grantedScopes: string): boolean
+  /** The people the account knows by mail address: its contacts, the people it wrote to, and its organization. */
+  fetchContacts(accessToken: string): Promise<Contact[]>
   /** How the event repeats, read from its series. */
   fetchRepeat(accessToken: string, calendarId: string, eventId: string): Promise<CurrentRepeat>
   /** `notifyGuests` has the provider email the guests that the event is cancelled. */

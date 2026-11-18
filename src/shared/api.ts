@@ -3,6 +3,7 @@ import type {
   AccountsResult,
   BlockMode,
   CalendarEvent,
+  Contact,
   CurrentRepeat,
   EditScope,
   EventChange,
@@ -38,6 +39,10 @@ export interface CalendarApi {
   deleteEvent(sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean): Promise<string[]>
   /** How an existing event repeats, read from its series. `start` is the occurrence's start. */
   repeatOf(event: EventKey, start: string): Promise<CurrentRepeat>
+  /** Turns guest suggestions from the accounts' contacts on or off. Off also forgets the contacts MyCal read. */
+  setContactSuggestions(enabled: boolean): Promise<void>
+  /** People whose name or address has the text, to suggest as guests. */
+  searchContacts(text: string): Promise<Contact[]>
   /** Changes one day's Google working location entry, or removes it for that day with null. */
   setWorkingLocation(event: EventKey, change: WorkingLocationChange | null): Promise<void>
   /** Answers an invitation on a Google calendar, for one occurrence or the series, with an optional note. */
@@ -100,6 +105,8 @@ export const channels = {
   updateEvent: 'events:update',
   deleteEvent: 'events:delete',
   repeatOf: 'events:repeat-of',
+  setContactSuggestions: 'contacts:set-suggestions',
+  searchContacts: 'contacts:search',
   moveEvent: 'events:move',
   setWorkingLocation: 'events:set-working-location',
   respond: 'events:respond',

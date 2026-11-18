@@ -44,6 +44,10 @@ export interface FakeGoogle {
    * `invalid_grant`. A new sign-in in the browser still works, and sets this to false.
    */
   revoked: boolean
+  /** The account's contacts, as the People API lists them. Reading them needs the contact scopes. */
+  contacts: { name?: string; email: string }[]
+  /** False while the People API is not enabled in the user's Google project. */
+  peopleApi: boolean
   close: () => Promise<void>
 }
 
@@ -64,8 +68,10 @@ function sendJson(res: http.ServerResponse, status: number, body?: unknown): voi
 }
 
 /** Sign-in: redirect straight back with a code, as if the user approved, then hand out fake tokens. */
-function handleOAuth(url: URL, res: http.ServerResponse, email: string): boolean {
+/** `asked` keeps the scopes of the last sign-in page, which the token then says were allowed. */
+function handleOAuth(url: URL, res: http.ServerResponse, email: string, asked: { scope: string }): boolean {
   if (url.pathname === '/o/oauth2/v2/auth') {
+    asked.scope = url.searchParams.get('scope') ?? ''
     const back = new URL(url.searchParams.get('redirect_uri') ?? '')
     back.searchParams.set('code', 'e2e-code')
     back.searchParams.set('state', url.searchParams.get('state') ?? '')
@@ -78,10 +84,24 @@ function handleOAuth(url: URL, res: http.ServerResponse, email: string): boolean
       refresh_token: 'e2e-refresh',
       expires_in: 3600,
       id_token: unsignedJwt({ email }),
+      scope: asked.scope,
     })
     return true
   }
   return false
+}
+
+/** The People API's three lists. As for a personal account, there is no organization directory. */
+function handlePeople(path: string, res: http.ServerResponse, google: FakeGoogle): void {
+  const people = google.contacts.map(({ name, email }) => ({
+    ...(name === undefined ? {} : { names: [{ displayName: name }] }),
+    emailAddresses: [{ value: email }],
+  }))
+  if (!google.peopleApi) {
+    sendJson(res, 403, { error: { message: 'People API has not been used in this project before or it is disabled.' } })
+  } else if (path === '/people/me/connections') sendJson(res, 200, { connections: people })
+  else if (path === '/otherContacts') sendJson(res, 200, { otherContacts: [] })
+  else sendJson(res, 403, { error: { message: 'Must be a G Suite domain user.' } })
 }
 
 interface ApiRequest {
@@ -215,6 +235,7 @@ function moveEvent(
 export async function startFakeGoogle(email: string, calendars: FakeCalendar[]): Promise<FakeGoogle> {
   const writes: RecordedRequest[] = []
   const syncPoints = new Map<string, SyncPoint>()
+  const asked = { scope: '' }
   let created = 0
   const newId = (): string => {
     created += 1
@@ -232,12 +253,16 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       // A new sign-in: access is back.
       google.revoked = false
     }
-    if (handleOAuth(url, res, email)) return
+    if (handleOAuth(url, res, email, asked)) return
     if (google.revoked) {
       sendJson(res, 401, { error: { message: 'Invalid Credentials' } })
       return
     }
 
+    if (url.pathname.startsWith('/people/v1/')) {
+      handlePeople(url.pathname.slice('/people/v1'.length), res, google)
+      return
+    }
     const request: ApiRequest = {
       method: req.method ?? 'GET',
       path: url.pathname.replace(/^\/calendar\/v3/u, ''),
@@ -292,6 +317,8 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     offline: false,
     refuseWrites: false,
     revoked: false,
+    contacts: [],
+    peopleApi: true,
     close: async () =>
       new Promise((resolve) => {
         server.close(() => {

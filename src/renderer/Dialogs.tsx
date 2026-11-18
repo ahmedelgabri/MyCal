@@ -1,10 +1,11 @@
-import { useRef, useState, type ChangeEvent, type JSX, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type JSX, type ReactNode, type RefObject } from 'react'
 
 import { isMacSource } from '../shared/sources'
 import type {
   AutoDecline,
   BlockMode,
   CalendarChoice,
+  Contact,
   CurrentRepeat,
   EditScope,
   EventFields,
@@ -19,6 +20,7 @@ import { Textarea } from './components/ui/textarea'
 import { fieldsFromForm, formValues, monthPlace, withGuest, type EventKind, type FormValues } from './editing'
 import { ListSelect } from './ListSelect'
 import { openPopup } from './popup'
+import { SearchList } from './SearchList'
 
 type Close<T> = (value: T | null) => void
 
@@ -420,17 +422,31 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
 function GuestFields({
   values,
   set,
-  text,
   onError,
 }: {
   values: FormValues
   set: Setter
-  text: TextProps
   onError: (message: string | null) => void
 }): JSX.Element {
-  const add = (): void => {
+  // People from the accounts' contacts whose name or address has what is typed. Empty while guest
+  // suggestions are off in Settings.
+  const [suggestions, setSuggestions] = useState<Contact[]>([])
+  useEffect(() => {
+    let current = true
+    const search = async (): Promise<void> => {
+      const found = await window.calendar.searchContacts(values.guestDraft)
+      // An answer for text that was typed over since is dropped.
+      if (current) setSuggestions(found.filter((contact) => !values.guests.includes(contact.email)))
+    }
+    void search()
+    return (): void => {
+      current = false
+    }
+  }, [values.guestDraft, values.guests])
+
+  const add = (address: string): void => {
     try {
-      set('guests')(withGuest(values.guests, values.guestDraft))
+      set('guests')(withGuest(values.guests, address))
       set('guestDraft')('')
       onError(null)
     } catch (err) {
@@ -441,18 +457,28 @@ function GuestFields({
     <>
       <Row label="Guests">
         <div className="grid w-full gap-1.5">
-          <Input
+          <SearchList
             type="email"
-            aria-label="Add a guest"
+            autoFocus={false}
             placeholder="Add a guest by mail address"
-            {...text('guestDraft')}
-            onKeyDown={(e) => {
-              // Enter adds the guest; it must not save the form.
-              if (e.key !== 'Enter' && e.key !== ',') return
-              e.preventDefault()
-              add()
+            inputLabel="Add a guest"
+            listLabel="Suggested guests"
+            query={values.guestDraft}
+            onQuery={set('guestDraft')}
+            results={suggestions}
+            keyOf={(contact) => contact.email}
+            onPick={(contact) => {
+              add(contact.email)
             }}
-          />
+            onSubmit={add}
+          >
+            {(contact) => (
+              <>
+                {contact.name !== undefined && <span className="font-medium">{contact.name}</span>}
+                <span className="min-w-0 flex-1 truncate text-muted-foreground">{contact.email}</span>
+              </>
+            )}
+          </SearchList>
           {values.guests.length > 0 && (
             <ul className="grid gap-1" aria-label="Guests">
               {values.guests.map((guest) => (
@@ -670,7 +696,7 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
               <Input type="text" aria-label="Location" placeholder="Add location" {...text('location')} />
             </Row>
             {/* macOS does not let apps invite people; that is done in Calendar. */}
-            {!isMacSource(sourceId) && <GuestFields values={values} set={set} text={text} onError={setError} />}
+            {!isMacSource(sourceId) && <GuestFields values={values} set={set} onError={setError} />}
           </>
         )}
         <SpecialFields kind={kind} values={values} set={set} text={text} />

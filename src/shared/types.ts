@@ -24,6 +24,14 @@ export interface AccountWithCalendars extends Account {
   calendars: AccountCalendar[]
   /** The provider no longer accepts MyCal's sign-in for this account; the user must sign in again. */
   needsSignIn?: true
+  /** MyCal may read this account's contacts, to suggest guests. */
+  contacts?: true
+}
+
+/** A person MyCal can suggest as a guest. */
+export interface Contact {
+  email: string
+  name?: string
 }
 
 export interface AccountsResult {

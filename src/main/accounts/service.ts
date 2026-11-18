@@ -4,6 +4,7 @@ import type {
   AccountsResult,
   AccountWithCalendars,
   CalendarEvent,
+  Contact,
   CurrentRepeat,
   EditScope,
   EventChange,
@@ -15,7 +16,7 @@ import type {
   SyncStatus,
   WorkingLocationChange,
 } from '../../shared/types'
-import { readIdTokenClaims, refreshTokens, signIn, SignInExpiredError } from '../oauth/oauth'
+import { readIdTokenClaims, refreshTokens, signIn, SignInExpiredError, type TokenSet } from '../oauth/oauth'
 import type { Providers } from '../providers'
 import { ApiError, type RemoteCalendar, type TimeRange } from '../providers/types'
 import { errorMessage, settle } from '../settle'
@@ -50,6 +51,15 @@ export interface AccountService {
   respond: (sourceId: string, eventId: string, reply: InviteReply, scope: EditScope, note?: string) => Promise<void>
   /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
   events: (range: TimeRange) => Promise<EventsResult>
+  /**
+   * Turns guest suggestions on or off. On, every sign-in from now also asks to read the account's
+   * contacts. Off, MyCal forgets the contacts it read.
+   */
+  setContactSuggestions: (enabled: boolean) => void
+  /** Reads the contacts again for every account that allows it and was last read a day or more ago. */
+  refreshContacts: () => Promise<void>
+  /** Contacts whose name or address has the text, for suggesting guests. Nothing while suggestions are off. */
+  searchContacts: (text: string) => Contact[]
   /** How an event repeats, read from its series at the account. */
   repeatOf: (sourceId: string, eventId: string) => Promise<CurrentRepeat>
   /** Whether the accounts were reachable the last time MyCal tried. */
@@ -85,6 +95,10 @@ export interface AccountServiceDeps {
   /** Called when an account is found signed out, or is signed in again. */
   onAccountsChanged: () => void
 }
+
+const CONTACT_SUGGESTIONS = 'contact-suggestions'
+const CONTACTS_EVERY_MS = 24 * 60 * 60 * 1000
+const MAX_SUGGESTIONS = 8
 
 const signInAgain = (account: Account): Error =>
   new Error(`MyCal is signed out of ${account.email}. Sign in again to see and change its events.`)
@@ -234,6 +248,39 @@ export function createAccountService(
     return applied.changed
   }
 
+  const suggestsContacts = (): boolean => stored.setting(CONTACT_SUGGESTIONS) === 'on'
+
+  async function loadContacts(account: Account): Promise<void> {
+    const contacts = await providers[account.provider].fetchContacts(await accessTokenFor(account))
+    stored.saveContacts(account.id, contacts, Date.now())
+  }
+
+  /** Runs the sign-in in the browser. With guest suggestions on, it also asks to read contacts. */
+  async function signInTo(
+    provider: Provider,
+    loginHint?: string,
+  ): Promise<{ email: string; tokens: TokenSet; refreshToken: string }> {
+    const adapter = providers[provider]
+    const client = await adapter.oauthClient()
+    const scopes = suggestsContacts() ? [...client.scopes, ...adapter.contactScopes] : client.scopes
+    const tokens = await signIn({ ...client, scopes }, openBrowser, loginHint)
+    if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
+      throw new Error('The provider did not return an ID token and a refresh token')
+    }
+    const email = adapter.emailFromClaims(readIdTokenClaims(tokens.idToken))
+    return { email, tokens, refreshToken: tokens.refreshToken }
+  }
+
+  /** Keeps a finished sign-in, and reads the account's contacts if the user allowed that. */
+  async function signedIn(account: Account, tokens: TokenSet, refreshToken: string): Promise<void> {
+    await store.save(account, refreshToken)
+    accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
+    if (suggestsContacts() && providers[account.provider].canReadContacts(tokens.scope ?? '')) {
+      // The first read says at once if something is missing, such as the People API in the user's project.
+      await loadContacts(account)
+    }
+  }
+
   // One background fetch at a time per calendar and range; the window asks again while one is running.
   const refreshing = new Set<string>()
   /**
@@ -313,41 +360,47 @@ export function createAccountService(
           ...account,
           calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
           ...(needsSignIn ? { needsSignIn } : {}),
+          ...(stored.contactsFetchedAt(account.id) === null ? {} : { contacts: true as const }),
         })
       }
       return { accounts: withCalendars, errors }
     },
 
     async add(provider: Provider): Promise<Account> {
-      const adapter = providers[provider]
-      const tokens = await signIn(await adapter.oauthClient(), openBrowser)
-      if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
-        throw new Error('The provider did not return an ID token and a refresh token')
-      }
-
-      const email = adapter.emailFromClaims(readIdTokenClaims(tokens.idToken))
+      const { email, tokens, refreshToken } = await signInTo(provider)
       const account: Account = { id: `${provider}:${email}`, provider, email }
-      await store.save(account, tokens.refreshToken)
-      accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
+      await signedIn(account, tokens, refreshToken)
       return account
     },
 
     async reconnect(id: string): Promise<void> {
       const account = (await store.list()).find((a) => a.id === id)
       if (!account) throw new Error('That account is no longer in MyCal.')
-      const adapter = providers[account.provider]
-      const tokens = await signIn(await adapter.oauthClient(), openBrowser, account.email)
-      if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
-        throw new Error('The provider did not return an ID token and a refresh token')
-      }
-      const email = adapter.emailFromClaims(readIdTokenClaims(tokens.idToken))
+      const { email, tokens, refreshToken } = await signInTo(account.provider, account.email)
       // The browser may be signed in to another account; its token must not land under this one.
       if (email !== account.email) throw new Error(`You signed in as ${email}. Sign in as ${account.email}.`)
-      await store.save(account, tokens.refreshToken)
-      accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
+      await signedIn(account, tokens, refreshToken)
       signedOut.delete(account.id)
       onAccountsChanged()
     },
+
+    setContactSuggestions(enabled: boolean): void {
+      stored.saveSetting(CONTACT_SUGGESTIONS, enabled ? 'on' : 'off')
+      if (!enabled) stored.clearContacts()
+    },
+
+    async refreshContacts(): Promise<void> {
+      if (!suggestsContacts()) return
+      const due = (await store.list()).filter((account) => {
+        const fetchedAt = stored.contactsFetchedAt(account.id)
+        return fetchedAt !== null && Date.now() - fetchedAt >= CONTACTS_EVERY_MS
+      })
+      // A failure leaves the contacts read before; the next day tries again.
+      await settle(due, loadContacts)
+    },
+
+    searchContacts: (text: string) =>
+      suggestsContacts() && text.trim() !== '' ? stored.searchContacts(text.trim(), MAX_SUGGESTIONS) : [],
 
     async remove(id: string): Promise<void> {
       signedOut.delete(id)

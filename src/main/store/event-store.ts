@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 
-import type { CalendarEvent } from '../../shared/types'
+import type { CalendarEvent, Contact } from '../../shared/types'
 import type { PendingWrite, QueuedWrite } from '../pending-writes'
 import type { RemoteCalendar, TimeRange } from '../providers/types'
 
@@ -42,6 +42,20 @@ export interface EventStore {
   pendingWrites: () => QueuedWrite[]
   addPendingWrite: (write: PendingWrite) => void
   removePendingWrite: (key: number) => void
+  /**
+   * Replaces the contacts read from an account. Saving, even an empty list, also records that MyCal may
+   * read that account's contacts and when it last did.
+   */
+  saveContacts: (accountId: string, contacts: Contact[], fetchedAt: number) => void
+  /** When the account's contacts were last read, or null if MyCal may not read them. */
+  contactsFetchedAt: (accountId: string) => number | null
+  /** Contacts of any account whose name or address has the text, those that start with it first. */
+  searchContacts: (text: string, limit: number) => Contact[]
+  /** Forgets every contact and that MyCal may read any. */
+  clearContacts: () => void
+  /** A choice the main process must know without a window, by name; null when never made. */
+  setting: (name: string) => string | null
+  saveSetting: (name: string, value: string) => void
   /** Removes everything for the calendars of an account. */
   forget: (accountId: string) => void
   close: () => void
@@ -112,6 +126,20 @@ export function openEventStore(file: string): EventStore {
       token TEXT NOT NULL,
       start_ms INTEGER NOT NULL,
       end_ms INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS settings (
+      name TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS contacts (
+      account_id TEXT NOT NULL,
+      email TEXT NOT NULL,
+      name TEXT NOT NULL,
+      PRIMARY KEY (account_id, email)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS contact_access (
+      account_id TEXT PRIMARY KEY,
+      fetched_at INTEGER NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS held (
       source_id TEXT NOT NULL,
@@ -256,7 +284,60 @@ export function openEventStore(file: string): EventStore {
       return result
     },
 
+    saveContacts(accountId, contacts, fetchedAt) {
+      const insert = db.prepare('INSERT OR REPLACE INTO contacts VALUES (?, ?, ?)')
+      db.exec('BEGIN')
+      try {
+        db.prepare('DELETE FROM contacts WHERE account_id = ?').run(accountId)
+        for (const contact of contacts) insert.run(accountId, contact.email, contact.name ?? '')
+        db.prepare('INSERT OR REPLACE INTO contact_access VALUES (?, ?)').run(accountId, fetchedAt)
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+    },
+
+    contactsFetchedAt(accountId) {
+      const row = db.prepare('SELECT fetched_at FROM contact_access WHERE account_id = ?').get(accountId)
+      return row ? Number(row['fetched_at']) : null
+    },
+
+    searchContacts(text, limit) {
+      const has = `%${likeText(text)}%`
+      const starts = `${likeText(text)}%`
+      // One person can be in several accounts; the list shows each address once.
+      return db
+        .prepare(
+          `SELECT email, MAX(name) AS name FROM contacts
+           WHERE email LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\'
+           GROUP BY email
+           ORDER BY (MAX(name) LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\') DESC, MAX(name) = '', MAX(name), email
+           LIMIT ?`,
+        )
+        .all(has, has, starts, starts, limit)
+        .map((row) => {
+          const name = String(row['name'])
+          return { email: String(row['email']), ...(name === '' ? {} : { name }) }
+        })
+    },
+
+    clearContacts() {
+      db.exec('DELETE FROM contacts; DELETE FROM contact_access;')
+    },
+
+    setting(name) {
+      const row = db.prepare('SELECT value FROM settings WHERE name = ?').get(name)
+      return row ? String(row['value']) : null
+    },
+
+    saveSetting(name, value) {
+      db.prepare('INSERT OR REPLACE INTO settings VALUES (?, ?)').run(name, value)
+    },
+
     forget(accountId) {
+      db.prepare('DELETE FROM contacts WHERE account_id = ?').run(accountId)
+      db.prepare('DELETE FROM contact_access WHERE account_id = ?').run(accountId)
       // An account's calendars have source IDs that start with the account's ID and a slash.
       db.prepare('DELETE FROM events WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')
       db.prepare('DELETE FROM held WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')

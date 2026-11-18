@@ -60,6 +60,7 @@ A Mac with device management may block the app or calendar access. If an account
 | --- | --- | --- |
 | Your Google calendars, read and write | You sign in; the scope is `https://www.googleapis.com/auth/calendar` | Reads events and calendar lists; creates, changes, moves and deletes events; answers invitations |
 | Your Google address | Scopes `openid` and `email` | Shows which account is which |
+| Your Google contacts, read only | Only if you turn on "Suggest guests from Google contacts" in Settings; the scopes are `contacts.readonly`, `contacts.other.readonly` and `directory.readonly` | Reads names and mail addresses of your contacts, the people you wrote to and your organization's directory, to suggest guests |
 | Calendars in macOS Calendar, read and write | The macOS prompt for full calendar access | The same, through Apple's EventKit |
 | The macOS Keychain | The macOS password prompt, at the first start and after every update | Keeps one encryption key, "MyCal Safe Storage" |
 
@@ -71,7 +72,7 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 | --- | --- | --- |
 | `accounts.json` | Your account addresses and the Google refresh tokens | Tokens: yes |
 | `google-client.json` | Your Google client ID and secret | Yes |
-| `events.db` | Events you looked at: titles, times, places, descriptions, guests and their answers | **No** |
+| `events.db` | Events you looked at: titles, times, places, descriptions, guests and their answers. With guest suggestions on, also the names and mail addresses of your contacts | **No** |
 | `blocks.json` | Which block belongs to which event (IDs only) | No |
 | `notifications.json` | Whether notifications are on, and for which calendars | No |
 | `problems.log` | The last 50 problems MyCal ran into, such as a failed sync, for Help > Copy Debug Info. No events, calendar names or addresses | No |
@@ -115,6 +116,8 @@ MyCal signs in to Google through a Google Cloud project that you own. A download
 4. Under **Data Access**, add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar`.
 5. Under **Clients**, create an OAuth client of type **Desktop app**.
 6. Copy its client ID and client secret into MyCal: in the dialog at the first start, or later in Settings, **Google project**.
+
+**Optional, for guest suggestions.** To have MyCal suggest guests while you type, also enable the **People API** for the project and add the scopes `contacts.readonly`, `contacts.other.readonly` and `directory.readonly` under **Data Access**. Then turn on "Suggest guests from Google contacts" in MyCal's Settings; your browser opens once for each account to ask for the permission. Turning it off again makes MyCal forget the contacts it read. Without this step everything else works.
 
 MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. Google does not treat the secret of a desktop client as confidential, but it is still yours: do not share it.
 

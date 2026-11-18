@@ -17,6 +17,8 @@ export interface TokenSet {
   refreshToken?: string
   idToken?: string
   expiresAt: number
+  /** What the user allowed, as the provider lists it: scopes with spaces between. */
+  scope?: string
 }
 
 interface TokenResponse {
@@ -24,6 +26,7 @@ interface TokenResponse {
   refresh_token?: string
   id_token?: string
   expires_in: number
+  scope?: string
 }
 
 /** `openBrowser` shows the provider's sign-in page; the provider then redirects to a local receiver. */
@@ -99,6 +102,7 @@ async function requestToken(client: OAuthClient, params: Record<string, string>)
     refreshToken: json.refresh_token,
     idToken: json.id_token,
     expiresAt: Date.now() + json.expires_in * 1000,
+    ...(json.scope === undefined ? {} : { scope: json.scope }),
   }
 }
 

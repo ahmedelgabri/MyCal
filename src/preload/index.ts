@@ -32,6 +32,8 @@ const api: CalendarApi = {
   deleteEvent: async (sourceId, id, start, scope, notifyGuests) =>
     invoke('deleteEvent', sourceId, id, start, scope, notifyGuests),
   repeatOf: async (event, start) => invoke('repeatOf', event, start),
+  setContactSuggestions: async (enabled) => invoke('setContactSuggestions', enabled),
+  searchContacts: async (text) => invoke('searchContacts', text),
   moveEvent: async (event, start, targetSourceId) => invoke('moveEvent', event, start, targetSourceId),
   setWorkingLocation: async (event, change) => invoke('setWorkingLocation', event, change),
   respond: async (event, reply, scope, note) => invoke('respond', event, reply, scope, note),

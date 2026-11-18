@@ -46,6 +46,7 @@ const settings = createSettingsStore()
 function applyToMainProcess(): void {
   void window.calendar.setAppearance(settings.get().appearance)
   void window.calendar.setOpenAtLogin(settings.get().openAtLogin)
+  void window.calendar.setContactSuggestions(settings.get().suggestGuests)
   void window.calendar.setNotifications({
     enabled: settings.get().notifications,
     muted: settings.get().mutedCalendars,

@@ -26,6 +26,8 @@ export interface Settings {
   notifications: boolean
   /** Source IDs of calendars that show no notifications. */
   mutedCalendars: string[]
+  /** Suggests guests from the Google accounts' contacts. Needs extra permissions, so it is off until asked for. */
+  suggestGuests: boolean
   /** Keys the user picked, in accelerator format; actions not listed use their default. */
   shortcuts: Partial<Record<ShortcutAction, string>>
   /** How many days the N-day view shows, 2 to 6. */
@@ -61,6 +63,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: 'system',
   openAtLogin: false,
   notifications: true,
+  suggestGuests: false,
   mutedCalendars: [],
   shortcuts: {},
   dayCount: 4,

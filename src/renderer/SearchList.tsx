@@ -16,6 +16,15 @@ interface Props<T> {
   onPick: (item: T) => void
   /** How one result looks. */
   children: (item: T) => ReactNode
+  /** The field's type; a search field by default. */
+  type?: 'search' | 'email'
+  /** Whether the field takes the focus when it appears; it does by default. */
+  autoFocus?: boolean
+  /**
+   * Called for Enter, or a comma, when no result is there to pick: the text itself is the answer.
+   * Without it those keys do nothing then.
+   */
+  onSubmit?: (query: string) => void
 }
 
 /**
@@ -32,6 +41,9 @@ export function SearchList<T>({
   keyOf,
   onPick,
   children,
+  type = 'search',
+  autoFocus = true,
+  onSubmit,
 }: Props<T>): JSX.Element {
   const [active, setActive] = useState(0)
   const list = useRef<HTMLUListElement>(null)
@@ -42,11 +54,10 @@ export function SearchList<T>({
   return (
     <>
       <Input
-        type="search"
+        type={type}
         placeholder={placeholder}
         aria-label={inputLabel}
-        // The list opens to be typed into.
-        autoFocus
+        autoFocus={autoFocus}
         value={query}
         onChange={(e) => {
           onQuery(e.currentTarget.value)
@@ -57,14 +68,22 @@ export function SearchList<T>({
             e.preventDefault()
             const step = e.key === 'ArrowDown' ? 1 : -1
             setActive(Math.min(Math.max(active + step, 0), results.length - 1))
-          } else if (e.key === 'Enter') {
+          } else if (e.key === 'Enter' || (e.key === ',' && onSubmit !== undefined)) {
+            // Inside a form, Enter must not save the form.
             e.preventDefault()
-            const picked = results[active]
-            if (picked !== undefined) onPick(picked)
+            const picked = e.key === 'Enter' ? results[active] : undefined
+            if (picked === undefined) onSubmit?.(query)
+            else onPick(picked)
           }
         }}
       />
-      <ul role="listbox" aria-label={listLabel} ref={list} className="max-h-72 overflow-y-auto">
+      <ul
+        role="listbox"
+        aria-label={listLabel}
+        ref={list}
+        hidden={results.length === 0}
+        className="max-h-72 overflow-y-auto"
+      >
         {results.map((item, i) => (
           <li
             key={keyOf(item)}

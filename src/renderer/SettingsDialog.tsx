@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from './components/ui/input'
 import { Switch } from './components/ui/switch'
 import { openGoogleSetup } from './GoogleSetup'
+import { enableGuestSuggestions } from './GuestSuggestions'
 import { ListSelect } from './ListSelect'
 import { DAY_COUNTS } from './panning'
 import { openPopup } from './popup'
@@ -162,6 +163,30 @@ function Shortcuts({ store }: StoreProps): JSX.Element {
   )
 }
 
+/** Turning it on needs the user's say and a new sign-in, so it is no plain switch. */
+function GuestSuggestionsToggle({ store }: StoreProps): JSX.Element {
+  const { suggestGuests } = useSelector(store.state)
+  const [note, setNote] = useState<string | null>(null)
+  return (
+    <>
+      <label className={ROW}>
+        <span>Suggest guests from Google contacts</span>
+        <Switch
+          name="suggestGuests"
+          checked={suggestGuests}
+          onCheckedChange={(checked) => {
+            setNote(null)
+            if (checked) void enableGuestSuggestions(store).then(setNote)
+            // Off also makes MyCal forget the contacts it read.
+            else store.update({ suggestGuests: false })
+          }}
+        />
+      </label>
+      {note !== null && <p className="text-xs whitespace-pre-line text-muted-foreground">{note}</p>}
+    </>
+  )
+}
+
 /** Changes apply as soon as they are made; the window only closes. */
 function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }): JSX.Element {
   return (
@@ -220,6 +245,7 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
           </div>
         </Section>
         <Section title="Events">
+          <GuestSuggestionsToggle store={store} />
           <Toggle store={store} name="showDeclined" label="Show declined events" />
           <Toggle store={store} name="showWorkingLocation" label="Show working location" />
         </Section>

@@ -70,6 +70,8 @@ const FILL_CHECK_MS = 30 * 60 * 1000
 const SYNC_MS = 60_000
 /** Tests change the fake Google server and expect MyCal to follow within the time a test waits. */
 const TEST_SYNC_MS = 1000
+/** How often MyCal checks whether an account's contacts are due to be read again. */
+const CONTACTS_CHECK_MS = 60 * 60 * 1000
 /** How often writes that wait for a connection are tried again. */
 const RETRY_WRITES_MS = 30_000
 
@@ -276,6 +278,15 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
       return []
     },
   )
+  ipcMain.handle(channels.setContactSuggestions, (_e, enabled: boolean) => {
+    accounts.setContactSuggestions(enabled)
+  })
+  ipcMain.handle(channels.searchContacts, (_e, text: string) => accounts.searchContacts(text))
+  // Contacts change slowly: once at the start and then once a day is enough.
+  void accounts.refreshContacts()
+  setInterval(() => {
+    void accounts.refreshContacts()
+  }, CONTACTS_CHECK_MS)
   ipcMain.handle(channels.repeatOf, async (_e, event: EventKey, start: string) =>
     isMacSource(event.sourceId) ? mac.repeatOf(event.id, start) : accounts.repeatOf(event.sourceId, event.id),
   )
