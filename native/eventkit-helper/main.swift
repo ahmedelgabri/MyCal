@@ -66,6 +66,18 @@ struct Fields: Decodable {
     let location: String?
     /// Only present when the user changed the notes.
     let notes: String?
+    /// Makes the event the first of a series.
+    let `repeat`: RepeatRule?
+}
+
+struct RepeatRule: Decodable {
+    let unit: String
+    let interval: Int
+    /// 0 is Sunday.
+    let weekdays: [Int]?
+    /// The last day, as YYYY-MM-DD.
+    let until: String?
+    let count: Int?
 }
 
 struct CreateRequest: Decodable {
@@ -120,8 +132,28 @@ func localDay(_ text: String) throws -> Date {
     return date
 }
 
+func recurrenceRule(_ rule: RepeatRule) throws -> EKRecurrenceRule {
+    let frequencies: [String: EKRecurrenceFrequency] = ["day": .daily, "week": .weekly, "month": .monthly, "year": .yearly]
+    guard let frequency = frequencies[rule.unit] else { throw Failure(message: "Unknown repeat unit \(rule.unit)") }
+    var end: EKRecurrenceEnd?
+    if let count = rule.count {
+        end = EKRecurrenceEnd(occurrenceCount: count)
+    } else if let until = rule.until {
+        // Through the end of that day.
+        end = EKRecurrenceEnd(end: try localDay(until).addingTimeInterval(86_399))
+    }
+    // EventKit counts weekdays from 1 for Sunday.
+    let days = rule.unit == "week"
+        ? rule.weekdays?.compactMap { EKWeekday(rawValue: $0 + 1) }.map { EKRecurrenceDayOfWeek($0) }
+        : nil
+    return EKRecurrenceRule(
+        recurrenceWith: frequency, interval: max(rule.interval, 1), daysOfTheWeek: days, daysOfTheMonth: nil,
+        monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: end)
+}
+
 func apply(_ fields: Fields, to event: EKEvent, timesToo: Bool = true) throws {
     event.title = fields.title
+    if let rule = fields.`repeat` { event.recurrenceRules = [try recurrenceRule(rule)] }
     event.location = fields.location
     event.availability = fields.busy ? .busy : .free
     if let notes = fields.notes { event.notes = notes }
@@ -309,7 +341,7 @@ func run(_ arguments: [String]) async throws -> any Encodable {
         let event = EKEvent(eventStore: store)
         event.calendar = calendar
         try apply(request.fields, to: event)
-        try store.save(event, span: .thisEvent, commit: true)
+        try store.save(event, span: request.fields.`repeat` == nil ? .thisEvent : .futureEvents, commit: true)
         return eventInfo(event)
 
     case "update":
@@ -325,7 +357,7 @@ func run(_ arguments: [String]) async throws -> any Encodable {
             return eventInfo(first)
         }
         try apply(request.fields, to: found)
-        try store.save(found, span: .thisEvent, commit: true)
+        try store.save(found, span: request.fields.`repeat` == nil ? .thisEvent : .futureEvents, commit: true)
         // The event's ID includes its start, so the caller needs the new one.
         return eventInfo(found)
 

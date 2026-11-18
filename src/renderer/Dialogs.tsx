@@ -217,6 +217,8 @@ interface EditorOptions {
   sourceId: string
   /** A new event: its type can be picked where the calendar allows it. */
   creating?: boolean
+  /** The event does not repeat yet, so the form can make it the first of a series. */
+  canRepeat?: boolean
 }
 
 type EditorResult = { sourceId: string; fields: EventFields }
@@ -230,6 +232,9 @@ type TextField =
   | 'location'
   | 'declineMessage'
   | 'placeName'
+  | 'repeatEvery'
+  | 'repeatUntil'
+  | 'repeatCount'
 
 const EVENT_KINDS: { kind: EventKind; label: string }[] = [
   { kind: 'event', label: 'Event' },
@@ -243,6 +248,110 @@ type TextProps = (name: TextField) => {
   name: TextField
   value: string
   onChange: (e: ChangeEvent<HTMLInputElement>) => void
+}
+
+const REPEATS: { label: string; value: FormValues['repeat'] }[] = [
+  { label: 'Does not repeat', value: 'none' },
+  { label: 'Every day', value: 'day' },
+  { label: 'Every week', value: 'week' },
+  { label: 'Every month', value: 'month' },
+  { label: 'Every year', value: 'year' },
+  { label: 'Custom…', value: 'custom' },
+]
+const REPEAT_UNITS: { label: string; value: FormValues['repeatUnit'] }[] = [
+  { label: 'days', value: 'day' },
+  { label: 'weeks', value: 'week' },
+  { label: 'months', value: 'month' },
+  { label: 'years', value: 'year' },
+]
+const REPEAT_ENDS: { label: string; value: FormValues['repeatEnds'] }[] = [
+  { label: 'Never', value: 'never' },
+  { label: 'On a date', value: 'date' },
+  { label: 'After a number of times', value: 'count' },
+]
+// Monday first; November 1, 2026 is a Sunday, so day i of that week has getDay() === i.
+const REPEAT_DAYS = [1, 2, 3, 4, 5, 6, 0].map((day) => ({
+  day,
+  short: new Date(2026, 10, 1 + day).toLocaleDateString(undefined, { weekday: 'short' }),
+  long: new Date(2026, 10, 1 + day).toLocaleDateString(undefined, { weekday: 'long' }),
+}))
+
+/** How the event repeats. The plain choices need no more; "Custom…" shows the interval, the days and the end. */
+function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; text: TextProps }): JSX.Element {
+  const toggleDay = (day: number): void => {
+    const days = values.repeatWeekdays
+    set('repeatWeekdays')(days.includes(day) ? days.filter((d) => d !== day) : [...days, day].toSorted((a, b) => a - b))
+  }
+  return (
+    <>
+      <Row label="Repeat">
+        <ListSelect
+          label="Repeat"
+          name="repeat"
+          className="w-full"
+          value={values.repeat}
+          options={REPEATS}
+          onChange={set('repeat')}
+        />
+      </Row>
+      {values.repeat === 'custom' && (
+        <>
+          <Row label="Every">
+            <Input type="number" min={1} aria-label="Repeat every" className="w-20 shrink-0" {...text('repeatEvery')} />
+            <ListSelect
+              label="Repeat unit"
+              name="repeatUnit"
+              className="w-full"
+              value={values.repeatUnit}
+              options={REPEAT_UNITS}
+              onChange={set('repeatUnit')}
+            />
+          </Row>
+          {values.repeatUnit === 'week' && (
+            <Row label="On">
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Repeat on">
+                {REPEAT_DAYS.map(({ day, short, long }) => (
+                  <Button
+                    key={day}
+                    type="button"
+                    size="sm"
+                    variant={values.repeatWeekdays.includes(day) ? 'default' : 'outline'}
+                    aria-pressed={values.repeatWeekdays.includes(day)}
+                    aria-label={long}
+                    onClick={() => {
+                      toggleDay(day)
+                    }}
+                  >
+                    {short}
+                  </Button>
+                ))}
+              </div>
+            </Row>
+          )}
+          <Row label="Ends">
+            <ListSelect
+              label="Repeat ends"
+              name="repeatEnds"
+              className={values.repeatEnds === 'date' ? 'shrink-0' : 'w-full'}
+              value={values.repeatEnds}
+              options={REPEAT_ENDS}
+              onChange={set('repeatEnds')}
+            />
+            {values.repeatEnds === 'date' && <Input type="date" aria-label="Repeat until" {...text('repeatUntil')} />}
+            {values.repeatEnds === 'count' && (
+              <Input
+                type="number"
+                min={1}
+                aria-label="Number of times"
+                className="w-20 shrink-0"
+                {...text('repeatCount')}
+              />
+            )}
+          </Row>
+        </>
+      )}
+    </>
+  )
 }
 
 /** The fields only Google's special event types have. */
@@ -413,6 +522,7 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
           <Input type="date" aria-label="End date" {...text('endDate')} />
           {!allDay && <Input type="time" aria-label="End time" className="w-28 shrink-0" {...text('endTime')} />}
         </Row>
+        {kind === 'event' && options.canRepeat === true && <RepeatFields values={values} set={set} text={text} />}
         {kind === 'event' && (
           <>
             <Row label="Show as">

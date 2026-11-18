@@ -119,7 +119,7 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 
 ## Using MyCal
 
-- **Create:** drag across empty time or double-click it, fill in the form and pick a calendar.
+- **Create:** drag across empty time or double-click it, fill in the form and pick a calendar. **Repeat** makes it a series: every day, week, month or year, or a custom rule.
 - **Change:** drag to move, drag the bottom edge to resize, or click an event and choose Edit. For a recurring event you choose "This event" or "All events".
 - **Delete:** click an event and choose Delete, or press Delete while its popover is open.
 - **Answer an invitation:** click the event and choose Yes, No or Maybe. The popover lists the guests and their answers.

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { EventFields } from '../shared/types'
-import { fieldsFromForm, formValues, movedFields, shiftedByDays, slotStart } from './editing'
+import { fieldsFromForm, formValues, movedFields, shiftedByDays, slotStart, type FormValues } from './editing'
 
 beforeAll(() => {
   process.env['TZ'] = 'Europe/Amsterdam'
@@ -95,5 +95,28 @@ describe('event types in the form', () => {
 
   it('refuses all-day out of office, which Google does not accept', () => {
     expect(() => fieldsFromForm({ ...values, kind: 'outOfOffice', allDay: true })).toThrow(/start and end time/u)
+  })
+})
+
+describe('repeat in the form', () => {
+  it('turns a plain choice and a custom one into a rule', () => {
+    expect(fieldsFromForm({ ...formValues(timed), repeat: 'week' }).repeat).toEqual({ unit: 'week', interval: 1 })
+    expect(fieldsFromForm(formValues(timed)).repeat).toBeUndefined()
+    const custom: FormValues = {
+      ...formValues(timed),
+      repeat: 'custom',
+      repeatEvery: '2',
+      repeatUnit: 'week',
+      repeatWeekdays: [1, 3],
+      repeatEnds: 'count',
+      repeatCount: '5',
+    }
+    expect(fieldsFromForm(custom).repeat).toEqual({ unit: 'week', interval: 2, weekdays: [1, 3], count: 5 })
+  })
+
+  it('refuses an interval that is no whole number, and an end before the start', () => {
+    const custom: FormValues = { ...formValues(timed), repeat: 'custom' }
+    expect(() => fieldsFromForm({ ...custom, repeatEvery: '0' })).toThrow('Repeat every')
+    expect(() => fieldsFromForm({ ...custom, repeatEnds: 'date', repeatUntil: '2020-01-01' })).toThrow('on or after')
   })
 })

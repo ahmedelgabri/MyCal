@@ -112,6 +112,7 @@ export function createEventActions(deps: Deps): EventActions {
         title: 'Edit event',
         fields: fieldsOf(event),
         sourceId: event.sourceId,
+        canRepeat: !event.recurring,
         ...(destinations.length > 1 ? { calendars: destinations } : {}),
       })
       if (result === null) return
@@ -208,6 +209,7 @@ export function createEventActions(deps: Deps): EventActions {
         calendars,
         sourceId,
         creating: true,
+        canRepeat: true,
       })
       if (result === null) return
       writeSetting(DEFAULT_CALENDAR_KEY, result.sourceId)

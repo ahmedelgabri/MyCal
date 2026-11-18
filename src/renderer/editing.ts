@@ -1,4 +1,12 @@
-import type { AutoDecline, CalendarEvent, EventFields, SpecialEvent, WorkingLocation } from '../shared/types'
+import type {
+  AutoDecline,
+  CalendarEvent,
+  EventFields,
+  RepeatRule,
+  RepeatUnit,
+  SpecialEvent,
+  WorkingLocation,
+} from '../shared/types'
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 
@@ -74,6 +82,14 @@ export interface FormValues {
   doNotDisturb: boolean
   placeKind: WorkingLocation
   placeName: string
+  /** One of the plain repeats, or `custom` for the fields below. */
+  repeat: 'none' | RepeatUnit | 'custom'
+  repeatEvery: string
+  repeatUnit: RepeatUnit
+  repeatWeekdays: number[]
+  repeatEnds: 'never' | 'date' | 'count'
+  repeatUntil: string
+  repeatCount: string
 }
 
 export type EventKind = 'event' | SpecialEvent['kind']
@@ -87,6 +103,36 @@ const SPECIAL_DEFAULTS = {
   placeKind: 'home',
   placeName: '',
 } as const
+
+const REPEAT_DEFAULTS = {
+  repeat: 'none',
+  repeatEvery: '1',
+  repeatUnit: 'week',
+  repeatWeekdays: [] as number[],
+  repeatEnds: 'never',
+  repeatUntil: '',
+  repeatCount: '10',
+} as const
+
+const wholeNumber = (text: string, name: string): number => {
+  const value = Number(text)
+  if (!Number.isInteger(value) || value < 1) throw new Error(`${name}: enter a whole number, 1 or more.`)
+  return value
+}
+
+/** The repeat rule from the form, or undefined for an event that happens once. */
+function repeatFromForm(values: FormValues): RepeatRule | undefined {
+  if (values.repeat === 'none') return undefined
+  if (values.repeat !== 'custom') return { unit: values.repeat, interval: 1 }
+  const rule: RepeatRule = { unit: values.repeatUnit, interval: wholeNumber(values.repeatEvery, 'Repeat every') }
+  if (values.repeatUnit === 'week' && values.repeatWeekdays.length > 0) rule.weekdays = values.repeatWeekdays
+  if (values.repeatEnds === 'count') rule.count = wholeNumber(values.repeatCount, 'Number of times')
+  if (values.repeatEnds === 'date') {
+    if (values.repeatUntil < values.startDate) throw new Error('The repeat must end on or after the start date.')
+    rule.until = values.repeatUntil
+  }
+  return rule
+}
 
 /** The special part of a new event, from the form's type fields. */
 function specialFromForm(values: FormValues): SpecialEvent | undefined {
@@ -110,6 +156,7 @@ function specialFromForm(values: FormValues): SpecialEvent | undefined {
 export function formValues(fields: EventFields): FormValues {
   const base = {
     ...SPECIAL_DEFAULTS,
+    ...REPEAT_DEFAULTS,
     title: fields.title,
     allDay: fields.allDay,
     busy: fields.busy,
@@ -137,8 +184,10 @@ export function fieldsFromForm(values: FormValues): EventFields {
   if (values.allDay && (values.kind === 'outOfOffice' || values.kind === 'focusTime')) {
     throw new Error('Out of office and focus time need a start and end time.')
   }
+  const repeat = values.kind === 'event' ? repeatFromForm(values) : undefined
   const common = {
     ...(special ? { special } : {}),
+    ...(repeat ? { repeat } : {}),
     title: values.title.trim() || '(no title)',
     allDay: values.allDay,
     busy: values.busy,

@@ -128,6 +128,22 @@ export interface EventFields {
   description?: string
   /** Set when creating one of Google's special event types; a plain event has none. */
   special?: SpecialEvent
+  /** Makes the event the first of a series. Only for an event that does not repeat yet. */
+  repeat?: RepeatRule
+}
+
+export type RepeatUnit = 'day' | 'week' | 'month' | 'year'
+
+/** How an event repeats: every `interval` units, from its own start. */
+export interface RepeatRule {
+  unit: RepeatUnit
+  interval: number
+  /** For weeks: the days it falls on, 0 for Sunday as in Date.getDay(). Without them, the start's weekday. */
+  weekdays?: number[]
+  /** The last day it may fall on, `YYYY-MM-DD`. */
+  until?: string
+  /** How many times it happens in all. */
+  count?: number
 }
 
 /** Which meetings Google declines for the user during out of office or focus time. */

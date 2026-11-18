@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { EventFields } from '../../shared/types'
-import { shiftNaive, wallClockShift } from './edits'
+import { shiftNaive, toRRule, wallClockShift } from './edits'
 
 const timed = (start: string, end: string): EventFields => ({ title: 'x', start, end, allDay: false, busy: true })
 
@@ -42,5 +42,23 @@ describe('shiftNaive', () => {
 
   it('shifts a date by whole days', () => {
     expect(shiftNaive('2026-12-31', 24 * 60 * 60_000)).toBe('2027-01-01')
+  })
+})
+
+describe('toRRule', () => {
+  it('writes the interval, the weekdays and the end', () => {
+    expect(toRRule({ unit: 'day', interval: 1 }, false)).toBe('FREQ=DAILY')
+    expect(toRRule({ unit: 'week', interval: 2, weekdays: [1, 3], count: 5 }, false)).toBe(
+      'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=5',
+    )
+    // Weekdays only mean something for weeks.
+    expect(toRRule({ unit: 'month', interval: 1, weekdays: [1] }, false)).toBe('FREQ=MONTHLY')
+  })
+
+  it('ends an all-day series on a date and a timed one at the end of that day', () => {
+    expect(toRRule({ unit: 'year', interval: 1, until: '2027-03-31' }, true)).toBe('FREQ=YEARLY;UNTIL=20270331')
+    const lastMoment = new Date(2027, 2, 31, 23, 59, 59).toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
+    expect(toRRule({ unit: 'year', interval: 1, until: '2027-03-31' }, false)).toBe(`FREQ=YEARLY;UNTIL=${lastMoment}`)
+    expect(lastMoment).toMatch(/^\d{8}T\d{6}Z$/u)
   })
 })

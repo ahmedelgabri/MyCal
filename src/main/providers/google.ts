@@ -11,7 +11,7 @@ import type {
   WorkingLocation,
   WorkingLocationChange,
 } from '../../shared/types'
-import { localTimeZone, shiftNaive, wallClockShift } from './edits'
+import { localTimeZone, shiftNaive, toRRule, wallClockShift } from './edits'
 import {
   apiErrorMessage,
   collectPages,
@@ -333,6 +333,7 @@ export function googleEventBody(fields: EventFields, previous?: EventFields): Re
     ...(previous === undefined || fields.description !== previous.description
       ? { description: fields.description ?? '' }
       : {}),
+    ...(fields.repeat ? { recurrence: [`RRULE:${toRRule(fields.repeat, fields.allDay)}`] } : {}),
     ...special,
   }
 }

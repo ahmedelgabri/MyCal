@@ -104,3 +104,28 @@ test('creates a working location, and offers types only on the main calendar', a
     })
   await expect(page.locator('.is-working-location', { hasText: 'HQ' })).toBeVisible()
 })
+
+test('creates a repeating event, with a plain choice and with a custom one', async ({ page, google }) => {
+  await signIn(page)
+  const lane = await lastLane(page)
+  const recurrenceOf = (summary: string): unknown =>
+    google.calendars[0]?.events.find((e) => e.summary === summary)?.recurrence
+
+  await lane.dblclick({ position: { x: 20, y: 300 } })
+  const dialog = page.getByRole('dialog')
+  await dialog.getByPlaceholder('Add title').fill('Review')
+  await pick(dialog, 'Repeat', 'Every week')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => recurrenceOf('Review')).toEqual(['RRULE:FREQ=WEEKLY'])
+
+  await lane.dblclick({ position: { x: 20, y: 420 } })
+  await dialog.getByPlaceholder('Add title').fill('Gym')
+  await pick(dialog, 'Repeat', 'Custom…')
+  await dialog.getByLabel('Repeat every').fill('2')
+  await dialog.getByRole('button', { name: 'Monday' }).click()
+  await dialog.getByRole('button', { name: 'Thursday' }).click()
+  await pick(dialog, 'Repeat ends', 'After a number of times')
+  await dialog.getByLabel('Number of times').fill('6')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => recurrenceOf('Gym')).toEqual(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;COUNT=6'])
+})

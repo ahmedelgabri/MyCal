@@ -1,4 +1,4 @@
-import type { EventFields } from '../../shared/types'
+import type { EventFields, RepeatRule } from '../../shared/types'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -40,3 +40,25 @@ export function shiftNaive(value: string, deltaMs: number): string {
 
 /** The IANA zone of this Mac, sent with timed events so recurrences follow local daylight saving. */
 export const localTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone
+
+const FREQUENCY = { day: 'DAILY', week: 'WEEKLY', month: 'MONTHLY', year: 'YEARLY' } as const
+const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
+
+/**
+ * The iCalendar rule for a repeat, without the `RRULE:` prefix. An all-day series ends on a date; a timed
+ * one at an instant, here the end of that day on this Mac.
+ */
+export function toRRule(rule: RepeatRule, allDay: boolean): string {
+  const parts = [`FREQ=${FREQUENCY[rule.unit]}`]
+  if (rule.interval > 1) parts.push(`INTERVAL=${rule.interval}`)
+  if (rule.unit === 'week' && rule.weekdays !== undefined && rule.weekdays.length > 0) {
+    parts.push(`BYDAY=${rule.weekdays.map((day) => BYDAY[day]).join(',')}`)
+  }
+  if (rule.count !== undefined) parts.push(`COUNT=${rule.count}`)
+  else if (rule.until !== undefined) {
+    const [y, m, d] = rule.until.split('-').map(Number) as [number, number, number]
+    const lastMoment = new Date(y, m - 1, d, 23, 59, 59).toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
+    parts.push(`UNTIL=${allDay ? rule.until.replaceAll('-', '') : lastMoment}`)
+  }
+  return parts.join(';')
+}

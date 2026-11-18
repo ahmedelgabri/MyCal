@@ -79,7 +79,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Drag and resize | ✅ | Changes the time directly. |
 | Delete an event | ✅ | Asks for confirmation. |
 | Recurring events | 🧪 | Edit, move or delete "This event" or "All events". |
-| Create a recurring event | ⬜ | Repeat field in the event form: none, daily, weekly, monthly, yearly, custom. |
+| Create a recurring event | 🧪 | Repeat field in the event form: every day, week, month or year, or custom: every N days, weeks, months or years, on chosen weekdays, ending never, on a date or after a number of times. Also on an existing event that does not repeat yet. The rule of an existing series cannot be changed in MyCal yet. Not yet tested with real calendars. |
 | Move an event to another calendar | 🧪 | Pick another calendar in the edit form. Only within one Google account or within the calendars on this Mac; recurring events and blocks stay where they are. |
 | Invite guests | ⬜ | Add and remove guests in the event form; see who accepted. Asks whether to email the guests. Google calendars only: EventKit cannot add guests. |
 | Reply to invites | 🧪 | In the event popover: Yes, No or Maybe, with the current answer marked, and "No, with a note…" for a note to the organizer. Google tells the organizer. Google calendars only: macOS does not let apps answer invitations. A repeating event asks first: this event or all events. |
