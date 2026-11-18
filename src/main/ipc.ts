@@ -4,6 +4,7 @@ import path from 'node:path'
 import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, powerMonitor, safeStorage, shell } from 'electron'
 
 import { channels } from '../shared/api'
+import { startMs } from '../shared/event-time'
 import { canMoveBetween, isMacSource } from '../shared/sources'
 import { hasText } from '../shared/text'
 import type {
@@ -22,7 +23,7 @@ import type {
 } from '../shared/types'
 import { createAccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
-import { startAlerts } from './alerts'
+import { startAlerts, type Alerts } from './alerts'
 import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
 import { createGoogleClientStore } from './google-client'
@@ -30,6 +31,7 @@ import { createEventKit } from './macos/eventkit'
 import { installMenu } from './menu'
 import { createWriteQueue, withPendingWrites, type PendingWrite } from './pending-writes'
 import { createProviders } from './providers'
+import type { TimeRange } from './providers/types'
 import { openEventStore } from './store/event-store'
 import { followSignInRedirect, type TestMode } from './test-mode'
 
@@ -81,6 +83,12 @@ function notice(lines: string[]): void {
   if (lines.length > 0) send(channels.onNotice, lines.join('\n'))
 }
 
+/** The minute an event starts in: enough to read that one event again. */
+function startOf(event: CalendarEvent): TimeRange {
+  const start = startMs(event)
+  return { start: new Date(start), end: new Date(start + 60_000) }
+}
+
 export function registerIpc(testMode: TestMode | null, openWindow: () => void): void {
   const codec = testMode ? plainCodec : keychainCodec
   const store = createAccountStore(path.join(app.getPath('userData'), 'accounts.json'), codec)
@@ -91,15 +99,19 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     testMode ? testMode.googleClient : builtInGoogleClient(),
   )
   const eventStore = openEventStore(path.join(app.getPath('userData'), 'events.db'))
+  let alerts: Alerts | null = null
+  /** The events MyCal holds changed: the window draws them again, and the alert timers follow. */
+  const eventsChanged = (): void => {
+    send(channels.onEventsChanged)
+    alerts?.replan()
+  }
   const accounts = createAccountService(store, {
     providers: createProviders(async () => googleClient.current(), testMode?.google),
     openBrowser: testMode ? followSignInRedirect : async (url): Promise<void> => shell.openExternal(url),
     events: eventStore,
     // Tests change the fake Google server directly and expect the window to follow at once.
     staleAfterMs: testMode ? 0 : STALE_AFTER_MS,
-    onEventsChanged: () => {
-      send(channels.onEventsChanged)
-    },
+    onEventsChanged: eventsChanged,
     onSyncStatus: (status) => {
       send(channels.onSyncStatus, status)
       // An account answered again: send what the user changed in the meantime.
@@ -152,9 +164,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.macCalendars, async () => mac.calendars())
   // A change made in macOS Calendar, or by a sync of one of its accounts, shows in the window at once.
   const watchMac = (): void => {
-    mac.watch(() => {
-      send(channels.onEventsChanged)
-    })
+    mac.watch(eventsChanged)
   }
   watchMac()
   ipcMain.handle(channels.requestMacAccess, async () => {
@@ -180,9 +190,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
         notice(await blocks.forget({ sourceId: write.sourceId, id: write.id }, write.start))
       }
     },
-    onSettled: () => {
-      send(channels.onEventsChanged)
-    },
+    onSettled: eventsChanged,
     onRefused: (message) => {
       notice([message])
     },
@@ -198,7 +206,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   powerMonitor.on('resume', () => {
     void writes.drain()
     fillStore()
-    send(channels.onEventsChanged)
+    eventsChanged()
   })
 
   ipcMain.handle(channels.createEvent, async (_e, sourceId: string, fields: EventFields): Promise<CalendarEvent> => {
@@ -269,13 +277,23 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     // Under `pnpm dev` this would register Electron itself as a login item.
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin })
   })
+  /** Events as the window shows them: with the changes that wait to be sent, and with blocks marked. */
+  const asShown = async (events: CalendarEvent[]): Promise<CalendarEvent[]> =>
+    annotateBlocks(withPendingWrites(events, writes.pending()), await links.list())
+
   // A test run shows no notifications on the Mac it runs on.
-  const alerts = testMode
+  alerts = testMode
     ? null
     : startAlerts({
         file: path.join(app.getPath('userData'), 'notifications.json'),
-        storedEvents: accounts.storedEvents,
-        refreshEvents: accounts.refreshEvents,
+        heldEvents: async (range) =>
+          asShown([...(await accounts.storedEvents(range)), ...(await mac.events(range)).events]),
+        async reread(event) {
+          const fresh = isMacSource(event.sourceId)
+            ? (await mac.events(startOf(event))).events
+            : await accounts.refreshEvents(event.sourceId, startOf(event))
+          return fresh.find((candidate) => candidate.id === event.id)
+        },
         refreshAhead: accounts.events,
         onOpenEvent: () => {
           openWindow()
@@ -299,15 +317,8 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.events, async (_e, start: string, end: string): Promise<EventsResult> => {
     const range = { start: new Date(start), end: new Date(end) }
     const results = await Promise.all([accounts.events(range), mac.events(range)])
-    return {
-      events: annotateBlocks(
-        withPendingWrites(
-          results.flatMap((r) => r.events),
-          writes.pending(),
-        ),
-        await links.list(),
-      ),
-      errors: results.flatMap((r) => r.errors),
-    }
+    // The window asks again after every change the user makes, so the alert timers follow those too.
+    alerts?.replan()
+    return { events: await asShown(results.flatMap((r) => r.events)), errors: results.flatMap((r) => r.errors) }
   })
 }

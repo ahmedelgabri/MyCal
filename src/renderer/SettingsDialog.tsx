@@ -196,7 +196,7 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
           <Choice
             store={store}
             name="dayCount"
-            label="Days in the days view (keys 2 to 7)"
+            label="Days in the days view (keys 2 to 6)"
             choices={DAY_COUNTS.map((count) => ({ label: `${count} days`, value: count }))}
           />
           <Choice

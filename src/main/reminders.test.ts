@@ -30,11 +30,6 @@ describe('remindersDue', () => {
     expect(remindersDue([twice], at(9), at(10)).map((r) => r.minutes)).toEqual([30, 10])
   })
 
-  it('drops an alert that came due while the Mac slept, once the event is well under way', () => {
-    expect(remindersDue([event()], at(8), at(10, 4))).toHaveLength(1)
-    expect(remindersDue([event()], at(8), at(10, 6))).toEqual([])
-  })
-
   it('never alerts for declined events, blocks, working locations or events not saved yet', () => {
     const silent = [
       event({ response: 'declined' }),

@@ -64,6 +64,9 @@ export function installShortcuts({ view, showDays, keys, selectedEvent, remove }
     if (DAY_COUNTS.includes(Number(pressed))) {
       showDays(Number(pressed))
       e.preventDefault()
+    } else if (pressed === '7') {
+      view.changeView('timeGridWeek')
+      e.preventDefault()
     }
   })
 }

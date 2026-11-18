@@ -44,6 +44,7 @@ struct EventInfo: Encodable {
     let busy: Bool
     let response: String?
     let guests: [GuestInfo]?
+    let reminders: [Int]?
     let recurring: Bool
     let editable: Bool
     let location: String?
@@ -223,6 +224,16 @@ func guestInfos(_ event: EKEvent) -> [GuestInfo]? {
         }
 }
 
+/// Alert times in minutes before the start. Alarms at a fixed date or tied to a place are left out.
+func reminderMinutes(_ event: EKEvent) -> [Int]? {
+    guard let alarms = event.alarms, !alarms.isEmpty else { return nil }
+    let minutes = alarms
+        .filter { $0.absoluteDate == nil && $0.structuredLocation == nil }
+        .map { Int((-$0.relativeOffset / 60).rounded()) }
+        .filter { $0 >= 0 }
+    return minutes.isEmpty ? nil : minutes
+}
+
 func eventInfo(_ event: EKEvent) -> EventInfo {
     let response = inviteResponse(event.attendees?.first { $0.isCurrentUser }?.participantStatus)
     // Every occurrence of a recurring event shares one eventIdentifier.
@@ -237,6 +248,7 @@ func eventInfo(_ event: EKEvent) -> EventInfo {
         busy: event.availability != .free,
         response: response,
         guests: guestInfos(event),
+        reminders: reminderMinutes(event),
         recurring: event.hasRecurrenceRules,
         // Invitations from others can only be answered, not changed.
         editable: event.calendar.allowsContentModifications && (event.organizer?.isCurrentUser ?? true),

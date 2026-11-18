@@ -104,7 +104,7 @@ test('shows the whole year, marks days that have events and opens a day from its
   await page.keyboard.press('y')
   const year = new Date().getFullYear()
   await expect(page.locator('#title')).toHaveText(String(year))
-  await expect(page.locator('[role="table"][data-date]')).toHaveCount(12)
+  await expect(page.locator(`[role="table"][data-date="${year}-01"]`)).toBeInViewport()
   // Standup and Lunch are today: one dot for the day, and no event titles.
   await expect(page.locator('.nt-year-more:visible')).toHaveCount(1)
   await expect(page.locator('.ev-title:visible')).toHaveCount(0)
@@ -113,6 +113,15 @@ test('shows the whole year, marks days that have events and opens a day from its
   await expect(page.locator('#title')).toHaveText(String(year + 1))
   await page.locator('#today').click()
   await expect(page.locator('#title')).toHaveText(String(year))
+
+  // The months scroll on into the next year, and back up to January's name.
+  await page.mouse.move(400, 400)
+  await page.mouse.wheel(0, 3000)
+  await expect(page.locator('#title')).toHaveText(String(year + 1))
+  await page.locator('#today').click()
+  await page.mouse.wheel(0, -200)
+  await expect(page.getByText('January').first()).toBeInViewport()
+  await page.locator('#today').click()
 
   await page
     .locator('.nt-year-more:visible')

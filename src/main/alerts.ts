@@ -3,15 +3,13 @@ import fs from 'node:fs/promises'
 
 import { Notification, shell } from 'electron'
 
-import { startMs } from '../shared/event-time'
 import type { CalendarEvent, NotificationPrefs } from '../shared/types'
 import { createNotifier } from './notifier'
 import type { TimeRange } from './providers/types'
 import { reminderText, type Reminder } from './reminders'
 
-const TICK_MS = 30_000
 /** How often the day ahead is fetched again, so events made elsewhere alert while MyCal has no window. */
-const REFRESH_MS = 5 * 60_000
+const REFRESH_MS = 60_000
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const DEFAULT_PREFS: NotificationPrefs = { enabled: true, muted: [], use24Hour: true }
@@ -19,8 +17,10 @@ const DEFAULT_PREFS: NotificationPrefs = { enabled: true, muted: [], use24Hour: 
 interface Deps {
   /** Where the choices are kept, so they also hold when MyCal starts at login without a window. */
   file: string
-  storedEvents: (range: TimeRange) => Promise<CalendarEvent[]>
-  refreshEvents: (sourceId: string, range: TimeRange) => Promise<CalendarEvent[]>
+  /** The events MyCal holds for a range, from every calendar, without asking the accounts. */
+  heldEvents: (range: TimeRange) => Promise<CalendarEvent[]>
+  /** The event as its calendar has it right now; undefined if it is gone. */
+  reread: (event: CalendarEvent) => Promise<CalendarEvent | undefined>
   /** Reads a range the usual way, which fetches it again when it is stale. */
   refreshAhead: (range: TimeRange) => Promise<unknown>
   /** The user clicked an alert: bring the window up and have it show the event. */
@@ -29,6 +29,8 @@ interface Deps {
 
 export interface Alerts {
   setPrefs: (prefs: NotificationPrefs) => void
+  /** The held events may have changed: set the alert timers again. */
+  replan: () => void
   /** The event of the alert the user clicked, once. */
   takeEventToShow: () => CalendarEvent | null
 }
@@ -41,11 +43,8 @@ function readPrefs(file: string): NotificationPrefs {
   }
 }
 
-/**
- * Shows macOS notifications for events on account calendars. Calendars on this Mac are left out:
- * macOS shows their alerts itself, and MyCal would show each a second time.
- */
-export function startAlerts({ file, storedEvents, refreshEvents, refreshAhead, onOpenEvent }: Deps): Alerts {
+/** Shows a macOS notification at each alert time of the events MyCal holds, from every calendar. */
+export function startAlerts({ file, heldEvents, reread, refreshAhead, onOpenEvent }: Deps): Alerts {
   let prefs = readPrefs(file)
   let eventToShow: CalendarEvent | null = null
   // Electron drops a notification's listeners when nothing refers to it any more.
@@ -78,30 +77,30 @@ export function startAlerts({ file, storedEvents, refreshEvents, refreshAhead, o
   }
 
   const notifier = createNotifier({
-    upcoming: storedEvents,
-    async reread(event) {
-      const start = startMs(event)
-      const fresh = await refreshEvents(event.sourceId, { start: new Date(start), end: new Date(start + 60_000) })
-      return fresh.find((candidate) => candidate.id === event.id)
-    },
+    upcoming: heldEvents,
+    reread,
     enabled: (sourceId) => prefs.enabled && !prefs.muted.includes(sourceId),
     show,
-    now: () => Date.now(),
   })
-
-  const refresh = (): void => {
-    const now = Date.now()
-    void refreshAhead({ start: new Date(now), end: new Date(now + DAY_MS) })
+  const replan = (): void => {
+    void notifier.plan()
   }
-  refresh()
-  setInterval(refresh, REFRESH_MS)
+
+  const refresh = async (): Promise<void> => {
+    const now = Date.now()
+    await refreshAhead({ start: new Date(now), end: new Date(now + DAY_MS) })
+    replan()
+  }
+  void refresh()
   setInterval(() => {
-    void notifier.tick()
-  }, TICK_MS)
+    void refresh()
+  }, REFRESH_MS)
 
   return {
+    replan,
     setPrefs(next) {
       prefs = next
+      replan()
       void fs.writeFile(file, JSON.stringify(next)).catch(() => {
         // The choices still hold until MyCal quits; the window sends them again at its next start.
       })

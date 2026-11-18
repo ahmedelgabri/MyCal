@@ -1,5 +1,4 @@
 import { meetingLink } from '../shared/meeting'
-import { isMacSource } from '../shared/sources'
 import type { CalendarChoice, CalendarEvent } from '../shared/types'
 import { promptText } from './Dialogs'
 import type { EventActions } from './event-actions'
@@ -73,8 +72,7 @@ export function createContextMenus(deps: Deps): {
         visible: deps.isVisible(sourceId),
         writable: deps.writableCalendars().some((c) => c.sourceId === sourceId),
         isDefault: deps.actions.defaultCalendar() === sourceId,
-        // macOS shows the alerts of the calendars on this Mac itself.
-        ...(isMacSource(sourceId) ? {} : { muted: deps.isMuted(sourceId) }),
+        muted: deps.isMuted(sourceId),
       })
       const choice = await showMenu(items)
       if (choice === 'only') deps.showOnly(sourceId)
