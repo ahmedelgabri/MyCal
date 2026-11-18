@@ -342,15 +342,18 @@
   background: transparent;
 }
 
-/* The year view marks a day that has events with a dot under its number. */
-.nt-year-more {
-  display: block !important;
-  width: 5px !important;
-  height: 5px !important;
-  min-height: 0 !important;
-  margin: 0 auto !important;
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: 50% !important;
-  background: var(--muted-foreground) !important;
+/*
+ * The year view shows a day's events as dots under its number, one per event in the event's color.
+ * year-dots.ts writes each day's dots; here is only where they go.
+ */
+[data-year-scroll] .nt-day-top.nt-day-top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+[data-year-scroll] .nt-day-top::after {
+  content: '';
+  display: block;
+  margin: 0 4px;
 }

@@ -2,6 +2,7 @@ import type { CalendarApi } from '@fullcalendar/react'
 import { flushSync } from 'react-dom'
 
 import { isUserScroll } from './scroll-sync'
+import { dotFit, dotsCss } from './year-dots'
 
 /**
  * FullCalendar's own year view shows one year. MyCal's draws the year before and the year after too, so
@@ -24,6 +25,9 @@ function topOf(scroller: HTMLElement, ofYear: number, month = 0): number | null 
   return table.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
 }
 
+/** The gap between the dots and the edges of their day cell, as in calendar-theme.css. */
+const DOT_INSET = 4
+
 interface Deps {
   el: HTMLElement
   calendar: () => CalendarApi
@@ -41,12 +45,18 @@ export interface YearScroll {
   step: (direction: -1 | 1) => void
   /** The first day of the year in the title. */
   shown: () => Date
+  /** Draws these days' dots, one per event in the event's color, and no other. */
+  mark: (days: Map<string, string[]>) => void
 }
 
 export function createYearScroll({ el, calendar, report }: Deps): YearScroll {
   let year = new Date().getFullYear()
   // How far, in pixels, a scroll has moved past the top of that year's January.
   let offset = 0
+  // The dots. A style rule, so they do not depend on when FullCalendar draws a day again.
+  const dots = document.createElement('style')
+  document.head.append(dots)
+  let marked = new Map<string, string[]>()
 
   const grid = (): HTMLElement | null =>
     calendar().view.type === YEAR_VIEW ? el.querySelector<HTMLElement>('[data-year-scroll]') : null
@@ -63,6 +73,16 @@ export function createYearScroll({ el, calendar, report }: Deps): YearScroll {
     if (top === null) return
     scroller.scrollTop = top + offset
     reportYear(year)
+    drawDots()
+  }
+
+  /** Writes the dots for the size the day cells have now: a narrow window fits fewer in a cell. */
+  function drawDots(): void {
+    const cell = grid()?.querySelector<HTMLElement>('[role="cell"][data-date]')
+    const number = cell?.querySelector<HTMLElement>('.nt-day-number')
+    if (!cell || !number) return
+    const room = dotFit(cell.clientWidth - 2 * DOT_INSET, cell.clientHeight - number.offsetHeight - DOT_INSET)
+    dots.textContent = dotsCss(marked, room)
   }
 
   function draw(): void {
@@ -131,5 +151,9 @@ export function createYearScroll({ el, calendar, report }: Deps): YearScroll {
       draw()
     },
     shown: () => new Date(year, 0, 1),
+    mark(days) {
+      marked = days
+      drawDots()
+    },
   }
 }

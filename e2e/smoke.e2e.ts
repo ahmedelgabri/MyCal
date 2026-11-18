@@ -1,4 +1,4 @@
-import { dragAcrossEmptyTime, expect, lastLane, shownDays, signIn, test, today } from './app'
+import { dragAcrossEmptyTime, expect, lastLane, shownDays, signIn, test, today, yearDots } from './app'
 
 const dates = async (page: import('@playwright/test').Page): Promise<string> => (await shownDays(page)).join(',')
 
@@ -99,15 +99,22 @@ test('draws an event over a longer one it overlaps, at nearly the full width', a
   expect(standup.width).toBeGreaterThan(workshop.width * 0.8)
 })
 
-test('shows the whole year, marks days that have events and opens a day from its number', async ({ page }) => {
+test('shows the whole year, marks days that have events and opens a day from its number', async ({ page, google }) => {
+  const year = new Date().getFullYear()
+  google.calendars[0]?.events.push({
+    id: 'next-year',
+    summary: 'Conference',
+    start: { date: `${year + 1}-02-10` },
+    end: { date: `${year + 1}-02-11` },
+  })
   await signIn(page)
   await page.keyboard.press('y')
-  const year = new Date().getFullYear()
   await expect(page.locator('#title')).toHaveText(String(year))
   await expect(page.locator(`[role="table"][data-date="${year}-01"]`)).toBeInViewport()
-  // Standup and Lunch are today: one dot for the day, and no event titles.
-  await expect(page.locator('.nt-year-more:visible')).toHaveCount(1)
-  await expect(page.locator('.ev-title:visible')).toHaveCount(0)
+  // Standup and Lunch are today: two dots for the day, and no events drawn. Next year is not loaded yet.
+  const todayKey = today(12).slice(0, 10)
+  await expect.poll(async () => yearDots(page)).toEqual({ [todayKey]: 2 })
+  await expect(page.locator('.nt-event')).toHaveCount(0)
 
   await page.locator('#next').click()
   await expect(page.locator('#title')).toHaveText(String(year + 1))
@@ -118,17 +125,14 @@ test('shows the whole year, marks days that have events and opens a day from its
   await page.mouse.move(400, 400)
   await page.mouse.wheel(0, 3000)
   await expect(page.locator('#title')).toHaveText(String(year + 1))
+  // Only the year in view is loaded; the next year's dots come when the scroll rests there.
+  await expect.poll(async () => yearDots(page)).toEqual({ [`${year + 1}-02-10`]: 1 })
   await page.locator('#today').click()
   await page.mouse.wheel(0, -200)
   await expect(page.getByText('January').first()).toBeInViewport()
   await page.locator('#today').click()
 
-  await page
-    .locator('.nt-year-more:visible')
-    .locator('xpath=ancestor::*[@data-date][1]')
-    .getByRole('link')
-    .first()
-    .click()
+  await page.locator(`[data-year-scroll] [data-date="${todayKey}"]`).getByRole('link').first().click()
   await expect(page.locator('[data-view="timeGridDay"]')).toHaveAttribute('aria-checked', 'true')
   await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
 })

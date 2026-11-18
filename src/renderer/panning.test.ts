@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { columnAt, columnDates, columnOf, monthOfRows, nearEdge, startOfWeek } from './panning'
+import { columnAt, columnDates, columnOf, monthOfRows, nearEdge, startOfWeek, yearInView } from './panning'
 
 const day = (date: number): Date => new Date(2026, 10, date)
 
@@ -62,5 +62,12 @@ describe('monthOfRows', () => {
     expect(monthOfRows(new Date(2026, 9, 26))).toEqual(new Date(2026, 10, 1))
     expect(monthOfRows(new Date(2026, 10, 9))).toEqual(new Date(2026, 10, 1))
     expect(monthOfRows(new Date(2026, 10, 16))).toEqual(new Date(2026, 11, 1))
+  })
+})
+
+describe('year view', () => {
+  it('knows the year view by the length of the range it is asked for', () => {
+    expect(yearInView(new Date(2024, 11, 30), new Date(2028, 0, 3))).toBe(2026)
+    expect(yearInView(new Date(2026, 9, 5), new Date(2027, 0, 4))).toBeUndefined()
   })
 })

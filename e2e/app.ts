@@ -291,3 +291,16 @@ export async function clickNotification(
     [index, part] as const,
   )
 }
+
+/** The number of dots under each day that has any in the year view, by day as `YYYY-MM-DD`. */
+export async function yearDots(page: Page): Promise<Record<string, number>> {
+  return page.evaluate(() => {
+    const days: Record<string, number> = {}
+    for (const cell of document.querySelectorAll<HTMLElement>('[data-year-scroll] [role="cell"][data-date]')) {
+      const top = cell.querySelector('.nt-day-top')
+      const dots = top ? (getComputedStyle(top, '::after').backgroundImage.match(/radial-gradient/gu) ?? []) : []
+      if (dots.length > 0) days[cell.dataset['date'] ?? ''] = dots.length
+    }
+    return days
+  })
+}

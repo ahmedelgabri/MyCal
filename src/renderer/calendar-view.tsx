@@ -36,11 +36,13 @@ import {
   PAN_VIEWS,
   startOfWeek,
   visibleColumns,
+  yearInView,
   type PanViewName,
 } from './panning'
 import { isUserScroll, panGrid, scrollSyncPlugin } from './scroll-sync'
 import type { Settings } from './settings'
 import { settingsOptions, type ViewHandlers } from './view-options'
+import { dotsByDay } from './year-dots'
 import { createYearScroll, YEAR_VIEW, yearRange } from './year-scroll'
 
 /** How far in, in pixels, an event sits for each event it is drawn over. */
@@ -185,17 +187,10 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
           // The whole year at once: four months across where the window allows it.
           multiMonthMaxColumns: 4,
           singleMonthMinWidth: 220,
-          // A day is too small for its events: a dot marks a day that has some, and a click lists them.
-          dayMaxEvents: 0,
-          moreLinkClass: 'nt-year-more',
-          moreLinkContent: () => null,
           // A click on a day's number opens that day.
           navLinks: true,
           navLinkDayClick: (date: Date) => {
-            flushSync(() => {
-              calendar.changeView('timeGridDay')
-            })
-            goTo(date)
+            switchView('timeGridDay', date)
           },
         },
       },
@@ -282,6 +277,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     dayRowClass: 'nt-day-row',
     slotHeaderInnerClass: 'nt-slot-label',
     slotLaneClass: ({ isMinor }) => isMinor && 'nt-slot-minor',
+    dayCellTopClass: 'nt-day-top',
     dayCellTopInnerClass: 'nt-day-number',
     columnEventClass: 'nt-column-event',
     columnEventTitleClass: ({ isShort }) => !isShort && 'nt-column-title',
@@ -340,17 +336,35 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     },
 
     events: async (info: EventSourceFuncInfo): Promise<EventInput[]> => {
-      const key = `${info.startStr}|${info.endStr}`
-      const events = cache?.key === key ? cache.events : await fetchEvents(key, info.start, info.end)
+      // The year view draws the years before and after too, so the months scroll on, but it loads only
+      // the year in view: three years of events made it freeze. A scroll that rests in another year
+      // draws again around that year, which loads its events.
+      // FullCalendar asks for events before its own view and date say what is drawn, so the range it
+      // asks for decides.
+      const shownYear = yearInView(info.start, info.end)
+      const start = shownYear === undefined ? info.start : new Date(shownYear, 0, 1)
+      const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
+      const key = `${start.toISOString()}|${end.toISOString()}`
+      const events = cache?.key === key ? cache.events : await fetchEvents(key, start, end)
       const { showDeclined, showWorkingLocation } = options.settings()
-      return events
-        .filter(
-          (e) =>
-            options.isVisible(e.sourceId) &&
-            (showDeclined || e.response !== 'declined') &&
-            (showWorkingLocation || !e.workingLocation),
-        )
-        .map((event) => toInput(event))
+      const shown = events.filter(
+        (e) =>
+          options.isVisible(e.sourceId) &&
+          (showDeclined || e.response !== 'declined') &&
+          (showWorkingLocation || !e.workingLocation),
+      )
+      if (shownYear === undefined) return shown.map((event) => toInput(event))
+      // A day in the year view is too small for its events. FullCalendar gets none to lay out; each
+      // event is a dot in its color. A working location is a label for the day, not an event.
+      const dots = shown
+        .filter((event) => !event.workingLocation)
+        .map(({ start: from, end: to, color, sourceId }) => ({
+          start: from,
+          end: to,
+          color: color ?? options.colorOf(sourceId),
+        }))
+      year.mark(dotsByDay(dots))
+      return []
     },
 
     selectable: true,
@@ -645,6 +659,17 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     else month.step(direction)
   }
 
+  function switchView(view: ViewName, date: Date): void {
+    const fromYear = calendar.view.type === YEAR_VIEW
+    flushSync(() => {
+      calendar.changeView(FC_VIEWS[view] ?? view)
+    })
+    goTo(date)
+    // FullCalendar keeps the events it has while the new dates lie inside the old ones. The year view
+    // gave it none, so a view opened from there must ask again.
+    if (fromYear) calendar.refetchEvents()
+  }
+
   return {
     today: () => {
       goTo(new Date())
@@ -657,11 +682,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     },
     gotoDate: goTo,
     changeView: (view: ViewName) => {
-      const date = anchor()
-      flushSync(() => {
-        calendar.changeView(FC_VIEWS[view] ?? view)
-      })
-      goTo(date)
+      switchView(view, anchor())
     },
     redraw: () => calendar.refetchEvents(),
     applySettings: () => {
