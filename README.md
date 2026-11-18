@@ -262,6 +262,8 @@ Notes for coding agents are in [AGENTS.md](AGENTS.md).
 
 `pnpm dist` builds the app and a DMG into `dist/`. A build made on your Mac carries the Google client from `.env.local`, if there is one; do not share such a build.
 
+**Contributing.** `main` takes changes through pull requests only. A pull request needs both CI jobs green and a review from the owner ([CODEOWNERS](.github/CODEOWNERS)). CI checks and builds every branch and every pull request; it publishes nothing for them.
+
 **Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json` plus the commit, such as `0.1.0-g1a2b3c4`.
 
 **Signing.** MyCal is not signed by Apple. Builds are signed with a self-signed certificate, "MyCal Self-Signed", when one is set up, and ad hoc otherwise. Make the certificate once:
