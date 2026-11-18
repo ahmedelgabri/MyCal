@@ -86,6 +86,11 @@ const api: CalendarApi = {
       listener(step)
     })
   },
+  onOpenCommandMenu: (listener) => {
+    ipcRenderer.on(channels.onOpenCommandMenu, () => {
+      listener()
+    })
+  },
   onOpenSettings: (listener) => {
     ipcRenderer.on(channels.onOpenSettings, () => {
       listener()

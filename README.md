@@ -134,16 +134,17 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 - **Closing the window does not quit MyCal.** It stays in the menu bar, where it sends changes that wait for a connection and keeps its stored events fresh. Open it again from the menu bar icon or the Dock; quit with `⌘Q` or from the menu bar icon. Settings has "Open at login, in the menu bar", which is off unless you turn it on.
 - **Without a connection** MyCal shows the events it holds, and the line at the bottom of the sidebar says so. Changes you make are kept and sent when the connection is back.
 
-| Key                   | Action                               |
-| --------------------- | ------------------------------------ |
-| `T`                   | Go to today                          |
-| `J` or `→`            | Next period                          |
-| `K` or `←`            | Previous period                      |
-| `D` / `W` / `M` / `Y` | Day, week, month or year view        |
-| `2` to `6`, `7`       | Show that many days; `7` is the week |
-| `⌘,`                  | Settings                             |
-| `⌘\`                  | Hide or show the sidebar             |
-| `⌘+` / `⌘−` / `⌘0`    | Zoom the time grid                   |
+| Key                   | Action                                       |
+| --------------------- | -------------------------------------------- |
+| `T`                   | Go to today                                  |
+| `J` or `→`            | Next period                                  |
+| `K` or `←`            | Previous period                              |
+| `D` / `W` / `M` / `Y` | Day, week, month or year view                |
+| `2` to `6`, `7`       | Show that many days; `7` is the week         |
+| `⌘K`                  | Command menu: go to a date or find a command |
+| `⌘,`                  | Settings                                     |
+| `⌘\`                  | Hide or show the sidebar                     |
+| `⌘+` / `⌘−` / `⌘0`    | Zoom the time grid                           |
 
 The single-key shortcuts can be changed in Settings.
 

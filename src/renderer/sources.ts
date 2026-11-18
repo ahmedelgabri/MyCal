@@ -40,6 +40,8 @@ export interface Sources {
   showOnly: (sourceId: string) => void
   colorOf: (sourceId: string) => string
   labelOf: (sourceId: string) => { calendar: string; account: string }
+  /** Every calendar in the sidebar, in its order. */
+  calendars: () => CalendarChoice[]
   writableCalendars: () => CalendarChoice[]
   loadAccounts: () => Promise<void>
   loadMacCalendars: () => Promise<void>
@@ -60,6 +62,22 @@ export function createSources(client: QueryClient): Sources {
     accounts().flatMap((account, i) =>
       account.calendars.map((c) => ({ ...c, email: account.email, color: c.color ?? colorFor(i) })),
     )
+  /** Every calendar as a choice in a list, named with its account. */
+  const choices = (): (CalendarChoice & { writable: boolean })[] => [
+    ...accountCalendars().map((c) => ({
+      sourceId: c.id,
+      label: `${c.title} · ${c.email}`,
+      color: c.color,
+      writable: c.writable,
+      ...(c.primary === true ? { specialTypes: true } : {}),
+    })),
+    ...mac().calendars.map((c) => ({
+      sourceId: c.id,
+      label: `${c.title} · ${macAccountName(c.account)}`,
+      color: c.color,
+      writable: c.writable,
+    })),
+  ]
   const listed = (): string[] => [...accountCalendars().map((c) => c.id), ...mac().calendars.map((c) => c.id)]
 
   return {
@@ -87,19 +105,11 @@ export function createSources(client: QueryClient): Sources {
         ? { calendar: fromMac.title, account: macAccountName(fromMac.account) }
         : { calendar: 'Calendar', account: '' }
     },
-    writableCalendars: () => [
-      ...accountCalendars()
-        .filter((c) => c.writable)
-        .map((c) => ({
-          sourceId: c.id,
-          label: `${c.title} · ${c.email}`,
-          color: c.color,
-          ...(c.primary === true ? { specialTypes: true } : {}),
-        })),
-      ...mac()
-        .calendars.filter((c) => c.writable)
-        .map((c) => ({ sourceId: c.id, label: `${c.title} · ${macAccountName(c.account)}`, color: c.color })),
-    ],
+    calendars: () => choices().map(({ writable: _writable, ...choice }) => choice),
+    writableCalendars: () =>
+      choices()
+        .filter((choice) => choice.writable)
+        .map(({ writable: _writable, ...choice }) => choice),
     async loadAccounts() {
       await client.query({ ...accountsQuery, staleTime: 0 })
     },

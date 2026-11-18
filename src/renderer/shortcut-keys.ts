@@ -11,6 +11,7 @@ export type ShortcutAction =
   | 'monthView'
   | 'yearView'
   | 'deleteEvent'
+  | 'commandMenu'
   | 'settings'
   | 'toggleSidebar'
   | 'zoomIn'
@@ -34,6 +35,7 @@ export const SHORTCUTS: readonly ShortcutInfo[] = [
   { action: 'monthView', label: 'Month view', key: 'M' },
   { action: 'yearView', label: 'Year view', key: 'Y' },
   { action: 'deleteEvent', label: 'Delete the open event', key: 'Delete' },
+  { action: 'commandMenu', label: 'Command menu', key: 'Cmd+K', menuId: 'command-menu' },
   { action: 'settings', label: 'Settings', key: 'Cmd+,', menuId: 'settings' },
   { action: 'toggleSidebar', label: 'Hide or show the sidebar', key: 'Cmd+\\', menuId: 'toggle-sidebar' },
   { action: 'zoomIn', label: 'Zoom in', key: 'Cmd+Plus', menuId: 'zoom-in' },

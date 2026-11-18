@@ -59,7 +59,9 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | `⌘\`                    | Hide or show the sidebar    |
 | `⌘+`, `⌘−`, `⌘0`        | Zoom the time grid          |
 
-Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys `2` to `6` show that many days and `7` shows the week; they are fixed. Planned: `⌘K` command menu.
+Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys `2` to `6` show that many days and `7` shows the week; they are fixed.
+
+**Command menu (`⌘K`, or View > Command Menu…).** Type to find a command: the views, today, a new event, Settings, the sidebar, and "Show only", "Hide" or "Show" for each calendar. Type a date to go there: `tomorrow`, `friday`, `next friday`, `18 nov`, `nov 18 2027`, `18/11`, `2026-12-01`, `december`, `2027` or `week 47`. A date without a year means the next time it comes.
 
 ## Events
 

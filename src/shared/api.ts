@@ -70,6 +70,8 @@ export interface CalendarApi {
   onShowEvent(listener: () => void): void
   /** The event of the notification the user clicked, once; null when there is none. */
   takeEventToShow(): Promise<CalendarEvent | null>
+  /** View > Command Menu… (⌘K). */
+  onOpenCommandMenu(listener: () => void): void
   /** Called when the user picks MyCal > Settings… or presses ⌘,. */
   onOpenSettings(listener: () => void): void
   /** View > Toggle Sidebar (⌘\\). */
@@ -117,6 +119,7 @@ export const channels = {
   onShowEvent: 'notifications:show-event',
   takeEventToShow: 'notifications:take-event',
   onOpenSettings: 'menu:open-settings',
+  onOpenCommandMenu: 'menu:open-command-menu',
   onZoom: 'menu:zoom',
   onToggleSidebar: 'menu:toggle-sidebar',
   onEventsChanged: 'events:changed',

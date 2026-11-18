@@ -9,16 +9,18 @@ import type { Provider, SyncStatus } from '../shared/types'
 import { App, type Toast } from './App'
 import { createCalendarView, type ViewName } from './calendar-view'
 import { openColorPicker } from './ColorPicker'
+import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
 import { confirmAction } from './Dialogs'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
+import { isDayFirst } from './go-to-date'
 import { openGoogleSetup } from './GoogleSetup'
 import { createMiniMonthState } from './MiniMonth'
 import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './SettingsDialog'
-import { menuShortcuts, resolveShortcuts } from './shortcut-keys'
+import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import { installShortcuts } from './shortcuts'
 import { createSources } from './sources'
 import { readSetting, writeSetting } from './storage'
@@ -77,6 +79,40 @@ window.calendar.onZoom((step) => {
 })
 window.calendar.onOpenSettings(() => {
   openSettings(settings)
+})
+window.calendar.onOpenCommandMenu(() => {
+  const keys = resolveShortcuts(settings.get().shortcuts)
+  const now = new Date()
+  void openCommandMenu({
+    now,
+    dayFirst: isDayFirst(),
+    dayCount: settings.get().dayCount,
+    calendars: sources
+      .calendars()
+      .map(({ sourceId, label }) => ({ sourceId, label, visible: sources.isVisible(sourceId) })),
+    keyFor: (action) => displayKey(keys[action]),
+    goTo: (date) => {
+      view.gotoDate(date)
+    },
+    showView: (name) => {
+      view.changeView(name)
+    },
+    newEvent: () => {
+      // The next full hour, for one hour.
+      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1)
+      void actions.create(start, new Date(start.getTime() + 60 * 60 * 1000), false)
+    },
+    openSettings: () => {
+      openSettings(settings)
+    },
+    toggleSidebar,
+    toggleCalendar: (sourceId) => {
+      sources.toggle(sourceId)
+    },
+    showOnlyCalendar: (sourceId) => {
+      sources.showOnly(sourceId)
+    },
+  })
 })
 
 const popover = createEventPopover({

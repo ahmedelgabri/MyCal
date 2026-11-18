@@ -20,6 +20,7 @@ export const help = {
 /** Default keys for the menu items the user can reassign in Settings, by item ID. */
 const DEFAULT_KEYS: Record<string, string> = {
   settings: 'Cmd+,',
+  'command-menu': 'Cmd+K',
   'toggle-sidebar': 'Cmd+\\',
   'zoom-in': 'Cmd+Plus',
   'zoom-out': 'Cmd+-',
@@ -79,6 +80,8 @@ export function installMenu(keys: Record<string, string> = {}): void {
     {
       label: 'View',
       submenu: [
+        item('command-menu', 'Command Menu…', () => send(channels.onOpenCommandMenu)),
+        { type: 'separator' },
         item('toggle-sidebar', 'Toggle Sidebar', () => send(channels.onToggleSidebar)),
         { type: 'separator' },
         ...zoomItems,
