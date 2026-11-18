@@ -2,6 +2,18 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-18: Calendars from a link are read with ical.js and kept as text
+
+**Decision.** MyCal reads iCalendar feeds with the `ical.js` library (Mozilla, MPL-2.0, no dependencies of its own). It keeps each feed's text as last fetched, and works out the events for the dates on screen from that text when asked.
+
+**Why a library.** A feed carries series with rules, left-out days, changed occurrences and its own time zone rules. Getting those right is the hard part of a calendar, and `ical.js` is what Thunderbird uses for it.
+
+**Why keep the text, not the events.** Events from accounts are stored per time range, because MyCal fetches them per range. A feed comes whole. Keeping the text means any dates can be shown, also without a connection, with no "which ranges do I hold" bookkeeping.
+
+**Only https.** A feed's link is all one needs to read the calendar, so MyCal refuses plain http and keeps the link encrypted. `webcal://` links are read as https.
+
+**What we gave up.** A feed is fetched whole every time; there is no "what changed". An alert that the feed sets at a fixed time, or counted from an event's end, is ignored.
+
 ## 2026-11-18: All-day events alert at the times Google gives
 
 **Decision.** MyCal alerts for an all-day event at the alert times Google returns for it, counted back from midnight at the start of the day. For an all-day event that says "use the calendar's default", it uses the calendar's default alert times, as for a timed event.

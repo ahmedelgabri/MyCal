@@ -164,6 +164,63 @@ function Prompt({
   )
 }
 
+function FeedDialog({ close }: { close: Close<{ link: string; title: string }> }): JSX.Element {
+  const [link, setLink] = useState('')
+  const [title, setTitle] = useState('')
+  const field = useRef<HTMLInputElement>(null)
+  return (
+    <Modal close={close} title="Add a calendar from a link" className="sm:max-w-md" initialFocus={field}>
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (link.trim() !== '') close({ link: link.trim(), title: title.trim() })
+        }}
+      >
+        <p className="text-sm text-muted-foreground">
+          For a calendar that does not let apps sign in. Paste its private link, often called the iCal or ICS address.
+          MyCal can show the calendar but not change it. Anyone who has the link can read the calendar, so MyCal keeps
+          it encrypted.
+        </p>
+        <Row label="Link">
+          <Input
+            ref={field}
+            type="url"
+            aria-label="Link"
+            placeholder="https://… or webcal://…"
+            value={link}
+            onChange={(e) => {
+              setLink(e.currentTarget.value)
+            }}
+          />
+        </Row>
+        <Row label="Name">
+          <Input
+            type="text"
+            aria-label="Name"
+            placeholder="The calendar's own name"
+            value={title}
+            onChange={(e) => {
+              setTitle(e.currentTarget.value)
+            }}
+          />
+        </Row>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => close(null)}>
+            Cancel
+          </Button>
+          <Button type="submit">Add</Button>
+        </DialogFooter>
+      </form>
+    </Modal>
+  )
+}
+
+/** Asks for the link of a calendar feed and a name for it. Resolves to null when cancelled. */
+export async function openFeedDialog(): Promise<{ link: string; title: string } | null> {
+  return openPopup((close) => <FeedDialog close={close} />)
+}
+
 /** A one-line text prompt. Resolves with the trimmed text, or null when cancelled. */
 export async function promptText(title: string, label: string, value: string): Promise<string | null> {
   return openPopup<string>((close) => <Prompt title={title} label={label} initial={value} close={close} />)

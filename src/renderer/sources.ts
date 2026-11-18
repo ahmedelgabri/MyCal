@@ -1,7 +1,14 @@
 import { QueryClient } from '@tanstack/react-query'
 import { createStore, type Store } from '@tanstack/react-store'
 
-import type { AccountCalendar, AccountsResult, CalendarChoice, MacCalendars, SourceError } from '../shared/types'
+import type {
+  AccountCalendar,
+  AccountsResult,
+  CalendarChoice,
+  CalendarFeed,
+  MacCalendars,
+  SourceError,
+} from '../shared/types'
 import { colorFor } from './colors'
 import { readJsonSetting, writeSetting } from './storage'
 
@@ -19,6 +26,11 @@ export const accountsQuery = {
   queryKey: ['accounts'],
   queryFn: async (): Promise<AccountsResult> => window.calendar.listAccounts(),
   // Refreshed on purpose after sign-in, removal or a color change, never in the background.
+  staleTime: Number.POSITIVE_INFINITY,
+}
+export const feedsQuery = {
+  queryKey: ['feeds'],
+  queryFn: async (): Promise<CalendarFeed[]> => window.calendar.listFeeds(),
   staleTime: Number.POSITIVE_INFINITY,
 }
 export const macCalendarsQuery = {
@@ -45,6 +57,7 @@ export interface Sources {
   writableCalendars: () => CalendarChoice[]
   loadAccounts: () => Promise<void>
   loadMacCalendars: () => Promise<void>
+  loadFeeds: () => Promise<void>
   setMacCalendars: (next: MacCalendars) => void
 }
 
@@ -57,6 +70,12 @@ export function createSources(client: QueryClient): Sources {
   const accounts = (): AccountsResult['accounts'] =>
     client.getQueryData<AccountsResult>(accountsQuery.queryKey)?.accounts ?? []
   const mac = (): MacCalendars => client.getQueryData<MacCalendars>(macCalendarsQuery.queryKey) ?? NO_MAC_CALENDARS
+  // A calendar read from a link without a color of its own takes the palette, after the accounts.
+  const feeds = (): (CalendarFeed & { color: string })[] =>
+    (client.getQueryData<CalendarFeed[]>(feedsQuery.queryKey) ?? []).map((feed, i) => ({
+      ...feed,
+      color: feed.color ?? colorFor(accounts().length + i),
+    }))
   // Account calendars without a provider color take the palette by account order.
   const accountCalendars = (): (AccountCalendar & { email: string; color: string })[] =>
     accounts().flatMap((account, i) =>
@@ -77,8 +96,14 @@ export function createSources(client: QueryClient): Sources {
       color: c.color,
       writable: c.writable,
     })),
+    ...feeds().map((feed) => ({
+      sourceId: feed.id,
+      label: `${feed.title} · ${feed.host}`,
+      color: feed.color,
+      writable: false,
+    })),
   ]
-  const listed = (): string[] => [...accountCalendars().map((c) => c.id), ...mac().calendars.map((c) => c.id)]
+  const listed = (): string[] => choices().map((choice) => choice.sourceId)
 
   return {
     client,
@@ -96,10 +121,13 @@ export function createSources(client: QueryClient): Sources {
     colorOf: (sourceId) =>
       accountCalendars().find((c) => c.id === sourceId)?.color ??
       mac().calendars.find((c) => c.id === sourceId)?.color ??
+      feeds().find((feed) => feed.id === sourceId)?.color ??
       FALLBACK_COLOR,
     labelOf(sourceId) {
       const fromAccount = accountCalendars().find((c) => c.id === sourceId)
       if (fromAccount) return { calendar: fromAccount.title, account: fromAccount.email }
+      const feed = feeds().find((f) => f.id === sourceId)
+      if (feed) return { calendar: feed.title, account: feed.host }
       const fromMac = mac().calendars.find((c) => c.id === sourceId)
       return fromMac
         ? { calendar: fromMac.title, account: macAccountName(fromMac.account) }
@@ -115,6 +143,9 @@ export function createSources(client: QueryClient): Sources {
     },
     async loadMacCalendars() {
       await client.query({ ...macCalendarsQuery, staleTime: 0 })
+    },
+    async loadFeeds() {
+      await client.query({ ...feedsQuery, staleTime: 0 })
     },
     setMacCalendars(next) {
       client.setQueryData(macCalendarsQuery.queryKey, next)

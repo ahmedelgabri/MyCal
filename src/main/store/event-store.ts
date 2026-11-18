@@ -53,12 +53,27 @@ export interface EventStore {
   searchContacts: (text: string, limit: number) => Contact[]
   /** Forgets every contact and that MyCal may read any. */
   clearContacts: () => void
+  /** The calendars read from links, with the last text of each. The link itself is kept encrypted. */
+  feeds: () => StoredFeed[]
+  saveFeed: (feed: StoredFeed) => void
+  removeFeed: (sourceId: string) => void
   /** A choice the main process must know without a window, by name; null when never made. */
   setting: (name: string) => string | null
   saveSetting: (name: string, value: string) => void
   /** Removes everything for the calendars of an account. */
   forget: (accountId: string) => void
   close: () => void
+}
+
+export interface StoredFeed {
+  sourceId: string
+  title: string
+  color: string | null
+  /** The feed's link, encrypted. */
+  secretUrl: string
+  /** The feed as last fetched; empty until the first fetch. */
+  text: string
+  fetchedAt: number
 }
 
 interface Held {
@@ -126,6 +141,14 @@ export function openEventStore(file: string): EventStore {
       token TEXT NOT NULL,
       start_ms INTEGER NOT NULL,
       end_ms INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS feeds (
+      source_id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      color TEXT,
+      secret_url TEXT NOT NULL,
+      text TEXT NOT NULL,
+      fetched_at INTEGER NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS settings (
       name TEXT PRIMARY KEY,
@@ -324,6 +347,32 @@ export function openEventStore(file: string): EventStore {
 
     clearContacts() {
       db.exec('DELETE FROM contacts; DELETE FROM contact_access;')
+    },
+
+    feeds: () =>
+      db
+        .prepare('SELECT * FROM feeds ORDER BY rowid')
+        .all()
+        .map((row) => ({
+          sourceId: String(row['source_id']),
+          title: String(row['title']),
+          color: row['color'] === null ? null : String(row['color']),
+          secretUrl: String(row['secret_url']),
+          text: String(row['text']),
+          fetchedAt: Number(row['fetched_at']),
+        })),
+
+    saveFeed(feed) {
+      // An update keeps the feed's place in the list.
+      db.prepare(
+        `INSERT INTO feeds VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (source_id) DO UPDATE SET title = excluded.title, color = excluded.color,
+           secret_url = excluded.secret_url, text = excluded.text, fetched_at = excluded.fetched_at`,
+      ).run(feed.sourceId, feed.title, feed.color, feed.secretUrl, feed.text, feed.fetchedAt)
+    },
+
+    removeFeed(sourceId) {
+      db.prepare('DELETE FROM feeds WHERE source_id = ?').run(sourceId)
     },
 
     setting(name) {

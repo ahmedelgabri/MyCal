@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useSelector } from '@tanstack/react-store'
 import { useRef, type CSSProperties, type JSX } from 'react'
 
-import type { AccountWithCalendars, MacCalendars, Provider, SourceError } from '../shared/types'
+import type { AccountWithCalendars, CalendarFeed, MacCalendars, Provider, SourceError } from '../shared/types'
 import { colorFor } from './colors'
-import { accountsQuery, macAccountName, macCalendarsQuery, NO_MAC_CALENDARS, type Sources } from './sources'
+import { accountsQuery, feedsQuery, macAccountName, macCalendarsQuery, NO_MAC_CALENDARS, type Sources } from './sources'
 
 const PROVIDER_LABELS: Record<Provider, string> = { google: 'Google' }
 
@@ -15,6 +15,9 @@ export interface CalendarSourcesProps {
   sources: Sources
   onAddAccount: (provider: Provider) => void
   onRemoveAccount: (account: AccountWithCalendars) => void
+  /** Asks for a calendar's link and subscribes to it. */
+  onAddFeed: () => void
+  onRemoveFeed: (feed: CalendarFeed) => void
   onColor: (sourceId: string, anchor: DOMRect) => void
   onRequestMacAccess: () => void
   onOpenMacSettings: () => void
@@ -108,7 +111,10 @@ function AccountGroup({
   )
 }
 
-function AddAccount({ onAddAccount }: Pick<CalendarSourcesProps, 'onAddAccount'>): JSX.Element {
+function AddAccount({
+  onAddAccount,
+  onAddFeed,
+}: Pick<CalendarSourcesProps, 'onAddAccount' | 'onAddFeed'>): JSX.Element {
   const details = useRef<HTMLDetailsElement>(null)
   return (
     <details className="add-account" id="add-account" ref={details}>
@@ -129,8 +135,60 @@ function AddAccount({ onAddAccount }: Pick<CalendarSourcesProps, 'onAddAccount'>
         >
           Google
         </button>
+        <button
+          type="button"
+          data-provider="ics"
+          onClick={() => {
+            if (details.current) details.current.open = false
+            onAddFeed()
+          }}
+        >
+          Calendar from a link…
+        </button>
       </div>
     </details>
+  )
+}
+
+/** Calendars read from a link: shown like the others, with their link's host and a button to remove them. */
+function FeedSection({ feeds, ...props }: CalendarSourcesProps & { feeds: CalendarFeed[] }): JSX.Element | null {
+  if (feeds.length === 0) return null
+  return (
+    <section className="calendars" id="feed-section">
+      <h2 className="section-title">From a link</h2>
+      <ul className="account-list">
+        {feeds.map((feed) => (
+          <li className="account-group" key={feed.id}>
+            <div className="account account-header">
+              <span className="account-text">
+                <span className="account-provider">{feed.host}</span>
+              </span>
+              {feed.error !== undefined && (
+                <span className="account-warning" title={feed.error} role="img" aria-label={feed.error}>
+                  !
+                </span>
+              )}
+              <button
+                type="button"
+                className="account-remove"
+                title="Remove calendar"
+                aria-label={`Remove ${feed.title}`}
+                onClick={() => {
+                  props.onRemoveFeed(feed)
+                }}
+              >
+                <svg viewBox="0 0 16 16">
+                  <path d="m4 4 8 8M12 4l-8 8" />
+                </svg>
+              </button>
+            </div>
+            <ul className="account-list">
+              <CalendarRow {...props} id={feed.id} title={feed.title} color={props.sources.colorOf(feed.id)} />
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -192,6 +250,7 @@ function MacSection({ mac, ...props }: CalendarSourcesProps & { mac: MacCalendar
 export function CalendarSources(props: CalendarSourcesProps): JSX.Element {
   const accounts = useQuery(accountsQuery).data
   const mac = useQuery(macCalendarsQuery).data ?? NO_MAC_CALENDARS
+  const feeds = useQuery(feedsQuery).data ?? []
   // Listing calendars and loading events fail independently; show both so neither hides the other.
   const errors = [...(accounts?.errors ?? []), ...useSelector(props.sources.eventErrors)]
   // Subscribing here draws the rows again when a calendar is shown or hidden.
@@ -205,8 +264,9 @@ export function CalendarSources(props: CalendarSourcesProps): JSX.Element {
             <AccountGroup key={account.id} {...props} account={account} index={i} errors={errors} />
           ))}
         </ul>
-        <AddAccount onAddAccount={props.onAddAccount} />
+        <AddAccount onAddAccount={props.onAddAccount} onAddFeed={props.onAddFeed} />
       </section>
+      <FeedSection {...props} feeds={feeds} />
       <MacSection {...props} mac={mac} />
     </>
   )

@@ -1,0 +1,154 @@
+import { randomUUID } from 'node:crypto'
+
+import type { CalendarEvent, CalendarFeed, EventsResult } from '../../shared/types'
+import type { Codec } from '../accounts/store'
+import type { TimeRange } from '../providers/types'
+import { errorMessage, settle } from '../settle'
+import type { EventStore, StoredFeed } from '../store/event-store'
+import { parseFeed, type ParsedFeed } from './ics'
+
+const FETCH_TIMEOUT_MS = 30_000
+/** A feed larger than this is not a calendar a person keeps. */
+const MAX_BYTES = 25 * 1024 * 1024
+
+export interface FeedService {
+  list: () => Promise<CalendarFeed[]>
+  /** Fetches the link, and adds it as a calendar if it gives one. `title` empty takes the feed's own name. */
+  add: (link: string, title: string) => Promise<CalendarFeed>
+  remove: (sourceId: string) => void
+  setColor: (sourceId: string, color: string) => void
+  events: (range: TimeRange) => EventsResult
+  /** Fetches every feed again and calls `onEventsChanged` if any of them changed. */
+  refresh: () => Promise<void>
+}
+
+interface Deps {
+  store: EventStore
+  /** Encrypts the links: a feed's link is all one needs to read the calendar. */
+  codec: Codec
+  /** Whether a link may be fetched: https, and plain http only where a test serves it locally. */
+  allowsUrl: (url: URL) => boolean
+  onEventsChanged: () => void
+  /** Called when a feed starts or stops failing, so the sidebar can say so. */
+  onFeedsChanged: () => void
+}
+
+/** Calendar apps hand out feed links as `webcal://`, which means https. */
+export function feedUrl(link: string, allowsUrl: (url: URL) => boolean): URL {
+  const text = link.trim().replace(/^webcal:\/\//iu, 'https://')
+  if (!URL.canParse(text)) throw new Error('That is not a link.')
+  const url = new URL(text)
+  if (!allowsUrl(url)) throw new Error('MyCal only reads calendars from https links.')
+  return url
+}
+
+async function fetchFeed(url: URL): Promise<string> {
+  const res = await fetch(url, { headers: { Accept: 'text/calendar' }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+  if (!res.ok) throw new Error(`The link answered ${res.status}.`)
+  const text = await res.text()
+  if (text.length > MAX_BYTES) throw new Error('The calendar at that link is too large.')
+  return text
+}
+
+export function createFeedService({ store, codec, allowsUrl, onEventsChanged, onFeedsChanged }: Deps): FeedService {
+  // Reading a feed's text takes a moment for a large calendar, so each text is read once.
+  const parsed = new Map<string, { text: string; feed: ParsedFeed }>()
+  const errors = new Map<string, string>()
+
+  function parsedOf({ sourceId, text }: StoredFeed): ParsedFeed {
+    const known = parsed.get(sourceId)
+    if (known?.text === text) return known.feed
+    const feed = parseFeed(text)
+    parsed.set(sourceId, { text, feed })
+    return feed
+  }
+
+  async function shown(feed: StoredFeed): Promise<CalendarFeed> {
+    const error = errors.get(feed.sourceId)
+    return {
+      id: feed.sourceId,
+      title: feed.title,
+      ...(feed.color === null ? {} : { color: feed.color }),
+      host: new URL((await codec.decrypt(feed.secretUrl)).plain).host,
+      ...(error === undefined ? {} : { error }),
+    }
+  }
+
+  /** Fetches one feed. Returns true if its text changed. A failure keeps the text from before. */
+  async function fetchAgain(feed: StoredFeed): Promise<boolean> {
+    try {
+      const text = await fetchFeed(new URL((await codec.decrypt(feed.secretUrl)).plain))
+      // Not a calendar, such as a sign-in page: keep what is there and say so.
+      parseFeed(text)
+      errors.delete(feed.sourceId)
+      if (text === feed.text) return false
+      store.saveFeed({ ...feed, text, fetchedAt: Date.now() })
+      return true
+    } catch (error) {
+      const offline = error instanceof TypeError
+      errors.set(feed.sourceId, offline ? "No connection to the calendar's link." : errorMessage(error))
+      return false
+    }
+  }
+
+  // The links are decrypted once, not for every time the sidebar asks.
+  let listed: CalendarFeed[] = []
+  const relist = async (): Promise<void> => {
+    listed = await Promise.all(store.feeds().map(async (feed) => shown(feed)))
+  }
+  const ready = relist()
+
+  return {
+    async list() {
+      await ready
+      return listed
+    },
+
+    async add(link, title) {
+      const url = feedUrl(link, allowsUrl)
+      const text = await fetchFeed(url)
+      const feed: StoredFeed = {
+        sourceId: `ics:${randomUUID()}`,
+        title: title.trim() || (parseFeed(text).name ?? url.host),
+        color: null,
+        secretUrl: await codec.encrypt(url.toString()),
+        text,
+        fetchedAt: Date.now(),
+      }
+      store.saveFeed(feed)
+      await relist()
+      return shown(feed)
+    },
+
+    remove(sourceId) {
+      store.removeFeed(sourceId)
+      parsed.delete(sourceId)
+      errors.delete(sourceId)
+      listed = listed.filter((feed) => feed.id !== sourceId)
+    },
+
+    setColor(sourceId, color) {
+      const feed = store.feeds().find((f) => f.sourceId === sourceId)
+      if (!feed) throw new Error('That calendar is no longer in MyCal.')
+      store.saveFeed({ ...feed, color })
+      listed = listed.map((f) => (f.id === sourceId ? { ...f, color } : f))
+    },
+
+    events(range) {
+      const events: CalendarEvent[] = []
+      for (const feed of store.feeds()) events.push(...parsedOf(feed).eventsIn(feed.sourceId, range))
+      return {
+        events,
+        errors: [...errors].map(([sourceId, message]) => ({ sourceId, message })),
+      }
+    },
+
+    async refresh() {
+      const failing = JSON.stringify([...errors])
+      const outcomes = await settle(store.feeds(), fetchAgain)
+      await relist()
+      if (JSON.stringify([...errors]) !== failing) onFeedsChanged()
+      if (outcomes.some((outcome) => outcome.ok && outcome.value)) onEventsChanged()
+    },
+  }
+}

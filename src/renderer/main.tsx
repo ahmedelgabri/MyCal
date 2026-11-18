@@ -5,13 +5,14 @@ import { createStore } from '@tanstack/react-store'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
+import { isFeedSource } from '../shared/sources'
 import type { Provider, SyncStatus } from '../shared/types'
 import { App, type Toast } from './App'
 import { createCalendarView, type ViewName } from './calendar-view'
 import { openColorPicker } from './ColorPicker'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
-import { confirmAction } from './Dialogs'
+import { confirmAction, openFeedDialog } from './Dialogs'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
@@ -47,6 +48,7 @@ function applyToMainProcess(): void {
   void window.calendar.setAppearance(settings.get().appearance)
   void window.calendar.setOpenAtLogin(settings.get().openAtLogin)
   void window.calendar.setContactSuggestions(settings.get().suggestGuests)
+  void window.calendar.setFeedRefreshMinutes(settings.get().feedRefreshMinutes)
   void window.calendar.setNotifications({
     enabled: settings.get().notifications,
     muted: settings.get().mutedCalendars,
@@ -231,6 +233,12 @@ flushSync(() => {
         onRemoveAccount: (account) => {
           void removeAccount(account)
         },
+        onAddFeed: () => {
+          void addFeed()
+        },
+        onRemoveFeed: (feed) => {
+          void removeFeed(feed)
+        },
         onColor: (sourceId, anchor) => {
           void changeColor(sourceId, anchor)
         },
@@ -306,6 +314,9 @@ window.calendar.onEventsChanged(() => {
   view.reload()
 })
 window.calendar.onNotice(toast)
+window.calendar.onFeedsChanged(() => {
+  void sources.loadFeeds()
+})
 window.calendar.onMacCalendarsChanged(() => {
   void loadMacCalendars()
 })
@@ -354,6 +365,26 @@ window.calendar.onAccountsChanged(() => {
   void refreshAccounts()
 })
 
+async function addFeed(): Promise<void> {
+  const asked = await openFeedDialog()
+  if (asked === null) return
+  try {
+    const feed = await window.calendar.addFeed(asked.link, asked.title)
+    await sources.loadFeeds()
+    view.reload()
+    toast(`Added ${feed.title}`)
+  } catch (error) {
+    toast(errorText(error))
+  }
+}
+
+async function removeFeed(feed: { id: string; title: string }): Promise<void> {
+  if (!(await confirmAction(`Remove ${feed.title} from this computer?`, 'Remove'))) return
+  await window.calendar.removeFeed(feed.id)
+  await sources.loadFeeds()
+  view.reload()
+}
+
 async function removeAccount(account: { id: string; email: string }): Promise<void> {
   if (!(await confirmAction(`Remove ${account.email} from this computer?`, 'Remove'))) return
   await window.calendar.removeAccount(account.id)
@@ -371,7 +402,10 @@ async function changeColor(sourceId: string, anchor: DOMRect): Promise<void> {
   try {
     await window.calendar.setCalendarColor(sourceId, color)
 
-    if (sourceId.startsWith('mac:')) {
+    if (isFeedSource(sourceId)) {
+      await sources.loadFeeds()
+      view.redraw()
+    } else if (sourceId.startsWith('mac:')) {
       await loadMacCalendars()
     } else {
       await refreshAccounts()
@@ -405,7 +439,7 @@ installShortcuts({
 
 const savedView = readSetting(VIEW_KEY)
 if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
-await Promise.all([loadMacCalendars(), refreshAccounts()])
+await Promise.all([loadMacCalendars(), refreshAccounts(), sources.loadFeeds()])
 // After a reload of the window, the main process already knows whether the accounts answer.
 const knownStatus = await window.calendar.syncStatus()
 syncStatus.setState(() => knownStatus)

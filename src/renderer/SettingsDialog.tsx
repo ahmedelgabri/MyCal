@@ -273,6 +273,15 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
               { label: '12 hour (1:00 PM)', value: false },
             ]}
           />
+          <Choice
+            store={store}
+            name="feedRefreshMinutes"
+            label="Fetch calendars from links every"
+            choices={[1, 5, 10, 15, 30].map((minutes) => ({
+              label: minutes === 1 ? '1 minute' : `${minutes} minutes`,
+              value: minutes,
+            }))}
+          />
           <Toggle store={store} name="showWeekends" label="Show weekends" />
           <Toggle store={store} name="showWeekNumbers" label="Show week numbers" />
           <Toggle store={store} name="shadeWorkingHours" label="Shade time outside working hours" />

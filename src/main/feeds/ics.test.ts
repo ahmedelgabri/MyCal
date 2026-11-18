@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest'
+
+import { parseFeed } from './ics'
+
+const NEW_YORK = `BEGIN:VTIMEZONE
+TZID:America/New_York
+BEGIN:STANDARD
+DTSTART:20071104T020000
+RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU
+TZOFFSETFROM:-0400
+TZOFFSETTO:-0500
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:20070311T020000
+RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU
+TZOFFSETFROM:-0500
+TZOFFSETTO:-0400
+END:DAYLIGHT
+END:VTIMEZONE`
+
+const calendar = (...parts: string[]): string =>
+  ['BEGIN:VCALENDAR', 'VERSION:2.0', 'X-WR-CALNAME:Work', ...parts, 'END:VCALENDAR'].join('\r\n')
+
+const november = { start: new Date('2026-11-01T00:00:00Z'), end: new Date('2026-12-01T00:00:00Z') }
+
+describe('parseFeed', () => {
+  it('gives each occurrence of a series in the dates asked for, with the days left out and the one that moved', () => {
+    const feed = parseFeed(
+      calendar(
+        NEW_YORK,
+        `BEGIN:VEVENT
+UID:weekly
+SUMMARY:Weekly sync
+DTSTART;TZID=America/New_York:20261102T100000
+DTEND;TZID=America/New_York:20261102T103000
+RRULE:FREQ=WEEKLY
+EXDATE;TZID=America/New_York:20261116T100000
+END:VEVENT`,
+        `BEGIN:VEVENT
+UID:weekly
+RECURRENCE-ID;TZID=America/New_York:20261109T100000
+SUMMARY:Weekly sync (moved)
+DTSTART;TZID=America/New_York:20261109T140000
+DTEND;TZID=America/New_York:20261109T143000
+END:VEVENT`,
+      ),
+    )
+    expect(feed.name).toBe('Work')
+    expect(feed.eventsIn('ics:1', november).map((e) => [e.title, e.start])).toEqual([
+      ['Weekly sync', '2026-11-02T15:00:00.000Z'],
+      ['Weekly sync (moved)', '2026-11-09T19:00:00.000Z'],
+      ['Weekly sync', '2026-11-23T15:00:00.000Z'],
+      ['Weekly sync', '2026-11-30T15:00:00.000Z'],
+    ])
+    const [first, second] = feed.eventsIn('ics:1', november)
+    expect(first).toMatchObject({ sourceId: 'ics:1', recurring: true, editable: false, allDay: false })
+    expect(first?.id).not.toBe(second?.id)
+  })
+
+  it('reads an all-day event, its guests, its alert and whether it blocks time', () => {
+    const feed = parseFeed(
+      calendar(`BEGIN:VEVENT
+UID:offsite
+SUMMARY:Offsite
+DTSTART;VALUE=DATE:20261126
+DTEND;VALUE=DATE:20261128
+TRANSP:TRANSPARENT
+LOCATION:Lisbon
+ATTENDEE;CN=Ada Lovelace;PARTSTAT=ACCEPTED:mailto:Ada@example.com
+ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:grace@example.com
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER:-PT15M
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+TRIGGER;RELATED=END:-PT5M
+END:VALARM
+END:VEVENT`),
+    )
+    expect(feed.eventsIn('ics:1', november)).toEqual([
+      {
+        id: 'offsite',
+        sourceId: 'ics:1',
+        title: 'Offsite',
+        start: '2026-11-26',
+        end: '2026-11-28',
+        allDay: true,
+        busy: false,
+        recurring: false,
+        editable: false,
+        location: 'Lisbon',
+        description: undefined,
+        url: undefined,
+        guests: [
+          { email: 'ada@example.com', name: 'Ada Lovelace', response: 'accepted' },
+          { email: 'grace@example.com', response: 'pending' },
+        ],
+        reminders: [15],
+      },
+    ])
+  })
+
+  it('leaves out cancelled events and those outside the dates', () => {
+    const feed = parseFeed(
+      calendar(
+        'BEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Cancelled\r\nSTATUS:CANCELLED\r\nDTSTART:20261110T100000Z\r\nDTEND:20261110T110000Z\r\nEND:VEVENT',
+        'BEGIN:VEVENT\r\nUID:b\r\nSUMMARY:In October\r\nDTSTART:20261010T100000Z\r\nDTEND:20261010T110000Z\r\nEND:VEVENT',
+        'BEGIN:VEVENT\r\nUID:c\r\nSUMMARY:Kept\r\nDTSTART:20261110T100000Z\r\nDTEND:20261110T110000Z\r\nEND:VEVENT',
+      ),
+    )
+    expect(feed.eventsIn('ics:1', november).map((e) => e.title)).toEqual(['Kept'])
+  })
+
+  it('refuses text that is no calendar', () => {
+    expect(() => parseFeed('<html>Sign in</html>')).toThrow('does not give a calendar')
+    expect(() => parseFeed('BEGIN:VCARD\r\nVERSION:3.0\r\nEND:VCARD')).toThrow('does not give a calendar')
+  })
+})

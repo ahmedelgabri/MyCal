@@ -18,6 +18,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Other people's calendars | ⬜ | Look up a person's Google calendar and overlay it on yours; optionally save it to the sidebar. Without sharing, Google only gives busy and free times. |
 | Change a calendar's color | ✅ | Written back to Google or macOS, so other apps show the same color. |
 | Outlook | ⬜ | Removed for now. An earlier version is in the git history. |
+| Calendars from a link (ICS) | 🧪 | Read-only, for accounts that do not let apps sign in: paste the calendar's private iCal link (https or webcal). MyCal reads events, series with their changed and left-out days, time zones from the feed, guests and alerts. It fetches the link again every 15 minutes (Settings: 1, 5, 10, 15 or 30), keeps the last text for use without a connection, and marks the calendar in the sidebar when the link fails. Not yet tried with a real feed from Google or Outlook. |
 | Primary account and devices | ⬜ | Planned. The primary account manages the others. |
 
 ## Views and navigation

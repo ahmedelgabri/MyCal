@@ -3,6 +3,7 @@ import type {
   AccountsResult,
   BlockMode,
   CalendarEvent,
+  CalendarFeed,
   Contact,
   CurrentRepeat,
   EditScope,
@@ -38,6 +39,15 @@ export interface CalendarApi {
   updateEvent(change: EventChange): Promise<string[]>
   /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. Returns block warnings. */
   deleteEvent(sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean): Promise<string[]>
+  /** The calendars MyCal reads from links. */
+  listFeeds(): Promise<CalendarFeed[]>
+  /** Subscribes to the calendar at a link (https or webcal). An empty title takes the calendar's own name. */
+  addFeed(link: string, title: string): Promise<CalendarFeed>
+  removeFeed(sourceId: string): Promise<void>
+  /** A calendar read from a link started or stopped failing; list them again. */
+  onFeedsChanged(listener: () => void): void
+  /** How often, in minutes, MyCal fetches the calendars it reads from links. */
+  setFeedRefreshMinutes(minutes: number): Promise<void>
   /** How an existing event repeats, read from its series. `start` is the occurrence's start. */
   repeatOf(event: EventKey, start: string): Promise<CurrentRepeat>
   /** Turns guest suggestions from the accounts' contacts on or off. Off also forgets the contacts MyCal read. */
@@ -113,6 +123,11 @@ export const channels = {
   updateEvent: 'events:update',
   deleteEvent: 'events:delete',
   repeatOf: 'events:repeat-of',
+  listFeeds: 'feeds:list',
+  addFeed: 'feeds:add',
+  removeFeed: 'feeds:remove',
+  onFeedsChanged: 'feeds:changed',
+  setFeedRefreshMinutes: 'feeds:set-refresh',
   setContactSuggestions: 'contacts:set-suggestions',
   searchContacts: 'contacts:search',
   setMacContactSuggestions: 'contacts:set-mac-suggestions',

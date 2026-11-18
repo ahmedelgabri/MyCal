@@ -5,7 +5,7 @@ import { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, safeStorage, sh
 
 import { channels } from '../shared/api'
 import { startMs } from '../shared/event-time'
-import { canMoveBetween, isMacSource } from '../shared/sources'
+import { canMoveBetween, isFeedSource, isMacSource } from '../shared/sources'
 import { hasText } from '../shared/text'
 import type {
   BlockMode,
@@ -30,6 +30,7 @@ import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
 import { createProblemLog, debugReport } from './debug-info'
 import { realDesktop, recordingDesktop } from './desktop'
+import { createFeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
 import { createEventKit } from './macos/eventkit'
 import { help, installMenu } from './menu'
@@ -37,12 +38,15 @@ import { createWriteQueue, withPendingWrites, type PendingWrite } from './pendin
 import { createProviders } from './providers'
 import type { TimeRange } from './providers/types'
 import { openEventStore } from './store/event-store'
-import { followSignInRedirect, type TestMode } from './test-mode'
+import { followSignInRedirect, isLoopback, type TestMode } from './test-mode'
 
 const NEW_ISSUE_URL = 'https://github.com/ahmedelgabri/MyCal/issues/new/choose'
 const MAC_CONTACTS_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts'
 /** The name under which the event store keeps whether macOS Contacts may be searched for guests. */
 const MAC_CONTACTS = 'mac-contact-suggestions'
+/** The name under which the event store keeps how often feeds are fetched. */
+const FEED_MINUTES = 'feed-refresh-minutes'
+const DEFAULT_FEED_MINUTES = 15
 const MAC_PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars'
 
 function helperPath(): string {
@@ -140,6 +144,30 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     },
   })
   const mac = createEventKit(testMode?.helper ?? helperPath())
+  const feeds = createFeedService({
+    store: eventStore,
+    codec,
+    // A feed's link carries the calendar; over plain http anyone on the way could read it. A test
+    // serves its feeds locally.
+    allowsUrl: (url) => url.protocol === 'https:' || (testMode !== null && isLoopback(url.href)),
+    onEventsChanged: eventsChanged,
+    onFeedsChanged: () => {
+      send(channels.onFeedsChanged)
+    },
+  })
+  let feedTimer: ReturnType<typeof setInterval> | undefined
+  /** Fetches the feeds every so many minutes, from now on. */
+  const fetchFeedsEvery = (minutes: number): void => {
+    clearInterval(feedTimer)
+    feedTimer = setInterval(
+      () => {
+        void feeds.refresh()
+      },
+      testMode ? TEST_SYNC_MS : minutes * 60_000,
+    )
+  }
+  fetchFeedsEvery(Number(eventStore.setting(FEED_MINUTES) ?? DEFAULT_FEED_MINUTES))
+  void feeds.refresh()
 
   const macWriter: Writer = {
     create: async (sourceId, fields) => mac.createEvent(sourceId, fields),
@@ -246,6 +274,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     void writes.drain()
     fillStore()
     syncChanges()
+    void feeds.refresh()
     eventsChanged()
   })
 
@@ -305,6 +334,17 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   setInterval(() => {
     void accounts.refreshContacts()
   }, CONTACTS_CHECK_MS)
+  ipcMain.handle(channels.listFeeds, async () => feeds.list())
+  ipcMain.handle(channels.addFeed, async (_e, link: string, title: string) => feeds.add(link, title))
+  ipcMain.handle(channels.removeFeed, (_e, sourceId: string) => {
+    feeds.remove(sourceId)
+  })
+  ipcMain.handle(channels.setFeedRefreshMinutes, (_e, minutes: number) => {
+    // Only when it changes: the window sends its settings at every start, and that must not restart the wait.
+    if (eventStore.setting(FEED_MINUTES) === String(minutes)) return
+    eventStore.saveSetting(FEED_MINUTES, String(minutes))
+    fetchFeedsEvery(minutes)
+  })
   ipcMain.handle(channels.repeatOf, async (_e, event: EventKey, start: string) =>
     isMacSource(event.sourceId) ? mac.repeatOf(event.id, start) : accounts.repeatOf(event.sourceId, event.id),
   )
@@ -357,11 +397,18 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     file: path.join(app.getPath('userData'), 'notifications.json'),
     desktop,
     heldEvents: async (range) =>
-      asShown([...(await accounts.storedEvents(range)), ...(await mac.events(range)).events]),
+      asShown([
+        ...(await accounts.storedEvents(range)),
+        ...(await mac.events(range)).events,
+        ...feeds.events(range).events,
+      ]),
     async reread(event) {
-      const fresh = isMacSource(event.sourceId)
-        ? (await mac.events(startOf(event))).events
-        : await accounts.refreshEvents(event.sourceId, startOf(event))
+      // A feed is fetched on its own beat; what MyCal holds of it is what there is.
+      const fresh = isFeedSource(event.sourceId)
+        ? feeds.events(startOf(event)).events
+        : isMacSource(event.sourceId)
+          ? (await mac.events(startOf(event))).events
+          : await accounts.refreshEvents(event.sourceId, startOf(event))
       return fresh.find((candidate) => candidate.id === event.id)
     },
     onOpenEvent: () => {
@@ -412,12 +459,16 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.copyText, async (_e, text: string) => desktop.copy(text))
 
   ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) =>
-    isMacSource(sourceId) ? mac.setCalendarColor(sourceId, color) : accounts.setCalendarColor(sourceId, color),
+    isFeedSource(sourceId)
+      ? feeds.setColor(sourceId, color)
+      : isMacSource(sourceId)
+        ? mac.setCalendarColor(sourceId, color)
+        : accounts.setCalendarColor(sourceId, color),
   )
 
   ipcMain.handle(channels.events, async (_e, start: string, end: string): Promise<EventsResult> => {
     const range = { start: new Date(start), end: new Date(end) }
-    const results = await Promise.all([accounts.events(range), mac.events(range)])
+    const results = [...(await Promise.all([accounts.events(range), mac.events(range)])), feeds.events(range)]
     for (const error of results.flatMap((r) => r.errors)) problems.add(`Events: ${error.message}`)
     // The window asks again after every change the user makes, so the alert timers follow those too.
     alerts?.replan()

@@ -32,6 +32,15 @@ const api: CalendarApi = {
   deleteEvent: async (sourceId, id, start, scope, notifyGuests) =>
     invoke('deleteEvent', sourceId, id, start, scope, notifyGuests),
   repeatOf: async (event, start) => invoke('repeatOf', event, start),
+  listFeeds: async () => invoke('listFeeds'),
+  addFeed: async (link, title) => invoke('addFeed', link, title),
+  removeFeed: async (sourceId) => invoke('removeFeed', sourceId),
+  onFeedsChanged: (listener) => {
+    ipcRenderer.on(channels.onFeedsChanged, () => {
+      listener()
+    })
+  },
+  setFeedRefreshMinutes: async (minutes) => invoke('setFeedRefreshMinutes', minutes),
   setContactSuggestions: async (enabled) => invoke('setContactSuggestions', enabled),
   searchContacts: async (text) => invoke('searchContacts', text),
   setMacContactSuggestions: async (enabled) => invoke('setMacContactSuggestions', enabled),

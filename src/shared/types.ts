@@ -28,6 +28,18 @@ export interface AccountWithCalendars extends Account {
   contacts?: true
 }
 
+/** A calendar MyCal reads from a link to an iCalendar feed. Read only. */
+export interface CalendarFeed {
+  /** Its source ID, `ics:<id>`. */
+  id: string
+  title: string
+  color?: string
+  /** Where the link points, without the secret part of the link. */
+  host: string
+  /** Why the last fetch failed; the events shown are then from the fetch before. */
+  error?: string
+}
+
 /** A person MyCal can suggest as a guest. */
 export interface Contact {
   email: string

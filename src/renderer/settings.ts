@@ -30,6 +30,8 @@ export interface Settings {
   suggestGuests: boolean
   /** Suggests guests from macOS Contacts. Needs the macOS permission, so it is off until asked for. */
   suggestMacContacts: boolean
+  /** How often, in minutes, MyCal fetches the calendars it reads from links. */
+  feedRefreshMinutes: number
   /** Keys the user picked, in accelerator format; actions not listed use their default. */
   shortcuts: Partial<Record<ShortcutAction, string>>
   /** How many days the N-day view shows, 2 to 6. */
@@ -67,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: true,
   suggestGuests: false,
   suggestMacContacts: false,
+  feedRefreshMinutes: 15,
   mutedCalendars: [],
   shortcuts: {},
   dayCount: 4,

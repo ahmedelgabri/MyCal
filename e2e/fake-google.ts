@@ -48,6 +48,8 @@ export interface FakeGoogle {
   contacts: { name?: string; email: string }[]
   /** False while the People API is not enabled in the user's Google project. */
   peopleApi: boolean
+  /** Calendar feeds by name, served as `<url>/feeds/<name>`: any server can publish one, so this one does too. */
+  feeds: Record<string, string>
   close: () => Promise<void>
 }
 
@@ -102,6 +104,19 @@ function handlePeople(path: string, res: http.ServerResponse, google: FakeGoogle
   } else if (path === '/people/me/connections') sendJson(res, 200, { connections: people })
   else if (path === '/otherContacts') sendJson(res, 200, { otherContacts: [] })
   else sendJson(res, 403, { error: { message: 'Must be a G Suite domain user.' } })
+}
+
+/** What is not the Calendar API: the calendar feeds this server publishes, and the People API. */
+function handleOtherServices(path: string, res: http.ServerResponse, google: FakeGoogle): boolean {
+  if (path.startsWith('/feeds/')) {
+    const feed = google.feeds[path.slice('/feeds/'.length)]
+    if (feed === undefined) sendJson(res, 404, { error: { message: 'Not found' } })
+    else res.writeHead(200, { 'Content-Type': 'text/calendar' }).end(feed)
+    return true
+  }
+  if (!path.startsWith('/people/v1/')) return false
+  handlePeople(path.slice('/people/v1'.length), res, google)
+  return true
 }
 
 interface ApiRequest {
@@ -259,10 +274,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       return
     }
 
-    if (url.pathname.startsWith('/people/v1/')) {
-      handlePeople(url.pathname.slice('/people/v1'.length), res, google)
-      return
-    }
+    if (handleOtherServices(url.pathname, res, google)) return
     const request: ApiRequest = {
       method: req.method ?? 'GET',
       path: url.pathname.replace(/^\/calendar\/v3/u, ''),
@@ -319,6 +331,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     revoked: false,
     contacts: [],
     peopleApi: true,
+    feeds: {},
     close: async () =>
       new Promise((resolve) => {
         server.close(() => {
