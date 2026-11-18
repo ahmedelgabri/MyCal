@@ -156,6 +156,10 @@ test('invites guests to a new event, and removes one later without losing the ot
   // An address still in the field when saving counts too.
   await dialog.getByLabel('Add a guest').fill('grace@example.com')
   await dialog.getByRole('button', { name: 'Save' }).click()
+  await page
+    .getByRole('dialog', { name: 'Email an invitation to the guests?' })
+    .getByRole('button', { name: 'Send', exact: true })
+    .click()
   const attendees = (): Attendee[] | undefined =>
     google.calendars[0]?.events.find((e) => e.summary === 'Planning')?.['attendees'] as Attendee[] | undefined
   await expect.poll(() => attendees()?.map((a) => a.email)).toEqual(['ada@example.com', 'grace@example.com'])
@@ -167,5 +171,24 @@ test('invites guests to a new event, and removes one later without losing the ot
   await page.getByRole('button', { name: 'Edit' }).click()
   await dialog.getByRole('button', { name: 'Remove ada@example.com' }).click()
   await dialog.getByRole('button', { name: 'Save' }).click()
+  await page
+    .getByRole('dialog', { name: 'Email the guests about this change?' })
+    .getByRole('button', { name: 'Don’t send' })
+    .click()
   await expect.poll(() => attendees()).toEqual([{ email: 'grace@example.com', responseStatus: 'accepted' }])
+
+  // Deleting it asks once more, and each answer reached Google with its request.
+  await page.locator('.ev-title', { hasText: 'Planning' }).click()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await page
+    .getByRole('dialog', { name: 'Email the guests that the event is cancelled?' })
+    .getByRole('button', { name: 'Send', exact: true })
+    .click()
+  await expect.poll(() => attendees()).toBeUndefined()
+  expect(google.writes.map((write) => `${write.method} ${write.sendUpdates}`)).toEqual([
+    'POST all',
+    'PATCH none',
+    'DELETE all',
+  ])
 })

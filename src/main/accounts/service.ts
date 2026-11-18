@@ -41,7 +41,7 @@ export interface AccountService {
   createEvent: (sourceId: string, fields: EventFields) => Promise<CalendarEvent>
   updateEvent: (change: EventChange) => Promise<void>
   setCalendarColor: (sourceId: string, color: string) => Promise<void>
-  deleteEvent: (sourceId: string, eventId: string, scope: EditScope) => Promise<void>
+  deleteEvent: (sourceId: string, eventId: string, scope: EditScope, notifyGuests?: boolean) => Promise<void>
   moveEvent: (sourceId: string, eventId: string, targetSourceId: string) => Promise<void>
   setWorkingLocation: (sourceId: string, eventId: string, change: WorkingLocationChange | null) => Promise<void>
   respond: (sourceId: string, eventId: string, reply: InviteReply, scope: EditScope, note?: string) => Promise<void>
@@ -351,10 +351,10 @@ export function createAccountService(
       )
     },
 
-    async deleteEvent(sourceId: string, eventId: string, scope: EditScope): Promise<void> {
+    async deleteEvent(sourceId: string, eventId: string, scope: EditScope, notifyGuests?: boolean): Promise<void> {
       const { account, calendar, token } = await locate(sourceId)
       await changing([sourceId], async () =>
-        providers[account.provider].deleteEvent(token, calendar.id, eventId, scope),
+        providers[account.provider].deleteEvent(token, calendar.id, eventId, scope, notifyGuests),
       )
     },
 

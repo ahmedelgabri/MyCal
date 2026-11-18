@@ -1,4 +1,4 @@
-import { canMoveBetween } from '../shared/sources'
+import { canMoveBetween, isMacSource } from '../shared/sources'
 import type {
   CalendarChoice,
   CalendarEvent,
@@ -7,7 +7,7 @@ import type {
   InviteReply,
   WorkingLocationChange,
 } from '../shared/types'
-import { askScope, confirmAction, openBlockDialog, openEditor, promptText } from './Dialogs'
+import { askEmailGuests, askScope, confirmAction, openBlockDialog, openEditor, promptText } from './Dialogs'
 import { fieldsOf, movedFields } from './editing'
 import { errorText } from './errors'
 import { readSetting, writeSetting } from './storage'
@@ -59,6 +59,23 @@ async function deleteScope(event: CalendarEvent): Promise<EditScope | null> {
   return (await confirmAction(`Delete “${event.title}”?`, 'Delete')) ? 'this' : null
 }
 
+const hasGuests = (fields?: EventFields): boolean => (fields?.guests?.length ?? 0) > 0
+
+/**
+ * The fields with the user's answer to "email the guests?", asked when the event has guests before or
+ * after the change. Null when the user cancels. macOS sends its own invitations for the calendars on this Mac.
+ */
+async function withGuestEmail(
+  sourceId: string,
+  fields: EventFields,
+  previous?: EventFields,
+): Promise<EventFields | null> {
+  if (isMacSource(sourceId) || !(hasGuests(fields) || hasGuests(previous))) return fields
+  const send = await askEmailGuests(previous ? 'change' : 'invite')
+  if (send === null) return null
+  return send ? fields : { ...fields, notifyGuests: false }
+}
+
 async function update(event: CalendarEvent, fields: EventFields, scope: EditScope): Promise<string[]> {
   return window.calendar.updateEvent({
     sourceId: event.sourceId,
@@ -98,11 +115,12 @@ export function createEventActions(deps: Deps): EventActions {
   return {
     async move(event, fields, revert) {
       const scope = await scopeFor(event, 'change')
-      if (scope === null) {
+      const asked = scope && (await withGuestEmail(event.sourceId, fields, fieldsOf(event)))
+      if (scope === null || asked === null) {
         revert()
         return
       }
-      await run(async () => update(event, fields, scope), revert)
+      await run(async () => update(event, asked, scope), revert)
     },
 
     async edit(event) {
@@ -117,9 +135,10 @@ export function createEventActions(deps: Deps): EventActions {
       })
       if (result === null) return
       const scope = await scopeFor(event, 'change')
-      if (scope === null) return
+      const asked = scope && (await withGuestEmail(event.sourceId, result.fields, fieldsOf(event)))
+      if (scope === null || asked === null) return
       await run(async () => {
-        const warnings = await update(event, result.fields, scope)
+        const warnings = await update(event, asked, scope)
         if (result.sourceId !== event.sourceId) {
           // After the update the event starts at the new time; EventKit finds the occurrence by it.
           await window.calendar.moveEvent(
@@ -136,7 +155,9 @@ export function createEventActions(deps: Deps): EventActions {
       deps.closePopover()
       const scope = await deleteScope(event)
       if (scope === null) return
-      await run(async () => window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope))
+      const tell = !isMacSource(event.sourceId) && hasGuests(fieldsOf(event)) ? await askEmailGuests('delete') : false
+      if (tell === null) return
+      await run(async () => window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope, tell))
     },
 
     blockTargets,
@@ -215,7 +236,9 @@ export function createEventActions(deps: Deps): EventActions {
       })
       if (result === null) return
       writeSetting(DEFAULT_CALENDAR_KEY, result.sourceId)
-      await run(async () => window.calendar.createEvent(result.sourceId, result.fields))
+      const asked = await withGuestEmail(result.sourceId, result.fields)
+      if (asked === null) return
+      await run(async () => window.calendar.createEvent(result.sourceId, asked))
     },
   }
 }

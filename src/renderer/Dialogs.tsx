@@ -69,6 +69,29 @@ export async function askScope(kind: keyof typeof SCOPE_TITLES): Promise<EditSco
   ))
 }
 
+const EMAIL_GUESTS = {
+  change: 'Email the guests about this change?',
+  invite: 'Email an invitation to the guests?',
+  delete: 'Email the guests that the event is cancelled?',
+}
+
+/** For an event with guests: true to have Google email them, false to change it quietly, null to cancel. */
+export async function askEmailGuests(kind: keyof typeof EMAIL_GUESTS): Promise<boolean | null> {
+  return openPopup<boolean>((close) => (
+    <Modal close={close} title={EMAIL_GUESTS[kind]}>
+      <DialogFooter>
+        <Button variant="outline" onClick={() => close(null)}>
+          Cancel
+        </Button>
+        <Button variant="outline" onClick={() => close(false)}>
+          Don’t send
+        </Button>
+        <Button onClick={() => close(true)}>Send</Button>
+      </DialogFooter>
+    </Modal>
+  ))
+}
+
 /** Asks before a destructive action; resolves true only when confirmed. */
 export async function confirmAction(question: string, action: string): Promise<boolean> {
   const result = await openPopup<true>((close) => (
@@ -356,7 +379,7 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
   )
 }
 
-/** Who is invited: type an address and press Enter. Google emails the guests unless the box is cleared. */
+/** Who is invited: type an address and press Enter. */
 function GuestFields({
   values,
   set,
@@ -415,16 +438,6 @@ function GuestFields({
           )}
         </div>
       </Row>
-      {(values.guests.length > 0 || values.guestDraft.trim() !== '') && (
-        <Row label="Email guests">
-          <Checkbox
-            name="notifyGuests"
-            aria-label="Email the guests about this"
-            checked={values.notifyGuests}
-            onCheckedChange={set('notifyGuests')}
-          />
-        </Row>
-      )}
     </>
   )
 }

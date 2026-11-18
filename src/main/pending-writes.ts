@@ -5,7 +5,7 @@ import { errorMessage } from './settle'
 export type PendingWrite =
   | { kind: 'create'; sourceId: string; tempId: string; fields: EventFields }
   | { kind: 'update'; change: EventChange }
-  | { kind: 'delete'; sourceId: string; id: string; start: string; scope: EditScope }
+  | { kind: 'delete'; sourceId: string; id: string; start: string; scope: EditScope; notifyGuests?: boolean }
 
 export interface QueuedWrite {
   /** Its place in the queue. */

@@ -95,7 +95,6 @@ export interface FormValues {
   guests: string[]
   /** An address typed but not added yet; saving adds it. */
   guestDraft: string
-  notifyGuests: boolean
 }
 
 const MAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
@@ -180,7 +179,6 @@ export function formValues(fields: EventFields): FormValues {
     description: fields.description ?? '',
     guests: fields.guests ?? [],
     guestDraft: '',
-    notifyGuests: true,
   }
   if (fields.allDay) {
     return { ...base, startDate: fields.start, startTime: '09:00', endDate: addDays(fields.end, -1), endTime: '10:00' }
@@ -208,7 +206,6 @@ export function fieldsFromForm(values: FormValues): EventFields {
     ...(special ? { special } : {}),
     ...(repeat ? { repeat } : {}),
     ...(values.kind === 'event' ? { guests: withGuest(values.guests, values.guestDraft) } : {}),
-    ...(values.notifyGuests ? {} : { notifyGuests: false }),
     title: values.title.trim() || '(no title)',
     allDay: values.allDay,
     busy: values.busy,

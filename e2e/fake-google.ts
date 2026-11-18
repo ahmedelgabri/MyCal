@@ -25,6 +25,8 @@ export interface RecordedRequest {
   method: string
   path: string
   body: unknown
+  /** Whether MyCal asked Google to email the guests: `all`, `none`, or null when it did not say. */
+  sendUpdates: string | null
 }
 
 export interface FakeGoogle {
@@ -190,7 +192,14 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       // Google drops null fields when it stores an event; MyCal sends `date: null` for timed events.
       body: text === '' ? undefined : (JSON.parse(text, (_key, value: unknown) => value ?? undefined) as unknown),
     }
-    if (request.method !== 'GET') writes.push({ method: request.method, path: request.path, body: request.body })
+    if (request.method !== 'GET') {
+      writes.push({
+        method: request.method,
+        path: request.path,
+        body: request.body,
+        sendUpdates: request.query.get('sendUpdates'),
+      })
+    }
     if (handleCalendarList(request, res, calendars)) return
 
     const move = /^\/calendars\/([^/]+)\/events\/([^/]+)\/move$/u.exec(request.path)

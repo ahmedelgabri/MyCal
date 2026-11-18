@@ -519,9 +519,10 @@ export function createGoogle(
       await sendJson('POST', url, accessToken)
     },
 
-    async deleteEvent(accessToken, calendarId, eventId, scope) {
+    async deleteEvent(accessToken, calendarId, eventId, scope, notifyGuests) {
       const target = scope === 'all' ? await seriesId(api, accessToken, calendarId, eventId) : eventId
-      await sendJson('DELETE', eventUrl(api, calendarId, target), accessToken)
+      const query = notifyGuests === true ? '?sendUpdates=all' : ''
+      await sendJson('DELETE', eventUrl(api, calendarId, target) + query, accessToken)
     },
 
     async fetchEvents(accessToken, calendar, sourceId, range) {

@@ -30,7 +30,7 @@ export interface CalendarApi {
   /** Returns warnings about blocks that could not follow; the event itself was changed. */
   updateEvent(change: EventChange): Promise<string[]>
   /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. Returns block warnings. */
-  deleteEvent(sourceId: string, id: string, start: string, scope: EditScope): Promise<string[]>
+  deleteEvent(sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean): Promise<string[]>
   /** Changes one day's Google working location entry, or removes it for that day with null. */
   setWorkingLocation(event: EventKey, change: WorkingLocationChange | null): Promise<void>
   /** Answers an invitation on a Google calendar, for one occurrence or the series, with an optional note. */

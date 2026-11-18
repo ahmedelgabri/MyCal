@@ -198,7 +198,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
         await accounts.updateEvent(write.change)
         notice(await blocks.follow(write.change))
       } else {
-        await accounts.deleteEvent(write.sourceId, write.id, write.scope)
+        await accounts.deleteEvent(write.sourceId, write.id, write.scope, write.notifyGuests)
         notice(await blocks.forget({ sourceId: write.sourceId, id: write.id }, write.start))
       }
     },
@@ -241,12 +241,19 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   })
   ipcMain.handle(
     channels.deleteEvent,
-    async (_e, sourceId: string, id: string, start: string, scope: EditScope): Promise<string[]> => {
+    async (
+      _e,
+      sourceId: string,
+      id: string,
+      start: string,
+      scope: EditScope,
+      notifyGuests?: boolean,
+    ): Promise<string[]> => {
       if (isMacSource(sourceId)) {
         await macWriter.delete(sourceId, id, start, scope)
         return blocks.forget({ sourceId, id }, start)
       }
-      writes.add({ kind: 'delete', sourceId, id, start, scope })
+      writes.add({ kind: 'delete', sourceId, id, start, scope, ...(notifyGuests === true ? { notifyGuests } : {}) })
       return []
     },
   )

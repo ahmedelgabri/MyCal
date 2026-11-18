@@ -123,7 +123,7 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 - **Change:** drag to move, drag the bottom edge to resize, or click an event and choose Edit. For a recurring event you choose "This event" or "All events".
 - **Delete:** click an event and choose Delete, or press Delete while its popover is open.
 - **Answer an invitation:** click the event and choose Yes, No or Maybe. The popover lists the guests and their answers.
-- **Invite people:** in the event form, type a mail address under Guests and press Enter (Google calendars). Google emails the guests about the event and about later changes to it, also when you drag it to another time. Clear "Email guests" in the form to change it quietly.
+- **Invite people:** in the event form, type a mail address under Guests and press Enter (Google calendars). Each time you create, change, move or delete an event that has guests, MyCal asks whether Google should email them.
 - **Block time elsewhere:** click an event, choose "Block on…", pick a calendar and Busy or Copy details. The block moves and disappears with the original when you change it in MyCal.
 - **Move around:** pan the day and week views with the trackpad in any direction; the month view scrolls through the weeks.
 - **Colors:** hover a calendar in the sidebar and click its color dot.
@@ -157,6 +157,14 @@ resources/bin/eventkit-helper status
 ```
 
 Run from a terminal, macOS asks for calendar access for the terminal app, not for MyCal. In `pnpm dev`, the prompt may name Electron instead of MyCal; the packaged app shows MyCal.
+
+## Known limits
+
+- **macOS asks for the Keychain password after every update.** MyCal has no Apple Developer ID. The first open also shows the "unverified developer" warning. See [Security and privacy](#security-and-privacy).
+- **Blocks only follow changes made in MyCal.** A change made in Google Calendar or macOS Calendar does not reach the block.
+- **Series edits and blocks.** For "All events", only the edited occurrence's block follows.
+- **Moving events** works only within one Google account or within the calendars on this Mac. Recurring events and blocks cannot move.
+- **The repeat rule of an existing series** cannot be changed in MyCal.
 
 ## Architecture
 
@@ -242,6 +250,12 @@ MAIN_VITE_GOOGLE_CLIENT_SECRET=
 | `pnpm check`         | Types, both linters, format check and tests, as CI runs them |
 
 Notes for coding agents are in [AGENTS.md](AGENTS.md).
+
+### Things to know while developing
+
+- **Calendar access in dev.** Under `pnpm dev`, macOS grants calendar access to the terminal app, not to MyCal. Any process in that terminal can then read your calendars. Revoke it in System Settings, Privacy & Security, Calendars once the packaged app works.
+- **Panning depends on a FullCalendar internal.** MyCal supplies its own scroll syncer for FullCalendar's pannable time grid ([DECISIONS.md](docs/DECISIONS.md)). Check panning after each FullCalendar update; `e2e/panning.e2e.ts` covers it.
+- **"ResizeObserver loop completed with undelivered notifications"** in the console comes from FullCalendar's time grid and is harmless. The end-to-end tests list it as the only allowed page error.
 
 ## Build, sign and release
 

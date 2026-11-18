@@ -47,7 +47,14 @@ export interface ProviderAdapter {
     fields: EventFields,
   ): Promise<CalendarEvent>
   updateEvent(accessToken: string, calendarId: string, change: EventChange): Promise<void>
-  deleteEvent(accessToken: string, calendarId: string, eventId: string, scope: EditScope): Promise<void>
+  /** `notifyGuests` has the provider email the guests that the event is cancelled. */
+  deleteEvent(
+    accessToken: string,
+    calendarId: string,
+    eventId: string,
+    scope: EditScope,
+    notifyGuests?: boolean,
+  ): Promise<void>
   setCalendarColor(accessToken: string, calendarId: string, color: string): Promise<void>
   setWorkingLocation(
     accessToken: string,
