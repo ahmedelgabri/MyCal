@@ -664,6 +664,15 @@ button.sync-status:hover {
   margin-top: 8px;
 }
 
+/* Where a dragged group or calendar would land. */
+.sidebar [data-drop='before'] {
+  box-shadow: 0 -2px 0 var(--today);
+}
+
+.sidebar [data-drop='after'] {
+  box-shadow: 0 2px 0 var(--today);
+}
+
 .account-header {
   padding: 4px 0 4px 6px;
 }

@@ -2,10 +2,20 @@ import { useQuery } from '@tanstack/react-query'
 import { useSelector } from '@tanstack/react-store'
 import { useRef, useState, type CSSProperties, type JSX } from 'react'
 
-import type { AccountWithCalendars, CalendarFeed, MacCalendars, Provider, SourceError } from '../shared/types'
+import type {
+  AccountCalendar,
+  AccountWithCalendars,
+  CalendarFeed,
+  MacCalendar,
+  MacCalendars,
+  Provider,
+  SourceError,
+} from '../shared/types'
 import { colorFor } from './colors'
 import { ContactLine, useContactSuggestions } from './contact-suggestions'
+import { useDragOrder, type BindDrag, type DragProps } from './drag-order'
 import { SearchList } from './SearchList'
+import { sidebarGroups, type SidebarGroup } from './sidebar-order'
 import { accountsQuery, feedsQuery, macAccountName, macCalendarsQuery, NO_MAC_CALENDARS, type Sources } from './sources'
 
 const PROVIDER_LABELS: Record<Provider, string> = { google: 'Google' }
@@ -30,6 +40,9 @@ export interface CalendarSourcesProps {
   onOpenMacSettings: () => void
 }
 
+/** What a group in the sidebar gets: how it is dragged itself, and how its calendars are. */
+type GroupProps = CalendarSourcesProps & { drag: DragProps; bindDrag: BindDrag }
+
 /** A calendar row: its color checkbox and name, and a hover button that opens the color picker. */
 function CalendarRow({
   sources,
@@ -37,10 +50,17 @@ function CalendarRow({
   title,
   color,
   onColor,
-}: Pick<CalendarSourcesProps, 'sources' | 'onColor'> & { id: string; title: string; color: string }): JSX.Element {
+  drag,
+}: Pick<CalendarSourcesProps, 'sources' | 'onColor'> & {
+  id: string
+  title: string
+  color: string
+  /** Absent where the row is dragged with what is around it. */
+  drag?: DragProps
+}): JSX.Element {
   return (
     // The sidebar's right-click menu finds the calendar by data-source-id.
-    <li className="account" data-source-id={id} style={{ '--ev': color } as CSSProperties}>
+    <li className="account" data-source-id={id} style={{ '--ev': color } as CSSProperties} {...drag}>
       <button
         type="button"
         className="account-toggle"
@@ -70,13 +90,21 @@ function CalendarRow({
 
 function AccountGroup({
   account,
+  calendars,
   index,
   errors,
+  drag,
   ...props
-}: CalendarSourcesProps & { account: AccountWithCalendars; index: number; errors: SourceError[] }): JSX.Element {
+}: GroupProps & {
+  account: AccountWithCalendars
+  calendars: AccountCalendar[]
+  index: number
+  errors: SourceError[]
+}): JSX.Element {
   const own = errors.filter((e) => belongsTo(e.sourceId, account.id))
+  const ids = calendars.map((c) => c.id)
   return (
-    <li className="account-group">
+    <li className="account-group" {...drag}>
       <div className="account account-header">
         <span className="account-text">
           <span className="account-email">{account.email}</span>
@@ -110,11 +138,16 @@ function AccountGroup({
         </button>
       </div>
       <ul className="account-list">
-        {account.calendars
-          .filter((c) => !c.person)
-          .map((c) => (
-            <CalendarRow key={c.id} {...props} id={c.id} title={c.title} color={c.color ?? colorFor(index)} />
-          ))}
+        {calendars.map((c) => (
+          <CalendarRow
+            key={c.id}
+            {...props}
+            id={c.id}
+            title={c.title}
+            color={c.color ?? colorFor(index)}
+            drag={props.bindDrag(c.id, ids)}
+          />
+        ))}
       </ul>
     </li>
   )
@@ -194,22 +227,15 @@ export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onL
   )
 }
 
-/**
- * Other people's calendars: a row for each with its checkbox and color. One that was only looked up
- * from the command menu can be kept.
- */
-function PeopleSection({
-  accounts,
-  ...props
-}: CalendarSourcesProps & { accounts: AccountWithCalendars[] }): JSX.Element | null {
-  const people = accounts.flatMap((account) => account.calendars.filter((c) => c.person))
-  if (people.length === 0) return null
+/** Other people's calendars. One that was only looked up from the command menu can be kept. */
+function PeopleGroup({ people, drag, ...props }: GroupProps & { people: AccountCalendar[] }): JSX.Element {
+  const ids = people.map((person) => person.id)
   return (
-    <section className="calendars" id="people-section">
+    <li className="account-group" id="people-section" {...drag}>
       <h2 className="section-title">People</h2>
       <ul className="account-list">
         {people.map((person) => (
-          <li className="account-group" key={person.id}>
+          <li className="account-group" key={person.id} {...props.bindDrag(person.id, ids)}>
             <ul className="account-list">
               <CalendarRow {...props} id={person.id} title={person.title} color={props.sources.colorOf(person.id)} />
             </ul>
@@ -239,19 +265,19 @@ function PeopleSection({
           </li>
         ))}
       </ul>
-    </section>
+    </li>
   )
 }
 
 /** Calendars read from a link: shown like the others, with their link's host and a button to remove them. */
-function FeedSection({ feeds, ...props }: CalendarSourcesProps & { feeds: CalendarFeed[] }): JSX.Element | null {
-  if (feeds.length === 0) return null
+function FeedGroup({ feeds, drag, ...props }: GroupProps & { feeds: CalendarFeed[] }): JSX.Element {
+  const ids = feeds.map((feed) => feed.id)
   return (
-    <section className="calendars" id="feed-section">
+    <li className="account-group" id="feed-section" {...drag}>
       <h2 className="section-title">From a link</h2>
       <ul className="account-list">
         {feeds.map((feed) => (
-          <li className="account-group" key={feed.id}>
+          <li className="account-group" key={feed.id} {...props.bindDrag(feed.id, ids)}>
             <div className="account account-header">
               <span className="account-text">
                 <span className="account-provider">{feed.host}</span>
@@ -281,13 +307,46 @@ function FeedSection({ feeds, ...props }: CalendarSourcesProps & { feeds: Calend
           </li>
         ))}
       </ul>
-    </section>
+    </li>
   )
 }
 
-function MacSection({ mac, ...props }: CalendarSourcesProps & { mac: MacCalendars }): JSX.Element | null {
+/** The calendars of one account in macOS Calendar. */
+function MacGroup({
+  account,
+  calendars,
+  drag,
+  ...props
+}: GroupProps & { account: string; calendars: MacCalendar[] }): JSX.Element {
+  const ids = calendars.map((c) => c.id)
+  return (
+    <li className="account-group" {...drag}>
+      <div className="account account-header">
+        <span className="account-text">
+          <span className="account-email">{macAccountName(account)}</span>
+          <span className="account-provider">This Mac</span>
+        </span>
+      </div>
+      <ul className="account-list">
+        {calendars.map((c) => (
+          <CalendarRow
+            key={c.id}
+            {...props}
+            id={c.id}
+            title={c.title}
+            color={c.color}
+            drag={props.bindDrag(c.id, ids)}
+          />
+        ))}
+      </ul>
+    </li>
+  )
+}
+
+/** What stands in for the calendars on this Mac while MyCal may not read them, or could not. */
+function MacAccess({ mac, ...props }: CalendarSourcesProps & { mac: MacCalendars }): JSX.Element | null {
   const error = useSelector(props.sources.eventErrors).find((e) => e.sourceId === 'mac')?.message
-  let body: JSX.Element | JSX.Element[]
+  let body: JSX.Element
   switch (mac.access) {
     case 'unsupported':
       return null
@@ -310,21 +369,8 @@ function MacSection({ mac, ...props }: CalendarSourcesProps & { mac: MacCalendar
       )
       break
     case 'granted':
-      body = (
-        <>
-          {[...Map.groupBy(mac.calendars, (c) => c.account)].map(([account, calendars]) => (
-            <div key={account}>
-              <div className="calendar-group">{macAccountName(account)}</div>
-              <ul className="account-list">
-                {calendars.map((c) => (
-                  <CalendarRow key={c.id} {...props} id={c.id} title={c.title} color={c.color} />
-                ))}
-              </ul>
-            </div>
-          ))}
-          {error !== undefined && <p className="sidebar-note">{error}</p>}
-        </>
-      )
+      if (error === undefined) return null
+      body = <p className="sidebar-note">{error}</p>
       break
     default: {
       const unhandled: never = mac.access
@@ -339,7 +385,27 @@ function MacSection({ mac, ...props }: CalendarSourcesProps & { mac: MacCalendar
   )
 }
 
-/** The sidebar's calendar lists: one group per account, then the calendars on this Mac. */
+function Group({ group, ...props }: GroupProps & { group: SidebarGroup; errors: SourceError[] }): JSX.Element {
+  switch (group.kind) {
+    case 'account':
+      return <AccountGroup {...props} account={group.account} calendars={group.calendars} index={group.index} />
+    case 'people':
+      return <PeopleGroup {...props} people={group.calendars} />
+    case 'feeds':
+      return <FeedGroup {...props} feeds={group.calendars} />
+    case 'mac':
+      return <MacGroup {...props} account={group.account} calendars={group.calendars} />
+    default: {
+      const unhandled: never = group
+      throw new TypeError(`Unknown sidebar group: ${String(unhandled)}`)
+    }
+  }
+}
+
+/**
+ * The sidebar's calendar lists: a group per account, for other people, for links and per account on this
+ * Mac. The user drags a group, or a calendar inside its group, to order them.
+ */
 export function CalendarSources(props: CalendarSourcesProps): JSX.Element {
   const accounts = useQuery(accountsQuery).data
   const mac = useQuery(macCalendarsQuery).data ?? NO_MAC_CALENDARS
@@ -348,20 +414,29 @@ export function CalendarSources(props: CalendarSourcesProps): JSX.Element {
   const errors = [...(accounts?.errors ?? []), ...useSelector(props.sources.eventErrors)]
   // Subscribing here draws the rows again when a calendar is shown or hidden.
   useSelector(props.sources.hidden)
+  const order = useSelector(props.sources.order)
+  const bindDrag = useDragOrder(props.sources.reorder)
+  const groups = sidebarGroups({ accounts: accounts?.accounts ?? [], feeds, mac: mac.calendars }, order)
+  const keys = groups.map((group) => group.key)
   return (
     <>
       <section className="calendars">
         <h2 className="section-title">Calendars</h2>
         <ul className="account-list" id="account-list">
-          {(accounts?.accounts ?? []).map((account, i) => (
-            <AccountGroup key={account.id} {...props} account={account} index={i} errors={errors} />
+          {groups.map((group) => (
+            <Group
+              key={group.key}
+              {...props}
+              group={group}
+              errors={errors}
+              bindDrag={bindDrag}
+              drag={bindDrag(group.key, keys)}
+            />
           ))}
         </ul>
         <AddAccount onAddAccount={props.onAddAccount} onAddFeed={props.onAddFeed} />
       </section>
-      <PeopleSection {...props} accounts={accounts?.accounts ?? []} />
-      <FeedSection {...props} feeds={feeds} />
-      <MacSection {...props} mac={mac} />
+      <MacAccess {...props} mac={mac} />
     </>
   )
 }

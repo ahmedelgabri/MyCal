@@ -14,6 +14,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Every Google calendar | ✅ | Owned, shared and subscribed calendars. |
 | Calendars on this Mac | ✅ | Every macOS Calendar calendar through EventKit (iCloud, Exchange, local and others). Asks for permission first. |
 | Show or hide a calendar | ✅ | Click the calendar in the sidebar. Remembered between launches. |
+| Order the sidebar | ✅ | Drag a group (a Google account, People, From a link, an account on this Mac) up or down, or a calendar inside its group. Remembered between launches. Lists of calendars elsewhere, and stacks of copies, follow this order. |
 | Right-click a calendar | ✅ | Show only this calendar, Change color, Hide, Make default for new events. |
 | Other people's calendars | ⬜ | Look up a person's Google calendar and overlay it on yours; optionally save it to the sidebar. Without sharing, Google only gives busy and free times. |
 | Change a calendar's color | ✅ | Written back to Google or macOS, so other apps show the same color. |
@@ -105,7 +106,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Feature | State | Notes |
 | --- | --- | --- |
 | Block an event on another calendar | ✅ | "Block on…" in the popover. Works across Google and Mac calendars. |
-| Copies of one event are stacked | 🧪 | The same invitation on several calendars, or an event and the block MyCal made for it, is drawn once. In the day and week views the copies are cards on each other, each a step in so its calendar's color shows; in the all-day row and the month view it is one bar with a stripe per calendar. On top: an original over its blocks, then the copy you can edit, then the calendar listed first in the sidebar. A hidden calendar's copy does not count. Copies are matched by iCalendar UID and time. Not yet tried with real calendars. |
+| Copies of one event are stacked | 🧪 | The same invitation on several calendars, or an event and the block MyCal made for it, is drawn once. In the day and week views the copies are cards on each other, each a step in so its calendar's color shows; in the all-day row and the month view it is one bar with a stripe per calendar. On top: an original over its blocks, then the copy you can edit, then the calendar listed first in the sidebar, which you order by dragging. A hidden calendar's copy does not count. Copies are matched by iCalendar UID and time. Not yet tried with real calendars. |
 | Busy or Copy details | ✅ | Busy hides the title and details. Copy details copies them. |
 | Blocks follow changes made in MyCal | ✅ | Edits, moves and deletes update or remove the blocks. |
 | Remove a block | ✅ | "Remove block" in the block's popover. |

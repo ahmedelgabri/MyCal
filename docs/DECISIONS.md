@@ -2,6 +2,16 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-18: The user orders the sidebar; groups and calendars move, a calendar stays in its group
+
+**Decision.** The sidebar is one list of groups: each Google account, People, From a link, and each account on this Mac. The user drags a group up or down, and a calendar inside its group. A calendar cannot leave its group. The order is kept on this Mac, next to which calendars are hidden.
+
+**Why.** A stack of copies puts the calendar listed first on top, so the user needs a way to say which is first. Moving whole groups lets a calendar on this Mac go above a Google one. Keeping a calendar in its group keeps the account headers, with their remove and sign-in buttons, true.
+
+**How.** The browser's own drag and drop, no library: the lists are short and need no animation. The stored order is a list of the keys the user moved; anything new goes after them.
+
+**Not done.** There is no way to order with the keyboard yet.
+
 ## 2026-11-18: Calendars from a link are read with ical.js and kept as text
 
 **Decision.** MyCal reads iCalendar feeds with the `ical.js` library (Mozilla, MPL-2.0, no dependencies of its own). It keeps each feed's text as last fetched, and works out the events for the dates on screen from that text when asked.

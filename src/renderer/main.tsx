@@ -338,6 +338,10 @@ window.calendar.onShowEvent(() => {
   void showNotifiedEvent()
 })
 
+// The sidebar's order decides which copy of an event is on top of its stack.
+sources.order.subscribe(() => {
+  view.redraw()
+})
 // Showing or hiding a calendar draws the calendar again from the events it already has.
 sources.hidden.subscribe(() => {
   view.redraw()

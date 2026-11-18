@@ -10,9 +10,11 @@ import type {
   SourceError,
 } from '../shared/types'
 import { colorFor } from './colors'
+import { sidebarGroups } from './sidebar-order'
 import { readJsonSetting, writeSetting } from './storage'
 
 const HIDDEN_KEY = 'hidden-accounts'
+const ORDER_KEY = 'sidebar-order'
 /** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
 const FALLBACK_COLOR = '#8e8e93'
 
@@ -46,6 +48,10 @@ export interface Sources {
   hidden: Pick<Store<ReadonlySet<string>>, 'get' | 'subscribe'>
   /** Errors from the last event load, shown next to their account or section. */
   eventErrors: Store<SourceError[]>
+  /** The groups and calendars the user moved in the sidebar, by key, in their order. */
+  order: Pick<Store<string[]>, 'get' | 'subscribe'>
+  /** Keeps a new order for the groups, or for the calendars of one group. */
+  reorder: (keys: string[]) => void
   isVisible: (sourceId: string) => boolean
   toggle: (sourceId: string) => void
   /** Hides every listed calendar except this one. */
@@ -67,6 +73,7 @@ export function createSources(client: QueryClient): Sources {
     hidden.setState(() => next)
     writeSetting(HIDDEN_KEY, JSON.stringify([...next]))
   }
+  const order = createStore<string[]>(readJsonSetting<string[]>(ORDER_KEY, []))
   const accounts = (): AccountsResult['accounts'] =>
     client.getQueryData<AccountsResult>(accountsQuery.queryKey)?.accounts ?? []
   const mac = (): MacCalendars => client.getQueryData<MacCalendars>(macCalendarsQuery.queryKey) ?? NO_MAC_CALENDARS
@@ -89,8 +96,14 @@ export function createSources(client: QueryClient): Sources {
       }),
     )
   }
-  /** Every calendar as a choice in a list, named with its account. */
-  const choices = (): (CalendarChoice & { writable: boolean })[] => [
+  /** Every calendar as a choice in a list, named with its account, in the sidebar's order. */
+  const choices = (): (CalendarChoice & { writable: boolean })[] => {
+    const places = sidebarGroups({ accounts: accounts(), feeds: feeds(), mac: mac().calendars }, order.get()).flatMap(
+      (group) => group.calendars.map((c) => c.id),
+    )
+    return unordered().toSorted((a, b) => places.indexOf(a.sourceId) - places.indexOf(b.sourceId))
+  }
+  const unordered = (): (CalendarChoice & { writable: boolean })[] => [
     ...accountCalendars().map((c) => ({
       sourceId: c.id,
       // Another person's calendar is named by its address; the account it is read through adds nothing.
@@ -118,6 +131,12 @@ export function createSources(client: QueryClient): Sources {
     client,
     hidden,
     eventErrors: createStore<SourceError[]>([]),
+    order,
+    reorder(keys) {
+      const next = [...order.get().filter((key) => !keys.includes(key)), ...keys]
+      order.setState(() => next)
+      writeSetting(ORDER_KEY, JSON.stringify(next))
+    },
     isVisible: (sourceId) => !hidden.get().has(sourceId),
     toggle(sourceId) {
       const next = new Set(hidden.get())

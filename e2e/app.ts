@@ -304,3 +304,7 @@ export async function yearDots(page: Page): Promise<Record<string, number>> {
     return days
   })
 }
+
+/** A calendar's row in the sidebar. */
+export const calendarRow = (page: Page, title: string): Locator =>
+  page.locator('#account-list [data-source-id]', { hasText: title })

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, signIn, test, today } from './app'
+import { calendarRow, expect, signIn, test, today } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** The same invitation on both of the account's calendars, as when a team calendar is invited too. */
@@ -51,6 +51,13 @@ test('stacks the copies of one event as cards in the time grid, each a step in f
   const [x, y] = middleOfTop(await cards(page))
   await page.mouse.click(x, y)
   await expect(page.locator('.popover-muted').first()).toHaveText('e2e@example.com')
+  await page.keyboard.press('Escape')
+
+  // With the other calendar dragged above it in the sidebar, that one's copy is on top.
+  await calendarRow(page, 'Team').dragTo(calendarRow(page, 'e2e@example.com'), { targetPosition: { x: 40, y: 3 } })
+  await expect(page.locator('#account-list [data-source-id]').first()).toHaveText('Team')
+  await page.mouse.click(x, y)
+  await expect(page.locator('.popover-muted').first()).toHaveText('Team · e2e@example.com')
 })
 
 test('draws one bar with a stripe per copy in the month view and the all-day row', async ({ page, google }) => {
