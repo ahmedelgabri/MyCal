@@ -92,11 +92,12 @@ UI work that does not need local data.
 - [x] Local event store (`events.db` in the app's data folder) for Google calendars: a range it holds is drawn from it at once, and fetched again in the background when older than 20 seconds; the window follows if it changed. A change made in MyCal makes the calendar's stored ranges out of date
 - [x] A start without a connection: calendar lists are stored too, and a range that is only partly held shows the part that is
 - [x] Connection line at the bottom of the sidebar: Connected with the time of the last update, Offline or Cannot sync with the time the events on screen are from; a click tries again. MyCal also tries again when the Mac is back online, and looks for changes once a minute while in view
-- [ ] Fill the store ahead of use, about 3 months back and 12 months ahead, with Google sync tokens. Today the store only holds what was looked at
+- [x] Fill the store ahead of use: 3 months back to 12 months ahead for every Google calendar, at the start and again when the stored copy is older than 6 hours. One request per calendar; the days in view are still fetched again when older than 20 seconds
+- [ ] Google sync tokens, to fetch only what changed. Needs a check against a real account first: the docs do not say whether a sync limited to a time span returns a token
 - [ ] Calendars on this Mac in the store
 - [ ] Background sync into the database: Google sync tokens about every minute, EventKit change notifications, and a sync on wake and on network change
 - [ ] The main process pushes changes to the window; no full reloads
-- [ ] Prefetch the ranges next to the visible one
+- [x] Prefetch the ranges next to the visible one: covered by the fill above
 - [ ] Optimistic edits: create, move, edit and delete show at once; a queue of pending writes retries offline; a final failure undoes the change and says why. Blocks follow through the same queue
 - [ ] Keep the sync code free of Electron APIs; tokens come from a `TokenSource` interface, so a server can run it later
 - [ ] Run at login, hidden, with a menu bar icon; closing the window keeps sync and notifications running and closes the renderer to save memory

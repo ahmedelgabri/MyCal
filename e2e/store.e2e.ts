@@ -33,7 +33,7 @@ test('shows the events it holds when Google cannot be reached', async ({ page, g
   await expect(status).toContainText('Offline')
   await expect(status).toContainText('Events as of')
 
-  // Days that were never fetched have nothing to show, and that must not hide the days that were.
+  // Moving away and back still works without a connection.
   await page.locator('#next').click()
   await page.locator('#today').click()
   await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()

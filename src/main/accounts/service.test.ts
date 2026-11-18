@@ -94,4 +94,17 @@ describe('account service without a connection', () => {
     expect(result.events).toEqual([])
     expect(result.errors).toHaveLength(1)
   })
+
+  it('fills the store around today, so days never looked at are there without a connection', async () => {
+    const events = openEventStore(':memory:')
+    const today = new Date('2026-11-18T12:00:00Z')
+    await start(google(true), events).service.fillStore(today)
+
+    const nextSummer = { start: new Date('2027-07-01T00:00:00Z'), end: new Date('2027-07-08T00:00:00Z') }
+    const result = await start(google(false), events).service.events(nextSummer)
+    expect(result.errors).toEqual([])
+    // Further out than the fill reaches, there is nothing to show.
+    const farOut = { start: new Date('2028-07-01T00:00:00Z'), end: new Date('2028-07-08T00:00:00Z') }
+    expect((await start(google(false), events).service.events(farOut)).errors).toHaveLength(1)
+  })
 })

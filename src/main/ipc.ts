@@ -111,7 +111,15 @@ export function registerIpc(testMode: TestMode | null): void {
   const links = createLinkStore(path.join(app.getPath('userData'), 'blocks.json'))
   const blocks = createBlockService(links, writerFor)
 
-  ipcMain.handle(channels.listAccounts, async () => accounts.list())
+  // One fill at a time; it is asked for whenever the window lists the accounts, and skips what is fresh.
+  let filling: Promise<void> | undefined
+  ipcMain.handle(channels.listAccounts, async () => {
+    const listed = await accounts.list()
+    filling ??= accounts.fillStore().finally(() => {
+      filling = undefined
+    })
+    return listed
+  })
   ipcMain.handle(channels.addAccount, async (_e, provider: Provider) => accounts.add(provider))
   ipcMain.handle(channels.removeAccount, async (_e, id: string) => accounts.remove(id))
   ipcMain.handle(channels.macCalendars, async () => mac.calendars())

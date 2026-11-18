@@ -29,6 +29,9 @@ interface CachedAccessToken {
 /** Refresh a little early so a token never expires mid-request. */
 const EXPIRY_MARGIN_MS = 60_000
 
+/** How far around today the store is filled, and how old a stored copy may get before it is filled again. */
+const FILL = { monthsBack: 3, monthsAhead: 12, everyMs: 6 * 60 * 60 * 1000 }
+
 export const calendarSourceId = (accountId: string, calendarId: string): string => `${accountId}/${calendarId}`
 
 export interface AccountService {
@@ -46,6 +49,12 @@ export interface AccountService {
   events: (range: TimeRange) => Promise<EventsResult>
   /** Whether the accounts were reachable the last time MyCal tried. */
   syncStatus: () => SyncStatus
+  /**
+   * Fills the store around today, from 3 months back to 12 months ahead, for every calendar whose stored
+   * copy of that span is missing or older than 6 hours. After it, moving through the calendar draws from
+   * the store, also without a connection.
+   */
+  fillStore: (now?: Date) => Promise<void>
 }
 
 export interface AccountServiceDeps {
@@ -306,6 +315,34 @@ export function createAccountService(
     },
 
     syncStatus: () => sync,
+
+    async fillStore(now = new Date()): Promise<void> {
+      const range = {
+        start: new Date(now.getFullYear(), now.getMonth() - FILL.monthsBack, 1),
+        end: new Date(now.getFullYear(), now.getMonth() + FILL.monthsAhead + 1, 1),
+      }
+      let changed = false
+      for (const account of await store.list()) {
+        // One calendar after the other: this runs behind the user's own requests and need not be fast.
+        // oxlint-disable-next-line no-await-in-loop
+        const calendars = await calendarsOf(account).catch(() => [])
+        for (const calendar of calendars) {
+          const sourceId = calendarSourceId(account.id, calendar.id)
+          const held = stored.read(sourceId, range)
+          if (held !== null && now.getTime() - held.fetchedAt < FILL.everyMs) continue
+          try {
+            // oxlint-disable-next-line no-await-in-loop
+            const fresh = await reach(async () =>
+              providers[account.provider].fetchEvents(await accessTokenFor(account), calendar, sourceId, range),
+            )
+            if (stored.write(sourceId, range, fresh, Date.now())) changed = true
+          } catch {
+            // Not reachable now; the next fill tries again.
+          }
+        }
+      }
+      if (changed) onEventsChanged()
+    },
 
     async events(range: TimeRange): Promise<EventsResult> {
       const outcomes = await settle(await store.list(), async (account) => accountEvents(account, range))

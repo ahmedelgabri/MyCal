@@ -119,7 +119,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. Planned: `⌘K` 
 
 | Feature | State | Notes |
 | --- | --- | --- |
-| Local event database | 🧪 | Google events that were looked at are kept on this Mac, with the calendar lists. Going back to them draws at once, also without a connection and after a restart; a change made elsewhere shows up within about a minute. Not yet filled ahead of use, and not yet for calendars on this Mac. |
+| Local event database | 🧪 | Google events from 3 months back to 12 months ahead are kept on this Mac, with the calendar lists, and filled again every 6 hours. Moving through the calendar draws from them at once, also without a connection and after a restart; a change made elsewhere shows up within about a minute for the days in view. Not yet for calendars on this Mac. |
 | Connection status | 🧪 | A line at the bottom of the sidebar: Connected and when MyCal last updated, or Offline or Cannot sync and from when the events on screen are. A click tries again; MyCal also tries when the Mac is back online. |
 | Background sync | ⬜ | Google about every minute, Mac calendars right away, and on wake. |
 | Instant edits | ⬜ | Changes show at once and are written in the background; retried offline. |
