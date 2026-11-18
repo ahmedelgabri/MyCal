@@ -87,6 +87,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Event colors | ✅ | An event's own Google color overrides its calendar's color. |
 | Invitation answers | ✅ | Not answered is an outline, maybe is striped, declined is struck through. The popover shows the answer. |
 | Guest list | 🧪 | The event popover lists the people invited, the organizer first, with name, address and answer (Yes, No, Maybe, No answer). Rooms are left out. When the only other guest said no, the event shows a red ✕ before its title. Google and Mac calendars. |
+| Add and remove guests | 🧪 | In the event form, for Google calendars: type a mail address and press Enter; Remove takes a guest off. Other guests keep their answers. "Email guests" is on by default; clear it to change the event without Google emailing them. Moving or resizing an event that has guests emails them too. A duplicate does not invite the guests again. Not yet tested with a real account. |
 | Free events | ✅ | Lighter fill than busy events. |
 | Long timed events | ✅ | Events of a day or longer show in the all-day row with their start time. Dragging moves them by whole days. |
 | Change a working location | ✅ | Click the label: Home, Office…, Other location…, or Remove for this day. Written to Google for that day. |

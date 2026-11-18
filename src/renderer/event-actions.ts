@@ -165,7 +165,9 @@ export function createEventActions(deps: Deps): EventActions {
 
     async duplicate(event) {
       deps.closePopover()
-      await run(async () => window.calendar.createEvent(event.sourceId, fieldsOf(event)))
+      // A copy does not invite the original's guests again.
+      const { guests: _guests, ...copy } = fieldsOf(event)
+      await run(async () => window.calendar.createEvent(event.sourceId, copy))
     },
 
     defaultCalendar: () => readSetting(DEFAULT_CALENDAR_KEY),

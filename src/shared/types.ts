@@ -130,6 +130,10 @@ export interface EventFields {
   special?: SpecialEvent
   /** Makes the event the first of a series. Only for an event that does not repeat yet. */
   repeat?: RepeatRule
+  /** Mail addresses of the people invited, without the user. Google calendars only. */
+  guests?: string[]
+  /** False keeps Google from emailing the guests about this change. */
+  notifyGuests?: boolean
 }
 
 export type RepeatUnit = 'day' | 'week' | 'month' | 'year'

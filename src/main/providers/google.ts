@@ -338,6 +338,30 @@ export function googleEventBody(fields: EventFields, previous?: EventFields): Re
   }
 }
 
+type Attendees = NonNullable<GoogleEvent['attendees']>
+
+const guestsChanged = (fields: EventFields, previous?: EventFields): boolean =>
+  fields.guests !== undefined &&
+  [...fields.guests].toSorted().join('\n') !== [...(previous?.guests ?? [])].toSorted().join('\n')
+
+/**
+ * The attendee list after the form's change. Entries that stay are kept as Google has them, with their
+ * answers; the user's own entry and rooms are not in the form and so always stay.
+ */
+export function attendeesAfter(current: Attendees, fields: EventFields, previous?: EventFields): Attendees {
+  const before = new Set(previous?.guests)
+  const after = new Set(fields.guests)
+  const kept = current.filter((attendee) => !before.has(attendee.email ?? '') || after.has(attendee.email ?? ''))
+  const added = [...after].filter((email) => !kept.some((attendee) => attendee.email === email))
+  return [...kept, ...added.map((email) => ({ email }))]
+}
+
+/** Whether Google emails the guests. Without guests the question does not come up. */
+function sendUpdates(fields: EventFields, previous?: EventFields): string {
+  const hasGuests = (fields.guests?.length ?? 0) > 0 || (previous?.guests?.length ?? 0) > 0
+  return hasGuests ? `?sendUpdates=${fields.notifyGuests === false ? 'none' : 'all'}` : ''
+}
+
 /** Moves a series start or end by a wall-clock delta, in the series' own time zone. */
 function shiftGoogleTime(time: GoogleTime, deltaMs: number): GoogleTime {
   if (time.date !== undefined) return { date: shiftNaive(time.date, deltaMs) }
@@ -402,23 +426,33 @@ export function createGoogle(
     },
 
     async createEvent(accessToken, calendar, sourceId, fields) {
-      const created = await postJson<GoogleEvent>(eventUrl(api, calendar.id), accessToken, googleEventBody(fields))
+      const created = await postJson<GoogleEvent>(eventUrl(api, calendar.id) + sendUpdates(fields), accessToken, {
+        ...googleEventBody(fields),
+        ...(guestsChanged(fields) ? { attendees: attendeesAfter([], fields) } : {}),
+      })
       const event = normalizeGoogleEvent(created, sourceId, calendar.writable)
       if (event === null) throw new Error('Google returned the new event as cancelled')
       return event
     },
 
     async updateEvent(accessToken, calendarId, { id, previous, fields, scope }) {
+      const query = sendUpdates(fields, previous)
+      const attendees = (event: GoogleEvent): { attendees?: Attendees } =>
+        guestsChanged(fields, previous) ? { attendees: attendeesAfter(event.attendees ?? [], fields, previous) } : {}
       if (scope === 'this') {
-        await sendJson('PATCH', eventUrl(api, calendarId, id), accessToken, googleEventBody(fields, previous))
+        const url = eventUrl(api, calendarId, id)
+        // The list goes back whole, so it is read first to keep the other guests' answers.
+        const guests = guestsChanged(fields, previous) ? attendees(await getJson<GoogleEvent>(url, accessToken)) : {}
+        await sendJson('PATCH', url + query, accessToken, { ...googleEventBody(fields, previous), ...guests })
         return
       }
       const masterId = await seriesId(api, accessToken, calendarId, id)
       const master = await getJson<GoogleEvent>(eventUrl(api, calendarId, masterId), accessToken)
       const shift = wallClockShift(previous, fields)
       const { start: _start, end: _end, ...rest } = googleEventBody(fields, previous)
-      await sendJson('PATCH', eventUrl(api, calendarId, masterId), accessToken, {
+      await sendJson('PATCH', eventUrl(api, calendarId, masterId) + query, accessToken, {
         ...rest,
+        ...attendees(master),
         start: shiftGoogleTime(master.start, shift.start),
         end: shiftGoogleTime(master.end, shift.end),
       })

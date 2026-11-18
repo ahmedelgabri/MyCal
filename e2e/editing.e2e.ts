@@ -129,3 +129,32 @@ test('creates a repeating event, with a plain choice and with a custom one', asy
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect.poll(() => recurrenceOf('Gym')).toEqual(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;COUNT=6'])
 })
+
+test('invites guests to a new event, and removes one later without losing the other answers', async ({
+  page,
+  google,
+}) => {
+  await signIn(page)
+  const lane = await lastLane(page)
+  await lane.dblclick({ position: { x: 20, y: 300 } })
+  const dialog = page.getByRole('dialog')
+  await dialog.getByPlaceholder('Add title').fill('Planning')
+  await dialog.getByLabel('Add a guest').fill('ada@example.com')
+  await dialog.getByLabel('Add a guest').press('Enter')
+  // An address still in the field when saving counts too.
+  await dialog.getByLabel('Add a guest').fill('grace@example.com')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  type Attendee = { email?: string; responseStatus?: string }
+  const attendees = (): Attendee[] | undefined =>
+    google.calendars[0]?.events.find((e) => e.summary === 'Planning')?.['attendees'] as Attendee[] | undefined
+  await expect.poll(() => attendees()?.map((a) => a.email)).toEqual(['ada@example.com', 'grace@example.com'])
+
+  // Grace accepts in her own calendar.
+  Object.assign(attendees()?.find((a) => a.email === 'grace@example.com') ?? {}, { responseStatus: 'accepted' })
+  await page.reload()
+  await page.locator('.ev-title', { hasText: 'Planning' }).click()
+  await page.getByRole('button', { name: 'Edit' }).click()
+  await dialog.getByRole('button', { name: 'Remove ada@example.com' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => attendees()).toEqual([{ email: 'grace@example.com', responseStatus: 'accepted' }])
+})

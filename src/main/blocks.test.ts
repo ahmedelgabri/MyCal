@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { CalendarEvent, EventFields } from '../shared/types'
 import { annotateBlocks, blockFields, createLinkStore } from './blocks'
 
-const fields: EventFields = {
+const fields = {
   title: 'Dentist',
   start: '2026-11-18T13:00:00.000Z',
   end: '2026-11-18T14:00:00.000Z',
@@ -15,7 +15,7 @@ const fields: EventFields = {
   busy: false,
   location: 'Clinic',
   description: 'Bring card',
-}
+} satisfies EventFields
 
 const event = (sourceId: string, id: string): CalendarEvent => ({
   ...fields,

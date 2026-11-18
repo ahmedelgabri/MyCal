@@ -123,6 +123,7 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 - **Change:** drag to move, drag the bottom edge to resize, or click an event and choose Edit. For a recurring event you choose "This event" or "All events".
 - **Delete:** click an event and choose Delete, or press Delete while its popover is open.
 - **Answer an invitation:** click the event and choose Yes, No or Maybe. The popover lists the guests and their answers.
+- **Invite people:** in the event form, type a mail address under Guests and press Enter (Google calendars). Google emails the guests about the event and about later changes to it, also when you drag it to another time. Clear "Email guests" in the form to change it quietly.
 - **Block time elsewhere:** click an event, choose "Block on…", pick a calendar and Busy or Copy details. The block moves and disappears with the original when you change it in MyCal.
 - **Move around:** pan the day and week views with the trackpad in any direction; the month view scrolls through the weeks.
 - **Colors:** hover a calendar in the sidebar and click its color dot.

@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent, type JSX, type ReactNode, type RefObject } from 'react'
 
+import { isMacSource } from '../shared/sources'
 import type { AutoDecline, BlockMode, CalendarChoice, EditScope, EventFields, WorkingLocation } from '../shared/types'
 import { Button } from './components/ui/button'
 import { Checkbox } from './components/ui/checkbox'
@@ -7,7 +8,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from './components/ui/input'
 import { RadioGroup, RadioGroupItem } from './components/ui/radio-group'
 import { Textarea } from './components/ui/textarea'
-import { fieldsFromForm, formValues, type EventKind, type FormValues } from './editing'
+import { fieldsFromForm, formValues, withGuest, type EventKind, type FormValues } from './editing'
 import { ListSelect } from './ListSelect'
 import { openPopup } from './popup'
 
@@ -235,6 +236,7 @@ type TextField =
   | 'repeatEvery'
   | 'repeatUntil'
   | 'repeatCount'
+  | 'guestDraft'
 
 const EVENT_KINDS: { kind: EventKind; label: string }[] = [
   { kind: 'event', label: 'Event' },
@@ -354,6 +356,79 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
   )
 }
 
+/** Who is invited: type an address and press Enter. Google emails the guests unless the box is cleared. */
+function GuestFields({
+  values,
+  set,
+  text,
+  onError,
+}: {
+  values: FormValues
+  set: Setter
+  text: TextProps
+  onError: (message: string | null) => void
+}): JSX.Element {
+  const add = (): void => {
+    try {
+      set('guests')(withGuest(values.guests, values.guestDraft))
+      set('guestDraft')('')
+      onError(null)
+    } catch (err) {
+      onError((err as Error).message)
+    }
+  }
+  return (
+    <>
+      <Row label="Guests">
+        <div className="grid w-full gap-1.5">
+          <Input
+            type="email"
+            aria-label="Add a guest"
+            placeholder="Add a guest by mail address"
+            {...text('guestDraft')}
+            onKeyDown={(e) => {
+              // Enter adds the guest; it must not save the form.
+              if (e.key !== 'Enter' && e.key !== ',') return
+              e.preventDefault()
+              add()
+            }}
+          />
+          {values.guests.length > 0 && (
+            <ul className="grid gap-1" aria-label="Guests">
+              {values.guests.map((guest) => (
+                <li key={guest} className="flex items-center justify-between gap-2 text-sm">
+                  <span className="truncate">{guest}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Remove ${guest}`}
+                    onClick={() => {
+                      set('guests')(values.guests.filter((other) => other !== guest))
+                    }}
+                  >
+                    Remove
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Row>
+      {(values.guests.length > 0 || values.guestDraft.trim() !== '') && (
+        <Row label="Email guests">
+          <Checkbox
+            name="notifyGuests"
+            aria-label="Email the guests about this"
+            checked={values.notifyGuests}
+            onCheckedChange={set('notifyGuests')}
+          />
+        </Row>
+      )}
+    </>
+  )
+}
+
 /** The fields only Google's special event types have. */
 function SpecialFields({
   kind,
@@ -460,7 +535,8 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
 
   const save = (): void => {
     try {
-      close({ sourceId, fields: fieldsFromForm({ ...values, kind, allDay }) })
+      const invites = isMacSource(sourceId) ? { guests: [], guestDraft: '' } : {}
+      close({ sourceId, fields: fieldsFromForm({ ...values, ...invites, kind, allDay }) })
     } catch (err) {
       setError((err as Error).message)
     }
@@ -543,6 +619,8 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
             <Row label="Location">
               <Input type="text" aria-label="Location" placeholder="Add location" {...text('location')} />
             </Row>
+            {/* macOS does not let apps invite people; that is done in Calendar. */}
+            {!isMacSource(sourceId) && <GuestFields values={values} set={set} text={text} onError={setError} />}
           </>
         )}
         <SpecialFields kind={kind} values={values} set={set} text={text} />

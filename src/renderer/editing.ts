@@ -37,7 +37,9 @@ export function slotStart(date: string, time?: string): Date {
 
 export function fieldsOf(event: CalendarEvent): EventFields {
   const { title, start, end, allDay, busy, location, description } = event
-  return { title, start, end, allDay, busy, location, description }
+  // The user is on the list too, but is no guest of their own event.
+  const guests = event.guests?.filter((guest) => guest.self !== true).map((guest) => guest.email)
+  return { title, start, end, allDay, busy, location, description, ...(guests ? { guests } : {}) }
 }
 
 /** Fields after a drag or resize; FullCalendar gives local Dates, all-day ones at midnight. */
@@ -90,6 +92,20 @@ export interface FormValues {
   repeatEnds: 'never' | 'date' | 'count'
   repeatUntil: string
   repeatCount: string
+  guests: string[]
+  /** An address typed but not added yet; saving adds it. */
+  guestDraft: string
+  notifyGuests: boolean
+}
+
+const MAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
+
+/** The guest list with one more address. Throws a message for the user when it is no mail address. */
+export function withGuest(guests: string[], typed: string): string[] {
+  const address = typed.trim().toLowerCase()
+  if (address === '') return guests
+  if (!MAIL_ADDRESS.test(address)) throw new Error(`"${typed.trim()}" is not a mail address.`)
+  return guests.includes(address) ? guests : [...guests, address]
 }
 
 export type EventKind = 'event' | SpecialEvent['kind']
@@ -162,6 +178,9 @@ export function formValues(fields: EventFields): FormValues {
     busy: fields.busy,
     location: fields.location ?? '',
     description: fields.description ?? '',
+    guests: fields.guests ?? [],
+    guestDraft: '',
+    notifyGuests: true,
   }
   if (fields.allDay) {
     return { ...base, startDate: fields.start, startTime: '09:00', endDate: addDays(fields.end, -1), endTime: '10:00' }
@@ -188,6 +207,8 @@ export function fieldsFromForm(values: FormValues): EventFields {
   const common = {
     ...(special ? { special } : {}),
     ...(repeat ? { repeat } : {}),
+    ...(values.kind === 'event' ? { guests: withGuest(values.guests, values.guestDraft) } : {}),
+    ...(values.notifyGuests ? {} : { notifyGuests: false }),
     title: values.title.trim() || '(no title)',
     allDay: values.allDay,
     busy: values.busy,
