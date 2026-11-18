@@ -20,6 +20,7 @@ import { startMs } from '../shared/event-time'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
+import { drawnId, eventChanges } from './event-diff'
 import { placeOverlaps, type Span } from './event-overlap'
 import { onlyGuestDeclined, placeEvent } from './event-placement'
 import { Icon, ICONS, WORKING_LOCATION_ICONS } from './icons'
@@ -116,7 +117,7 @@ function slotUnder(e: MouseEvent): { start: Date; allDay: boolean } | null {
 
 export function createCalendarView(el: HTMLElement, options: Options): CalendarView {
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
-  let cache: { key: string; events: CalendarEvent[] } | undefined
+  let cache: { key: string; start: Date; end: Date; events: CalendarEvent[] } | undefined
   // Fetches can overlap, such as the first, empty load and the reload after a sign-in. Only the newest may
   // fill the cache; otherwise a slow older fetch would replace newer events at the next redraw.
   let newestFetch = 0
@@ -126,16 +127,55 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     const fetchId = newestFetch
     const result = await window.calendar.events(start.toISOString(), end.toISOString())
     if (fetchId === newestFetch) {
-      cache = { key, events: result.events }
+      cache = { key, start, end, events: result.events }
       options.onErrors(result.errors)
     }
     return result.events
   }
 
+  /** The events the sidebar and Settings let through. */
+  function shownOf(events: CalendarEvent[]): CalendarEvent[] {
+    const { showDeclined, showWorkingLocation } = options.settings()
+    return events.filter(
+      (e) =>
+        options.isVisible(e.sourceId) &&
+        (showDeclined || e.response !== 'declined') &&
+        (showWorkingLocation || !e.workingLocation),
+    )
+  }
+
+  /**
+   * Fetches the dates on screen again and changes only what changed: an event that is the same stays as
+   * it is, with its element. A plain refetch would draw every event again, which flickers and takes an
+   * event away from under the pointer.
+   */
+  async function followChanges(): Promise<void> {
+    const held = cache
+    // Nothing drawn from a fetch yet, or the year view, which draws dots and no events.
+    if (!held || calendar.view.type === YEAR_VIEW) {
+      cache = undefined
+      calendar.refetchEvents()
+      return
+    }
+    try {
+      const fresh = await fetchEvents(held.key, held.start, held.end)
+      // The view moved to other dates meanwhile; its own fetch has the new events.
+      if (cache?.events !== fresh) return
+      const { remove, add } = eventChanges(shownOf(held.events), shownOf(fresh))
+      for (const id of remove) calendar.getEventById(id)?.remove()
+      // `true` puts the event with the fetched ones, so the next fetch replaces it like them.
+      for (const event of add) calendar.addEvent(toInput(event), true)
+    } catch {
+      // The main process did not answer; a plain fetch reports that the usual way.
+      cache = undefined
+      calendar.refetchEvents()
+    }
+  }
+
   const toInput = (event: CalendarEvent): EventInput => {
     const placement = placeEvent(event)
     return {
-      id: `${event.sourceId}|${event.id}`,
+      id: drawnId(event),
       title: event.title,
       start: placement.start,
       end: placement.end,
@@ -346,13 +386,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
       const key = `${start.toISOString()}|${end.toISOString()}`
       const events = cache?.key === key ? cache.events : await fetchEvents(key, start, end)
-      const { showDeclined, showWorkingLocation } = options.settings()
-      const shown = events.filter(
-        (e) =>
-          options.isVisible(e.sourceId) &&
-          (showDeclined || e.response !== 'declined') &&
-          (showWorkingLocation || !e.workingLocation),
-      )
+      const shown = shownOf(events)
       if (shownYear === undefined) return shown.map((event) => toInput(event))
       // A day in the year view is too small for its events. FullCalendar gets none to lay out; each
       // event is a dot in its color. A working location is a label for the day, not an event.
@@ -696,8 +730,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       calendar.refetchEvents()
     },
     reload: () => {
-      cache = undefined
-      calendar.refetchEvents()
+      void followChanges()
     },
     async showEvent(event) {
       const start = new Date(startMs(event))

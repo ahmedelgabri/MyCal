@@ -128,6 +128,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Changes without waiting | 🧪 | Creating, moving, editing and deleting an event on a Google calendar shows at once, a little washed out until Google has it. Without a connection the change waits, also across a restart, and is sent when the connection is back. If Google refuses it, MyCal undoes it and says why. |
 | Changes in macOS Calendar show at once | 🧪 | An event or a calendar added, changed or removed in Calendar, or by a sync of one of its accounts, shows without a reload. |
 | Background sync | 🧪 | Every minute and at wake, MyCal asks each Google calendar what changed (sync tokens) and stores it, also while it has no window. |
+| Only what changed is drawn again | ✅ | When events change, MyCal changes those on screen and leaves the others as they are, so nothing flickers and an event does not vanish from under the pointer. |
 | Instant edits | ⬜ | Changes show at once and are written in the background; retried offline. |
 | Runs in the menu bar | 🧪 | MyCal has a menu bar icon with Open and Quit. Closing the window keeps it running there, so waiting changes are sent and the stored events stay fresh. Settings has "Open at login, in the menu bar", off by default. |
 

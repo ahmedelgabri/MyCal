@@ -33,6 +33,25 @@ test('follows a change made in Google while the window stays as it is', async ({
   await expect(page.locator('.ev-title', { hasText: 'Lunch' })).toHaveCount(0)
 })
 
+test('draws only the event that changed, and leaves the others as they are', async ({ page, google }) => {
+  await signIn(page)
+  const lunch = page.locator('.nt-event', { hasText: 'Lunch' })
+  await expect(lunch).toBeVisible()
+  // A mark on the element itself: it is gone if MyCal draws the event again.
+  await lunch.evaluate((el: HTMLElement) => {
+    el.dataset['mark'] = 'same element'
+  })
+
+  rename(google, 'standup', 'Daily sync')
+  await expect(page.locator('.ev-title', { hasText: 'Daily sync' })).toBeVisible()
+  await expect(lunch).toHaveAttribute('data-mark', 'same element')
+
+  // Events put in one by one must not stay behind when the dates change and come back.
+  await page.locator('#next').click()
+  await page.locator('#prev').click()
+  await expect(page.locator('.ev-title:visible')).toHaveText(['Daily sync', 'Lunch'])
+})
+
 test('shows the events it holds when Google cannot be reached', async ({ page, google }) => {
   await signIn(page)
   await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
