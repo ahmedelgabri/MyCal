@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CalendarEvent } from '../shared/types'
 import { createNotifier } from './notifier'
 
-const at = (hour: number, minute = 0): number => Date.UTC(2026, 10, 18, hour, minute)
+const at = (hour: number, minute = 0, second = 0): number => Date.UTC(2026, 10, 18, hour, minute, second)
 const standup: CalendarEvent = {
   id: 'standup',
   sourceId: 'acc/cal',
@@ -16,69 +16,105 @@ const standup: CalendarEvent = {
   editable: true,
   reminders: [10],
 }
-
 const NOTHING_HELD: CalendarEvent[] = []
+const NEVER = new Promise<CalendarEvent | undefined>(() => {
+  // An account that does not answer.
+})
 
-/** A notifier over one stored event, with a clock the test moves and the account's answer for a re-read. */
+/** A notifier that starts at 09:40 over the events in `held`, with the calendar's answer to a re-read. */
 function setup(
   reread: () => Promise<CalendarEvent | undefined>,
   muted = false,
-): {
-  clock: { now: number }
-  shown: string[]
-  tick: () => Promise<void>
-} {
-  const clock = { now: at(9, 49) }
+): { held: CalendarEvent[]; shown: string[]; plan: () => Promise<void> } {
+  vi.setSystemTime(at(9, 40))
+  const held = [standup]
   const shown: string[] = []
   const notifier = createNotifier({
-    upcoming: async () => [standup],
+    upcoming: async () => held,
     reread,
     enabled: () => !muted,
     show: (reminder) => {
-      shown.push(`${reminder.event.title} ${reminder.event.start}`)
+      shown.push(`${reminder.event.title} at ${new Date(Date.now()).toISOString().slice(11, 19)}`)
     },
-    now: () => clock.now,
   })
-  return { clock, shown, tick: notifier.tick }
+  return { held, shown, plan: notifier.plan }
+}
+
+const until = async (time: number): Promise<void> => {
+  await vi.advanceTimersByTimeAsync(time - Date.now())
 }
 
 describe('notifier', () => {
-  it('alerts once, when the alert time passes', async () => {
-    const { clock, shown, tick } = setup(async () => standup)
-    await tick()
-    expect(shown).toEqual([])
-    clock.now = at(9, 50)
-    await tick()
-    clock.now = at(9, 51)
-    await tick()
-    expect(shown).toEqual([`Standup ${standup.start}`])
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
-  it('stays quiet for an event that was moved or deleted since it was stored', async () => {
+  it('alerts at the exact time, once, however often it plans', async () => {
+    const { shown, plan } = setup(async () => standup)
+    await until(at(9, 45))
+    await plan()
+    await plan()
+    await until(at(9, 49, 59))
+    expect(shown).toEqual([])
+    await until(at(9, 50))
+    expect(shown).toEqual(['Standup at 09:50:00'])
+    await plan()
+    await until(at(10, 30))
+    expect(shown).toHaveLength(1)
+  })
+
+  it('alerts on time from what it holds when the calendar does not answer', async () => {
+    const { shown, plan } = setup(async () => NEVER)
+    await until(at(9, 45))
+    await plan()
+    await until(at(9, 50))
+    expect(shown).toEqual(['Standup at 09:50:00'])
+  })
+
+  it('stays quiet for an event that was moved or deleted a moment before its alert', async () => {
     const moved = setup(async () => ({ ...standup, start: new Date(at(11)).toISOString() }))
-    moved.clock.now = at(9, 50)
-    await moved.tick()
+    await until(at(9, 45))
+    await moved.plan()
+    await until(at(9, 51))
     expect(moved.shown).toEqual([])
 
     const deleted = setup(async () => NOTHING_HELD.at(0))
-    deleted.clock.now = at(9, 50)
-    await deleted.tick()
+    await until(at(9, 45))
+    await deleted.plan()
+    await until(at(9, 51))
     expect(deleted.shown).toEqual([])
   })
 
-  it('alerts from what it holds when the account cannot be reached', async () => {
-    const offline = setup(async () => {
-      throw new TypeError('fetch failed')
-    })
-    offline.clock.now = at(9, 50)
-    await offline.tick()
-    expect(offline.shown).toHaveLength(1)
+  it('drops the timer of an event that left the held events, and of a muted calendar', async () => {
+    const gone = setup(async () => standup)
+    await until(at(9, 45))
+    await gone.plan()
+    gone.held.length = 0
+    await gone.plan()
+    await until(at(9, 51))
+    expect(gone.shown).toEqual([])
+
+    const muted = setup(async () => standup, true)
+    await until(at(9, 45))
+    await muted.plan()
+    await until(at(9, 51))
+    expect(muted.shown).toEqual([])
   })
 
-  it('stays quiet for a calendar with alerts turned off', async () => {
-    const muted = setup(async () => standup, true)
-    muted.clock.now = at(9, 50)
-    await muted.tick()
-    expect(muted.shown).toEqual([])
+  it('shows an alert missed during sleep at wake, unless the event is well under way', async () => {
+    const justLate = setup(async () => standup)
+    vi.setSystemTime(at(10, 3))
+    await justLate.plan()
+    await until(at(10, 3, 5))
+    expect(justLate.shown).toHaveLength(1)
+
+    const tooLate = setup(async () => standup)
+    vi.setSystemTime(at(10, 20))
+    await tooLate.plan()
+    await until(at(10, 21))
+    expect(tooLate.shown).toEqual([])
   })
 })

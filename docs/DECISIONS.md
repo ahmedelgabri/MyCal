@@ -2,17 +2,22 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
-## 2026-11-18: MyCal notifies for Google calendars only, and checks on a tick
+## 2026-11-18: Notifications for every calendar, each on its own timer
 
-**Decision.** MyCal shows notifications for events on Google calendars. It shows none for the calendars on this Mac. It keeps no timer per event: every 30 seconds it looks at the events it holds and shows the alerts whose time has come since the last look. Just before an alert, it reads that event again from Google.
+**Decision.** MyCal shows notifications for events on every calendar: Google calendars and the calendars on this Mac. Every alert due in the next 10 minutes has its own timer, set for its exact time. The timers are set again whenever the events MyCal holds change, and at least once a minute. About 20 seconds before an alert, MyCal reads that event again from its calendar.
 
-**Why Google only.** macOS shows the alerts of every calendar in macOS Calendar itself, also when Calendar is not open. MyCal would show each a second time.
+**Why every calendar.** A calendar in macOS Calendar does not always alert: that depends on the Calendar settings and on the account. Where macOS does alert, an event shows twice; "Turn notifications off" on that calendar in MyCal's sidebar stops MyCal's.
 
-**Why a tick.** Timers per event must be rebuilt after every fetch, edit, sleep and wake. A tick over stored events needs none of that, and it works when MyCal runs in the menu bar without a window. An alert can be up to 30 seconds late.
+**Why exact timers.** An alert must not be late. An earlier version looked every 30 seconds and could be that late.
 
-**Why read again.** The stored event can be minutes old. An alert for a meeting that was moved or cancelled a moment ago is worse than no alert. Without a connection, MyCal alerts from what it holds.
+**Why read again, and why early.** The stored event can be a minute old, and an alert for a meeting that was moved or cancelled a moment ago is worse than none. The read starts before the alert so the alert does not wait for it: when the time comes without an answer, MyCal alerts from what it holds.
 
-**What we gave up.** An event created elsewhere less than 5 minutes before its alert time can be missed, because the day ahead is fetched every 5 minutes. Alerts set to email are ignored.
+**What stays possible.**
+
+- An event created or moved elsewhere less than about a minute before its alert time can be missed or shown late. MyCal fetches the day ahead once a minute; sooner needs change notifications from Google, which need a server.
+- An alert that came due while the Mac slept shows at wake, if its event started less than 5 minutes ago.
+- macOS can slow the timers of an app that has no window (App Nap). Not measured yet.
+- Alerts set to email are ignored.
 
 ## 2026-11-18: Published builds, each user's own Google project, no Apple Developer ID yet
 

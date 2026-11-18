@@ -61,8 +61,7 @@ export interface CalendarMenuContext {
   visible: boolean
   writable: boolean
   isDefault: boolean
-  /** Undefined for a calendar MyCal shows no notifications for, such as one on this Mac. */
-  muted?: boolean
+  muted: boolean
 }
 
 /** Item IDs: only, toggle, color, mute, default. */
@@ -72,9 +71,7 @@ export function calendarMenu(context: CalendarMenuContext): ContextMenuItem[] {
     { id: 'toggle', label: context.visible ? 'Hide' : 'Show' },
     SEPARATOR,
     { id: 'color', label: 'Change color…' },
-    ...(context.muted === undefined
-      ? []
-      : [{ id: 'mute', label: context.muted ? 'Turn notifications on' : 'Turn notifications off' }]),
+    { id: 'mute', label: context.muted ? 'Turn notifications on' : 'Turn notifications off' },
     ...(context.writable
       ? [
           {

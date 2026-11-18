@@ -43,6 +43,8 @@ export interface HelperEvent {
   busy: boolean
   response?: InviteResponse
   guests?: Guest[]
+  /** Alert times in minutes before the start. */
+  reminders?: number[]
   recurring: boolean
   editable: boolean
   location?: string
@@ -119,6 +121,7 @@ export function normalizeMacEvent(event: HelperEvent): CalendarEvent {
     busy: event.busy,
     ...(event.response === undefined ? {} : { response: event.response }),
     ...(event.guests === undefined || event.guests.length === 0 ? {} : { guests: event.guests }),
+    ...(event.reminders === undefined || event.reminders.length === 0 ? {} : { reminders: event.reminders }),
     recurring: event.recurring,
     editable: event.editable,
     location: hasText(event.location) ? event.location : undefined,

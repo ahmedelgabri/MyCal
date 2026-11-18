@@ -19,20 +19,14 @@ const isSilent = (event: CalendarEvent): boolean =>
   // Not at the account yet; its alerts come once it is.
   event.pending === true
 
-/** An alert that became due while the Mac slept is still shown if the event started this recently. */
-const LATE_MS = 5 * 60_000
-
-/**
- * The alerts that became due after `from`, up to and including `to`, earliest first. Alerts for events
- * that started a while ago are left out: after a night of sleep nobody needs yesterday's.
- */
+/** The alerts whose time is after `from`, up to and including `to`, earliest first. */
 export function remindersDue(events: CalendarEvent[], from: number, to: number): Reminder[] {
   return events
     .filter((event) => !isSilent(event))
     .flatMap((event) =>
       (event.reminders ?? []).map((minutes) => ({ event, minutes, at: startMs(event) - minutes * 60_000 })),
     )
-    .filter((reminder) => reminder.at > from && reminder.at <= to && startMs(reminder.event) > to - LATE_MS)
+    .filter((reminder) => reminder.at > from && reminder.at <= to)
     .toSorted((a, b) => a.at - b.at)
 }
 
