@@ -1,6 +1,6 @@
 # Features
 
-What MyCal does today, and what is planned. `docs/STATUS.md` tracks the work; this file tracks what the app does.
+What MyCal does today, and what is planned. The [MyCal project](https://github.com/users/ahmedelgabri/projects/2) tracks the work; this file tracks what the app does.
 
 Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not built
 

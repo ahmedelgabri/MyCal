@@ -20,7 +20,7 @@ Apple Silicon only, macOS 14 or later.
 - [Build, sign and release](#build-sign-and-release)
 - [Branding](#branding)
 
-More detail is in [docs/FEATURES.md](docs/FEATURES.md) (what MyCal does), [docs/STATUS.md](docs/STATUS.md) (the plan) and [docs/DECISIONS.md](docs/DECISIONS.md) (why it is built this way).
+More detail is in [docs/FEATURES.md](docs/FEATURES.md) (what MyCal does), the [MyCal project](https://github.com/users/ahmedelgabri/projects/2) (the plan; [docs/STATUS.md](docs/STATUS.md) says how to read it) and [docs/DECISIONS.md](docs/DECISIONS.md) (why it is built this way).
 
 ## Install
 
