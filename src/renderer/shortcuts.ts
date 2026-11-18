@@ -1,10 +1,13 @@
+import { useEffect } from 'react'
+
 import type { CalendarEvent } from '../shared/types'
 import type { CalendarHandle } from './calendar-view'
 import { DAY_COUNTS } from './panning'
 import { EXTRA_KEYS, keyFromEvent, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
 
-interface Deps {
-  view: CalendarHandle
+export interface ShortcutDeps {
+  /** The calendar, once it is drawn. */
+  view: () => CalendarHandle
   showDays: (count: number) => void
   keys: () => Record<ShortcutAction, string>
   /** The event whose popover is open, if any. */
@@ -20,16 +23,29 @@ const handled =
     return true
   }
 
-/** The page's shortcuts. Those shown in the app menu, such as Settings, are handled by the menu instead. */
-export function installShortcuts({ view, showDays, keys, selectedEvent, remove }: Deps): void {
+/**
+ * The page's shortcuts. Those shown in the app menu, such as Settings, are handled by the menu instead.
+ * `deps` must stay the same object.
+ */
+export function useShortcuts(deps: ShortcutDeps): void {
+  useEffect(() => {
+    const stopped = new AbortController()
+    document.addEventListener('keydown', onKeyDown(deps), { signal: stopped.signal })
+    return (): void => {
+      stopped.abort()
+    }
+  }, [deps])
+}
+
+function onKeyDown({ view, showDays, keys, selectedEvent, remove }: ShortcutDeps): (e: KeyboardEvent) => void {
   const run: Partial<Record<ShortcutAction, () => boolean>> = {
-    today: handled(() => view.today()),
-    next: handled(() => view.next()),
-    previous: handled(() => view.prev()),
-    dayView: handled(() => view.changeView('timeGridDay')),
-    weekView: handled(() => view.changeView('timeGridWeek')),
-    monthView: handled(() => view.changeView('dayGridMonth')),
-    yearView: handled(() => view.changeView('multiMonthYear')),
+    today: handled(() => view().today()),
+    next: handled(() => view().next()),
+    previous: handled(() => view().prev()),
+    dayView: handled(() => view().changeView('timeGridDay')),
+    weekView: handled(() => view().changeView('timeGridWeek')),
+    monthView: handled(() => view().changeView('dayGridMonth')),
+    yearView: handled(() => view().changeView('multiMonthYear')),
     deleteEvent: () => {
       const selected = selectedEvent()
       if (selected?.editable !== true) return false
@@ -38,7 +54,7 @@ export function installShortcuts({ view, showDays, keys, selectedEvent, remove }
     },
   }
 
-  document.addEventListener('keydown', (e) => {
+  return (e) => {
     // Typing in a field, an open dialog or an open list is not a shortcut. An event's popover is no dialog
     // in this sense: Delete removes the event it shows.
     if (
@@ -63,8 +79,8 @@ export function installShortcuts({ view, showDays, keys, selectedEvent, remove }
       showDays(Number(pressed))
       e.preventDefault()
     } else if (pressed === '7') {
-      view.changeView('timeGridWeek')
+      view().changeView('timeGridWeek')
       e.preventDefault()
     }
-  })
+  }
 }

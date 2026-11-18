@@ -105,10 +105,10 @@ export interface CalendarHandle {
   /** Fetches fresh events from the providers. */
   reload: () => void
   /**
-   * Goes to an event's day and hour. Resolves to where the event is drawn, or to null when it is not on
-   * screen a few seconds later, as for a hidden calendar.
+   * Goes to an event's day and hour. Resolves to where the event is drawn, or to the top of the calendar
+   * when it is not on screen a few seconds later, as for a hidden calendar.
    */
-  showEvent: (event: CalendarEvent) => Promise<DOMRect | null>
+  showEvent: (event: CalendarEvent) => Promise<DOMRect>
 }
 
 const SHOW_EVENT_WAIT_MS = 3000
@@ -858,12 +858,12 @@ function createController(el: HTMLElement, options: Options, parts: Parts, redra
       const deadline = performance.now() + SHOW_EVENT_WAIT_MS
       const area = el.getBoundingClientRect()
       // The events of a day not looked at before are drawn a moment after the day itself.
-      const drawn = async (): Promise<DOMRect | null> => {
+      const drawn = async (): Promise<DOMRect> => {
         const box = eventElements.get(occurrenceKey(event))
         const rect = box?.isConnected === true ? box.getBoundingClientRect() : null
         const middle = rect ? rect.left + rect.width / 2 : Number.NaN
         if (rect && rect.height > 0 && middle > area.left && middle < area.right) return rect
-        if (performance.now() > deadline) return null
+        if (performance.now() > deadline) return new DOMRect(area.x + area.width / 2, area.y, 0, 0)
         await new Promise((resolve) => {
           requestAnimationFrame(resolve)
         })

@@ -1,13 +1,15 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type ReadonlyStore, type Store } from '@tanstack/react-store'
-import type { ComponentProps, JSX } from 'react'
+import { useEffect, type ComponentProps, type JSX } from 'react'
 
 import type { AccountWithCalendars, SyncStatus } from '../shared/types'
 import { CalendarView } from './calendar-view'
 import { CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
 import { Logo } from './Logo'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
+import { Popups } from './popup'
 import type { SettingsStore } from './settings'
+import { useShortcuts, type ShortcutDeps } from './shortcuts'
 import { SignedOutBanner } from './SignedOutBanner'
 import { SyncStatusLine } from './SyncStatusLine'
 import { TopBar, type TopBarProps } from './TopBar'
@@ -34,6 +36,47 @@ interface Props {
   onSignInAgain: (account: AccountWithCalendars) => void
   topBar: Omit<TopBarProps, 'settings'>
   calendar: ComponentProps<typeof CalendarView>
+  shortcuts: ShortcutDeps
+  /** What to do when this Mac loses or gets its connection, and once a minute while MyCal is in view. */
+  connection: { onOffline: () => void; onOnline: () => void; onMinuteInView: () => void }
+}
+
+const MINUTE_MS = 60_000
+
+/** Follows the Mac's connection, and looks for changes made elsewhere about once a minute. */
+function useConnection({ onOffline, onOnline, onMinuteInView }: Props['connection']): void {
+  useEffect(() => {
+    const stopped = new AbortController()
+    window.addEventListener('offline', onOffline, { signal: stopped.signal })
+    window.addEventListener('online', onOnline, { signal: stopped.signal })
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') onMinuteInView()
+    }, MINUTE_MS)
+    return (): void => {
+      stopped.abort()
+      clearInterval(timer)
+    }
+  }, [onOffline, onOnline, onMinuteInView])
+}
+
+/** A sidebar that came back at the window's edge goes as soon as the pointer is anywhere outside it. */
+function useSidebarPeek(peeking: Store<boolean>): void {
+  useEffect(() => {
+    const stopped = new AbortController()
+    document.addEventListener(
+      'mousemove',
+      (e) => {
+        if (!peeking.get()) return
+        const target = e.target instanceof Element ? e.target : null
+        // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
+        if (!target?.closest('.sidebar, .sidebar-edge, [data-color-picker]')) peeking.setState(() => false)
+      },
+      { signal: stopped.signal },
+    )
+    return (): void => {
+      stopped.abort()
+    }
+  }, [peeking])
 }
 
 /**
@@ -51,6 +94,9 @@ export function App(props: Props): JSX.Element {
     sidebarHidden && peeking && 'is-sidebar-peeking',
   ].filter(Boolean)
   const toast = useSelector(props.toast)
+  useShortcuts(props.shortcuts)
+  useConnection(props.connection)
+  useSidebarPeek(sidebarPeeking)
 
   return (
     <QueryClientProvider client={props.queryClient}>
@@ -94,6 +140,7 @@ export function App(props: Props): JSX.Element {
           }}
         />
       )}
+      <Popups />
       <div className={`toast${toast.visible ? ' is-visible' : ''}`} id="toast" role="status" aria-live="polite">
         {toast.message}
       </div>

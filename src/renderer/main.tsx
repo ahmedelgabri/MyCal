@@ -23,7 +23,7 @@ import { createMiniMonthState } from './MiniMonth'
 import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './SettingsDialog'
 import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
-import { installShortcuts } from './shortcuts'
+import type { ShortcutDeps } from './shortcuts'
 import { createSources } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
@@ -62,12 +62,6 @@ applyToMainProcess()
 // A hidden sidebar comes back only when the pointer reaches the window's edge (the strip in App), and goes
 // as soon as the pointer is anywhere outside it.
 const sidebarPeeking = createStore(false)
-document.addEventListener('mousemove', (e) => {
-  if (!sidebarPeeking.get()) return
-  const target = e.target instanceof Element ? e.target : null
-  // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
-  if (!target?.closest('.sidebar, .sidebar-edge, [data-color-picker]')) sidebarPeeking.setState(() => false)
-})
 function toggleSidebar(): void {
   settings.update({ sidebarHidden: !settings.get().sidebarHidden })
 }
@@ -185,19 +179,10 @@ const syncStatus = createStore<SyncStatus>({ state: 'ok', lastSuccess: null, mes
 window.calendar.onSyncStatus((status) => {
   syncStatus.setState(() => status)
 })
-window.addEventListener('offline', () => {
-  syncStatus.setState((now) => ({ ...now, state: 'offline', message: 'This Mac has no connection' }))
-})
 /** Asks the accounts again; stored events stay on screen until they answer. */
 function syncNow(): void {
   void refreshAccounts()
 }
-window.addEventListener('online', syncNow)
-// While MyCal is in view, look for changes made elsewhere about once a minute.
-const SYNC_EVERY_MS = 60_000
-setInterval(() => {
-  if (document.visibilityState === 'visible') view.reload()
-}, SYNC_EVERY_MS)
 const shownDates = createStore<ShownDates | null>(null)
 
 const viewRef = createRef<CalendarHandle>()
@@ -246,12 +231,34 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   },
 }
 
+const shortcuts: ShortcutDeps = {
+  view: () => view,
+  showDays: (count) => {
+    settings.update({ dayCount: count })
+    view.changeView('timeGridDays')
+  },
+  keys: () => resolveShortcuts(settings.get().shortcuts),
+  selectedEvent: () => popover.current,
+  remove: async (event) => actions.remove(event),
+}
+const connection: ComponentProps<typeof App>['connection'] = {
+  onOffline: () => {
+    syncStatus.setState((now) => ({ ...now, state: 'offline', message: 'This Mac has no connection' }))
+  },
+  onOnline: syncNow,
+  onMinuteInView: () => {
+    view.reload()
+  },
+}
+
 // The whole window is drawn first, at once, so the calendar can be steered from the next line on.
 flushSync(() => {
   createRoot(byId('root', HTMLDivElement)).render(
     <App
       queryClient={queryClient}
       calendar={{ options: calendarOptions, handle: viewRef }}
+      shortcuts={shortcuts}
+      connection={connection}
       settings={settings}
       sidebarPeeking={sidebarPeeking}
       toast={toastState}
@@ -341,10 +348,8 @@ window.calendar.onMacCalendarsChanged(() => {
 async function showNotifiedEvent(): Promise<void> {
   const event = await window.calendar.takeEventToShow()
   if (!event) return
-  const drawn = await view.showEvent(event)
   // An event of a hidden calendar is not drawn; its details still open, at the top of the calendar.
-  const area = byId('calendar', HTMLDivElement).getBoundingClientRect()
-  popover.open(event, drawn ?? new DOMRect(area.x + area.width / 2, area.y, 0, 0))
+  popover.open(event, await view.showEvent(event))
 }
 window.calendar.onShowEvent(() => {
   void showNotifiedEvent()
@@ -463,17 +468,6 @@ async function loadMacCalendars(): Promise<void> {
   // Mac calendar colors arrive after the first render.
   view.redraw()
 }
-
-installShortcuts({
-  view,
-  showDays: (count) => {
-    settings.update({ dayCount: count })
-    view.changeView('timeGridDays')
-  },
-  keys: () => resolveShortcuts(settings.get().shortcuts),
-  selectedEvent: () => popover.current,
-  remove: async (event) => actions.remove(event),
-})
 
 const savedView = readSetting(VIEW_KEY)
 if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
