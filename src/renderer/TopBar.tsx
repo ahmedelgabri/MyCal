@@ -29,6 +29,7 @@ const VIEW_BUTTONS: { view: ViewName; label: string; shortcut?: ShortcutAction }
   { view: 'timeGridDays', label: 'Days' },
   { view: 'timeGridWeek', label: 'Week', shortcut: 'weekView' },
   { view: 'dayGridMonth', label: 'Month', shortcut: 'monthView' },
+  { view: 'multiMonthYear', label: 'Year', shortcut: 'yearView' },
 ]
 
 /** The title, navigation, view switch and sidebar button. Tooltips show each action's current shortcut. */
@@ -45,9 +46,15 @@ export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
       <h1 className="title" id="title">
         {shown && (
           <>
-            <strong>{shown.current.toLocaleDateString(undefined, { month: 'long' })}</strong>{' '}
-            <span>{shown.current.getFullYear()}</span>
-            {showWeekNumbers && shown.type !== 'dayGridMonth' && (
+            {shown.type === 'multiMonthYear' ? (
+              <strong>{shown.current.getFullYear()}</strong>
+            ) : (
+              <>
+                <strong>{shown.current.toLocaleDateString(undefined, { month: 'long' })}</strong>{' '}
+                <span>{shown.current.getFullYear()}</span>
+              </>
+            )}
+            {showWeekNumbers && shown.type !== 'dayGridMonth' && shown.type !== 'multiMonthYear' && (
               // The middle of the range, so a Sunday-first week takes the ISO week most of its days are in.
               <span className="title-week">
                 W{isoWeek(new Date((shown.start.getTime() + shown.end.getTime()) / 2))}

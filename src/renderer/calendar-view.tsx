@@ -7,6 +7,7 @@ import FullCalendar, {
 } from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/react/daygrid'
 import interactionPlugin from '@fullcalendar/react/interaction'
+import multiMonthPlugin from '@fullcalendar/react/multimonth'
 import formaTheme from '@fullcalendar/react/themes/forma'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
 
@@ -48,7 +49,11 @@ const EVENT_HEADER_PX = 40
 const SHARED_OVERLAP = 0.5
 const HALF_HOUR_MS = 30 * 60 * 1000
 
-export type ViewName = 'timeGridDay' | 'timeGridDays' | 'timeGridWeek' | 'dayGridMonth'
+export type ViewName = 'timeGridDay' | 'timeGridDays' | 'timeGridWeek' | 'dayGridMonth' | 'multiMonthYear'
+
+const YEAR_VIEW = 'multiMonthYear'
+/** The month and year views draw days as cells; the others draw them as columns of hours. */
+const hasDayCells = (type: string): boolean => type === MONTH_VIEW || type === YEAR_VIEW
 
 interface Options {
   colorOf(sourceId: string): string
@@ -161,6 +166,23 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
           // FullCalendar makes a row a sixth of the grid's width over this ratio, so six rows fill the grid.
           aspectRatio: monthSize.width / monthSize.height,
         },
+        [YEAR_VIEW]: {
+          // The whole year at once: four months across where the window allows it.
+          multiMonthMaxColumns: 4,
+          singleMonthMinWidth: 220,
+          // A day is too small for its events: a dot marks a day that has some, and a click lists them.
+          dayMaxEvents: 0,
+          moreLinkClass: 'nt-year-more',
+          moreLinkContent: () => null,
+          // A click on a day's number opens that day.
+          navLinks: true,
+          navLinkDayClick: (date: Date) => {
+            flushSync(() => {
+              calendar.changeView('timeGridDay')
+            })
+            goTo(date)
+          },
+        },
       },
     }
   }
@@ -216,7 +238,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
 
   // A typed variable, so every callback below is checked against FullCalendar's types.
   const calendarOptions: CalendarOptions = {
-    plugins: [timeGridPlugin, dayGridPlugin, interactionPlugin, formaTheme, scrollSyncPlugin],
+    plugins: [timeGridPlugin, dayGridPlugin, multiMonthPlugin, interactionPlugin, formaTheme, scrollSyncPlugin],
     initialView: 'timeGridWeek',
     headerToolbar: false,
     height: '100%',
@@ -253,7 +275,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     dayHeaderContent: ({ date, isToday, view }) => (
       <>
         <div className="dh-weekday">{date.toLocaleDateString(undefined, { weekday: 'short' })}</div>
-        {view.type !== MONTH_VIEW && <div className={`dh-date${isToday ? ' is-today' : ''}`}>{date.getDate()}</div>}
+        {!hasDayCells(view.type) && <div className={`dh-date${isToday ? ' is-today' : ''}`}>{date.getDate()}</div>}
       </>
     ),
 
@@ -288,7 +310,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
         </div>
       )
       const { start } = event
-      if (event.allDay || view.type === MONTH_VIEW || !start) return title
+      if (event.allDay || hasDayCells(view.type) || !start) return title
       const end = event.end ?? start
       return (
         <>
@@ -368,6 +390,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       // The first draw reports its dates before the calendar's API exists; `show` below places it.
       if (!calendarRef.current) return
       if (isPanView(view.type)) place()
+      else if (view.type === YEAR_VIEW) reportView(view.currentStart, view.currentEnd, view.currentStart)
       else month.place()
     },
   }
@@ -565,13 +588,29 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   function anchor(): Date {
     const today = startOfDay(new Date())
     if (today >= inView.start && today < inView.end) return today
-    return isPanView(calendar.view.type) ? focus : month.shown()
+    return shownStart()
+  }
+
+  /** Where the view on screen starts: its first day, month or year. */
+  function shownStart(): Date {
+    const { type } = calendar.view
+    if (isPanView(type)) return focus
+    return type === YEAR_VIEW ? inView.start : month.shown()
   }
 
   function goTo(date: Date): void {
     const { type } = calendar.view
     if (isPanView(type)) show(firstDay(type, date))
+    else if (type === YEAR_VIEW) calendar.gotoDate(date)
     else month.goTo(date)
+  }
+
+  /** The year view has no scrolling of its own: it moves a year at a time. */
+  function stepView(direction: -1 | 1): void {
+    const { type } = calendar.view
+    if (isPanView(type)) step(direction)
+    else if (type === YEAR_VIEW) calendar.incrementDate({ years: direction })
+    else month.step(direction)
   }
 
   return {
@@ -579,12 +618,10 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       goTo(new Date())
     },
     prev: () => {
-      if (isPanView(calendar.view.type)) step(-1)
-      else month.step(-1)
+      stepView(-1)
     },
     next: () => {
-      if (isPanView(calendar.view.type)) step(1)
-      else month.step(1)
+      stepView(1)
     },
     gotoDate: goTo,
     changeView: (view: ViewName) => {
@@ -601,7 +638,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       const { weekStart: nextWeekStart } = options.settings()
       if (nextWeekStart !== weekStart) {
         weekStart = nextWeekStart
-        goTo(isPanView(calendar.view.type) ? focus : month.shown())
+        goTo(shownStart())
       }
       calendar.refetchEvents()
     },

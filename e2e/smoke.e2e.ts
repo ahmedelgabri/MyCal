@@ -98,3 +98,28 @@ test('draws an event over a longer one it overlaps, at nearly the full width', a
   expect(standup.x + standup.width).toBeCloseTo(workshop.x + workshop.width, 0)
   expect(standup.width).toBeGreaterThan(workshop.width * 0.8)
 })
+
+test('shows the whole year, marks days that have events and opens a day from its number', async ({ page }) => {
+  await signIn(page)
+  await page.keyboard.press('y')
+  const year = new Date().getFullYear()
+  await expect(page.locator('#title')).toHaveText(String(year))
+  await expect(page.locator('[role="table"][data-date]')).toHaveCount(12)
+  // Standup and Lunch are today: one dot for the day, and no event titles.
+  await expect(page.locator('.nt-year-more:visible')).toHaveCount(1)
+  await expect(page.locator('.ev-title:visible')).toHaveCount(0)
+
+  await page.locator('#next').click()
+  await expect(page.locator('#title')).toHaveText(String(year + 1))
+  await page.locator('#today').click()
+  await expect(page.locator('#title')).toHaveText(String(year))
+
+  await page
+    .locator('.nt-year-more:visible')
+    .locator('xpath=ancestor::*[@data-date][1]')
+    .getByRole('link')
+    .first()
+    .click()
+  await expect(page.locator('[data-view="timeGridDay"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+})

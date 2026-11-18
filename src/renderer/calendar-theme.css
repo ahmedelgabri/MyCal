@@ -341,3 +341,16 @@
 .nt-day-row .nt-off-hours.nt-off-hours {
   background: transparent;
 }
+
+/* The year view marks a day that has events with a dot under its number. */
+.nt-year-more {
+  display: block !important;
+  width: 5px !important;
+  height: 5px !important;
+  min-height: 0 !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: var(--muted-foreground) !important;
+}

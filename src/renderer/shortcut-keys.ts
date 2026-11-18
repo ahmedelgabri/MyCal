@@ -9,6 +9,7 @@ export type ShortcutAction =
   | 'dayView'
   | 'weekView'
   | 'monthView'
+  | 'yearView'
   | 'deleteEvent'
   | 'settings'
   | 'toggleSidebar'
@@ -31,6 +32,7 @@ export const SHORTCUTS: readonly ShortcutInfo[] = [
   { action: 'dayView', label: 'Day view', key: 'D' },
   { action: 'weekView', label: 'Week view', key: 'W' },
   { action: 'monthView', label: 'Month view', key: 'M' },
+  { action: 'yearView', label: 'Year view', key: 'Y' },
   { action: 'deleteEvent', label: 'Delete the open event', key: 'Delete' },
   { action: 'settings', label: 'Settings', key: 'Cmd+,', menuId: 'settings' },
   { action: 'toggleSidebar', label: 'Hide or show the sidebar', key: 'Cmd+\\', menuId: 'toggle-sidebar' },

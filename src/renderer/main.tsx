@@ -34,7 +34,7 @@ function byId<T extends HTMLElement>(id: string, type: new () => T): T {
 }
 
 const VIEW_KEY = 'view'
-const VIEWS = new Set<string>(['timeGridDay', 'timeGridDays', 'timeGridWeek', 'dayGridMonth'])
+const VIEWS = new Set<string>(['timeGridDay', 'timeGridDays', 'timeGridWeek', 'dayGridMonth', 'multiMonthYear'])
 
 const queryClient = new QueryClient()
 const sources = createSources(queryClient)
@@ -259,7 +259,7 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
     const { type, start, end, current } = dates
     writeSetting(VIEW_KEY, type)
     // A month is already obvious in the mini calendar; highlight only weeks and days.
-    mini.show(current, type === 'dayGridMonth' ? null : { start, end })
+    mini.show(current, type === 'dayGridMonth' || type === 'multiMonthYear' ? null : { start, end })
   },
 })
 

@@ -115,7 +115,7 @@ UI work that does not need local data.
 UI work that builds on local data.
 
 - [x] N-day view: the keys `2` to `7` show that many days, and the top bar has a button for it with the current count. It pans like the day and week views. One day is the day view
-- [ ] Year view with FullCalendar's multi-month plugin
+- [x] Year view with FullCalendar's multi-month plugin (`Y`): up to four months across, a dot on each day that has events (a click lists them), a click on a day's number opens that day. It moves a year at a time. Known flaw: in a short window the grid starts scrolled to the current month, so the first row's month names can be cut off
 - [ ] Repeat field in the event form: none, daily, weekly, monthly, yearly, custom. Written as an RRULE to Google and as a recurrence rule to EventKit
 - [ ] Test recurring events on Google and Mac: "This event" and "All events" for drag, edit and delete
 - [ ] Stack copies of one event as overlapping cards, each with its calendar's border color. Copies are MyCal blocks and the same invite on several calendars, matched by iCalendar UID

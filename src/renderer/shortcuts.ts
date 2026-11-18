@@ -31,6 +31,7 @@ export function installShortcuts({ view, showDays, keys, selectedEvent, remove }
     dayView: handled(() => view.changeView('timeGridDay')),
     weekView: handled(() => view.changeView('timeGridWeek')),
     monthView: handled(() => view.changeView('dayGridMonth')),
+    yearView: handled(() => view.changeView('multiMonthYear')),
     deleteEvent: () => {
       const selected = selectedEvent()
       if (selected?.editable !== true) return false
