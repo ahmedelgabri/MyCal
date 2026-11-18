@@ -50,7 +50,7 @@ A Mac with device management may block the app or calendar access. If an account
 
 ### What you trust when you install it
 
-- **The build.** Releases are built by this repository's GitHub Actions from the public source. They are **not signed or notarized by Apple**, so macOS cannot vouch for them and you bypass Gatekeeper yourself to open the app.
+- **The build.** Releases are built by this repository's GitHub Actions from its source, which everyone invited to the repository can read. They are **not signed or notarized by Apple**, so macOS cannot vouch for them and you bypass Gatekeeper yourself to open the app.
 - **The signature.** Releases are signed with a self-signed certificate, "MyCal Self-Signed". It proves nothing about who built the app, and it does not stop the Keychain prompt below. Its private key is a secret of this repository. Whoever controls the repository, or gets that key, can sign an app with the same signature as MyCal.
 - **No updates by themselves.** MyCal does not update itself and does not check for updates. You install a new release by hand.
 
