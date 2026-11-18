@@ -57,6 +57,8 @@ const plainCodec: Codec = {
  * window follows if they changed.
  */
 const STALE_AFTER_MS = 20_000
+/** How often MyCal checks whether the stored events are due for a fill. */
+const FILL_CHECK_MS = 30 * 60 * 1000
 /** How often writes that wait for a connection are tried again. */
 const RETRY_WRITES_MS = 30_000
 
@@ -129,13 +131,18 @@ export function registerIpc(testMode: TestMode | null): void {
   const links = createLinkStore(path.join(app.getPath('userData'), 'blocks.json'))
   const blocks = createBlockService(links, writerFor)
 
-  // One fill at a time; it is asked for whenever the window lists the accounts, and skips what is fresh.
+  // One fill at a time. It skips what is fresh, so it is asked for often: whenever the window lists the
+  // accounts, and on a timer, which keeps the store current while MyCal runs without a window.
   let filling: Promise<void> | undefined
-  ipcMain.handle(channels.listAccounts, async () => {
-    const listed = await accounts.list()
+  const fillStore = (): void => {
     filling ??= accounts.fillStore().finally(() => {
       filling = undefined
     })
+  }
+  setInterval(fillStore, FILL_CHECK_MS)
+  ipcMain.handle(channels.listAccounts, async () => {
+    const listed = await accounts.list()
+    fillStore()
     return listed
   })
   ipcMain.handle(channels.addAccount, async (_e, provider: Provider) => accounts.add(provider))
@@ -236,6 +243,10 @@ export function registerIpc(testMode: TestMode | null): void {
   })
   ipcMain.handle(channels.setAppearance, (_e, appearance: 'system' | 'light' | 'dark') => {
     nativeTheme.themeSource = appearance
+  })
+  ipcMain.handle(channels.setOpenAtLogin, (_e, openAtLogin: boolean) => {
+    // Under `pnpm dev` this would register Electron itself as a login item.
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin })
   })
   ipcMain.handle(channels.syncStatus, () => accounts.syncStatus())
   ipcMain.handle(channels.googleClient, async () => googleClient.status())

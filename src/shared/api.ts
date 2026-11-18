@@ -54,6 +54,8 @@ export interface CalendarApi {
   setMenuShortcuts(keys: Record<string, string>): Promise<void>
   /** Light, dark, or following macOS; the page's prefers-color-scheme follows it. */
   setAppearance(appearance: 'system' | 'light' | 'dark'): Promise<void>
+  /** Whether macOS opens MyCal at login, in the menu bar only. Has no effect in a development build. */
+  setOpenAtLogin(openAtLogin: boolean): Promise<void>
   /** Called when the user picks MyCal > Settings… or presses ⌘,. */
   onOpenSettings(listener: () => void): void
   /** View > Toggle Sidebar (⌘\\). */
@@ -91,6 +93,7 @@ export const channels = {
   saveGoogleClient: 'google-client:save',
   setMenuShortcuts: 'menu:set-shortcuts',
   setAppearance: 'window:set-appearance',
+  setOpenAtLogin: 'app:set-open-at-login',
   onOpenSettings: 'menu:open-settings',
   onZoom: 'menu:zoom',
   onToggleSidebar: 'menu:toggle-sidebar',

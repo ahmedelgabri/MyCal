@@ -126,6 +126,8 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 - **Move around:** pan the day and week views with the trackpad in any direction; the month view scrolls through the weeks.
 - **Colors:** hover a calendar in the sidebar and click its color dot.
 - **Declined invitations** are hidden unless "Show declined events" is on in Settings.
+- **Closing the window does not quit MyCal.** It stays in the menu bar, where it sends changes that wait for a connection and keeps its stored events fresh. Open it again from the menu bar icon or the Dock; quit with `⌘Q` or from the menu bar icon. Settings has "Open at login, in the menu bar", which is off unless you turn it on.
+- **Without a connection** MyCal shows the events it holds, and the line at the bottom of the sidebar says so. Changes you make are kept and sent when the connection is back.
 
 | Key                | Action                   |
 | ------------------ | ------------------------ |

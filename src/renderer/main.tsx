@@ -43,6 +43,7 @@ const settings = createSettingsStore()
 /** Settings the main process acts on: the appearance and the app menu's keys. */
 function applyToMainProcess(): void {
   void window.calendar.setAppearance(settings.get().appearance)
+  void window.calendar.setOpenAtLogin(settings.get().openAtLogin)
   void window.calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(settings.get().shortcuts)))
 }
 applyToMainProcess()

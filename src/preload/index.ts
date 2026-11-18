@@ -39,6 +39,7 @@ const api: CalendarApi = {
   saveGoogleClient: async (client) => invoke('saveGoogleClient', client),
   setMenuShortcuts: async (keys) => invoke('setMenuShortcuts', keys),
   setAppearance: async (appearance) => invoke('setAppearance', appearance),
+  setOpenAtLogin: async (openAtLogin) => invoke('setOpenAtLogin', openAtLogin),
   onNotice: (listener) => {
     ipcRenderer.on(channels.onNotice, (_event, message: string) => {
       listener(message)

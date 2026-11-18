@@ -100,7 +100,8 @@ UI work that does not need local data.
 - [x] Prefetch the ranges next to the visible one: covered by the fill above
 - [x] Changes show at once: creating, moving, editing and deleting an event on a Google calendar is drawn immediately, marked as not saved, and sent from a queue kept on disk. Without a connection the queue waits and sends in order when the account answers again; a change the account refuses is undone with a message. Blocks follow once the account has the change. Replies, working locations, moves between calendars and blocks are still sent directly, after the queue
 - [ ] Keep the sync code free of Electron APIs; tokens come from a `TokenSource` interface, so a server can run it later
-- [ ] Run at login, hidden, with a menu bar icon; closing the window keeps sync and notifications running and closes the renderer to save memory
+- [x] Menu bar icon with Open and Quit. Closing the window keeps MyCal running there: it sends waiting changes and keeps the stored events fresh, and the window's process is gone until it is opened again
+- [x] "Open at login, in the menu bar" in Settings, off by default. Not tested in an installed build; Electron's docs say login items only work reliably for a notarized app
 - [ ] Reminders from Google (event reminders and calendar defaults) and EventKit alarms
 - [ ] Notification timers in the main process; re-read the event just before alerting, and skip or reschedule it if it moved, was deleted or declined
 - [ ] Notifications with a Join button for meeting links; clicking opens the event in MyCal

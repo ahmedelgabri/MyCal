@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 
-import { showDockIcon } from './brand'
+import { showDockIcon, showMenuBarIcon } from './brand'
 import { registerIpc } from './ipc'
 import { installMenu } from './menu'
 import { blockRemoteFetch, readTestMode } from './test-mode'
@@ -83,18 +83,33 @@ async function createWindow(): Promise<void> {
   }
 }
 
+/** Brings the window to the front, or opens it again after it was closed. */
+function openWindow(): void {
+  const [win] = BrowserWindow.getAllWindows()
+  if (!win) {
+    void createWindow()
+    return
+  }
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
 async function start(): Promise<void> {
   await app.whenReady()
   registerIpc(testMode)
   installMenu()
   // "About MyCal" shows MyCal's version; under `pnpm dev` it would show Electron's.
   app.setAboutPanelOptions({ applicationName: 'MyCal', applicationVersion: app.getVersion() })
-  // A test run must not change the Dock.
-  if (testMode === null) showDockIcon()
-  await createWindow()
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) void createWindow()
-  })
+  // A test run must not change the Dock or the menu bar.
+  if (testMode === null) {
+    showDockIcon()
+    showMenuBarIcon(openWindow)
+  }
+  // Opened by macOS at login, MyCal starts in the menu bar only.
+  const atLogin = testMode === null && app.getLoginItemSettings().wasOpenedAtLogin
+  if (!atLogin) await createWindow()
+  app.on('activate', openWindow)
 }
 
 // oxlint-disable-next-line unicorn/prefer-top-level-await -- Electron fires `ready` only after the entry module finishes evaluating, so awaiting it at the top level hangs.

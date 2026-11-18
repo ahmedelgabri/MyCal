@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs'
 
-import { app, nativeImage, nativeTheme } from 'electron'
+import { app, Menu, nativeImage, nativeTheme, Tray } from 'electron'
 
 import dockDark from '../../resources/brand/dock-icon-dark.png?asset'
 import dockLight from '../../resources/brand/dock-icon-light.png?asset'
+import trayIcon from '../../resources/brand/trayTemplate.png?asset'
+import trayIcon2x from '../../resources/brand/trayTemplate@2x.png?asset'
 
 function setDockIcon(): void {
   // Read through Node, which can read from inside the packaged app's archive.
@@ -18,4 +20,27 @@ function setDockIcon(): void {
 export function showDockIcon(): void {
   setDockIcon()
   nativeTheme.on('updated', setDockIcon)
+}
+
+// Kept here so the icon is not removed from the menu bar when nothing else refers to it.
+let menuBarIcon: Tray | undefined
+
+/**
+ * Puts MyCal in the menu bar. MyCal keeps running there when its window is closed, to send waiting
+ * changes and keep the stored events fresh; the icon is how the window comes back.
+ */
+export function showMenuBarIcon(openWindow: () => void): void {
+  const image = nativeImage.createFromBuffer(readFileSync(trayIcon))
+  image.addRepresentation({ scaleFactor: 2, buffer: readFileSync(trayIcon2x) })
+  // A template image is black with transparency; macOS colors it for a light or a dark menu bar.
+  image.setTemplateImage(true)
+  menuBarIcon = new Tray(image)
+  menuBarIcon.setToolTip('MyCal')
+  menuBarIcon.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open MyCal', click: openWindow },
+      { type: 'separator' },
+      { label: 'Quit MyCal', role: 'quit' },
+    ]),
+  )
 }

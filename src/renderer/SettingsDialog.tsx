@@ -174,6 +174,9 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
         <DialogHeader>
           <DialogTitle>Settings</DialogTitle>
         </DialogHeader>
+        <Section title="General">
+          <Toggle store={store} name="openAtLogin" label="Open at login, in the menu bar" />
+        </Section>
         <Section title="Appearance">
           <Choice
             store={store}
