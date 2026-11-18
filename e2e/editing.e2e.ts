@@ -130,6 +130,18 @@ test('creates a repeating event, with a plain choice and with a custom one', asy
   await expect.poll(() => recurrenceOf('Gym')).toEqual(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;COUNT=6'])
 })
 
+interface Attendee {
+  email?: string
+  responseStatus?: string
+}
+
+/** A guest says yes in their own calendar. */
+function accept(attendees: Attendee[] | undefined, email: string): void {
+  const guest = attendees?.find((attendee) => attendee.email === email)
+  if (!guest) throw new Error(`The fake server has no guest ${email}`)
+  guest.responseStatus = 'accepted'
+}
+
 test('invites guests to a new event, and removes one later without losing the other answers', async ({
   page,
   google,
@@ -144,13 +156,12 @@ test('invites guests to a new event, and removes one later without losing the ot
   // An address still in the field when saving counts too.
   await dialog.getByLabel('Add a guest').fill('grace@example.com')
   await dialog.getByRole('button', { name: 'Save' }).click()
-  type Attendee = { email?: string; responseStatus?: string }
   const attendees = (): Attendee[] | undefined =>
     google.calendars[0]?.events.find((e) => e.summary === 'Planning')?.['attendees'] as Attendee[] | undefined
   await expect.poll(() => attendees()?.map((a) => a.email)).toEqual(['ada@example.com', 'grace@example.com'])
 
   // Grace accepts in her own calendar.
-  Object.assign(attendees()?.find((a) => a.email === 'grace@example.com') ?? {}, { responseStatus: 'accepted' })
+  accept(attendees(), 'grace@example.com')
   await page.reload()
   await page.locator('.ev-title', { hasText: 'Planning' }).click()
   await page.getByRole('button', { name: 'Edit' }).click()
