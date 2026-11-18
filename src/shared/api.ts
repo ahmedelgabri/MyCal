@@ -51,6 +51,8 @@ export interface CalendarApi {
   onOpenSettings(listener: () => void): void
   /** View > Toggle Sidebar (⌘\\). */
   onToggleSidebar(listener: () => void): void
+  /** Events shown from this Mac's store turned out to have changed; fetch them again. */
+  onEventsChanged(listener: () => void): void
   /** View > Zoom In (1), Zoom Out (-1) or Actual Size (0). */
   onZoom(listener: (step: number) => void): void
 }
@@ -78,4 +80,5 @@ export const channels = {
   onOpenSettings: 'menu:open-settings',
   onZoom: 'menu:zoom',
   onToggleSidebar: 'menu:toggle-sidebar',
+  onEventsChanged: 'events:changed',
 } as const satisfies Record<keyof CalendarApi, string>

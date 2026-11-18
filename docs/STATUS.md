@@ -87,8 +87,10 @@ UI work that does not need local data.
 
 ### Phase 3: local data, background running, notifications
 
-- [ ] Check that `node:sqlite` works inside Electron 45; otherwise one JSON file per calendar
-- [ ] Local event database for about 3 months back and 12 months ahead; startup and navigation read from it
+- [x] Check that `node:sqlite` works inside Electron 45: it does (Node 24, SQLite 3.53), with no flag and no warning
+- [x] Local event store (`events.db` in the app's data folder) for Google calendars: a range it holds is drawn from it at once, and fetched again in the background when older than 20 seconds; the window follows if it changed. A change made in MyCal makes the calendar's stored ranges out of date
+- [ ] Fill the store ahead of use: about 3 months back and 12 months ahead, and keep calendar lists too, so a start without a connection shows events. Today the store only holds what was looked at, and a cold start still needs Google for the calendar list
+- [ ] Calendars on this Mac in the store
 - [ ] Background sync into the database: Google sync tokens about every minute, EventKit change notifications, and a sync on wake and on network change
 - [ ] The main process pushes changes to the window; no full reloads
 - [ ] Prefetch the ranges next to the visible one

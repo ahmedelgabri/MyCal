@@ -1,0 +1,145 @@
+import { DatabaseSync } from 'node:sqlite'
+
+import type { CalendarEvent } from '../../shared/types'
+import type { TimeRange } from '../providers/types'
+
+/**
+ * Events kept on this Mac, so the calendar can draw at once and without a connection. For each calendar
+ * the store also knows which time ranges it holds in full and when each was fetched; a range it does not
+ * hold in full is never answered from here, since missing events would look like free time.
+ */
+export interface EventStore {
+  /** The calendar's events that touch the range and when they were fetched, or null if the range is not held in full. */
+  read: (sourceId: string, range: TimeRange) => { events: CalendarEvent[]; fetchedAt: number } | null
+  /** Replaces what is held for the range with a fresh fetch. Returns true if that changed any event. */
+  write: (sourceId: string, range: TimeRange, events: CalendarEvent[], fetchedAt: number) => boolean
+  /** Forgets which ranges are held, so the next read fetches again. Used after a change made in MyCal. */
+  invalidate: (sourceId: string) => void
+  /** Removes everything for the calendars of an account. */
+  forget: (accountId: string) => void
+  close: () => void
+}
+
+interface Held {
+  start: number
+  end: number
+  fetchedAt: number
+}
+
+/** An all-day event's dates are days in this Mac's time zone; a timed event's are instants. */
+function toMs(time: string): number {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(time)
+  return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).getTime() : Date.parse(time)
+}
+
+/** What stays of the held ranges once `range` is taken out of them. */
+export function withoutRange(held: Held[], range: { start: number; end: number }): Held[] {
+  return held.flatMap((piece) => {
+    if (piece.end <= range.start || piece.start >= range.end) return [piece]
+    return [
+      { ...piece, end: range.start },
+      { ...piece, start: range.end },
+    ].filter((part) => part.start < part.end)
+  })
+}
+
+/** When the oldest part of `range` was fetched, or null if the held ranges leave a gap in it. */
+export function oldestFetch(held: Held[], range: { start: number; end: number }): number | null {
+  const inside = held.filter((piece) => piece.start < range.end && piece.end > range.start)
+  let reached = range.start
+  for (const piece of inside.toSorted((a, b) => a.start - b.start)) {
+    if (piece.start > reached) return null
+    reached = Math.max(reached, piece.end)
+  }
+  return reached >= range.end ? Math.min(...inside.map((piece) => piece.fetchedAt)) : null
+}
+
+const span = (range: TimeRange): { start: number; end: number } => ({
+  start: range.start.getTime(),
+  end: range.end.getTime(),
+})
+
+export function openEventStore(file: string): EventStore {
+  const db = new DatabaseSync(file)
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS events (
+      source_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      start_ms INTEGER NOT NULL,
+      end_ms INTEGER NOT NULL,
+      data TEXT NOT NULL,
+      PRIMARY KEY (source_id, id)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS events_by_time ON events (source_id, start_ms, end_ms);
+    CREATE TABLE IF NOT EXISTS held (
+      source_id TEXT NOT NULL,
+      start_ms INTEGER NOT NULL,
+      end_ms INTEGER NOT NULL,
+      fetched_at INTEGER NOT NULL
+    ) STRICT;
+  `)
+  const selectEvents = db.prepare(
+    'SELECT data FROM events WHERE source_id = ? AND start_ms < ? AND end_ms > ? ORDER BY start_ms, id',
+  )
+  const deleteEvents = db.prepare('DELETE FROM events WHERE source_id = ? AND start_ms < ? AND end_ms > ?')
+  const insertEvent = db.prepare('INSERT OR REPLACE INTO events VALUES (?, ?, ?, ?, ?)')
+  const selectHeld = db.prepare('SELECT start_ms, end_ms, fetched_at FROM held WHERE source_id = ?')
+  const deleteHeld = db.prepare('DELETE FROM held WHERE source_id = ?')
+  const insertHeld = db.prepare('INSERT INTO held VALUES (?, ?, ?, ?)')
+
+  const heldFor = (sourceId: string): Held[] =>
+    selectHeld.all(sourceId).map((row) => ({
+      start: Number(row['start_ms']),
+      end: Number(row['end_ms']),
+      fetchedAt: Number(row['fetched_at']),
+    }))
+  const stored = (sourceId: string, { start, end }: { start: number; end: number }): string[] =>
+    selectEvents.all(sourceId, end, start).map((row) => String(row['data']))
+
+  return {
+    read(sourceId, range) {
+      const fetchedAt = oldestFetch(heldFor(sourceId), span(range))
+      if (fetchedAt === null) return null
+      return { events: stored(sourceId, span(range)).map((data) => JSON.parse(data) as CalendarEvent), fetchedAt }
+    },
+
+    write(sourceId, range, events, fetchedAt) {
+      const within = span(range)
+      const before = stored(sourceId, within)
+      const rows = events
+        .map((event) => ({ event, start: toMs(event.start), end: toMs(event.end), data: JSON.stringify(event) }))
+        .toSorted((a, b) => a.start - b.start || a.event.id.localeCompare(b.event.id))
+      const held = [...withoutRange(heldFor(sourceId), within), { ...within, fetchedAt }]
+
+      db.exec('BEGIN')
+      try {
+        deleteEvents.run(sourceId, within.end, within.start)
+        for (const row of rows) insertEvent.run(sourceId, row.event.id, row.start, row.end, row.data)
+        deleteHeld.run(sourceId)
+        for (const piece of held) insertHeld.run(sourceId, piece.start, piece.end, piece.fetchedAt)
+        db.exec('COMMIT')
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+      return before.length !== rows.length || rows.some((row, i) => row.data !== before[i])
+    },
+
+    invalidate(sourceId) {
+      deleteHeld.run(sourceId)
+    },
+
+    forget(accountId) {
+      // An account's calendars have source IDs that start with the account's ID and a slash.
+      db.prepare('DELETE FROM events WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')
+      db.prepare('DELETE FROM held WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')
+    },
+
+    close() {
+      db.close()
+    },
+  }
+}
+
+const likeText = (text: string): string => text.replaceAll(/[\\%_]/gu, String.raw`\$&`)

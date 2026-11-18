@@ -36,6 +36,11 @@ const api: CalendarApi = {
   copyText: async (text) => invoke('copyText', text),
   setMenuShortcuts: async (keys) => invoke('setMenuShortcuts', keys),
   setAppearance: async (appearance) => invoke('setAppearance', appearance),
+  onEventsChanged: (listener) => {
+    ipcRenderer.on(channels.onEventsChanged, () => {
+      listener()
+    })
+  },
   onToggleSidebar: (listener) => {
     ipcRenderer.on(channels.onToggleSidebar, () => {
       listener()

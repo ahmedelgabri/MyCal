@@ -117,12 +117,12 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. Planned: `⌘K` 
 
 ## Speed and background
 
-| Feature                       | State | Notes                                                                    |
-| ----------------------------- | ----- | ------------------------------------------------------------------------ |
-| Local event database          | ⬜    | Startup and navigation read from disk; works offline.                    |
-| Background sync               | ⬜    | Google about every minute, Mac calendars right away, and on wake.        |
-| Instant edits                 | ⬜    | Changes show at once and are written in the background; retried offline. |
-| Runs at login in the menu bar | ⬜    | Closing the window keeps sync and notifications running.                 |
+| Feature | State | Notes |
+| --- | --- | --- |
+| Local event database | 🧪 | Google events that were looked at are kept on this Mac. Going back to them draws at once, also without a connection while MyCal stays open; a change made elsewhere shows up a moment later. Not yet filled ahead of use, and not yet for calendars on this Mac. |
+| Background sync | ⬜ | Google about every minute, Mac calendars right away, and on wake. |
+| Instant edits | ⬜ | Changes show at once and are written in the background; retried offline. |
+| Runs at login in the menu bar | ⬜ | Closing the window keeps sync and notifications running. |
 
 ## Sidebar
 

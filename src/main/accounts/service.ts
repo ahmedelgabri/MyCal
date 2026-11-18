@@ -17,6 +17,7 @@ import { readIdTokenClaims, refreshTokens, signIn } from '../oauth/oauth'
 import type { Providers } from '../providers'
 import type { RemoteCalendar, TimeRange } from '../providers/types'
 import { errorMessage, settle } from '../settle'
+import type { EventStore } from '../store/event-store'
 import type { AccountStore } from './store'
 
 interface CachedAccessToken {
@@ -47,11 +48,17 @@ export interface AccountService {
 export interface AccountServiceDeps {
   providers: Providers
   openBrowser: (url: string) => Promise<void>
+  /** Events kept on this Mac. Reads are answered from it when it holds the range; see `events`. */
+  events: EventStore
+  /** Stored events older than this are fetched again in the background after they are returned. */
+  staleAfterMs: number
+  /** Called when a background fetch found that stored events changed. */
+  onEventsChanged: () => void
 }
 
 export function createAccountService(
   store: AccountStore,
-  { providers, openBrowser }: AccountServiceDeps,
+  { providers, openBrowser, events: stored, staleAfterMs, onEventsChanged }: AccountServiceDeps,
 ): AccountService {
   const accessTokens = new Map<string, CachedAccessToken>()
   // Calendar lists change rarely; events reuse the last list instead of fetching it each time.
@@ -89,12 +96,56 @@ export function createAccountService(
     return { account, calendar, token: await accessTokenFor(account) }
   }
 
+  /**
+   * Runs a change made in MyCal. Afterwards the stored events of those calendars are out of date, also
+   * when the change failed half way, so the next read fetches them again.
+   */
+  async function changing<T>(sourceIds: string[], change: () => Promise<T>): Promise<T> {
+    try {
+      return await change()
+    } finally {
+      for (const sourceId of sourceIds) stored.invalidate(sourceId)
+    }
+  }
+
+  // One background fetch at a time per calendar and range; the window asks again while one is running.
+  const refreshing = new Set<string>()
+  /**
+   * Fetches a range that was just answered from the store, and tells the window if it changed. A failure
+   * is left alone: the stored events stay on screen, and the next read tries again.
+   */
+  function refreshInBackground(sourceId: string, range: TimeRange, fetch: () => Promise<CalendarEvent[]>): void {
+    const key = `${sourceId}|${range.start.getTime()}|${range.end.getTime()}`
+    if (refreshing.has(key)) return
+    refreshing.add(key)
+    const refresh = async (): Promise<void> => {
+      try {
+        if (stored.write(sourceId, range, await fetch(), Date.now())) onEventsChanged()
+      } catch {
+        // Stored events stay on screen; the next read tries again.
+      } finally {
+        refreshing.delete(key)
+      }
+    }
+    void refresh()
+  }
+
   async function accountEvents(account: Account, range: TimeRange): Promise<EventsResult> {
     const token = await accessTokenFor(account)
     const calendars = calendarLists.get(account.id) ?? (await fetchCalendarList(account))
-    const outcomes = await settle(calendars, async (calendar) =>
-      providers[account.provider].fetchEvents(token, calendar, calendarSourceId(account.id, calendar.id), range),
-    )
+    const outcomes = await settle(calendars, async (calendar) => {
+      const sourceId = calendarSourceId(account.id, calendar.id)
+      const fetch = async (): Promise<CalendarEvent[]> =>
+        providers[account.provider].fetchEvents(token, calendar, sourceId, range)
+      const held = stored.read(sourceId, range)
+      if (held === null) {
+        const fresh = await fetch()
+        stored.write(sourceId, range, fresh, Date.now())
+        return fresh
+      }
+      if (Date.now() - held.fetchedAt >= staleAfterMs) refreshInBackground(sourceId, range, fetch)
+      return held.events
+    })
 
     const events: CalendarEvent[] = []
     const errors: SourceError[] = []
@@ -143,22 +194,27 @@ export function createAccountService(
       accessTokens.delete(id)
       calendarLists.delete(id)
       await store.remove(id)
+      stored.forget(id)
     },
 
     async createEvent(sourceId: string, fields: EventFields): Promise<CalendarEvent> {
       const { account, calendar, token } = await locate(sourceId)
       if (!calendar.writable) throw new Error(`${calendar.title} is read-only.`)
-      return providers[account.provider].createEvent(token, calendar, sourceId, fields)
+      return changing([sourceId], async () =>
+        providers[account.provider].createEvent(token, calendar, sourceId, fields),
+      )
     },
 
     async updateEvent(change: EventChange): Promise<void> {
       const { account, calendar, token } = await locate(change.sourceId)
-      await providers[account.provider].updateEvent(token, calendar.id, change)
+      await changing([change.sourceId], async () => providers[account.provider].updateEvent(token, calendar.id, change))
     },
 
     async setWorkingLocation(sourceId: string, eventId: string, change: WorkingLocationChange | null): Promise<void> {
       const { account, calendar, token } = await locate(sourceId)
-      await providers[account.provider].setWorkingLocation(token, calendar.id, eventId, change)
+      await changing([sourceId], async () =>
+        providers[account.provider].setWorkingLocation(token, calendar.id, eventId, change),
+      )
     },
 
     async respond(
@@ -169,7 +225,9 @@ export function createAccountService(
       note?: string,
     ): Promise<void> {
       const { account, calendar, token } = await locate(sourceId)
-      await providers[account.provider].respond(token, calendar.id, eventId, reply, scope, note)
+      await changing([sourceId], async () =>
+        providers[account.provider].respond(token, calendar.id, eventId, reply, scope, note),
+      )
     },
 
     async moveEvent(sourceId: string, eventId: string, targetSourceId: string): Promise<void> {
@@ -177,7 +235,9 @@ export function createAccountService(
       const to = await locate(targetSourceId)
       if (from.account.id !== to.account.id) throw new Error('Events can only move between calendars of one account.')
       if (!to.calendar.writable) throw new Error(`${to.calendar.title} is read-only.`)
-      await providers[from.account.provider].moveEvent(from.token, from.calendar.id, eventId, to.calendar.id)
+      await changing([sourceId, targetSourceId], async () =>
+        providers[from.account.provider].moveEvent(from.token, from.calendar.id, eventId, to.calendar.id),
+      )
     },
 
     async setCalendarColor(sourceId: string, color: string): Promise<void> {
@@ -191,7 +251,9 @@ export function createAccountService(
 
     async deleteEvent(sourceId: string, eventId: string, scope: EditScope): Promise<void> {
       const { account, calendar, token } = await locate(sourceId)
-      await providers[account.provider].deleteEvent(token, calendar.id, eventId, scope)
+      await changing([sourceId], async () =>
+        providers[account.provider].deleteEvent(token, calendar.id, eventId, scope),
+      )
     },
 
     async events(range: TimeRange): Promise<EventsResult> {

@@ -224,6 +224,10 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
   },
 })
 
+window.calendar.onEventsChanged(() => {
+  view.reload()
+})
+
 // Showing or hiding a calendar draws the calendar again from the events it already has.
 sources.hidden.subscribe(() => {
   view.redraw()

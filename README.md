@@ -128,5 +128,6 @@ Building the app icon needs Xcode 26 or later.
 - The main process owns all tokens. Refresh tokens are encrypted with Electron `safeStorage`, which uses the macOS Keychain, and stored in `~/Library/Application Support/MyCal/accounts.json`.
 - Sign-in uses OAuth with PKCE. The browser redirects to a one-shot server on `127.0.0.1`.
 - The renderer only sees a small typed API (`window.calendar`) through the preload script.
+- Google events that were looked at are kept in `~/Library/Application Support/MyCal/events.db`, a SQLite file that is not encrypted. The calendar draws from it at once and fetches again in the background.
 - Mac calendars come from the EventKit helper, which the app runs as a child process. It ships in `MyCal.app/Contents/Resources/bin`.
 - The calendar grid is FullCalendar 7 with its Forma theme, recolored with Notion tokens in `src/renderer/calendar-theme.css`.

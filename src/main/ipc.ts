@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { app, clipboard, ipcMain, nativeTheme, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, safeStorage, shell } from 'electron'
 
 import { channels } from '../shared/api'
 import { canMoveBetween, isMacSource } from '../shared/sources'
@@ -22,6 +22,7 @@ import { annotateBlocks, createLinkStore } from './blocks'
 import { createEventKit } from './macos/eventkit'
 import { installMenu } from './menu'
 import { createProviders } from './providers'
+import { openEventStore } from './store/event-store'
 import { followSignInRedirect, type TestMode } from './test-mode'
 
 const MAC_PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars'
@@ -45,6 +46,12 @@ const plainCodec: Codec = {
   decrypt: async (cipher: string) => ({ plain: cipher, stale: false }),
 }
 
+/**
+ * Stored events are shown at once; when they are older than this, they are also fetched again and the
+ * window follows if they changed.
+ */
+const STALE_AFTER_MS = 20_000
+
 export function registerIpc(testMode: TestMode | null): void {
   const store = createAccountStore(
     path.join(app.getPath('userData'), 'accounts.json'),
@@ -53,6 +60,12 @@ export function registerIpc(testMode: TestMode | null): void {
   const accounts = createAccountService(store, {
     providers: createProviders(testMode?.google),
     openBrowser: testMode ? followSignInRedirect : async (url): Promise<void> => shell.openExternal(url),
+    events: openEventStore(path.join(app.getPath('userData'), 'events.db')),
+    // Tests change the fake Google server directly and expect the window to follow at once.
+    staleAfterMs: testMode ? 0 : STALE_AFTER_MS,
+    onEventsChanged: () => {
+      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channels.onEventsChanged)
+    },
   })
   const mac = createEventKit(testMode?.helper ?? helperPath())
 

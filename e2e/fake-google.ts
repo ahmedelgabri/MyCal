@@ -33,6 +33,8 @@ export interface FakeGoogle {
   calendars: FakeCalendar[]
   /** Every write MyCal sent, for tests to check. */
   writes: RecordedRequest[]
+  /** While true, every request is cut off, as when the Mac has no connection. */
+  offline: boolean
   close: () => Promise<void>
 }
 
@@ -205,18 +207,20 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
   }
 
   const server = http.createServer((req, res) => {
-    void handle(req, res)
+    if (google.offline) req.socket.destroy()
+    else void handle(req, res)
   })
   await new Promise<void>((resolve) => {
     server.listen(0, '127.0.0.1', resolve)
   })
   const { port } = server.address() as AddressInfo
 
-  return {
+  const google: FakeGoogle = {
     url: `http://127.0.0.1:${port}`,
     email,
     calendars,
     writes,
+    offline: false,
     close: async () =>
       new Promise((resolve) => {
         server.close(() => {
@@ -224,4 +228,5 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
         })
       }),
   }
+  return google
 }
