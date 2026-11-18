@@ -94,7 +94,7 @@ UI work that does not need local data.
 - [x] Connection line at the bottom of the sidebar: Connected with the time of the last update, Offline or Cannot sync with the time the events on screen are from; a click tries again. MyCal also tries again when the Mac is back online, and looks for changes once a minute while in view
 - [x] Fill the store ahead of use: 3 months back to 12 months ahead for every Google calendar, at the start and again when the stored copy is older than 6 hours. One request per calendar; the days in view are still fetched again when older than 20 seconds
 - [x] Google sync tokens: the fill keeps the token of each calendar, and every minute MyCal asks each calendar only for what changed since. Checked against two real accounts: a list limited to a time span returns a token when it has no `orderBy`; a request with the token accepts `singleEvents` but refuses a time span. A token that is too old, or a removed ID that matches nothing stored (a deleted series), makes MyCal fetch that calendar in full again. Not yet seen with a real change
-- [ ] Calendars on this Mac in the store
+- Dropped: calendars on this Mac in the store. A read through the helper takes about 30 ms; see DECISIONS, 2026-11-18. To be looked at again if Mac calendars become slow
 - [x] Changes in macOS Calendar show at once: the helper's `watch` command reports EventKit's change notifications, and the window reads the Mac calendars again. Tested with the fake helper; not yet seen with a real change in Calendar
 - [x] At wake from sleep MyCal sends waiting changes, fills the store if it is due and has the window look for changes. A return of the connection already did the same
 - [x] Background sync into the database with Google sync tokens, every minute and at wake

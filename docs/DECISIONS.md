@@ -2,6 +2,18 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-18: Calendars on this Mac are not copied into the event store
+
+**Decision.** MyCal keeps reading the calendars on this Mac from EventKit each time. It does not copy them into `events.db` as it does with Google events.
+
+**Why.** Google events are copied because Google is on the network: without a copy every draw waits for a request and nothing shows offline. macOS already keeps the Mac calendars in a local database and syncs them itself, so a read is local, works offline and is current. The helper's `watch` command tells MyCal when that database changes.
+
+**Measured.** On one Mac, medians of 15 runs: a week 28 ms, six weeks 30 ms, three years 51 ms through the helper, against 2, 3 and 32 ms from the event store. About 20 ms of each helper read is starting the helper. That Mac's calendars held few events (78 in three years), so a busy calendar is not measured.
+
+**What a copy would cost.** Two versions of each event that can disagree, code to find what changed (EventKit only says that something changed), and iCloud and Exchange events in a file that is not encrypted.
+
+**If Mac calendars become slow.** First keep the helper running, which removes the start cost without a copy. The copy stays possible.
+
 ## 2026-11-18: Notifications for every calendar, each on its own timer
 
 **Decision.** MyCal shows notifications for events on every calendar: Google calendars and the calendars on this Mac. Every alert due in the next 10 minutes has its own timer, set for its exact time. The timers are set again whenever the events MyCal holds change, and at least once a minute. About 20 seconds before an alert, MyCal reads that event again from its calendar.
