@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 
-import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, powerMonitor, safeStorage, shell } from 'electron'
 
 import { channels } from '../shared/api'
 import { canMoveBetween, isMacSource } from '../shared/sources'
@@ -192,6 +192,14 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   setInterval(() => {
     void writes.drain()
   }, RETRY_WRITES_MS)
+
+  // Timers stand still while the Mac sleeps. At wake, send what waits, fill the store if it is due and
+  // have the window look for changes, instead of leaving each to its next turn.
+  powerMonitor.on('resume', () => {
+    void writes.drain()
+    fillStore()
+    send(channels.onEventsChanged)
+  })
 
   ipcMain.handle(channels.createEvent, async (_e, sourceId: string, fields: EventFields): Promise<CalendarEvent> => {
     if (isMacSource(sourceId)) return macWriter.create(sourceId, fields)

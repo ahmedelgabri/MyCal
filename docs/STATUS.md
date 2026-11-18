@@ -96,11 +96,12 @@ UI work that does not need local data.
 - [ ] Google sync tokens, to fetch only what changed. Needs a check against a real account first: the docs do not say whether a sync limited to a time span returns a token
 - [ ] Calendars on this Mac in the store
 - [x] Changes in macOS Calendar show at once: the helper's `watch` command reports EventKit's change notifications, and the window reads the Mac calendars again. Tested with the fake helper; not yet seen with a real change in Calendar
-- [ ] Background sync into the database: Google sync tokens about every minute, and a sync on wake and on network change
+- [x] At wake from sleep MyCal sends waiting changes, fills the store if it is due and has the window look for changes. A return of the connection already did the same
+- [ ] Background sync into the database with Google sync tokens, about every minute
 - [ ] The main process pushes changes to the window; no full reloads
 - [x] Prefetch the ranges next to the visible one: covered by the fill above
 - [x] Changes show at once: creating, moving, editing and deleting an event on a Google calendar is drawn immediately, marked as not saved, and sent from a queue kept on disk. Without a connection the queue waits and sends in order when the account answers again; a change the account refuses is undone with a message. Blocks follow once the account has the change. Replies, working locations, moves between calendars and blocks are still sent directly, after the queue
-- [ ] Keep the sync code free of Electron APIs; tokens come from a `TokenSource` interface, so a server can run it later
+- [x] Keep the sync code free of Electron APIs: the account service, providers, event store, write queue and notifier import none; only `index.ts`, `ipc.ts`, `alerts.ts`, `brand.ts`, `menu.ts` and `window-state.ts` do. Tokens come through the account store's `Codec`. A separate `TokenSource` interface waits until a server needs it
 - [x] Menu bar icon with Open and Quit. Closing the window keeps MyCal running there: it sends waiting changes and keeps the stored events fresh, and the window's process is gone until it is opened again
 - [x] "Open at login, in the menu bar" in Settings, off by default. Not tested in an installed build; Electron's docs say login items only work reliably for a notarized app
 - [x] Reminders from Google (event reminders and calendar defaults). EventKit alarms are left to macOS, which already shows them (see DECISIONS)
