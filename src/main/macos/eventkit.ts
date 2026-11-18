@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
 
 import { hasText } from '../../shared/text'
 import type {
@@ -76,6 +76,11 @@ export interface EventKit {
   calendars: () => Promise<MacCalendars>
   /** Shows the macOS prompt the first time; later calls only report the status. */
   requestAccess: () => Promise<MacCalendars>
+  /**
+   * Calls `onChange` when anything changes in macOS Calendar, from any app. Does nothing without access
+   * or while it already watches, so it is safe to call again after access was granted.
+   */
+  watch: (onChange: () => void) => void
   setCalendarColor: (sourceId: string, color: string) => Promise<void>
   createEvent: (sourceId: string, fields: EventFields) => Promise<CalendarEvent>
   /** Returns the event's ID after the change; it includes the start time, so a move changes it. */
@@ -122,6 +127,8 @@ export function normalizeMacEvent(event: HelperEvent): CalendarEvent {
   }
 }
 
+const WATCH_SETTLE_MS = 300
+
 export function createEventKit(helperPath: string): EventKit {
   const supported = process.platform === 'darwin'
 
@@ -155,8 +162,29 @@ export function createEventKit(helperPath: string): EventKit {
     }
   }
 
+  let watcher: ChildProcess | undefined
+
   return {
     calendars,
+
+    watch(onChange) {
+      if (!supported || watcher) return
+      // The helper prints a line per change and stops when its input closes, which happens when MyCal quits.
+      const child = spawn(helperPath, ['watch'], { stdio: ['pipe', 'pipe', 'ignore'] })
+      watcher = child
+      let settled: ReturnType<typeof setTimeout> | undefined
+      child.stdout.on('data', () => {
+        // One edit in Calendar arrives as a burst of changes.
+        clearTimeout(settled)
+        settled = setTimeout(onChange, WATCH_SETTLE_MS)
+      })
+      const stopped = (): void => {
+        if (watcher === child) watcher = undefined
+      }
+      // Without access the helper exits at once; the next call tries again.
+      child.on('exit', stopped)
+      child.on('error', stopped)
+    },
 
     async requestAccess(): Promise<MacCalendars> {
       if (supported) await helper('request-access')

@@ -265,6 +265,20 @@ func run(_ arguments: [String]) async throws -> any Encodable {
                 writable: $0.allowsContentModifications)
         }
 
+    case "watch":
+        try requireAccess()
+        // MyCal holds the other end of the input. When MyCal goes, the watcher goes too.
+        Thread.detachNewThread {
+            while !FileHandle.standardInput.availableData.isEmpty {}
+            exit(0)
+        }
+        // A store reports changes only after it has read from the database.
+        _ = store.calendars(for: .event)
+        for await _ in NotificationCenter.default.notifications(named: .EKEventStoreChanged) {
+            FileHandle.standardOutput.write(Data("changed\n".utf8))
+        }
+        return ["ok": true]
+
     case "events":
         try requireAccess()
         guard arguments.count == 3 else { throw Failure(message: "Usage: events <start> <end>") }
@@ -337,7 +351,7 @@ func run(_ arguments: [String]) async throws -> any Encodable {
         return ["ok": true]
 
     default:
-        throw Failure(message: "Usage: eventkit-helper status | request-access | calendars | events <start> <end> | create | update | move | delete")
+        throw Failure(message: "Usage: eventkit-helper status | request-access | calendars | events <start> <end> | watch | create | update | move | delete")
     }
 }
 

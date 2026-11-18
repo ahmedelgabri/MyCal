@@ -12,6 +12,7 @@ import {
 } from '@playwright/test'
 
 import { startFakeGoogle, type FakeCalendar, type FakeGoogle } from './fake-google'
+import type { MacData } from './fake-helper'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
@@ -60,6 +61,10 @@ interface Fixtures {
   google: FakeGoogle
   /** False starts MyCal as a downloaded build: without a Google client ID and secret. */
   hasGoogleClient: boolean
+  /** What macOS Calendar holds at the start. By default MyCal has no access to it. */
+  macCalendar: MacData
+  /** The file the fake helper reads; writing it is a change in macOS Calendar. */
+  macFile: string
   app: ElectronApplication
   page: Page
   /** Errors the page reported; every test fails if any are left at the end. */
@@ -89,11 +94,18 @@ export const test = base.extend<Fixtures>({
   },
 
   hasGoogleClient: [true, { option: true }],
+  macCalendar: [{ status: 'notDetermined', calendars: [], events: [], writes: [] }, { option: true }],
 
-  app: async ({ google, hasGoogleClient }, use) => {
+  macFile: async ({ macCalendar }, use) => {
+    const folder = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-mac-'))
+    const file = path.join(folder, 'mac-data.json')
+    await writeFile(file, JSON.stringify(macCalendar))
+    await use(file)
+    await rm(folder, { recursive: true, force: true })
+  },
+
+  app: async ({ google, hasGoogleClient, macFile }, use) => {
     const userData = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-'))
-    const macData = path.join(userData, 'mac-data.json')
-    await writeFile(macData, JSON.stringify({ status: 'notDetermined', calendars: [], events: [], writes: [] }))
 
     const app = await electron.launch({
       args: [ROOT],
@@ -104,7 +116,7 @@ export const test = base.extend<Fixtures>({
         MYCAL_E2E_USER_DATA: userData,
         MYCAL_E2E_GOOGLE_URL: google.url,
         MYCAL_E2E_HELPER: path.join(ROOT, 'e2e', 'fake-helper.ts'),
-        MYCAL_E2E_MAC_DATA: macData,
+        MYCAL_E2E_MAC_DATA: macFile,
         MYCAL_E2E_GOOGLE_CLIENT: hasGoogleClient ? 'built-in' : 'none',
       },
     })

@@ -150,7 +150,18 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.addAccount, async (_e, provider: Provider) => accounts.add(provider))
   ipcMain.handle(channels.removeAccount, async (_e, id: string) => accounts.remove(id))
   ipcMain.handle(channels.macCalendars, async () => mac.calendars())
-  ipcMain.handle(channels.requestMacAccess, async () => mac.requestAccess())
+  // A change made in macOS Calendar, or by a sync of one of its accounts, shows in the window at once.
+  const watchMac = (): void => {
+    mac.watch(() => {
+      send(channels.onEventsChanged)
+    })
+  }
+  watchMac()
+  ipcMain.handle(channels.requestMacAccess, async () => {
+    const calendars = await mac.requestAccess()
+    watchMac()
+    return calendars
+  })
   ipcMain.handle(channels.openMacPrivacySettings, async () => shell.openExternal(MAC_PRIVACY_SETTINGS))
 
   // Changes to account calendars are shown at once and sent from a queue, so they also work without a

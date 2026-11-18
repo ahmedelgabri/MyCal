@@ -95,7 +95,8 @@ UI work that does not need local data.
 - [x] Fill the store ahead of use: 3 months back to 12 months ahead for every Google calendar, at the start and again when the stored copy is older than 6 hours. One request per calendar; the days in view are still fetched again when older than 20 seconds
 - [ ] Google sync tokens, to fetch only what changed. Needs a check against a real account first: the docs do not say whether a sync limited to a time span returns a token
 - [ ] Calendars on this Mac in the store
-- [ ] Background sync into the database: Google sync tokens about every minute, EventKit change notifications, and a sync on wake and on network change
+- [x] Changes in macOS Calendar show at once: the helper's `watch` command reports EventKit's change notifications, and the window reads the Mac calendars again. Tested with the fake helper; not yet seen with a real change in Calendar
+- [ ] Background sync into the database: Google sync tokens about every minute, and a sync on wake and on network change
 - [ ] The main process pushes changes to the window; no full reloads
 - [x] Prefetch the ranges next to the visible one: covered by the fill above
 - [x] Changes show at once: creating, moving, editing and deleting an event on a Google calendar is drawn immediately, marked as not saved, and sent from a queue kept on disk. Without a connection the queue waits and sends in order when the account answers again; a change the account refuses is undone with a message. Blocks follow once the account has the change. Replies, working locations, moves between calendars and blocks are still sent directly, after the queue
