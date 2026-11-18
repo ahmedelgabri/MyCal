@@ -1,3 +1,5 @@
+import { useEffect, useState, type RefObject } from 'react'
+
 /** An inline length in pixels, such as `23px`, as a number. */
 const pixels = (value: string | undefined): number => Number((value ?? '').replace('px', '')) || 0
 
@@ -11,7 +13,13 @@ const pixels = (value: string | undefined): number => Number((value ?? '').repla
  * `changed(false)` is for the middle of a pan, where the row only grows: a row that shrank would move
  * the hours under the pointer.
  */
-export function createAllDayFit(calendarEl: HTMLElement): { changed: (exact: boolean) => void } {
+export function useAllDayFit(calendarEl: RefObject<HTMLElement | null>): { changed: (exact: boolean) => void } {
+  const [fit] = useState(() => createFit(() => calendarEl.current))
+  useEffect(() => fit.stop, [fit])
+  return fit
+}
+
+function createFit(calendarEl: () => HTMLElement | null): { changed: (exact: boolean) => void; stop: () => void } {
   let frame: number | undefined
   let exactNext = false
   let watched: HTMLElement | undefined
@@ -29,7 +37,7 @@ export function createAllDayFit(calendarEl: HTMLElement): { changed: (exact: boo
   }
 
   function fit(exact: boolean): void {
-    const lane = calendarEl.querySelector<HTMLElement>('[data-pan-x] .nt-day-row') ?? undefined
+    const lane = calendarEl()?.querySelector<HTMLElement>('[data-pan-x] .nt-day-row') ?? undefined
     const scroller = lane?.closest<HTMLElement>('[data-pan-x]')
     watch(lane)
     if (!lane || !scroller) return
@@ -61,5 +69,11 @@ export function createAllDayFit(calendarEl: HTMLElement): { changed: (exact: boo
     })
   }
 
-  return { changed }
+  return {
+    changed,
+    stop() {
+      heights.disconnect()
+      if (frame !== undefined) cancelAnimationFrame(frame)
+    },
+  }
 }

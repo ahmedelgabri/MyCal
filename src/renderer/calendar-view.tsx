@@ -18,7 +18,7 @@ import { flushSync } from 'react-dom'
 
 import { startMs } from '../shared/event-time'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
-import { createAllDayFit } from './all-day-row'
+import { useAllDayFit } from './all-day-row'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import { stackCopies, type Stacked } from './event-copies'
@@ -26,7 +26,7 @@ import { drawnId, eventChanges } from './event-diff'
 import { placeOverlaps, type Span } from './event-overlap'
 import { onlyGuestDeclined, placeEvent } from './event-placement'
 import { Icon, ICONS, WORKING_LOCATION_ICONS } from './icons'
-import { createMonthScroll, MONTH_VIEW } from './month-scroll'
+import { MONTH_VIEW, useMonthScroll, type MonthScroll } from './month-scroll'
 import {
   addDays,
   columnAt,
@@ -46,7 +46,7 @@ import { isUserScroll, panGrid, scrollSyncPlugin } from './scroll-sync'
 import type { Settings } from './settings'
 import { settingsOptions, type ViewHandlers } from './view-options'
 import { dotsByDay } from './year-dots'
-import { createYearScroll, YEAR_VIEW, yearRange } from './year-scroll'
+import { useYearScroll, YEAR_VIEW, yearRange, type YearScroll } from './year-scroll'
 
 /** How far in, in pixels, an event sits for each event it is drawn over. */
 const OVERLAP_INDENT = 12
@@ -158,12 +158,22 @@ interface Controller {
   viewOptions: () => CalendarOptions
   /** Called once FullCalendar is on screen. */
   start: (api: CalendarApi) => void
+  /** Tells the app which dates are in view. */
+  reportView: (start: Date, end: Date, current: Date) => void
   stop: () => void
   handle: CalendarHandle
 }
 
+/** What the component's hooks own and the controller steers. */
+interface Parts {
+  allDayRow: ReturnType<typeof useAllDayFit>
+  month: MonthScroll
+  year: YearScroll
+}
+
 /** `redraw` draws the component again, with the view options of that moment. */
-function createController(el: HTMLElement, options: Options, redraw: () => void): Controller {
+function createController(el: HTMLElement, options: Options, parts: Parts, redraw: () => void): Controller {
+  const { allDayRow, month, year } = parts
   // Ends the listeners on the calendar's element when the component goes.
   const stopped = new AbortController()
   const { signal } = stopped
@@ -320,7 +330,6 @@ function createController(el: HTMLElement, options: Options, redraw: () => void)
     { start: Date | null; end: Date | null; extendedProps: Record<string, unknown> }
   >()
   let overlapFrame: number | undefined
-  const allDayRow = createAllDayFit(el)
   /** Many events appear in one draw; they are placed once, before the next paint. */
   function overlapsChanged(): void {
     overlapFrame ??= requestAnimationFrame(() => {
@@ -608,19 +617,6 @@ function createController(el: HTMLElement, options: Options, redraw: () => void)
     const { type } = calendar.view
     options.onDatesChange({ type: VIEW_NAMES[type] ?? (type as ViewName), start, end, current })
   }
-  const month = createMonthScroll({
-    el,
-    calendar: () => calendar,
-    weekStart: () => options.settings().weekStart,
-    report: reportView,
-  })
-  const year = createYearScroll({
-    el,
-    calendar: () => calendar,
-    report: (start, end) => {
-      reportView(start, end, start)
-    },
-  })
   function placeView(): void {
     place()
     month.place()
@@ -880,6 +876,7 @@ function createController(el: HTMLElement, options: Options, redraw: () => void)
   return {
     calendarOptions,
     viewOptions,
+    reportView,
     start(api) {
       calendar = api
       started = true
@@ -906,18 +903,39 @@ interface Props {
 export function CalendarView({ options, handle }: Props): JSX.Element {
   const el = useRef<HTMLDivElement>(null)
   const calendarRef = useRef<CalendarRef>(null)
+  const dim = useRef<HTMLStyleElement>(null)
+  const dots = useRef<HTMLStyleElement>(null)
   const [, redraw] = useReducer((draws: number) => draws + 1, 0)
   const [controller, setController] = useState<Controller | null>(null)
+  // The scrollers report through the controller, which is made after them.
+  const report = useRef<Controller['reportView']>(null)
+
+  const api = (): CalendarApi => apiOf(calendarRef.current)
+  const allDayRow = useAllDayFit(el)
+  const month = useMonthScroll({
+    el: () => el.current,
+    dim: () => dim.current,
+    calendar: api,
+    weekStart: () => options.settings().weekStart,
+    report: (start, end, current) => report.current?.(start, end, current),
+  })
+  const year = useYearScroll({
+    el: () => el.current,
+    dots: () => dots.current,
+    calendar: api,
+    report: (start, end) => report.current?.(start, end, start),
+  })
 
   // The controller measures the element for the column width, so the element is there before FullCalendar.
   useLayoutEffect(() => {
-    const made = el.current ? createController(el.current, options, redraw) : null
+    const made = el.current ? createController(el.current, options, { allDayRow, month, year }, redraw) : null
+    report.current = made?.reportView ?? null
     setController(made)
     return (): void => made?.stop()
-  }, [options])
+  }, [options, allDayRow, month, year])
   useLayoutEffect(() => {
-    const api = calendarRef.current?.getApi()
-    if (controller && api) controller.start(api)
+    const drawn = calendarRef.current?.getApi()
+    if (controller && drawn) controller.start(drawn)
   }, [controller])
   useImperativeHandle<CalendarHandle | null, CalendarHandle | null>(handle, () => controller?.handle ?? null, [
     controller,
@@ -925,7 +943,14 @@ export function CalendarView({ options, handle }: Props): JSX.Element {
 
   return (
     <div className="calendar" id="calendar" ref={el}>
+      <style ref={dim} />
+      <style ref={dots} />
       {controller && <FullCalendar ref={calendarRef} {...controller.calendarOptions} {...controller.viewOptions()} />}
     </div>
   )
+}
+
+function apiOf(calendar: CalendarRef | null): CalendarApi {
+  if (!calendar) throw new Error('FullCalendar is not drawn yet')
+  return calendar.getApi()
 }

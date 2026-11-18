@@ -1,4 +1,5 @@
 import type { CalendarApi } from '@fullcalendar/react'
+import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import { isUserScroll } from './scroll-sync'
@@ -29,7 +30,10 @@ function topOf(scroller: HTMLElement, ofYear: number, month = 0): number | null 
 const DOT_INSET = 4
 
 interface Deps {
-  el: HTMLElement
+  /** The calendar's element, once it is on screen. */
+  el: () => HTMLElement | null
+  /** The style element for the dots. */
+  dots: () => HTMLStyleElement | null
   calendar: () => CalendarApi
   /** Called with the year in view. */
   report: (start: Date, end: Date) => void
@@ -49,17 +53,21 @@ export interface YearScroll {
   mark: (days: Map<string, string[]>) => void
 }
 
-export function createYearScroll({ el, calendar, report }: Deps): YearScroll {
+/** The year view that scrolls on into the next year. Call it once, with functions that stay the same. */
+export function useYearScroll(deps: Deps): YearScroll {
+  const [made] = useState(() => createYearScroll(deps))
+  useEffect(() => made.listen(), [made])
+  return made.scroll
+}
+
+function createYearScroll({ el, dots, calendar, report }: Deps): { scroll: YearScroll; listen: () => () => void } {
   let year = new Date().getFullYear()
   // How far, in pixels, a scroll has moved past the top of that year's January.
   let offset = 0
-  // The dots. A style rule, so they do not depend on when FullCalendar draws a day again.
-  const dots = document.createElement('style')
-  document.head.append(dots)
   let marked = new Map<string, string[]>()
 
   const grid = (): HTMLElement | null =>
-    calendar().view.type === YEAR_VIEW ? el.querySelector<HTMLElement>('[data-year-scroll]') : null
+    calendar().view.type === YEAR_VIEW ? (el()?.querySelector<HTMLElement>('[data-year-scroll]') ?? null) : null
 
   function reportYear(next: number): void {
     year = next
@@ -82,7 +90,9 @@ export function createYearScroll({ el, calendar, report }: Deps): YearScroll {
     const number = cell?.querySelector<HTMLElement>('.nt-day-number')
     if (!cell || !number) return
     const room = dotFit(cell.clientWidth - 2 * DOT_INSET, cell.clientHeight - number.offsetHeight - DOT_INSET)
-    dots.textContent = dotsCss(marked, room)
+    const style = dots()
+    // A style rule, so the dots do not depend on when FullCalendar draws a day again.
+    if (style) style.textContent = dotsCss(marked, room)
   }
 
   function draw(): void {
@@ -92,36 +102,45 @@ export function createYearScroll({ el, calendar, report }: Deps): YearScroll {
     place()
   }
 
-  // Scroll events do not bubble, so these listen on the way down.
-  el.addEventListener(
-    'scroll',
-    (e) => {
-      const scroller = grid()
-      if (!isUserScroll() || !scroller || e.target !== scroller) return
-      // The year that fills the upper part of the grid is the one in the title.
-      const line = scroller.scrollTop + scroller.clientHeight / 3
-      const drawn = calendar().getDate().getFullYear()
-      const inView = [drawn + 1, drawn, drawn - 1].find((candidate) => (topOf(scroller, candidate) ?? Infinity) <= line)
-      if (inView === undefined) return
-      offset = scroller.scrollTop - (topOf(scroller, inView) ?? 0)
-      if (inView !== year) reportYear(inView)
-    },
-    { capture: true, passive: true },
-  )
-  // The drawn years move only once a scroll has come to rest; a draw in the middle of one would jump.
-  el.addEventListener(
-    'scrollend',
-    (e) => {
-      const scroller = grid()
-      if (!scroller || e.target !== scroller) return
-      if (year !== calendar().getDate().getFullYear()) draw()
-    },
-    { capture: true, passive: true },
-  )
+  function listen(): () => void {
+    const stopped = new AbortController()
+    const { signal } = stopped
+    // Scroll events do not bubble, so these listen on the way down.
+    el()?.addEventListener(
+      'scroll',
+      (e) => {
+        const scroller = grid()
+        if (!isUserScroll() || !scroller || e.target !== scroller) return
+        // The year that fills the upper part of the grid is the one in the title.
+        const line = scroller.scrollTop + scroller.clientHeight / 3
+        const drawn = calendar().getDate().getFullYear()
+        const inView = [drawn + 1, drawn, drawn - 1].find(
+          (candidate) => (topOf(scroller, candidate) ?? Infinity) <= line,
+        )
+        if (inView === undefined) return
+        offset = scroller.scrollTop - (topOf(scroller, inView) ?? 0)
+        if (inView !== year) reportYear(inView)
+      },
+      { capture: true, passive: true, signal },
+    )
+    // The drawn years move only once a scroll has come to rest; a draw in the middle of one would jump.
+    el()?.addEventListener(
+      'scrollend',
+      (e) => {
+        const scroller = grid()
+        if (!scroller || e.target !== scroller) return
+        if (year !== calendar().getDate().getFullYear()) draw()
+      },
+      { capture: true, passive: true, signal },
+    )
+    return (): void => {
+      stopped.abort()
+    }
+  }
 
-  return {
+  const scroll: YearScroll = {
     attach() {
-      const scroller = [...el.querySelectorAll<HTMLElement>('div')].find(
+      const scroller = [...(el()?.querySelectorAll<HTMLElement>('div') ?? [])].find(
         (div) => getComputedStyle(div).overflowY === 'auto',
       )
       if (scroller) scroller.dataset['yearScroll'] = ''
@@ -156,4 +175,5 @@ export function createYearScroll({ el, calendar, report }: Deps): YearScroll {
       drawDots()
     },
   }
+  return { scroll, listen }
 }
