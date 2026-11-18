@@ -28,7 +28,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 - An event created or moved elsewhere less than about a minute before its alert time can be missed or shown late. MyCal asks Google what changed once a minute; sooner needs change notifications from Google, which need a server.
 - An alert that came due while the Mac slept shows at wake, if its event started less than 5 minutes ago.
-- macOS can slow the timers of an app that has no window (App Nap). Not measured yet.
+- macOS can slow the timers of an app that has no window (App Nap). Measured on 2026-11-18 with a windowless Electron app that set a timer every 20 seconds, as MyCal does: over 30 minutes in the background, started the way Finder starts apps, the worst of 90 timers was 2 ms late. Two 12-minute runs, with and without Electron's suspension blocker, gave at most 5 ms. So MyCal does not opt out of App Nap. Not measured: a Mac on battery for hours with the lid closed and open again.
 - Alerts set to email are ignored.
 
 ## 2026-11-18: Published builds, each user's own Google project, no Apple Developer ID yet
