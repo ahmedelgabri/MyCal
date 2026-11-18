@@ -11,7 +11,7 @@ import type {
   WorkingLocation,
   WorkingLocationChange,
 } from '../../shared/types'
-import { localTimeZone, shiftNaive, toRRule, wallClockShift } from './edits'
+import { fromRRule, localTimeZone, shiftNaive, toRRule, wallClockShift } from './edits'
 import {
   apiErrorMessage,
   collectPages,
@@ -334,6 +334,7 @@ export function googleEventBody(fields: EventFields, previous?: EventFields): Re
       ? { description: fields.description ?? '' }
       : {}),
     ...(fields.repeat ? { recurrence: [`RRULE:${toRRule(fields.repeat, fields.allDay)}`] } : {}),
+    // A single event that stops repeating has nothing to stop; a series is handled where it is changed.
     ...special,
   }
 }
@@ -360,6 +361,17 @@ export function attendeesAfter(current: Attendees, fields: EventFields, previous
 function sendUpdates(fields: EventFields, previous?: EventFields): string {
   const hasGuests = (fields.guests?.length ?? 0) > 0 || (previous?.guests?.length ?? 0) > 0
   return hasGuests ? `?sendUpdates=${fields.notifyGuests === false ? 'none' : 'all'}` : ''
+}
+
+/**
+ * A series' recurrence lines after a change of its rule: the new rule, with the days left out of the
+ * series kept. No rule makes it a single event. Nothing when the form left the rule alone.
+ */
+function seriesRecurrence(master: GoogleEvent, fields: EventFields): { recurrence?: string[] } {
+  if (fields.repeat === undefined) return {}
+  if (fields.repeat === null) return { recurrence: [] }
+  const kept = (master.recurrence ?? []).filter((line) => !line.startsWith('RRULE:'))
+  return { recurrence: [`RRULE:${toRRule(fields.repeat, fields.allDay)}`, ...kept] }
 }
 
 /** Moves a series start or end by a wall-clock delta, in the series' own time zone. */
@@ -449,13 +461,25 @@ export function createGoogle(
       const masterId = await seriesId(api, accessToken, calendarId, id)
       const master = await getJson<GoogleEvent>(eventUrl(api, calendarId, masterId), accessToken)
       const shift = wallClockShift(previous, fields)
-      const { start: _start, end: _end, ...rest } = googleEventBody(fields, previous)
+      const { start: _start, end: _end, recurrence: _recurrence, ...rest } = googleEventBody(fields, previous)
       await sendJson('PATCH', eventUrl(api, calendarId, masterId) + query, accessToken, {
         ...rest,
+        ...seriesRecurrence(master, fields),
         ...attendees(master),
         start: shiftGoogleTime(master.start, shift.start),
         end: shiftGoogleTime(master.end, shift.end),
       })
+    },
+
+    async fetchRepeat(accessToken, calendarId, eventId) {
+      const event = await getJson<GoogleEvent>(eventUrl(api, calendarId, eventId), accessToken)
+      const master =
+        event.recurringEventId === undefined
+          ? event
+          : await getJson<GoogleEvent>(eventUrl(api, calendarId, event.recurringEventId), accessToken)
+      if (master.recurrence === undefined || master.recurrence.length === 0) return null
+      const start = master.start.dateTime ?? `${master.start.date}T00:00:00`
+      return fromRRule(master.recurrence, new Date(start))
     },
 
     async setCalendarColor(accessToken, calendarId, color) {

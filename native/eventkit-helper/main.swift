@@ -66,18 +66,35 @@ struct Fields: Decodable {
     let location: String?
     /// Only present when the user changed the notes.
     let notes: String?
-    /// Makes the event the first of a series.
+    /// Makes the event a series, or changes its series' rule.
     let `repeat`: RepeatRule?
+    /// Makes a series a single event.
+    let stopRepeating: Bool?
 }
 
-struct RepeatRule: Decodable {
+struct MonthlyDay: Codable {
+    /// 1 to 4, or -1 for the last.
+    let week: Int
+    /// 0 is Sunday.
+    let weekday: Int
+}
+
+struct RepeatRule: Codable {
     let unit: String
     let interval: Int
     /// 0 is Sunday.
-    let weekdays: [Int]?
+    var weekdays: [Int]?
+    /// A weekday of a week of the month, such as the second Tuesday.
+    var monthly: MonthlyDay?
     /// The last day, as YYYY-MM-DD.
-    let until: String?
-    let count: Int?
+    var until: String?
+    var count: Int?
+}
+
+/// How an event repeats: its rule, or `other` for a rule the edit form has no fields for.
+struct RepeatInfo: Encodable {
+    let rule: RepeatRule?
+    let other: Bool
 }
 
 struct CreateRequest: Decodable {
@@ -143,17 +160,57 @@ func recurrenceRule(_ rule: RepeatRule) throws -> EKRecurrenceRule {
         end = EKRecurrenceEnd(end: try localDay(until).addingTimeInterval(86_399))
     }
     // EventKit counts weekdays from 1 for Sunday.
-    let days = rule.unit == "week"
-        ? rule.weekdays?.compactMap { EKWeekday(rawValue: $0 + 1) }.map { EKRecurrenceDayOfWeek($0) }
-        : nil
+    var days: [EKRecurrenceDayOfWeek]?
+    if rule.unit == "week" {
+        days = rule.weekdays?.compactMap { EKWeekday(rawValue: $0 + 1) }.map { EKRecurrenceDayOfWeek($0) }
+    } else if rule.unit == "month", let monthly = rule.monthly, let weekday = EKWeekday(rawValue: monthly.weekday + 1) {
+        days = [EKRecurrenceDayOfWeek(weekday, weekNumber: monthly.week)]
+    }
     return EKRecurrenceRule(
         recurrenceWith: frequency, interval: max(rule.interval, 1), daysOfTheWeek: days, daysOfTheMonth: nil,
         monthsOfTheYear: nil, weeksOfTheYear: nil, daysOfTheYear: nil, setPositions: nil, end: end)
 }
 
+/// Reads a series' rule into what the edit form can show. `start` is the series' first start: a rule
+/// that only repeats what the start already says, like "monthly on day 18", is the plain one.
+func repeatInfo(_ event: EKEvent) -> RepeatInfo {
+    guard let rules = event.recurrenceRules, !rules.isEmpty else { return RepeatInfo(rule: nil, other: false) }
+    let other = RepeatInfo(rule: nil, other: true)
+    guard rules.count == 1, let found = rules.first else { return other }
+    let units: [EKRecurrenceFrequency: String] = [.daily: "day", .weekly: "week", .monthly: "month", .yearly: "year"]
+    guard let unit = units[found.frequency] else { return other }
+    let start = Calendar.current.dateComponents([.day, .month], from: event.startDate)
+    let isEmpty = { (list: [NSNumber]?) in list?.isEmpty ?? true }
+    guard isEmpty(found.weeksOfTheYear), isEmpty(found.daysOfTheYear), isEmpty(found.setPositions) else { return other }
+    guard isEmpty(found.daysOfTheMonth) || found.daysOfTheMonth?.map(\.intValue) == [start.day ?? 0] else { return other }
+    guard isEmpty(found.monthsOfTheYear) || found.monthsOfTheYear?.map(\.intValue) == [start.month ?? 0] else { return other }
+
+    var rule = RepeatRule(unit: unit, interval: found.interval)
+    if let days = found.daysOfTheWeek, !days.isEmpty {
+        if unit == "week", days.allSatisfy({ $0.weekNumber == 0 }) {
+            rule.weekdays = days.map { $0.dayOfTheWeek.rawValue - 1 }.sorted()
+        } else if unit == "month", days.count == 1, let day = days.first, day.weekNumber == -1 || (1...4).contains(day.weekNumber) {
+            rule.monthly = MonthlyDay(week: day.weekNumber, weekday: day.dayOfTheWeek.rawValue - 1)
+        } else {
+            return other
+        }
+    }
+    if let end = found.recurrenceEnd {
+        if end.occurrenceCount > 0 {
+            rule.count = end.occurrenceCount
+        } else if let date = end.endDate {
+            let day = DateFormatter()
+            day.dateFormat = "yyyy-MM-dd"
+            rule.until = day.string(from: date)
+        }
+    }
+    return RepeatInfo(rule: rule, other: false)
+}
+
 func apply(_ fields: Fields, to event: EKEvent, timesToo: Bool = true) throws {
     event.title = fields.title
     if let rule = fields.`repeat` { event.recurrenceRules = [try recurrenceRule(rule)] }
+    if fields.stopRepeating == true { event.recurrenceRules = nil }
     event.location = fields.location
     event.availability = fields.busy ? .busy : .free
     if let notes = fields.notes { event.notes = notes }
@@ -323,6 +380,11 @@ func run(_ arguments: [String]) async throws -> any Encodable {
         }
         return ["ok": true]
 
+    case "rule":
+        try requireAccess()
+        guard arguments.count == 3 else { throw Failure(message: "Usage: rule <event id> <occurrence start>") }
+        return repeatInfo(series(store, of: try occurrence(store, id: arguments[1], start: arguments[2])))
+
     case "events":
         try requireAccess()
         guard arguments.count == 3 else { throw Failure(message: "Usage: events <start> <end>") }
@@ -395,7 +457,7 @@ func run(_ arguments: [String]) async throws -> any Encodable {
         return ["ok": true]
 
     default:
-        throw Failure(message: "Usage: eventkit-helper status | request-access | calendars | events <start> <end> | watch | create | update | move | delete")
+        throw Failure(message: "Usage: eventkit-helper status | request-access | calendars | events <start> <end> | watch | rule <event id> <occurrence start> | create | update | move | delete")
     }
 }
 

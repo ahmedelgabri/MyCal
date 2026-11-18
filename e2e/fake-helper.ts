@@ -33,6 +33,9 @@ function result(): unknown {
       return { status: data.status }
     case 'calendars':
       return data.calendars
+    // No fake event repeats yet.
+    case 'rule':
+      return { other: false }
     case 'events': {
       const [start = '', end = ''] = args
       return data.events.filter((e) => e.start < end && e.end > start)

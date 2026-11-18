@@ -2,13 +2,14 @@ import { canMoveBetween, isMacSource } from '../shared/sources'
 import type {
   CalendarChoice,
   CalendarEvent,
+  CurrentRepeat,
   EditScope,
   EventFields,
   InviteReply,
   WorkingLocationChange,
 } from '../shared/types'
 import { askEmailGuests, askScope, confirmAction, openBlockDialog, openEditor, promptText } from './Dialogs'
-import { fieldsOf, movedFields } from './editing'
+import { fieldsOf, movedFields, repeatChange } from './editing'
 import { errorText } from './errors'
 import { readSetting, writeSetting } from './storage'
 
@@ -126,16 +127,22 @@ export function createEventActions(deps: Deps): EventActions {
     async edit(event) {
       deps.closePopover()
       const destinations = moveDestinations(event)
+      // The rule lives on the series, not on the occurrence MyCal holds. Unread, it is left as it is.
+      const repeat: CurrentRepeat = event.recurring
+        ? await window.calendar.repeatOf({ sourceId: event.sourceId, id: event.id }, event.start).catch(() => 'other')
+        : null
       const result = await openEditor({
         title: 'Edit event',
         fields: fieldsOf(event),
         sourceId: event.sourceId,
-        canRepeat: !event.recurring,
+        repeat,
         ...(destinations.length > 1 ? { calendars: destinations } : {}),
       })
       if (result === null) return
-      const scope = await scopeFor(event, 'change')
-      const asked = scope && (await withGuestEmail(event.sourceId, result.fields, fieldsOf(event)))
+      const change = repeatChange(result.fields, repeat)
+      // A new rule is a change to the whole series, so there is nothing to ask.
+      const scope = change.series ? 'all' : await scopeFor(event, 'change')
+      const asked = scope && (await withGuestEmail(event.sourceId, change.fields, fieldsOf(event)))
       if (scope === null || asked === null) return
       await run(async () => {
         const warnings = await update(event, asked, scope)
@@ -232,11 +239,10 @@ export function createEventActions(deps: Deps): EventActions {
         calendars,
         sourceId,
         creating: true,
-        canRepeat: true,
       })
       if (result === null) return
       writeSetting(DEFAULT_CALENDAR_KEY, result.sourceId)
-      const asked = await withGuestEmail(result.sourceId, result.fields)
+      const asked = await withGuestEmail(result.sourceId, repeatChange(result.fields, null).fields)
       if (asked === null) return
       await run(async () => window.calendar.createEvent(result.sourceId, asked))
     },

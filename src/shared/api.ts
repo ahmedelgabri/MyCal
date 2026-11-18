@@ -3,6 +3,7 @@ import type {
   AccountsResult,
   BlockMode,
   CalendarEvent,
+  CurrentRepeat,
   EditScope,
   EventChange,
   EventFields,
@@ -31,6 +32,8 @@ export interface CalendarApi {
   updateEvent(change: EventChange): Promise<string[]>
   /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. Returns block warnings. */
   deleteEvent(sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean): Promise<string[]>
+  /** How an existing event repeats, read from its series. `start` is the occurrence's start. */
+  repeatOf(event: EventKey, start: string): Promise<CurrentRepeat>
   /** Changes one day's Google working location entry, or removes it for that day with null. */
   setWorkingLocation(event: EventKey, change: WorkingLocationChange | null): Promise<void>
   /** Answers an invitation on a Google calendar, for one occurrence or the series, with an optional note. */
@@ -88,6 +91,7 @@ export const channels = {
   createEvent: 'events:create',
   updateEvent: 'events:update',
   deleteEvent: 'events:delete',
+  repeatOf: 'events:repeat-of',
   moveEvent: 'events:move',
   setWorkingLocation: 'events:set-working-location',
   respond: 'events:respond',

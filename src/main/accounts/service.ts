@@ -4,6 +4,7 @@ import type {
   AccountsResult,
   AccountWithCalendars,
   CalendarEvent,
+  CurrentRepeat,
   EditScope,
   EventChange,
   EventFields,
@@ -47,6 +48,8 @@ export interface AccountService {
   respond: (sourceId: string, eventId: string, reply: InviteReply, scope: EditScope, note?: string) => Promise<void>
   /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
   events: (range: TimeRange) => Promise<EventsResult>
+  /** How an event repeats, read from its series at the account. */
+  repeatOf: (sourceId: string, eventId: string) => Promise<CurrentRepeat>
   /** Whether the accounts were reachable the last time MyCal tried. */
   syncStatus: () => SyncStatus
   /**
@@ -310,6 +313,11 @@ export function createAccountService(
     async updateEvent(change: EventChange): Promise<void> {
       const { account, calendar, token } = await locate(change.sourceId)
       await changing([change.sourceId], async () => providers[account.provider].updateEvent(token, calendar.id, change))
+    },
+
+    async repeatOf(sourceId: string, eventId: string): Promise<CurrentRepeat> {
+      const { account, calendar, token } = await locate(sourceId)
+      return reach(async () => providers[account.provider].fetchRepeat(token, calendar.id, eventId))
     },
 
     async setWorkingLocation(sourceId: string, eventId: string, change: WorkingLocationChange | null): Promise<void> {

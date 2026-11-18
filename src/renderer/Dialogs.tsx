@@ -1,14 +1,22 @@
 import { useRef, useState, type ChangeEvent, type JSX, type ReactNode, type RefObject } from 'react'
 
 import { isMacSource } from '../shared/sources'
-import type { AutoDecline, BlockMode, CalendarChoice, EditScope, EventFields, WorkingLocation } from '../shared/types'
+import type {
+  AutoDecline,
+  BlockMode,
+  CalendarChoice,
+  CurrentRepeat,
+  EditScope,
+  EventFields,
+  WorkingLocation,
+} from '../shared/types'
 import { Button } from './components/ui/button'
 import { Checkbox } from './components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog'
 import { Input } from './components/ui/input'
 import { RadioGroup, RadioGroupItem } from './components/ui/radio-group'
 import { Textarea } from './components/ui/textarea'
-import { fieldsFromForm, formValues, withGuest, type EventKind, type FormValues } from './editing'
+import { fieldsFromForm, formValues, monthPlace, withGuest, type EventKind, type FormValues } from './editing'
 import { ListSelect } from './ListSelect'
 import { openPopup } from './popup'
 
@@ -241,8 +249,8 @@ interface EditorOptions {
   sourceId: string
   /** A new event: its type can be picked where the calendar allows it. */
   creating?: boolean
-  /** The event does not repeat yet, so the form can make it the first of a series. */
-  canRepeat?: boolean
+  /** How the event repeats now, for an existing event: the form starts from it. */
+  repeat?: CurrentRepeat
 }
 
 type EditorResult = { sourceId: string; fields: EventFields }
@@ -273,6 +281,22 @@ type TextProps = (name: TextField) => {
   name: TextField
   value: string
   onChange: (e: ChangeEvent<HTMLInputElement>) => void
+}
+
+/** Shown only for a series whose rule the form has no fields for; left chosen, the rule stays as it is. */
+const OTHER_REPEAT = { label: 'Custom, set elsewhere', value: 'other' } as const
+const ORDINALS = ['first', 'second', 'third', 'fourth']
+
+/** The ways a monthly repeat can fall, for the day the event starts on. */
+function monthlyChoices(startDate: string): { label: string; value: FormValues['repeatMonthly'] }[] {
+  const { day, weekday, week, last } = monthPlace(startDate)
+  const name = REPEAT_DAYS.find((d) => d.day === weekday)?.long ?? ''
+  const ordinal = ORDINALS[week - 1]
+  return [
+    { label: `On day ${day}`, value: 'day' as const },
+    ...(ordinal === undefined ? [] : [{ label: `On the ${ordinal} ${name}`, value: 'weekday' as const }]),
+    ...(last ? [{ label: `On the last ${name}`, value: 'last' as const }] : []),
+  ]
 }
 
 const REPEATS: { label: string; value: FormValues['repeat'] }[] = [
@@ -307,6 +331,7 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
     const days = values.repeatWeekdays
     set('repeatWeekdays')(days.includes(day) ? days.filter((d) => d !== day) : [...days, day].toSorted((a, b) => a - b))
   }
+  const monthly = monthlyChoices(values.startDate)
   return (
     <>
       <Row label="Repeat">
@@ -315,7 +340,7 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
           name="repeat"
           className="w-full"
           value={values.repeat}
-          options={REPEATS}
+          options={values.repeat === 'other' ? [...REPEATS, OTHER_REPEAT] : REPEATS}
           onChange={set('repeat')}
         />
       </Row>
@@ -332,6 +357,18 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
               onChange={set('repeatUnit')}
             />
           </Row>
+          {values.repeatUnit === 'month' && (
+            <Row label="On">
+              <ListSelect
+                label="Repeat on"
+                name="repeatMonthly"
+                className="w-full"
+                value={monthly.some((choice) => choice.value === values.repeatMonthly) ? values.repeatMonthly : 'day'}
+                options={monthly}
+                onChange={set('repeatMonthly')}
+              />
+            </Row>
+          )}
           {values.repeatUnit === 'week' && (
             <Row label="On">
               <div className="flex flex-wrap gap-1" role="group" aria-label="Repeat on">
@@ -519,7 +556,7 @@ function SpecialFields({
 
 function Editor({ options, close }: { options: EditorOptions; close: Close<EditorResult> }): JSX.Element {
   const [values, setValues] = useState<FormValues>(() => ({
-    ...formValues(options.fields),
+    ...formValues(options.fields, options.repeat),
     title: options.fields.title === '(no title)' ? '' : options.fields.title,
   }))
   const [sourceId, setSourceId] = useState(options.sourceId)
@@ -611,7 +648,7 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
           <Input type="date" aria-label="End date" {...text('endDate')} />
           {!allDay && <Input type="time" aria-label="End time" className="w-28 shrink-0" {...text('endTime')} />}
         </Row>
-        {kind === 'event' && options.canRepeat === true && <RepeatFields values={values} set={set} text={text} />}
+        {kind === 'event' && <RepeatFields values={values} set={set} text={text} />}
         {kind === 'event' && (
           <>
             <Row label="Show as">

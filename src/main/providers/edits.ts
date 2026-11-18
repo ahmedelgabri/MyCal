@@ -1,4 +1,4 @@
-import type { EventFields, RepeatRule } from '../../shared/types'
+import type { EventFields, RepeatRule, RepeatUnit } from '../../shared/types'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -54,6 +54,7 @@ export function toRRule(rule: RepeatRule, allDay: boolean): string {
   if (rule.unit === 'week' && rule.weekdays !== undefined && rule.weekdays.length > 0) {
     parts.push(`BYDAY=${rule.weekdays.map((day) => BYDAY[day]).join(',')}`)
   }
+  if (rule.unit === 'month' && rule.monthly) parts.push(`BYDAY=${rule.monthly.week}${BYDAY[rule.monthly.weekday]}`)
   if (rule.count !== undefined) parts.push(`COUNT=${rule.count}`)
   else if (rule.until !== undefined) {
     const [y, m, d] = rule.until.split('-').map(Number) as [number, number, number]
@@ -61,4 +62,72 @@ export function toRRule(rule: RepeatRule, allDay: boolean): string {
     parts.push(`UNTIL=${allDay ? rule.until.replaceAll('-', '') : lastMoment}`)
   }
   return parts.join(';')
+}
+
+const UNITS: Record<string, RepeatUnit> = { DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month', YEARLY: 'year' }
+const pad = (value: number): string => String(value).padStart(2, '0')
+
+/** The day a series ends on, on this Mac: from `20270331` or `20270331T215959Z`. */
+function untilDay(value: string): string | undefined {
+  const date = /^(\d{4})(\d{2})(\d{2})$/u.exec(value)
+  if (date) return `${date[1]}-${date[2]}-${date[3]}`
+  const instant = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u.exec(value)
+  if (!instant) return undefined
+  const [y, m, d, h, min, sec] = instant.slice(1).map(Number) as [number, number, number, number, number, number]
+  const local = new Date(Date.UTC(y, m - 1, d, h, min, sec))
+  return `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`
+}
+
+/**
+ * Reads one part of a rule, such as `COUNT=5`, into `rule`. False for a value the edit form has no
+ * field for. `start` is the series' first start, on this Mac: a part that only repeats what the start
+ * already says, like `BYMONTHDAY=18` for an event on the 18th, adds nothing.
+ */
+const PARTS: Record<string, (value: string, rule: RepeatRule, start: Date) => boolean> = {
+  FREQ: () => true,
+  INTERVAL: () => true,
+  WKST: () => true,
+  COUNT(value, rule) {
+    rule.count = Number(value)
+    return true
+  },
+  UNTIL(value, rule) {
+    const until = untilDay(value)
+    if (until !== undefined) rule.until = until
+    return until !== undefined
+  },
+  BYDAY(value, rule) {
+    if (rule.unit === 'week') {
+      const days = value.split(',').map((day) => BYDAY.indexOf(day))
+      rule.weekdays = days.toSorted((a, b) => a - b)
+      return !days.includes(-1)
+    }
+    const nth = /^(-1|[1-4])([A-Z]{2})$/u.exec(value)
+    const weekday = BYDAY.indexOf(nth?.[2] ?? '')
+    if (rule.unit !== 'month' || !nth || weekday === -1) return false
+    rule.monthly = { week: Number(nth[1]), weekday }
+    return true
+  },
+  BYMONTHDAY: (value, rule, start) =>
+    (rule.unit === 'month' || rule.unit === 'year') && Number(value) === start.getDate(),
+  BYMONTH: (value, rule, start) => rule.unit === 'year' && Number(value) === start.getMonth() + 1,
+}
+
+/**
+ * Reads a series' recurrence lines into a rule the edit form can show. `other` for anything the form has
+ * no fields for, such as two rules, a rule by day of the year, or a part this does not know.
+ */
+export function fromRRule(lines: string[], start: Date): RepeatRule | 'other' {
+  const rules = lines.filter((line) => line.startsWith('RRULE:'))
+  const [line] = rules
+  if (rules.length !== 1 || line === undefined || lines.some((other) => other.startsWith('RDATE'))) return 'other'
+  const parts = line
+    .slice('RRULE:'.length)
+    .split(';')
+    .map((part) => part.split('=') as [string, string])
+  const unit = UNITS[parts.find(([name]) => name === 'FREQ')?.[1] ?? '']
+  const interval = Number(parts.find(([name]) => name === 'INTERVAL')?.[1] ?? '1')
+  if (unit === undefined || !Number.isInteger(interval) || interval < 1) return 'other'
+  const rule: RepeatRule = { unit, interval }
+  return parts.every(([name, value]) => PARTS[name]?.(value, rule, start) === true) ? rule : 'other'
 }

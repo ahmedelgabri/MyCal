@@ -128,8 +128,11 @@ export interface EventFields {
   description?: string
   /** Set when creating one of Google's special event types; a plain event has none. */
   special?: SpecialEvent
-  /** Makes the event the first of a series. Only for an event that does not repeat yet. */
-  repeat?: RepeatRule
+  /**
+   * How the event repeats from now on: a rule makes it a series or changes its series' rule, and null
+   * makes a series stop repeating. Left out, the event keeps what it has.
+   */
+  repeat?: RepeatRule | null
   /** Mail addresses of the people invited, without the user. Google calendars only. */
   guests?: string[]
   /** False keeps Google from emailing the guests about this change. */
@@ -144,6 +147,8 @@ export interface RepeatRule {
   interval: number
   /** For weeks: the days it falls on, 0 for Sunday as in Date.getDay(). Without them, the start's weekday. */
   weekdays?: number[]
+  /** For months: a weekday of a week of the month, such as the second Tuesday; week -1 is the last. Without it, the start's day of the month. */
+  monthly?: { week: number; weekday: number }
   /** The last day it may fall on, `YYYY-MM-DD`. */
   until?: string
   /** How many times it happens in all. */
@@ -158,6 +163,12 @@ export type SpecialEvent =
   | { kind: 'outOfOffice'; autoDecline: AutoDecline; declineMessage?: string }
   | { kind: 'focusTime'; autoDecline: AutoDecline; declineMessage?: string; doNotDisturb: boolean }
   | { kind: 'workingLocation'; location: WorkingLocationChange }
+
+/**
+ * How an existing event repeats, for the edit form: its rule, `other` for a rule the form cannot show
+ * (it is then left as it is), or null for an event that does not repeat.
+ */
+export type CurrentRepeat = RepeatRule | 'other' | null
 
 /** For an occurrence of a recurring event: change just it, or the whole series. */
 export type EditScope = 'this' | 'all'

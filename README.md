@@ -165,7 +165,6 @@ Run from a terminal, macOS asks for calendar access for the terminal app, not fo
 - **Blocks only follow changes made in MyCal.** A change made in Google Calendar or macOS Calendar does not reach the block.
 - **Series edits and blocks.** For "All events", only the edited occurrence's block follows.
 - **Moving events** works only within one Google account or within the calendars on this Mac. Recurring events and blocks cannot move.
-- **The repeat rule of an existing series** cannot be changed in MyCal.
 
 ## Architecture
 

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import type { EventFields } from '../../shared/types'
-import { shiftNaive, toRRule, wallClockShift } from './edits'
+import type { EventFields, RepeatRule } from '../../shared/types'
+import { fromRRule, shiftNaive, toRRule, wallClockShift } from './edits'
 
 const timed = (start: string, end: string): EventFields => ({ title: 'x', start, end, allDay: false, busy: true })
 
@@ -60,5 +60,35 @@ describe('toRRule', () => {
     const lastMoment = new Date(2027, 2, 31, 23, 59, 59).toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
     expect(toRRule({ unit: 'year', interval: 1, until: '2027-03-31' }, false)).toBe(`FREQ=YEARLY;UNTIL=${lastMoment}`)
     expect(lastMoment).toMatch(/^\d{8}T\d{6}Z$/u)
+  })
+})
+
+describe('fromRRule', () => {
+  const start = new Date(2026, 10, 18, 9)
+
+  it('reads back what toRRule writes, monthly by weekday too', () => {
+    const rules: RepeatRule[] = [
+      { unit: 'day', interval: 1 },
+      { unit: 'week', interval: 2, weekdays: [1, 3], count: 5 },
+      { unit: 'month', interval: 1, monthly: { week: 3, weekday: 3 } },
+      { unit: 'month', interval: 3, monthly: { week: -1, weekday: 5 }, until: '2027-03-31' },
+    ]
+    expect(rules.map((rule) => fromRRule([`RRULE:${toRRule(rule, false)}`], start))).toEqual(rules)
+    expect(rules.map((rule) => toRRule(rule, false))[2]).toBe('FREQ=MONTHLY;BYDAY=3WE')
+  })
+
+  it('takes a rule that only repeats what the start says as the plain one', () => {
+    expect(fromRRule(['RRULE:FREQ=MONTHLY;BYMONTHDAY=18'], start)).toEqual({ unit: 'month', interval: 1 })
+    expect(fromRRule(['RRULE:FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=18;WKST=MO'], start)).toEqual({
+      unit: 'year',
+      interval: 1,
+    })
+  })
+
+  it('keeps days left out of the series, and gives up on what the form cannot show', () => {
+    expect(fromRRule(['RRULE:FREQ=WEEKLY', 'EXDATE;VALUE=DATE:20261125'], start)).toEqual({ unit: 'week', interval: 1 })
+    expect(fromRRule(['RRULE:FREQ=MONTHLY;BYMONTHDAY=1'], start)).toBe('other')
+    expect(fromRRule(['RRULE:FREQ=MONTHLY;BYDAY=MO;BYSETPOS=2'], start)).toBe('other')
+    expect(fromRRule(['RRULE:FREQ=WEEKLY', 'RRULE:FREQ=MONTHLY'], start)).toBe('other')
   })
 })

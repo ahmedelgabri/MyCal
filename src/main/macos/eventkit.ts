@@ -3,6 +3,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { hasText } from '../../shared/text'
 import type {
   CalendarEvent,
+  CurrentRepeat,
   EditScope,
   EventChange,
   EventFields,
@@ -10,6 +11,7 @@ import type {
   InviteResponse,
   MacAccess,
   MacCalendars,
+  RepeatRule,
   SourceError,
 } from '../../shared/types'
 import { wallClockShift } from '../providers/edits'
@@ -65,19 +67,31 @@ const calendarIdOf = (sourceId: string): string => sourceId.slice('mac:'.length)
 /** Event IDs are `<EventKit identifier>@<occurrence start>`; the helper needs the identifier alone. */
 const eventIdentifierOf = (id: string): string => id.slice(0, id.lastIndexOf('@'))
 
-export type HelperFields = Omit<EventFields, 'description'> & { notes: string | undefined }
+export type HelperFields = Omit<EventFields, 'description' | 'repeat'> & {
+  notes: string | undefined
+  repeat?: RepeatRule
+  /** Makes a series a single event. */
+  stopRepeating?: true
+}
 
 /** The helper's field names; notes are only sent when changed, so Calendar keeps rich notes untouched. */
 export function helperFields(fields: EventFields, previous?: EventFields): HelperFields {
-  const { description, ...rest } = fields
+  const { description, repeat, ...rest } = fields
   const changed = previous === undefined || description !== previous.description
-  return { ...rest, notes: changed ? (description ?? '') : undefined }
+  return {
+    ...rest,
+    ...(repeat ? { repeat } : {}),
+    ...(repeat === null ? { stopRepeating: true as const } : {}),
+    notes: changed ? (description ?? '') : undefined,
+  }
 }
 
 export interface EventKit {
   calendars: () => Promise<MacCalendars>
   /** Shows the macOS prompt the first time; later calls only report the status. */
   requestAccess: () => Promise<MacCalendars>
+  /** How an event repeats, read from its series. */
+  repeatOf: (id: string, occurrenceStart: string) => Promise<CurrentRepeat>
   /**
    * Calls `onChange` when anything changes in macOS Calendar, from any app. Does nothing without access
    * or while it already watches, so it is safe to call again after access was granted.
@@ -244,6 +258,11 @@ export function createEventKit(helperPath: string, restart = WATCH_RESTART): Eve
         calendarId: calendarIdOf(targetSourceId),
       })
       return moved.id
+    },
+
+    async repeatOf(id: string, occurrenceStart: string): Promise<CurrentRepeat> {
+      const found = await helper<{ rule?: RepeatRule; other: boolean }>('rule', eventIdentifierOf(id), occurrenceStart)
+      return found.other ? 'other' : (found.rule ?? null)
     },
 
     async deleteEvent(id: string, occurrenceStart: string, scope: EditScope): Promise<void> {

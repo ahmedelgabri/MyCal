@@ -1,7 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import type { EventFields } from '../shared/types'
-import { fieldsFromForm, formValues, movedFields, shiftedByDays, slotStart, type FormValues } from './editing'
+import type { EventFields, RepeatRule } from '../shared/types'
+import {
+  fieldsFromForm,
+  formValues,
+  movedFields,
+  repeatChange,
+  shiftedByDays,
+  slotStart,
+  type FormValues,
+} from './editing'
 
 beforeAll(() => {
   process.env['TZ'] = 'Europe/Amsterdam'
@@ -101,7 +109,7 @@ describe('event types in the form', () => {
 describe('repeat in the form', () => {
   it('turns a plain choice and a custom one into a rule', () => {
     expect(fieldsFromForm({ ...formValues(timed), repeat: 'week' }).repeat).toEqual({ unit: 'week', interval: 1 })
-    expect(fieldsFromForm(formValues(timed)).repeat).toBeUndefined()
+    expect(fieldsFromForm(formValues(timed)).repeat).toBeNull()
     const custom: FormValues = {
       ...formValues(timed),
       repeat: 'custom',
@@ -118,5 +126,45 @@ describe('repeat in the form', () => {
     const custom: FormValues = { ...formValues(timed), repeat: 'custom' }
     expect(() => fieldsFromForm({ ...custom, repeatEvery: '0' })).toThrow('Repeat every')
     expect(() => fieldsFromForm({ ...custom, repeatEnds: 'date', repeatUntil: '2020-01-01' })).toThrow('on or after')
+  })
+})
+
+describe('repeat of an existing event', () => {
+  const rule: RepeatRule = { unit: 'week', interval: 2, weekdays: [1, 3], count: 5 }
+
+  it('shows the rule it has, and a save that leaves it alone changes nothing', () => {
+    const unchanged = fieldsFromForm(formValues(timed, rule))
+    expect(unchanged.repeat).toEqual(rule)
+    expect(repeatChange(unchanged, rule)).toEqual({ fields: { ...unchanged, repeat: undefined }, series: false })
+    expect(repeatChange(unchanged, rule).fields).not.toHaveProperty('repeat')
+  })
+
+  it('makes a changed rule a change to the whole series, and stopping too', () => {
+    const changed = fieldsFromForm({ ...formValues(timed, rule), repeatEvery: '3' })
+    expect(repeatChange(changed, rule)).toMatchObject({ series: true, fields: { repeat: { ...rule, interval: 3 } } })
+    const stopped = fieldsFromForm({ ...formValues(timed, rule), repeat: 'none' })
+    expect(repeatChange(stopped, rule)).toMatchObject({ series: true, fields: { repeat: null } })
+  })
+
+  it('leaves a rule the form cannot show as it is', () => {
+    const kept = fieldsFromForm(formValues(timed, 'other'))
+    expect(kept).not.toHaveProperty('repeat')
+    expect(repeatChange(kept, 'other').series).toBe(false)
+  })
+
+  it('offers the weekday of the month, and takes a fifth one as the last', () => {
+    // November 18, 2026 is the third Wednesday; November 30 is the fifth and last Monday.
+    const monthly: FormValues = {
+      ...formValues(timed),
+      repeat: 'custom',
+      repeatUnit: 'month',
+      repeatMonthly: 'weekday',
+    }
+    expect(fieldsFromForm({ ...monthly, startDate: '2026-11-18', endDate: '2026-11-18' }).repeat).toMatchObject({
+      monthly: { week: 3, weekday: 3 },
+    })
+    expect(fieldsFromForm({ ...monthly, startDate: '2026-11-30', endDate: '2026-11-30' }).repeat).toMatchObject({
+      monthly: { week: -1, weekday: 1 },
+    })
   })
 })

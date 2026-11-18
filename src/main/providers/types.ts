@@ -1,6 +1,7 @@
 import { hasText } from '../../shared/text'
 import type {
   CalendarEvent,
+  CurrentRepeat,
   EditScope,
   EventChange,
   EventFields,
@@ -47,6 +48,8 @@ export interface ProviderAdapter {
     fields: EventFields,
   ): Promise<CalendarEvent>
   updateEvent(accessToken: string, calendarId: string, change: EventChange): Promise<void>
+  /** How the event repeats, read from its series. */
+  fetchRepeat(accessToken: string, calendarId: string, eventId: string): Promise<CurrentRepeat>
   /** `notifyGuests` has the provider email the guests that the event is cancelled. */
   deleteEvent(
     accessToken: string,

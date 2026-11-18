@@ -1,6 +1,7 @@
 import type {
   AutoDecline,
   CalendarEvent,
+  CurrentRepeat,
   EventFields,
   RepeatRule,
   RepeatUnit,
@@ -84,8 +85,13 @@ export interface FormValues {
   doNotDisturb: boolean
   placeKind: WorkingLocation
   placeName: string
-  /** One of the plain repeats, or `custom` for the fields below. */
-  repeat: 'none' | RepeatUnit | 'custom'
+  /**
+   * One of the plain repeats, `custom` for the fields below, or `other` for a series whose rule the form
+   * cannot show; that rule is then left as it is.
+   */
+  repeat: 'none' | RepeatUnit | 'custom' | 'other'
+  /** For months: on the start's day of the month, on its weekday of that week, or on its last such weekday. */
+  repeatMonthly: 'day' | 'weekday' | 'last'
   repeatEvery: string
   repeatUnit: RepeatUnit
   repeatWeekdays: number[]
@@ -123,6 +129,7 @@ const REPEAT_DEFAULTS = {
   repeat: 'none',
   repeatEvery: '1',
   repeatUnit: 'week',
+  repeatMonthly: 'day',
   repeatWeekdays: [] as number[],
   repeatEnds: 'never',
   repeatUntil: '',
@@ -135,18 +142,73 @@ const wholeNumber = (text: string, name: string): number => {
   return value
 }
 
-/** The repeat rule from the form, or undefined for an event that happens once. */
-function repeatFromForm(values: FormValues): RepeatRule | undefined {
-  if (values.repeat === 'none') return undefined
+/** Which week of its month a date is in, and whether it is the last of its weekday in that month. */
+export function monthPlace(date: string): { day: number; weekday: number; week: number; last: boolean } {
+  const start = parseLocalDate(date)
+  const daysInMonth = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()
+  return {
+    day: start.getDate(),
+    weekday: start.getDay(),
+    week: Math.ceil(start.getDate() / 7),
+    last: start.getDate() + 7 > daysInMonth,
+  }
+}
+
+/**
+ * What the form's Repeat fields say: a rule, null for an event that happens once, or undefined when the
+ * form shows a rule it cannot edit, which stays as it is.
+ */
+function repeatFromForm(values: FormValues): RepeatRule | null | undefined {
+  if (values.repeat === 'other') return undefined
+  if (values.repeat === 'none') return null
   if (values.repeat !== 'custom') return { unit: values.repeat, interval: 1 }
   const rule: RepeatRule = { unit: values.repeatUnit, interval: wholeNumber(values.repeatEvery, 'Repeat every') }
   if (values.repeatUnit === 'week' && values.repeatWeekdays.length > 0) rule.weekdays = values.repeatWeekdays
+  if (values.repeatUnit === 'month' && values.repeatMonthly !== 'day') {
+    const { weekday, week } = monthPlace(values.startDate)
+    // A fifth Tuesday does not come every month, so it can only mean the last one.
+    rule.monthly = { week: values.repeatMonthly === 'last' || week > 4 ? -1 : week, weekday }
+  }
   if (values.repeatEnds === 'count') rule.count = wholeNumber(values.repeatCount, 'Number of times')
   if (values.repeatEnds === 'date') {
     if (values.repeatUntil < values.startDate) throw new Error('The repeat must end on or after the start date.')
     rule.until = values.repeatUntil
   }
   return rule
+}
+
+/** The form's Repeat fields for how an event repeats now. */
+function repeatToForm(current: CurrentRepeat): Partial<FormValues> {
+  if (current === null) return {}
+  if (current === 'other') return { repeat: 'other' }
+  const { unit, interval, weekdays, monthly, until, count } = current
+  if (interval === 1 && !weekdays && !monthly && until === undefined && count === undefined) return { repeat: unit }
+  return {
+    repeat: 'custom',
+    repeatEvery: String(interval),
+    repeatUnit: unit,
+    repeatWeekdays: weekdays ?? [],
+    repeatMonthly: monthly ? (monthly.week === -1 ? 'last' : 'weekday') : 'day',
+    ...(count === undefined ? {} : { repeatEnds: 'count' as const, repeatCount: String(count) }),
+    ...(until === undefined ? {} : { repeatEnds: 'date' as const, repeatUntil: until }),
+  }
+}
+
+const sorted = (rule: RepeatRule | null): string =>
+  rule === null
+    ? 'none'
+    : JSON.stringify([rule.unit, rule.interval, rule.weekdays ?? [], rule.monthly ?? null, rule.until, rule.count])
+
+/**
+ * What a save from the form does to how an existing event repeats. `repeat` is what goes to the
+ * calendar: left out when nothing changes. `series` is true when the rule of a series changed, which
+ * is a change to all of its events.
+ */
+export function repeatChange(fields: EventFields, current: CurrentRepeat): { fields: EventFields; series: boolean } {
+  const { repeat: next, ...rest } = fields
+  if (next === undefined || current === 'other' || sorted(next) === sorted(current))
+    return { fields: rest, series: false }
+  return { fields: { ...rest, repeat: next }, series: current !== null }
 }
 
 /** The special part of a new event, from the form's type fields. */
@@ -168,7 +230,7 @@ function specialFromForm(values: FormValues): SpecialEvent | undefined {
   }
 }
 
-export function formValues(fields: EventFields): FormValues {
+export function formValues(fields: EventFields, current: CurrentRepeat = null): FormValues {
   const base = {
     ...SPECIAL_DEFAULTS,
     ...REPEAT_DEFAULTS,
@@ -179,6 +241,7 @@ export function formValues(fields: EventFields): FormValues {
     description: fields.description ?? '',
     guests: fields.guests ?? [],
     guestDraft: '',
+    ...repeatToForm(current),
   }
   if (fields.allDay) {
     return { ...base, startDate: fields.start, startTime: '09:00', endDate: addDays(fields.end, -1), endTime: '10:00' }
@@ -204,7 +267,7 @@ export function fieldsFromForm(values: FormValues): EventFields {
   const repeat = values.kind === 'event' ? repeatFromForm(values) : undefined
   const common = {
     ...(special ? { special } : {}),
-    ...(repeat ? { repeat } : {}),
+    ...(repeat === undefined ? {} : { repeat }),
     ...(values.kind === 'event' ? { guests: withGuest(values.guests, values.guestDraft) } : {}),
     title: values.title.trim() || '(no title)',
     allDay: values.allDay,

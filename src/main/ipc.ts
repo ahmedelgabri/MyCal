@@ -266,6 +266,9 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
       return []
     },
   )
+  ipcMain.handle(channels.repeatOf, async (_e, event: EventKey, start: string) =>
+    isMacSource(event.sourceId) ? mac.repeatOf(event.id, start) : accounts.repeatOf(event.sourceId, event.id),
+  )
   // The changes below go to the account directly. Queued writes go first, so the account gets every
   // change in the order the user made it.
   ipcMain.handle(channels.setWorkingLocation, async (_e, event: EventKey, change: WorkingLocationChange | null) => {
