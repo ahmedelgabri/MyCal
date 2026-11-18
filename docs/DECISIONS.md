@@ -20,7 +20,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 **How.** The browser's own drag and drop, no library: the lists are short and need no animation. The stored order is a list of the keys the user moved; anything new goes after them.
 
-**Not done.** There is no way to order with the keyboard yet.
+**Mouse only.** There is no way to order with the keyboard, on purpose.
 
 ## 2026-11-18: Calendars from a link are read with ical.js and kept as text
 

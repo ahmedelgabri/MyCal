@@ -18,6 +18,7 @@ import { createRoot } from 'react-dom/client'
 
 import { startMs } from '../shared/event-time'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
+import { createAllDayFit } from './all-day-row'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import { stackCopies, type Stacked } from './event-copies'
@@ -295,6 +296,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     { start: Date | null; end: Date | null; extendedProps: Record<string, unknown> }
   >()
   let overlapFrame: number | undefined
+  const allDayRow = createAllDayFit(el)
   /** Many events appear in one draw; they are placed once, before the next paint. */
   function overlapsChanged(): void {
     overlapFrame ??= requestAnimationFrame(() => {
@@ -622,6 +624,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     const { grid, columns, columnWidth, visible } = now
     const index = columnOf(columns, focus)
     grid.scrollLeft = index * columnWidth + focusOffset
+    allDayRow.changed(true)
     reportDays(columns, index, visible)
   }
 
