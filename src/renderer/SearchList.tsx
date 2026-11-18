@@ -16,9 +16,7 @@ interface Props<T> {
   onPick: (item: T) => void
   /** How one result looks. */
   children: (item: T) => ReactNode
-  /** The field's type; a search field by default. */
   type?: 'search' | 'email'
-  /** Whether the field takes the focus when it appears; it does by default. */
   autoFocus?: boolean
   /**
    * Called for Enter, or a comma, when no result is there to pick: the text itself is the answer.

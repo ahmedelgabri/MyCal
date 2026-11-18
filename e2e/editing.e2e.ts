@@ -167,7 +167,6 @@ test('invites guests to a new event, and removes one later without losing the ot
     google.calendars[0]?.events.find((e) => e.summary === 'Planning')?.['attendees'] as Attendee[] | undefined
   await expect.poll(() => attendees()?.map((a) => a.email)).toEqual(['ada@example.com', 'grace@example.com'])
 
-  // Grace accepts in her own calendar.
   accept(attendees(), 'grace@example.com')
   await page.reload()
   await page.locator('.ev-title', { hasText: 'Planning' }).click()

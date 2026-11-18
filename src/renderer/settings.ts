@@ -3,7 +3,6 @@ import { createStore, type ReadonlyStore } from '@tanstack/react-store'
 import type { ShortcutAction } from './shortcut-keys'
 import { readJsonSetting, writeSetting } from './storage'
 
-/** Everything the Settings window controls. Missing values fall back to the defaults below. */
 export interface ZoneColumn {
   zone: string
   label: string
@@ -18,6 +17,7 @@ export const zoneOf = (column: ZoneColumn): string =>
 
 export type Appearance = 'system' | 'light' | 'dark'
 
+/** Everything the Settings window controls. Missing values fall back to the defaults below. */
 export interface Settings {
   appearance: Appearance
   /** macOS opens MyCal at login, in the menu bar only, so changes are sent and events stay fresh. */
@@ -108,7 +108,6 @@ export interface SettingsStore {
   state: Pick<ReadonlyStore<Settings>, 'get' | 'subscribe'>
   get: () => Settings
   update: (patch: Partial<Settings>) => void
-  /** Called after every update with the new settings. */
   onChange: (listener: (settings: Settings) => void) => void
 }
 

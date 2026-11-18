@@ -34,7 +34,6 @@ const Chevron = ({ d }: { d: string }): JSX.Element => (
   </svg>
 )
 
-/** The small month in the sidebar. Week start and week numbers follow Settings. */
 export function MiniMonth({
   state: { shown, range },
   settings,

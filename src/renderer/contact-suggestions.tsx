@@ -23,7 +23,6 @@ export function useContactSuggestions(text: string): Contact[] {
   return suggestions
 }
 
-/** A suggested person in a list: the name, when there is one, and the address. */
 export function ContactLine({ contact }: { contact: Contact }): JSX.Element {
   return (
     <>

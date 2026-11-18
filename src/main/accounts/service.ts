@@ -106,7 +106,6 @@ export interface AccountServiceDeps {
 
 const CONTACT_SUGGESTIONS = 'contact-suggestions'
 const CONTACTS_EVERY_MS = 24 * 60 * 60 * 1000
-/** How many people the guest field suggests at most. */
 export const MAX_SUGGESTIONS = 8
 
 /** Another person's calendar, read through one of the user's accounts. */

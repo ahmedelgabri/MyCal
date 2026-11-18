@@ -16,7 +16,6 @@ interface Deps {
   toggleMuted: (sourceId: string) => void
 }
 
-/** Shows the right-click menus as native macOS menus and runs the chosen item. */
 export function createContextMenus(deps: Deps): {
   forEvent: (event: CalendarEvent) => Promise<void>
   forCalendar: (sourceId: string, anchor: DOMRect) => Promise<void>

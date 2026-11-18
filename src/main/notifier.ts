@@ -20,7 +20,6 @@ interface Deps {
   upcoming: (range: TimeRange) => Promise<CalendarEvent[]>
   /** The event as its calendar has it right now; undefined if it is gone. Fails when it cannot be reached. */
   reread: (event: CalendarEvent) => Promise<CalendarEvent | undefined>
-  /** Whether alerts are on for a calendar. */
   enabled: (sourceId: string) => boolean
   show: (reminder: Reminder) => void
 }

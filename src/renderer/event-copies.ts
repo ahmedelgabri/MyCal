@@ -1,7 +1,6 @@
 import type { CalendarEvent } from '../shared/types'
 import { drawnId } from './event-diff'
 
-/** An event with its place in a stack of copies, when it has copies. */
 export interface Stacked {
   event: CalendarEvent
   /**

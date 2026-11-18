@@ -47,7 +47,6 @@ export interface CalendarApi {
   removePerson(sourceId: string): Promise<void>
   /** Keeps a person's calendar that was only looked up. */
   savePerson(sourceId: string): Promise<void>
-  /** The calendars MyCal reads from links. */
   listFeeds(): Promise<CalendarFeed[]>
   /** Subscribes to the calendar at a link (https or webcal). An empty title takes the calendar's own name. */
   addFeed(link: string, title: string): Promise<CalendarFeed>
@@ -65,7 +64,6 @@ export interface CalendarApi {
    * time; the answer comes back, and it stays off unless that is `granted`.
    */
   setMacContactSuggestions(enabled: boolean): Promise<MacAccess>
-  /** Opens the Contacts page of the macOS privacy settings. */
   openContactsPrivacySettings(): Promise<void>
   /** People whose name or address has the text, to suggest as guests. */
   searchContacts(text: string): Promise<Contact[]>
@@ -113,7 +111,6 @@ export interface CalendarApi {
   onMacCalendarsChanged(listener: () => void): void
   /** Something the user should know that no request of theirs is waiting for, such as a change an account refused. */
   onNotice(listener: (message: string) => void): void
-  /** Whether the calendar accounts can be reached. */
   syncStatus(): Promise<SyncStatus>
   onSyncStatus(listener: (status: SyncStatus) => void): void
   /** View > Zoom In (1), Zoom Out (-1) or Actual Size (0). */

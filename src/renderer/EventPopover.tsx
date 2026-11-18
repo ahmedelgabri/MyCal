@@ -25,7 +25,6 @@ const GUEST_ANSWERS: Record<InviteResponse, string> = {
   declined: 'No',
 }
 
-/** The people invited, each with their address and answer; the organizer first. */
 function Guests({ guests }: { guests: Guest[] }): JSX.Element {
   const ordered = guests.toSorted((a, b) => Number(b.organizer === true) - Number(a.organizer === true))
   return (

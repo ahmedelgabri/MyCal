@@ -8,10 +8,6 @@ import { MAX_ZONE_COLUMNS, zoneOf, type Settings } from './settings'
 const WEEKDAYS = [1, 2, 3, 4, 5]
 const ZONE_DRAG_TYPE = 'application/x-mycal-zone'
 
-/**
- * The FullCalendar options that come from Settings. The label functions are new on every call, which
- * makes FullCalendar draw the labels again after a change.
- */
 /** What the time grid's own controls do; the app supplies these. */
 export interface ViewHandlers {
   toggleAllDay: () => void

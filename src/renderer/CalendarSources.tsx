@@ -43,7 +43,6 @@ export interface CalendarSourcesProps {
 /** What a group in the sidebar gets: how it is dragged itself, and how its calendars are. */
 type GroupProps = CalendarSourcesProps & { drag: DragProps; bindDrag: BindDrag }
 
-/** A calendar row: its color checkbox and name, and a hover button that opens the color picker. */
 function CalendarRow({
   sources,
   id,
@@ -269,7 +268,6 @@ function PeopleGroup({ people, drag, ...props }: GroupProps & { people: AccountC
   )
 }
 
-/** Calendars read from a link: shown like the others, with their link's host and a button to remove them. */
 function FeedGroup({ feeds, drag, ...props }: GroupProps & { feeds: CalendarFeed[] }): JSX.Element {
   const ids = feeds.map((feed) => feed.id)
   return (
@@ -311,7 +309,6 @@ function FeedGroup({ feeds, drag, ...props }: GroupProps & { feeds: CalendarFeed
   )
 }
 
-/** The calendars of one account in macOS Calendar. */
 function MacGroup({
   account,
   calendars,

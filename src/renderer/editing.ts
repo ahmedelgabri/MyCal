@@ -115,7 +115,6 @@ export function withGuest(guests: string[], typed: string): string[] {
 
 export type EventKind = 'event' | SpecialEvent['kind']
 
-/** What the type-specific fields start as. */
 const SPECIAL_DEFAULTS = {
   kind: 'event',
   autoDecline: 'new',
@@ -177,7 +176,6 @@ function repeatFromForm(values: FormValues): RepeatRule | null | undefined {
   return rule
 }
 
-/** The form's Repeat fields for how an event repeats now. */
 function repeatToForm(current: CurrentRepeat): Partial<FormValues> {
   if (current === null) return {}
   if (current === 'other') return { repeat: 'other' }
@@ -211,7 +209,6 @@ export function repeatChange(fields: EventFields, current: CurrentRepeat): { fie
   return { fields: { ...rest, repeat: next }, series: current !== null }
 }
 
-/** The special part of a new event, from the form's type fields. */
 function specialFromForm(values: FormValues): SpecialEvent | undefined {
   const declineMessage = values.declineMessage.trim() || undefined
   switch (values.kind) {

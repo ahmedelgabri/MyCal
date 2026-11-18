@@ -22,7 +22,6 @@ export interface MonthScroll {
   attach: () => HTMLElement | null
   /** Puts the top week back at the grid's top edge, after a draw or a resize. */
   place: () => void
-  /** Jumps to the month of a date. */
   goTo: (date: Date) => void
   step: (direction: -1 | 1) => void
   /** The month in the title. */

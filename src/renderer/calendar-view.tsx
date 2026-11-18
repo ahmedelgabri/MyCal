@@ -150,7 +150,6 @@ function slotUnder(e: MouseEvent): { start: Date; allDay: boolean } | null {
   return { start: slotStart(date, time), allDay: time === undefined }
 }
 
-/** An event as it is drawn: its place in a stack of copies and its color. */
 type Drawn = Stacked & { color: string }
 
 export function createCalendarView(el: HTMLElement, options: Options): CalendarView {

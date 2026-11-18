@@ -13,7 +13,6 @@ export const ICONS = {
   pin: 'M8 14s4.5-4.2 4.5-7.5a4.5 4.5 0 0 0-9 0C3.5 9.8 8 14 8 14ZM8 8a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z',
 }
 
-/** The icon in front of a working location label. */
 export const WORKING_LOCATION_ICONS: Record<WorkingLocation, string> = {
   home: ICONS.home,
   office: ICONS.office,

@@ -73,15 +73,12 @@ const plainCodec: Codec = {
  * window follows if they changed.
  */
 const STALE_AFTER_MS = 20_000
-/** How often MyCal checks whether the stored events are due for a fill. */
 const FILL_CHECK_MS = 30 * 60 * 1000
 /** How often MyCal asks the accounts what changed. */
 const SYNC_MS = 60_000
 /** Tests change the fake Google server and expect MyCal to follow within the time a test waits. */
 const TEST_SYNC_MS = 1000
-/** How often MyCal checks whether an account's contacts are due to be read again. */
 const CONTACTS_CHECK_MS = 60 * 60 * 1000
-/** How often writes that wait for a connection are tried again. */
 const RETRY_WRITES_MS = 30_000
 
 /** The client a build carries when `.env.local` had one at build time. Published builds have none. */
@@ -156,7 +153,6 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     },
   })
   let feedTimer: ReturnType<typeof setInterval> | undefined
-  /** Fetches the feeds every so many minutes, from now on. */
   const fetchFeedsEvery = (minutes: number): void => {
     clearInterval(feedTimer)
     feedTimer = setInterval(

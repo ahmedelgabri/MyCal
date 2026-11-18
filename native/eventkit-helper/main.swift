@@ -74,7 +74,6 @@ struct Fields: Decodable {
     let notes: String?
     /// Makes the event a series, or changes its series' rule.
     let `repeat`: RepeatRule?
-    /// Makes a series a single event.
     let stopRepeating: Bool?
 }
 

@@ -252,7 +252,6 @@ export function createEventKit(helperPath: string, restart = WATCH_RESTART, time
       return normalizeMacEvent(created)
     },
 
-    /** Returns the event's ID after the change; it includes the start time, so a move changes it. */
     async updateEvent({ id, previous, fields, scope }: EventChange): Promise<string> {
       const shift = scope === 'all' ? wallClockShift(previous, fields) : { start: 0, end: 0 }
       const updated = await write<HelperEvent>('update', {
@@ -298,7 +297,6 @@ export function createEventKit(helperPath: string, restart = WATCH_RESTART, time
       await write('delete', { eventId: eventIdentifierOf(id), occurrenceStart, scope })
     },
 
-    /** Without access this returns nothing rather than an error; the sidebar shows how to grant it. */
     async events(range: TimeRange): Promise<{ events: CalendarEvent[]; errors: SourceError[] }> {
       try {
         if ((await access()) !== 'granted') return { events: [], errors: [] }

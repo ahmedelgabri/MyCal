@@ -29,7 +29,6 @@ export interface EventStore {
     changed: CalendarEvent[],
     removed: string[],
   ) => { changed: boolean; unknown: boolean }
-  /** The calendar's sync token and the range it covers, or null. */
   syncToken: (sourceId: string) => { token: string; range: TimeRange } | null
   /** Keeps the token of a full fetch of `range`; null forgets it. */
   saveSyncToken: (sourceId: string, range: TimeRange, token: string | null) => void
@@ -60,7 +59,6 @@ export interface EventStore {
   /** A choice the main process must know without a window, by name; null when never made. */
   setting: (name: string) => string | null
   saveSetting: (name: string, value: string) => void
-  /** Removes the events of one calendar. */
   forgetCalendar: (sourceId: string) => void
   /** Removes everything for the calendars of an account. */
   forget: (accountId: string) => void

@@ -289,11 +289,6 @@ export function normalizeGoogleEvent(
   }
 }
 
-/**
- * Request body for create and patch. Both date fields are always sent, one as null,
- * because patching an event between all-day and timed otherwise fails. The description
- * is only sent when it changed: it is HTML in Google and the editor works in plain text.
- */
 const AUTO_DECLINE_MODES: Record<AutoDecline, string> = {
   none: 'declineNone',
   new: 'declineOnlyNewConflictingInvitations',
@@ -323,6 +318,11 @@ export function specialEventBody(special: SpecialEvent): Record<string, unknown>
       }
 }
 
+/**
+ * Request body for create and patch. Both date fields are always sent, one as null,
+ * because patching an event between all-day and timed otherwise fails. The description
+ * is only sent when it changed: it is HTML in Google and the editor works in plain text.
+ */
 export function googleEventBody(fields: EventFields, previous?: EventFields): Record<string, unknown> {
   const time = (value: string): Record<string, string | null> =>
     fields.allDay

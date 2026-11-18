@@ -4,7 +4,6 @@ import type { CalendarEvent } from '../shared/types'
 /** A dot and the room it takes, in pixels, and the most dots a day shows in a row and in rows. */
 export const DOTS = { size: 5, step: 7, perRow: 8, rows: 2 }
 
-/** How many dots fit in a row and how many rows fit, for the size of a day cell. */
 export interface DotFit {
   perRow: number
   rows: number

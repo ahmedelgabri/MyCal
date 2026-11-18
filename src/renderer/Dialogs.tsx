@@ -216,7 +216,6 @@ function FeedDialog({ close }: { close: Close<{ link: string; title: string }> }
   )
 }
 
-/** Asks for the link of a calendar feed and a name for it. Resolves to null when cancelled. */
 export async function openFeedDialog(): Promise<{ link: string; title: string } | null> {
   return openPopup((close) => <FeedDialog close={close} />)
 }
@@ -231,7 +230,6 @@ const BLOCK_MODES: { mode: BlockMode; label: string; hint: string }[] = [
   { mode: 'details', label: 'Copy details', hint: 'Shows the title, location and description' },
 ]
 
-/** A labelled form row: the label on the left, its controls on the right. */
 function Row({ label, children }: { label: string; children: ReactNode }): JSX.Element {
   return (
     <div className="grid grid-cols-[6rem_1fr] items-center gap-3">
@@ -633,7 +631,6 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
   const set: Setter = (name) => (value) => {
     setValues((current) => ({ ...current, [name]: value }))
   }
-  // The props every text-like field shares: its name, value and input handler.
   const text: TextProps = (name) => ({
     name,
     value: values[name],

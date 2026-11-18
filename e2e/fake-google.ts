@@ -33,7 +33,6 @@ export interface FakeGoogle {
   url: string
   email: string
   calendars: FakeCalendar[]
-  /** Every write MyCal sent, for tests to check. */
   writes: RecordedRequest[]
   /** While true, every request is cut off, as when the Mac has no connection. */
   offline: boolean

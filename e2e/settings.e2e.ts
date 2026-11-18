@@ -3,7 +3,6 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { clickMenuItem, expect, inView, pick, shownDays, signIn, test } from './app'
 import type { FakeCalendar } from './fake-google'
 
-/** Clicks MyCal > Settings… in the app menu, as ⌘, does. */
 async function openSettings(app: ElectronApplication): Promise<void> {
   await clickMenuItem(app, 'settings')
 }
@@ -68,7 +67,6 @@ test('hides weekends and week numbers', async ({ app, page }) => {
   await expect(page.locator('#title .title-week')).toHaveCount(0)
 })
 
-/** The distance between the 08:00 and 09:00 labels. */
 async function hourHeight(page: Page): Promise<number> {
   const eight = await page.locator('.nt-slot-label', { hasText: '08:00' }).boundingBox()
   const nine = await page.locator('.nt-slot-label', { hasText: '09:00' }).boundingBox()

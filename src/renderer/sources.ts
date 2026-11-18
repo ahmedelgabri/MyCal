@@ -41,7 +41,6 @@ export const macCalendarsQuery = {
   staleTime: Number.POSITIVE_INFINITY,
 }
 
-/** The calendars MyCal shows: from accounts and from this Mac, with their colors and visibility. */
 export interface Sources {
   client: QueryClient
   /** Calendars turned off in the sidebar, kept between launches. */

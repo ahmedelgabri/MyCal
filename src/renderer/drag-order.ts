@@ -2,7 +2,6 @@ import { useRef, useState, type DragEvent } from 'react'
 
 import { moved } from './sidebar-order'
 
-/** What an element needs to be dragged to a new place among its siblings. */
 export interface DragProps {
   draggable: true
   /** Set while something is dragged over the element: the side it would be dropped on. */
@@ -13,7 +12,6 @@ export interface DragProps {
   onDragEnd: () => void
 }
 
-/** Gives the drag props for the element with this key, which can move among `siblings`. */
 export type BindDrag = (key: string, siblings: string[]) => DragProps
 
 const isAfter = (e: DragEvent<HTMLElement>): boolean => {

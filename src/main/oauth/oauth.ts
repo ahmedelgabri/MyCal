@@ -29,14 +29,16 @@ interface TokenResponse {
   scope?: string
 }
 
-/** `openBrowser` shows the provider's sign-in page; the provider then redirects to a local receiver. */
 /**
  * The provider no longer accepts a refresh token: the user took MyCal's access away, changed the
  * password, or the sign-in ran out. Only a new sign-in helps.
  */
 export class SignInExpiredError extends Error {}
 
-/** `loginHint` is the address the sign-in page starts with, for signing in to a known account again. */
+/**
+ * `openBrowser` shows the provider's sign-in page; the provider then redirects to a local receiver.
+ * `loginHint` is the address the sign-in page starts with, for signing in to a known account again.
+ */
 export async function signIn(
   client: OAuthClient,
   openBrowser: (url: string) => Promise<void>,

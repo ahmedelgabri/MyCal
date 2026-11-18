@@ -1,3 +1,9 @@
+/** The height the chevron in the row's corner needs: itself, with the room above it also below it. */
+function chevronNeeds(row: HTMLElement, rowTop: number): number {
+  const chevron = row.querySelector('.nt-all-day-toggle')?.getBoundingClientRect()
+  return chevron ? chevron.bottom - rowTop + (chevron.top - rowTop) : 0
+}
+
 /**
  * Keeps the all-day row as tall as the days in view need, with one empty line to click in.
  *
@@ -5,12 +11,6 @@
  * both sides of the view for panning. One full day far outside the view would make the row tall for
  * every week near it.
  */
-/** The height the chevron in the row's corner needs: itself, with the room above it also below it. */
-function chevronNeeds(row: HTMLElement, rowTop: number): number {
-  const chevron = row.querySelector('.nt-all-day-toggle')?.getBoundingClientRect()
-  return chevron ? chevron.bottom - rowTop + (chevron.top - rowTop) : 0
-}
-
 export function createAllDayFit(calendarEl: HTMLElement): { changed: (exact: boolean) => void } {
   let frame: number | undefined
   let exactNext = false

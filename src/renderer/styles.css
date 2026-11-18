@@ -74,8 +74,6 @@ svg {
   stroke-linejoin: round;
 }
 
-/* Layout */
-
 .app {
   display: grid;
   grid-template-columns: var(--sidebar-width) 1fr;
@@ -93,7 +91,6 @@ svg {
   overflow: hidden;
 }
 
-/* The connection line at the bottom of the sidebar. */
 .sync-status {
   display: flex;
   flex: none;
@@ -140,7 +137,6 @@ button.sync-status:hover {
   overflow-y: auto;
 }
 
-/* Room for the macOS traffic lights, and a handle to move the window. */
 /* On the right, the window buttons sit over the top bar, so the title makes room for them. */
 .app.is-sidebar-right {
   grid-template-columns: 1fr var(--sidebar-width);
@@ -224,7 +220,6 @@ button.sync-status:hover {
   height: 22px;
 }
 
-/* Bold "My", lighter "Cal". */
 .logo-name {
   font-size: 14px;
   font-weight: 700;
@@ -351,8 +346,6 @@ button.sync-status:hover {
   min-height: 0;
 }
 
-/* Mini month */
-
 .mini-head {
   display: flex;
   align-items: center;
@@ -385,7 +378,6 @@ button.sync-status:hover {
   grid-template-columns: 22px repeat(7, 1fr);
 }
 
-/* ISO week numbers, quieter than the days. */
 .mini-week {
   height: 26px;
   line-height: 26px;
@@ -437,8 +429,6 @@ button.sync-status:hover {
   background: var(--today);
   inset: 2px 4px;
 }
-
-/* Calendar list */
 
 .section-title {
   margin: 0 0 4px;
@@ -604,8 +594,6 @@ button.sync-status:hover {
   background: var(--hover);
 }
 
-/* Toast */
-
 .toast {
   position: fixed;
   left: 50%;
@@ -628,8 +616,6 @@ button.sync-status:hover {
   opacity: 1;
   transform: translate(-50%, 0);
 }
-
-/* This Mac */
 
 .calendar-group {
   margin: 8px 0 2px;
@@ -657,8 +643,6 @@ button.sync-status:hover {
   background: var(--hover);
   color: var(--text);
 }
-
-/* Accounts: a header row per account with its calendars below. */
 
 .account-group + .account-group {
   margin-top: 8px;
@@ -771,7 +755,6 @@ button.sync-status:hover {
   color: var(--text-2);
 }
 
-/* The guest list: name and address on the left, the answer on the right. */
 .popover-guests {
   display: grid;
   gap: 6px;
@@ -835,12 +818,9 @@ button.sync-status:hover {
   font-size: 12px;
 }
 
-/* Declined events, when shown: outlined and struck through. */
 .is-declined.is-declined .ev-title {
   text-decoration: line-through;
 }
-
-/* Calendar color */
 
 .calendar-color {
   flex: none;
@@ -871,8 +851,6 @@ button.sync-status:hover {
 .calendar-color:hover {
   background: var(--active);
 }
-
-/* Blocks */
 
 .popover-block {
   color: var(--text-2);
@@ -929,7 +907,6 @@ button.sync-status:hover {
   scroll-snap-align: start;
 }
 
-/* The line above the calendar for an account MyCal is signed out of. */
 .signed-out {
   border-bottom: 1px solid var(--border);
   background: var(--muted);
@@ -944,7 +921,6 @@ button.sync-status:hover {
   font-size: 13px;
 }
 
-/* Other people's calendars: what can be done with one, and the field that looks one up. */
 .person-actions {
   display: flex;
   gap: 8px;

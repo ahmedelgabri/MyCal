@@ -5,9 +5,7 @@ import { EXTRA_KEYS, keyFromEvent, SHORTCUTS, type ShortcutAction } from './shor
 
 interface Deps {
   view: CalendarView
-  /** Shows the N-day view with this many days. */
   showDays: (count: number) => void
-  /** The key for each action, from Settings. */
   keys: () => Record<ShortcutAction, string>
   /** The event whose popover is open, if any. */
   selectedEvent: () => CalendarEvent | undefined

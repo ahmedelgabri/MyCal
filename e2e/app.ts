@@ -32,7 +32,6 @@ export const EMAIL = 'e2e@example.com'
  */
 const KNOWN_LIBRARY_ERRORS = new Set(['ResizeObserver loop completed with undelivered notifications.'])
 
-/** The calendars the fake Google account has unless a test sets its own. */
 export function defaultCalendars(): FakeCalendar[] {
   return [
     {
@@ -160,7 +159,6 @@ export async function signIn(page: Page): Promise<void> {
   await expect(page.locator('#account-list')).toContainText(EMAIL)
 }
 
-/** Picks an option from a list such as "Time format", the way a user does: open it, then click the option. */
 export async function pick(scope: Locator, label: string, option: string): Promise<void> {
   await scope.getByLabel(label).click()
   await scope.page().getByRole('option', { name: option, exact: true }).click()
@@ -187,7 +185,6 @@ export async function inView(page: Page, selector: string): Promise<string[]> {
   }, selector)
 }
 
-/** The day numbers in the header that are in view. */
 export const shownDays = async (page: Page): Promise<string[]> => inView(page, '.dh-date')
 
 /** The last day column in view, where tests click on empty time. */
@@ -204,7 +201,6 @@ export async function lastLane(page: Page): Promise<Locator> {
   return lanes.nth(inViewNow.lastIndexOf(true))
 }
 
-/** Drags down across empty time in the last day column in view, the way a user creates an event. */
 export async function dragAcrossEmptyTime(page: Page): Promise<void> {
   const lane = await lastLane(page)
   const box = await lane.boundingBox()
@@ -235,7 +231,6 @@ export async function chooseFromMenu(page: Page, labels: string[]): Promise<stri
   return shown
 }
 
-/** Clicks an item of the app menu by its ID, as a click in the menu bar does. */
 export async function clickMenuItem(app: ElectronApplication, itemId: string): Promise<void> {
   await app.evaluate(({ Menu }, id) => {
     Menu.getApplicationMenu()?.getMenuItemById(id)?.click()
@@ -276,7 +271,6 @@ export async function desktop(
   })
 }
 
-/** Clicks a notification MyCal would have shown, or its button. */
 export async function clickNotification(
   app: ElectronApplication,
   index: number,
@@ -305,6 +299,5 @@ export async function yearDots(page: Page): Promise<Record<string, number>> {
   })
 }
 
-/** A calendar's row in the sidebar. */
 export const calendarRow = (page: Page, title: string): Locator =>
   page.locator('#account-list [data-source-id]', { hasText: title })

@@ -33,7 +33,6 @@ export interface EventActions {
   create: (start: Date, end: Date, allDay: boolean) => Promise<void>
   /** A copy on the same calendar, created at once. */
   duplicate: (event: CalendarEvent) => Promise<void>
-  /** Other calendars the event can move to. */
   moveTargets: (event: CalendarEvent) => CalendarChoice[]
   moveTo: (event: CalendarEvent, targetSourceId: string) => Promise<void>
   /** Changes one day's working location, such as Home to an office; null removes it for that day. */

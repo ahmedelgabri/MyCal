@@ -1,7 +1,6 @@
 import type { Contact } from '../shared/types'
 import { parseDate } from './go-to-date'
 
-/** One line of the command menu. */
 export interface Command {
   id: string
   label: string
@@ -14,7 +13,6 @@ export interface CommandContext {
   now: Date
   /** Whether this Mac writes dates day first, as in 18/11. */
   dayFirst: boolean
-  /** How many days the days view shows. */
   dayCount: number
   /** The key for an action, as shown to the user; empty when it has none. */
   keyFor: (action: 'today' | 'dayView' | 'weekView' | 'monthView' | 'yearView' | 'settings' | 'toggleSidebar') => string

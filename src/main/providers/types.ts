@@ -77,7 +77,6 @@ export interface ProviderAdapter {
     eventId: string,
     change: WorkingLocationChange | null,
   ): Promise<void>
-  /** Answers an invitation for the user, for one occurrence or the whole series, with an optional note. */
   respond(
     accessToken: string,
     calendarId: string,
@@ -105,7 +104,6 @@ export function apiErrorMessage(status: number, body: string): string {
   return `Google Calendar: ${message || 'no details'} (error ${status})`
 }
 
-/** Sends a JSON request; returns the parsed body, or undefined for 204 No Content. */
 /** A provider's refusal, with its HTTP status, so a caller can tell "sign in again" (401) from the rest. */
 export class ApiError extends Error {
   public readonly status: number
@@ -116,6 +114,7 @@ export class ApiError extends Error {
   }
 }
 
+/** Sends a JSON request; returns the parsed body, or undefined for 204 No Content. */
 export async function sendJson<T>(
   method: 'POST' | 'PATCH' | 'DELETE',
   url: string,

@@ -139,7 +139,6 @@
   box-shadow: none;
 }
 
-/* Declined: drawn as a light outline. */
 .is-declined.is-declined {
   background: transparent;
   border: 1px dashed color-mix(in srgb, var(--fc-event-color) 55%, transparent);
@@ -241,7 +240,6 @@
   justify-content: flex-start;
 }
 
-/* The chevron in the all-day row's corner; it points right when the row is collapsed. */
 .nt-all-day-toggle {
   display: grid;
   place-items: center;
@@ -292,7 +290,6 @@
   padding: 10px 0 8px;
 }
 
-/* Days outside the month are only dimmed, not shaded. */
 .nt-day-number.nt-day-number {
   font-size: 12px;
 }

@@ -7,7 +7,6 @@ export interface Account {
   email: string
 }
 
-/** One calendar inside a signed-in account. */
 export interface AccountCalendar {
   /** Source ID used on events: `<account id>/<provider calendar id>`. */
   id: string
@@ -93,7 +92,6 @@ export interface CalendarEvent {
   description?: string
   /** Opens the event in Google Calendar. */
   url?: string
-  /** Meeting link, such as Google Meet, Teams or Zoom. */
   videoUrl?: string
   /** The event's own color, when the provider lets an event override its calendar's color. */
   color?: string

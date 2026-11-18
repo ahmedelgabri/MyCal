@@ -30,7 +30,6 @@ interface Props {
   /** Whether the accounts can be reached, for the line at the bottom of the sidebar. */
   sync: Pick<ReadonlyStore<SyncStatus>, 'get' | 'subscribe'>
   onRetrySync: () => void
-  /** Signs in again to an account MyCal is signed out of. */
   onSignInAgain: (account: AccountWithCalendars) => void
   topBar: Omit<TopBarProps, 'settings'>
 }
@@ -85,7 +84,6 @@ export function App(props: Props): JSX.Element {
           <div className="calendar" id="calendar" />
         </main>
       </div>
-      {/* The strip at the window's edge that brings a hidden sidebar back. */}
       {sidebarHidden && revealSidebarAtEdge && (
         <div
           className={`sidebar-edge${right ? ' is-right' : ''}`}

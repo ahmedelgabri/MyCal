@@ -32,7 +32,6 @@ const VIEW_BUTTONS: { view: ViewName; label: string; shortcut?: ShortcutAction }
   { view: 'multiMonthYear', label: 'Year', shortcut: 'yearView' },
 ]
 
-/** The title, navigation, view switch and sidebar button. Tooltips show each action's current shortcut. */
 export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
   const shown = useSelector(dates)
   const { showWeekNumbers, shortcuts, dayCount } = useSelector(settings.state)
