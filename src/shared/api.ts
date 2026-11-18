@@ -13,6 +13,7 @@ import type {
   InviteReply,
   MacCalendars,
   Provider,
+  SyncStatus,
   WorkingLocationChange,
 } from './types'
 
@@ -59,6 +60,9 @@ export interface CalendarApi {
   onToggleSidebar(listener: () => void): void
   /** Events shown from this Mac's store turned out to have changed; fetch them again. */
   onEventsChanged(listener: () => void): void
+  /** Whether the calendar accounts can be reached. */
+  syncStatus(): Promise<SyncStatus>
+  onSyncStatus(listener: (status: SyncStatus) => void): void
   /** View > Zoom In (1), Zoom Out (-1) or Actual Size (0). */
   onZoom(listener: (step: number) => void): void
 }
@@ -89,4 +93,6 @@ export const channels = {
   onZoom: 'menu:zoom',
   onToggleSidebar: 'menu:toggle-sidebar',
   onEventsChanged: 'events:changed',
+  syncStatus: 'sync:status',
+  onSyncStatus: 'sync:status-changed',
 } as const satisfies Record<keyof CalendarApi, string>

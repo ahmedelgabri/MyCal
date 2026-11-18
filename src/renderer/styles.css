@@ -93,6 +93,44 @@ svg {
   overflow: hidden;
 }
 
+/* The connection line at the bottom of the sidebar. */
+.sync-status {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 18px 10px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  text-align: start;
+}
+
+button.sync-status:hover {
+  background: var(--hover);
+}
+
+.sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #33b679;
+}
+
+[data-state='offline'] .sync-dot {
+  background: #f6bf26;
+}
+
+[data-state='error'] .sync-dot {
+  background: var(--today);
+}
+
+.sync-detail {
+  margin-left: auto;
+  white-space: nowrap;
+  color: var(--text-3);
+}
+
 .sidebar-scroll {
   display: flex;
   flex: 1;

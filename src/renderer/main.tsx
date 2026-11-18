@@ -5,7 +5,7 @@ import { createStore } from '@tanstack/react-store'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
-import type { Provider } from '../shared/types'
+import type { Provider, SyncStatus } from '../shared/types'
 import { App, type Toast } from './App'
 import { createCalendarView, type ViewName } from './calendar-view'
 import { openColorPicker } from './ColorPicker'
@@ -129,6 +129,26 @@ function toast(message: string): void {
 }
 
 const mini = createMiniMonthState()
+
+// Whether the accounts can be reached. The main process knows from its requests; the browser knows at once
+// when the Mac loses its connection.
+const syncStatus = createStore<SyncStatus>({ state: 'ok', lastSuccess: null, message: '' })
+window.calendar.onSyncStatus((status) => {
+  syncStatus.setState(() => status)
+})
+window.addEventListener('offline', () => {
+  syncStatus.setState((now) => ({ ...now, state: 'offline', message: 'This Mac has no connection' }))
+})
+/** Asks the accounts again; stored events stay on screen until they answer. */
+function syncNow(): void {
+  void refreshAccounts()
+}
+window.addEventListener('online', syncNow)
+// While MyCal is in view, look for changes made elsewhere about once a minute.
+const SYNC_EVERY_MS = 60_000
+setInterval(() => {
+  if (document.visibilityState === 'visible') view.reload()
+}, SYNC_EVERY_MS)
 const shownDates = createStore<ShownDates | null>(null)
 
 // The whole window is drawn first, at once; FullCalendar then fills the #calendar element it finds there.
@@ -146,6 +166,8 @@ flushSync(() => {
       onCalendarMenu={(sourceId, anchor) => {
         void menus.forCalendar(sourceId, anchor)
       }}
+      sync={syncStatus}
+      onRetrySync={syncNow}
       sources={{
         sources,
         onAddAccount: (provider) => {
@@ -295,6 +317,9 @@ installShortcuts({
 const savedView = readSetting(VIEW_KEY)
 if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
 await Promise.all([loadMacCalendars(), refreshAccounts()])
+// After a reload of the window, the main process already knows whether the accounts answer.
+const knownStatus = await window.calendar.syncStatus()
+syncStatus.setState(() => knownStatus)
 
 // A build without a Google client, such as a downloaded one, starts by asking for one.
 if ((await window.calendar.googleClient()).source === 'none') void openGoogleSetup()

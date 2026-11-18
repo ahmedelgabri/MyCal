@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 
 import type { CalendarEvent } from '../../shared/types'
-import type { TimeRange } from '../providers/types'
+import type { RemoteCalendar, TimeRange } from '../providers/types'
 
 /**
  * Events kept on this Mac, so the calendar can draw at once and without a connection. For each calendar
@@ -11,10 +11,18 @@ import type { TimeRange } from '../providers/types'
 export interface EventStore {
   /** The calendar's events that touch the range and when they were fetched, or null if the range is not held in full. */
   read: (sourceId: string, range: TimeRange) => { events: CalendarEvent[]; fetchedAt: number } | null
+  /**
+   * Whatever is stored for the range, also when it is not held in full, with the oldest fetch among it.
+   * Only for when the calendar cannot be reached: some events are better than none then.
+   */
+  readAny: (sourceId: string, range: TimeRange) => { events: CalendarEvent[]; fetchedAt: number | null }
   /** Replaces what is held for the range with a fresh fetch. Returns true if that changed any event. */
   write: (sourceId: string, range: TimeRange, events: CalendarEvent[], fetchedAt: number) => boolean
   /** Forgets which ranges are held, so the next read fetches again. Used after a change made in MyCal. */
   invalidate: (sourceId: string) => void
+  /** An account's calendar list as last fetched, so a start without a connection still knows its calendars. */
+  calendars: (accountId: string) => RemoteCalendar[] | null
+  saveCalendars: (accountId: string, calendars: RemoteCalendar[]) => void
   /** Removes everything for the calendars of an account. */
   forget: (accountId: string) => void
   close: () => void
@@ -72,6 +80,10 @@ export function openEventStore(file: string): EventStore {
       PRIMARY KEY (source_id, id)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS events_by_time ON events (source_id, start_ms, end_ms);
+    CREATE TABLE IF NOT EXISTS calendars (
+      account_id TEXT PRIMARY KEY,
+      data TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS held (
       source_id TEXT NOT NULL,
       start_ms INTEGER NOT NULL,
@@ -104,6 +116,24 @@ export function openEventStore(file: string): EventStore {
       return { events: stored(sourceId, span(range)).map((data) => JSON.parse(data) as CalendarEvent), fetchedAt }
     },
 
+    readAny(sourceId, range) {
+      const within = span(range)
+      const touching = heldFor(sourceId).filter((piece) => piece.start < within.end && piece.end > within.start)
+      return {
+        events: stored(sourceId, within).map((data) => JSON.parse(data) as CalendarEvent),
+        fetchedAt: touching.length === 0 ? null : Math.min(...touching.map((piece) => piece.fetchedAt)),
+      }
+    },
+
+    calendars(accountId) {
+      const row = db.prepare('SELECT data FROM calendars WHERE account_id = ?').get(accountId)
+      return row ? (JSON.parse(String(row['data'])) as RemoteCalendar[]) : null
+    },
+
+    saveCalendars(accountId, calendars) {
+      db.prepare('INSERT OR REPLACE INTO calendars VALUES (?, ?)').run(accountId, JSON.stringify(calendars))
+    },
+
     write(sourceId, range, events, fetchedAt) {
       const within = span(range)
       const before = stored(sourceId, within)
@@ -134,6 +164,7 @@ export function openEventStore(file: string): EventStore {
       // An account's calendars have source IDs that start with the account's ID and a slash.
       db.prepare('DELETE FROM events WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')
       db.prepare('DELETE FROM held WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')
+      db.prepare('DELETE FROM calendars WHERE account_id = ?').run(accountId)
     },
 
     close() {

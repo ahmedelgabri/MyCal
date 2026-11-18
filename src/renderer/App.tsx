@@ -2,10 +2,12 @@ import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type ReadonlyStore, type Store } from '@tanstack/react-store'
 import type { JSX } from 'react'
 
+import type { SyncStatus } from '../shared/types'
 import { CalendarSources, type CalendarSourcesProps } from './CalendarSources'
 import { Logo } from './Logo'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
 import type { SettingsStore } from './settings'
+import { SyncStatusLine } from './SyncStatusLine'
 import { TopBar, type TopBarProps } from './TopBar'
 
 export interface Toast {
@@ -24,6 +26,9 @@ interface Props {
   /** A right-click on a calendar row in the sidebar. */
   onCalendarMenu: (sourceId: string, anchor: DOMRect) => void
   sources: CalendarSourcesProps
+  /** Whether the accounts can be reached, for the line at the bottom of the sidebar. */
+  sync: Pick<ReadonlyStore<SyncStatus>, 'get' | 'subscribe'>
+  onRetrySync: () => void
   topBar: Omit<TopBarProps, 'settings'>
 }
 
@@ -33,7 +38,7 @@ interface Props {
  */
 export function App(props: Props): JSX.Element {
   const { settings, sidebarPeeking } = props
-  const { sidebarSide, sidebarHidden, revealSidebarAtEdge } = useSelector(settings.state)
+  const { sidebarSide, sidebarHidden, revealSidebarAtEdge, use24Hour } = useSelector(settings.state)
   const peeking = useSelector(sidebarPeeking)
   const right = sidebarSide === 'right'
   const classes = [
@@ -66,6 +71,7 @@ export function App(props: Props): JSX.Element {
           <div className="sidebar-scroll" id="calendar-sources">
             <CalendarSources {...props.sources} />
           </div>
+          <SyncStatusLine status={props.sync} use24Hour={use24Hour} onRetry={props.onRetrySync} />
         </aside>
         <main className="main">
           <header className="topbar" id="topbar">

@@ -157,6 +157,18 @@ export interface EventsResult {
   errors: SourceError[]
 }
 
+/**
+ * Whether MyCal reaches the calendar accounts. `offline` is no connection; `error` is an answer that was
+ * a refusal, such as an expired sign-in. In both, MyCal shows the events it holds on this Mac.
+ */
+export interface SyncStatus {
+  state: 'ok' | 'offline' | 'error'
+  /** When an account last answered, as a timestamp; null if none has since MyCal started. */
+  lastSuccess: number | null
+  /** What went wrong, in words for the user. Empty when `state` is `ok`. */
+  message: string
+}
+
 export type MacAccess = 'granted' | 'notDetermined' | 'writeOnly' | 'denied' | 'unsupported'
 
 /** A calendar from macOS Calendar (iCloud, Exchange, local and so on), read through EventKit. */

@@ -80,6 +80,9 @@ export function registerIpc(testMode: TestMode | null): void {
     onEventsChanged: () => {
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channels.onEventsChanged)
     },
+    onSyncStatus: (status) => {
+      for (const win of BrowserWindow.getAllWindows()) win.webContents.send(channels.onSyncStatus, status)
+    },
   })
   const mac = createEventKit(testMode?.helper ?? helperPath())
 
@@ -156,6 +159,7 @@ export function registerIpc(testMode: TestMode | null): void {
   ipcMain.handle(channels.setAppearance, (_e, appearance: 'system' | 'light' | 'dark') => {
     nativeTheme.themeSource = appearance
   })
+  ipcMain.handle(channels.syncStatus, () => accounts.syncStatus())
   ipcMain.handle(channels.googleClient, async () => googleClient.status())
   ipcMain.handle(channels.saveGoogleClient, async (_e, client: GoogleClient | null) => googleClient.save(client))
   ipcMain.handle(channels.copyText, async (_e, text: string) => clipboard.writeText(text))

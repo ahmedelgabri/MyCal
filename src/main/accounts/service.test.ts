@@ -1,0 +1,97 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { Account, CalendarEvent, SyncStatus } from '../../shared/types'
+import type { Providers } from '../providers'
+import type { ProviderAdapter } from '../providers/types'
+import { openEventStore, type EventStore } from '../store/event-store'
+import { createAccountService, type AccountService } from './service'
+import type { AccountStore } from './store'
+
+const account: Account = { id: 'google:me@example.com', provider: 'google', email: 'me@example.com' }
+const week = { start: new Date('2026-11-16T00:00:00Z'), end: new Date('2026-11-23T00:00:00Z') }
+const standup: CalendarEvent = {
+  id: 'standup',
+  sourceId: `${account.id}/work`,
+  title: 'Standup',
+  start: '2026-11-18T09:00:00.000Z',
+  end: '2026-11-18T09:30:00.000Z',
+  allDay: false,
+  busy: true,
+  recurring: false,
+  editable: true,
+}
+
+/** A Google that answers, or one that cannot be reached: `fetch` throws a TypeError without a connection. */
+function google(reachable: boolean): Providers {
+  const answer = async <T>(value: T): Promise<T> => {
+    if (!reachable) throw new TypeError('fetch failed')
+    return value
+  }
+  // The service gets its access token with a real request to the token address.
+  vi.stubGlobal('fetch', async () => answer(Response.json({ access_token: 'token', expires_in: 3600 })))
+  const adapter: Partial<ProviderAdapter> = {
+    oauthClient: async () => ({ authorizeUrl: '', tokenUrl: 'https://token.invalid', clientId: 'id', scopes: [] }),
+    listCalendars: async () => answer([{ id: 'work', title: 'Work', writable: true }]),
+    fetchEvents: async () => answer([standup]),
+  }
+  return { google: adapter as ProviderAdapter }
+}
+
+/** MyCal as it starts: nothing in memory, only what is on disk in `events`. */
+function start(providers: Providers, events: EventStore): { service: AccountService; statuses: SyncStatus[] } {
+  const accounts: AccountStore = {
+    list: async () => [account],
+    getRefreshToken: async () => 'refresh-token',
+    save: vi.fn<AccountStore['save']>(),
+    remove: vi.fn<AccountStore['remove']>(),
+  }
+  const statuses: SyncStatus[] = []
+  const service = createAccountService(accounts, {
+    providers,
+    openBrowser: vi.fn<(url: string) => Promise<void>>(),
+    events,
+    staleAfterMs: 60_000,
+    onEventsChanged: vi.fn<() => void>(),
+    onSyncStatus: (status) => {
+      statuses.push(status)
+    },
+  })
+  return { service, statuses }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('account service without a connection', () => {
+  it('starts with the calendars and events it stored, and says it is offline', async () => {
+    const events = openEventStore(':memory:')
+    const online = start(google(true), events)
+    expect((await online.service.list()).accounts[0]?.calendars).toHaveLength(1)
+    expect((await online.service.events(week)).events).toHaveLength(1)
+
+    const offline = start(google(false), events)
+    const listed = await offline.service.list()
+    expect(listed.accounts[0]?.calendars.map((c) => c.title)).toEqual(['Work'])
+    expect(listed.errors).toHaveLength(1)
+    expect((await offline.service.events(week)).events.map((e) => e.title)).toEqual(['Standup'])
+    expect(offline.service.syncStatus()).toMatchObject({ state: 'offline', message: 'No connection to Google' })
+    expect(offline.statuses.at(-1)?.state).toBe('offline')
+  })
+
+  it('shows the part of a range it holds when the rest cannot be fetched', async () => {
+    const events = openEventStore(':memory:')
+    await start(google(true), events).service.events(week)
+
+    const wider = { start: week.start, end: new Date('2026-11-30T00:00:00Z') }
+    const result = await start(google(false), events).service.events(wider)
+    expect(result.events.map((e) => e.title)).toEqual(['Standup'])
+    expect(result.errors).toEqual([])
+  })
+
+  it('reports an error for a calendar it holds nothing of', async () => {
+    const result = await start(google(false), openEventStore(':memory:')).service.events(week)
+    expect(result.events).toEqual([])
+    expect(result.errors).toHaveLength(1)
+  })
+})

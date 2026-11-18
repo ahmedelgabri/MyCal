@@ -23,8 +23,23 @@ test('shows the events it holds when Google cannot be reached', async ({ page, g
   await signIn(page)
   await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
 
+  const status = page.locator('.sync-status')
+  await expect(status).toContainText('Connected')
+
   google.offline = true
   await page.reload()
   await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
   await expect(page.locator('.ev-title', { hasText: 'Lunch' })).toBeVisible()
+  await expect(status).toContainText('Offline')
+  await expect(status).toContainText('Events as of')
+
+  // Days that were never fetched have nothing to show, and that must not hide the days that were.
+  await page.locator('#next').click()
+  await page.locator('#today').click()
+  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+
+  // Back online: a click on the line tries again.
+  google.offline = false
+  await status.click()
+  await expect(status).toContainText('Connected')
 })

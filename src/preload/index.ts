@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
 import { channels, type CalendarApi } from '../shared/api'
+import type { SyncStatus } from '../shared/types'
 
 type Method = keyof CalendarApi
 
@@ -38,6 +39,12 @@ const api: CalendarApi = {
   saveGoogleClient: async (client) => invoke('saveGoogleClient', client),
   setMenuShortcuts: async (keys) => invoke('setMenuShortcuts', keys),
   setAppearance: async (appearance) => invoke('setAppearance', appearance),
+  syncStatus: async () => invoke('syncStatus'),
+  onSyncStatus: (listener) => {
+    ipcRenderer.on(channels.onSyncStatus, (_event, status: SyncStatus) => {
+      listener(status)
+    })
+  },
   onEventsChanged: (listener) => {
     ipcRenderer.on(channels.onEventsChanged, () => {
       listener()
