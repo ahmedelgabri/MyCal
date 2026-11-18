@@ -29,6 +29,37 @@ function watchData(): void {
   process.stdin.on('end', () => process.exit(0))
 }
 
+/** Adds an event as the real helper does, and returns it as EventKit would have it. */
+function create(): unknown {
+  const request = JSON.parse(readFileSync(0, 'utf8')) as {
+    calendarId: string
+    fields: { title: string; start: string; end: string; allDay: boolean }
+  }
+  const created = {
+    // As EventKit's IDs with MyCal's suffix: the event, then the start of the occurrence.
+    id: `created-${data.events.length + 1}@${request.fields.start}`,
+    calendarId: request.calendarId,
+    ...request.fields,
+    busy: true,
+    recurring: false,
+    editable: true,
+  }
+  data.events.push(created)
+  data.writes.push({ command, request })
+  writeFileSync(file, JSON.stringify(data))
+  return created
+}
+
+/** Records a change; a delete also takes the event away. */
+function write(request: Record<string, unknown>): unknown {
+  if (command === 'delete') {
+    data.events = data.events.filter((e) => e.id.slice(0, e.id.lastIndexOf('@')) !== request['eventId'])
+  }
+  data.writes.push({ command, request })
+  writeFileSync(file, JSON.stringify(data))
+  return { ok: true }
+}
+
 function result(): unknown {
   switch (command) {
     case 'status':
@@ -62,14 +93,12 @@ function result(): unknown {
       const [start = '', end = ''] = args
       return data.events.filter((e) => e.start < end && e.end > start)
     }
-    // Creating and moving need real EventKit IDs and times back; add them when a test needs them.
+    case 'create':
+      return create()
+    // Changing and moving need real EventKit IDs and times back; add them when a test needs them.
     case 'delete':
-    case 'set-color': {
-      const request = JSON.parse(readFileSync(0, 'utf8')) as Record<string, unknown>
-      data.writes.push({ command, request })
-      writeFileSync(file, JSON.stringify(data))
-      return { ok: true }
-    }
+    case 'set-color':
+      return write(JSON.parse(readFileSync(0, 'utf8')) as Record<string, unknown>)
     default:
       throw new Error(`Unknown command ${command}`)
   }

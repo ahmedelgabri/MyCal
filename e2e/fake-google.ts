@@ -226,7 +226,8 @@ function handleEvents(
     Object.assign(event, request.body)
     sendJson(res, 200, event)
   } else if (request.method === 'DELETE') {
-    calendar.events.splice(calendar.events.indexOf(event), 1)
+    // A series goes with its occurrences.
+    calendar.events = calendar.events.filter((e) => e !== event && e.recurringEventId !== event.id)
     sendJson(res, 204)
   } else {
     sendJson(res, 200, event)

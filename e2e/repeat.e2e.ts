@@ -104,3 +104,26 @@ test('creates a monthly event on a weekday of the month', async ({ page, google 
     .poll(() => google.calendars[0]?.events.find((e) => e.summary === 'Board')?.recurrence)
     .toEqual([expect.stringMatching(/^RRULE:FREQ=MONTHLY;BYDAY=(?:-1|[1-4])[A-Z]{2}$/u)])
 })
+
+const eventIds = (google: FakeGoogle): string[] => google.calendars[0]?.events.map((e) => e.id) ?? []
+
+async function deleteTeamSync(page: Page, scope: 'This event' | 'All events'): Promise<void> {
+  await signIn(page)
+  await page.locator('.ev-title', { hasText: 'Team sync' }).click()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog', { name: 'Delete recurring event' }).getByRole('button', { name: scope }).click()
+  await expect(page.locator('.ev-title', { hasText: 'Team sync' })).toHaveCount(0)
+}
+
+test('deletes one day of a series and leaves the series', async ({ page, google }) => {
+  addSeries(google, ['RRULE:FREQ=WEEKLY'])
+  await deleteTeamSync(page, 'This event')
+  await expect.poll(() => eventIds(google)).not.toContain('weekly_today')
+  expect(eventIds(google)).toContain('weekly')
+})
+
+test('deletes a whole series', async ({ page, google }) => {
+  addSeries(google, ['RRULE:FREQ=WEEKLY'])
+  await deleteTeamSync(page, 'All events')
+  await expect.poll(() => eventIds(google)).not.toContain('weekly')
+})

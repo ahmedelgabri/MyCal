@@ -1,4 +1,7 @@
-import { EMAIL, expect, lastLane, pick, signIn, test } from './app'
+import type { Locator, Page } from '@playwright/test'
+
+import { EMAIL, expect, lastLane, pick, signIn, test, today } from './app'
+import type { FakeGoogle } from './fake-google'
 
 test('moves an event to another calendar of the same account', async ({ page, google }) => {
   await signIn(page)
@@ -191,4 +194,51 @@ test('invites guests to a new event, and removes one later without losing the ot
     'PATCH none',
     'DELETE all',
   ])
+})
+
+/** Start and end of the standup at the account, in milliseconds. */
+function standupTimes(google: FakeGoogle): number[] {
+  const standup = google.calendars[0]?.events.find((e) => e.id === 'standup')
+  return [standup?.start.dateTime, standup?.end.dateTime].map((time) => Date.parse(time ?? ''))
+}
+
+/** How many pixels an hour is tall in the time grid. */
+const hourHeight = async (page: Page): Promise<number> =>
+  page.evaluate(() => {
+    const [ten = 0, eleven = 0] = ['10:00:00', '11:00:00'].map(
+      (time) => document.querySelector(`[data-time="${time}"]`)?.getBoundingClientRect().top,
+    )
+    return eleven - ten
+  })
+
+const boxOf = async (event: Locator): Promise<{ x: number; y: number; width: number; height: number }> =>
+  event.evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect()
+    return { x, y, width, height }
+  })
+
+async function dragDown(page: Page, from: { x: number; y: number }, by: number): Promise<void> {
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x, from.y + by, { steps: 6 })
+  await page.mouse.up()
+}
+
+test('moves an event by dragging it, and makes it longer by dragging its lower edge', async ({ page, google }) => {
+  await signIn(page)
+  const standup = page.locator('.nt-event', { hasText: 'Standup' })
+  const hour = await hourHeight(page)
+
+  const before = await boxOf(standup)
+  await dragDown(page, { x: before.x + before.width / 2, y: before.y + before.height / 2 }, hour)
+  await expect.poll(() => standupTimes(google)).toEqual([Date.parse(today(10, 30)), Date.parse(today(11))])
+
+  // Until the account has the move, the event cannot be changed again.
+  await expect(standup).not.toHaveClass(/is-saving/u)
+  // The edge to drag by appears when the pointer is over the event.
+  await page.mouse.move(0, 0)
+  await standup.hover()
+  const after = await boxOf(standup)
+  await dragDown(page, { x: after.x + after.width / 2, y: after.y + after.height - 2 }, hour)
+  await expect.poll(() => standupTimes(google)).toEqual([Date.parse(today(10, 30)), Date.parse(today(12))])
 })
