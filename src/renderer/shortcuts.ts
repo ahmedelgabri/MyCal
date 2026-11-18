@@ -1,10 +1,10 @@
 import type { CalendarEvent } from '../shared/types'
-import type { CalendarView } from './calendar-view'
+import type { CalendarHandle } from './calendar-view'
 import { DAY_COUNTS } from './panning'
 import { EXTRA_KEYS, keyFromEvent, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
 
 interface Deps {
-  view: CalendarView
+  view: CalendarHandle
   showDays: (count: number) => void
   keys: () => Record<ShortcutAction, string>
   /** The event whose popover is open, if any. */

@@ -1,5 +1,6 @@
 import FullCalendar, {
   joinClassNames,
+  type CalendarApi,
   type CalendarOptions,
   type CalendarRef,
   type EventInput,
@@ -12,9 +13,8 @@ import formaTheme from '@fullcalendar/react/themes/forma'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
 
 import '@fullcalendar/react/skeleton.css'
-import { createRef } from 'react'
+import { useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type JSX, type Ref } from 'react'
 import { flushSync } from 'react-dom'
-import { createRoot } from 'react-dom/client'
 
 import { startMs } from '../shared/event-time'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
@@ -92,7 +92,7 @@ interface Options {
   onDatesChange(view: { type: ViewName; start: Date; end: Date; current: Date }): void
 }
 
-export interface CalendarView {
+export interface CalendarHandle {
   today: () => void
   prev: () => void
   next: () => void
@@ -152,7 +152,22 @@ function slotUnder(e: MouseEvent): { start: Date; allDay: boolean } | null {
 
 type Drawn = Stacked & { color: string }
 
-export function createCalendarView(el: HTMLElement, options: Options): CalendarView {
+/** What steers FullCalendar for the component below: its options, and what to do once it is drawn. */
+interface Controller {
+  calendarOptions: CalendarOptions
+  viewOptions: () => CalendarOptions
+  /** Called once FullCalendar is on screen. */
+  start: (api: CalendarApi) => void
+  stop: () => void
+  handle: CalendarHandle
+}
+
+/** `redraw` draws the component again, with the view options of that moment. */
+function createController(el: HTMLElement, options: Options, redraw: () => void): Controller {
+  // Ends the listeners on the calendar's element when the component goes.
+  const stopped = new AbortController()
+  const { signal } = stopped
+
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
   let cache: { key: string; start: Date; end: Date; events: CalendarEvent[] } | undefined
   // Fetches can overlap, such as the first, empty load and the reload after a sign-in. Only the newest may
@@ -248,7 +263,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   }
 
   // The first day shown in the day and week views. FullCalendar draws more days around it, see panning.ts.
-  let focus = startOfDay(new Date())
+  let focus = startOfWeek(startOfDay(new Date()), options.settings().weekStart)
   // How far, in pixels, a pan has moved past the focus day's left edge.
   let focusOffset = 0
   // The grid's width without the hour labels. A guess until the grid exists and can be measured.
@@ -370,6 +385,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   const calendarOptions: CalendarOptions = {
     plugins: [timeGridPlugin, dayGridPlugin, multiMonthPlugin, interactionPlugin, formaTheme, scrollSyncPlugin],
     initialView: 'timeGridWeek',
+    initialDate: addDays(focus, -PAN_VIEWS.timeGridWeek.buffer),
     headerToolbar: false,
     height: '100%',
     nowIndicator: true,
@@ -556,8 +572,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     },
 
     datesSet: ({ view }) => {
-      // The first draw reports its dates before the calendar's API exists; `show` below places it.
-      if (!calendarRef.current) return
+      // The first draw reports its dates before the calendar's API is here; `start` below places it.
+      if (!started) return
       if (isPanView(view.type)) place()
       else if (view.type === YEAR_VIEW) year.place()
       else month.place()
@@ -578,18 +594,12 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     else placeView()
   })
 
-  // FullCalendar is a React component; MyCal draws it here and steers it through its API. Each draw
-  // finishes before the next line runs, since the code below reads the grid right after a change.
-  const root = createRoot(el)
-  const calendarRef = createRef<CalendarRef>()
+  // Each draw finishes before the next line runs, since the code below reads the grid right after a change.
   function draw(): void {
-    flushSync(() => {
-      root.render(<FullCalendar ref={calendarRef} {...calendarOptions} {...viewOptions()} />)
-    })
+    flushSync(redraw)
   }
-  draw()
-  if (!calendarRef.current) throw new Error('FullCalendar did not start')
-  const calendar = calendarRef.current.getApi()
+  let started = false
+  let calendar: CalendarApi
 
   // What was last reported as in view, to carry a date from one view to the next.
   let inView = { start: focus, end: focus }
@@ -689,7 +699,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       allDayRow.changed(false)
       if (day.getTime() !== focus.getTime()) reportDays(columns, index, visible)
     },
-    { capture: true, passive: true },
+    { capture: true, passive: true, signal },
   )
   // The drawn range moves only once a pan has come to rest. Moving it in the middle of a pan means
   // setting the scroll position while the trackpad's momentum is still setting it too.
@@ -710,7 +720,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       })
       place()
     },
-    { capture: true, passive: true },
+    { capture: true, passive: true, signal },
   )
 
   function applyViewOptions(): void {
@@ -719,24 +729,32 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   }
 
   // FullCalendar has no hooks for these. Events handle their own right-click first and prevent the default.
-  el.addEventListener('contextmenu', (e) => {
-    if (e.defaultPrevented) return
-    const slot = slotUnder(e)
-    if (!slot) return
-    e.preventDefault()
-    options.onEmptyContextMenu(slot.start, slot.allDay)
-  })
+  el.addEventListener(
+    'contextmenu',
+    (e) => {
+      if (e.defaultPrevented) return
+      const slot = slotUnder(e)
+      if (!slot) return
+      e.preventDefault()
+      options.onEmptyContextMenu(slot.start, slot.allDay)
+    },
+    { signal },
+  )
   // The browser's own double-click, so it follows the macOS double-click speed. One hour, or one day.
-  el.addEventListener('dblclick', (e) => {
-    if (e.target instanceof Element && e.target.closest('.nt-event')) return
-    const slot = slotUnder(e)
-    if (!slot) return
-    const { start, allDay } = slot
-    const end = allDay
-      ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
-      : new Date(start.getTime() + 60 * 60 * 1000)
-    options.onSelect(start, end, allDay)
-  })
+  el.addEventListener(
+    'dblclick',
+    (e) => {
+      if (e.target instanceof Element && e.target.closest('.nt-event')) return
+      const slot = slotUnder(e)
+      if (!slot) return
+      const { start, allDay } = slot
+      const end = allDay
+        ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
+        : new Date(start.getTime() + 60 * 60 * 1000)
+      options.onSelect(start, end, allDay)
+    },
+    { signal },
+  )
 
   function moved(
     event: { start: Date | null; end: Date | null; allDay: boolean; extendedProps: Record<string, unknown> },
@@ -761,7 +779,6 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     options.onEventMove(original, movedFields(fieldsOf(original), event.start, event.end, event.allDay), revert)
   }
 
-  show(firstDay('timeGridWeek', new Date()))
   let { weekStart } = options.settings()
 
   /** The date to keep when the view changes: today when it is in view, otherwise where the view starts. */
@@ -806,7 +823,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     if (fromYear) calendar.refetchEvents()
   }
 
-  return {
+  const handle: CalendarHandle = {
     today: () => {
       goTo(new Date())
     },
@@ -859,4 +876,56 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       return drawn()
     },
   }
+
+  return {
+    calendarOptions,
+    viewOptions,
+    start(api) {
+      calendar = api
+      started = true
+      place()
+    },
+    stop() {
+      stopped.abort()
+      sizes.disconnect()
+    },
+    handle,
+  }
+}
+
+interface Props {
+  options: Options
+  /** How the rest of the app steers the calendar. */
+  handle: Ref<CalendarHandle | null>
+}
+
+/**
+ * The calendar grid. FullCalendar draws it; a controller made for this element steers FullCalendar
+ * through its API, since panning, the endless month and the year need more than its options give.
+ */
+export function CalendarView({ options, handle }: Props): JSX.Element {
+  const el = useRef<HTMLDivElement>(null)
+  const calendarRef = useRef<CalendarRef>(null)
+  const [, redraw] = useReducer((draws: number) => draws + 1, 0)
+  const [controller, setController] = useState<Controller | null>(null)
+
+  // The controller measures the element for the column width, so the element is there before FullCalendar.
+  useLayoutEffect(() => {
+    const made = el.current ? createController(el.current, options, redraw) : null
+    setController(made)
+    return (): void => made?.stop()
+  }, [options])
+  useLayoutEffect(() => {
+    const api = calendarRef.current?.getApi()
+    if (controller && api) controller.start(api)
+  }, [controller])
+  useImperativeHandle<CalendarHandle | null, CalendarHandle | null>(handle, () => controller?.handle ?? null, [
+    controller,
+  ])
+
+  return (
+    <div className="calendar" id="calendar" ref={el}>
+      {controller && <FullCalendar ref={calendarRef} {...controller.calendarOptions} {...controller.viewOptions()} />}
+    </div>
+  )
 }

@@ -2,13 +2,14 @@ import '@fontsource-variable/inter'
 import './app.css'
 import { QueryClient } from '@tanstack/react-query'
 import { createStore } from '@tanstack/react-store'
+import { createRef, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
 import { isFeedSource } from '../shared/sources'
 import type { Provider, SyncStatus } from '../shared/types'
 import { App, type Toast } from './App'
-import { createCalendarView, type ViewName } from './calendar-view'
+import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openColorPicker } from './ColorPicker'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
@@ -199,11 +200,58 @@ setInterval(() => {
 }, SYNC_EVERY_MS)
 const shownDates = createStore<ShownDates | null>(null)
 
-// The whole window is drawn first, at once; FullCalendar then fills the #calendar element it finds there.
+const viewRef = createRef<CalendarHandle>()
+const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
+  colorOf: (sourceId) => sources.colorOf(sourceId),
+  orderOf: (sourceId) => sources.calendars().findIndex((calendar) => calendar.sourceId === sourceId),
+  isVisible: (sourceId) => sources.isVisible(sourceId),
+  settings: () => settings.get(),
+  onGuestDrag: () => {
+    toast('To move this event for everyone, open it in Google Calendar.')
+  },
+  onEventClick: (event, anchor) => {
+    // A working location is changed from a short menu rather than read in a popover.
+    if (event.workingLocation) void menus.forWorkingLocation(event)
+    else popover.open(event, anchor)
+  },
+  onEventContextMenu: (event) => {
+    popover.close()
+    void menus.forEvent(event)
+  },
+  handlers: {
+    toggleAllDay: () => {
+      settings.update({ allDayCollapsed: !settings.get().allDayCollapsed })
+    },
+    ...zoneHandlers(settings),
+  },
+  onEmptyContextMenu: (start, allDay) => {
+    popover.close()
+    void menus.forEmptyTime(start, allDay)
+  },
+  onEventMove: (event, fields, revert) => {
+    void actions.move(event, fields, revert)
+  },
+  onSelect: (start, end, allDay) => {
+    void actions.create(start, end, allDay)
+  },
+  onErrors: (errors) => {
+    sources.eventErrors.setState(() => errors)
+  },
+  onDatesChange: (dates) => {
+    shownDates.setState(() => dates)
+    const { type, start, end, current } = dates
+    writeSetting(VIEW_KEY, type)
+    // A month is already obvious in the mini calendar; highlight only weeks and days.
+    mini.show(current, type === 'dayGridMonth' || type === 'multiMonthYear' ? null : { start, end })
+  },
+}
+
+// The whole window is drawn first, at once, so the calendar can be steered from the next line on.
 flushSync(() => {
   createRoot(byId('root', HTMLDivElement)).render(
     <App
       queryClient={queryClient}
+      calendar={{ options: calendarOptions, handle: viewRef }}
       settings={settings}
       sidebarPeeking={sidebarPeeking}
       toast={toastState}
@@ -272,50 +320,11 @@ flushSync(() => {
   )
 })
 
-const view = createCalendarView(byId('calendar', HTMLDivElement), {
-  colorOf: (sourceId) => sources.colorOf(sourceId),
-  orderOf: (sourceId) => sources.calendars().findIndex((calendar) => calendar.sourceId === sourceId),
-  isVisible: (sourceId) => sources.isVisible(sourceId),
-  settings: () => settings.get(),
-  onGuestDrag: () => {
-    toast('To move this event for everyone, open it in Google Calendar.')
-  },
-  onEventClick: (event, anchor) => {
-    // A working location is changed from a short menu rather than read in a popover.
-    if (event.workingLocation) void menus.forWorkingLocation(event)
-    else popover.open(event, anchor)
-  },
-  onEventContextMenu: (event) => {
-    popover.close()
-    void menus.forEvent(event)
-  },
-  handlers: {
-    toggleAllDay: () => {
-      settings.update({ allDayCollapsed: !settings.get().allDayCollapsed })
-    },
-    ...zoneHandlers(settings),
-  },
-  onEmptyContextMenu: (start, allDay) => {
-    popover.close()
-    void menus.forEmptyTime(start, allDay)
-  },
-  onEventMove: (event, fields, revert) => {
-    void actions.move(event, fields, revert)
-  },
-  onSelect: (start, end, allDay) => {
-    void actions.create(start, end, allDay)
-  },
-  onErrors: (errors) => {
-    sources.eventErrors.setState(() => errors)
-  },
-  onDatesChange: (dates) => {
-    shownDates.setState(() => dates)
-    const { type, start, end, current } = dates
-    writeSetting(VIEW_KEY, type)
-    // A month is already obvious in the mini calendar; highlight only weeks and days.
-    mini.show(current, type === 'dayGridMonth' || type === 'multiMonthYear' ? null : { start, end })
-  },
-})
+function startedView(): CalendarHandle {
+  if (!viewRef.current) throw new Error('The calendar did not start')
+  return viewRef.current
+}
+const view = startedView()
 
 window.calendar.onEventsChanged(() => {
   view.reload()

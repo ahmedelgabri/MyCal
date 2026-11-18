@@ -1,8 +1,9 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type ReadonlyStore, type Store } from '@tanstack/react-store'
-import type { JSX } from 'react'
+import type { ComponentProps, JSX } from 'react'
 
 import type { AccountWithCalendars, SyncStatus } from '../shared/types'
+import { CalendarView } from './calendar-view'
 import { CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
 import { Logo } from './Logo'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
@@ -32,11 +33,11 @@ interface Props {
   onRetrySync: () => void
   onSignInAgain: (account: AccountWithCalendars) => void
   topBar: Omit<TopBarProps, 'settings'>
+  calendar: ComponentProps<typeof CalendarView>
 }
 
 /**
- * MyCal's window: the sidebar with the mini month and calendar lists, the top bar, and the element
- * FullCalendar draws the grid into. FullCalendar manages that element's contents itself.
+ * MyCal's window: the sidebar with the mini month and calendar lists, the top bar, and the calendar.
  */
 export function App(props: Props): JSX.Element {
   const { settings, sidebarPeeking } = props
@@ -81,7 +82,7 @@ export function App(props: Props): JSX.Element {
             <TopBar {...props.topBar} settings={settings} />
           </header>
           <SignedOutBanner onSignIn={props.onSignInAgain} />
-          <div className="calendar" id="calendar" />
+          <CalendarView {...props.calendar} />
         </main>
       </div>
       {sidebarHidden && revealSidebarAtEdge && (
