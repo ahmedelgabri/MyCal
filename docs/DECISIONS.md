@@ -2,6 +2,16 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-18: Published builds, each user's own Google project, a self-signed certificate
+
+**Decision.** CI publishes a DMG for every push to `main`. It carries no Google client: MyCal asks each user for a client ID and secret from their own Google Cloud project and stores them encrypted. Builds are signed with one self-signed certificate.
+
+**Why.** Testers should not need Nix and Xcode to try MyCal, and the builder's Google project should not be shared with them. A build made with `.env.local` still carries that client, for the builder's own use.
+
+**Why a self-signed certificate.** macOS ties "Always Allow" for a Keychain item to the app's signature. An ad hoc signature is different for every build, so every update asked for the password again. With one certificate, every build is "identifier `local.mycal` and this certificate" to the Keychain. It is free; an Apple Developer ID would also remove the "unverified developer" warning, for a yearly fee, and can replace it later.
+
+**What we accepted.** The certificate's key is a repository secret; anyone with it could sign an app that the Keychain takes for MyCal. Each user must create a Google project before the first sign-in.
+
 ## 2026-11-17: React, with shadcn on Base UI
 
 **Decision.** The renderer moves from Preact to React 19, with `@fullcalendar/react`, `@tanstack/react-query` for data loaded from the main process and `@tanstack/react-store` for shared state. Dialogs, menus, pickers and Settings are built on shadcn components with Base UI underneath, in shadcn's Mira style, styled with Tailwind 4. The calendar grid keeps MyCal's own look and colors on FullCalendar's plain Forma theme.

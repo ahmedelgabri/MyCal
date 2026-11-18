@@ -61,9 +61,35 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-
       - name: Install dependencies
         run: nix develop --command pnpm install --frozen-lockfile
-      # Without OAuth client IDs the app builds but cannot sign in, so the DMG is not uploaded.
+      # Signed with the repository's own certificate, every build is the same app to the Keychain; see
+      # scripts/sign-app.mjs. Without the secrets, as in a pull request from a fork, the app stays ad hoc signed.
+      - name: Import the signing certificate
+        if: env.MACOS_CERTIFICATE_P12 != ''
+        env:
+          # Repository secrets, not a deployment environment: the certificate is self-signed and only makes
+          # builds look alike to the Keychain, and an environment would also gate the builds of pull requests.
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }} # zizmor: ignore[secrets-outside-env]
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }} # zizmor: ignore[secrets-outside-env]
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          printf '%s' "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          rm "$RUNNER_TEMP/certificate.p12"
+          echo "MYCAL_SIGN_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+      # The build carries no Google client: each user enters their own at the first start. The version is
+      # the one in package.json plus the commit, such as 0.1.0-g1a2b3c4; "g" keeps it a valid version when
+      # the commit hash is all digits.
       - name: Build helper, app and DMG
-        run: nix develop --command pnpm dist
+        run: |
+          version="$(jq -r .version package.json)-g$(git rev-parse --short=7 HEAD)"
+          nix develop --command pnpm dist "-c.extraMetadata.version=$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+        id: dist
       # Runs the app built above against fake calendar data; see AGENTS.md. Electron downloads its binary lazily.
       - name: End-to-end tests
         run: nix develop --command bash -c 'pnpm exec install-electron && pnpm exec playwright test'
@@ -71,3 +97,32 @@ jobs:
       # listed in electron-builder.yml, with an empty profile.
       - name: Start the packaged app
         run: nix develop --command pnpm test:packaged
+      - name: Keep the DMG for the release
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dmg
+          path: dist/*.dmg
+          if-no-files-found: error
+          retention-days: 1
+    outputs:
+      version: ${{ steps.dist.outputs.version }}
+
+  release:
+    name: Publish the DMG
+    # Every push to main becomes a release, so testers can install without building.
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the release and its tag
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dmg
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: gh release create "v$VERSION" ./*.dmg --target "$GITHUB_SHA" --title "MyCal $VERSION" --generate-notes

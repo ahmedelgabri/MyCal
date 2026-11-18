@@ -81,6 +81,11 @@
       "rules": { "import/unambiguous": "off" }
     },
     {
+      // Build scripts read their settings from the environment, and electron-builder wants a default export.
+      "files": ["scripts/*.mjs"],
+      "rules": { "node/no-process-env": "off", "import/no-default-export": "off" }
+    },
+    {
       // Unit tests set TZ to pin time zones; end-to-end tests pass test mode settings to the app.
       "files": ["**/*.test.ts", "e2e/**/*.ts"],
       "rules": { "node/no-process-env": "off" }

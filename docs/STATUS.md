@@ -27,7 +27,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 | Google display | Event colors, invitation answers (not answered, maybe), working location labels with a toggle, long timed events in the all-day row, a lighter fill for free events. |
 | Security | Only http, https and mailto links leave the app; the window never navigates. |
 | UI | FullCalendar 7 with Forma, styled after Notion Calendar. Light and dark. |
-| Packaging | `pnpm dist` builds an ad-hoc signed Apple Silicon DMG named MyCal. |
+| Packaging | `pnpm dist` builds an Apple Silicon DMG named MyCal. CI publishes one as a GitHub release for every push to `main`, versioned `0.1.0-g<commit>`, without a Google client: each user enters their own at the first start. Builds are signed with a self-signed certificate when one is set up (`scripts/make-signing-certificate.sh`), otherwise ad hoc. |
 | Repository | `git@github.com:ahmedelgabri/MyCal.git`, branch `main`. |
 | Tests | 107 unit tests. End-to-end tests with Playwright run the built app against a fake Google server and a fake EventKit helper, in CI on macOS. |
 

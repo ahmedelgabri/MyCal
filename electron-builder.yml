@@ -7,6 +7,8 @@ files:
   - package.json
   # The Dock icons. The main process loads them from here; the build does not copy them into out/.
   - resources/brand/**/*
+# Signs with a certificate when one is set up, so the Keychain remembers MyCal from build to build.
+afterSign: scripts/sign-app.mjs
 extraResources:
   - from: resources/bin/eventkit-helper
     to: bin/eventkit-helper
