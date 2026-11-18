@@ -97,7 +97,7 @@ function openWindow(): void {
 
 async function start(): Promise<void> {
   await app.whenReady()
-  registerIpc(testMode)
+  registerIpc(testMode, openWindow)
   installMenu()
   // "About MyCal" shows MyCal's version; under `pnpm dev` it would show Electron's.
   app.setAboutPanelOptions({ applicationName: 'MyCal', applicationVersion: app.getVersion() })

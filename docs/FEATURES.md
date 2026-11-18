@@ -110,10 +110,10 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. Planned: `⌘K` 
 
 | Feature | State | Notes |
 | --- | --- | --- |
-| Event reminders | ⬜ | From Google reminders and calendar defaults, and EventKit alarms. Checked against fresh data just before alerting. |
-| Join from the notification | ⬜ | Join button for meeting links. Clicking the notification opens the event. |
-| Notifications per calendar | ⬜ | On or off per calendar, to avoid double alerts with Google Calendar and macOS Calendar. |
-| No alerts for blocks and mirrors | ⬜ |  |
+| Event reminders | 🧪 | For Google calendars, from each event's own alert times or the calendar's defaults. The event is read again just before the alert; one that moved, was deleted or was declined stays quiet. Calendars on this Mac are left to macOS, which shows their alerts itself. Can be turned off in Settings. |
+| Join from the notification | 🧪 | Join button for meeting links. Clicking the notification opens MyCal on the event's day with its details. |
+| Notifications per calendar | 🧪 | Right-click a Google calendar in the sidebar and choose "Turn notifications off". |
+| No alerts for blocks and mirrors | 🧪 | Blocks, working locations, declined events and events not sent yet never alert. Mirrors are not built yet. |
 
 ## Speed and background
 

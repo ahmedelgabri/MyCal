@@ -22,6 +22,10 @@ export interface Settings {
   appearance: Appearance
   /** macOS opens MyCal at login, in the menu bar only, so changes are sent and events stay fresh. */
   openAtLogin: boolean
+  /** macOS notifications for events on account calendars, at the alert times each event has. */
+  notifications: boolean
+  /** Source IDs of calendars that show no notifications. */
+  mutedCalendars: string[]
   /** Keys the user picked, in accelerator format; actions not listed use their default. */
   shortcuts: Partial<Record<ShortcutAction, string>>
   /** 0 is Sunday, 1 is Monday, as in Date.getDay(). */
@@ -54,6 +58,8 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   appearance: 'system',
   openAtLogin: false,
+  notifications: true,
+  mutedCalendars: [],
   shortcuts: {},
   weekStart: 1,
   use24Hour: true,

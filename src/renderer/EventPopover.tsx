@@ -2,13 +2,13 @@ import { createStore, useSelector } from '@tanstack/react-store'
 import type { CSSProperties, JSX } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { meetingLink } from '../shared/meeting'
 import { isMacSource } from '../shared/sources'
 import type { CalendarEvent, Guest, InviteReply, InviteResponse } from '../shared/types'
 import { AnchoredPopover } from './AnchoredPopover'
 import { Button } from './components/ui/button'
 import { formatEventTime } from './dates'
 import { Icon, ICONS } from './icons'
-import { meetingLink } from './meeting'
 
 const RESPONSE_LABELS: Record<InviteResponse, string> = {
   pending: 'Not answered',

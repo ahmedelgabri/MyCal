@@ -1,7 +1,8 @@
+import { meetingLink } from '../shared/meeting'
+import { isMacSource } from '../shared/sources'
 import type { CalendarChoice, CalendarEvent } from '../shared/types'
 import { promptText } from './Dialogs'
 import type { EventActions } from './event-actions'
-import { meetingLink } from './meeting'
 import { showMenu } from './Menu'
 import { calendarMenu, emptyTimeMenu, eventMenu, workingLocationMenu } from './menu-items'
 
@@ -12,6 +13,8 @@ interface Deps {
   toggleVisible: (sourceId: string) => void
   showOnly: (sourceId: string) => void
   changeColor: (sourceId: string, anchor: DOMRect) => void
+  isMuted: (sourceId: string) => boolean
+  toggleMuted: (sourceId: string) => void
 }
 
 /** Shows the right-click menus as native macOS menus and runs the chosen item. */
@@ -70,11 +73,14 @@ export function createContextMenus(deps: Deps): {
         visible: deps.isVisible(sourceId),
         writable: deps.writableCalendars().some((c) => c.sourceId === sourceId),
         isDefault: deps.actions.defaultCalendar() === sourceId,
+        // macOS shows the alerts of the calendars on this Mac itself.
+        ...(isMacSource(sourceId) ? {} : { muted: deps.isMuted(sourceId) }),
       })
       const choice = await showMenu(items)
       if (choice === 'only') deps.showOnly(sourceId)
       else if (choice === 'toggle') deps.toggleVisible(sourceId)
       else if (choice === 'color') deps.changeColor(sourceId, anchor)
+      else if (choice === 'mute') deps.toggleMuted(sourceId)
       else if (choice === 'default') deps.actions.setDefaultCalendar(sourceId)
     },
   }

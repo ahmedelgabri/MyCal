@@ -176,6 +176,7 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
         </DialogHeader>
         <Section title="General">
           <Toggle store={store} name="openAtLogin" label="Open at login, in the menu bar" />
+          <Toggle store={store} name="notifications" label="Notify me before events" />
         </Section>
         <Section title="Appearance">
           <Choice

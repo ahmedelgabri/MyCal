@@ -49,6 +49,10 @@ export interface AccountService {
   events: (range: TimeRange) => Promise<EventsResult>
   /** Whether the accounts were reachable the last time MyCal tried. */
   syncStatus: () => SyncStatus
+  /** The events the store holds for a range, without asking the accounts. */
+  storedEvents: (range: TimeRange) => Promise<CalendarEvent[]>
+  /** Fetches one calendar's events for a range now, stores them and returns them. */
+  refreshEvents: (sourceId: string, range: TimeRange) => Promise<CalendarEvent[]>
   /**
    * Fills the store around today, from 3 months back to 12 months ahead, for every calendar whose stored
    * copy of that span is missing or older than 6 hours. After it, moving through the calendar draws from
@@ -319,6 +323,22 @@ export function createAccountService(
     },
 
     syncStatus: () => sync,
+
+    async storedEvents(range: TimeRange): Promise<CalendarEvent[]> {
+      const accounts = await store.list()
+      return accounts.flatMap((account) =>
+        (calendarLists.get(account.id) ?? stored.calendars(account.id) ?? []).flatMap(
+          (calendar) => stored.readAny(calendarSourceId(account.id, calendar.id), range).events,
+        ),
+      )
+    },
+
+    async refreshEvents(sourceId: string, range: TimeRange): Promise<CalendarEvent[]> {
+      const { account, calendar, token } = await locate(sourceId)
+      const fresh = await reach(async () => providers[account.provider].fetchEvents(token, calendar, sourceId, range))
+      if (stored.write(sourceId, range, fresh, Date.now())) onEventsChanged()
+      return fresh
+    },
 
     async fillStore(now = new Date()): Promise<void> {
       const range = {

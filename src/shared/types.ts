@@ -46,6 +46,8 @@ export interface CalendarEvent {
   guests?: Guest[]
   /** An occurrence of a recurring series. */
   recurring: boolean
+  /** When to alert before the start, in minutes, as set at the account. Unset for no alert. */
+  reminders?: number[]
   /** A change made in MyCal that the account has not confirmed yet: it is on its way, or waits for a connection. */
   pending?: boolean
   /** False when the calendar is read-only or someone else organizes the event. */
@@ -201,4 +203,12 @@ export interface CalendarChoice {
   color: string
   /** New events here can be out of office, focus time or a working location. */
   specialTypes?: boolean
+}
+
+/** What the main process needs to know to show notifications, also while no window is open. */
+export interface NotificationPrefs {
+  enabled: boolean
+  /** Source IDs of the calendars that stay quiet. */
+  muted: string[]
+  use24Hour: boolean
 }

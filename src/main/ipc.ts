@@ -16,11 +16,13 @@ import type {
   GoogleClient,
   InviteReply,
   EventsResult,
+  NotificationPrefs,
   Provider,
   WorkingLocationChange,
 } from '../shared/types'
 import { createAccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
+import { startAlerts } from './alerts'
 import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
 import { createGoogleClientStore } from './google-client'
@@ -79,7 +81,7 @@ function notice(lines: string[]): void {
   if (lines.length > 0) send(channels.onNotice, lines.join('\n'))
 }
 
-export function registerIpc(testMode: TestMode | null): void {
+export function registerIpc(testMode: TestMode | null, openWindow: () => void): void {
   const codec = testMode ? plainCodec : keychainCodec
   const store = createAccountStore(path.join(app.getPath('userData'), 'accounts.json'), codec)
   // Test mode never uses the client built into this build: that one belongs to a real Google project.
@@ -248,6 +250,24 @@ export function registerIpc(testMode: TestMode | null): void {
     // Under `pnpm dev` this would register Electron itself as a login item.
     if (app.isPackaged) app.setLoginItemSettings({ openAtLogin })
   })
+  // A test run shows no notifications on the Mac it runs on.
+  const alerts = testMode
+    ? null
+    : startAlerts({
+        file: path.join(app.getPath('userData'), 'notifications.json'),
+        storedEvents: accounts.storedEvents,
+        refreshEvents: accounts.refreshEvents,
+        refreshAhead: accounts.events,
+        onOpenEvent: () => {
+          openWindow()
+          // A window that is open asks for the event now; one that just opened asks when it has loaded.
+          send(channels.onShowEvent)
+        },
+      })
+  ipcMain.handle(channels.setNotifications, (_e, prefs: NotificationPrefs) => {
+    alerts?.setPrefs(prefs)
+  })
+  ipcMain.handle(channels.takeEventToShow, () => alerts?.takeEventToShow() ?? null)
   ipcMain.handle(channels.syncStatus, () => accounts.syncStatus())
   ipcMain.handle(channels.googleClient, async () => googleClient.status())
   ipcMain.handle(channels.saveGoogleClient, async (_e, client: GoogleClient | null) => googleClient.save(client))

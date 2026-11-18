@@ -56,6 +56,7 @@ export interface GoogleEvent {
   organizer?: { self?: boolean }
   guestsCanModify?: boolean
   recurringEventId?: string
+  reminders?: { useDefault?: boolean; overrides?: GoogleReminder[] }
   /** On an occurrence: when the series put it, before any move. */
   originalStartTime?: GoogleTime
   /** On a series: its RRULE and EXDATE lines. */
@@ -141,6 +142,15 @@ function workingLocationOf(event: GoogleEvent): WorkingLocation | undefined {
   return WORKING_LOCATIONS[event.workingLocationProperties?.type ?? ''] ?? 'other'
 }
 
+interface GoogleReminder {
+  /** `popup` is an alert on screen; `email` is not MyCal's to send. */
+  method?: string
+  minutes?: number
+}
+
+const popupMinutes = (reminders: GoogleReminder[] | undefined): number[] =>
+  (reminders ?? []).flatMap((r) => (r.method === 'popup' && r.minutes !== undefined ? [r.minutes] : []))
+
 export interface GoogleCalendarListEntry {
   id: string
   summary: string
@@ -149,6 +159,7 @@ export interface GoogleCalendarListEntry {
   backgroundColor?: string
   primary?: boolean
   accessRole?: 'owner' | 'writer' | 'reader' | 'freeBusyReader'
+  defaultReminders?: GoogleReminder[]
 }
 
 interface GoogleCalendarListPage {
@@ -197,6 +208,8 @@ export function normalizeGoogleEvent(
   event: GoogleEvent,
   sourceId: string,
   calendarWritable: boolean,
+  /** The calendar's own alert times, for an event that uses them. */
+  defaultReminders: number[] = [],
 ): CalendarEvent | null {
   if (event.status === 'cancelled') return null
 
@@ -204,6 +217,7 @@ export function normalizeGoogleEvent(
   // Events without an organizer field were created on this calendar by its owner.
   const organizedByMe = event.organizer?.self ?? true
   const workingLocation = workingLocationOf(event)
+  const reminders = event.reminders?.useDefault === true ? defaultReminders : popupMinutes(event.reminders?.overrides)
 
   return {
     id: event.id,
@@ -221,6 +235,7 @@ export function normalizeGoogleEvent(
     url: event.htmlLink,
     videoUrl: event.hangoutLink ?? event.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri,
     ...optionalParts(event),
+    ...(reminders.length === 0 ? {} : { reminders }),
     ...(workingLocation === undefined ? {} : { workingLocation }),
   }
 }
@@ -302,6 +317,9 @@ export function normalizeGoogleCalendar(entry: GoogleCalendarListEntry): RemoteC
     color: entry.backgroundColor,
     writable: entry.accessRole === 'owner' || entry.accessRole === 'writer',
     ...(entry.primary === true ? { primary: true } : {}),
+    ...(popupMinutes(entry.defaultReminders).length === 0
+      ? {}
+      : { defaultReminders: popupMinutes(entry.defaultReminders) }),
   }
 }
 
@@ -445,7 +463,9 @@ export function createGoogle(
         const page = await getJson<GoogleEventsPage>(url.toString(), accessToken)
         return { items: page.items, next: page.nextPageToken }
       })
-      return items.flatMap((item) => normalizeGoogleEvent(item, sourceId, calendar.writable) ?? [])
+      return items.flatMap(
+        (item) => normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders) ?? [],
+      )
     },
   }
 }

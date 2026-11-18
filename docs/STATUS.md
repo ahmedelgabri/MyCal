@@ -102,11 +102,11 @@ UI work that does not need local data.
 - [ ] Keep the sync code free of Electron APIs; tokens come from a `TokenSource` interface, so a server can run it later
 - [x] Menu bar icon with Open and Quit. Closing the window keeps MyCal running there: it sends waiting changes and keeps the stored events fresh, and the window's process is gone until it is opened again
 - [x] "Open at login, in the menu bar" in Settings, off by default. Not tested in an installed build; Electron's docs say login items only work reliably for a notarized app
-- [ ] Reminders from Google (event reminders and calendar defaults) and EventKit alarms
-- [ ] Notification timers in the main process; re-read the event just before alerting, and skip or reschedule it if it moved, was deleted or declined
-- [ ] Notifications with a Join button for meeting links; clicking opens the event in MyCal
-- [ ] Turn MyCal notifications on or off per calendar, to avoid double alerts with Google Calendar and macOS Calendar
-- [ ] Blocks and mirrors never notify
+- [x] Reminders from Google (event reminders and calendar defaults). EventKit alarms are left to macOS, which already shows them (see DECISIONS)
+- [x] Notifications from the main process: a check every 30 seconds, no timer per event; the event is read again just before alerting, and one that moved, was deleted or was declined stays quiet. The day ahead is fetched every 5 minutes. Not yet seen with a real account
+- [x] Notifications with a Join button for meeting links; clicking opens the event in MyCal
+- [x] Turn MyCal notifications on or off, in Settings for all and per calendar from the sidebar
+- [x] Blocks never notify (mirrors come with phase 5)
 
 ### Phase 4: more views and people
 

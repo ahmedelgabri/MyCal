@@ -73,6 +73,7 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 | `google-client.json` | Your Google client ID and secret | Yes |
 | `events.db` | Events you looked at: titles, times, places, descriptions, guests and their answers | **No** |
 | `blocks.json` | Which block belongs to which event (IDs only) | No |
+| `notifications.json` | Whether notifications are on, and for which calendars | No |
 | `window-state.json` and the browser storage folders | Window position and your settings | No |
 
 > [!CAUTION]
@@ -125,6 +126,7 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 - **Block time elsewhere:** click an event, choose "Block on…", pick a calendar and Busy or Copy details. The block moves and disappears with the original when you change it in MyCal.
 - **Move around:** pan the day and week views with the trackpad in any direction; the month view scrolls through the weeks.
 - **Colors:** hover a calendar in the sidebar and click its color dot.
+- **Notifications:** MyCal notifies you before events on Google calendars, at the alert times set in Google Calendar. The notification has a Join button for meeting links; a click on it opens the event. Turn all of them off in Settings, or one calendar's with a right-click on it in the sidebar. macOS asks once whether MyCal may show notifications. Calendars on this Mac keep their macOS alerts.
 - **Declined invitations** are hidden unless "Show declined events" is on in Settings.
 - **Closing the window does not quit MyCal.** It stays in the menu bar, where it sends changes that wait for a connection and keeps its stored events fresh. Open it again from the menu bar icon or the Dock; quit with `⌘Q` or from the menu bar icon. Settings has "Open at login, in the menu bar", which is off unless you turn it on.
 - **Without a connection** MyCal shows the events it holds, and the line at the bottom of the sidebar says so. Changes you make are kept and sent when the connection is back.

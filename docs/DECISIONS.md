@@ -2,6 +2,18 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-18: MyCal notifies for Google calendars only, and checks on a tick
+
+**Decision.** MyCal shows notifications for events on Google calendars. It shows none for the calendars on this Mac. It keeps no timer per event: every 30 seconds it looks at the events it holds and shows the alerts whose time has come since the last look. Just before an alert, it reads that event again from Google.
+
+**Why Google only.** macOS shows the alerts of every calendar in macOS Calendar itself, also when Calendar is not open. MyCal would show each a second time.
+
+**Why a tick.** Timers per event must be rebuilt after every fetch, edit, sleep and wake. A tick over stored events needs none of that, and it works when MyCal runs in the menu bar without a window. An alert can be up to 30 seconds late.
+
+**Why read again.** The stored event can be minutes old. An alert for a meeting that was moved or cancelled a moment ago is worse than no alert. Without a connection, MyCal alerts from what it holds.
+
+**What we gave up.** An event created elsewhere less than 5 minutes before its alert time can be missed, because the day ahead is fetched every 5 minutes. Alerts set to email are ignored.
+
 ## 2026-11-18: Published builds, each user's own Google project, no Apple Developer ID yet
 
 **Decision.** CI publishes a DMG for every push to `main`. It carries no Google client: MyCal asks each user for a client ID and secret from their own Google Cloud project and stores them encrypted. Builds are signed with one self-signed certificate, not by Apple.

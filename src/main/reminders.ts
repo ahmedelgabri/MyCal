@@ -1,0 +1,66 @@
+import { startMs } from '../shared/event-time'
+import { meetingLink, type MeetingLink } from '../shared/meeting'
+import type { CalendarEvent } from '../shared/types'
+
+/** One alert that is due: an event and how long before its start. */
+export interface Reminder {
+  event: CalendarEvent
+  /** When the alert is due, as a timestamp. */
+  at: number
+  minutes: number
+}
+
+/** Events MyCal never alerts for, whatever alerts they carry. */
+const isSilent = (event: CalendarEvent): boolean =>
+  event.response === 'declined' ||
+  // A block stands for an event that alerts by itself.
+  event.blockOf !== undefined ||
+  event.workingLocation !== undefined ||
+  // Not at the account yet; its alerts come once it is.
+  event.pending === true
+
+/** An alert that became due while the Mac slept is still shown if the event started this recently. */
+const LATE_MS = 5 * 60_000
+
+/**
+ * The alerts that became due after `from`, up to and including `to`, earliest first. Alerts for events
+ * that started a while ago are left out: after a night of sleep nobody needs yesterday's.
+ */
+export function remindersDue(events: CalendarEvent[], from: number, to: number): Reminder[] {
+  return events
+    .filter((event) => !isSilent(event))
+    .flatMap((event) =>
+      (event.reminders ?? []).map((minutes) => ({ event, minutes, at: startMs(event) - minutes * 60_000 })),
+    )
+    .filter((reminder) => reminder.at > from && reminder.at <= to && startMs(reminder.event) > to - LATE_MS)
+    .toSorted((a, b) => a.at - b.at)
+}
+
+/**
+ * True when an event read again just before its alert is still the event the alert was for. An event
+ * that was deleted, declined or moved in the meantime gets no alert at the old time.
+ */
+export function stillDue(reminder: Reminder, fresh?: CalendarEvent): fresh is CalendarEvent {
+  return fresh !== undefined && !isSilent(fresh) && startMs(fresh) === startMs(reminder.event)
+}
+
+/** What the alert says: when the event starts, and where. */
+export function reminderText(
+  reminder: Reminder,
+  now: number,
+  formatTime: (date: Date) => string,
+): { title: string; body: string; meeting: MeetingLink | undefined } {
+  const { event } = reminder
+  const start = startMs(event)
+  const minutesLeft = Math.round((start - now) / 60_000)
+  let when = `Starts at ${formatTime(new Date(start))}`
+  if (event.allDay) when = 'All day'
+  else if (minutesLeft <= 0) when = 'Starts now'
+  else if (minutesLeft < 60)
+    when = `In ${minutesLeft} ${minutesLeft === 1 ? 'minute' : 'minutes'}, at ${formatTime(new Date(start))}`
+  const meeting = meetingLink(event)
+  // A meeting link as the place says nothing; the Join button covers it.
+  const place =
+    event.location !== undefined && event.location !== '' && !URL.canParse(event.location) ? event.location : ''
+  return { title: event.title, body: [when, place].filter(Boolean).join(' · '), meeting }
+}

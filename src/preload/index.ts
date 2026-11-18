@@ -40,6 +40,13 @@ const api: CalendarApi = {
   setMenuShortcuts: async (keys) => invoke('setMenuShortcuts', keys),
   setAppearance: async (appearance) => invoke('setAppearance', appearance),
   setOpenAtLogin: async (openAtLogin) => invoke('setOpenAtLogin', openAtLogin),
+  setNotifications: async (prefs) => invoke('setNotifications', prefs),
+  takeEventToShow: async () => invoke('takeEventToShow'),
+  onShowEvent: (listener) => {
+    ipcRenderer.on(channels.onShowEvent, () => {
+      listener()
+    })
+  },
   onNotice: (listener) => {
     ipcRenderer.on(channels.onNotice, (_event, message: string) => {
       listener(message)

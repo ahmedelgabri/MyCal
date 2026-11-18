@@ -21,6 +21,8 @@ export interface RemoteCalendar {
   color?: string
   writable: boolean
   primary?: boolean
+  /** The calendar's own alert times, in minutes before the start, for events that use the default. */
+  defaultReminders?: number[]
 }
 
 export interface ProviderAdapter {

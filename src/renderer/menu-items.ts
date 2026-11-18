@@ -1,5 +1,5 @@
+import { meetingLink } from '../shared/meeting'
 import type { CalendarChoice, CalendarEvent, ContextMenuItem, WorkingLocation } from '../shared/types'
-import { meetingLink } from './meeting'
 
 const SEPARATOR: ContextMenuItem = { separator: true }
 
@@ -61,15 +61,20 @@ export interface CalendarMenuContext {
   visible: boolean
   writable: boolean
   isDefault: boolean
+  /** Undefined for a calendar MyCal shows no notifications for, such as one on this Mac. */
+  muted?: boolean
 }
 
-/** Item IDs: only, toggle, color, default. */
+/** Item IDs: only, toggle, color, mute, default. */
 export function calendarMenu(context: CalendarMenuContext): ContextMenuItem[] {
   return tidy([
     { id: 'only', label: 'Show only this calendar' },
     { id: 'toggle', label: context.visible ? 'Hide' : 'Show' },
     SEPARATOR,
     { id: 'color', label: 'Change color…' },
+    ...(context.muted === undefined
+      ? []
+      : [{ id: 'mute', label: context.muted ? 'Turn notifications on' : 'Turn notifications off' }]),
     ...(context.writable
       ? [
           {

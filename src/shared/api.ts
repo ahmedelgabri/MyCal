@@ -12,6 +12,7 @@ import type {
   GoogleClientStatus,
   InviteReply,
   MacCalendars,
+  NotificationPrefs,
   Provider,
   SyncStatus,
   WorkingLocationChange,
@@ -56,6 +57,12 @@ export interface CalendarApi {
   setAppearance(appearance: 'system' | 'light' | 'dark'): Promise<void>
   /** Whether macOS opens MyCal at login, in the menu bar only. Has no effect in a development build. */
   setOpenAtLogin(openAtLogin: boolean): Promise<void>
+  /** Whether MyCal shows notifications, and for which calendars. Kept for starts without a window. */
+  setNotifications(prefs: NotificationPrefs): Promise<void>
+  /** The user clicked a notification; ask for its event with `takeEventToShow`. */
+  onShowEvent(listener: () => void): void
+  /** The event of the notification the user clicked, once; null when there is none. */
+  takeEventToShow(): Promise<CalendarEvent | null>
   /** Called when the user picks MyCal > Settings… or presses ⌘,. */
   onOpenSettings(listener: () => void): void
   /** View > Toggle Sidebar (⌘\\). */
@@ -94,6 +101,9 @@ export const channels = {
   setMenuShortcuts: 'menu:set-shortcuts',
   setAppearance: 'window:set-appearance',
   setOpenAtLogin: 'app:set-open-at-login',
+  setNotifications: 'notifications:set',
+  onShowEvent: 'notifications:show-event',
+  takeEventToShow: 'notifications:take-event',
   onOpenSettings: 'menu:open-settings',
   onZoom: 'menu:zoom',
   onToggleSidebar: 'menu:toggle-sidebar',

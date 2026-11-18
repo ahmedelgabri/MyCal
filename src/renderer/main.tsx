@@ -5,6 +5,7 @@ import { createStore } from '@tanstack/react-store'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
+import { startMs } from '../shared/event-time'
 import type { Provider, SyncStatus } from '../shared/types'
 import { App, type Toast } from './App'
 import { createCalendarView, type ViewName } from './calendar-view'
@@ -40,10 +41,15 @@ const sources = createSources(queryClient)
 
 const settings = createSettingsStore()
 
-/** Settings the main process acts on: the appearance and the app menu's keys. */
+/** Settings the main process acts on: the appearance, notifications and the app menu's keys. */
 function applyToMainProcess(): void {
   void window.calendar.setAppearance(settings.get().appearance)
   void window.calendar.setOpenAtLogin(settings.get().openAtLogin)
+  void window.calendar.setNotifications({
+    enabled: settings.get().notifications,
+    muted: settings.get().mutedCalendars,
+    use24Hour: settings.get().use24Hour,
+  })
   void window.calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(settings.get().shortcuts)))
 }
 applyToMainProcess()
@@ -117,6 +123,13 @@ const menus = createContextMenus({
   },
   changeColor: (sourceId, anchor) => {
     void changeColor(sourceId, anchor)
+  },
+  isMuted: (sourceId) => settings.get().mutedCalendars.includes(sourceId),
+  toggleMuted: (sourceId) => {
+    const muted = settings.get().mutedCalendars
+    settings.update({
+      mutedCalendars: muted.includes(sourceId) ? muted.filter((id) => id !== sourceId) : [...muted, sourceId],
+    })
   },
 })
 
@@ -255,6 +268,18 @@ window.calendar.onEventsChanged(() => {
 })
 window.calendar.onNotice(toast)
 
+/** Shows the event of a notification the user clicked: its day, and its details at the top of the calendar. */
+async function showNotifiedEvent(): Promise<void> {
+  const event = await window.calendar.takeEventToShow()
+  if (!event) return
+  view.gotoDate(new Date(startMs(event)))
+  const area = byId('calendar', HTMLDivElement).getBoundingClientRect()
+  popover.open(event, new DOMRect(area.x + area.width / 2, area.y, 0, 0))
+}
+window.calendar.onShowEvent(() => {
+  void showNotifiedEvent()
+})
+
 // Showing or hiding a calendar draws the calendar again from the events it already has.
 sources.hidden.subscribe(() => {
   view.redraw()
@@ -324,6 +349,9 @@ await Promise.all([loadMacCalendars(), refreshAccounts()])
 // After a reload of the window, the main process already knows whether the accounts answer.
 const knownStatus = await window.calendar.syncStatus()
 syncStatus.setState(() => knownStatus)
+
+// A window opened by a click on a notification starts on that event.
+await showNotifiedEvent()
 
 // A build without a Google client, such as a downloaded one, starts by asking for one.
 if ((await window.calendar.googleClient()).source === 'none') void openGoogleSetup()
