@@ -40,6 +40,7 @@ import {
 import { isUserScroll, panGrid, scrollSyncPlugin } from './scroll-sync'
 import type { Settings } from './settings'
 import { settingsOptions, type ViewHandlers } from './view-options'
+import { createYearScroll, YEAR_VIEW, yearRange } from './year-scroll'
 
 /** How far in, in pixels, an event sits for each event it is drawn over. */
 const OVERLAP_INDENT = 12
@@ -51,7 +52,9 @@ const HALF_HOUR_MS = 30 * 60 * 1000
 
 export type ViewName = 'timeGridDay' | 'timeGridDays' | 'timeGridWeek' | 'dayGridMonth' | 'multiMonthYear'
 
-const YEAR_VIEW = 'multiMonthYear'
+/** MyCal's own month and year views, by the name the rest of the app knows them by. */
+const FC_VIEWS: Partial<Record<ViewName, string>> = { dayGridMonth: MONTH_VIEW, multiMonthYear: YEAR_VIEW }
+const VIEW_NAMES: Record<string, ViewName> = { [MONTH_VIEW]: 'dayGridMonth', [YEAR_VIEW]: 'multiMonthYear' }
 /** The month and year views draw days as cells; the others draw them as columns of hours. */
 const hasDayCells = (type: string): boolean => type === MONTH_VIEW || type === YEAR_VIEW
 
@@ -167,6 +170,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
           aspectRatio: monthSize.width / monthSize.height,
         },
         [YEAR_VIEW]: {
+          type: 'multiMonth',
+          visibleRange: yearRange,
           // The whole year at once: four months across where the window allows it.
           multiMonthMaxColumns: 4,
           singleMonthMinWidth: 220,
@@ -373,11 +378,12 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       options.onEventClick(event.extendedProps['event'] as CalendarEvent, eventEl.getBoundingClientRect())
     },
 
-    viewDidMount: () => {
+    viewDidMount: ({ view }) => {
       sizes.disconnect()
       const grid = panGrid(el)
       if (!grid) {
-        const rows = month.attach()
+        // Each view scrolls in its own way, so each marks its own scroller.
+        const rows = view.type === YEAR_VIEW ? year.attach() : month.attach()
         if (rows) sizes.observe(rows)
         return
       }
@@ -390,7 +396,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       // The first draw reports its dates before the calendar's API exists; `show` below places it.
       if (!calendarRef.current) return
       if (isPanView(view.type)) place()
-      else if (view.type === YEAR_VIEW) reportView(view.currentStart, view.currentEnd, view.currentStart)
+      else if (view.type === YEAR_VIEW) year.place()
       else month.place()
     },
   }
@@ -427,7 +433,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   function reportView(start: Date, end: Date, current: Date): void {
     inView = { start, end }
     const { type } = calendar.view
-    options.onDatesChange({ type: type === MONTH_VIEW ? 'dayGridMonth' : (type as ViewName), start, end, current })
+    options.onDatesChange({ type: VIEW_NAMES[type] ?? (type as ViewName), start, end, current })
   }
   const month = createMonthScroll({
     el,
@@ -435,9 +441,17 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     weekStart: () => options.settings().weekStart,
     report: reportView,
   })
+  const year = createYearScroll({
+    el,
+    calendar: () => calendar,
+    report: (start, end) => {
+      reportView(start, end, start)
+    },
+  })
   function placeView(): void {
     place()
     month.place()
+    year.place()
   }
 
   /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
@@ -595,13 +609,13 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   function shownStart(): Date {
     const { type } = calendar.view
     if (isPanView(type)) return focus
-    return type === YEAR_VIEW ? inView.start : month.shown()
+    return type === YEAR_VIEW ? year.shown() : month.shown()
   }
 
   function goTo(date: Date): void {
     const { type } = calendar.view
     if (isPanView(type)) show(firstDay(type, date))
-    else if (type === YEAR_VIEW) calendar.gotoDate(date)
+    else if (type === YEAR_VIEW) year.goTo(date)
     else month.goTo(date)
   }
 
@@ -609,7 +623,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
   function stepView(direction: -1 | 1): void {
     const { type } = calendar.view
     if (isPanView(type)) step(direction)
-    else if (type === YEAR_VIEW) calendar.incrementDate({ years: direction })
+    else if (type === YEAR_VIEW) year.step(direction)
     else month.step(direction)
   }
 
@@ -627,7 +641,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     changeView: (view: ViewName) => {
       const date = anchor()
       flushSync(() => {
-        calendar.changeView(view === 'dayGridMonth' ? MONTH_VIEW : view)
+        calendar.changeView(FC_VIEWS[view] ?? view)
       })
       goTo(date)
     },

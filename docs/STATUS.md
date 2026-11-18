@@ -104,8 +104,8 @@ UI work that does not need local data.
 - [x] Keep the sync code free of Electron APIs: the account service, providers, event store, write queue and notifier import none; only `index.ts`, `ipc.ts`, `alerts.ts`, `brand.ts`, `menu.ts` and `window-state.ts` do. Tokens come through the account store's `Codec`. A separate `TokenSource` interface waits until a server needs it
 - [x] Menu bar icon with Open and Quit. Closing the window keeps MyCal running there: it sends waiting changes and keeps the stored events fresh, and the window's process is gone until it is opened again
 - [x] "Open at login, in the menu bar" in Settings, off by default. Not tested in an installed build; Electron's docs say login items only work reliably for a notarized app
-- [x] Reminders from Google (event reminders and calendar defaults). EventKit alarms are left to macOS, which already shows them (see DECISIONS)
-- [x] Notifications from the main process: a check every 30 seconds, no timer per event; the event is read again just before alerting, and one that moved, was deleted or was declined stays quiet. The day ahead is fetched every 5 minutes. Not yet seen with a real account
+- [x] Reminders from Google (event reminders and calendar defaults) and from EventKit alarms
+- [x] Notifications from the main process: a timer per alert for its exact time, set again whenever the held events change; the event is read again 20 seconds before, and one that moved, was deleted or was declined stays quiet. The day ahead is fetched every minute. Not yet seen with a real account. Open: whether macOS App Nap slows the timers while MyCal has no window
 - [x] Notifications with a Join button for meeting links; clicking opens the event in MyCal
 - [x] Turn MyCal notifications on or off, in Settings for all and per calendar from the sidebar
 - [x] Blocks never notify (mirrors come with phase 5)
@@ -114,8 +114,8 @@ UI work that does not need local data.
 
 UI work that builds on local data.
 
-- [x] N-day view: the keys `2` to `7` show that many days, and the top bar has a button for it with the current count. It pans like the day and week views. One day is the day view
-- [x] Year view with FullCalendar's multi-month plugin (`Y`): up to four months across, a dot on each day that has events (a click lists them), a click on a day's number opens that day. It moves a year at a time. Known flaw: in a short window the grid starts scrolled to the current month, so the first row's month names can be cut off
+- [x] N-day view: the keys `2` to `6` show that many days, and the top bar has a button for it with the current count. It pans like the day and week views. One day is the day view; `7` is the week view
+- [x] Year view with FullCalendar's multi-month plugin (`Y`): up to four months across, a dot on each day that has events (a click lists them), a click on a day's number opens that day. It scrolls on into the years before and after, and the arrows move a year at a time. It draws three years, so it reads three years of events; not yet measured with a large real calendar
 - [ ] Repeat field in the event form: none, daily, weekly, monthly, yearly, custom. Written as an RRULE to Google and as a recurrence rule to EventKit
 - [ ] Test recurring events on Google and Mac: "This event" and "All events" for drag, edit and delete
 - [ ] Stack copies of one event as overlapping cards, each with its calendar's border color. Copies are MyCal blocks and the same invite on several calendars, matched by iCalendar UID

@@ -12,8 +12,8 @@ export const PAN_VIEWS = {
   timeGridDay: { days: 1, buffer: 14 },
 } as const
 
-/** How many days the N-day view can show. One day is the day view. */
-export const DAY_COUNTS = [2, 3, 4, 5, 6, 7]
+/** How many days the N-day view can show. One day is the day view, and seven are the week view. */
+export const DAY_COUNTS = [2, 3, 4, 5, 6]
 
 export type PanViewName = keyof typeof PAN_VIEWS
 

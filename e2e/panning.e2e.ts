@@ -141,4 +141,9 @@ test('shows as many days as the number key pressed, steps by that many and remem
 
   await page.keyboard.press('5')
   await expect.poll(async () => shownDays(page)).toHaveLength(5)
+
+  // Seven days are the week view, from the week's first day.
+  await page.keyboard.press('7')
+  await expect(page.locator('[data-view="timeGridWeek"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('[data-view="timeGridDays"]')).toHaveText('5 days')
 })

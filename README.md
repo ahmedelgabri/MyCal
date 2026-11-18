@@ -126,21 +126,21 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 - **Block time elsewhere:** click an event, choose "Block on…", pick a calendar and Busy or Copy details. The block moves and disappears with the original when you change it in MyCal.
 - **Move around:** pan the day and week views with the trackpad in any direction; the month view scrolls through the weeks.
 - **Colors:** hover a calendar in the sidebar and click its color dot.
-- **Notifications:** MyCal notifies you before events on Google calendars, at the alert times set in Google Calendar. The notification has a Join button for meeting links; a click on it opens the event. Turn all of them off in Settings, or one calendar's with a right-click on it in the sidebar. macOS asks once whether MyCal may show notifications. Calendars on this Mac keep their macOS alerts.
+- **Notifications:** MyCal notifies you before events, at the alert times set on the event or its calendar. The notification has a Join button for meeting links; a click on it opens the event. Turn all of them off in Settings, or one calendar's with a right-click on it in the sidebar. macOS asks once whether MyCal may show notifications. If macOS Calendar already alerts for a calendar on this Mac, turn that calendar's notifications off in MyCal to avoid two alerts.
 - **Declined invitations** are hidden unless "Show declined events" is on in Settings.
 - **Closing the window does not quit MyCal.** It stays in the menu bar, where it sends changes that wait for a connection and keeps its stored events fresh. Open it again from the menu bar icon or the Dock; quit with `⌘Q` or from the menu bar icon. Settings has "Open at login, in the menu bar", which is off unless you turn it on.
 - **Without a connection** MyCal shows the events it holds, and the line at the bottom of the sidebar says so. Changes you make are kept and sent when the connection is back.
 
-| Key                   | Action                        |
-| --------------------- | ----------------------------- |
-| `T`                   | Go to today                   |
-| `J` or `→`            | Next period                   |
-| `K` or `←`            | Previous period               |
-| `D` / `W` / `M` / `Y` | Day, week, month or year view |
-| `2` to `7`            | Show that many days           |
-| `⌘,`                  | Settings                      |
-| `⌘\`                  | Hide or show the sidebar      |
-| `⌘+` / `⌘−` / `⌘0`    | Zoom the time grid            |
+| Key                   | Action                               |
+| --------------------- | ------------------------------------ |
+| `T`                   | Go to today                          |
+| `J` or `→`            | Next period                          |
+| `K` or `←`            | Previous period                      |
+| `D` / `W` / `M` / `Y` | Day, week, month or year view        |
+| `2` to `6`, `7`       | Show that many days; `7` is the week |
+| `⌘,`                  | Settings                             |
+| `⌘\`                  | Hide or show the sidebar             |
+| `⌘+` / `⌘−` / `⌘0`    | Zoom the time grid                   |
 
 The single-key shortcuts can be changed in Settings.
 

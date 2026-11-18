@@ -23,7 +23,7 @@ export interface TopBarProps {
   onToggleSidebar: () => void
 }
 
-/** The N-day view has no key of its own in Settings: the number keys 2 to 7 show that many days. */
+/** The N-day view has no key of its own in Settings: the number keys 2 to 6 show that many days. */
 const VIEW_BUTTONS: { view: ViewName; label: string; shortcut?: ShortcutAction }[] = [
   { view: 'timeGridDay', label: 'Day', shortcut: 'dayView' },
   { view: 'timeGridDays', label: 'Days' },
@@ -101,7 +101,7 @@ export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
               key={view}
               data-view={view}
               aria-checked={shown?.type === view}
-              title={shortcut ? hint(label, shortcut) : `${dayCount} days (2 to 7)`}
+              title={shortcut ? hint(label, shortcut) : `${dayCount} days (2 to 6)`}
               onClick={() => {
                 on.onView(view)
               }}
