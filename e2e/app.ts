@@ -58,6 +58,8 @@ export function defaultCalendars(): FakeCalendar[] {
 
 interface Fixtures {
   google: FakeGoogle
+  /** False starts MyCal as a downloaded build: without a Google client ID and secret. */
+  hasGoogleClient: boolean
   app: ElectronApplication
   page: Page
   /** Errors the page reported; every test fails if any are left at the end. */
@@ -86,7 +88,9 @@ export const test = base.extend<Fixtures>({
     ).toEqual([])
   },
 
-  app: async ({ google }, use) => {
+  hasGoogleClient: [true, { option: true }],
+
+  app: async ({ google, hasGoogleClient }, use) => {
     const userData = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-'))
     const macData = path.join(userData, 'mac-data.json')
     await writeFile(macData, JSON.stringify({ status: 'notDetermined', calendars: [], events: [], writes: [] }))
@@ -101,6 +105,7 @@ export const test = base.extend<Fixtures>({
         MYCAL_E2E_GOOGLE_URL: google.url,
         MYCAL_E2E_HELPER: path.join(ROOT, 'e2e', 'fake-helper.ts'),
         MYCAL_E2E_MAC_DATA: macData,
+        MYCAL_E2E_GOOGLE_CLIENT: hasGoogleClient ? 'built-in' : 'none',
       },
     })
     await use(app)
@@ -127,7 +132,8 @@ export const test = base.extend<Fixtures>({
     page.on('console', (message) => {
       if (message.type() === 'error') pageErrors.push(message.text())
     })
-    await page.getByRole('columnheader').first().waitFor()
+    // By class, not by role: a dialog open at the start hides the calendar from role queries.
+    await page.locator('.dh-date').first().waitFor()
     await use(page)
     pageErrors.push(...(await page.evaluate(() => (window as unknown as { e2eErrors: string[] }).e2eErrors)))
   },

@@ -3,6 +3,7 @@ import type {
   AutoDecline,
   CalendarEvent,
   EventFields,
+  GoogleClient,
   Guest,
   InviteReply,
   InviteResponse,
@@ -11,23 +12,13 @@ import type {
   WorkingLocationChange,
 } from '../../shared/types'
 import { localTimeZone, shiftNaive, wallClockShift } from './edits'
-import {
-  collectPages,
-  getJson,
-  postJson,
-  requireEnv,
-  sendJson,
-  type ProviderAdapter,
-  type RemoteCalendar,
-} from './types'
+import { collectPages, getJson, postJson, sendJson, type ProviderAdapter, type RemoteCalendar } from './types'
 
 /** Where MyCal talks to Google. End-to-end tests point these at a local stand-in. */
 export interface GoogleEndpoints {
   api: string
   authorize: string
   token: string
-  /** Replaces the client ID and secret from `.env.local`, which test builds do not have. */
-  client?: { id: string; secret: string }
 }
 
 export const GOOGLE_ENDPOINTS: GoogleEndpoints = {
@@ -319,21 +310,26 @@ export function sortGoogleCalendars(entries: GoogleCalendarListEntry[]): GoogleC
   return entries.toSorted((a, b) => Number(b.primary === true) - Number(a.primary === true))
 }
 
-export function createGoogle(endpoints: GoogleEndpoints = GOOGLE_ENDPOINTS): ProviderAdapter {
+export function createGoogle(
+  endpoints: GoogleEndpoints,
+  /** The OAuth client to sign in with; null until the user has entered one or the build carries one. */
+  client: () => Promise<GoogleClient | null>,
+): ProviderAdapter {
   const { api } = endpoints
   return {
-    oauthClient: () => ({
-      authorizeUrl: endpoints.authorize,
-      tokenUrl: endpoints.token,
-      clientId:
-        endpoints.client?.id ?? requireEnv('MAIN_VITE_GOOGLE_CLIENT_ID', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID),
-      clientSecret:
-        endpoints.client?.secret ??
-        requireEnv('MAIN_VITE_GOOGLE_CLIENT_SECRET', import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET),
-      scopes: ['openid', 'email', 'https://www.googleapis.com/auth/calendar'],
-      // `consent` makes Google return a refresh token again when an account signs in a second time.
-      extraAuthorizeParams: { access_type: 'offline', prompt: 'select_account consent' },
-    }),
+    async oauthClient() {
+      const own = await client()
+      if (!own) throw new Error('MyCal needs a Google client ID and secret first. Add them in Settings.')
+      return {
+        authorizeUrl: endpoints.authorize,
+        tokenUrl: endpoints.token,
+        clientId: own.id,
+        clientSecret: own.secret,
+        scopes: ['openid', 'email', 'https://www.googleapis.com/auth/calendar'],
+        // `consent` makes Google return a refresh token again when an account signs in a second time.
+        extraAuthorizeParams: { access_type: 'offline', prompt: 'select_account consent' },
+      }
+    },
 
     emailFromClaims: (claims) => String(claims['email']),
 

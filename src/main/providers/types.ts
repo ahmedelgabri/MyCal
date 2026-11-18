@@ -24,7 +24,7 @@ export interface RemoteCalendar {
 }
 
 export interface ProviderAdapter {
-  oauthClient(): OAuthClient
+  oauthClient(): Promise<OAuthClient>
   emailFromClaims(claims: Record<string, unknown>): string
   listCalendars(accessToken: string): Promise<RemoteCalendar[]>
   fetchEvents(
@@ -59,11 +59,6 @@ export interface ProviderAdapter {
   ): Promise<void>
   /** Moves an event to another calendar of the same account; it keeps its ID. */
   moveEvent(accessToken: string, calendarId: string, eventId: string, targetCalendarId: string): Promise<void>
-}
-
-export function requireEnv(name: string, value: string | undefined): string {
-  if (!hasText(value)) throw new Error(`${name} is not set. Add it to .env.local (see README).`)
-  return value
 }
 
 /**

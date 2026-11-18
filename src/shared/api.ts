@@ -8,6 +8,8 @@ import type {
   EventFields,
   EventKey,
   EventsResult,
+  GoogleClient,
+  GoogleClientStatus,
   InviteReply,
   MacCalendars,
   Provider,
@@ -43,6 +45,10 @@ export interface CalendarApi {
   /** Writes the color to Google Calendar or macOS Calendar. */
   setCalendarColor(sourceId: string, color: string): Promise<void>
   copyText(text: string): Promise<void>
+  /** Where the Google client ID and secret come from. */
+  googleClient(): Promise<GoogleClientStatus>
+  /** Saves the user's own Google client, encrypted; null removes it. */
+  saveGoogleClient(client: GoogleClient | null): Promise<void>
   /** The app menu's keys, in accelerator format, keyed by menu item ID. Rebuilds the menu. */
   setMenuShortcuts(keys: Record<string, string>): Promise<void>
   /** Light, dark, or following macOS; the page's prefers-color-scheme follows it. */
@@ -75,6 +81,8 @@ export const channels = {
   openMacPrivacySettings: 'mac:open-privacy-settings',
   setCalendarColor: 'calendars:set-color',
   copyText: 'clipboard:write',
+  googleClient: 'google-client:status',
+  saveGoogleClient: 'google-client:save',
   setMenuShortcuts: 'menu:set-shortcuts',
   setAppearance: 'window:set-appearance',
   onOpenSettings: 'menu:open-settings',

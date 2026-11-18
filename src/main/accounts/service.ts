@@ -68,7 +68,7 @@ export function createAccountService(
     const cached = accessTokens.get(account.id)
     if (cached && cached.expiresAt - EXPIRY_MARGIN_MS > Date.now()) return cached.token
 
-    const client = providers[account.provider].oauthClient()
+    const client = await providers[account.provider].oauthClient()
     const tokens = await refreshTokens(client, await store.getRefreshToken(account.id))
     // Google may send a new refresh token with an access token; keep the newest one.
     if (hasText(tokens.refreshToken)) await store.save(account, tokens.refreshToken)
@@ -178,7 +178,7 @@ export function createAccountService(
 
     async add(provider: Provider): Promise<Account> {
       const adapter = providers[provider]
-      const tokens = await signIn(adapter.oauthClient(), openBrowser)
+      const tokens = await signIn(await adapter.oauthClient(), openBrowser)
       if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
         throw new Error('The provider did not return an ID token and a refresh token')
       }

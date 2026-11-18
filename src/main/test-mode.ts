@@ -1,5 +1,6 @@
 import path from 'node:path'
 
+import type { GoogleClient } from '../shared/types'
 import type { GoogleEndpoints } from './providers/google'
 
 /**
@@ -9,6 +10,7 @@ import type { GoogleEndpoints } from './providers/google'
 export interface TestMode {
   userData: string
   google: GoogleEndpoints
+  googleClient: GoogleClient | null
   helper: string
 }
 
@@ -48,8 +50,9 @@ export function readTestMode(
       api: `${googleUrl}/calendar/v3`,
       authorize: `${googleUrl}/o/oauth2/v2/auth`,
       token: `${googleUrl}/token`,
-      client: { id: 'mycal-e2e', secret: 'mycal-e2e' },
     },
+    // A test of the first-run setup starts without a client; the others get the stand-in's.
+    googleClient: env['MYCAL_E2E_GOOGLE_CLIENT'] === 'none' ? null : { id: 'mycal-e2e', secret: 'mycal-e2e' },
   }
 }
 

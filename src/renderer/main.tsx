@@ -14,6 +14,7 @@ import { confirmAction } from './Dialogs'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
+import { openGoogleSetup } from './GoogleSetup'
 import { createMiniMonthState } from './MiniMonth'
 import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './SettingsDialog'
@@ -234,6 +235,9 @@ sources.hidden.subscribe(() => {
 })
 
 async function addAccount(provider: Provider): Promise<void> {
+  // Without a Google client there is nothing to sign in with; ask for one first.
+  const { source } = await window.calendar.googleClient()
+  if (source === 'none' && !(await openGoogleSetup())) return
   try {
     const account = await window.calendar.addAccount(provider)
     await refreshAccounts()
@@ -291,3 +295,6 @@ installShortcuts({
 const savedView = readSetting(VIEW_KEY)
 if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
 await Promise.all([loadMacCalendars(), refreshAccounts()])
+
+// A build without a Google client, such as a downloaded one, starts by asking for one.
+if ((await window.calendar.googleClient()).source === 'none') void openGoogleSetup()

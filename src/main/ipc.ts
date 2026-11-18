@@ -4,12 +4,14 @@ import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, safeStorage, shell
 
 import { channels } from '../shared/api'
 import { canMoveBetween, isMacSource } from '../shared/sources'
+import { hasText } from '../shared/text'
 import type {
   BlockMode,
   EditScope,
   EventChange,
   EventFields,
   EventKey,
+  GoogleClient,
   InviteReply,
   EventsResult,
   Provider,
@@ -19,6 +21,7 @@ import { createAccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
 import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
+import { createGoogleClientStore } from './google-client'
 import { createEventKit } from './macos/eventkit'
 import { installMenu } from './menu'
 import { createProviders } from './providers'
@@ -52,13 +55,24 @@ const plainCodec: Codec = {
  */
 const STALE_AFTER_MS = 20_000
 
+/** The client a build carries when `.env.local` had one at build time. Published builds have none. */
+function builtInGoogleClient(): GoogleClient | null {
+  const id = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID
+  const secret = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET
+  return hasText(id) && hasText(secret) ? { id, secret } : null
+}
+
 export function registerIpc(testMode: TestMode | null): void {
-  const store = createAccountStore(
-    path.join(app.getPath('userData'), 'accounts.json'),
-    testMode ? plainCodec : keychainCodec,
+  const codec = testMode ? plainCodec : keychainCodec
+  const store = createAccountStore(path.join(app.getPath('userData'), 'accounts.json'), codec)
+  // Test mode never uses the client built into this build: that one belongs to a real Google project.
+  const googleClient = createGoogleClientStore(
+    path.join(app.getPath('userData'), 'google-client.json'),
+    codec,
+    testMode ? testMode.googleClient : builtInGoogleClient(),
   )
   const accounts = createAccountService(store, {
-    providers: createProviders(testMode?.google),
+    providers: createProviders(async () => googleClient.current(), testMode?.google),
     openBrowser: testMode ? followSignInRedirect : async (url): Promise<void> => shell.openExternal(url),
     events: openEventStore(path.join(app.getPath('userData'), 'events.db')),
     // Tests change the fake Google server directly and expect the window to follow at once.
@@ -142,6 +156,8 @@ export function registerIpc(testMode: TestMode | null): void {
   ipcMain.handle(channels.setAppearance, (_e, appearance: 'system' | 'light' | 'dark') => {
     nativeTheme.themeSource = appearance
   })
+  ipcMain.handle(channels.googleClient, async () => googleClient.status())
+  ipcMain.handle(channels.saveGoogleClient, async (_e, client: GoogleClient | null) => googleClient.save(client))
   ipcMain.handle(channels.copyText, async (_e, text: string) => clipboard.writeText(text))
 
   ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) =>

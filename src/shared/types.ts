@@ -66,6 +66,21 @@ export interface CalendarEvent {
   blocks?: EventKey[]
 }
 
+/** An OAuth client from a Google Cloud project: what MyCal signs in to Google with. */
+export interface GoogleClient {
+  id: string
+  secret: string
+}
+
+/**
+ * Where the Google client comes from: entered by the user, built into this build, or not there yet.
+ * `clientId` is the user's own, to show when they change it; the secret never leaves the main process.
+ */
+export interface GoogleClientStatus {
+  source: 'saved' | 'built-in' | 'none'
+  clientId: string
+}
+
 export interface Guest {
   email: string
   name?: string

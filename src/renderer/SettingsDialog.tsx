@@ -5,6 +5,7 @@ import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog'
 import { Input } from './components/ui/input'
 import { Switch } from './components/ui/switch'
+import { openGoogleSetup } from './GoogleSetup'
 import { ListSelect } from './ListSelect'
 import { openPopup } from './popup'
 import type { Settings, SettingsStore } from './settings'
@@ -212,6 +213,20 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
           <Toggle store={store} name="showWorkingLocation" label="Show working location" />
         </Section>
         <Shortcuts store={store} />
+        <Section title="Google project">
+          <div className={ROW}>
+            <span>Client ID and secret for signing in</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void openGoogleSetup()
+              }}
+            >
+              Change…
+            </Button>
+          </div>
+        </Section>
         <Section title="Sidebar">
           <Choice
             store={store}
