@@ -1,8 +1,12 @@
 // electron-builder runs this after it has signed the app ad hoc and before it builds the DMG.
 //
-// An ad hoc signature is different for every build, and macOS ties "Always Allow" for a Keychain item to
-// the signature. So every new build asked for the Keychain password again. Signed with one certificate,
-// every build is the same app to the Keychain: "identifier local.mycal and this certificate".
+// An ad hoc signature is different for every build. Signed with one certificate, every build has the
+// same requirement: "identifier local.mycal and this certificate".
+//
+// This was meant to stop macOS asking for the Keychain password after every new build, and it does not:
+// macOS also groups Keychain access by Apple Team ID, and a self-signed certificate has none. Only an
+// Apple Developer ID fixes that. The stable signature is kept in case it helps macOS remember the
+// calendar permission, which is not tested.
 //
 // The certificate is "MyCal Self-Signed", made by scripts/make-signing-certificate.sh. It is used when a
 // keychain has it: the login keychain on a developer's Mac, or the one CI names in MYCAL_SIGN_KEYCHAIN.

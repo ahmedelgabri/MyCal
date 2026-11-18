@@ -61,13 +61,13 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-
       - name: Install dependencies
         run: nix develop --command pnpm install --frozen-lockfile
-      # Signed with the repository's own certificate, every build is the same app to the Keychain; see
+      # Signed with the repository's own certificate, every build has the same signature; see
       # scripts/sign-app.mjs. Without the secrets, as in a pull request from a fork, the app stays ad hoc signed.
       - name: Import the signing certificate
         if: env.MACOS_CERTIFICATE_P12 != ''
         env:
-          # Repository secrets, not a deployment environment: the certificate is self-signed and only makes
-          # builds look alike to the Keychain, and an environment would also gate the builds of pull requests.
+          # Repository secrets, not a deployment environment: the certificate is self-signed and only gives
+          # builds one signature, and an environment would also gate the builds of pull requests.
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }} # zizmor: ignore[secrets-outside-env]
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }} # zizmor: ignore[secrets-outside-env]
         run: |

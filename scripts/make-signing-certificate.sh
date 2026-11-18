@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Makes the self-signed certificate that MyCal builds are signed with, once.
 #
-# macOS ties "Always Allow" for a Keychain item to the app's signature. Builds signed with this one
-# certificate are the same app to the Keychain, so it stops asking after every new build. The certificate
-# is not from Apple, so macOS still shows its "unverified developer" warning at the first open.
+# Builds signed with this one certificate all have the same signature. It does NOT stop macOS asking
+# for the Keychain password after every new build: that needs an Apple Developer ID, because macOS
+# groups Keychain access by Apple Team ID. It also does not remove the "unverified developer" warning.
+# See the README, "Build, sign and release".
 #
 # Usage: scripts/make-signing-certificate.sh --local | --github
 #
@@ -13,8 +14,8 @@
 #      releases with the same certificate. The key is not kept anywhere else, so this is the only
 #      moment to do it; with --local, CI stays ad hoc signed.
 #
-# Anyone with the key can sign an app that the Keychain takes for MyCal. Keep it in the keychain and the
-# GitHub secrets only; this script deletes its own copies.
+# Anyone with the key can sign an app with MyCal's signature. Keep it in the keychain and the GitHub
+# secrets only; this script deletes its own copies.
 set -euo pipefail
 
 case "${1:-}" in

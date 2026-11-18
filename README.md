@@ -38,7 +38,8 @@ More detail is in [docs/FEATURES.md](docs/FEATURES.md) (what MyCal does), [docs/
 4. MyCal asks for a Google client ID and secret. Create them once with the steps in [Google project](#google-project), then paste them in.
 5. Click **Add calendar account** and sign in.
 
-macOS asks once for your password, so MyCal can keep its encryption key in the Keychain. Choose **Always Allow**. Once releases are signed with the project's certificate (see [Signing](#build-sign-and-release)), it does not ask again after an update.
+> [!NOTE]
+> **macOS asks for your login password after every update.** MyCal keeps its encryption key in the Keychain, and macOS asks before it lets a new build use that key. Choose **Always Allow**; it then stays quiet until the next update. This cannot be fixed without an Apple Developer ID, which MyCal does not have. See [Security and privacy](#security-and-privacy).
 
 A Mac with device management may block the app or calendar access. If an account does not allow third-party apps, add it to macOS Calendar instead; MyCal then reads it through [Calendars on this Mac](#calendars-on-this-mac).
 
@@ -50,7 +51,7 @@ A Mac with device management may block the app or calendar access. If an account
 ### What you trust when you install it
 
 - **The build.** Releases are built by this repository's GitHub Actions from the public source. They are **not signed or notarized by Apple**, so macOS cannot vouch for them and you bypass Gatekeeper yourself to open the app.
-- **The signature.** Releases are signed with a self-signed certificate, "MyCal Self-Signed". It proves nothing about who built the app; its only job is to make every release look like the same app to your Keychain. Its private key is a secret of this repository. Whoever controls the repository, or gets that key, can sign an app that your Keychain takes for MyCal.
+- **The signature.** Releases are signed with a self-signed certificate, "MyCal Self-Signed". It proves nothing about who built the app, and it does not stop the Keychain prompt below. Its private key is a secret of this repository. Whoever controls the repository, or gets that key, can sign an app with the same signature as MyCal.
 - **No updates by themselves.** MyCal does not update itself and does not check for updates. You install a new release by hand.
 
 ### What MyCal can access
@@ -60,7 +61,7 @@ A Mac with device management may block the app or calendar access. If an account
 | Your Google calendars, read and write | You sign in; the scope is `https://www.googleapis.com/auth/calendar` | Reads events and calendar lists; creates, changes, moves and deletes events; answers invitations |
 | Your Google address | Scopes `openid` and `email` | Shows which account is which |
 | Calendars in macOS Calendar, read and write | The macOS prompt for full calendar access | The same, through Apple's EventKit |
-| The macOS Keychain | The macOS password prompt at the first start | Keeps one encryption key, "MyCal Safe Storage" |
+| The macOS Keychain | The macOS password prompt, at the first start and after every update | Keeps one encryption key, "MyCal Safe Storage" |
 
 ### What is stored on your Mac
 
@@ -77,7 +78,7 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 > [!CAUTION]
 > `events.db` is a plain SQLite file. Anyone who can read your user folder, including backups of it, can read those events. Refresh tokens and the client secret are encrypted with a key that only exists in your Keychain.
 
-- **The Keychain prompt.** At the first start macOS asks for your password so MyCal can create its key. "Always Allow" lets apps with MyCal's signature read that key without asking again.
+- **The Keychain prompt.** macOS asks for your login password before MyCal may use its key: at the first start, and again after every update. The reason: macOS remembers "Always Allow" per developer, by Apple Team ID. MyCal has no Team ID, so macOS falls back to remembering the exact build, and every update is a new build. "Always Allow" is safe to choose; it covers that one build only.
 - **Access tokens** live in memory only. The window (the part that draws the UI) never sees tokens or the client secret; only the main process does.
 
 ### What leaves your Mac
@@ -241,26 +242,28 @@ Notes for coding agents are in [AGENTS.md](AGENTS.md).
 
 **Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json` plus the commit, such as `0.1.0-g1a2b3c4`.
 
-**Signing.** MyCal is not signed by Apple. By default a build is ad hoc signed, and that signature is different for every build. macOS ties "Always Allow" for the Keychain to the signature, so it asks for your password again after each new build. A self-signed certificate fixes that: builds signed with it are the same app to the Keychain. Make one, once:
+**Signing.** MyCal is not signed by Apple. Builds are signed with a self-signed certificate, "MyCal Self-Signed", when one is set up, and ad hoc otherwise. Make the certificate once:
 
 ```bash
 scripts/make-signing-certificate.sh --github
 ```
 
-This creates a certificate named "MyCal Self-Signed", puts it in your login keychain, and stores it in the repository's secrets (`MACOS_CERTIFICATE_P12` and `MACOS_CERTIFICATE_PASSWORD`) through `gh`. From then on `pnpm dist` and CI sign with it. Use `--local` to keep it on this Mac only.
+This creates the certificate, puts it in your login keychain, and stores it in the repository's secrets through `gh`. From then on `pnpm dist` and CI sign with it. Use `--local` to keep it on this Mac only.
 
-- macOS asks for the Keychain password one more time after the switch, since the signature changed.
-- The certificate is not from Apple, so the "unverified developer" warning at the first open stays.
+> [!WARNING]
+> **The certificate does not stop the Keychain password prompt.** It was added for that, and it does not work. It gives every build the same signature ("identifier `local.mycal` and this certificate"), but macOS also groups Keychain access by Apple Team ID, and a self-signed certificate has none. So macOS still asks once after every new build, for developers and for users. Only an Apple Developer ID (99 USD per year) fixes this; with notarization it also removes the "unverified developer" warning. Until then the prompt stays.
+
+What the certificate still does: every build has one stable signature instead of a new one each time. That may help macOS remember the calendar permission across builds; this is not tested.
 
 > [!CAUTION]
-> The certificate's private key is the thing to protect. Anyone with it can sign an app that the Keychain of every MyCal user takes for MyCal, and that app could then read their stored tokens. The script keeps the key in two places only: your login keychain and the repository's secrets. Do not export it, and limit who can change this repository's workflows and secrets, since a workflow can use the secret.
+> The certificate's private key is the thing to protect. Anyone with it can sign an app with MyCal's signature. The script keeps the key in two places only: your login keychain and the repository's secrets. Do not export it, and limit who can change this repository's workflows and secrets, since a workflow can use the secret.
 
 | Secret | What it is | Used by |
 | --- | --- | --- |
 | `MACOS_CERTIFICATE_P12` | The certificate and its private key, as a base64 `.p12` file | The "Import the signing certificate" step in CI |
 | `MACOS_CERTIFICATE_PASSWORD` | The password of that file | The same step |
 
-Pull requests from forks do not get these secrets, so their builds stay ad hoc signed. To replace the certificate, delete "MyCal Self-Signed" in Keychain Access and run the script again; every user is then asked for the Keychain password once more.
+Pull requests from forks do not get these secrets, so their builds stay ad hoc signed. To replace the certificate, delete "MyCal Self-Signed" in Keychain Access and run the script again.
 
 ## Branding
 

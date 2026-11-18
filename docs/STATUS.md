@@ -33,6 +33,7 @@ Product choices and their reasons are in [DECISIONS.md](DECISIONS.md).
 
 ## Known limits
 
+- **macOS asks for the Keychain password after every update.** MyCal has no Apple Developer ID, and the self-signed certificate does not help with this ([DECISIONS.md](DECISIONS.md)). The first open also shows the "unverified developer" warning.
 - **Blocks only follow changes made in MyCal.** Changes made in Google Calendar or macOS Calendar reach blocks once automatic sync exists (phase 5).
 - **Series edits and blocks.** For "All events", only the edited occurrence's block follows.
 - **Moving events** works only within one Google account or within the calendars on this Mac. Recurring events and blocks cannot move yet.

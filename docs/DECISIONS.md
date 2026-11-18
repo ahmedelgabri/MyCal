@@ -2,15 +2,17 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
-## 2026-11-18: Published builds, each user's own Google project, a self-signed certificate
+## 2026-11-18: Published builds, each user's own Google project, no Apple Developer ID yet
 
-**Decision.** CI publishes a DMG for every push to `main`. It carries no Google client: MyCal asks each user for a client ID and secret from their own Google Cloud project and stores them encrypted. Builds are signed with one self-signed certificate.
+**Decision.** CI publishes a DMG for every push to `main`. It carries no Google client: MyCal asks each user for a client ID and secret from their own Google Cloud project and stores them encrypted. Builds are signed with one self-signed certificate, not by Apple.
 
 **Why.** Testers should not need Nix and Xcode to try MyCal, and the builder's Google project should not be shared with them. A build made with `.env.local` still carries that client, for the builder's own use.
 
-**Why a self-signed certificate.** macOS ties "Always Allow" for a Keychain item to the app's signature. An ad hoc signature is different for every build, so every update asked for the password again. With one certificate, every build is "identifier `local.mycal` and this certificate" to the Keychain. It is free; an Apple Developer ID would also remove the "unverified developer" warning, for a yearly fee, and can replace it later.
+**The self-signed certificate did not do its job.** It was added so macOS would stop asking for the Keychain password after every update. An ad hoc signature is different for every build; with one certificate, every build is "identifier `local.mycal` and this certificate". That part works. But the prompt stayed: macOS also groups Keychain access by Apple Team ID, and without one it remembers the exact build. So every update still asks once. Only an Apple Developer ID fixes this; with notarization it also removes the "unverified developer" warning. For now MyCal keeps the prompt (decided 2026-11-18) until a Developer ID is judged worth its yearly fee. The certificate stays, since it is harmless and may help macOS remember the calendar permission, which is not tested.
 
-**What we accepted.** The certificate's key is a repository secret; anyone with it could sign an app that the Keychain takes for MyCal. Each user must create a Google project before the first sign-in.
+**Not chosen: reading the key through Apple's `security` tool.** That would end the prompt, but any program running as the user could then read the key without one.
+
+**What we accepted.** A Keychain password prompt after every update. The certificate's key is a repository secret; anyone with it could sign an app with MyCal's signature. Each user must create a Google project before the first sign-in.
 
 ## 2026-11-17: React, with shadcn on Base UI
 
