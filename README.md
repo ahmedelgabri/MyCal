@@ -6,61 +6,61 @@
   MyCal
 </h1>
 
-Personal macOS desktop calendar for several Google accounts and every calendar configured on the Mac. The goal is to block time across calendars, with or without showing details. The UI is inspired by Notion Calendar.
+A personal macOS calendar for several Google accounts and every calendar set up on the Mac. Its goal is to block time across calendars, with or without showing details. The UI is inspired by Notion Calendar.
 
 Apple Silicon only, macOS 14 or later.
 
-## Requirements
+- [Install](#install)
+- [Google project](#google-project)
+- [Using MyCal](#using-mycal)
+- [Calendars on this Mac](#calendars-on-this-mac)
+- [Architecture](#architecture)
+- [Develop](#develop)
+- [Build, sign and release](#build-sign-and-release)
+- [Branding](#branding)
 
-- Nix with flakes enabled
-- direnv
-- Xcode, for the Swift EventKit helper
+More detail is in [docs/FEATURES.md](docs/FEATURES.md) (what MyCal does), [docs/STATUS.md](docs/STATUS.md) (the plan) and [docs/DECISIONS.md](docs/DECISIONS.md) (why it is built this way).
 
-Nothing is installed globally. `direnv allow` loads Node and pnpm from `flake.nix`. Electron downloads into `node_modules` the first time you run the app.
+## Install
 
-## Setup
+1. Download the newest `MyCal-<version>-arm64.dmg` from [Releases](https://github.com/ahmedelgabri/MyCal/releases). Every push to `main` publishes one.
+2. Open it and drag MyCal to Applications.
+3. Open MyCal. The app is not signed by Apple, so macOS blocks the first open. Go to System Settings, Privacy & Security, and click **Open Anyway**. Or remove the download mark in a terminal:
 
-```bash
-direnv allow
-```
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/MyCal.app
+   ```
 
-```bash
-pnpm install
-```
+4. MyCal asks for a Google client ID and secret. Create them once with the steps in [Google project](#google-project), then paste them in.
+5. Click **Add calendar account** and sign in.
 
-Create `.env.local` with the client ID and secret from the one-time setup below. electron-vite builds them into the main process. Google requires the secret for desktop clients too; it is not confidential for desktop apps.
+macOS asks once for your password, so MyCal can keep its encryption key in the Keychain. Choose **Always Allow**. Once releases are signed with the project's certificate (see [Signing](#build-sign-and-release)), it does not ask again after an update.
 
-```bash
-MAIN_VITE_GOOGLE_CLIENT_ID=
-MAIN_VITE_GOOGLE_CLIENT_SECRET=
-```
+A Mac with device management may block the app or calendar access. If an account does not allow third-party apps, add it to macOS Calendar instead; MyCal then reads it through [Calendars on this Mac](#calendars-on-this-mac).
 
-## One-time Google setup
+## Google project
 
-You do this once as the developer. After that, every account and device only clicks "Add calendar account" and signs in.
+MyCal signs in to Google through a Google Cloud project that you own. A downloaded build has none built in, so each person creates one. It is free and takes a few minutes, once.
 
 1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a project.
 2. Enable the **Google Calendar API** for the project.
-3. Under **Google Auth Platform**, set **Audience** to **External**, then **Publish app** to move it to production. In testing mode refresh tokens expire after 7 days. You do not need Google verification for personal use. You see an "unverified app" warning once per account.
+3. Under **Google Auth Platform**, set **Audience** to **External**, then click **Publish app** to move it to production. In testing mode, sign-ins expire after 7 days. You do not need Google verification for personal use; you see an "unverified app" warning once per account.
 4. Under **Data Access**, add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar`.
 5. Under **Clients**, create an OAuth client of type **Desktop app**.
-6. Put its client ID and secret in `MAIN_VITE_GOOGLE_CLIENT_ID` and `MAIN_VITE_GOOGLE_CLIENT_SECRET`.
+6. Copy its client ID and client secret into MyCal: in the dialog at the first start, or later in Settings, **Google project**.
 
-## Commands
+MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. Google does not treat the secret of a desktop client as confidential, but it is still yours: do not share it.
 
-| Command             | What it does                                                 |
-| ------------------- | ------------------------------------------------------------ |
-| `pnpm dev`          | Run the app with hot reload                                  |
-| `pnpm start`        | Build and run the production bundle                          |
-| `pnpm dist`         | Build `dist/MyCal-<version>-arm64.dmg`                       |
-| `pnpm test`         | Run unit tests                                               |
-| `pnpm test:e2e`     | Build, then run end-to-end tests against fake calendar data  |
-| `pnpm typecheck`    | Type-check main, preload and renderer                        |
-| `pnpm lint`         | Lint TypeScript with oxlint                                  |
-| `pnpm lint:actions` | Lint GitHub workflows with actionlint and zizmor             |
-| `pnpm check`        | Types, both linters, format check and tests, as CI runs them |
+## Using MyCal
 
-## Keyboard shortcuts
+- **Create:** drag across empty time or double-click it, fill in the form and pick a calendar.
+- **Change:** drag to move, drag the bottom edge to resize, or click an event and choose Edit. For a recurring event you choose "This event" or "All events".
+- **Delete:** click an event and choose Delete, or press Delete while its popover is open.
+- **Answer an invitation:** click the event and choose Yes, No or Maybe. The popover lists the guests and their answers.
+- **Block time elsewhere:** click an event, choose "Block on…", pick a calendar and Busy or Copy details. The block moves and disappears with the original when you change it in MyCal.
+- **Move around:** pan the day and week views with the trackpad in any direction; the month view scrolls through the weeks.
+- **Colors:** hover a calendar in the sidebar and click its color dot.
+- **Declined invitations** are hidden unless "Show declined events" is on in Settings.
 
 | Key                | Action                   |
 | ------------------ | ------------------------ |
@@ -72,14 +72,7 @@ You do this once as the developer. After that, every account and device only cli
 | `⌘\`               | Hide or show the sidebar |
 | `⌘+` / `⌘−` / `⌘0` | Zoom the time grid       |
 
-## Using it
-
-- **Create:** drag across empty time, fill in the form and pick a calendar.
-- **Change:** drag to move, drag the bottom edge to resize, or click an event and choose Edit. For a recurring event you choose "This event" or "All events".
-- **Delete:** click an event and choose Delete, or press Delete while its popover is open.
-- **Block time elsewhere:** click an event, choose "Block on…", pick a calendar and Busy or Copy details. The block moves and disappears with the original when you change it in MyCal.
-- **Colors:** hover a calendar in the sidebar and click its color dot.
-- **Declined invitations** are hidden unless "Show declined events" is on.
+The single-key shortcuts can be changed in Settings.
 
 ## Calendars on this Mac
 
@@ -91,23 +84,110 @@ A small Swift helper in `native/eventkit-helper` reads EventKit and prints JSON.
 resources/bin/eventkit-helper status
 ```
 
-Run from a terminal, macOS asks for calendar access for the terminal app, not for MyCal.
+Run from a terminal, macOS asks for calendar access for the terminal app, not for MyCal. In `pnpm dev`, the prompt may name Electron instead of MyCal; the packaged app shows MyCal.
 
-In `pnpm dev`, the permission prompt may name Electron instead of MyCal. The packaged app shows MyCal.
+## Architecture
 
-## Install on another Mac
+MyCal is an Electron app. The window never talks to Google or to macOS itself; it asks the main process through a small typed API.
 
-1. Run `pnpm dist` and copy `dist/MyCal-<version>-arm64.dmg` to the other Mac.
-2. Drag MyCal to Applications.
-3. The app is only ad-hoc signed, so Gatekeeper blocks the first launch of a copied app. Either right-click MyCal and choose Open once, or run:
+```mermaid
+flowchart LR
+  subgraph window["Window (renderer, sandboxed)"]
+    ui["React UI<br>shadcn components"]
+    grid["FullCalendar grid"]
+  end
 
-```bash
-xattr -dr com.apple.quarantine /Applications/MyCal.app
+  subgraph main["Main process"]
+    api["window.calendar API<br>(preload + IPC)"]
+    accounts["Accounts and tokens"]
+    store[("events.db<br>SQLite")]
+    blocks["Blocks"]
+  end
+
+  helper["EventKit helper<br>(Swift)"]
+  keychain[("macOS Keychain")]
+  google(["Google Calendar API"])
+  maccal(["macOS Calendar<br>iCloud, Exchange, CalDAV"])
+
+  ui --> api
+  grid --> api
+  api --> accounts
+  api --> blocks
+  api --> helper
+  accounts <--> store
+  accounts --> google
+  accounts -. "encryption key" .-> keychain
+  helper --> maccal
 ```
 
-The OAuth client IDs from `.env.local` are built into the app, so the other Mac needs no setup. A Mac with device management may block unsigned apps or calendar access.
+- **Main process.** It owns all tokens. Refresh tokens and the Google client are encrypted with Electron `safeStorage`, which keeps its key in the macOS Keychain, and stored in `~/Library/Application Support/MyCal/`.
+- **Sign-in.** OAuth with PKCE. The browser redirects to a one-shot server on `127.0.0.1`.
+- **Window.** It only sees `window.calendar` (`src/shared/api.ts`) through the preload script. The UI is React with shadcn components on Base UI; shared state is in TanStack Store, and lists from the main process come through TanStack Query.
+- **Calendar grid.** FullCalendar 7 with its Forma theme, restyled in `src/renderer/calendar-theme.css`. MyCal adds panning, month scrolling and its own layout for overlapping events.
+- **Local events.** Google events that were looked at are kept in `events.db`, a SQLite file that is not encrypted. The calendar draws from it at once and fetches again in the background.
+- **Mac calendars.** They come from the EventKit helper, which the app runs as a child process. It ships in `MyCal.app/Contents/Resources/bin`.
 
-If an account does not allow third-party OAuth apps, add it to macOS Calendar instead. MyCal then reads it through "This Mac".
+| Folder                   | What is in it                                           |
+| ------------------------ | ------------------------------------------------------- |
+| `src/main`               | Main process: accounts, Google, the event store, blocks |
+| `src/preload`            | The bridge that exposes `window.calendar`               |
+| `src/renderer`           | The window: React components and the calendar           |
+| `src/shared`             | Types and the API both sides use                        |
+| `native/eventkit-helper` | The Swift helper for macOS Calendar                     |
+| `e2e`                    | End-to-end tests, with a fake Google server and helper  |
+
+## Develop
+
+You need Nix with flakes, direnv, and Xcode 26 or later (for the Swift helper and the app icon). Nothing is installed globally: `direnv allow` loads Node and pnpm from `flake.nix`, and Electron downloads into `node_modules` the first time you run the app.
+
+```bash
+direnv allow
+```
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm dev
+```
+
+MyCal asks for your Google client ID and secret at the first start, as in [Google project](#google-project). To build them into your own builds instead, put them in `.env.local`:
+
+```bash
+MAIN_VITE_GOOGLE_CLIENT_ID=
+MAIN_VITE_GOOGLE_CLIENT_SECRET=
+```
+
+| Command              | What it does                                                 |
+| -------------------- | ------------------------------------------------------------ |
+| `pnpm dev`           | Run the app with hot reload                                  |
+| `pnpm start`         | Build and run the production bundle                          |
+| `pnpm dist`          | Build `dist/MyCal-<version>-arm64.dmg`                       |
+| `pnpm test`          | Run unit tests                                               |
+| `pnpm test:e2e`      | Build, then run end-to-end tests against fake calendar data  |
+| `pnpm test:packaged` | Start the app from `dist/` and check that its window opens   |
+| `pnpm check`         | Types, both linters, format check and tests, as CI runs them |
+
+Notes for coding agents are in [AGENTS.md](AGENTS.md).
+
+## Build, sign and release
+
+`pnpm dist` builds the app and a DMG into `dist/`. A build made on your Mac carries the Google client from `.env.local`, if there is one; do not share such a build.
+
+**Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json` plus the commit, such as `0.1.0-g1a2b3c4`.
+
+**Signing.** MyCal is not signed by Apple. By default a build is ad hoc signed, and that signature is different for every build. macOS ties "Always Allow" for the Keychain to the signature, so it asks for your password again after each new build. A self-signed certificate fixes that: builds signed with it are the same app to the Keychain. Make one, once:
+
+```bash
+scripts/make-signing-certificate.sh --github
+```
+
+This creates a certificate named "MyCal Self-Signed", puts it in your login keychain, and stores it in the repository's secrets (`MACOS_CERTIFICATE_P12` and `MACOS_CERTIFICATE_PASSWORD`) through `gh`. From then on `pnpm dist` and CI sign with it. Use `--local` to keep it on this Mac only.
+
+- macOS asks for the Keychain password one more time after the switch, since the signature changed.
+- The certificate is not from Apple, so the "unverified developer" warning at the first open stays.
+- Anyone with the key can sign an app that the Keychain takes for MyCal. The script keeps it only in your keychain and the repository's secrets.
 
 ## Branding
 
@@ -120,14 +200,3 @@ The mark is a sun rising over a line: a new day on the calendar. Its red, `#e553
 | Dock icon while MyCal runs, light and dark          | `resources/brand/`                              |
 | Logo in the sidebar                                 | `src/renderer/Logo.tsx`                         |
 | The mark as SVG                                     | `docs/brand/`                                   |
-
-Building the app icon needs Xcode 26 or later.
-
-## How it works
-
-- The main process owns all tokens. Refresh tokens are encrypted with Electron `safeStorage`, which uses the macOS Keychain, and stored in `~/Library/Application Support/MyCal/accounts.json`.
-- Sign-in uses OAuth with PKCE. The browser redirects to a one-shot server on `127.0.0.1`.
-- The renderer only sees a small typed API (`window.calendar`) through the preload script.
-- Google events that were looked at are kept in `~/Library/Application Support/MyCal/events.db`, a SQLite file that is not encrypted. The calendar draws from it at once and fetches again in the background.
-- Mac calendars come from the EventKit helper, which the app runs as a child process. It ships in `MyCal.app/Contents/Resources/bin`.
-- The calendar grid is FullCalendar 7 with its Forma theme, recolored with Notion tokens in `src/renderer/calendar-theme.css`.
