@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-18: All-day events alert at the times Google gives
+
+**Decision.** MyCal alerts for an all-day event at the alert times Google returns for it, counted back from midnight at the start of the day. For an all-day event that says "use the calendar's default", it uses the calendar's default alert times, as for a timed event.
+
+**Why.** Google keeps separate default alerts for all-day events, and its API has no field for them. A count over two real accounts showed how they arrive instead: of 298 all-day events, none said "use the default". Each carried its own alert times, such as 10 minutes or 2 and 8 hours before midnight, or none. So MyCal alerts when Google itself does, and the "use the default" case did not occur.
+
+**What stays possible.** An all-day event that does say "use the default" would alert at the timed default before midnight, for example at 23:50 the evening before. An alert set after midnight, such as "on the day at 9:00", may not come through the API at all; that was not seen in the count either.
+
 ## 2026-11-18: Calendars on this Mac are not copied into the event store
 
 **Decision.** MyCal keeps reading the calendars on this Mac from EventKit each time. It does not copy them into `events.db` as it does with Google events.
