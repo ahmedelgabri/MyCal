@@ -1,4 +1,6 @@
-import { expect, signIn, test } from './app'
+import type { Page } from '@playwright/test'
+
+import { expect, signIn, test, today } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** Changes an event on the fake server directly, as an edit in Google Calendar would. */
@@ -75,4 +77,33 @@ test('shows the events it holds when Google cannot be reached', async ({ page, g
   google.offline = false
   await status.click()
   await expect(status).toContainText('Connected')
+})
+
+/** The colors the standup and the retro are drawn in. */
+const colors = async (page: Page): Promise<string[]> =>
+  page
+    .locator('.nt-event')
+    .filter({ hasText: /Standup|Retro/u })
+    .evaluateAll((events) => events.map((el) => getComputedStyle(el).getPropertyValue('--fc-event-color')))
+
+test("draws the events in their calendar's color from the start, also when the calendars load after them", async ({
+  page,
+  google,
+}) => {
+  google.calendars[1]?.events.push({
+    id: 'retro',
+    summary: 'Retro',
+    start: { dateTime: today(15) },
+    end: { dateTime: today(16) },
+  })
+  await signIn(page)
+  await expect(page.locator('.nt-event', { hasText: 'Retro' })).toBeVisible()
+  const atFirst = await colors(page)
+  expect(new Set(atFirst).size).toBe(2)
+
+  // At the next start the events come from the store at once, before the list of calendars is there.
+  google.calendarListDelayMs = 500
+  await page.reload()
+  await expect(page.locator('.nt-event', { hasText: 'Retro' })).toBeVisible()
+  await expect.poll(async () => colors(page)).toEqual(atFirst)
 })

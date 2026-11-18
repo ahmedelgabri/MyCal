@@ -37,6 +37,8 @@ export interface FakeGoogle {
   writes: RecordedRequest[]
   /** While true, every request is cut off, as when the Mac has no connection. */
   offline: boolean
+  /** How long the list of calendars takes to come, in milliseconds: events from the store are drawn first. */
+  calendarListDelayMs: number
   /** While true, every change to an event is refused, as for a calendar the user may not change. */
   refuseWrites: boolean
   /**
@@ -135,8 +137,19 @@ interface ApiRequest {
   body: unknown
 }
 
-function handleCalendarList(request: ApiRequest, res: http.ServerResponse, calendars: FakeCalendar[]): boolean {
+const wait = async (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+
+async function handleCalendarList(
+  request: ApiRequest,
+  res: http.ServerResponse,
+  calendars: FakeCalendar[],
+  listDelayMs: number,
+): Promise<boolean> {
   if (request.path === '/users/me/calendarList') {
+    await wait(listDelayMs)
     sendJson(res, 200, { items: calendars.map(({ events: _events, ...calendar }) => calendar) })
     return true
   }
@@ -322,7 +335,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
         sendUpdates: request.query.get('sendUpdates'),
       })
     }
-    if (handleCalendarList(request, res, calendars)) return
+    if (await handleCalendarList(request, res, calendars, google.calendarListDelayMs)) return
 
     const move = /^\/calendars\/([^/]+)\/events\/([^/]+)\/move$/u.exec(request.path)
     if (move && request.method === 'POST') {
@@ -360,6 +373,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     calendars,
     writes,
     offline: false,
+    calendarListDelayMs: 0,
     refuseWrites: false,
     revoked: false,
     contacts: [],

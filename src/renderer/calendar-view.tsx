@@ -150,6 +150,9 @@ function slotUnder(e: MouseEvent): { start: Date; allDay: boolean } | null {
   return { start: slotStart(date, time), allDay: time === undefined }
 }
 
+/** An event as it is drawn: its place in a stack of copies and its color. */
+type Drawn = Stacked & { color: string }
+
 export function createCalendarView(el: HTMLElement, options: Options): CalendarView {
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
   let cache: { key: string; start: Date; end: Date; events: CalendarEvent[] } | undefined
@@ -186,12 +189,17 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
    * In the time grid each copy is a card. A day cell has no room for cards on each other, so there
    * only the top copy is drawn, with a stripe for each of the others.
    */
-  function drawnOf(events: CalendarEvent[]): Stacked[] {
-    return stackCopies(shownOf(events), { colorOf, orderOf: (sourceId) => options.orderOf(sourceId) }).filter(
-      ({ event, stack }) =>
-        !stack || stack.place === 0 || !(hasDayCells(FC_VIEWS[shownView] ?? '') || placeEvent(event).allDay),
-    )
+  function drawnOf(events: CalendarEvent[]): Drawn[] {
+    return stackCopies(shownOf(events), { colorOf, orderOf: (sourceId) => options.orderOf(sourceId) })
+      .filter(
+        ({ event, stack }) =>
+          !stack || stack.place === 0 || !(hasDayCells(FC_VIEWS[shownView] ?? '') || placeEvent(event).allDay),
+      )
+      .map((item) => ({ ...item, color: colorOf(item.event) }))
   }
+  // What is on screen now. A calendar's color can change while its events stay the same, as when the list
+  // of calendars arrives after the events from the store, so this is kept and not worked out again.
+  let onScreen: Drawn[] = []
 
   /**
    * Fetches the dates on screen again and changes only what changed: an event that is the same stays as
@@ -210,7 +218,9 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       const fresh = await fetchEvents(held.key, held.start, held.end)
       // The view moved to other dates meanwhile; its own fetch has the new events.
       if (cache?.events !== fresh) return
-      const { remove, add } = eventChanges(drawnOf(held.events), drawnOf(fresh))
+      const next = drawnOf(fresh)
+      const { remove, add } = eventChanges(onScreen, next)
+      onScreen = next
       for (const id of remove) calendar.getEventById(id)?.remove()
       // `true` puts the event with the fetched ones, so the next fetch replaces it like them.
       for (const item of add) calendar.addEvent(toInput(item), true)
@@ -221,7 +231,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     }
   }
 
-  const toInput = ({ event, stack }: Stacked): EventInput => {
+  const toInput = ({ event, stack, color }: Drawn): EventInput => {
     const placement = placeEvent(event)
     return {
       id: drawnId(event),
@@ -229,7 +239,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       start: placement.start,
       end: placement.end,
       allDay: placement.allDay,
-      color: colorOf(event),
+      color,
       className: joinClassNames(...placement.classNames),
       // Only events the user may change can be dragged; the calendar must be writable too.
       editable: event.editable,
@@ -455,7 +465,10 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
       const key = `${start.toISOString()}|${end.toISOString()}`
       const events = cache?.key === key ? cache.events : await fetchEvents(key, start, end)
-      if (shownYear === undefined) return drawnOf(events).map((item) => toInput(item))
+      if (shownYear === undefined) {
+        onScreen = drawnOf(events)
+        return onScreen.map((item) => toInput(item))
+      }
       const shown = shownOf(events)
       // A day in the year view is too small for its events. FullCalendar gets none to lay out; each
       // event is a dot in its color. A working location is a label for the day, not an event.
