@@ -8,7 +8,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 **Why.** A probe with two real accounts: the organizer made an event with `guestsCanModify`, the guest moved and renamed it through the Calendar API. Google answered 200 both times, but only the guest's own copy changed; the organizer's event kept its time and name. The answer was the same with the setting off. So a move in MyCal would show the guest a time nobody else has, with no error. Google Calendar's own app can make the change for everyone; the public API gives no way to. Notion Calendar does the same and sends the user to Google Calendar.
 
-**Limits of the probe.** It read the organizer's event 2 seconds after the change, and the organizer was a secondary calendar. A slower propagation would look the same. If a tester shows that the change does arrive, this can be opened again.
+**Limits of the probe.** It read the organizer's event 2 seconds after the change, and the organizer was a secondary calendar: the first one the account owns, which turned out to be Google's Birthdays calendar, a special one. A slower propagation would look the same. If a tester shows that the change does arrive, this can be opened again.
 
 **Also fixed.** MyCal took an event as the user's own when the `organizer.self` field was missing. The field is optional and false by default, so that rule could mark an invitation as the user's own. Not checked against a real answer from Google.
 
