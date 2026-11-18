@@ -277,6 +277,9 @@ const view = createCalendarView(byId('calendar', HTMLDivElement), {
   orderOf: (sourceId) => sources.calendars().findIndex((calendar) => calendar.sourceId === sourceId),
   isVisible: (sourceId) => sources.isVisible(sourceId),
   settings: () => settings.get(),
+  onGuestDrag: () => {
+    toast('To move this event for everyone, open it in Google Calendar.')
+  },
   onEventClick: (event, anchor) => {
     // A working location is changed from a short menu rather than read in a popover.
     if (event.workingLocation) void menus.forWorkingLocation(event)

@@ -260,8 +260,9 @@ export function normalizeGoogleEvent(
   if (event.status === 'cancelled') return null
 
   const allDay = event.start.date !== undefined
-  // Events without an organizer field were created on this calendar by its owner.
-  const organizedByMe = event.organizer?.self ?? true
+  // Events without an organizer field were created on this calendar by its owner. `self` is
+  // optional and false by default, so only an explicit true counts.
+  const organizedByMe = event.organizer === undefined || event.organizer.self === true
   const workingLocation = workingLocationOf(event)
   const reminders = event.reminders?.useDefault === true ? defaultReminders : popupMinutes(event.reminders?.overrides)
 
@@ -276,7 +277,8 @@ export function normalizeGoogleEvent(
     busy: event.transparency !== 'transparent',
     recurring: event.recurringEventId !== undefined,
     // Working locations are set in Google Calendar's settings, not edited as events.
-    editable: workingLocation === undefined && calendarWritable && (organizedByMe || event.guestsCanModify === true),
+    editable: workingLocation === undefined && calendarWritable && organizedByMe,
+    ...(!organizedByMe && event.guestsCanModify === true ? { guestsCanModify: true as const } : {}),
     location: event.location,
     description: event.description,
     url: event.htmlLink,

@@ -84,6 +84,11 @@ export interface CalendarEvent {
   pending?: boolean
   /** False when the calendar is read-only or someone else organizes the event. */
   editable: boolean
+  /**
+   * Someone else organizes the event and lets guests change it. Google only takes such a change in
+   * Google Calendar itself: one sent by an app stays on the guest's own copy.
+   */
+  guestsCanModify?: true
   location?: string
   description?: string
   /** Opens the event in Google Calendar. */

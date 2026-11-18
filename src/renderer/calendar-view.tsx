@@ -76,6 +76,8 @@ interface Options {
   isVisible(sourceId: string): boolean
   settings(): Settings
   onEventClick(event: CalendarEvent, anchor: DOMRect): void
+  /** The user tried to drag an event that guests may change, which only Google Calendar can do. */
+  onGuestDrag(): void
   onEventContextMenu(event: CalendarEvent): void
   /** A right-click on empty time, or on an empty part of a day in the all-day row or the month view. */
   onEmptyContextMenu(start: Date, allDay: boolean): void
@@ -109,6 +111,29 @@ export interface CalendarView {
 }
 
 const SHOW_EVENT_WAIT_MS = 3000
+const DRAG_START_PX = 5
+
+/** Calls `tell` once if the mouse, pressed on an element that cannot be dragged, moves as for a drag. */
+function tellOnDrag(down: MouseEvent, tell: () => void): void {
+  const stop = new AbortController()
+  const { signal } = stop
+  document.addEventListener(
+    'mousemove',
+    (move) => {
+      if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < DRAG_START_PX) return
+      stop.abort()
+      tell()
+    },
+    { signal },
+  )
+  document.addEventListener(
+    'mouseup',
+    () => {
+      stop.abort()
+    },
+    { signal },
+  )
+}
 const HOUR_MS = 60 * 60 * 1000
 const occurrenceKey = (event: CalendarEvent): string => `${event.sourceId}|${event.id}|${event.start}`
 
@@ -474,6 +499,13 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
         e.preventDefault()
         options.onEventContextMenu(original)
       })
+      if (original.guestsCanModify === true) {
+        eventEl.addEventListener('mousedown', (down) => {
+          tellOnDrag(down, () => {
+            options.onGuestDrag()
+          })
+        })
+      }
     },
 
     eventWillUnmount: ({ event, el: eventEl }) => {

@@ -88,11 +88,16 @@ describe('Google event normalization', () => {
     expect(normalizeGoogleEvent(timed, 'acc', true)?.workingLocation).toBeUndefined()
   })
 
-  it('allows editing only on writable calendars, for events the user organizes or guests may change', () => {
+  it('allows editing only on writable calendars, for events the user organizes', () => {
     expect(normalizeGoogleEvent(timed, 'acc', false)?.editable).toBe(false)
     const invite = { ...timed, organizer: { self: false } }
     expect(normalizeGoogleEvent(invite, 'acc', true)?.editable).toBe(false)
-    expect(normalizeGoogleEvent({ ...invite, guestsCanModify: true }, 'acc', true)?.editable).toBe(true)
+    expect(normalizeGoogleEvent({ ...timed, organizer: {} }, 'acc', true)?.editable).toBe(false)
+    // Google keeps a guest's change from an app on the guest's copy, so MyCal sends none.
+    expect(normalizeGoogleEvent({ ...invite, guestsCanModify: true }, 'acc', true)).toMatchObject({
+      editable: false,
+      guestsCanModify: true,
+    })
   })
 
   it('reads details and prefers the Meet link for video', () => {

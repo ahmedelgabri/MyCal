@@ -104,3 +104,28 @@ test('lists the guests with their answers, and marks a meeting the only other gu
   // The organizer first; the room is not a guest.
   await expect(guests).toHaveText(['e2e@example.com (you) · organizerYes', 'Ann Leeann@example.comNo'])
 })
+
+test('leaves an event that guests may change to Google Calendar, and says so', async ({ page, google }) => {
+  google.calendars[0]?.events.push({
+    id: 'theirs',
+    summary: 'Their meeting',
+    start: { dateTime: today(15) },
+    end: { dateTime: today(16) },
+    organizer: { email: 'ann@example.com' },
+    guestsCanModify: true,
+    htmlLink: 'https://calendar.google.com/calendar/event?eid=theirs',
+  })
+  await signIn(page)
+  const theirs = page.locator('.nt-event', { hasText: 'Their meeting' })
+  await theirs.hover()
+  await page.mouse.down()
+  await page.mouse.move(400, 500, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.locator('#toast')).toContainText('open it in Google Calendar')
+  expect(google.writes).toEqual([])
+
+  await theirs.click()
+  await expect(page.getByText('Guests can change this event, but only in Google Calendar.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open in Google Calendar' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
+})

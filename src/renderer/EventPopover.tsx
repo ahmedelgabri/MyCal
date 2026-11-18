@@ -53,6 +53,7 @@ const REPLIES: { reply: InviteReply; label: string }[] = [
   { reply: 'maybe', label: 'Maybe' },
 ]
 
+const GUEST_CHANGE_NOTE = 'Guests can change this event, but only in Google Calendar.'
 const KIND_LABELS = { outOfOffice: 'Out of office', focusTime: 'Focus time' }
 
 export interface SourceLabel {
@@ -107,6 +108,11 @@ function badgesOf(event: CalendarEvent): string[] {
     !event.busy && 'Free',
     !event.editable && 'Read-only',
   ].filter((b): b is string => Boolean(b))
+}
+
+/** Says where an event that guests may change can be changed. */
+function GuestChangeNote({ event }: { event: CalendarEvent }): JSX.Element | null {
+  return event.guestsCanModify === true ? <p className="popover-note">{GUEST_CHANGE_NOTE}</p> : null
 }
 
 function Details({ event, options }: { event: CalendarEvent; options: Options }): JSX.Element {
@@ -210,6 +216,7 @@ function Details({ event, options }: { event: CalendarEvent; options: Options })
           )}
         </div>
       )}
+      <GuestChangeNote event={event} />
     </>
   )
 }

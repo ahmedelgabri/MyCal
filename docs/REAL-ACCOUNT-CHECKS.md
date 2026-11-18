@@ -23,6 +23,7 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 - [ ] **Do not send:** change the time and choose "Don't send". No mail arrives; the guest's calendar still shows the new time.
 - [ ] **Answers stay:** accept as the guest, then remove another guest in MyCal. The first guest is still "Yes".
 - [ ] **Delete:** delete the event and choose Send. The guest gets a cancellation.
+- [ ] **An event someone else organizes:** an invitation from your other account cannot be dragged or edited in MyCal. With "Guests can modify event" on at the organizer, the popover says guests can change it in Google Calendar, and a try to drag says so too.
 - [ ] **Answer an invitation:** answer Yes, Maybe and "No, with a note…" to an invitation from your other account. The organizer sees each answer and the note.
 
 ## Notifications

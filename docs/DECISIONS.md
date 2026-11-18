@@ -2,6 +2,16 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-18: A guest does not change someone else's event from MyCal
+
+**Decision.** An event another person organizes is read-only in MyCal, also when the organizer turned on "Guests can modify event". The popover then says that guests can change it in Google Calendar and links there. A try to drag it shows the same in a message.
+
+**Why.** A probe with two real accounts: the organizer made an event with `guestsCanModify`, the guest moved and renamed it through the Calendar API. Google answered 200 both times, but only the guest's own copy changed; the organizer's event kept its time and name. The answer was the same with the setting off. So a move in MyCal would show the guest a time nobody else has, with no error. Google Calendar's own app can make the change for everyone; the public API gives no way to. Notion Calendar does the same and sends the user to Google Calendar.
+
+**Limits of the probe.** It read the organizer's event 2 seconds after the change, and the organizer was a secondary calendar. A slower propagation would look the same. If a tester shows that the change does arrive, this can be opened again.
+
+**Also fixed.** MyCal took an event as the user's own when the `organizer.self` field was missing. The field is optional and false by default, so that rule could mark an invitation as the user's own. Not checked against a real answer from Google.
+
 ## 2026-11-18: The user orders the sidebar; groups and calendars move, a calendar stays in its group
 
 **Decision.** The sidebar is one list of groups: each Google account, People, From a link, and each account on this Mac. The user drags a group up or down, and a calendar inside its group. A calendar cannot leave its group. The order is kept on this Mac, next to which calendars are hidden.
