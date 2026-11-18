@@ -95,6 +95,33 @@ describe('run', () => {
   })
 })
 
+describe('asking for access', () => {
+  it.runIf(process.platform === 'darwin')(
+    'waits for the answer to the macOS question, however long it takes',
+    async () => {
+      const folder = mkdtempSync(path.join(os.tmpdir(), 'mycal-ask-'))
+      const helper = path.join(folder, 'helper.sh')
+      // A helper whose question takes longer to answer than MyCal waits for any other command.
+      writeFileSync(
+        helper,
+        `#!/bin/sh
+case "$1" in
+  request-access|contacts-request) sleep 0.4; echo '{"status":"granted"}';;
+  status) echo '{"status":"granted"}';;
+  calendars) echo '[]';;
+esac
+`,
+      )
+      chmodSync(helper, 0o755)
+      const kit = createEventKit(helper, undefined, 100)
+
+      await expect(kit.requestAccess()).resolves.toEqual({ access: 'granted', calendars: [] })
+      await expect(kit.contactsAccess(true)).resolves.toBe('granted')
+      rmSync(folder, { recursive: true })
+    },
+  )
+})
+
 describe('watch', () => {
   // The helper only runs on macOS; elsewhere MyCal does not watch.
   it.runIf(process.platform === 'darwin')('starts the watcher again when it stops after running a while', async () => {

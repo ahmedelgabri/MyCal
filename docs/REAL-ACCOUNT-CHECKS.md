@@ -15,6 +15,7 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 - [ ] **Stop repeating:** edit an occurrence, choose "Does not repeat", save. One event is left.
 - [ ] **A rule MyCal cannot show:** in macOS Calendar make a series that repeats monthly on two weekdays, such as the first Monday and the first Tuesday. In MyCal the form shows "Custom, set elsewhere", and saving another change leaves the rule as it is.
 - [ ] **Move between calendars:** move an event to another calendar of the same account. It keeps its guests and meeting link.
+- [ ] **Only calendars on this Mac:** on a Mac where MyCal never asked for calendar access, in a downloaded build with no Google client: click "Not now", then "Connect calendars on this Mac". Wait 30 seconds before you click Allow in the macOS question. The calendars appear.
 - [ ] **A series on a Mac calendar:** repeat the first three checks on an iCloud calendar.
 
 ## Guests

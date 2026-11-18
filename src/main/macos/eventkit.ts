@@ -19,9 +19,12 @@ import { wallClockShift } from '../providers/edits'
 import type { TimeRange } from '../providers/types'
 import { errorMessage } from '../settle'
 
-export async function run(path: string, args: string[], input?: string): Promise<string> {
+/** How long a helper command may take. A command that waits for the user has no limit. */
+const HELPER_TIMEOUT_MS = 15_000
+
+export async function run(path: string, args: string[], input?: string, timeoutMs = 0): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = execFile(path, args, { timeout: 15_000, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const child = execFile(path, args, { timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
       // The helper explains failures on stderr; that beats Node's generic "Command failed".
       if (err) reject(new Error(stderr.trim() || err.message))
       else resolve(stdout)
@@ -164,15 +167,20 @@ export interface WatchRestart {
 
 const WATCH_RESTART: WatchRestart = { minUptimeMs: 5000, delayMs: 5000 }
 
-export function createEventKit(helperPath: string, restart = WATCH_RESTART): EventKit {
+export function createEventKit(helperPath: string, restart = WATCH_RESTART, timeoutMs = HELPER_TIMEOUT_MS): EventKit {
   const supported = process.platform === 'darwin'
 
   async function helper<T>(...args: string[]): Promise<T> {
-    return JSON.parse(await run(helperPath, args)) as T
+    return JSON.parse(await run(helperPath, args, undefined, timeoutMs)) as T
+  }
+
+  /** Runs a command that shows a macOS question. The user answers when they answer, so nothing ends it. */
+  async function ask<T>(command: string): Promise<T> {
+    return JSON.parse(await run(helperPath, [command])) as T
   }
 
   async function write<T>(command: string, request: unknown): Promise<T> {
-    return JSON.parse(await run(helperPath, [command], JSON.stringify(request))) as T
+    return JSON.parse(await run(helperPath, [command], JSON.stringify(request), timeoutMs)) as T
   }
 
   async function access(): Promise<MacAccess> {
@@ -228,7 +236,7 @@ export function createEventKit(helperPath: string, restart = WATCH_RESTART): Eve
     },
 
     async requestAccess(): Promise<MacCalendars> {
-      if (supported) await helper('request-access')
+      if (supported) await ask('request-access')
       return calendars()
     },
 
@@ -267,9 +275,12 @@ export function createEventKit(helperPath: string, restart = WATCH_RESTART): Eve
       return moved.id
     },
 
-    async contactsAccess(ask: boolean): Promise<MacAccess> {
+    async contactsAccess(shouldAsk: boolean): Promise<MacAccess> {
       if (!supported) return 'unsupported'
-      return (await helper<{ status: MacAccess }>(ask ? 'contacts-request' : 'contacts-status')).status
+      const answer = shouldAsk
+        ? ask<{ status: MacAccess }>('contacts-request')
+        : helper<{ status: MacAccess }>('contacts-status')
+      return (await answer).status
     },
 
     async searchContacts(text: string, limit: number): Promise<Contact[]> {

@@ -417,8 +417,12 @@ async function removeAccount(account: { id: string; email: string }): Promise<vo
 }
 
 async function requestMacAccess(): Promise<void> {
-  sources.setMacCalendars(await window.calendar.requestMacAccess())
-  view.reload()
+  try {
+    sources.setMacCalendars(await window.calendar.requestMacAccess())
+    view.reload()
+  } catch (error) {
+    toast(errorText(error))
+  }
 }
 
 async function changeColor(sourceId: string, anchor: DOMRect): Promise<void> {

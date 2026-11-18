@@ -32,8 +32,13 @@ function watchData(): void {
 function result(): unknown {
   switch (command) {
     case 'status':
-    case 'request-access':
       return { status: data.status }
+    case 'request-access': {
+      // As when the user clicks Allow in the macOS prompt.
+      if (data.status === 'notDetermined') data.status = 'granted'
+      writeFileSync(file, JSON.stringify(data))
+      return { status: data.status }
+    }
     case 'calendars':
       return data.calendars
     case 'contacts-status':
