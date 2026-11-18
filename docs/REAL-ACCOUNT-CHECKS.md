@@ -1,0 +1,57 @@
+# Checks with real accounts
+
+The end-to-end tests run MyCal against a stand-in for Google and for macOS Calendar. They cannot show that real Google, real macOS prompts and real calendars behave the same. This list is what to try by hand, once, with an account where a mistake is acceptable. Each line says what to do and what should happen.
+
+Use a throwaway calendar for anything that writes. Delete what you created when you are done.
+
+## Events
+
+- [ ] **Repeat, new:** create an event with Repeat "Every week". Google Calendar shows a weekly series.
+- [ ] **Repeat, custom:** create one with Custom, every 2 weeks, on Monday and Thursday, ending after 6 times. Google Calendar shows the same rule.
+- [ ] **Repeat, monthly:** create one with Custom, months, "On the third Wednesday" (or what the day offers). Google Calendar shows that rule.
+- [ ] **One occurrence:** drag one occurrence of a series and choose "This event". Only that one moves.
+- [ ] **Whole series:** rename a series and choose "All events". Every occurrence has the new name.
+- [ ] **Change the rule:** edit an occurrence, change Repeat, save. MyCal does not ask "This event or all events", and the whole series follows the new rule.
+- [ ] **Stop repeating:** edit an occurrence, choose "Does not repeat", save. One event is left.
+- [ ] **A rule MyCal cannot show:** in macOS Calendar make a series that repeats monthly on two weekdays, such as the first Monday and the first Tuesday. In MyCal the form shows "Custom, set elsewhere", and saving another change leaves the rule as it is.
+- [ ] **Move between calendars:** move an event to another calendar of the same account. It keeps its guests and meeting link.
+- [ ] **A series on a Mac calendar:** repeat the first three checks on an iCloud calendar.
+
+## Guests
+
+- [ ] **Invite:** create an event with one of your own other addresses as guest and choose Send. The invitation arrives.
+- [ ] **Do not send:** change the time and choose "Don't send". No mail arrives; the guest's calendar still shows the new time.
+- [ ] **Answers stay:** accept as the guest, then remove another guest in MyCal. The first guest is still "Yes".
+- [ ] **Delete:** delete the event and choose Send. The guest gets a cancellation.
+- [ ] **Answer an invitation:** answer Yes, Maybe and "No, with a note…" to an invitation from your other account. The organizer sees each answer and the note.
+
+## Notifications
+
+- [ ] **Permission:** the first notification makes macOS ask whether MyCal may show notifications.
+- [ ] **On time:** set an alert 1 minute before an event that starts in 3 minutes. The notification comes at that minute, not later.
+- [ ] **Join:** an event with a Meet or Zoom link has a Join button on its notification; it opens the meeting.
+- [ ] **Click:** a click on the notification opens MyCal on the event, with its details next to it.
+- [ ] **No window:** close MyCal's window (it stays in the menu bar) and repeat "On time".
+- [ ] **Mac calendar:** an event on an iCloud calendar with an alert notifies once from MyCal. If macOS Calendar also notifies, turn that calendar's notifications off in MyCal and check that MyCal stays quiet.
+
+## Sync
+
+- [ ] **A change elsewhere:** with MyCal open and untouched, add an event in Google Calendar on the web. It appears in MyCal within about a minute.
+- [ ] **A change in macOS Calendar:** add an event to an iCloud calendar in Calendar. It appears in MyCal within seconds. Add a calendar there; it appears in MyCal's sidebar.
+- [ ] **Without a connection:** turn Wi-Fi off, move an event, turn Wi-Fi on. The event is marked as not saved, then saved; Google Calendar shows the new time.
+- [ ] **Signed out:** remove MyCal's access at [myaccount.google.com/connections](https://myaccount.google.com/connections). Within a minute or two MyCal shows "MyCal is signed out of …" above the calendar. "Sign in again" brings the account back.
+
+## Suggestions and other calendars
+
+- [ ] **Google contacts:** after the steps in the README (People API and three scopes), turn on "Suggest guests from Google contacts". The browser opens once per account. Typing a few letters of a contact's name in the guest field suggests them.
+- [ ] **Contacts on this Mac:** turn on "Suggest guests from Contacts on this Mac". macOS asks for access once. A contact that is only on this Mac is suggested.
+- [ ] **A colleague's calendar:** under People, type the address of someone whose calendar is shared with you. Their events show. Type someone whose calendar is not shared: only "Busy" shows.
+- [ ] **A calendar from a link:** in Google Calendar, copy a calendar's "Secret address in iCal format" and add it with "Calendar from a link…". Its events show, a series included, at the right local times.
+- [ ] **Copies:** an invitation that is on two of your calendars shows as one stack in the week view, and as one bar with two stripes in the month view.
+
+## The app itself
+
+- [ ] **Year view:** press `Y`. Each day shows one dot per event in the calendar's color; scrolling goes on into the next year, and its dots appear when the scroll stops.
+- [ ] **Command menu:** `⌘K`, type "next friday", press Enter. The view goes there.
+- [ ] **Debug info:** Help > Copy Debug Info, paste it somewhere. It has no event title, calendar name or mail address.
+- [ ] **Open at login:** turn on "Open at login, in the menu bar", log out and in. MyCal is in the menu bar with no window.
