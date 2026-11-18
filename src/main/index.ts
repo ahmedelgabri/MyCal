@@ -87,6 +87,8 @@ async function start(): Promise<void> {
   await app.whenReady()
   registerIpc(testMode)
   installMenu()
+  // "About MyCal" shows MyCal's version; under `pnpm dev` it would show Electron's.
+  app.setAboutPanelOptions({ applicationName: 'MyCal', applicationVersion: app.getVersion() })
   // A test run must not change the Dock.
   if (testMode === null) showDockIcon()
   await createWindow()
