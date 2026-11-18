@@ -27,7 +27,7 @@ More detail is in [docs/FEATURES.md](docs/FEATURES.md) (what MyCal does), the [M
 > [!IMPORTANT]
 > MyCal is early software, not signed by Apple, and it gets full read and write access to the calendars you connect. Read [Security and privacy](#security-and-privacy) before you install it.
 
-1. Download the newest `MyCal-<version>-arm64.dmg` from [Releases](https://github.com/ahmedelgabri/MyCal/releases). Every push to `main` publishes one.
+1. Download the newest `MyCal-<version>-arm64.dmg` from [Releases](https://github.com/ahmedelgabri/MyCal/releases). Every push to `main` publishes one, with notes that list what is new and what was fixed since the release before it.
 2. Open it and drag MyCal to Applications.
 3. Open MyCal. The app is not signed by Apple, so macOS blocks the first open. Go to System Settings, Privacy & Security, and click **Open Anyway**. Or remove the download mark in a terminal:
 
