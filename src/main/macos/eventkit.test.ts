@@ -91,7 +91,7 @@ describe('helper fields', () => {
 describe('run', () => {
   it('does not crash when the helper exits before reading its input', async () => {
     // `true` ignores stdin and exits at once, so writing a large input hits a closed pipe (EPIPE).
-    await expect(run('/usr/bin/true', [], 'x'.repeat(4 * 1024 * 1024))).resolves.toBe('')
+    await expect(run('/usr/bin/true', [], 1000, 'x'.repeat(4 * 1024 * 1024))).resolves.toBe('')
   })
 })
 

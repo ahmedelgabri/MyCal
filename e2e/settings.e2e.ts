@@ -1,6 +1,6 @@
-import type { ElectronApplication, Page } from '@playwright/test'
+import type { ElectronApplication } from '@playwright/test'
 
-import { clickMenuItem, expect, inView, pick, shownDays, signIn, test } from './app'
+import { clickMenuItem, expect, hourHeight, inView, pick, shownDays, signIn, test } from './app'
 import type { FakeCalendar } from './fake-google'
 
 async function openSettings(app: ElectronApplication): Promise<void> {
@@ -66,12 +66,6 @@ test('hides weekends and week numbers', async ({ app, page }) => {
   await dialog.getByRole('switch', { name: 'Show week numbers' }).uncheck()
   await expect(page.locator('#title .title-week')).toHaveCount(0)
 })
-
-async function hourHeight(page: Page): Promise<number> {
-  const eight = await page.locator('.nt-slot-label', { hasText: '08:00' }).boundingBox()
-  const nine = await page.locator('.nt-slot-label', { hasText: '09:00' }).boundingBox()
-  return (nine?.y ?? 0) - (eight?.y ?? 0)
-}
 
 test('zooms the time grid from the View menu and remembers it', async ({ app, page }) => {
   const normal = await hourHeight(page)

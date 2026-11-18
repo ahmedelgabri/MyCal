@@ -1,16 +1,7 @@
-import { expect, lastLane, signIn, test } from './app'
+import { createEvent, expect, signIn, test } from './app'
 import type { FakeGoogle } from './fake-google'
 
 const titles = (google: FakeGoogle): string[] => google.calendars.flatMap((c) => c.events).map((e) => e.summary)
-
-async function createEvent(page: import('@playwright/test').Page, title: string): Promise<void> {
-  const lane = await lastLane(page)
-  await lane.dblclick({ position: { x: 20, y: 300 } })
-  const dialog = page.getByRole('dialog')
-  await dialog.getByPlaceholder('Add title').fill(title)
-  await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(dialog).toBeHidden()
-}
 
 test('keeps a change made without a connection and sends it when the connection is back', async ({ page, google }) => {
   await signIn(page)

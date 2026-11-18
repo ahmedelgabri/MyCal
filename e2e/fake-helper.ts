@@ -29,6 +29,15 @@ function watchData(): void {
   process.stdin.on('end', () => process.exit(0))
 }
 
+function save(): void {
+  writeFileSync(file, JSON.stringify(data))
+}
+
+function record(request: unknown): void {
+  data.writes.push({ command, request })
+  save()
+}
+
 /** Adds an event as the real helper does, and returns it as EventKit would have it. */
 function create(): unknown {
   const request = JSON.parse(readFileSync(0, 'utf8')) as {
@@ -45,8 +54,7 @@ function create(): unknown {
     editable: true,
   }
   data.events.push(created)
-  data.writes.push({ command, request })
-  writeFileSync(file, JSON.stringify(data))
+  record(request)
   return created
 }
 
@@ -55,8 +63,7 @@ function write(request: Record<string, unknown>): unknown {
   if (command === 'delete') {
     data.events = data.events.filter((e) => e.id.slice(0, e.id.lastIndexOf('@')) !== request['eventId'])
   }
-  data.writes.push({ command, request })
-  writeFileSync(file, JSON.stringify(data))
+  record(request)
   return { ok: true }
 }
 
@@ -67,7 +74,7 @@ function result(): unknown {
     case 'request-access': {
       // As when the user clicks Allow in the macOS prompt.
       if (data.status === 'notDetermined') data.status = 'granted'
-      writeFileSync(file, JSON.stringify(data))
+      save()
       return { status: data.status }
     }
     case 'calendars':
@@ -77,7 +84,7 @@ function result(): unknown {
     case 'contacts-request': {
       // As when the user clicks Allow in the macOS prompt.
       if ((data.contactsStatus ?? 'notDetermined') === 'notDetermined') data.contactsStatus = 'granted'
-      writeFileSync(file, JSON.stringify(data))
+      save()
       return { status: data.contactsStatus }
     }
     case 'contacts': {

@@ -1,9 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, signIn, test, today } from './app'
-
-const day = (fromToday: number): string =>
-  new Date(Date.parse(`${today(12).slice(0, 10)}T12:00:00`) + fromToday * 86_400_000).toISOString().slice(0, 10)
+import { boxOf, day, expect, GRID, pan, signIn, test } from './app'
 
 /** How many all-day lines the row has room for. */
 const linesInRow = async (page: Page): Promise<number> =>
@@ -12,16 +9,6 @@ const linesInRow = async (page: Page): Promise<number> =>
     const line = cells.querySelector('[role="listitem"]')
     return row && line ? Math.round(row.getBoundingClientRect().height / line.getBoundingClientRect().height) : 0
   })
-
-/** Pans the week view back with the trackpad, a day at a time. */
-async function panDaysBack(page: Page, days: number): Promise<void> {
-  const grid = await page.locator('[data-pan-x][data-pan-y]').boundingBox()
-  if (!grid) throw new Error('The time grid is missing')
-  await page.mouse.move(grid.x + grid.width / 2, grid.y + grid.height / 2)
-  await page.mouse.wheel(-grid.width / 7, 0)
-  await page.waitForTimeout(40)
-  if (days > 1) await panDaysBack(page, days - 1)
-}
 
 /** How far the chevron's lower edge is under the row's; nothing of it is cut off at zero or less. */
 const chevronBelowRow = async (page: Page): Promise<number> =>
@@ -58,7 +45,7 @@ test('keeps the all-day row as tall as the days in view need, not as the fullest
   await expect.poll(async () => linesInRow(page)).toBe(5)
 
   // Panned back by trackpad, the row gives the room back.
-  await panDaysBack(page, 14)
+  await pan(page, -(await boxOf(page.locator(GRID))).width / 7, 0, 14)
   await expect(page.locator('.nt-event:visible', { hasText: 'Put trash out' })).toBeInViewport()
   await expect.poll(async () => linesInRow(page)).toBe(2)
 })

@@ -1,8 +1,8 @@
-import { chooseFromMenu, expect, signIn, test, today } from './app'
+import { chooseFromMenu, day as dayFromToday, expect, signIn, test } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 
-const day = today(0).slice(0, 10)
-const nextDay = new Date(Date.parse(`${day}T12:00:00`) + 86_400_000).toISOString().slice(0, 10)
+const day = dayFromToday(0)
+const nextDay = dayFromToday(1)
 const home = { eventType: 'workingLocation', workingLocationProperties: { type: 'homeOffice', homeOffice: {} } }
 
 /** A weekly "Home" schedule, as Google returns it: the series, far in the past, and today's occurrence. */

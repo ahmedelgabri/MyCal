@@ -1,8 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, shownDays, test } from './app'
-
-const GRID = '[data-pan-x][data-pan-y]'
+import { boxOf, expect, GRID, pan, shownDays, test } from './app'
 
 /** Scroll positions of the grid, the day header above it and the hour labels beside it. */
 async function positions(page: Page): Promise<{ grid: [number, number]; header: number; hours: number }> {
@@ -16,21 +14,6 @@ async function positions(page: Page): Promise<{ grid: [number, number]; header: 
     header: await read('[data-pan-x]:not([data-pan-y])', 'scrollLeft'),
     hours: await read('[data-pan-y]:not([data-pan-x])', 'scrollTop'),
   }
-}
-
-async function gridBox(page: Page, selector = GRID): Promise<{ x: number; y: number; width: number; height: number }> {
-  const box = await page.locator(selector).boundingBox()
-  if (!box) throw new Error('The time grid is missing')
-  return box
-}
-
-/** Moves the trackpad over the middle of the grid, in `steps` equal moves. */
-async function pan(page: Page, x: number, y: number, steps = 1): Promise<void> {
-  const box = await gridBox(page)
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await page.mouse.wheel(x, y)
-  await page.waitForTimeout(20)
-  if (steps > 1) await pan(page, x, y, steps - 1)
 }
 
 async function wheelDown(page: Page, y: number, steps: number): Promise<void> {
@@ -49,7 +32,7 @@ test('pans the week diagonally; the day header and the hour labels each follow o
   await expect
     .poll(async () => {
       const { grid } = await positions(page)
-      const { width } = await gridBox(page)
+      const { width } = await boxOf(page.locator(GRID))
       return Math.abs((grid[0] / (width / 7)) % 1)
     })
     .toBeLessThan(0.02)
@@ -93,7 +76,7 @@ test('pans day by day in the day view, and leaves the month view alone', async (
   await page.keyboard.press('d')
   await expect.poll(async () => shownDays(page)).toHaveLength(1)
   const [today] = await shownDays(page)
-  const { width } = await gridBox(page)
+  const { width } = await boxOf(page.locator(GRID))
   await pan(page, width * 0.7, 0)
   await expect.poll(async () => shownDays(page)).not.toEqual([today])
   expect(await shownDays(page)).toHaveLength(1)
@@ -116,7 +99,7 @@ test('scrolls the month view through the weeks without end, resting on a week', 
     .toBeCloseTo(6)
   const start = await rows.evaluate((el) => el.scrollTop)
 
-  const box = await gridBox(page, '[data-month-scroll]')
+  const box = await boxOf(page.locator('[data-month-scroll]'))
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   // More than the half year of weeks drawn below, in two scrolls with a rest between them.
   await wheelDown(page, box.height, 6)

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { calendarRow, expect, signIn, test, today } from './app'
+import { calendarRow, day, expect, signIn, test, today } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** The same invitation on both of the account's calendars, as when a team calendar is invited too. */
@@ -61,9 +61,7 @@ test('stacks the copies of one event as cards in the time grid, each a step in f
 })
 
 test('draws one bar with a stripe per copy in the month view and the all-day row', async ({ page, google }) => {
-  const day = today(12).slice(0, 10)
-  const next = new Date(Date.parse(`${day}T12:00:00`) + 86_400_000).toISOString().slice(0, 10)
-  addInvitation(google, { start: { date: day }, end: { date: next } })
+  addInvitation(google, { start: { date: day(0) }, end: { date: day(1) } })
   await signIn(page)
   const bars = page.locator('.nt-event:visible', { hasText: 'Planning' })
   await expect(bars).toHaveCount(1)

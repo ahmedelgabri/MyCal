@@ -1,5 +1,6 @@
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { setTimeout as wait } from 'node:timers/promises'
 
 /** A Google Calendar event as the API returns it; only the fields MyCal reads. */
 export interface FakeEvent {
@@ -135,11 +136,6 @@ interface ApiRequest {
   query: URLSearchParams
   body: unknown
 }
-
-const wait = async (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 async function handleCalendarList(
   request: ApiRequest,

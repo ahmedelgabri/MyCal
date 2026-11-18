@@ -234,6 +234,11 @@
   );
 }
 
+/* all-day-row.ts cuts the all-day row to the days in view; what is under the cut belongs to days out of view. */
+[data-pan-x] .nt-day-row {
+  overflow: clip;
+}
+
 /* The chevron sits at the top of the all-day row's corner, however tall the row is. */
 .nt-all-day-header.nt-all-day-header {
   align-items: flex-start;
@@ -245,7 +250,7 @@
   place-items: center;
   width: 20px;
   height: 20px;
-  margin: 2px 0 0 6px;
+  margin: 2px 0 2px 6px;
   padding: 0;
   border: 0;
   border-radius: 4px;

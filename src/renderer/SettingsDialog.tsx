@@ -192,7 +192,8 @@ function MacContactsToggle({ store }: StoreProps): JSX.Element {
   const { suggestMacContacts } = useSelector(store.state)
   const [refused, setRefused] = useState(false)
   const set = async (enabled: boolean): Promise<void> => {
-    const access = await window.calendar.setMacContactSuggestions(enabled)
+    // A helper that fails is the same to the user as a "no": the switch goes back and says why.
+    const access = await window.calendar.setMacContactSuggestions(enabled).catch(() => 'denied' as const)
     store.update({ suggestMacContacts: enabled && access === 'granted' })
     setRefused(enabled && access !== 'granted')
   }

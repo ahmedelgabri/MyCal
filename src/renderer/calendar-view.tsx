@@ -465,8 +465,10 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       const key = `${start.toISOString()}|${end.toISOString()}`
       const events = cache?.key === key ? cache.events : await fetchEvents(key, start, end)
       if (shownYear === undefined) {
-        onScreen = drawnOf(events)
-        return onScreen.map((item) => toInput(item))
+        const items = drawnOf(events)
+        // FullCalendar draws only the answer to its newest fetch, the one that fills the cache.
+        if (cache?.events === events) onScreen = items
+        return items.map((item) => toInput(item))
       }
       const shown = shownOf(events)
       // A day in the year view is too small for its events. FullCalendar gets none to lay out; each
@@ -684,6 +686,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       const day = columns[index]
       if (!day) return
       focusOffset = grid.scrollLeft - index * columnWidth
+      allDayRow.changed(false)
       if (day.getTime() !== focus.getTime()) reportDays(columns, index, visible)
     },
     { capture: true, passive: true },
@@ -695,6 +698,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     (e) => {
       const now = pan()
       if (!now || e.target !== now.grid) return
+      allDayRow.changed(true)
       const { grid, columns, columnWidth, visible, buffer } = now
       const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
       const day = columns[index]

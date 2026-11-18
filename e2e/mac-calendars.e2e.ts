@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 
-import { expect, lastLane, test, today } from './app'
+import { createEvent, expect, test, today } from './app'
 import type { MacData } from './fake-helper'
 
 const macCalendar: MacData = {
@@ -40,10 +40,7 @@ test('creates an event on a calendar of this Mac and deletes it, with no Google 
   const written = async (): Promise<MacData> => JSON.parse(await readFile(macFile, 'utf8')) as MacData
   // A new event needs a calendar to go on.
   await expect(page.locator('.sidebar')).toContainText('Home')
-  await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
-  const form = page.getByRole('dialog', { name: 'New event' })
-  await form.getByPlaceholder('Add title').fill('Dentist')
-  await form.getByRole('button', { name: 'Save' }).click()
+  await createEvent(page, 'Dentist')
 
   const dentist = page.locator('.ev-title', { hasText: 'Dentist' })
   await expect(dentist).toBeVisible()

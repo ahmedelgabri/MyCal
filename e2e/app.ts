@@ -23,6 +23,14 @@ export function today(hours: number, minutes = 0): string {
   return d.toISOString()
 }
 
+/** The date so many days from today, as Google writes an all-day date. */
+export function day(fromToday: number): string {
+  const d = new Date()
+  d.setHours(12, 0, 0, 0)
+  d.setDate(d.getDate() + fromToday)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 export const EMAIL = 'e2e@example.com'
 
 /**
@@ -201,16 +209,54 @@ export async function lastLane(page: Page): Promise<Locator> {
   return lanes.nth(inViewNow.lastIndexOf(true))
 }
 
-export async function dragAcrossEmptyTime(page: Page): Promise<void> {
-  const lane = await lastLane(page)
-  const box = await lane.boundingBox()
-  if (!box) throw new Error('The time grid has no day columns')
-  const x = box.x + box.width / 2
-  const y = box.y + box.height * 0.7
-  await page.mouse.move(x, y)
+type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>
+
+/** Where an element is on screen; an error when it is not there. */
+export async function boxOf(element: Locator): Promise<Box> {
+  const box = await element.boundingBox()
+  if (!box) throw new Error(`Not on screen: ${String(element)}`)
+  return box
+}
+
+/** The grid that pans both ways in the day and week views. */
+export const GRID = '[data-pan-x][data-pan-y]'
+
+/** Moves the trackpad over the middle of the grid, in `steps` equal moves. */
+export async function pan(page: Page, x: number, y: number, steps = 1): Promise<void> {
+  const box = await boxOf(page.locator(GRID))
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.wheel(x, y)
+  await page.waitForTimeout(20)
+  if (steps > 1) await pan(page, x, y, steps - 1)
+}
+
+/** Presses the mouse at a point, moves it down by `by` pixels and lets go. */
+export async function dragDown(page: Page, from: { x: number; y: number }, by: number): Promise<void> {
+  await page.mouse.move(from.x, from.y)
   await page.mouse.down()
-  await page.mouse.move(x, y + 40, { steps: 5 })
+  await page.mouse.move(from.x, from.y + by, { steps: 6 })
   await page.mouse.up()
+}
+
+export async function dragAcrossEmptyTime(page: Page): Promise<void> {
+  const box = await boxOf(await lastLane(page))
+  await dragDown(page, { x: box.x + box.width / 2, y: box.y + box.height * 0.7 }, 40)
+}
+
+/** How many pixels an hour is tall in the time grid. */
+export async function hourHeight(page: Page): Promise<number> {
+  const eight = await boxOf(page.locator('.nt-slot-label', { hasText: '08:00' }))
+  const nine = await boxOf(page.locator('.nt-slot-label', { hasText: '09:00' }))
+  return nine.y - eight.y
+}
+
+/** Creates an event from the form, on empty time in the last day in view. */
+export async function createEvent(page: Page, title: string): Promise<void> {
+  await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
+  const form = page.getByRole('dialog', { name: 'New event' })
+  await form.getByPlaceholder('Add title').fill(title)
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form).toBeHidden()
 }
 
 /**

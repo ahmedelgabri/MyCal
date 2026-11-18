@@ -19,10 +19,11 @@ import { wallClockShift } from '../providers/edits'
 import type { TimeRange } from '../providers/types'
 import { errorMessage } from '../settle'
 
-/** How long a helper command may take. A command that waits for the user has no limit. */
+/** How long a helper command may take. */
 const HELPER_TIMEOUT_MS = 15_000
 
-export async function run(path: string, args: string[], input?: string, timeoutMs = 0): Promise<string> {
+/** `timeoutMs` 0 sets no limit. */
+export async function run(path: string, args: string[], timeoutMs: number, input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = execFile(path, args, { timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
       // The helper explains failures on stderr; that beats Node's generic "Command failed".
@@ -170,18 +171,14 @@ const WATCH_RESTART: WatchRestart = { minUptimeMs: 5000, delayMs: 5000 }
 export function createEventKit(helperPath: string, restart = WATCH_RESTART, timeoutMs = HELPER_TIMEOUT_MS): EventKit {
   const supported = process.platform === 'darwin'
 
-  async function helper<T>(...args: string[]): Promise<T> {
-    return JSON.parse(await run(helperPath, args, undefined, timeoutMs)) as T
+  async function call<T>(args: string[], request?: unknown, limitMs = timeoutMs): Promise<T> {
+    const input = request === undefined ? undefined : JSON.stringify(request)
+    return JSON.parse(await run(helperPath, args, limitMs, input)) as T
   }
-
+  const helper = async <T>(...args: string[]): Promise<T> => call<T>(args)
+  const write = async <T>(command: string, request: unknown): Promise<T> => call<T>([command], request)
   /** Runs a command that shows a macOS question. The user answers when they answer, so nothing ends it. */
-  async function ask<T>(command: string): Promise<T> {
-    return JSON.parse(await run(helperPath, [command])) as T
-  }
-
-  async function write<T>(command: string, request: unknown): Promise<T> {
-    return JSON.parse(await run(helperPath, [command], JSON.stringify(request), timeoutMs)) as T
-  }
+  const ask = async <T>(command: string): Promise<T> => call<T>([command], undefined, 0)
 
   async function access(): Promise<MacAccess> {
     if (!supported) return 'unsupported'

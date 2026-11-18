@@ -1,6 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
-
-import { EMAIL, expect, lastLane, pick, signIn, test, today } from './app'
+import { boxOf, dragDown, EMAIL, expect, hourHeight, lastLane, pick, signIn, test, today } from './app'
 import type { FakeGoogle } from './fake-google'
 
 test('moves an event to another calendar of the same account', async ({ page, google }) => {
@@ -199,28 +197,6 @@ test('invites guests to a new event, and removes one later without losing the ot
 function standupTimes(google: FakeGoogle): number[] {
   const standup = google.calendars[0]?.events.find((e) => e.id === 'standup')
   return [standup?.start.dateTime, standup?.end.dateTime].map((time) => Date.parse(time ?? ''))
-}
-
-/** How many pixels an hour is tall in the time grid. */
-const hourHeight = async (page: Page): Promise<number> =>
-  page.evaluate(() => {
-    const [ten = 0, eleven = 0] = ['10:00:00', '11:00:00'].map(
-      (time) => document.querySelector(`[data-time="${time}"]`)?.getBoundingClientRect().top,
-    )
-    return eleven - ten
-  })
-
-const boxOf = async (event: Locator): Promise<{ x: number; y: number; width: number; height: number }> =>
-  event.evaluate((el) => {
-    const { x, y, width, height } = el.getBoundingClientRect()
-    return { x, y, width, height }
-  })
-
-async function dragDown(page: Page, from: { x: number; y: number }, by: number): Promise<void> {
-  await page.mouse.move(from.x, from.y)
-  await page.mouse.down()
-  await page.mouse.move(from.x, from.y + by, { steps: 6 })
-  await page.mouse.up()
 }
 
 test('moves an event by dragging it, and makes it longer by dragging its lower edge', async ({ page, google }) => {
