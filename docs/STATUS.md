@@ -3,7 +3,7 @@
 The backlog is not in this file. It is the GitHub project **[MyCal](https://github.com/users/ahmedelgabri/projects/2)**. Every item is an issue in this repository, with two fields in the project:
 
 - **Phase**: which part of the plan it belongs to, Phase 1 to Phase 8, or "Later, only if needed".
-- **Status**: Todo, In Progress, Done, or Won't do. Won't do marks what was decided against; the issue says why.
+- **Status**: Todo, In Progress, Done, Undecided, or Won't do. Undecided marks what is put off: not planned yet and not decided against; the issue says what it waits for. Won't do marks what was decided against; the issue says why.
 
 Product choices and their reasons are in [DECISIONS.md](DECISIONS.md). What the app does today is in [FEATURES.md](FEATURES.md). Limits a user meets are in the [README](../README.md#known-limits).
 
@@ -37,6 +37,7 @@ Closing an issue does not change its Status in the project: the project's "Item 
   scripts/backlog.sh N Status Todo
   ```
 
+- **Put off:** leave the issue open, comment what it waits for, then `scripts/backlog.sh N Status Undecided`.
 - **Decided against:** `gh issue close N --reason "not planned"` with a comment that says why, then `scripts/backlog.sh N Status "Won't do"`. Add an entry to [DECISIONS.md](DECISIONS.md) when the reason is worth keeping.
 
 ## History

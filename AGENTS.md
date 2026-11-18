@@ -4,7 +4,7 @@ MyCal is a personal macOS calendar app: Electron, TypeScript, React (with TanSta
 
 ## Where things are
 
-- The backlog is the GitHub project [MyCal](https://github.com/users/ahmedelgabri/projects/2), not a file. Each item is an issue with a **Phase** and a **Status**: Todo, In Progress, Done, or Won't do for what was decided against. `docs/STATUS.md` says how to read and change it with `gh` and `scripts/backlog.sh`. When you finish an item, close its issue and set its Status to Done.
+- The backlog is the GitHub project [MyCal](https://github.com/users/ahmedelgabri/projects/2), not a file. Each item is an issue with a **Phase** and a **Status**: Todo, In Progress, Done, Undecided for what is put off, or Won't do for what was decided against. Work on Todo items only. `docs/STATUS.md` says how to read and change it with `gh` and `scripts/backlog.sh`. When you finish an item, close its issue and set its Status to Done.
 - `docs/FEATURES.md`: what the app does and what is planned, with agreed defaults.
 - `docs/DECISIONS.md`: product and architecture choices with their reasons. Add an entry for each new one.
 
