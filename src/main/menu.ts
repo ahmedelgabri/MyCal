@@ -92,12 +92,14 @@ export function installMenu(keys: Record<string, string> = {}): void {
       role: 'help',
       submenu: [
         {
+          id: 'copy-debug-info',
           label: 'Copy Debug Info',
           click: () => {
             help.copyDebugInfo()
           },
         },
         {
+          id: 'report-problem',
           label: 'Report a Problem…',
           click: () => {
             help.reportProblem()

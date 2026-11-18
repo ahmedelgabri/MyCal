@@ -69,6 +69,8 @@ export interface CalendarApi {
   onToggleSidebar(listener: () => void): void
   /** Events shown from this Mac's store turned out to have changed; fetch them again. */
   onEventsChanged(listener: () => void): void
+  /** Something changed in macOS Calendar: a calendar was added, renamed, recolored or removed, or an event changed. */
+  onMacCalendarsChanged(listener: () => void): void
   /** Something the user should know that no request of theirs is waiting for, such as a change an account refused. */
   onNotice(listener: (message: string) => void): void
   /** Whether the calendar accounts can be reached. */
@@ -108,6 +110,7 @@ export const channels = {
   onZoom: 'menu:zoom',
   onToggleSidebar: 'menu:toggle-sidebar',
   onEventsChanged: 'events:changed',
+  onMacCalendarsChanged: 'mac:changed',
   onNotice: 'notice',
   syncStatus: 'sync:status',
   onSyncStatus: 'sync:status-changed',

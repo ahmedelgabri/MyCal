@@ -87,7 +87,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Event colors | ✅ | An event's own Google color overrides its calendar's color. |
 | Invitation answers | ✅ | Not answered is an outline, maybe is striped, declined is struck through. The popover shows the answer. |
 | Guest list | 🧪 | The event popover lists the people invited, the organizer first, with name, address and answer (Yes, No, Maybe, No answer). Rooms are left out. When the only other guest said no, the event shows a red ✕ before its title. Google and Mac calendars. |
-| Add and remove guests | 🧪 | In the event form, for Google calendars: type a mail address and press Enter; Remove takes a guest off. Other guests keep their answers. When an event has guests, MyCal asks before each change whether Google should email them: on save, after a drag or resize, and on delete. A duplicate does not invite the guests again. Not yet tested with a real account. |
+| Add and remove guests | 🧪 | In the event form, for Google calendars: type a mail address and press Enter; Remove takes a guest off. Other guests keep their answers. When an event has guests, MyCal asks before each change whether Google should email them: on save, after a drag or resize, and on delete. A duplicate keeps the guests and asks the same question. Not yet tested with a real account. |
 | Free events | ✅ | Lighter fill than busy events. |
 | Long timed events | ✅ | Events of a day or longer show in the all-day row with their start time. Dragging moves them by whole days. |
 | Change a working location | ✅ | Click the label: Home, Office…, Other location…, or Remove for this day. Written to Google for that day. |
@@ -112,7 +112,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Feature | State | Notes |
 | --- | --- | --- |
 | Event reminders | 🧪 | For Google calendars, from each event's own alert times or the calendar's defaults. Also for calendars on this Mac, from their alarms. Each alert has a timer for its exact time. The event is read again shortly before; one that moved, was deleted or was declined stays quiet. Can be turned off in Settings. |
-| Join from the notification | 🧪 | Join button for meeting links. Clicking the notification opens MyCal on the event's day with its details. |
+| Join from the notification | 🧪 | Join button for meeting links. Clicking the notification opens MyCal on the event's day and hour, with its details next to it. |
 | Notifications per calendar | 🧪 | Right-click a calendar in the sidebar and choose "Turn notifications off". Use it where macOS Calendar already alerts for the same calendar. |
 | No alerts for blocks and mirrors | 🧪 | Blocks, working locations, declined events and events not sent yet never alert. Mirrors are not built yet. |
 
@@ -123,7 +123,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Local event database | 🧪 | Google events from 3 months back to 12 months ahead are kept on this Mac, with the calendar lists, and filled again every 6 hours. Moving through the calendar draws from them at once, also without a connection and after a restart; a change made elsewhere shows up within about a minute for the days in view. Not yet for calendars on this Mac. |
 | Connection status | 🧪 | A line at the bottom of the sidebar: Connected and when MyCal last updated, or Offline or Cannot sync and from when the events on screen are. A click tries again; MyCal also tries when the Mac is back online. |
 | Changes without waiting | 🧪 | Creating, moving, editing and deleting an event on a Google calendar shows at once, a little washed out until Google has it. Without a connection the change waits, also across a restart, and is sent when the connection is back. If Google refuses it, MyCal undoes it and says why. |
-| Changes in macOS Calendar show at once | 🧪 | An event added or changed in Calendar, or by a sync of one of its accounts, appears without a reload. |
+| Changes in macOS Calendar show at once | 🧪 | An event or a calendar added, changed or removed in Calendar, or by a sync of one of its accounts, shows without a reload. |
 | Background sync | 🧪 | Every minute and at wake, MyCal asks each Google calendar what changed (sync tokens) and stores it, also while it has no window. |
 | Instant edits | ⬜ | Changes show at once and are written in the background; retried offline. |
 | Runs in the menu bar | 🧪 | MyCal has a menu bar icon with Open and Quit. Closing the window keeps it running there, so waiting changes are sent and the stored events stay fresh. Settings has "Open at login, in the menu bar", off by default. |
@@ -147,6 +147,6 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | --- | --- | --- |
 | macOS app for Apple Silicon | ✅ | `pnpm dist` builds a DMG. Ad hoc signed, so the first open needs right-click, Open. |
 | Safe links | ✅ | Only http, https and mailto links open, in the default browser. |
-| Debug info for problem reports | 🧪 | Help > Copy Debug Info: version, counts of accounts and calendars, sync state and recent problems, with no events, calendar names or addresses. Help > Report a Problem… opens a new GitHub issue. |
+| Debug info for problem reports | 🧪 | Help > Copy Debug Info: version, counts of accounts and calendars, sync state and the last 50 problems, with no events, calendar names or addresses. The problems are kept in `problems.log`, so they survive a restart. Help > Report a Problem… opens a new GitHub issue. |
 | App icon and logo | 🧪 | The sunrise mark: the packaged app's icon, which follows the macOS icon style (light, dark, clear, tinted) on macOS 26 and later, a Dock icon that follows light and dark while MyCal runs, and the mark with the name at the top of the sidebar. The accent color (today, the current time line) is the mark's red. |
 | Web version | ⬜ | Not planned. See [DECISIONS.md](DECISIONS.md). |

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 
-import { app, BrowserWindow, clipboard, ipcMain, nativeTheme, powerMonitor, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, safeStorage, shell } from 'electron'
 
 import { channels } from '../shared/api'
 import { startMs } from '../shared/event-time'
@@ -27,6 +27,7 @@ import { startAlerts, type Alerts } from './alerts'
 import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
 import { createProblemLog, debugReport } from './debug-info'
+import { realDesktop, recordingDesktop } from './desktop'
 import { createGoogleClientStore } from './google-client'
 import { createEventKit } from './macos/eventkit'
 import { help, installMenu } from './menu'
@@ -67,6 +68,8 @@ const STALE_AFTER_MS = 20_000
 const FILL_CHECK_MS = 30 * 60 * 1000
 /** How often MyCal asks the accounts what changed. */
 const SYNC_MS = 60_000
+/** Tests change the fake Google server and expect MyCal to follow within the time a test waits. */
+const TEST_SYNC_MS = 1000
 /** How often writes that wait for a connection are tried again. */
 const RETRY_WRITES_MS = 30_000
 
@@ -103,7 +106,9 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     testMode ? testMode.googleClient : builtInGoogleClient(),
   )
   const eventStore = openEventStore(path.join(app.getPath('userData'), 'events.db'))
-  const problems = createProblemLog()
+  const problems = createProblemLog(path.join(app.getPath('userData'), 'problems.log'))
+  // A test run shows no notification, leaves the clipboard alone and opens nothing outside MyCal.
+  const desktop = testMode ? recordingDesktop() : realDesktop()
   let alerts: Alerts | null = null
   /** The events MyCal holds changed: the window draws them again, and the alert timers follow. */
   const eventsChanged = (): void => {
@@ -165,7 +170,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   const syncChanges = (): void => {
     void accounts.syncChanges()
   }
-  setInterval(syncChanges, SYNC_MS)
+  setInterval(syncChanges, testMode ? TEST_SYNC_MS : SYNC_MS)
   ipcMain.handle(channels.listAccounts, async () => {
     const listed = await accounts.list()
     fillStore()
@@ -176,7 +181,11 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.macCalendars, async () => mac.calendars())
   // A change made in macOS Calendar, or by a sync of one of its accounts, shows in the window at once.
   const watchMac = (): void => {
-    mac.watch(eventsChanged)
+    mac.watch(() => {
+      // The change can be a calendar as well as an event, so the window reads both again.
+      send(channels.onMacCalendarsChanged)
+      eventsChanged()
+    })
   }
   watchMac()
   ipcMain.handle(channels.requestMacAccess, async () => {
@@ -184,7 +193,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     watchMac()
     return calendars
   })
-  ipcMain.handle(channels.openMacPrivacySettings, async () => shell.openExternal(MAC_PRIVACY_SETTINGS))
+  ipcMain.handle(channels.openMacPrivacySettings, async () => desktop.open(MAC_PRIVACY_SETTINGS))
 
   // Changes to account calendars are shown at once and sent from a queue, so they also work without a
   // connection. Blocks follow once the account has the change. Changes to calendars on this Mac are
@@ -302,25 +311,23 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   const asShown = async (events: CalendarEvent[]): Promise<CalendarEvent[]> =>
     annotateBlocks(withPendingWrites(events, writes.pending()), await links.list())
 
-  // A test run shows no notifications on the Mac it runs on.
-  alerts = testMode
-    ? null
-    : startAlerts({
-        file: path.join(app.getPath('userData'), 'notifications.json'),
-        heldEvents: async (range) =>
-          asShown([...(await accounts.storedEvents(range)), ...(await mac.events(range)).events]),
-        async reread(event) {
-          const fresh = isMacSource(event.sourceId)
-            ? (await mac.events(startOf(event))).events
-            : await accounts.refreshEvents(event.sourceId, startOf(event))
-          return fresh.find((candidate) => candidate.id === event.id)
-        },
-        onOpenEvent: () => {
-          openWindow()
-          // A window that is open asks for the event now; one that just opened asks when it has loaded.
-          send(channels.onShowEvent)
-        },
-      })
+  alerts = startAlerts({
+    file: path.join(app.getPath('userData'), 'notifications.json'),
+    desktop,
+    heldEvents: async (range) =>
+      asShown([...(await accounts.storedEvents(range)), ...(await mac.events(range)).events]),
+    async reread(event) {
+      const fresh = isMacSource(event.sourceId)
+        ? (await mac.events(startOf(event))).events
+        : await accounts.refreshEvents(event.sourceId, startOf(event))
+      return fresh.find((candidate) => candidate.id === event.id)
+    },
+    onOpenEvent: () => {
+      openWindow()
+      // A window that is open asks for the event now; one that just opened asks when it has loaded.
+      send(channels.onShowEvent)
+    },
+  })
   ipcMain.handle(channels.setNotifications, (_e, prefs: NotificationPrefs) => {
     alerts?.setPrefs(prefs)
   })
@@ -328,7 +335,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   const copyDebugInfo = async (): Promise<void> => {
     const [listed, macCalendars, client] = await Promise.all([accounts.list(), mac.calendars(), googleClient.status()])
     const sync = accounts.syncStatus()
-    await clipboard.writeText(
+    await desktop.copy(
       debugReport(
         {
           MyCal: app.getVersion(),
@@ -355,12 +362,12 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     void copyDebugInfo()
   }
   help.reportProblem = (): void => {
-    if (testMode === null) void shell.openExternal(NEW_ISSUE_URL)
+    void desktop.open(NEW_ISSUE_URL)
   }
   ipcMain.handle(channels.syncStatus, () => accounts.syncStatus())
   ipcMain.handle(channels.googleClient, async () => googleClient.status())
   ipcMain.handle(channels.saveGoogleClient, async (_e, client: GoogleClient | null) => googleClient.save(client))
-  ipcMain.handle(channels.copyText, async (_e, text: string) => clipboard.writeText(text))
+  ipcMain.handle(channels.copyText, async (_e, text: string) => desktop.copy(text))
 
   ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) =>
     isMacSource(sourceId) ? mac.setCalendarColor(sourceId, color) : accounts.setCalendarColor(sourceId, color),

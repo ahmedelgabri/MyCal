@@ -74,6 +74,7 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 | `events.db` | Events you looked at: titles, times, places, descriptions, guests and their answers | **No** |
 | `blocks.json` | Which block belongs to which event (IDs only) | No |
 | `notifications.json` | Whether notifications are on, and for which calendars | No |
+| `problems.log` | The last 50 problems MyCal ran into, such as a failed sync, for Help > Copy Debug Info. No events, calendar names or addresses | No |
 | `window-state.json` and the browser storage folders | Window position and your settings | No |
 
 > [!CAUTION]

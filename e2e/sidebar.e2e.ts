@@ -1,15 +1,9 @@
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 
-import { expect, pick, signIn, test } from './app'
-
-async function clickMenu(app: ElectronApplication, id: string): Promise<void> {
-  await app.evaluate(({ Menu }, itemId) => {
-    Menu.getApplicationMenu()?.getMenuItemById(itemId)?.click()
-  }, id)
-}
+import { clickMenuItem, expect, pick, signIn, test } from './app'
 
 async function openSettings(app: ElectronApplication, page: Page): Promise<Locator> {
-  await clickMenu(app, 'settings')
+  await clickMenuItem(app, 'settings')
   return page.getByRole('dialog', { name: 'Settings' })
 }
 
@@ -26,7 +20,7 @@ test('puts the sidebar on the right by default, and on the left when asked', asy
 
 test('toggles the sidebar from the View menu and shows it only at the window edge', async ({ app, page }) => {
   const width = await page.evaluate(() => window.innerWidth)
-  await clickMenu(app, 'toggle-sidebar')
+  await clickMenuItem(app, 'toggle-sidebar')
   await expect.poll(async () => left(page, '.sidebar')).toBeGreaterThanOrEqual(width)
 
   // Near the edge, but not at it: the sidebar stays hidden.
@@ -39,7 +33,7 @@ test('toggles the sidebar from the View menu and shows it only at the window edg
   await page.mouse.move(200, 300)
   await expect.poll(async () => left(page, '.sidebar')).toBeGreaterThanOrEqual(width)
 
-  await clickMenu(app, 'toggle-sidebar')
+  await clickMenuItem(app, 'toggle-sidebar')
   await expect.poll(async () => left(page, '.sidebar')).toBeLessThan(width - 200)
 })
 

@@ -132,7 +132,18 @@ export function normalizeMacEvent(event: HelperEvent): CalendarEvent {
 
 const WATCH_SETTLE_MS = 300
 
-export function createEventKit(helperPath: string): EventKit {
+/**
+ * A watcher that stops is started again after `delayMs`, but only if it ran for `minUptimeMs`: one that
+ * stops at once has no access to calendars, and would stop at once again.
+ */
+export interface WatchRestart {
+  minUptimeMs: number
+  delayMs: number
+}
+
+const WATCH_RESTART: WatchRestart = { minUptimeMs: 5000, delayMs: 5000 }
+
+export function createEventKit(helperPath: string, restart = WATCH_RESTART): EventKit {
   const supported = process.platform === 'darwin'
 
   async function helper<T>(...args: string[]): Promise<T> {
@@ -175,6 +186,7 @@ export function createEventKit(helperPath: string): EventKit {
       // The helper prints a line per change and stops when its input closes, which happens when MyCal quits.
       const child = spawn(helperPath, ['watch'], { stdio: ['pipe', 'pipe', 'ignore'] })
       watcher = child
+      const started = Date.now()
       let settled: ReturnType<typeof setTimeout> | undefined
       child.stdout.on('data', () => {
         // One edit in Calendar arrives as a burst of changes.
@@ -182,9 +194,14 @@ export function createEventKit(helperPath: string): EventKit {
         settled = setTimeout(onChange, WATCH_SETTLE_MS)
       })
       const stopped = (): void => {
-        if (watcher === child) watcher = undefined
+        if (watcher !== child) return
+        watcher = undefined
+        // Without access the helper exits at once; the next call from outside tries again.
+        if (Date.now() - started < restart.minUptimeMs) return
+        setTimeout(() => {
+          this.watch(onChange)
+        }, restart.delayMs)
       }
-      // Without access the helper exits at once; the next call tries again.
       child.on('exit', stopped)
       child.on('error', stopped)
     },

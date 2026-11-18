@@ -5,7 +5,6 @@ import { createStore } from '@tanstack/react-store'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
-import { startMs } from '../shared/event-time'
 import type { Provider, SyncStatus } from '../shared/types'
 import { App, type Toast } from './App'
 import { createCalendarView, type ViewName } from './calendar-view'
@@ -267,14 +266,18 @@ window.calendar.onEventsChanged(() => {
   view.reload()
 })
 window.calendar.onNotice(toast)
+window.calendar.onMacCalendarsChanged(() => {
+  void loadMacCalendars()
+})
 
-/** Shows the event of a notification the user clicked: its day, and its details at the top of the calendar. */
+/** Shows the event of a notification the user clicked: its day and hour, with its details next to it. */
 async function showNotifiedEvent(): Promise<void> {
   const event = await window.calendar.takeEventToShow()
   if (!event) return
-  view.gotoDate(new Date(startMs(event)))
+  const drawn = await view.showEvent(event)
+  // An event of a hidden calendar is not drawn; its details still open, at the top of the calendar.
   const area = byId('calendar', HTMLDivElement).getBoundingClientRect()
-  popover.open(event, new DOMRect(area.x + area.width / 2, area.y, 0, 0))
+  popover.open(event, drawn ?? new DOMRect(area.x + area.width / 2, area.y, 0, 0))
 }
 window.calendar.onShowEvent(() => {
   void showNotifiedEvent()

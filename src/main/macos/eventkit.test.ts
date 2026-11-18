@@ -1,6 +1,10 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 
-import { helperFields, normalizeMacEvent, run, type HelperEvent } from './eventkit'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+
+import { createEventKit, helperFields, normalizeMacEvent, run, type HelperEvent } from './eventkit'
 
 describe('Mac event normalization', () => {
   beforeAll(() => {
@@ -88,5 +92,25 @@ describe('run', () => {
   it('does not crash when the helper exits before reading its input', async () => {
     // `true` ignores stdin and exits at once, so writing a large input hits a closed pipe (EPIPE).
     await expect(run('/usr/bin/true', [], 'x'.repeat(4 * 1024 * 1024))).resolves.toBe('')
+  })
+})
+
+describe('watch', () => {
+  // The helper only runs on macOS; elsewhere MyCal does not watch.
+  it.runIf(process.platform === 'darwin')('starts the watcher again when it stops after running a while', async () => {
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'mycal-watch-'))
+    const starts = path.join(folder, 'starts')
+    const helper = path.join(folder, 'helper.sh')
+    // A helper that reports one change, runs for a moment and dies.
+    writeFileSync(helper, `#!/bin/sh\necho start >> "${starts}"\necho changed\nsleep 0.05\n`)
+    chmodSync(helper, 0o755)
+    const onChange = vi.fn<() => void>()
+
+    createEventKit(helper, { minUptimeMs: 20, delayMs: 10 }).watch(onChange)
+    await vi.waitFor(() => {
+      expect(readFileSync(starts, 'utf8').trim().split('\n').length).toBeGreaterThanOrEqual(3)
+    })
+    // Without the helper the next start fails at once, which ends the restarts.
+    rmSync(folder, { recursive: true })
   })
 })

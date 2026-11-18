@@ -59,6 +59,11 @@ const api: CalendarApi = {
       listener(status)
     })
   },
+  onMacCalendarsChanged: (listener) => {
+    ipcRenderer.on(channels.onMacCalendarsChanged, () => {
+      listener()
+    })
+  },
   onEventsChanged: (listener) => {
     ipcRenderer.on(channels.onEventsChanged, () => {
       listener()

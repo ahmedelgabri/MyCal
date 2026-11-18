@@ -107,20 +107,55 @@ function isExcluded(calendar: FakeCalendar, event: FakeEvent): boolean {
   return day !== '' && lines.some((line) => line.startsWith('EXDATE') && line.endsWith(day))
 }
 
+/** What a list returned, kept under its sync token: the time span asked for and each event as it was. */
+interface SyncPoint {
+  min: number
+  max: number
+  events: Map<string, string>
+}
+
+/**
+ * Lists a calendar's events as Google does: in full for a time span, or, with the sync token of an
+ * earlier list, only what changed in that list's span since. A token it does not know is 410 Gone.
+ */
+function listEvents(
+  request: ApiRequest,
+  res: http.ServerResponse,
+  calendar: FakeCalendar,
+  syncPoints: Map<string, SyncPoint>,
+): void {
+  const token = request.query.get('syncToken')
+  const since = token === null ? undefined : syncPoints.get(token)
+  if (token !== null && !since) {
+    sendJson(res, 410, { error: { message: 'Sync token is no longer valid, a full sync is required.' } })
+    return
+  }
+  const min = since?.min ?? Date.parse(request.query.get('timeMin') ?? '')
+  const max = since?.max ?? Date.parse(request.query.get('timeMax') ?? '')
+  const current = calendar.events.filter((e) => startOf(e) < max && endOf(e) > min && !isExcluded(calendar, e))
+  const now = new Map(current.map((event) => [event.id, JSON.stringify(event)]))
+  const nextSyncToken = `sync-${syncPoints.size + 1}`
+  syncPoints.set(nextSyncToken, { min, max, events: now })
+  const items = since
+    ? [
+        ...current.filter((event) => since.events.get(event.id) !== now.get(event.id)),
+        ...[...since.events.keys()].filter((id) => !now.has(id)).map((id) => ({ id, status: 'cancelled' })),
+      ]
+    : current
+  sendJson(res, 200, { items, nextSyncToken })
+}
+
 function handleEvents(
   request: ApiRequest,
   res: http.ServerResponse,
   calendar: FakeCalendar,
   eventId: string | undefined,
   newId: () => string,
+  syncPoints: Map<string, SyncPoint>,
 ): void {
   const event = calendar.events.find((e) => e.id === eventId)
   if (request.method === 'GET' && eventId === undefined) {
-    const min = Date.parse(request.query.get('timeMin') ?? '')
-    const max = Date.parse(request.query.get('timeMax') ?? '')
-    sendJson(res, 200, {
-      items: calendar.events.filter((e) => startOf(e) < max && endOf(e) > min && !isExcluded(calendar, e)),
-    })
+    listEvents(request, res, calendar, syncPoints)
   } else if (request.method === 'POST') {
     const created = { ...(request.body as object), id: newId() } as FakeEvent
     calendar.events.push(created)
@@ -174,6 +209,7 @@ function moveEvent(
  */
 export async function startFakeGoogle(email: string, calendars: FakeCalendar[]): Promise<FakeGoogle> {
   const writes: RecordedRequest[] = []
+  const syncPoints = new Map<string, SyncPoint>()
   let created = 0
   const newId = (): string => {
     created += 1
@@ -218,7 +254,8 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       sendJson(res, 403, { error: { message: 'You need to have writer access to this calendar.' } })
       return
     }
-    handleEvents(request, res, calendar, match[2] === undefined ? undefined : decodeURIComponent(match[2]), newId)
+    const eventId = match[2] === undefined ? undefined : decodeURIComponent(match[2])
+    handleEvents(request, res, calendar, eventId, newId, syncPoints)
   }
 
   const server = http.createServer((req, res) => {

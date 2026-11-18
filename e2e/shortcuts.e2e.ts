@@ -1,11 +1,9 @@
 import type { ElectronApplication, Page } from '@playwright/test'
 
-import { expect, shownDays, test } from './app'
+import { clickMenuItem, expect, shownDays, test } from './app'
 
 async function openSettings(app: ElectronApplication, page: Page): Promise<import('@playwright/test').Locator> {
-  await app.evaluate(({ Menu }) => {
-    Menu.getApplicationMenu()?.getMenuItemById('settings')?.click()
-  })
+  await clickMenuItem(app, 'settings')
   return page.getByRole('dialog', { name: 'Settings' })
 }
 

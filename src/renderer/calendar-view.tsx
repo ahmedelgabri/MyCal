@@ -16,6 +16,7 @@ import { createRef } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
+import { startMs } from '../shared/event-time'
 import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
@@ -88,7 +89,16 @@ export interface CalendarView {
   applySettings: () => void
   /** Fetches fresh events from the providers. */
   reload: () => void
+  /**
+   * Goes to an event's day and hour. Resolves to where the event is drawn, or to null when it is not on
+   * screen a few seconds later, as for a hidden calendar.
+   */
+  showEvent: (event: CalendarEvent) => Promise<DOMRect | null>
 }
+
+const SHOW_EVENT_WAIT_MS = 3000
+const HOUR_MS = 60 * 60 * 1000
+const occurrenceKey = (event: CalendarEvent): string => `${event.sourceId}|${event.id}|${event.start}`
 
 /**
  * The slot under the pointer, read from the grid elements there: day cells carry data-date and the time
@@ -192,6 +202,8 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     }
   }
 
+  // Where each event is drawn, to open an event's details next to it.
+  const eventElements = new Map<string, HTMLElement>()
   // The timed events on screen, by their element, for placing those that overlap.
   const timedEvents = new Map<HTMLElement, { start: Date | null; end: Date | null }>()
   let overlapFrame: number | undefined
@@ -356,6 +368,7 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     eventDidMount: ({ event, el: eventEl }) => {
       const original = event.extendedProps['event'] as CalendarEvent | undefined
       if (!original) return
+      eventElements.set(occurrenceKey(original), eventEl)
       if (!event.allDay) {
         timedEvents.set(eventEl, event)
         overlapsChanged()
@@ -366,7 +379,12 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
       })
     },
 
-    eventWillUnmount: ({ el: eventEl }) => {
+    eventWillUnmount: ({ event, el: eventEl }) => {
+      const original = event.extendedProps['event'] as CalendarEvent | undefined
+      // A redraw mounts the new element before the old one goes; only the old one's entry is dropped.
+      if (original && eventElements.get(occurrenceKey(original)) === eventEl) {
+        eventElements.delete(occurrenceKey(original))
+      }
       if (timedEvents.delete(eventEl)) overlapsChanged()
     },
     // A drag or a resize changes an event's times without drawing it again.
@@ -659,6 +677,30 @@ export function createCalendarView(el: HTMLElement, options: Options): CalendarV
     reload: () => {
       cache = undefined
       calendar.refetchEvents()
+    },
+    async showEvent(event) {
+      const start = new Date(startMs(event))
+      goTo(start)
+      if (!event.allDay && isPanView(calendar.view.type)) {
+        // An hour above the event, so it does not sit at the very top edge.
+        const sinceMidnight = start.getTime() - startOfDay(start).getTime()
+        calendar.scrollToTime({ milliseconds: Math.max(sinceMidnight - HOUR_MS, 0) })
+      }
+      const deadline = performance.now() + SHOW_EVENT_WAIT_MS
+      const area = el.getBoundingClientRect()
+      // The events of a day not looked at before are drawn a moment after the day itself.
+      const drawn = async (): Promise<DOMRect | null> => {
+        const box = eventElements.get(occurrenceKey(event))
+        const rect = box?.isConnected === true ? box.getBoundingClientRect() : null
+        const middle = rect ? rect.left + rect.width / 2 : Number.NaN
+        if (rect && rect.height > 0 && middle > area.left && middle < area.right) return rect
+        if (performance.now() > deadline) return null
+        await new Promise((resolve) => {
+          requestAnimationFrame(resolve)
+        })
+        return drawn()
+      }
+      return drawn()
     },
   }
 }

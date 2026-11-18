@@ -19,6 +19,20 @@ test('shows a change made outside MyCal without being asked', async ({ page, goo
   await expect(page.locator('.ev-title', { hasText: 'Standup' })).toHaveCount(0)
 })
 
+test('follows a change made in Google while the window stays as it is', async ({ page, google }) => {
+  await signIn(page)
+  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+
+  // No reload and no click: MyCal asks Google what changed and draws it.
+  rename(google, 'standup', 'Daily sync')
+  google.calendars[0]?.events.splice(
+    google.calendars[0].events.findIndex((e) => e.id === 'lunch'),
+    1,
+  )
+  await expect(page.locator('.ev-title', { hasText: 'Daily sync' })).toBeVisible()
+  await expect(page.locator('.ev-title', { hasText: 'Lunch' })).toHaveCount(0)
+})
+
 test('shows the events it holds when Google cannot be reached', async ({ page, google }) => {
   await signIn(page)
   await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()

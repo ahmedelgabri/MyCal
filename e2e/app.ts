@@ -234,3 +234,60 @@ export async function chooseFromMenu(page: Page, labels: string[]): Promise<stri
   }
   return shown
 }
+
+/** Clicks an item of the app menu by its ID, as a click in the menu bar does. */
+export async function clickMenuItem(app: ElectronApplication, itemId: string): Promise<void> {
+  await app.evaluate(({ Menu }, id) => {
+    Menu.getApplicationMenu()?.getMenuItemById(id)?.click()
+  }, itemId)
+}
+
+export interface ShownNotification {
+  title: string
+  body: string
+  action?: string
+}
+
+/** What MyCal's recording stand-in for the Mac keeps in the main process, see src/main/desktop.ts. */
+interface DesktopRecord {
+  notifications: (ShownNotification & { onClick: () => void; onAction: () => void })[]
+  clipboard: string | null
+  opened: string[]
+}
+
+/**
+ * What this run would have done to the Mac outside MyCal's window: the notifications it would have
+ * shown, what it would have copied, and the links it would have opened. None of it happened.
+ */
+export async function desktop(
+  app: ElectronApplication,
+): Promise<{ notifications: ShownNotification[]; clipboard: string; opened: string[] }> {
+  return app.evaluate(() => {
+    const { notifications, clipboard, opened } = (globalThis as unknown as { mycalE2E: DesktopRecord }).mycalE2E
+    return {
+      notifications: notifications.map(({ title, body, action }) => ({
+        title,
+        body,
+        ...(action === undefined ? {} : { action }),
+      })),
+      clipboard: clipboard ?? '',
+      opened,
+    }
+  })
+}
+
+/** Clicks a notification MyCal would have shown, or its button. */
+export async function clickNotification(
+  app: ElectronApplication,
+  index: number,
+  part: 'body' | 'button',
+): Promise<void> {
+  await app.evaluate(
+    (_electron, [at, which]) => {
+      const notice = (globalThis as unknown as { mycalE2E: DesktopRecord }).mycalE2E.notifications[at]
+      if (which === 'button') notice?.onAction()
+      else notice?.onClick()
+    },
+    [index, part] as const,
+  )
+}

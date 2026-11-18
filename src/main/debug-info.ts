@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+
 /** Mail addresses are in calendar IDs and in some of Google's error messages. A report carries none. */
 export const withoutAddresses = (text: string): string => text.replaceAll(/[^\s"'<>/:]+@[^\s"'<>/:]+/gu, '<address>')
 
@@ -6,17 +8,29 @@ export interface ProblemLog {
   recent: () => string[]
 }
 
-/** The last problems MyCal ran into, with their time, for a debug report. Kept in memory only. */
-export function createProblemLog(limit = 30, now: () => Date = () => new Date()): ProblemLog {
-  const lines: string[] = []
+/**
+ * The last problems MyCal ran into, with their time, for a debug report. They are kept in `file`, so
+ * a problem from before a restart or a crash is still in the report.
+ */
+export function createProblemLog(file: string, limit = 50, now: () => Date = () => new Date()): ProblemLog {
+  let lines: string[] = []
+  try {
+    lines = readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-limit)
+  } catch {
+    // No problems kept yet.
+  }
   let last = ''
   return {
     add(message) {
       // A sync that keeps failing would fill the log with one line.
       if (message === last) return
       last = message
-      lines.push(`${now().toISOString()} ${withoutAddresses(message)}`)
-      if (lines.length > limit) lines.shift()
+      lines = [...lines, `${now().toISOString()} ${withoutAddresses(message)}`].slice(-limit)
+      try {
+        writeFileSync(file, `${lines.join('\n')}\n`)
+      } catch {
+        // The report still has them until MyCal quits.
+      }
     },
     recent: () => [...lines],
   }

@@ -1,13 +1,11 @@
 import type { ElectronApplication, Page } from '@playwright/test'
 
-import { expect, inView, pick, shownDays, signIn, test } from './app'
+import { clickMenuItem, expect, inView, pick, shownDays, signIn, test } from './app'
 import type { FakeCalendar } from './fake-google'
 
 /** Clicks MyCal > Settings… in the app menu, as ⌘, does. */
 async function openSettings(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ Menu }) => {
-    Menu.getApplicationMenu()?.getMenuItemById('settings')?.click()
-  })
+  await clickMenuItem(app, 'settings')
 }
 
 const withDeclinedInvite = (calendars: FakeCalendar[]): void => {
@@ -78,18 +76,12 @@ async function hourHeight(page: Page): Promise<number> {
 }
 
 test('zooms the time grid from the View menu and remembers it', async ({ app, page }) => {
-  const clickMenu = async (id: string): Promise<void> => {
-    await app.evaluate(({ Menu }, itemId) => {
-      Menu.getApplicationMenu()?.getMenuItemById(itemId)?.click()
-    }, id)
-  }
-
   const normal = await hourHeight(page)
-  await clickMenu('zoom-in')
+  await clickMenuItem(app, 'zoom-in')
   await expect.poll(async () => hourHeight(page)).toBeGreaterThan(normal)
   await page.reload()
   await expect.poll(async () => hourHeight(page)).toBeGreaterThan(normal)
-  await clickMenu('zoom-reset')
+  await clickMenuItem(app, 'zoom-reset')
   await expect.poll(async () => hourHeight(page)).toBe(normal)
 })
 
