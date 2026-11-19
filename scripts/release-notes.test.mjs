@@ -8,7 +8,7 @@ import { releaseNotes } from './release-notes.mjs'
  */
 const commit = (sha, message) => ({ sha: sha.repeat(40).slice(0, 40), message })
 
-it('groups features and fixes, folds the rest away, and links what it can', () => {
+it('lists every change under New, Fixed or Other changes, and links what it can', () => {
   const notes = releaseNotes(
     [
       commit('a', 'feat: add a year view\n\nA long body that stays out of the notes.'),
@@ -26,13 +26,10 @@ it('groups features and fixes, folds the rest away, and links what it can', () =
 
 - Fetch a calendar again when its token is too old ([\`ccccccc\`](https://github.com/me/app/commit/${'c'.repeat(40)}))
 
-<details>
-<summary>Other changes (2)</summary>
+## Other changes
 
 - Move the backlog ([\`bbbbbbb\`](https://github.com/me/app/commit/${'b'.repeat(40)}))
 - Merge something without a type ([\`ddddddd\`](https://github.com/me/app/commit/${'d'.repeat(40)}))
-
-</details>
 
 **All changes:** https://github.com/me/app/compare/v1...v2
 
@@ -40,8 +37,8 @@ New to MyCal? Start with the [guide for testers](https://github.com/me/app/issue
 `)
 })
 
-it('says so when a build has no feature or fix, and leaves out the comparison for a first release', () => {
-  const notes = releaseNotes([commit('a', 'test: cover the year view')], { repository: 'me/app' })
-  expect(notes).toContain('No new features or fixes in this build.')
+it('says so when a build has no change, and leaves out the comparison for a first release', () => {
+  const notes = releaseNotes([], { repository: 'me/app' })
+  expect(notes).toContain('No changes in this build.')
   expect(notes).not.toContain('All changes')
 })

@@ -31,17 +31,15 @@ export function releaseNotes(commits, { repository, previous, current }) {
     }
   })
   const known = new Set(SECTIONS.map((section) => section.type))
-  const other = entries.filter((entry) => !known.has(entry.type))
-  const parts = SECTIONS.flatMap(({ type, title }) => {
-    const lines = entries.filter((entry) => entry.type === type).map((entry) => entry.line)
-    return lines.length === 0 ? [] : [`## ${title}\n\n${lines.join('\n')}`]
-  })
-  if (parts.length === 0) parts.push('No new features or fixes in this build.')
-  if (other.length > 0) {
-    parts.push(
-      `<details>\n<summary>Other changes (${other.length})</summary>\n\n${other.map((entry) => entry.line).join('\n')}\n\n</details>`,
-    )
-  }
+  // Every commit is listed in the open: a change to the build or the docs can matter to a tester too.
+  const groups = [
+    ...SECTIONS.map(({ type, title }) => ({ title, lines: entries.filter((entry) => entry.type === type) })),
+    { title: 'Other changes', lines: entries.filter((entry) => !known.has(entry.type)) },
+  ]
+  const parts = groups
+    .filter(({ lines }) => lines.length > 0)
+    .map(({ title, lines }) => `## ${title}\n\n${lines.map((entry) => entry.line).join('\n')}`)
+  if (parts.length === 0) parts.push('No changes in this build.')
   if (hasText(previous) && hasText(current)) {
     parts.push(`**All changes:** https://github.com/${repository}/compare/${previous}...${current}`)
   }
