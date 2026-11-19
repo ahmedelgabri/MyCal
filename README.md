@@ -23,19 +23,41 @@ Apple Silicon only, macOS 14 or later.
 > [!IMPORTANT]
 > MyCal is early software, and it gets full read and write access to the calendars you connect. Read [Security and privacy](#security-and-privacy) before you install it.
 
-1. Download the newest `MyCal-<version>-arm64.dmg` from [Releases](https://github.com/ahmedelgabri/MyCal/releases). Every push to `main` publishes one, with notes that list what is new and what was fixed since the release before it.
+### Download
+
+1. Get the newest `MyCal-<version>-arm64.dmg` from [Releases](https://github.com/ahmedelgabri/MyCal/releases).
 2. Open it and drag MyCal to Applications.
-3. Open MyCal. Releases are signed and notarized by Apple, so macOS only asks whether you want to open an app from the internet.
-4. At its first start MyCal welcomes you and asks where your calendars are: on this Mac (iCloud, Exchange and others), at Google, or behind an iCal link. Pick one to start with; the others stay in the sidebar. The welcome shows once.
-5. For Google, MyCal asks for a Google client ID and secret when you add your first Google account. Create them once with the steps in [Google project](#google-project), then paste them in.
-6. Click **Add calendar account** and sign in.
+3. Open MyCal. It is signed and notarized by Apple, so macOS only asks whether to open an app from the internet.
 
-**With Homebrew.** MyCal has a cask in a tap: `brew install --cask ahmedelgabri/tap/mycal`. While the repository is private, Homebrew needs `HOMEBREW_GITHUB_API_TOKEN` set to a GitHub token that can read it; without one, use the download above. Later, `brew upgrade --cask ahmedelgabri/tap/mycal` gets the newest release.
+### Or with Homebrew
 
-> [!NOTE]
-> **Coming from a release before the signed ones?** Replace the app in Applications. To macOS the signed MyCal is a new app, so it asks once more for your login password (for the Keychain) and for the calendar, contacts and notification permissions. Your accounts and settings stay.
+```bash
+brew install --cask ahmedelgabri/tap/mycal
+```
 
-A Mac with device management may block the app or calendar access. If an account does not allow third-party apps, add it to macOS Calendar instead; MyCal then reads it through [Calendars on this Mac](#calendars-on-this-mac).
+While this repository is private, Homebrew needs `HOMEBREW_GITHUB_API_TOKEN` set to a GitHub token that can read it. Without one, use the download.
+
+### First start
+
+MyCal asks where your calendars are. Pick one to start with; the others stay in the sidebar.
+
+| Choice | What happens |
+| --- | --- |
+| Calendars on this Mac | macOS asks for permission, then your iCloud, Exchange and other calendars show. |
+| Google | MyCal asks for a client ID and secret from a Google project of your own. [Google project](#google-project) has the steps; it takes about 10 minutes, once. |
+| Calendar from a link | Paste a calendar's private iCal link. It is read-only. |
+
+macOS also asks once for your login password, so MyCal can keep its key in the Keychain. Choose **Always Allow**.
+
+### Updates
+
+MyCal says when a newer release is out and links to it. It installs nothing by itself: download the new DMG, or run `brew upgrade --cask ahmedelgabri/tap/mycal`.
+
+### Good to know
+
+- **Coming from a release before 0.2.0?** Replace the app in Applications. To macOS the signed MyCal is a new app, so it asks once more for your login password and for the calendar, contacts and notification permissions. Your accounts and settings stay.
+- **A Mac with device management** may block the app or calendar access.
+- **An account that does not allow third-party apps:** add it to macOS Calendar; MyCal then reads it through [Calendars on this Mac](#calendars-on-this-mac).
 
 ## Security and privacy
 
