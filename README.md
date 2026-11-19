@@ -25,22 +25,17 @@ More detail is in [docs/FEATURES.md](docs/FEATURES.md) (what MyCal does), the [M
 ## Install
 
 > [!IMPORTANT]
-> MyCal is early software, not signed by Apple, and it gets full read and write access to the calendars you connect. Read [Security and privacy](#security-and-privacy) before you install it.
+> MyCal is early software, and it gets full read and write access to the calendars you connect. Read [Security and privacy](#security-and-privacy) before you install it.
 
 1. Download the newest `MyCal-<version>-arm64.dmg` from [Releases](https://github.com/ahmedelgabri/MyCal/releases). Every push to `main` publishes one, with notes that list what is new and what was fixed since the release before it.
 2. Open it and drag MyCal to Applications.
-3. Open MyCal. The app is not signed by Apple, so macOS blocks the first open. Go to System Settings, Privacy & Security, and click **Open Anyway**. Or remove the download mark in a terminal:
-
-   ```bash
-   xattr -dr com.apple.quarantine /Applications/MyCal.app
-   ```
-
+3. Open MyCal. Releases are signed and notarized by Apple, so macOS only asks whether you want to open an app from the internet.
 4. At its first start MyCal welcomes you and asks where your calendars are: on this Mac (iCloud, Exchange and others), at Google, or behind an iCal link. Pick one to start with; the others stay in the sidebar. The welcome shows once.
 5. For Google, MyCal asks for a Google client ID and secret when you add your first Google account. Create them once with the steps in [Google project](#google-project), then paste them in.
 6. Click **Add calendar account** and sign in.
 
 > [!NOTE]
-> **macOS asks for your login password after every update.** MyCal keeps its encryption key in the Keychain, and macOS asks before it lets a new build use that key. Choose **Always Allow**; it then stays quiet until the next update. This cannot be fixed without an Apple Developer ID, which MyCal does not have. See [Security and privacy](#security-and-privacy).
+> **Coming from a release before the signed ones?** Replace the app in Applications. To macOS the signed MyCal is a new app, so it asks once more for your login password (for the Keychain) and for the calendar, contacts and notification permissions. Your accounts and settings stay.
 
 A Mac with device management may block the app or calendar access. If an account does not allow third-party apps, add it to macOS Calendar instead; MyCal then reads it through [Calendars on this Mac](#calendars-on-this-mac).
 
@@ -51,8 +46,8 @@ A Mac with device management may block the app or calendar access. If an account
 
 ### What you trust when you install it
 
-- **The build.** Releases are built by this repository's GitHub Actions from its source, which everyone invited to the repository can read. They are **not signed or notarized by Apple**, so macOS cannot vouch for them and you bypass Gatekeeper yourself to open the app.
-- **The signature.** Releases are signed with a self-signed certificate, "MyCal Self-Signed". It proves nothing about who built the app, and it does not stop the Keychain prompt below. Its private key is a secret of this repository. Whoever controls the repository, or gets that key, can sign an app with the same signature as MyCal.
+- **The build.** Releases are built by this repository's GitHub Actions from its source, which everyone invited to the repository can read.
+- **The signature.** Releases are signed with the owner's Apple Developer ID and notarized by Apple: Apple scanned the build for known malware and can revoke it. This says who signed the app, not that the app is free of mistakes. The certificate and the notarization key are secrets of this repository; whoever controls the repository's workflows can sign a build in the owner's name.
 - **No updates by themselves.** MyCal does not update itself and does not check for updates. You install a new release by hand.
 
 ### What MyCal can access
@@ -64,7 +59,7 @@ A Mac with device management may block the app or calendar access. If an account
 | Your Google contacts, read only | Only if you turn on "Suggest guests from Google contacts" in Settings; the scopes are `contacts.readonly`, `contacts.other.readonly` and `directory.readonly` | Reads names and mail addresses of your contacts, the people you wrote to and your organization's directory, to suggest guests |
 | Calendars in macOS Calendar, read and write | The macOS prompt for full calendar access | The same, through Apple's EventKit |
 | Contacts on this Mac, read only | Only if you turn on "Suggest guests from Contacts on this Mac" in Settings; then the macOS prompt for Contacts | Reads names and mail addresses while you type a guest. MyCal does not store them |
-| The macOS Keychain | The macOS password prompt, at the first start and after every update | Keeps one encryption key, "MyCal Safe Storage" |
+| The macOS Keychain | The macOS password prompt, at the first start | Keeps one encryption key, "MyCal Safe Storage" |
 
 ### What is stored on your Mac
 
@@ -84,7 +79,7 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 > [!CAUTION]
 > `events.db` is a plain SQLite file. Anyone who can read your user folder, including backups of it, can read those events. Refresh tokens and the client secret are encrypted with a key that only exists in your Keychain.
 
-- **The Keychain prompt.** macOS asks for your login password before MyCal may use its key: at the first start, and again after every update. The reason: macOS remembers "Always Allow" per developer, by Apple Team ID. MyCal has no Team ID, so macOS falls back to remembering the exact build, and every update is a new build. "Always Allow" is safe to choose; it covers that one build only.
+- **The Keychain prompt.** macOS asks for your login password before MyCal may use its key, at the first start. Choose **Always Allow**. macOS remembers that choice per developer, by Apple Team ID, and signed releases have one, so an update should not ask again. If it does, please report it.
 - **Access tokens** live in memory only. The window (the part that draws the UI) never sees tokens or the client secret; only the main process does.
 
 ### What leaves your Mac
@@ -172,7 +167,6 @@ Run from a terminal, macOS asks for calendar access for the terminal app, not fo
 
 ## Known limits
 
-- **macOS asks for the Keychain password after every update.** MyCal has no Apple Developer ID. The first open also shows the "unverified developer" warning. See [Security and privacy](#security-and-privacy).
 - **Blocks only follow changes made in MyCal.** A change made in Google Calendar or macOS Calendar does not reach the block.
 - **Series edits and blocks.** For "All events", only the edited occurrence's block follows.
 - **Moving events** works only within one Google account or within the calendars on this Mac. Recurring events and blocks cannot move.
@@ -276,7 +270,7 @@ Notes for coding agents are in [AGENTS.md](AGENTS.md).
 
 **Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json` plus the commit, such as `0.1.0-g1a2b3c4`.
 
-**Signing.** A release is signed with an Apple **Developer ID Application** certificate and notarized by Apple. CI does both for every push to `main`, once the five secrets below are set. Until then, and for every other branch and pull request, the build is signed ad hoc with `pnpm dist:unsigned`: such a build shows the "unverified developer" warning on any Mac but the one that built it.
+**Signing.** A release is signed with an Apple **Developer ID Application** certificate and notarized by Apple. CI does both for every push to `main`, with the five secrets below. Every other branch and pull request is built with `pnpm dist:unsigned` and signed ad hoc: such a build shows the "unverified developer" warning on any Mac but the one that built it.
 
 - `pnpm dist` signs with the Developer ID certificate in your keychain. It also notarizes when `APPLE_API_KEY` (the path of the `.p8` file), `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` are set. Without a certificate it makes an app that does not start; use `pnpm dist:unsigned` then.
 - The app and the EventKit helper inside it are signed with the hardened runtime and [build/entitlements.mac.plist](build/entitlements.mac.plist): JIT for Electron, and calendars and contacts, without which macOS would never show its permission question.

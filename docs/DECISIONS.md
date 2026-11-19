@@ -14,7 +14,9 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 **The bundle ID** changed with it, from `local.mycal` to `com.ahmedelgabri.mycal`, on a domain the owner has. To macOS that is a new app: it asks for the calendar, contacts and notification permissions once more. Accounts and settings stay, because the profile folder goes by the app's name.
 
-**Not verified yet.** No build has been signed with the real certificate or notarized: that needs the owner's certificate and key. Whether the Keychain prompt after updates is gone is to be seen with two signed releases in a row.
+**Verified.** The release `v0.1.0-gfa26b8e` was signed with the Developer ID certificate and notarized in CI: `stapler` found the ticket, Gatekeeper answered "Notarized Developer ID", and the end-to-end tests and the packaged start passed on that build. The first try failed because the secret held an "Apple Development" certificate, which Apple's notary refuses; only "Developer ID Application" works.
+
+**Not verified yet.** Whether the Keychain prompt after updates is gone is to be seen with two signed releases in a row, and the permission questions under the hardened runtime with a real install.
 
 ## 2026-11-19: One build, no switches for unfinished features
 
