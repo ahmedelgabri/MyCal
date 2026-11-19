@@ -12,7 +12,18 @@
         "aarch64-linux"
         "x86_64-linux"
       ];
-      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      forAllSystems =
+        f:
+        nixpkgs.lib.genAttrs systems (
+          system:
+          f (
+            import nixpkgs {
+              inherit system;
+              # The 1Password CLI is not free software.
+              config.allowUnfree = true;
+            }
+          )
+        );
     in
     {
       devShells = forAllSystems (pkgs: {
@@ -27,6 +38,8 @@
             pkgs.actionlint
             pkgs.shellcheck
             pkgs.zizmor
+            # Reads the notarization key for a signed build on this Mac; see the README.
+            pkgs._1password-cli
           ];
         };
       });

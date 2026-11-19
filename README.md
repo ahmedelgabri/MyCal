@@ -275,6 +275,18 @@ Notes for coding agents are in [AGENTS.md](AGENTS.md).
 - `pnpm dist` signs with the Developer ID certificate in your keychain. It also notarizes when `APPLE_API_KEY` (the path of the `.p8` file), `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` are set. Without a certificate it makes an app that does not start; use `pnpm dist:unsigned` then.
 - The app and the EventKit helper inside it are signed with the hardened runtime and [build/entitlements.mac.plist](build/entitlements.mac.plist): JIT for Electron, and calendars and contacts, without which macOS would never show its permission question.
 
+**A notarized build on your own Mac.** `pnpm dist:notarized` does what CI does: it signs with the certificate in your keychain, reads the API key from 1Password for that one build, notarizes, and checks the result. The dev shell has the 1Password CLI (`op`). It needs one 1Password item with:
+
+- a file attachment named `AuthKey.p8`, the API key;
+- a field named `APPLE_API_KEY_ID`, the key's ID;
+- a field named `APPLE_API_ISSUER`, the issuer ID.
+
+Tell the script where the item is, outside the repository, for example in your shell profile:
+
+```bash
+export MYCAL_NOTARY_ITEM="op://<vault>/<item>"
+```
+
 Setting it up, once, by the owner of the Apple Developer account:
 
 1. **The certificate.** In Xcode: Settings > Accounts > your team > Manage Certificates > **+** > **Developer ID Application**. It lands in your login keychain.
