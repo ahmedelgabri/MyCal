@@ -29,6 +29,8 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 
 ## Notifications
 
+- [ ] **They reach the screen:** Settings > Notifications > "Send a test". A notification named MyCal shows. If not, "macOS settings" opens the place to allow it.
+- [ ] **Before a call:** make an event with a Meet link that starts in three minutes, with no alert. One minute before the start a notification shows; its Join button opens the call.
 - [ ] **Permission:** the first notification makes macOS ask whether MyCal may show notifications.
 - [ ] **On time:** set an alert 1 minute before an event that starts in 3 minutes. The notification comes at that minute, not later.
 - [ ] **Join:** an event with a Meet or Zoom link has a Join button on its notification; it opens the meeting.

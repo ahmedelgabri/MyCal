@@ -33,6 +33,7 @@ function setup(
     upcoming: async () => held,
     reread,
     enabled: () => !muted,
+    callMinutes: null,
     show: (reminder) => {
       shown.push(`${reminder.event.title} at ${new Date(Date.now()).toISOString().slice(11, 19)}`)
     },

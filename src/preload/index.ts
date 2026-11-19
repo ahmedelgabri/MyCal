@@ -66,6 +66,8 @@ const api: CalendarApi = {
   setOpenAtLogin: async (openAtLogin) => invoke('setOpenAtLogin', openAtLogin),
   setNotifications: async (prefs) => invoke('setNotifications', prefs),
   takeEventToShow: async () => invoke('takeEventToShow'),
+  testNotification: async () => invoke('testNotification'),
+  openNotificationSettings: async () => invoke('openNotificationSettings'),
   onShowEvent: (listener) => {
     ipcRenderer.on(channels.onShowEvent, () => {
       listener()

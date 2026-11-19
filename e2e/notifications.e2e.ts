@@ -1,4 +1,4 @@
-import { clickNotification, desktop, expect, signIn, test } from './app'
+import { clickMenuItem, clickNotification, desktop, expect, signIn, test } from './app'
 
 const MEET = 'https://meet.google.com/abc-defg-hij'
 
@@ -49,4 +49,29 @@ test('stays quiet for a calendar whose notifications are off', async ({ app, pag
 
   await page.waitForTimeout(9000)
   expect((await desktop(app)).notifications).toEqual([])
+})
+
+test('notifies a minute before a call that has no alert of its own', async ({ app, page, google }) => {
+  const start = Date.now() + 60_000 + 5000
+  google.calendars[0]?.events.push({
+    id: 'sync',
+    summary: 'Sync',
+    start: { dateTime: new Date(start).toISOString() },
+    end: { dateTime: new Date(start + 30 * 60_000).toISOString() },
+    location: MEET,
+    reminders: { useDefault: false },
+  })
+  await signIn(page)
+
+  await expect
+    .poll(async () => (await desktop(app)).notifications, { timeout: 15_000 })
+    .toEqual([{ title: 'Sync', body: expect.stringMatching(/^In 1 minute, at /u), action: 'Join Google Meet' }])
+})
+
+test('shows a test notification from Settings', async ({ app, page }) => {
+  await clickMenuItem(app, 'settings')
+  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Send a test' }).click()
+  await expect
+    .poll(async () => (await desktop(app)).notifications)
+    .toEqual([{ title: 'MyCal', body: 'Notifications work.' }])
 })

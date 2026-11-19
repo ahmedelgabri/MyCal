@@ -11,6 +11,8 @@ import { reminderText, type Reminder } from './reminders'
 const REPLAN_MS = 60_000
 
 const DEFAULT_PREFS: NotificationPrefs = { enabled: true, muted: [], use24Hour: true }
+/** Long enough to click Join, short enough that the call is about to start. */
+const CALL_MINUTES = 1
 
 interface Deps {
   /** Where the choices are kept, so they also hold when MyCal starts at login without a window. */
@@ -28,6 +30,8 @@ export interface Alerts {
   setPrefs: (prefs: NotificationPrefs) => void
   /** The held events may have changed: set the alert timers again. */
   replan: () => void
+  /** Shows a notification now, so the user can see whether macOS lets MyCal's through. */
+  test: () => void
   /** The event of the alert the user clicked, once. */
   takeEventToShow: () => CalendarEvent | null
 }
@@ -68,6 +72,7 @@ export function startAlerts({ file, desktop, heldEvents, reread, onOpenEvent }: 
     upcoming: heldEvents,
     reread,
     enabled: (sourceId) => prefs.enabled && !prefs.muted.includes(sourceId),
+    callMinutes: CALL_MINUTES,
     show,
   })
   const replan = (): void => {
@@ -84,6 +89,16 @@ export function startAlerts({ file, desktop, heldEvents, reread, onOpenEvent }: 
       replan()
       void fs.writeFile(file, JSON.stringify(next)).catch(() => {
         // The choices still hold until MyCal quits; the window sends them again at its next start.
+      })
+    },
+    test() {
+      desktop.notify({
+        title: 'MyCal',
+        body: 'Notifications work.',
+        onClick: onOpenEvent,
+        onAction: () => {
+          // It has no button.
+        },
       })
     },
     takeEventToShow() {

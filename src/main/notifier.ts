@@ -21,6 +21,8 @@ interface Deps {
   /** The event as its calendar has it right now; undefined if it is gone. Fails when it cannot be reached. */
   reread: (event: CalendarEvent) => Promise<CalendarEvent | undefined>
   enabled: (sourceId: string) => boolean
+  /** How many minutes before a call to alert, whatever alerts the event has; null for not at all. */
+  callMinutes: number | null
   show: (reminder: Reminder) => void
 }
 
@@ -37,7 +39,7 @@ const keyOf = ({ event, minutes }: Reminder): string => [event.sourceId, event.i
  * the alert, so one that was moved, deleted or declined a moment ago stays quiet. The alert never waits
  * for that answer: when the time comes without one, it goes by what MyCal holds.
  */
-export function createNotifier({ upcoming, reread, enabled, show }: Deps): Notifier {
+export function createNotifier({ upcoming, reread, enabled, callMinutes, show }: Deps): Notifier {
   let plannedTo = Date.now()
   const waiting = new Map<string, { at: number; cancel: () => void }>()
   const shown = new Map<string, number>()
@@ -86,6 +88,7 @@ export function createNotifier({ upcoming, reread, enabled, show }: Deps): Notif
         events.filter((event) => enabled(event.sourceId)),
         from,
         now + HORIZON_MS,
+        callMinutes,
       ).filter((reminder) => startMs(reminder.event) > now - LATE_MS)
       plannedTo = now
 

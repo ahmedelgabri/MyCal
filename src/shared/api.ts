@@ -95,6 +95,9 @@ export interface CalendarApi {
   setOpenAtLogin(openAtLogin: boolean): Promise<void>
   /** Whether MyCal shows notifications, and for which calendars. Kept for starts without a window. */
   setNotifications(prefs: NotificationPrefs): Promise<void>
+  /** Shows a notification now, so the user can see whether macOS lets MyCal's through. */
+  testNotification(): Promise<void>
+  openNotificationSettings(): Promise<void>
   /** The user clicked a notification; ask for its event with `takeEventToShow`. */
   onShowEvent(listener: () => void): void
   /** The event of the notification the user clicked, once; null when there is none. */
@@ -158,6 +161,8 @@ export const channels = {
   setNotifications: 'notifications:set',
   onShowEvent: 'notifications:show-event',
   takeEventToShow: 'notifications:take-event',
+  testNotification: 'notifications:test',
+  openNotificationSettings: 'notifications:open-settings',
   onOpenSettings: 'menu:open-settings',
   onOpenCommandMenu: 'menu:open-command-menu',
   onZoom: 'menu:zoom',

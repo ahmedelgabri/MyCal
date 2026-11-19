@@ -19,12 +19,27 @@ const isSilent = (event: CalendarEvent): boolean =>
   // Not at the account yet; its alerts come once it is.
   event.pending === true
 
+/**
+ * The alert times of an event, in minutes before its start. With `callMinutes`, an event with a meeting
+ * link also alerts that long before, so the user can join on time whatever alerts the event carries.
+ */
+function alertMinutes(event: CalendarEvent, callMinutes: number | null): number[] {
+  const own = event.reminders ?? []
+  const isCall = callMinutes !== null && !event.allDay && meetingLink(event) !== undefined
+  return isCall && !own.includes(callMinutes) ? [...own, callMinutes] : own
+}
+
 /** The alerts whose time is after `from`, up to and including `to`, earliest first. */
-export function remindersDue(events: CalendarEvent[], from: number, to: number): Reminder[] {
+export function remindersDue(
+  events: CalendarEvent[],
+  from: number,
+  to: number,
+  callMinutes: number | null = null,
+): Reminder[] {
   return events
     .filter((event) => !isSilent(event))
     .flatMap((event) =>
-      (event.reminders ?? []).map((minutes) => ({ event, minutes, at: startMs(event) - minutes * 60_000 })),
+      alertMinutes(event, callMinutes).map((minutes) => ({ event, minutes, at: startMs(event) - minutes * 60_000 })),
     )
     .filter((reminder) => reminder.at > from && reminder.at <= to)
     .toSorted((a, b) => a.at - b.at)

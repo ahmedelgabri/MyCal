@@ -47,6 +47,7 @@ const MAC_CONTACTS = 'mac-contact-suggestions'
 /** The name under which the event store keeps how often feeds are fetched. */
 const FEED_MINUTES = 'feed-refresh-minutes'
 const DEFAULT_FEED_MINUTES = 15
+const MAC_NOTIFICATION_SETTINGS = 'x-apple.systempreferences:com.apple.Notifications-Settings.extension'
 const MAC_PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars'
 
 function helperPath(): string {
@@ -426,6 +427,10 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     alerts?.setPrefs(prefs)
   })
   ipcMain.handle(channels.takeEventToShow, () => alerts?.takeEventToShow() ?? null)
+  ipcMain.handle(channels.testNotification, () => {
+    alerts?.test()
+  })
+  ipcMain.handle(channels.openNotificationSettings, async () => desktop.open(MAC_NOTIFICATION_SETTINGS))
   const copyDebugInfo = async (): Promise<void> => {
     const [listed, macCalendars, client] = await Promise.all([accounts.list(), mac.calendars(), googleClient.status()])
     const sync = accounts.syncStatus()

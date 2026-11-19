@@ -187,6 +187,35 @@ function GuestSuggestionsToggle({ store }: StoreProps): JSX.Element {
   )
 }
 
+/** macOS decides whether a notification shows, and tells MyCal nothing: the user has to look. */
+function NotificationCheck(): JSX.Element {
+  return (
+    <div className={ROW}>
+      <span className="text-xs text-muted-foreground">Nothing showed? Allow MyCal in the macOS settings.</span>
+      <span className="flex gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            void window.calendar.testNotification()
+          }}
+        >
+          Send a test
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            void window.calendar.openNotificationSettings()
+          }}
+        >
+          macOS settings
+        </Button>
+      </span>
+    </div>
+  )
+}
+
 /** Turning it on needs the macOS permission; without it the switch goes back to off and says why. */
 function MacContactsToggle({ store }: StoreProps): JSX.Element {
   const { suggestMacContacts } = useSelector(store.state)
@@ -243,7 +272,10 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
         </DialogHeader>
         <Section title="General">
           <Toggle store={store} name="openAtLogin" label="Open at login, in the menu bar" />
+        </Section>
+        <Section title="Notifications">
           <Toggle store={store} name="notifications" label="Notify me before events" />
+          <NotificationCheck />
         </Section>
         <Section title="Appearance">
           <Choice

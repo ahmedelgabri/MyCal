@@ -18,6 +18,10 @@ const event = (over: Partial<CalendarEvent> = {}): CalendarEvent => ({
   ...over,
 })
 
+/** The alert times, in minutes before the start, of what is due between 9 and 10. */
+const minutes = (events: CalendarEvent[], callMinutes: number | null): number[] =>
+  remindersDue(events, at(9), at(10), callMinutes).map((r) => r.minutes)
+
 describe('remindersDue', () => {
   it('finds an alert once, in the tick its time falls in', () => {
     expect(remindersDue([event()], at(9, 49), at(9, 50))).toMatchObject([{ minutes: 10, at: at(9, 50) }])
@@ -28,6 +32,15 @@ describe('remindersDue', () => {
   it('gives one alert for each alert time of an event', () => {
     const twice = event({ reminders: [30, 10] })
     expect(remindersDue([twice], at(9), at(10)).map((r) => r.minutes)).toEqual([30, 10])
+  })
+
+  it('adds an alert before a call, once, and only when asked to', () => {
+    const call = event({ videoUrl: 'https://meet.google.com/abc-defg-hij' })
+    expect(minutes([call], 1)).toEqual([10, 1])
+    expect(minutes([call], null)).toEqual([10])
+    expect(minutes([event()], 1)).toEqual([10])
+    expect(minutes([event({ ...call, reminders: [1] })], 1)).toEqual([1])
+    expect(minutes([event({ ...call, allDay: true, reminders: [] })], 1)).toEqual([])
   })
 
   it('never alerts for declined events, blocks, working locations or events not saved yet', () => {

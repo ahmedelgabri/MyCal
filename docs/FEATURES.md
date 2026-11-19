@@ -122,6 +122,8 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | --- | --- | --- |
 | Event reminders | 🧪 | For Google calendars, from each event's own alert times or the calendar's defaults. Also for calendars on this Mac, from their alarms. Each alert has a timer for its exact time. The event is read again shortly before; one that moved, was deleted or was declined stays quiet. Can be turned off in Settings. |
 | Join from the notification | 🧪 | Join button for meeting links. Clicking the notification opens MyCal on the event's day and hour, with its details next to it. |
+| Notification before a call | 🧪 | An event with a meeting link notifies one minute before its start, with the Join button, also when it has no alert of its own. Not twice when the event already alerts at that minute. Always on while notifications are on. |
+| Check that notifications show | ✅ | Settings > Notifications > "Send a test" shows one now; "macOS settings" opens where macOS allows or blocks them. MyCal cannot tell whether macOS showed a notification. |
 | Notifications per calendar | 🧪 | Right-click a calendar in the sidebar and choose "Turn notifications off". Use it where macOS Calendar already alerts for the same calendar. |
 | No alerts for blocks and mirrors | 🧪 | Blocks, working locations, declined events and events not sent yet never alert. Mirrors are not built yet. |
 
