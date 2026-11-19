@@ -71,3 +71,12 @@ test('toggles the sidebar with the button in the top bar', async ({ page }) => {
   await page.getByRole('button', { name: 'Toggle sidebar' }).click()
   await expect.poll(async () => left(page, '.sidebar')).toBeLessThan(width - 200)
 })
+
+test('closes the "Add calendar account" menu on a click anywhere else', async ({ page }) => {
+  await page.locator('#add-account').click()
+  const menu = page.getByRole('menu')
+  await expect(menu).toContainText('Calendar from a link')
+  // By position: while a menu is open, a press anywhere outside it goes to the menu's own layer.
+  await page.mouse.click(400, 400)
+  await expect(menu).toHaveCount(0)
+})

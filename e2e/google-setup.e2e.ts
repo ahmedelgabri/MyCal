@@ -34,7 +34,7 @@ test.describe('a new user, in a build without a Google client', () => {
     await expect(page.getByRole('button', { name: 'Connect calendars on this Mac' })).toBeVisible()
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
-    await page.locator('#add-account summary').click()
+    await page.locator('#add-account').click()
     await page.locator('[data-provider="google"]').click()
     await expect(page.getByRole('dialog', { name: 'Connect MyCal to Google' })).toBeVisible()
   })

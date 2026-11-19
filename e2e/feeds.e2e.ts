@@ -23,7 +23,7 @@ test('subscribes to a calendar by its link, shows it read-only, follows it and r
 }) => {
   google.feeds['work.ics'] = feed('Design review')
 
-  await page.locator('#add-account summary').click()
+  await page.locator('#add-account').click()
   await page.locator('[data-provider="ics"]').click()
   const dialog = page.getByRole('dialog', { name: 'Add a calendar from a link' })
   await dialog.getByLabel('Link').fill(`${google.url}/feeds/work.ics`)
@@ -62,7 +62,7 @@ test('subscribes to a calendar by its link, shows it read-only, follows it and r
 test('refuses a link that gives no calendar, and plain http', async ({ page, google }) => {
   google.feeds['page.html'] = '<html>Sign in</html>'
   const add = async (link: string): Promise<void> => {
-    await page.locator('#add-account summary').click()
+    await page.locator('#add-account').click()
     await page.locator('[data-provider="ics"]').click()
     const dialog = page.getByRole('dialog', { name: 'Add a calendar from a link' })
     await dialog.getByLabel('Link').fill(link)

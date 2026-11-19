@@ -172,9 +172,11 @@ export { expect }
 
 /** Signs in to the fake Google account through the real sign-in flow and waits for its calendars. */
 export async function signIn(page: Page): Promise<void> {
-  await page.locator('#add-account summary').click()
+  await page.locator('#add-account').click()
   await page.locator('[data-provider="google"]').click()
   await expect(page.locator('#account-list')).toContainText(EMAIL)
+  // The menu is gone a moment after the choice; a key pressed while it still closes goes to the menu.
+  await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
 export async function pick(scope: Locator, label: string, option: string): Promise<void> {

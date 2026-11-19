@@ -546,24 +546,17 @@ button.sync-status:hover {
 }
 
 .add-account {
-  position: relative;
-}
-
-.add-account summary {
-  list-style: none;
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   padding: 5px 6px;
   border-radius: var(--corner);
   color: var(--text-2);
+  text-align: left;
 }
 
-.add-account summary::-webkit-details-marker {
-  display: none;
-}
-
-.add-account summary:hover {
+.add-account:hover {
   background: var(--hover);
 }
 
@@ -572,30 +565,6 @@ button.sync-status:hover {
   text-align: center;
   font-size: 15px;
   line-height: 1;
-}
-
-.menu {
-  position: absolute;
-  left: 4px;
-  top: calc(100% + 4px);
-  z-index: 10;
-  min-width: 180px;
-  padding: 4px;
-  border-radius: 8px;
-  background: var(--bg);
-  box-shadow: var(--shadow);
-}
-
-.menu button {
-  display: block;
-  width: 100%;
-  padding: 6px 8px;
-  border-radius: 4px;
-  text-align: left;
-}
-
-.menu button:hover {
-  background: var(--hover);
 }
 
 .toast {

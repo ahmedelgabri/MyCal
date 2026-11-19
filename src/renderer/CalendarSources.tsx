@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useSelector } from '@tanstack/react-store'
-import { useRef, useState, type CSSProperties, type JSX } from 'react'
+import { useState, type CSSProperties, type JSX } from 'react'
 
 import type {
   AccountCalendar,
@@ -12,6 +12,7 @@ import type {
   SourceError,
 } from '../shared/types'
 import { colorFor } from './colors'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './components/ui/dropdown-menu'
 import { ContactLine, useContactSuggestions } from './contact-suggestions'
 import { useDragOrder, type BindDrag, type DragProps } from './drag-order'
 import { SearchList } from './SearchList'
@@ -152,42 +153,33 @@ function AccountGroup({
   )
 }
 
+/** The menu of what MyCal can add calendars from. Like every menu, a click elsewhere or Escape closes it. */
 export function AddAccount({
   onAddAccount,
   onAddFeed,
 }: Pick<CalendarSourcesProps, 'onAddAccount' | 'onAddFeed'>): JSX.Element {
-  const details = useRef<HTMLDetailsElement>(null)
   return (
-    <details className="add-account" id="add-account" ref={details}>
-      <summary>
+    <DropdownMenu>
+      <DropdownMenuTrigger className="add-account" id="add-account">
         <span className="plus" aria-hidden="true">
           +
         </span>
         Add calendar account
-      </summary>
-      <div className="menu">
-        <button
-          type="button"
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-auto min-w-44">
+        <DropdownMenuItem
           data-provider="google"
           onClick={() => {
-            if (details.current) details.current.open = false
             onAddAccount('google')
           }}
         >
           Google
-        </button>
-        <button
-          type="button"
-          data-provider="ics"
-          onClick={() => {
-            if (details.current) details.current.open = false
-            onAddFeed()
-          }}
-        >
+        </DropdownMenuItem>
+        <DropdownMenuItem data-provider="ics" onClick={onAddFeed}>
           Calendar from a link…
-        </button>
-      </div>
-    </details>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
