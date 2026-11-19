@@ -16,7 +16,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 **Verified.** The release `v0.1.0-gfa26b8e` was signed with the Developer ID certificate and notarized in CI: `stapler` found the ticket, Gatekeeper answered "Notarized Developer ID", and the end-to-end tests and the packaged start passed on that build. The first try failed because the secret held an "Apple Development" certificate, which Apple's notary refuses; only "Developer ID Application" works.
 
-**Not verified yet.** Whether the Keychain prompt after updates is gone is to be seen with two signed releases in a row, and the permission questions under the hardened runtime with a real install.
+**Seen on the owner's Mac.** The first signed install asked for the Keychain password and the permissions once. A second signed build, made with `pnpm dist:notarized` and installed over it, asked for nothing.
 
 ## 2026-11-19: One build, no switches for unfinished features
 

@@ -79,7 +79,7 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 > [!CAUTION]
 > `events.db` is a plain SQLite file. Anyone who can read your user folder, including backups of it, can read those events. Refresh tokens and the client secret are encrypted with a key that only exists in your Keychain.
 
-- **The Keychain prompt.** macOS asks for your login password before MyCal may use its key, at the first start. Choose **Always Allow**. macOS remembers that choice per developer, by Apple Team ID, and signed releases have one, so an update should not ask again. If it does, please report it.
+- **The Keychain prompt.** macOS asks for your login password before MyCal may use its key, at the first start. Choose **Always Allow**. macOS remembers that choice per developer, by Apple Team ID, and signed releases have one, so an update does not ask again. If it does, please report it.
 - **Access tokens** live in memory only. The window (the part that draws the UI) never sees tokens or the client secret; only the main process does.
 
 ### What leaves your Mac
@@ -268,7 +268,7 @@ Notes for coding agents are in [AGENTS.md](AGENTS.md).
 
 **Contributing.** `main` takes changes through pull requests only. A pull request needs both CI jobs green and a review from the owner ([CODEOWNERS](.github/CODEOWNERS)). CI checks and builds every branch and every pull request; it publishes nothing for them.
 
-**Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json` plus the commit, such as `0.1.0-g1a2b3c4`.
+**Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json` plus the commit, such as `0.2.0-g1a2b3c4`.
 
 **Signing.** A release is signed with an Apple **Developer ID Application** certificate and notarized by Apple. CI does both for every push to `main`, with the five secrets below. Every other branch and pull request is built with `pnpm dist:unsigned` and signed ad hoc: such a build shows the "unverified developer" warning on any Mac but the one that built it.
 
