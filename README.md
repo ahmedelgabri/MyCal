@@ -30,6 +30,8 @@ Apple Silicon only, macOS 14 or later.
 5. For Google, MyCal asks for a Google client ID and secret when you add your first Google account. Create them once with the steps in [Google project](#google-project), then paste them in.
 6. Click **Add calendar account** and sign in.
 
+**With Homebrew.** MyCal has a cask in a tap: `brew install --cask ahmedelgabri/tap/mycal`. While the repository is private, Homebrew needs `HOMEBREW_GITHUB_API_TOKEN` set to a GitHub token that can read it; without one, use the download above. Later, `brew upgrade --cask ahmedelgabri/tap/mycal` gets the newest release.
+
 > [!NOTE]
 > **Coming from a release before the signed ones?** Replace the app in Applications. To macOS the signed MyCal is a new app, so it asks once more for your login password (for the Keychain) and for the calendar, contacts and notification permissions. Your accounts and settings stay.
 
@@ -44,7 +46,7 @@ A Mac with device management may block the app or calendar access. If an account
 
 - **The build.** Releases are built by this repository's GitHub Actions from its source, which everyone invited to the repository can read.
 - **The signature.** Releases are signed with the owner's Apple Developer ID and notarized by Apple: Apple scanned the build for known malware and can revoke it. This says who signed the app, not that the app is free of mistakes. The certificate and the notarization key are secrets of this repository; whoever controls the repository's workflows can sign a build in the owner's name.
-- **No updates by themselves.** MyCal does not update itself and does not check for updates. You install a new release by hand.
+- **Updates are yours to install.** MyCal does not update itself. Once a day it looks whether a newer release is out and shows a line with a link when there is one; Settings turns that off.
 
 ### What MyCal can access
 
@@ -81,7 +83,8 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 ### What leaves your Mac
 
 - For a calendar you added by its link, MyCal fetches that link, and nothing else, from the server it points to.
-- MyCal itself sends requests only to Google: `accounts.google.com` and `oauth2.googleapis.com` to sign in, and `www.googleapis.com` for calendars. Sign-in happens in your browser, not inside MyCal.
+- MyCal itself sends requests to Google: `accounts.google.com` and `oauth2.googleapis.com` to sign in, and `www.googleapis.com` for calendars. Sign-in happens in your browser, not inside MyCal.
+- Once a day, and at each start, MyCal fetches one public file from `raw.githubusercontent.com`: its Homebrew cask, to read the newest version. The request carries nothing about you or your calendars. "Tell me when a newer MyCal is out" in Settings turns it off.
 - MyCal has no server, no analytics, no crash reports and no telemetry.
 - Links in events open in your browser or mail app. Event descriptions come from other people, so MyCal shows them as text only and loads nothing from them.
 

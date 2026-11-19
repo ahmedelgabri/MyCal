@@ -67,6 +67,7 @@ const api: CalendarApi = {
   setNotifications: async (prefs) => invoke('setNotifications', prefs),
   takeEventToShow: async () => invoke('takeEventToShow'),
   testNotification: async () => invoke('testNotification'),
+  checkForUpdate: async () => invoke('checkForUpdate'),
   openNotificationSettings: async () => invoke('openNotificationSettings'),
   onShowEvent: (listener) => {
     ipcRenderer.on(channels.onShowEvent, () => {

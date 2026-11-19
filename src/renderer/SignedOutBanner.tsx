@@ -17,9 +17,9 @@ export function SignedOutBanner({
   const signedOut = (useQuery(accountsQuery).data?.accounts ?? []).filter((account) => account.needsSignIn === true)
   if (signedOut.length === 0) return null
   return (
-    <div className="signed-out" role="alert">
+    <div className="banner" role="alert">
       {signedOut.map((account) => (
-        <div className="signed-out-row" key={account.id} data-account-id={account.id}>
+        <div className="banner-row" key={account.id} data-account-id={account.id}>
           <span>
             MyCal is signed out of <strong>{account.email}</strong>. Its events may be out of date, and changes wait
             until you sign in.

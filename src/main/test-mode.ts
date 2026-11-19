@@ -12,6 +12,8 @@ export interface TestMode {
   google: GoogleEndpoints
   googleClient: GoogleClient | null
   helper: string
+  /** Where the stand-in publishes MyCal's Homebrew cask, and the version this run claims to be. */
+  updates: { caskUrl: string; version?: string }
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
@@ -51,6 +53,10 @@ export function readTestMode(
       people: `${googleUrl}/people/v1`,
       authorize: `${googleUrl}/o/oauth2/v2/auth`,
       token: `${googleUrl}/token`,
+    },
+    updates: {
+      caskUrl: `${googleUrl}/homebrew/mycal.rb`,
+      ...(env['MYCAL_E2E_VERSION'] === undefined ? {} : { version: env['MYCAL_E2E_VERSION'] }),
     },
     // A test of the first-run setup starts without a client; the others get the stand-in's.
     googleClient: env['MYCAL_E2E_GOOGLE_CLIENT'] === 'none' ? null : { id: 'mycal-e2e', secret: 'mycal-e2e' },

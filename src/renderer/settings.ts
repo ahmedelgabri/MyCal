@@ -24,6 +24,8 @@ export interface Settings {
   openAtLogin: boolean
   /** macOS notifications for events on account calendars, at the alert times each event has. */
   notifications: boolean
+  /** Looks once a day whether a newer MyCal is out. */
+  checkForUpdates: boolean
   /** Source IDs of calendars that show no notifications. */
   mutedCalendars: string[]
   /** Suggests guests from the Google accounts' contacts. Needs extra permissions, so it is off until asked for. */
@@ -67,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: 'system',
   openAtLogin: false,
   notifications: true,
+  checkForUpdates: true,
   suggestGuests: false,
   suggestMacContacts: false,
   feedRefreshMinutes: 15,

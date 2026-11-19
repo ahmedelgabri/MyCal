@@ -23,6 +23,8 @@ jobs:
         with:
           # Later steps never push, so the job token is not left in the git config.
           persist-credentials: false
+          # The whole history: the version counts the commits.
+          fetch-depth: 0
       - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
       - name: Find pnpm store
         id: pnpm
@@ -64,11 +66,14 @@ jobs:
       - name: Install dependencies
         run: nix develop --command pnpm install --frozen-lockfile
       # The build carries no Google client: each user enters their own at the first start. The version is
-      # the one in package.json plus the commit, such as 0.2.0-g1a2b3c4; "g" keeps it a valid version when
-      # the commit hash is all digits.
+      # the one in package.json, how many commits the build has, and the commit, such as
+      # 0.2.0-412.g1a2b3c4. The count gives releases an order, which the update check in the app needs;
+      # "g" keeps the last part a valid version when the commit hash is all digits.
       - name: Set the version
         id: dist
-        run: echo "version=$(jq -r .version package.json)-g$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          version="$(jq -r .version package.json)-$(git rev-list --count HEAD).g$(git rev-parse --short=7 HEAD)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       # A release is signed with the Developer ID certificate and notarized by Apple; docs/RELEASING.md says how
       # the secrets are made. electron-builder reads the certificate from CSC_LINK and the App Store
       # Connect API key from the APPLE_API_* variables.
@@ -158,3 +163,22 @@ jobs:
           fi
           node scripts/release-notes.mjs commits.json "$GH_REPO" "$previous" "v$VERSION" > notes.md
           gh release create "v$VERSION" ./*.dmg --target "$GITHUB_SHA" --title "MyCal $VERSION" --notes-file notes.md
+      # The cask in the public tap names this release. MyCal reads its version there to tell people that a
+      # newer one is out, and Homebrew installs from it. Without the tap's token the cask stays as it is.
+      - name: Update the Homebrew cask
+        if: env.HOMEBREW_TAP_TOKEN != ''
+        env:
+          # A token that can write to the tap only. A repository secret, as for signing.
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }} # zizmor: ignore[secrets-outside-env]
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TAP_FILE: repos/ahmedelgabri/homebrew-tap/contents/Casks/mycal.rb
+        run: |
+          asset="$(gh release view "v$VERSION" --json assets --jq '.assets[] | select(.name | endswith(".dmg")) | .apiUrl')"
+          checksum="$(sha256sum ./*.dmg | cut -d' ' -f1)"
+          node scripts/homebrew-cask.mjs "$VERSION" "$checksum" "$asset" > mycal.rb
+          # Replacing a file needs the ID of the one that is there; a first cask has none.
+          existing="$(GH_TOKEN="$HOMEBREW_TAP_TOKEN" gh api "$TAP_FILE" --jq .sha 2> /dev/null || true)"
+          GH_TOKEN="$HOMEBREW_TAP_TOKEN" gh api --method PUT "$TAP_FILE" \
+            -f message="mycal $VERSION" -f content="$(base64 -w0 mycal.rb)" ${existing:+-f sha="$existing"} > /dev/null

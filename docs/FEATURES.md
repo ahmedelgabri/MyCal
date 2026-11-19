@@ -8,6 +8,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 
 | Feature | State | Notes |
 | --- | --- | --- |
+| Told when a newer MyCal is out | 🧪 | Once a day MyCal reads the version of its Homebrew cask in the public tap. When that is newer, a line above the calendar says so, with a link to the release and, for an install made with Homebrew, the upgrade command. "Later" hides it until the next release. Settings turns the check off. A build from source is never told. |
 | Welcome at the first start | ✅ | A new user is asked where their calendars are: on this Mac, at Google, or behind an iCal link. Shown once; closing it counts as an answer. The Google client form then only opens when a Google account is added. |
 | Sign in with Google | ✅ | OAuth with PKCE in the browser. Tokens are encrypted with macOS `safeStorage`. |
 | Several Google accounts | ✅ | Each account is listed in the sidebar with its calendars. |

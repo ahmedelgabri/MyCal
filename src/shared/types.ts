@@ -272,6 +272,15 @@ export interface CalendarChoice {
 }
 
 /** What the main process needs to know to show notifications, also while no window is open. */
+/** A release that is newer than the MyCal that runs. */
+export interface Update {
+  version: string
+  /** The release's page, with what changed and the download. */
+  url: string
+  /** The command that upgrades MyCal, when it was installed with Homebrew. */
+  command?: string
+}
+
 export interface NotificationPrefs {
   enabled: boolean
   /** Source IDs of the calendars that stay quiet. */

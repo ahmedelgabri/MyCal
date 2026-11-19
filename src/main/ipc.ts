@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 
 import { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, safeStorage, shell } from 'electron'
@@ -39,6 +40,7 @@ import { createProviders } from './providers'
 import type { TimeRange } from './providers/types'
 import { openEventStore } from './store/event-store'
 import { followSignInRedirect, isLoopback, type TestMode } from './test-mode'
+import { CASK_URL, findUpdate } from './updates'
 
 const NEW_ISSUE_URL = 'https://github.com/ahmedelgabri/MyCal/issues/new/choose'
 const MAC_CONTACTS_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts'
@@ -427,6 +429,18 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     alerts?.setPrefs(prefs)
   })
   ipcMain.handle(channels.takeEventToShow, () => alerts?.takeEventToShow() ?? null)
+  ipcMain.handle(channels.checkForUpdate, async () =>
+    findUpdate({
+      current: testMode?.updates.version ?? app.getVersion(),
+      fetchCask: async () => {
+        const answer = await fetch(testMode?.updates.caskUrl ?? CASK_URL)
+        if (!answer.ok) throw new Error(`The cask could not be read (${answer.status})`)
+        return answer.text()
+      },
+      // Homebrew on Apple Silicon keeps what it installed here.
+      viaHomebrew: existsSync('/opt/homebrew/Caskroom/mycal'),
+    }),
+  )
   ipcMain.handle(channels.testNotification, () => {
     alerts?.test()
   })

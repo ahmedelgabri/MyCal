@@ -272,6 +272,7 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
         </DialogHeader>
         <Section title="General">
           <Toggle store={store} name="openAtLogin" label="Open at login, in the menu bar" />
+          <Toggle store={store} name="checkForUpdates" label="Tell me when a newer MyCal is out" />
         </Section>
         <Section title="Notifications">
           <Toggle store={store} name="notifications" label="Notify me before events" />

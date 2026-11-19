@@ -19,6 +19,7 @@ import type {
   NotificationPrefs,
   Provider,
   SyncStatus,
+  Update,
   WorkingLocationChange,
 } from './types'
 
@@ -95,6 +96,8 @@ export interface CalendarApi {
   setOpenAtLogin(openAtLogin: boolean): Promise<void>
   /** Whether MyCal shows notifications, and for which calendars. Kept for starts without a window. */
   setNotifications(prefs: NotificationPrefs): Promise<void>
+  /** The release that is newer than this MyCal, if the public cask names one. One request, to GitHub. */
+  checkForUpdate(): Promise<Update | null>
   /** Shows a notification now, so the user can see whether macOS lets MyCal's through. */
   testNotification(): Promise<void>
   openNotificationSettings(): Promise<void>
@@ -162,6 +165,7 @@ export const channels = {
   onShowEvent: 'notifications:show-event',
   takeEventToShow: 'notifications:take-event',
   testNotification: 'notifications:test',
+  checkForUpdate: 'updates:check',
   openNotificationSettings: 'notifications:open-settings',
   onOpenSettings: 'menu:open-settings',
   onOpenCommandMenu: 'menu:open-command-menu',

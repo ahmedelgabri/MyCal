@@ -70,6 +70,8 @@ interface Fixtures {
   hasGoogleClient: boolean
   /** What macOS Calendar holds at the start. By default MyCal has no access to it. */
   macCalendar: MacData
+  /** The release version MyCal claims to be. Without it MyCal is a build from source, which is never out of date. */
+  appVersion: string | undefined
   /** True starts MyCal as a new user sees it: with the welcome. By default the welcome was seen before. */
   welcome: boolean
   /** The file the fake helper reads; writing it is a change in macOS Calendar. */
@@ -104,6 +106,7 @@ export const test = base.extend<Fixtures>({
 
   hasGoogleClient: [true, { option: true }],
   welcome: [false, { option: true }],
+  appVersion: [undefined, { option: true }],
   macCalendar: [{ status: 'notDetermined', calendars: [], events: [], writes: [] }, { option: true }],
 
   macFile: async ({ macCalendar }, use) => {
@@ -114,7 +117,7 @@ export const test = base.extend<Fixtures>({
     await rm(folder, { recursive: true, force: true })
   },
 
-  app: async ({ google, hasGoogleClient, macFile }, use) => {
+  app: async ({ google, hasGoogleClient, macFile, appVersion }, use) => {
     const userData = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-'))
 
     const app = await electron.launch({
@@ -128,6 +131,7 @@ export const test = base.extend<Fixtures>({
         MYCAL_E2E_HELPER: path.join(ROOT, 'e2e', 'fake-helper.ts'),
         MYCAL_E2E_MAC_DATA: macFile,
         MYCAL_E2E_GOOGLE_CLIENT: hasGoogleClient ? 'built-in' : 'none',
+        ...(appVersion === undefined ? {} : { MYCAL_E2E_VERSION: appVersion }),
       },
     })
     await use(app)

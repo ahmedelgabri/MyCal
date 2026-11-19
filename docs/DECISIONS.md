@@ -2,6 +2,20 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-19: The Homebrew cask is how MyCal knows that a newer release is out
+
+**Decision.** CI writes a Homebrew cask for each release into the owner's public tap. MyCal reads that file once a day and at each start, compares its version with its own, and shows a line with a link to the release when the cask is newer. An install made with Homebrew also gets the upgrade command. A switch in Settings turns the check off.
+
+**Why the cask.** The repository is private, so the app cannot ask GitHub for its releases without a token, and it has none. The tap is public. One file there serves both Homebrew and the check, and the app needs no credential.
+
+**Why not a token.** `HOMEBREW_GITHUB_API_TOKEN` is set in a shell profile, so an app opened from Finder does not see it, and it usually has wide access to the user's GitHub account. An app should not take it unasked.
+
+**Versions get an order.** A release was `0.2.0-g<commit>`, which says different but not newer. It is now `0.2.0-<commit count>.g<commit>`. A build from source has no count and is never told to update.
+
+**What it costs.** One request a day to `raw.githubusercontent.com`, which the README names. The app's name, the repository's name and the current version are public in the tap. Installing through the cask still needs a token while the repository is private.
+
+**Not verified yet.** The CI step that writes the cask, and a real `brew install` from it, run for the first time when the tap's token is set.
+
 ## 2026-11-19: Releases are signed with a Developer ID and notarized
 
 **Decision.** With an Apple Developer account, the release is signed with a Developer ID Application certificate, with the hardened runtime, and notarized through an App Store Connect API key. CI does it for pushes to `main`. Every other build is signed ad hoc. The self-signed certificate and its script are gone.

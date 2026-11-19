@@ -55,6 +55,8 @@ export interface FakeGoogle {
    * events; without it Google only tells when the person is busy.
    */
   people: (FakeCalendar & { shared: boolean })[]
+  /** MyCal's Homebrew cask as the tap publishes it, served as `<url>/homebrew/mycal.rb`; undefined for none yet. */
+  cask?: string
   /** Calendar feeds by name, served as `<url>/feeds/<name>`: any server can publish one, so this one does too. */
   feeds: Record<string, string>
   close: () => Promise<void>
@@ -117,6 +119,11 @@ function handlePeople(path: string, res: http.ServerResponse, google: FakeGoogle
 function handleOtherServices(path: string, body: string, res: http.ServerResponse, google: FakeGoogle): boolean {
   if (path === '/calendar/v3/freeBusy') {
     sendJson(res, 200, busyTimes(JSON.parse(body) as BusyQuery, google.people))
+    return true
+  }
+  if (path === '/homebrew/mycal.rb') {
+    if (google.cask === undefined) sendJson(res, 404, { error: { message: 'Not found' } })
+    else res.writeHead(200, { 'Content-Type': 'text/plain' }).end(google.cask)
     return true
   }
   if (path.startsWith('/feeds/')) {

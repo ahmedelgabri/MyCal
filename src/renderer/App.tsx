@@ -14,6 +14,7 @@ import { useShortcuts, type ShortcutDeps } from './shortcuts'
 import { SignedOutBanner } from './SignedOutBanner'
 import { SyncStatusLine } from './SyncStatusLine'
 import { TopBar, type TopBarProps } from './TopBar'
+import { UpdateBanner } from './UpdateBanner'
 
 export interface Toast {
   message: string
@@ -136,6 +137,7 @@ export function App(props: Props): JSX.Element {
           <header className="topbar" id="topbar">
             <TopBar {...props.topBar} settings={settings} />
           </header>
+          <UpdateBanner settings={settings} />
           <SignedOutBanner onSignIn={props.onSignInAgain} />
           <CalendarView {...props.calendar} />
         </main>

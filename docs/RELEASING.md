@@ -4,7 +4,11 @@
 
 **Contributing.** `main` takes changes through pull requests only. A pull request needs both CI jobs green and a review from the owner ([CODEOWNERS](../.github/CODEOWNERS)). CI checks and builds every branch and every pull request; it publishes nothing for them.
 
-**Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json` plus the commit, such as `0.2.0-g1a2b3c4`.
+**Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json`, how many commits the build has, and the commit, such as `0.2.0-412.g1a2b3c4`. The count gives releases an order.
+
+**Homebrew cask.** After each release CI writes `Casks/mycal.rb` in the public tap [ahmedelgabri/homebrew-tap](https://github.com/ahmedelgabri/homebrew-tap), from `scripts/homebrew-cask.mjs`. The cask does two jobs: Homebrew installs from it, and MyCal reads its version once a day to tell people that a newer release is out. It needs one more secret, `HOMEBREW_TAP_TOKEN`: a fine-grained GitHub token with read and write access to **Contents** of the tap repository only. Without the secret the release is made and the cask stays as it is.
+
+While this repository is private, the cask downloads the DMG through the GitHub API with the token of the person who installs it (`HOMEBREW_GITHUB_API_TOKEN`). When the repository is public, the cask can point at the release's download address and needs no token.
 
 **Signing.** A release is signed with an Apple **Developer ID Application** certificate and notarized by Apple. CI does both for every push to `main`, with the five secrets below. Every other branch and pull request is built with `pnpm dist:unsigned` and signed ad hoc: such a build shows the "unverified developer" warning on any Mac but the one that built it.
 
