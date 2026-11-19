@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-19: One build, no switches for unfinished features
+
+**Decision.** There is one MyCal build. A feature is either in it, for everyone, or not in the code at all. There is no build-time or run-time switch for features that are not ready, and no second "Preview" app.
+
+**Why.** A switch makes it cheap to add a feature before deciding that it belongs in MyCal. Deciding first, and then shipping it to everyone, keeps the app small and keeps one thing to test and support.
+
+**What was tried.** A build switch (`MYCAL_FEATURES`) with a separate Preview app was built and worked, and was removed before it was pushed.
+
 ## 2026-11-18: In the renderer, DOM code is React
 
 **Decision.** Code in the renderer that touches the DOM is a React component or a hook: listeners, observers, measuring, scroll positions and style elements start in an effect, use refs, and end with the component. Plain modules hold logic with no DOM: dates, panning math, the event diff, placement.
