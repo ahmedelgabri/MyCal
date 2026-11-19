@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+
 import { clickMenuItem, desktop, EMAIL, expect, lastLane, signIn, test } from './app'
 import type { MacData } from './fake-helper'
 
@@ -73,6 +75,29 @@ test.describe('Contacts on this Mac', () => {
     await expect(toggle).toBeChecked()
     await page.keyboard.press('Escape')
 
+    await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
+    const form = page.getByRole('dialog', { name: 'New event' })
+    await form.getByLabel('Add a guest').fill('john')
+    await expect(form.getByRole('option')).toHaveText(['Katherine Johnsonkatherine@example.com'])
+  })
+
+  test('asks macOS again at a start when the switch is on and the permission is gone', async ({
+    app,
+    page,
+    macFile,
+  }) => {
+    await signIn(page)
+    await clickMenuItem(app, 'settings')
+    const toggle = page
+      .getByRole('dialog', { name: 'Settings' })
+      .getByRole('switch', { name: 'Suggest guests from Contacts on this Mac' })
+    await toggle.click()
+    await expect(toggle).toBeChecked()
+    await page.keyboard.press('Escape')
+
+    // As after an update that macOS takes for a new app: the setting is still on, the permission is not there.
+    await writeFile(macFile, JSON.stringify(withContacts('notDetermined')))
+    await page.reload()
     await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
     const form = page.getByRole('dialog', { name: 'New event' })
     await form.getByLabel('Add a guest').fill('john')

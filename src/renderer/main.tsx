@@ -482,6 +482,14 @@ syncStatus.setState(() => knownStatus)
 // A window opened by a click on a notification starts on that event.
 await showNotifiedEvent()
 
+// The switch for Contacts on this Mac can be on while macOS has no answer for this app: after an update
+// that macOS takes for a new app, or when the permission was taken away. Ask again, as turning the switch
+// on does, and let the switch show what macOS said.
+if (settings.get().suggestMacContacts) {
+  const access = await window.calendar.setMacContactSuggestions(true).catch(() => 'denied' as const)
+  if (access !== 'granted') settings.update({ suggestMacContacts: false })
+}
+
 /** Asks a new user where their calendars are, and starts what they pick. */
 async function welcome(): Promise<void> {
   const choice = await openWelcome()
