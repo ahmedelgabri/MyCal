@@ -24,17 +24,22 @@ import { SearchList } from './SearchList'
 
 type Close<T> = (value: T | null) => void
 
-/** A modal dialog with a title. Escape and a click outside it cancel. */
+/**
+ * A modal dialog with a title. Escape cancels. A click outside cancels too, unless it is a `form`: what
+ * was typed there must not be lost to a stray click.
+ */
 function Modal<T>({
   close,
   title,
   className,
   initialFocus,
+  form = false,
   children,
 }: {
   close: Close<T>
   title: string
   className?: string
+  form?: boolean
   /** The field to start in; the first control by default. */
   initialFocus?: RefObject<HTMLElement | null>
   children: ReactNode
@@ -42,6 +47,7 @@ function Modal<T>({
   return (
     <Dialog
       open
+      disablePointerDismissal={form}
       onOpenChange={(open) => {
         if (!open) close(null)
       }}
@@ -133,7 +139,7 @@ function Prompt({
   const [text, setText] = useState(initial)
   const field = useRef<HTMLInputElement>(null)
   return (
-    <Modal close={close} title={title} initialFocus={field}>
+    <Modal close={close} title={title} initialFocus={field} form>
       <form
         className="grid gap-4"
         onSubmit={(e) => {
@@ -169,7 +175,7 @@ function FeedDialog({ close }: { close: Close<{ link: string; title: string }> }
   const [title, setTitle] = useState('')
   const field = useRef<HTMLInputElement>(null)
   return (
-    <Modal close={close} title="Add a calendar from a link" className="sm:max-w-md" initialFocus={field}>
+    <Modal close={close} title="Add a calendar from a link" className="sm:max-w-md" initialFocus={field} form>
       <form
         className="grid gap-3"
         onSubmit={(e) => {
@@ -254,7 +260,7 @@ function BlockDialog({
   const [sourceId, setSourceId] = useState(calendars[0]?.sourceId ?? '')
   const [mode, setMode] = useState<BlockMode>('busy')
   return (
-    <Modal close={close} title={`Block “${title}”`}>
+    <Modal close={close} title={`Block “${title}”`} form>
       <Row label="Calendar">
         <ListSelect
           label="Calendar"
@@ -657,7 +663,7 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
   }
 
   return (
-    <Modal close={close} title={options.title} className="sm:max-w-md" initialFocus={title}>
+    <Modal close={close} title={options.title} className="sm:max-w-md" initialFocus={title} form>
       <form
         className="grid gap-3"
         onSubmit={(e) => {

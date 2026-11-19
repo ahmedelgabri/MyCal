@@ -217,3 +217,16 @@ test('moves an event by dragging it, and makes it longer by dragging its lower e
   await dragDown(page, { x: after.x + after.width / 2, y: after.y + after.height - 2 }, hour)
   await expect.poll(() => standupTimes(google)).toEqual([Date.parse(today(10, 30)), Date.parse(today(12))])
 })
+
+test('keeps the event form open on a click outside it, so nothing typed is lost', async ({ page }) => {
+  await signIn(page)
+  await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
+  const form = page.getByRole('dialog', { name: 'New event' })
+  await form.getByPlaceholder('Add title').fill('Dentist')
+
+  // By position: a press outside a dialog goes to the layer behind it.
+  await page.mouse.click(20, 700)
+  await expect(form.getByPlaceholder('Add title')).toHaveValue('Dentist')
+  await page.keyboard.press('Escape')
+  await expect(form).toBeHidden()
+})

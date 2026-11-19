@@ -44,6 +44,8 @@ function GoogleSetup({
   return (
     <Dialog
       open
+      // A form: a stray click outside must not lose what was pasted.
+      disablePointerDismissal
       onOpenChange={(open) => {
         if (!open) close(null)
       }}
