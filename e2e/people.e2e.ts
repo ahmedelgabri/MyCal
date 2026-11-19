@@ -99,7 +99,7 @@ test('finds a person by name in the command menu, from the contacts', async ({ a
     .getByRole('button', { name: 'Continue' })
     .click()
   await expect(settings).toContainText('Guest suggestions are on.')
-  await settings.getByRole('button', { name: 'Done' }).click()
+  await page.keyboard.press('Escape')
 
   await clickMenuItem(app, 'command-menu')
   const menu = page.getByRole('dialog', { name: 'Command menu' })

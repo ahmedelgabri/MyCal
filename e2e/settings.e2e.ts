@@ -28,7 +28,7 @@ test('opens from the app menu and shows declined events when asked', async ({ ap
   await dialog.getByRole('switch', { name: 'Show declined events' }).check()
   await expect(page.locator('.ev-title', { hasText: 'Skipped review' })).toBeVisible()
 
-  await dialog.getByRole('button', { name: 'Done' }).click()
+  await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
 })
 

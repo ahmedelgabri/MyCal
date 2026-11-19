@@ -2,7 +2,7 @@ import { useSelector } from '@tanstack/react-store'
 import { useLayoutEffect, useState, type JSX, type ReactNode } from 'react'
 
 import { Button } from './components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './components/ui/dialog'
 import { Input } from './components/ui/input'
 import { Switch } from './components/ui/switch'
 import { openGoogleSetup } from './GoogleSetup'
@@ -360,9 +360,6 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
           <Toggle store={store} name="sidebarHidden" label="Hide sidebar (⌘\\)" />
           <Toggle store={store} name="revealSidebarAtEdge" label="When hidden, show it at the window edge" />
         </Section>
-        <DialogFooter>
-          <Button onClick={onClose}>Done</Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

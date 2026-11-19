@@ -25,7 +25,7 @@ test("suggests guests from the account's contacts once the user turns that on", 
   await expect(setup).toContainText(EMAIL)
   await setup.getByRole('button', { name: 'Continue' }).click()
   await expect(settings).toContainText('Guest suggestions are on.')
-  await settings.getByRole('button', { name: 'Done' }).click()
+  await page.keyboard.press('Escape')
 
   await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
   await form.getByPlaceholder('Add title').fill('Planning')
@@ -71,7 +71,7 @@ test.describe('Contacts on this Mac', () => {
     const toggle = settings.getByRole('switch', { name: 'Suggest guests from Contacts on this Mac' })
     await toggle.click()
     await expect(toggle).toBeChecked()
-    await settings.getByRole('button', { name: 'Done' }).click()
+    await page.keyboard.press('Escape')
 
     await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
     const form = page.getByRole('dialog', { name: 'New event' })

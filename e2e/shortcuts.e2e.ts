@@ -15,7 +15,7 @@ test('reassigns a page shortcut', async ({ app, page }) => {
   await dialog.getByRole('button', { name: 'Shortcut for Go to today' }).click()
   await page.keyboard.press('y')
   await expect(dialog.getByRole('button', { name: 'Shortcut for Go to today' })).toHaveText('Y')
-  await dialog.getByRole('button', { name: 'Done' }).click()
+  await page.keyboard.press('Escape')
 
   await page.keyboard.press('j')
   await expect.poll(async () => dates(page)).not.toBe(thisWeek)
