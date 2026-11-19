@@ -37,6 +37,7 @@ function byId<T extends HTMLElement>(id: string, type: new () => T): T {
 }
 
 const VIEW_KEY = 'view'
+const GOOGLE_SETUP_ASKED_KEY = 'google-setup-asked'
 const VIEWS = new Set<string>(['timeGridDay', 'timeGridDays', 'timeGridWeek', 'dayGridMonth', 'multiMonthYear'])
 
 const queryClient = new QueryClient()
@@ -480,5 +481,10 @@ syncStatus.setState(() => knownStatus)
 // A window opened by a click on a notification starts on that event.
 await showNotifiedEvent()
 
-// A build without a Google client, such as a downloaded one, starts by asking for one.
-if ((await window.calendar.googleClient()).source === 'none') void openGoogleSetup()
+// A build without a Google client, such as a downloaded one, asks for one at its first start. Only then:
+// someone who uses no Google calendar says "Not now" once.
+if ((await window.calendar.googleClient()).source === 'none' && readSetting(GOOGLE_SETUP_ASKED_KEY) === null) {
+  // Kept before the answer: closing MyCal with the question open is also a "not now".
+  writeSetting(GOOGLE_SETUP_ASKED_KEY, 'yes')
+  void openGoogleSetup()
+}

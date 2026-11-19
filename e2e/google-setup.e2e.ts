@@ -25,10 +25,15 @@ test.describe('a build without a Google client', () => {
     await expect(setup).toHaveCount(0)
   })
 
-  test('asks again when an account is added without one', async ({ page }) => {
+  test('asks at the first start only, and again when a Google account is added', async ({ page }) => {
     const setup = page.getByRole('dialog', { name: 'Connect MyCal to Google' })
     await setup.getByRole('button', { name: 'Not now' }).click()
     await expect(setup).toBeHidden()
+
+    // The next start does not ask: someone who uses no Google calendar said so once.
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Connect calendars on this Mac' })).toBeVisible()
+    await expect(setup).toHaveCount(0)
 
     await page.locator('#add-account summary').click()
     await page.locator('[data-provider="google"]').click()

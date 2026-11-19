@@ -35,7 +35,7 @@ More detail is in [docs/FEATURES.md](docs/FEATURES.md) (what MyCal does), the [M
    xattr -dr com.apple.quarantine /Applications/MyCal.app
    ```
 
-4. MyCal asks for a Google client ID and secret. Create them once with the steps in [Google project](#google-project), then paste them in.
+4. At its first start MyCal asks for a Google client ID and secret. Create them once with the steps in [Google project](#google-project), then paste them in. If you use no Google calendar, choose "Not now": MyCal does not ask again at a start, only when you add a Google account, and Settings has it under **Google project**.
 5. Click **Add calendar account** and sign in.
 
 > [!NOTE]
