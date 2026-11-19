@@ -218,7 +218,7 @@ test('moves an event by dragging it, and makes it longer by dragging its lower e
   await expect.poll(() => standupTimes(google)).toEqual([Date.parse(today(10, 30)), Date.parse(today(12))])
 })
 
-test('keeps the event form open on a click outside it, so nothing typed is lost', async ({ page }) => {
+test('keeps a changed event form open on a click outside it, and asks before Escape discards it', async ({ page }) => {
   await signIn(page)
   await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
   const form = page.getByRole('dialog', { name: 'New event' })
@@ -227,6 +227,19 @@ test('keeps the event form open on a click outside it, so nothing typed is lost'
   // By position: a press outside a dialog goes to the layer behind it.
   await page.mouse.click(20, 700)
   await expect(form.getByPlaceholder('Add title')).toHaveValue('Dentist')
+
+  // Escape asks first, because the form was changed.
+  const question = page.getByRole('dialog', { name: 'Discard your changes?' })
   await page.keyboard.press('Escape')
+  await question.getByRole('button', { name: 'Cancel' }).click()
+  await expect(form.getByPlaceholder('Add title')).toHaveValue('Dentist')
+  await page.keyboard.press('Escape')
+  await question.getByRole('button', { name: 'Discard' }).click()
   await expect(form).toBeHidden()
+
+  // An untouched form closes at once.
+  await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
+  await expect(form).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })

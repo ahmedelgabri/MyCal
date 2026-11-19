@@ -26,7 +26,7 @@ type Close<T> = (value: T | null) => void
 
 /**
  * A modal dialog with a title. Escape cancels. A click outside cancels too, unless it is a `form`: what
- * was typed there must not be lost to a stray click.
+ * was typed there must not be lost to a stray click. A form that is `dirty` asks before Escape discards it.
  */
 function Modal<T>({
   close,
@@ -34,22 +34,28 @@ function Modal<T>({
   className,
   initialFocus,
   form = false,
+  dirty = false,
   children,
 }: {
   close: Close<T>
   title: string
   className?: string
   form?: boolean
+  /** The user changed something in the form. */
+  dirty?: boolean
   /** The field to start in; the first control by default. */
   initialFocus?: RefObject<HTMLElement | null>
   children: ReactNode
 }): JSX.Element {
+  const cancel = async (): Promise<void> => {
+    if (!dirty || (await confirmDiscard())) close(null)
+  }
   return (
     <Dialog
       open
       disablePointerDismissal={form}
       onOpenChange={(open) => {
-        if (!open) close(null)
+        if (!open) void cancel()
       }}
     >
       <DialogContent className={className} showCloseButton={false} initialFocus={initialFocus}>
@@ -108,6 +114,9 @@ export async function askEmailGuests(kind: keyof typeof EMAIL_GUESTS): Promise<b
   ))
 }
 
+/** Asks before Escape throws away what the user put in a form. */
+export const confirmDiscard = async (): Promise<boolean> => confirmAction('Discard your changes?', 'Discard')
+
 /** Asks before a destructive action; resolves true only when confirmed. */
 export async function confirmAction(question: string, action: string): Promise<boolean> {
   const result = await openPopup<true>((close) => (
@@ -139,7 +148,7 @@ function Prompt({
   const [text, setText] = useState(initial)
   const field = useRef<HTMLInputElement>(null)
   return (
-    <Modal close={close} title={title} initialFocus={field} form>
+    <Modal close={close} title={title} initialFocus={field} form dirty={text !== initial}>
       <form
         className="grid gap-4"
         onSubmit={(e) => {
@@ -175,7 +184,14 @@ function FeedDialog({ close }: { close: Close<{ link: string; title: string }> }
   const [title, setTitle] = useState('')
   const field = useRef<HTMLInputElement>(null)
   return (
-    <Modal close={close} title="Add a calendar from a link" className="sm:max-w-md" initialFocus={field} form>
+    <Modal
+      close={close}
+      title="Add a calendar from a link"
+      className="sm:max-w-md"
+      initialFocus={field}
+      form
+      dirty={link !== '' || title !== ''}
+    >
       <form
         className="grid gap-3"
         onSubmit={(e) => {
@@ -633,6 +649,9 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
   const [sourceId, setSourceId] = useState(options.sourceId)
   const [error, setError] = useState<string | null>(null)
   const title = useRef<HTMLInputElement>(null)
+  // What the form opened with, to tell whether the user changed anything.
+  const [opened] = useState(values)
+  const dirty = sourceId !== options.sourceId || JSON.stringify(values) !== JSON.stringify(opened)
 
   const set: Setter = (name) => (value) => {
     setValues((current) => ({ ...current, [name]: value }))
@@ -663,7 +682,7 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
   }
 
   return (
-    <Modal close={close} title={options.title} className="sm:max-w-md" initialFocus={title} form>
+    <Modal close={close} title={options.title} className="sm:max-w-md" initialFocus={title} form dirty={dirty}>
       <form
         className="grid gap-3"
         onSubmit={(e) => {

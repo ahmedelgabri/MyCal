@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from './components/ui/dialog'
 import { Input } from './components/ui/input'
+import { confirmDiscard } from './Dialogs'
 import { errorText } from './errors'
 import { openPopup } from './popup'
 
@@ -41,13 +42,18 @@ function GoogleSetup({
     close(true)
   }
 
+  const cancel = async (): Promise<void> => {
+    const dirty = id !== status.clientId || secret !== ''
+    if (!dirty || (await confirmDiscard())) close(null)
+  }
+
   return (
     <Dialog
       open
       // A form: a stray click outside must not lose what was pasted.
       disablePointerDismissal
       onOpenChange={(open) => {
-        if (!open) close(null)
+        if (!open) void cancel()
       }}
     >
       <DialogContent className="sm:max-w-md" showCloseButton={false}>
