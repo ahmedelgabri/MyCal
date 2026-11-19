@@ -70,6 +70,8 @@ interface Fixtures {
   hasGoogleClient: boolean
   /** What macOS Calendar holds at the start. By default MyCal has no access to it. */
   macCalendar: MacData
+  /** True starts MyCal as a new user sees it: with the welcome. By default the welcome was seen before. */
+  welcome: boolean
   /** The file the fake helper reads; writing it is a change in macOS Calendar. */
   macFile: string
   app: ElectronApplication
@@ -101,6 +103,7 @@ export const test = base.extend<Fixtures>({
   },
 
   hasGoogleClient: [true, { option: true }],
+  welcome: [false, { option: true }],
   macCalendar: [{ status: 'notDetermined', calendars: [], events: [], writes: [] }, { option: true }],
 
   macFile: async ({ macCalendar }, use) => {
@@ -132,7 +135,7 @@ export const test = base.extend<Fixtures>({
     await rm(userData, { recursive: true, force: true })
   },
 
-  page: async ({ app, pageErrors }, use) => {
+  page: async ({ app, pageErrors, welcome }, use) => {
     // Some browser errors, like ResizeObserver loops, arrive only as `error` events, not as exceptions.
     await app.context().addInitScript(() => {
       const errors: string[] = []
@@ -144,6 +147,13 @@ export const test = base.extend<Fixtures>({
         errors.push(String(event.reason))
       })
     })
+    // Once for the window, not at every load: a test that reloads the page is at MyCal's next start.
+    await app.context().addInitScript((seen) => {
+      if (sessionStorage.getItem('e2e-welcome') !== null) return
+      sessionStorage.setItem('e2e-welcome', 'set')
+      if (seen) localStorage.setItem('welcome-seen', 'yes')
+      else localStorage.removeItem('welcome-seen')
+    }, !welcome)
     const page = await app.firstWindow()
     // The first load may start before the script above is in place.
     await page.reload()

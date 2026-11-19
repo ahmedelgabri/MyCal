@@ -8,6 +8,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 
 | Feature | State | Notes |
 | --- | --- | --- |
+| Welcome at the first start | ✅ | A new user is asked where their calendars are: on this Mac, at Google, or behind an iCal link. Shown once; closing it counts as an answer. The Google client form then only opens when a Google account is added. |
 | Sign in with Google | ✅ | OAuth with PKCE in the browser. Tokens are encrypted with macOS `safeStorage`. |
 | Several Google accounts | ✅ | Each account is listed in the sidebar with its calendars. |
 | Remove an account | ✅ | Asks for confirmation. Removes it from this computer only. |

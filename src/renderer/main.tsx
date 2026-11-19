@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
 import { isFeedSource } from '../shared/sources'
-import type { Provider, SyncStatus } from '../shared/types'
+import type { MacCalendars, Provider, SyncStatus } from '../shared/types'
 import { App, type Toast } from './App'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openColorPicker } from './ColorPicker'
@@ -24,9 +24,10 @@ import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './SettingsDialog'
 import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import type { ShortcutDeps } from './shortcuts'
-import { createSources } from './sources'
+import { createSources, macCalendarsQuery } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
+import { openWelcome } from './Welcome'
 import { zoneHandlers } from './zone-actions'
 
 /** Looks up an element by id and checks its type, so a renamed id fails loudly. */
@@ -37,7 +38,7 @@ function byId<T extends HTMLElement>(id: string, type: new () => T): T {
 }
 
 const VIEW_KEY = 'view'
-const GOOGLE_SETUP_ASKED_KEY = 'google-setup-asked'
+const WELCOME_SEEN_KEY = 'welcome-seen'
 const VIEWS = new Set<string>(['timeGridDay', 'timeGridDays', 'timeGridWeek', 'dayGridMonth', 'multiMonthYear'])
 
 const queryClient = new QueryClient()
@@ -481,10 +482,18 @@ syncStatus.setState(() => knownStatus)
 // A window opened by a click on a notification starts on that event.
 await showNotifiedEvent()
 
-// A build without a Google client, such as a downloaded one, asks for one at its first start. Only then:
-// someone who uses no Google calendar says "Not now" once.
-if ((await window.calendar.googleClient()).source === 'none' && readSetting(GOOGLE_SETUP_ASKED_KEY) === null) {
-  // Kept before the answer: closing MyCal with the question open is also a "not now".
-  writeSetting(GOOGLE_SETUP_ASKED_KEY, 'yes')
-  void openGoogleSetup()
+/** Asks a new user where their calendars are, and starts what they pick. */
+async function welcome(): Promise<void> {
+  const choice = await openWelcome()
+  if (choice === 'mac') await requestMacAccess()
+  else if (choice === 'google') await addAccount('google')
+  else if (choice === 'link') await addFeed()
+}
+
+// The first start welcomes a new user, once. Kept before the answer: closing MyCal with the welcome open
+// is also a "not now". Someone who has calendars here already, or answered macOS before, is not new.
+if (readSetting(WELCOME_SEEN_KEY) === null) {
+  writeSetting(WELCOME_SEEN_KEY, 'yes')
+  const macAccess = queryClient.getQueryData<MacCalendars>(macCalendarsQuery.queryKey)?.access
+  if (sources.calendars().length === 0 && macAccess === 'notDetermined') await welcome()
 }

@@ -35,8 +35,9 @@ More detail is in [docs/FEATURES.md](docs/FEATURES.md) (what MyCal does), the [M
    xattr -dr com.apple.quarantine /Applications/MyCal.app
    ```
 
-4. At its first start MyCal asks for a Google client ID and secret. Create them once with the steps in [Google project](#google-project), then paste them in. If you use no Google calendar, choose "Not now": MyCal does not ask again at a start, only when you add a Google account, and Settings has it under **Google project**.
-5. Click **Add calendar account** and sign in.
+4. At its first start MyCal welcomes you and asks where your calendars are: on this Mac (iCloud, Exchange and others), at Google, or behind an iCal link. Pick one to start with; the others stay in the sidebar. The welcome shows once.
+5. For Google, MyCal asks for a Google client ID and secret when you add your first Google account. Create them once with the steps in [Google project](#google-project), then paste them in.
+6. Click **Add calendar account** and sign in.
 
 > [!NOTE]
 > **macOS asks for your login password after every update.** MyCal keeps its encryption key in the Keychain, and macOS asks before it lets a new build use that key. Choose **Always Allow**; it then stays quiet until the next update. This cannot be fixed without an Apple Developer ID, which MyCal does not have. See [Security and privacy](#security-and-privacy).
