@@ -276,28 +276,40 @@ Notes for coding agents are in [AGENTS.md](AGENTS.md).
 
 **Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json` plus the commit, such as `0.1.0-g1a2b3c4`.
 
-**Signing.** MyCal is not signed by Apple. Builds are signed with a self-signed certificate, "MyCal Self-Signed", when one is set up, and ad hoc otherwise. Make the certificate once:
+**Signing.** A release is signed with an Apple **Developer ID Application** certificate and notarized by Apple. CI does both for every push to `main`, once the five secrets below are set. Until then, and for every other branch and pull request, the build is signed ad hoc with `pnpm dist:unsigned`: such a build shows the "unverified developer" warning on any Mac but the one that built it.
 
-```bash
-scripts/make-signing-certificate.sh --github
-```
+- `pnpm dist` signs with the Developer ID certificate in your keychain. It also notarizes when `APPLE_API_KEY` (the path of the `.p8` file), `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` are set. Without a certificate it makes an app that does not start; use `pnpm dist:unsigned` then.
+- The app and the EventKit helper inside it are signed with the hardened runtime and [build/entitlements.mac.plist](build/entitlements.mac.plist): JIT for Electron, and calendars and contacts, without which macOS would never show its permission question.
 
-This creates the certificate, puts it in your login keychain, and stores it in the repository's secrets through `gh`. From then on `pnpm dist` and CI sign with it. Use `--local` to keep it on this Mac only.
+Setting it up, once, by the owner of the Apple Developer account:
 
-> [!WARNING]
-> **The certificate does not stop the Keychain password prompt.** It was added for that, and it does not work. It gives every build the same signature ("identifier `local.mycal` and this certificate"), but macOS also groups Keychain access by Apple Team ID, and a self-signed certificate has none. So macOS still asks once after every new build, for developers and for users. Only an Apple Developer ID (99 USD per year) fixes this; with notarization it also removes the "unverified developer" warning. Until then the prompt stays.
+1. **The certificate.** In Xcode: Settings > Accounts > your team > Manage Certificates > **+** > **Developer ID Application**. It lands in your login keychain.
+2. **Export it.** In Keychain Access, under My Certificates, right-click "Developer ID Application: …" > Export, as a `.p12` file with a password.
+3. **The API key.** In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), Users and Access > Integrations > App Store Connect API: create a key with the **Developer** role. Download the `.p8` file (only possible once) and note the **Key ID** and the **Issuer ID**.
+4. **Store the secrets** with `gh`, from the folder that holds the two files:
 
-What the certificate still does: every build has one stable signature instead of a new one each time. That may help macOS remember the calendar permission across builds; this is not tested.
+   ```bash
+   base64 -i certificate.p12 | gh secret set DEVELOPER_ID_CERTIFICATE_P12
+   gh secret set DEVELOPER_ID_CERTIFICATE_PASSWORD   # asks for the .p12 password
+   gh secret set APPLE_API_KEY_P8 < AuthKey_XXXXXXXXXX.p8
+   gh secret set APPLE_API_KEY_ID                    # asks for the Key ID
+   gh secret set APPLE_API_ISSUER                    # asks for the Issuer ID
+   ```
+
+5. **Delete the two files.** The certificate stays in your keychain, and the key in the secrets.
+
+| Secret | What it is |
+| --- | --- |
+| `DEVELOPER_ID_CERTIFICATE_P12` | The Developer ID Application certificate and its private key, as a base64 `.p12` file |
+| `DEVELOPER_ID_CERTIFICATE_PASSWORD` | The password of that file |
+| `APPLE_API_KEY_P8` | The App Store Connect API key, the text of the `.p8` file |
+| `APPLE_API_KEY_ID` | The key's ID |
+| `APPLE_API_ISSUER` | The issuer ID of your App Store Connect team |
 
 > [!CAUTION]
-> The certificate's private key is the thing to protect. Anyone with it can sign an app with MyCal's signature. The script keeps the key in two places only: your login keychain and the repository's secrets. Do not export it, and limit who can change this repository's workflows and secrets, since a workflow can use the secret.
+> The certificate's private key signs apps in your name, and the API key can act on your developer account. Keep them in your login keychain and the repository's secrets only, and limit who can change this repository's workflows: a workflow can read every secret.
 
-| Secret | What it is | Used by |
-| --- | --- | --- |
-| `MACOS_CERTIFICATE_P12` | The certificate and its private key, as a base64 `.p12` file | The "Import the signing certificate" step in CI |
-| `MACOS_CERTIFICATE_PASSWORD` | The password of that file | The same step |
-
-Pull requests from forks do not get these secrets, so their builds stay ad hoc signed. To replace the certificate, delete "MyCal Self-Signed" in Keychain Access and run the script again.
+CI fails the release when the app is not notarized: it checks the attached ticket with `stapler` and asks Gatekeeper with `spctl`. Pull requests from forks get no secrets, so their builds stay ad hoc signed.
 
 ## Branding
 

@@ -55,6 +55,9 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 
 ## The app itself
 
+- [ ] **Signed release:** download the DMG of a release made after the signing secrets were set. It opens without the "unverified developer" warning; `spctl --assess --type execute -vv /Applications/MyCal.app` says "Notarized Developer ID".
+- [ ] **Permissions under the hardened runtime:** in that build, "Connect calendars on this Mac" still brings the macOS question and the calendars show; the same for Contacts in Settings.
+- [ ] **Keychain after an update:** install the next signed release over it. macOS does not ask for the login password again.
 - [ ] **Year view:** press `Y`. Each day shows one dot per event in the calendar's color; scrolling goes on into the next year, and its dots appear when the scroll stops.
 - [ ] **Command menu:** `⌘K`, type "next friday", press Enter. The view goes there.
 - [ ] **Debug info:** Help > Copy Debug Info, paste it somewhere. It has no event title, calendar name or mail address.

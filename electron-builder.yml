@@ -1,4 +1,4 @@
-appId: local.mycal
+appId: com.ahmedelgabri.mycal
 productName: MyCal
 directories:
   output: dist
@@ -7,8 +7,6 @@ files:
   - package.json
   # The Dock icons. The main process loads them from here; the build does not copy them into out/.
   - resources/brand/**/*
-# Signs with the self-signed certificate when one is set up; see scripts/sign-app.mjs.
-afterSign: scripts/sign-app.mjs
 extraResources:
   - from: resources/bin/eventkit-helper
     to: bin/eventkit-helper
@@ -21,10 +19,15 @@ mac:
   target:
     - target: dmg
       arch: arm64
-  # Personal use: ad-hoc signing, no Apple Developer certificate or notarization.
-  identity: '-'
-  # Ad-hoc signatures cannot satisfy hardened runtime library validation.
-  hardenedRuntime: false
+  # Signed with the Developer ID Application certificate electron-builder finds: in the keychain, or in
+  # CSC_LINK in CI. Without one, use `pnpm dist:unsigned`; this build would stay unsigned and not start.
+  hardenedRuntime: true
+  # One file for the app and for everything inside it, the EventKit helper included.
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # Apple checks the signed app and electron-builder attaches the ticket. Needs APPLE_API_KEY,
+  # APPLE_API_KEY_ID and APPLE_API_ISSUER; without them the app is signed and not notarized.
+  notarize: true
   extendInfo:
     NSCalendarsFullAccessUsageDescription: MyCal shows events from calendars on this Mac next to your other accounts.
     NSContactsUsageDescription: MyCal suggests people from your contacts when you invite guests to an event.

@@ -15,6 +15,7 @@
     "test:packaged": "playwright test --config playwright.packaged.config.ts",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit && tsc -p tsconfig.e2e.json --noEmit",
     "dist": "pnpm build && electron-builder --mac --arm64 --publish never",
+    "dist:unsigned": "pnpm build && electron-builder --mac --arm64 --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint",

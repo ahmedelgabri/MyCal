@@ -2,6 +2,20 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-19: Releases are signed with a Developer ID and notarized
+
+**Decision.** With an Apple Developer account, the release is signed with a Developer ID Application certificate, with the hardened runtime, and notarized through an App Store Connect API key. CI does it for pushes to `main`. Every other build is signed ad hoc. The self-signed certificate and its script are gone.
+
+**Why.** The self-signed certificate did not stop the "unverified developer" warning or the Keychain password prompt after every update; an entry further down has the details. A Developer ID gives the app an Apple Team ID, which is what macOS groups Keychain access by, and notarization is what Gatekeeper accepts for a download.
+
+**Why an API key, not an Apple ID.** The key is made for automation, can be revoked alone, and keeps the Apple ID and its password out of the repository's secrets. electron-builder's own docs recommend it.
+
+**What the hardened runtime needs.** One entitlements file for the app and everything inside it: JIT for Electron, and calendars and contacts. Without those two, macOS does not show its permission question to a hardened program, and the EventKit helper is such a program. A build with the hardened runtime showed that the helper is signed with the file.
+
+**The bundle ID** changed with it, from `local.mycal` to `com.ahmedelgabri.mycal`, on a domain the owner has. To macOS that is a new app: it asks for the calendar, contacts and notification permissions once more. Accounts and settings stay, because the profile folder goes by the app's name.
+
+**Not verified yet.** No build has been signed with the real certificate or notarized: that needs the owner's certificate and key. Whether the Keychain prompt after updates is gone is to be seen with two signed releases in a row.
+
 ## 2026-11-19: One build, no switches for unfinished features
 
 **Decision.** There is one MyCal build. A feature is either in it, for everyone, or not in the code at all. There is no build-time or run-time switch for features that are not ready, and no second "Preview" app.
