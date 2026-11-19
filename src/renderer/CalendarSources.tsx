@@ -152,7 +152,7 @@ function AccountGroup({
   )
 }
 
-function AddAccount({
+export function AddAccount({
   onAddAccount,
   onAddFeed,
 }: Pick<CalendarSourcesProps, 'onAddAccount' | 'onAddFeed'>): JSX.Element {
@@ -431,7 +431,6 @@ export function CalendarSources(props: CalendarSourcesProps): JSX.Element {
             />
           ))}
         </ul>
-        <AddAccount onAddAccount={props.onAddAccount} onAddFeed={props.onAddFeed} />
       </section>
       <MacAccess {...props} mac={mac} />
     </>

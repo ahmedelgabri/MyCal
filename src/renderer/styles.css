@@ -540,9 +540,13 @@ button.sync-status:hover {
   height: 12px;
 }
 
+.sidebar-fixed {
+  display: grid;
+  gap: 6px;
+}
+
 .add-account {
   position: relative;
-  margin-top: 2px;
 }
 
 .add-account summary {
