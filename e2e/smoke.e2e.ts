@@ -91,11 +91,16 @@ test('draws an event over a longer one it overlaps, at nearly the full width', a
   await signIn(page)
   const box = async (title: string): Promise<{ x: number; width: number }> => eventBox(page, title)
   await expect(page.locator('.nt-event', { hasText: 'Workshop' })).toBeVisible()
-  const workshop = await box('Workshop')
-  // Standup starts later, so it sits on top, a step in from the left, and reaches the same right edge.
-  await expect.poll(async () => (await box('Standup')).x).toBeGreaterThan(workshop.x)
-  const standup = await box('Standup')
-  expect(standup.x + standup.width).toBeCloseTo(workshop.x + workshop.width, 0)
+  // FullCalendar first puts the two side by side; MyCal's own layout comes a frame later. So both boxes
+  // are read again until they are at rest: the same right edge.
+  const rightEdges = async (): Promise<number> => {
+    const [workshop, standup] = [await box('Workshop'), await box('Standup')]
+    return Math.abs(standup.x + standup.width - (workshop.x + workshop.width))
+  }
+  await expect.poll(rightEdges).toBeLessThan(1)
+  // Standup starts later, so it sits on top, a step in from the left, at nearly the full width.
+  const [workshop, standup] = [await box('Workshop'), await box('Standup')]
+  expect(standup.x).toBeGreaterThan(workshop.x)
   expect(standup.width).toBeGreaterThan(workshop.width * 0.8)
 })
 
