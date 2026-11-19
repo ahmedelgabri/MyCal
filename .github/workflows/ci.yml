@@ -23,8 +23,6 @@ jobs:
         with:
           # Later steps never push, so the job token is not left in the git config.
           persist-credentials: false
-          # The whole history: the version counts the commits.
-          fetch-depth: 0
       - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
       - name: Find pnpm store
         id: pnpm
@@ -53,6 +51,8 @@ jobs:
         with:
           # Later steps never push, so the job token is not left in the git config.
           persist-credentials: false
+          # The whole history: the version counts the commits.
+          fetch-depth: 0
       - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
       - name: Find pnpm store
         id: pnpm
