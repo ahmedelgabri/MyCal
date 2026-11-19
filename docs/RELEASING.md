@@ -1,0 +1,54 @@
+# Build, sign and release
+
+`pnpm dist` builds the app and a DMG into `dist/`. A build made on your Mac carries the Google client from `.env.local`, if there is one; do not share such a build.
+
+**Contributing.** `main` takes changes through pull requests only. A pull request needs both CI jobs green and a review from the owner ([CODEOWNERS](../.github/CODEOWNERS)). CI checks and builds every branch and every pull request; it publishes nothing for them.
+
+**Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json` plus the commit, such as `0.2.0-g1a2b3c4`.
+
+**Signing.** A release is signed with an Apple **Developer ID Application** certificate and notarized by Apple. CI does both for every push to `main`, with the five secrets below. Every other branch and pull request is built with `pnpm dist:unsigned` and signed ad hoc: such a build shows the "unverified developer" warning on any Mac but the one that built it.
+
+- `pnpm dist` signs with the Developer ID certificate in your keychain. It also notarizes when `APPLE_API_KEY` (the path of the `.p8` file), `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` are set. Without a certificate it makes an app that does not start; use `pnpm dist:unsigned` then.
+- The app and the EventKit helper inside it are signed with the hardened runtime and [build/entitlements.mac.plist](../build/entitlements.mac.plist): JIT for Electron, and calendars and contacts, without which macOS would never show its permission question.
+
+**A notarized build on your own Mac.** `pnpm dist:notarized` does what CI does: it signs with the certificate in your keychain, reads the API key from 1Password for that one build, notarizes, and checks the result. The dev shell has the 1Password CLI (`op`). It needs one 1Password item with:
+
+- a file attachment named `AuthKey.p8`, the API key;
+- a field named `APPLE_API_KEY_ID`, the key's ID;
+- a field named `APPLE_API_ISSUER`, the issuer ID.
+
+Tell the script where the item is, outside the repository, for example in your shell profile:
+
+```bash
+export MYCAL_NOTARY_ITEM="op://<vault>/<item>"
+```
+
+Setting it up, once, by the owner of the Apple Developer account:
+
+1. **The certificate.** In Xcode: Settings > Accounts > your team > Manage Certificates > **+** > **Developer ID Application**. It lands in your login keychain.
+2. **Export it.** In Keychain Access, under My Certificates, right-click "Developer ID Application: …" > Export, as a `.p12` file with a password.
+3. **The API key.** In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), Users and Access > Integrations > App Store Connect API: create a key with the **Developer** role. Download the `.p8` file (only possible once) and note the **Key ID** and the **Issuer ID**.
+4. **Store the secrets** with `gh`, from the folder that holds the two files:
+
+   ```bash
+   base64 -i certificate.p12 | gh secret set DEVELOPER_ID_CERTIFICATE_P12
+   gh secret set DEVELOPER_ID_CERTIFICATE_PASSWORD   # asks for the .p12 password
+   gh secret set APPLE_API_KEY_P8 < AuthKey_XXXXXXXXXX.p8
+   gh secret set APPLE_API_KEY_ID                    # asks for the Key ID
+   gh secret set APPLE_API_ISSUER                    # asks for the Issuer ID
+   ```
+
+5. **Delete the two files.** The certificate stays in your keychain, and the key in the secrets.
+
+| Secret | What it is |
+| --- | --- |
+| `DEVELOPER_ID_CERTIFICATE_P12` | The Developer ID Application certificate and its private key, as a base64 `.p12` file |
+| `DEVELOPER_ID_CERTIFICATE_PASSWORD` | The password of that file |
+| `APPLE_API_KEY_P8` | The App Store Connect API key, the text of the `.p8` file |
+| `APPLE_API_KEY_ID` | The key's ID |
+| `APPLE_API_ISSUER` | The issuer ID of your App Store Connect team |
+
+> [!CAUTION]
+> The certificate's private key signs apps in your name, and the API key can act on your developer account. Keep them in your login keychain and the repository's secrets only, and limit who can change this repository's workflows: a workflow can read every secret.
+
+CI fails the release when the app is not notarized: it checks the attached ticket with `stapler` and asks Gatekeeper with `spctl`. Pull requests from forks get no secrets, so their builds stay ad hoc signed.

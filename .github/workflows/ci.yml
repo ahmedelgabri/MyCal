@@ -69,7 +69,7 @@ jobs:
       - name: Set the version
         id: dist
         run: echo "version=$(jq -r .version package.json)-g$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
-      # A release is signed with the Developer ID certificate and notarized by Apple; the README says how
+      # A release is signed with the Developer ID certificate and notarized by Apple; docs/RELEASING.md says how
       # the secrets are made. electron-builder reads the certificate from CSC_LINK and the App Store
       # Connect API key from the APPLE_API_* variables.
       - name: Build, sign and notarize the app and DMG

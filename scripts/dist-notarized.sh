@@ -3,7 +3,7 @@
 #
 # The Developer ID certificate comes from the login keychain. The App Store Connect API key comes from
 # 1Password, for this one build: it is not kept in the shell's environment, and the key file is removed
-# when the build ends. The README, "Build, sign and release", says how the 1Password item looks.
+# when the build ends. docs/RELEASING.md says how the 1Password item looks.
 #
 # Usage: MYCAL_NOTARY_ITEM="op://<vault>/<item>" scripts/dist-notarized.sh [electron-builder options]
 set -euo pipefail

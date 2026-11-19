@@ -1,0 +1,50 @@
+# Develop
+
+You need Nix with flakes, direnv, and Xcode 26 or later (for the Swift helper and the app icon). Nothing is installed globally: `direnv allow` loads Node and pnpm from `flake.nix`, and Electron downloads into `node_modules` the first time you run the app.
+
+```bash
+direnv allow
+```
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm dev
+```
+
+MyCal asks for your Google client ID and secret at the first start, as in [Google project](../README.md#google-project). To build them into your own builds instead, put them in `.env.local`:
+
+```bash
+MAIN_VITE_GOOGLE_CLIENT_ID=
+MAIN_VITE_GOOGLE_CLIENT_SECRET=
+```
+
+| Command              | What it does                                                 |
+| -------------------- | ------------------------------------------------------------ |
+| `pnpm dev`           | Run the app with hot reload                                  |
+| `pnpm start`         | Build and run the production bundle                          |
+| `pnpm dist`          | Build `dist/MyCal-<version>-arm64.dmg`                       |
+| `pnpm test`          | Run unit tests                                               |
+| `pnpm test:e2e`      | Build, then run end-to-end tests against fake calendar data  |
+| `pnpm test:packaged` | Start the app from `dist/` and check that its window opens   |
+| `pnpm check`         | Types, both linters, format check and tests, as CI runs them |
+
+Notes for coding agents are in [AGENTS.md](../AGENTS.md).
+
+## Things to know while developing
+
+- **Calendar access in dev.** Under `pnpm dev`, macOS grants calendar access to the terminal app, not to MyCal. Any process in that terminal can then read your calendars. Revoke it in System Settings, Privacy & Security, Calendars once the packaged app works.
+- **Panning depends on a FullCalendar internal.** MyCal supplies its own scroll syncer for FullCalendar's pannable time grid ([DECISIONS.md](DECISIONS.md)). Check panning after each FullCalendar update; `e2e/panning.e2e.ts` covers it.
+- **"ResizeObserver loop completed with undelivered notifications"** in the console comes from FullCalendar's time grid and is harmless. The end-to-end tests list it as the only allowed page error.
+
+## The EventKit helper
+
+A small Swift helper in `native/eventkit-helper` reads EventKit and prints JSON. You can run it on its own:
+
+```bash
+resources/bin/eventkit-helper status
+```
+
+Run from a terminal, macOS asks for calendar access for the terminal app, not for MyCal. In `pnpm dev`, the prompt may name Electron instead of MyCal; the packaged app shows MyCal.
