@@ -23,12 +23,20 @@ function inOrder<T>(items: T[], keyOf: (item: T) => string, order: string[]): T[
 }
 
 /**
+ * macOS gives some calendars, such as one subscribed to by its link, an account of their own with the
+ * calendar's name. As a group of its own that is the same name twice, so these share one group.
+ */
+const standsAlone = ([account, calendars]: [string, MacCalendar[]]): boolean =>
+  calendars.length === 1 && calendars[0]?.title === account
+
+/**
  * The sidebar's groups from top to bottom, each with its calendars. `order` holds the keys of the
  * groups and calendars the user moved. Without it: the accounts, the people, the calendars from links,
- * then the accounts on this Mac.
+ * then the accounts on this Mac and its calendars with no account to speak of.
  */
 export function sidebarGroups({ accounts, feeds, mac }: Listed, order: string[]): SidebarGroup[] {
   const sorted = <T extends { id: string }>(calendars: T[]): T[] => inOrder(calendars, (c) => c.id, order)
+  const macAccounts = [...Map.groupBy(mac, (c) => c.account)]
   const people = accounts.flatMap((account) => account.calendars.filter((c) => c.person))
   const groups: SidebarGroup[] = [
     ...accounts.map((account, index) => ({
@@ -40,12 +48,20 @@ export function sidebarGroups({ accounts, feeds, mac }: Listed, order: string[])
     })),
     { key: 'people', kind: 'people' as const, calendars: sorted(people) },
     { key: 'feeds', kind: 'feeds' as const, calendars: sorted(feeds) },
-    ...[...Map.groupBy(mac, (c) => c.account)].map(([account, calendars]) => ({
-      key: `mac-account:${account}`,
+    ...macAccounts
+      .filter((group) => !standsAlone(group))
+      .map(([account, calendars]) => ({
+        key: `mac-account:${account}`,
+        kind: 'mac' as const,
+        account,
+        calendars: sorted(calendars),
+      })),
+    {
+      key: 'mac-alone',
       kind: 'mac' as const,
-      account,
-      calendars: sorted(calendars),
-    })),
+      account: 'Other calendars',
+      calendars: sorted(macAccounts.filter((group) => standsAlone(group)).flatMap(([, calendars]) => calendars)),
+    },
   ]
   return inOrder(
     groups.filter((group) => group.kind === 'account' || group.calendars.length > 0),

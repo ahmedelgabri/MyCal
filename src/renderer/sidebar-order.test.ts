@@ -16,6 +16,14 @@ const listed = {
   mac: [{ id: 'mac:home', title: 'Home', account: 'iCloud', color: '#fff', writable: true }],
 }
 
+const macCalendar = (title: string, source: string): (typeof listed.mac)[number] => ({
+  id: `mac:${title}`,
+  title,
+  account: source,
+  color: '#fff',
+  writable: false,
+})
+
 const shape = (order: string[]): string[] =>
   sidebarGroups(listed, order).map((group) => `${group.key}[${group.calendars.map((c) => c.id).join(',')}]`)
 
@@ -26,6 +34,21 @@ describe('sidebarGroups', () => {
       'account:b[b/main]',
       'feeds[ics:1]',
       'mac-account:iCloud[mac:home]',
+    ])
+  })
+
+  it('puts the calendars that macOS gives an account of their own, named like them, in one group', () => {
+    const groups = sidebarGroups(
+      {
+        accounts: [],
+        feeds: [],
+        mac: [macCalendar('Home', 'iCloud'), macCalendar('On-call', 'On-call'), macCalendar('Holidays', 'Holidays')],
+      },
+      [],
+    )
+    expect(groups.map((group) => `${group.key}[${group.calendars.map((c) => c.id).join(',')}]`)).toEqual([
+      'mac-account:iCloud[mac:Home]',
+      'mac-alone[mac:On-call,mac:Holidays]',
     ])
   })
 
