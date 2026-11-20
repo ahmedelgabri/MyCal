@@ -598,7 +598,8 @@ button.sync-status:hover {
   left: 50%;
   bottom: 20px;
   transform: translate(-50%, 12px);
-  max-width: 480px;
+  max-width: min(480px, calc(100vw - 40px));
+  overflow-wrap: anywhere;
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--text);
@@ -706,6 +707,7 @@ button.sync-status:hover {
 .popover-muted,
 .popover-location {
   color: var(--text-2);
+  overflow-wrap: anywhere;
 }
 
 .popover-badges {

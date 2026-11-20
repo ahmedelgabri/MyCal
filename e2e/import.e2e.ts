@@ -155,7 +155,7 @@ test('opens one event from File > Import and shows how long its series goes on',
         'Weekly sync',
         at(17),
         'RRULE:FREQ=WEEKLY;COUNT=4',
-        'LOCATION:Room 4',
+        `LOCATION:https://meet.example.com/join/${'a1b2c3d4'.repeat(20)}`,
         'ORGANIZER;CN=Sam Lee:mailto:sam@example.com',
         'ATTENDEE:mailto:a@example.com',
         'ATTENDEE:mailto:b@example.com',
@@ -168,8 +168,9 @@ test('opens one event from File > Import and shows how long its series goes on',
   const dialog = page.getByRole('dialog', { name: 'Add event' })
   const card = dialog.getByTestId('import-event')
   await expect(card).toContainText('Weekly sync')
+  expect(await dialog.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true)
   await expect(card).toContainText('Every week · 4 times')
-  await expect(card).toContainText('Room 4')
+  await expect(card).toContainText('meet.example.com')
   await expect(card).toContainText('From Sam Lee · 2 guests (not copied)')
   await expect(dialog.getByTestId('series-span')).not.toContainText('no end')
 

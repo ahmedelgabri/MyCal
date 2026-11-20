@@ -14,6 +14,25 @@ test('names the meeting app on the join button, from a link in the location', as
   await expect(join).toHaveAttribute('href', 'https://acme.zoom.us/j/987654321')
 })
 
+test('keeps long text inside the popover, and the popover inside the window', async ({ page, google }) => {
+  google.calendars[0]?.events.push({
+    id: 'call',
+    summary: 'Vendor call',
+    start: { dateTime: today(15) },
+    end: { dateTime: today(16) },
+    location: `https://meet.example.com/join/${'a1b2c3d4'.repeat(20)}`,
+    description: 'Agenda\n'.repeat(80),
+    attendees: Array.from({ length: 30 }, (_, i) => ({ email: `guest${i}@example.com` })),
+  })
+  await signIn(page)
+  await page.locator('.ev-title', { hasText: 'Vendor call' }).click()
+  const location = page.locator('.popover-location')
+  await expect(location).toBeVisible()
+  expect(await location.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
+  const popover = page.locator('[data-slot="popover-content"]')
+  expect(await popover.evaluate((box) => box.getBoundingClientRect().bottom <= innerHeight)).toBe(true)
+})
+
 test('answers an invitation, and declines with a note', async ({ page, google }) => {
   google.calendars[0]?.events.push({
     id: 'review',

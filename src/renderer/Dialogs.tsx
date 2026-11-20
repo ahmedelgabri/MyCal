@@ -541,10 +541,10 @@ function GuestFields({
             {(contact) => <ContactLine contact={contact} />}
           </SearchList>
           {values.guests.length > 0 && (
-            <ul className="grid gap-1" aria-label="Guests">
+            <ul className="grid grid-cols-1 gap-1" aria-label="Guests">
               {values.guests.map((guest) => (
                 <li key={guest} className="flex items-center justify-between gap-2 text-sm">
-                  <span className="truncate">{guest}</span>
+                  <span className="min-w-0 truncate">{guest}</span>
                   <Button
                     type="button"
                     variant="ghost"
