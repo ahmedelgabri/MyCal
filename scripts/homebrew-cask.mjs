@@ -27,7 +27,7 @@ export function cask({ version, sha256, assetUrl }) {
   homepage "https://github.com/ahmedelgabri/MyCal"
 
   depends_on arch: :arm64
-  depends_on macos: ">= :sonoma"
+  depends_on macos: :sonoma
 
   app "MyCal.app"
 
