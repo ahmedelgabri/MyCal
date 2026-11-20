@@ -1,11 +1,11 @@
 name: CI
 
-# Every branch and every pull request is checked and built. Only `main` publishes a release.
+# Every branch is checked and built. Only `main` publishes a release.
 on:
+  # No `pull_request`: a pull request's branch is pushed to this repository, so it would run twice.
   push:
     # Branches only: the release's own tag must not start another run.
     branches: ['**']
-  pull_request:
 
 permissions:
   contents: read
@@ -79,7 +79,7 @@ jobs:
       # Connect API key from the APPLE_API_* variables.
       - name: Build, sign and notarize the app and DMG
         id: sign
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.CSC_LINK != ''
+        if: github.ref == 'refs/heads/main' && env.CSC_LINK != ''
         env:
           # Repository secrets, not a deployment environment: an environment would also gate the builds
           # of pull requests. Only this step, on main, gets them.
@@ -119,7 +119,7 @@ jobs:
       - name: Start the packaged app
         run: nix develop --command pnpm test:packaged
       - name: Keep the DMG for the release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dmg
@@ -133,7 +133,7 @@ jobs:
     name: Publish the DMG
     # Every push to main becomes a release, so testers can install without building. Other branches and
     # pull requests are built and tested, never released.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
