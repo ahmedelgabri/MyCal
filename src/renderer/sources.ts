@@ -6,11 +6,12 @@ import type {
   AccountsResult,
   CalendarChoice,
   CalendarFeed,
+  MacCalendar,
   MacCalendars,
   SourceError,
 } from '../shared/types'
 import { colorFor } from './colors'
-import { sidebarGroups } from './sidebar-order'
+import { sidebarGroups, standsAlone } from './sidebar-order'
 import { readJsonSetting, writeSetting } from './storage'
 
 const HIDDEN_KEY = 'hidden-accounts'
@@ -76,6 +77,9 @@ export function createSources(client: QueryClient): Sources {
   const accounts = (): AccountsResult['accounts'] =>
     client.getQueryData<AccountsResult>(accountsQuery.queryKey)?.accounts ?? []
   const mac = (): MacCalendars => client.getQueryData<MacCalendars>(macCalendarsQuery.queryKey) ?? NO_MAC_CALENDARS
+  /** The account a Mac calendar is named with: none when macOS made the account for that calendar alone. */
+  const macAccountOf = (calendar: MacCalendar): string =>
+    standsAlone(calendar, mac().calendars) ? '' : macAccountName(calendar.account)
   // A calendar read from a link without a color of its own takes the palette, after the accounts.
   const feeds = (): (CalendarFeed & { color: string })[] =>
     (client.getQueryData<CalendarFeed[]>(feedsQuery.queryKey) ?? []).map((feed, i) => ({
@@ -113,7 +117,7 @@ export function createSources(client: QueryClient): Sources {
     })),
     ...mac().calendars.map((c) => ({
       sourceId: c.id,
-      label: `${c.title} · ${macAccountName(c.account)}`,
+      label: macAccountOf(c) === '' ? c.title : `${c.title} · ${macAccountOf(c)}`,
       color: c.color,
       writable: c.writable,
     })),
@@ -157,7 +161,7 @@ export function createSources(client: QueryClient): Sources {
       if (feed) return { calendar: feed.title, account: feed.host }
       const fromMac = mac().calendars.find((c) => c.id === sourceId)
       return fromMac
-        ? { calendar: fromMac.title, account: macAccountName(fromMac.account) }
+        ? { calendar: fromMac.title, account: macAccountOf(fromMac) }
         : { calendar: 'Calendar', account: '' }
     },
     calendars: () => choices().map(({ writable: _writable, ...choice }) => choice),
