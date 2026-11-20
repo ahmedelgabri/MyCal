@@ -44,23 +44,18 @@ export function UpdateBanner({ settings }: { settings: SettingsStore }): JSX.Ele
       <div className="banner-row">
         <span>
           A newer MyCal is out: <strong>{update.version}</strong>.
-          {command !== undefined && (
-            <>
-              {' '}
-              Upgrade with <code>{command}</code>.
-            </>
-          )}
         </span>
         <span className="flex gap-2">
           {command !== undefined && (
             <Button
               size="sm"
               variant="outline"
+              title={command}
               onClick={() => {
                 void window.calendar.copyText(command)
               }}
             >
-              Copy command
+              Copy Homebrew command
             </Button>
           )}
           <a className={buttonVariants({ size: 'sm' })} href={update.url} target="_blank" rel="noreferrer">
