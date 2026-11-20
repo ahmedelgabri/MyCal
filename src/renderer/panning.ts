@@ -63,6 +63,43 @@ export function nearEdge(index: number, count: number, visible: number): boolean
 }
 
 /**
+ * The columns where a shown week begins: its first day, or its first weekday when weekends are hidden.
+ * A drawn range that starts in the middle of a week has no start for that week.
+ */
+export function weekStarts(columns: Date[], weekStart: number): number[] {
+  const starts: number[] = []
+  let previousWeek: number | undefined
+  for (const [index, day] of columns.entries()) {
+    const week = startOfWeek(day, weekStart).getTime()
+    if (week !== previousWeek && (previousWeek !== undefined || day.getTime() === week)) starts.push(index)
+    previousWeek = week
+  }
+  return starts
+}
+
+/**
+ * The column a flick comes to rest on in the week view: the start of the week it reached, or the next one
+ * when it did not reach any. A flick a little past a week's first day snaps back to that day, and a long
+ * one snaps back to the last week it entered rather than on to another. A careful scroll does not come here.
+ */
+export function weekSnap(columns: Date[], from: number, to: number, direction: number, weekStart: number): number {
+  const starts = weekStarts(columns, weekStart)
+  if (direction > 0) {
+    const reached = starts.findLast((start) => start > from && start <= to)
+    return reached ?? starts.find((start) => start > to) ?? to
+  }
+  if (direction < 0) {
+    const reached = starts.find((start) => start >= to && start < from)
+    return reached ?? starts.findLast((start) => start < to) ?? to
+  }
+  let nearest = starts[0] ?? to
+  for (const start of starts) {
+    if (Math.abs(start - to) < Math.abs(nearest - to)) nearest = start
+  }
+  return nearest
+}
+
+/**
  * The month view draws more weeks than fit, so it can scroll up and down through the weeks. `visible`
  * rows fill the grid; `buffer` more are drawn above and below. When a scroll comes to rest near either
  * end, the drawn range moves, so the scrolling has no end.

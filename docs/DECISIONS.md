@@ -2,6 +2,16 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-19: A flick pans a whole week; a careful scroll stops on any day
+
+**Decision.** In the week view, a fast sideways pan comes to rest at the start of the week it reached. A flick a little past a week's first day snaps back to that day; one that does not reach the next week goes on to it. A slower pan comes to rest on the nearest day, so the week can still begin on any day. The day and N-day views snap to the nearest day, because their window is not a calendar week. The month view keeps CSS scroll snap.
+
+**Why.** Apple Calendar works this way, and it is what a trackpad user means by a flick. CSS scroll snap cannot tell the two apart: it knows where a scroll stopped, not how fast it got there, and snapping every scroll to a day rules out the week.
+
+**How.** `use-panning.ts` watches the wheel events of a pan. A step of 40 pixels or a speed above 900 pixels per second is a flick. When the pan has been still for 150 milliseconds, a flick in the week view goes to `weekSnap` in `panning.ts`; anything else goes to the nearest day. MyCal then scrolls there smoothly and ignores the scroll events of its own scroll.
+
+**What it costs.** The speed is a heuristic: a very fast careful scroll counts as a flick, and a trackpad with high acceleration can flick at a slow finger speed. The numbers are at the top of `use-panning.ts`.
+
 ## 2026-11-19: The Homebrew cask is how MyCal knows that a newer release is out
 
 **Decision.** CI writes a Homebrew cask for each release into the owner's public tap. MyCal reads that file once a day and at each start, compares its version with its own, and shows a line with a link to the release when the cask is newer. An install made with Homebrew also gets the upgrade command. A switch in Settings turns the check off.
@@ -165,7 +175,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 - MyCal writes its own version of a feature FullCalendar sells. The MIT license of the free package allows it; MyCal uses none of the paid code.
 - The syncer is written against `ScrollerSyncerInterface` and reads each scroller's element, both internal to FullCalendar. An update can break panning, so `e2e/panning.e2e.ts` must pass after every FullCalendar update.
 
-**How panning works.** A view draws its window of days plus a buffer on each side (six weeks in the week view, two in the day view). When a pan comes to rest near either end, MyCal moves the drawn range and shifts the scroll position by the same amount, so the pan has no end. It does not do this in the middle of a pan: the trackpad's momentum is still setting the scroll position then, and the two would fight. CSS scroll snap brings it to rest on a day boundary.
+**How panning works.** A view draws its window of days plus a buffer on each side (six weeks in the week view, two in the day view). When a pan comes to rest near either end, MyCal moves the drawn range and shifts the scroll position by the same amount, so the pan has no end. It does not do this in the middle of a pan: the trackpad's momentum is still setting the scroll position then, and the two would fight. MyCal brings a pan to rest itself, at a week for a flick or a day for a careful scroll; the 2026-11-19 entry above has the reasons.
 
 **Revisit when.** FullCalendar changes the syncer interface, or the workarounds grow. The next step would be our own time grid.
 

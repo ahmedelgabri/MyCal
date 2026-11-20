@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
-import { columnAt, columnDates, columnOf, monthOfRows, nearEdge, startOfWeek, yearInView } from './panning'
+import {
+  columnAt,
+  columnDates,
+  columnOf,
+  monthOfRows,
+  nearEdge,
+  startOfWeek,
+  weekSnap,
+  weekStarts,
+  yearInView,
+} from './panning'
 
 const day = (date: number): Date => new Date(2026, 10, date)
 
@@ -45,6 +55,60 @@ describe('nearEdge', () => {
     expect(nearEdge(14, 29, 1)).toBe(false)
     expect(nearEdge(3, 29, 1)).toBe(true)
     expect(nearEdge(25, 29, 1)).toBe(true)
+  })
+})
+
+describe('weekStarts', () => {
+  it('marks the Monday of each week drawn', () => {
+    expect(weekStarts(columnDates(day(16), new Date(2026, 11, 7), true), 1)).toEqual([0, 7, 14])
+  })
+
+  it('marks the first weekday of a week whose weekend is hidden', () => {
+    const weekdays = columnDates(day(20), day(27), false)
+    expect(weekStarts(weekdays, 1)).toEqual([1])
+    expect(weekStarts(weekdays, 0)).toEqual([1])
+  })
+
+  it('leaves out a week the drawn range starts in the middle of', () => {
+    expect(weekStarts(columnDates(day(18), day(25), true), 1)).toEqual([5])
+  })
+})
+
+describe('weekSnap', () => {
+  const weeks = columnDates(day(16), new Date(2026, 11, 7), true)
+
+  it('goes on to the next start when the flick does not reach one', () => {
+    expect(weekSnap(weeks, 2, 2, 1, 1)).toBe(7)
+    expect(weekSnap(weeks, 9, 9, 1, 1)).toBe(14)
+    expect(weekSnap(weeks, 0, 6, 1, 1)).toBe(7)
+  })
+
+  it('snaps back to the start of the week a flick lands just after', () => {
+    expect(weekSnap(weeks, 0, 8, 1, 1)).toBe(7)
+    expect(weekSnap(weeks, 0, 15, 1, 1)).toBe(14)
+  })
+
+  it('stays when the flick ends on a start of a week', () => {
+    expect(weekSnap(weeks, 0, 7, 1, 1)).toBe(7)
+    expect(weekSnap(weeks, 0, 14, 1, 1)).toBe(14)
+  })
+
+  it('goes back to the previous start when the flick does not reach one', () => {
+    expect(weekSnap(weeks, 14, 14, -1, 1)).toBe(7)
+    expect(weekSnap(weeks, 9, 9, -1, 1)).toBe(7)
+  })
+
+  it('snaps forward to the start of the week a backward flick lands just before', () => {
+    expect(weekSnap(weeks, 14, 6, -1, 1)).toBe(7)
+    expect(weekSnap(weeks, 20, 13, -1, 1)).toBe(14)
+  })
+
+  it('takes the nearest start when the flick has no direction', () => {
+    expect(weekSnap(weeks, 10, 10, 0, 1)).toBe(7)
+  })
+
+  it('keeps a day when no start of a week is left in that direction', () => {
+    expect(weekSnap(weeks, 20, 20, 1, 1)).toBe(20)
   })
 })
 
