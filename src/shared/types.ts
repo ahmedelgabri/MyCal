@@ -287,3 +287,47 @@ export interface NotificationPrefs {
   muted: string[]
   use24Hour: boolean
 }
+
+/** An event read from an .ics file: what the import shows, and what it writes to a calendar. */
+export interface ImportedEvent {
+  uid: string
+  title: string
+  /** As in CalendarEvent: instants, or `YYYY-MM-DD` when all-day. */
+  start: string
+  end: string
+  allDay: boolean
+  busy: boolean
+  location?: string
+  description?: string
+  /** The time zone the file gives the start. A series needs it to keep its hour across a clock change. */
+  timeZone?: string
+  /** How many people the file invites. They are shown, not copied. */
+  guests: number
+  organizer?: string
+  series?: ImportedSeries
+}
+
+export interface ImportedSeries {
+  /** The RRULE and RDATE lines as the file has them. */
+  lines: string[]
+  /** The rule as MyCal's forms know it, or null for one they cannot show. A calendar on this Mac takes only these. */
+  rule: RepeatRule | null
+  /** How many times it happens, and the start of its last time. Neither for a series with no end. */
+  count?: number
+  last?: string
+  /** The starts of the times the file leaves out, or moved to another time. */
+  skipped: string[]
+  /** How many of those were moved; each moved one is an event of its own in the file. */
+  moved: number
+}
+
+export interface ImportFile {
+  name: string
+  events: ImportedEvent[]
+}
+
+export interface ImportResult {
+  imported: number
+  /** The events no calendar took, each with the reason. */
+  failed: { title: string; message: string }[]
+}

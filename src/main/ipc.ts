@@ -2,7 +2,17 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
-import { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, safeStorage, shell } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  powerMonitor,
+  safeStorage,
+  shell,
+  type OpenDialogOptions,
+} from 'electron'
 
 import { channels } from '../shared/api'
 import { startMs } from '../shared/event-time'
@@ -16,9 +26,12 @@ import type {
   EventChange,
   EventFields,
   EventKey,
-  GoogleClient,
-  InviteReply,
   EventsResult,
+  GoogleClient,
+  ImportFile,
+  ImportResult,
+  ImportedEvent,
+  InviteReply,
   MacAccess,
   NotificationPrefs,
   Provider,
@@ -31,13 +44,16 @@ import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
 import { createProblemLog, debugReport } from './debug-info'
 import { realDesktop, recordingDesktop } from './desktop'
+import { readImport } from './feeds/import'
 import { createFeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
+import { onFileOpened, readImportFile, takeOpenedFile } from './import-files'
 import { createEventKit } from './macos/eventkit'
 import { help, installMenu } from './menu'
 import { createWriteQueue, withPendingWrites, type PendingWrite } from './pending-writes'
 import { createProviders } from './providers'
 import type { TimeRange } from './providers/types'
+import { inTurn } from './settle'
 import { openEventStore } from './store/event-store'
 import { followSignInRedirect, isLoopback, type TestMode } from './test-mode'
 import { CASK_URL, findUpdate } from './updates'
@@ -290,6 +306,62 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     if (!created) throw new Error('The event could not be queued.')
     return created
   })
+  ipcMain.handle(channels.chooseImportFile, async (): Promise<ImportFile | null> => {
+    const [win] = BrowserWindow.getAllWindows()
+    const options: OpenDialogOptions = {
+      properties: ['openFile'],
+      filters: [{ name: 'Calendar files', extensions: ['ics'] }],
+    }
+    const { filePaths } = await (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options))
+    const [file] = filePaths
+    return file === undefined ? null : readImportFile(file)
+  })
+  ipcMain.handle(channels.readImport, (_e, name: string, text: string): ImportFile => ({
+    name,
+    events: readImport(text),
+  }))
+  ipcMain.handle(channels.takeImportFile, takeOpenedFile)
+  onFileOpened(() => {
+    openWindow()
+    send(channels.onImportFile)
+  })
+  const importToMac = async (sourceId: string, event: ImportedEvent): Promise<void> => {
+    const { series } = event
+    if (series && !series.rule) {
+      throw new Error('It repeats in a way that MyCal cannot write to a calendar on this Mac.')
+    }
+    const created = await mac.createEvent(sourceId, {
+      title: event.title,
+      start: event.start,
+      end: event.end,
+      allDay: event.allDay,
+      busy: event.busy,
+      ...(event.location === undefined ? {} : { location: event.location }),
+      ...(event.description === undefined ? {} : { description: event.description }),
+      ...(series?.rule ? { repeat: series.rule } : {}),
+    })
+    // EventKit takes a rule, not the days a series leaves out; those are taken out one by one.
+    await inTurn(series?.skipped ?? [], async (start) => mac.deleteEvent(created.id, start, 'this'))
+  }
+  ipcMain.handle(
+    channels.importEvents,
+    async (_e, sourceId: string, events: ImportedEvent[], again: string[]): Promise<ImportResult> => {
+      const result: ImportResult = { imported: 0, failed: [] }
+      // One at a time: an account limits how fast it takes writes.
+      await inTurn(events, async (event) => {
+        try {
+          await (isMacSource(sourceId)
+            ? importToMac(sourceId, event)
+            : accounts.importEvent(sourceId, event, !again.includes(event.uid)))
+          result.imported += 1
+        } catch (error) {
+          result.failed.push({ title: event.title, message: error instanceof Error ? error.message : String(error) })
+        }
+      })
+      eventsChanged()
+      return result
+    },
+  )
   ipcMain.handle(channels.updateEvent, async (_e, change: EventChange): Promise<string[]> => {
     if (isMacSource(change.sourceId)) {
       await macWriter.update(change)

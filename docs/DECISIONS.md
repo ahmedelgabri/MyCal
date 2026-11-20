@@ -2,6 +2,18 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-20: An import is a one-time copy without guests
+
+**Decision.** Importing an `.ics` file copies its events into one calendar the user picks. Guests are left out. On a Google calendar the copy keeps the file's UID, through Google's own import call. A time that the file moved inside a series becomes an event of its own, and the series leaves that time out.
+
+**Why no guests.** Google's own import leaves them out too. With guests on a copy, Google can treat the user as the organizer of other people's meetings, and a provider may send invitations.
+
+**Why the UID is kept.** A calendar then cannot get the same event twice by accident, and MyCal already stacks copies of one event by UID. Google refuses the same UID twice on one calendar, so "import again" makes a plain new event.
+
+**Why moved times stand alone.** A changed occurrence must point at its series by the provider's own ID, and each provider does that differently. An event of its own next to a series with one day left out looks the same on the calendar and works on every provider.
+
+**What it costs.** macOS gives no way to set an event's UID, so on a Mac calendar "already there" also goes by the same title at the same time. EventKit takes a rule and not the file's own lines, so a Mac calendar gets a series only when MyCal's form can show its rule; the dialog names the others. What Google does with a UID that the calendar has outside the dates MyCal holds is not tested with a real account.
+
 ## 2026-11-19: The Homebrew cask is how MyCal knows that a newer release is out
 
 **Decision.** CI writes a Homebrew cask for each release into the owner's public tap. MyCal reads that file once a day and at each start, compares its version with its own, and shows a line with a link to the release when the cask is newer. An install made with Homebrew also gets the upgrade command. A switch in Settings turns the check off.

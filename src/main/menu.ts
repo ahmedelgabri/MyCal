@@ -77,6 +77,10 @@ export function installMenu(keys: Record<string, string> = {}): void {
         { role: 'quit' },
       ],
     },
+    {
+      label: 'File',
+      submenu: [item('import', 'Import…', () => send(channels.onImport))],
+    },
     { role: 'editMenu' },
     {
       label: 'View',

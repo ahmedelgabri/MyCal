@@ -24,7 +24,7 @@ export interface ParsedFeed {
 const pad = (value: number): string => String(value).padStart(2, '0')
 
 /** MyCal's time for an iCalendar time: a day for a DATE, otherwise the instant. */
-const timeText = (time: ICAL.Time): string =>
+export const timeText = (time: ICAL.Time): string =>
   time.isDate ? `${time.year}-${pad(time.month)}-${pad(time.day)}` : time.toJSDate().toISOString()
 
 function guestsOf(event: ICAL.Event): Guest[] {
@@ -91,13 +91,23 @@ function toEvent(
 const overlaps = (times: { start: ICAL.Time; end: ICAL.Time }, range: TimeRange): boolean =>
   times.start.toJSDate() < range.end && times.end.toJSDate() > range.start
 
-const isCancelled = (event: ICAL.Event): boolean => event.component.getFirstPropertyValue('status') === 'CANCELLED'
+export const isCancelled = (event: ICAL.Event): boolean =>
+  event.component.getFirstPropertyValue('status') === 'CANCELLED'
+
+/** The events of an iCalendar text (RFC 5545), each series with its changed occurrences tied to it. */
+export interface ReadCalendar {
+  /** The calendar's own name (X-WR-CALNAME), when it has one. */
+  name: string | undefined
+  /** Events that do not repeat, and changed occurrences whose series is not in the text. */
+  singles: ICAL.Event[]
+  series: ICAL.Event[]
+}
 
 /**
- * Reads the text of an iCalendar feed (RFC 5545). Throws when the text is no calendar. Times with a
- * time zone use the zone's rules from the feed itself.
+ * Reads iCalendar text. Throws when the text is no calendar. Times with a time zone use the zone's rules
+ * from the text itself.
  */
-export function parseFeed(text: string): ParsedFeed {
+export function readCalendar(text: string): ReadCalendar {
   let root: ICAL.Component
   try {
     root = new ICAL.Component(ICAL.parse(text) as unknown[])
@@ -123,9 +133,14 @@ export function parseFeed(text: string): ParsedFeed {
   ]
   const series = masters.filter((event) => event.isRecurring())
   const name = root.getFirstPropertyValue('x-wr-calname')
+  return { name: typeof name === 'string' && name !== '' ? name : undefined, singles, series }
+}
 
+/** A calendar feed, read once; see `ParsedFeed`. */
+export function parseFeed(text: string): ParsedFeed {
+  const { name, singles, series } = readCalendar(text)
   return {
-    name: typeof name === 'string' && name !== '' ? name : undefined,
+    name,
     eventsIn(sourceId, range) {
       const events = singles
         .filter((event) => !isCancelled(event) && overlaps({ start: event.startDate, end: event.endDate }, range))

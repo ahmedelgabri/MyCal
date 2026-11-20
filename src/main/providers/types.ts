@@ -6,6 +6,7 @@ import type {
   EditScope,
   EventChange,
   EventFields,
+  ImportedEvent,
   InviteReply,
   WorkingLocationChange,
 } from '../../shared/types'
@@ -53,6 +54,11 @@ export interface ProviderAdapter {
     sourceId: string,
     fields: EventFields,
   ): Promise<CalendarEvent>
+  /**
+   * Adds an event from a file. With `keepUid` the copy keeps the file's UID, so a calendar never gets the
+   * same event twice; without it the copy is a new event.
+   */
+  importEvent(accessToken: string, calendarId: string, event: ImportedEvent, keepUid: boolean): Promise<void>
   updateEvent(accessToken: string, calendarId: string, change: EventChange): Promise<void>
   /** The extra scopes that let MyCal read the account's contacts. Asked for only when the user wants guest suggestions. */
   contactScopes: string[]

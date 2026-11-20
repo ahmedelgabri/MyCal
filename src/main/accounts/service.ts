@@ -9,6 +9,7 @@ import type {
   EditScope,
   EventChange,
   EventFields,
+  ImportedEvent,
   EventsResult,
   InviteReply,
   Provider,
@@ -43,6 +44,7 @@ export interface AccountService {
   reconnect: (id: string) => Promise<void>
   remove: (id: string) => Promise<void>
   createEvent: (sourceId: string, fields: EventFields) => Promise<CalendarEvent>
+  importEvent: (sourceId: string, event: ImportedEvent, keepUid: boolean) => Promise<void>
   updateEvent: (change: EventChange) => Promise<void>
   setCalendarColor: (sourceId: string, color: string) => Promise<void>
   deleteEvent: (sourceId: string, eventId: string, scope: EditScope, notifyGuests?: boolean) => Promise<void>
@@ -455,6 +457,14 @@ export function createAccountService(
       if (!calendar.writable) throw new Error(`${calendar.title} is read-only.`)
       return changing(account, [sourceId], async () =>
         providers[account.provider].createEvent(token, calendar, sourceId, fields),
+      )
+    },
+
+    async importEvent(sourceId: string, event: ImportedEvent, keepUid: boolean): Promise<void> {
+      const { account, calendar, token } = await locate(sourceId)
+      if (!calendar.writable) throw new Error(`${calendar.title} is read-only.`)
+      await changing(account, [sourceId], async () =>
+        providers[account.provider].importEvent(token, calendar.id, event, keepUid),
       )
     },
 

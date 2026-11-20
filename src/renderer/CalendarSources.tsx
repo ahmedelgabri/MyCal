@@ -37,12 +37,43 @@ export interface CalendarSourcesProps {
   /** Keeps a person's calendar that was only looked up. */
   onSavePerson: (sourceId: string) => void
   onColor: (sourceId: string, anchor: DOMRect) => void
+  /** Imports events from a file into a calendar of this account; `sourceId` is the calendar picked at first. */
+  onImport: (sourceId: string) => void
   onRequestMacAccess: () => void
   onOpenMacSettings: () => void
 }
 
 /** What a group in the sidebar gets: how it is dragged itself, and how its calendars are. */
 type GroupProps = CalendarSourcesProps & { drag: DragProps; bindDrag: BindDrag }
+
+/** The `+` on a group: imports a file into it. Not there for a group with no calendar to write to. */
+function ImportButton({
+  name,
+  calendars,
+  onImport,
+}: {
+  name: string
+  calendars: { id: string; writable: boolean }[]
+  onImport: (sourceId: string) => void
+}): JSX.Element | null {
+  const target = calendars.find((c) => c.writable)
+  if (!target) return null
+  return (
+    <button
+      type="button"
+      className="account-remove"
+      title="Import events from a file"
+      aria-label={`Import events into ${name}`}
+      onClick={() => {
+        onImport(target.id)
+      }}
+    >
+      <svg viewBox="0 0 16 16">
+        <path d="M8 3v10M3 8h10" />
+      </svg>
+    </button>
+  )
+}
 
 function CalendarRow({
   sources,
@@ -123,6 +154,7 @@ function AccountGroup({
             !
           </button>
         )}
+        <ImportButton name={account.email} calendars={calendars} onImport={props.onImport} />
         <button
           type="button"
           className="account-remove"
@@ -315,6 +347,7 @@ function MacGroup({
           <span className="account-email">{macAccountName(account)}</span>
           <span className="account-provider">This Mac</span>
         </span>
+        <ImportButton name={macAccountName(account)} calendars={calendars} onImport={props.onImport} />
       </div>
       <ul className="account-list">
         {calendars.map((c) => (

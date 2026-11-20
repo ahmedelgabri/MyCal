@@ -24,6 +24,7 @@ export interface CommandContext {
   openSettings: () => void
   toggleSidebar: () => void
   refresh: () => void
+  importFile: () => void
   /** Shows another person's calendar until MyCal quits. */
   showPerson: (address: string) => void
 }
@@ -56,6 +57,7 @@ function allCommands(context: CommandContext): Command[] {
       run: context.toggleSidebar,
     },
     { id: 'refresh', label: 'Refresh', ...withHint(keyFor('refresh')), run: context.refresh },
+    { id: 'import', label: 'Import events from a file', run: context.importFile },
   ]
 }
 

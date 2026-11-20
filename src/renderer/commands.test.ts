@@ -14,6 +14,7 @@ function context(): CommandContext {
     openSettings: vi.fn<() => void>(),
     toggleSidebar: vi.fn<() => void>(),
     refresh: vi.fn<() => void>(),
+    importFile: vi.fn<() => void>(),
     showPerson: vi.fn<(address: string) => void>(),
   }
 }

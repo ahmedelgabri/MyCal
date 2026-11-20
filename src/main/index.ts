@@ -4,6 +4,7 @@ import path from 'node:path'
 import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 
 import { showDockIcon, showMenuBarIcon } from './brand'
+import { fileOpened } from './import-files'
 import { registerIpc } from './ipc'
 import { installMenu } from './menu'
 import { blockRemoteFetch, readTestMode } from './test-mode'
@@ -94,6 +95,12 @@ function openWindow(): void {
   win.show()
   win.focus()
 }
+
+// macOS can hand over a file before MyCal is ready, so this listens from the first line on.
+app.on('open-file', (event, file) => {
+  event.preventDefault()
+  fileOpened(file)
+})
 
 async function start(): Promise<void> {
   await app.whenReady()

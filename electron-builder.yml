@@ -15,6 +15,12 @@ mac:
   # from it. Building it needs Xcode 26 or later. build/icon.icns is still packed for older macOS.
   icon: build/icon.icon
   category: public.app-category.productivity
+  # MyCal can open an .ics file to import it. `Alternate` leaves the Mac's own app for these files as it is.
+  fileAssociations:
+    - ext: ics
+      name: Calendar file
+      role: Viewer
+      rank: Alternate
   minimumSystemVersion: '14.0'
   target:
     - target: dmg

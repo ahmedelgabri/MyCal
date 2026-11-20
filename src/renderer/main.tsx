@@ -7,7 +7,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
 import { isFeedSource } from '../shared/sources'
-import type { MacCalendars, Provider, SyncStatus } from '../shared/types'
+import type { ImportFile, MacCalendars, Provider, SyncStatus } from '../shared/types'
 import { App, type Toast } from './App'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openColorPicker } from './ColorPicker'
@@ -19,6 +19,8 @@ import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
 import { isDayFirst } from './go-to-date'
 import { openGoogleSetup } from './GoogleSetup'
+import { spanOf } from './import-events'
+import { openImportDialog } from './ImportDialog'
 import { createMiniMonthState } from './MiniMonth'
 import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './SettingsDialog'
@@ -105,6 +107,9 @@ window.calendar.onOpenCommandMenu(() => {
     toggleSidebar,
     refresh: () => {
       void refresh()
+    },
+    importFile: () => {
+      void chooseAndImport()
     },
     showPerson: (address) => {
       void lookUpPerson(address, false)
@@ -298,6 +303,7 @@ flushSync(() => {
       }}
       sync={syncStatus}
       refreshing={refreshing}
+      onDropFile={importDropped}
       onRetrySync={() => {
         void refresh()
       }}
@@ -329,6 +335,9 @@ flushSync(() => {
         },
         onColor: (sourceId, anchor) => {
           void changeColor(sourceId, anchor)
+        },
+        onImport: (sourceId) => {
+          void chooseAndImport(sourceId)
         },
         onRequestMacAccess: () => {
           void requestMacAccess()
@@ -452,6 +461,65 @@ async function removeFeed(feed: { id: string; title: string }): Promise<void> {
   await loadFeeds()
 }
 
+const count = (n: number): string => `${n} ${n === 1 ? 'event' : 'events'}`
+
+/**
+ * Shows what is in a file, asks where it goes and copies the events there. `sourceId` is the calendar
+ * picked at first; without it, the first one that can be written to.
+ */
+async function importFile(file: ImportFile | null, sourceId?: string): Promise<void> {
+  if (!file) return
+  const calendars = sources.writableCalendars()
+  const [firstCalendar] = calendars
+  if (file.events.length === 0) toast(`${file.name} has no events.`)
+  else if (!firstCalendar) toast('There is no calendar that MyCal can write to.')
+  if (file.events.length === 0 || !firstCalendar) return
+  const span = spanOf(file.events)
+  // What MyCal holds says which events a calendar has already; without it every event counts as new.
+  const known = await window.calendar
+    .events(span.start.toISOString(), span.end.toISOString())
+    .then((result) => result.events)
+    .catch(() => [])
+  const choice = await openImportDialog({
+    file,
+    calendars,
+    sourceId: sourceId ?? firstCalendar.sourceId,
+    known,
+    use24Hour: settings.get().use24Hour,
+  })
+  if (!choice) return
+  toast(`Importing ${count(choice.events.length)}…`)
+  const result = await window.calendar.importEvents(choice.sourceId, choice.events, choice.again)
+  const [failure] = result.failed
+  toast(
+    failure
+      ? `Imported ${count(result.imported)}. ${result.failed.length} could not be imported: ${failure.title}: ${failure.message}`
+      : `Imported ${count(result.imported)}.`,
+  )
+  const [first] = choice.events
+  if (first && result.imported > 0) view.gotoDate(new Date(first.start))
+}
+
+/** Runs an import and says what went wrong with the file, such as text that is no calendar. */
+async function importing(file: Promise<ImportFile | null>, sourceId?: string): Promise<void> {
+  try {
+    await importFile(await file, sourceId)
+  } catch (error) {
+    toast(errorText(error))
+  }
+}
+const chooseAndImport = async (sourceId?: string): Promise<void> =>
+  importing(window.calendar.chooseImportFile(), sourceId)
+function importDropped(name: string, text: string): void {
+  void importing(window.calendar.readImport(name, text))
+}
+window.calendar.onImport(() => {
+  void chooseAndImport()
+})
+window.calendar.onImportFile(() => {
+  void importing(window.calendar.takeImportFile())
+})
+
 async function removeAccount(account: { id: string; email: string }): Promise<void> {
   if (!(await confirmAction(`Remove ${account.email} from this computer?`, 'Remove'))) return
   await window.calendar.removeAccount(account.id)
@@ -503,6 +571,8 @@ async function loadFeeds(): Promise<void> {
 const savedView = readSetting(VIEW_KEY)
 if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
 await loadCalendars()
+// MyCal was opened with a file: the calendars it can go to are known now.
+void importing(window.calendar.takeImportFile())
 // After a reload of the window, the main process already knows whether the accounts answer.
 const knownStatus = await window.calendar.syncStatus()
 syncStatus.setState(() => knownStatus)

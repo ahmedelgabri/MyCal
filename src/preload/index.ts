@@ -106,6 +106,20 @@ const api: CalendarApi = {
     })
   },
   refresh: async () => invoke('refresh'),
+  onImport: (listener) => {
+    ipcRenderer.on(channels.onImport, () => {
+      listener()
+    })
+  },
+  onImportFile: (listener) => {
+    ipcRenderer.on(channels.onImportFile, () => {
+      listener()
+    })
+  },
+  takeImportFile: async () => invoke('takeImportFile'),
+  chooseImportFile: async () => invoke('chooseImportFile'),
+  readImport: async (name, text) => invoke('readImport', name, text),
+  importEvents: async (sourceId, events, again) => invoke('importEvents', sourceId, events, again),
   onZoom: (listener) => {
     ipcRenderer.on(channels.onZoom, (_event, step: number) => {
       listener(step)

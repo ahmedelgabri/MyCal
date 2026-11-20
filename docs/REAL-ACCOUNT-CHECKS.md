@@ -56,6 +56,9 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 ## The app itself
 
 - [ ] **Newer release:** with an older release installed, start MyCal after a newer one is published. The line "A newer MyCal is out" shows; "See the release" opens its page. "Later" hides it.
+- [ ] **Import to Google:** import an `.ics` file with a single event, a weekly series that leaves a day out, and an event with guests. The events are on the calendar, the series skips that day, no guest is on the copies and nobody got an email. Import the same file again: MyCal names all of them as already there. Choose "Import them again": each event is there twice.
+- [ ] **Import to a calendar on this Mac:** the same file into an iCloud calendar. The series is there and skips the day it leaves out.
+- [ ] **Open from Finder:** in a release build, right-click an `.ics` file → Open With → MyCal. MyCal comes to the front with the import dialog, also when it was not running.
 - [ ] **Homebrew:** `HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew install --cask ahmedelgabri/tap/mycal` installs the newest release, and the app then shows the upgrade command when a newer one is out.
 - [x] **Signed release:** download the DMG of a release made after the signing secrets were set. It opens without the "unverified developer" warning; `spctl --assess --type execute -vv /Applications/MyCal.app` says "Notarized Developer ID".
 - [ ] **Permissions under the hardened runtime:** in that build, "Connect calendars on this Mac" still brings the macOS question and the calendars show; the same for Contacts in Settings.

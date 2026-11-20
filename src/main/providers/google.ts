@@ -542,6 +542,28 @@ export function createGoogle(
       return event
     },
 
+    async importEvent(accessToken, calendarId, event, keepUid) {
+      // A series keeps its hour across a clock change only with the zone it was made in.
+      const zone = event.timeZone ?? localTimeZone()
+      const time = (value: string): GoogleTime => (event.allDay ? { date: value } : { dateTime: value, timeZone: zone })
+      const body = {
+        summary: event.title,
+        location: event.location ?? '',
+        description: event.description ?? '',
+        transparency: event.busy ? 'opaque' : 'transparent',
+        start: time(event.start),
+        end: time(event.end),
+        ...(event.series
+          ? { recurrence: [...event.series.lines, ...event.series.skipped.map((start) => exdateFor(time(start)))] }
+          : {}),
+      }
+      // Google's import is made for this: a private copy that keeps the UID. A second copy of an event
+      // the calendar has cannot keep it, so that one is a plain new event.
+      await (keepUid
+        ? postJson(eventUrl(api, calendarId, 'import'), accessToken, { ...body, iCalUID: event.uid })
+        : postJson(eventUrl(api, calendarId), accessToken, body))
+    },
+
     async updateEvent(accessToken, calendarId, { id, previous, fields, scope }) {
       const query = sendUpdates(fields, previous)
       const attendees = (event: GoogleEvent): { attendees?: Attendees } =>

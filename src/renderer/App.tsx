@@ -37,6 +37,8 @@ interface Props {
   /** True while a refresh the user asked for runs. */
   refreshing: Pick<ReadonlyStore<boolean>, 'get' | 'subscribe'>
   onRetrySync: () => void
+  /** An .ics file was dropped on the window. Must stay the same function. */
+  onDropFile: (name: string, text: string) => void
   onSignInAgain: (account: AccountWithCalendars) => void
   topBar: Omit<TopBarProps, 'settings'>
   calendar: ComponentProps<typeof CalendarView>
@@ -88,6 +90,36 @@ function useSidebarPeek(peeking: Store<boolean>): void {
 /**
  * MyCal's window: the sidebar with the mini month and calendar lists, the top bar, and the calendar.
  */
+/** An .ics file dropped anywhere on the window is imported. Other files and plain drags are left alone. */
+function useFileDrop(onFile: (name: string, text: string) => void): void {
+  useEffect(() => {
+    const stopped = new AbortController()
+    const { signal } = stopped
+    const hasFiles = (e: DragEvent): boolean => e.dataTransfer?.types.includes('Files') === true
+    // Without this the window would not take the drop, and the file would open in place of MyCal.
+    window.addEventListener(
+      'dragover',
+      (e) => {
+        if (hasFiles(e)) e.preventDefault()
+      },
+      { signal },
+    )
+    window.addEventListener(
+      'drop',
+      (e) => {
+        if (!hasFiles(e)) return
+        e.preventDefault()
+        const file = [...(e.dataTransfer?.files ?? [])].find((dropped) => dropped.name.toLowerCase().endsWith('.ics'))
+        if (file) void file.text().then((text) => onFile(file.name, text))
+      },
+      { signal },
+    )
+    return (): void => {
+      stopped.abort()
+    }
+  }, [onFile])
+}
+
 export function App(props: Props): JSX.Element {
   const { settings, sidebarPeeking } = props
   const { sidebarSide, sidebarHidden, revealSidebarAtEdge, use24Hour } = useSelector(settings.state)
@@ -104,6 +136,7 @@ export function App(props: Props): JSX.Element {
   useConnection(props.connection)
   useSidebarPeek(sidebarPeeking)
   useMenuPointer()
+  useFileDrop(props.onDropFile)
   const { EventPopover } = props
 
   return (

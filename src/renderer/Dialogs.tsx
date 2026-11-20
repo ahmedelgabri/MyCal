@@ -22,13 +22,13 @@ import { ListSelect } from './ListSelect'
 import { openPopup } from './popup'
 import { SearchList } from './SearchList'
 
-type Close<T> = (value: T | null) => void
+export type Close<T> = (value: T | null) => void
 
 /**
  * A modal dialog with a title. Escape cancels. A click outside cancels too, unless it is a `form`: what
  * was typed there must not be lost to a stray click. A form that is `dirty` asks before Escape discards it.
  */
-function Modal<T>({
+export function Modal<T>({
   close,
   title,
   className,
@@ -252,7 +252,7 @@ const BLOCK_MODES: { mode: BlockMode; label: string; hint: string }[] = [
   { mode: 'details', label: 'Copy details', hint: 'Shows the title, location and description' },
 ]
 
-function Row({ label, children }: { label: string; children: ReactNode }): JSX.Element {
+export function Row({ label, children }: { label: string; children: ReactNode }): JSX.Element {
   return (
     <div className="grid grid-cols-[6rem_1fr] items-center gap-3">
       <span className="text-muted-foreground">{label}</span>
@@ -261,7 +261,7 @@ function Row({ label, children }: { label: string; children: ReactNode }): JSX.E
   )
 }
 
-const calendarOptions = (calendars: CalendarChoice[]): { label: string; value: string }[] =>
+export const calendarOptions = (calendars: CalendarChoice[]): { label: string; value: string }[] =>
   calendars.map((c) => ({ label: c.label, value: c.sourceId }))
 
 function BlockDialog({

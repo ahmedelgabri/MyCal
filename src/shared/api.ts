@@ -13,6 +13,9 @@ import type {
   EventsResult,
   GoogleClient,
   GoogleClientStatus,
+  ImportFile,
+  ImportResult,
+  ImportedEvent,
   InviteReply,
   MacAccess,
   MacCalendars,
@@ -111,6 +114,18 @@ export interface CalendarApi {
   onOpenSettings(listener: () => void): void
   /** View > Toggle Sidebar (⌘\\). */
   onToggleSidebar(listener: () => void): void
+  /** File > Import… */
+  onImport(listener: () => void): void
+  /** A file was opened from Finder; `takeImportFile` has it. */
+  onImportFile(listener: () => void): void
+  /** The file opened from Finder, once; null when there is none. */
+  takeImportFile(): Promise<ImportFile | null>
+  /** Asks the user for an .ics file; null when they pick none. */
+  chooseImportFile(): Promise<ImportFile | null>
+  /** Reads the text of an .ics file dropped on the window. */
+  readImport(name: string, text: string): Promise<ImportFile>
+  /** Copies events to a calendar. Those whose UID is in `again` are on it already and get a second copy. */
+  importEvents(sourceId: string, events: ImportedEvent[], again: string[]): Promise<ImportResult>
   /** View > Refresh (⌘R). */
   onRefresh(listener: () => void): void
   /** Asks every account and link for changes now, and sends what waits. Answers when they have answered. */
@@ -176,6 +191,12 @@ export const channels = {
   onZoom: 'menu:zoom',
   onToggleSidebar: 'menu:toggle-sidebar',
   onRefresh: 'menu:refresh',
+  onImport: 'menu:import',
+  onImportFile: 'import:file-opened',
+  takeImportFile: 'import:take-file',
+  chooseImportFile: 'import:choose-file',
+  readImport: 'import:read',
+  importEvents: 'import:events',
   refresh: 'sync:refresh',
   onEventsChanged: 'events:changed',
   onMacCalendarsChanged: 'mac:changed',
