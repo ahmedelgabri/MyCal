@@ -18,7 +18,28 @@ jobs:
   check:
     name: Types, lint, format and tests
     runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.changes.outputs.app }}
     steps:
+      # The macOS job is the costly one, and a change to the docs alone gives nothing to build or release.
+      # `main` is compared with the last release and not with the push before: a run that was cancelled
+      # made no release, so its commits still need one. When in doubt, the app is built.
+      - name: See whether anything but the docs changed
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            base="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty' || true)"
+          else
+            base=main
+          fi
+          app=true
+          if [[ -n "$base" ]] && files="$(gh api "repos/$GH_REPO/compare/$base...$GITHUB_SHA" --jq '.files[].filename')"; then
+            if [[ -n "$files" ]] && ! grep -qvE '^docs/|\.md$' <<< "$files"; then app=false; fi
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Later steps never push, so the job token is not left in the git config.
@@ -44,6 +65,8 @@ jobs:
   build:
     name: Build and test the macOS app
     needs: check
+    # A job that is skipped counts as passed for the checks a pull request needs.
+    if: needs.check.outputs.app == 'true'
     # Apple Silicon, with Xcode for the Swift EventKit helper.
     runs-on: macos-latest
     steps:
