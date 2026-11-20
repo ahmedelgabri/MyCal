@@ -56,7 +56,7 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 ## The app itself
 
 - [ ] **Newer release:** with an older release installed, start MyCal after a newer one is published. The line "A newer MyCal is out" shows; "See the release" opens its page. "Later" hides it.
-- [ ] **Homebrew:** with `HOMEBREW_GITHUB_API_TOKEN` set, `brew install --cask ahmedelgabri/tap/mycal` installs the newest release, and the app then shows the upgrade command when a newer one is out.
+- [ ] **Homebrew:** `HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew install --cask ahmedelgabri/tap/mycal` installs the newest release, and the app then shows the upgrade command when a newer one is out.
 - [x] **Signed release:** download the DMG of a release made after the signing secrets were set. It opens without the "unverified developer" warning; `spctl --assess --type execute -vv /Applications/MyCal.app` says "Notarized Developer ID".
 - [ ] **Permissions under the hardened runtime:** in that build, "Connect calendars on this Mac" still brings the macOS question and the calendars show; the same for Contacts in Settings.
 - [x] **Keychain after an update:** install the next signed release over it. macOS does not ask for the login password again.

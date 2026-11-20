@@ -22,7 +22,7 @@ it('finds a newer release in the cask, with its release page', async () => {
 
 it('gives the Homebrew command only to an install made with Homebrew', async () => {
   await expect(findUpdate(from('0.2.0-413.gabcdef1', true))).resolves.toMatchObject({
-    command: 'brew upgrade --cask ahmedelgabri/tap/mycal',
+    command: 'HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew upgrade --cask ahmedelgabri/tap/mycal',
   })
 })
 

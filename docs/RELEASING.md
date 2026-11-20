@@ -8,7 +8,7 @@
 
 **Homebrew cask.** After each release CI writes `Casks/mycal.rb` in the public tap [ahmedelgabri/homebrew-tap](https://github.com/ahmedelgabri/homebrew-tap), from `scripts/homebrew-cask.mjs`. The cask does two jobs: Homebrew installs from it, and MyCal reads its version once a day to tell people that a newer release is out. It needs one more secret, `HOMEBREW_TAP_TOKEN`: a fine-grained GitHub token with read and write access to **Contents** of the tap repository only. Without the secret the release is made and the cask stays as it is.
 
-While this repository is private, the cask downloads the DMG through the GitHub API with the token of the person who installs it (`HOMEBREW_GITHUB_API_TOKEN`). When the repository is public, the cask can point at the release's download address and needs no token.
+While this repository is private, the cask downloads the DMG through the GitHub API with the token of the person who installs it: `HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew install --cask ahmedelgabri/tap/mycal`. When the repository is public, the cask can point at the release's download address and needs no token.
 
 **Signing.** A release is signed with an Apple **Developer ID Application** certificate and notarized by Apple. CI does both for every push to `main`, with the five secrets below. Every other branch and pull request is built with `pnpm dist:unsigned` and signed ad hoc: such a build shows the "unverified developer" warning on any Mac but the one that built it.
 

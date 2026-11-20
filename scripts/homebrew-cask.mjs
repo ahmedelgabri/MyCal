@@ -38,8 +38,9 @@ export function cask({ version, sha256, assetUrl }) {
   ]
 
   caveats <<~EOS
-    MyCal's repository is private. To install or upgrade it, set HOMEBREW_GITHUB_API_TOKEN
-    to a GitHub token that can read ahmedelgabri/MyCal.
+    MyCal's repository is private. To install or upgrade it, give Homebrew a GitHub token
+    that can read ahmedelgabri/MyCal:
+      HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew upgrade --cask ahmedelgabri/tap/mycal
   EOS
 end
 `

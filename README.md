@@ -32,10 +32,10 @@ Apple Silicon only, macOS 14 or later.
 ### Or with Homebrew
 
 ```bash
-brew install --cask ahmedelgabri/tap/mycal
+HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew install --cask ahmedelgabri/tap/mycal
 ```
 
-While this repository is private, Homebrew needs `HOMEBREW_GITHUB_API_TOKEN` set to a GitHub token that can read it. Without one, use the download.
+While this repository is private, Homebrew needs a GitHub token that can read it. The command takes yours from the [GitHub CLI](https://cli.github.com) (`gh auth login` first). Without it, use the download.
 
 ### First start
 
@@ -51,7 +51,11 @@ macOS also asks once for your login password, so MyCal can keep its key in the K
 
 ### Updates
 
-MyCal says when a newer release is out and links to it. It installs nothing by itself: download the new DMG, or run `brew upgrade --cask ahmedelgabri/tap/mycal`.
+MyCal says when a newer release is out and links to it. It installs nothing by itself: download the new DMG, or upgrade with Homebrew:
+
+```bash
+HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew upgrade --cask ahmedelgabri/tap/mycal
+```
 
 ### Good to know
 
