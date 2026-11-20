@@ -468,8 +468,9 @@ async function refreshAccounts(): Promise<void> {
 
 async function loadMacCalendars(): Promise<void> {
   await sources.loadMacCalendars()
-  // Mac calendar colors arrive after the first render.
-  view.redraw()
+  // Mac calendar colors arrive after the first render. Only what changed is drawn again: macOS reports
+  // many changes while an account syncs, and drawing everything each time makes the grid jump.
+  view.reload()
 }
 
 const savedView = readSetting(VIEW_KEY)

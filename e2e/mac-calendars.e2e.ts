@@ -11,6 +11,18 @@ const macCalendar: MacData = {
 }
 test.use({ macCalendar })
 
+const allDayEvent = (id: string, title: string): MacData['events'][number] => ({
+  id,
+  calendarId: 'home',
+  title,
+  start: today(12),
+  end: today(36),
+  allDay: true,
+  busy: true,
+  recurring: false,
+  editable: true,
+})
+
 test('shows an event added in macOS Calendar without being asked', async ({ page, macFile }) => {
   await expect(page.locator('.sidebar')).toContainText('Home')
 
@@ -27,6 +39,25 @@ test('shows an event added in macOS Calendar without being asked', async ({ page
   }
   await writeFile(macFile, JSON.stringify({ ...macCalendar, events: [dentist] }))
   await expect(page.locator('.ev-title', { hasText: 'Dentist' })).toBeVisible()
+})
+
+test('leaves the events on screen as they are when macOS Calendar changes', async ({ page, macFile }) => {
+  const events = [
+    allDayEvent('holiday', 'Holiday'),
+    { ...allDayEvent('lunch', 'Lunch'), end: today(13), allDay: false },
+  ]
+  await writeFile(macFile, JSON.stringify({ ...macCalendar, events }))
+  const lunch = page.locator('.nt-event', { hasText: 'Lunch' })
+  await expect(lunch).toBeVisible()
+  // A mark on the element itself: it is gone if MyCal draws every event again. That also empties the
+  // all-day row for a moment, so the grid jumps at each change while an account syncs.
+  await lunch.evaluate((el: HTMLElement) => {
+    el.dataset['mark'] = 'same element'
+  })
+
+  await writeFile(macFile, JSON.stringify({ ...macCalendar, events: [...events, allDayEvent('birthday', 'Birthday')] }))
+  await expect(page.locator('.ev-title', { hasText: 'Birthday' })).toBeVisible()
+  await expect(lunch).toHaveAttribute('data-mark', 'same element')
 })
 
 test('shows a calendar added in macOS Calendar without being asked', async ({ page, macFile }) => {
