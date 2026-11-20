@@ -3,8 +3,9 @@ import { defineConfig } from '@playwright/test'
 export default defineConfig({
   testDir: 'e2e',
   testMatch: '**/*.e2e.ts',
-  // One Electron window at a time keeps runs stable on a laptop and on CI.
-  workers: 1,
+  // Each test has its own profile and its own stand-ins, so two can run at once. More windows than that
+  // compete for the CPU, and the panning tests depend on timing.
+  workers: 2,
   timeout: 60_000,
   forbidOnly: true,
   reporter: 'list',
