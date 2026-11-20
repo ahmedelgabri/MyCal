@@ -14,6 +14,7 @@ export type ShortcutAction =
   | 'commandMenu'
   | 'settings'
   | 'toggleSidebar'
+  | 'refresh'
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomReset'
@@ -38,6 +39,7 @@ export const SHORTCUTS: readonly ShortcutInfo[] = [
   { action: 'commandMenu', label: 'Command menu', key: 'Cmd+K', menuId: 'command-menu' },
   { action: 'settings', label: 'Settings', key: 'Cmd+,', menuId: 'settings' },
   { action: 'toggleSidebar', label: 'Hide or show the sidebar', key: 'Cmd+\\', menuId: 'toggle-sidebar' },
+  { action: 'refresh', label: 'Refresh', key: 'Cmd+R', menuId: 'refresh' },
   { action: 'zoomIn', label: 'Zoom in', key: 'Cmd+Plus', menuId: 'zoom-in' },
   { action: 'zoomOut', label: 'Zoom out', key: 'Cmd+-', menuId: 'zoom-out' },
   { action: 'zoomReset', label: 'Actual size', key: 'Cmd+0', menuId: 'zoom-reset' },

@@ -15,12 +15,15 @@ export interface CommandContext {
   dayFirst: boolean
   dayCount: number
   /** The key for an action, as shown to the user; empty when it has none. */
-  keyFor: (action: 'today' | 'dayView' | 'weekView' | 'monthView' | 'yearView' | 'settings' | 'toggleSidebar') => string
+  keyFor: (
+    action: 'today' | 'dayView' | 'weekView' | 'monthView' | 'yearView' | 'settings' | 'toggleSidebar' | 'refresh',
+  ) => string
   goTo: (date: Date) => void
   showView: (view: 'timeGridDay' | 'timeGridDays' | 'timeGridWeek' | 'dayGridMonth' | 'multiMonthYear') => void
   newEvent: () => void
   openSettings: () => void
   toggleSidebar: () => void
+  refresh: () => void
   /** Shows another person's calendar until MyCal quits. */
   showPerson: (address: string) => void
 }
@@ -52,6 +55,7 @@ function allCommands(context: CommandContext): Command[] {
       ...withHint(keyFor('toggleSidebar')),
       run: context.toggleSidebar,
     },
+    { id: 'refresh', label: 'Refresh', ...withHint(keyFor('refresh')), run: context.refresh },
   ]
 }
 

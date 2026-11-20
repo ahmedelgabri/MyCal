@@ -22,6 +22,7 @@ const DEFAULT_KEYS: Record<string, string> = {
   settings: 'Cmd+,',
   'command-menu': 'Cmd+K',
   'toggle-sidebar': 'Cmd+\\',
+  refresh: 'Cmd+R',
   'zoom-in': 'Cmd+Plus',
   'zoom-out': 'Cmd+-',
   'zoom-reset': 'Cmd+0',
@@ -83,11 +84,19 @@ export function installMenu(keys: Record<string, string> = {}): void {
         item('command-menu', 'Command Menu…', () => send(channels.onOpenCommandMenu)),
         { type: 'separator' },
         item('toggle-sidebar', 'Toggle Sidebar', () => send(channels.onToggleSidebar)),
+        item('refresh', 'Refresh', () => send(channels.onRefresh)),
         { type: 'separator' },
         ...zoomItems,
         { type: 'separator' },
         { role: 'togglefullscreen' },
-        ...(app.isPackaged ? [] : ([{ type: 'separator' }, { role: 'reload' }, { role: 'toggleDevTools' }] as const)),
+        ...(app.isPackaged
+          ? []
+          : ([
+              { type: 'separator' },
+              // ⌘R is Refresh.
+              { role: 'reload', accelerator: 'Cmd+Shift+R' },
+              { role: 'toggleDevTools' },
+            ] as const)),
       ],
     },
     { role: 'windowMenu' },

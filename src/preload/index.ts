@@ -100,6 +100,12 @@ const api: CalendarApi = {
       listener()
     })
   },
+  onRefresh: (listener) => {
+    ipcRenderer.on(channels.onRefresh, () => {
+      listener()
+    })
+  },
+  refresh: async () => invoke('refresh'),
   onZoom: (listener) => {
     ipcRenderer.on(channels.onZoom, (_event, step: number) => {
       listener(step)

@@ -103,6 +103,9 @@ window.calendar.onOpenCommandMenu(() => {
       openSettings(settings)
     },
     toggleSidebar,
+    refresh: () => {
+      void refresh()
+    },
     showPerson: (address) => {
       void lookUpPerson(address, false)
     },
@@ -185,6 +188,28 @@ window.calendar.onSyncStatus((status) => {
 function syncNow(): void {
   void refreshAccounts()
 }
+/** The lists of calendars, from every place they come from. */
+const loadCalendars = async (): Promise<unknown> =>
+  Promise.all([loadMacCalendars(), refreshAccounts(), sources.loadFeeds()])
+// Shorter than this, the turning icon would not be seen.
+const REFRESH_SHOWN_MS = 600
+const refreshing = createStore(false)
+/** The user asks for everything again: the accounts, the links and the calendars on this Mac. */
+async function refresh(): Promise<void> {
+  if (refreshing.get()) return
+  refreshing.setState(() => true)
+  await Promise.allSettled([
+    window.calendar.refresh(),
+    loadCalendars(),
+    new Promise((resolve) => {
+      setTimeout(resolve, REFRESH_SHOWN_MS)
+    }),
+  ])
+  refreshing.setState(() => false)
+}
+window.calendar.onRefresh(() => {
+  void refresh()
+})
 const shownDates = createStore<ShownDates | null>(null)
 
 const viewRef = createRef<CalendarHandle>()
@@ -273,7 +298,10 @@ flushSync(() => {
         void menus.forCalendar(sourceId, anchor)
       }}
       sync={syncStatus}
-      onRetrySync={syncNow}
+      refreshing={refreshing}
+      onRetrySync={() => {
+        void refresh()
+      }}
       onSignInAgain={(account) => {
         void signInAgain(account)
       }}
@@ -475,7 +503,7 @@ async function loadMacCalendars(): Promise<void> {
 
 const savedView = readSetting(VIEW_KEY)
 if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
-await Promise.all([loadMacCalendars(), refreshAccounts(), sources.loadFeeds()])
+await loadCalendars()
 // After a reload of the window, the main process already knows whether the accounts answer.
 const knownStatus = await window.calendar.syncStatus()
 syncStatus.setState(() => knownStatus)

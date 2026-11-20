@@ -34,6 +34,8 @@ interface Props {
   sources: CalendarSourcesProps
   /** Whether the accounts can be reached, for the line at the bottom of the sidebar. */
   sync: Pick<ReadonlyStore<SyncStatus>, 'get' | 'subscribe'>
+  /** True while a refresh the user asked for runs. */
+  refreshing: Pick<ReadonlyStore<boolean>, 'get' | 'subscribe'>
   onRetrySync: () => void
   onSignInAgain: (account: AccountWithCalendars) => void
   topBar: Omit<TopBarProps, 'settings'>
@@ -131,7 +133,12 @@ export function App(props: Props): JSX.Element {
           <div className="sidebar-scroll" id="calendar-sources">
             <CalendarSources {...props.sources} />
           </div>
-          <SyncStatusLine status={props.sync} use24Hour={use24Hour} onRetry={props.onRetrySync} />
+          <SyncStatusLine
+            status={props.sync}
+            refreshing={props.refreshing}
+            use24Hour={use24Hour}
+            onRetry={props.onRetrySync}
+          />
         </aside>
         <main className="main">
           <header className="topbar" id="topbar">

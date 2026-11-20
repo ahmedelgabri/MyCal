@@ -111,6 +111,10 @@ export interface CalendarApi {
   onOpenSettings(listener: () => void): void
   /** View > Toggle Sidebar (⌘\\). */
   onToggleSidebar(listener: () => void): void
+  /** View > Refresh (⌘R). */
+  onRefresh(listener: () => void): void
+  /** Asks every account and link for changes now, and sends what waits. Answers when they have answered. */
+  refresh(): Promise<void>
   /** Events shown from this Mac's store turned out to have changed; fetch them again. */
   onEventsChanged(listener: () => void): void
   /** Something changed in macOS Calendar: a calendar was added, renamed, recolored or removed, or an event changed. */
@@ -171,6 +175,8 @@ export const channels = {
   onOpenCommandMenu: 'menu:open-command-menu',
   onZoom: 'menu:zoom',
   onToggleSidebar: 'menu:toggle-sidebar',
+  onRefresh: 'menu:refresh',
+  refresh: 'sync:refresh',
   onEventsChanged: 'events:changed',
   onMacCalendarsChanged: 'mac:changed',
   onNotice: 'notice',

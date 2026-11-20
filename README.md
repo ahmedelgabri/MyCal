@@ -192,6 +192,7 @@ Good to know:
 | `⌘K`                  | Command menu: go to a date or find a command |
 | `⌘,`                  | Settings                                     |
 | `⌘\`                  | Hide or show the sidebar                     |
+| `⌘R`                  | Refresh: ask all accounts for changes now    |
 | `⌘+` / `⌘−` / `⌘0`    | Zoom the time grid                           |
 
 The single-key shortcuts can be changed in Settings. [docs/FEATURES.md](docs/FEATURES.md) lists everything MyCal does.

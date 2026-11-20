@@ -7,6 +7,19 @@ async function openSettings(app: ElectronApplication, page: Page): Promise<Locat
   return page.getByRole('dialog', { name: 'Settings' })
 }
 
+test('shows that a refresh runs, from the menu and from the status line', async ({ app, page }) => {
+  const status = page.locator('.sync-status')
+  await expect(status).toHaveAttribute('aria-busy', 'false')
+
+  await clickMenuItem(app, 'refresh')
+  await expect(status).toHaveAttribute('aria-busy', 'true')
+  await expect(status).toHaveAttribute('aria-busy', 'false')
+
+  await status.click()
+  await expect(status).toHaveAttribute('aria-busy', 'true')
+  await expect(status).toHaveAttribute('aria-busy', 'false')
+})
+
 const left = async (page: Page, selector: string): Promise<number> =>
   (await page.locator(selector).boundingBox())?.x ?? Number.NaN
 

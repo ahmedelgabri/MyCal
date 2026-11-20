@@ -15,6 +15,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Remove an account | ✅ | Asks for confirmation. Removes it from this computer only. |
 | Every Google calendar | ✅ | Owned, shared and subscribed calendars. |
 | Calendars on this Mac | ✅ | Every macOS Calendar calendar through EventKit (iCloud, Exchange, local and others). Asks for permission first. |
+| Refresh by hand | 🧪 | MyCal asks the accounts for changes by itself, about once a minute. `⌘R`, View → Refresh, "Refresh" in the command menu or a click on the status line at the bottom of the sidebar asks all of them now: Google, the links and the calendars on this Mac. |
 | Show or hide a calendar | ✅ | Click the calendar in the sidebar. Remembered between launches. |
 | Order the sidebar | ✅ | Drag a group (a Google account, People, From a link, an account on this Mac) up or down, or a calendar inside its group. Remembered between launches. Lists of calendars elsewhere, and stacks of copies, follow this order. |
 | Right-click a calendar | ✅ | Show only this calendar, Change color, Hide, Make default for new events. |

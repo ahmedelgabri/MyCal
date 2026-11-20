@@ -13,6 +13,7 @@ function context(): CommandContext {
     newEvent: vi.fn<() => void>(),
     openSettings: vi.fn<() => void>(),
     toggleSidebar: vi.fn<() => void>(),
+    refresh: vi.fn<() => void>(),
     showPerson: vi.fn<(address: string) => void>(),
   }
 }
