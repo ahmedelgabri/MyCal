@@ -488,7 +488,9 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     changeView: (view: ViewName) => {
       switchView(view, anchor())
     },
-    redraw: () => calendar().refetchEvents(),
+    redraw: () => {
+      feed.redraw()
+    },
     applySettings: () => {
       applyViewOptions()
       // A new week start moves the week in view to start on that day; other settings leave a pan alone.

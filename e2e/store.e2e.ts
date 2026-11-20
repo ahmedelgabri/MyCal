@@ -54,6 +54,25 @@ test('draws only the event that changed, and leaves the others as they are', asy
   await expect(page.locator('.ev-title:visible')).toHaveText(['Daily sync', 'Lunch'])
 })
 
+test('leaves the other events as they are when a calendar is hidden', async ({ page, google }) => {
+  google.calendars[1]?.events.push({
+    id: 'retro',
+    summary: 'Retro',
+    start: { dateTime: today(15) },
+    end: { dateTime: today(16) },
+  })
+  await signIn(page)
+  const lunch = page.locator('.nt-event', { hasText: 'Lunch' })
+  await expect(lunch).toBeVisible()
+  await lunch.evaluate((el: HTMLElement) => {
+    el.dataset['mark'] = 'same element'
+  })
+
+  await page.locator('.sidebar').getByText('Team', { exact: true }).click()
+  await expect(page.locator('.ev-title', { hasText: 'Retro' })).toHaveCount(0)
+  await expect(lunch).toHaveAttribute('data-mark', 'same element')
+})
+
 test('shows the events it holds when Google cannot be reached', async ({ page, google }) => {
   await signIn(page)
   await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()

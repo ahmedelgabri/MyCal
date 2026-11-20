@@ -33,6 +33,8 @@ export interface EventFeed {
   source: (info: EventSourceFuncInfo) => Promise<EventInput[]>
   /** Fetches the dates on screen again and changes only what changed. */
   follow: () => Promise<void>
+  /** Draws the events it holds again, for a calendar that was hidden, moved or recolored. Changes only what changed. */
+  redraw: () => void
 }
 
 /** Where the calendar's events come from: fetched, kept for a redraw, and made into what FullCalendar draws. */
@@ -85,14 +87,32 @@ export function createEventFeed({ options, calendar, shownView, markYear }: Deps
   let onScreen: Drawn[] = []
 
   /**
-   * Fetches the dates on screen again and changes only what changed: an event that is the same stays as
-   * it is, with its element. A plain refetch would draw every event again, which flickers and takes an
-   * event away from under the pointer.
+   * Puts `events` on screen by changing only what differs from what is there: an event that is the same
+   * stays as it is, with its element. A plain refetch would draw every event again, which flickers, takes
+   * an event away from under the pointer and empties the all-day row for a moment.
    */
+  function change(events: CalendarEvent[]): void {
+    const next = drawnOf(events)
+    const { remove, add } = eventChanges(onScreen, next)
+    onScreen = next
+    for (const id of remove) calendar().getEventById(id)?.remove()
+    // `true` puts the event with the fetched ones, so the next fetch replaces it like them.
+    for (const item of add) calendar().addEvent(toInput(item), true)
+  }
+
+  // The year view draws dots and no events, so there is nothing on screen to change one by one.
+  const drawsEvents = (): boolean => calendar().view.type !== YEAR_VIEW
+
+  function redraw(): void {
+    // The events held are kept: when FullCalendar asks for them again, it gets them without a fetch.
+    if (cache && drawsEvents()) change(cache.events)
+    else calendar().refetchEvents()
+  }
+
+  /** Fetches the dates on screen again and changes only what changed. */
   async function followChanges(): Promise<void> {
     const held = cache
-    // Nothing drawn from a fetch yet, or the year view, which draws dots and no events.
-    if (!held || calendar().view.type === YEAR_VIEW) {
+    if (!held || !drawsEvents()) {
       cache = undefined
       calendar().refetchEvents()
       return
@@ -101,12 +121,7 @@ export function createEventFeed({ options, calendar, shownView, markYear }: Deps
       const fresh = await fetchEvents(held.key, held.start, held.end)
       // The view moved to other dates meanwhile; its own fetch has the new events.
       if (cache?.events !== fresh) return
-      const next = drawnOf(fresh)
-      const { remove, add } = eventChanges(onScreen, next)
-      onScreen = next
-      for (const id of remove) calendar().getEventById(id)?.remove()
-      // `true` puts the event with the fetched ones, so the next fetch replaces it like them.
-      for (const item of add) calendar().addEvent(toInput(item), true)
+      change(fresh)
     } catch {
       // The main process did not answer; a plain fetch reports that the usual way.
       cache = undefined
@@ -158,5 +173,5 @@ export function createEventFeed({ options, calendar, shownView, markYear }: Deps
     return []
   }
 
-  return { source, follow: followChanges }
+  return { source, follow: followChanges, redraw }
 }
