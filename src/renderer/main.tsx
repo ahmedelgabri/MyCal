@@ -189,8 +189,7 @@ function syncNow(): void {
   void refreshAccounts()
 }
 /** The lists of calendars, from every place they come from. */
-const loadCalendars = async (): Promise<unknown> =>
-  Promise.all([loadMacCalendars(), refreshAccounts(), sources.loadFeeds()])
+const loadCalendars = async (): Promise<unknown> => Promise.all([loadMacCalendars(), refreshAccounts(), loadFeeds()])
 // Shorter than this, the turning icon would not be seen.
 const REFRESH_SHOWN_MS = 600
 const refreshing = createStore(false)
@@ -369,7 +368,7 @@ window.calendar.onEventsChanged(() => {
 })
 window.calendar.onNotice(toast)
 window.calendar.onFeedsChanged(() => {
-  void sources.loadFeeds()
+  void loadFeeds()
 })
 window.calendar.onMacCalendarsChanged(() => {
   void loadMacCalendars()
@@ -440,8 +439,7 @@ async function addFeed(): Promise<void> {
   if (asked === null) return
   try {
     const feed = await window.calendar.addFeed(asked.link, asked.title)
-    await sources.loadFeeds()
-    view.reload()
+    await loadFeeds()
     toast(`Added ${feed.title}`)
   } catch (error) {
     toast(errorText(error))
@@ -451,8 +449,7 @@ async function addFeed(): Promise<void> {
 async function removeFeed(feed: { id: string; title: string }): Promise<void> {
   if (!(await confirmAction(`Remove ${feed.title} from this computer?`, 'Remove'))) return
   await window.calendar.removeFeed(feed.id)
-  await sources.loadFeeds()
-  view.reload()
+  await loadFeeds()
 }
 
 async function removeAccount(account: { id: string; email: string }): Promise<void> {
@@ -476,29 +473,31 @@ async function changeColor(sourceId: string, anchor: DOMRect): Promise<void> {
   try {
     await window.calendar.setCalendarColor(sourceId, color)
 
-    if (isFeedSource(sourceId)) {
-      await sources.loadFeeds()
-      view.redraw()
-    } else if (sourceId.startsWith('mac:')) {
-      await loadMacCalendars()
-    } else {
-      await refreshAccounts()
-    }
+    if (isFeedSource(sourceId)) await loadFeeds()
+    else if (sourceId.startsWith('mac:')) await loadMacCalendars()
+    else await refreshAccounts()
   } catch (error) {
     toast(errorText(error))
   }
 }
 
-async function refreshAccounts(): Promise<void> {
-  await sources.loadAccounts()
+/**
+ * Reads a list of calendars again, then draws what changed. A calendar's color or name can change with
+ * no event changing, and the colors arrive after the first render. Only what changed is drawn: macOS
+ * reports many changes while an account syncs, and drawing everything each time makes the grid jump.
+ */
+async function reloadAfter(load: () => Promise<void>): Promise<void> {
+  await load()
   view.reload()
 }
-
+async function refreshAccounts(): Promise<void> {
+  await reloadAfter(async () => sources.loadAccounts())
+}
 async function loadMacCalendars(): Promise<void> {
-  await sources.loadMacCalendars()
-  // Mac calendar colors arrive after the first render. Only what changed is drawn again: macOS reports
-  // many changes while an account syncs, and drawing everything each time makes the grid jump.
-  view.reload()
+  await reloadAfter(async () => sources.loadMacCalendars())
+}
+async function loadFeeds(): Promise<void> {
+  await reloadAfter(async () => sources.loadFeeds())
 }
 
 const savedView = readSetting(VIEW_KEY)

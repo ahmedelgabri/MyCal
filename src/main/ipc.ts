@@ -269,21 +269,18 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
 
   // Timers stand still while the Mac sleeps. At wake, send what waits, fill the store if it is due and
   // have the window look for changes, instead of leaving each to its next turn.
-  const catchUp = (): void => {
+  // A refresh by hand does the same. The window shows that it runs, so this ends when the accounts and
+  // the links have answered.
+  const catchUp = async (): Promise<void> => {
     void writes.drain()
     fillStore()
-    syncChanges()
-    void feeds.refresh()
     eventsChanged()
-  }
-  powerMonitor.on('resume', catchUp)
-  // The window shows that a refresh runs, so this answers when the accounts and the links have.
-  ipcMain.handle(channels.refresh, async () => {
-    void writes.drain()
-    fillStore()
     await Promise.allSettled([accounts.syncChanges(), feeds.refresh()])
-    eventsChanged()
+  }
+  powerMonitor.on('resume', () => {
+    void catchUp()
   })
+  ipcMain.handle(channels.refresh, catchUp)
 
   ipcMain.handle(channels.createEvent, async (_e, sourceId: string, fields: EventFields): Promise<CalendarEvent> => {
     if (isMacSource(sourceId)) return macWriter.create(sourceId, fields)
