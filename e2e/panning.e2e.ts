@@ -39,6 +39,17 @@ async function firstDay(page: Page): Promise<Date> {
   return new Date(`${iso}T00:00:00`)
 }
 
+/** A slow vertical pan in many small steps, each drifting a little sideways, as a trackpad sends them. */
+async function driftDown(page: Page, steps: number): Promise<void> {
+  const move = async (left: number): Promise<void> => {
+    if (left <= 0) return
+    await page.mouse.wheel(1, 2)
+    await page.waitForTimeout(16)
+    await move(left - 1)
+  }
+  await move(steps)
+}
+
 /** A pan in small, slow steps, so it is a careful scroll and not a flick. */
 async function slowPan(page: Page, x: number): Promise<void> {
   const box = await boxOf(page.locator(GRID))
@@ -53,7 +64,7 @@ async function slowPan(page: Page, x: number): Promise<void> {
   await move(x)
 }
 
-test('pans the week diagonally; the day header and the hour labels each follow on one axis', async ({ page }) => {
+test('locks a diagonal pan to the direction it moves most; the day header follows it', async ({ page }) => {
   const week = await shownDays(page)
   const before = await positions(page)
   await pan(page, 320, 90)
@@ -69,11 +80,44 @@ test('pans the week diagonally; the day header and the hour labels each follow o
     .toBeLessThan(0.02)
   expect(await shownDays(page)).toHaveLength(7)
 
+  // The snap moves the grid over a few frames; the day header follows it.
+  await expect
+    .poll(async () => {
+      const { grid, header } = await positions(page)
+      return header - grid[0]
+    })
+    .toBe(0)
   const after = await positions(page)
   expect(after.grid[0]).toBeGreaterThan(before.grid[0])
-  expect(after.grid[1]).toBe(before.grid[1] + 90)
+  expect(after.grid[1]).toBe(before.grid[1])
   expect(after.header).toBe(after.grid[0])
   expect(after.hours).toBe(after.grid[1])
+})
+
+test('holds the days still through a slow vertical scroll with sideways drift', async ({ page }) => {
+  const week = await shownDays(page)
+  const before = await positions(page)
+  // Every step of a real trackpad pan drifts a little sideways; none of it may move the days.
+  await page.evaluate(() => {
+    const lefts: (number | undefined)[] = []
+    ;(window as unknown as { lefts: (number | undefined)[] }).lefts = lefts
+    const grid = document.querySelector<HTMLElement>('[data-pan-x][data-pan-y]')
+    window.addEventListener(
+      'scroll',
+      () => {
+        lefts.push(grid?.scrollLeft)
+      },
+      { capture: true, passive: true },
+    )
+  })
+  const box = await boxOf(page.locator(GRID))
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await driftDown(page, 20)
+
+  const lefts = await page.evaluate(() => (window as unknown as { lefts: (number | undefined)[] }).lefts)
+  expect(new Set(lefts)).toEqual(new Set([before.grid[0]]))
+  await expect.poll(async () => (await positions(page)).grid[1]).toBeGreaterThan(before.grid[1] + 20)
+  expect(await shownDays(page)).toEqual(week)
 })
 
 test('a flick comes to rest on a start of the week; a slow pan on any day', async ({ page }) => {
@@ -104,7 +148,7 @@ test('keeps panning past the days drawn at first, and the title follows', async 
   await pan(page, 300, 2, 35)
   await expect.poll(async () => page.locator('#title').textContent()).not.toBe(title)
   expect(await shownDays(page)).toHaveLength(7)
-  expect((await positions(page)).grid[1]).toBe(top + 70)
+  expect((await positions(page)).grid[1]).toBe(top)
 
   await page.locator('#today').click()
   await expect.poll(async () => page.locator('#title').textContent()).toBe(title)

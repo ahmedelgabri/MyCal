@@ -27,6 +27,16 @@ const FLICK_STEP_PX = 40
 const PAN_GAP_MS = 120
 /** A pan still for this long has come to rest; only then does it snap. */
 const REST_MS = 150
+/** A pan moves this far before its direction is fixed, so a slightly crooked gesture still pans one way. */
+const AXIS_LOCK_PX = 8
+
+/** A wheel step in pixels, for the line and page steps some mice send. */
+function wheelPixels(el: HTMLElement, e: WheelEvent, axis: 'x' | 'y'): number {
+  const delta = axis === 'x' ? e.deltaX : e.deltaY
+  if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) return delta * 16
+  if (e.deltaMode === WheelEvent.DOM_DELTA_PAGE) return delta * (axis === 'x' ? el.clientWidth : el.clientHeight)
+  return delta
+}
 
 interface Deps {
   /** The calendar's element, once it is on screen. */
@@ -145,6 +155,37 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
     let flick = false
     // True while a pan snaps itself into place; the scroll events of that are not the user's.
     let settling = false
+    // The direction the pan is locked to, and what it has moved before the direction was known.
+    let axis: 'x' | 'y' | undefined
+    let axisTimer: number | undefined
+    let movedX = 0
+    let movedY = 0
+    let pendingX = 0
+    let pendingY = 0
+    let gridEl: HTMLElement | undefined
+
+    function clearAxis(): void {
+      if (axisTimer !== undefined) window.clearTimeout(axisTimer)
+      axisTimer = undefined
+      axis = undefined
+    }
+
+    /** Ends the pan: the next wheel step picks a direction again, and a pan that moved sideways snaps. */
+    function endAxis(): void {
+      if (axisTimer !== undefined) window.clearTimeout(axisTimer)
+      axisTimer = undefined
+      if (!axis) return
+      const flicked = flick
+      const direction = wheelDirection
+      axis = undefined
+      flick = false
+      wheelDirection = 0
+      stopRest()
+      restTimer = window.setTimeout(() => {
+        restTimer = undefined
+        rest(flicked, direction)
+      }, REST_MS)
+    }
 
     // A flick goes on to the start of a week; a careful scroll rests on the nearest day. The other day
     // views have no week to go on to, so they rest on the nearest day in either case.
@@ -181,6 +222,7 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
     el()?.addEventListener(
       'wheel',
       (e) => {
+        if (e.ctrlKey) return
         stopRest()
         if (settling) {
           // The pan starts again: leave the snap where it is, so the wheel is not swallowed.
@@ -188,21 +230,55 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
           settling = false
           now?.grid.scrollTo({ left: now.grid.scrollLeft, behavior: 'instant' })
         }
-        if (Math.abs(e.deltaX) < 1) return
         const at = performance.now()
-        if (at - wheelAt > PAN_GAP_MS) {
+        const gap = at - wheelAt
+        if (gap > PAN_GAP_MS) {
+          clearAxis()
           const now = pan()
           startIndex = now ? columnAt(now.grid.scrollLeft, now.columnWidth, now.columns.length, now.visible) : undefined
+          gridEl = now?.grid
           wheelDirection = 0
           flick = false
+          movedX = 0
+          movedY = 0
+          pendingX = 0
+          pendingY = 0
         }
-        const gap = at - wheelAt
-        const speed = gap > 4 ? (Math.abs(e.deltaX) / gap) * 1000 : 0
-        if (Math.abs(e.deltaX) >= FLICK_STEP_PX || speed >= FLICK_SPEED) flick = true
-        wheelDirection = Math.sign(e.deltaX)
         wheelAt = at
+        if (!gridEl) return
+        // The wheel is MyCal's, not the browser's: the steps before the direction is known must not move the
+        // other axis, so they wait here and are applied on one axis once there is enough to choose it.
+        const stepX = wheelPixels(gridEl, e, 'x')
+        const stepY = wheelPixels(gridEl, e, 'y')
+        e.preventDefault()
+        if (!axis) {
+          pendingX += stepX
+          pendingY += stepY
+          movedX += Math.abs(stepX)
+          movedY += Math.abs(stepY)
+          if (movedX + movedY < AXIS_LOCK_PX) return
+          axis = movedX > movedY ? 'x' : 'y'
+          if (axis === 'x') gridEl.scrollLeft += pendingX
+          else gridEl.scrollTop += pendingY
+          pendingX = 0
+          pendingY = 0
+          if (axis === 'y') {
+            wheelDirection = 0
+            flick = false
+          }
+        } else if (axis === 'x') {
+          gridEl.scrollLeft += stepX
+        } else {
+          gridEl.scrollTop += stepY
+        }
+        if (axisTimer !== undefined) window.clearTimeout(axisTimer)
+        axisTimer = window.setTimeout(endAxis, PAN_GAP_MS)
+        if (axis === 'y' || Math.abs(stepX) < 1) return
+        const speed = gap > 4 ? (Math.abs(stepX) / gap) * 1000 : 0
+        if (Math.abs(stepX) >= FLICK_STEP_PX || speed >= FLICK_SPEED) flick = true
+        wheelDirection = Math.sign(stepX)
       },
-      { capture: true, passive: true, signal },
+      { capture: true, passive: false, signal },
     )
     // The title and the mini calendar follow the pan. Scroll events do not bubble, so these listen on the
     // way down.
@@ -224,33 +300,19 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
       },
       { capture: true, passive: true, signal },
     )
-    // A scroll can end between two steps of a mouse wheel, so the snap waits for the pan to be still.
-    // The drawn range moves only then too: moving it during a pan means setting the scroll position while
-    // the trackpad's momentum is still setting it.
+    // The smooth snap is the only scroll that ends without the wheel handler knowing.
     el()?.addEventListener(
       'scrollend',
       (e) => {
         const now = pan()
         if (!now || e.target !== now.grid) return
-        if (settling) {
-          settling = false
-          return
-        }
-        const flicked = flick
-        const direction = wheelDirection
-        wheelAt = 0
-        wheelDirection = 0
-        flick = false
-        stopRest()
-        restTimer = window.setTimeout(() => {
-          restTimer = undefined
-          rest(flicked, direction)
-        }, REST_MS)
+        if (settling) settling = false
       },
       { capture: true, passive: true, signal },
     )
     return (): void => {
       stopRest()
+      clearAxis()
       stopped.abort()
     }
   }

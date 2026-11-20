@@ -2,6 +2,16 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-19: A trackpad pan locks to the direction it started
+
+**Decision.** Once a pan has moved 8 pixels, it keeps to the axis it has moved most on until the fingers rest for 120 milliseconds. Sideways drift during a vertical scroll no longer moves the days, and vertical drift during a sideways pan no longer moves the hours. A new pan picks its direction again.
+
+**Why.** A trackpad never moves in a perfectly straight line. In the day and week views the sideways part of a vertical scroll moved the calendar a day at a time, which made panning feel loose. Apple Calendar locks a scroll to its first direction, and that is the feel wanted here.
+
+**How.** `use-panning.ts` takes the wheel from the browser with a non-passive listener. It holds the first 8 pixels of a pan and adds up both axes; then it fixes the direction to the axis that moved most and moves the grid itself on that axis for the rest of the pan. Holding the first steps means the other axis never moves, not even for a frame. After 120 milliseconds without a wheel step the lock ends, and a sideways pan snaps as before. Pinch to zoom (`ctrl` and the wheel) is left to the browser.
+
+**What it costs.** A pan follows each wheel step directly instead of using the browser's native smooth scroll, and its first 8 pixels do not move until the direction is known. A genuinely diagonal pan moves on one axis only, which is what a lock means.
+
 ## 2026-11-19: A flick pans a whole week; a careful scroll stops on any day
 
 **Decision.** In the week view, a fast sideways pan comes to rest at the start of the week it reached. A flick a little past a week's first day snaps back to that day; one that does not reach the next week goes on to it. A slower pan comes to rest on the nearest day, so the week can still begin on any day. The day and N-day views snap to the nearest day, because their window is not a calendar week. The month view keeps CSS scroll snap.
