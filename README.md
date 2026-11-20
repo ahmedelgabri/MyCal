@@ -116,7 +116,7 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 
 ### Your Google project
 
-- The client ID and secret you create identify **your** project to Google. Do not share them or a build made with them (`pnpm dist` with `.env.local` builds them in; releases never contain any).
+- The client ID and secret you create identify **your** project to Google. Do not share them or a build made with them (`pnpm dist` with `.env.local` builds them in; releases never contain any). To let someone else use your project, make a client for that person: [docs/SHARING.md](docs/SHARING.md).
 - Google shows an "unverified app" warning when you sign in, because your project is not reviewed by Google. That is expected for a personal project.
 - Google does not treat the secret of a desktop client as confidential, so the encryption protects it from casual reading, not from a determined attacker on your Mac.
 
@@ -211,6 +211,7 @@ The "This Mac" section shows every calendar in macOS Calendar: iCloud, Exchange,
 | Document | What is in it |
 | --- | --- |
 | [docs/FEATURES.md](docs/FEATURES.md) | Everything MyCal does, and what is planned |
+| [docs/SHARING.md](docs/SHARING.md) | Letting someone else use your Google project or see your calendars, and taking that back |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the app is built |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running and testing it from source |
 | [docs/RELEASING.md](docs/RELEASING.md) | Building, signing, notarizing and releases |
