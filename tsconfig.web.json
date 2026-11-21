@@ -7,6 +7,6 @@
     "jsxImportSource": "react",
     "paths": { "@/*": ["./src/renderer/*"] }
   },
-  "include": ["src/renderer", "src/shared"],
+  "include": ["src/renderer", "src/shared", ".storybook"],
   "exclude": ["src/renderer/**/*.test.ts"]
 }

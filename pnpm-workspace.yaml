@@ -1,3 +1,5 @@
 allowBuilds:
   # Windows installer tooling pulled in by electron-builder; not needed for macOS.
   electron-winstaller: false
+  # Storybook's bundler. Its script only checks the binary, which comes as a package of its own.
+  esbuild: false

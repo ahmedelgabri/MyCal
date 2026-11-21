@@ -55,6 +55,11 @@
   },
   "overrides": [
     {
+      // Storybook finds a story file's subject, and its own settings, by the default export.
+      "files": ["**/*.stories.tsx", ".storybook/*"],
+      "rules": { "import/no-default-export": "off" }
+    },
+    {
       // The renderer runs in a sandboxed browser page.
       "files": ["src/renderer/**/*.{ts,tsx}"],
       "env": { "browser": true }
