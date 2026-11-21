@@ -77,6 +77,9 @@
   --mc-ev-ink: 0%;
   /* The corners of a calendar's check mark in the sidebar, and of a checkbox. */
   --mc-check-r: 4px;
+  /* The logo's two colors: its sun and rays, and its horizon and lines. */
+  --mc-logo-sun: var(--mc-now);
+  --mc-logo-land: var(--mc-text);
   /* The number of a day in the month view. */
   --mc-month-day: 400 12px var(--mc-font);
   /* The name of a month in the year view. */

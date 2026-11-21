@@ -70,6 +70,7 @@ const api: CalendarApi = {
   saveGoogleClient: async (client) => invoke('saveGoogleClient', client),
   setMenuShortcuts: async (keys) => invoke('setMenuShortcuts', keys),
   setAppearance: async (appearance) => invoke('setAppearance', appearance),
+  setDockIcon: async (png) => invoke('setDockIcon', png),
   setOpenAtLogin: async (openAtLogin) => invoke('setOpenAtLogin', openAtLogin),
   setNotifications: async (prefs) => invoke('setNotifications', prefs),
   takeEventToShow: async () => invoke('takeEventToShow'),

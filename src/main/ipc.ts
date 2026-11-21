@@ -42,6 +42,7 @@ import { createAccountStore, type Codec } from './accounts/store'
 import { startAlerts, type Alerts } from './alerts'
 import { createBlockService, type Writer } from './block-service'
 import { annotateBlocks, createLinkStore } from './blocks'
+import { setDockIcon } from './brand'
 import { createProblemLog, debugReport } from './debug-info'
 import { realDesktop, recordingDesktop } from './desktop'
 import { readImport } from './feeds/import'
@@ -486,6 +487,10 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   })
   ipcMain.handle(channels.setAppearance, (_e, appearance: 'system' | 'light' | 'dark') => {
     nativeTheme.themeSource = appearance
+  })
+  ipcMain.handle(channels.setDockIcon, (_e, png: string) => {
+    // A test run must not change the Dock.
+    if (testMode === null) setDockIcon(png)
   })
   ipcMain.handle(channels.setOpenAtLogin, (_e, openAtLogin: boolean) => {
     // Under `pnpm dev` this would register Electron itself as a login item.

@@ -225,6 +225,11 @@ button.sync-status:hover {
   gap: 7px;
 }
 
+.logo {
+  --logo-sun: var(--mc-logo-sun);
+  --logo-land: var(--mc-logo-land);
+}
+
 .logo-mark {
   width: 22px;
   height: 22px;
@@ -840,10 +845,12 @@ a:not([class]) {
  */
 .app:not(.is-sidebar-hidden):has(> .sky) .logo {
   --text: var(--mc-on-sky);
+  --logo-land: var(--text);
 }
 
 .app:not(.is-sidebar-hidden):has(> .sky[data-bright='true']) .logo {
   --text: var(--mc-on-bright-sky);
+  --logo-land: var(--text);
 }
 
 .app:not(.is-sidebar-hidden):has(> .sky) .logo-name {
@@ -904,10 +911,12 @@ a:not([class]) {
 
 .topbar:has(> .sky) > .logo {
   --text: var(--mc-on-sky);
+  --logo-land: var(--text);
 }
 
 .topbar:has(> .sky[data-bright='true']) > .logo {
   --text: var(--mc-on-bright-sky);
+  --logo-land: var(--text);
 }
 
 .app.is-sidebar-hidden .sidebar-toggle {

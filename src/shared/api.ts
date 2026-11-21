@@ -113,6 +113,11 @@ export interface CalendarApi {
   setMenuShortcuts(keys: Record<string, string>): Promise<void>
   /** Light, dark, or following macOS; the page's prefers-color-scheme follows it. */
   setAppearance(appearance: 'system' | 'light' | 'dark'): Promise<void>
+  /**
+   * Shows a picture as MyCal's icon in the Dock while it runs: a PNG as a data URL. macOS shows the icon
+   * inside the app again when MyCal quits.
+   */
+  setDockIcon(png: string): Promise<void>
   /** Whether macOS opens MyCal at login, in the menu bar only. Has no effect in a development build. */
   setOpenAtLogin(openAtLogin: boolean): Promise<void>
   /** Whether MyCal shows notifications, and for which calendars. Kept for starts without a window. */
@@ -204,6 +209,7 @@ export const channels = {
   saveGoogleClient: 'google-client:save',
   setMenuShortcuts: 'menu:set-shortcuts',
   setAppearance: 'window:set-appearance',
+  setDockIcon: 'dock:set-icon',
   setOpenAtLogin: 'app:set-open-at-login',
   setNotifications: 'notifications:set',
   onShowEvent: 'notifications:show-event',

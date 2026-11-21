@@ -7,19 +7,23 @@ import dockLight from '../../resources/brand/dock-icon-light.png?asset'
 import trayIcon from '../../resources/brand/trayTemplate.png?asset'
 import trayIcon2x from '../../resources/brand/trayTemplate@2x.png?asset'
 
-function setDockIcon(): void {
+/**
+ * Shows MyCal's icon in the Dock until the window draws the one of the theme. The packaged app has its
+ * icon from build/icon.icns already; `pnpm dev` would show Electron's icon without this.
+ */
+export function showDockIcon(): void {
   // Read through Node, which can read from inside the packaged app's archive.
   const file = readFileSync(nativeTheme.shouldUseDarkColors ? dockDark : dockLight)
   app.dock?.setIcon(nativeImage.createFromBuffer(file))
 }
 
 /**
- * Shows MyCal's icon in the Dock, light or dark with the appearance. The packaged app has its icon from
- * build/icon.icns, which cannot change while it runs; `pnpm dev` would show Electron's icon without this.
+ * Shows a picture the window drew as the Dock icon: the icon of the theme, for a light or a dark Mac.
+ * macOS has no icon per theme for an app that does not run, so this holds only while MyCal runs.
  */
-export function showDockIcon(): void {
-  setDockIcon()
-  nativeTheme.on('updated', setDockIcon)
+export function setDockIcon(png: string): void {
+  const image = nativeImage.createFromDataURL(png)
+  if (!image.isEmpty()) app.dock?.setIcon(image)
 }
 
 // Kept here so the icon is not removed from the menu bar when nothing else refers to it.

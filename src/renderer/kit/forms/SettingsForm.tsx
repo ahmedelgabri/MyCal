@@ -4,6 +4,7 @@ import { useLayoutEffect, useState, type ComponentType, type JSX, type ReactNode
 import { DAY_COUNTS } from '../../panning'
 import type { Settings } from '../../settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from '../../shortcut-keys'
+import { IconPicker } from '../AppIcon'
 import { Button, buttonClass } from '../Button'
 import { Key } from '../Chip'
 import { Segmented } from '../Choices'
@@ -526,6 +527,22 @@ export function SettingsForm({
                 value={all.settings.theme}
                 onChange={(theme) => {
                   all.onChange({ theme })
+                }}
+              />
+            </div>
+            <div className="grid gap-2.5 p-3.5">
+              <span>
+                <span className="block">Icon in the Dock</span>
+                <small className="block text-xs text-(--mc-text-2)">
+                  While MyCal runs, for a light and a dark Mac. Closed, macOS shows Classic’s icon; that one cannot
+                  change.
+                </small>
+              </span>
+              <IconPicker
+                value={all.settings.appIcon}
+                theme={all.settings.theme}
+                onChange={(appIcon) => {
+                  all.onChange({ appIcon })
                 }}
               />
             </div>

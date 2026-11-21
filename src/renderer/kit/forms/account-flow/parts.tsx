@@ -82,6 +82,8 @@ export function FlowShell({
         className={cn(
           'relative isolate flex flex-col justify-between px-6 pt-[22px] pb-6',
           '[&>.sky]:inset-0 [&>.sky]:-z-20 [&>.sky]:h-auto [&>.sky]:w-auto [&>.sky]:[mask-image:none]',
+          // On the sky the land of the mark is written in the color of the words.
+          '[&_.logo]:[--logo-land:currentColor]',
           sky ? ON_SKY : 'bg-(--mc-side) text-(--mc-text)',
         )}
         style={{ '--text': 'currentColor', '--mc-text-2': 'currentColor' } as CSSProperties}
@@ -233,7 +235,7 @@ export function SystemAsk(): JSX.Element {
       className="grid w-[264px] justify-items-center gap-[5px] self-center rounded-2xl bg-(--mc-field) px-4 pt-[18px] pb-3.5 text-center shadow-[0_0_0_1px_var(--mc-line),0_10px_24px_-10px_#00000055]"
     >
       <span className="mb-1 grid size-11 place-items-center rounded-[11px] bg-[linear-gradient(#ff8a5c,#e5533a)] text-white [&_.logo-mark]:size-[26px]">
-        <span style={{ '--today': '#fff', '--text': '#fff' } as CSSProperties}>
+        <span className="[&_.logo]:[--logo-land:#fff] [&_.logo]:[--logo-sun:#fff]">
           <Logo markOnly />
         </span>
       </span>

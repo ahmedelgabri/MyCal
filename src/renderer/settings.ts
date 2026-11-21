@@ -26,6 +26,8 @@ export type Animations = 'system' | 'on' | 'off'
 
 export interface Settings {
   theme: ThemeName
+  /** The icon in the Dock while MyCal runs: the theme's own, or one theme's whatever the theme is. */
+  appIcon: 'theme' | ThemeName
   animations: Animations
   /** How animations feel when they run: at the theme's own pace, or faster and over a shorter way. */
   animationFeel: 'natural' | 'snappy'
@@ -83,6 +85,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'classic',
+  appIcon: 'theme',
   animations: 'system',
   animationFeel: 'natural',
   sky: true,

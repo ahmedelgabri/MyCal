@@ -3,6 +3,7 @@ import { useSelector, type ReadonlyStore, type Store } from '@tanstack/react-sto
 import { useEffect, type ComponentProps, type JSX, useLayoutEffect, useState } from 'react'
 
 import type { AccountWithCalendars, SyncStatus } from '../shared/types'
+import { drawDockIcon, ICONS } from './app-icon'
 import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
 import { Toast, ToastButton } from './kit/Notice'
@@ -158,6 +159,39 @@ function useHour(): number {
   return now.getHours() + now.getMinutes() / 60
 }
 
+const DARK = '(prefers-color-scheme: dark)'
+/** The Dock draws an icon at up to 128 points, on a screen with two pixels to the point and more. */
+const DOCK_PX = 512
+
+/**
+ * Draws the icon of the theme, or the one picked in Settings, and gives it to the Dock: for a light or a
+ * dark Mac, again when either changes. A Mac app's own icon cannot differ by theme, so MyCal draws it
+ * while it runs.
+ */
+function useDockIcon({ theme, appIcon }: Settings): void {
+  const [dark, setDark] = useState(() => window.matchMedia(DARK).matches)
+  useEffect(() => {
+    const query = window.matchMedia(DARK)
+    const follow = (): void => {
+      setDark(query.matches)
+    }
+    query.addEventListener('change', follow)
+    return (): void => {
+      query.removeEventListener('change', follow)
+    }
+  }, [])
+  const picked = appIcon === 'theme' ? theme : appIcon
+  useEffect(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = DOCK_PX
+    canvas.height = DOCK_PX
+    const pen = canvas.getContext('2d')
+    if (!pen) return
+    drawDockIcon(pen, DOCK_PX, ICONS[picked][dark ? 'dark' : 'light'])
+    void window.calendar.setDockIcon(canvas.toDataURL('image/png'))
+  }, [picked, dark])
+}
+
 /** Under this width the window has no room for the sidebar beside the calendar. */
 const NARROW = '(max-width: 720px)'
 
@@ -184,6 +218,7 @@ export function App(props: Props): JSX.Element {
   // A narrow window hides the sidebar by itself; the setting stays as the user left it.
   const sidebarHidden = all.sidebarHidden || narrow
   useLook(all)
+  useDockIcon(all)
   const hour = useHour()
   // The real sunrise and sunset of today, when the user asked for them and macOS gave the place.
   const sun =
