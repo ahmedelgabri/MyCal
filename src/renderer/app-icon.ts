@@ -42,20 +42,20 @@ export const ICONS: Record<ThemeName, IconPair> = {
     light: { ground: '#f7f7f5', land: '#1f1f1f', sun: '#e5533a' },
     dark: { ground: '#191919', land: '#f2f2f2', sun: '#e5533a' },
   },
-  // A pale day sky with a golden sun; at night the deep blue of the dark side.
+  // A deep blue on a day sky; at night a warm light on the deep blue of the dark side.
   daylight: {
-    light: { ground: '#c4dff9', land: '#1a2231', sun: '#f59a1a' },
-    dark: { ground: '#14224f', land: '#e8ecf4', sun: '#ffb65c' },
+    light: { ground: '#9fcbf5', land: '#1e3f9e', sun: '#1e3f9e' },
+    dark: { ground: '#14224f', land: '#ffc98a', sun: '#ffc98a' },
   },
   // One violet for everything.
   pebble: {
     light: { ground: '#ece8f2', land: '#6a4bd8', sun: '#6a4bd8' },
     dark: { ground: '#15121c', land: '#a58cff', sun: '#a58cff' },
   },
-  // Vermilion on its off-white and near-black.
+  // Bottle green on an ivory dial; at night mint on green-black.
   dial: {
-    light: { ground: '#f5f5f2', land: '#c8402b', sun: '#c8402b' },
-    dark: { ground: '#101110', land: '#ea6a52', sun: '#ea6a52' },
+    light: { ground: '#ece6d6', land: '#1f5c4a', sun: '#1f5c4a' },
+    dark: { ground: '#0c1b17', land: '#73c2a3', sun: '#73c2a3' },
   },
 }
 
