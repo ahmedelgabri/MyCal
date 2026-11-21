@@ -61,11 +61,14 @@ test('answers an invitation, and declines with a note', async ({ page, google })
   await review.click()
   await expect(page.getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'No, with a note…' }).click()
-  await page.getByRole('dialog').getByLabel('Note to the organizer').fill('On leave that day')
+  await page.getByRole('dialog').getByLabel('Note to the organizer').fill('On leave that day.\nBack on Monday.')
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
-  await expect
-    .poll(guests)
-    .toContainEqual({ email: 'e2e@example.com', self: true, responseStatus: 'declined', comment: 'On leave that day' })
+  await expect.poll(guests).toContainEqual({
+    email: 'e2e@example.com',
+    self: true,
+    responseStatus: 'declined',
+    comment: 'On leave that day.\nBack on Monday.',
+  })
   // Declined events are hidden unless Settings shows them.
   await expect(review).toHaveCount(0)
 })

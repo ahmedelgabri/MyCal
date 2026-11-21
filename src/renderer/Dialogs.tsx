@@ -62,9 +62,11 @@ export async function openFeedDialog(): Promise<{ link: string; title: string } 
   return openPopup((close) => <LinkForm close={close} />)
 }
 
-/** A one-line text prompt. Resolves with the trimmed text, or null when cancelled. */
-export async function promptText(title: string, label: string, value: string): Promise<string | null> {
-  return openPopup<string>((close) => <TextPrompt title={title} label={label} initial={value} close={close} />)
+/** Asks for a line of text, or with `several` for a few. Resolves with the trimmed text, or null when cancelled. */
+export async function promptText(title: string, label: string, value: string, several = false): Promise<string | null> {
+  return openPopup<string>((close) => (
+    <TextPrompt title={title} label={label} initial={value} several={several} close={close} />
+  ))
 }
 
 /** Where to block an event, and whether the block shows its details. */

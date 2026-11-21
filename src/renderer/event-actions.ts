@@ -184,7 +184,7 @@ export function createEventActions(deps: Deps): EventActions {
     async respond(event, reply, askNote = false) {
       const scope = event.recurring ? await askScope('reply') : 'this'
       if (scope === null) return
-      const note = askNote ? await promptText('Reply with a note', 'Note to the organizer', '') : undefined
+      const note = askNote ? await promptText('Reply with a note', 'Note to the organizer', '', true) : undefined
       if (note === null) return
       deps.closePopover()
       await run(async () => window.calendar.respond({ sourceId: event.sourceId, id: event.id }, reply, scope, note))

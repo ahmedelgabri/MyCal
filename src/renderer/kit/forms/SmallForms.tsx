@@ -6,7 +6,7 @@ import { Button } from '../Button'
 import { Choices } from '../Choices'
 import type { Choice } from '../Choices'
 import { DialogActions } from '../Dialog'
-import { TextField } from '../Field'
+import { TextArea, TextField } from '../Field'
 import { List } from '../List'
 import { calendarOptions, FormDialog, Row } from './FormDialog'
 import type { Close } from './FormDialog'
@@ -16,15 +16,18 @@ export function TextPrompt({
   title,
   label,
   initial,
+  several = false,
   close,
 }: {
   title: string
   label: string
   initial: string
+  /** Room for a few lines, as for a note. Enter then starts a line, and ⌘Enter saves. */
+  several?: boolean
   close: Close<string>
 }): JSX.Element {
   const [text, setText] = useState(initial)
-  const field = useRef<HTMLInputElement>(null)
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
   return (
     <FormDialog
       title={title}
@@ -41,18 +44,33 @@ export function TextPrompt({
           close(text.trim())
         }}
       >
-        <TextField
-          ref={field}
-          type="text"
-          aria-label={label}
-          value={text}
-          onFocus={(e) => {
-            e.currentTarget.select()
-          }}
-          onChange={(e) => {
-            setText(e.currentTarget.value)
-          }}
-        />
+        {several ? (
+          <TextArea
+            ref={field}
+            aria-label={label}
+            rows={3}
+            value={text}
+            onChange={(e) => {
+              setText(e.currentTarget.value)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && e.metaKey) e.currentTarget.form?.requestSubmit()
+            }}
+          />
+        ) : (
+          <TextField
+            ref={field}
+            type="text"
+            aria-label={label}
+            value={text}
+            onFocus={(e) => {
+              e.currentTarget.select()
+            }}
+            onChange={(e) => {
+              setText(e.currentTarget.value)
+            }}
+          />
+        )}
         <DialogActions>
           <Button onClick={() => close(null)}>Cancel</Button>
           <Button look="primary" type="submit">

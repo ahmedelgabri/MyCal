@@ -112,6 +112,12 @@ export const OneLineOfText: Story = {
   ),
 }
 
+export const ANote: Story = {
+  render: (): JSX.Element => (
+    <TextPrompt title="Reply with a note" label="Note to the organizer" initial="" several close={nothing} />
+  ),
+}
+
 export const ImportManyEvents: Story = {
   render: (): JSX.Element => (
     <ImportForm
