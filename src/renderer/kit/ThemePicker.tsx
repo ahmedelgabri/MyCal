@@ -1,5 +1,6 @@
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
+import { cn } from 'cn'
 import type { JSX } from 'react'
 
 import type { ThemeName } from '../settings'
@@ -41,16 +42,19 @@ function Preview({ name }: { name: ThemeName }): JSX.Element {
 export function ThemePicker({
   value,
   onChange,
+  across = 2,
 }: {
   value: ThemeName
   onChange: (theme: ThemeName) => void
+  /** How many stand in a row: two where there is room for large pictures, four in a wide, low place. */
+  across?: 2 | 4
 }): JSX.Element {
   return (
     <RadioGroup
       aria-label="Theme"
       value={value}
       onValueChange={onChange}
-      className="grid grid-cols-2 gap-2.5 text-(length:--mc-control-text)"
+      className={cn('grid gap-2.5 text-(length:--mc-control-text)', across === 4 ? 'grid-cols-4' : 'grid-cols-2')}
     >
       {THEMES.map(({ name, label, note }) => (
         <Radio.Root

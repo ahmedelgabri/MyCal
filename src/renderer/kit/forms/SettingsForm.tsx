@@ -13,6 +13,7 @@ import { Bell, CalendarIcon, Gear, Info, Keys, Lines, Looks, PersonIcon } from '
 import { List } from '../List'
 import { SettingGroup, SettingRow } from '../SettingRows'
 import { Switch } from '../Switch'
+import { ThemePicker } from '../ThemePicker'
 
 const NOTHING_TO_CLEAN_UP = (): void => {
   // An effect with nothing to undo.
@@ -518,17 +519,16 @@ export function SettingsForm({
         </Pane>
         <Pane name="Appearance">
           <SettingGroup title="Look" lead="MyCal follows macOS unless you say otherwise.">
-            <Choice
-              {...all}
-              name="theme"
-              label="Theme"
-              choices={[
-                { label: 'Classic', value: 'classic' },
-                { label: 'Daylight', value: 'daylight' },
-                { label: 'Pebble', value: 'pebble' },
-                { label: 'Dial', value: 'dial' },
-              ]}
-            />
+            {/* The themes as pictures, as the first run shows them: a name says little to someone who has not tried one. */}
+            <div className="p-3.5">
+              <ThemePicker
+                across={4}
+                value={all.settings.theme}
+                onChange={(theme) => {
+                  all.onChange({ theme })
+                }}
+              />
+            </div>
             <Choice
               {...all}
               name="appearance"
