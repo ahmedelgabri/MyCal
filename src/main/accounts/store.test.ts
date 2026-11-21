@@ -70,6 +70,20 @@ describe('account store', () => {
     expect(await store.list()).toEqual([personal])
   })
 
+  it('keeps every change when several come at once', async () => {
+    await createAccountStore(file, reversingCodec).save(personal, 'a')
+    const store = createAccountStore(file, rotatedCodec)
+
+    // Each read of the old token saves it again, while another account signs in.
+    await Promise.all([
+      ...Array.from({ length: 5 }, async () => store.getRefreshToken(personal.id)),
+      store.save(work, 'b'),
+    ])
+
+    expect(await store.list()).toEqual(expect.arrayContaining([personal, work]))
+    expect(await store.getRefreshToken(work.id)).toBe('b')
+  })
+
   it('removes only the given account', async () => {
     const store = createAccountStore(file, reversingCodec)
     await store.save(personal, 'a')

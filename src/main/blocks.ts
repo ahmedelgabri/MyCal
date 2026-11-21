@@ -1,7 +1,5 @@
-import fs from 'node:fs/promises'
-import path from 'node:path'
-
 import type { BlockMode, CalendarEvent, EventFields, EventKey } from '../shared/types'
+import { createJsonFile } from './json-file'
 
 export interface BlockLink {
   source: EventKey
@@ -50,40 +48,26 @@ export interface LinkStore {
 }
 
 export function createLinkStore(file: string): LinkStore {
-  async function read(): Promise<BlockLink[]> {
-    try {
-      return JSON.parse(await fs.readFile(file, 'utf8')) as BlockLink[]
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
-      throw error
-    }
-  }
-
-  async function write(links: BlockLink[]): Promise<void> {
-    await fs.mkdir(path.dirname(file), { recursive: true })
-    const tmp = `${file}.tmp`
-    await fs.writeFile(tmp, JSON.stringify(links, null, 2))
-    await fs.rename(tmp, file)
-  }
+  const { read, update } = createJsonFile<BlockLink[]>(file, [])
 
   return {
     list: read,
     async add(link) {
-      await write([...(await read()), link])
+      await update((links) => [...links, link])
     },
     async forSource(source) {
       return (await read()).filter((l) => sameKey(l.source, source))
     },
     async removeEvent(key) {
-      await write((await read()).filter((l) => !sameKey(l.source, key) && !sameKey(l.target, key)))
+      await update((links) => links.filter((l) => !sameKey(l.source, key) && !sameKey(l.target, key)))
     },
     async renameSource(from, to) {
-      await write((await read()).map((l) => (sameKey(l.source, from) ? { ...l, source: to } : l)))
+      await update((links) => links.map((l) => (sameKey(l.source, from) ? { ...l, source: to } : l)))
     },
     async renameTargets(renames) {
       if (renames.length === 0) return
-      await write(
-        (await read()).map((l) => {
+      await update((links) =>
+        links.map((l) => {
           const rename = renames.find(({ from }) => sameKey(l.target, from))
           return rename ? { ...l, target: rename.to } : l
         }),

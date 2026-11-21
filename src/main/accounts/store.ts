@@ -1,7 +1,5 @@
-import fs from 'node:fs/promises'
-import path from 'node:path'
-
 import type { Account } from '../../shared/types'
+import { createJsonFile } from '../json-file'
 
 export interface Codec {
   encrypt(plain: string): Promise<string>
@@ -22,26 +20,11 @@ export interface AccountStore {
 }
 
 export function createAccountStore(file: string, codec: Codec): AccountStore {
-  async function read(): Promise<StoredAccount[]> {
-    try {
-      return JSON.parse(await fs.readFile(file, 'utf8')) as StoredAccount[]
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
-      throw err
-    }
-  }
-
-  async function write(accounts: StoredAccount[]): Promise<void> {
-    await fs.mkdir(path.dirname(file), { recursive: true })
-    // Write then rename so a crash never leaves a half-written file.
-    const tmp = `${file}.tmp`
-    await fs.writeFile(tmp, JSON.stringify(accounts, null, 2), { mode: 0o600 })
-    await fs.rename(tmp, file)
-  }
+  const { read, update } = createJsonFile<StoredAccount[]>(file, [], 0o600)
 
   async function save(account: Account, refreshToken: string): Promise<void> {
-    const others = (await read()).filter((a) => a.id !== account.id)
-    await write([...others, { ...account, secret: await codec.encrypt(refreshToken) }])
+    const secret = await codec.encrypt(refreshToken)
+    await update((accounts) => [...accounts.filter((a) => a.id !== account.id), { ...account, secret }])
   }
 
   return {
@@ -63,7 +46,7 @@ export function createAccountStore(file: string, codec: Codec): AccountStore {
     save,
 
     async remove(id) {
-      await write((await read()).filter((a) => a.id !== id))
+      await update((accounts) => accounts.filter((a) => a.id !== id))
     },
   }
 }

@@ -73,6 +73,15 @@ describe('link store', () => {
     await fs.rm(dir, { recursive: true, force: true })
   })
 
+  it('keeps every link added at once', async () => {
+    const store = createLinkStore(file)
+    const source = { sourceId: 'work/primary', id: 'w1' }
+    const ids = Array.from({ length: 10 }, (_, i) => `b${i}`)
+    await Promise.all(ids.map(async (id) => store.add({ source, target: { sourceId: 'me/me', id }, mode: 'busy' })))
+
+    expect((await store.forSource(source)).map((l) => l.target.id).toSorted()).toEqual(ids)
+  })
+
   it('finds links by original, follows renamed blocks, and drops them with either event', async () => {
     const store = createLinkStore(file)
     const source = { sourceId: 'work/primary', id: 'w1' }
