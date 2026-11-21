@@ -1,36 +1,20 @@
-/* Tokens follow Notion Calendar: warm grays, hairline borders, red for "now". */
+/* The names these older styles use, for the tokens in tokens.css. */
 :root {
-  color-scheme: light dark;
-  --bg: #ffffff;
-  --sidebar: #f7f7f5;
-  --text: #37352f;
-  --text-2: #787774;
-  --text-3: rgba(55, 53, 47, 0.45);
-  --line: #ededec;
-  --line-strong: #e3e2e0;
-  --hover: rgba(55, 53, 47, 0.06);
-  --active: rgba(55, 53, 47, 0.1);
-  --today: #e5533a;
-  --shadow: 0 0 0 1px rgba(15, 15, 15, 0.05), 0 3px 6px rgba(15, 15, 15, 0.1), 0 9px 24px rgba(15, 15, 15, 0.2);
-  --corner: 6px;
+  --bg: var(--mc-canvas);
+  --sidebar: var(--mc-side);
+  --text: var(--mc-text);
+  --text-2: var(--mc-text-2);
+  --text-3: var(--mc-text-3);
+  --line: var(--mc-line);
+  --line-strong: var(--mc-line-strong);
+  --hover: var(--mc-hover);
+  --active: var(--mc-selected);
+  --today: var(--mc-now);
+  --shadow: var(--mc-shadow);
+  --corner: var(--mc-r-s);
   --sidebar-width: 248px;
   --topbar-height: 52px;
   --hour-height: 48px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #191919;
-    --sidebar: #202020;
-    --text: rgba(255, 255, 255, 0.87);
-    --text-2: rgba(255, 255, 255, 0.55);
-    --text-3: rgba(255, 255, 255, 0.35);
-    --line: rgba(255, 255, 255, 0.07);
-    --line-strong: rgba(255, 255, 255, 0.12);
-    --hover: rgba(255, 255, 255, 0.055);
-    --active: rgba(255, 255, 255, 0.09);
-    --shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 3px 6px rgba(0, 0, 0, 0.3), 0 9px 24px rgba(0, 0, 0, 0.4);
-  }
 }
 
 * {
@@ -44,7 +28,7 @@ body {
 }
 
 body {
-  font-family: 'Inter Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--mc-font);
   font-size: 13px;
   line-height: 1.4;
   color: var(--text);

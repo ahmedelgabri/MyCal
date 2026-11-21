@@ -2,6 +2,17 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-21: One set of design tokens, and a theme is only values
+
+**Decision.** Every color, corner, font and timing has one name in `src/renderer/tokens.css`. A theme gives these names other values and has no CSS of its own. Components are built in Storybook from the tokens, replace the current ones with today's look (the theme "legacy"), and only then get the new themes: Daylight (the default), Pebble, and Dial in Storybook only. "Legacy" is temporary.
+
+**Why.** The app had two sets of color names with the same values written twice, one for the older styles and one for the shadcn components. A theme on top of that would be a third copy. If a theme may change only what a token exposes, a new theme costs one file, and a component cannot look right in one theme and wrong in another.
+
+**What follows from it.**
+
+- Light and dark come from `light-dark()`, not from a media query, so a page such as Storybook can show one side by setting `color-scheme`. New components do not use Tailwind's `dark:` variant.
+- What differs between themes beyond color, such as a raised calendar card or ticks at the half hours, must become a token too.
+
 ## 2026-11-20: An import is a one-time copy without guests
 
 **Decision.** Importing an `.ics` file copies its events into one calendar the user picks. Guests are left out. On a Google calendar the copy keeps the file's UID, through Google's own import call. A time that the file moved inside a series becomes an event of its own, and the series leaves that time out.

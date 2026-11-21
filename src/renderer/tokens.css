@@ -1,0 +1,42 @@
+/*
+ * Every color, corner, font and timing in MyCal, once. A theme is another set of values for these
+ * names and nothing else, so a component that reads only tokens works in every theme.
+ *
+ * light-dark() follows `color-scheme`, which follows macOS or the Appearance setting. It also lets
+ * a page force one side by setting `color-scheme` on an element, which a media query cannot do.
+ */
+:root {
+  color-scheme: light dark;
+
+  --mc-canvas: light-dark(#ffffff, #191919);
+  --mc-side: light-dark(#f7f7f5, #202020);
+  --mc-card: light-dark(#ffffff, #202020);
+  --mc-surface: light-dark(#ffffff, #252525);
+  --mc-field: light-dark(#f1f1ef, #2c2c2c);
+  --mc-line: light-dark(#ededec, rgba(255, 255, 255, 0.07));
+  --mc-line-strong: light-dark(#e3e2e0, rgba(255, 255, 255, 0.12));
+
+  --mc-text: light-dark(#37352f, rgba(255, 255, 255, 0.87));
+  --mc-text-2: light-dark(#787774, rgba(255, 255, 255, 0.55));
+  --mc-text-3: light-dark(rgba(55, 53, 47, 0.45), rgba(255, 255, 255, 0.35));
+
+  --mc-accent: light-dark(#37352f, rgba(255, 255, 255, 0.87));
+  --mc-on-accent: light-dark(#ffffff, #191919);
+  --mc-now: #e5533a;
+  --mc-bad: #eb5757;
+  --mc-hover: light-dark(rgba(55, 53, 47, 0.06), rgba(255, 255, 255, 0.055));
+  --mc-selected: light-dark(rgba(55, 53, 47, 0.1), rgba(255, 255, 255, 0.09));
+  --mc-ring: light-dark(rgba(55, 53, 47, 0.35), rgba(255, 255, 255, 0.35));
+
+  --mc-shadow:
+    0 0 0 1px light-dark(rgba(15, 15, 15, 0.05), rgba(255, 255, 255, 0.08)),
+    0 3px 6px light-dark(rgba(15, 15, 15, 0.1), rgba(0, 0, 0, 0.3)),
+    0 9px 24px light-dark(rgba(15, 15, 15, 0.2), rgba(0, 0, 0, 0.4));
+
+  --mc-r-s: 6px;
+  --mc-r-m: 8px;
+  --mc-r-l: 10px;
+
+  --mc-font: 'Inter Variable', -apple-system, BlinkMacSystemFont, sans-serif;
+  --mc-display: var(--mc-font);
+}
