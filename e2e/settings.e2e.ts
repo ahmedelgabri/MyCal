@@ -73,9 +73,9 @@ test('hides weekends and week numbers', async ({ app, page }) => {
   const dialog = await settingsAt(page, 'Calendar')
   await dialog.getByRole('switch', { name: 'Show weekends' }).uncheck()
   await expect.poll(async () => shownDays(page)).toHaveLength(5)
-  await expect(page.locator('#title')).toHaveText(/W\d+$/u)
+  await expect(page.locator('#title')).toHaveText(/W(eek )?\d+$/u)
   await dialog.getByRole('switch', { name: 'Show week numbers' }).uncheck()
-  await expect(page.locator('#title')).not.toHaveText(/W\d+$/u)
+  await expect(page.locator('#title')).not.toHaveText(/W(eek )?\d+$/u)
 })
 
 test('zooms the time grid from the View menu and remembers it', async ({ app, page }) => {

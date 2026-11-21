@@ -68,6 +68,13 @@
   --mc-main-inset: 0px;
   --mc-main-r: 0px;
   --mc-main-shadow: none;
+  /* The week next to the month: "W47" as plain text, or written out in a small frame. */
+  --mc-week-word: none;
+  --mc-week-size: 13px;
+  --mc-week-pad: 0;
+  --mc-week-line: transparent;
+  --mc-week-weight: inherit;
+  --mc-week-lift: baseline;
   /* A wash of color over the column of today. */
   --mc-today-wash: transparent;
   /* How wide the sky behind the logo is: the sidebar, or the whole window behind a calendar that is a card. */

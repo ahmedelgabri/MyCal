@@ -58,7 +58,8 @@ export function TopBar({ shown, showWeekNumbers, shortcuts, dayCount, ...on }: T
             {showWeekNumbers && shown.type !== 'dayGridMonth' && shown.type !== 'multiMonthYear' && (
               // The middle of the range, so a Sunday-first week takes the ISO week most of its days are in.
               <span className="title-week">
-                W{isoWeek(new Date((shown.start.getTime() + shown.end.getTime()) / 2))}
+                W<span className="title-week-word">eek </span>
+                {isoWeek(new Date((shown.start.getTime() + shown.end.getTime()) / 2))}
               </span>
             )}
           </>

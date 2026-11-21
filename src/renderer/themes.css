@@ -70,6 +70,12 @@
   --mc-ev-boost-dark: 6%;
   --mc-ev-ink: 100%;
   --mc-today-wash: color-mix(in oklab, var(--mc-now) 5%, transparent);
+  --mc-week-word: inline;
+  --mc-week-size: 11px;
+  --mc-week-pad: 2px 6px;
+  --mc-week-line: var(--mc-line);
+  --mc-week-weight: 500;
+  --mc-week-lift: 2px;
 }
 
 /* The softest: round corners, one violet, and the calendar as a card on tinted ground. */
@@ -147,6 +153,12 @@
   --mc-main-r: 20px;
   --mc-main-shadow: 0 0 0 1px var(--mc-line), 0 12px 32px -18px light-dark(#3a2a6e59, #000000cc);
   --mc-today-wash: color-mix(in oklab, var(--mc-accent) 5%, transparent);
+  --mc-week-word: inline;
+  --mc-week-size: 11px;
+  --mc-week-pad: 2px 6px;
+  --mc-week-line: var(--mc-line);
+  --mc-week-weight: 500;
+  --mc-week-lift: 2px;
 }
 
 /* The exactness of a watch face: hairlines, tight corners, and a serif for the month and the days. */
@@ -208,4 +220,10 @@
 
   --mc-ev-r: 3px;
   --mc-ev-ink: 100%;
+  --mc-week-word: inline;
+  --mc-week-size: 11px;
+  --mc-week-pad: 2px 6px;
+  --mc-week-line: var(--mc-line);
+  --mc-week-weight: 500;
+  --mc-week-lift: 2px;
 }

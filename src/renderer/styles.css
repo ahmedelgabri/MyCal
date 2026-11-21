@@ -293,8 +293,19 @@ button.sync-status:hover {
 .title .title-week {
   margin-left: 10px;
   color: var(--text-3);
-  font-size: 13px;
+  font-family: var(--mc-font);
+  font-size: var(--mc-week-size);
+  font-weight: var(--mc-week-weight);
   font-variant-numeric: var(--mc-numeric);
+  padding: var(--mc-week-pad);
+  border-radius: var(--mc-r-s);
+  box-shadow: inset 0 0 0 1px var(--mc-week-line);
+  vertical-align: var(--mc-week-lift);
+}
+
+/* "W47" in short, or "Week 47" where a theme writes it out. */
+.title-week-word {
+  display: var(--mc-week-word);
 }
 
 .controls {
