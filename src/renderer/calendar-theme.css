@@ -447,13 +447,18 @@
 }
 
 /*
- * The line of the present time reaches across every day in view, not only today, and ends in a dot where
- * the hour labels meet the days. Pointing at the line shows the exact time next to that dot.
+ * The line of the present time reaches across every day in view, not only today, and starts with a dot
+ * at the left edge of the days. Pointing at the line shows the exact time among the hour labels.
  */
 .nt-now-line.nt-now-line {
   /* FullCalendar's own layout rules are outside the layers and would win: this must be marked important. */
   inset-inline: -400vw !important;
   pointer-events: auto;
+}
+
+/* The days after today are drawn after it, and would lie over its line. */
+[role='cell']:has(.nt-now-line) {
+  z-index: 5 !important;
 }
 
 /* A little room above and under the line, so it can be pointed at. */
@@ -463,11 +468,29 @@
   inset: -3px 0;
 }
 
-/* FullCalendar's own dot sits at today's column. The one below stays at the edge while the days pan. */
+/*
+ * The dot is part of the line, so the two move as one when the hours scroll. It sticks to the left edge
+ * of the days while they pan under it.
+ */
+.nt-now-line.nt-now-line::after {
+  content: '';
+  position: sticky;
+  inset-inline-start: 0;
+  display: block;
+  width: 9px;
+  height: 9px;
+  /* It takes no room, so the line stays as thin as it is. */
+  margin-block: -5px -4px;
+  border-radius: 50%;
+  background: var(--mc-now);
+}
+
+/* FullCalendar's own dot sits at today's column. */
 .nt-now-dot.nt-now-dot {
   display: none;
 }
 
+/* The exact time, among the hour labels at the line's height. It shows while the line is pointed at. */
 .nt-now-head.nt-now-head {
   inset-inline: 0;
   width: auto;
@@ -475,19 +498,9 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
-  padding-inline-end: 1px;
+  padding-inline-end: 4px;
   overflow: visible;
-  pointer-events: auto;
-}
-
-.nt-now-head.nt-now-head::after {
-  content: '';
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--mc-now);
+  pointer-events: none;
 }
 
 .nt-now-time {
@@ -502,7 +515,6 @@
   transition: opacity calc(var(--mc-d-out) * var(--mc-k)) linear;
 }
 
-.calendar:has(.nt-now-line:hover) .nt-now-time,
-.nt-now-head:hover .nt-now-time {
+.calendar:has(.nt-now-line:hover) .nt-now-time {
   opacity: 1;
 }
