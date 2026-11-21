@@ -32,6 +32,16 @@ export interface AccountWithCalendars extends Account {
   contacts?: true
 }
 
+/** What a link gives, read before it is added as a calendar. */
+export interface FeedPreview {
+  /** The calendar's own name, or the host of the link when it has none. */
+  title: string
+  /** How many events it has in the year from now. */
+  events: number
+  /** The start of the first of them: a day for an all-day event, otherwise an instant. */
+  next?: string
+}
+
 /** A calendar MyCal reads from a link to an iCalendar feed. Read only. */
 export interface CalendarFeed {
   /** Its source ID, `ics:<id>`. */

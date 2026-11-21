@@ -4,6 +4,7 @@ import type {
   BlockMode,
   CalendarEvent,
   CalendarFeed,
+  FeedPreview,
   Contact,
   CurrentRepeat,
   EditScope,
@@ -34,6 +35,8 @@ export interface CalendarApi {
   removeAccount(id: string): Promise<void>
   /** Signs in again to an account that is signed out. Opens the browser; resolves when the sign-in is done. */
   reconnectAccount(id: string): Promise<void>
+  /** Opens the page of the sign-in that waits in the browser once more, for the user who lost it. */
+  reopenSignIn(): Promise<void>
   /** An account was found signed out, or was signed in again; list the accounts again. */
   onAccountsChanged(listener: () => void): void
   /** Start and end are ISO 8601 instants. */
@@ -54,6 +57,8 @@ export interface CalendarApi {
   listFeeds(): Promise<CalendarFeed[]>
   /** Subscribes to the calendar at a link (https or webcal). An empty title takes the calendar's own name. */
   addFeed(link: string, title: string): Promise<CalendarFeed>
+  /** Fetches a link and says what calendar it gives, without adding it. Fails as `addFeed` does. */
+  previewFeed(link: string): Promise<FeedPreview>
   removeFeed(sourceId: string): Promise<void>
   /** A calendar read from a link started or stopped failing; list them again. */
   onFeedsChanged(listener: () => void): void
@@ -161,7 +166,9 @@ export const channels = {
   removePerson: 'people:remove',
   savePerson: 'people:save',
   listFeeds: 'feeds:list',
+  reopenSignIn: 'accounts:reopen-sign-in',
   addFeed: 'feeds:add',
+  previewFeed: 'feeds:preview',
   removeFeed: 'feeds:remove',
   onFeedsChanged: 'feeds:changed',
   setFeedRefreshMinutes: 'feeds:set-refresh',

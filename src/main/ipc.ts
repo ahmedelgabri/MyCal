@@ -142,9 +142,15 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     send(channels.onEventsChanged)
     alerts?.replan()
   }
+  const openBrowser = testMode ? followSignInRedirect : async (url: string): Promise<void> => shell.openExternal(url)
+  // The page of the last sign-in, for the user who closed it or cannot find it.
+  let signInPage: string | null = null
   const accounts = createAccountService(store, {
     providers: createProviders(async () => googleClient.current(), testMode?.google),
-    openBrowser: testMode ? followSignInRedirect : async (url): Promise<void> => shell.openExternal(url),
+    openBrowser: async (url): Promise<void> => {
+      signInPage = url
+      await openBrowser(url)
+    },
     events: eventStore,
     // Tests change the fake Google server directly and expect the window to follow at once.
     staleAfterMs: testMode ? 0 : STALE_AFTER_MS,
@@ -420,7 +426,11 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     accounts.savePerson(sourceId)
   })
   ipcMain.handle(channels.listFeeds, async () => feeds.list())
+  ipcMain.handle(channels.reopenSignIn, async () => {
+    if (signInPage !== null) await openBrowser(signInPage)
+  })
   ipcMain.handle(channels.addFeed, async (_e, link: string, title: string) => feeds.add(link, title))
+  ipcMain.handle(channels.previewFeed, async (_e, link: string) => feeds.preview(link))
   ipcMain.handle(channels.removeFeed, (_e, sourceId: string) => {
     feeds.remove(sourceId)
   })

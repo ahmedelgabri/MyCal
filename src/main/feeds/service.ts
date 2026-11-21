@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
-import type { CalendarEvent, CalendarFeed, EventsResult } from '../../shared/types'
+import { startMs } from '../../shared/event-time'
+import type { CalendarEvent, CalendarFeed, EventsResult, FeedPreview } from '../../shared/types'
 import type { Codec } from '../accounts/store'
 import type { TimeRange } from '../providers/types'
 import { errorMessage, settle } from '../settle'
@@ -8,6 +9,7 @@ import type { EventStore, StoredFeed } from '../store/event-store'
 import { parseFeed, type ParsedFeed } from './ics'
 
 const FETCH_TIMEOUT_MS = 30_000
+const YEAR_MS = 365 * 24 * 60 * 60 * 1000
 /** A feed larger than this is not a calendar a person keeps. */
 const MAX_BYTES = 25 * 1024 * 1024
 
@@ -15,6 +17,8 @@ export interface FeedService {
   list: () => Promise<CalendarFeed[]>
   /** Fetches the link, and adds it as a calendar if it gives one. `title` empty takes the feed's own name. */
   add: (link: string, title: string) => Promise<CalendarFeed>
+  /** Fetches the link and says what calendar it gives, without adding it. */
+  preview: (link: string) => Promise<FeedPreview>
   remove: (sourceId: string) => void
   setColor: (sourceId: string, color: string) => void
   events: (range: TimeRange) => EventsResult
@@ -118,6 +122,17 @@ export function createFeedService({ store, codec, allowsUrl, onEventsChanged, on
       store.saveFeed(feed)
       await relist()
       return shown(feed)
+    },
+
+    async preview(link) {
+      const url = feedUrl(link, allowsUrl)
+      const feed = parseFeed(await fetchFeed(url))
+      const now = new Date()
+      const coming = feed
+        .eventsIn('ics:preview', { start: now, end: new Date(now.getTime() + YEAR_MS) })
+        .toSorted((a, b) => startMs(a) - startMs(b))
+      const [first] = coming
+      return { title: feed.name ?? url.host, events: coming.length, ...(first && { next: first.start }) }
     },
 
     remove(sourceId) {
