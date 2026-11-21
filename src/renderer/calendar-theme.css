@@ -359,3 +359,16 @@
   display: block;
   margin: 0 4px;
 }
+
+/*
+ * An event's corners and the strength of its fill follow the theme. FullCalendar mixes the event's color
+ * with the ground at fixed strengths, for rest, hover and press; giving it a ground that already has some
+ * of the color makes all of them stronger by the same step.
+ */
+.nt-event.nt-event {
+  border-radius: var(--mc-ev-r);
+  --fc-forma-background: light-dark(
+    color-mix(in oklab, var(--fc-event-color) var(--mc-ev-boost-light), var(--mc-grid)),
+    color-mix(in oklab, var(--fc-event-color) var(--mc-ev-boost-dark), var(--mc-grid))
+  );
+}

@@ -65,6 +65,9 @@
   --mc-e-move: cubic-bezier(0.3, 0.7, 0.2, 1);
   --mc-rise: 8px;
   --mc-from: 0.97;
+
+  --mc-ev-r: 7px;
+  --mc-ev-boost-dark: 6%;
 }
 
 /* The softest: round corners, one violet, and the calendar as a card on tinted ground. */
@@ -125,6 +128,16 @@
   --mc-e-move: cubic-bezier(0.3, 1.25, 0.4, 1);
   --mc-rise: 12px;
   --mc-from: 0.9;
+
+  --mc-ev-r: 10px;
+  --mc-ev-boost-light: 8%;
+  --mc-ev-boost-dark: 18%;
+
+  /* The calendar is a card that stands on the tinted window. */
+  --mc-grid: var(--mc-card);
+  --mc-main-inset: 0 10px 10px;
+  --mc-main-r: 20px;
+  --mc-main-shadow: 0 0 0 1px var(--mc-line), 0 12px 32px -18px light-dark(#3a2a6e59, #000000cc);
 }
 
 /* The exactness of a watch face: hairlines, tight corners, and a serif for the month and the days. */
@@ -183,4 +196,6 @@
   --mc-e-move: cubic-bezier(0.6, 0, 0.2, 1);
   --mc-rise: 0px;
   --mc-from: 0.985;
+
+  --mc-ev-r: 3px;
 }

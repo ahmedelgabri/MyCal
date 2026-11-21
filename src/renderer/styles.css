@@ -245,6 +245,15 @@ button.sync-status:hover {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  margin: var(--mc-main-inset);
+  border-radius: var(--mc-main-r);
+  box-shadow: var(--mc-main-shadow);
+  background: var(--mc-grid);
+  /* What is drawn inside takes this ground, also where FullCalendar mixes a color with it. */
+  --bg: var(--mc-grid);
+  --fc-forma-background: var(--mc-grid);
+  /* The corners cut what is inside, when there are corners. */
+  overflow: clip;
 }
 
 .topbar {

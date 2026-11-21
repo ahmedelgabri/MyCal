@@ -47,6 +47,20 @@
   --mc-ev-min-dark: 0.62;
   --mc-ev-max-dark: 0.9;
 
+  /* How round an event's corners are, and how much stronger than FullCalendar's own its fill is. */
+  --mc-ev-r: 4px;
+  --mc-ev-boost-light: 0%;
+  --mc-ev-boost-dark: 0%;
+
+  /*
+   * The calendar's side of the window: its ground, and how far it stands in from the window's edge, with
+   * what corners and shadow. A theme that sets these makes the calendar a card on the window.
+   */
+  --mc-grid: var(--mc-canvas);
+  --mc-main-inset: 0px;
+  --mc-main-r: 0px;
+  --mc-main-shadow: none;
+
   /* Parts of controls that are not one of the colors above in every theme. */
   --mc-button: light-dark(transparent, rgba(255, 255, 255, 0.036));
   --mc-input: light-dark(rgba(227, 226, 224, 0.2), rgba(255, 255, 255, 0.036));
