@@ -12,6 +12,9 @@ const config: StorybookConfig = {
   viteFinal: (vite) =>
     mergeConfig(vite, {
       plugins: [tailwindcss()],
+      // Without this the build rewrites light-dark() for older browsers, into a form that follows only
+      // macOS and that the toolbar's light and dark cannot steer.
+      build: { cssTarget: 'chrome140' },
       resolve: { alias: { '@': path.resolve(import.meta.dirname, '../src/renderer') } },
     }),
 }
