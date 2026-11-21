@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { JSX } from 'react'
 
 import type { AccountWithCalendars } from '../shared/types'
-import { Button } from './components/ui/button'
+import { Button } from './kit/Button'
 import { accountsQuery } from './sources'
 
 /**
@@ -25,7 +25,8 @@ export function SignedOutBanner({
             until you sign in.
           </span>
           <Button
-            size="sm"
+            look="primary"
+            size="s"
             onClick={() => {
               onSignIn(account)
             }}

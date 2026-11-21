@@ -1,7 +1,6 @@
 import { useState, type JSX } from 'react'
 
 import type { GoogleClientStatus } from '../shared/types'
-import { Button } from './components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -10,9 +9,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from './components/ui/dialog'
-import { Input } from './components/ui/input'
 import { confirmDiscard } from './Dialogs'
 import { errorText } from './errors'
+import { Button } from './kit/Button'
+import { TextField } from './kit/Field'
 import { openPopup } from './popup'
 
 const GUIDE_URL = 'https://github.com/ahmedelgabri/MyCal#google-project'
@@ -74,7 +74,7 @@ function GoogleSetup({
             void save()
           }}
         >
-          <Input
+          <TextField
             type="text"
             aria-label="Client ID"
             placeholder="Client ID"
@@ -85,7 +85,7 @@ function GoogleSetup({
               setId(e.currentTarget.value)
             }}
           />
-          <Input
+          <TextField
             type="password"
             aria-label="Client secret"
             placeholder="Client secret"
@@ -102,7 +102,7 @@ function GoogleSetup({
           <DialogFooter>
             {status.source === 'saved' && (
               <Button
-                variant="ghost"
+                look="quiet"
                 className="mr-auto"
                 onClick={() => {
                   void remove()
@@ -112,14 +112,15 @@ function GoogleSetup({
               </Button>
             )}
             <Button
-              variant="outline"
               onClick={() => {
                 close(null)
               }}
             >
               Not now
             </Button>
-            <Button type="submit">Save</Button>
+            <Button look="primary" type="submit">
+              Save
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>

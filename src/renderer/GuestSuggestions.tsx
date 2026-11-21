@@ -1,6 +1,5 @@
 import type { JSX } from 'react'
 
-import { Button } from './components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -10,6 +9,7 @@ import {
   DialogTitle,
 } from './components/ui/dialog'
 import { errorText } from './errors'
+import { Button } from './kit/Button'
 import { openPopup } from './popup'
 import type { SettingsStore } from './settings'
 
@@ -51,10 +51,10 @@ function Setup({ accounts, close }: { accounts: string[]; close: (go: boolean | 
           </li>
         </ol>
         <DialogFooter>
-          <Button variant="outline" onClick={() => close(null)}>
-            Cancel
+          <Button onClick={() => close(null)}>Cancel</Button>
+          <Button look="primary" onClick={() => close(true)}>
+            Continue
           </Button>
-          <Button onClick={() => close(true)}>Continue</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

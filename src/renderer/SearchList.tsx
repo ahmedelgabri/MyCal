@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
 
-import { Input } from './components/ui/input'
+import { TextField } from './kit/Field'
 
 interface Props<T> {
   placeholder: string
@@ -51,7 +51,7 @@ export function SearchList<T>({
 
   return (
     <>
-      <Input
+      <TextField
         type={type}
         placeholder={placeholder}
         aria-label={inputLabel}

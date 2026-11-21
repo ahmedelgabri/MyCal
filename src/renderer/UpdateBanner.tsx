@@ -2,7 +2,7 @@ import { useSelector } from '@tanstack/react-store'
 import { useEffect, useState, type JSX } from 'react'
 
 import type { Update } from '../shared/types'
-import { Button, buttonVariants } from './components/ui/button'
+import { Button, buttonClass } from './kit/Button'
 import type { SettingsStore } from './settings'
 import { readSetting, writeSetting } from './storage'
 
@@ -48,8 +48,7 @@ export function UpdateBanner({ settings }: { settings: SettingsStore }): JSX.Ele
         <span className="flex gap-2">
           {command !== undefined && (
             <Button
-              size="sm"
-              variant="outline"
+              size="s"
               title={command}
               onClick={() => {
                 void window.calendar.copyText(command)
@@ -58,12 +57,12 @@ export function UpdateBanner({ settings }: { settings: SettingsStore }): JSX.Ele
               Copy Homebrew command
             </Button>
           )}
-          <a className={buttonVariants({ size: 'sm' })} href={update.url} target="_blank" rel="noreferrer">
+          <a className={buttonClass({ look: 'primary', size: 's' })} href={update.url} target="_blank" rel="noreferrer">
             See the release
           </a>
           <Button
-            size="sm"
-            variant="ghost"
+            size="s"
+            look="quiet"
             onClick={() => {
               writeSetting(DISMISSED_KEY, update.version)
               setDismissed(update.version)

@@ -10,15 +10,15 @@ import type {
   EventFields,
   WorkingLocation,
 } from '../shared/types'
-import { Button } from './components/ui/button'
-import { Checkbox } from './components/ui/checkbox'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog'
-import { Input } from './components/ui/input'
-import { RadioGroup, RadioGroupItem } from './components/ui/radio-group'
-import { Textarea } from './components/ui/textarea'
 import { ContactLine, useContactSuggestions } from './contact-suggestions'
 import { fieldsFromForm, formValues, monthPlace, withGuest, type EventKind, type FormValues } from './editing'
-import { ListSelect } from './ListSelect'
+import { Button } from './kit/Button'
+import { Checkbox } from './kit/Checkbox'
+import { Choices } from './kit/Choices'
+import type { Choice } from './kit/Choices'
+import { TextArea, TextField } from './kit/Field'
+import { List } from './kit/List'
 import { openPopup } from './popup'
 import { SearchList } from './SearchList'
 
@@ -79,13 +79,13 @@ export async function askScope(kind: keyof typeof SCOPE_TITLES): Promise<EditSco
   return openPopup<EditScope>((close) => (
     <Modal close={close} title={SCOPE_TITLES[kind]}>
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(null)}>
-          Cancel
-        </Button>
-        <Button variant={kind === 'delete' ? 'destructive' : 'outline'} onClick={() => close('all')}>
+        <Button onClick={() => close(null)}>Cancel</Button>
+        <Button look={kind === 'delete' ? 'danger' : 'plain'} onClick={() => close('all')}>
           All events
         </Button>
-        <Button onClick={() => close('this')}>This event</Button>
+        <Button look="primary" onClick={() => close('this')}>
+          This event
+        </Button>
       </DialogFooter>
     </Modal>
   ))
@@ -102,13 +102,11 @@ export async function askEmailGuests(kind: keyof typeof EMAIL_GUESTS): Promise<b
   return openPopup<boolean>((close) => (
     <Modal close={close} title={EMAIL_GUESTS[kind]}>
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(null)}>
-          Cancel
+        <Button onClick={() => close(null)}>Cancel</Button>
+        <Button onClick={() => close(false)}>Don’t send</Button>
+        <Button look="primary" onClick={() => close(true)}>
+          Send
         </Button>
-        <Button variant="outline" onClick={() => close(false)}>
-          Don’t send
-        </Button>
-        <Button onClick={() => close(true)}>Send</Button>
       </DialogFooter>
     </Modal>
   ))
@@ -122,10 +120,8 @@ export async function confirmAction(question: string, action: string): Promise<b
   const result = await openPopup<true>((close) => (
     <Modal close={close} title={question}>
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(null)}>
-          Cancel
-        </Button>
-        <Button variant="destructive" onClick={() => close(true)}>
+        <Button onClick={() => close(null)}>Cancel</Button>
+        <Button look="danger" onClick={() => close(true)}>
           {action}
         </Button>
       </DialogFooter>
@@ -156,7 +152,7 @@ function Prompt({
           close(text.trim())
         }}
       >
-        <Input
+        <TextField
           ref={field}
           type="text"
           aria-label={label}
@@ -169,10 +165,10 @@ function Prompt({
           }}
         />
         <DialogFooter>
-          <Button variant="outline" onClick={() => close(null)}>
-            Cancel
+          <Button onClick={() => close(null)}>Cancel</Button>
+          <Button look="primary" type="submit">
+            Save
           </Button>
-          <Button type="submit">Save</Button>
         </DialogFooter>
       </form>
     </Modal>
@@ -205,7 +201,7 @@ function FeedDialog({ close }: { close: Close<{ link: string; title: string }> }
           it encrypted.
         </p>
         <Row label="Link">
-          <Input
+          <TextField
             ref={field}
             type="url"
             aria-label="Link"
@@ -217,7 +213,7 @@ function FeedDialog({ close }: { close: Close<{ link: string; title: string }> }
           />
         </Row>
         <Row label="Name">
-          <Input
+          <TextField
             type="text"
             aria-label="Name"
             placeholder="The calendar's own name"
@@ -228,10 +224,10 @@ function FeedDialog({ close }: { close: Close<{ link: string; title: string }> }
           />
         </Row>
         <DialogFooter>
-          <Button variant="outline" onClick={() => close(null)}>
-            Cancel
+          <Button onClick={() => close(null)}>Cancel</Button>
+          <Button look="primary" type="submit">
+            Add
           </Button>
-          <Button type="submit">Add</Button>
         </DialogFooter>
       </form>
     </Modal>
@@ -247,9 +243,9 @@ export async function promptText(title: string, label: string, value: string): P
   return openPopup<string>((close) => <Prompt title={title} label={label} initial={value} close={close} />)
 }
 
-const BLOCK_MODES: { mode: BlockMode; label: string; hint: string }[] = [
-  { mode: 'busy', label: 'Busy', hint: 'Shows only "Busy" and the time' },
-  { mode: 'details', label: 'Copy details', hint: 'Shows the title, location and description' },
+const BLOCK_MODES: Choice<BlockMode>[] = [
+  { value: 'busy', label: 'Busy', hint: 'Shows only "Busy" and the time' },
+  { value: 'details', label: 'Copy details', hint: 'Shows the title, location and description' },
 ]
 
 export function Row({ label, children }: { label: string; children: ReactNode }): JSX.Element {
@@ -278,7 +274,7 @@ function BlockDialog({
   return (
     <Modal close={close} title={`Block “${title}”`} form>
       <Row label="Calendar">
-        <ListSelect
+        <List
           label="Calendar"
           className="w-full"
           value={sourceId}
@@ -286,27 +282,12 @@ function BlockDialog({
           onChange={setSourceId}
         />
       </Row>
-      <RadioGroup
-        value={mode}
-        onValueChange={(next) => {
-          setMode(next as BlockMode)
-        }}
-      >
-        {BLOCK_MODES.map((choice) => (
-          <label className="flex items-start gap-2" key={choice.mode}>
-            <RadioGroupItem value={choice.mode} aria-label={`${choice.label}: ${choice.hint}`} className="mt-0.5" />
-            <span className="grid">
-              {choice.label}
-              <small className="text-muted-foreground">{choice.hint}</small>
-            </span>
-          </label>
-        ))}
-      </RadioGroup>
+      <Choices label="What the block shows" value={mode} options={BLOCK_MODES} onChange={setMode} />
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(null)}>
-          Cancel
+        <Button onClick={() => close(null)}>Cancel</Button>
+        <Button look="primary" onClick={() => close({ sourceId, mode })}>
+          Block time
         </Button>
-        <Button onClick={() => close({ sourceId, mode })}>Block time</Button>
       </DialogFooter>
     </Modal>
   )
@@ -334,7 +315,7 @@ interface EditorOptions {
 
 type EditorResult = { sourceId: string; fields: EventFields }
 
-type TextField =
+type TextName =
   | 'title'
   | 'startDate'
   | 'startTime'
@@ -356,8 +337,8 @@ const EVENT_KINDS: { kind: EventKind; label: string }[] = [
 ]
 
 type Setter = <K extends keyof FormValues>(name: K) => (value: FormValues[K]) => void
-type TextProps = (name: TextField) => {
-  name: TextField
+type TextProps = (name: TextName) => {
+  name: TextName
   value: string
   onChange: (e: ChangeEvent<HTMLInputElement>) => void
 }
@@ -414,7 +395,7 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
   return (
     <>
       <Row label="Repeat">
-        <ListSelect
+        <List
           label="Repeat"
           name="repeat"
           className="w-full"
@@ -426,8 +407,14 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
       {values.repeat === 'custom' && (
         <>
           <Row label="Every">
-            <Input type="number" min={1} aria-label="Repeat every" className="w-20 shrink-0" {...text('repeatEvery')} />
-            <ListSelect
+            <TextField
+              type="number"
+              min={1}
+              aria-label="Repeat every"
+              className="w-20 shrink-0"
+              {...text('repeatEvery')}
+            />
+            <List
               label="Repeat unit"
               name="repeatUnit"
               className="w-full"
@@ -438,7 +425,7 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
           </Row>
           {values.repeatUnit === 'month' && (
             <Row label="On">
-              <ListSelect
+              <List
                 label="Repeat on"
                 name="repeatMonthly"
                 className="w-full"
@@ -455,8 +442,8 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
                   <Button
                     key={day}
                     type="button"
-                    size="sm"
-                    variant={values.repeatWeekdays.includes(day) ? 'default' : 'outline'}
+                    size="s"
+                    look={values.repeatWeekdays.includes(day) ? 'primary' : 'plain'}
                     aria-pressed={values.repeatWeekdays.includes(day)}
                     aria-label={long}
                     onClick={() => {
@@ -470,7 +457,7 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
             </Row>
           )}
           <Row label="Ends">
-            <ListSelect
+            <List
               label="Repeat ends"
               name="repeatEnds"
               className={values.repeatEnds === 'date' ? 'shrink-0' : 'w-full'}
@@ -478,9 +465,11 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
               options={REPEAT_ENDS}
               onChange={set('repeatEnds')}
             />
-            {values.repeatEnds === 'date' && <Input type="date" aria-label="Repeat until" {...text('repeatUntil')} />}
+            {values.repeatEnds === 'date' && (
+              <TextField type="date" aria-label="Repeat until" {...text('repeatUntil')} />
+            )}
             {values.repeatEnds === 'count' && (
-              <Input
+              <TextField
                 type="number"
                 min={1}
                 aria-label="Number of times"
@@ -547,8 +536,8 @@ function GuestFields({
                   <span className="min-w-0 truncate">{guest}</span>
                   <Button
                     type="button"
-                    variant="ghost"
-                    size="sm"
+                    look="quiet"
+                    size="s"
                     aria-label={`Remove ${guest}`}
                     onClick={() => {
                       set('guests')(values.guests.filter((other) => other !== guest))
@@ -583,7 +572,7 @@ function SpecialFields({
       {(kind === 'outOfOffice' || kind === 'focusTime') && (
         <>
           <Row label="Decline">
-            <ListSelect<AutoDecline>
+            <List<AutoDecline>
               label="Decline"
               name="autoDecline"
               className="w-full"
@@ -597,7 +586,7 @@ function SpecialFields({
             />
           </Row>
           <Row label="Message">
-            <Input
+            <TextField
               type="text"
               aria-label="Message"
               placeholder="Sent with declined invitations"
@@ -621,7 +610,7 @@ function SpecialFields({
       )}
       {kind === 'workingLocation' && (
         <Row label="Place">
-          <ListSelect<WorkingLocation>
+          <List<WorkingLocation>
             label="Place"
             name="placeKind"
             value={values.placeKind}
@@ -633,7 +622,7 @@ function SpecialFields({
             onChange={set('placeKind')}
           />
           {values.placeKind !== 'home' && (
-            <Input type="text" aria-label="Place name" placeholder="Name" {...text('placeName')} />
+            <TextField type="text" aria-label="Place name" placeholder="Name" {...text('placeName')} />
           )}
         </Row>
       )}
@@ -692,7 +681,7 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
       >
         {/* A working location is named after its place. */}
         {kind !== 'workingLocation' && (
-          <Input
+          <TextField
             ref={title}
             type="text"
             className="h-9 text-base font-medium"
@@ -702,7 +691,7 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
         )}
         {options.calendars && (
           <Row label="Calendar">
-            <ListSelect
+            <List
               label="Calendar"
               name="calendar"
               className="w-full"
@@ -714,7 +703,7 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
         )}
         {canPickType && (
           <Row label="Type">
-            <ListSelect
+            <List
               label="Type"
               name="kind"
               className="w-full"
@@ -730,18 +719,20 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
           </Row>
         )}
         <Row label="Starts">
-          <Input type="date" aria-label="Start date" {...text('startDate')} />
-          {!allDay && <Input type="time" aria-label="Start time" className="w-28 shrink-0" {...text('startTime')} />}
+          <TextField type="date" aria-label="Start date" {...text('startDate')} />
+          {!allDay && (
+            <TextField type="time" aria-label="Start time" className="w-28 shrink-0" {...text('startTime')} />
+          )}
         </Row>
         <Row label="Ends">
-          <Input type="date" aria-label="End date" {...text('endDate')} />
-          {!allDay && <Input type="time" aria-label="End time" className="w-28 shrink-0" {...text('endTime')} />}
+          <TextField type="date" aria-label="End date" {...text('endDate')} />
+          {!allDay && <TextField type="time" aria-label="End time" className="w-28 shrink-0" {...text('endTime')} />}
         </Row>
         {kind === 'event' && <RepeatFields values={values} set={set} text={text} />}
         {kind === 'event' && (
           <>
             <Row label="Show as">
-              <ListSelect
+              <List
                 label="Show as"
                 name="busy"
                 className="w-full"
@@ -756,7 +747,7 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
               />
             </Row>
             <Row label="Location">
-              <Input type="text" aria-label="Location" placeholder="Add location" {...text('location')} />
+              <TextField type="text" aria-label="Location" placeholder="Add location" {...text('location')} />
             </Row>
             {/* macOS does not let apps invite people; that is done in Calendar. */}
             {!isMacSource(sourceId) && <GuestFields values={values} set={set} onError={setError} />}
@@ -765,7 +756,7 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
         <SpecialFields kind={kind} values={values} set={set} text={text} />
         {kind !== 'workingLocation' && (
           <Row label="Description">
-            <Textarea
+            <TextArea
               name="description"
               aria-label="Description"
               rows={4}
@@ -779,10 +770,10 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
         )}
         {error !== null && <p className="text-destructive">{error}</p>}
         <DialogFooter>
-          <Button variant="outline" onClick={() => close(null)}>
-            Cancel
+          <Button onClick={() => close(null)}>Cancel</Button>
+          <Button look="primary" type="submit">
+            Save
           </Button>
-          <Button type="submit">Save</Button>
         </DialogFooter>
       </form>
     </Modal>

@@ -1,13 +1,13 @@
 import { useState, type JSX } from 'react'
 
 import type { CalendarChoice, CalendarEvent, ImportedEvent, ImportedSeries, ImportFile } from '../shared/types'
-import { Button } from './components/ui/button'
 import { DialogFooter } from './components/ui/dialog'
-import { RadioGroup, RadioGroupItem } from './components/ui/radio-group'
 import { formatEventTime, formatTime } from './dates'
 import { calendarOptions, Modal, Row, type Close } from './Dialogs'
 import { alreadyOn, canTake, repeatText } from './import-events'
-import { ListSelect } from './ListSelect'
+import { Button } from './kit/Button'
+import { Choices } from './kit/Choices'
+import { List } from './kit/List'
 import { openPopup } from './popup'
 
 /** What the user chose to import: the events, where to, and which of them get a second copy. */
@@ -189,7 +189,7 @@ function ImportDialog({
         </>
       )}
       <Row label="Add to">
-        <ListSelect
+        <List
           label="Calendar"
           className="w-full"
           value={sourceId}
@@ -209,29 +209,24 @@ function ImportDialog({
               ? 'This event is already on this calendar.'
               : `${there.size} of these events ${there.size === 1 ? 'is' : 'are'} already on this calendar.`}
           </p>
-          <RadioGroup
+          <Choices
+            label="Events already on this calendar"
             value={again ? 'again' : 'skip'}
-            onValueChange={(next) => {
+            onChange={(next) => {
               setAgain(next === 'again')
             }}
-          >
-            <label className="flex items-center gap-2">
-              <RadioGroupItem value="skip" />
-              {one ? 'Do not add it again' : 'Skip them'}
-            </label>
-            <label className="flex items-center gap-2">
-              <RadioGroupItem value="again" />
-              {one ? 'Add it again' : 'Import them again'}
-            </label>
-          </RadioGroup>
+            options={[
+              { value: 'skip', label: one ? 'Do not add it again' : 'Skip them' },
+              { value: 'again', label: one ? 'Add it again' : 'Import them again' },
+            ]}
+          />
         </div>
       )}
       <p className="text-muted-foreground">Guests are not copied, and nothing is sent to anyone.</p>
       <DialogFooter>
-        <Button variant="outline" onClick={() => close(null)}>
-          Cancel
-        </Button>
+        <Button onClick={() => close(null)}>Cancel</Button>
         <Button
+          look="primary"
           disabled={chosen.length === 0}
           onClick={() => close({ sourceId, events: chosen, again: again ? [...there] : [] })}
         >

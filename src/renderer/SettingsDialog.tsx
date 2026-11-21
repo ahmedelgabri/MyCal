@@ -1,13 +1,13 @@
 import { useSelector } from '@tanstack/react-store'
 import { useLayoutEffect, useState, type JSX, type ReactNode } from 'react'
 
-import { Button } from './components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './components/ui/dialog'
-import { Input } from './components/ui/input'
-import { Switch } from './components/ui/switch'
 import { openGoogleSetup } from './GoogleSetup'
 import { enableGuestSuggestions } from './GuestSuggestions'
-import { ListSelect } from './ListSelect'
+import { Button } from './kit/Button'
+import { TextField } from './kit/Field'
+import { List } from './kit/List'
+import { Switch } from './kit/Switch'
 import { DAY_COUNTS } from './panning'
 import { openPopup } from './popup'
 import type { Settings, SettingsStore } from './settings'
@@ -61,7 +61,7 @@ function Choice<K extends keyof Settings>({
   return (
     <div className={ROW}>
       <span>{label}</span>
-      <ListSelect
+      <List
         label={label}
         name={name}
         value={String(choices.findIndex((c) => c.value === settings[name]))}
@@ -78,7 +78,7 @@ function Choice<K extends keyof Settings>({
 function TimeInput({ store, name, label }: StoreProps & { name: 'workStart' | 'workEnd'; label: string }): JSX.Element {
   const settings = useSelector(store.state)
   return (
-    <Input
+    <TextField
       type="time"
       className="w-auto"
       name={name}
@@ -137,8 +137,8 @@ function Shortcuts({ store }: StoreProps): JSX.Element {
         <div className={ROW} key={action}>
           <span>{label}</span>
           <Button
-            variant={recording === action ? 'default' : 'outline'}
-            size="sm"
+            look={recording === action ? 'primary' : 'plain'}
+            size="s"
             className="min-w-16"
             aria-label={`Shortcut for ${label}`}
             onClick={() => {
@@ -150,8 +150,7 @@ function Shortcuts({ store }: StoreProps): JSX.Element {
         </div>
       ))}
       <Button
-        variant="outline"
-        size="sm"
+        size="s"
         className="self-start"
         onClick={() => {
           store.update({ shortcuts: {} })
@@ -194,8 +193,7 @@ function NotificationCheck(): JSX.Element {
       <span className="text-xs text-muted-foreground">Nothing showed? Allow MyCal in the macOS settings.</span>
       <span className="flex gap-2">
         <Button
-          variant="outline"
-          size="sm"
+          size="s"
           onClick={() => {
             void window.calendar.testNotification()
           }}
@@ -203,8 +201,7 @@ function NotificationCheck(): JSX.Element {
           Send a test
         </Button>
         <Button
-          variant="outline"
-          size="sm"
+          size="s"
           onClick={() => {
             void window.calendar.openNotificationSettings()
           }}
@@ -338,8 +335,7 @@ function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }
           <div className={ROW}>
             <span>Client ID and secret for signing in</span>
             <Button
-              variant="outline"
-              size="sm"
+              size="s"
               onClick={() => {
                 void openGoogleSetup()
               }}

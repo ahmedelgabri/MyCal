@@ -5,9 +5,9 @@ import { meetingLink } from '../shared/meeting'
 import { isMacSource } from '../shared/sources'
 import type { CalendarEvent, Guest, InviteReply, InviteResponse } from '../shared/types'
 import { AnchoredPopover } from './AnchoredPopover'
-import { Button } from './components/ui/button'
 import { formatEventTime } from './dates'
 import { Icon, ICONS } from './icons'
+import { Button } from './kit/Button'
 
 const RESPONSE_LABELS: Record<InviteResponse, string> = {
   pending: 'Not answered',
@@ -173,8 +173,8 @@ function Details({ event, options }: { event: CalendarEvent; options: Options })
           <span className="text-muted-foreground">Going?</span>
           {REPLIES.map(({ reply, label }) => (
             <Button
-              variant={event.response === reply ? 'default' : 'outline'}
-              size="sm"
+              look={event.response === reply ? 'primary' : 'plain'}
+              size="s"
               key={reply}
               aria-pressed={event.response === reply}
               onClick={() => {
@@ -185,8 +185,8 @@ function Details({ event, options }: { event: CalendarEvent; options: Options })
             </Button>
           ))}
           <Button
-            variant="ghost"
-            size="sm"
+            look="quiet"
+            size="s"
             onClick={() => {
               options.onReply(event, 'declined', true)
             }}
@@ -199,8 +199,7 @@ function Details({ event, options }: { event: CalendarEvent; options: Options })
         <div className="popover-footer">
           {actions.map((action) => (
             <Button
-              variant="outline"
-              size="sm"
+              size="s"
               key={action.label}
               onClick={() => {
                 void action.run()

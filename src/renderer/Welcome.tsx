@@ -1,6 +1,5 @@
 import type { JSX } from 'react'
 
-import { Button } from './components/ui/button'
 import {
   Dialog,
   DialogContent,
@@ -9,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from './components/ui/dialog'
+import { Button } from './kit/Button'
 import { openPopup } from './popup'
 
 export type WelcomeChoice = 'mac' | 'google' | 'link'
@@ -46,7 +46,6 @@ function Welcome({ close }: { close: (choice: WelcomeChoice | null) => void }): 
           {CHOICES.map(({ choice, title, note }) => (
             <Button
               key={choice}
-              variant="outline"
               className="h-auto flex-col items-start gap-0.5 py-2 text-left whitespace-normal"
               onClick={() => {
                 close(choice)
@@ -59,7 +58,7 @@ function Welcome({ close }: { close: (choice: WelcomeChoice | null) => void }): 
         </div>
         <DialogFooter>
           <Button
-            variant="ghost"
+            look="quiet"
             onClick={() => {
               close(null)
             }}
