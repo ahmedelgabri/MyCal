@@ -1,0 +1,200 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState, type JSX } from 'react'
+
+import type { PickGroup } from './parts'
+import {
+  FewSettingsStep,
+  type Frame,
+  GoogleProjectStep,
+  GoogleRefusedStep,
+  GoogleValuesStep,
+  GoogleWaitingStep,
+  LinkStep,
+  MacAskStep,
+  MacRefusedStep,
+  PickStep,
+  StartStep,
+  TipsStep,
+} from './steps'
+
+const meta = { title: 'Forms/First run', parameters: { layout: 'fullscreen' } } satisfies Meta
+export default meta
+type Story = StoryObj<typeof meta>
+
+const nothing = (): undefined => undefined
+const at = (step: number, of: number, hour = 9): Frame => ({
+  hour,
+  sky: true,
+  at: step,
+  of,
+  onClose: nothing,
+  onBack: nothing,
+})
+
+/** The same first step for everyone. */
+export const Start: Story = { render: (): JSX.Element => <StartStep frame={at(1, 5)} onPick={nothing} /> }
+/** For the user who turned the sky off, and late in the day. */
+export const StartWithoutSky: Story = {
+  render: (): JSX.Element => <StartStep frame={{ ...at(1, 5, 21), sky: false }} onPick={nothing} />,
+}
+
+export const MacPermission: Story = { render: (): JSX.Element => <MacAskStep frame={at(2, 5)} onAsk={nothing} /> }
+/** When it goes wrong: macOS said no. */
+export const MacRefused: Story = {
+  render: (): JSX.Element => (
+    <MacRefusedStep frame={at(2, 5)} onOpenSettings={nothing} onCheck={nothing} onOtherWay={nothing} />
+  ),
+}
+
+const MAC: PickGroup[] = [
+  {
+    name: 'iCloud',
+    detail: '3 calendars',
+    calendars: [
+      { id: 'home', name: 'Home', color: '#e0523d' },
+      { id: 'family', name: 'Family', color: '#8a5cd6' },
+      { id: 'birthdays', name: 'Birthdays', color: '#7b8494' },
+    ],
+  },
+  {
+    name: 'lena@studio.example',
+    detail: '2 calendars',
+    calendars: [
+      { id: 'work', name: 'Work', color: '#3b78e7' },
+      { id: 'offsites', name: 'Team offsites', color: '#1e8e5a' },
+    ],
+  },
+]
+
+function Pick({ groups, sub, step, of }: { groups: PickGroup[]; sub: string; step: number; of: number }): JSX.Element {
+  const [shown, setShown] = useState(
+    () => new Set(groups.flatMap((group) => group.calendars.map(({ id }) => id)).filter((id) => id !== 'birthdays')),
+  )
+  return (
+    <PickStep
+      frame={at(step, of)}
+      sub={sub}
+      groups={groups}
+      shown={shown}
+      onToggle={(id) => {
+        const next = new Set(shown)
+        if (!next.delete(id)) next.add(id)
+        setShown(next)
+      }}
+      onShow={nothing}
+    />
+  )
+}
+
+/** The checks work. */
+export const MacCalendars: Story = {
+  render: (): JSX.Element => <Pick groups={MAC} sub="On this Mac, in 2 accounts." step={3} of={5} />,
+}
+
+export const GoogleProject: Story = {
+  render: (): JSX.Element => <GoogleProjectStep frame={at(2, 7)} onGuide={nothing} onHaveClient={nothing} />,
+}
+export const GoogleValues: Story = {
+  render: (): JSX.Element => (
+    <GoogleValuesStep
+      frame={at(3, 7)}
+      id="482193…apps.googleusercontent.com"
+      secret=""
+      error="Enter both the client ID and the secret."
+      onChange={nothing}
+      onSave={nothing}
+    />
+  ),
+}
+export const GoogleWaiting: Story = {
+  render: (): JSX.Element => <GoogleWaitingStep frame={at(4, 7)} onOpenAgain={nothing} />,
+}
+/** When it goes wrong: Google sent MyCal away. */
+export const GoogleRefused: Story = {
+  render: (): JSX.Element => (
+    <GoogleRefusedStep frame={at(4, 7)} answer="Error 403: access_denied" onAgain={nothing} onGuide={nothing} />
+  ),
+}
+export const GoogleCalendars: Story = {
+  render: (): JSX.Element => (
+    <Pick
+      groups={[
+        {
+          name: 'lena@studio.example',
+          detail: 'Google',
+          calendars: [
+            { id: 'work', name: 'Work', color: '#3b78e7' },
+            { id: 'offsites', name: 'Team offsites', color: '#1e8e5a' },
+            { id: 'birthdays', name: 'Holidays in the Netherlands', color: '#7b8494' },
+          ],
+        },
+      ]}
+      sub="In lena@studio.example."
+      step={5}
+      of={7}
+    />
+  ),
+}
+
+export const Link: Story = {
+  render: (): JSX.Element => (
+    <LinkStep
+      frame={at(2, 4)}
+      link="webcal://calendars.example/holidays/nl.ics"
+      found={{
+        title: 'Dutch holidays',
+        note: '34 events in the next year, the next one on 5 December',
+        color: '#d99a1c',
+      }}
+      onLink={nothing}
+      onColor={nothing}
+      onAdd={nothing}
+    />
+  ),
+}
+export const LinkBeingRead: Story = {
+  render: (): JSX.Element => (
+    <LinkStep
+      frame={at(2, 4)}
+      link="webcal://calendars.example/holidays/nl.ics"
+      reading
+      onLink={nothing}
+      onColor={nothing}
+      onAdd={nothing}
+    />
+  ),
+}
+/** When it goes wrong: the link gives no calendar. */
+export const LinkIsNoCalendar: Story = {
+  render: (): JSX.Element => (
+    <LinkStep
+      frame={at(2, 4)}
+      link="https://calendars.example/holidays"
+      wrong="The link does not give a calendar. A page that asks to sign in is a common reason."
+      onLink={nothing}
+      onColor={nothing}
+      onAdd={nothing}
+    />
+  ),
+}
+
+function Few(): JSX.Element {
+  const [values, setValues] = useState({ notifications: true, openAtLogin: false, weekStart: 1 })
+  return (
+    <FewSettingsStep
+      frame={at(4, 5)}
+      {...values}
+      onChange={(change) => {
+        setValues((now) => ({ ...now, ...change }))
+      }}
+      onContinue={nothing}
+    />
+  )
+}
+
+/** The switches work. */
+export const AFewSettings: Story = { render: (): JSX.Element => <Few /> }
+
+export const WorthKnowing: Story = {
+  render: (): JSX.Element => <TipsStep frame={at(5, 5)} calendars={4} events={23} onOpen={nothing} />,
+}

@@ -10,6 +10,8 @@ export interface MacData {
   calendars: { id: string; title: string; source: string; color: string; writable: boolean }[]
   events: { id: string; calendarId: string; start: string; end: string; [field: string]: unknown }[]
   writes: { command: string; request: unknown }[]
+  /** True makes the user click "Don't Allow" when macOS asks for the calendars. */
+  refuses?: true
   /** macOS Contacts: whether MyCal may read it, and the people in it. Asking turns `notDetermined` into `granted`. */
   contactsStatus?: string
   contacts?: { name?: string; email: string }[]
@@ -32,6 +34,9 @@ function watchData(): void {
 function save(): void {
   writeFileSync(file, JSON.stringify(data))
 }
+
+/** What the user clicks in the macOS prompt: Allow, or "Don't Allow". */
+const answer = (): string => (data.refuses === true ? 'denied' : 'granted')
 
 function record(request: unknown): void {
   data.writes.push({ command, request })
@@ -72,8 +77,7 @@ function result(): unknown {
     case 'status':
       return { status: data.status }
     case 'request-access': {
-      // As when the user clicks Allow in the macOS prompt.
-      if (data.status === 'notDetermined') data.status = 'granted'
+      if (data.status === 'notDetermined') data.status = answer()
       save()
       return { status: data.status }
     }

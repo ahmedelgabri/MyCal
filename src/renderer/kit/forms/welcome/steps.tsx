@@ -1,0 +1,570 @@
+import type { JSX, ReactNode } from 'react'
+
+import { Button } from '../../Button'
+import { Key } from '../../Chip'
+import { Segmented } from '../../Choices'
+import { TextField } from '../../Field'
+import { GoogleG, Lines, LinkIcon, Mac, Pencil, Plus } from '../../icons'
+import { SettingRow } from '../../SettingRows'
+import { Switch } from '../../Switch'
+import { Row } from '../FormDialog'
+import {
+  CalendarPick,
+  greeting,
+  Hint,
+  Ring,
+  type PickGroup,
+  type ShellProps,
+  StateLine,
+  SystemAsk,
+  Tips,
+  Todo,
+  Way,
+  WayTag,
+  WelcomeShell,
+} from './parts'
+
+/** What every step needs to draw itself: the sky, where it is on its path, and the ways out. */
+export type Frame = Pick<ShellProps, 'hour' | 'sky' | 'at' | 'of' | 'onClose'> & { onBack: () => void }
+
+const frameOf = (
+  { onBack, ...frame }: Frame,
+  back = 'Back',
+): Omit<ShellProps, 'head' | 'sub' | 'title' | 'lead' | 'children'> => ({
+  ...frame,
+  back: { label: back, run: onBack },
+})
+
+export type Source = 'mac' | 'google' | 'link'
+
+/** The same first step for everyone: where are your calendars? */
+export function StartStep({ frame, onPick }: { frame: Frame; onPick: (source: Source) => void }): JSX.Element {
+  return (
+    <WelcomeShell
+      {...frameOf(frame, 'Not now')}
+      head={greeting(frame.hour)}
+      sub="All your calendars in one quiet window."
+      title="Where are your calendars?"
+      lead="Pick one to start. You can add the others later."
+    >
+      <Way
+        glyph={<Mac />}
+        name="Calendars on this Mac"
+        tag={<WayTag good>Easiest</WayTag>}
+        note="iCloud, Exchange, and Google accounts you added in macOS. One click, then macOS asks for permission."
+        action={
+          <Button
+            look="primary"
+            onClick={() => {
+              onPick('mac')
+            }}
+          >
+            Use these
+          </Button>
+        }
+      />
+      <Way
+        glyph={<GoogleG />}
+        name="Google, signed in from MyCal"
+        tag={<WayTag>Advanced</WayTag>}
+        note="Needs a Google Cloud project of your own. The setup takes about 10 minutes."
+        onPick={() => {
+          onPick('google')
+        }}
+      />
+      <Way
+        glyph={<LinkIcon />}
+        name="A calendar from a link"
+        note="An iCal or webcal link that someone publishes. Read-only."
+        onPick={() => {
+          onPick('link')
+        }}
+      />
+    </WelcomeShell>
+  )
+}
+
+/** Before macOS asks: what it will ask, and which answer MyCal needs. */
+export function MacAskStep({ frame, onAsk }: { frame: Frame; onAsk: () => void }): JSX.Element {
+  return (
+    <WelcomeShell
+      {...frameOf(frame)}
+      head="One permission"
+      sub="macOS guards your calendars. It asks once."
+      title="Let MyCal read your calendars"
+      lead="macOS asks next. Your events stay on this Mac; MyCal sends them nowhere."
+      action={
+        <Button look="primary" onClick={onAsk}>
+          Ask macOS
+        </Button>
+      }
+    >
+      <SystemAsk />
+      <Hint>
+        Choose <b>Allow Full Access</b>. With less, MyCal can add events but cannot show them.
+      </Hint>
+    </WelcomeShell>
+  )
+}
+
+/** macOS said no, and does not ask a second time: where to put it right. */
+export function MacRefusedStep({
+  frame,
+  onOpenSettings,
+  onCheck,
+  onOtherWay,
+}: {
+  frame: Frame
+  onOpenSettings: () => void
+  onCheck: () => void
+  onOtherWay: () => void
+}): JSX.Element {
+  return (
+    <WelcomeShell
+      {...frameOf(frame)}
+      head="No access yet"
+      sub="This is fixed in one place in macOS."
+      title="MyCal cannot see your calendars"
+      lead="You chose Don’t Allow, or a rule on this Mac blocks it. macOS does not ask a second time."
+      action={
+        <Button look="quiet" onClick={onOtherWay}>
+          Use another way
+        </Button>
+      }
+    >
+      <Todo
+        steps={[
+          <>
+            Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>, then <b>Calendars</b>.
+          </>,
+          <>
+            Find <b>MyCal</b> and choose <b>Full Access</b>.
+          </>,
+          'Come back here. MyCal sees the change by itself.',
+        ]}
+      />
+      <div className="flex gap-2">
+        <Button look="primary" onClick={onOpenSettings}>
+          Open System Settings
+        </Button>
+        <Button onClick={onCheck}>Check again</Button>
+      </div>
+    </WelcomeShell>
+  )
+}
+
+const counted = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`
+
+/** The calendars a source gave: which ones to show. */
+export function PickStep({
+  frame,
+  sub,
+  groups,
+  shown,
+  onToggle,
+  onShow,
+}: {
+  frame: Frame
+  /** Where they were found, such as "On this Mac, in two accounts." */
+  sub: string
+  groups: PickGroup[]
+  shown: ReadonlySet<string>
+  onToggle: (id: string) => void
+  onShow: () => void
+}): JSX.Element {
+  const found = groups.reduce((count, group) => count + group.calendars.length, 0)
+  return (
+    <WelcomeShell
+      {...frameOf(frame)}
+      head={`${counted(found, 'calendar')} found`}
+      sub={sub}
+      title="Which ones do you want to see?"
+      lead="You can change this at any time in the sidebar."
+      action={
+        <Button look="primary" onClick={onShow}>
+          Show {counted(shown.size, 'calendar')}
+        </Button>
+      }
+    >
+      <CalendarPick groups={groups} shown={shown} onToggle={onToggle} />
+    </WelcomeShell>
+  )
+}
+
+/** Google lets an app sign in only through a project: how to get one. */
+export function GoogleProjectStep({
+  frame,
+  onGuide,
+  onHaveClient,
+}: {
+  frame: Frame
+  onGuide: () => void
+  onHaveClient: () => void
+}): JSX.Element {
+  return (
+    <WelcomeShell
+      {...frameOf(frame)}
+      head="A project of your own"
+      sub="Google lets an app sign in only through a project."
+      title="First, a Google Cloud project"
+      lead="It is free and takes about 10 minutes. You do it once."
+      action={<Button onClick={onHaveClient}>I have a client ID</Button>}
+    >
+      <Way
+        glyph={<Lines />}
+        name="Follow the guide"
+        note="Opens in your browser, with a picture for each step."
+        action={
+          <Button look="primary" onClick={onGuide}>
+            Open
+          </Button>
+        }
+      />
+      <Hint>
+        With a personal Google account you can also add it in macOS and use “Calendars on this Mac”. That needs no
+        project.
+      </Hint>
+    </WelcomeShell>
+  )
+}
+
+/** The two values of the user's Google project. */
+export function GoogleValuesStep({
+  frame,
+  id,
+  secret,
+  error,
+  onChange,
+  onSave,
+}: {
+  frame: Frame
+  id: string
+  secret: string
+  /** Why the values cannot be saved yet. */
+  error?: string
+  onChange: (change: { id?: string; secret?: string }) => void
+  onSave: () => void
+}): JSX.Element {
+  return (
+    <WelcomeShell
+      {...frameOf(frame)}
+      head="Two values"
+      sub="From the page “Clients” of your project."
+      title="Paste what the project gave you"
+      lead="Both stay on this Mac, encrypted. MyCal sends them only to Google."
+      action={
+        <Button look="primary" onClick={onSave}>
+          Save and sign in
+        </Button>
+      }
+    >
+      <Row label="Client ID">
+        <TextField
+          aria-label="Client ID"
+          autoFocus
+          spellCheck={false}
+          placeholder="…apps.googleusercontent.com"
+          value={id}
+          onChange={(e) => {
+            onChange({ id: e.currentTarget.value })
+          }}
+        />
+      </Row>
+      <Row label="Client secret" error={error}>
+        <TextField
+          aria-label="Client secret"
+          type="password"
+          placeholder="Google shows it once, when you make the client"
+          value={secret}
+          onChange={(e) => {
+            onChange({ secret: e.currentTarget.value })
+          }}
+        />
+      </Row>
+      <Hint>Lost the secret? In the Google console, add a new one to the same client.</Hint>
+    </WelcomeShell>
+  )
+}
+
+/** The sign-in goes on in the browser; this step waits for it. */
+export function GoogleWaitingStep({ frame, onOpenAgain }: { frame: Frame; onOpenAgain: () => void }): JSX.Element {
+  return (
+    <WelcomeShell
+      {...frameOf(frame, 'Cancel')}
+      head="Over to your browser"
+      sub="Google asks which account, then what MyCal may do."
+      title="Finish the sign-in in your browser"
+      lead="This window continues by itself when Google is done."
+    >
+      <StateLine
+        mark={<Ring />}
+        name="Waiting for Google…"
+        note="The page opened in your browser a moment ago."
+        action={<Button onClick={onOpenAgain}>Open it again</Button>}
+      />
+      <Hint>
+        Google may say that it has not verified this app. That is your own project: choose <b>Advanced</b>, then{' '}
+        <b>Go to MyCal</b>.
+      </Hint>
+    </WelcomeShell>
+  )
+}
+
+/** Google sent MyCal away: its answer, and what most often is behind it. */
+export function GoogleRefusedStep({
+  frame,
+  answer,
+  onAgain,
+  onGuide,
+}: {
+  frame: Frame
+  /** What Google or MyCal said, such as "Error 403: access_denied". */
+  answer: string
+  onAgain: () => void
+  onGuide: () => void
+}): JSX.Element {
+  return (
+    <WelcomeShell
+      {...frameOf(frame)}
+      head="Not signed in"
+      sub="Google sent MyCal away. The reason is on the right."
+      title="Google did not let MyCal in"
+      lead={`The answer was “${answer}”.`}
+    >
+      <Todo
+        steps={[
+          <>
+            The most common reason: your project is in <b>Testing</b>, and this account is not a test user.
+          </>,
+          <>
+            In the Google console, open <b>Audience</b>. Add your address under <b>Test users</b>, or choose{' '}
+            <b>Publish app</b>.
+          </>,
+          'Then sign in again.',
+        ]}
+      />
+      <div className="flex gap-2">
+        <Button look="primary" onClick={onAgain}>
+          Sign in again
+        </Button>
+        <Button onClick={onGuide}>Open the guide</Button>
+      </div>
+    </WelcomeShell>
+  )
+}
+
+/** What a link gave, once MyCal has read it. */
+export interface FoundCalendar {
+  title: string
+  /** Such as "34 events in the next year, the next one on 5 December". */
+  note: string
+  color: string
+}
+
+/** A calendar that someone publishes as a link: paste it, see what it gives, add it. */
+export function LinkStep({
+  frame,
+  link,
+  found,
+  reading = false,
+  wrong,
+  onLink,
+  onColor,
+  onAdd,
+}: {
+  frame: Frame
+  link: string
+  /** The calendar the link gives; undefined until it was read. */
+  found?: FoundCalendar
+  /** True while MyCal reads the link. */
+  reading?: boolean
+  /** What the link gave when it is no calendar. The step then says how to find the right link. */
+  wrong?: string
+  onLink: (link: string) => void
+  /** A click on "Color", with where the button is. */
+  onColor: (anchor: DOMRect) => void
+  onAdd: () => void
+}): JSX.Element {
+  const words =
+    wrong === undefined
+      ? {
+          head: 'Read-only',
+          sub: 'MyCal reads the link again every 15 minutes.',
+          title: 'Paste the link',
+          lead: 'An address that starts with https or webcal and ends in .ics, most of the time.',
+        }
+      : {
+          head: 'Nothing there',
+          sub: 'The address answered, but not with a calendar.',
+          title: 'That link is not a calendar',
+          lead: wrong,
+        }
+  let state: ReactNode = null
+  if (reading)
+    state = <StateLine mark={<Ring />} name="Reading the link…" note="This takes a moment for a large calendar." />
+  else if (found) {
+    state = (
+      <StateLine
+        mark={<span aria-hidden className="size-3.5 shrink-0 rounded-full" style={{ background: found.color }} />}
+        name={found.title}
+        note={found.note}
+        action={
+          <Button
+            onClick={(e) => {
+              onColor(e.currentTarget.getBoundingClientRect())
+            }}
+          >
+            Color
+          </Button>
+        }
+      />
+    )
+  }
+  return (
+    <WelcomeShell
+      {...frameOf(frame)}
+      {...words}
+      action={
+        <Button look="primary" disabled={reading || link.trim() === ''} onClick={onAdd}>
+          {wrong === undefined ? (found ? 'Add calendar' : 'Check the link') : 'Try again'}
+        </Button>
+      }
+    >
+      <TextField
+        aria-label="Link to the calendar"
+        aria-invalid={wrong !== undefined}
+        autoFocus
+        spellCheck={false}
+        placeholder="webcal://…"
+        value={link}
+        onChange={(e) => {
+          onLink(e.currentTarget.value)
+        }}
+      />
+      {state}
+      {wrong === undefined ? (
+        <Hint>Anyone with this link can read the calendar, so MyCal keeps it on this Mac only.</Hint>
+      ) : (
+        <Hint>
+          Look for “Subscribe”, “iCal” or “Export” on that page and copy the address behind it. In Google Calendar it is
+          “Secret address in iCal format”.
+        </Hint>
+      )}
+    </WelcomeShell>
+  )
+}
+
+/** Monday, Sunday or Saturday, as `Date.getDay()` counts them. */
+type WeekStart = '1' | '0' | '6'
+
+/** Three choices that most people make once. Each one is in Settings later. */
+export function FewSettingsStep({
+  frame,
+  notifications,
+  openAtLogin,
+  weekStart,
+  onChange,
+  onContinue,
+}: {
+  frame: Frame
+  notifications: boolean
+  openAtLogin: boolean
+  weekStart: number
+  onChange: (change: { notifications?: boolean; openAtLogin?: boolean; weekStart?: number }) => void
+  onContinue: () => void
+}): JSX.Element {
+  return (
+    <WelcomeShell
+      {...frameOf(frame)}
+      head="Almost there"
+      sub="Three choices. Each one is in Settings later."
+      title="A few things, while you are here"
+      lead="Nothing here is needed. Change what you like."
+      action={
+        <Button look="primary" onClick={onContinue}>
+          Continue
+        </Button>
+      }
+    >
+      <div className="rounded-(--mc-r-m) bg-(--mc-group) shadow-[inset_0_0_0_1px_var(--mc-group-line)] [&>*+*]:border-t [&>*+*]:border-(--mc-line)">
+        <SettingRow name="Notify me before events" hint="macOS asks for permission when you turn it on." asLabel>
+          <Switch
+            checked={notifications}
+            onCheckedChange={(checked) => {
+              onChange({ notifications: checked })
+            }}
+          />
+        </SettingRow>
+        <SettingRow name="Open at login" hint="MyCal waits in the menu bar, without a window." asLabel>
+          <Switch
+            checked={openAtLogin}
+            onCheckedChange={(checked) => {
+              onChange({ openAtLogin: checked })
+            }}
+          />
+        </SettingRow>
+        <SettingRow name="Week starts on">
+          <Segmented<WeekStart>
+            label="Week starts on"
+            value={String(weekStart) as WeekStart}
+            options={[
+              { label: 'Monday', value: '1' },
+              { label: 'Sunday', value: '0' },
+              { label: 'Saturday', value: '6' },
+            ]}
+            onChange={(day) => {
+              onChange({ weekStart: Number(day) })
+            }}
+          />
+        </SettingRow>
+      </div>
+    </WelcomeShell>
+  )
+}
+
+/** The last step: what is ready, and four things worth knowing. */
+export function TipsStep({
+  frame,
+  calendars,
+  events,
+  onOpen,
+}: {
+  frame: Frame
+  /** How many calendars are shown, and how many events this week has. */
+  calendars: number
+  events: number
+  onOpen: () => void
+}): JSX.Element {
+  return (
+    <WelcomeShell
+      {...frameOf(frame)}
+      head="Your week is ready"
+      sub={`${counted(calendars, 'calendar')}, ${counted(events, 'event')} this week.`}
+      title="Four things worth knowing"
+      lead="The rest you will find on the way."
+      action={
+        <Button look="primary" onClick={onOpen}>
+          Open my calendar
+        </Button>
+      }
+    >
+      <Tips
+        tips={[
+          {
+            mark: (
+              <>
+                <Key>⌘</Key>
+                <Key>K</Key>
+              </>
+            ),
+            name: 'The command menu',
+            note: 'Go to a date, change the view, look up a person.',
+          },
+          { mark: <Key>T</Key>, name: 'Back to today', note: 'From anywhere.' },
+          { mark: <Pencil />, name: 'Drag on the grid', note: 'To make an event. Drag an event to move it.' },
+          { mark: <Plus />, name: 'More accounts', note: 'With the plus in the sidebar, at any time.' },
+        ]}
+      />
+    </WelcomeShell>
+  )
+}

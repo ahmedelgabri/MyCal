@@ -638,12 +638,17 @@ if (settings.get().suggestMacContacts) {
   if (access !== 'granted') settings.update({ suggestMacContacts: false })
 }
 
-/** Asks a new user where their calendars are, and starts what they pick. */
+/** Takes a new user through the first run. */
 async function welcome(): Promise<void> {
-  const choice = await openWelcome()
-  if (choice === 'mac') await requestMacAccess()
-  else if (choice === 'google') await addAccount('google')
-  else if (choice === 'link') await addFeed()
+  await openWelcome({
+    settings,
+    sources,
+    refreshAccounts,
+    loadFeeds,
+    redraw: () => {
+      view.reload()
+    },
+  })
 }
 
 // The first start welcomes a new user, once. Kept before the answer: closing MyCal with the welcome open

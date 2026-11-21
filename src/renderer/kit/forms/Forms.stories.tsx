@@ -11,7 +11,6 @@ import { GuestSuggestionsSetup } from './GuestSuggestionsSetup'
 import { ImportForm } from './ImportForm'
 import { SettingsForm } from './SettingsForm'
 import { BlockForm, LinkForm, TextPrompt } from './SmallForms'
-import { Welcome } from './Welcome'
 
 const meta = { title: 'Forms', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -187,8 +186,6 @@ export const GuestSuggestions: Story = {
     <GuestSuggestionsSetup copy={nothing} accounts={['lena@studio.example']} close={nothing} />
   ),
 }
-
-export const FirstRun: Story = { render: (): JSX.Element => <Welcome close={nothing} /> }
 
 function Settings(): JSX.Element {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)

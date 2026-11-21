@@ -68,3 +68,4 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 - [ ] **Debug info:** Help > Copy Debug Info, paste it somewhere. It has no event title, calendar name or mail address.
 - [ ] **Open at login:** turn on "Open at login, in the menu bar", log out and in. MyCal is in the menu bar with no window.
 - [ ] **Undo a delete:** delete an event and click "Undo": it is back, and Google Calendar in the browser never lost it. Delete it again and quit MyCal within 5 seconds: the event is gone in Google Calendar.
+- [ ] **First run:** in a new profile, pick "Calendars on this Mac" and click Don't Allow in the macOS prompt. MyCal says where to allow it. Allow MyCal in System Settings and come back: the step moves on by itself to the calendars found. Do the same for Google with a project in Testing and an account that is no test user: MyCal shows Google's answer and "Sign in again".

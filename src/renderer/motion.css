@@ -12,12 +12,27 @@
   --mc-k: 0.55;
 }
 
+/* Something that turns while MyCal waits. */
+.mc-turn {
+  animation: mc-turn 0.9s linear infinite;
+}
+
+@keyframes mc-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
 /*
  * No movement: nothing travels or grows, and a thing appears with a short fade. This is for macOS's
  * "Reduce motion" unless the user said to animate anyway, and for the user who turned animations off.
  * It comes after the themes, so it wins over a theme's values.
  */
 @media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='on']) .mc-turn {
+    animation: none;
+  }
+
   :root:not([data-motion='on']) {
     --mc-k: 1;
     --mc-d-in: 90ms;
@@ -26,6 +41,10 @@
     --mc-rise: 0px;
     --mc-from: 1;
   }
+}
+
+[data-motion='off'] .mc-turn {
+  animation: none;
 }
 
 [data-motion='off'] {

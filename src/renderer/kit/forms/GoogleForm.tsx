@@ -10,7 +10,7 @@ import { Link } from '../Link'
 import { FormDialog } from './FormDialog'
 import type { Close } from './FormDialog'
 
-const GUIDE_URL = 'https://github.com/ahmedelgabri/MyCal#google-project'
+export const GUIDE_URL = 'https://github.com/ahmedelgabri/MyCal#google-project'
 
 /**
  * Asks for the client ID and secret of the user's Google Cloud project. `save` stores them, or removes
