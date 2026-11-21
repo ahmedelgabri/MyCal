@@ -30,6 +30,8 @@ export interface ShellProps {
   of: number
   /** The button at the right of the foot. */
   action?: ReactNode
+  /** What went wrong in this step. */
+  error?: string
   children: ReactNode
 }
 
@@ -76,6 +78,7 @@ export function FlowShell({
   at,
   of,
   action,
+  error,
   children,
 }: ShellProps): JSX.Element {
   return (
@@ -103,6 +106,11 @@ export function FlowShell({
         <h2 className="font-(family-name:--mc-display) text-lg font-(--mc-display-weight)">{title}</h2>
         <p className="-mt-1 mb-1.5 text-(--mc-text-2)">{lead}</p>
         {children}
+        {error !== undefined && (
+          <p role="alert" className="text-(--mc-bad)">
+            {error}
+          </p>
+        )}
         <div className="mt-auto flex items-center justify-between pt-2">
           <Button look="quiet" className="-ml-3" onClick={back.run}>
             {back.label}

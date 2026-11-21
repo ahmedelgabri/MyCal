@@ -130,16 +130,11 @@ function Steps({
   const { settings, sources } = deps
   // What MyCal has already, so the steps that ask for it are left out.
   const [known, setKnown] = useState({ mac: macAccess(sources) === 'granted', client: false })
-  useEffect(() => {
-    const look = async (): Promise<void> => {
-      const { source: client } = await window.calendar.googleClient()
-      setKnown((before) => ({ ...before, client: client !== 'none' }))
-    }
-    void look()
-  }, [])
   const all = useSelector(settings.state)
   const [source, setSource] = useState<Source>('mac')
   const [step, setStep] = useState<Step>({ at: 'start' })
+  // Kept with the step it happened on, so it goes away with that step.
+  const [failure, setFailure] = useState<{ on: Step; text: string }>()
   // A sign-in or a read that the user left behind must not move the steps when it ends.
   const asked = useRef(0)
   const [now] = useState(() => new Date())
@@ -150,6 +145,7 @@ function Steps({
     sky: all.sky,
     at: path.findIndex((places) => places.includes(step.at)) + 1,
     of: path.length,
+    error: failure?.on === step ? failure.text : undefined,
     onBack,
   })
   const toStart = (): void => {
@@ -169,15 +165,22 @@ function Steps({
   }
 
   async function askMac(request: boolean): Promise<void> {
-    const mac = await (request ? window.calendar.requestMacAccess() : window.calendar.macCalendars())
-    sources.setMacCalendars(mac)
-    deps.redraw()
-    if (mac.access !== 'granted') {
-      setStep({ at: 'mac-refused' })
-      return
+    const mine = asked.current
+    const on = step
+    try {
+      const mac = await (request ? window.calendar.requestMacAccess() : window.calendar.macCalendars())
+      sources.setMacCalendars(mac)
+      deps.redraw()
+      if (mine !== asked.current) return
+      if (mac.access !== 'granted') {
+        setStep({ at: 'mac-refused' })
+        return
+      }
+      const groups = macGroups(sources)
+      pick(groups, `On this Mac, in ${counted(groups.length, 'account')}.`)
+    } catch (error) {
+      setFailure({ on, text: errorText(error) })
     }
-    const groups = macGroups(sources)
-    pick(groups, `On this Mac, in ${counted(groups.length, 'account')}.`)
   }
   // "MyCal sees the change by itself": the user comes back from System Settings, and the window gets the focus.
   const refused = step.at === 'mac-refused'
@@ -207,10 +210,17 @@ function Steps({
   }
 
   async function startGoogle(): Promise<void> {
-    setSource('google')
-    // A build with its own Google project, or a project saved before, has nothing to ask for.
-    if (known.client) await signIn()
-    else setStep({ at: 'google-project' })
+    const on = step
+    try {
+      // A build with its own Google project, or a project saved before, has nothing to ask for.
+      const client = (await window.calendar.googleClient()).source !== 'none'
+      setKnown((before) => ({ ...before, client }))
+      setSource('google')
+      if (client) await signIn()
+      else setStep({ at: 'google-project' })
+    } catch (error) {
+      setFailure({ on, text: errorText(error) })
+    }
   }
 
   async function saveValues(id: string, secret: string): Promise<void> {
@@ -218,7 +228,12 @@ function Steps({
       setStep({ at: 'google-values', id, secret, error: 'Enter both the client ID and the secret.' })
       return
     }
-    await window.calendar.saveGoogleClient({ id: id.trim(), secret: secret.trim() })
+    try {
+      await window.calendar.saveGoogleClient({ id: id.trim(), secret: secret.trim() })
+    } catch (error) {
+      setStep({ at: 'google-values', id, secret, error: errorText(error) })
+      return
+    }
     setKnown((before) => ({ ...before, client: true }))
     await signIn()
   }
@@ -246,14 +261,15 @@ function Steps({
       await read(link)
       return
     }
+    const mine = asked.current
     try {
       // An empty name takes the calendar's own.
       const feed = await window.calendar.addFeed(link, name ?? '')
       if (color !== undefined) await window.calendar.setCalendarColor(feed.id, color)
       await deps.loadFeeds()
-      added()
+      if (mine === asked.current) added()
     } catch (error) {
-      setStep({ at: 'link', link, reading: false, wrong: errorText(error) })
+      if (mine === asked.current) setStep({ at: 'link', link, reading: false, wrong: errorText(error) })
     }
   }
 

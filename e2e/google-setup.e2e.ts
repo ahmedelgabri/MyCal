@@ -164,3 +164,21 @@ test.describe('calendars on this Mac that macOS does not give', () => {
     await expect(welcome).toContainText('Where are your calendars?')
   })
 })
+
+test.describe('calendars on this Mac when the helper fails', () => {
+  test.use({
+    hasGoogleClient: false,
+    welcome: true,
+    macCalendar: { status: 'notDetermined', fails: ['request-access'], calendars: [], events: [], writes: [] },
+  })
+
+  test('says what went wrong on the step, and not on the next one', async ({ page }) => {
+    const welcome = welcomeOf(page)
+    await welcome.getByRole('button', { name: 'Use these' }).click()
+    await welcome.getByRole('button', { name: 'Ask macOS' }).click()
+    await expect(welcome.getByRole('alert')).toContainText('EventKit did not answer')
+    await welcome.getByRole('button', { name: 'Back' }).click()
+    await expect(welcome).toContainText('Where are your calendars?')
+    await expect(welcome.getByRole('alert')).toBeHidden()
+  })
+})

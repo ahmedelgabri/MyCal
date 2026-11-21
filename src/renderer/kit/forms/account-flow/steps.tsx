@@ -27,7 +27,7 @@ import {
 } from './parts'
 
 /** What every step needs to draw itself: the sky, where it is on its path, and the ways out. */
-export type Frame = Pick<ShellProps, 'hour' | 'sky' | 'at' | 'of'> & { onBack: () => void }
+export type Frame = Pick<ShellProps, 'hour' | 'sky' | 'at' | 'of' | 'error'> & { onBack: () => void }
 
 const frameOf = (
   { onBack, ...frame }: Frame,

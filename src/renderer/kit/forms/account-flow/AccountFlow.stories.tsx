@@ -57,6 +57,10 @@ export const StartForOneMoreAccount: Story = {
 }
 
 export const MacPermission: Story = { render: (): JSX.Element => <MacAskStep frame={at(2, 5)} onAsk={nothing} /> }
+
+export const MacPermissionFailed: Story = {
+  render: (): JSX.Element => <MacAskStep frame={{ ...at(2, 5), error: 'EventKit did not answer.' }} onAsk={nothing} />,
+}
 /** When it goes wrong: macOS said no. */
 export const MacRefused: Story = {
   render: (): JSX.Element => (

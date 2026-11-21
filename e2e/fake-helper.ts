@@ -12,6 +12,8 @@ export interface MacData {
   writes: { command: string; request: unknown }[]
   /** True makes the user click "Don't Allow" when macOS asks for the calendars. */
   refuses?: true
+  /** Commands that fail, as when EventKit does not answer. */
+  fails?: string[]
   /** macOS Contacts: whether MyCal may read it, and the people in it. Asking turns `notDetermined` into `granted`. */
   contactsStatus?: string
   /** Location Services: whether MyCal may know where the Mac is, and where that is. Asking turns `notDetermined` into `granted`. */
@@ -166,5 +168,6 @@ function result(): unknown {
   }
 }
 
+if (data.fails?.includes(command) === true) throw new Error('EventKit did not answer')
 if (command === 'watch') watchData()
 else process.stdout.write(JSON.stringify(command.startsWith('location') ? place() : result()))
