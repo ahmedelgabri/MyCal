@@ -124,7 +124,7 @@ function week(): CalendarEvent[] {
   ]
 }
 
-function Window(): JSX.Element {
+function Window({ bare = false }: { bare?: boolean }): JSX.Element {
   const calendar = useRef<CalendarHandle>(null)
   const [shown, setShown] = useState<ShownDates | null>(null)
   const [month, setMonth] = useState(new Date())
@@ -135,7 +135,7 @@ function Window(): JSX.Element {
   const state = useRef({ hidden })
   state.current = { hidden }
   return (
-    <div className="app" id="app">
+    <div className={bare ? 'app is-sidebar-hidden' : 'app'} id="app">
       <Sky hour={13} />
       <aside className="sidebar">
         <div className="sidebar-drag">
@@ -191,6 +191,8 @@ function Window(): JSX.Element {
       </aside>
       <main className="main">
         <header className="topbar">
+          {bare && <Sky hour={13} />}
+          {bare && <Logo markOnly />}
           <TopBar
             shown={shown}
             showWeekNumbers
@@ -237,3 +239,6 @@ function Window(): JSX.Element {
  * mini month and the calendar list work. Use the toolbar to see it in each theme, light and dark.
  */
 export const KitchenSink: Story = { render: (): JSX.Element => <Window /> }
+
+/** The sidebar is hidden: the mark and the sky move to the corner of the top bar. In Pebble the sky stays across the window. */
+export const SidebarHidden: Story = { render: (): JSX.Element => <Window bare /> }

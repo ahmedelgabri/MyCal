@@ -96,6 +96,12 @@
   --mc-today-wash: transparent;
   /* How wide the sky behind the logo is: the sidebar, or the whole window behind a calendar that is a card. */
   --mc-sky-width: var(--sidebar-width);
+  /* With the sidebar hidden: whether the sky stays across the window, or sits in the top bar's corner. */
+  --mc-sky-across: none;
+  --mc-sky-corner: block;
+  /* What is written on the sky: on a dark one, and on a bright one. */
+  --mc-on-sky: #ffffff;
+  --mc-on-bright-sky: light-dark(#16203a, #ffffff);
   /* The line between the sidebar and the calendar. */
   --mc-side-line: var(--mc-line);
 

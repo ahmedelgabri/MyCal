@@ -1,9 +1,12 @@
 import type { JSX } from 'react'
 
-/** MyCal's sunrise mark and name. The sun takes the accent color, the horizon the text color. */
-export function Logo(): JSX.Element {
+/**
+ * MyCal's sunrise mark and name. The sun takes the accent color, the horizon the text color. With
+ * `markOnly` the name is left out, for the corner of the top bar.
+ */
+export function Logo({ markOnly = false }: { markOnly?: boolean }): JSX.Element {
   return (
-    <div className="logo">
+    <div className="logo" role={markOnly ? 'img' : undefined} aria-label={markOnly ? 'MyCal' : undefined}>
       <svg className="logo-mark" viewBox="0 0 64 64" aria-hidden="true">
         <path d="M14 40a18 18 0 0 1 36 0z" fill="var(--today)" stroke="none" />
         <rect x="8" y="43" width="48" height="7" rx="3.5" fill="var(--text)" stroke="none" />
@@ -13,9 +16,11 @@ export function Logo(): JSX.Element {
           <path d="M51.5 17.5l-4.2 4.2" />
         </g>
       </svg>
-      <span className="logo-name">
-        My<span>Cal</span>
-      </span>
+      {!markOnly && (
+        <span className="logo-name">
+          My<span>Cal</span>
+        </span>
+      )}
     </div>
   )
 }

@@ -3,6 +3,8 @@ import type { JSX } from 'react'
 import type { ViewName } from '../../calendar-view'
 import { isoWeek } from '../../dates'
 import { displayKey, resolveShortcuts, type ShortcutAction } from '../../shortcut-keys'
+import { UpDown } from '../icons'
+import { MenuButton } from '../Menu'
 
 export interface ShownDates {
   type: ViewName
@@ -19,6 +21,8 @@ export interface TopBarProps {
   shortcuts: Partial<Record<ShortcutAction, string>>
   /** How many days the "days" view shows. */
   dayCount: number
+  /** A window too narrow for the whole bar: a short month, no week, and one list for the view and Today. */
+  narrow?: boolean
   onToday: () => void
   onPrevious: () => void
   onNext: () => void
@@ -36,10 +40,18 @@ const VIEW_BUTTONS: { view: ViewName; label: string; shortcut?: ShortcutAction }
 ]
 
 /** The line above the calendar: the month in view, and the buttons that move it and pick the view. */
-export function TopBar({ shown, showWeekNumbers, shortcuts, dayCount, ...on }: TopBarProps): JSX.Element {
+export function TopBar({
+  shown,
+  showWeekNumbers,
+  shortcuts,
+  dayCount,
+  narrow = false,
+  ...on
+}: TopBarProps): JSX.Element {
   const keys = resolveShortcuts(shortcuts)
   const hint = (label: string, action: ShortcutAction): string =>
     keys[action] === '' ? label : `${label} (${displayKey(keys[action])})`
+  const nameOf = (view: ViewName, label: string): string => (view === 'timeGridDays' ? `${dayCount} days` : label)
 
   return (
     <>
@@ -51,11 +63,11 @@ export function TopBar({ shown, showWeekNumbers, shortcuts, dayCount, ...on }: T
               <strong>{shown.current.getFullYear()}</strong>
             ) : (
               <>
-                <strong>{shown.current.toLocaleDateString(undefined, { month: 'long' })}</strong>{' '}
+                <strong>{shown.current.toLocaleDateString(undefined, { month: narrow ? 'short' : 'long' })}</strong>{' '}
                 <span>{shown.current.getFullYear()}</span>
               </>
             )}
-            {showWeekNumbers && shown.type !== 'dayGridMonth' && shown.type !== 'multiMonthYear' && (
+            {showWeekNumbers && !narrow && shown.type !== 'dayGridMonth' && shown.type !== 'multiMonthYear' && (
               // The middle of the range, so a Sunday-first week takes the ISO week most of its days are in.
               <span className="title-week">
                 W<span className="title-week-word">eek </span>
@@ -66,9 +78,11 @@ export function TopBar({ shown, showWeekNumbers, shortcuts, dayCount, ...on }: T
         )}
       </h1>
       <div className="controls">
-        <button type="button" className="pill" id="today" title={hint('Today', 'today')} onClick={on.onToday}>
-          Today
-        </button>
+        {!narrow && (
+          <button type="button" className="pill" id="today" title={hint('Today', 'today')} onClick={on.onToday}>
+            Today
+          </button>
+        )}
         <div className="nav">
           <button
             type="button"
@@ -95,36 +109,62 @@ export function TopBar({ shown, showWeekNumbers, shortcuts, dayCount, ...on }: T
             </svg>
           </button>
         </div>
-        <div className="views" role="radiogroup" aria-label="View">
-          {VIEW_BUTTONS.map(({ view, label, shortcut }) => (
-            <button
-              type="button"
-              role="radio"
-              key={view}
-              data-view={view}
-              aria-checked={shown?.type === view}
-              title={shortcut ? hint(label, shortcut) : `${dayCount} days (2 to 6)`}
-              onClick={() => {
-                on.onView(view)
-              }}
-            >
-              {view === 'timeGridDays' ? `${dayCount} days` : label}
-            </button>
-          ))}
-        </div>
+        {narrow ? (
+          <MenuButton
+            className="pill view-list"
+            label="View"
+            items={[
+              ...VIEW_BUTTONS.map(({ view, label }) => ({
+                id: view,
+                label: nameOf(view, label),
+                checked: shown?.type === view,
+              })),
+              { separator: true as const },
+              { id: 'today', label: 'Today' },
+            ]}
+            onChoose={(id) => {
+              if (id === 'today') on.onToday()
+              else on.onView(id as ViewName)
+            }}
+          >
+            {VIEW_BUTTONS.filter(({ view }) => view === shown?.type).map(({ view, label }) => nameOf(view, label))}
+            <UpDown />
+          </MenuButton>
+        ) : (
+          <div className="views" role="radiogroup" aria-label="View">
+            {VIEW_BUTTONS.map(({ view, label, shortcut }) => (
+              <button
+                type="button"
+                role="radio"
+                key={view}
+                data-view={view}
+                aria-checked={shown?.type === view}
+                title={shortcut ? hint(label, shortcut) : `${dayCount} days (2 to 6)`}
+                onClick={() => {
+                  on.onView(view)
+                }}
+              >
+                {nameOf(view, label)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      <button
-        type="button"
-        className="icon sidebar-toggle"
-        id="sidebar-toggle"
-        title={hint('Toggle sidebar', 'toggleSidebar')}
-        aria-label="Toggle sidebar"
-        onClick={on.onToggleSidebar}
-      >
-        <svg viewBox="0 0 16 16">
-          <path d="M2.5 3.5h11v9h-11zM10 3.5v9" />
-        </svg>
-      </button>
+      {/* A narrow window hides the sidebar by itself, so there is nothing to toggle. */}
+      {!narrow && (
+        <button
+          type="button"
+          className="icon sidebar-toggle"
+          id="sidebar-toggle"
+          title={hint('Toggle sidebar', 'toggleSidebar')}
+          aria-label="Toggle sidebar"
+          onClick={on.onToggleSidebar}
+        >
+          <svg viewBox="0 0 16 16">
+            <path d="M2.5 3.5h11v9h-11zM10 3.5v9" />
+          </svg>
+        </button>
+      )}
     </>
   )
 }

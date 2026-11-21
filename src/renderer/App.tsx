@@ -42,7 +42,7 @@ interface Props {
   /** An .ics file was dropped on the window. Must stay the same function. */
   onDropFile: (name: string, text: string) => void
   onSignInAgain: (account: AccountWithCalendars) => void
-  topBar: Omit<TopBarProps, 'settings'>
+  topBar: Omit<TopBarProps, 'settings' | 'narrow'>
   calendar: ComponentProps<typeof CalendarView>
   shortcuts: ShortcutDeps
   /** Draws the details of the event that is open. */
@@ -155,10 +155,31 @@ function useHour(): number {
   return now.getHours() + now.getMinutes() / 60
 }
 
+/** Under this width the window has no room for the sidebar beside the calendar. */
+const NARROW = '(max-width: 720px)'
+
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches)
+  useEffect(() => {
+    const query = window.matchMedia(NARROW)
+    const follow = (): void => {
+      setNarrow(query.matches)
+    }
+    query.addEventListener('change', follow)
+    return (): void => {
+      query.removeEventListener('change', follow)
+    }
+  }, [])
+  return narrow
+}
+
 export function App(props: Props): JSX.Element {
   const { settings, sidebarPeeking } = props
   const all = useSelector(settings.state)
-  const { sidebarSide, sidebarHidden, revealSidebarAtEdge, use24Hour } = all
+  const { sidebarSide, revealSidebarAtEdge, use24Hour } = all
+  const narrow = useNarrow()
+  // A narrow window hides the sidebar by itself; the setting stays as the user left it.
+  const sidebarHidden = all.sidebarHidden || narrow
   useLook(all)
   const hour = useHour()
   const peeking = useSelector(sidebarPeeking)
@@ -180,7 +201,7 @@ export function App(props: Props): JSX.Element {
   return (
     <QueryClientProvider client={props.queryClient}>
       <div className={classes.join(' ')} id="app">
-        {all.sky && !sidebarHidden && <Sky hour={hour} />}
+        {all.sky && <Sky hour={hour} />}
         <aside
           className="sidebar"
           onContextMenu={(e) => {
@@ -214,7 +235,10 @@ export function App(props: Props): JSX.Element {
         </aside>
         <main className="main">
           <header className="topbar" id="topbar">
-            <TopBar {...props.topBar} settings={settings} />
+            {/* With no sidebar, the sky and the mark move to the corner of the top bar, by the window buttons. */}
+            {sidebarHidden && all.sky && <Sky hour={hour} />}
+            {sidebarHidden && <Logo markOnly />}
+            <TopBar {...props.topBar} settings={settings} narrow={narrow} />
           </header>
           <UpdateBanner settings={settings} />
           <SignedOutBanner onSignIn={props.onSignInAgain} />

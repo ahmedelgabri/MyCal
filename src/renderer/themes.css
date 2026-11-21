@@ -144,6 +144,8 @@
   --mc-main-inset: 10px;
   --mc-side-line: transparent;
   --mc-sky-width: 100%;
+  --mc-sky-across: block;
+  --mc-sky-corner: none;
   --mc-ev-bar-w: 0px;
   --mc-ev-lead: 0px;
   --mc-off-hours: color-mix(in srgb, var(--mc-canvas) 55%, transparent);

@@ -42,7 +42,7 @@ async function createWindow(): Promise<void> {
 
   const win = new BrowserWindow({
     ...bounds,
-    minWidth: 800,
+    minWidth: 480,
     minHeight: 500,
     // End-to-end tests drive the window without showing it, so a test run doesn't take over the screen.
     show: testMode === null,

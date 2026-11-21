@@ -825,20 +825,23 @@ a:not([class]) {
   z-index: 1;
 }
 
-/* The logo's name reads on the sky: dark on a bright one, white on the others and in a dark window. */
-.app:has(> .sky) .logo {
-  --text: #ffffff;
+/*
+ * The logo's name reads on the sky: dark on a bright one, white on the others and in a dark window. A
+ * hidden sidebar that slides in stands on its own ground, with no sky behind it.
+ */
+.app:not(.is-sidebar-hidden):has(> .sky) .logo {
+  --text: var(--mc-on-sky);
 }
 
-.app:has(> .sky[data-bright='true']) .logo {
-  --text: light-dark(#16203a, #ffffff);
+.app:not(.is-sidebar-hidden):has(> .sky[data-bright='true']) .logo {
+  --text: var(--mc-on-bright-sky);
 }
 
-.app:has(> .sky) .logo-name {
+.app:not(.is-sidebar-hidden):has(> .sky) .logo-name {
   color: var(--text);
 }
 
-.app:has(> .sky) .logo-name span {
+.app:not(.is-sidebar-hidden):has(> .sky) .logo-name span {
   color: inherit;
   opacity: 0.75;
 }
@@ -849,6 +852,63 @@ a:not([class]) {
 
 .app.is-sidebar-hidden .main {
   margin: var(--mc-main-inset);
+}
+
+/*
+ * No sidebar: the window's sky stays only where a theme lets it reach across the window. Elsewhere a sky
+ * of its own sits in the corner of the top bar, behind the window buttons and the mark, and fades out
+ * before the title.
+ */
+.app.is-sidebar-hidden > .sky {
+  display: var(--mc-sky-across);
+}
+
+.topbar {
+  position: relative;
+}
+
+.topbar > .sky {
+  display: var(--mc-sky-corner);
+  width: 300px;
+  height: 100%;
+  mask-image: linear-gradient(to right, #000 25%, transparent);
+}
+
+/* Above the sky, whatever their order in the bar. */
+.topbar > :not(.sky) {
+  position: relative;
+  z-index: 1;
+}
+
+.topbar > .logo {
+  order: -2;
+  margin-right: 8px;
+}
+
+.topbar:has(> .sky) > .logo {
+  --text: var(--mc-on-sky);
+}
+
+.topbar:has(> .sky[data-bright='true']) > .logo {
+  --text: var(--mc-on-bright-sky);
+}
+
+.app.is-sidebar-hidden .sidebar-toggle {
+  order: 0;
+  margin: 0 0 0 8px;
+}
+
+/* The view as one list, in a narrow window. */
+.view-list {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.view-list svg {
+  width: 14px;
+  height: 14px;
+  color: var(--mc-text-3);
 }
 
 /* With the sidebar at the right, the sky starts at that edge. */

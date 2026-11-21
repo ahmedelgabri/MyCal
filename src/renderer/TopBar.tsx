@@ -13,10 +13,11 @@ export interface TopBarProps extends Pick<
 > {
   dates: Pick<ReadonlyStore<ShownDates | null>, 'get' | 'subscribe'>
   settings: SettingsStore
+  narrow: boolean
 }
 
 /** The top bar with what the stores hold. */
-export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
+export function TopBar({ dates, settings, narrow, ...on }: TopBarProps): JSX.Element {
   const { showWeekNumbers, shortcuts, dayCount } = useSelector(settings.state)
   return (
     <TopBarView
@@ -24,6 +25,7 @@ export function TopBar({ dates, settings, ...on }: TopBarProps): JSX.Element {
       showWeekNumbers={showWeekNumbers}
       shortcuts={shortcuts}
       dayCount={dayCount}
+      narrow={narrow}
       {...on}
     />
   )

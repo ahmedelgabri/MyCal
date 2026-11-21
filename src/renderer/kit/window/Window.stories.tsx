@@ -23,10 +23,18 @@ const WEEK: ShownDates = {
   current: new Date(2026, 10, 23),
 }
 
-function Bar({ shown, showWeekNumbers = true }: { shown: ShownDates | null; showWeekNumbers?: boolean }): JSX.Element {
+function Bar({
+  shown,
+  showWeekNumbers = true,
+  narrow = false,
+}: {
+  shown: ShownDates | null
+  showWeekNumbers?: boolean
+  narrow?: boolean
+}): JSX.Element {
   return (
-    <header className="topbar">
-      <TopBar shown={shown} showWeekNumbers={showWeekNumbers} shortcuts={{}} dayCount={4} {...ON} />
+    <header className="topbar" style={narrow ? { width: 540 } : undefined}>
+      <TopBar shown={shown} showWeekNumbers={showWeekNumbers} shortcuts={{}} dayCount={4} narrow={narrow} {...ON} />
     </header>
   )
 }
@@ -35,6 +43,8 @@ export const TopBarInAWeek: Story = { render: (): JSX.Element => <Bar shown={WEE
 export const TopBarInAYear: Story = {
   render: (): JSX.Element => <Bar shown={{ ...WEEK, type: 'multiMonthYear' }} />,
 }
+/** In a narrow window: the month in short, no week, and one list for the view that also holds Today. */
+export const TopBarInANarrowWindow: Story = { render: (): JSX.Element => <Bar shown={WEEK} narrow /> }
 /** Before the calendar has drawn, the title is empty and no view is chosen. */
 export const TopBarAtStart: Story = { render: (): JSX.Element => <Bar shown={null} /> }
 
