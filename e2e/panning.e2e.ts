@@ -33,7 +33,9 @@ test('pans the week diagonally; the day header and the hour labels each follow o
     .poll(async () => {
       const { grid } = await positions(page)
       const { width } = await boxOf(page.locator(GRID))
-      return Math.abs((grid[0] / (width / 7)) % 1)
+      // How far from a whole day: a hair before one counts as on it, as a hair after does.
+      const days = grid[0] / (width / 7)
+      return Math.abs(days - Math.round(days))
     })
     .toBeLessThan(0.02)
   expect(await shownDays(page)).toHaveLength(7)

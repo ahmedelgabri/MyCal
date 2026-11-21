@@ -51,6 +51,8 @@
   --mc-ev-r: 4px;
   /* The bar of its color at an event's start: solid, or none. */
   --mc-ev-bar: solid;
+  /* How wide the start edge of an event with an outline is, such as an invitation not answered yet. */
+  --mc-ev-edge: 3px;
   /* How much of an event's text takes a shade of its color: 0% is the window's text color. */
   --mc-ev-ink: 0%;
   /* The corners of a calendar's check mark in the sidebar, and of a checkbox. */

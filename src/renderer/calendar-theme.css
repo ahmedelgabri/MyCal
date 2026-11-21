@@ -248,7 +248,7 @@
 .is-pending.is-pending {
   background: var(--bg);
   border: 1px solid var(--fc-event-color);
-  border-inline-start-width: 3px;
+  border-inline-start-width: var(--mc-ev-edge);
   box-shadow: none;
 }
 
@@ -389,4 +389,14 @@
 /* The column of today can have a wash of color, where a theme gives one. */
 [data-pan-x] [role='cell'][aria-current='date'] {
   background-color: var(--mc-today-wash);
+}
+
+/*
+ * FullCalendar frames the grid with a line and rounded corners of its own. The grid fills its side of the
+ * window, where the top bar and the sidebar already draw those lines, so the frame would double them.
+ */
+.nt-view.nt-view,
+.nt-table.nt-table {
+  border: 0;
+  border-radius: 0;
 }

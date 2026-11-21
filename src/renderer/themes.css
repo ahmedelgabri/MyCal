@@ -140,6 +140,7 @@
   --mc-main-inset: 10px;
   --mc-side-line: transparent;
   --mc-ev-bar: none;
+  --mc-ev-edge: 1px;
   --mc-ev-ink: 100%;
   --mc-check-r: 50%;
   --mc-main-r: 20px;
