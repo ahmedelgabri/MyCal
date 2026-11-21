@@ -291,9 +291,9 @@ export function SettingsForm({ onClose, ...all }: Props & { onClose: () => void 
           name="theme"
           label="Theme"
           choices={[
+            { label: 'Classic', value: 'classic' },
             { label: 'Daylight', value: 'daylight' },
             { label: 'Pebble', value: 'pebble' },
-            { label: 'Legacy', value: 'legacy' },
           ]}
         />
         <Choice

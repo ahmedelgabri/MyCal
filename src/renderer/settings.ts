@@ -17,8 +17,8 @@ export const zoneOf = (column: ZoneColumn): string =>
 
 export type Appearance = 'system' | 'light' | 'dark'
 
-/** A set of colors, corners and typefaces from themes.css. "legacy" is the look from before the themes. */
-export type ThemeName = 'daylight' | 'pebble' | 'legacy'
+/** A set of colors, corners and typefaces. "classic" is MyCal's first look and the default; its values are in tokens.css. */
+export type ThemeName = 'classic' | 'daylight' | 'pebble'
 
 /** Everything the Settings window controls. Missing values fall back to the defaults below. */
 /** Whether things animate: as macOS says with "Reduce motion", always, or never. */
@@ -76,7 +76,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'daylight',
+  theme: 'classic',
   animations: 'system',
   animationFeel: 'natural',
   appearance: 'system',

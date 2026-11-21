@@ -16,7 +16,7 @@ const preview: Preview = {
         icon: 'paintbrush',
         dynamicTitle: true,
         items: [
-          { value: 'legacy', title: 'Legacy' },
+          { value: 'classic', title: 'Classic' },
           { value: 'daylight', title: 'Daylight' },
           { value: 'pebble', title: 'Pebble' },
           { value: 'dial', title: 'Dial' },
@@ -59,7 +59,7 @@ const preview: Preview = {
       },
     },
   },
-  initialGlobals: { scheme: 'light dark', theme: 'legacy', motion: 'system', feel: 'natural' },
+  initialGlobals: { scheme: 'light dark', theme: 'classic', motion: 'system', feel: 'natural' },
   decorators: [
     (Story, { globals }) => {
       const scheme = String(globals['scheme'])
@@ -70,7 +70,7 @@ const preview: Preview = {
       useEffect(() => {
         const marks = document.documentElement.dataset
         document.documentElement.style.colorScheme = scheme
-        if (theme === 'legacy') delete marks['theme']
+        if (theme === 'classic') delete marks['theme']
         else marks['theme'] = theme
         if (motion === 'system') delete marks['motion']
         else marks['motion'] = motion

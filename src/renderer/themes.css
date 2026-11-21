@@ -1,6 +1,6 @@
 /*
- * The themes: each gives the tokens of tokens.css other values, and nothing else. The values in
- * tokens.css itself are the theme "legacy", the look MyCal had before it had themes.
+ * The themes besides Classic: each gives the tokens of tokens.css other values, and nothing else. Classic,
+ * the default, is the values in tokens.css itself, so a page with no theme set is in Classic.
  *
  * To add a theme, add a block here, its fonts where the app and Storybook load them, and its name where
  * the themes are listed.

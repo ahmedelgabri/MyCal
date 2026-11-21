@@ -79,8 +79,8 @@ test('zooms the time grid from the View menu and remembers it', async ({ app, pa
 
 test('changes the theme, and keeps it', async ({ app, page }) => {
   const font = async (): Promise<string> => page.evaluate(() => getComputedStyle(document.body).fontFamily)
-  // Daylight until the user picks another.
-  await expect.poll(font).toContain('Schibsted Grotesk')
+  // Classic until the user picks another.
+  await expect.poll(font).toContain('Inter')
   await openSettings(app)
   await pick(page.getByRole('dialog', { name: 'Settings' }), 'Theme', 'Pebble')
   await expect.poll(font).toContain('Figtree')
@@ -92,19 +92,19 @@ test('animates as macOS says until told otherwise, and has a faster feel', async
   const token = async (name: string): Promise<string> =>
     page.evaluate((prop) => getComputedStyle(document.documentElement).getPropertyValue(prop).trim(), name)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  // macOS asks for less motion: nothing rises.
-  await expect.poll(async () => token('--mc-rise')).toBe('0px')
+  // macOS asks for less motion: nothing grows as it appears.
+  await expect.poll(async () => Number(await token('--mc-from'))).toBe(1)
 
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await pick(dialog, 'Animations', 'On')
-  await expect.poll(async () => token('--mc-rise')).toBe('8px')
+  await expect.poll(async () => Number(await token('--mc-from'))).toBe(0.95)
   await pick(dialog, 'Animation feel', 'Snappy')
   await expect.poll(async () => Number(await token('--mc-k'))).toBe(0.55)
 
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await pick(dialog, 'Animations', 'Off')
-  await expect.poll(async () => token('--mc-rise')).toBe('0px')
+  await expect.poll(async () => Number(await token('--mc-from'))).toBe(1)
   // With animations off there is no feel to choose.
   await expect(dialog.getByLabel('Animation feel')).toHaveCount(0)
 })

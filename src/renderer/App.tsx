@@ -123,14 +123,14 @@ function useFileDrop(onFile: (name: string, text: string) => void): void {
 
 /**
  * Puts the theme and the motion settings on the page, where themes.css and motion.css look for them.
- * "legacy" is what tokens.css holds, and "as macOS says" is what motion.css does by itself: neither
+ * "classic" is what tokens.css holds, and "as macOS says" is what motion.css does by itself: neither
  * needs a mark.
  */
 function useLook({ theme, animations, animationFeel }: Settings): void {
   // Before the first paint, so the window does not show in one theme and change to another.
   useLayoutEffect(() => {
     const marks = document.documentElement.dataset
-    if (theme === 'legacy') delete marks['theme']
+    if (theme === 'classic') delete marks['theme']
     else marks['theme'] = theme
     if (animations === 'system') delete marks['motion']
     else marks['motion'] = animations

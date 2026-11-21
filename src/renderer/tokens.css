@@ -1,6 +1,6 @@
 /*
- * Every color, corner, font and timing in MyCal, once. A theme is another set of values for these
- * names and nothing else, so a component that reads only tokens works in every theme.
+ * Every color, corner, font and timing in MyCal, once, with the values of the theme Classic. Another theme
+ * is another set of values for these names (themes.css) and nothing else, so a component that reads only tokens works in every theme.
  *
  * light-dark() follows `color-scheme`, which follows macOS or the Appearance setting. It also lets
  * a page force one side by setting `color-scheme` on an element, which a media query cannot do.
