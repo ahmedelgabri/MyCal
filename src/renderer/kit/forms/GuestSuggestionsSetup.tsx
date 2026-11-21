@@ -8,9 +8,12 @@ const SCOPES = ['contacts.readonly', 'contacts.other.readonly', 'directory.reado
 /** Says what guest suggestions read and what the user must do in their Google project first. */
 export function GuestSuggestionsSetup({
   accounts,
+  copy,
   close,
 }: {
   accounts: string[]
+  /** Puts the scopes on the clipboard, to paste them at Google. */
+  copy: (text: string) => void
   close: (go: boolean | null) => void
 }): JSX.Element {
   return (
@@ -39,7 +42,16 @@ export function GuestSuggestionsSetup({
               <code>{scope}</code>
             </span>
           ))}
-          .
+          .{' '}
+          <Button
+            look="quiet"
+            size="s"
+            onClick={() => {
+              copy(SCOPES.join(' '))
+            }}
+          >
+            Copy them
+          </Button>
         </li>
         <li>
           Click Continue. Your browser opens once for each account

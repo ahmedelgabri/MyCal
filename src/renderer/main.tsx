@@ -459,7 +459,10 @@ async function addFeed(): Promise<void> {
 }
 
 async function removeFeed(feed: { id: string; title: string }): Promise<void> {
-  if (!(await confirmAction(`Remove ${feed.title} from this computer?`, 'Remove'))) return
+  if (
+    !(await confirmAction(`Remove ${feed.title} from this computer?`, 'Remove', 'The calendar itself does not change.'))
+  )
+    return
   await window.calendar.removeFeed(feed.id)
   await loadFeeds()
 }
@@ -524,7 +527,8 @@ window.calendar.onImportFile(() => {
 })
 
 async function removeAccount(account: { id: string; email: string }): Promise<void> {
-  if (!(await confirmAction(`Remove ${account.email} from this computer?`, 'Remove'))) return
+  if (!(await confirmAction(`Remove ${account.email} from this computer?`, 'Remove', 'Its events stay at Google.')))
+    return
   await window.calendar.removeAccount(account.id)
   await refreshAccounts()
 }

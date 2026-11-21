@@ -10,10 +10,19 @@ import type {
   EventFields,
   WorkingLocation,
 } from '../../../shared/types'
-import { fieldsFromForm, formValues, monthPlace, withGuest } from '../../editing'
-import type { EventKind, FormValues } from '../../editing'
+import {
+  fieldsFromForm,
+  FormError,
+  formValues,
+  monthPlace,
+  repeatFromForm,
+  repeatSentence,
+  withGuest,
+} from '../../editing'
+import type { EventKind, FormField, FormValues } from '../../editing'
 import { Button } from '../Button'
 import { Checkbox } from '../Checkbox'
+import { Segmented } from '../Choices'
 import { DialogActions } from '../Dialog'
 import { TextArea, TextField } from '../Field'
 import { List } from '../List'
@@ -107,7 +116,28 @@ const REPEAT_DAYS = [1, 2, 3, 4, 5, 6, 0].map((day) => ({
 }))
 
 /** How the event repeats. The plain choices need no more; "Custom…" shows the interval, the days and the end. */
-function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; text: TextProps }): JSX.Element {
+/** The custom rule as a sentence, or nothing while its fields do not make a rule. */
+function sentenceOf(values: FormValues): string | null {
+  try {
+    const rule = repeatFromForm(values)
+    return rule ? repeatSentence(rule) : null
+  } catch {
+    return null
+  }
+}
+
+function RepeatFields({
+  values,
+  set,
+  text,
+  error,
+}: {
+  values: FormValues
+  set: Setter
+  text: TextProps
+  error: string | undefined
+}): JSX.Element {
+  const sentence = sentenceOf(values)
   const toggleDay = (day: number): void => {
     const days = values.repeatWeekdays
     set('repeatWeekdays')(days.includes(day) ? days.filter((d) => d !== day) : [...days, day].toSorted((a, b) => a - b))
@@ -115,7 +145,7 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
   const monthly = monthlyChoices(values.startDate)
   return (
     <>
-      <Row label="Repeat">
+      <Row label="Repeat" error={error}>
         <List
           label="Repeat"
           name="repeat"
@@ -199,6 +229,7 @@ function RepeatFields({ values, set, text }: { values: FormValues; set: Setter; 
               />
             )}
           </Row>
+          {sentence !== null && <Row label="">{sentence}</Row>}
         </>
       )}
     </>
@@ -211,12 +242,14 @@ function GuestFields({
   set,
   found,
   onQuery,
+  error,
   onError,
 }: {
   values: FormValues
   set: Setter
   found: Contact[]
   onQuery?: (text: string) => void
+  error: string | undefined
   onError: (message: string | null) => void
 }): JSX.Element {
   // Someone already invited is not suggested again.
@@ -233,7 +266,7 @@ function GuestFields({
   }
   return (
     <>
-      <Row label="Guests">
+      <Row label="Guests" error={error}>
         <div className="grid w-full gap-1.5">
           <SearchList
             type="email"
@@ -311,14 +344,16 @@ function SpecialFields({
               onChange={set('autoDecline')}
             />
           </Row>
-          <Row label="Message">
-            <TextField
-              type="text"
-              aria-label="Message"
-              placeholder="Sent with declined invitations"
-              {...text('declineMessage')}
-            />
-          </Row>
+          {values.autoDecline !== 'none' && (
+            <Row label="Message">
+              <TextField
+                type="text"
+                aria-label="Message"
+                placeholder="Sent with declined invitations"
+                {...text('declineMessage')}
+              />
+            </Row>
+          )}
         </>
       )}
       {kind === 'focusTime' && (
@@ -378,7 +413,8 @@ export function EventForm({
     title: options.fields.title === '(no title)' ? '' : options.fields.title,
   }))
   const [sourceId, setSourceId] = useState(options.sourceId)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<FormError | null>(null)
+  const wrong = (field: FormField): string | undefined => (error?.field === field ? error.message : undefined)
   const title = useRef<HTMLInputElement>(null)
   // What the form opened with, to tell whether the user changed anything.
   const [opened] = useState(values)
@@ -408,7 +444,7 @@ export function EventForm({
       const invites = isMacSource(sourceId) ? { guests: [], guestDraft: '' } : {}
       close({ sourceId, fields: fieldsFromForm({ ...values, ...invites, kind, allDay }) })
     } catch (err) {
-      setError((err as Error).message)
+      setError(err instanceof FormError ? err : new FormError('ends', (err as Error).message))
     }
   }
 
@@ -452,16 +488,13 @@ export function EventForm({
           </Row>
         )}
         {canPickType && (
-          <Row label="Type">
-            <List
-              label="Type"
-              name="kind"
-              className="w-full"
-              value={kind}
-              options={EVENT_KINDS.map((k) => ({ label: k.label, value: k.kind }))}
-              onChange={set('kind')}
-            />
-          </Row>
+          <Segmented
+            label="Type"
+            className="justify-self-start"
+            value={kind}
+            options={EVENT_KINDS.map((k) => ({ label: k.label, value: k.kind }))}
+            onChange={set('kind')}
+          />
         )}
         {!declines && (
           <Row label="All day">
@@ -474,11 +507,11 @@ export function EventForm({
             <TextField type="time" aria-label="Start time" className="w-28 shrink-0" {...text('startTime')} />
           )}
         </Row>
-        <Row label="Ends">
+        <Row label="Ends" error={wrong('ends')}>
           <TextField type="date" aria-label="End date" {...text('endDate')} />
           {!allDay && <TextField type="time" aria-label="End time" className="w-28 shrink-0" {...text('endTime')} />}
         </Row>
-        {kind === 'event' && <RepeatFields values={values} set={set} text={text} />}
+        {kind === 'event' && <RepeatFields values={values} set={set} text={text} error={wrong('repeat')} />}
         {kind === 'event' && (
           <>
             <Row label="Show as">
@@ -506,7 +539,10 @@ export function EventForm({
                 set={set}
                 found={guestSuggestions}
                 onQuery={onGuestQuery}
-                onError={setError}
+                error={wrong('guests')}
+                onError={(message) => {
+                  setError(message === null ? null : new FormError('guests', message))
+                }}
               />
             )}
           </>
@@ -526,7 +562,6 @@ export function EventForm({
             />
           </Row>
         )}
-        {error !== null && <p className="text-(--mc-bad)">{error}</p>}
         <DialogActions>
           <Button onClick={() => close(null)}>Cancel</Button>
           <Button look="primary" type="submit">

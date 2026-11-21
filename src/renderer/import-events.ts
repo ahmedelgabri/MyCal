@@ -1,5 +1,6 @@
 import { isMacSource } from '../shared/sources'
 import type { CalendarEvent, ImportedEvent, ImportedSeries } from '../shared/types'
+import { everyText } from './editing'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -30,7 +31,7 @@ export const canTake = (event: ImportedEvent, sourceId: string): boolean =>
 /** "Every week", "Every 2 weeks on Mon, Wed"; "Repeats" for a rule MyCal's forms cannot show. */
 export function repeatText({ rule }: ImportedSeries): string {
   if (!rule) return 'Repeats'
-  const every = rule.interval === 1 ? `Every ${rule.unit}` : `Every ${rule.interval} ${rule.unit}s`
+  const every = everyText(rule)
   const days = rule.unit === 'week' ? (rule.weekdays ?? []).map((day) => WEEKDAYS[day]).join(', ') : ''
   return days === '' ? every : `${every} on ${days}`
 }

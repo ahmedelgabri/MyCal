@@ -98,6 +98,8 @@ test('creates a monthly event on a weekday of the month', async ({ page, google 
     .getByRole('option', { name: /^On the /u })
     .first()
     .click()
+  // The form reads the rule back in words.
+  await expect(form.getByText(/^Every month on the \w+ \w+\.$/u)).toBeVisible()
   await form.getByRole('button', { name: 'Save' }).click()
 
   await expect

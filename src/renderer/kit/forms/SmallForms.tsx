@@ -163,6 +163,7 @@ export function BlockForm({
   return (
     <FormDialog
       title={`Block “${title}”`}
+      description="Puts a copy of this time on another calendar, so people who see only that one know you are busy."
       onClose={() => {
         close(null)
       }}

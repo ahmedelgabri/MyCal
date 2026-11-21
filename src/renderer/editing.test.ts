@@ -9,6 +9,7 @@ import {
   shiftedByDays,
   slotStart,
   type FormValues,
+  repeatSentence,
 } from './editing'
 
 beforeAll(() => {
@@ -166,5 +167,19 @@ describe('repeat of an existing event', () => {
     expect(fieldsFromForm({ ...monthly, startDate: '2026-11-30', endDate: '2026-11-30' }).repeat).toMatchObject({
       monthly: { week: -1, weekday: 1 },
     })
+  })
+})
+
+describe('a repeat read back as a sentence', () => {
+  it('names the days of a weekly rule and its last day', () => {
+    expect(repeatSentence({ unit: 'week', interval: 2, weekdays: [1, 3], until: '2027-02-26' })).toBe(
+      'Every 2 weeks on Monday and Wednesday, until February 26, 2027.',
+    )
+  })
+
+  it('names the weekday of the month, and how many times', () => {
+    expect(repeatSentence({ unit: 'month', interval: 1, monthly: { week: -1, weekday: 5 }, count: 6 })).toBe(
+      'Every month on the last Friday, 6 times.',
+    )
   })
 })

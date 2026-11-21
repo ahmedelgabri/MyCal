@@ -105,11 +105,24 @@ export interface FormValues {
 
 const MAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
 
+/** The part of the event form a wrong value is in, so the form can say it there. */
+export type FormField = 'ends' | 'repeat' | 'guests'
+
+/** What is wrong with a value in the event form, in words for the user. */
+export class FormError extends Error {
+  public readonly field: FormField
+
+  public constructor(field: FormField, message: string) {
+    super(message)
+    this.field = field
+  }
+}
+
 /** The guest list with one more address. Throws a message for the user when it is no mail address. */
 export function withGuest(guests: string[], typed: string): string[] {
   const address = typed.trim().toLowerCase()
   if (address === '') return guests
-  if (!MAIL_ADDRESS.test(address)) throw new Error(`"${typed.trim()}" is not a mail address.`)
+  if (!MAIL_ADDRESS.test(address)) throw new FormError('guests', `"${typed.trim()}" is not a mail address.`)
   return guests.includes(address) ? guests : [...guests, address]
 }
 
@@ -137,7 +150,7 @@ const REPEAT_DEFAULTS = {
 
 const wholeNumber = (text: string, name: string): number => {
   const value = Number(text)
-  if (!Number.isInteger(value) || value < 1) throw new Error(`${name}: enter a whole number, 1 or more.`)
+  if (!Number.isInteger(value) || value < 1) throw new FormError('repeat', `${name}: enter a whole number, 1 or more.`)
   return value
 }
 
@@ -157,7 +170,7 @@ export function monthPlace(date: string): { day: number; weekday: number; week: 
  * What the form's Repeat fields say: a rule, null for an event that happens once, or undefined when the
  * form shows a rule it cannot edit, which stays as it is.
  */
-function repeatFromForm(values: FormValues): RepeatRule | null | undefined {
+export function repeatFromForm(values: FormValues): RepeatRule | null | undefined {
   if (values.repeat === 'other') return undefined
   if (values.repeat === 'none') return null
   if (values.repeat !== 'custom') return { unit: values.repeat, interval: 1 }
@@ -170,7 +183,8 @@ function repeatFromForm(values: FormValues): RepeatRule | null | undefined {
   }
   if (values.repeatEnds === 'count') rule.count = wholeNumber(values.repeatCount, 'Number of times')
   if (values.repeatEnds === 'date') {
-    if (values.repeatUntil < values.startDate) throw new Error('The repeat must end on or after the start date.')
+    if (values.repeatUntil < values.startDate)
+      throw new FormError('repeat', 'The repeat must end on or after the start date.')
     rule.until = values.repeatUntil
   }
   return rule
@@ -259,7 +273,7 @@ export function fieldsFromForm(values: FormValues): EventFields {
   const special = specialFromForm(values)
   // Google only accepts out of office and focus time with a start and end time.
   if (values.allDay && (values.kind === 'outOfOffice' || values.kind === 'focusTime')) {
-    throw new Error('Out of office and focus time need a start and end time.')
+    throw new FormError('ends', 'Out of office and focus time need a start and end time.')
   }
   const repeat = values.kind === 'event' ? repeatFromForm(values) : undefined
   const common = {
@@ -273,7 +287,7 @@ export function fieldsFromForm(values: FormValues): EventFields {
     description: values.description,
   }
   if (values.allDay) {
-    if (values.endDate < values.startDate) throw new Error('The end date is before the start date.')
+    if (values.endDate < values.startDate) throw new FormError('ends', 'The end date is before the start date.')
     return { ...common, start: values.startDate, end: addDays(values.endDate, 1) }
   }
   const start = parseLocalDate(values.startDate)
@@ -282,6 +296,29 @@ export function fieldsFromForm(values: FormValues): EventFields {
   const end = parseLocalDate(values.endDate)
   const [eh, em] = values.endTime.split(':').map(Number) as [number, number]
   end.setHours(eh, em)
-  if (end <= start) throw new Error('The event must end after it starts.')
+  if (end <= start) throw new FormError('ends', 'The event must end after it starts.')
   return { ...common, start: start.toISOString(), end: end.toISOString() }
+}
+
+const LONG_DAY = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
+const UNTIL = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+const LIST = new Intl.ListFormat(undefined, { type: 'conjunction' })
+const NTH = ['first', 'second', 'third', 'fourth']
+
+// November 1, 2026 is a Sunday, so day i of that week has getDay() === i.
+const dayName = (weekday: number): string => LONG_DAY.format(new Date(2026, 10, 1 + weekday))
+
+/** "Every week", "Every 2 weeks": how often a rule repeats. */
+export const everyText = (rule: Pick<RepeatRule, 'unit' | 'interval'>): string =>
+  rule.interval === 1 ? `Every ${rule.unit}` : `Every ${rule.interval} ${rule.unit}s`
+
+/** A rule read back as a sentence, such as "Every 2 weeks on Monday and Wednesday, until 26 February 2027." */
+export function repeatSentence(rule: RepeatRule): string {
+  const days = rule.unit === 'week' && rule.weekdays ? ` on ${LIST.format(rule.weekdays.map(dayName))}` : ''
+  const place = rule.monthly
+    ? ` on the ${rule.monthly.week === -1 ? 'last' : NTH[rule.monthly.week - 1]} ${dayName(rule.monthly.weekday)}`
+    : ''
+  const until = rule.until === undefined ? '' : `, until ${UNTIL.format(parseLocalDate(rule.until))}`
+  const times = rule.count === undefined ? '' : `, ${rule.count} times`
+  return `${everyText(rule)}${days}${place}${until}${times}.`
 }

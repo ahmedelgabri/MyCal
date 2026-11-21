@@ -115,11 +115,25 @@ export function FormDialog({
 }
 
 /** One line of a form: what it is at the left, its controls at the right. */
-export function Row({ label, children }: { label: string; children: ReactNode }): JSX.Element {
+export function Row({
+  label,
+  error,
+  children,
+}: {
+  label: string
+  /** What is wrong with the value in this line; it is said right under it. */
+  error?: string
+  children: ReactNode
+}): JSX.Element {
   return (
-    <div className="grid grid-cols-[6rem_1fr] items-center gap-3">
+    <div className="grid grid-cols-[6rem_1fr] items-center gap-x-3 gap-y-1">
       <span className="text-(--mc-text-2)">{label}</span>
       <div className="flex min-w-0 items-center gap-2">{children}</div>
+      {error !== undefined && (
+        <p role="alert" className="col-start-2 text-(--mc-bad)">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

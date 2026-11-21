@@ -10,7 +10,13 @@ import type { SettingsStore } from './settings'
 export async function enableGuestSuggestions(store: SettingsStore): Promise<string | null> {
   const { accounts } = await window.calendar.listAccounts()
   const go = await openPopup<boolean>((close) => (
-    <GuestSuggestionsSetup accounts={accounts.map((a) => a.email)} close={close} />
+    <GuestSuggestionsSetup
+      copy={(text) => {
+        void window.calendar.copyText(text)
+      }}
+      accounts={accounts.map((a) => a.email)}
+      close={close}
+    />
   ))
   if (go !== true) return null
   // The main process must know before the sign-ins, so they ask for the extra permissions.

@@ -183,7 +183,9 @@ export const ConnectToGoogleAgain: Story = {
 }
 
 export const GuestSuggestions: Story = {
-  render: (): JSX.Element => <GuestSuggestionsSetup accounts={['lena@studio.example']} close={nothing} />,
+  render: (): JSX.Element => (
+    <GuestSuggestionsSetup copy={nothing} accounts={['lena@studio.example']} close={nothing} />
+  ),
 }
 
 export const FirstRun: Story = { render: (): JSX.Element => <Welcome close={nothing} /> }

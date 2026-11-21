@@ -41,6 +41,7 @@ export async function askEmailGuests(kind: keyof typeof EMAIL_GUESTS): Promise<b
   return openPopup<boolean>((close) => (
     <Question
       title={EMAIL_GUESTS[kind]}
+      description="Google sends the mail."
       answers={[
         { label: 'Don’t send', value: false },
         { label: 'Send', value: true, look: 'primary' },
@@ -50,10 +51,15 @@ export async function askEmailGuests(kind: keyof typeof EMAIL_GUESTS): Promise<b
   ))
 }
 
-/** Asks before a destructive action; resolves true only when confirmed. */
-export async function confirmAction(question: string, action: string): Promise<boolean> {
+/** Asks before a destructive action, with `note` under the question; resolves true only when confirmed. */
+export async function confirmAction(question: string, action: string, note?: string): Promise<boolean> {
   const result = await openPopup<true>((close) => (
-    <Question title={question} answers={[{ label: action, value: true, look: 'danger' }]} onAnswer={close} />
+    <Question
+      title={question}
+      description={note}
+      answers={[{ label: action, value: true, look: 'danger' }]}
+      onAnswer={close}
+    />
   ))
   return result === true
 }
