@@ -441,6 +441,7 @@ export function sortGoogleCalendars(entries: GoogleCalendarListEntry[]): GoogleC
 }
 
 /** The first lets MyCal read contacts; the others add the people written to and the organization's directory. */
+const CALENDARS = 'https://www.googleapis.com/auth/calendar'
 const READ_CONTACTS = 'https://www.googleapis.com/auth/contacts.readonly'
 const CONTACT_SCOPES = [
   READ_CONTACTS,
@@ -476,7 +477,7 @@ export function createGoogle(
         tokenUrl: endpoints.token,
         clientId: own.id,
         clientSecret: own.secret,
-        scopes: ['openid', 'email', 'https://www.googleapis.com/auth/calendar'],
+        scopes: ['openid', 'email', CALENDARS],
         // `consent` makes Google return a refresh token again when an account signs in a second time.
         extraAuthorizeParams: { access_type: 'offline', prompt: 'select_account consent' },
       }
@@ -484,6 +485,7 @@ export function createGoogle(
 
     emailFromClaims: (claims) => String(claims['email']),
 
+    canUseCalendars: (granted) => granted.split(' ').includes(CALENDARS),
     contactScopes: CONTACT_SCOPES,
     canReadContacts: (granted) => granted.split(' ').includes(READ_CONTACTS),
 

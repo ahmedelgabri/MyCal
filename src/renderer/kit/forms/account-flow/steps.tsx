@@ -321,38 +321,60 @@ export function GoogleWaitingStep({ frame, onOpenAgain }: { frame: Frame; onOpen
   )
 }
 
-/** Google sent MyCal away: its answer, and what most often is behind it. */
+/**
+ * The sign-in did not end with an account. Google sent MyCal away: its answer, and what most often is
+ * behind it. Or, with `noCalendars`, Google signed the user in without the permission for calendars.
+ */
 export function GoogleRefusedStep({
   frame,
   answer,
+  noCalendars = false,
   onAgain,
   onGuide,
 }: {
   frame: Frame
   /** What Google or MyCal said, such as "Error 403: access_denied". */
   answer: string
+  noCalendars?: boolean
   onAgain: () => void
   onGuide: () => void
 }): JSX.Element {
+  const words = noCalendars
+    ? {
+        head: 'One box was empty',
+        sub: 'Google signed you in, but without your calendars.',
+        title: 'MyCal did not get your calendars',
+        lead: 'Google lists what MyCal may do, each with a box. The box for Calendar was not ticked.',
+      }
+    : {
+        head: 'Not signed in',
+        sub: 'Google sent MyCal away. The reason is on the right.',
+        title: 'Google did not let MyCal in',
+        lead: `The answer was “${answer}”.`,
+      }
   return (
-    <FlowShell
-      {...frameOf(frame)}
-      head="Not signed in"
-      sub="Google sent MyCal away. The reason is on the right."
-      title="Google did not let MyCal in"
-      lead={`The answer was “${answer}”.`}
-    >
+    <FlowShell {...frameOf(frame)} {...words}>
       <Todo
-        steps={[
-          <>
-            The most common reason: your project is in <b>Testing</b>, and this account is not a test user.
-          </>,
-          <>
-            In the Google console, open <b>Audience</b>. Add your address under <b>Test users</b>, or choose{' '}
-            <b>Publish app</b>.
-          </>,
-          'Then sign in again.',
-        ]}
+        steps={
+          noCalendars
+            ? [
+                'Sign in again.',
+                <>
+                  On Google’s page, tick the box for <b>Calendar</b>, or <b>Select all</b>.
+                </>,
+                'No such box? Then your organization does not let apps use its calendars; ask its administrator.',
+              ]
+            : [
+                <>
+                  The most common reason: your project is in <b>Testing</b>, and this account is not a test user.
+                </>,
+                <>
+                  In the Google console, open <b>Audience</b>. Add your address under <b>Test users</b>, or choose{' '}
+                  <b>Publish app</b>.
+                </>,
+                'Then sign in again.',
+              ]
+        }
       />
       <div className="flex gap-2">
         <Button look="primary" onClick={onAgain}>

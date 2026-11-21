@@ -131,6 +131,12 @@ export const GoogleRefused: Story = {
     <GoogleRefusedStep frame={at(4, 7)} answer="Error 403: access_denied" onAgain={nothing} onGuide={nothing} />
   ),
 }
+/** When it goes wrong: the box for Calendar was not ticked on Google's page. */
+export const GoogleWithoutCalendars: Story = {
+  render: (): JSX.Element => (
+    <GoogleRefusedStep frame={at(4, 7)} answer="" noCalendars onAgain={nothing} onGuide={nothing} />
+  ),
+}
 export const GoogleCalendars: Story = {
   render: (): JSX.Element => (
     <Pick

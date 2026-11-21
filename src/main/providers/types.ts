@@ -60,6 +60,11 @@ export interface ProviderAdapter {
    */
   importEvent(accessToken: string, calendarId: string, event: ImportedEvent, keepUid: boolean): Promise<void>
   updateEvent(accessToken: string, calendarId: string, change: EventChange): Promise<void>
+  /**
+   * Whether a sign-in that returned these scopes may read and change calendars. A user can leave that box
+   * unticked on the provider's page, and an organization can take the scope away.
+   */
+  canUseCalendars(grantedScopes: string): boolean
   /** The extra scopes that let MyCal read the account's contacts. Asked for only when the user wants guest suggestions. */
   contactScopes: string[]
   /** Whether a sign-in that returned these scopes may read contacts. */

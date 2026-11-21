@@ -2,6 +2,7 @@ import { useSelector } from '@tanstack/react-store'
 import { useEffect, useRef, useState, type JSX } from 'react'
 
 import { startMs } from '../shared/event-time'
+import { NO_CALENDAR_ACCESS } from '../shared/messages'
 import type { AccountsResult, FeedPreview, MacCalendars } from '../shared/types'
 import { openColorPicker } from './ColorPicker'
 import { startOfDay } from './dates'
@@ -377,6 +378,7 @@ function Steps({
       <GoogleRefusedStep
         frame={frame(toStart)}
         answer={step.answer}
+        noCalendars={step.answer.includes(NO_CALENDAR_ACCESS)}
         onAgain={() => {
           void signIn()
         }}

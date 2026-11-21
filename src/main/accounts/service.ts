@@ -1,3 +1,4 @@
+import { NO_CALENDAR_ACCESS } from '../../shared/messages'
 import { hasText } from '../../shared/text'
 import type {
   Account,
@@ -309,6 +310,11 @@ export function createAccountService(
     const tokens = await signIn({ ...client, scopes }, openBrowser, loginHint)
     if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
       throw new Error('The provider did not return an ID token and a refresh token')
+    }
+    // A sign-in can end without the calendars: every request would then fail with a 403 that says nothing
+    // useful. A provider that does not list what it allowed is taken at its word.
+    if (tokens.scope !== undefined && !adapter.canUseCalendars(tokens.scope)) {
+      throw new Error(NO_CALENDAR_ACCESS)
     }
     const email = adapter.emailFromClaims(readIdTokenClaims(tokens.idToken))
     return { email, tokens, refreshToken: tokens.refreshToken }

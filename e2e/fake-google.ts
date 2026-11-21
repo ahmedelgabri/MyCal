@@ -35,6 +35,8 @@ export interface FakeGoogle {
   email: string
   calendars: FakeCalendar[]
   writes: RecordedRequest[]
+  /** Scopes the user unticks on the sign-in page: the token then comes without them. */
+  withheld: string[]
   /** While true, every request is cut off, as when the Mac has no connection. */
   offline: boolean
   /** How long the list of calendars takes to come, in milliseconds: events from the store are drawn first. */
@@ -80,7 +82,13 @@ function sendJson(res: http.ServerResponse, status: number, body?: unknown): voi
 
 /** Sign-in: redirect straight back with a code, as if the user approved, then hand out fake tokens. */
 /** `asked` keeps the scopes of the last sign-in page, which the token then says were allowed. */
-function handleOAuth(url: URL, res: http.ServerResponse, email: string, asked: { scope: string }): boolean {
+function handleOAuth(
+  url: URL,
+  res: http.ServerResponse,
+  google: Pick<FakeGoogle, 'email' | 'withheld'>,
+  asked: { scope: string },
+): boolean {
+  const { email } = google
   if (url.pathname === '/o/oauth2/v2/auth') {
     asked.scope = url.searchParams.get('scope') ?? ''
     const back = new URL(url.searchParams.get('redirect_uri') ?? '')
@@ -95,7 +103,10 @@ function handleOAuth(url: URL, res: http.ServerResponse, email: string, asked: {
       refresh_token: 'e2e-refresh',
       expires_in: 3600,
       id_token: unsignedJwt({ email }),
-      scope: asked.scope,
+      scope: asked.scope
+        .split(' ')
+        .filter((scope) => !google.withheld.includes(scope))
+        .join(' '),
     })
     return true
   }
@@ -315,7 +326,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       // A new sign-in: access is back.
       google.revoked = false
     }
-    if (handleOAuth(url, res, email, asked)) return
+    if (handleOAuth(url, res, google, asked)) return
     if (google.revoked) {
       sendJson(res, 401, { error: { message: 'Invalid Credentials' } })
       return
@@ -374,6 +385,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     email,
     calendars,
     writes,
+    withheld: [],
     offline: false,
     calendarListDelayMs: 0,
     refuseWrites: false,
