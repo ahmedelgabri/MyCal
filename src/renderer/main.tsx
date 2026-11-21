@@ -220,6 +220,7 @@ const shownDates = createStore<ShownDates | null>(null)
 
 const viewRef = createRef<CalendarHandle>()
 const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
+  loadEvents: async (start, end) => window.calendar.events(start, end),
   colorOf: (sourceId) => sources.colorOf(sourceId),
   orderOf: (sourceId) => sources.calendars().findIndex((calendar) => calendar.sourceId === sourceId),
   isVisible: (sourceId) => sources.isVisible(sourceId),

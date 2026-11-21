@@ -1,6 +1,6 @@
 import { joinClassNames, type CalendarApi, type EventInput, type EventSourceFuncInfo } from '@fullcalendar/react'
 
-import type { CalendarEvent, SourceError } from '../shared/types'
+import type { CalendarEvent, EventsResult, SourceError } from '../shared/types'
 import { stackCopies, type Stacked } from './event-copies'
 import { drawnId, eventChanges } from './event-diff'
 import { placeEvent } from './event-placement'
@@ -15,6 +15,7 @@ type Drawn = Stacked & { color: string }
 
 interface Deps {
   options: {
+    loadEvents: (start: string, end: string) => Promise<EventsResult>
     colorOf: (sourceId: string) => string
     orderOf: (sourceId: string) => number
     isVisible: (sourceId: string) => boolean
@@ -48,7 +49,7 @@ export function createEventFeed({ options, calendar, shownView, markYear }: Deps
   async function fetchEvents(key: string, start: Date, end: Date): Promise<CalendarEvent[]> {
     newestFetch += 1
     const fetchId = newestFetch
-    const result = await window.calendar.events(start.toISOString(), end.toISOString())
+    const result = await options.loadEvents(start.toISOString(), end.toISOString())
     if (fetchId === newestFetch) {
       cache = { key, start, end, events: result.events }
       options.onErrors(result.errors)

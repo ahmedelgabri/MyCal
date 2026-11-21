@@ -15,7 +15,7 @@ import { useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, typ
 import { flushSync } from 'react-dom'
 
 import { startMs } from '../shared/event-time'
-import type { CalendarEvent, EventFields, SourceError } from '../shared/types'
+import type { CalendarEvent, EventFields, EventsResult, SourceError } from '../shared/types'
 import { useAllDayFit } from './all-day-row'
 import { createEventFeed } from './calendar-events'
 import { useOverlapLayout, type OverlapLayout } from './overlap-layout'
@@ -39,7 +39,9 @@ import { useYearScroll, YEAR_VIEW, yearRange, type YearScroll } from './year-scr
 /** The width, in pixels, of the stripe each further copy gets on an event drawn in a day cell. */
 const COPY_STRIPE_PX = 3
 
-interface Options {
+export interface Options {
+  /** The events between two instants, from every account, with what went wrong for an account. */
+  loadEvents(start: string, end: string): Promise<EventsResult>
   colorOf(sourceId: string): string
   /** A calendar's place in the sidebar, for which copy of an event goes on top. */
   orderOf(sourceId: string): number
