@@ -1,12 +1,13 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type ReadonlyStore, type Store } from '@tanstack/react-store'
-import { useEffect, type ComponentProps, type JSX, useLayoutEffect } from 'react'
+import { useEffect, type ComponentProps, type JSX, useLayoutEffect, useState } from 'react'
 
 import type { AccountWithCalendars, SyncStatus } from '../shared/types'
 import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
 import { Toast } from './kit/Notice'
 import { Logo } from './kit/window/Logo'
+import { Sky } from './kit/window/Sky'
 import { useMenuPointer } from './Menu'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
 import { Popups } from './popup'
@@ -138,11 +139,28 @@ function useLook({ theme, animations, animationFeel }: Settings): void {
   }, [theme, animations, animationFeel])
 }
 
+const SKY_STEP_MS = 5 * 60 * 1000
+
+/** The hour of the day now, with the minutes as a fraction. It moves on every few minutes, as the sky does. */
+function useHour(): number {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(new Date())
+    }, SKY_STEP_MS)
+    return (): void => {
+      clearInterval(timer)
+    }
+  }, [])
+  return now.getHours() + now.getMinutes() / 60
+}
+
 export function App(props: Props): JSX.Element {
   const { settings, sidebarPeeking } = props
   const all = useSelector(settings.state)
   const { sidebarSide, sidebarHidden, revealSidebarAtEdge, use24Hour } = all
   useLook(all)
+  const hour = useHour()
   const peeking = useSelector(sidebarPeeking)
   const right = sidebarSide === 'right'
   const classes = [
@@ -173,6 +191,7 @@ export function App(props: Props): JSX.Element {
           }}
         >
           <div className="sidebar-drag">
+            {all.sky && <Sky hour={hour} />}
             <Logo />
           </div>
           <section className="mini" id="mini" aria-label="Month overview">

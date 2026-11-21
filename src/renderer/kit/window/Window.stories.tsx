@@ -4,6 +4,7 @@ import type { JSX } from 'react'
 
 import { Logo } from './Logo'
 import { MiniMonth } from './MiniMonth'
+import { Sky } from './Sky'
 import { SyncLine } from './SyncLine'
 import { TopBar } from './TopBar'
 import type { ShownDates } from './TopBar'
@@ -89,3 +90,19 @@ function Month({ showWeekNumbers }: { showWeekNumbers: boolean }): JSX.Element {
 /** The arrows work. The week in view is marked; today is too, in its own month. */
 export const MiniMonthWithWeeks: Story = { render: (): JSX.Element => <Month showWeekNumbers /> }
 export const MiniMonthPlain: Story = { render: (): JSX.Element => <Month showWeekNumbers={false} /> }
+
+/** The sky at five hours of a day: night, dawn, midday, late afternoon and dusk. */
+export const SkyThroughTheDay: Story = {
+  render: (): JSX.Element => (
+    <div className="flex flex-wrap gap-3 p-4">
+      {[2, 6.5, 13, 17, 19.5].map((hour) => (
+        <aside key={hour} className="sidebar" style={{ width: 248, height: 150, border: 0 }}>
+          <div className="sidebar-drag">
+            <Sky hour={hour} />
+            <Logo />
+          </div>
+        </aside>
+      ))}
+    </div>
+  ),
+}

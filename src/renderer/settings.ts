@@ -29,6 +29,8 @@ export interface Settings {
   animations: Animations
   /** How animations feel when they run: at the theme's own pace, or faster and over a shorter way. */
   animationFeel: 'natural' | 'snappy'
+  /** A sky behind the logo that follows the time of day. */
+  sky: boolean
   appearance: Appearance
   /** macOS opens MyCal at login, in the menu bar only, so changes are sent and events stay fresh. */
   openAtLogin: boolean
@@ -79,6 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'classic',
   animations: 'system',
   animationFeel: 'natural',
+  sky: false,
   appearance: 'system',
   openAtLogin: false,
   notifications: true,

@@ -901,3 +901,75 @@ a:not([class]),
   display: grid;
   gap: 4px;
 }
+
+/*
+ * The sky behind the logo. It reaches down behind the mini month and fades out there. In a dark window
+ * it is dimmed, so the brightest thing on screen is not decoration.
+ */
+.sidebar-drag {
+  position: relative;
+}
+
+.sky {
+  position: absolute;
+  inset: 0 -12px auto;
+  height: 108px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      var(--sky-orb-size) at var(--sky-orb-x) var(--sky-orb-y),
+      var(--sky-orb) var(--sky-orb-core),
+      transparent var(--sky-orb-edge)
+    ),
+    linear-gradient(var(--sky-top), var(--sky-bottom));
+  mask-image: linear-gradient(#000 38%, transparent);
+}
+
+.sky::before,
+.sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.sky::before {
+  opacity: var(--sky-stars);
+  background:
+    radial-gradient(1px 1px at 12% 18%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 31% 9%, #fff 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 47% 30%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 63% 14%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 78% 36%, #fffc 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 90% 12%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 22% 40%, #fffa 50%, transparent 51%),
+    radial-gradient(1px 1px at 55% 6%, #fffa 50%, transparent 51%),
+    radial-gradient(1px 1px at 84% 24%, #fff 50%, transparent 51%);
+}
+
+.sky::after {
+  background: light-dark(transparent, rgba(0, 0, 0, 0.38));
+}
+
+/* The logo's name reads on the sky: dark on a bright one, white on the others and in a dark window. */
+.sky ~ .logo {
+  --text: light-dark(#ffffff, #ffffff);
+}
+
+.sky[data-bright='true'] ~ .logo {
+  --text: light-dark(#16203a, #ffffff);
+}
+
+.sky ~ .logo .logo-name {
+  color: var(--text);
+}
+
+.sky ~ .logo .logo-name span {
+  color: inherit;
+  opacity: 0.75;
+}
+
+/* The sidebar and what stands in the sky's fade stay above it. */
+.sidebar {
+  isolation: isolate;
+}

@@ -426,6 +426,7 @@ export function SettingsForm({
               ]}
             />
           )}
+          <Toggle {...all} name="sky" label="Sky behind the logo, by the time of day" />
           <h4 className="mt-3 text-(--mc-text-2)">Sidebar</h4>
           <Choice
             {...all}
