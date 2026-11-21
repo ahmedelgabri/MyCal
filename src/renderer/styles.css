@@ -647,12 +647,16 @@ button.sync-status:hover {
 .account-header .account-text {
   flex: 1;
   min-width: 0;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .account-header .account-email {
   font-size: 12px;
-  font-weight: 500;
-  color: var(--text-2);
+  font-weight: 600;
+  color: var(--text);
 }
 
 .popover-head {
@@ -1002,4 +1006,20 @@ a:not([class]),
 /* With the sidebar at the right, the sky starts at that edge. */
 .app.is-sidebar-right .sky {
   inset: 0 0 auto auto;
+}
+
+/* A looking glass in the field that finds a person's calendar. */
+.person-search {
+  position: relative;
+}
+
+.person-search-icon {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc((var(--mc-control-h) - 14px) / 2);
+  inset-inline-start: 9px;
+  width: 14px;
+  height: 14px;
+  color: var(--mc-text-3);
+  pointer-events: none;
 }

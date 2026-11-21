@@ -49,10 +49,18 @@
 
   /* How round an event's corners are, and how much stronger than FullCalendar's own its fill is. */
   --mc-ev-r: 4px;
-  /* The bar of its color at an event's start: solid, or none. */
-  --mc-ev-bar: solid;
-  /* How wide the start edge of an event with an outline is, such as an invitation not answered yet. */
-  --mc-ev-edge: 3px;
+  /*
+   * The bar of its color at an event's start: its width, how far it stands in from the event's start
+   * and from its top and bottom, its corners, and the room the event's text leaves for it.
+   */
+  --mc-ev-bar-w: 3px;
+  --mc-ev-bar-left: 0px;
+  --mc-ev-bar-gap: 0px;
+  --mc-ev-bar-r: 0px;
+  --mc-ev-lead: 3px;
+  /* Time outside working hours: its shade, and how strong its hatching is. */
+  --mc-off-hours: color-mix(in srgb, var(--mc-side) 75%, transparent);
+  --mc-off-hatch: 3%;
   /* How much of an event's text takes a shade of its color: 0% is the window's text color. */
   --mc-ev-ink: 0%;
   /* The corners of a calendar's check mark in the sidebar, and of a checkbox. */
@@ -68,13 +76,13 @@
   --mc-main-inset: 0px;
   --mc-main-r: 0px;
   --mc-main-shadow: none;
-  /* The week next to the month: "W47" as plain text, or written out in a small frame. */
-  --mc-week-word: none;
-  --mc-week-size: 13px;
-  --mc-week-pad: 0;
-  --mc-week-line: transparent;
-  --mc-week-weight: inherit;
-  --mc-week-lift: baseline;
+  /* The week next to the month, written out in a small frame. */
+  --mc-week-word: inline;
+  --mc-week-size: 11px;
+  --mc-week-pad: 2px 6px;
+  --mc-week-line: var(--mc-line);
+  --mc-week-weight: 500;
+  --mc-week-lift: 2px;
   /* A wash of color over the column of today. */
   --mc-today-wash: transparent;
   /* How wide the sky behind the logo is: the sidebar, or the whole window behind a calendar that is a card. */

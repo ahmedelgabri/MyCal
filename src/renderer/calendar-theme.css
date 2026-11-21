@@ -128,7 +128,9 @@
  */
 .nt-event.nt-event {
   border-radius: var(--mc-ev-r);
-  border-inline-start-style: var(--mc-ev-bar);
+  /* The room at its start stays; the bar itself is drawn below, so a theme can shorten and move it. */
+  border-inline-start: var(--mc-ev-lead) solid transparent;
+  overflow: hidden;
   --fc-forma-background: light-dark(
     color-mix(in oklab, var(--fc-event-color) var(--mc-ev-boost-light), var(--mc-grid)),
     color-mix(in oklab, var(--fc-event-color) var(--mc-ev-boost-dark), var(--mc-grid))
@@ -144,13 +146,27 @@
   );
 }
 
+/* The bar of an event's color at its start. */
+.nt-event.nt-event::before {
+  content: '';
+  position: absolute;
+  inset-block: var(--mc-ev-bar-gap);
+  inset-inline-start: calc(var(--mc-ev-bar-left) - var(--mc-ev-lead));
+  width: var(--mc-ev-bar-w);
+  border-radius: var(--mc-ev-bar-r);
+  background: var(--fc-event-color);
+}
+
+.nt-event.is-past::before {
+  opacity: 0.45;
+}
+
 /* Past events are paler. In the time grid they stay solid, since events are drawn over each other there. */
 .is-past.is-past:not(.nt-column-event) {
   opacity: 0.55;
 }
 
 .nt-column-event.is-past {
-  border-color: color-mix(in oklab, var(--fc-event-color) 50%, var(--bg));
   background-color: color-mix(in oklab, var(--fc-event-color) 10%, var(--fc-forma-background));
 }
 
@@ -159,17 +175,21 @@
   opacity: 0.6;
 }
 
-/* Free: does not block time, so it gets a lighter fill than busy events but stays the same kind of card. */
+/* Free: does not block time, so it is an outline on the ground and no fill. */
 .is-free.is-free {
-  background: color-mix(in oklab, var(--fc-event-color) 9%, var(--bg));
-  box-shadow: none;
+  background: var(--mc-grid);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--fc-event-color) 45%, var(--mc-grid));
 }
 
 .is-declined.is-declined {
-  background: transparent;
-  border: 1px dashed color-mix(in srgb, var(--fc-event-color) 55%, transparent);
-  border-inline-start: 3px solid var(--fc-event-color);
+  background: var(--mc-grid);
   box-shadow: none;
+  outline: 1px dashed color-mix(in srgb, var(--fc-event-color) 55%, transparent);
+  outline-offset: -1px;
+}
+
+.is-declined.is-declined::before {
+  opacity: 0.5;
 }
 
 .ev-title,
@@ -246,10 +266,20 @@
 
 /* Invitations, drawn like Google Calendar: not answered is an outline, maybe is striped. */
 .is-pending.is-pending {
-  background: var(--bg);
-  border: 1px solid var(--fc-event-color);
-  border-inline-start-width: var(--mc-ev-edge);
-  box-shadow: none;
+  background: var(--mc-grid);
+  box-shadow: inset 0 0 0 1.5px var(--fc-event-color);
+}
+
+/* Something to answer: a dot in the corner. */
+.is-pending.is-pending::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fc-event-color);
 }
 
 .is-maybe.is-maybe {
@@ -348,7 +378,6 @@
 }
 
 .nt-column-event.nt-column-event {
-  border-inline-start-width: 3px;
   border-radius: var(--mc-ev-r);
 }
 
@@ -361,9 +390,15 @@
   padding-top: 0;
 }
 
-/* Outside working hours: a faint shade in the time grid only, not in the all-day row or the month view. */
+/* Outside working hours: hatched and a shade darker, in the time grid only, not in the all-day row or the month view. */
 .nt-off-hours.nt-off-hours {
-  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+  background:
+    repeating-linear-gradient(
+      135deg,
+      transparent 0 6px,
+      color-mix(in srgb, var(--mc-text) var(--mc-off-hatch), transparent) 6px 7px
+    ),
+    var(--mc-off-hours);
 }
 
 .nt-day-row .nt-off-hours.nt-off-hours {

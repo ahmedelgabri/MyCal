@@ -28,6 +28,8 @@ interface Props<T> {
    * it does not change size as the user types. Without it the list is as tall as its results.
    */
   empty?: (query: string) => ReactNode
+  /** More classes for the field, such as room for an icon at its start. */
+  inputClassName?: string
 }
 
 /**
@@ -48,6 +50,7 @@ export function SearchList<T>({
   autoFocus = true,
   onSubmit,
   empty,
+  inputClassName,
 }: Props<T>): JSX.Element {
   const [active, setActive] = useState(0)
   const list = useRef<HTMLUListElement>(null)
@@ -61,6 +64,7 @@ export function SearchList<T>({
         type={type}
         placeholder={placeholder}
         aria-label={inputLabel}
+        className={inputClassName}
         autoFocus={autoFocus}
         value={query}
         onChange={(e) => {

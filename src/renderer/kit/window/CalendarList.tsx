@@ -245,7 +245,12 @@ export function PersonSearch({
   }
   return (
     <div className="person-search" id="person-search">
+      <svg className="person-search-icon" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="7" cy="7" r="4.5" />
+        <path d="m10.5 10.5 3 3" />
+      </svg>
       <SearchList
+        inputClassName="pl-7.5"
         type="email"
         autoFocus={false}
         placeholder="Show a person's calendar"
