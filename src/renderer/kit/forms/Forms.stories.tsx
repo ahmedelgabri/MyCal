@@ -200,6 +200,9 @@ function Settings(): JSX.Element {
         // As when macOS says no: the switch goes back and the form says what to do.
         setMacContactSuggestions: async () => false,
         openContactsPrivacySettings: nothing,
+        // As when macOS says no.
+        setRealSun: async () => false,
+        openLocationPrivacySettings: nothing,
         openGoogleSetup: nothing,
         copyDebugInfo: nothing,
         checkForUpdate: async () => 'Up to date.',

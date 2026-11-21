@@ -8,6 +8,7 @@ import {
   choose,
   shownDays,
   signIn,
+  desktop,
   EMAIL,
   test,
   calendarEvents,
@@ -157,4 +158,45 @@ test('lists what MyCal reads under Accounts, signs an account out from there, an
     .click()
   await expect(dialog).toContainText('No account yet.')
   await expect(page.locator('#account-list')).not.toContainText(EMAIL)
+})
+
+const AT = { latitude: 52.4, longitude: 4.9 }
+
+test.describe('the sky by the real sunrise and sunset', () => {
+  test.use({ macCalendar: { status: 'granted', calendars: [], events: [], writes: [], place: AT } })
+
+  test('asks macOS where the Mac is, keeps the place for the next start, and forgets it when turned off', async ({
+    app,
+    page,
+  }) => {
+    const kept = async (): Promise<unknown> =>
+      page.evaluate(() => (JSON.parse(String(localStorage.getItem('settings'))) as { sunPlace?: unknown }).sunPlace)
+    await openSettings(app)
+    const dialog = await settingsAt(page, 'Appearance')
+    const real = dialog.getByRole('switch', { name: 'Real sunrise and sunset' })
+    await real.click()
+    await expect(real).toBeChecked()
+    expect(await kept()).toEqual(AT)
+
+    await real.click()
+    await expect(real).not.toBeChecked()
+    expect(await kept()).toBeNull()
+  })
+})
+
+test.describe('the sky when macOS does not say where the Mac is', () => {
+  test.use({ macCalendar: { status: 'granted', calendars: [], events: [], writes: [], locationStatus: 'denied' } })
+
+  test('keeps the fixed hours, says why, and points to the privacy settings', async ({ app, page }) => {
+    await openSettings(app)
+    const dialog = await settingsAt(page, 'Appearance')
+    const real = dialog.getByRole('switch', { name: 'Real sunrise and sunset' })
+    await real.click()
+    await expect(dialog).toContainText('macOS does not let MyCal know where this Mac is')
+    await expect(real).not.toBeChecked()
+    await dialog.getByRole('button', { name: 'Open Privacy settings' }).click()
+    await expect
+      .poll(async () => (await desktop(app)).opened)
+      .toEqual(['x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices'])
+  })
 })

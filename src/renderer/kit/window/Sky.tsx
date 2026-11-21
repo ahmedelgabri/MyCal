@@ -1,13 +1,15 @@
 import type { CSSProperties, JSX } from 'react'
 
 import { skyAt } from '../../sky'
+import type { Sun } from '../../sun'
 
 /**
  * A sky behind the logo that follows the time of day: dawn, a sun that crosses, dusk, and a moon with
- * stars. It is decoration, so a screen reader passes over it. `hour` runs from 0 to 24.
+ * stars. It is decoration, so a screen reader passes over it. `hour` runs from 0 to 24. With `sun` it follows
+ * that day's real sunrise and sunset, otherwise fixed hours.
  */
-export function Sky({ hour }: { hour: number }): JSX.Element {
-  const sky = skyAt(hour)
+export function Sky({ hour, sun }: { hour: number; sun?: Sun }): JSX.Element {
+  const sky = skyAt(hour, sun)
   return (
     <div
       className="sky"

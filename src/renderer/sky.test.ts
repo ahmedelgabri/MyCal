@@ -24,6 +24,17 @@ describe('the sky behind the logo', () => {
     expect(skyAt(11).top).toBe('rgb(110 174 237)')
   })
 
+  it('follows the real sunrise and sunset when it knows them', () => {
+    // A winter day: at 7 it is still night, and at 17:30 already. By the fixed hours both are day.
+    const winter = { rise: 8.8, set: 16.5 }
+    expect(skyAt(7, winter).day).toBe(false)
+    expect(skyAt(17.5, winter).day).toBe(false)
+    expect(skyAt(12, winter)).toMatchObject({ day: true, bright: true })
+    // Where the sun does not set it is day at midnight, and night at noon where it does not rise.
+    expect(skyAt(0, 'up').day).toBe(true)
+    expect(skyAt(12, 'down')).toMatchObject({ day: false, stars: 1 })
+  })
+
   it('is the same at midnight from either side', () => {
     expect(skyAt(24).top).toBe(skyAt(0).top)
   })

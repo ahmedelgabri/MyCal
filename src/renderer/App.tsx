@@ -14,6 +14,7 @@ import { Popups } from './popup'
 import type { Settings, SettingsStore } from './settings'
 import { useShortcuts, type ShortcutDeps } from './shortcuts'
 import { SignedOutBanner } from './SignedOutBanner'
+import { sunTimes } from './sun'
 import { SyncStatusLine } from './SyncStatusLine'
 import { TopBar, type TopBarProps } from './TopBar'
 import { UpdateBanner } from './UpdateBanner'
@@ -184,6 +185,9 @@ export function App(props: Props): JSX.Element {
   const sidebarHidden = all.sidebarHidden || narrow
   useLook(all)
   const hour = useHour()
+  // The real sunrise and sunset of today, when the user asked for them and macOS gave the place.
+  const sun =
+    all.realSun && all.sunPlace ? sunTimes(new Date(), all.sunPlace.latitude, all.sunPlace.longitude) : undefined
   const peeking = useSelector(sidebarPeeking)
   const right = sidebarSide === 'right'
   const classes = [
@@ -203,7 +207,7 @@ export function App(props: Props): JSX.Element {
   return (
     <QueryClientProvider client={props.queryClient}>
       <div className={classes.join(' ')} id="app">
-        {all.sky && <Sky hour={hour} />}
+        {all.sky && <Sky hour={hour} sun={sun} />}
         <aside
           className="sidebar"
           onContextMenu={(e) => {
@@ -238,7 +242,7 @@ export function App(props: Props): JSX.Element {
         <main className="main">
           <header className="topbar" id="topbar">
             {/* With no sidebar, the sky and the mark move to the corner of the top bar, by the window buttons. */}
-            {sidebarHidden && all.sky && <Sky hour={hour} />}
+            {sidebarHidden && all.sky && <Sky hour={hour} sun={sun} />}
             {sidebarHidden && <Logo markOnly />}
             <TopBar {...props.topBar} settings={settings} narrow={narrow} />
           </header>

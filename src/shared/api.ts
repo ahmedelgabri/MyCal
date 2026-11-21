@@ -19,6 +19,7 @@ import type {
   ImportedEvent,
   InviteReply,
   MacAccess,
+  MacPlace,
   MacCalendars,
   NotificationPrefs,
   Provider,
@@ -76,6 +77,12 @@ export interface CalendarApi {
    */
   setMacContactSuggestions(enabled: boolean): Promise<MacAccess>
   openContactsPrivacySettings(): Promise<void>
+  /**
+   * Where this Mac is, for the sky's real sunrise and sunset. With `ask`, macOS shows its prompt the first
+   * time; without, the place is read only when the user allowed it before.
+   */
+  macPlace(ask: boolean): Promise<MacPlace>
+  openLocationPrivacySettings(): Promise<void>
   /** People whose name or address has the text, to suggest as guests. */
   searchContacts(text: string): Promise<Contact[]>
   /** Changes one day's Google working location entry, or removes it for that day with null. */
@@ -179,6 +186,8 @@ export const channels = {
   searchContacts: 'contacts:search',
   setMacContactSuggestions: 'contacts:set-mac-suggestions',
   openContactsPrivacySettings: 'contacts:open-privacy-settings',
+  macPlace: 'mac:place',
+  openLocationPrivacySettings: 'mac:open-location-settings',
   moveEvent: 'events:move',
   setWorkingLocation: 'events:set-working-location',
   respond: 'events:respond',

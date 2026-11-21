@@ -249,6 +249,13 @@ export interface SyncStatus {
   message: string
 }
 
+/** Where this Mac is, to about 11 km, when macOS lets MyCal know. Used only for the sky's sunrise and sunset. */
+export interface MacPlace {
+  access: MacAccess
+  latitude?: number
+  longitude?: number
+}
+
 export type MacAccess = 'granted' | 'notDetermined' | 'writeOnly' | 'denied' | 'unsupported'
 
 /** A calendar from macOS Calendar (iCloud, Exchange, local and so on), read through EventKit. */

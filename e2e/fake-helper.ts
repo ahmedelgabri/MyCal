@@ -14,6 +14,9 @@ export interface MacData {
   refuses?: true
   /** macOS Contacts: whether MyCal may read it, and the people in it. Asking turns `notDetermined` into `granted`. */
   contactsStatus?: string
+  /** Location Services: whether MyCal may know where the Mac is, and where that is. Asking turns `notDetermined` into `granted`. */
+  locationStatus?: string
+  place?: { latitude: number; longitude: number }
   contacts?: { name?: string; email: string }[]
 }
 
@@ -72,6 +75,16 @@ function write(request: Record<string, unknown>): unknown {
   return { ok: true }
 }
 
+/** `location-status` only says whether MyCal may know the place; `location` asks first, as macOS does. */
+function place(): unknown {
+  const before = data.locationStatus ?? 'notDetermined'
+  if (command === 'location-status') return { status: before }
+  // As when the user clicks Allow in the macOS prompt.
+  data.locationStatus = before === 'notDetermined' ? 'granted' : before
+  save()
+  return { status: data.locationStatus, ...(data.locationStatus === 'granted' ? data.place : {}) }
+}
+
 function result(): unknown {
   switch (command) {
     case 'status':
@@ -116,4 +129,4 @@ function result(): unknown {
 }
 
 if (command === 'watch') watchData()
-else process.stdout.write(JSON.stringify(result()))
+else process.stdout.write(JSON.stringify(command.startsWith('location') ? place() : result()))

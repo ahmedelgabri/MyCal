@@ -31,6 +31,10 @@ export interface Settings {
   animationFeel: 'natural' | 'snappy'
   /** A sky behind the logo that follows the time of day. */
   sky: boolean
+  /** The sky follows the real sunrise and sunset where this Mac is, not fixed hours. Needs the macOS permission. */
+  realSun: boolean
+  /** Where this Mac was, to about 11 km, when MyCal last asked macOS; null until it did. Kept so the sky is right at once at the next start. */
+  sunPlace: { latitude: number; longitude: number } | null
   appearance: Appearance
   /** macOS opens MyCal at login, in the menu bar only, so changes are sent and events stay fresh. */
   openAtLogin: boolean
@@ -82,6 +86,8 @@ export const DEFAULT_SETTINGS: Settings = {
   animations: 'system',
   animationFeel: 'natural',
   sky: true,
+  realSun: false,
+  sunPlace: null,
   appearance: 'system',
   openAtLogin: false,
   notifications: true,

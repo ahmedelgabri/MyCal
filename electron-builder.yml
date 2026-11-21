@@ -37,5 +37,7 @@ mac:
   extendInfo:
     NSCalendarsFullAccessUsageDescription: MyCal shows events from calendars on this Mac next to your other accounts.
     NSContactsUsageDescription: MyCal suggests people from your contacts when you invite guests to an event.
+    NSLocationUsageDescription: MyCal draws the sky behind its logo by the sunrise and sunset where this Mac is.
+    NSLocationWhenInUseUsageDescription: MyCal draws the sky behind its logo by the sunrise and sunset where this Mac is.
 dmg:
   icon: build/icon.icns

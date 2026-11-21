@@ -2,6 +2,17 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-21: The sky asks macOS where the Mac is, through the native helper, and keeps a coarse place
+
+**Decision.** With "Real sunrise and sunset" on, the Swift helper asks Core Location for the Mac's place once at each start, and MyCal works out sunrise and sunset itself. The helper rounds the place to one decimal of a degree, about 11 km, before it gives it to MyCal. The window keeps that place with its settings and forgets it when the switch goes off. The place goes nowhere else: no request carries it.
+
+**Why.** Electron's own `navigator.geolocation` does not show the macOS question in a signed app, with or without a Google API key ([electron/electron#45290](https://github.com/electron/electron/issues/45290)); a native program that asks Core Location does. The helper already asks for calendars and contacts the same way. The sky needs the region, not the street, so MyCal never holds more than that.
+
+**What we gave up.**
+
+- A place from the time zone alone, with no permission. It is wrong by hundreds of kilometers in a wide zone, which moves sunrise by more than half an hour.
+- It cannot be tried in a development build: the question only shows for a signed app with the usage text. `docs/REAL-ACCOUNT-CHECKS.md` has the check by hand.
+
 ## 2026-11-21: "Undo" holds a delete back; it does not make the event again
 
 **Decision.** A delete the user confirmed goes to the account 5 seconds later. Until then the event is only hidden, and "Undo" in the message shows it again. Only the last delete can be undone: the one before is sent when the next starts. A delete that waits is also sent when the window closes or loads again.

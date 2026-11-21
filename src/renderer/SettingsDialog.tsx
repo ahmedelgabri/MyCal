@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from '@tanstack/react-store'
 import type { JSX } from 'react'
 
-import type { GoogleClientStatus } from '../shared/types'
+import type { GoogleClientStatus, MacPlace } from '../shared/types'
 import { versionQuery } from './app-version'
 import { openGoogleSetup } from './GoogleSetup'
 import { enableGuestSuggestions } from './GuestSuggestions'
@@ -11,6 +11,10 @@ import type { AccountLine, GoogleProjectLine, SettingsActions } from './kit/form
 import { openPopup } from './popup'
 import type { SettingsStore } from './settings'
 import { accountsQuery, feedsQuery, macAccountName, macCalendarsQuery } from './sources'
+
+/** The place macOS gave, or null when it gave none. */
+export const placeOf = ({ latitude, longitude }: MacPlace): { latitude: number; longitude: number } | null =>
+  latitude === undefined || longitude === undefined ? null : { latitude, longitude }
 
 function actionsFor(store: SettingsStore): SettingsActions {
   return {
@@ -26,6 +30,19 @@ function actionsFor(store: SettingsStore): SettingsActions {
       (await window.calendar.setMacContactSuggestions(enabled).catch(() => 'denied' as const)) === 'granted',
     openContactsPrivacySettings: () => {
       void window.calendar.openContactsPrivacySettings()
+    },
+    setRealSun: async (enabled) => {
+      if (!enabled) {
+        // Off also forgets the place.
+        store.update({ realSun: false, sunPlace: null })
+        return true
+      }
+      const sunPlace = placeOf(await window.calendar.macPlace(true).catch(() => ({ access: 'denied' as const })))
+      store.update({ realSun: sunPlace !== null, sunPlace })
+      return sunPlace !== null
+    },
+    openLocationPrivacySettings: () => {
+      void window.calendar.openLocationPrivacySettings()
     },
     openGoogleSetup: () => {
       void openGoogleSetup()

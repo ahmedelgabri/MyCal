@@ -11,6 +11,7 @@ import type {
   Guest,
   InviteResponse,
   MacAccess,
+  MacPlace,
   MacCalendars,
   RepeatRule,
   SourceError,
@@ -98,6 +99,8 @@ export interface EventKit {
   requestAccess: () => Promise<MacCalendars>
   /** Whether MyCal may read macOS Contacts. With `ask`, macOS shows its prompt the first time. */
   contactsAccess: (ask: boolean) => Promise<MacAccess>
+  /** Where this Mac is. With `ask`, macOS shows its prompt the first time; without, it is read only when allowed before. */
+  place: (ask: boolean) => Promise<MacPlace>
   /** People in macOS Contacts whose name or mail address has the text. Nothing without access. */
   searchContacts: (text: string, limit: number) => Promise<Contact[]>
   /** How an event repeats, read from its series. */
@@ -277,6 +280,14 @@ export function createEventKit(helperPath: string, restart = WATCH_RESTART, time
         ? ask<{ status: MacAccess }>('contacts-request')
         : helper<{ status: MacAccess }>('contacts-status')
       return (await answer).status
+    },
+
+    async place(shouldAsk: boolean): Promise<MacPlace> {
+      if (!supported) return { access: 'unsupported' }
+      const { status } = await helper<{ status: MacAccess }>('location-status')
+      if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
+      const found = await ask<{ status: MacAccess; latitude?: number; longitude?: number }>('location')
+      return { access: found.status, latitude: found.latitude, longitude: found.longitude }
     },
 
     async searchContacts(text: string, limit: number): Promise<Contact[]> {

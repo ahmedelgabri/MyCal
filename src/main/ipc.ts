@@ -59,6 +59,7 @@ import { followSignInRedirect, isLoopback, type TestMode } from './test-mode'
 import { CASK_URL, findUpdate } from './updates'
 
 const NEW_ISSUE_URL = 'https://github.com/ahmedelgabri/MyCal/issues/new/choose'
+const MAC_LOCATION_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices'
 const MAC_CONTACTS_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts'
 /** The name under which the event store keeps whether macOS Contacts may be searched for guests. */
 const MAC_CONTACTS = 'mac-contact-suggestions'
@@ -403,6 +404,9 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     return access
   })
   ipcMain.handle(channels.openContactsPrivacySettings, async () => desktop.open(MAC_CONTACTS_SETTINGS))
+  // Read when asked for and never stored by the main process: the window keeps it with the sky's setting.
+  ipcMain.handle(channels.macPlace, async (_e, shouldAsk: boolean) => mac.place(shouldAsk))
+  ipcMain.handle(channels.openLocationPrivacySettings, async () => desktop.open(MAC_LOCATION_SETTINGS))
   ipcMain.handle(channels.searchContacts, async (_e, text: string): Promise<Contact[]> => {
     const fromAccounts = accounts.searchContacts(text)
     if (eventStore.setting(MAC_CONTACTS) !== 'on' || text.trim() === '') return fromAccounts

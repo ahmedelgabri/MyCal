@@ -1,3 +1,5 @@
+import type { Sun } from './sun'
+
 /** What the sky behind the logo looks like at an hour of the day. */
 export interface Sky {
   /** The sky's color at its top and near the horizon, and the color of the sun or the moon. */
@@ -36,6 +38,24 @@ const AT: Hour[] = [
 const SUNRISE = 6
 const SUNSET = 19.5
 const BRIGHT_FROM = 150
+const NOON = 13
+const FIXED_SUN: Sun = { rise: SUNRISE, set: SUNSET }
+
+/**
+ * The hour in the list above that looks like `hour` on a day with this sunrise and sunset: the real
+ * morning, day and night are each stretched onto the list's own.
+ */
+function listHour(hour: number, sun: Sun): number {
+  // No sunset: the sky of midday. No sunrise: the sky of midnight.
+  if (sun === 'up') return NOON
+  if (sun === 'down') return 0
+  const { rise, set } = sun
+  // A clock far from the place's own can put sunset before sunrise; the fixed hours are right enough then.
+  if (!(rise > 0 && rise < set && set < 24)) return hour
+  if (hour < rise) return (hour / rise) * SUNRISE
+  if (hour <= set) return SUNRISE + ((hour - rise) / (set - rise)) * (SUNSET - SUNRISE)
+  return SUNSET + ((hour - set) / (24 - set)) * (24 - SUNSET)
+}
 
 const channels = (hex: string): number[] => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16))
 
@@ -47,10 +67,12 @@ const mixed = (from: string, to: string, share: number): number[] => {
 const rgb = (values: number[]): string => `rgb(${values.join(' ')})`
 
 /**
- * The sky at an hour of the day, from 0 to 24 with minutes as a fraction. The hours are fixed: the sun
- * rises at 6 and sets at 19:30 on every day of the year, wherever the Mac is.
+ * The sky at an hour of the day, from 0 to 24 with minutes as a fraction. Without `sun` the hours are
+ * fixed: the sun rises at 6 and sets at 19:30 on every day of the year, wherever the Mac is. With it, the
+ * sky follows the real sunrise and sunset.
  */
-export function skyAt(hour: number): Sky {
+export function skyAt(clockHour: number, sun: Sun = FIXED_SUN): Sky {
+  const hour = listHour(clockHour, sun)
   const after = Math.max(
     1,
     AT.findIndex(([at]) => at >= hour),

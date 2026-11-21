@@ -29,6 +29,9 @@ export interface SettingsActions {
   /** Asks macOS for Contacts when turned on; resolves with whether MyCal may read them. */
   setMacContactSuggestions: (enabled: boolean) => Promise<boolean>
   openContactsPrivacySettings: () => void
+  /** Asks macOS where this Mac is when turned on, and keeps the place; resolves with whether MyCal may know it. */
+  setRealSun: (enabled: boolean) => Promise<boolean>
+  openLocationPrivacySettings: () => void
   openGoogleSetup: () => void
   copyDebugInfo: () => void
   /** Looks for a newer MyCal now; resolves with what to tell the user. */
@@ -283,6 +286,49 @@ function MacContactsToggle({ settings, onChange, actions }: Props): JSX.Element 
   )
 }
 
+/** The sky by the real sunrise and sunset. It needs to know where the Mac is; without that it stays off and says why. */
+function RealSunToggle({ settings, actions }: Props): JSX.Element {
+  const [refused, setRefused] = useState(false)
+  const set = async (enabled: boolean): Promise<void> => {
+    const allowed = await actions.setRealSun(enabled)
+    setRefused(enabled && !allowed)
+  }
+  return (
+    <SettingRow
+      name="Real sunrise and sunset"
+      hint={
+        refused ? (
+          <>
+            macOS does not let MyCal know where this Mac is, so the sky keeps its fixed hours.{' '}
+            <button
+              type="button"
+              className="underline"
+              onClick={() => {
+                actions.openLocationPrivacySettings()
+              }}
+            >
+              Open Privacy settings
+            </button>{' '}
+            and turn MyCal on under Location Services, then try again.
+          </>
+        ) : (
+          'For where this Mac is; macOS asks for permission the first time. Off, the sun rises at 6:00 and sets at 19:30.'
+        )
+      }
+    >
+      {/* The hint can hold a button, and a label would give its click to that button. */}
+      <Switch
+        name="realSun"
+        aria-label="Real sunrise and sunset"
+        checked={settings.realSun}
+        onCheckedChange={(checked) => {
+          void set(checked)
+        }}
+      />
+    </SettingRow>
+  )
+}
+
 /** A person's account or the calendars of this Mac, as Settings lists them. */
 export interface AccountLine {
   name: string
@@ -493,6 +539,7 @@ export function SettingsForm({
               ]}
             />
             <Toggle {...all} name="sky" label="Sky behind the logo" hint="Follows the time of day." />
+            {all.settings.sky && <RealSunToggle {...all} />}
           </SettingGroup>
           <SettingGroup title="Motion" lead="How things open, close and move.">
             <Choice
