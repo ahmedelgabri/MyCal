@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 
-import { createEvent, expect, test, today, EVENT, sidebar } from './app'
+import { AFTER_UNDO, createEvent, expect, test, today, EVENT, sidebar } from './app'
 import type { MacData } from './fake-helper'
 
 const macCalendar: MacData = {
@@ -83,5 +83,5 @@ test('creates an event on a calendar of this Mac and deletes it, with no Google 
   await page.getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await expect(dentist).toHaveCount(0)
-  expect((await written()).writes.at(-1)).toMatchObject({ command: 'delete' })
+  await expect.poll(async () => (await written()).writes.at(-1), AFTER_UNDO).toMatchObject({ command: 'delete' })
 })

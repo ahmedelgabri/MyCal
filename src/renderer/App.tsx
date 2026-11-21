@@ -5,7 +5,7 @@ import { useEffect, type ComponentProps, type JSX, useLayoutEffect, useState } f
 import type { AccountWithCalendars, SyncStatus } from '../shared/types'
 import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
-import { Toast } from './kit/Notice'
+import { Toast, ToastButton } from './kit/Notice'
 import { Logo } from './kit/window/Logo'
 import { Sky } from './kit/window/Sky'
 import { useMenuPointer } from './Menu'
@@ -21,6 +21,8 @@ import { UpdateBanner } from './UpdateBanner'
 export interface ToastState {
   message: string
   visible: boolean
+  /** What the message offers, such as "Undo". */
+  action?: { label: string; run: () => void }
 }
 
 interface Props {
@@ -256,7 +258,11 @@ export function App(props: Props): JSX.Element {
       )}
       <EventPopover />
       <Popups />
-      <Toast id="toast" visible={toast.visible}>
+      <Toast
+        id="toast"
+        visible={toast.visible}
+        action={toast.action && <ToastButton onClick={toast.action.run}>{toast.action.label}</ToastButton>}
+      >
         {toast.message}
       </Toast>
     </QueryClientProvider>

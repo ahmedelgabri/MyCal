@@ -1,4 +1,5 @@
 import {
+  AFTER_UNDO,
   boxOf,
   dragDown,
   EMAIL,
@@ -60,10 +61,33 @@ test('renames an event, then deletes it after confirming', async ({ page, google
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(calendarEvents(page, 'Daily standup')).toBeVisible()
 
-  await calendarEvents(page, 'Daily standup').click()
+  const ids = (): string[] => eventIds(google)
+  const remove = async (): Promise<void> => {
+    await calendarEvents(page, 'Daily standup').click()
+    await page.getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+    await expect(calendarEvents(page, 'Daily standup')).toHaveCount(0)
+  }
+  // Gone from the screen at once, and back with "Undo": the account never heard of it.
+  await remove()
+  await expect(page.locator('#toast')).toContainText('Deleted “Daily standup”')
+  await page.locator('#toast').getByRole('button', { name: 'Undo' }).click()
+  await expect(calendarEvents(page, 'Daily standup')).toBeVisible()
+  expect(ids()).toContain('standup')
+
+  await remove()
+  await expect.poll(ids, AFTER_UNDO).not.toContain('standup')
+  expect(google.writes.filter((write) => write.method === 'DELETE')).toHaveLength(1)
+})
+
+test('sends a delete that still waits for "Undo" when the window goes', async ({ page, google }) => {
+  await signIn(page)
+  await calendarEvents(page, 'Standup').click()
   await page.getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
-  await expect.poll(() => google.calendars[0]?.events.map((e) => e.id)).not.toContain('standup')
+  await expect(calendarEvents(page, 'Standup')).toHaveCount(0)
+  await page.reload()
+  await expect.poll(() => eventIds(google), { timeout: 2000 }).not.toContain('standup')
 })
 
 test('blocks an event on another calendar as busy', async ({ page, google }) => {
@@ -206,13 +230,15 @@ test('invites guests to a new event, and removes one later without losing the ot
     .getByRole('dialog', { name: 'Email the guests that the event is cancelled?' })
     .getByRole('button', { name: 'Send', exact: true })
     .click()
-  await expect.poll(() => attendees()).toBeUndefined()
+  await expect.poll(() => attendees(), AFTER_UNDO).toBeUndefined()
   expect(google.writes.map((write) => `${write.method} ${write.sendUpdates}`)).toEqual([
     'POST all',
     'PATCH none',
     'DELETE all',
   ])
 })
+
+const eventIds = (google: FakeGoogle): string[] => google.calendars[0]?.events.map((e) => e.id) ?? []
 
 /** Start and end of the standup at the account, in milliseconds. */
 function standupTimes(google: FakeGoogle): number[] {

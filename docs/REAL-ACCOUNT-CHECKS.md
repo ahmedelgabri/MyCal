@@ -63,7 +63,8 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 - [x] **Signed release:** download the DMG of a release made after the signing secrets were set. It opens without the "unverified developer" warning; `spctl --assess --type execute -vv /Applications/MyCal.app` says "Notarized Developer ID".
 - [ ] **Permissions under the hardened runtime:** in that build, "Connect calendars on this Mac" still brings the macOS question and the calendars show; the same for Contacts in Settings.
 - [x] **Keychain after an update:** install the next signed release over it. macOS does not ask for the login password again.
-- [ ] **Year view:** press `Y`. Each day shows one dot per event in the calendar's color; scrolling goes on into the next year, and its dots appear when the scroll stops.
+- [ ] **Year view:** press `Y`. Each day shows up to three dots, one per calendar color; scrolling goes on into the next year, and its dots appear when the scroll stops.
 - [ ] **Command menu:** `⌘K`, type "next friday", press Enter. The view goes there.
 - [ ] **Debug info:** Help > Copy Debug Info, paste it somewhere. It has no event title, calendar name or mail address.
 - [ ] **Open at login:** turn on "Open at login, in the menu bar", log out and in. MyCal is in the menu bar with no window.
+- [ ] **Undo a delete:** delete an event and click "Undo": it is back, and Google Calendar in the browser never lost it. Delete it again and quit MyCal within 5 seconds: the event is gone in Google Calendar.

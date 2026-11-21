@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, lastLane, pick, signIn, test, today, calendarEvents } from './app'
+import { AFTER_UNDO, expect, lastLane, pick, signIn, test, today, calendarEvents } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** A weekly series as Google returns it: the series, started long ago, and today's occurrence. */
@@ -120,12 +120,12 @@ async function deleteTeamSync(page: Page, scope: 'This event' | 'All events'): P
 test('deletes one day of a series and leaves the series', async ({ page, google }) => {
   addSeries(google, ['RRULE:FREQ=WEEKLY'])
   await deleteTeamSync(page, 'This event')
-  await expect.poll(() => eventIds(google)).not.toContain('weekly_today')
+  await expect.poll(() => eventIds(google), AFTER_UNDO).not.toContain('weekly_today')
   expect(eventIds(google)).toContain('weekly')
 })
 
 test('deletes a whole series', async ({ page, google }) => {
   addSeries(google, ['RRULE:FREQ=WEEKLY'])
   await deleteTeamSync(page, 'All events')
-  await expect.poll(() => eventIds(google)).not.toContain('weekly')
+  await expect.poll(() => eventIds(google), AFTER_UNDO).not.toContain('weekly')
 })

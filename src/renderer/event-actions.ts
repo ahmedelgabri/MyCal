@@ -11,6 +11,7 @@ import type {
 import { askEmailGuests, askScope, confirmAction, openBlockDialog, openEditor, promptText } from './Dialogs'
 import { fieldsOf, movedFields, repeatChange } from './editing'
 import { errorText } from './errors'
+import type { Waiting } from './pending-delete'
 import { readSetting, writeSetting } from './storage'
 
 interface Deps {
@@ -19,6 +20,8 @@ interface Deps {
   reload: () => void
   toast: (message: string) => void
   closePopover: () => void
+  /** Takes the event from the screen and sends its delete after a moment, unless the user takes it back. */
+  deleteLater: (waiting: Waiting) => void
 }
 
 export interface EventActions {
@@ -163,7 +166,13 @@ export function createEventActions(deps: Deps): EventActions {
       if (scope === null) return
       const tell = !isMacSource(event.sourceId) && hasGuests(fieldsOf(event)) ? await askEmailGuests('delete') : false
       if (tell === null) return
-      await run(async () => window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope, tell))
+      deps.deleteLater({
+        event,
+        scope,
+        send: () => {
+          void run(async () => window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope, tell))
+        },
+      })
     },
 
     blockTargets,

@@ -24,6 +24,7 @@ import { openGoogleSetup } from './GoogleSetup'
 import { spanOf } from './import-events'
 import { openImportDialog } from './ImportDialog'
 import { createMiniMonthState } from './MiniMonth'
+import { createPendingDelete } from './pending-delete'
 import { createSettingsStore, zoomedSlotHeight } from './settings'
 import { openSettings } from './SettingsDialog'
 import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
@@ -148,6 +149,20 @@ const actions = createEventActions({
   reload: () => view.reload(),
   toast,
   closePopover: () => popover.close(),
+  deleteLater: (waiting) => {
+    pendingDelete.hold(waiting)
+    view.reload()
+    toast(
+      `Deleted “${waiting.event.title}”`,
+      {
+        label: 'Undo',
+        run: () => {
+          if (pendingDelete.undo()) view.reload()
+        },
+      },
+      UNDO_MS,
+    )
+  },
 })
 
 const menus = createContextMenus({
@@ -175,13 +190,36 @@ const menus = createContextMenus({
 const TOAST_MS = 6000
 const toastState = createStore<ToastState>({ message: '', visible: false })
 let toastTimer: ReturnType<typeof setTimeout> | undefined
-function toast(message: string): void {
+/** Shows a message for a while. With `action`, it has a button that does it and takes the message away. */
+function toast(message: string, action?: { label: string; run: () => void }, ms = TOAST_MS): void {
   clearTimeout(toastTimer)
-  toastState.setState(() => ({ message, visible: true }))
-  toastTimer = setTimeout(() => {
-    toastState.setState(() => ({ message, visible: false }))
-  }, TOAST_MS)
+  const hide = (): void => {
+    clearTimeout(toastTimer)
+    toastState.setState((shown) => ({ ...shown, visible: false }))
+  }
+  toastState.setState(() => ({
+    message,
+    visible: true,
+    ...(action && {
+      action: {
+        label: action.label,
+        run: (): void => {
+          hide()
+          action.run()
+        },
+      },
+    }),
+  }))
+  toastTimer = setTimeout(hide, ms)
 }
+
+/** How long a delete waits for "Undo" before it goes to the account. The message stays that long. */
+const UNDO_MS = 5000
+const pendingDelete = createPendingDelete(UNDO_MS)
+// A window that closes or loads again takes its timers along: the delete must not be lost with them.
+window.addEventListener('pagehide', () => {
+  pendingDelete.flush()
+})
 
 const mini = createMiniMonthState()
 
@@ -220,7 +258,10 @@ const shownDates = createStore<ShownDates | null>(null)
 
 const viewRef = createRef<CalendarHandle>()
 const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
-  loadEvents: async (start, end) => window.calendar.events(start, end),
+  loadEvents: async (start, end) => {
+    const loaded = await window.calendar.events(start, end)
+    return { ...loaded, events: loaded.events.filter((event) => !pendingDelete.hides(event)) }
+  },
   colorOf: (sourceId) => sources.colorOf(sourceId),
   orderOf: (sourceId) => sources.calendars().findIndex((calendar) => calendar.sourceId === sourceId),
   isVisible: (sourceId) => sources.isVisible(sourceId),
@@ -378,7 +419,9 @@ const view = startedView()
 window.calendar.onEventsChanged(() => {
   view.reload()
 })
-window.calendar.onNotice(toast)
+window.calendar.onNotice((message) => {
+  toast(message)
+})
 window.calendar.onFeedsChanged(() => {
   void loadFeeds()
 })

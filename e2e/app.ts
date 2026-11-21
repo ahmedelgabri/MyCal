@@ -193,6 +193,9 @@ export async function pick(scope: Locator, label: string, option: string): Promi
   await scope.page().getByRole('option', { name: option, exact: true }).click()
 }
 
+/** A delete reaches the account only when the time for "Undo" is over: a look for it must wait that long. */
+export const AFTER_UNDO = { timeout: 10_000 }
+
 /** Picks one of a few choices that are all in view. */
 export async function choose(scope: Locator, label: string, option: string): Promise<void> {
   await scope.getByRole('radiogroup', { name: label }).getByRole('radio', { name: option, exact: true }).click()

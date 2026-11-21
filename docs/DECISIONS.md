@@ -2,6 +2,17 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-21: "Undo" holds a delete back; it does not make the event again
+
+**Decision.** A delete the user confirmed goes to the account 5 seconds later. Until then the event is only hidden, and "Undo" in the message shows it again. Only the last delete can be undone: the one before is sent when the next starts. A delete that waits is also sent when the window closes or loads again.
+
+**Why.** To undo a delete that was already sent, MyCal would have to create the event again. The new event has another ID, the guests get a cancellation and then a new invitation, and their answers are lost. A delete that was never sent has none of this.
+
+**What we gave up.**
+
+- The account hears of a delete 5 seconds late. Another device shows the event for that long.
+- The window that holds the delete does the waiting, not the main process. If MyCal is stopped by force in those 5 seconds, the delete is not sent and the event is back at the next start.
+
 ## 2026-11-21: One set of design tokens, and a theme is only values
 
 **Decision.** Every color, corner, font and timing has one name in `src/renderer/tokens.css`. A theme gives these names other values and has no CSS of its own. Components are built in Storybook from the tokens, replace the current ones with today's look, and only then get the new themes: Daylight, Pebble, and Dial in Storybook only. Today's look stays as the theme Classic and is the default: a user gets a new look only by choosing it. (At first it was called "legacy" and was to be removed; that was dropped on 2026-11-21.)
