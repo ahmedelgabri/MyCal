@@ -7,6 +7,16 @@ const calendar = (...events: string[]): string =>
 
 const event = (...lines: string[]): string => ['BEGIN:VEVENT', ...lines, 'END:VEVENT'].join('\r\n')
 
+/** A series every day at 09:00 UTC, three times. */
+const daily = (uid: string, title: string): string =>
+  event(
+    `UID:${uid}`,
+    `SUMMARY:${title}`,
+    'DTSTART:20270301T090000Z',
+    'DTEND:20270301T093000Z',
+    'RRULE:FREQ=DAILY;COUNT=3',
+  )
+
 describe('readImport', () => {
   it('reads an event with its place, its organizer and how many guests it has', () => {
     const [read] = readImport(
@@ -95,6 +105,24 @@ describe('readImport', () => {
       skipped: ['2027-03-08T10:00:00.000Z', '2027-03-15T10:00:00.000Z'],
       moved: 1,
     })
+  })
+
+  it('gives a moved time only to its own series, when another series is at the same time', () => {
+    const read = readImport(
+      calendar(
+        daily('standup', 'Standup'),
+        daily('focus', 'Focus'),
+        event(
+          'UID:standup',
+          'SUMMARY:Standup, later',
+          'RECURRENCE-ID:20270302T090000Z',
+          'DTSTART:20270302T150000Z',
+          'DTEND:20270302T153000Z',
+        ),
+      ),
+    )
+    expect(read.map((item) => item.title)).toEqual(['Standup', 'Focus', 'Standup, later'])
+    expect(read.find((item) => item.uid === 'focus')?.series).toMatchObject({ skipped: [], moved: 0 })
   })
 
   it('has no rule for a series that the forms cannot show, and keeps its lines', () => {

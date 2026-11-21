@@ -118,13 +118,17 @@ export function readCalendar(text: string): ReadCalendar {
   if (root.name !== 'vcalendar') throw new Error(NOT_A_CALENDAR)
   for (const zone of root.getAllSubcomponents('vtimezone')) ICAL.TimezoneService.register(zone)
 
-  const all = root.getAllSubcomponents('vevent').map((component) => new ICAL.Event(component))
+  // With no list of its own, ical.js gives a series every changed occurrence in the text at one of its
+  // times, of whatever series. So each series gets only those with its own UID.
+  const all = root.getAllSubcomponents('vevent').map((component) => new ICAL.Event(component, { exceptions: [] }))
   const masters = all.filter((event) => !event.isRecurrenceException())
   const uids = new Set(masters.map((event) => event.uid))
+  const changedOf = Map.groupBy(
+    all.filter((event) => event.isRecurrenceException()),
+    (event) => event.uid,
+  )
   for (const master of masters) {
-    for (const changed of all) {
-      if (changed.isRecurrenceException() && changed.uid === master.uid) master.relateException(changed)
-    }
+    for (const changed of changedOf.get(master.uid) ?? []) master.relateException(changed)
   }
   // A changed occurrence whose series is not in the feed stands by itself.
   const singles = [

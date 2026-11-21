@@ -21,6 +21,10 @@ END:VTIMEZONE`
 const calendar = (...parts: string[]): string =>
   ['BEGIN:VCALENDAR', 'VERSION:2.0', 'X-WR-CALNAME:Work', ...parts, 'END:VCALENDAR'].join('\r\n')
 
+/** A series every day at 09:00 UTC, three times. */
+const daily = (uid: string, title: string): string =>
+  `BEGIN:VEVENT\nUID:${uid}\nSUMMARY:${title}\nDTSTART:20261102T090000Z\nDTEND:20261102T093000Z\nRRULE:FREQ=DAILY;COUNT=3\nEND:VEVENT`
+
 const november = { start: new Date('2026-11-01T00:00:00Z'), end: new Date('2026-12-01T00:00:00Z') }
 
 describe('parseFeed', () => {
@@ -55,6 +59,28 @@ END:VEVENT`,
     const [first, second] = feed.eventsIn('ics:1', november)
     expect(first).toMatchObject({ sourceId: 'ics:1', recurring: true, editable: false, allDay: false })
     expect(first?.id).not.toBe(second?.id)
+  })
+
+  it('gives a moved or cancelled occurrence only to its own series, when another series is at the same time', () => {
+    const feed = parseFeed(
+      calendar(
+        daily('standup', 'Standup'),
+        daily('focus', 'Focus'),
+        `BEGIN:VEVENT\nUID:standup\nRECURRENCE-ID:20261103T090000Z\nSUMMARY:Standup, later\nDTSTART:20261103T150000Z\nDTEND:20261103T153000Z\nEND:VEVENT`,
+        `BEGIN:VEVENT\nUID:standup\nRECURRENCE-ID:20261104T090000Z\nSTATUS:CANCELLED\nDTSTART:20261104T090000Z\nDTEND:20261104T093000Z\nEND:VEVENT`,
+      ),
+    )
+    const titles = (title: string): string[] =>
+      feed
+        .eventsIn('ics:1', november)
+        .filter((e) => e.title.startsWith(title))
+        .map((e) => `${e.title} ${e.start}`)
+    expect(titles('Focus')).toEqual([
+      'Focus 2026-11-02T09:00:00.000Z',
+      'Focus 2026-11-03T09:00:00.000Z',
+      'Focus 2026-11-04T09:00:00.000Z',
+    ])
+    expect(titles('Standup')).toEqual(['Standup 2026-11-02T09:00:00.000Z', 'Standup, later 2026-11-03T15:00:00.000Z'])
   })
 
   it('reads an all-day event, its guests, its alert and whether it blocks time', () => {
