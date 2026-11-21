@@ -25,6 +25,15 @@ agent-browser --help
 - Secrets: the console shows the client secret in the dialog after the client is created and in the client's secret list. Pass every snapshot through `sed -E 's/GOCSPX-[A-Za-z0-9_-]+/GOCSPX-[redacted]/g'` so no secret reaches the transcript. Never open, print or read the downloaded JSON. If a secret does get printed, add a new secret on the client, download the JSON for it, then disable and delete the old one.
 - Put no personal details (names, addresses, account emails) in files in this repo.
 
+## When the console doesn't match
+
+The steps below were written from a real run, but Google changes the console often. Each step ends with a **Done when** check. Use it in both directions:
+
+- Before a step, check whether it's already done (a rerun, or a project the user set up partly by hand). If it is, say so and skip it. Never create a second project or client because the first one is hard to find.
+- After a step, check again. If the check fails, or a page has no control the step names, don't guess with clicks. Take a `screenshot`, read the page's own text (greyed-out buttons usually say what is missing), and look for the same setting under the Google Auth Platform menu or the console search. If you still can't find it, ask the user, and show them the screenshot.
+
+When anything differed from this file (a renamed button, a moved page, a new required field, a URL that redirects), finish the run, then tell the user what changed and offer to update this skill with it.
+
 ## 1. Ask once
 
 Ask the user, in one question:
@@ -53,9 +62,13 @@ Open `https://console.cloud.google.com/projectcreate`. Set the project name to `
 
 The console may land on another project afterwards. Confirm the new one exists at `https://console.cloud.google.com/iam-admin/settings?project=PROJECT_ID`. If the ID is taken, ask for another.
 
+Done when: the settings page shows the project ID.
+
 ## 4. Enable the Google Calendar API
 
 `https://console.cloud.google.com/apis/library/calendar-json.googleapis.com?project=PROJECT_ID`. Enable it and wait for the API's page to load.
+
+Done when: the API page offers **Disable API** or **Manage** instead of **Enable**.
 
 ## 5. Set up the Auth Platform
 
@@ -66,17 +79,23 @@ The console may land on another project afterwards. Confirm the new one exists a
 3. Contact email the user's account. Press Enter after typing it so it becomes a chip.
 4. Google's API Services User Data Policy. Tell the user what it is and tick it only when they agree. Then **Continue** and **Create**.
 
+Done when: the Branding page shows the app name instead of **Get started**.
+
 ## 6. Branding links
 
 Back on `https://console.cloud.google.com/auth/branding?project=PROJECT_ID`, fill in the home page and privacy policy link from step 1. Under **Authorized domains**, add their domain (**Add domain**, then fill **Authorized domain 1**). Save.
 
+Done when: after a reload, both links and the domain are still there and no error is shown.
+
 ## 7. Data access
 
-`https://console.cloud.google.com/auth/scopes?project=PROJECT_ID`, then **Add or remove scopes**. In **Manually paste scopes**, enter `openid, https://www.googleapis.com/auth/userinfo.email, https://www.googleapis.com/auth/calendar`, then **Add to table**, **Update** and **Save**. Reload and check that all three are listed.
+`https://console.cloud.google.com/auth/scopes?project=PROJECT_ID`, then **Add or remove scopes**. In **Manually paste scopes**, enter `openid, https://www.googleapis.com/auth/userinfo.email, https://www.googleapis.com/auth/calendar`, then **Add to table**, **Update** and **Save**. Done when: after a reload, all three are listed.
 
 ## 8. Publish
 
 `https://console.cloud.google.com/auth/audience?project=PROJECT_ID`. **Publish app**, then **Confirm** (both with focus and Enter). Reload and check that it says **In production**. In testing mode sign-ins expire after 7 days. If **Publish app** is greyed out, the page says what is missing; it is usually step 6.
+
+Done when: after a reload, the page says **In production** and offers **Back to testing**.
 
 ## 9. Optional, only if the user asked for guest suggestions
 
@@ -94,6 +113,8 @@ Chrome saves the file as `client_secret_*.json` in Downloads. Rename the newest 
 f=$(command ls -t ~/Downloads/client_secret_*.json | head -1) && mv "$f" ~/Downloads/mycal-google-client.json
 stat -f '%N %z bytes' ~/Downloads/mycal-google-client.json
 ```
+
+Done when: the file exists and the clients page lists one Desktop client named MyCal. To check the file is a Desktop client without reading the secret, print only its top-level key: `python3 -I -c 'import json,sys; print(list(json.load(open(sys.argv[1]))))' ~/Downloads/mycal-google-client.json` should print `['installed']`.
 
 ## 11. Hand over to MyCal
 
