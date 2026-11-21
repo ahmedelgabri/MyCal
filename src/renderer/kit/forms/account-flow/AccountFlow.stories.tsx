@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState, type JSX } from 'react'
 
-import type { ThemeName } from '../../../settings'
+import { useToolbarTheme } from '../../../../../.storybook/toolbar-theme'
 import { FlowDialog, type PickGroup } from './parts'
 import {
   FewSettingsStep,
@@ -206,11 +206,11 @@ export const LinkIsNoCalendar: Story = {
 }
 
 function Look(): JSX.Element {
-  const [theme, setTheme] = useState<ThemeName>('classic')
+  const [theme, setTheme] = useToolbarTheme()
   return <LookStep frame={at(4, 6)} theme={theme} onTheme={setTheme} onContinue={nothing} />
 }
 
-/** The first run only. The pictures work; in the app the window behind changes too. */
+/** The first run only. A click changes the theme of the toolbar, as the app changes the window behind. */
 export const PickALook: Story = { render: (): JSX.Element => <Look /> }
 
 function Few(): JSX.Element {

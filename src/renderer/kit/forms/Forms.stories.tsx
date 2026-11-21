@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import type { JSX } from 'react'
 
+import { useToolbarTheme } from '../../../../.storybook/toolbar-theme'
 import type { CalendarChoice, ImportedEvent } from '../../../shared/types'
 import { DEFAULT_SETTINGS } from '../../settings'
 import { EventForm } from './EventForm'
@@ -187,10 +188,13 @@ export const GuestSuggestions: Story = {
 
 function Settings(): JSX.Element {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
+  // The theme is the toolbar's: picking one here changes Storybook's, as the app changes the window.
+  const [theme, setTheme] = useToolbarTheme()
   return (
     <SettingsForm
-      settings={settings}
+      settings={{ ...settings, theme }}
       onChange={(change) => {
+        if (change.theme !== undefined) setTheme(change.theme)
         setSettings((now) => ({ ...now, ...change }))
       }}
       actions={{
