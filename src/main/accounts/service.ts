@@ -148,11 +148,24 @@ export function createAccountService(
   // Accounts whose sign-in the provider no longer accepts. Asking again would only be refused again.
   const signedOut = new Set<string>()
 
+  // The calendars of an account load at once; when the token has run out, they share one request for a new one.
+  const tokenRequests = new Map<string, Promise<string>>()
+
   async function accessTokenFor(account: Account): Promise<string> {
     const cached = accessTokens.get(account.id)
     if (cached && cached.expiresAt - EXPIRY_MARGIN_MS > Date.now()) return cached.token
     if (signedOut.has(account.id)) throw signInAgain(account)
 
+    const running =
+      tokenRequests.get(account.id) ??
+      newAccessToken(account).finally(() => {
+        tokenRequests.delete(account.id)
+      })
+    tokenRequests.set(account.id, running)
+    return running
+  }
+
+  async function newAccessToken(account: Account): Promise<string> {
     const client = await providers[account.provider].oauthClient()
     const tokens = await refreshTokens(client, await store.getRefreshToken(account.id)).catch((error: unknown) => {
       if (!(error instanceof SignInExpiredError)) throw error

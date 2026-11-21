@@ -199,3 +199,23 @@ describe('removing an account', () => {
     )
   })
 })
+
+describe('access tokens', () => {
+  it('asks for one new token when several calendars of an account need one at once', async () => {
+    const providers = google(true)
+    providers.google.listCalendars = async (): ReturnType<ProviderAdapter['listCalendars']> =>
+      ['work', 'home', 'team'].map((id) => ({ id, title: id, writable: true }))
+    let asked = 0
+    vi.stubGlobal('fetch', async () => {
+      asked += 1
+      // A token that ends at once: each use needs a new one, as after it ran out.
+      return Response.json({ access_token: 'token', expires_in: 0 })
+    })
+    const { service } = start(providers, openEventStore(':memory:'))
+
+    await service.events(week)
+
+    // One for the list of calendars, one for the three calendars' events.
+    expect(asked).toBe(2)
+  })
+})
