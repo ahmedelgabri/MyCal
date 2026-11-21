@@ -99,18 +99,24 @@ test('scrolls the month view through the weeks without end, resting on a week', 
       rows.evaluate((el) => (el.clientHeight * el.querySelectorAll('[role=row]').length) / el.scrollHeight),
     )
     .toBeCloseTo(6)
-  const start = await rows.evaluate((el) => el.scrollTop)
+  // At rest a week is at the top edge. Which one depends on when the weeks were drawn again around the
+  // scroll: after all of it on a fast Mac, in the middle of it on a slow one.
+  const onAWeek = async (): Promise<boolean> =>
+    rows.evaluate((el) => {
+      const weeks = el.scrollTop / (el.scrollHeight / el.querySelectorAll('[role=row]').length)
+      return Math.abs(weeks - Math.round(weeks)) < 0.02
+    })
 
   const box = await boxOf(page.locator('[data-month-scroll]'))
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   // More than the half year of weeks drawn below, in two scrolls with a rest between them.
   await wheelDown(page, box.height, 6)
   await expect.poll(async () => page.locator('#title').textContent()).not.toBe(title)
-  await expect.poll(async () => rows.evaluate((el) => el.scrollTop)).toBe(start)
+  await expect.poll(onAWeek).toBe(true)
   const later = await page.locator('#title').textContent()
   await wheelDown(page, box.height, 6)
   await expect.poll(async () => page.locator('#title').textContent()).not.toBe(later)
-  await expect.poll(async () => rows.evaluate((el) => el.scrollTop)).toBe(start)
+  await expect.poll(onAWeek).toBe(true)
 
   await page.locator('#today').click()
   await expect.poll(async () => page.locator('#title').textContent()).toBe(title)
