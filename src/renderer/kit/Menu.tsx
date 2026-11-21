@@ -1,0 +1,95 @@
+import { Menu as BaseMenu } from '@base-ui/react/menu'
+import { useRef } from 'react'
+import type { JSX } from 'react'
+
+import type { ContextMenuItem } from '../../shared/types'
+
+const POPUP =
+  'min-w-44 max-w-(--available-width) rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none'
+const ITEM =
+  'flex min-h-7 cursor-default items-center gap-2 rounded-(--mc-r-s) px-2 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-(--mc-hover) data-popup-open:bg-(--mc-hover)'
+
+function Items({ items, onChoose }: { items: ContextMenuItem[]; onChoose: (id: string) => void }): JSX.Element {
+  return (
+    <>
+      {items.map((item, at) => {
+        if ('separator' in item) {
+          return <BaseMenu.Separator key={`separator-${at}`} className="-mx-1 my-1 h-px bg-(--mc-line)" />
+        }
+        if (item.submenu) {
+          return (
+            <BaseMenu.SubmenuRoot key={item.id}>
+              <BaseMenu.SubmenuTrigger disabled={item.enabled === false} className={ITEM}>
+                <span className="flex-1">{item.label}</span>
+                <svg viewBox="0 0 16 16" className="size-3.5 text-(--mc-text-2)" aria-hidden>
+                  <path d="m6 3.5 4.5 4.5L6 12.5" />
+                </svg>
+              </BaseMenu.SubmenuTrigger>
+              <BaseMenu.Portal>
+                <BaseMenu.Positioner className="z-50" sideOffset={2}>
+                  <BaseMenu.Popup className={POPUP}>
+                    <Items items={item.submenu} onChoose={onChoose} />
+                  </BaseMenu.Popup>
+                </BaseMenu.Positioner>
+              </BaseMenu.Portal>
+            </BaseMenu.SubmenuRoot>
+          )
+        }
+        return (
+          <BaseMenu.Item
+            key={item.id}
+            disabled={item.enabled === false}
+            className={ITEM}
+            onClick={() => {
+              onChoose(item.id)
+            }}
+          >
+            {item.label}
+          </BaseMenu.Item>
+        )
+      })}
+    </>
+  )
+}
+
+/**
+ * A menu that opens at a point, such as where a right-click landed. `onClose` gets the chosen item's ID,
+ * or null when the menu was dismissed with Escape or a click elsewhere.
+ */
+export function Menu({
+  items,
+  at,
+  onClose,
+}: {
+  items: ContextMenuItem[]
+  at: { x: number; y: number }
+  onClose: (id: string | null) => void
+}): JSX.Element {
+  // A menu closes itself after a choice; only the first of the two reports counts.
+  const closed = useRef(false)
+  const finish = (id: string | null): void => {
+    if (closed.current) return
+    closed.current = true
+    onClose(id)
+  }
+  return (
+    <BaseMenu.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) finish(null)
+      }}
+    >
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner
+          anchor={{ getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }}
+          align="start"
+          className="z-50"
+        >
+          <BaseMenu.Popup className={POPUP}>
+            <Items items={items} onChoose={finish} />
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
+  )
+}

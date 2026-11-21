@@ -28,6 +28,9 @@
   --mc-selected: light-dark(rgba(55, 53, 47, 0.1), rgba(255, 255, 255, 0.09));
   --mc-ring: light-dark(rgba(55, 53, 47, 0.35), rgba(255, 255, 255, 0.35));
 
+  /* Over the window, under a dialog. */
+  --mc-scrim: rgba(0, 0, 0, 0.8);
+
   --mc-shadow:
     0 0 0 1px light-dark(rgba(15, 15, 15, 0.05), rgba(255, 255, 255, 0.08)),
     0 3px 6px light-dark(rgba(15, 15, 15, 0.1), rgba(0, 0, 0, 0.3)),

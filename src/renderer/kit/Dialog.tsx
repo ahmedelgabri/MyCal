@@ -1,0 +1,71 @@
+import { Dialog as BaseDialog } from '@base-ui/react/dialog'
+import { cn } from 'cn'
+import type { JSX, ReactNode, RefObject } from 'react'
+
+const WIDTHS = { question: 'max-w-sm', form: 'max-w-md', wide: 'max-w-xl' } as const
+
+/**
+ * A dialog over the window, always with a title. Escape closes it. A click outside closes it too, unless
+ * `keepOnClickOutside`: what was typed in a form must not be lost to a stray click.
+ */
+export function Dialog({
+  title,
+  description,
+  width = 'question',
+  hideTitle = false,
+  keepOnClickOutside = false,
+  initialFocus,
+  onClose,
+  className,
+  children,
+}: {
+  title: string
+  description?: ReactNode
+  width?: keyof typeof WIDTHS
+  /** For a dialog whose content says what it is; the title is still read out. */
+  hideTitle?: boolean
+  keepOnClickOutside?: boolean
+  /** The field to start in; the first control by default. */
+  initialFocus?: RefObject<HTMLElement | null>
+  onClose: () => void
+  className?: string
+  children?: ReactNode
+}): JSX.Element {
+  return (
+    <BaseDialog.Root
+      open
+      disablePointerDismissal={keepOnClickOutside}
+      onOpenChange={(open) => {
+        if (!open) onClose()
+      }}
+    >
+      <BaseDialog.Portal>
+        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-(--mc-scrim)" />
+        <BaseDialog.Popup
+          initialFocus={initialFocus}
+          className={cn(
+            // One column that may shrink, and words that may break: no text can run out of the dialog,
+            // and the dialog cannot run out of the window.
+            'fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 grid-cols-1 gap-3 overflow-y-auto wrap-anywhere',
+            'rounded-(--mc-r-l) bg-(--mc-surface) p-4 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none',
+            WIDTHS[width],
+            className,
+          )}
+        >
+          <div className={cn('grid gap-1', hideTitle && 'sr-only')}>
+            <BaseDialog.Title className="font-(family-name:--mc-display) text-sm font-medium">{title}</BaseDialog.Title>
+            {description !== undefined && (
+              <BaseDialog.Description className="text-(--mc-text-2)">{description}</BaseDialog.Description>
+            )}
+          </div>
+          {children}
+        </BaseDialog.Popup>
+      </BaseDialog.Portal>
+    </BaseDialog.Root>
+  )
+}
+
+/** The buttons at the end of a dialog: the action at the right, and what leaves the dialog before it. */
+export function DialogActions({ children }: { children: ReactNode }): JSX.Element {
+  return <div className="mt-1 flex flex-wrap justify-end gap-2">{children}</div>
+}
