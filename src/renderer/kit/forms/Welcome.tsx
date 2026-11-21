@@ -1,5 +1,6 @@
 import type { JSX } from 'react'
 
+import { Badge } from '../Badge'
 import { Button } from '../Button'
 import { Dialog, DialogActions } from '../Dialog'
 
@@ -43,11 +44,7 @@ export function Welcome({ close }: { close: (choice: WelcomeChoice | null) => vo
           >
             <span className="flex items-center gap-2 font-medium">
               {title}
-              {tag !== undefined && (
-                <span className="rounded-full bg-(--mc-field) px-1.5 text-[11px] font-normal text-(--mc-text-2)">
-                  {tag}
-                </span>
-              )}
+              {tag !== undefined && <Badge>{tag}</Badge>}
             </span>
             <span className="text-xs font-normal text-(--mc-text-2)">{note}</span>
           </Button>

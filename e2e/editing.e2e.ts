@@ -69,7 +69,8 @@ test('renames an event, then deletes it after confirming', async ({ page, google
 test('blocks an event on another calendar as busy', async ({ page, google }) => {
   await signIn(page)
   await calendarEvents(page, 'Standup').click()
-  await page.getByRole('button', { name: 'Block on…' }).click()
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Block on…' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('radio', { name: /Busy/u })).toBeChecked()
   await dialog.getByRole('button', { name: 'Block time' }).click()

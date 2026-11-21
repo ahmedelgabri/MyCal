@@ -1,4 +1,4 @@
-import { expect, signIn, test, today, calendarEvents, EVENT, eventDetails } from './app'
+import { expect, signIn, test, today, calendarEvents, EVENT, boxOf } from './app'
 
 test('names the meeting app on the join button, from a link in the location', async ({ page, google }) => {
   google.calendars[0]?.events.push({
@@ -26,10 +26,13 @@ test('keeps long text inside the popover, and the popover inside the window', as
   })
   await signIn(page)
   await calendarEvents(page, 'Vendor call').click()
-  const location = eventDetails(page).getByText(/^https:\/\/meet\.example\.com/u)
-  await expect(location).toBeVisible()
-  expect(await location.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
   const popover = page.getByRole('dialog', { name: 'Vendor call' })
+  const location = popover.getByText(/^https:\/\/meet\.example\.com/u)
+  await expect(location).toBeVisible()
+  // A long link is cut, not let out: its box ends inside the popover.
+  expect((await boxOf(location)).x + (await boxOf(location)).width).toBeLessThanOrEqual(
+    (await boxOf(popover)).x + (await boxOf(popover)).width,
+  )
   expect(await popover.evaluate((box) => box.getBoundingClientRect().bottom <= innerHeight)).toBe(true)
 })
 
@@ -49,7 +52,7 @@ test('answers an invitation, and declines with a note', async ({ page, google })
   const review = calendarEvents(page, 'Design review')
 
   await review.click()
-  await page.getByRole('group', { name: 'Going?' }).getByRole('button', { name: 'Yes' }).click()
+  await page.getByRole('radiogroup', { name: 'Going?' }).getByRole('radio', { name: 'Yes' }).click()
   // Only the user's own entry changes; the other guests are sent back as they were.
   await expect.poll(guests).toEqual([
     { email: 'lead@example.com', responseStatus: 'accepted' },
@@ -59,8 +62,9 @@ test('answers an invitation, and declines with a note', async ({ page, google })
   // The grid draws the answer first: an invitation not yet answered is an outline.
   await expect(page.locator(`${EVENT}.is-accepted`, { hasText: 'Design review' })).toBeVisible()
   await review.click()
-  await expect(page.getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: 'No, with a note…' }).click()
+  await expect(page.getByRole('radio', { name: 'Yes' })).toBeChecked()
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'No, with a note…' }).click()
   await page.getByRole('dialog').getByLabel('Note to the organizer').fill('On leave that day.\nBack on Monday.')
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
   await expect.poll(guests).toContainEqual({
@@ -93,7 +97,7 @@ test('asks whether a reply to a repeating event is for this one or all of them',
   await signIn(page)
 
   await calendarEvents(page, 'Weekly').click()
-  await page.getByRole('group', { name: 'Going?' }).getByRole('button', { name: 'Maybe' }).click()
+  await page.getByRole('radiogroup', { name: 'Going?' }).getByRole('radio', { name: 'Maybe' }).click()
   await page
     .getByRole('dialog', { name: 'Reply to recurring event' })
     .getByRole('button', { name: 'All events' })
@@ -122,6 +126,8 @@ test('lists the guests with their answers, and marks a meeting the only other gu
   await expect(card.getByRole('img', { name: 'The other guest declined' })).toBeVisible()
 
   await card.click()
+  // The guests are a line with their number; a click lists them.
+  await page.getByRole('button', { name: /guests?, /u }).click()
   const guests = page.getByRole('list', { name: 'Guests' }).getByRole('listitem')
   // The organizer first; the room is not a guest.
   await expect(guests).toHaveText(['e2e@example.com (you) · organizerYes', 'Ann Leeann@example.comNo'])
@@ -148,6 +154,8 @@ test('leaves an event that guests may change to Google Calendar, and says so', a
 
   await theirs.click()
   await expect(page.getByText('Guests can change this event, but only in Google Calendar.')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Open in Google Calendar' })).toBeVisible()
+  await page.getByRole('button', { name: 'More' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Open in Google Calendar' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
 })

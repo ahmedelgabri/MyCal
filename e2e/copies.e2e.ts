@@ -57,7 +57,7 @@ test('stacks the copies of one event as cards in the time grid, each a step in f
   await calendarRow(page, 'Team').dragTo(calendarRow(page, 'e2e@example.com'), { targetPosition: { x: 40, y: 3 } })
   await expect(page.locator('#account-list [data-source-id]').first()).toHaveText('Team')
   await page.mouse.click(x, y)
-  await expect(eventDetails(page).getByText('Team · e2e@example.com', { exact: true })).toBeVisible()
+  await expect(eventDetails(page).getByText('Team, e2e@example.com', { exact: true })).toBeVisible()
 })
 
 test('draws one bar with a stripe per copy in the month view and the all-day row', async ({ page, google }) => {

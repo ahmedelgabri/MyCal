@@ -102,12 +102,15 @@ export function Menu({
 /** A button that opens a menu under it. `onChoose` gets the chosen item's ID. */
 export function MenuButton({
   id,
+  label,
   className,
   items,
   onChoose,
   children,
 }: {
   id?: string
+  /** The name of a button that shows only an icon. */
+  label?: string
   className?: string
   items: ContextMenuItem[]
   onChoose: (id: string) => void
@@ -115,7 +118,7 @@ export function MenuButton({
 }): JSX.Element {
   return (
     <BaseMenu.Root>
-      <BaseMenu.Trigger id={id} className={className}>
+      <BaseMenu.Trigger id={id} aria-label={label} className={className}>
         {children}
       </BaseMenu.Trigger>
       <BaseMenu.Portal>

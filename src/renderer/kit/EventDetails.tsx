@@ -1,12 +1,19 @@
+import { cn } from 'cn'
+import { useState } from 'react'
 import type { CSSProperties, JSX } from 'react'
 
 import { meetingLink } from '../../shared/meeting'
 import { isMacSource } from '../../shared/sources'
-import type { CalendarEvent, Guest, InviteReply, InviteResponse } from '../../shared/types'
+import type { CalendarEvent, ContextMenuItem, Guest, InviteReply, InviteResponse } from '../../shared/types'
 import { drawable } from '../colors'
 import { formatEventTime } from '../dates'
-import { Icon, ICONS } from '../icons'
-import { Button } from './Button'
+import { Avatars } from './Avatars'
+import { Badge } from './Badge'
+import { Button, buttonClass } from './Button'
+import { Segmented } from './Choices'
+import { Bin, Camera, Dots, Lines, Pencil, People, Pin } from './icons'
+import { InfoLine } from './InfoLine'
+import { MenuButton } from './Menu'
 import { Popover } from './Popover'
 
 const RESPONSE_LABELS: Record<InviteResponse, string> = {
@@ -24,31 +31,53 @@ const GUEST_ANSWERS: Record<InviteResponse, string> = {
   declined: 'No',
 }
 
+/** The guests as a line: their faces, how many there are and how many said yes. A click lists them all. */
 function Guests({ guests }: { guests: Guest[] }): JSX.Element {
+  const [listed, setListed] = useState(false)
   const ordered = guests.toSorted((a, b) => Number(b.organizer === true) - Number(a.organizer === true))
+  const yes = guests.filter((guest) => guest.response === 'accepted').length
   return (
-    <ul className="popover-guests" aria-label="Guests">
-      {ordered.map((guest) => (
-        <li key={guest.email || guest.name} data-answer={guest.response}>
-          <span className="popover-guest">
-            <span>
-              {guest.name ?? guest.email}
-              {guest.self === true && ' (you)'}
-              {guest.organizer === true && ' · organizer'}
-            </span>
-            {guest.name !== undefined && guest.email !== '' && <small>{guest.email}</small>}
-          </span>
-          <span className="popover-guest-answer">{GUEST_ANSWERS[guest.response]}</span>
-        </li>
-      ))}
-    </ul>
+    <InfoLine icon={<People />}>
+      <button
+        type="button"
+        className="flex items-center gap-2 rounded-(--mc-r-s) text-left text-(--mc-text) outline-none focus-visible:ring-2 focus-visible:ring-(--mc-ring)"
+        aria-expanded={listed}
+        onClick={() => {
+          setListed(!listed)
+        }}
+      >
+        <Avatars people={ordered} />
+        {guests.length === 1 ? '1 guest' : `${guests.length} guests`}, {yes} said yes
+      </button>
+      {listed && (
+        <ul className="mt-1.5 grid gap-1" aria-label="Guests">
+          {ordered.map((guest) => (
+            <li key={guest.email || guest.name} className="flex items-baseline justify-between gap-2">
+              <span className="grid min-w-0 text-(--mc-text)">
+                <span className="truncate">
+                  {guest.name ?? guest.email}
+                  {guest.self === true && ' (you)'}
+                  {guest.organizer === true && ' · organizer'}
+                </span>
+                {guest.name !== undefined && guest.email !== '' && (
+                  <small className="truncate text-(--mc-text-2)">{guest.email}</small>
+                )}
+              </span>
+              <span className={guest.response === 'declined' ? 'text-(--mc-bad)' : undefined}>
+                {GUEST_ANSWERS[guest.response]}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </InfoLine>
   )
 }
 
-const REPLIES: { reply: InviteReply; label: string }[] = [
-  { reply: 'accepted', label: 'Yes' },
-  { reply: 'declined', label: 'No' },
-  { reply: 'maybe', label: 'Maybe' },
+const REPLIES: { value: InviteReply; label: string }[] = [
+  { value: 'accepted', label: 'Yes' },
+  { value: 'maybe', label: 'Maybe' },
+  { value: 'declined', label: 'No' },
 ]
 
 const GUEST_CHANGE_NOTE = 'Guests can change this event, but only in Google Calendar.'
@@ -102,10 +131,10 @@ function badgesOf(event: CalendarEvent): string[] {
   ].filter((b): b is string => Boolean(b))
 }
 
-/** Says where an event that guests may change can be changed. */
-function GuestChangeNote({ event }: { event: CalendarEvent }): JSX.Element | null {
-  return event.guestsCanModify === true ? <p className="popover-note">{GUEST_CHANGE_NOTE}</p> : null
-}
+/** What stays under "More": the actions that have no button of their own. */
+const WITH_A_NOTE = 'reply-with-note'
+const OPEN_IN = 'open-in'
+const OWN_BUTTON = new Set(['Edit', 'Delete'])
 
 function Details({ event, options }: { event: CalendarEvent; options: DetailsOptions }): JSX.Element {
   const source = options.describeSource(event.sourceId)
@@ -114,102 +143,133 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
   const meeting = meetingLink(event)
   const actions = options.actions(event)
   const openIn = filled(event.url) ? appName(event.sourceId) : undefined
+  // macOS does not let apps answer invitations, so only Google events can be answered.
+  const canAnswer = event.response !== undefined && !isMacSource(event.sourceId)
+  const more: ContextMenuItem[] = [
+    ...actions
+      .filter((action) => !OWN_BUTTON.has(action.label))
+      .map((action) => ({ id: action.label, label: action.label })),
+    ...(canAnswer ? [{ id: WITH_A_NOTE, label: 'No, with a note…' }] : []),
+    ...(openIn === undefined ? [] : [{ id: OPEN_IN, label: `Open in ${openIn}` }]),
+  ]
+  const run = (label: string): void => {
+    void actions.find((action) => action.label === label)?.run()
+  }
+  const choose = (id: string): void => {
+    if (id === WITH_A_NOTE) options.onReply(event, 'declined', true)
+    else if (id === OPEN_IN) window.open(event.url, '_blank', 'noreferrer')
+    else run(id)
+  }
+  const tool = buttonClass({ look: 'quiet', size: 'icon' })
 
   return (
     <>
-      <div className="popover-head">
-        <span className="popover-swatch" />
-        <h2 className="popover-title">{event.title}</h2>
-      </div>
-      <div className="popover-row popover-time">{formatEventTime(event, { use24Hour: options.use24Hour() })}</div>
-      <div className="popover-row popover-muted">
+      <header className="flex items-start gap-2.5">
+        <span className="mt-[5px] size-2.5 shrink-0 rounded-(--mc-check-r) bg-(--ev)" />
+        <h2 className="min-w-0 flex-1 font-(family-name:--mc-display) text-[17px]/[1.25] font-(--mc-display-weight)">
+          {event.title}
+        </h2>
+        <div className="-mt-1 -mr-2 flex shrink-0">
+          {actions.some((action) => action.label === 'Edit') && (
+            <Button look="quiet" size="icon" aria-label="Edit" title="Edit" onClick={() => run('Edit')}>
+              <Pencil />
+            </Button>
+          )}
+          {actions.some((action) => action.label === 'Delete') && (
+            <Button look="quiet" size="icon" aria-label="Delete" title="Delete" onClick={() => run('Delete')}>
+              <Bin />
+            </Button>
+          )}
+          {more.length > 0 && (
+            <MenuButton label="More" className={tool} items={more} onChoose={choose}>
+              <Dots />
+            </MenuButton>
+          )}
+        </div>
+      </header>
+      <div className="mt-1.5 ml-5">{formatEventTime(event, { use24Hour: options.use24Hour() })}</div>
+      <div className="mt-0.5 ml-5 text-xs text-(--mc-text-2)">
         {source.calendar}
-        {source.account && source.account !== source.calendar ? ` · ${source.account}` : ''}
+        {source.account && source.account !== source.calendar ? `, ${source.account}` : ''}
       </div>
       {badges.length > 0 && (
-        <div className="popover-row popover-badges">
+        <div className="mt-2 ml-5 flex flex-wrap gap-1">
           {badges.map((b) => (
-            <span className="badge" key={b}>
-              {b}
-            </span>
+            <Badge key={b}>{b}</Badge>
           ))}
         </div>
       )}
-      {event.blockOf ? (
-        <div className="popover-row popover-block">
-          Blocks time for an event on {options.describeSource(event.blockOf.sourceId).calendar}. It moves with that
-          event.
-        </div>
-      ) : (
-        blockedOn.length > 0 && <div className="popover-row popover-block">Blocked on {blockedOn.join(', ')}</div>
-      )}
       {meeting && (
-        // "Join Zoom" with a camera in Zoom's color, or "Join meeting" for an app MyCal doesn't know.
         <a
-          className="popover-join"
+          className={cn(buttonClass({ look: 'primary' }), 'mt-3 ml-5 self-start')}
           href={meeting.url}
           target="_blank"
           rel="noreferrer"
-          style={meeting.app ? ({ '--meeting': meeting.app.color } as CSSProperties) : undefined}
         >
-          <Icon path={ICONS.video} />
+          <Camera />
           Join {meeting.app?.name ?? 'meeting'}
         </a>
       )}
-      {filled(event.location) && <div className="popover-row popover-location">{event.location}</div>}
-      {event.guests && <Guests guests={event.guests} />}
-      {filled(event.description) && <div className="popover-description">{plainText(event.description)}</div>}
-      {/* macOS does not let apps answer invitations, so only Google events get the buttons. */}
-      {event.response !== undefined && !isMacSource(event.sourceId) && (
-        <div className="popover-footer" role="group" aria-label="Going?">
-          <span className="text-(--mc-text-2)">Going?</span>
-          {REPLIES.map(({ reply, label }) => (
-            <Button
-              look={event.response === reply ? 'primary' : 'plain'}
-              size="s"
-              key={reply}
-              aria-pressed={event.response === reply}
-              onClick={() => {
-                options.onReply(event, reply, false)
-              }}
-            >
-              {label}
-            </Button>
-          ))}
-          <Button
-            look="quiet"
-            size="s"
-            onClick={() => {
-              options.onReply(event, 'declined', true)
+      <Facts event={event} blockedOn={blockedOn} options={options} />
+      {canAnswer && (
+        <div className="mt-3 flex items-center gap-2 border-t border-(--mc-line) pt-2.5">
+          <span className="flex-1 text-(--mc-text-2)">Going?</span>
+          <Segmented
+            label="Going?"
+            value={event.response === 'pending' || event.response === undefined ? '' : event.response}
+            options={[...REPLIES]}
+            onChange={(reply) => {
+              if (reply !== '') options.onReply(event, reply, false)
             }}
-          >
-            No, with a note…
-          </Button>
+          />
         </div>
       )}
-      {(actions.length > 0 || openIn !== undefined) && (
-        <div className="popover-footer">
-          {actions.map((action) => (
-            <Button
-              size="s"
-              key={action.label}
-              onClick={() => {
-                void action.run()
-              }}
-            >
-              {action.label}
-            </Button>
-          ))}
-          {openIn !== undefined && (
-            <a className="popover-link" href={event.url} target="_blank" rel="noreferrer">
-              Open in {openIn}
-            </a>
-          )}
-        </div>
-      )}
-      <GuestChangeNote event={event} />
     </>
   )
+}
+
+/** The facts under the heading, each with its icon: where, who, what, and what MyCal did with the event. */
+function Facts({
+  event,
+  blockedOn,
+  options,
+}: {
+  event: CalendarEvent
+  blockedOn: string[]
+  options: DetailsOptions
+}): JSX.Element | null {
+  const facts = [
+    filled(event.location) && (
+      <InfoLine key="where" icon={<Pin />}>
+        <span className="block truncate text-(--mc-text)" title={event.location}>
+          {event.location}
+        </span>
+      </InfoLine>
+    ),
+    event.guests && event.guests.length > 0 && <Guests key="who" guests={event.guests} />,
+    filled(event.description) && (
+      <InfoLine key="what" icon={<Lines />}>
+        <div className="max-h-40 overflow-y-auto whitespace-pre-wrap">{plainText(event.description)}</div>
+      </InfoLine>
+    ),
+    event.blockOf && (
+      <InfoLine key="block" icon={<Lines />}>
+        Blocks time for an event on {options.describeSource(event.blockOf.sourceId).calendar}. It moves with that event.
+      </InfoLine>
+    ),
+    !event.blockOf && blockedOn.length > 0 && (
+      <InfoLine key="blocked" icon={<Lines />}>
+        Blocked on {blockedOn.join(', ')}
+      </InfoLine>
+    ),
+    event.guestsCanModify === true && (
+      <InfoLine key="note" icon={<Lines />}>
+        {GUEST_CHANGE_NOTE}
+      </InfoLine>
+    ),
+  ].filter(Boolean)
+  if (facts.length === 0) return null
+  return <div className="mt-3 grid gap-2 border-t border-(--mc-line) pt-2.5">{facts}</div>
 }
 
 /** What an event is, beside the event: time, calendar, place, guests, and the buttons to act on it. */
@@ -229,7 +289,7 @@ export function EventDetails({
       anchor={anchor}
       side="right"
       label={event.title}
-      className="w-80 gap-0 p-3.5 select-text"
+      className="w-80 gap-0 px-4 pt-3.5 pb-3 select-text"
       onClose={onClose}
     >
       <div style={{ '--ev': drawable(options.describeSource(event.sourceId).color) } as CSSProperties}>
