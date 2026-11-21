@@ -7,7 +7,7 @@
   "main": "out/main/index.js",
   "scripts": {
     "build:helper": "./scripts/build-helper.sh",
-    "dev": "./scripts/build-helper.sh && install-electron && electron-vite dev",
+    "dev": "./scripts/build-helper.sh && install-electron && ./scripts/name-dev-electron.sh && electron-vite dev",
     "build": "./scripts/build-helper.sh && electron-vite build",
     "start": "./scripts/build-helper.sh && install-electron && electron-vite preview",
     "test": "vitest run",
