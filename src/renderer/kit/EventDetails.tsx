@@ -3,6 +3,7 @@ import type { CSSProperties, JSX } from 'react'
 import { meetingLink } from '../../shared/meeting'
 import { isMacSource } from '../../shared/sources'
 import type { CalendarEvent, Guest, InviteReply, InviteResponse } from '../../shared/types'
+import { drawable } from '../colors'
 import { formatEventTime } from '../dates'
 import { Icon, ICONS } from '../icons'
 import { Button } from './Button'
@@ -231,7 +232,7 @@ export function EventDetails({
       className="w-80 gap-0 p-3.5 select-text"
       onClose={onClose}
     >
-      <div style={{ '--ev': options.describeSource(event.sourceId).color } as CSSProperties}>
+      <div style={{ '--ev': drawable(options.describeSource(event.sourceId).color) } as CSSProperties}>
         <Details event={event} options={options} />
       </div>
     </Popover>

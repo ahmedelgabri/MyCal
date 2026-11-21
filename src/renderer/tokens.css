@@ -38,6 +38,15 @@
     0 3px 6px light-dark(rgba(15, 15, 15, 0.1), rgba(0, 0, 0, 0.3)),
     0 9px 24px light-dark(rgba(15, 15, 15, 0.2), rgba(0, 0, 0, 0.4));
 
+  /*
+   * How light a calendar's color may be when MyCal draws with it, from 0 for black to 1 for white, on a
+   * light and on a dark ground. See drawable() in colors.ts.
+   */
+  --mc-ev-min-light: 0.5;
+  --mc-ev-max-light: 0.78;
+  --mc-ev-min-dark: 0.62;
+  --mc-ev-max-dark: 0.9;
+
   /* Parts of controls that are not one of the colors above in every theme. */
   --mc-button: light-dark(transparent, rgba(255, 255, 255, 0.036));
   --mc-input: light-dark(rgba(227, 226, 224, 0.2), rgba(255, 255, 255, 0.036));

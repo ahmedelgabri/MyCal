@@ -1,6 +1,7 @@
 import { joinClassNames, type CalendarApi, type EventInput, type EventSourceFuncInfo } from '@fullcalendar/react'
 
 import type { CalendarEvent, EventsResult, SourceError } from '../shared/types'
+import { drawable } from './colors'
 import { stackCopies, type Stacked } from './event-copies'
 import { drawnId, eventChanges } from './event-diff'
 import { placeEvent } from './event-placement'
@@ -81,7 +82,7 @@ export function createEventFeed({ options, calendar, shownView, markYear }: Deps
         ({ event, stack }) =>
           !stack || stack.place === 0 || !(hasDayCells(FC_VIEWS[shownView()] ?? '') || placeEvent(event).allDay),
       )
-      .map((item) => ({ ...item, color: colorOf(item.event) }))
+      .map((item) => ({ ...item, color: drawable(colorOf(item.event)) }))
   }
   // What is on screen now. A calendar's color can change while its events stay the same, as when the list
   // of calendars arrives after the events from the store, so this is kept and not worked out again.
@@ -169,7 +170,7 @@ export function createEventFeed({ options, calendar, shownView, markYear }: Deps
     // event is a dot in its color. A working location is a label for the day, not an event.
     const dots = shown
       .filter((event) => !event.workingLocation)
-      .map((event) => ({ start: event.start, end: event.end, color: colorOf(event) }))
+      .map((event) => ({ start: event.start, end: event.end, color: drawable(colorOf(event)) }))
     markYear(dotsByDay(dots))
     return []
   }

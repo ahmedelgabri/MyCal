@@ -11,7 +11,7 @@ import type {
   Provider,
   SourceError,
 } from '../../../shared/types'
-import { colorFor } from '../../colors'
+import { colorFor, drawable } from '../../colors'
 import { useDragOrder } from '../../drag-order'
 import type { BindDrag, DragProps } from '../../drag-order'
 import type { SidebarGroup } from '../../sidebar-order'
@@ -97,7 +97,7 @@ function CalendarRow({
 }): JSX.Element {
   return (
     // The sidebar's right-click menu finds the calendar by data-source-id.
-    <li className="account" data-source-id={id} style={{ '--ev': color } as CSSProperties} {...drag}>
+    <li className="account" data-source-id={id} style={{ '--ev': drawable(color) } as CSSProperties} {...drag}>
       <button
         type="button"
         className="account-toggle"
