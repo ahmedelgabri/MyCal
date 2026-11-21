@@ -23,6 +23,11 @@ interface Props<T> {
    * Without it those keys do nothing then.
    */
   onSubmit?: (query: string) => void
+  /**
+   * What to say when nothing matches. With it the list keeps one height, full or empty, so what holds
+   * it does not change size as the user types. Without it the list is as tall as its results.
+   */
+  empty?: (query: string) => ReactNode
 }
 
 /**
@@ -42,6 +47,7 @@ export function SearchList<T>({
   type = 'search',
   autoFocus = true,
   onSubmit,
+  empty,
 }: Props<T>): JSX.Element {
   const [active, setActive] = useState(0)
   const list = useRef<HTMLUListElement>(null)
@@ -80,7 +86,7 @@ export function SearchList<T>({
         aria-label={listLabel}
         ref={list}
         hidden={results.length === 0}
-        className="max-h-72 overflow-y-auto"
+        className={empty ? 'h-72 overflow-y-auto' : 'max-h-72 overflow-y-auto'}
       >
         {results.map((item, i) => (
           <li
@@ -98,6 +104,11 @@ export function SearchList<T>({
           </li>
         ))}
       </ul>
+      {empty && results.length === 0 && (
+        <p role="status" className="grid h-72 place-content-center px-6 text-center text-(--mc-text-2)">
+          {empty(query)}
+        </p>
+      )}
     </>
   )
 }

@@ -24,7 +24,7 @@ function CommandMenu({ first }: { first: string }): JSX.Element {
   const [query, setQuery] = useState(first)
   const results = COMMANDS.filter((command) => command.label.toLowerCase().includes(query.toLowerCase()))
   return (
-    <Dialog title="Command menu" hideTitle width="command" className="gap-2" onClose={nothing}>
+    <Dialog title="Command menu" hideTitle width="command" place="top" className="gap-2" onClose={nothing}>
       <SearchList
         placeholder="Go to a date, find a person, or search for a command"
         inputLabel="Command"
@@ -34,6 +34,12 @@ function CommandMenu({ first }: { first: string }): JSX.Element {
         results={results}
         keyOf={(command) => command.id}
         onPick={nothing}
+        empty={(typed) => (
+          <>
+            <strong className="block font-medium text-(--mc-text)">Nothing matches “{typed}”.</strong>
+            Try a date such as “next friday”, a view, or a person’s mail address.
+          </>
+        )}
       >
         {(command) => (
           <>

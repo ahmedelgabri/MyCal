@@ -20,6 +20,7 @@ function CommandMenu({
       title="Command menu"
       hideTitle
       width="command"
+      place="top"
       className="gap-2"
       onClose={() => {
         close(null)
@@ -34,6 +35,12 @@ function CommandMenu({
         results={commandsFor(query, context, people)}
         keyOf={(command) => command.id}
         onPick={close}
+        empty={(typed) => (
+          <>
+            <strong className="block font-medium text-(--mc-text)">Nothing matches “{typed}”.</strong>
+            Try a date such as “next friday”, a view, or a person’s mail address.
+          </>
+        )}
       >
         {(command) => (
           <>
