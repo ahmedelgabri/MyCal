@@ -25,7 +25,6 @@ export function SignedOutBanner({
           urgent
           actions={
             <Button
-              look="primary"
               size="s"
               onClick={() => {
                 onSignIn(account)
@@ -35,8 +34,8 @@ export function SignedOutBanner({
             </Button>
           }
         >
-          MyCal is signed out of <strong>{account.email}</strong>. Its events may be out of date, and changes wait until
-          you sign in.
+          <strong>{account.email} is signed out.</strong> Its events may be out of date, and changes wait until you sign
+          in.
         </Banner>
       ))}
     </>

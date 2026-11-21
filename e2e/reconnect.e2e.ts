@@ -8,7 +8,7 @@ test('says when Google took the sign-in back, and signs in again with one click'
 
   // The user removes MyCal's access at Google. MyCal finds out at its next request, without a reload.
   google.revoked = true
-  await expect(banner).toContainText(`MyCal is signed out of ${EMAIL}`)
+  await expect(banner).toContainText(`${EMAIL} is signed out.`)
   // What MyCal holds stays on screen.
   await expect(calendarEvents(page, 'Standup')).toBeVisible()
 

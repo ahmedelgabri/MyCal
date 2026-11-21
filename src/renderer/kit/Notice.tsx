@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import type { JSX, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, JSX, ReactNode } from 'react'
 
 /** A short message at the bottom of the window that goes by itself. The caller decides when. */
 export function Toast({
@@ -22,12 +22,23 @@ export function Toast({
       className={cn(
         'pointer-events-none translate-y-[calc(var(--mc-rise)*var(--mc-k)*1.5)] opacity-0 transition-[opacity,translate] duration-[calc(var(--mc-d-in)*var(--mc-k))] ease-(--mc-e-in)',
         visible && 'pointer-events-auto translate-y-0 opacity-100',
-        'fixed bottom-5 left-1/2 z-50 flex max-w-[min(480px,calc(100vw-40px))] -translate-x-1/2 items-center gap-3 rounded-(--mc-r-m) bg-(--mc-text) px-3 py-2 text-(length:--mc-control-text) wrap-anywhere text-(--mc-canvas) shadow-(--mc-shadow)',
+        'fixed bottom-5 left-1/2 z-50 flex max-w-[min(480px,calc(100vw-40px))] -translate-x-1/2 items-center gap-3 rounded-(--mc-r-l) bg-(--mc-text) py-[9px] pr-2.5 pl-3.5 text-(length:--mc-control-text) wrap-anywhere text-(--mc-canvas) shadow-(--mc-shadow)',
       )}
     >
       <span className="min-w-0">{children}</span>
       {action}
     </div>
+  )
+}
+
+/** What a message offers, such as "Undo". It takes the message's own colors. */
+export function ToastButton(props: ButtonHTMLAttributes<HTMLButtonElement>): JSX.Element {
+  return (
+    <button
+      type="button"
+      className="shrink-0 rounded-(--mc-r-s) bg-[color-mix(in_srgb,var(--mc-canvas)_16%,transparent)] px-[9px] py-[3px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-(--mc-ring)"
+      {...props}
+    />
   )
 }
 
@@ -48,8 +59,14 @@ export function Banner({
     <div
       id={id}
       role={urgent ? 'alert' : 'status'}
-      className="flex items-center gap-4 border-b border-(--mc-line) bg-(--mc-field) px-4 py-2 text-[13px] wrap-anywhere text-(--mc-text)"
+      className={cn(
+        'flex items-center gap-2.5 border-b border-(--mc-line) py-2 pr-3.5 pl-5 text-[13px] wrap-anywhere text-(--mc-text)',
+        urgent
+          ? 'bg-[color-mix(in_srgb,var(--mc-bad)_9%,var(--mc-card))]'
+          : 'bg-[color-mix(in_srgb,var(--mc-accent)_8%,var(--mc-card))]',
+      )}
     >
+      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', urgent ? 'bg-(--mc-bad)' : 'bg-(--mc-accent)')} />
       <span className="min-w-0 flex-1">{children}</span>
       {actions !== undefined && <span className="flex shrink-0 gap-2">{actions}</span>}
     </div>

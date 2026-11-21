@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useSelector } from '@tanstack/react-store'
 import type { JSX } from 'react'
 
+import { versionQuery } from './app-version'
 import { openGoogleSetup } from './GoogleSetup'
 import { enableGuestSuggestions } from './GuestSuggestions'
 import { SettingsForm } from './kit/forms/SettingsForm'
@@ -58,12 +59,6 @@ function useAccountLines(): AccountLine[] {
     })),
     ...(feeds.length > 0 ? [{ name: 'From a link', detail: counted(feeds.length, 'calendar') }] : []),
   ]
-}
-
-const versionQuery = {
-  queryKey: ['app-version'],
-  queryFn: async (): Promise<string> => window.calendar.appVersion(),
-  staleTime: Infinity,
 }
 
 function SettingsDialog({ store, onClose }: { store: SettingsStore; onClose: () => void }): JSX.Element {

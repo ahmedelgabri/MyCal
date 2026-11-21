@@ -1,8 +1,11 @@
+import { useQuery } from '@tanstack/react-query'
 import { useSelector } from '@tanstack/react-store'
 import { useEffect, useState, type JSX } from 'react'
 
 import type { Update } from '../shared/types'
+import { versionQuery } from './app-version'
 import { Button, buttonClass } from './kit/Button'
+import { Cross } from './kit/icons'
 import { Banner } from './kit/Notice'
 import type { SettingsStore } from './settings'
 import { readSetting, writeSetting } from './storage'
@@ -38,6 +41,8 @@ export function UpdateBanner({ settings }: { settings: SettingsStore }): JSX.Ele
   const { checkForUpdates } = useSelector(settings.state)
   const update = useUpdate(checkForUpdates)
   const [dismissed, setDismissed] = useState(() => readSetting(DISMISSED_KEY))
+  const current = useQuery(versionQuery).data ?? ''
+
   if (!update || update.version === dismissed) return null
   const { command } = update
   return (
@@ -56,23 +61,29 @@ export function UpdateBanner({ settings }: { settings: SettingsStore }): JSX.Ele
               Copy Homebrew command
             </Button>
           )}
-          <a className={buttonClass({ look: 'primary', size: 's' })} href={update.url} target="_blank" rel="noreferrer">
-            See the release
+          <a
+            className={buttonClass({ look: command === undefined ? 'plain' : 'quiet', size: 's' })}
+            href={update.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Release notes
           </a>
           <Button
-            size="s"
+            size="icon-s"
             look="quiet"
+            aria-label="Later"
             onClick={() => {
               writeSetting(DISMISSED_KEY, update.version)
               setDismissed(update.version)
             }}
           >
-            Later
+            <Cross />
           </Button>
         </>
       }
     >
-      A newer MyCal is out: <strong>{update.version}</strong>.
+      <strong>MyCal {update.version} is out.</strong> You have {current}.
     </Banner>
   )
 }

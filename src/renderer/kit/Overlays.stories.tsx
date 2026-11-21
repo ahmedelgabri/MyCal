@@ -5,9 +5,10 @@ import type { ContextMenuItem } from '../../shared/types'
 import { Button } from './Button'
 import { Dialog, DialogActions } from './Dialog'
 import { TextField } from './Field'
+import { Cross } from './icons'
 import { Link } from './Link'
 import { Menu } from './Menu'
-import { Banner, Toast } from './Notice'
+import { Banner, Toast, ToastButton } from './Notice'
 import { Popover } from './Popover'
 
 const meta = { title: 'Overlays', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -98,28 +99,30 @@ export const MenuAtAPoint: Story = {
 }
 
 export const Message: Story = {
-  render: (): JSX.Element => (
-    <Toast
-      action={
-        <Button size="s" look="quiet" className="text-inherit">
-          Undo
-        </Button>
-      }
-    >
-      Deleted “Design review”
-    </Toast>
-  ),
+  render: (): JSX.Element => <Toast action={<ToastButton>Undo</ToastButton>}>Deleted “Design review”</Toast>,
 }
 
 export const Banners: Story = {
   render: (): JSX.Element => (
     <>
-      <Banner actions={<Button size="s">Copy Homebrew command</Button>}>
+      <Banner
+        actions={
+          <>
+            <Button size="s">Copy Homebrew command</Button>
+            <Button size="s" look="quiet">
+              Release notes
+            </Button>
+            <Button size="icon-s" look="quiet" aria-label="Later">
+              <Cross />
+            </Button>
+          </>
+        }
+      >
         <strong>MyCal 0.2.0-241 is out.</strong> You have 0.2.0-236.
       </Banner>
       <Banner urgent actions={<Button size="s">Sign in again</Button>}>
-        MyCal is signed out of <strong>lena@studio.example</strong>. Its events may be out of date, and changes wait
-        until you sign in.
+        <strong>lena@studio.example is signed out.</strong> Its events may be out of date, and changes wait until you
+        sign in.
       </Banner>
     </>
   ),

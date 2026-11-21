@@ -4,15 +4,15 @@ const cask = (version: string): string => `cask "mycal" do\n  version "${version
 
 test.use({ appVersion: '0.2.0-412.g1a2b3c4' })
 
-test('says when a newer MyCal is out, links to the release, and stays quiet after "Later"', async ({
+test('says when a newer MyCal is out, links to the release notes, and stays quiet after "Later"', async ({
   page,
   google,
 }) => {
   google.cask = cask('0.2.0-413.gabcdef1')
   await page.reload()
   const banner = page.locator('#update-banner')
-  await expect(banner).toContainText('A newer MyCal is out: 0.2.0-413.gabcdef1.')
-  await expect(banner.getByRole('link', { name: 'See the release' })).toHaveAttribute(
+  await expect(banner).toContainText('MyCal 0.2.0-413.gabcdef1 is out. You have 0.2.0-412.g1a2b3c4.')
+  await expect(banner.getByRole('link', { name: 'Release notes' })).toHaveAttribute(
     'href',
     'https://github.com/ahmedelgabri/MyCal/releases/tag/v0.2.0-413.gabcdef1',
   )
