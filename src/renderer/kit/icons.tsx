@@ -44,3 +44,6 @@ export const Repeat = icon('M3 7a4 4 0 0 1 4-3h5l-2-2M13 9a4 4 0 0 1-4 3H4l2 2')
 export const Away = icon('M9.5 2.5h3v11h-3M6.5 5.5 9 8l-2.5 2.5M9 8H3')
 export const Focus = icon(`${circle(8, 8, 5.5)}${circle(8, 8, 1.8)}`)
 export const Office = icon('M3.5 2.5h9v11h-9zM6 5.5h1M9 5.5h1M6 8h1M9 8h1M7 13.5v-2.5h2v2.5')
+export const LinkIcon = icon(
+  'M7 9a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8M9 7a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8',
+)

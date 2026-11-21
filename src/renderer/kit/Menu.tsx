@@ -1,14 +1,31 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu'
+import { cn } from 'cn'
 import { useRef } from 'react'
 import type { JSX, ReactNode } from 'react'
 
-import type { ContextMenuItem } from '../../shared/types'
+import type { ContextMenuItem, MenuIcon } from '../../shared/types'
+import { Bin, CalendarIcon, Camera, LinkIcon, Pencil, Plus, Repeat, Tick } from './icons'
 import { useLeaving } from './Leaving'
 
 const POPUP =
   'mc-appear min-w-44 max-w-(--available-width) rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none'
 const ITEM =
   'flex min-h-7 cursor-default items-center gap-2 rounded-(--mc-r-s) px-2 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-(--mc-hover) data-popup-open:bg-(--mc-hover)'
+
+const ICONS: Record<MenuIcon, JSX.Element> = {
+  edit: <Pencil />,
+  duplicate: <Repeat />,
+  calendar: <CalendarIcon />,
+  trash: <Bin />,
+  video: <Camera />,
+  link: <LinkIcon />,
+  plus: <Plus />,
+}
+
+/** The picture before an item's name. */
+function Mark({ icon }: { icon: MenuIcon | undefined }): JSX.Element | null {
+  return icon === undefined ? null : <span className="text-current opacity-70 [&_svg]:size-3.5">{ICONS[icon]}</span>
+}
 
 function Items({ items, onChoose }: { items: ContextMenuItem[]; onChoose: (id: string) => void }): JSX.Element {
   return (
@@ -17,10 +34,22 @@ function Items({ items, onChoose }: { items: ContextMenuItem[]; onChoose: (id: s
         if ('separator' in item) {
           return <BaseMenu.Separator key={`separator-${at}`} className="-mx-1 my-1 h-px bg-(--mc-line)" />
         }
+        if ('heading' in item) {
+          return (
+            <div
+              key={`heading-${item.label}`}
+              role="presentation"
+              className="px-2 pt-1.5 pb-0.5 text-[11.5px] text-(--mc-text-3)"
+            >
+              {item.label}
+            </div>
+          )
+        }
         if (item.submenu) {
           return (
             <BaseMenu.SubmenuRoot key={item.id}>
               <BaseMenu.SubmenuTrigger disabled={item.enabled === false} className={ITEM}>
+                <Mark icon={item.icon} />
                 <span className="flex-1">{item.label}</span>
                 <svg viewBox="0 0 16 16" className="size-3.5 text-(--mc-text-2)" aria-hidden>
                   <path d="m6 3.5 4.5 4.5L6 12.5" />
@@ -40,12 +69,14 @@ function Items({ items, onChoose }: { items: ContextMenuItem[]; onChoose: (id: s
           <BaseMenu.Item
             key={item.id}
             disabled={item.enabled === false}
-            className={ITEM}
+            className={cn(ITEM, item.danger === true && 'text-(--mc-bad)')}
             onClick={() => {
               onChoose(item.id)
             }}
           >
-            {item.label}
+            <Mark icon={item.icon} />
+            <span className="flex-1">{item.label}</span>
+            {item.checked === true && <Tick className="size-3.5 stroke-2 text-(--mc-accent)" />}
           </BaseMenu.Item>
         )
       })}

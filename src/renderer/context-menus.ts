@@ -1,5 +1,5 @@
 import { meetingLink } from '../shared/meeting'
-import type { CalendarChoice, CalendarEvent } from '../shared/types'
+import type { CalendarChoice, CalendarEvent, InviteReply } from '../shared/types'
 import { promptText } from './Dialogs'
 import type { EventActions } from './event-actions'
 import { showMenu } from './Menu'
@@ -40,6 +40,8 @@ export function createContextMenus(deps: Deps): {
       else if (choice === 'block') await actions.block(event)
       else if (choice === 'remove-block') await actions.removeBlock(event)
       else if (choice === 'copy-link' && event.url !== undefined) await window.calendar.copyText(event.url)
+      else if (choice?.startsWith('reply:') === true)
+        await actions.respond(event, choice.slice('reply:'.length) as InviteReply)
       else if (choice === 'delete') await actions.remove(event)
     },
 

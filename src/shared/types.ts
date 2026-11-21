@@ -260,7 +260,22 @@ export interface MacCalendars {
 /** A native right-click menu, built by the renderer and shown by the main process. */
 export type ContextMenuItem =
   | { separator: true }
-  | { id: string; label: string; enabled?: boolean; submenu?: ContextMenuItem[] }
+  /** The name of the items that follow it, such as "Going?". */
+  | { heading: true; label: string }
+  | {
+      id: string
+      label: string
+      enabled?: boolean
+      submenu?: ContextMenuItem[]
+      /** What the item does, as a picture before its name. */
+      icon?: MenuIcon
+      /** It removes something: drawn in the color of an error. */
+      danger?: true
+      /** The one of a group that holds now; it gets a check mark. */
+      checked?: boolean
+    }
+
+export type MenuIcon = 'edit' | 'duplicate' | 'calendar' | 'trash' | 'video' | 'link' | 'plus'
 
 /** A calendar offered in a picker, such as where to create, move or block an event. */
 export interface CalendarChoice {

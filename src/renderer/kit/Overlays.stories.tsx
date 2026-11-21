@@ -20,19 +20,25 @@ const LONG =
   'https://meet.example/a-very-long-link-with-no-space-in-it-that-is-wider-than-any-dialog-or-popover-in-the-app'
 
 const EVENT_MENU: ContextMenuItem[] = [
-  { id: 'edit', label: 'Edit' },
+  { id: 'edit', label: 'Edit…', icon: 'edit' },
+  { id: 'duplicate', label: 'Duplicate', icon: 'duplicate' },
   {
-    id: 'going',
-    label: 'Going?',
+    id: 'move',
+    label: 'Change calendar',
+    icon: 'calendar',
     submenu: [
-      { id: 'yes', label: 'Yes' },
-      { id: 'maybe', label: 'Maybe' },
-      { id: 'no', label: 'No' },
+      { id: 'team', label: 'Team offsites' },
+      { id: 'home', label: 'Home' },
     ],
   },
-  { id: 'block', label: 'Block on…', enabled: false },
+  { id: 'block', label: 'Block on…', icon: 'calendar', enabled: false },
   { separator: true },
-  { id: 'delete', label: 'Delete' },
+  { heading: true, label: 'Going?' },
+  { id: 'yes', label: 'Yes', checked: true },
+  { id: 'maybe', label: 'Maybe' },
+  { id: 'no', label: 'No' },
+  { separator: true },
+  { id: 'delete', label: 'Delete', icon: 'trash', danger: true },
 ]
 
 export const Question: Story = {

@@ -1,7 +1,14 @@
 import { meetingLink } from '../shared/meeting'
-import type { CalendarChoice, CalendarEvent, ContextMenuItem, WorkingLocation } from '../shared/types'
+import { isMacSource } from '../shared/sources'
+import type { CalendarChoice, CalendarEvent, ContextMenuItem, InviteReply, WorkingLocation } from '../shared/types'
 
 const SEPARATOR: ContextMenuItem = { separator: true }
+
+const REPLIES: { reply: InviteReply; label: string }[] = [
+  { reply: 'accepted', label: 'Yes' },
+  { reply: 'maybe', label: 'Maybe' },
+  { reply: 'declined', label: 'No' },
+]
 
 /** Drops separators at the ends and next to each other, so optional groups can be left out freely. */
 function tidy(items: ContextMenuItem[]): ContextMenuItem[] {
@@ -19,25 +26,35 @@ export interface EventMenuContext {
   canDuplicate: boolean
 }
 
-/** Item IDs: join, edit, duplicate, move:<source id>, block, remove-block, copy-link, delete. */
+/** Item IDs: join, edit, duplicate, move:<source id>, block, remove-block, copy-link, reply:<answer>, delete. */
 export function eventMenu(event: CalendarEvent, context: EventMenuContext): ContextMenuItem[] {
   const meeting = meetingLink(event)
   const items: ContextMenuItem[] = []
-  if (meeting) items.push({ id: 'join', label: `Join ${meeting.app?.name ?? 'meeting'}` }, SEPARATOR)
-  if (event.editable) items.push({ id: 'edit', label: 'Edit…' })
-  if (context.canDuplicate && !event.blockOf) items.push({ id: 'duplicate', label: 'Duplicate' })
+  if (meeting) items.push({ id: 'join', label: `Join ${meeting.app?.name ?? 'meeting'}`, icon: 'video' }, SEPARATOR)
+  if (event.editable) items.push({ id: 'edit', label: 'Edit…', icon: 'edit' })
+  if (context.canDuplicate && !event.blockOf) items.push({ id: 'duplicate', label: 'Duplicate', icon: 'duplicate' })
   if (event.editable && context.moveTargets.length > 0) {
     items.push({
       id: 'move',
       label: 'Change calendar',
+      icon: 'calendar',
       submenu: context.moveTargets.map((c) => ({ id: `move:${c.sourceId}`, label: c.label })),
     })
   }
   items.push(SEPARATOR)
   if (event.blockOf) items.push({ id: 'remove-block', label: 'Remove block' })
-  else if (context.blockTargets.length > 0) items.push({ id: 'block', label: 'Block on…' })
-  if (event.url !== undefined && event.url !== '') items.push({ id: 'copy-link', label: 'Copy link' })
-  if (event.editable && !event.blockOf) items.push(SEPARATOR, { id: 'delete', label: 'Delete' })
+  else if (context.blockTargets.length > 0) items.push({ id: 'block', label: 'Block on…', icon: 'calendar' })
+  if (event.url !== undefined && event.url !== '') items.push({ id: 'copy-link', label: 'Copy link', icon: 'link' })
+  // macOS does not let apps answer invitations, so only Google events can be answered.
+  if (event.response !== undefined && !isMacSource(event.sourceId)) {
+    items.push(
+      SEPARATOR,
+      { heading: true, label: 'Going?' },
+      ...REPLIES.map(({ reply, label }) => ({ id: `reply:${reply}`, label, checked: event.response === reply })),
+    )
+  }
+  if (event.editable && !event.blockOf)
+    items.push(SEPARATOR, { id: 'delete', label: 'Delete', icon: 'trash', danger: true })
   return tidy(items)
 }
 
@@ -54,7 +71,7 @@ export function workingLocationMenu(current: WorkingLocation): ContextMenuItem[]
 
 /** Item IDs: new. */
 export function emptyTimeMenu(): ContextMenuItem[] {
-  return [{ id: 'new', label: 'New event…' }]
+  return [{ id: 'new', label: 'New event…', icon: 'plus' }]
 }
 
 export interface CalendarMenuContext {

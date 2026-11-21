@@ -5,6 +5,10 @@ import { calendarMenu, eventMenu } from './menu-items'
 
 const labels = (items: ContextMenuItem[]): string[] => items.map((item) => ('separator' in item ? '—' : item.label))
 
+/** The items with a check mark. */
+const marked = (items: ContextMenuItem[]): ContextMenuItem[] =>
+  items.filter((item) => 'checked' in item && item.checked === true)
+
 const meeting: CalendarEvent = {
   id: 'e1',
   sourceId: 'google:me@x.com/me@x.com',
@@ -73,5 +77,14 @@ describe('calendarMenu', () => {
       'Change color…',
       'Turn notifications on',
     ])
+  })
+})
+
+describe('an invitation in the right-click menu', () => {
+  it('offers the answers under "Going?" and marks the one given', () => {
+    const invite = { ...meeting, response: 'maybe' as const }
+    const going = eventMenu(invite, { moveTargets: [], blockTargets: [], canDuplicate: false })
+    expect(labels(going)).toContain('Going?')
+    expect(labels(marked(going))).toEqual(['Maybe'])
   })
 })
