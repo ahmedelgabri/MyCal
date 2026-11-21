@@ -8,6 +8,7 @@
 
 /* Cool paper, cobalt for what acts, and the warm color of the sun only for today and now. */
 [data-theme='daylight'] {
+  --mc-logo-sun-on-sky: var(--mc-logo-sun);
   /* As its icon: one deep blue by day, one warm light at night. */
   --mc-logo-sun: light-dark(#1e3f9e, #ffc98a);
   --mc-logo-land: light-dark(#1e3f9e, #ffc98a);
@@ -81,6 +82,8 @@
 
 /* The softest: round corners, one violet, and the calendar as a card on tinted ground. */
 [data-theme='pebble'] {
+  --mc-logo-sun-on-sky: var(--mc-logo-sun);
+  --mc-logo-sun: var(--mc-now);
   --mc-logo-land: var(--mc-now);
   --mc-canvas: light-dark(#ece8f2, #15121c);
   --mc-side: light-dark(#ece8f2, #15121c);
@@ -165,6 +168,7 @@
 
 /* The exactness of a watch face: hairlines, tight corners, and a serif for the month and the days. */
 [data-theme='dial'] {
+  --mc-logo-sun-on-sky: var(--mc-logo-sun);
   /* As its icon: all in the bottle green. */
   --mc-logo-sun: var(--mc-accent);
   --mc-logo-land: var(--mc-accent);

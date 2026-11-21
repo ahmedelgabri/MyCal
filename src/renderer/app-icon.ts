@@ -37,10 +37,10 @@ export type IconPair = Record<'light' | 'dark', IconColors>
 
 /** Each theme's icon, for a light and a dark Mac. */
 export const ICONS: Record<ThemeName, IconPair> = {
-  // Ink and the red of today.
+  // All in ink: black on paper, white on the dark ground.
   classic: {
-    light: { ground: '#f7f7f5', land: '#1f1f1f', sun: '#e5533a' },
-    dark: { ground: '#191919', land: '#f2f2f2', sun: '#e5533a' },
+    light: { ground: '#f7f7f5', land: '#1f1f1f', sun: '#1f1f1f' },
+    dark: { ground: '#191919', land: '#f2f2f2', sun: '#f2f2f2' },
   },
   // A deep blue on a day sky; at night a warm light on the deep blue of the dark side.
   daylight: {

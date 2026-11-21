@@ -17,7 +17,20 @@
         {
           "name": "Sun",
           "image-name": "sun.svg",
-          "glass": true
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.12157,0.12157,0.12157,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.94902,0.94902,0.94902,1.00000"
+              }
+            }
+          ]
         }
       ],
       "shadow": {

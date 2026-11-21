@@ -11,8 +11,8 @@ const shape = (name) => source.match(new RegExp(String.raw`export const ${name} 
 const SHAPES = JSON.stringify({ TILE: shape('TILE'), SUN: shape('SUN'), LINES: shape('LINES') })
 
 /** Classic's colors, as in ICONS in app-icon.ts. */
-const LIGHT = ['#f7f7f5', '#1f1f1f', '#e5533a']
-const DARK = ['#191919', '#f2f2f2', '#e5533a']
+const LIGHT = ['#f7f7f5', '#1f1f1f', '#1f1f1f']
+const DARK = ['#191919', '#f2f2f2', '#f2f2f2']
 
 /** Code for the page: a canvas of `px` pixels with `body` drawn on it, as a PNG data URL. */
 const drawn = (px, body) =>
