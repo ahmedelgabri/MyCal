@@ -2,6 +2,8 @@ import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox'
 import { cn } from 'cn'
 import type { JSX } from 'react'
 
+import { Tick } from './icons'
+
 /** One thing that is in or out of a set. Name it with `aria-label`, or put it in a `<label>`. */
 export function Checkbox({ className, ...props }: BaseCheckbox.Root.Props): JSX.Element {
   return (
@@ -14,9 +16,7 @@ export function Checkbox({ className, ...props }: BaseCheckbox.Root.Props): JSX.
       {...props}
     >
       <BaseCheckbox.Indicator>
-        <svg viewBox="0 0 16 16" className="size-3.5 stroke-2" aria-hidden>
-          <path d="m3.5 8.5 3 3 6-7" />
-        </svg>
+        <Tick className="size-3.5 stroke-2" />
       </BaseCheckbox.Indicator>
     </BaseCheckbox.Root>
   )
