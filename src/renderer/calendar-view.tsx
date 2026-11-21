@@ -188,6 +188,9 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
           // The whole year at once: four months across where the window allows it.
           multiMonthMaxColumns: 4,
           singleMonthMinWidth: 220,
+          // The year is in the top bar; a small month shows its own days only.
+          singleMonthTitleFormat: { month: 'long' },
+          showNonCurrentDates: false,
           // A click on a day's number opens that day.
           navLinks: true,
           navLinkDayClick: (date: Date) => {
@@ -241,6 +244,9 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     slotLaneClass: ({ isMinor }) => isMinor && 'nt-slot-minor',
     dayCellTopClass: 'nt-day-top',
     dayCellTopInnerClass: 'nt-day-number',
+    singleMonthClass: 'nt-month',
+    singleMonthHeaderClass: 'nt-month-header',
+    singleMonthHeaderInnerClass: 'nt-month-title',
     // Named so the styles can take away the frame FullCalendar draws around the grid.
     viewClass: 'nt-view',
     tableClass: 'nt-table',
@@ -253,7 +259,9 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
 
     dayHeaderContent: ({ date, isToday, view }) => (
       <>
-        <div className="dh-weekday">{date.toLocaleDateString(undefined, { weekday: 'short' })}</div>
+        <div className="dh-weekday">
+          {date.toLocaleDateString(undefined, { weekday: view.type === YEAR_VIEW ? 'narrow' : 'short' })}
+        </div>
         {!hasDayCells(view.type) && (
           <div
             className={`dh-date${isToday ? ' is-today' : ''}`}

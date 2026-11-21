@@ -422,19 +422,81 @@
 }
 
 /*
- * The year view shows a day's events as dots under its number, one per event in the event's color.
+ * The year view shows a day's events as dots under its number, one per calendar color.
+ * These rules go by the month's own class, not by the scroller's mark: they must hold at the first draw,
+ * before the mark is there, or the year is placed by heights that then change.
  * year-dots.ts writes each day's dots; here is only where they go.
  */
-[data-year-scroll] .nt-day-top.nt-day-top {
+.nt-month .nt-day-top.nt-day-top {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  gap: 1px;
 }
 
-[data-year-scroll] .nt-day-top::after {
+.nt-month .nt-day-top::after {
   content: '';
   display: block;
-  margin: 0 4px;
+}
+
+/* The year view is twelve small months with room between them and no lines: the numbers carry it. */
+[role='list']:has(> [role='listitem'] > .nt-month) {
+  padding: 8px 11px 12px;
+}
+
+.nt-month.nt-month {
+  padding: 12px 15px 10px;
+}
+
+.nt-month * {
+  border-color: transparent;
+}
+
+/*
+ * Every week is as tall as the next, and a month is as tall as its weeks: FullCalendar would give each
+ * month one height and stretch four weeks, or cut the sixth.
+ */
+.nt-month .nt-day-row {
+  min-height: 26px;
+  max-height: 26px;
+}
+
+.nt-month :has(> [role='rowgroup']) {
+  aspect-ratio: auto !important;
+}
+
+/* FullCalendar lays the weeks over a box of a fixed shape; in the flow they give the month its height. */
+.nt-month [role='rowgroup'] {
+  position: static !important;
+}
+
+.nt-month-header.nt-month-header {
+  align-items: flex-start;
+  padding: 0 0 6px 4px;
+}
+
+.nt-month-title.nt-month-title {
+  padding: 0;
+  font: var(--mc-year-title);
+}
+
+.nt-month .nt-day-header-inner.nt-day-header-inner {
+  padding: 2px 0;
+}
+
+.nt-month .dh-weekday {
+  color: var(--mc-text-3);
+  font-size: 10.5px;
+}
+
+.nt-month .nt-day-number.nt-day-number {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  font-size: 11.5px;
 }
 
 /* The column of today can have a wash of color, where a theme gives one. */

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import { isUserScroll } from './scroll-sync'
-import { dotFit, dotsCss } from './year-dots'
+import { dotsCss } from './year-dots'
 
 /**
  * FullCalendar's own year view shows one year. MyCal's draws the year before and the year after too, so
@@ -25,9 +25,6 @@ function topOf(scroller: HTMLElement, ofYear: number, month = 0): number | null 
   if (!table) return null
   return table.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
 }
-
-/** The gap between the dots and the edges of their day cell, as in calendar-theme.css. */
-const DOT_INSET = 4
 
 interface Deps {
   /** The calendar's element, once it is on screen. */
@@ -84,15 +81,14 @@ function createYearScroll({ el, dots, calendar, report }: Deps): { scroll: YearS
     drawDots()
   }
 
-  /** Writes the dots for the size the day cells have now: a narrow window fits fewer in a cell. */
+  /** Writes the dots, and the color of this month's name. */
   function drawDots(): void {
-    const cell = grid()?.querySelector<HTMLElement>('[role="cell"][data-date]')
-    const number = cell?.querySelector<HTMLElement>('.nt-day-number')
-    if (!cell || !number) return
-    const room = dotFit(cell.clientWidth - 2 * DOT_INSET, cell.clientHeight - number.offsetHeight - DOT_INSET)
     const style = dots()
+    if (!style) return
+    const now = new Date()
+    const thisMonth = `[data-year-scroll] [data-date="${monthKey(now.getFullYear(), now.getMonth())}"] .nt-month-title { color: var(--mc-now); }`
     // A style rule, so the dots do not depend on when FullCalendar draws a day again.
-    if (style) style.textContent = dotsCss(marked, room)
+    style.textContent = `${thisMonth}\n${dotsCss(marked)}`
   }
 
   function draw(): void {

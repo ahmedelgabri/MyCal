@@ -65,6 +65,8 @@
   --mc-ev-ink: 0%;
   /* The corners of a calendar's check mark in the sidebar, and of a checkbox. */
   --mc-check-r: 4px;
+  /* The name of a month in the year view. */
+  --mc-year-title: 600 13px var(--mc-font);
   /* The corners of a color to pick. */
   --mc-swatch-r: 50%;
   /* The frame around settings that belong together. */

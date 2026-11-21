@@ -46,7 +46,6 @@
   --mc-control-text: 0.8125rem;
 
   --mc-r-s: 6px;
-  --mc-swatch-r: var(--mc-r-s);
   --mc-r-m: 9px;
   --mc-r-l: 14px;
   --mc-r-xl: 16px;
@@ -196,6 +195,8 @@
   --mc-control-text: 0.8125rem;
 
   --mc-r-s: 4px;
+  --mc-swatch-r: var(--mc-r-s);
+  --mc-year-title: 450 17px var(--mc-display);
   --mc-r-m: 5px;
   --mc-r-l: 8px;
   --mc-r-xl: 10px;
