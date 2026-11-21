@@ -180,6 +180,7 @@ export function App(props: Props): JSX.Element {
   return (
     <QueryClientProvider client={props.queryClient}>
       <div className={classes.join(' ')} id="app">
+        {all.sky && !sidebarHidden && <Sky hour={hour} />}
         <aside
           className="sidebar"
           onContextMenu={(e) => {
@@ -191,7 +192,6 @@ export function App(props: Props): JSX.Element {
           }}
         >
           <div className="sidebar-drag">
-            {all.sky && <Sky hour={hour} />}
             <Logo />
           </div>
           <section className="mini" id="mini" aria-label="Month overview">

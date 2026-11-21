@@ -81,7 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'classic',
   animations: 'system',
   animationFeel: 'natural',
-  sky: false,
+  sky: true,
   appearance: 'system',
   openAtLogin: false,
   notifications: true,

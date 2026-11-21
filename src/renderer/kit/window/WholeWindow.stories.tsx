@@ -11,6 +11,7 @@ import { sidebarGroups } from '../../sidebar-order'
 import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
 import { Logo } from './Logo'
 import { MiniMonth } from './MiniMonth'
+import { Sky } from './Sky'
 import { SyncLine } from './SyncLine'
 import { TopBar } from './TopBar'
 import type { ShownDates } from './TopBar'
@@ -135,6 +136,7 @@ function Window(): JSX.Element {
   state.current = { hidden }
   return (
     <div className="app" id="app">
+      <Sky hour={13} />
       <aside className="sidebar">
         <div className="sidebar-drag">
           <Logo />

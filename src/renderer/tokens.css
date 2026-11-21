@@ -70,6 +70,8 @@
   --mc-main-shadow: none;
   /* A wash of color over the column of today. */
   --mc-today-wash: transparent;
+  /* How wide the sky behind the logo is: the sidebar, or the whole window behind a calendar that is a card. */
+  --mc-sky-width: var(--sidebar-width);
   /* The line between the sidebar and the calendar. */
   --mc-side-line: var(--mc-line);
 

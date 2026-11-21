@@ -120,13 +120,13 @@ test('animates as macOS says until told otherwise, and has a faster feel', async
   await expect(dialog.getByLabel('Animation feel')).toHaveCount(0)
 })
 
-test('draws a sky behind the logo when the user asks for it', async ({ app, page }) => {
+test('draws a sky behind the logo until the user turns it off', async ({ app, page }) => {
   const sky = page.locator('.sky')
-  await expect(sky).toHaveCount(0)
+  await expect(sky).toBeVisible()
   await openSettings(app)
   const dialog = await settingsAt(page, 'Appearance')
-  await dialog.getByRole('switch', { name: 'Sky behind the logo, by the time of day' }).check()
-  await expect(sky).toBeVisible()
+  await dialog.getByRole('switch', { name: 'Sky behind the logo, by the time of day' }).uncheck()
+  await expect(sky).toHaveCount(0)
 })
 
 test('switches between light and dark', async ({ app, page }) => {

@@ -96,12 +96,14 @@ export const SkyThroughTheDay: Story = {
   render: (): JSX.Element => (
     <div className="flex flex-wrap gap-3 p-4">
       {[2, 6.5, 13, 17, 19.5].map((hour) => (
-        <aside key={hour} className="sidebar" style={{ width: 248, height: 150, border: 0 }}>
-          <div className="sidebar-drag">
-            <Sky hour={hour} />
-            <Logo />
-          </div>
-        </aside>
+        <div key={hour} className="app" style={{ display: 'block', width: 248, height: 150 }}>
+          <Sky hour={hour} />
+          <aside className="sidebar" style={{ height: '100%', border: 0 }}>
+            <div className="sidebar-drag">
+              <Logo />
+            </div>
+          </aside>
+        </div>
       ))}
     </div>
   ),

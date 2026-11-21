@@ -245,7 +245,8 @@ button.sync-status:hover {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  margin: var(--mc-main-inset);
+  /* A card stands in from the window's edges, and joins the sidebar where the sidebar is. */
+  margin: var(--mc-main-inset) var(--mc-main-inset) var(--mc-main-inset) 0;
   border-radius: var(--mc-main-r);
   box-shadow: var(--mc-main-shadow);
   background: var(--mc-grid);
@@ -903,18 +904,21 @@ a:not([class]),
 }
 
 /*
- * The sky behind the logo. It reaches down behind the mini month and fades out there. In a dark window
- * it is dimmed, so the brightest thing on screen is not decoration.
+ * The sky behind the logo. It belongs to the window, so a theme can let it reach across: its width is a
+ * token. It lies over the grounds of the sidebar and the window and under everything that is on them. It
+ * reaches down behind the mini month and fades out there. In a dark window it is dimmed, so the
+ * brightest thing on screen is not decoration.
  */
-.sidebar-drag {
+.app {
   position: relative;
+  isolation: isolate;
 }
 
 .sky {
   position: absolute;
-  inset: 0 -12px auto;
+  inset: 0 auto auto 0;
+  width: var(--mc-sky-width);
   height: 108px;
-  z-index: -1;
   pointer-events: none;
   background:
     radial-gradient(
@@ -951,25 +955,40 @@ a:not([class]),
   background: light-dark(transparent, rgba(0, 0, 0, 0.38));
 }
 
-/* The logo's name reads on the sky: dark on a bright one, white on the others and in a dark window. */
-.sky ~ .logo {
-  --text: light-dark(#ffffff, #ffffff);
+/* What stands on the sidebar and the calendar's side stay above the sky. */
+.sidebar > *,
+.main {
+  position: relative;
+  z-index: 1;
 }
 
-.sky[data-bright='true'] ~ .logo {
+/* The logo's name reads on the sky: dark on a bright one, white on the others and in a dark window. */
+.app:has(> .sky) .logo {
+  --text: #ffffff;
+}
+
+.app:has(> .sky[data-bright='true']) .logo {
   --text: light-dark(#16203a, #ffffff);
 }
 
-.sky ~ .logo .logo-name {
+.app:has(> .sky) .logo-name {
   color: var(--text);
 }
 
-.sky ~ .logo .logo-name span {
+.app:has(> .sky) .logo-name span {
   color: inherit;
   opacity: 0.75;
 }
 
-/* The sidebar and what stands in the sky's fade stay above it. */
-.sidebar {
-  isolation: isolate;
+.app.is-sidebar-right .main {
+  margin: var(--mc-main-inset) 0 var(--mc-main-inset) var(--mc-main-inset);
+}
+
+.app.is-sidebar-hidden .main {
+  margin: var(--mc-main-inset);
+}
+
+/* With the sidebar at the right, the sky starts at that edge. */
+.app.is-sidebar-right .sky {
+  inset: 0 0 auto auto;
 }

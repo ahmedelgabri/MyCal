@@ -139,6 +139,7 @@
   --mc-grid: var(--mc-card);
   --mc-main-inset: 10px;
   --mc-side-line: transparent;
+  --mc-sky-width: 100%;
   --mc-ev-bar: none;
   --mc-ev-edge: 1px;
   --mc-ev-ink: 100%;
