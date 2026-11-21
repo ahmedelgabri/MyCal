@@ -6,15 +6,21 @@ import { isUserScroll } from './scroll-sync'
 import { dotsCss } from './year-dots'
 
 /**
- * FullCalendar's own year view shows one year. MyCal's draws the year before and the year after too, so
- * the months scroll on from one year into the next.
+ * FullCalendar's own year view shows one year. MyCal's draws the years around it too, so the months
+ * scroll on from one year into the next.
  */
 export const YEAR_VIEW = 'multiMonthYears'
 
-/** The three years drawn around the year of FullCalendar's current date. */
+/**
+ * How many years are drawn before and after the year in view. A year is small: two rows of months in a
+ * wide window. The years after it must be taller than the window, or the next one cannot reach the top.
+ */
+const YEARS_AROUND = 3
+
+/** The years drawn around the year of FullCalendar's current date. */
 export const yearRange = (current: Date): { start: Date; end: Date } => ({
-  start: new Date(current.getFullYear() - 1, 0, 1),
-  end: new Date(current.getFullYear() + 2, 0, 1),
+  start: new Date(current.getFullYear() - YEARS_AROUND, 0, 1),
+  end: new Date(current.getFullYear() + YEARS_AROUND + 1, 0, 1),
 })
 
 const monthKey = (ofYear: number, month: number): string => `${ofYear}-${String(month + 1).padStart(2, '0')}`
@@ -110,7 +116,7 @@ function createYearScroll({ el, dots, calendar, report }: Deps): { scroll: YearS
         // The year that fills the upper part of the grid is the one in the title.
         const line = scroller.scrollTop + scroller.clientHeight / 3
         const drawn = calendar().getDate().getFullYear()
-        const inView = [drawn + 1, drawn, drawn - 1].find(
+        const inView = Array.from({ length: 2 * YEARS_AROUND + 1 }, (_year, i) => drawn + YEARS_AROUND - i).find(
           (candidate) => (topOf(scroller, candidate) ?? Infinity) <= line,
         )
         if (inView === undefined) return

@@ -12,6 +12,14 @@ import {
   EVENT,
 } from './app'
 
+/** How far it is, in pixels, from January of a year to January of the next in the year view. */
+const yearHeight = async (page: import('@playwright/test').Page, year: number): Promise<number> =>
+  page.evaluate((from) => {
+    const top = (of: number): number =>
+      document.querySelector(`[role="table"][data-date="${of}-01"]`)?.getBoundingClientRect().top ?? Number.NaN
+    return top(from + 1) - top(from)
+  }, year)
+
 const dates = async (page: import('@playwright/test').Page): Promise<string> => (await shownDays(page)).join(',')
 
 /** An event card's left edge and width; zeros until it is drawn. */
@@ -138,7 +146,7 @@ test('shows the whole year, marks days that have events and opens a day from its
 
   // The months scroll on into the next year, and back up to January's name.
   await page.mouse.move(400, 400)
-  await page.mouse.wheel(0, 3000)
+  await page.mouse.wheel(0, await yearHeight(page, year))
   await expect(page.locator('#title')).toHaveText(String(year + 1))
   // Only the year in view is loaded; the next year's dots come when the scroll rests there.
   await expect.poll(async () => yearDots(page)).toEqual({ [`${year + 1}-02-10`]: 1 })
@@ -185,4 +193,21 @@ test('keeps two events at the same time in their day in the month view, one unde
   const left = async (title: string): Promise<number> => (await boxOf(calendarEvents(page, title))).x
   await expect(calendarEvents(page, 'Team call')).toBeVisible()
   expect(await left('Team call')).toBe(await left('Lunch'))
+})
+
+test('scrolls on into the next year in a wide window, where a year takes little room', async ({ app, page }) => {
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setSize(1750, 1000)
+  })
+  const year = new Date().getFullYear()
+  await page.keyboard.press('y')
+  await expect(page.locator('#title')).toHaveText(String(year))
+  await expect(page.locator(`[role="table"][data-date="${year}-01"]`)).toBeInViewport()
+  await page.mouse.move(900, 500)
+  // All twelve months fit in two rows here, with room to spare under them.
+  await expect(page.locator(`[role="table"][data-date="${year}-12"]`)).toBeInViewport()
+  await page.mouse.wheel(0, await yearHeight(page, year))
+  await expect(page.locator('#title')).toHaveText(String(year + 1))
+  await page.mouse.wheel(0, await yearHeight(page, year + 1))
+  await expect(page.locator('#title')).toHaveText(String(year + 2))
 })
