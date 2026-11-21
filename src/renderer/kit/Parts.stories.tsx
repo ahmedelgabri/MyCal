@@ -38,7 +38,7 @@ export const Facts: Story = {
       </InfoLine>
       <InfoLine icon={<People />}>
         <span className="flex items-center gap-2 text-(--mc-text)">
-          <Avatars people={GUESTS} />4 guests, 2 said yes
+          <Avatars people={GUESTS} />4 people
         </span>
       </InfoLine>
     </div>

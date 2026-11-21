@@ -1,17 +1,16 @@
 import { cn } from 'cn'
-import { useState } from 'react'
 import type { CSSProperties, JSX } from 'react'
 
 import { meetingLink } from '../../shared/meeting'
 import { isMacSource } from '../../shared/sources'
-import type { CalendarEvent, ContextMenuItem, Guest, InviteReply, InviteResponse } from '../../shared/types'
+import type { CalendarEvent, ContextMenuItem, InviteReply, InviteResponse } from '../../shared/types'
 import { drawable } from '../colors'
 import { formatEventTime } from '../dates'
-import { Avatars } from './Avatars'
 import { Badge } from './Badge'
 import { Button, buttonClass } from './Button'
 import { Segmented } from './Choices'
-import { Bin, Camera, Dots, Lines, Pencil, People, Pin } from './icons'
+import { GuestList } from './GuestList'
+import { Bin, Camera, Dots, Lines, Pencil, Pin } from './icons'
 import { InfoLine } from './InfoLine'
 import { MenuButton } from './Menu'
 import { Popover } from './Popover'
@@ -21,57 +20,6 @@ const RESPONSE_LABELS: Record<InviteResponse, string> = {
   accepted: 'Going',
   maybe: 'Maybe',
   declined: 'Declined',
-}
-
-/** A guest's answer as the guest list words it. */
-const GUEST_ANSWERS: Record<InviteResponse, string> = {
-  pending: 'No answer',
-  accepted: 'Yes',
-  maybe: 'Maybe',
-  declined: 'No',
-}
-
-/** The guests as a line: their faces, how many there are and how many said yes. A click lists them all. */
-function Guests({ guests }: { guests: Guest[] }): JSX.Element {
-  const [listed, setListed] = useState(false)
-  const ordered = guests.toSorted((a, b) => Number(b.organizer === true) - Number(a.organizer === true))
-  const yes = guests.filter((guest) => guest.response === 'accepted').length
-  return (
-    <InfoLine icon={<People />}>
-      <button
-        type="button"
-        className="flex items-center gap-2 rounded-(--mc-r-s) text-left text-(--mc-text) outline-none focus-visible:ring-2 focus-visible:ring-(--mc-ring)"
-        aria-expanded={listed}
-        onClick={() => {
-          setListed(!listed)
-        }}
-      >
-        <Avatars people={ordered} />
-        {guests.length === 1 ? '1 guest' : `${guests.length} guests`}, {yes} said yes
-      </button>
-      {listed && (
-        <ul className="mt-1.5 grid gap-1" aria-label="Guests">
-          {ordered.map((guest) => (
-            <li key={guest.email || guest.name} className="flex items-baseline justify-between gap-2">
-              <span className="grid min-w-0 text-(--mc-text)">
-                <span className="truncate">
-                  {guest.name ?? guest.email}
-                  {guest.self === true && ' (you)'}
-                  {guest.organizer === true && ' · organizer'}
-                </span>
-                {guest.name !== undefined && guest.email !== '' && (
-                  <small className="truncate text-(--mc-text-2)">{guest.email}</small>
-                )}
-              </span>
-              <span className={guest.response === 'declined' ? 'text-(--mc-bad)' : undefined}>
-                {GUEST_ANSWERS[guest.response]}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </InfoLine>
-  )
 }
 
 const REPLIES: { value: InviteReply; label: string }[] = [
@@ -246,7 +194,7 @@ function Facts({
         </span>
       </InfoLine>
     ),
-    event.guests && event.guests.length > 0 && <Guests key="who" guests={event.guests} />,
+    event.guests && event.guests.length > 0 && <GuestList key="who" guests={event.guests} />,
     filled(event.description) && (
       <InfoLine key="what" icon={<Lines />}>
         <div className="max-h-40 overflow-y-auto whitespace-pre-wrap">{plainText(event.description)}</div>

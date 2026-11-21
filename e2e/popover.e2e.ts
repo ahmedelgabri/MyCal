@@ -126,11 +126,16 @@ test('lists the guests with their answers, and marks a meeting the only other gu
   await expect(card.getByRole('img', { name: 'The other guest declined' })).toBeVisible()
 
   await card.click()
-  // The guests are a line with their number; a click lists them.
-  await page.getByRole('button', { name: /guests?, /u }).click()
-  const guests = page.getByRole('list', { name: 'Guests' }).getByRole('listitem')
-  // The organizer first; the room is not a guest.
-  await expect(guests).toHaveText(['e2e@example.com (you) · organizerYes', 'Ann Leeann@example.comNo'])
+  // The guests are a line with their number and how many gave each answer; the room is not a guest.
+  await page.getByRole('button', { name: '2 guests: 1 yes, 1 no' }).click()
+  // Open, each guest stands under their answer.
+  const guests = page.getByRole('group', { name: 'Guests' })
+  await expect(guests.getByRole('list', { name: 'Yes' }).getByRole('listitem')).toHaveText(
+    /e2e@example\.comYouOrganizer$/u,
+  )
+  await expect(guests.getByRole('list', { name: 'No', exact: true }).getByRole('listitem')).toHaveText(
+    /Ann Leeann@example\.com$/u,
+  )
 })
 
 test('leaves an event that guests may change to Google Calendar, and says so', async ({ page, google }) => {
