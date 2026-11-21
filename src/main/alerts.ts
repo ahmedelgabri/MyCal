@@ -76,7 +76,9 @@ export function startAlerts({ file, desktop, heldEvents, reread, onOpenEvent }: 
     show,
   })
   const replan = (): void => {
-    void notifier.plan()
+    void notifier.plan().catch(() => {
+      // The held events could not be read; the timers set before stay, and the next plan tries again.
+    })
   }
 
   replan()

@@ -84,11 +84,20 @@ async function createWindow(): Promise<void> {
   }
 }
 
+// The window is made after its saved size is read. A second ask in that moment waits for the same window.
+let creating: Promise<void> | undefined
+async function newWindow(): Promise<void> {
+  creating ??= createWindow().finally(() => {
+    creating = undefined
+  })
+  return creating
+}
+
 /** Brings the window to the front, or opens it again after it was closed. */
 function openWindow(): void {
   const [win] = BrowserWindow.getAllWindows()
   if (!win) {
-    void createWindow()
+    void newWindow()
     return
   }
   if (win.isMinimized()) win.restore()
@@ -115,7 +124,7 @@ async function start(): Promise<void> {
   }
   // Opened by macOS at login, MyCal starts in the menu bar only.
   const atLogin = testMode === null && app.getLoginItemSettings().wasOpenedAtLogin
-  if (!atLogin) await createWindow()
+  if (!atLogin) await newWindow()
   app.on('activate', openWindow)
 }
 

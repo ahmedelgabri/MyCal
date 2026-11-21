@@ -215,3 +215,17 @@ test('scrolls on into the next year in a wide window, where a year takes little 
   await page.mouse.wheel(0, await yearHeight(page, year + 1))
   await expect(page.locator('#title')).toHaveText(String(year + 2))
 })
+
+test('opens one window when asked for a window twice at once', async ({ app, page }) => {
+  await page.close()
+  const windows = await app.evaluate(async ({ app: electron, BrowserWindow }) => {
+    // The Dock icon and a notification click, at the same moment.
+    electron.emit('activate')
+    electron.emit('activate')
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1000)
+    })
+    return BrowserWindow.getAllWindows().length
+  })
+  expect(windows).toBe(1)
+})

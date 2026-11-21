@@ -79,34 +79,43 @@ export function createNotifier({ upcoming, reread, enabled, callMinutes, show }:
     })
   }
 
+  async function planOnce(): Promise<void> {
+    const from = plannedTo
+    const now = Date.now()
+    const events = await upcoming({ start: new Date(from), end: new Date(now + HORIZON_MS + LOOK_AHEAD_MS) })
+    const due = remindersDue(
+      events.filter((event) => enabled(event.sourceId)),
+      from,
+      now + HORIZON_MS,
+      callMinutes,
+    ).filter((reminder) => startMs(reminder.event) > now - LATE_MS)
+    plannedTo = now
+
+    const keys = new Set(due.map((reminder) => keyOf(reminder)))
+    for (const [key, timer] of waiting) {
+      // Its event changed, went away or was muted. One whose time has come is already on its way out.
+      if (!keys.has(key) && timer.at > now) {
+        timer.cancel()
+        waiting.delete(key)
+      }
+    }
+    for (const reminder of due) {
+      const key = keyOf(reminder)
+      if (!waiting.has(key) && !shown.has(key)) schedule(reminder)
+    }
+    for (const [key, at] of shown) {
+      if (at < now - FORGET_AFTER_MS) shown.delete(key)
+    }
+  }
+
+  // One plan at a time: an older plan that ends last would cancel the timers a newer one set.
+  let planning: Promise<unknown> = Promise.resolve()
+
   return {
     async plan() {
-      const from = plannedTo
-      const now = Date.now()
-      const events = await upcoming({ start: new Date(from), end: new Date(now + HORIZON_MS + LOOK_AHEAD_MS) })
-      const due = remindersDue(
-        events.filter((event) => enabled(event.sourceId)),
-        from,
-        now + HORIZON_MS,
-        callMinutes,
-      ).filter((reminder) => startMs(reminder.event) > now - LATE_MS)
-      plannedTo = now
-
-      const keys = new Set(due.map((reminder) => keyOf(reminder)))
-      for (const [key, timer] of waiting) {
-        // Its event changed, went away or was muted. One whose time has come is already on its way out.
-        if (!keys.has(key) && timer.at > now) {
-          timer.cancel()
-          waiting.delete(key)
-        }
-      }
-      for (const reminder of due) {
-        const key = keyOf(reminder)
-        if (!waiting.has(key) && !shown.has(key)) schedule(reminder)
-      }
-      for (const [key, at] of shown) {
-        if (at < now - FORGET_AFTER_MS) shown.delete(key)
-      }
+      const next = planning.then(planOnce, planOnce)
+      planning = next.catch(() => null)
+      return next
     },
   }
 }

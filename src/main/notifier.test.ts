@@ -41,6 +41,12 @@ function setup(
   return { held, shown, plan: notifier.plan }
 }
 
+/** Answers each call with the next of `answers`; the last answer stays. */
+const inTurn =
+  (answers: Promise<CalendarEvent[]>[]): (() => Promise<CalendarEvent[]>) =>
+  async () =>
+    (answers.length > 1 ? answers.shift() : answers[0]) ?? []
+
 const until = async (time: number): Promise<void> => {
   await vi.advanceTimersByTimeAsync(time - Date.now())
 }
@@ -117,5 +123,29 @@ describe('notifier', () => {
     await tooLate.plan()
     await until(at(10, 21))
     expect(tooLate.shown).toEqual([])
+  })
+
+  it('keeps an alert a newer plan set when an older plan ends after it', async () => {
+    vi.setSystemTime(at(9, 45))
+    const older = Promise.withResolvers<CalendarEvent[]>()
+    const shown: string[] = []
+    const { plan } = createNotifier({
+      // The older plan read the events before Standup was added, and answers last.
+      upcoming: inTurn([older.promise, Promise.resolve([standup])]),
+      reread: async () => standup,
+      enabled: () => true,
+      callMinutes: null,
+      show: (reminder) => {
+        shown.push(reminder.event.title)
+      },
+    })
+
+    const planned = Promise.all([plan(), plan()])
+    await vi.advanceTimersByTimeAsync(0)
+    older.resolve([])
+    await planned
+    await until(at(9, 51))
+
+    expect(shown).toEqual(['Standup'])
   })
 })
