@@ -1,13 +1,14 @@
 import type { CalendarEvent, EditScope, EventChange, EventFields } from '../shared/types'
 import { SignedOutError } from './accounts/signed-out'
 import { SignInExpiredError } from './oauth/oauth'
-import { ApiError } from './providers/types'
+import { ApiError, type SeriesMove } from './providers/types'
 import { errorMessage } from './settle'
 
 /** A change the user made that the calendar account has not confirmed yet. */
 export type PendingWrite =
   | { kind: 'create'; sourceId: string; tempId: string; fields: EventFields }
-  | { kind: 'update'; change: EventChange }
+  /** `series`: where a whole series moves to, kept on the first try. */
+  | { kind: 'update'; change: EventChange; series?: SeriesMove }
   | { kind: 'delete'; sourceId: string; id: string; start: string; scope: EditScope; notifyGuests?: boolean }
 
 export interface QueuedWrite {

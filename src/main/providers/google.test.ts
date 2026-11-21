@@ -1,0 +1,79 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import type { EventFields } from '../../shared/types'
+import { createGoogle } from './google'
+import type { SeriesMove } from './types'
+
+const API = 'https://api.invalid'
+const client = async (): Promise<{ id: string; secret: string }> => ({ id: 'id', secret: 'secret' })
+const google = createGoogle({ api: API, people: '', authorize: '', token: '' }, client)
+
+const at = (hour: number): EventFields => ({
+  title: 'Standup',
+  start: `2026-11-18T${String(hour).padStart(2, '0')}:00:00.000Z`,
+  end: `2026-11-18T${String(hour).padStart(2, '0')}:30:00.000Z`,
+  allDay: false,
+  busy: true,
+})
+
+/** A Google that keeps one weekly series, takes PATCH to its master, and lists what was sent. */
+function googleWithASeries(): { patches: unknown[] } {
+  const master = {
+    id: 'weekly',
+    summary: 'Standup',
+    start: { dateTime: '2026-11-02T09:00:00', timeZone: 'UTC' },
+    end: { dateTime: '2026-11-02T09:30:00', timeZone: 'UTC' },
+    recurrence: ['RRULE:FREQ=WEEKLY'],
+  }
+  const patches: unknown[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const path = new URL(url).pathname
+    if (init?.method === 'PATCH') {
+      const body = JSON.parse(init.body as string) as typeof master
+      patches.push(body.start)
+      Object.assign(master, { start: body.start, end: body.end })
+      return Response.json(master)
+    }
+    if (path.endsWith('/weekly_20261118T090000Z')) return Response.json({ ...master, recurringEventId: 'weekly' })
+    return Response.json(master)
+  })
+  return { patches }
+}
+
+/** What the write queue keeps for a series move between two tries. */
+function queuedWrite(): { series: () => { kept?: SeriesMove; keep: (move: SeriesMove) => void } } {
+  const state: { kept?: SeriesMove } = {}
+  return {
+    series: () => ({
+      ...state,
+      keep: (move) => {
+        state.kept = move
+      },
+    }),
+  }
+}
+
+describe('moving a whole series', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('sends the same place on a second try, also when the first one reached Google', async () => {
+    const { patches } = googleWithASeries()
+    const change = {
+      sourceId: 'google:me/primary',
+      id: 'weekly_20261118T090000Z',
+      previous: at(9),
+      fields: at(10),
+      scope: 'all' as const,
+    }
+    const queued = queuedWrite()
+    await google.updateEvent('token', 'primary', change, queued.series())
+    // The answer was lost; the queue tries the same write again.
+    await google.updateEvent('token', 'primary', change, queued.series())
+    expect(patches).toEqual([
+      { dateTime: '2026-11-02T10:00:00', timeZone: 'UTC' },
+      { dateTime: '2026-11-02T10:00:00', timeZone: 'UTC' },
+    ])
+  })
+})

@@ -48,18 +48,32 @@ export interface ProviderAdapter {
     sourceId: string,
     syncToken: string,
   ): Promise<EventChanges | null>
+  /**
+   * Makes an event. With `id`, the event gets that ID, and an event that already has it counts as made:
+   * so a second try after a lost answer does not make a second event.
+   */
   createEvent(
     accessToken: string,
     calendar: RemoteCalendar,
     sourceId: string,
     fields: EventFields,
+    id?: string,
   ): Promise<CalendarEvent>
   /**
    * Adds an event from a file. With `keepUid` the copy keeps the file's UID, so a calendar never gets the
    * same event twice; without it the copy is a new event.
    */
   importEvent(accessToken: string, calendarId: string, event: ImportedEvent, keepUid: boolean): Promise<void>
-  updateEvent(accessToken: string, calendarId: string, change: EventChange): Promise<void>
+  /**
+   * Changes an event. For a whole series `series` keeps where the series moves to the first time, and
+   * gives it back on a second try, so a try after a lost answer does not move the series again.
+   */
+  updateEvent(
+    accessToken: string,
+    calendarId: string,
+    change: EventChange,
+    series?: { kept?: SeriesMove; keep: (move: SeriesMove) => void },
+  ): Promise<void>
   /**
    * Whether a sign-in that returned these scopes may read and change calendars. A user can leave that box
    * unticked on the provider's page, and an organization can take the scope away.
@@ -116,6 +130,13 @@ export function apiErrorMessage(status: number, body: string): string {
 }
 
 /** A provider's refusal, with its HTTP status, so a caller can tell "sign in again" (401) from the rest. */
+/** Where a whole series moves to: its first event, and that event's new start and end as the provider writes them. */
+export interface SeriesMove {
+  masterId: string
+  start: Record<string, string>
+  end: Record<string, string>
+}
+
 export class ApiError extends Error {
   public readonly status: number
 

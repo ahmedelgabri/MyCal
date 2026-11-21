@@ -534,10 +534,15 @@ export function createGoogle(
       return sortGoogleCalendars(entries).map((entry) => normalizeGoogleCalendar(entry))
     },
 
-    async createEvent(accessToken, calendar, sourceId, fields) {
+    async createEvent(accessToken, calendar, sourceId, fields, id) {
       const created = await postJson<GoogleEvent>(eventUrl(api, calendar.id) + sendUpdates(fields), accessToken, {
+        ...(id === undefined ? {} : { id }),
         ...googleEventBody(fields),
         ...(guestsChanged(fields) ? { attendees: attendeesAfter([], fields) } : {}),
+      }).catch(async (error: unknown) => {
+        // Taken: a try before this one made it, and its answer was lost.
+        if (id === undefined || !(error instanceof ApiError && error.status === 409)) throw error
+        return getJson<GoogleEvent>(eventUrl(api, calendar.id, id), accessToken)
       })
       const event = normalizeGoogleEvent(created, sourceId, calendar.writable)
       if (event === null) throw new Error('Google returned the new event as cancelled')
@@ -566,7 +571,7 @@ export function createGoogle(
         : postJson(eventUrl(api, calendarId), accessToken, body))
     },
 
-    async updateEvent(accessToken, calendarId, { id, previous, fields, scope }) {
+    async updateEvent(accessToken, calendarId, { id, previous, fields, scope }, series) {
       const query = sendUpdates(fields, previous)
       const attendees = (event: GoogleEvent): { attendees?: Attendees } =>
         guestsChanged(fields, previous) ? { attendees: attendeesAfter(event.attendees ?? [], fields, previous) } : {}
@@ -577,16 +582,27 @@ export function createGoogle(
         await sendJson('PATCH', url + query, accessToken, { ...googleEventBody(fields, previous), ...guests })
         return
       }
-      const masterId = await seriesId(api, accessToken, calendarId, id)
+      const masterId = series?.kept?.masterId ?? (await seriesId(api, accessToken, calendarId, id))
       const master = await getJson<GoogleEvent>(eventUrl(api, calendarId, masterId), accessToken)
-      const shift = wallClockShift(previous, fields)
+      // The shift is worked out once, from the series as it was, and kept before it is sent. A second try
+      // sends the same place, also when the first one moved the series and its answer was lost.
+      let move = series?.kept
+      if (move === undefined) {
+        const shift = wallClockShift(previous, fields)
+        move = {
+          masterId,
+          start: { ...shiftGoogleTime(master.start, shift.start) },
+          end: { ...shiftGoogleTime(master.end, shift.end) },
+        }
+        series?.keep(move)
+      }
       const { start: _start, end: _end, recurrence: _recurrence, ...rest } = googleEventBody(fields, previous)
       await sendJson('PATCH', eventUrl(api, calendarId, masterId) + query, accessToken, {
         ...rest,
         ...seriesRecurrence(master, fields),
         ...attendees(master),
-        start: shiftGoogleTime(master.start, shift.start),
-        end: shiftGoogleTime(master.end, shift.end),
+        start: move.start,
+        end: move.end,
       })
     },
 

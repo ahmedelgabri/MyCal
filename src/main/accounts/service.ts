@@ -20,7 +20,7 @@ import type {
 } from '../../shared/types'
 import { readIdTokenClaims, refreshTokens, signIn, SignInExpiredError, type TokenSet } from '../oauth/oauth'
 import type { Providers } from '../providers'
-import { ApiError, type RemoteCalendar, type TimeRange } from '../providers/types'
+import { ApiError, type RemoteCalendar, type SeriesMove, type TimeRange } from '../providers/types'
 import { errorMessage, settle } from '../settle'
 import type { EventStore } from '../store/event-store'
 import { SignedOutError } from './signed-out'
@@ -45,9 +45,11 @@ export interface AccountService {
   /** Signs in again to an account whose sign-in the provider no longer accepts. */
   reconnect: (id: string) => Promise<void>
   remove: (id: string) => Promise<void>
-  createEvent: (sourceId: string, fields: EventFields) => Promise<CalendarEvent>
+  /** With `id`, the event gets that ID; see ProviderAdapter.createEvent. */
+  createEvent: (sourceId: string, fields: EventFields, id?: string) => Promise<CalendarEvent>
   importEvent: (sourceId: string, event: ImportedEvent, keepUid: boolean) => Promise<void>
-  updateEvent: (change: EventChange) => Promise<void>
+  /** `series` keeps where a whole series moves to; see ProviderAdapter.updateEvent. */
+  updateEvent: (change: EventChange, series?: { kept?: SeriesMove; keep: (move: SeriesMove) => void }) => Promise<void>
   setCalendarColor: (sourceId: string, color: string) => Promise<void>
   deleteEvent: (sourceId: string, eventId: string, scope: EditScope, notifyGuests?: boolean) => Promise<void>
   moveEvent: (sourceId: string, eventId: string, targetSourceId: string) => Promise<void>
@@ -459,11 +461,11 @@ export function createAccountService(
       stored.forget(id)
     },
 
-    async createEvent(sourceId: string, fields: EventFields): Promise<CalendarEvent> {
+    async createEvent(sourceId: string, fields: EventFields, id?: string): Promise<CalendarEvent> {
       const { account, calendar, token } = await locate(sourceId)
       if (!calendar.writable) throw new Error(`${calendar.title} is read-only.`)
       return changing(account, [sourceId], async () =>
-        providers[account.provider].createEvent(token, calendar, sourceId, fields),
+        providers[account.provider].createEvent(token, calendar, sourceId, fields, id),
       )
     },
 
@@ -475,10 +477,10 @@ export function createAccountService(
       )
     },
 
-    async updateEvent(change: EventChange): Promise<void> {
+    async updateEvent(change, series): Promise<void> {
       const { account, calendar, token } = await locate(change.sourceId)
       await changing(account, [change.sourceId], async () =>
-        providers[account.provider].updateEvent(token, calendar.id, change),
+        providers[account.provider].updateEvent(token, calendar.id, change, series),
       )
     },
 

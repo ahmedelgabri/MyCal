@@ -45,3 +45,14 @@ test('keeps a change while Google is busy, and sends it when Google answers agai
   await expect(page.locator('#toast')).not.toContainText('was not created')
   expect(google.busyWrites).toBe(0)
 })
+
+test('sends a new event once, also when the answer to it was lost', async ({ page, google }) => {
+  await signIn(page)
+  // Google makes the event, and the connection drops before MyCal hears so. MyCal tries again.
+  google.loseAnswers = 1
+  await createEvent(page, 'Dentist')
+  await expect.poll(() => google.loseAnswers).toBe(0)
+  await page.locator('#sync-status').click()
+  await expect(calendarEvents(page, 'Dentist')).not.toHaveClass(/is-saving/u)
+  expect(titles(google).filter((title) => title === 'Dentist')).toHaveLength(1)
+})

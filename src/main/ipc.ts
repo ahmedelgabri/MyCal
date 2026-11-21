@@ -125,6 +125,12 @@ function startOf(event: CalendarEvent): TimeRange {
   return { start: new Date(start), end: new Date(start + 60_000) }
 }
 
+/**
+ * The ID a queued new event gets at Google, chosen before it is sent, so a second try after a lost answer
+ * finds the event made and does not make another. Google takes 5 to 1024 of 0-9 and a-v; hex is in that.
+ */
+const eventIdOf = (tempId: string): string => tempId.replace(/^pending-/u, '').replaceAll('-', '')
+
 export function registerIpc(testMode: TestMode | null, openWindow: () => void): void {
   const codec = testMode ? plainCodec : keychainCodec
   const store = createAccountStore(path.join(app.getPath('userData'), 'accounts.json'), codec)
@@ -268,11 +274,16 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   // local and fast, so they are made directly.
   const writes = createWriteQueue({
     store: eventStore,
-    async perform(write) {
+    async perform(write, keep) {
       if (write.kind === 'create') {
-        await accounts.createEvent(write.sourceId, write.fields)
+        await accounts.createEvent(write.sourceId, write.fields, eventIdOf(write.tempId))
       } else if (write.kind === 'update') {
-        await accounts.updateEvent(write.change)
+        await accounts.updateEvent(write.change, {
+          ...(write.series === undefined ? {} : { kept: write.series }),
+          keep: (series) => {
+            keep({ ...write, series })
+          },
+        })
         notice(await blocks.follow(write.change))
       } else {
         await accounts.deleteEvent(write.sourceId, write.id, write.scope, write.notifyGuests)
@@ -308,7 +319,12 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
 
   ipcMain.handle(channels.createEvent, async (_e, sourceId: string, fields: EventFields): Promise<CalendarEvent> => {
     if (isMacSource(sourceId)) return macWriter.create(sourceId, fields)
-    const write: PendingWrite = { kind: 'create', sourceId, tempId: `pending-${randomUUID()}`, fields }
+    const write: PendingWrite = {
+      kind: 'create',
+      sourceId,
+      tempId: `pending-${randomUUID().replaceAll('-', '')}`,
+      fields,
+    }
     writes.add(write)
     const [created] = withPendingWrites([], [write])
     if (!created) throw new Error('The event could not be queued.')

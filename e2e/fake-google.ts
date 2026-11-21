@@ -37,6 +37,8 @@ export interface FakeGoogle {
   writes: RecordedRequest[]
   /** Scopes the user unticks on the sign-in page: the token then comes without them. */
   withheld: string[]
+  /** How many writes to carry out and then cut off before the answer, as when the connection drops. */
+  loseAnswers: number
   /** How many writes to answer with a 503, as when Google is busy for a while. */
   busyWrites: number
   /** While true, every request is cut off, as when the Mac has no connection. */
@@ -82,7 +84,19 @@ function sendJson(res: http.ServerResponse, status: number, body?: unknown): voi
   res.writeHead(status, { 'Content-Type': 'application/json' }).end(body === undefined ? '' : JSON.stringify(body))
 }
 
-/** A write that Google turns down as the test asks: busy for a while, or for good. True when it answered. */
+/** Carries the request out, then drops the connection where the answer would go. */
+function loseAnswer(res: http.ServerResponse): void {
+  res.writeHead = (): http.ServerResponse => res
+  res.end = (): http.ServerResponse => {
+    res.socket?.destroy()
+    return res
+  }
+}
+
+/**
+ * A write that Google turns down as the test asks: busy for a while, or for good. True when it answered.
+ * A write whose answer is to be lost is carried out, so it is not answered here.
+ */
 function answeredWrite(google: FakeGoogle, res: http.ServerResponse): boolean {
   if (google.busyWrites > 0) {
     google.busyWrites -= 1
@@ -92,6 +106,11 @@ function answeredWrite(google: FakeGoogle, res: http.ServerResponse): boolean {
   if (google.refuseWrites) {
     sendJson(res, 403, { error: { message: 'You need to have writer access to this calendar.' } })
     return true
+  }
+  // Carried out below, with no answer.
+  if (google.loseAnswers > 0) {
+    google.loseAnswers -= 1
+    loseAnswer(res)
   }
   return false
 }
@@ -248,7 +267,13 @@ function handleEvents(
   if (request.method === 'GET' && eventId === undefined) {
     listEvents(request, res, calendar, syncPoints)
   } else if (request.method === 'POST') {
-    const created = { ...(request.body as object), id: newId() } as FakeEvent
+    // As Google: the client can choose the ID, and an ID that is taken is refused.
+    const asked = (request.body as { id?: string }).id
+    if (asked !== undefined && calendar.events.some((e) => e.id === asked)) {
+      sendJson(res, 409, { error: { message: 'The requested identifier already exists.' } })
+      return
+    }
+    const created = { ...(request.body as object), id: asked ?? newId() } as FakeEvent
     calendar.events.push(created)
     sendJson(res, 200, created)
   } else if (!event) {
@@ -400,6 +425,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     writes,
     withheld: [],
     busyWrites: 0,
+    loseAnswers: 0,
     offline: false,
     calendarListDelayMs: 0,
     refuseWrites: false,
