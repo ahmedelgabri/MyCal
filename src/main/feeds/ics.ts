@@ -116,7 +116,6 @@ export function readCalendar(text: string): ReadCalendar {
     throw new Error(NOT_A_CALENDAR)
   }
   if (root.name !== 'vcalendar') throw new Error(NOT_A_CALENDAR)
-  for (const zone of root.getAllSubcomponents('vtimezone')) ICAL.TimezoneService.register(zone)
 
   // With no list of its own, ical.js gives a series every changed occurrence in the text at one of its
   // times, of whatever series. So each series gets only those with its own UID.

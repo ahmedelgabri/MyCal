@@ -27,6 +27,15 @@ const daily = (uid: string, title: string): string =>
 
 const november = { start: new Date('2026-11-01T00:00:00Z'), end: new Date('2026-12-01T00:00:00Z') }
 
+/** A lunch at 12:00 in a zone called Office, with `zone` as the calendar's definitions of zones. */
+const lunch = (zone: string): string =>
+  calendar(
+    zone,
+    `BEGIN:VEVENT\nUID:lunch\nSUMMARY:Lunch\nDTSTART;TZID=Office:20261102T120000\nDTEND;TZID=Office:20261102T130000\nEND:VEVENT`,
+  )
+
+const startOf = (text: string): string | undefined => parseFeed(text).eventsIn('ics:1', november)[0]?.start
+
 describe('parseFeed', () => {
   it('gives each occurrence of a series in the dates asked for, with the days left out and the one that moved', () => {
     const feed = parseFeed(
@@ -81,6 +90,17 @@ END:VEVENT`,
       'Focus 2026-11-04T09:00:00.000Z',
     ])
     expect(titles('Standup')).toEqual(['Standup 2026-11-02T09:00:00.000Z', 'Standup, later 2026-11-03T15:00:00.000Z'])
+  })
+
+  it('reads a time by the zones of its own calendar only, not by one that another calendar defined', () => {
+    const alone = startOf(lunch(''))
+    // Another calendar that calls a zone "Office" is read first.
+    startOf(
+      lunch(
+        'BEGIN:VTIMEZONE\nTZID:Office\nBEGIN:STANDARD\nDTSTART:19700101T000000\nTZOFFSETFROM:+0500\nTZOFFSETTO:+0500\nEND:STANDARD\nEND:VTIMEZONE',
+      ),
+    )
+    expect(startOf(lunch(''))).toBe(alone)
   })
 
   it('reads an all-day event, its guests, its alert and whether it blocks time', () => {
