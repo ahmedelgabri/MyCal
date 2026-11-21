@@ -53,8 +53,10 @@ export interface EventStore {
   searchContacts: (text: string, limit: number) => Contact[]
   /** Forgets every contact and that MyCal may read any. */
   clearContacts: () => void
-  /** The calendars read from links, with the last text of each. The link itself is kept encrypted. */
-  feeds: () => StoredFeed[]
+  /** The calendars read from links. The link itself is kept encrypted. */
+  feeds: () => FeedRow[]
+  /** A feed's text as last fetched; empty until the first fetch, or when the feed is gone. */
+  feedText: (sourceId: string) => string
   saveFeed: (feed: StoredFeed) => void
   /** Changes only the given fields of a feed that is still there. False when it is gone. */
   updateFeed: (sourceId: string, change: FeedChange) => boolean
@@ -68,15 +70,18 @@ export interface EventStore {
   close: () => void
 }
 
-export interface StoredFeed {
+export interface FeedRow {
   sourceId: string
   title: string
   color: string | null
   /** The feed's link, encrypted. */
   secretUrl: string
+  fetchedAt: number
+}
+
+export interface StoredFeed extends FeedRow {
   /** The feed as last fetched; empty until the first fetch. */
   text: string
-  fetchedAt: number
 }
 
 export type FeedChange = Partial<Omit<StoredFeed, 'sourceId'>>
@@ -357,18 +362,23 @@ export function openEventStore(file: string): EventStore {
       db.exec('DELETE FROM contacts; DELETE FROM contact_access;')
     },
 
+    // Without the texts: a calendar's text can be megabytes, and the list is read for every view.
     feeds: () =>
       db
-        .prepare('SELECT * FROM feeds ORDER BY rowid')
+        .prepare('SELECT source_id, title, color, secret_url, fetched_at FROM feeds ORDER BY rowid')
         .all()
         .map((row) => ({
           sourceId: String(row['source_id']),
           title: String(row['title']),
           color: row['color'] === null ? null : String(row['color']),
           secretUrl: String(row['secret_url']),
-          text: String(row['text']),
           fetchedAt: Number(row['fetched_at']),
         })),
+
+    feedText(sourceId) {
+      const row = db.prepare('SELECT text FROM feeds WHERE source_id = ?').get(sourceId)
+      return row ? String(row['text']) : ''
+    },
 
     saveFeed(feed) {
       // An update keeps the feed's place in the list.

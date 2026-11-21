@@ -5,7 +5,7 @@ import type { CalendarEvent, CalendarFeed, EventsResult, FeedPreview } from '../
 import type { Codec } from '../accounts/store'
 import type { TimeRange } from '../providers/types'
 import { errorMessage, settle } from '../settle'
-import type { EventStore, StoredFeed } from '../store/event-store'
+import type { EventStore, FeedRow, StoredFeed } from '../store/event-store'
 import { parseFeed, type ParsedFeed } from './ics'
 
 const FETCH_TIMEOUT_MS = 30_000
@@ -58,37 +58,44 @@ async function fetchFeed(url: URL): Promise<string> {
 }
 
 export function createFeedService({ store, codec, allowsUrl, onEventsChanged, onFeedsChanged }: Deps): FeedService {
-  // Reading a feed's text takes a moment for a large calendar, so each text is read once.
-  const parsed = new Map<string, { text: string; feed: ParsedFeed }>()
+  // Reading a feed's text takes a moment for a large calendar, so each text is read once, until a fetch changes it.
+  const parsed = new Map<string, { fetchedAt: number; feed: ParsedFeed }>()
   const errors = new Map<string, string>()
 
-  function parsedOf({ sourceId, text }: StoredFeed): ParsedFeed {
+  function parsedOf({ sourceId, fetchedAt }: FeedRow): ParsedFeed {
     const known = parsed.get(sourceId)
-    if (known?.text === text) return known.feed
-    const feed = parseFeed(text)
-    parsed.set(sourceId, { text, feed })
+    if (known?.fetchedAt === fetchedAt) return known.feed
+    const feed = parseFeed(store.feedText(sourceId))
+    parsed.set(sourceId, { fetchedAt, feed })
     return feed
   }
 
-  async function shown(feed: StoredFeed): Promise<CalendarFeed> {
-    const error = errors.get(feed.sourceId)
-    return {
-      id: feed.sourceId,
-      title: feed.title,
-      ...(feed.color === null ? {} : { color: feed.color }),
-      host: new URL((await codec.decrypt(feed.secretUrl)).plain).host,
-      ...(error === undefined ? {} : { error }),
+  /** A feed's link. One encrypted with a key from before is encrypted again with today's. */
+  async function linkOf(feed: FeedRow): Promise<URL> {
+    const { plain, stale } = await codec.decrypt(feed.secretUrl)
+    if (stale) store.updateFeed(feed.sourceId, { secretUrl: await codec.encrypt(plain) })
+    return new URL(plain)
+  }
+
+  async function shown(feed: FeedRow): Promise<CalendarFeed> {
+    const own = { id: feed.sourceId, title: feed.title, ...(feed.color === null ? {} : { color: feed.color }) }
+    try {
+      const { host } = await linkOf(feed)
+      const error = errors.get(feed.sourceId)
+      return { ...own, host, ...(error === undefined ? {} : { error }) }
+    } catch (error) {
+      return { ...own, host: 'link', error: `MyCal cannot read this calendar's link: ${errorMessage(error)}` }
     }
   }
 
   /** Fetches one feed. Returns true if its text changed. A failure keeps the text from before. */
-  async function fetchAgain(feed: StoredFeed): Promise<boolean> {
+  async function fetchAgain(feed: FeedRow): Promise<boolean> {
     try {
-      const text = await fetchFeed(new URL((await codec.decrypt(feed.secretUrl)).plain))
+      const text = await fetchFeed(await linkOf(feed))
       // Not a calendar, such as a sign-in page: keep what is there and say so.
       parseFeed(text)
       errors.delete(feed.sourceId)
-      if (text === feed.text) return false
+      if (text === store.feedText(feed.sourceId)) return false
       // Only the text: the user may have renamed or removed the calendar while it was fetched.
       return store.updateFeed(feed.sourceId, { text, fetchedAt: Date.now() })
     } catch (error) {
@@ -161,7 +168,14 @@ export function createFeedService({ store, codec, allowsUrl, onEventsChanged, on
 
     events(range) {
       const events: CalendarEvent[] = []
-      for (const feed of store.feeds()) events.push(...parsedOf(feed).eventsIn(feed.sourceId, range))
+      for (const feed of store.feeds()) {
+        // One calendar MyCal cannot read leaves the others shown.
+        try {
+          events.push(...parsedOf(feed).eventsIn(feed.sourceId, range))
+        } catch (error) {
+          errors.set(feed.sourceId, errorMessage(error))
+        }
+      }
       return {
         events,
         errors: [...errors].map(([sourceId, message]) => ({ sourceId, message })),
