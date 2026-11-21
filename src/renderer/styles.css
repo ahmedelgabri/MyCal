@@ -970,7 +970,21 @@ a:not([class]) {
   background: color-mix(in srgb, var(--mc-text) 10%, var(--sidebar));
 }
 
-/* Two buttons: the first stands before the last. */
-.account-header .account-remove:not(:last-child) {
+/* Each button stands before those after it. */
+.account-header .account-remove:nth-last-child(2) {
   inset-inline-end: 24px;
+}
+
+.account-header .account-remove:nth-last-child(3) {
+  inset-inline-end: 48px;
+}
+
+/* A folded list would look like an account with no calendars: its button stays in view and says otherwise. */
+.account-header .account-collapse[aria-expanded='false'] {
+  visibility: visible;
+}
+
+/* The provider's name ends before that button, not under it. */
+.account-header:has(.account-collapse[aria-expanded='false']) .account-text {
+  padding-inline-end: 24px;
 }

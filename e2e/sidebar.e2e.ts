@@ -1,6 +1,6 @@
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 
-import { accountFlow, clickMenuItem, choose, expect, signIn, test, settingsAt } from './app'
+import { calendarEvents, EMAIL, accountFlow, clickMenuItem, choose, expect, signIn, test, settingsAt } from './app'
 
 async function openSettings(app: ElectronApplication, page: Page): Promise<Locator> {
   await clickMenuItem(app, 'settings')
@@ -87,6 +87,24 @@ test('refuses a Google sign-in that comes back without the calendars, and says w
   google.withheld = []
   await flow.getByRole('button', { name: 'Sign in again' }).click()
   await expect(flow).toContainText('Which ones do you want to see?')
+})
+
+test("folds an account's calendars away and remembers it; the events stay", async ({ page }) => {
+  await signIn(page)
+  const team = page.locator('[data-source-id$="/team"]')
+  await expect(team).toBeVisible()
+  await page.locator('#account-list [data-group-header]').first().hover()
+  await page.getByRole('button', { name: `Hide the calendars of ${EMAIL}` }).click()
+  await expect(team).toBeHidden()
+  // Folding only hides the list.
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
+
+  await page.reload()
+  await expect(page.locator('#account-list')).toContainText(EMAIL)
+  await expect(page.locator('[data-source-id$="/team"]')).toBeHidden()
+  // Folded, the button is in view without the pointer on the heading.
+  await page.getByRole('button', { name: `Show the calendars of ${EMAIL}` }).click()
+  await expect(page.locator('[data-source-id$="/team"]')).toBeVisible()
 })
 
 test('shows week numbers in the mini month, following the setting', async ({ app, page }) => {

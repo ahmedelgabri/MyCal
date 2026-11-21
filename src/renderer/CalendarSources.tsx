@@ -11,7 +11,10 @@ import { accountsQuery, feedsQuery, macCalendarsQuery, NO_MAC_CALENDARS, type So
 
 export { AddAccount } from './kit/window/CalendarList'
 
-export type CalendarSourcesProps = Omit<CalendarListProps, 'isVisible' | 'colorOf' | 'onToggle'> & { sources: Sources }
+export type CalendarSourcesProps = Omit<
+  CalendarListProps,
+  'isVisible' | 'colorOf' | 'onToggle' | 'isCollapsed' | 'onCollapse'
+> & { sources: Sources }
 
 /** The field that shows another person's calendar. It stays above the scrolling lists. */
 export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onLookUpPerson'>): JSX.Element | null {
@@ -33,6 +36,7 @@ export function CalendarSources({ sources, ...on }: CalendarSourcesProps): JSX.E
   // Subscribing here draws the rows again when a calendar is shown or hidden.
   useSelector(sources.hidden)
   const order = useSelector(sources.order)
+  const collapsed = useSelector(sources.collapsed)
   return (
     <CalendarList
       {...on}
@@ -42,6 +46,8 @@ export function CalendarSources({ sources, ...on }: CalendarSourcesProps): JSX.E
       isVisible={sources.isVisible}
       colorOf={sources.colorOf}
       onToggle={sources.toggle}
+      isCollapsed={(key) => collapsed.has(key)}
+      onCollapse={sources.toggleCollapsed}
       onReorder={sources.reorder}
     />
   )

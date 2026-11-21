@@ -45,6 +45,7 @@ const LISTED = {
 
 function Sidebar({ errors = [], mac }: { errors?: SourceError[]; mac: MacCalendars }): JSX.Element {
   const [hidden, setHidden] = useState<string[]>(['mac:family'])
+  const [collapsed, setCollapsed] = useState<string[]>([])
   const [order, setOrder] = useState<string[]>([])
   return (
     <aside className="sidebar" style={{ width: 248, height: '100vh', paddingTop: 12 }}>
@@ -58,6 +59,10 @@ function Sidebar({ errors = [], mac }: { errors?: SourceError[]; mac: MacCalenda
           errors={errors}
           mac={mac}
           isVisible={(id) => !hidden.includes(id)}
+          isCollapsed={(key) => collapsed.includes(key)}
+          onCollapse={(key) => {
+            setCollapsed((now) => (now.includes(key) ? now.filter((k) => k !== key) : [...now, key]))
+          }}
           colorOf={(id) => COLORS[id] ?? '#7b8494'}
           onToggle={(id) => {
             setHidden((now) => (now.includes(id) ? now.filter((other) => other !== id) : [...now, id]))

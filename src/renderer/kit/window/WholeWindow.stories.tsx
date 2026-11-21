@@ -129,6 +129,7 @@ function Window({ bare = false }: { bare?: boolean }): JSX.Element {
   const [shown, setShown] = useState<ShownDates | null>(null)
   const [month, setMonth] = useState(new Date())
   const [hidden, setHidden] = useState<string[]>([])
+  const [collapsed, setCollapsed] = useState<string[]>([])
   const [order, setOrder] = useState<string[]>([])
   const [events] = useState(week)
   // The calendar asks these when it draws, not when this component does.
@@ -161,6 +162,10 @@ function Window({ bare = false }: { bare?: boolean }): JSX.Element {
             errors={[]}
             mac={{ access: 'granted', calendars: LISTED.mac }}
             isVisible={(id) => !hidden.includes(id)}
+            isCollapsed={(key) => collapsed.includes(key)}
+            onCollapse={(key) => {
+              setCollapsed((now) => (now.includes(key) ? now.filter((k) => k !== key) : [...now, key]))
+            }}
             colorOf={(id) => COLORS[id] ?? '#7b8494'}
             onToggle={(id) => {
               const next = hidden.includes(id) ? hidden.filter((other) => other !== id) : [...hidden, id]

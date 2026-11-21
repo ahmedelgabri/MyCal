@@ -30,6 +30,10 @@ export interface CalendarListProps {
   colorOf: (sourceId: string) => string
   /** Shows or hides a calendar. */
   onToggle: (sourceId: string) => void
+  /** Whether an account's list of calendars is folded away, by the group's key. */
+  isCollapsed: (key: string) => boolean
+  /** Folds an account's list of calendars away, or shows it again. The calendars stay as they are. */
+  onCollapse: (key: string) => void
   onAddAccount: (provider: Provider) => void
   onRemoveAccount: (account: AccountWithCalendars) => void
   /** Opens the steps that add calendars: from this Mac, from Google, or from a link. */
@@ -49,6 +53,36 @@ export interface CalendarListProps {
 
 /** What a group in the sidebar gets: how it is dragged itself, and how its calendars are. */
 type GroupProps = CalendarListProps & { drag: DragProps; bindDrag: BindDrag }
+
+/**
+ * Folds an account's calendars away, so a long list does not push the accounts under it out of view. It
+ * only hides the list: the calendars stay shown or hidden, and their events stay in the calendar. While
+ * the list is folded the button stays in view at the end of the heading, so the account does not look empty.
+ */
+function CollapseButton({
+  name,
+  collapsed,
+  onCollapse,
+}: {
+  name: string
+  collapsed: boolean
+  onCollapse: () => void
+}): JSX.Element {
+  return (
+    <button
+      type="button"
+      className="account-remove account-collapse"
+      title={collapsed ? 'Show calendars' : 'Hide calendars'}
+      aria-label={`${collapsed ? 'Show' : 'Hide'} the calendars of ${name}`}
+      aria-expanded={!collapsed}
+      onClick={onCollapse}
+    >
+      <svg viewBox="0 0 16 16">
+        <path d={collapsed ? 'M6 3.5 10.5 8 6 12.5' : 'M3.5 6 8 10.5 12.500 6'} />
+      </svg>
+    </button>
+  )
+}
 
 /** The `+` on a group: imports a file into it. Not there for a group with no calendar to write to. */
 function ImportButton({
@@ -132,8 +166,10 @@ function AccountGroup({
   index,
   errors,
   drag,
+  groupKey,
   ...props
 }: GroupProps & {
+  groupKey: string
   account: AccountWithCalendars
   calendars: AccountCalendar[]
   index: number
@@ -141,6 +177,7 @@ function AccountGroup({
 }): JSX.Element {
   const own = errors.filter((e) => belongsTo(e.sourceId, account.id))
   const ids = calendars.map((c) => c.id)
+  const collapsed = props.isCollapsed(groupKey)
   return (
     <li className="account-group" {...drag}>
       <div className="account account-header" data-group-header>
@@ -163,6 +200,7 @@ function AccountGroup({
             !
           </button>
         )}
+
         <ImportButton name={account.email} calendars={calendars} onImport={props.onImport} />
         <button
           type="button"
@@ -177,8 +215,15 @@ function AccountGroup({
             <path d="m4 4 8 8M12 4l-8 8" />
           </svg>
         </button>
+        <CollapseButton
+          name={account.email}
+          collapsed={collapsed}
+          onCollapse={() => {
+            props.onCollapse(groupKey)
+          }}
+        />
       </div>
-      <ul className="account-list">
+      <ul className="account-list" hidden={collapsed}>
         {calendars.map((c) => (
           <CalendarRow
             key={c.id}
@@ -343,9 +388,11 @@ function MacGroup({
   account,
   calendars,
   drag,
+  groupKey,
   ...props
-}: GroupProps & { account: string; calendars: MacCalendar[] }): JSX.Element {
+}: GroupProps & { groupKey: string; account: string; calendars: MacCalendar[] }): JSX.Element {
   const ids = calendars.map((c) => c.id)
+  const collapsed = props.isCollapsed(groupKey)
   return (
     <li className="account-group" {...drag}>
       <div className="account account-header" data-group-header>
@@ -355,9 +402,17 @@ function MacGroup({
           </span>
           <span className="account-provider">This Mac</span>
         </span>
+
         <ImportButton name={macAccountName(account)} calendars={calendars} onImport={props.onImport} />
+        <CollapseButton
+          name={macAccountName(account)}
+          collapsed={collapsed}
+          onCollapse={() => {
+            props.onCollapse(groupKey)
+          }}
+        />
       </div>
-      <ul className="account-list">
+      <ul className="account-list" hidden={collapsed}>
         {calendars.map((c) => (
           <CalendarRow
             key={c.id}
@@ -421,13 +476,21 @@ function MacAccess({
 function Group({ group, ...props }: GroupProps & { group: SidebarGroup; errors: SourceError[] }): JSX.Element {
   switch (group.kind) {
     case 'account':
-      return <AccountGroup {...props} account={group.account} calendars={group.calendars} index={group.index} />
+      return (
+        <AccountGroup
+          {...props}
+          groupKey={group.key}
+          account={group.account}
+          calendars={group.calendars}
+          index={group.index}
+        />
+      )
     case 'people':
       return <PeopleGroup {...props} people={group.calendars} />
     case 'feeds':
       return <FeedGroup {...props} feeds={group.calendars} />
     case 'mac':
-      return <MacGroup {...props} account={group.account} calendars={group.calendars} />
+      return <MacGroup {...props} groupKey={group.key} account={group.account} calendars={group.calendars} />
     default: {
       const unhandled: never = group
       throw new TypeError(`Unknown sidebar group: ${String(unhandled)}`)

@@ -15,6 +15,7 @@ import { sidebarGroups, standsAlone } from './sidebar-order'
 import { readJsonSetting, writeSetting } from './storage'
 
 const HIDDEN_KEY = 'hidden-accounts'
+const COLLAPSED_KEY = 'collapsed-groups'
 const ORDER_KEY = 'sidebar-order'
 /** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
 const FALLBACK_COLOR = '#8e8e93'
@@ -54,6 +55,9 @@ export interface Sources {
   reorder: (keys: string[]) => void
   isVisible: (sourceId: string) => boolean
   toggle: (sourceId: string) => void
+  /** The accounts whose list of calendars is folded away in the sidebar, by group key; kept between launches. */
+  collapsed: Pick<Store<ReadonlySet<string>>, 'get' | 'subscribe'>
+  toggleCollapsed: (key: string) => void
   /** Hides every listed calendar except this one. */
   showOnly: (sourceId: string) => void
   colorOf: (sourceId: string) => string
@@ -73,6 +77,7 @@ export function createSources(client: QueryClient): Sources {
     hidden.setState(() => next)
     writeSetting(HIDDEN_KEY, JSON.stringify([...next]))
   }
+  const collapsed = createStore<ReadonlySet<string>>(new Set(readJsonSetting<string[]>(COLLAPSED_KEY, [])))
   const order = createStore<string[]>(readJsonSetting<string[]>(ORDER_KEY, []))
   const accounts = (): AccountsResult['accounts'] =>
     client.getQueryData<AccountsResult>(accountsQuery.queryKey)?.accounts ?? []
@@ -141,6 +146,13 @@ export function createSources(client: QueryClient): Sources {
       writeSetting(ORDER_KEY, JSON.stringify(next))
     },
     isVisible: (sourceId) => !hidden.get().has(sourceId),
+    collapsed,
+    toggleCollapsed(key) {
+      const next = new Set(collapsed.get())
+      if (!next.delete(key)) next.add(key)
+      collapsed.setState(() => next)
+      writeSetting(COLLAPSED_KEY, JSON.stringify([...next]))
+    },
     toggle(sourceId) {
       const next = new Set(hidden.get())
       if (!next.delete(sourceId)) next.add(sourceId)
