@@ -11,7 +11,7 @@ const COLORS = [
   ['line-strong', 'The edge of a field'],
   ['text', 'Text'],
   ['text-2', 'Text of less weight'],
-  ['text-3', 'A placeholder'],
+  ['text-3', 'The faintest text'],
   ['accent', 'The button that acts'],
   ['on-accent', 'Text on that button'],
   ['now', 'Today, and the line of the present time'],

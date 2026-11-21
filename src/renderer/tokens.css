@@ -33,6 +33,17 @@
     0 3px 6px light-dark(rgba(15, 15, 15, 0.1), rgba(0, 0, 0, 0.3)),
     0 9px 24px light-dark(rgba(15, 15, 15, 0.2), rgba(0, 0, 0, 0.4));
 
+  /* Parts of controls that are not one of the colors above in every theme. */
+  --mc-button: light-dark(transparent, rgba(255, 255, 255, 0.036));
+  --mc-input: light-dark(rgba(227, 226, 224, 0.2), rgba(255, 255, 255, 0.036));
+  --mc-knob: light-dark(#ffffff, rgba(255, 255, 255, 0.87));
+  --mc-danger: light-dark(rgba(235, 87, 87, 0.1), rgba(235, 87, 87, 0.2));
+  --mc-on-danger: var(--mc-bad);
+
+  --mc-control-h: 28px;
+  --mc-control-h-s: 24px;
+  --mc-control-text: 0.75rem;
+
   --mc-r-s: 6px;
   --mc-r-m: 8px;
   --mc-r-l: 10px;
