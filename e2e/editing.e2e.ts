@@ -21,7 +21,7 @@ test('moves an event to another calendar of the same account', async ({ page, go
   await page.getByRole('button', { name: 'Edit' }).click()
 
   const dialog = page.getByRole('dialog')
-  await pick(dialog, 'Calendar', `Team · ${EMAIL}`)
+  await pick(dialog, 'Calendar', 'Team')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
 
@@ -110,9 +110,9 @@ test('creates a working location, and offers types only on the main calendar', a
   await lane.dblclick({ position: { x: 20, y: 300 } })
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: 'More options' }).click()
-  await pick(dialog, 'Calendar', `Team · ${EMAIL}`)
+  await pick(dialog, 'Calendar', 'Team')
   await expect(dialog.getByRole('radiogroup', { name: 'Type' })).toHaveCount(0)
-  await pick(dialog, 'Calendar', `${EMAIL} · ${EMAIL}`)
+  await pick(dialog, 'Calendar', EMAIL)
 
   await dialog.getByRole('radio', { name: 'Working location' }).click()
   await pick(dialog, 'Place', 'Office')

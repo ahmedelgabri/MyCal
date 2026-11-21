@@ -30,15 +30,22 @@ function groupsOf<Value extends string>(options: ListOption<Value>[]): Group<Val
   return groups
 }
 
-function Content<Value extends string>({ option }: { option: ListOption<Value> }): JSX.Element {
+function Content<Value extends string>({
+  option,
+  withHint,
+}: {
+  option: ListOption<Value>
+  /** In the field. In the list a group's name already says it. */
+  withHint: boolean
+}): JSX.Element {
   return (
     <>
       {option.color !== undefined && (
-        <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: option.color }} />
+        <span className="size-2.5 shrink-0 rounded-(--mc-check-r)" style={{ background: option.color }} />
       )}
       <span className="min-w-0 truncate">
         {option.label}
-        {option.hint !== undefined && <span className="text-(--mc-text-2)"> {option.hint}</span>}
+        {withHint && option.hint !== undefined && <span className="text-(--mc-text-2)"> {option.hint}</span>}
       </span>
     </>
   )
@@ -77,7 +84,7 @@ export function List<Value extends string>({
         )}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
-          {chosen && <Content option={chosen} />}
+          {chosen && <Content option={chosen} withHint />}
         </span>
         <UpDown className="size-3.5 shrink-0 text-(--mc-text-2)" />
       </Select.Trigger>
@@ -96,7 +103,7 @@ export function List<Value extends string>({
                     className="flex min-h-7 cursor-default items-center gap-2 rounded-(--mc-r-s) px-2 outline-none select-none data-highlighted:bg-(--mc-hover)"
                   >
                     <Select.ItemText className="flex min-w-0 flex-1 items-center gap-2">
-                      <Content option={option} />
+                      <Content option={option} withHint={option.group === undefined} />
                     </Select.ItemText>
                     <Select.ItemIndicator>
                       <Tick className="size-3.5 stroke-2" />
