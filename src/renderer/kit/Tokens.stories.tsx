@@ -22,7 +22,7 @@ const COLORS = [
   ['ring', 'Keyboard focus'],
 ] as const
 
-const RADII = ['r-s', 'r-m', 'r-l'] as const
+const RADII = ['r-s', 'r-m', 'r-l', 'r-xl'] as const
 
 function Tokens(): JSX.Element {
   return (

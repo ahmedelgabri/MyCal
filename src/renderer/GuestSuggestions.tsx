@@ -1,15 +1,8 @@
 import type { JSX } from 'react'
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from './components/ui/dialog'
 import { errorText } from './errors'
 import { Button } from './kit/Button'
+import { Dialog, DialogActions } from './kit/Dialog'
 import { openPopup } from './popup'
 import type { SettingsStore } from './settings'
 
@@ -18,45 +11,43 @@ const SCOPES = ['contacts.readonly', 'contacts.other.readonly', 'directory.reado
 function Setup({ accounts, close }: { accounts: string[]; close: (go: boolean | null) => void }): JSX.Element {
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) close(null)
+      title="Suggest guests from Google contacts"
+      description={
+        <>
+          MyCal reads the names and mail addresses of your contacts, the people you wrote to and, at work, your
+          organization. It keeps them on this Mac only, to suggest guests while you type.
+        </>
+      }
+      width="form"
+      onClose={() => {
+        close(null)
       }}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Suggest guests from Google contacts</DialogTitle>
-          <DialogDescription>
-            MyCal reads the names and mail addresses of your contacts, the people you wrote to and, at work, your
-            organization. It keeps them on this Mac only, to suggest guests while you type.
-          </DialogDescription>
-        </DialogHeader>
-        <ol className="grid list-decimal gap-1.5 pl-5 text-sm">
-          <li>
-            In your Google Cloud project, enable the <strong>People API</strong>.
-          </li>
-          <li>
-            Under Data Access, add the scopes{' '}
-            {SCOPES.map((scope, i) => (
-              <span key={scope}>
-                {i > 0 && ', '}
-                <code>{scope}</code>
-              </span>
-            ))}
-            .
-          </li>
-          <li>
-            Click Continue. Your browser opens once for each account
-            {accounts.length > 0 && ` (${accounts.join(', ')})`}, so you can allow it.
-          </li>
-        </ol>
-        <DialogFooter>
-          <Button onClick={() => close(null)}>Cancel</Button>
-          <Button look="primary" onClick={() => close(true)}>
-            Continue
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      <ol className="grid list-decimal gap-1.5 pl-5 text-sm">
+        <li>
+          In your Google Cloud project, enable the <strong>People API</strong>.
+        </li>
+        <li>
+          Under Data Access, add the scopes{' '}
+          {SCOPES.map((scope, i) => (
+            <span key={scope}>
+              {i > 0 && ', '}
+              <code>{scope}</code>
+            </span>
+          ))}
+          .
+        </li>
+        <li>
+          Click Continue. Your browser opens once for each account
+          {accounts.length > 0 && ` (${accounts.join(', ')})`}, so you can allow it.
+        </li>
+      </ol>
+      <DialogActions>
+        <Button onClick={() => close(null)}>Cancel</Button>
+        <Button look="primary" onClick={() => close(true)}>
+          Continue
+        </Button>
+      </DialogActions>
     </Dialog>
   )
 }

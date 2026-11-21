@@ -52,6 +52,7 @@
   --mc-r-s: 6px;
   --mc-r-m: 8px;
   --mc-r-l: 10px;
+  --mc-r-xl: 14px;
 
   --mc-font: 'Inter Variable', -apple-system, BlinkMacSystemFont, sans-serif;
   --mc-display: var(--mc-font);

@@ -1,10 +1,10 @@
 import { useSelector } from '@tanstack/react-store'
 import { useLayoutEffect, useState, type JSX, type ReactNode } from 'react'
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from './components/ui/dialog'
 import { openGoogleSetup } from './GoogleSetup'
 import { enableGuestSuggestions } from './GuestSuggestions'
 import { Button } from './kit/Button'
+import { Dialog } from './kit/Dialog'
 import { TextField } from './kit/Field'
 import { List } from './kit/List'
 import { Switch } from './kit/Switch'
@@ -258,106 +258,103 @@ function MacContactsToggle({ store }: StoreProps): JSX.Element {
 function SettingsDialog({ store, onClose }: StoreProps & { onClose: () => void }): JSX.Element {
   return (
     <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose()
+      title="Settings"
+      className="max-h-[85vh]"
+      closeButton
+      onClose={() => {
+        onClose()
       }}
     >
-      <DialogContent className="max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Settings</DialogTitle>
-        </DialogHeader>
-        <Section title="General">
-          <Toggle store={store} name="openAtLogin" label="Open at login, in the menu bar" />
-          <Toggle store={store} name="checkForUpdates" label="Tell me when a newer MyCal is out" />
-        </Section>
-        <Section title="Notifications">
-          <Toggle store={store} name="notifications" label="Notify me before events" />
-          <NotificationCheck />
-        </Section>
-        <Section title="Appearance">
-          <Choice
-            store={store}
-            name="appearance"
-            label="Theme"
-            choices={[
-              { label: 'System', value: 'system' },
-              { label: 'Light', value: 'light' },
-              { label: 'Dark', value: 'dark' },
-            ]}
-          />
-        </Section>
-        <Section title="Calendar">
-          <Choice store={store} name="weekStart" label="Week starts on" choices={WEEKDAYS} />
-          <Choice
-            store={store}
-            name="dayCount"
-            label="Days in the days view (keys 2 to 6)"
-            choices={DAY_COUNTS.map((count) => ({ label: `${count} days`, value: count }))}
-          />
-          <Choice
-            store={store}
-            name="use24Hour"
-            label="Time format"
-            choices={[
-              { label: '24 hour (13:00)', value: true },
-              { label: '12 hour (1:00 PM)', value: false },
-            ]}
-          />
-          <Choice
-            store={store}
-            name="feedRefreshMinutes"
-            label="Fetch calendars from links every"
-            choices={[1, 5, 10, 15, 30].map((minutes) => ({
-              label: minutes === 1 ? '1 minute' : `${minutes} minutes`,
-              value: minutes,
-            }))}
-          />
-          <Toggle store={store} name="showWeekends" label="Show weekends" />
-          <Toggle store={store} name="showWeekNumbers" label="Show week numbers" />
-          <Toggle store={store} name="shadeWorkingHours" label="Shade time outside working hours" />
-          <div className={ROW}>
-            <span>Working hours</span>
-            <span className="flex items-center gap-1.5 text-muted-foreground">
-              <TimeInput store={store} name="workStart" label="Working hours start" />–
-              <TimeInput store={store} name="workEnd" label="Working hours end" />
-            </span>
-          </div>
-        </Section>
-        <Section title="Events">
-          <GuestSuggestionsToggle store={store} />
-          <MacContactsToggle store={store} />
-          <Toggle store={store} name="showDeclined" label="Show declined events" />
-          <Toggle store={store} name="showWorkingLocation" label="Show working location" />
-        </Section>
-        <Shortcuts store={store} />
-        <Section title="Google project">
-          <div className={ROW}>
-            <span>Client ID and secret for signing in</span>
-            <Button
-              size="s"
-              onClick={() => {
-                void openGoogleSetup()
-              }}
-            >
-              Change…
-            </Button>
-          </div>
-        </Section>
-        <Section title="Sidebar">
-          <Choice
-            store={store}
-            name="sidebarSide"
-            label="Position"
-            choices={[
-              { label: 'Right', value: 'right' },
-              { label: 'Left', value: 'left' },
-            ]}
-          />
-          <Toggle store={store} name="sidebarHidden" label="Hide sidebar (⌘\\)" />
-          <Toggle store={store} name="revealSidebarAtEdge" label="When hidden, show it at the window edge" />
-        </Section>
-      </DialogContent>
+      <Section title="General">
+        <Toggle store={store} name="openAtLogin" label="Open at login, in the menu bar" />
+        <Toggle store={store} name="checkForUpdates" label="Tell me when a newer MyCal is out" />
+      </Section>
+      <Section title="Notifications">
+        <Toggle store={store} name="notifications" label="Notify me before events" />
+        <NotificationCheck />
+      </Section>
+      <Section title="Appearance">
+        <Choice
+          store={store}
+          name="appearance"
+          label="Theme"
+          choices={[
+            { label: 'System', value: 'system' },
+            { label: 'Light', value: 'light' },
+            { label: 'Dark', value: 'dark' },
+          ]}
+        />
+      </Section>
+      <Section title="Calendar">
+        <Choice store={store} name="weekStart" label="Week starts on" choices={WEEKDAYS} />
+        <Choice
+          store={store}
+          name="dayCount"
+          label="Days in the days view (keys 2 to 6)"
+          choices={DAY_COUNTS.map((count) => ({ label: `${count} days`, value: count }))}
+        />
+        <Choice
+          store={store}
+          name="use24Hour"
+          label="Time format"
+          choices={[
+            { label: '24 hour (13:00)', value: true },
+            { label: '12 hour (1:00 PM)', value: false },
+          ]}
+        />
+        <Choice
+          store={store}
+          name="feedRefreshMinutes"
+          label="Fetch calendars from links every"
+          choices={[1, 5, 10, 15, 30].map((minutes) => ({
+            label: minutes === 1 ? '1 minute' : `${minutes} minutes`,
+            value: minutes,
+          }))}
+        />
+        <Toggle store={store} name="showWeekends" label="Show weekends" />
+        <Toggle store={store} name="showWeekNumbers" label="Show week numbers" />
+        <Toggle store={store} name="shadeWorkingHours" label="Shade time outside working hours" />
+        <div className={ROW}>
+          <span>Working hours</span>
+          <span className="flex items-center gap-1.5 text-muted-foreground">
+            <TimeInput store={store} name="workStart" label="Working hours start" />–
+            <TimeInput store={store} name="workEnd" label="Working hours end" />
+          </span>
+        </div>
+      </Section>
+      <Section title="Events">
+        <GuestSuggestionsToggle store={store} />
+        <MacContactsToggle store={store} />
+        <Toggle store={store} name="showDeclined" label="Show declined events" />
+        <Toggle store={store} name="showWorkingLocation" label="Show working location" />
+      </Section>
+      <Shortcuts store={store} />
+      <Section title="Google project">
+        <div className={ROW}>
+          <span>Client ID and secret for signing in</span>
+          <Button
+            size="s"
+            onClick={() => {
+              void openGoogleSetup()
+            }}
+          >
+            Change…
+          </Button>
+        </div>
+      </Section>
+      <Section title="Sidebar">
+        <Choice
+          store={store}
+          name="sidebarSide"
+          label="Position"
+          choices={[
+            { label: 'Right', value: 'right' },
+            { label: 'Left', value: 'left' },
+          ]}
+        />
+        <Toggle store={store} name="sidebarHidden" label="Hide sidebar (⌘\\)" />
+        <Toggle store={store} name="revealSidebarAtEdge" label="When hidden, show it at the window edge" />
+      </Section>
     </Dialog>
   )
 }

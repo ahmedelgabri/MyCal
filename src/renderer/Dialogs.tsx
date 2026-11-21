@@ -10,13 +10,13 @@ import type {
   EventFields,
   WorkingLocation,
 } from '../shared/types'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog'
 import { ContactLine, useContactSuggestions } from './contact-suggestions'
 import { fieldsFromForm, formValues, monthPlace, withGuest, type EventKind, type FormValues } from './editing'
 import { Button } from './kit/Button'
 import { Checkbox } from './kit/Checkbox'
 import { Choices } from './kit/Choices'
 import type { Choice } from './kit/Choices'
+import { Dialog, DialogActions } from './kit/Dialog'
 import { TextArea, TextField } from './kit/Field'
 import { List } from './kit/List'
 import { openPopup } from './popup'
@@ -31,7 +31,7 @@ export type Close<T> = (value: T | null) => void
 export function Modal<T>({
   close,
   title,
-  className,
+  width,
   initialFocus,
   form = false,
   dirty = false,
@@ -39,7 +39,7 @@ export function Modal<T>({
 }: {
   close: Close<T>
   title: string
-  className?: string
+  width?: 'question' | 'form' | 'wide'
   form?: boolean
   /** The user changed something in the form. */
   dirty?: boolean
@@ -52,18 +52,15 @@ export function Modal<T>({
   }
   return (
     <Dialog
-      open
-      disablePointerDismissal={form}
-      onOpenChange={(open) => {
-        if (!open) void cancel()
+      title={title}
+      width={width}
+      initialFocus={initialFocus}
+      keepOnClickOutside={form}
+      onClose={() => {
+        void cancel()
       }}
     >
-      <DialogContent className={className} showCloseButton={false} initialFocus={initialFocus}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        {children}
-      </DialogContent>
+      {children}
     </Dialog>
   )
 }
@@ -78,7 +75,7 @@ const SCOPE_TITLES = {
 export async function askScope(kind: keyof typeof SCOPE_TITLES): Promise<EditScope | null> {
   return openPopup<EditScope>((close) => (
     <Modal close={close} title={SCOPE_TITLES[kind]}>
-      <DialogFooter>
+      <DialogActions>
         <Button onClick={() => close(null)}>Cancel</Button>
         <Button look={kind === 'delete' ? 'danger' : 'plain'} onClick={() => close('all')}>
           All events
@@ -86,7 +83,7 @@ export async function askScope(kind: keyof typeof SCOPE_TITLES): Promise<EditSco
         <Button look="primary" onClick={() => close('this')}>
           This event
         </Button>
-      </DialogFooter>
+      </DialogActions>
     </Modal>
   ))
 }
@@ -101,13 +98,13 @@ const EMAIL_GUESTS = {
 export async function askEmailGuests(kind: keyof typeof EMAIL_GUESTS): Promise<boolean | null> {
   return openPopup<boolean>((close) => (
     <Modal close={close} title={EMAIL_GUESTS[kind]}>
-      <DialogFooter>
+      <DialogActions>
         <Button onClick={() => close(null)}>Cancel</Button>
         <Button onClick={() => close(false)}>Don’t send</Button>
         <Button look="primary" onClick={() => close(true)}>
           Send
         </Button>
-      </DialogFooter>
+      </DialogActions>
     </Modal>
   ))
 }
@@ -119,12 +116,12 @@ export const confirmDiscard = async (): Promise<boolean> => confirmAction('Disca
 export async function confirmAction(question: string, action: string): Promise<boolean> {
   const result = await openPopup<true>((close) => (
     <Modal close={close} title={question}>
-      <DialogFooter>
+      <DialogActions>
         <Button onClick={() => close(null)}>Cancel</Button>
         <Button look="danger" onClick={() => close(true)}>
           {action}
         </Button>
-      </DialogFooter>
+      </DialogActions>
     </Modal>
   ))
   return result === true
@@ -164,12 +161,12 @@ function Prompt({
             setText(e.currentTarget.value)
           }}
         />
-        <DialogFooter>
+        <DialogActions>
           <Button onClick={() => close(null)}>Cancel</Button>
           <Button look="primary" type="submit">
             Save
           </Button>
-        </DialogFooter>
+        </DialogActions>
       </form>
     </Modal>
   )
@@ -183,7 +180,7 @@ function FeedDialog({ close }: { close: Close<{ link: string; title: string }> }
     <Modal
       close={close}
       title="Add a calendar from a link"
-      className="sm:max-w-md"
+      width="form"
       initialFocus={field}
       form
       dirty={link !== '' || title !== ''}
@@ -223,12 +220,12 @@ function FeedDialog({ close }: { close: Close<{ link: string; title: string }> }
             }}
           />
         </Row>
-        <DialogFooter>
+        <DialogActions>
           <Button onClick={() => close(null)}>Cancel</Button>
           <Button look="primary" type="submit">
             Add
           </Button>
-        </DialogFooter>
+        </DialogActions>
       </form>
     </Modal>
   )
@@ -283,12 +280,12 @@ function BlockDialog({
         />
       </Row>
       <Choices label="What the block shows" value={mode} options={BLOCK_MODES} onChange={setMode} />
-      <DialogFooter>
+      <DialogActions>
         <Button onClick={() => close(null)}>Cancel</Button>
         <Button look="primary" onClick={() => close({ sourceId, mode })}>
           Block time
         </Button>
-      </DialogFooter>
+      </DialogActions>
     </Modal>
   )
 }
@@ -671,7 +668,7 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
   }
 
   return (
-    <Modal close={close} title={options.title} className="sm:max-w-md" initialFocus={title} form dirty={dirty}>
+    <Modal close={close} title={options.title} width="form" initialFocus={title} form dirty={dirty}>
       <form
         className="grid gap-3"
         onSubmit={(e) => {
@@ -769,12 +766,12 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
           </Row>
         )}
         {error !== null && <p className="text-destructive">{error}</p>}
-        <DialogFooter>
+        <DialogActions>
           <Button onClick={() => close(null)}>Cancel</Button>
           <Button look="primary" type="submit">
             Save
           </Button>
-        </DialogFooter>
+        </DialogActions>
       </form>
     </Modal>
   )

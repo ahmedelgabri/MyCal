@@ -29,7 +29,7 @@ test('keeps long text inside the popover, and the popover inside the window', as
   const location = page.locator('.popover-location')
   await expect(location).toBeVisible()
   expect(await location.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
-  const popover = page.locator('[data-slot="popover-content"]')
+  const popover = page.getByRole('dialog', { name: 'Vendor call' })
   expect(await popover.evaluate((box) => box.getBoundingClientRect().bottom <= innerHeight)).toBe(true)
 })
 

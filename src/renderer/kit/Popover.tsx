@@ -42,8 +42,8 @@ export function Popover({
           <BasePopover.Popup
             aria-label={label}
             className={cn(
-              'flex max-h-[calc(100vh-1rem)] w-72 flex-col gap-3 overflow-y-auto wrap-anywhere',
-              'rounded-(--mc-r-l) bg-(--mc-surface) p-3 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none',
+              'flex max-h-[calc(100vh-1rem)] w-72 flex-col gap-4 overflow-y-auto wrap-anywhere',
+              'rounded-(--mc-r-l) bg-(--mc-surface) p-2.5 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none',
               className,
             )}
           >

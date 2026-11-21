@@ -1,17 +1,10 @@
 import { useState, type JSX } from 'react'
 
 import type { GoogleClientStatus } from '../shared/types'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from './components/ui/dialog'
 import { confirmDiscard } from './Dialogs'
 import { errorText } from './errors'
 import { Button } from './kit/Button'
+import { Dialog, DialogActions } from './kit/Dialog'
 import { TextField } from './kit/Field'
 import { openPopup } from './popup'
 
@@ -49,81 +42,78 @@ function GoogleSetup({
 
   return (
     <Dialog
-      open
-      // A form: a stray click outside must not lose what was pasted.
-      disablePointerDismissal
-      onOpenChange={(open) => {
-        if (!open) void cancel()
+      title="Connect MyCal to Google"
+      description={
+        <>
+          MyCal signs in to Google through a Google Cloud project of your own. Create one, add an OAuth client of type
+          “Desktop app”, and paste its client ID and secret here.{' '}
+          <a href={GUIDE_URL} target="_blank" rel="noreferrer">
+            Step-by-step guide
+          </a>
+        </>
+      }
+      width="form"
+      keepOnClickOutside
+      onClose={() => {
+        void cancel()
       }}
     >
-      <DialogContent className="sm:max-w-md" showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>Connect MyCal to Google</DialogTitle>
-          <DialogDescription>
-            MyCal signs in to Google through a Google Cloud project of your own. Create one, add an OAuth client of type
-            “Desktop app”, and paste its client ID and secret here.{' '}
-            <a href={GUIDE_URL} target="_blank" rel="noreferrer">
-              Step-by-step guide
-            </a>
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void save()
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        <TextField
+          type="text"
+          aria-label="Client ID"
+          placeholder="Client ID"
+          autoComplete="off"
+          spellCheck={false}
+          value={id}
+          onChange={(e) => {
+            setId(e.currentTarget.value)
           }}
-        >
-          <TextField
-            type="text"
-            aria-label="Client ID"
-            placeholder="Client ID"
-            autoComplete="off"
-            spellCheck={false}
-            value={id}
-            onChange={(e) => {
-              setId(e.currentTarget.value)
-            }}
-          />
-          <TextField
-            type="password"
-            aria-label="Client secret"
-            placeholder="Client secret"
-            autoComplete="off"
-            value={secret}
-            onChange={(e) => {
-              setSecret(e.currentTarget.value)
-            }}
-          />
-          <p className="text-muted-foreground">
-            Both are stored on this Mac only, encrypted with a key in your macOS Keychain.
-          </p>
-          {error !== null && <p className="text-destructive">{error}</p>}
-          <DialogFooter>
-            {status.source === 'saved' && (
-              <Button
-                look="quiet"
-                className="mr-auto"
-                onClick={() => {
-                  void remove()
-                }}
-              >
-                Remove
-              </Button>
-            )}
+        />
+        <TextField
+          type="password"
+          aria-label="Client secret"
+          placeholder="Client secret"
+          autoComplete="off"
+          value={secret}
+          onChange={(e) => {
+            setSecret(e.currentTarget.value)
+          }}
+        />
+        <p className="text-muted-foreground">
+          Both are stored on this Mac only, encrypted with a key in your macOS Keychain.
+        </p>
+        {error !== null && <p className="text-destructive">{error}</p>}
+        <DialogActions>
+          {status.source === 'saved' && (
             <Button
+              look="quiet"
+              className="mr-auto"
               onClick={() => {
-                close(null)
+                void remove()
               }}
             >
-              Not now
+              Remove
             </Button>
-            <Button look="primary" type="submit">
-              Save
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+          )}
+          <Button
+            onClick={() => {
+              close(null)
+            }}
+          >
+            Not now
+          </Button>
+          <Button look="primary" type="submit">
+            Save
+          </Button>
+        </DialogActions>
+      </form>
     </Dialog>
   )
 }

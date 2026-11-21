@@ -1,6 +1,6 @@
 import { Menu as BaseMenu } from '@base-ui/react/menu'
 import { useRef } from 'react'
-import type { JSX } from 'react'
+import type { JSX, ReactNode } from 'react'
 
 import type { ContextMenuItem } from '../../shared/types'
 
@@ -87,6 +87,36 @@ export function Menu({
         >
           <BaseMenu.Popup className={POPUP}>
             <Items items={items} onChoose={finish} />
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
+  )
+}
+
+/** A button that opens a menu under it. `onChoose` gets the chosen item's ID. */
+export function MenuButton({
+  id,
+  className,
+  items,
+  onChoose,
+  children,
+}: {
+  id?: string
+  className?: string
+  items: ContextMenuItem[]
+  onChoose: (id: string) => void
+  children: ReactNode
+}): JSX.Element {
+  return (
+    <BaseMenu.Root>
+      <BaseMenu.Trigger id={id} className={className}>
+        {children}
+      </BaseMenu.Trigger>
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner align="start" sideOffset={4} className="z-50">
+          <BaseMenu.Popup className={POPUP}>
+            <Items items={items} onChoose={onChoose} />
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>

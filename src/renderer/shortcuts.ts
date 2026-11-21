@@ -59,9 +59,7 @@ function onKeyDown({ view, showDays, keys, selectedEvent, remove }: ShortcutDeps
     // in this sense: Delete removes the event it shows.
     if (
       e.target instanceof Element &&
-      e.target.closest(
-        'input, textarea, select, [contenteditable], [data-slot="dialog-content"], [role="listbox"], [role="menu"]',
-      )
+      e.target.closest('input, textarea, select, [contenteditable], [data-dialog], [role="listbox"], [role="menu"]')
     )
       return
     const pressed = keyFromEvent(e)

@@ -4,10 +4,10 @@ import type { CSSProperties, JSX } from 'react'
 import { meetingLink } from '../shared/meeting'
 import { isMacSource } from '../shared/sources'
 import type { CalendarEvent, Guest, InviteReply, InviteResponse } from '../shared/types'
-import { AnchoredPopover } from './AnchoredPopover'
 import { formatEventTime } from './dates'
 import { Icon, ICONS } from './icons'
 import { Button } from './kit/Button'
+import { Popover as KitPopover } from './kit/Popover'
 
 const RESPONSE_LABELS: Record<InviteResponse, string> = {
   pending: 'Not answered',
@@ -230,7 +230,7 @@ export function createEventPopover(options: Options): EventPopover {
     const state = useSelector(shown)
     if (!state) return null
     return (
-      <AnchoredPopover
+      <KitPopover
         // A new popover for each event, so it is placed again.
         key={`${state.event.sourceId}|${state.event.id}`}
         anchor={state.anchor}
@@ -242,7 +242,7 @@ export function createEventPopover(options: Options): EventPopover {
         <div style={{ '--ev': options.describeSource(state.event.sourceId).color } as CSSProperties}>
           <Details event={state.event} options={options} />
         </div>
-      </AnchoredPopover>
+      </KitPopover>
     )
   }
 

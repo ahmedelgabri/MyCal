@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 
-import { AnchoredPopover } from './AnchoredPopover'
+import { Popover } from './kit/Popover'
 import { openPopup } from './popup'
 
 /** Google Calendar's calendar colors, so a color picked here looks familiar there too. */
@@ -29,7 +29,7 @@ function ColorPicker({
   close: (color: string | null) => void
 }): JSX.Element {
   return (
-    <AnchoredPopover
+    <Popover
       anchor={anchor}
       side="bottom"
       align="end"
@@ -56,7 +56,7 @@ function ColorPicker({
           />
         ))}
       </div>
-    </AnchoredPopover>
+    </Popover>
   )
 }
 

@@ -1,12 +1,12 @@
 import { useState, type JSX } from 'react'
 
 import type { CalendarChoice, CalendarEvent, ImportedEvent, ImportedSeries, ImportFile } from '../shared/types'
-import { DialogFooter } from './components/ui/dialog'
 import { formatEventTime, formatTime } from './dates'
 import { calendarOptions, Modal, Row, type Close } from './Dialogs'
 import { alreadyOn, canTake, repeatText } from './import-events'
 import { Button } from './kit/Button'
 import { Choices } from './kit/Choices'
+import { DialogActions } from './kit/Dialog'
 import { List } from './kit/List'
 import { openPopup } from './popup'
 
@@ -164,7 +164,7 @@ function ImportDialog({
   const first = file.events.at(0)
   const last = file.events.at(-1)
   return (
-    <Modal close={close} title={one ? 'Add event' : 'Import events'} className="sm:max-w-xl" form>
+    <Modal close={close} title={one ? 'Add event' : 'Import events'} width="wide" form>
       {one ? (
         <EventCard
           event={only}
@@ -223,7 +223,7 @@ function ImportDialog({
         </div>
       )}
       <p className="text-muted-foreground">Guests are not copied, and nothing is sent to anyone.</p>
-      <DialogFooter>
+      <DialogActions>
         <Button onClick={() => close(null)}>Cancel</Button>
         <Button
           look="primary"
@@ -232,7 +232,7 @@ function ImportDialog({
         >
           {one ? 'Add to calendar' : `Import ${chosen.length} ${chosen.length === 1 ? 'event' : 'events'}`}
         </Button>
-      </DialogFooter>
+      </DialogActions>
     </Modal>
   )
 }

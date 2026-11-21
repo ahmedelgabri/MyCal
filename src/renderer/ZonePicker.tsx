@@ -1,8 +1,8 @@
 import type { JSX } from 'react'
 import { useMemo, useState } from 'react'
 
-import { AnchoredPopover } from './AnchoredPopover'
 import { formatTime } from './dates'
+import { Popover } from './kit/Popover'
 import { openPopup } from './popup'
 import { SearchList } from './SearchList'
 import { searchZones, zoneCatalog } from './zone-columns'
@@ -24,7 +24,7 @@ function ZonePicker({
   const results = useMemo(() => searchZones(catalog, query).slice(0, MAX_RESULTS), [catalog, query])
 
   return (
-    <AnchoredPopover
+    <Popover
       anchor={anchor}
       side="bottom"
       label="Add time zone"
@@ -55,7 +55,7 @@ function ZonePicker({
           </>
         )}
       </SearchList>
-    </AnchoredPopover>
+    </Popover>
   )
 }
 

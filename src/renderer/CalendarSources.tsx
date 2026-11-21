@@ -12,9 +12,9 @@ import type {
   SourceError,
 } from '../shared/types'
 import { colorFor } from './colors'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './components/ui/dropdown-menu'
 import { ContactLine, useContactSuggestions } from './contact-suggestions'
 import { useDragOrder, type BindDrag, type DragProps } from './drag-order'
+import { MenuButton } from './kit/Menu'
 import { SearchList } from './SearchList'
 import { sidebarGroups, type SidebarGroup } from './sidebar-order'
 import { accountsQuery, feedsQuery, macAccountName, macCalendarsQuery, NO_MAC_CALENDARS, type Sources } from './sources'
@@ -191,27 +191,23 @@ export function AddAccount({
   onAddFeed,
 }: Pick<CalendarSourcesProps, 'onAddAccount' | 'onAddFeed'>): JSX.Element {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger className="add-account" id="add-account">
-        <span className="plus" aria-hidden="true">
-          +
-        </span>
-        Add calendar account
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-auto min-w-44">
-        <DropdownMenuItem
-          data-provider="google"
-          onClick={() => {
-            onAddAccount('google')
-          }}
-        >
-          Google
-        </DropdownMenuItem>
-        <DropdownMenuItem data-provider="ics" onClick={onAddFeed}>
-          Calendar from a link…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <MenuButton
+      id="add-account"
+      className="add-account"
+      items={[
+        { id: 'google', label: 'Google' },
+        { id: 'link', label: 'Calendar from a link…' },
+      ]}
+      onChoose={(id) => {
+        if (id === 'google') onAddAccount('google')
+        else onAddFeed()
+      }}
+    >
+      <span className="plus" aria-hidden="true">
+        +
+      </span>
+      Add calendar account
+    </MenuButton>
   )
 }
 

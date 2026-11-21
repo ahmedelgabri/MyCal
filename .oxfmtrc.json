@@ -14,5 +14,5 @@
   "proseWrap": "never",
   "sortImports": {},
   "sortPackageJson": true,
-  "ignorePatterns": ["pnpm-lock.yaml", "flake.lock", "src/renderer/components/ui/*.tsx", "docs/design/*.html"]
+  "ignorePatterns": ["pnpm-lock.yaml", "flake.lock", "docs/design/*.html"]
 }
