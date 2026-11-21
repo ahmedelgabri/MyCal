@@ -300,13 +300,15 @@ export function fieldsFromForm(values: FormValues): EventFields {
   return { ...common, start: start.toISOString(), end: end.toISOString() }
 }
 
-const LONG_DAY = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
-const UNTIL = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+// A weekday and a last day are calendar days with no time. They are made and read in UTC, so the name
+// does not depend on the Mac's time zone, or on a zone that changed since these were made.
+const LONG_DAY = new Intl.DateTimeFormat(undefined, { weekday: 'long', timeZone: 'UTC' })
+const UNTIL = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 const LIST = new Intl.ListFormat(undefined, { type: 'conjunction' })
 const NTH = ['first', 'second', 'third', 'fourth']
 
 // November 1, 2026 is a Sunday, so day i of that week has getDay() === i.
-const dayName = (weekday: number): string => LONG_DAY.format(new Date(2026, 10, 1 + weekday))
+const dayName = (weekday: number): string => LONG_DAY.format(Date.UTC(2026, 10, 1 + weekday))
 
 /** "Every week", "Every 2 weeks": how often a rule repeats. */
 export const everyText = (rule: Pick<RepeatRule, 'unit' | 'interval'>): string =>
@@ -318,7 +320,7 @@ export function repeatSentence(rule: RepeatRule): string {
   const place = rule.monthly
     ? ` on the ${rule.monthly.week === -1 ? 'last' : NTH[rule.monthly.week - 1]} ${dayName(rule.monthly.weekday)}`
     : ''
-  const until = rule.until === undefined ? '' : `, until ${UNTIL.format(parseLocalDate(rule.until))}`
+  const until = rule.until === undefined ? '' : `, until ${UNTIL.format(new Date(`${rule.until}T00:00:00Z`))}`
   const times = rule.count === undefined ? '' : `, ${rule.count} times`
   return `${everyText(rule)}${days}${place}${until}${times}.`
 }
