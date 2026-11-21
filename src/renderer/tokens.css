@@ -5,7 +5,9 @@
  * light-dark() follows `color-scheme`, which follows macOS or the Appearance setting. It also lets
  * a page force one side by setting `color-scheme` on an element, which a media query cannot do.
  */
-:root {
+/* Also for a part of the page that carries Classic's mark inside another theme, such as a theme's picture. */
+:root,
+[data-theme='classic'] {
   color-scheme: light dark;
 
   --mc-canvas: light-dark(#ffffff, #191919);

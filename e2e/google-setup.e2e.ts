@@ -42,6 +42,11 @@ test.describe('a new user, in a build without a Google client', () => {
     await expect(welcome.getByRole('checkbox', { name: 'Team' })).not.toBeChecked()
     await welcome.getByRole('button', { name: /^Show \d+ calendars?$/u }).click()
 
+    // The look: it changes behind the dialog at once, and stays.
+    await expect(welcome).toContainText('Pick a look')
+    await welcome.getByRole('radio', { name: 'Dial' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dial')
+    await welcome.getByRole('button', { name: 'Continue' }).click()
     await expect(welcome).toContainText('A few things, while you are here')
     await welcome.getByRole('radio', { name: 'Sunday' }).click()
     await welcome.getByRole('button', { name: 'Continue' }).click()
@@ -89,7 +94,7 @@ test.describe('a new user, in a build without a Google client', () => {
     await expect(welcome.getByRole('status')).toContainText('1 event in the next year')
     await welcome.getByRole('button', { name: 'Add calendar' }).click()
 
-    await expect(welcome).toContainText('A few things, while you are here')
+    await expect(welcome).toContainText('Pick a look')
     await expect(page.locator('#feed-section')).toContainText('Work calendar')
   })
 })
@@ -129,6 +134,7 @@ test.describe('only calendars on this Mac, in a build without a Google client', 
     await expect(welcome).toContainText('1 calendar found')
     await expect(welcome.getByRole('group', { name: 'iCloud' }).getByRole('checkbox', { name: 'Home' })).toBeChecked()
     await welcome.getByRole('button', { name: 'Show 1 calendar' }).click()
+    await welcome.getByRole('button', { name: 'Continue' }).click()
     await welcome.getByRole('button', { name: 'Continue' }).click()
     await expect(welcome).toContainText('1 calendar, 1 event this week.')
     await welcome.getByRole('button', { name: 'Open my calendar' }).click()

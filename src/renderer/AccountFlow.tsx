@@ -16,6 +16,7 @@ import {
   GoogleValuesStep,
   GoogleWaitingStep,
   LinkStep,
+  LookStep,
   MacAskStep,
   MacRefusedStep,
   PickStep,
@@ -49,6 +50,7 @@ type Step =
   | { at: 'google-waiting' }
   | { at: 'google-refused'; answer: string }
   | { at: 'link'; link: string; reading: boolean; found?: FeedPreview; name?: string; color?: string; wrong?: string }
+  | { at: 'look' }
   | { at: 'settings' }
   | { at: 'tips'; calendars: number; events: number }
 
@@ -57,7 +59,7 @@ type Place = Step['at'][]
 /**
  * The steps of a path, for the line that says where the user is. A step that is not needed is not on it:
  * macOS already gave the calendars, or MyCal already has a Google project. Only the first run ends with
- * the settings and what is worth knowing.
+ * the look, the settings and what is worth knowing.
  */
 function pathOf(source: Source, known: { mac: boolean; client: boolean }, firstRun: boolean): Place[] {
   const own: Record<Source, Place[]> = {
@@ -69,7 +71,7 @@ function pathOf(source: Source, known: { mac: boolean; client: boolean }, firstR
     ],
     link: [['link']],
   }
-  return [['start'], ...own[source], ...(firstRun ? [['settings'] as Place, ['tips'] as Place] : [])]
+  return [['start'], ...own[source], ...(firstRun ? [['look'] as Place, ['settings'] as Place, ['tips'] as Place] : [])]
 }
 
 const FEED_COLOR = '#d99a1c'
@@ -157,7 +159,7 @@ function Steps({
 
   /** The calendars are there: the first run goes on to its last steps, and a later visit is done. */
   const added = (): void => {
-    if (firstRun) setStep({ at: 'settings' })
+    if (firstRun) setStep({ at: 'look' })
     else close()
   }
 
@@ -418,10 +420,26 @@ function Steps({
       />
     )
   }
+  if (step.at === 'look') {
+    return (
+      <LookStep
+        frame={frame(toStart)}
+        theme={all.theme}
+        onTheme={(theme) => {
+          settings.update({ theme })
+        }}
+        onContinue={() => {
+          setStep({ at: 'settings' })
+        }}
+      />
+    )
+  }
   if (step.at === 'settings') {
     return (
       <FewSettingsStep
-        frame={frame(toStart)}
+        frame={frame(() => {
+          setStep({ at: 'look' })
+        })}
         notifications={all.notifications}
         openAtLogin={all.openAtLogin}
         weekStart={all.weekStart}

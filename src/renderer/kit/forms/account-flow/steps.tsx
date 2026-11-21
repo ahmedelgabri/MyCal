@@ -1,5 +1,6 @@
 import type { JSX, ReactNode } from 'react'
 
+import type { ThemeName } from '../../../settings'
 import { Button } from '../../Button'
 import { Key } from '../../Chip'
 import { Segmented } from '../../Choices'
@@ -7,6 +8,7 @@ import { TextField } from '../../Field'
 import { GoogleG, Lines, LinkIcon, Mac, Pencil, Plus } from '../../icons'
 import { SettingRow } from '../../SettingRows'
 import { Switch } from '../../Switch'
+import { ThemePicker } from '../../ThemePicker'
 import { Row } from '../FormDialog'
 import {
   CalendarPick,
@@ -498,6 +500,36 @@ export function LinkStep({
           “Secret address in iCal format”.
         </Hint>
       )}
+    </FlowShell>
+  )
+}
+
+/** The first run only: which look MyCal has. It changes behind the dialog at once. */
+export function LookStep({
+  frame,
+  theme,
+  onTheme,
+  onContinue,
+}: {
+  frame: Frame
+  theme: ThemeName
+  onTheme: (theme: ThemeName) => void
+  onContinue: () => void
+}): JSX.Element {
+  return (
+    <FlowShell
+      {...frameOf(frame)}
+      head="Make it yours"
+      sub="Four looks. Each has a light and a dark side."
+      title="Pick a look"
+      lead="It changes at once, behind this window. You can pick another in Settings at any time."
+      action={
+        <Button look="primary" onClick={onContinue}>
+          Continue
+        </Button>
+      }
+    >
+      <ThemePicker value={theme} onChange={onTheme} />
     </FlowShell>
   )
 }

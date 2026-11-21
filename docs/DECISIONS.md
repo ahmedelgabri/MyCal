@@ -26,7 +26,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 ## 2026-11-21: One set of design tokens, and a theme is only values
 
-**Decision.** Every color, corner, font and timing has one name in `src/renderer/tokens.css`. A theme gives these names other values and has no CSS of its own. Components are built in Storybook from the tokens, replace the current ones with today's look, and only then get the new themes: Daylight, Pebble, and Dial in Storybook only. Today's look stays as the theme Classic and is the default: a user gets a new look only by choosing it. (At first it was called "legacy" and was to be removed; that was dropped on 2026-11-21.)
+**Decision.** Every color, corner, font and timing has one name in `src/renderer/tokens.css`. A theme gives these names other values and has no CSS of its own. Components are built in Storybook from the tokens, replace the current ones with today's look, and only then get the new themes: Daylight, Pebble and Dial. Dial was in Storybook only at first; since 2026-11-21 it is a theme of the app like the others. Today's look stays as the theme Classic and is the default: a user gets a new look only by choosing it. (At first it was called "legacy" and was to be removed; that was dropped on 2026-11-21.)
 
 **Why.** The app had two sets of color names with the same values written twice, one for the older styles and one for the shadcn components. A theme on top of that would be a third copy. If a theme may change only what a token exposes, a new theme costs one file, and a component cannot look right in one theme and wrong in another.
 

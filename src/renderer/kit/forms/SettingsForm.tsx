@@ -526,6 +526,7 @@ export function SettingsForm({
                 { label: 'Classic', value: 'classic' },
                 { label: 'Daylight', value: 'daylight' },
                 { label: 'Pebble', value: 'pebble' },
+                { label: 'Dial', value: 'dial' },
               ]}
             />
             <Choice

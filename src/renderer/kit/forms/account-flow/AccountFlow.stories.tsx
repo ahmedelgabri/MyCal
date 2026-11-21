@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState, type JSX } from 'react'
 
+import type { ThemeName } from '../../../settings'
 import { FlowDialog, type PickGroup } from './parts'
 import {
   FewSettingsStep,
@@ -10,6 +11,7 @@ import {
   GoogleValuesStep,
   GoogleWaitingStep,
   LinkStep,
+  LookStep,
   MacAskStep,
   MacRefusedStep,
   PickStep,
@@ -202,6 +204,14 @@ export const LinkIsNoCalendar: Story = {
     />
   ),
 }
+
+function Look(): JSX.Element {
+  const [theme, setTheme] = useState<ThemeName>('classic')
+  return <LookStep frame={at(4, 6)} theme={theme} onTheme={setTheme} onContinue={nothing} />
+}
+
+/** The first run only. The pictures work; in the app the window behind changes too. */
+export const PickALook: Story = { render: (): JSX.Element => <Look /> }
 
 function Few(): JSX.Element {
   const [values, setValues] = useState({ notifications: true, openAtLogin: false, weekStart: 1 })
