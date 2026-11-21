@@ -373,7 +373,8 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       const stack = event.extendedProps['stack'] as Stacked['stack']
       // In a day cell only the top copy is drawn: one stripe for each of the other calendars.
       const stripes = (stack?.colors ?? []).slice(1)
-      if (stripes.length > 0 && (event.allDay || hasDayCells(FC_VIEWS[shownView] ?? ''))) {
+      const inDayCell = hasDayCells(FC_VIEWS[shownView] ?? '')
+      if (stripes.length > 0 && (event.allDay || inDayCell)) {
         eventEl.style.boxShadow = stripes
           .map((color, i) => `inset ${(i + 1) * COPY_STRIPE_PX}px 0 0 ${color}`)
           .toReversed()
@@ -381,7 +382,8 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
         eventEl.style.paddingInlineStart = `${stripes.length * COPY_STRIPE_PX}px`
         eventEl.dataset['copies'] = String(stripes.length + 1)
       }
-      if (!event.allDay) overlaps.add(eventEl, event)
+      // Only the time grid draws events over each other. In a day cell they are lines, one under the other.
+      if (!event.allDay && !inDayCell) overlaps.add(eventEl, event)
       eventEl.addEventListener('contextmenu', (e) => {
         e.preventDefault()
         options.onEventContextMenu(original)

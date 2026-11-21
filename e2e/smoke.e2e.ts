@@ -7,6 +7,7 @@ import {
   test,
   today,
   yearDots,
+  boxOf,
   calendarEvents,
   EVENT,
 } from './app'
@@ -167,4 +168,21 @@ test('slides to the next week, and replaces it in place when macOS asks for less
   })
   await page.locator('#next').click()
   expect(await sliding()).toBeGreaterThan(0)
+})
+
+test('keeps two events at the same time in their day in the month view, one under the other', async ({
+  page,
+  google,
+}) => {
+  google.calendars[0]?.events.push({
+    id: 'same-time',
+    summary: 'Team call',
+    start: { dateTime: today(12) },
+    end: { dateTime: today(13) },
+  })
+  await signIn(page)
+  await page.keyboard.press('m')
+  const left = async (title: string): Promise<number> => (await boxOf(calendarEvents(page, title))).x
+  await expect(calendarEvents(page, 'Team call')).toBeVisible()
+  expect(await left('Team call')).toBe(await left('Lunch'))
 })
