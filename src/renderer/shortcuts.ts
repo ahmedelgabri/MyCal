@@ -55,11 +55,13 @@ function onKeyDown({ view, showDays, keys, selectedEvent, remove }: ShortcutDeps
   }
 
   return (e) => {
-    // Typing in a field, an open dialog or an open list is not a shortcut. An event's popover is no dialog
-    // in this sense: Delete removes the event it shows.
+    // While a dialog is open no key is a shortcut, wherever the focus is: a dialog takes the focus a
+    // moment after it shows. An event's popover is no dialog in this sense: Delete removes the event it shows.
+    if (document.querySelector('[data-dialog]')) return
+    // Typing in a field or an open list is not a shortcut either.
     if (
       e.target instanceof Element &&
-      e.target.closest('input, textarea, select, [contenteditable], [data-dialog], [role="listbox"], [role="menu"]')
+      e.target.closest('input, textarea, select, [contenteditable], [role="listbox"], [role="menu"]')
     )
       return
     const pressed = keyFromEvent(e)

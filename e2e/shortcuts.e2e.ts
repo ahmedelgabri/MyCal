@@ -29,6 +29,10 @@ test('reassigns a page shortcut', async ({ app, page }) => {
 test('takes a key pressed in an open dialog as no shortcut', async ({ app, page }) => {
   const thisWeek = await dates(page)
   await expect(await openSettings(app, page)).toBeVisible()
+  // Also while the focus is not in the dialog, as in the moment before the dialog takes it.
+  await page.evaluate(() => {
+    ;(document.activeElement as HTMLElement).blur()
+  })
   await page.keyboard.press('j')
   await page.keyboard.press('Escape')
   await page.keyboard.press('j')
