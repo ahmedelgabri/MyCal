@@ -31,6 +31,7 @@
 }
 
 .dh-date {
+  font-family: var(--mc-display);
   display: grid;
   place-items: center;
   min-width: 26px;
@@ -118,6 +119,31 @@
   color: var(--text);
 }
 
+/*
+ * How an event looks follows the theme: its corners, whether it has a bar of its color at its start, how
+ * strong its fill is, and whether its text takes a shade of its color.
+ *
+ * FullCalendar mixes the event's color with the ground at fixed strengths, for rest, hover and press;
+ * giving it a ground that already has some of the color makes all of them stronger by the same step.
+ */
+.nt-event.nt-event {
+  border-radius: var(--mc-ev-r);
+  border-inline-start-style: var(--mc-ev-bar);
+  --fc-forma-background: light-dark(
+    color-mix(in oklab, var(--fc-event-color) var(--mc-ev-boost-light), var(--mc-grid)),
+    color-mix(in oklab, var(--fc-event-color) var(--mc-ev-boost-dark), var(--mc-grid))
+  );
+  color: color-mix(
+    in oklab,
+    light-dark(
+        oklch(from var(--fc-event-color) 0.36 min(c, 0.13) h),
+        oklch(from var(--fc-event-color) 0.87 min(c, 0.13) h)
+      )
+      var(--mc-ev-ink),
+    currentColor
+  );
+}
+
 /* Past events are paler. In the time grid they stay solid, since events are drawn over each other there. */
 .is-past.is-past:not(.nt-column-event) {
   opacity: 0.55;
@@ -125,7 +151,7 @@
 
 .nt-column-event.is-past {
   border-color: color-mix(in oklab, var(--fc-event-color) 50%, var(--bg));
-  background-color: color-mix(in oklab, var(--fc-event-color) 10%, var(--bg));
+  background-color: color-mix(in oklab, var(--fc-event-color) 10%, var(--fc-forma-background));
 }
 
 .nt-column-event.is-past .ev-title,
@@ -323,7 +349,7 @@
 
 .nt-column-event.nt-column-event {
   border-inline-start-width: 3px;
-  border-radius: 4px;
+  border-radius: var(--mc-ev-r);
 }
 
 /* Title and time sit close together, as in Notion. */
@@ -360,15 +386,7 @@
   margin: 0 4px;
 }
 
-/*
- * An event's corners and the strength of its fill follow the theme. FullCalendar mixes the event's color
- * with the ground at fixed strengths, for rest, hover and press; giving it a ground that already has some
- * of the color makes all of them stronger by the same step.
- */
-.nt-event.nt-event {
-  border-radius: var(--mc-ev-r);
-  --fc-forma-background: light-dark(
-    color-mix(in oklab, var(--fc-event-color) var(--mc-ev-boost-light), var(--mc-grid)),
-    color-mix(in oklab, var(--fc-event-color) var(--mc-ev-boost-dark), var(--mc-grid))
-  );
+/* The column of today can have a wash of color, where a theme gives one. */
+[data-pan-x] [role='cell'][aria-current='date'] {
+  background-color: var(--mc-today-wash);
 }

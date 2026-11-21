@@ -67,7 +67,7 @@ svg {
 /* The mini month stays put; only the calendar list below it scrolls. */
 .sidebar {
   background: var(--sidebar);
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--mc-side-line);
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -155,7 +155,7 @@ button.sync-status:hover {
 .app.is-sidebar-right .sidebar {
   order: 2;
   border-right: 0;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--mc-side-line);
 }
 
 .app.is-sidebar-right .topbar,
@@ -273,6 +273,7 @@ button.sync-status:hover {
 }
 
 .title {
+  font-family: var(--mc-display);
   margin: 0;
   font-size: 18px;
   font-weight: 400;
@@ -373,6 +374,7 @@ button.sync-status:hover {
 }
 
 .mini-title {
+  font-family: var(--mc-display);
   color: var(--text-2);
 }
 
@@ -487,7 +489,7 @@ button.sync-status:hover {
   flex: none;
   width: 14px;
   height: 14px;
-  border-radius: 4px;
+  border-radius: var(--mc-check-r);
   border: 1.5px solid var(--ev);
   display: grid;
   place-items: center;

@@ -9,7 +9,7 @@ export function Checkbox({ className, ...props }: BaseCheckbox.Root.Props): JSX.
   return (
     <BaseCheckbox.Root
       className={cn(
-        'flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-(--mc-button) shadow-[inset_0_0_0_1px_var(--mc-line-strong)] outline-none',
+        'flex size-4 shrink-0 items-center justify-center rounded-(--mc-check-r) bg-(--mc-button) shadow-[inset_0_0_0_1px_var(--mc-line-strong)] outline-none',
         'focus-visible:ring-2 focus-visible:ring-(--mc-ring) data-checked:bg-(--mc-accent) data-checked:text-(--mc-on-accent) data-checked:shadow-none data-disabled:opacity-50',
         className,
       )}

@@ -68,6 +68,8 @@
 
   --mc-ev-r: 7px;
   --mc-ev-boost-dark: 6%;
+  --mc-ev-ink: 100%;
+  --mc-today-wash: color-mix(in oklab, var(--mc-now) 5%, transparent);
 }
 
 /* The softest: round corners, one violet, and the calendar as a card on tinted ground. */
@@ -135,9 +137,14 @@
 
   /* The calendar is a card that stands on the tinted window. */
   --mc-grid: var(--mc-card);
-  --mc-main-inset: 0 10px 10px;
+  --mc-main-inset: 10px;
+  --mc-side-line: transparent;
+  --mc-ev-bar: none;
+  --mc-ev-ink: 100%;
+  --mc-check-r: 50%;
   --mc-main-r: 20px;
   --mc-main-shadow: 0 0 0 1px var(--mc-line), 0 12px 32px -18px light-dark(#3a2a6e59, #000000cc);
+  --mc-today-wash: color-mix(in oklab, var(--mc-accent) 5%, transparent);
 }
 
 /* The exactness of a watch face: hairlines, tight corners, and a serif for the month and the days. */
@@ -198,4 +205,5 @@
   --mc-from: 0.985;
 
   --mc-ev-r: 3px;
+  --mc-ev-ink: 100%;
 }

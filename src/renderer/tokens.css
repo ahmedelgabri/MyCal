@@ -49,6 +49,12 @@
 
   /* How round an event's corners are, and how much stronger than FullCalendar's own its fill is. */
   --mc-ev-r: 4px;
+  /* The bar of its color at an event's start: solid, or none. */
+  --mc-ev-bar: solid;
+  /* How much of an event's text takes a shade of its color: 0% is the window's text color. */
+  --mc-ev-ink: 0%;
+  /* The corners of a calendar's check mark in the sidebar, and of a checkbox. */
+  --mc-check-r: 4px;
   --mc-ev-boost-light: 0%;
   --mc-ev-boost-dark: 0%;
 
@@ -60,6 +66,10 @@
   --mc-main-inset: 0px;
   --mc-main-r: 0px;
   --mc-main-shadow: none;
+  /* A wash of color over the column of today. */
+  --mc-today-wash: transparent;
+  /* The line between the sidebar and the calendar. */
+  --mc-side-line: var(--mc-line);
 
   /* Parts of controls that are not one of the colors above in every theme. */
   --mc-button: light-dark(transparent, rgba(255, 255, 255, 0.036));
