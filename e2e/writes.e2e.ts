@@ -19,7 +19,7 @@ test('keeps a change made without a connection and sends it when the connection 
   await expect(dentist).toHaveClass(/is-saving/u)
 
   google.offline = false
-  await page.locator('.sync-status').click()
+  await page.locator('#sync-status').click()
   await expect.poll(() => titles(google)).toContain('Dentist')
   await expect(dentist).not.toHaveClass(/is-saving/u)
   await expect(dentist).toHaveCount(1)

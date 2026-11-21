@@ -109,7 +109,9 @@ function CalendarRow({
       >
         <span className="swatch" />
         <span className="account-text">
-          <span className="account-email">{title}</span>
+          <span className="account-email" data-sidebar-name>
+            {title}
+          </span>
         </span>
       </button>
       <button
@@ -142,9 +144,11 @@ function AccountGroup({
   const ids = calendars.map((c) => c.id)
   return (
     <li className="account-group" {...drag}>
-      <div className="account account-header">
+      <div className="account account-header" data-group-header>
         <span className="account-text">
-          <span className="account-email">{account.email}</span>
+          <span className="account-email" data-sidebar-name>
+            {account.email}
+          </span>
           <span className="account-provider">{PROVIDER_LABELS[account.provider]}</span>
         </span>
         {own.length > 0 && (
@@ -312,7 +316,7 @@ function FeedGroup({ feeds, drag, ...props }: GroupProps & { feeds: CalendarFeed
       <ul className="account-list">
         {feeds.map((feed) => (
           <li className="account-group" key={feed.id} {...props.bindDrag(feed.id, ids)}>
-            <div className="account account-header">
+            <div className="account account-header" data-group-header>
               <span className="account-text">
                 <span className="account-provider">{feed.host}</span>
               </span>
@@ -354,9 +358,11 @@ function MacGroup({
   const ids = calendars.map((c) => c.id)
   return (
     <li className="account-group" {...drag}>
-      <div className="account account-header">
+      <div className="account account-header" data-group-header>
         <span className="account-text">
-          <span className="account-email">{macAccountName(account)}</span>
+          <span className="account-email" data-sidebar-name>
+            {macAccountName(account)}
+          </span>
           <span className="account-provider">This Mac</span>
         </span>
         <ImportButton name={macAccountName(account)} calendars={calendars} onImport={props.onImport} />

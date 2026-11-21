@@ -33,6 +33,7 @@ export function SyncLine({
     <button
       type="button"
       className="sync-status"
+      id="sync-status"
       data-state={state}
       aria-busy={refreshing}
       title={state === 'ok' ? 'Refresh' : `${message}. Click to try again.`}

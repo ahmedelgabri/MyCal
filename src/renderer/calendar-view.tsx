@@ -313,8 +313,8 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
 
     eventDidMount: ({ event, el: eventEl }) => {
       // FullCalendar draws an event as a button. This says what kind of button, to a screen reader and to tests.
-      eventEl.setAttribute('aria-roledescription', 'event')
       const original = event.extendedProps['event'] as CalendarEvent | undefined
+      eventEl.setAttribute('aria-roledescription', original?.workingLocation ? 'working location' : 'event')
       if (!original) return
       eventElements.set(occurrenceKey(original), eventEl)
       const stack = event.extendedProps['stack'] as Stacked['stack']

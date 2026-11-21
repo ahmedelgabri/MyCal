@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, signIn, test, today, calendarEvents, EVENT } from './app'
+import { expect, signIn, test, today, calendarEvents, EVENT, sidebar } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** Changes an event on the fake server directly, as an edit in Google Calendar would. */
@@ -68,7 +68,7 @@ test('leaves the other events as they are when a calendar is hidden', async ({ p
     el.dataset['mark'] = 'same element'
   })
 
-  await page.locator('.sidebar').getByText('Team', { exact: true }).click()
+  await sidebar(page).getByText('Team', { exact: true }).click()
   await expect(calendarEvents(page, 'Retro')).toHaveCount(0)
   await expect(lunch).toHaveAttribute('data-mark', 'same element')
 })
@@ -77,7 +77,7 @@ test('shows the events it holds when Google cannot be reached', async ({ page, g
   await signIn(page)
   await expect(calendarEvents(page, 'Standup')).toBeVisible()
 
-  const status = page.locator('.sync-status')
+  const status = page.locator('#sync-status')
   await expect(status).toContainText('Connected')
 
   google.offline = true

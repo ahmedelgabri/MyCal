@@ -53,7 +53,7 @@ test('switches to 12 hour time and a Sunday week start', async ({ app, page }) =
   await expect(page.locator('.nt-slot-label', { hasText: '8 AM' })).toHaveCount(1)
   await expect.poll(async () => (await inView(page, '.dh-weekday'))[0]).toBe('Sun')
   // The first header cell is the blank one above the week numbers.
-  await expect(page.locator('.mini-weekday:not(:empty)').first()).toHaveText('S')
+  await expect(page.locator('[data-weekday]').first()).toHaveText('S')
 })
 
 test('hides weekends and week numbers', async ({ app, page }) => {
@@ -62,9 +62,9 @@ test('hides weekends and week numbers', async ({ app, page }) => {
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('switch', { name: 'Show weekends' }).uncheck()
   await expect.poll(async () => shownDays(page)).toHaveLength(5)
-  await expect(page.locator('#title .title-week')).toHaveText(/^W\d+$/u)
+  await expect(page.locator('#title')).toHaveText(/W\d+$/u)
   await dialog.getByRole('switch', { name: 'Show week numbers' }).uncheck()
-  await expect(page.locator('#title .title-week')).toHaveCount(0)
+  await expect(page.locator('#title')).not.toHaveText(/W\d+$/u)
 })
 
 test('zooms the time grid from the View menu and remembers it', async ({ app, page }) => {

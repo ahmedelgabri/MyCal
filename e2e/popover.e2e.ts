@@ -1,4 +1,4 @@
-import { expect, signIn, test, today, calendarEvents, EVENT } from './app'
+import { expect, signIn, test, today, calendarEvents, EVENT, eventDetails } from './app'
 
 test('names the meeting app on the join button, from a link in the location', async ({ page, google }) => {
   google.calendars[0]?.events.push({
@@ -26,7 +26,7 @@ test('keeps long text inside the popover, and the popover inside the window', as
   })
   await signIn(page)
   await calendarEvents(page, 'Vendor call').click()
-  const location = page.locator('.popover-location')
+  const location = eventDetails(page).getByText(/^https:\/\/meet\.example\.com/u)
   await expect(location).toBeVisible()
   expect(await location.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
   const popover = page.getByRole('dialog', { name: 'Vendor call' })

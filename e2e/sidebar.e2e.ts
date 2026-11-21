@@ -8,7 +8,7 @@ async function openSettings(app: ElectronApplication, page: Page): Promise<Locat
 }
 
 test('shows that a refresh runs, from the menu and from the status line', async ({ app, page }) => {
-  const status = page.locator('.sync-status')
+  const status = page.locator('#sync-status')
   await expect(status).toHaveAttribute('aria-busy', 'false')
 
   await clickMenuItem(app, 'refresh')
@@ -51,10 +51,10 @@ test('toggles the sidebar from the View menu and shows it only at the window edg
 })
 
 test('shows week numbers in the mini month, following the setting', async ({ app, page }) => {
-  await expect(page.locator('.mini-week', { hasText: /^47$/u })).toHaveCount(1)
+  await expect(page.locator('[data-week-number]', { hasText: /^47$/u })).toHaveCount(1)
   const dialog = await openSettings(app, page)
   await dialog.getByRole('switch', { name: 'Show week numbers' }).uncheck()
-  await expect(page.locator('.mini-week')).toHaveCount(0)
+  await expect(page.locator('[data-week-number]')).toHaveCount(0)
 })
 
 test('keeps the mini month in place while the calendar list scrolls', async ({ page, google }) => {
@@ -70,7 +70,7 @@ test('keeps the mini month in place while the calendar list scrolls', async ({ p
   await signIn(page)
   const mini = page.locator('#mini')
   const before = (await mini.boundingBox())?.y
-  await page.locator('.sidebar-scroll').evaluate((el) => {
+  await page.locator('#calendar-sources').evaluate((el) => {
     el.scrollTop = el.scrollHeight
   })
   await expect(page.getByText('Extra 30')).toBeInViewport()

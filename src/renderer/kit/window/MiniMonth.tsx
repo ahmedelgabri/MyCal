@@ -55,13 +55,17 @@ export function MiniMonth({
       <div className={`mini-grid${showWeekNumbers ? ' has-weeks' : ''}`}>
         {showWeekNumbers && <span className="mini-weekday" />}
         {(weeks[0] ?? []).map((d) => (
-          <span className="mini-weekday" key={d.getDay()}>
+          <span className="mini-weekday" key={d.getDay()} data-weekday>
             {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
           </span>
         ))}
         {weeks.map((week) => (
           <Fragment key={week[0]?.getTime()}>
-            {showWeekNumbers && <span className="mini-week">{weekNumber(week)}</span>}
+            {showWeekNumbers && (
+              <span className="mini-week" data-week-number>
+                {weekNumber(week)}
+              </span>
+            )}
             {week.map((d) => {
               const inRange = highlighted !== null && d >= highlighted.start && d < highlighted.end
               const classes = [

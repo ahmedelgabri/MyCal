@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import type { ElectronApplication, Page } from '@playwright/test'
 
-import { clickMenuItem, expect, signIn, test, calendarEvents } from './app'
+import { clickMenuItem, expect, signIn, test, calendarEvents, sidebar } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 import type { MacData } from './fake-helper'
 
@@ -205,10 +205,10 @@ test.describe('with a calendar on this Mac', () => {
 
   test('imports into the account whose + was clicked', async ({ app, page, macFile }) => {
     await signIn(page)
-    await expect(page.locator('.sidebar')).toContainText('Home')
+    await expect(sidebar(page)).toContainText('Home')
     await choose(app, await saved('kickoff.ics', ics(vevent('kickoff', 'Kickoff', at(8), 'LOCATION:Room 4'))))
     // The button shows when the pointer is on the account, like the one that removes an account.
-    await page.locator('.account-header', { hasText: 'iCloud' }).hover()
+    await page.locator('[data-group-header]', { hasText: 'iCloud' }).hover()
     await page.getByRole('button', { name: 'Import events into iCloud' }).click()
 
     const dialog = page.getByRole('dialog', { name: 'Add event' })

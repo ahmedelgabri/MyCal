@@ -6,7 +6,7 @@ test('copies debug info without events or addresses, and opens a new issue', asy
   // A problem for the report: Google stops answering.
   google.offline = true
   await page.reload()
-  await expect(page.locator('.sync-status')).toContainText('Offline')
+  await expect(page.locator('#sync-status')).toContainText('Offline')
 
   await clickMenuItem(app, 'copy-debug-info')
   await expect(page.locator('#toast')).toContainText('Debug info copied')

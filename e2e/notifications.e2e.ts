@@ -1,4 +1,4 @@
-import { clickMenuItem, clickNotification, desktop, expect, signIn, test, EVENT } from './app'
+import { clickMenuItem, clickNotification, desktop, expect, signIn, test, EVENT, eventDetails } from './app'
 
 const MEET = 'https://meet.google.com/abc-defg-hij'
 
@@ -27,7 +27,7 @@ test('notifies at the alert time; the button joins the meeting and a click opens
   await expect.poll(async () => (await desktop(app)).opened).toEqual([MEET])
 
   await clickNotification(app, 0, 'body')
-  const details = page.locator('.popover-title', { hasText: 'Review' })
+  const details = eventDetails(page).getByRole('heading', { name: 'Review' })
   await expect(details).toBeVisible()
   // The details open next to the event, which is in view at its hour.
   const event = page.locator(`${EVENT}:visible`, { hasText: 'Review' })

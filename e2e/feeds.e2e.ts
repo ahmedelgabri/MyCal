@@ -1,4 +1,4 @@
-import { expect, test, today, calendarEvents } from './app'
+import { expect, test, today, calendarEvents, eventDetails } from './app'
 
 const stamp = (iso: string): string => iso.replaceAll(/[-:]|\.\d{3}/gu, '')
 
@@ -38,7 +38,7 @@ test('subscribes to a calendar by its link, shows it read-only, follows it and r
 
   // MyCal cannot change a feed.
   await event.click()
-  await expect(page.locator('.popover-title')).toHaveText('Design review')
+  await expect(eventDetails(page).getByRole('heading')).toHaveText('Design review')
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
   await page.keyboard.press('Escape')
 
@@ -52,7 +52,7 @@ test('subscribes to a calendar by its link, shows it read-only, follows it and r
   await expect(calendarEvents(page, 'Design review (room 2)')).toBeVisible()
 
   // The button shows when the pointer is over the calendar's heading.
-  await section.locator('.account-header').hover()
+  await section.locator('[data-group-header]').hover()
   await section.getByRole('button', { name: 'Remove Work calendar' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
   await expect(section).toHaveCount(0)

@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 
-import { createEvent, expect, test, today, EVENT } from './app'
+import { createEvent, expect, test, today, EVENT, sidebar } from './app'
 import type { MacData } from './fake-helper'
 
 const macCalendar: MacData = {
@@ -24,7 +24,7 @@ const allDayEvent = (id: string, title: string): MacData['events'][number] => ({
 })
 
 test('shows an event added in macOS Calendar without being asked', async ({ page, macFile }) => {
-  await expect(page.locator('.sidebar')).toContainText('Home')
+  await expect(sidebar(page)).toContainText('Home')
 
   const dentist = {
     id: 'dentist',
@@ -61,16 +61,16 @@ test('leaves the events on screen as they are when macOS Calendar changes', asyn
 })
 
 test('shows a calendar added in macOS Calendar without being asked', async ({ page, macFile }) => {
-  await expect(page.locator('.sidebar')).toContainText('Home')
+  await expect(sidebar(page)).toContainText('Home')
   const family = { id: 'family', title: 'Family', source: 'iCloud', color: '#34c759', writable: true }
   await writeFile(macFile, JSON.stringify({ ...macCalendar, calendars: [...macCalendar.calendars, family] }))
-  await expect(page.locator('.sidebar')).toContainText('Family')
+  await expect(sidebar(page)).toContainText('Family')
 })
 
 test('creates an event on a calendar of this Mac and deletes it, with no Google account', async ({ page, macFile }) => {
   const written = async (): Promise<MacData> => JSON.parse(await readFile(macFile, 'utf8')) as MacData
   // A new event needs a calendar to go on.
-  await expect(page.locator('.sidebar')).toContainText('Home')
+  await expect(sidebar(page)).toContainText('Home')
   await createEvent(page, 'Dentist')
 
   const dentist = page.locator(EVENT, { hasText: 'Dentist' })

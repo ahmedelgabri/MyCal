@@ -1,4 +1,4 @@
-import { chooseFromMenu, day as dayFromToday, expect, signIn, test } from './app'
+import { chooseFromMenu, day as dayFromToday, expect, signIn, test, WORKING_LOCATION } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 
 const day = dayFromToday(0)
@@ -33,7 +33,7 @@ const todays = (google: FakeGoogle): FakeEvent[] =>
 test('changes one day of a repeating working location with a separate entry', async ({ page, google }) => {
   addHomeSeries(google)
   await signIn(page)
-  await page.locator('.is-working-location', { hasText: 'Home' }).click()
+  await page.locator(WORKING_LOCATION, { hasText: 'Home' }).click()
   expect(await chooseFromMenu(page, ['Office…'])).toEqual([
     'Home',
     'Office…',
@@ -44,8 +44,8 @@ test('changes one day of a repeating working location with a separate entry', as
   await page.getByRole('textbox', { name: 'Location name' }).fill('Amsterdam office')
   await page.getByRole('button', { name: 'Save' }).click()
 
-  await expect(page.locator('.is-working-location', { hasText: 'Amsterdam office' })).toBeVisible()
-  await expect(page.locator('.is-working-location', { hasText: 'Home' })).toHaveCount(0)
+  await expect(page.locator(WORKING_LOCATION, { hasText: 'Amsterdam office' })).toBeVisible()
+  await expect(page.locator(WORKING_LOCATION, { hasText: 'Home' })).toHaveCount(0)
   expect(todays(google).find((e) => e.recurringEventId === undefined)).toMatchObject({
     summary: 'Amsterdam office',
     workingLocationProperties: { type: 'officeLocation', officeLocation: { label: 'Amsterdam office' } },
@@ -59,9 +59,9 @@ test('changes one day of a repeating working location with a separate entry', as
 test('removes one day of a repeating working location by leaving it out of the series', async ({ page, google }) => {
   addHomeSeries(google)
   await signIn(page)
-  await page.locator('.is-working-location', { hasText: 'Home' }).click()
+  await page.locator(WORKING_LOCATION, { hasText: 'Home' }).click()
   await chooseFromMenu(page, ['Remove for this day'])
-  await expect(page.locator('.is-working-location')).toHaveCount(0)
+  await expect(page.locator(WORKING_LOCATION)).toHaveCount(0)
   expect(google.calendars[0]?.events.find((e) => e.id === 'series')?.['recurrence']).toHaveLength(2)
 })
 
@@ -74,10 +74,10 @@ test('edits a one-day working location entry directly', async ({ page, google })
     end: { date: nextDay },
   })
   await signIn(page)
-  await page.locator('.is-working-location', { hasText: 'Home' }).click()
+  await page.locator(WORKING_LOCATION, { hasText: 'Home' }).click()
   await chooseFromMenu(page, ['Other location…'])
   await page.getByRole('textbox', { name: 'Location name' }).fill('Library')
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.locator('.is-working-location', { hasText: 'Library' })).toBeVisible()
+  await expect(page.locator(WORKING_LOCATION, { hasText: 'Library' })).toBeVisible()
   expect(todays(google)).toHaveLength(1)
 })

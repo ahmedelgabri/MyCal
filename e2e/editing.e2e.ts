@@ -1,4 +1,18 @@
-import { boxOf, dragDown, EMAIL, expect, hourHeight, lastLane, pick, signIn, test, today, calendarEvents } from './app'
+import {
+  boxOf,
+  dragDown,
+  EMAIL,
+  expect,
+  hourHeight,
+  lastLane,
+  pick,
+  signIn,
+  test,
+  today,
+  calendarEvents,
+  eventDetails,
+  WORKING_LOCATION,
+} from './app'
 import type { FakeGoogle } from './fake-google'
 
 test('moves an event to another calendar of the same account', async ({ page, google }) => {
@@ -81,7 +95,7 @@ test('creates an out of office event with its decline options', async ({ page, g
       outOfOfficeProperties: { autoDeclineMode: 'declineAllConflictingInvitations', declineMessage: 'Back at 3' },
     })
   await calendarEvents(page, 'Dentist').click()
-  await expect(page.locator('.badge', { hasText: 'Out of office' })).toBeVisible()
+  await expect(eventDetails(page).getByText('Out of office', { exact: true })).toBeVisible()
 })
 
 test('creates a working location, and offers types only on the main calendar', async ({ page, google }) => {
@@ -103,7 +117,7 @@ test('creates a working location, and offers types only on the main calendar', a
       eventType: 'workingLocation',
       workingLocationProperties: { type: 'officeLocation', officeLocation: { label: 'HQ' } },
     })
-  await expect(page.locator('.is-working-location', { hasText: 'HQ' })).toBeVisible()
+  await expect(page.locator(WORKING_LOCATION, { hasText: 'HQ' })).toBeVisible()
 })
 
 test('creates a repeating event, with a plain choice and with a custom one', async ({ page, google }) => {

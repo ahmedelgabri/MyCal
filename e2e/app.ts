@@ -217,6 +217,15 @@ export const shownDays = async (page: Page): Promise<string[]> => inView(page, D
 /** An event in the calendar: a button that the calendar describes to screen readers as an "event". */
 export const EVENT = '[aria-roledescription="event"]'
 
+/** Where the user works on a day, drawn in the all-day row. The calendar describes it as such. */
+export const WORKING_LOCATION = '[aria-roledescription="working location"]'
+
+/** The sidebar: the one complementary landmark of the window. */
+export const sidebar = (page: Page): Locator => page.getByRole('complementary')
+
+/** The popover with the details of the event that was clicked. */
+export const eventDetails = (page: Page): Locator => page.getByRole('dialog')
+
 /** The events drawn, or those with `title` in their text. More days are drawn than are in view. */
 export const calendarEvents = (page: Page, title?: string | RegExp): Locator =>
   page.locator(EVENT, title === undefined ? undefined : { hasText: title })

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { calendarRow, day, expect, signIn, test, today, EVENT } from './app'
+import { calendarRow, day, expect, signIn, test, today, EVENT, eventDetails } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** The same invitation on both of the account's calendars, as when a team calendar is invited too. */
@@ -50,14 +50,14 @@ test('stacks the copies of one event as cards in the time grid, each a step in f
   // A click on the stack opens the top card: the copy on the calendar listed first in the sidebar.
   const [x, y] = middleOfTop(await cards(page))
   await page.mouse.click(x, y)
-  await expect(page.locator('.popover-muted').first()).toHaveText('e2e@example.com')
+  await expect(eventDetails(page).getByText('e2e@example.com', { exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
 
   // With the other calendar dragged above it in the sidebar, that one's copy is on top.
   await calendarRow(page, 'Team').dragTo(calendarRow(page, 'e2e@example.com'), { targetPosition: { x: 40, y: 3 } })
   await expect(page.locator('#account-list [data-source-id]').first()).toHaveText('Team')
   await page.mouse.click(x, y)
-  await expect(page.locator('.popover-muted').first()).toHaveText('Team · e2e@example.com')
+  await expect(eventDetails(page).getByText('Team · e2e@example.com', { exact: true })).toBeVisible()
 })
 
 test('draws one bar with a stripe per copy in the month view and the all-day row', async ({ page, google }) => {
@@ -72,7 +72,7 @@ test('draws one bar with a stripe per copy in the month view and the all-day row
   await expect(bars).toHaveAttribute('data-copies', '2')
 
   // Hiding one calendar leaves one copy, which is then an event like any other.
-  await page.locator('[data-source-id$="/team"] .account-toggle').click()
+  await page.locator('[data-source-id$="/team"]').getByRole('checkbox').click()
   await expect(bars).toHaveCount(1)
   await expect(bars).not.toHaveAttribute('data-copies')
 })
