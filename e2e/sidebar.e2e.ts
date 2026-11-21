@@ -32,6 +32,18 @@ test('puts the sidebar on the right by default, and on the left when asked', asy
   await expect.poll(async () => left(page, '.sidebar')).toBeLessThan(await left(page, '.main'))
 })
 
+test('keeps the sky in the left corner of the top bar when a sidebar at the right is hidden', async ({ app, page }) => {
+  await clickMenuItem(app, 'settings')
+  const dialog = await settingsAt(page, 'Appearance')
+  await choose(dialog, 'Position', 'Right')
+  await page.keyboard.press('Escape')
+  await clickMenuItem(app, 'toggle-sidebar')
+  const sky = page.locator('#topbar .sky')
+  await expect(sky).toBeVisible()
+  // By the window buttons and the mark, which stay at the left.
+  await expect.poll(async () => left(page, '#topbar .sky')).toBe(await left(page, '#topbar'))
+})
+
 test('toggles the sidebar from the View menu and shows it only at the window edge', async ({ app, page }) => {
   const width = await page.evaluate(() => window.innerWidth)
   await clickMenuItem(app, 'toggle-sidebar')

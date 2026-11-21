@@ -928,8 +928,11 @@ a:not([class]) {
   color: var(--mc-text-3);
 }
 
-/* With the sidebar at the right, the sky starts at that edge. */
-.app.is-sidebar-right .sky {
+/*
+ * With the sidebar at the right, the window's sky starts at that edge. The sky of the top bar's corner
+ * does not: with no sidebar, the window buttons and the mark are at the left on either setting.
+ */
+.app.is-sidebar-right > .sky {
   inset: 0 0 auto auto;
 }
 
