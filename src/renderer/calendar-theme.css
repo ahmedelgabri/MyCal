@@ -462,6 +462,12 @@
   padding: 12px 15px 10px;
 }
 
+/* A month keeps its days close together, however wide its place is: the eye must see twelve groups. */
+.nt-month > * {
+  width: 100%;
+  max-width: 252px;
+}
+
 .nt-month * {
   border-color: transparent;
 }

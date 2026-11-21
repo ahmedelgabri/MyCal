@@ -185,8 +185,8 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
         [YEAR_VIEW]: {
           type: 'multiMonth',
           visibleRange: yearRange,
-          // The whole year at once: four months across where the window allows it.
-          multiMonthMaxColumns: 4,
+          // The whole year at once: up to six months across, so a wide window does not pull the days apart.
+          multiMonthMaxColumns: 6,
           singleMonthMinWidth: 220,
           // The year is in the top bar; a small month shows its own days only.
           singleMonthTitleFormat: { month: 'long' },

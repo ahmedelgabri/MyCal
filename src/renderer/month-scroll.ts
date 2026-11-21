@@ -65,7 +65,7 @@ function createMonthScroll({ el, dim, calendar, weekStart, report }: Deps): {
     const style = dim()
     // A style rule, so a scroll does not redraw the grid.
     if (style) {
-      style.textContent = `#calendar [data-date]:not([data-date^="${key}"]) .nt-day-number { color: var(--text-3); }`
+      style.textContent = `#calendar .nt-month-cell:not([data-date^="${key}"]) .nt-day-number { color: var(--text-3); }`
     }
     report(week, addDays(week, MONTH_ROWS.visible * 7), month)
   }
