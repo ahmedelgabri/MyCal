@@ -56,6 +56,7 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 ## The app itself
 
 - [ ] **Newer release:** with an older release installed, start MyCal after a newer one is published. The line "A newer MyCal is out" shows; "See the release" opens its page. "Later" hides it.
+- [ ] **Google client file:** on a Desktop app client in Google Cloud, click Download JSON. In MyCal, Settings, Google project, click "Import JSON file" and pick it. The picker opens in Downloads, the dialog closes, and adding a Google account signs in. A Web application client's file is refused with a line saying so.
 - [ ] **Import to Google:** import an `.ics` file with a single event, a weekly series that leaves a day out, and an event with guests. The events are on the calendar, the series skips that day, no guest is on the copies and nobody got an email. Import the same file again: MyCal names all of them as already there. Choose "Import them again": each event is there twice.
 - [ ] **Import to a calendar on this Mac:** the same file into an iCloud calendar. The series is there and skips the day it leaves out.
 - [ ] **Open from Finder:** in a release build, right-click an `.ics` file → Open With → MyCal. MyCal comes to the front with the import dialog, also when it was not running.

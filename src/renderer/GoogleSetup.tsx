@@ -37,6 +37,14 @@ function GoogleSetup({
     }
   }
 
+  const importFile = async (): Promise<void> => {
+    try {
+      if (await window.calendar.importGoogleClient()) close(true)
+    } catch (err) {
+      setError(errorText(err))
+    }
+  }
+
   const remove = async (): Promise<void> => {
     await window.calendar.saveGoogleClient(null)
     close(true)
@@ -61,7 +69,7 @@ function GoogleSetup({
           <DialogTitle>Connect MyCal to Google</DialogTitle>
           <DialogDescription>
             MyCal signs in to Google through a Google Cloud project of your own. Create one, add an OAuth client of type
-            “Desktop app”, and paste its client ID and secret here.{' '}
+            “Desktop app”, and import the JSON file Google gives for it, or paste its client ID and secret here.{' '}
             <a href={GUIDE_URL} target="_blank" rel="noreferrer">
               Step-by-step guide
             </a>
@@ -118,6 +126,14 @@ function GoogleSetup({
               }}
             >
               Not now
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                void importFile()
+              }}
+            >
+              Import JSON file
             </Button>
             <Button type="submit">Save</Button>
           </DialogFooter>

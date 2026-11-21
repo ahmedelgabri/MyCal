@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import {
@@ -46,7 +47,7 @@ import { createProblemLog, debugReport } from './debug-info'
 import { realDesktop, recordingDesktop } from './desktop'
 import { readImport } from './feeds/import'
 import { createFeedService } from './feeds/service'
-import { createGoogleClientStore } from './google-client'
+import { createGoogleClientStore, readClientFile } from './google-client'
 import { onFileOpened, readImportFile, takeOpenedFile } from './import-files'
 import { createEventKit } from './macos/eventkit'
 import { help, installMenu } from './menu'
@@ -557,6 +558,19 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.syncStatus, () => accounts.syncStatus())
   ipcMain.handle(channels.googleClient, async () => googleClient.status())
   ipcMain.handle(channels.saveGoogleClient, async (_e, client: GoogleClient | null) => googleClient.save(client))
+  ipcMain.handle(channels.importGoogleClient, async (): Promise<boolean> => {
+    const [win] = BrowserWindow.getAllWindows()
+    const options: OpenDialogOptions = {
+      defaultPath: app.getPath('downloads'),
+      properties: ['openFile'],
+      filters: [{ name: 'Google client file', extensions: ['json'] }],
+    }
+    const { filePaths } = await (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options))
+    const [file] = filePaths
+    if (file === undefined) return false
+    await googleClient.save(readClientFile(await readFile(file, 'utf8')))
+    return true
+  })
   ipcMain.handle(channels.copyText, async (_e, text: string) => desktop.copy(text))
 
   ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) =>

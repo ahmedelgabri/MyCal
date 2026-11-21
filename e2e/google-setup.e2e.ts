@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises'
+
 import type { Locator, Page } from '@playwright/test'
 
 import { EMAIL, expect, test, today } from './app'
@@ -24,6 +26,38 @@ test.describe('a new user, in a build without a Google client', () => {
     await page.reload()
     await expect(page.locator('#account-list')).toContainText(EMAIL)
     await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
+  test('imports the client file Google Cloud gives, then signs in', async ({ app, page }, testInfo) => {
+    const web = testInfo.outputPath('web.json')
+    const desktop = testInfo.outputPath('desktop.json')
+    await writeFile(web, JSON.stringify({ web: { client_id: 'web-client', client_secret: 'web-secret' } }))
+    await writeFile(
+      desktop,
+      JSON.stringify({ installed: { client_id: 'my-own-client', client_secret: 'my-own-secret' } }),
+    )
+    const pick = async (file: string): Promise<void> => {
+      await app.evaluate(({ dialog }, picked) => {
+        Object.assign(dialog, {
+          showOpenDialog: async (): Promise<{ canceled: boolean; filePaths: string[] }> => ({
+            canceled: false,
+            filePaths: [picked],
+          }),
+        })
+      }, file)
+    }
+
+    await welcomeOf(page)
+      .getByRole('button', { name: /^Google/u })
+      .click()
+    const setup = page.getByRole('dialog', { name: 'Connect MyCal to Google' })
+    await pick(web)
+    await setup.getByRole('button', { name: 'Import JSON file' }).click()
+    await expect(setup).toContainText('MyCal needs one of type Desktop app.')
+
+    await pick(desktop)
+    await setup.getByRole('button', { name: 'Import JSON file' }).click()
+    await expect(page.locator('#account-list')).toContainText(EMAIL)
   })
 
   test('is welcomed once; the Google client is asked for only when a Google account is added', async ({ page }) => {

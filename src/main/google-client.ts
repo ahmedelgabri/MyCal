@@ -18,6 +18,26 @@ export interface GoogleClientStore {
   save: (client: GoogleClient | null) => Promise<void>
 }
 
+/** Reads the file Google Cloud's "Download JSON" gives for an OAuth client of type Desktop app. */
+export function readClientFile(text: string): GoogleClient {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error('This file is not JSON. Pick the file from "Download JSON" on a Desktop app client.')
+  }
+  const installed = (parsed as { installed?: { client_id?: unknown; client_secret?: unknown } } | null)?.installed
+  if (typeof installed?.client_id !== 'string' || typeof installed.client_secret !== 'string') {
+    const web = (parsed as { web?: unknown } | null)?.web !== undefined
+    throw new Error(
+      web
+        ? 'This is a client of type Web application. MyCal needs one of type Desktop app.'
+        : 'This is not a Google OAuth client file. Pick the file from "Download JSON" on a Desktop app client.',
+    )
+  }
+  return { id: installed.client_id, secret: installed.client_secret }
+}
+
 export function createGoogleClientStore(file: string, codec: Codec, builtIn: GoogleClient | null): GoogleClientStore {
   async function saved(): Promise<GoogleClient | null> {
     try {

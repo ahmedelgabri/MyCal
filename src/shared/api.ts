@@ -91,6 +91,8 @@ export interface CalendarApi {
   googleClient(): Promise<GoogleClientStatus>
   /** Saves the user's own Google client, encrypted; null removes it. */
   saveGoogleClient(client: GoogleClient | null): Promise<void>
+  /** Asks for a client file from Google Cloud and saves the client in it. False when the user cancels. */
+  importGoogleClient(): Promise<boolean>
   /** The app menu's keys, in accelerator format, keyed by menu item ID. Rebuilds the menu. */
   setMenuShortcuts(keys: Record<string, string>): Promise<void>
   /** Light, dark, or following macOS; the page's prefers-color-scheme follows it. */
@@ -177,6 +179,7 @@ export const channels = {
   copyText: 'clipboard:write',
   googleClient: 'google-client:status',
   saveGoogleClient: 'google-client:save',
+  importGoogleClient: 'google-client:import',
   setMenuShortcuts: 'menu:set-shortcuts',
   setAppearance: 'window:set-appearance',
   setOpenAtLogin: 'app:set-open-at-login',

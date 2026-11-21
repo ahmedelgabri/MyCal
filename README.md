@@ -139,7 +139,7 @@ MyCal signs in to Google through a Google Cloud project that you own. A download
 3. Under **Google Auth Platform**, set **Audience** to **External**, then click **Publish app** to move it to production. In testing mode, sign-ins expire after 7 days. You do not need Google verification for personal use; you see an "unverified app" warning once per account.
 4. Under **Data Access**, add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar`.
 5. Under **Clients**, create an OAuth client of type **Desktop app**.
-6. Copy its client ID and client secret into MyCal: in the dialog it shows when you add your first Google account, or later in Settings, **Google project**.
+6. Click **Download JSON** on the client, then in MyCal click **Import JSON file** and pick that file: in the dialog it shows when you add your first Google account, or later in Settings, **Google project**. Or copy the client ID and client secret into the same dialog. Delete the downloaded file afterwards.
 
 **Optional, for guest suggestions.** To have MyCal suggest guests while you type, also enable the **People API** for the project and add the scopes `contacts.readonly`, `contacts.other.readonly` and `directory.readonly` under **Data Access**. Then turn on "Suggest guests from Google contacts" in MyCal's Settings; your browser opens once for each account to ask for the permission. Turning it off again makes MyCal forget the contacts it read. Without this step everything else works.
 

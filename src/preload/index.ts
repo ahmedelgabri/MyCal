@@ -61,6 +61,7 @@ const api: CalendarApi = {
   copyText: async (text) => invoke('copyText', text),
   googleClient: async () => invoke('googleClient'),
   saveGoogleClient: async (client) => invoke('saveGoogleClient', client),
+  importGoogleClient: async () => invoke('importGoogleClient'),
   setMenuShortcuts: async (keys) => invoke('setMenuShortcuts', keys),
   setAppearance: async (appearance) => invoke('setAppearance', appearance),
   setOpenAtLogin: async (openAtLogin) => invoke('setOpenAtLogin', openAtLogin),
