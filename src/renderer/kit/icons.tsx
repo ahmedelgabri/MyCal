@@ -28,3 +28,14 @@ export const People = icon(
   `${circle(6, 6, 2.2)}M2 13c.4-2.2 2-3.3 4-3.3s3.6 1.1 4 3.3M10.5 4a2.2 2.2 0 0 1 0 4.3M12 10c1.1.5 1.8 1.5 2 3`,
 )
 export const Lines = icon('M3 4.5h10M3 8h10M3 11.5h6')
+export const Glass = icon(`${circle(7, 7, 4.2)}M10.2 10.2l3 3`)
+export const Plus = icon('M8 3.5v9M3.5 8h9')
+export const CalendarIcon = icon(
+  'M4.5 3.5h7a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM2.5 6.5h11M5.5 2v3M10.5 2v3',
+)
+export const PersonIcon = icon(`${circle(8, 5.5, 2.5)}M3 13.5c.6-2.5 2.5-3.8 5-3.8s4.400 1.300 5 3.800`)
+export const Return = icon('M12.5 4v4.5h-8M7 6 4.5 8.5 7 11')
+export const Gear = icon(
+  `${circle(8, 8, 2)}M8 2v1.8M8 12.2V14M2 8h1.8M12.2 8H14M3.8 3.8 5 5M11 11l1.2 1.2M12.2 3.8 11 5M5 11l-1.2 1.2`,
+)
+export const Refresh = icon('M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.4h-2.4')

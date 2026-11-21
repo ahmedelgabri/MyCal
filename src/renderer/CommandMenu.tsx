@@ -2,9 +2,28 @@ import { useState, type JSX } from 'react'
 
 import { commandsFor, type Command, type CommandContext } from './commands'
 import { useContactSuggestions } from './contact-suggestions'
-import { Dialog } from './kit/Dialog'
-import { SearchList } from './kit/SearchList'
+import { CommandPalette } from './kit/CommandPalette'
+import type { PaletteItem } from './kit/CommandPalette'
 import { openPopup } from './popup'
+
+type Item = PaletteItem & { command: Command }
+
+const ICONS: Record<string, PaletteItem['icon']> = {
+  new: 'plus',
+  import: 'plus',
+  settings: 'gear',
+  sidebar: 'gear',
+  refresh: 'refresh',
+}
+
+/** A command as the palette lists it: under its group, with its icon, and its keys or what it acts on. */
+function itemOf(command: Command): Item {
+  const item = { id: command.id, label: command.label, command }
+  if (command.id === 'go-to-date') return { ...item, group: 'Go to', icon: 'calendar' }
+  if (command.id.startsWith('person:')) return { ...item, group: 'People', icon: 'person', note: command.hint }
+  // What is left moves the calendar or changes its view, unless it is named above.
+  return { ...item, group: 'Commands', icon: ICONS[command.id] ?? 'calendar', keys: command.hint }
+}
 
 function CommandMenu({
   context,
@@ -16,40 +35,17 @@ function CommandMenu({
   const [query, setQuery] = useState('')
   const people = useContactSuggestions(query)
   return (
-    <Dialog
-      title="Command menu"
-      hideTitle
-      width="command"
-      place="top"
-      className="gap-2"
+    <CommandPalette
+      query={query}
+      onQuery={setQuery}
+      items={commandsFor(query, context, people).map((command) => itemOf(command))}
+      onPick={(item) => {
+        close(item.command)
+      }}
       onClose={() => {
         close(null)
       }}
-    >
-      <SearchList
-        placeholder="Go to a date, find a person, or search for a command"
-        inputLabel="Command"
-        listLabel="Commands"
-        query={query}
-        onQuery={setQuery}
-        results={commandsFor(query, context, people)}
-        keyOf={(command) => command.id}
-        onPick={close}
-        empty={(typed) => (
-          <>
-            <strong className="block font-medium text-(--mc-text)">Nothing matches “{typed}”.</strong>
-            Try a date such as “next friday”, a view, or a person’s mail address.
-          </>
-        )}
-      >
-        {(command) => (
-          <>
-            <span className="min-w-0 flex-1 truncate">{command.label}</span>
-            {command.hint !== undefined && <span className="text-(--mc-text-2)">{command.hint}</span>}
-          </>
-        )}
-      </SearchList>
-    </Dialog>
+    />
   )
 }
 
