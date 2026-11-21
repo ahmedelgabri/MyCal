@@ -1,6 +1,8 @@
 import { cn } from 'cn'
 import type { CSSProperties, JSX, ReactNode } from 'react'
 
+import { forThePage, ICONS } from '../../../app-icon'
+import { AppIcon } from '../../AppIcon'
 import { Button } from '../../Button'
 import { Dialog } from '../../Dialog'
 import { ChevronRight, Info, Tick } from '../../icons'
@@ -234,10 +236,9 @@ export function SystemAsk(): JSX.Element {
       aria-hidden
       className="grid w-[264px] justify-items-center gap-[5px] self-center rounded-2xl bg-(--mc-field) px-4 pt-[18px] pb-3.5 text-center shadow-[0_0_0_1px_var(--mc-line),0_10px_24px_-10px_#00000055]"
     >
-      <span className="mb-1 grid size-11 place-items-center rounded-[11px] bg-[linear-gradient(#ff8a5c,#e5533a)] text-white [&_.logo-mark]:size-[26px]">
-        <span className="[&_.logo]:[--logo-land:#fff] [&_.logo]:[--logo-sun:#fff]">
-          <Logo markOnly />
-        </span>
+      {/* macOS shows the icon inside the app, which is Classic's, for a light or a dark Mac. */}
+      <span className="mb-1 grid">
+        <AppIcon colors={forThePage(ICONS.classic)} size={48} />
       </span>
       <b className="text-[13px] leading-[1.3]">“MyCal” Would Like Full Access to Your Calendar</b>
       <small className="text-[11.5px] text-(--mc-text-2)">

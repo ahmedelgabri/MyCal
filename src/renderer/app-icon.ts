@@ -59,6 +59,16 @@ export const ICONS: Record<ThemeName, IconPair> = {
   },
 }
 
+/**
+ * A pair as one set of colors that follows the page: each color is the light one on a light page and the
+ * dark one on a dark page. For an icon drawn in the page, not for a canvas.
+ */
+export const forThePage = ({ light, dark }: IconPair): IconColors => ({
+  ground: `light-dark(${light.ground}, ${dark.ground})`,
+  land: `light-dark(${light.land}, ${dark.land})`,
+  sun: `light-dark(${light.sun}, ${dark.sun})`,
+})
+
 /** How much of the square the tile takes in the Dock: macOS icons leave room around their shape. */
 const DOCK_SHARE = 824 / ICON_SIZE
 

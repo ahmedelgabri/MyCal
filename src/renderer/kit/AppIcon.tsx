@@ -16,10 +16,18 @@ export function AppIcon({ colors, size }: { colors: IconColors; size: number }):
       style={{ width: size, height: size, stroke: 'none', flex: 'none' }}
       aria-hidden
     >
-      <path d={TILE} fill={ground} />
-      <path d={SUN} fill={sun} fillRule="evenodd" />
-      <path d={LINES} fill={land} />
-      <rect x={HORIZON.x} y={HORIZON.y} width={HORIZON.width} height={HORIZON.height} rx={HORIZON.radius} fill={land} />
+      {/* The colors are styles, so one that follows light and dark with light-dark() works too. */}
+      <path d={TILE} style={{ fill: ground }} />
+      <path d={SUN} style={{ fill: sun }} fillRule="evenodd" />
+      <path d={LINES} style={{ fill: land }} />
+      <rect
+        x={HORIZON.x}
+        y={HORIZON.y}
+        width={HORIZON.width}
+        height={HORIZON.height}
+        rx={HORIZON.radius}
+        style={{ fill: land }}
+      />
     </svg>
   )
 }
