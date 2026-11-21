@@ -128,8 +128,12 @@
  */
 .nt-event.nt-event {
   border-radius: var(--mc-ev-r);
-  /* The room at its start stays; the bar itself is drawn below, so a theme can shorten and move it. */
-  border-inline-start: var(--mc-ev-lead) solid transparent;
+  /*
+   * FullCalendar draws the bar as a border. The bar is drawn below as a part of its own, so a theme can
+   * shorten and move it; the room for it is padding, so an outline goes round the whole event.
+   */
+  border-inline-start-width: 0;
+  padding-inline-start: var(--mc-ev-lead);
   overflow: hidden;
   --fc-forma-background: light-dark(
     color-mix(in oklab, var(--fc-event-color) var(--mc-ev-boost-light), var(--mc-grid)),
@@ -151,7 +155,7 @@
   content: '';
   position: absolute;
   inset-block: var(--mc-ev-bar-gap);
-  inset-inline-start: calc(var(--mc-ev-bar-left) - var(--mc-ev-lead));
+  inset-inline-start: var(--mc-ev-bar-left);
   width: var(--mc-ev-bar-w);
   border-radius: var(--mc-ev-bar-r);
   background: var(--fc-event-color);
@@ -176,7 +180,8 @@
 }
 
 /* Free: does not block time, so it is an outline on the ground and no fill. */
-.is-free.is-free {
+/* Named three times over: the rule for an event drawn over another sets a shadow too, and comes later. */
+.nt-event.is-free.is-free {
   background: var(--mc-grid);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--fc-event-color) 45%, var(--mc-grid));
 }
@@ -203,6 +208,8 @@
 .nt-column-title.ev-title {
   white-space: normal;
   overflow-wrap: anywhere;
+  /* Two lines of a title stand as close as the title and the time under it. */
+  line-height: 1.2;
 }
 
 /* An event drawn over another gets an edge in the grid's color, so the two stay apart. */
@@ -270,7 +277,11 @@
   box-shadow: inset 0 0 0 1.5px var(--fc-event-color);
 }
 
-/* Something to answer: a dot in the corner. */
+/* Something to answer: a dot in the corner, and room for it next to the title. */
+.is-pending.is-pending .ev-title {
+  padding-inline-end: 12px;
+}
+
 .is-pending.is-pending::after {
   content: '';
   position: absolute;
@@ -388,6 +399,7 @@
 
 .nt-column-time.nt-column-time {
   padding-top: 0;
+  line-height: 1.3;
 }
 
 /* Outside working hours: hatched and a shade darker, in the time grid only, not in the all-day row or the month view. */
