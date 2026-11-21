@@ -499,6 +499,105 @@
   font-size: 11.5px;
 }
 
+/*
+ * The month view. A timed event is a line: a dot in its color, the time, the title. Only events that take
+ * whole days are bars, so a full day stays readable.
+ */
+/* Named three times over, to win over the looks of free, declined and not answered events: a line has no box. */
+.nt-line-event.nt-line-event.nt-line-event {
+  gap: 5px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: var(--mc-ev-r);
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--mc-text);
+  font-size: 12px;
+  opacity: 1;
+}
+
+.nt-line-event.nt-line-event.nt-line-event:hover {
+  background: var(--mc-hover);
+}
+
+.nt-line-event.nt-line-event::before {
+  content: none;
+}
+
+.nt-line-dot.nt-line-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fc-event-color);
+}
+
+.nt-line-event .ev-lead-time {
+  flex: none;
+  margin-inline-end: 5px;
+  color: var(--mc-text-3);
+  font-variant-numeric: var(--mc-numeric);
+}
+
+.nt-line-event .ev-title {
+  padding: 0;
+  font-weight: 500;
+}
+
+.nt-line-event.is-past .ev-title {
+  color: var(--mc-text-2);
+}
+
+.nt-line-event.is-past .nt-line-dot,
+.nt-line-event.is-declined .nt-line-dot {
+  opacity: 0.45;
+}
+
+/* Free time does not block the day: its dot is a ring. */
+.nt-line-event.is-free .nt-line-dot {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--fc-event-color);
+}
+
+.nt-more.nt-more {
+  padding: 1px 5px;
+  color: var(--mc-text-2);
+  font-size: 11.5px;
+}
+
+/* The week's number has a column of its own at the left, so it is never over a day. */
+.nt-day-row:has(> .nt-week-number),
+#calendar:has(.nt-day-row > .nt-week-number) .nt-day-header-row {
+  padding-inline-start: 34px;
+}
+
+.nt-week-number.nt-week-number {
+  inset: 8px auto auto 0;
+  width: 34px;
+  padding: 0;
+  background: none;
+  color: var(--mc-text-3);
+  font-size: 10.5px;
+  font-weight: 400;
+  text-align: center;
+}
+
+.nt-month-cell:not(.is-today) .nt-day-number.nt-day-number {
+  color: var(--mc-text-2);
+  font: var(--mc-month-day);
+}
+
+.nt-month-cell.is-weekend {
+  background-color: color-mix(in srgb, var(--mc-side) 55%, transparent);
+}
+
+.nt-month-cell.is-today {
+  background-color: color-mix(in srgb, var(--mc-now) 4%, transparent);
+}
+
 /* The column of today can have a wash of color, where a theme gives one. */
 [data-pan-x] [role='cell'][aria-current='date'] {
   background-color: var(--mc-today-wash);

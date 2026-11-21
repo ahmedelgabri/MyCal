@@ -197,6 +197,7 @@
   --mc-r-s: 4px;
   --mc-swatch-r: var(--mc-r-s);
   --mc-year-title: 450 17px var(--mc-display);
+  --mc-month-day: 450 15px var(--mc-display);
   --mc-r-m: 5px;
   --mc-r-l: 8px;
   --mc-r-xl: 10px;

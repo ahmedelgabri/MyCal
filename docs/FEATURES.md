@@ -31,7 +31,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 
 | Feature | State | Notes |
 | --- | --- | --- |
-| Day, week and month views | ✅ | The last view is remembered. |
+| Day, week and month views | ✅ | The last view is remembered. In the month view a timed event is a line with a dot, its time and its title; only events of whole days are bars. |
 | Mini month in the sidebar | ✅ | Click a day to go to it. |
 | Today, previous, next | ✅ | Buttons in the top bar. |
 | Current time line | ✅ |  |
@@ -42,9 +42,9 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Animations | 🧪 | Overlays, switches and messages move, each theme in its own way. Settings: as macOS says with "Reduce motion" (default), on, or off; and a feel, natural or snappy. With less motion, nothing travels or grows and a thing appears with a short fade. The calendar does not animate from week to week yet. |
 | Window size and position | ✅ | Opens maximized; the last normal size and position are remembered for when it is un-maximized. |
 | N-day view | ✅ | Press `2` to `6` to show that many days, or use the button in the top bar; `7` shows the week. The count is also in Settings. Pans like the day and week views. |
-| Year view | ✅ | Press `Y`. The twelve months. Twelve small months without lines; this month's name has the color of today. Under each day's number there is one dot per calendar color that has something on the day, three at most. Working locations get no dot. Click a day's number to open that day. The months scroll on into the years before and after; their dots show when the scroll comes to rest there, because only the year in view is loaded. |
+| Year view | ✅ | Press `Y`. Twelve small months without lines; this month's name has the color of today. Under each day's number there is one dot per calendar color that has something on the day, three at most. Working locations get no dot. Click a day's number to open that day. The months scroll on into the years before and after; their dots show when the scroll comes to rest there, because only the year in view is loaded. |
 | Hide weekends | ✅ | Toggle. Weekends shown by default. |
-| Week numbers | ✅ | On by default: next to the month in the title ("November 2026 W47"), in the mini month, and per row in the month view. |
+| Week numbers | ✅ | On by default: next to the month in the title ("November 2026 W47"), in the mini month, and in a column at the left of the month view. |
 | Working hours shading | ✅ | On by default. |
 | Time zones | ✅ | Up to 4 time zone columns, including this Mac's, managed in the grid's corner: + opens a search by city, region or GMT offset with each zone's current time; drag a name to reorder; click it to rename ("SF") or remove. |
 | Zoom the time grid | ✅ | Taller or shorter hours. |

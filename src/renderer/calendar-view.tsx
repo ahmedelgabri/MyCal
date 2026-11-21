@@ -244,6 +244,21 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     slotLaneClass: ({ isMinor }) => isMinor && 'nt-slot-minor',
     dayCellTopClass: 'nt-day-top',
     dayCellTopInnerClass: 'nt-day-number',
+    // The month view: a timed event is a line with a dot, and each week has its number in a column at the left.
+    listItemEventClass: 'nt-line-event',
+    listItemEventBeforeClass: 'nt-line-dot',
+    moreLinkClass: 'nt-more',
+    moreLinkContent: ({ num }) => `${num} more`,
+    inlineWeekNumberClass: 'nt-week-number',
+    inlineWeekNumberContent: ({ num }) => num,
+    dayHeaderRowClass: 'nt-day-header-row',
+    dayCellClass: ({ isToday, dow, view }) =>
+      view.type === MONTH_VIEW &&
+      joinClassNames('nt-month-cell', isToday && 'is-today', (dow === 0 || dow === 6) && 'is-weekend'),
+    dayCellTopContent: ({ date, dayNumberText, view }) =>
+      view.type === MONTH_VIEW && date.getDate() === 1
+        ? date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        : dayNumberText,
     singleMonthClass: 'nt-month',
     singleMonthHeaderClass: 'nt-month-header',
     singleMonthHeaderInnerClass: 'nt-month-title',
@@ -305,7 +320,15 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
         </div>
       )
       const { start } = event
-      if (event.allDay || hasDayCells(view.type) || !start) return title
+      if (event.allDay || !start) return title
+      if (hasDayCells(view.type)) {
+        return (
+          <>
+            <span className="ev-lead-time">{formatTime(start, use24Hour)}</span>
+            {title}
+          </>
+        )
+      }
       const end = event.end ?? start
       return (
         <>

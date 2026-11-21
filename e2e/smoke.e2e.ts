@@ -82,9 +82,9 @@ test('collapses and expands the all-day row', async ({ page, google }) => {
   await expect(allDayTitles).toHaveCount(3)
 
   await page.getByRole('button', { name: 'Collapse all-day events' }).click()
-  // One row per day; with three events that row is the "+3 more" link.
+  // One row per day; with three events that row is the "3 more" link.
   await expect(allDayTitles).toHaveCount(0)
-  await expect(page.getByText('+3 more')).toBeVisible()
+  await expect(page.getByText('3 more', { exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'Show all all-day events' }).click()
   await expect(allDayTitles).toHaveCount(3)
