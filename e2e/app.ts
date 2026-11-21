@@ -169,6 +169,9 @@ export const test = base.extend<Fixtures>({
     })
     // Not by role: a dialog open at the start hides the calendar from role queries.
     await page.locator(DAY_NUMBER).first().waitFor()
+    // FullCalendar draws the days first and gives them their widths a moment later. Until then every day
+    // drawn counts as in view and positions are a little off, so a test that measures at once reads wrong.
+    await expect.poll(async () => (await shownDays(page)).length).toBe(DAYS_AT_START)
     await use(page)
     pageErrors.push(...(await page.evaluate(() => (window as unknown as { e2eErrors: string[] }).e2eErrors)))
   },
@@ -210,6 +213,9 @@ export async function inView(page: Page, selector: string): Promise<string[]> {
       .map((el) => el.textContent)
   }, selector)
 }
+
+/** The week view MyCal starts in shows this many days. */
+const DAYS_AT_START = 7
 
 /** The number of a day at the head of its column. */
 export const DAY_NUMBER = '[data-day-number]'
