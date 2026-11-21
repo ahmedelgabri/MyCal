@@ -36,6 +36,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Today, previous, next | ✅ | Buttons in the top bar. |
 | Current time line | ✅ |  |
 | Light and dark mode | ✅ | System (default), Light or Dark in Settings. |
+| Settings | 🧪 | One section at a time, with the sections in a list at the left: General, Calendar, Events, Appearance, Notifications, Accounts, Shortcuts, About. Accounts lists what MyCal reads; About has the version. |
 | Themes | 🧪 | Classic (default), Daylight or Pebble in Settings: colors, corners, the typeface and how things move. Classic is MyCal's first look. Each theme has a light and a dark side. |
 | Animations | 🧪 | Overlays, switches and messages move, each theme in its own way. Settings: as macOS says with "Reduce motion" (default), on, or off; and a feel, natural or snappy. With less motion, nothing travels or grows and a thing appears with a short fade. The calendar does not animate from week to week yet. |
 | Window size and position | ✅ | Opens maximized; the last normal size and position are remembered for when it is un-maximized. |

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 
-import { clickMenuItem, desktop, EMAIL, expect, lastLane, signIn, test } from './app'
+import { clickMenuItem, desktop, EMAIL, expect, lastLane, signIn, test, settingsAt } from './app'
 import type { MacData } from './fake-helper'
 
 test("suggests guests from the account's contacts once the user turns that on", async ({ app, page, google }) => {
@@ -20,7 +20,7 @@ test("suggests guests from the account's contacts once the user turns that on", 
   await form.getByRole('button', { name: 'Cancel' }).click()
 
   await clickMenuItem(app, 'settings')
-  const settings = page.getByRole('dialog', { name: 'Settings' })
+  const settings = await settingsAt(page, 'Events')
   await settings.getByRole('switch', { name: 'Suggest guests from Google contacts' }).click()
   const setup = page.getByRole('dialog', { name: 'Suggest guests from Google contacts' })
   await expect(setup).toContainText('People API')
@@ -45,7 +45,7 @@ test('says why when the People API is not enabled in the Google project', async 
   google.peopleApi = false
   await signIn(page)
   await clickMenuItem(app, 'settings')
-  const settings = page.getByRole('dialog', { name: 'Settings' })
+  const settings = await settingsAt(page, 'Events')
   await settings.getByRole('switch', { name: 'Suggest guests from Google contacts' }).click()
   await page
     .getByRole('dialog', { name: 'Suggest guests from Google contacts' })
@@ -69,7 +69,7 @@ test.describe('Contacts on this Mac', () => {
   test('suggests guests from them once the user turns that on and allows it', async ({ app, page }) => {
     await signIn(page)
     await clickMenuItem(app, 'settings')
-    const settings = page.getByRole('dialog', { name: 'Settings' })
+    const settings = await settingsAt(page, 'Events')
     const toggle = settings.getByRole('switch', { name: 'Suggest guests from Contacts on this Mac' })
     await toggle.click()
     await expect(toggle).toBeChecked()
@@ -88,9 +88,9 @@ test.describe('Contacts on this Mac', () => {
   }) => {
     await signIn(page)
     await clickMenuItem(app, 'settings')
-    const toggle = page
-      .getByRole('dialog', { name: 'Settings' })
-      .getByRole('switch', { name: 'Suggest guests from Contacts on this Mac' })
+    const toggle = (await settingsAt(page, 'Events')).getByRole('switch', {
+      name: 'Suggest guests from Contacts on this Mac',
+    })
     await toggle.click()
     await expect(toggle).toBeChecked()
     await page.keyboard.press('Escape')
@@ -110,7 +110,7 @@ test.describe('Contacts on this Mac, refused', () => {
 
   test('stays off and points to the privacy settings when macOS refuses', async ({ app, page }) => {
     await clickMenuItem(app, 'settings')
-    const settings = page.getByRole('dialog', { name: 'Settings' })
+    const settings = await settingsAt(page, 'Events')
     const toggle = settings.getByRole('switch', { name: 'Suggest guests from Contacts on this Mac' })
     await toggle.click()
     await expect(settings).toContainText('macOS does not let MyCal read Contacts.')

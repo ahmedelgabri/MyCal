@@ -87,6 +87,8 @@ export interface CalendarApi {
   /** Writes the color to Google Calendar or macOS Calendar. */
   setCalendarColor(sourceId: string, color: string): Promise<void>
   copyText(text: string): Promise<void>
+  /** The MyCal that runs, such as "0.2.0-260.g1a2b3c4". */
+  appVersion(): Promise<string>
   /** Where the Google client ID and secret come from. */
   googleClient(): Promise<GoogleClientStatus>
   /** Saves the user's own Google client, encrypted; null removes it. */
@@ -175,6 +177,7 @@ export const channels = {
   openMacPrivacySettings: 'mac:open-privacy-settings',
   setCalendarColor: 'calendars:set-color',
   copyText: 'clipboard:write',
+  appVersion: 'app:version',
   googleClient: 'google-client:status',
   saveGoogleClient: 'google-client:save',
   setMenuShortcuts: 'menu:set-shortcuts',

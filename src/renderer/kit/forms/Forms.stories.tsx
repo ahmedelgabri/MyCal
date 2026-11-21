@@ -207,10 +207,15 @@ function Settings(): JSX.Element {
         openContactsPrivacySettings: nothing,
         openGoogleSetup: nothing,
       }}
+      accounts={[
+        { name: 'lena@studio.example', detail: 'Google, 3 calendars' },
+        { name: 'iCloud', detail: 'This Mac, 2 calendars' },
+      ]}
+      version="0.2.0-260"
       onClose={nothing}
     />
   )
 }
 
-/** The switches and lists work. Turn on "Suggest guests from Contacts on this Mac" to see a refusal. */
+/** The switches and lists work. Click a section at the left. Turn on "Suggest guests from Contacts on this Mac" to see a refusal. */
 export const AllSettings: Story = { render: (): JSX.Element => <Settings /> }

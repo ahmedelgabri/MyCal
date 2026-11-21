@@ -1,6 +1,6 @@
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 
-import { clickMenuItem, expect, pick, signIn, test } from './app'
+import { clickMenuItem, expect, pick, signIn, test, settingsAt } from './app'
 
 async function openSettings(app: ElectronApplication, page: Page): Promise<Locator> {
   await clickMenuItem(app, 'settings')
@@ -26,7 +26,8 @@ const left = async (page: Page, selector: string): Promise<number> =>
 test('puts the sidebar on the right by default, and on the left when asked', async ({ app, page }) => {
   expect(await left(page, '.sidebar')).toBeGreaterThan(await left(page, '.main'))
 
-  const dialog = await openSettings(app, page)
+  await openSettings(app, page)
+  const dialog = await settingsAt(page, 'Appearance')
   await pick(dialog, 'Position', 'Left')
   await expect.poll(async () => left(page, '.sidebar')).toBeLessThan(await left(page, '.main'))
 })
@@ -52,7 +53,8 @@ test('toggles the sidebar from the View menu and shows it only at the window edg
 
 test('shows week numbers in the mini month, following the setting', async ({ app, page }) => {
   await expect(page.locator('[data-week-number]', { hasText: /^47$/u })).toHaveCount(1)
-  const dialog = await openSettings(app, page)
+  await openSettings(app, page)
+  const dialog = await settingsAt(page, 'Calendar')
   await dialog.getByRole('switch', { name: 'Show week numbers' }).uncheck()
   await expect(page.locator('[data-week-number]')).toHaveCount(0)
 })

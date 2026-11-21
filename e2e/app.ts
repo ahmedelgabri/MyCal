@@ -390,3 +390,10 @@ export async function yearDots(page: Page): Promise<Record<string, number>> {
 
 export const calendarRow = (page: Page, title: string): Locator =>
   page.locator('#account-list [data-source-id]', { hasText: title })
+
+/** The Settings dialog, at one of its sections. It must be open. */
+export async function settingsAt(page: Page, section: string): Promise<Locator> {
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByRole('tab', { name: section }).click()
+  return dialog
+}

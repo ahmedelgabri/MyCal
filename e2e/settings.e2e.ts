@@ -1,6 +1,17 @@
 import type { ElectronApplication } from '@playwright/test'
 
-import { clickMenuItem, expect, hourHeight, inView, pick, shownDays, signIn, test, calendarEvents } from './app'
+import {
+  clickMenuItem,
+  expect,
+  hourHeight,
+  inView,
+  pick,
+  shownDays,
+  signIn,
+  test,
+  calendarEvents,
+  settingsAt,
+} from './app'
 import type { FakeCalendar } from './fake-google'
 
 async function openSettings(app: ElectronApplication): Promise<void> {
@@ -24,7 +35,7 @@ test('opens from the app menu and shows declined events when asked', async ({ ap
   await expect(calendarEvents(page, 'Skipped review')).toHaveCount(0)
 
   await openSettings(app)
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  const dialog = await settingsAt(page, 'Events')
   await dialog.getByRole('switch', { name: 'Show declined events' }).check()
   await expect(calendarEvents(page, 'Skipped review')).toBeVisible()
 
@@ -36,7 +47,7 @@ test('remembers settings after a reload', async ({ app, page, google }) => {
   withDeclinedInvite(google.calendars)
   await signIn(page)
   await openSettings(app)
-  await page.getByRole('dialog', { name: 'Settings' }).getByRole('switch', { name: 'Show declined events' }).check()
+  await (await settingsAt(page, 'Events')).getByRole('switch', { name: 'Show declined events' }).check()
   await page.reload()
   await expect(calendarEvents(page, 'Skipped review')).toBeVisible()
 })
@@ -46,7 +57,7 @@ test('switches to 12 hour time and a Sunday week start', async ({ app, page }) =
   await expect.poll(async () => (await inView(page, '.dh-weekday'))[0]).toBe('Mon')
 
   await openSettings(app)
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  const dialog = await settingsAt(page, 'Calendar')
   await pick(dialog, 'Time format', '12 hour (1:00 PM)')
   await pick(dialog, 'Week starts on', 'Sunday')
 
@@ -59,7 +70,7 @@ test('switches to 12 hour time and a Sunday week start', async ({ app, page }) =
 test('hides weekends and week numbers', async ({ app, page }) => {
   await expect.poll(async () => shownDays(page)).toHaveLength(7)
   await openSettings(app)
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  const dialog = await settingsAt(page, 'Calendar')
   await dialog.getByRole('switch', { name: 'Show weekends' }).uncheck()
   await expect.poll(async () => shownDays(page)).toHaveLength(5)
   await expect(page.locator('#title')).toHaveText(/W\d+$/u)
@@ -82,7 +93,7 @@ test('changes the theme, and keeps it', async ({ app, page }) => {
   // Classic until the user picks another.
   await expect.poll(font).toContain('Inter')
   await openSettings(app)
-  await pick(page.getByRole('dialog', { name: 'Settings' }), 'Theme', 'Pebble')
+  await pick(await settingsAt(page, 'Appearance'), 'Theme', 'Pebble')
   await expect.poll(font).toContain('Figtree')
   await page.reload()
   await expect.poll(font).toContain('Figtree')
@@ -96,7 +107,7 @@ test('animates as macOS says until told otherwise, and has a faster feel', async
   await expect.poll(async () => Number(await token('--mc-from'))).toBe(1)
 
   await openSettings(app)
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  const dialog = await settingsAt(page, 'Appearance')
   await pick(dialog, 'Animations', 'On')
   await expect.poll(async () => Number(await token('--mc-from'))).toBe(0.95)
   await pick(dialog, 'Animation feel', 'Snappy')
@@ -114,7 +125,7 @@ test('switches between light and dark', async ({ app, page }) => {
   const theme = async (): Promise<string> => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)
   await expect.poll(theme).toBe('system')
   await openSettings(app)
-  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  const dialog = await settingsAt(page, 'Appearance')
   await pick(dialog, 'Light or dark', 'Dark')
   await expect.poll(theme).toBe('dark')
   await pick(dialog, 'Light or dark', 'Light')

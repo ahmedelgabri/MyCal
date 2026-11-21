@@ -1,3 +1,4 @@
+import { Tabs } from '@base-ui/react/tabs'
 import { useLayoutEffect, useState, type JSX, type ReactNode } from 'react'
 
 import { DAY_COUNTS } from '../../panning'
@@ -6,6 +7,7 @@ import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAct
 import { Button } from '../Button'
 import { Dialog } from '../Dialog'
 import { TextField } from '../Field'
+import { Link } from '../Link'
 import { List } from '../List'
 import { Switch } from '../Switch'
 
@@ -35,15 +37,6 @@ interface Props {
 }
 
 const ROW = 'flex min-h-8 items-center justify-between gap-4'
-
-function Section({ title, children }: { title: string; children: ReactNode }): JSX.Element {
-  return (
-    <section className="flex flex-col gap-1.5">
-      <h3 className="mt-2 text-xs font-medium tracking-wide text-(--mc-text-2) uppercase">{title}</h3>
-      {children}
-    </section>
-  )
-}
 
 function Toggle({ settings, onChange, name, label }: Props & { name: BooleanSetting; label: string }): JSX.Element {
   return (
@@ -145,7 +138,7 @@ function Shortcuts({ settings, onChange }: Props): JSX.Element {
   }, [recording, keys, settings.shortcuts, onChange])
 
   return (
-    <Section title="Keyboard shortcuts">
+    <>
       {SHORTCUTS.map(({ action, label }) => (
         <div className={ROW} key={action}>
           <span>{label}</span>
@@ -171,7 +164,7 @@ function Shortcuts({ settings, onChange }: Props): JSX.Element {
       >
         Restore default shortcuts
       </Button>
-    </Section>
+    </>
   )
 }
 
@@ -266,138 +259,225 @@ function MacContactsToggle({ settings, onChange, actions }: Props): JSX.Element 
   )
 }
 
-/** Every setting, in sections. Changes apply as soon as they are made; the dialog only closes. */
-export function SettingsForm({ onClose, ...all }: Props & { onClose: () => void }): JSX.Element {
+/** A person's account or the calendars of this Mac, as Settings lists them. */
+export interface AccountLine {
+  name: string
+  /** Where it is from and how many calendars it has, such as "Google, 3 calendars". */
+  detail: string
+}
+
+const SECTIONS = [
+  'General',
+  'Calendar',
+  'Events',
+  'Appearance',
+  'Notifications',
+  'Accounts',
+  'Shortcuts',
+  'About',
+] as const
+
+/** One section of Settings: its name, a line that says what it holds, and its settings. */
+function Pane({
+  name,
+  about,
+  children,
+}: {
+  name: (typeof SECTIONS)[number]
+  about: string
+  children: ReactNode
+}): JSX.Element {
+  return (
+    <Tabs.Panel value={name} className="flex min-w-0 flex-col gap-1.5 overflow-y-auto p-5 outline-none">
+      <h3 className="font-(family-name:--mc-display) text-sm font-(--mc-display-weight)">{name}</h3>
+      <p className="mb-2 text-(--mc-text-2)">{about}</p>
+      {children}
+    </Tabs.Panel>
+  )
+}
+
+/**
+ * Every setting, a section at a time: the sections are listed at the left, so each has room and one more
+ * does not make the dialog longer. Changes apply as soon as they are made; the dialog only closes.
+ */
+export function SettingsForm({
+  onClose,
+  accounts,
+  version,
+  ...all
+}: Props & {
+  accounts: AccountLine[]
+  /** The MyCal that runs, such as "0.2.0-260". */
+  version: string
+  onClose: () => void
+}): JSX.Element {
   return (
     <Dialog
       title="Settings"
-      className="max-h-[85vh]"
+      hideTitle
+      width="settings"
+      className="h-[34rem] grid-cols-[11rem_1fr] grid-rows-1 gap-0 overflow-hidden p-0"
       closeButton
       onClose={() => {
         onClose()
       }}
     >
-      <Section title="General">
-        <Toggle {...all} name="openAtLogin" label="Open at login, in the menu bar" />
-        <Toggle {...all} name="checkForUpdates" label="Tell me when a newer MyCal is out" />
-      </Section>
-      <Section title="Notifications">
-        <Toggle {...all} name="notifications" label="Notify me before events" />
-        <NotificationCheck actions={all.actions} />
-      </Section>
-      <Section title="Appearance">
-        <Choice
-          {...all}
-          name="theme"
-          label="Theme"
-          choices={[
-            { label: 'Classic', value: 'classic' },
-            { label: 'Daylight', value: 'daylight' },
-            { label: 'Pebble', value: 'pebble' },
-          ]}
-        />
-        <Choice
-          {...all}
-          name="appearance"
-          label="Light or dark"
-          choices={[
-            { label: 'System', value: 'system' },
-            { label: 'Light', value: 'light' },
-            { label: 'Dark', value: 'dark' },
-          ]}
-        />
-        <Choice
-          {...all}
-          name="animations"
-          label="Animations"
-          choices={[
-            { label: 'As macOS says', value: 'system' },
-            { label: 'On', value: 'on' },
-            { label: 'Off', value: 'off' },
-          ]}
-        />
-        {all.settings.animations !== 'off' && (
+      <Tabs.Root defaultValue="General" orientation="vertical" className="contents">
+        <Tabs.List className="flex flex-col gap-0.5 border-r border-(--mc-line) bg-(--mc-side) p-3">
+          <span aria-hidden className="px-2 pb-2 font-(family-name:--mc-display) text-sm font-(--mc-display-weight)">
+            Settings
+          </span>
+          {SECTIONS.map((name) => (
+            <Tabs.Tab
+              key={name}
+              value={name}
+              className="rounded-(--mc-r-s) px-2 py-1.5 text-left outline-none select-none hover:bg-(--mc-hover) focus-visible:ring-2 focus-visible:ring-(--mc-ring) aria-selected:bg-(--mc-selected) aria-selected:font-medium"
+            >
+              {name}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+        <Pane name="General" about="How MyCal starts and stays up to date.">
+          <Toggle {...all} name="openAtLogin" label="Open at login, in the menu bar" />
+          <Toggle {...all} name="checkForUpdates" label="Tell me when a newer MyCal is out" />
+        </Pane>
+        <Pane name="Calendar" about="What the calendar shows and how.">
+          <Choice {...all} name="weekStart" label="Week starts on" choices={WEEKDAYS} />
           <Choice
             {...all}
-            name="animationFeel"
-            label="Animation feel"
+            name="dayCount"
+            label="Days in the days view (keys 2 to 6)"
+            choices={DAY_COUNTS.map((count) => ({ label: `${count} days`, value: count }))}
+          />
+          <Choice
+            {...all}
+            name="use24Hour"
+            label="Time format"
             choices={[
-              { label: 'Natural', value: 'natural' },
-              { label: 'Snappy', value: 'snappy' },
+              { label: '24 hour (13:00)', value: true },
+              { label: '12 hour (1:00 PM)', value: false },
             ]}
           />
-        )}
-      </Section>
-      <Section title="Calendar">
-        <Choice {...all} name="weekStart" label="Week starts on" choices={WEEKDAYS} />
-        <Choice
-          {...all}
-          name="dayCount"
-          label="Days in the days view (keys 2 to 6)"
-          choices={DAY_COUNTS.map((count) => ({ label: `${count} days`, value: count }))}
-        />
-        <Choice
-          {...all}
-          name="use24Hour"
-          label="Time format"
-          choices={[
-            { label: '24 hour (13:00)', value: true },
-            { label: '12 hour (1:00 PM)', value: false },
-          ]}
-        />
-        <Choice
-          {...all}
-          name="feedRefreshMinutes"
-          label="Fetch calendars from links every"
-          choices={[1, 5, 10, 15, 30].map((minutes) => ({
-            label: minutes === 1 ? '1 minute' : `${minutes} minutes`,
-            value: minutes,
-          }))}
-        />
-        <Toggle {...all} name="showWeekends" label="Show weekends" />
-        <Toggle {...all} name="showWeekNumbers" label="Show week numbers" />
-        <Toggle {...all} name="shadeWorkingHours" label="Shade time outside working hours" />
-        <div className={ROW}>
-          <span>Working hours</span>
-          <span className="flex items-center gap-1.5 text-(--mc-text-2)">
-            <TimeInput {...all} name="workStart" label="Working hours start" />–
-            <TimeInput {...all} name="workEnd" label="Working hours end" />
-          </span>
-        </div>
-      </Section>
-      <Section title="Events">
-        <GuestSuggestionsToggle {...all} />
-        <MacContactsToggle {...all} />
-        <Toggle {...all} name="showDeclined" label="Show declined events" />
-        <Toggle {...all} name="showWorkingLocation" label="Show working location" />
-      </Section>
-      <Shortcuts {...all} />
-      <Section title="Google project">
-        <div className={ROW}>
-          <span>Client ID and secret for signing in</span>
-          <Button
-            size="s"
-            onClick={() => {
-              all.actions.openGoogleSetup()
-            }}
-          >
-            Change…
-          </Button>
-        </div>
-      </Section>
-      <Section title="Sidebar">
-        <Choice
-          {...all}
-          name="sidebarSide"
-          label="Position"
-          choices={[
-            { label: 'Right', value: 'right' },
-            { label: 'Left', value: 'left' },
-          ]}
-        />
-        <Toggle {...all} name="sidebarHidden" label="Hide sidebar (⌘\\)" />
-        <Toggle {...all} name="revealSidebarAtEdge" label="When hidden, show it at the window edge" />
-      </Section>
+          <Choice
+            {...all}
+            name="feedRefreshMinutes"
+            label="Fetch calendars from links every"
+            choices={[1, 5, 10, 15, 30].map((minutes) => ({
+              label: minutes === 1 ? '1 minute' : `${minutes} minutes`,
+              value: minutes,
+            }))}
+          />
+          <Toggle {...all} name="showWeekends" label="Show weekends" />
+          <Toggle {...all} name="showWeekNumbers" label="Show week numbers" />
+          <Toggle {...all} name="shadeWorkingHours" label="Shade time outside working hours" />
+          <div className={ROW}>
+            <span>Working hours</span>
+            <span className="flex items-center gap-1.5 text-(--mc-text-2)">
+              <TimeInput {...all} name="workStart" label="Working hours start" />–
+              <TimeInput {...all} name="workEnd" label="Working hours end" />
+            </span>
+          </div>
+        </Pane>
+        <Pane name="Events" about="Guests, and which events are drawn.">
+          <GuestSuggestionsToggle {...all} />
+          <MacContactsToggle {...all} />
+          <Toggle {...all} name="showDeclined" label="Show declined events" />
+          <Toggle {...all} name="showWorkingLocation" label="Show working location" />
+        </Pane>
+        <Pane name="Appearance" about="The look of the window, and how things move.">
+          <Choice
+            {...all}
+            name="theme"
+            label="Theme"
+            choices={[
+              { label: 'Classic', value: 'classic' },
+              { label: 'Daylight', value: 'daylight' },
+              { label: 'Pebble', value: 'pebble' },
+            ]}
+          />
+          <Choice
+            {...all}
+            name="appearance"
+            label="Light or dark"
+            choices={[
+              { label: 'System', value: 'system' },
+              { label: 'Light', value: 'light' },
+              { label: 'Dark', value: 'dark' },
+            ]}
+          />
+          <Choice
+            {...all}
+            name="animations"
+            label="Animations"
+            choices={[
+              { label: 'As macOS says', value: 'system' },
+              { label: 'On', value: 'on' },
+              { label: 'Off', value: 'off' },
+            ]}
+          />
+          {all.settings.animations !== 'off' && (
+            <Choice
+              {...all}
+              name="animationFeel"
+              label="Animation feel"
+              choices={[
+                { label: 'Natural', value: 'natural' },
+                { label: 'Snappy', value: 'snappy' },
+              ]}
+            />
+          )}
+          <h4 className="mt-3 text-(--mc-text-2)">Sidebar</h4>
+          <Choice
+            {...all}
+            name="sidebarSide"
+            label="Position"
+            choices={[
+              { label: 'Right', value: 'right' },
+              { label: 'Left', value: 'left' },
+            ]}
+          />
+          <Toggle {...all} name="sidebarHidden" label="Hide sidebar (⌘\\)" />
+          <Toggle {...all} name="revealSidebarAtEdge" label="When hidden, show it at the window edge" />
+        </Pane>
+        <Pane name="Notifications" about="A message from macOS before an event starts.">
+          <Toggle {...all} name="notifications" label="Notify me before events" />
+          <NotificationCheck actions={all.actions} />
+        </Pane>
+        <Pane name="Accounts" about="Accounts are added and removed in the sidebar. This is what MyCal reads now.">
+          {accounts.length === 0 && <p className="text-(--mc-text-2)">No account yet.</p>}
+          {accounts.map((account) => (
+            <div className={ROW} key={account.name}>
+              <span className="min-w-0 truncate">{account.name}</span>
+              <span className="shrink-0 text-(--mc-text-2)">{account.detail}</span>
+            </div>
+          ))}
+          <h4 className="mt-3 text-(--mc-text-2)">Google project</h4>
+          <div className={ROW}>
+            <span>Client ID and secret for signing in</span>
+            <Button
+              size="s"
+              onClick={() => {
+                all.actions.openGoogleSetup()
+              }}
+            >
+              Change…
+            </Button>
+          </div>
+        </Pane>
+        <Pane name="Shortcuts" about="Click a key, then press the new one. Escape leaves it as it is.">
+          <Shortcuts {...all} />
+        </Pane>
+        <Pane name="About" about="A calendar for macOS that keeps your accounts in one quiet window.">
+          <div className={ROW}>
+            <span>Version</span>
+            <span className="text-(--mc-text-2) select-text">{version}</span>
+          </div>
+          <div className={ROW}>
+            <span>How to set up, and what is new</span>
+            <Link href="https://github.com/ahmedelgabri/MyCal#readme">Open the guide</Link>
+          </div>
+        </Pane>
+      </Tabs.Root>
     </Dialog>
   )
 }

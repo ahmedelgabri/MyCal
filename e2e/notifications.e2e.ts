@@ -1,4 +1,4 @@
-import { clickMenuItem, clickNotification, desktop, expect, signIn, test, EVENT, eventDetails } from './app'
+import { clickMenuItem, clickNotification, desktop, expect, signIn, test, EVENT, eventDetails, settingsAt } from './app'
 
 const MEET = 'https://meet.google.com/abc-defg-hij'
 
@@ -70,7 +70,7 @@ test('notifies a minute before a call that has no alert of its own', async ({ ap
 
 test('shows a test notification from Settings', async ({ app, page }) => {
   await clickMenuItem(app, 'settings')
-  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Send a test' }).click()
+  await (await settingsAt(page, 'Notifications')).getByRole('button', { name: 'Send a test' }).click()
   await expect
     .poll(async () => (await desktop(app)).notifications)
     .toEqual([{ title: 'MyCal', body: 'Notifications work.' }])

@@ -1,6 +1,6 @@
 import type { ElectronApplication, Page } from '@playwright/test'
 
-import { clickMenuItem, expect, shownDays, test } from './app'
+import { clickMenuItem, expect, shownDays, test, settingsAt } from './app'
 
 async function openSettings(app: ElectronApplication, page: Page): Promise<import('@playwright/test').Locator> {
   await clickMenuItem(app, 'settings')
@@ -11,7 +11,8 @@ const dates = async (page: Page): Promise<string> => (await shownDays(page)).joi
 
 test('reassigns a page shortcut', async ({ app, page }) => {
   const thisWeek = await dates(page)
-  const dialog = await openSettings(app, page)
+  await openSettings(app, page)
+  const dialog = await settingsAt(page, 'Shortcuts')
   await dialog.getByRole('button', { name: 'Shortcut for Go to today' }).click()
   await page.keyboard.press('y')
   await expect(dialog.getByRole('button', { name: 'Shortcut for Go to today' })).toHaveText('Y')
@@ -47,7 +48,8 @@ test('reassigns a menu shortcut and frees the key it took', async ({ app, page }
     app.evaluate(({ Menu }, itemId) => Menu.getApplicationMenu()?.getMenuItemById(itemId)?.accelerator, id)
   expect(await accelerator('settings')).toBe('Cmd+,')
 
-  const dialog = await openSettings(app, page)
+  await openSettings(app, page)
+  const dialog = await settingsAt(page, 'Shortcuts')
   await dialog.getByRole('button', { name: 'Shortcut for Settings' }).click()
   await page.keyboard.press('Meta+Shift+P')
   await expect.poll(async () => accelerator('settings')).toBe('Cmd+Shift+P')

@@ -6,7 +6,13 @@ import { Button } from './Button'
 import { Cross } from './icons'
 import { useLeaving } from './Leaving'
 
-const WIDTHS = { question: 'max-w-sm', form: 'max-w-md', command: 'max-w-lg', wide: 'max-w-xl' } as const
+const WIDTHS = {
+  question: 'max-w-sm',
+  form: 'max-w-md',
+  command: 'max-w-lg',
+  wide: 'max-w-xl',
+  settings: 'max-w-3xl',
+} as const
 
 /**
  * A dialog over the window, always with a title. Escape closes it. A click outside closes it too, unless

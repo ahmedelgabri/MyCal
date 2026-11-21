@@ -1,4 +1,4 @@
-import { clickMenuItem, expect, signIn, test, today, calendarEvents } from './app'
+import { clickMenuItem, expect, signIn, test, today, calendarEvents, settingsAt } from './app'
 
 const event = (
   id: string,
@@ -92,7 +92,7 @@ test('finds a person by name in the command menu, from the contacts', async ({ a
   })
   await signIn(page)
   await clickMenuItem(app, 'settings')
-  const settings = page.getByRole('dialog', { name: 'Settings' })
+  const settings = await settingsAt(page, 'Events')
   await settings.getByRole('switch', { name: 'Suggest guests from Google contacts' }).click()
   await page
     .getByRole('dialog', { name: 'Suggest guests from Google contacts' })
