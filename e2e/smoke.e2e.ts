@@ -191,9 +191,14 @@ test('keeps two events at the same time in their day in the month view, one unde
   })
   await signIn(page)
   await page.keyboard.press('m')
-  const left = async (title: string): Promise<number> => (await boxOf(calendarEvents(page, title))).x
-  await expect(calendarEvents(page, 'Team call')).toBeVisible()
-  expect(await left('Team call')).toBe(await left('Lunch'))
+  // Both are in the week view too: wait for the month view, or the events measured are about to go.
+  await expect(page.locator('[data-month-scroll]')).toBeVisible()
+  const lefts = async (): Promise<number[]> =>
+    Promise.all(['Team call', 'Lunch'].map(async (title) => (await boxOf(calendarEvents(page, title))).x))
+  await expect(async () => {
+    const [call, lunch] = await lefts()
+    expect(call).toBe(lunch)
+  }).toPass()
 })
 
 test('scrolls on into the next year in a wide window, where a year takes little room', async ({ app, page }) => {
