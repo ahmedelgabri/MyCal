@@ -10,7 +10,7 @@ import { Logo } from './kit/window/Logo'
 import { useMenuPointer } from './Menu'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
 import { Popups } from './popup'
-import type { SettingsStore, ThemeName } from './settings'
+import type { Settings, SettingsStore } from './settings'
 import { useShortcuts, type ShortcutDeps } from './shortcuts'
 import { SignedOutBanner } from './SignedOutBanner'
 import { SyncStatusLine } from './SyncStatusLine'
@@ -121,19 +121,28 @@ function useFileDrop(onFile: (name: string, text: string) => void): void {
   }, [onFile])
 }
 
-/** Puts the theme on the page, where themes.css looks for it. "legacy" is what tokens.css holds: it needs no mark. */
-function useTheme(theme: ThemeName): void {
+/**
+ * Puts the theme and the motion settings on the page, where themes.css and motion.css look for them.
+ * "legacy" is what tokens.css holds, and "as macOS says" is what motion.css does by itself: neither
+ * needs a mark.
+ */
+function useLook({ theme, animations, animationFeel }: Settings): void {
   // Before the first paint, so the window does not show in one theme and change to another.
   useLayoutEffect(() => {
-    if (theme === 'legacy') delete document.documentElement.dataset['theme']
-    else document.documentElement.dataset['theme'] = theme
-  }, [theme])
+    const marks = document.documentElement.dataset
+    if (theme === 'legacy') delete marks['theme']
+    else marks['theme'] = theme
+    if (animations === 'system') delete marks['motion']
+    else marks['motion'] = animations
+    marks['feel'] = animationFeel
+  }, [theme, animations, animationFeel])
 }
 
 export function App(props: Props): JSX.Element {
   const { settings, sidebarPeeking } = props
-  const { theme, sidebarSide, sidebarHidden, revealSidebarAtEdge, use24Hour } = useSelector(settings.state)
-  useTheme(theme)
+  const all = useSelector(settings.state)
+  const { sidebarSide, sidebarHidden, revealSidebarAtEdge, use24Hour } = all
+  useLook(all)
   const peeking = useSelector(sidebarPeeking)
   const right = sidebarSide === 'right'
   const classes = [

@@ -1,0 +1,89 @@
+/*
+ * How things move. The timings and distances are tokens, so each theme has its own character; this file
+ * only says what moves. Motion has two jobs: to show where a thing came from, and that a click was taken.
+ *
+ * `--mc-k` scales it all: 1 is "natural", less is "snappy", faster and over a shorter way.
+ */
+:root {
+  --mc-k: 1;
+}
+
+[data-feel='snappy'] {
+  --mc-k: 0.55;
+}
+
+/*
+ * No movement: nothing travels or grows, and a thing appears with a short fade. This is for macOS's
+ * "Reduce motion" unless the user said to animate anyway, and for the user who turned animations off.
+ * It comes after the themes, so it wins over a theme's values.
+ */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='on']) {
+    --mc-k: 1;
+    --mc-d-in: 90ms;
+    --mc-d-out: 60ms;
+    --mc-d-move: 0ms;
+    --mc-rise: 0px;
+    --mc-from: 1;
+  }
+}
+
+[data-motion='off'] {
+  --mc-k: 1;
+  --mc-d-in: 90ms;
+  --mc-d-out: 60ms;
+  --mc-d-move: 0ms;
+  --mc-rise: 0px;
+  --mc-from: 1;
+}
+
+/*
+ * An overlay comes forward from where it belongs, and leaves faster than it came.
+ *
+ * Coming: most overlays are drawn open from their first frame, so the browser's own @starting-style
+ * says where they come from. Leaving: only an overlay that Base UI closes itself, such as a list, stays
+ * for a last frame, which Base UI marks. One that the app takes away is gone at once.
+ */
+.mc-appear {
+  transform-origin: var(--transform-origin, center);
+  transition:
+    opacity calc(var(--mc-d-in) * var(--mc-k) * 0.6) linear,
+    transform calc(var(--mc-d-in) * var(--mc-k)) var(--mc-e-in);
+}
+
+@starting-style {
+  .mc-appear {
+    opacity: 0;
+    transform: translateY(calc(var(--mc-rise) * var(--mc-k))) scale(calc(1 - (1 - var(--mc-from)) * var(--mc-k)));
+  }
+}
+
+.mc-appear[data-ending-style] {
+  opacity: 0;
+  transform: translateY(calc(var(--mc-rise) * var(--mc-k))) scale(calc(1 - (1 - var(--mc-from)) * var(--mc-k)));
+  transition:
+    opacity calc(var(--mc-d-out) * var(--mc-k)) linear,
+    transform calc(var(--mc-d-out) * var(--mc-k)) ease-in;
+}
+
+/* What only fades: the dimming behind a dialog. */
+.mc-fade {
+  transition: opacity calc(var(--mc-d-in) * var(--mc-k) * 0.6) linear;
+}
+
+@starting-style {
+  .mc-fade {
+    opacity: 0;
+  }
+}
+
+.mc-fade[data-ending-style] {
+  opacity: 0;
+}
+
+/* What answers a click in place, such as the knob of a switch: the shortest motion there is. */
+.mc-move {
+  transition-property: translate, background-color;
+  transition-duration: calc(var(--mc-d-move) * var(--mc-k) * 0.5);
+  transition-timing-function: var(--mc-e-move);
+}

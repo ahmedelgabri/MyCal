@@ -54,6 +54,18 @@
   --mc-r-l: 10px;
   --mc-r-xl: 14px;
 
+  /*
+   * Motion: how long a thing takes to come, to go and to travel, how it eases, how far it rises and from
+   * what size it grows. motion.css turns these into the animations and into no movement at all.
+   */
+  --mc-d-in: 110ms;
+  --mc-d-out: 90ms;
+  --mc-d-move: 150ms;
+  --mc-e-in: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --mc-e-move: cubic-bezier(0.3, 0.7, 0.2, 1);
+  --mc-rise: 0px;
+  --mc-from: 0.95;
+
   --mc-font: 'Inter Variable', -apple-system, BlinkMacSystemFont, sans-serif;
   --mc-display: var(--mc-font);
   --mc-display-weight: 500;

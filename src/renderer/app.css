@@ -8,6 +8,7 @@
 @import '@fullcalendar/react/themes/forma/theme.css' layer(fc);
 @import './tokens.css';
 @import './themes.css';
+@import './motion.css';
 @import './styles.css' layer(mycal);
 @import './calendar-theme.css' layer(mycal);
 

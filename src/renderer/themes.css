@@ -56,6 +56,15 @@
   /* With digits of one width, Schibsted Grotesk sets the colon of a time far from its digits. */
   --mc-numeric: normal;
   --mc-font-features: normal;
+
+  /* Soft: a thing fades in and rises a little, and stops with no bounce. */
+  --mc-d-in: 220ms;
+  --mc-d-out: 150ms;
+  --mc-d-move: 320ms;
+  --mc-e-in: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --mc-e-move: cubic-bezier(0.3, 0.7, 0.2, 1);
+  --mc-rise: 8px;
+  --mc-from: 0.97;
 }
 
 /* The softest: round corners, one violet, and the calendar as a card on tinted ground. */
@@ -107,6 +116,15 @@
   --mc-display-weight: 700;
   --mc-numeric: tabular-nums;
   --mc-font-features: normal;
+
+  /* Springy: a thing goes a little too far and comes back. */
+  --mc-d-in: 380ms;
+  --mc-d-out: 180ms;
+  --mc-d-move: 460ms;
+  --mc-e-in: cubic-bezier(0.3, 1.5, 0.5, 1);
+  --mc-e-move: cubic-bezier(0.3, 1.25, 0.4, 1);
+  --mc-rise: 12px;
+  --mc-from: 0.9;
 }
 
 /* The exactness of a watch face: hairlines, tight corners, and a serif for the month and the days. */
@@ -156,4 +174,13 @@
   --mc-display-weight: 450;
   --mc-numeric: tabular-nums;
   --mc-font-features: normal;
+
+  /* Exact: short and straight, and nothing rises. */
+  --mc-d-in: 130ms;
+  --mc-d-out: 90ms;
+  --mc-d-move: 220ms;
+  --mc-e-in: cubic-bezier(0.4, 0, 0.2, 1);
+  --mc-e-move: cubic-bezier(0.6, 0, 0.2, 1);
+  --mc-rise: 0px;
+  --mc-from: 0.985;
 }

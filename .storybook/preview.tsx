@@ -23,6 +23,29 @@ const preview: Preview = {
         ],
       },
     },
+    motion: {
+      description: 'Animations',
+      toolbar: {
+        icon: 'play',
+        dynamicTitle: true,
+        items: [
+          { value: 'system', title: 'Motion: as macOS says' },
+          { value: 'on', title: 'Motion: on' },
+          { value: 'off', title: 'Motion: off' },
+        ],
+      },
+    },
+    feel: {
+      description: 'Animation feel',
+      toolbar: {
+        icon: 'lightning',
+        dynamicTitle: true,
+        items: [
+          { value: 'natural', title: 'Natural' },
+          { value: 'snappy', title: 'Snappy' },
+        ],
+      },
+    },
     scheme: {
       description: 'Light or dark',
       toolbar: {
@@ -36,17 +59,23 @@ const preview: Preview = {
       },
     },
   },
-  initialGlobals: { scheme: 'light dark', theme: 'legacy' },
+  initialGlobals: { scheme: 'light dark', theme: 'legacy', motion: 'system', feel: 'natural' },
   decorators: [
     (Story, { globals }) => {
       const scheme = String(globals['scheme'])
       const theme = String(globals['theme'])
+      const motion = String(globals['motion'])
+      const feel = String(globals['feel'])
+      // The marks the app puts on the page; see useLook in App.tsx.
       useEffect(() => {
+        const marks = document.documentElement.dataset
         document.documentElement.style.colorScheme = scheme
-        // The values in tokens.css are the legacy theme: it needs no mark.
-        if (theme === 'legacy') delete document.documentElement.dataset['theme']
-        else document.documentElement.dataset['theme'] = theme
-      }, [scheme, theme])
+        if (theme === 'legacy') delete marks['theme']
+        else marks['theme'] = theme
+        if (motion === 'system') delete marks['motion']
+        else marks['motion'] = motion
+        marks['feel'] = feel
+      }, [scheme, theme, motion, feel])
       return <Story />
     },
   ],

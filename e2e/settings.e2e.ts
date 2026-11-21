@@ -88,6 +88,27 @@ test('changes the theme, and keeps it', async ({ app, page }) => {
   await expect.poll(font).toContain('Figtree')
 })
 
+test('animates as macOS says until told otherwise, and has a faster feel', async ({ app, page }) => {
+  const token = async (name: string): Promise<string> =>
+    page.evaluate((prop) => getComputedStyle(document.documentElement).getPropertyValue(prop).trim(), name)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // macOS asks for less motion: nothing rises.
+  await expect.poll(async () => token('--mc-rise')).toBe('0px')
+
+  await openSettings(app)
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await pick(dialog, 'Animations', 'On')
+  await expect.poll(async () => token('--mc-rise')).toBe('8px')
+  await pick(dialog, 'Animation feel', 'Snappy')
+  await expect.poll(async () => Number(await token('--mc-k'))).toBe(0.55)
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await pick(dialog, 'Animations', 'Off')
+  await expect.poll(async () => token('--mc-rise')).toBe('0px')
+  // With animations off there is no feel to choose.
+  await expect(dialog.getByLabel('Animation feel')).toHaveCount(0)
+})
+
 test('switches between light and dark', async ({ app, page }) => {
   // Playwright emulates the page's color scheme, so check what MyCal sets in the main process instead.
   const theme = async (): Promise<string> => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)

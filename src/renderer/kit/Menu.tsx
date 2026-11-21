@@ -5,7 +5,7 @@ import type { JSX, ReactNode } from 'react'
 import type { ContextMenuItem } from '../../shared/types'
 
 const POPUP =
-  'min-w-44 max-w-(--available-width) rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none'
+  'mc-appear min-w-44 max-w-(--available-width) rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none'
 const ITEM =
   'flex min-h-7 cursor-default items-center gap-2 rounded-(--mc-r-s) px-2 outline-none select-none data-disabled:opacity-50 data-highlighted:bg-(--mc-hover) data-popup-open:bg-(--mc-hover)'
 

@@ -83,7 +83,7 @@ export function List<Value extends string>({
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
-          <Select.Popup className="max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none">
+          <Select.Popup className="mc-appear max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none">
             {groupsOf(options).map((group, at) => (
               <Select.Group key={group.name ?? at} className={cn(at > 0 && 'mt-1 border-t border-(--mc-line) pt-1')}>
                 {group.name !== undefined && (

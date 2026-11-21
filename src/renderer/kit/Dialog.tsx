@@ -46,7 +46,7 @@ export function Dialog({
       }}
     >
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-(--mc-scrim) backdrop-blur-(--mc-scrim-blur)" />
+        <BaseDialog.Backdrop className="mc-fade fixed inset-0 z-50 bg-(--mc-scrim) backdrop-blur-(--mc-scrim-blur)" />
         <BaseDialog.Popup
           initialFocus={initialFocus}
           // What tells a dialog from a popover, which has the same role: keyboard shortcuts rest in a dialog.
@@ -54,7 +54,7 @@ export function Dialog({
           className={cn(
             // One column that may shrink, and words that may break: no text can run out of the dialog,
             // and the dialog cannot run out of the window.
-            'fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 grid-cols-1 gap-4 overflow-y-auto wrap-anywhere',
+            'mc-appear fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 grid-cols-1 gap-4 overflow-y-auto wrap-anywhere',
             'rounded-(--mc-r-xl) bg-(--mc-surface) p-4 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none',
             WIDTHS[width],
             className,

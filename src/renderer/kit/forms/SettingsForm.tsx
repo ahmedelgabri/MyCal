@@ -306,6 +306,27 @@ export function SettingsForm({ onClose, ...all }: Props & { onClose: () => void 
             { label: 'Dark', value: 'dark' },
           ]}
         />
+        <Choice
+          {...all}
+          name="animations"
+          label="Animations"
+          choices={[
+            { label: 'As macOS says', value: 'system' },
+            { label: 'On', value: 'on' },
+            { label: 'Off', value: 'off' },
+          ]}
+        />
+        {all.settings.animations !== 'off' && (
+          <Choice
+            {...all}
+            name="animationFeel"
+            label="Animation feel"
+            choices={[
+              { label: 'Natural', value: 'natural' },
+              { label: 'Snappy', value: 'snappy' },
+            ]}
+          />
+        )}
       </Section>
       <Section title="Calendar">
         <Choice {...all} name="weekStart" label="Week starts on" choices={WEEKDAYS} />

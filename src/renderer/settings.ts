@@ -21,8 +21,14 @@ export type Appearance = 'system' | 'light' | 'dark'
 export type ThemeName = 'daylight' | 'pebble' | 'legacy'
 
 /** Everything the Settings window controls. Missing values fall back to the defaults below. */
+/** Whether things animate: as macOS says with "Reduce motion", always, or never. */
+export type Animations = 'system' | 'on' | 'off'
+
 export interface Settings {
   theme: ThemeName
+  animations: Animations
+  /** How animations feel when they run: at the theme's own pace, or faster and over a shorter way. */
+  animationFeel: 'natural' | 'snappy'
   appearance: Appearance
   /** macOS opens MyCal at login, in the menu bar only, so changes are sent and events stay fresh. */
   openAtLogin: boolean
@@ -71,6 +77,8 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'daylight',
+  animations: 'system',
+  animationFeel: 'natural',
   appearance: 'system',
   openAtLogin: false,
   notifications: true,
