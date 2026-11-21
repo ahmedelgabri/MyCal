@@ -84,8 +84,8 @@ export function FlowShell({
         className={cn(
           'relative isolate flex flex-col justify-between px-6 pt-[22px] pb-6',
           '[&>.sky]:inset-0 [&>.sky]:-z-20 [&>.sky]:h-auto [&>.sky]:w-auto [&>.sky]:[mask-image:none]',
-          // On the sky the land of the mark is written in the color of the words.
-          '[&_.logo]:[--logo-land:currentColor] [&_.logo]:[--logo-sun:var(--mc-logo-sun-on-sky,currentColor)]',
+          // On the sky the mark keeps the icon's colors where the theme has them, and takes the color of the words otherwise.
+          '[&_.logo]:[--logo-land:var(--mc-logo-land-on-sky,currentColor)] [&_.logo]:[--logo-sun:var(--mc-logo-sun-on-sky,currentColor)]',
           sky ? ON_SKY : 'bg-(--mc-side) text-(--mc-text)',
         )}
         style={{ '--text': 'currentColor', '--mc-text-2': 'currentColor' } as CSSProperties}

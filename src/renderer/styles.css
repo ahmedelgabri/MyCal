@@ -845,13 +845,13 @@ a:not([class]) {
  */
 .app:not(.is-sidebar-hidden):has(> .sky) .logo {
   --text: var(--mc-on-sky);
-  --logo-land: var(--text);
+  --logo-land: var(--mc-logo-land-on-sky, var(--text));
   --logo-sun: var(--mc-logo-sun-on-sky, var(--text));
 }
 
 .app:not(.is-sidebar-hidden):has(> .sky[data-bright='true']) .logo {
   --text: var(--mc-on-bright-sky);
-  --logo-land: var(--text);
+  --logo-land: var(--mc-logo-land-on-sky, var(--text));
   --logo-sun: var(--mc-logo-sun-on-sky, var(--text));
 }
 
@@ -913,13 +913,13 @@ a:not([class]) {
 
 .topbar:has(> .sky) > .logo {
   --text: var(--mc-on-sky);
-  --logo-land: var(--text);
+  --logo-land: var(--mc-logo-land-on-sky, var(--text));
   --logo-sun: var(--mc-logo-sun-on-sky, var(--text));
 }
 
 .topbar:has(> .sky[data-bright='true']) > .logo {
   --text: var(--mc-on-bright-sky);
-  --logo-land: var(--text);
+  --logo-land: var(--mc-logo-land-on-sky, var(--text));
   --logo-sun: var(--mc-logo-sun-on-sky, var(--text));
 }
 
