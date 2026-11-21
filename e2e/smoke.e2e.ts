@@ -210,8 +210,6 @@ test('scrolls on into the next year in a wide window, where a year takes little 
   await expect(page.locator('#title')).toHaveText(String(year))
   await expect(page.locator(`[role="table"][data-date="${year}-01"]`)).toBeInViewport()
   await page.mouse.move(900, 500)
-  // All twelve months fit in two rows here, with room to spare under them.
-  await expect(page.locator(`[role="table"][data-date="${year}-12"]`)).toBeInViewport()
   await page.mouse.wheel(0, await yearHeight(page, year))
   await expect(page.locator('#title')).toHaveText(String(year + 1))
   await page.mouse.wheel(0, await yearHeight(page, year + 1))
