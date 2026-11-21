@@ -43,6 +43,8 @@ export interface FakeGoogle {
   busyWrites: number
   /** While true, every request is cut off, as when the Mac has no connection. */
   offline: boolean
+  /** How long a request that changes something takes to arrive, in milliseconds, as over a real network. */
+  writeDelayMs: number
   /** How long the list of calendars takes to come, in milliseconds: events from the store are drawn first. */
   calendarListDelayMs: number
   /** While true, every change to an event is refused, as for a calendar the user may not change. */
@@ -91,6 +93,15 @@ function loseAnswer(res: http.ServerResponse): void {
     res.socket?.destroy()
     return res
   }
+}
+
+/** Whether a request arrives: one that changes something takes a while, and never comes if MyCal quit meanwhile. */
+async function arrives(google: FakeGoogle, req: http.IncomingMessage): Promise<boolean> {
+  if (req.method === 'GET' || google.writeDelayMs === 0) return true
+  await new Promise((resolve) => {
+    setTimeout(resolve, google.writeDelayMs)
+  })
+  return !req.socket.destroyed
 }
 
 /**
@@ -411,7 +422,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
 
   const server = http.createServer((req, res) => {
     if (google.offline) req.socket.destroy()
-    else void handle(req, res)
+    else void arrives(google, req).then(async (arrived) => (arrived ? handle(req, res) : undefined))
   })
   await new Promise<void>((resolve) => {
     server.listen(0, '127.0.0.1', resolve)
@@ -427,6 +438,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     busyWrites: 0,
     loseAnswers: 0,
     offline: false,
+    writeDelayMs: 0,
     calendarListDelayMs: 0,
     refuseWrites: false,
     revoked: false,

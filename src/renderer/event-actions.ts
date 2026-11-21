@@ -169,9 +169,8 @@ export function createEventActions(deps: Deps): EventActions {
       deps.deleteLater({
         event,
         scope,
-        send: () => {
-          void run(async () => window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope, tell))
-        },
+        send: async () =>
+          run(async () => window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope, tell)),
       })
     },
 

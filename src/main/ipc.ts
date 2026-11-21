@@ -131,6 +131,31 @@ function startOf(event: CalendarEvent): TimeRange {
  */
 const eventIdOf = (tempId: string): string => tempId.replace(/^pending-/u, '').replaceAll('-', '')
 
+const QUIT_WAIT_MS = 5000
+
+const wait = async (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+
+/** Asks the window to send what it holds back, and answers when it did. MyCal has one window at most. */
+async function windowSent(): Promise<void> {
+  const [win] = BrowserWindow.getAllWindows()
+  if (!win) return
+  const answered = new Promise<void>((resolve) => {
+    ipcMain.once(channels.onQuit, () => {
+      resolve()
+    })
+  })
+  win.webContents.send(channels.onQuit)
+  await answered
+}
+
+async function sendWhatWaits(drain: () => Promise<void>): Promise<void> {
+  await windowSent()
+  await drain()
+}
+
 export function registerIpc(testMode: TestMode | null, openWindow: () => void): void {
   const codec = testMode ? plainCodec : keychainCodec
   const store = createAccountStore(path.join(app.getPath('userData'), 'accounts.json'), codec)
@@ -298,6 +323,18 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   })
   // Writes left from the last run, and a retry for those that wait for a connection.
   void writes.drain()
+
+  // A delete that waits for "Undo", and the changes in the queue, go out before MyCal quits. A slow or
+  // missing connection holds the quit for a few seconds at most; what is left goes out at the next start.
+  let quitting = false
+  app.on('before-quit', (event) => {
+    if (quitting) return
+    quitting = true
+    event.preventDefault()
+    void Promise.race([sendWhatWaits(writes.drain), wait(QUIT_WAIT_MS)]).finally(() => {
+      app.quit()
+    })
+  })
   setInterval(() => {
     void writes.drain()
   }, RETRY_WRITES_MS)

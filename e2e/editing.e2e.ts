@@ -92,6 +92,23 @@ test('sends a delete that still waits for "Undo" when the window goes', async ({
   await expect.poll(() => eventIds(google), { timeout: 2000 }).not.toContain('standup')
 })
 
+test('sends a delete that still waits for "Undo" before MyCal quits', async ({ app, page, google }) => {
+  await signIn(page)
+  await calendarEvents(page, 'Standup').click()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(calendarEvents(page, 'Standup')).toHaveCount(0)
+  google.writeDelayMs = 300
+  const gone = new Promise((resolve) => {
+    app.process().once('exit', resolve)
+  })
+  await app.evaluate(({ app: electron }) => {
+    electron.quit()
+  })
+  await gone
+  expect(eventIds(google)).not.toContain('standup')
+})
+
 test('blocks an event on another calendar as busy', async ({ page, google }) => {
   await signIn(page)
   await calendarEvents(page, 'Standup').click()

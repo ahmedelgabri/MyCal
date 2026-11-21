@@ -173,6 +173,8 @@ export const test = base.extend<Fixtures>({
     // drawn counts as in view and positions are a little off, so a test that measures at once reads wrong.
     await expect.poll(async () => (await shownDays(page)).length).toBe(DAYS_AT_START)
     await use(page)
+    // A test that quits MyCal has no page left to ask.
+    if (page.isClosed()) return
     pageErrors.push(...(await page.evaluate(() => (window as unknown as { e2eErrors: string[] }).e2eErrors)))
   },
 })

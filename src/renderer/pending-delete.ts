@@ -5,7 +5,7 @@ export interface Waiting {
   event: CalendarEvent
   scope: EditScope
   /** Sends the delete to the account. */
-  send: () => void
+  send: () => Promise<unknown>
 }
 
 export interface PendingDelete {
@@ -14,7 +14,7 @@ export interface PendingDelete {
   /** Takes the waiting delete back. False when there was none. */
   undo: () => boolean
   /** Sends the waiting delete now, such as when the window closes. */
-  flush: () => void
+  flush: () => Promise<void>
   /** Whether an event waits to be deleted. It is not drawn, as if it were gone. */
   hides: (event: CalendarEvent) => boolean
 }
@@ -33,15 +33,17 @@ export function createPendingDelete(delayMs: number): PendingDelete {
     waiting = null
     return taken
   }
-  const flush = (): void => {
-    take()?.send()
+  const flush = async (): Promise<void> => {
+    await take()?.send()
   }
 
   return {
     hold(next) {
-      flush()
+      void flush()
       waiting = next
-      timer = setTimeout(flush, delayMs)
+      timer = setTimeout(() => {
+        void flush()
+      }, delayMs)
     },
     undo: () => take() !== null,
     flush,

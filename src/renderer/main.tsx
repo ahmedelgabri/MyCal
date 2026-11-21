@@ -223,8 +223,9 @@ const UNDO_MS = 5000
 const pendingDelete = createPendingDelete(UNDO_MS)
 // A window that closes or loads again takes its timers along: the delete must not be lost with them.
 window.addEventListener('pagehide', () => {
-  pendingDelete.flush()
+  void pendingDelete.flush()
 })
+window.calendar.onQuit(pendingDelete.flush)
 
 const mini = createMiniMonthState()
 

@@ -98,6 +98,13 @@ const api: CalendarApi = {
       listener()
     })
   },
+  onQuit: (listener) => {
+    ipcRenderer.on(channels.onQuit, () => {
+      void listener().finally(() => {
+        ipcRenderer.send(channels.onQuit)
+      })
+    })
+  },
   onEventsChanged: (listener) => {
     ipcRenderer.on(channels.onEventsChanged, () => {
       listener()

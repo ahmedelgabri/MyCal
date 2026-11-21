@@ -22,7 +22,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 **What we gave up.**
 
 - The account hears of a delete 5 seconds late. Another device shows the event for that long.
-- The window that holds the delete does the waiting, not the main process. If MyCal is stopped by force in those 5 seconds, the delete is not sent and the event is back at the next start.
+- The window that holds the delete does the waiting, not the main process. A quit asks the window for the delete and holds on for up to 5 seconds while the changes in the queue go out (since 2026-11-22). If MyCal is stopped by force in those 5 seconds, the delete is not sent and the event is back at the next start.
 
 ## 2026-11-21: One set of design tokens, and a theme is only values
 

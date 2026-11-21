@@ -155,6 +155,8 @@ export interface CalendarApi {
   refresh(): Promise<void>
   /** Events shown from this Mac's store turned out to have changed; fetch them again. */
   onEventsChanged(listener: () => void): void
+  /** MyCal is about to quit: the listener sends what the window holds back, and MyCal waits for it. */
+  onQuit(listener: () => Promise<void>): void
   /** Something changed in macOS Calendar: a calendar was added, renamed, recolored or removed, or an event changed. */
   onMacCalendarsChanged(listener: () => void): void
   /** Something the user should know that no request of theirs is waiting for, such as a change an account refused. */
@@ -230,6 +232,7 @@ export const channels = {
   importEvents: 'import:events',
   refresh: 'sync:refresh',
   onEventsChanged: 'events:changed',
+  onQuit: 'app:quit',
   onMacCalendarsChanged: 'mac:changed',
   onNotice: 'notice',
   syncStatus: 'sync:status',
