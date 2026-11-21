@@ -1,0 +1,66 @@
+name: Storybook
+
+# Builds the components page and puts it on GitHub Pages. It runs only when something it shows has
+# changed, so other pushes cost nothing. It can also be started by hand.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/renderer/kit/**'
+      - 'src/renderer/*.css'
+      - '.storybook/**'
+      - 'docs/design/**'
+      - '.github/workflows/storybook.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer page replaces one that is still on its way.
+concurrency:
+  group: storybook
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the page
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Later steps never push, so the job token is not left in the git config.
+          persist-credentials: false
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - name: Find pnpm store
+        id: pnpm
+        run: echo "store=$(nix develop --command pnpm store path)" >> "$GITHUB_OUTPUT"
+      - name: Cache pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - name: Install dependencies
+        run: nix develop --command pnpm install --frozen-lockfile
+      - name: Build Storybook
+        run: nix develop --command pnpm build:storybook
+      # The design mockup, until a page built from the real components replaces it.
+      - name: Add the design directions
+        run: cp -R docs/design storybook-static/design
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: storybook-static
+
+  publish:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write # Puts the page on GitHub Pages.
+      id-token: write # Pages checks with this token where the page comes from.
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

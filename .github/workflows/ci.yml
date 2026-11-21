@@ -21,10 +21,11 @@ jobs:
     outputs:
       app: ${{ steps.changes.outputs.app }}
     steps:
-      # The macOS job is the costly one, and a change to the docs alone gives nothing to build or release.
+      # The macOS job is the costly one, and a change to the docs or to Storybook alone gives nothing to build
+      # or release.
       # `main` is compared with the last release and not with the push before: a run that was cancelled
       # made no release, so its commits still need one. When in doubt, the app is built.
-      - name: See whether anything but the docs changed
+      - name: See whether anything in the app changed
         id: changes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,7 +38,7 @@ jobs:
           fi
           app=true
           if [[ -n "$base" ]] && files="$(gh api "repos/$GH_REPO/compare/$base...$GITHUB_SHA" --jq '.files[].filename')"; then
-            if [[ -n "$files" ]] && ! grep -qvE '^docs/|\.md$' <<< "$files"; then app=false; fi
+            if [[ -n "$files" ]] && ! grep -qvE '^docs/|\.md$|^\.storybook/|\.stories\.tsx$|^\.github/workflows/storybook\.yml$' <<< "$files"; then app=false; fi
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
