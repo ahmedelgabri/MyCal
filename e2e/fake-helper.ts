@@ -66,6 +66,29 @@ function create(): unknown {
   return created
 }
 
+/** Changes an event as EventKit does: its ID ends in its start in seconds, so a new start gives a new ID. */
+function update(): unknown {
+  const request = JSON.parse(readFileSync(0, 'utf8')) as {
+    eventId: string
+    fields: { title: string; start: string; end: string; allDay: boolean }
+  }
+  const event = data.events.find((e) => e.id.slice(0, e.id.lastIndexOf('@')) === request.eventId)
+  if (!event) throw new Error('Event not found')
+  Object.assign(event, request.fields, { id: `${request.eventId}@${Date.parse(request.fields.start) / 1000}` })
+  record(request)
+  return event
+}
+
+/** Moves an event to another calendar; the event keeps its EventKit identifier here. */
+function move(): unknown {
+  const request = JSON.parse(readFileSync(0, 'utf8')) as { eventId: string; calendarId: string }
+  const event = data.events.find((e) => e.id.slice(0, e.id.lastIndexOf('@')) === request.eventId)
+  if (!event) throw new Error('Event not found')
+  event.calendarId = request.calendarId
+  record(request)
+  return event
+}
+
 /** Records a change; a delete also takes the event away. */
 function write(request: Record<string, unknown>): unknown {
   if (command === 'delete') {
@@ -85,17 +108,9 @@ function place(): unknown {
   return { status: data.locationStatus, ...(data.locationStatus === 'granted' ? data.place : {}) }
 }
 
-function result(): unknown {
+/** The commands about macOS Contacts. */
+function contactsResult(): unknown {
   switch (command) {
-    case 'status':
-      return { status: data.status }
-    case 'request-access': {
-      if (data.status === 'notDetermined') data.status = answer()
-      save()
-      return { status: data.status }
-    }
-    case 'calendars':
-      return data.calendars
     case 'contacts-status':
       return { status: data.contactsStatus ?? 'notDetermined' }
     case 'contacts-request': {
@@ -110,6 +125,26 @@ function result(): unknown {
       const has = (value: string | undefined): boolean => value?.toLowerCase().includes(text.toLowerCase()) === true
       return (data.contacts ?? []).filter((contact) => has(contact.name) || has(contact.email)).slice(0, limit)
     }
+    default:
+      throw new Error(`Not a contacts command: ${command}`)
+  }
+}
+
+function result(): unknown {
+  switch (command) {
+    case 'status':
+      return { status: data.status }
+    case 'request-access': {
+      if (data.status === 'notDetermined') data.status = answer()
+      save()
+      return { status: data.status }
+    }
+    case 'calendars':
+      return data.calendars
+    case 'contacts-status':
+    case 'contacts-request':
+    case 'contacts':
+      return contactsResult()
     // No fake event repeats yet.
     case 'rule':
       return { other: false }
@@ -119,7 +154,10 @@ function result(): unknown {
     }
     case 'create':
       return create()
-    // Changing and moving need real EventKit IDs and times back; add them when a test needs them.
+    case 'update':
+      return update()
+    case 'move':
+      return move()
     case 'delete':
     case 'set-color':
       return write(JSON.parse(readFileSync(0, 'utf8')) as Record<string, unknown>)

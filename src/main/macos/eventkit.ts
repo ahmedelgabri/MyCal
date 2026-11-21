@@ -1,5 +1,6 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 
+import { startMs } from '../../shared/event-time'
 import { hasText } from '../../shared/text'
 import type {
   CalendarEvent,
@@ -73,6 +74,13 @@ export const macSourceId = (calendarId: string): string => `mac:${calendarId}`
 const calendarIdOf = (sourceId: string): string => sourceId.slice('mac:'.length)
 /** Event IDs are `<EventKit identifier>@<occurrence start>`; the helper needs the identifier alone. */
 const eventIdentifierOf = (id: string): string => id.slice(0, id.lastIndexOf('@'))
+
+/**
+ * The ID an occurrence has once it starts at `start`: its event's identifier, and the start in whole
+ * seconds since 1970, as the helper writes it. An all-day start is the Mac's midnight of that day.
+ */
+export const occurrenceId = (id: string, start: string): string =>
+  `${eventIdentifierOf(id)}@${Math.floor(startMs({ start }) / 1000)}`
 
 export type HelperFields = Omit<EventFields, 'description' | 'repeat'> & {
   notes: string | undefined

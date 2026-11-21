@@ -17,6 +17,7 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 - [ ] **Move between calendars:** move an event to another calendar of the same account. It keeps its guests and meeting link.
 - [ ] **Only calendars on this Mac:** on a Mac where MyCal never asked for calendar access, in a downloaded build with no Google client: click "Not now", then "Connect calendars on this Mac". Wait 30 seconds before you click Allow in the macOS question. The calendars appear.
 - [ ] **A series on a Mac calendar:** repeat the first three checks on an iCloud calendar.
+- [ ] **A block of a Mac event:** block an iCloud event on a Google calendar. Drag the event two times, then change its time and its calendar in the form, then drag it again. The block follows each time. Do the same with an occurrence of an iCloud series and "All events": the block follows that occurrence.
 
 ## Guests
 

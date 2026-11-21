@@ -49,7 +49,7 @@ import { readImport } from './feeds/import'
 import { createFeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
 import { onFileOpened, readImportFile, takeOpenedFile } from './import-files'
-import { createEventKit } from './macos/eventkit'
+import { createEventKit, occurrenceId } from './macos/eventkit'
 import { help, installMenu } from './menu'
 import { createWriteQueue, withPendingWrites, type PendingWrite } from './pending-writes'
 import { createProviders } from './providers'
@@ -388,8 +388,14 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   )
   ipcMain.handle(channels.updateEvent, async (_e, change: EventChange): Promise<string[]> => {
     if (isMacSource(change.sourceId)) {
-      await macWriter.update(change)
-      return blocks.follow(change)
+      const id = await macWriter.update(change)
+      const warnings = await blocks.follow(change)
+      // The ID of a Mac occurrence ends in its start, so a move gives it a new one, and its blocks must stay
+      // linked to it. For a series the helper answers with the series' first event: the moved occurrence's
+      // new ID is its own identifier and its new start.
+      const moved = change.scope === 'this' ? id : occurrenceId(change.id, change.fields.start)
+      if (moved !== change.id) await links.renameSource(change, { sourceId: change.sourceId, id: moved })
+      return warnings
     }
     writes.add({ kind: 'update', change })
     return []
@@ -484,7 +490,9 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     }
     await writes.drain()
     const id = await writerFor(event.sourceId).move(event, start, targetSourceId)
-    await links.renameSource(event, { sourceId: targetSourceId, id })
+    // The editor changes the time first, and that gave a Mac event a new ID, the one its blocks are linked by.
+    const current = isMacSource(event.sourceId) ? { ...event, id: occurrenceId(event.id, start) } : event
+    await links.renameSource(current, { sourceId: targetSourceId, id })
   })
   ipcMain.handle(
     channels.blockEvent,

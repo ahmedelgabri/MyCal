@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test'
+
 import {
   AFTER_UNDO,
   boxOf,
@@ -301,3 +303,72 @@ test('says what is wrong under the field it is about, and keeps the form open', 
   await expect(dialog.getByRole('alert')).toHaveText('The event must end after it starts.')
   await expect(dialog.getByPlaceholder('Add title')).toHaveValue('Standup')
 })
+
+test.describe('a block of an event on this Mac', () => {
+  test.use({
+    macCalendar: {
+      status: 'granted',
+      calendars: [
+        { id: 'home', title: 'Home', source: 'iCloud', color: '#ff2d55', writable: true },
+        { id: 'family', title: 'Family', source: 'iCloud', color: '#34c759', writable: true },
+      ],
+      events: [
+        {
+          id: `dentist@${Date.parse(today(15)) / 1000}`,
+          calendarId: 'home',
+          title: 'Dentist',
+          start: today(15),
+          end: today(16),
+          allDay: false,
+          busy: true,
+          recurring: false,
+          editable: true,
+        },
+      ],
+      writes: [],
+    },
+  })
+
+  test('follows the event each time it moves, though its ID changes with its start and calendar', async ({
+    page,
+    google,
+  }) => {
+    await signIn(page)
+    const dentist = calendarEvents(page, 'Dentist')
+    await dentist.click()
+    await page.getByRole('button', { name: 'More' }).click()
+    await page.getByRole('menuitem', { name: 'Block on…' }).click()
+    const dialog = page.getByRole('dialog')
+    await pick(dialog, 'Calendar', 'Team')
+    await dialog.getByRole('button', { name: 'Block time' }).click()
+    await expect.poll(() => teamBlockStart(google)).toBe(Date.parse(today(15)))
+
+    await moveTo(page, 'Dentist', '16:00', '17:00')
+    await expect.poll(() => teamBlockStart(google)).toBe(Date.parse(today(16)))
+    // The event has a new ID now; the block still follows.
+    await moveTo(page, 'Dentist', '17:00', '18:00', 'Family')
+    await expect.poll(() => teamBlockStart(google)).toBe(Date.parse(today(17)))
+    // Now on another calendar too.
+    await moveTo(page, 'Dentist', '18:00', '19:00')
+    await expect.poll(() => teamBlockStart(google)).toBe(Date.parse(today(18)))
+  })
+})
+
+/** When the block on the calendar "Team" starts, in milliseconds; NaN while there is none. */
+function teamBlockStart(google: FakeGoogle): number {
+  const busy = google.calendars.find((c) => c.id === 'team')?.events.find((e) => e.summary === 'Busy')
+  return Date.parse(busy?.start.dateTime ?? '')
+}
+
+/** Gives an event a new start and end time today, and maybe a new calendar, through its form. */
+async function moveTo(page: Page, title: string, start: string, end: string, calendar?: string): Promise<void> {
+  await calendarEvents(page, title).click()
+  await page.getByRole('button', { name: 'Edit' }).click()
+  const form = page.getByRole('dialog', { name: 'Edit event' })
+  await form.getByLabel('Start time').fill(start)
+  await form.getByLabel('End time').fill(end)
+  if (calendar !== undefined) await pick(form, 'Calendar', calendar)
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form).toBeHidden()
+  await expect(calendarEvents(page, title)).toContainText(`${start} – ${end}`)
+}
