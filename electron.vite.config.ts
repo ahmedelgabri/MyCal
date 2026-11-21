@@ -1,5 +1,3 @@
-import path from 'node:path'
-
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'electron-vite'
 
@@ -15,8 +13,6 @@ export default defineConfig({
   },
   renderer: {
     plugins: [tailwindcss()],
-    // The alias shadcn's copied components import from.
-    resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src/renderer') } },
     build: {
       rolldownOptions: {
         // TanStack Query marks its files "use client" for server-rendering frameworks. MyCal has no

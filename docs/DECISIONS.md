@@ -12,6 +12,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 - Light and dark come from `light-dark()`, not from a media query, so a page such as Storybook can show one side by setting `color-scheme`. New components do not use Tailwind's `dark:` variant.
 - What differs between themes beyond color, such as a raised calendar card or ticks at the half hours, must become a token too.
+- The components copied from shadcn are replaced by MyCal's own, in `src/renderer/kit/`, still on Base UI. Each is a plain view with a story: it gets what it shows and says what the user did. The app keeps thin wrappers that open them and talk to the main process. This replaces the shadcn part of the entry of 2026-11-17 below.
 
 ## 2026-11-20: An import is a one-time copy without guests
 
@@ -156,7 +157,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 **What we accepted.** A Keychain password prompt after every update. The certificate's key is a repository secret; anyone with it could sign an app with MyCal's signature. Each user must create a Google project before the first sign-in.
 
-## 2026-11-17: React, with shadcn on Base UI
+## 2026-11-17: React, with shadcn on Base UI (shadcn replaced by the kit, see above)
 
 **Decision.** The renderer moves from Preact to React 19, with `@fullcalendar/react`, `@tanstack/react-query` for data loaded from the main process and `@tanstack/react-store` for shared state. Dialogs, menus, pickers and Settings are built on shadcn components with Base UI underneath, in shadcn's Mira style, styled with Tailwind 4. The calendar grid keeps MyCal's own look and colors on FullCalendar's plain Forma theme.
 

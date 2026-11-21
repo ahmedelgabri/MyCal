@@ -161,7 +161,7 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
       {/* macOS does not let apps answer invitations, so only Google events get the buttons. */}
       {event.response !== undefined && !isMacSource(event.sourceId) && (
         <div className="popover-footer" role="group" aria-label="Going?">
-          <span className="text-muted-foreground">Going?</span>
+          <span className="text-(--mc-text-2)">Going?</span>
           {REPLIES.map(({ reply, label }) => (
             <Button
               look={event.response === reply ? 'primary' : 'plain'}

@@ -59,7 +59,7 @@ export function dotStyle(colors: string[], { perRow, rows }: DotFit = DOTS): str
   )
   if (shown.length < colors.length) {
     // The plus sign: two bars across the middle of the last place.
-    const bar = 'linear-gradient(var(--muted-foreground), var(--muted-foreground))'
+    const bar = 'linear-gradient(var(--mc-text-2), var(--mc-text-2))'
     const [x, y] = at(places - 1).split(' ') as [string, string]
     layers.push(
       `${bar} ${x} calc(${y} + ${(size - 1) / 2}px) / ${size}px 1px no-repeat`,

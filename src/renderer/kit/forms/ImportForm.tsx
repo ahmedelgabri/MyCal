@@ -188,7 +188,7 @@ export function ImportForm({
               </div>
             )}
           </div>
-          <ul className="max-h-64 divide-y overflow-y-auto rounded-md border" aria-label="Events in the file">
+          <ul className="max-h-64 divide-y overflow-y-auto rounded-(--mc-r-m) border" aria-label="Events in the file">
             {file.events.map((event) => (
               <EventRow key={event.uid} event={event} note={noteOf(event)} use24Hour={use24Hour} />
             ))}

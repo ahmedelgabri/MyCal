@@ -38,7 +38,7 @@ function CommandMenu({
         {(command) => (
           <>
             <span className="min-w-0 flex-1 truncate">{command.label}</span>
-            {command.hint !== undefined && <span className="text-muted-foreground">{command.hint}</span>}
+            {command.hint !== undefined && <span className="text-(--mc-text-2)">{command.hint}</span>}
           </>
         )}
       </SearchList>

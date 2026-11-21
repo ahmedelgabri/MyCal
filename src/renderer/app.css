@@ -1,12 +1,10 @@
 /*
  * The one stylesheet the app loads. Layers set who wins: Tailwind's reset loses to FullCalendar's theme
- * and to MyCal's own older styles, and those lose to the utility classes on shadcn components.
+ * and to MyCal's own older styles, and those lose to the utility classes on the kit's components.
  */
 @layer theme, base, fc, mycal, components, utilities;
 
 @import 'tailwindcss';
-@import 'tw-animate-css';
-@import 'shadcn/tailwind.css';
 @import '@fullcalendar/react/themes/forma/theme.css' layer(fc);
 @import './tokens.css';
 @import './styles.css' layer(mycal);
@@ -14,64 +12,13 @@
 
 @source './';
 
-/* Dark follows the system setting, which the Appearance setting steers through Electron. */
-@custom-variant dark (@media (prefers-color-scheme: dark));
-
 @theme inline {
   --font-sans: var(--mc-font);
-  --font-heading: var(--font-sans);
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
-}
-
-/* The names shadcn's components use, for MyCal's tokens. */
-:root {
-  --radius: var(--mc-r-l);
-  --background: var(--mc-canvas);
-  --foreground: var(--mc-text);
-  --card: var(--mc-card);
-  --card-foreground: var(--mc-text);
-  --popover: var(--mc-surface);
-  --popover-foreground: var(--mc-text);
-  --primary: var(--mc-accent);
-  --primary-foreground: var(--mc-on-accent);
-  --secondary: var(--mc-field);
-  --secondary-foreground: var(--mc-text);
-  --muted: var(--mc-field);
-  --muted-foreground: var(--mc-text-2);
-  --accent: var(--mc-field);
-  --accent-foreground: var(--mc-text);
-  --destructive: var(--mc-bad);
-  --border: var(--mc-line);
-  --input: var(--mc-line-strong);
-  --ring: var(--mc-ring);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    border-color: var(--mc-line);
+    outline-color: color-mix(in oklab, var(--mc-ring) 50%, transparent);
   }
 }
