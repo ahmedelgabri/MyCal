@@ -37,7 +37,7 @@ Notes for coding agents are in [AGENTS.md](../AGENTS.md).
 
 ## Things to know while developing
 
-- **Storybook.** New components live in `src/renderer/kit/`, each with a `.stories.tsx` file next to it. A component there is a plain view: it reads the design tokens (`src/renderer/tokens.css`) and its props, not a store or the main process. The toolbar switches light and dark. [DECISIONS.md](DECISIONS.md) says why.
+- **Storybook.** New components live in `src/renderer/kit/`, each with a `.stories.tsx` file next to it. A component there is a plain view: it reads the design tokens (`src/renderer/tokens.css`) and its props, not a store or the main process. The toolbar switches the theme, and light and dark. A theme is a block of token values in `src/renderer/themes.css`; the values in `tokens.css` are the theme "legacy". [DECISIONS.md](DECISIONS.md) says why.
 - **Calendar access in dev.** Under `pnpm dev`, macOS grants calendar access to the terminal app, not to MyCal. Any process in that terminal can then read your calendars. Revoke it in System Settings, Privacy & Security, Calendars once the packaged app works.
 - **Panning depends on a FullCalendar internal.** MyCal supplies its own scroll syncer for FullCalendar's pannable time grid ([DECISIONS.md](DECISIONS.md)). Check panning after each FullCalendar update; `e2e/panning.e2e.ts` covers it.
 - **"ResizeObserver loop completed with undelivered notifications"** in the console comes from FullCalendar's time grid and is harmless. The end-to-end tests list it as the only allowed page error.

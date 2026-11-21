@@ -103,7 +103,7 @@ button.sync-status:hover {
 }
 
 [data-state='error'] .sync-dot {
-  background: var(--today);
+  background: var(--mc-bad);
 }
 
 .sync-detail {
@@ -519,7 +519,7 @@ button.sync-status:hover {
   height: 18px;
   margin-right: 2px;
   border-radius: 50%;
-  background: var(--today);
+  background: var(--mc-bad);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -754,7 +754,7 @@ button.sync-status:hover {
 }
 
 [data-answer='declined'] .popover-guest-answer {
-  color: var(--today);
+  color: var(--mc-bad);
 }
 
 .popover-footer {

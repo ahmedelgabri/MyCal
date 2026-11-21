@@ -61,7 +61,9 @@ export function Dialog({
           )}
         >
           <div className={cn('grid gap-1', hideTitle && 'sr-only')}>
-            <BaseDialog.Title className="font-(family-name:--mc-display) text-sm font-medium">{title}</BaseDialog.Title>
+            <BaseDialog.Title className="font-(family-name:--mc-display) text-sm font-(--mc-display-weight)">
+              {title}
+            </BaseDialog.Title>
             {description !== undefined && (
               <BaseDialog.Description className="text-(--mc-text-2)">{description}</BaseDialog.Description>
             )}

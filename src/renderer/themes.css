@@ -1,0 +1,152 @@
+/*
+ * The themes: each gives the tokens of tokens.css other values, and nothing else. The values in
+ * tokens.css itself are the theme "legacy", the look MyCal had before it had themes.
+ *
+ * To add a theme, add a block here, its fonts where the app and Storybook load them, and its name where
+ * the themes are listed.
+ */
+
+/* Cool paper, cobalt for what acts, and the warm color of the sun only for today and now. */
+[data-theme='daylight'] {
+  --mc-canvas: light-dark(#fbfcfd, #12151c);
+  --mc-side: light-dark(#f2f5f9, #0d1016);
+  --mc-card: light-dark(#fbfcfd, #12151c);
+  --mc-surface: light-dark(#ffffff, #1b202b);
+  --mc-field: light-dark(#f4f6f9, #232936);
+  --mc-line: light-dark(#e2e7ee, #262c39);
+  --mc-line-strong: light-dark(#d3dae4, #343c4d);
+
+  --mc-text: light-dark(#1a2231, #e8ecf4);
+  --mc-text-2: light-dark(#586377, #a1abbc);
+  --mc-text-3: light-dark(#8a94a6, #6c7789);
+
+  --mc-accent: light-dark(#3257d6, #7f9cff);
+  --mc-on-accent: light-dark(#ffffff, #0c1022);
+  --mc-link: light-dark(#3257d6, #7f9cff);
+  --mc-now: light-dark(#ee5b3c, #ff7a5c);
+  --mc-bad: light-dark(#cf3f2b, #ff7b66);
+  --mc-hover: light-dark(#1a22310c, #ffffff0d);
+  --mc-selected: light-dark(#3257d614, #7f9cff24);
+  --mc-ring: light-dark(#3257d68c, #7f9cff8c);
+
+  --mc-scrim: light-dark(#1a223159, #00000099);
+  --mc-scrim-blur: 2px;
+  --mc-shadow:
+    0 0 0 1px light-dark(#1a223112, #ffffff14), 0 12px 32px -8px light-dark(#1a223133, #000000b0),
+    0 2px 6px light-dark(#1a223112, #00000000);
+
+  --mc-button: var(--mc-surface);
+  --mc-input: var(--mc-field);
+  --mc-knob: #ffffff;
+  --mc-danger: var(--mc-bad);
+  --mc-on-danger: light-dark(#ffffff, #2a0d08);
+
+  --mc-control-h: 30px;
+  --mc-control-h-s: 26px;
+  --mc-control-text: 0.8125rem;
+
+  --mc-r-s: 6px;
+  --mc-r-m: 9px;
+  --mc-r-l: 14px;
+  --mc-r-xl: 16px;
+
+  --mc-font: 'Schibsted Grotesk Variable', system-ui, sans-serif;
+  --mc-display: var(--mc-font);
+  --mc-display-weight: 650;
+}
+
+/* The softest: round corners, one violet, and the calendar as a card on tinted ground. */
+[data-theme='pebble'] {
+  --mc-canvas: light-dark(#ece8f2, #15121c);
+  --mc-side: light-dark(#ece8f2, #15121c);
+  --mc-card: light-dark(#ffffff, #1e1a29);
+  --mc-surface: light-dark(#ffffff, #272235);
+  --mc-field: light-dark(#f3f0f8, #2f2940);
+  --mc-line: light-dark(#e4dfee, #322b44);
+  --mc-line-strong: light-dark(#d6cfe4, #40385a);
+
+  --mc-text: light-dark(#221e2d, #efebf8);
+  --mc-text-2: light-dark(#605a70, #b0a8c5);
+  --mc-text-3: light-dark(#938da4, #7b7391);
+
+  --mc-accent: light-dark(#6a4bd8, #a58cff);
+  --mc-on-accent: light-dark(#ffffff, #140f24);
+  --mc-link: light-dark(#6a4bd8, #a58cff);
+  --mc-now: light-dark(#6a4bd8, #a58cff);
+  --mc-bad: light-dark(#cf3f2b, #ff7b66);
+  --mc-hover: light-dark(#221e2d0b, #ffffff0d);
+  --mc-selected: light-dark(#6a4bd81a, #a58cff26);
+  --mc-ring: light-dark(#6a4bd88c, #a58cff8c);
+
+  --mc-scrim: light-dark(#221e2d59, #00000099);
+  --mc-scrim-blur: 6px;
+  --mc-shadow:
+    0 24px 48px -16px light-dark(#3a2a6e40, #000000b8), 0 4px 12px light-dark(#3a2a6e14, #00000000),
+    0 0 0 1px light-dark(#3a2a6e0f, #ffffff0f);
+
+  --mc-button: var(--mc-surface);
+  --mc-input: var(--mc-field);
+  --mc-knob: #ffffff;
+  --mc-danger: var(--mc-bad);
+  --mc-on-danger: light-dark(#ffffff, #2a0d08);
+
+  --mc-control-h: 30px;
+  --mc-control-h-s: 26px;
+  --mc-control-text: 0.8125rem;
+
+  --mc-r-s: 9px;
+  --mc-r-m: 12px;
+  --mc-r-l: 20px;
+  --mc-r-xl: 24px;
+
+  --mc-font: 'Figtree Variable', system-ui, sans-serif;
+  --mc-display: var(--mc-font);
+  --mc-display-weight: 700;
+}
+
+/* The exactness of a watch face: hairlines, tight corners, and a serif for the month and the days. */
+[data-theme='dial'] {
+  --mc-canvas: light-dark(#fdfdfc, #161715);
+  --mc-side: light-dark(#f5f5f2, #101110);
+  --mc-card: light-dark(#fdfdfc, #161715);
+  --mc-surface: light-dark(#ffffff, #1f201d);
+  --mc-field: light-dark(#ffffff, #1a1b18);
+  --mc-line: light-dark(#d9d9d2, #33342f);
+  --mc-line-strong: light-dark(#c4c4bb, #45463f);
+
+  --mc-text: light-dark(#1b1c19, #ecece5);
+  --mc-text-2: light-dark(#5b5d55, #a8a99e);
+  --mc-text-3: light-dark(#8f9188, #73746b);
+
+  --mc-accent: light-dark(#1f5c4a, #73c2a3);
+  --mc-on-accent: light-dark(#ffffff, #0d1814);
+  --mc-link: light-dark(#1f5c4a, #73c2a3);
+  --mc-now: light-dark(#c8402b, #ea6a52);
+  --mc-bad: light-dark(#c8402b, #ea6a52);
+  --mc-hover: light-dark(#1b1c190a, #ffffff0b);
+  --mc-selected: light-dark(#1f5c4a14, #73c2a322);
+  --mc-ring: light-dark(#1f5c4a8c, #73c2a38c);
+
+  --mc-scrim: light-dark(#1b1c1959, #00000099);
+  --mc-scrim-blur: 0px;
+  --mc-shadow: 0 0 0 1px light-dark(#1b1c1926, #ffffff1c), 0 10px 24px -10px light-dark(#1b1c1940, #000000c0);
+
+  --mc-button: var(--mc-surface);
+  --mc-input: var(--mc-field);
+  --mc-knob: #ffffff;
+  --mc-danger: var(--mc-bad);
+  --mc-on-danger: light-dark(#ffffff, #2a0d08);
+
+  --mc-control-h: 30px;
+  --mc-control-h-s: 26px;
+  --mc-control-text: 0.8125rem;
+
+  --mc-r-s: 4px;
+  --mc-r-m: 5px;
+  --mc-r-l: 8px;
+  --mc-r-xl: 10px;
+
+  --mc-font: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --mc-display: 'Newsreader Variable', Georgia, serif;
+  --mc-display-weight: 450;
+}

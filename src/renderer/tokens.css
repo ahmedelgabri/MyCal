@@ -56,4 +56,5 @@
 
   --mc-font: 'Inter Variable', -apple-system, BlinkMacSystemFont, sans-serif;
   --mc-display: var(--mc-font);
+  --mc-display-weight: 500;
 }

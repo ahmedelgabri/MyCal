@@ -23,7 +23,7 @@
     "eslint/no-void": ["error", { "allowAsStatement": true }],
     "eslint/no-use-before-define": ["error", { "functions": false, "classes": true, "variables": false }],
     "typescript/no-confusing-void-expression": ["error", { "ignoreArrowShorthand": true }],
-    "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@fontsource-variable/inter"] }],
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@fontsource-variable/*"] }],
 
     // These forbid async/await, optional chaining and object spread, for targets older than ES2018.
     "oxc/no-async-await": "off",
