@@ -400,3 +400,13 @@
   border: 0;
   border-radius: 0;
 }
+
+/*
+ * The line between the hour labels and the days stays put while the days pan. At rest the first day's own
+ * line would stand right next to it, as a line of double width, so the fixed one lies over it.
+ */
+.nt-slot-divider.nt-slot-divider {
+  position: relative;
+  z-index: 1;
+  margin-inline-end: -1px;
+}

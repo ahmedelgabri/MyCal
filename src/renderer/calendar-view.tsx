@@ -238,6 +238,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     // Named so the styles can take away the frame FullCalendar draws around the grid.
     viewClass: 'nt-view',
     tableClass: 'nt-table',
+    slotHeaderDividerClass: 'nt-slot-divider',
     columnEventClass: 'nt-column-event',
     columnEventTitleClass: ({ isShort }) => !isShort && 'nt-column-title',
     columnEventTimeClass: ({ isShort }) => !isShort && 'nt-column-time',
