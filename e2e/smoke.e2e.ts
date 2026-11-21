@@ -150,3 +150,21 @@ test('shows the whole year, marks days that have events and opens a day from its
   await expect(page.locator('[data-view="timeGridDay"]')).toHaveAttribute('aria-checked', 'true')
   await expect(calendarEvents(page, 'Standup')).toBeVisible()
 })
+
+test('slides to the next week, and replaces it in place when macOS asks for less motion', async ({ page }) => {
+  const sliding = async (): Promise<number> =>
+    page.evaluate(
+      () => [...document.querySelectorAll('[data-pan-x] > *')].flatMap((part) => part.getAnimations()).length,
+    )
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.locator('#next').click()
+  expect(await sliding()).toBe(0)
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  // Classic moves in 150 ms; slowed down here, so the look at it does not come too late.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--mc-d-move', '5000ms')
+  })
+  await page.locator('#next').click()
+  expect(await sliding()).toBeGreaterThan(0)
+})

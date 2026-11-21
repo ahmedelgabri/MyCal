@@ -107,11 +107,37 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
   }
 
   function step(direction: -1 | 1): void {
+    // A slide that still runs moves the grid's content, and the grid cannot be measured then.
+    for (const part of panParts()) for (const running of part.getAnimations()) running.cancel()
     const now = pan()
     if (!now) return
     const day = now.columns[columnOf(now.columns, focus) + direction * now.visible]
-    if (day) show(day)
+    if (!day) return
+    show(day)
+    slide(direction * now.visible * now.columnWidth)
   }
+
+  /**
+   * The days travel in the direction of time. The new days are in place already, with the days before
+   * drawn beside them: the grid starts that far to the side and moves home. With animations off the
+   * time for a move is zero, and the days are replaced in place.
+   */
+  function slide(distance: number): void {
+    const root = el()
+    if (!root) return
+    const tokens = getComputedStyle(root)
+    const duration =
+      Number(tokens.getPropertyValue('--mc-d-move').replace('ms', '')) * Number(tokens.getPropertyValue('--mc-k'))
+    if (!(duration > 0)) return
+    const easing = tokens.getPropertyValue('--mc-e-move').trim()
+    for (const part of panParts()) {
+      part.animate([{ transform: `translateX(${distance}px)` }, { transform: 'none' }], { duration, easing })
+    }
+  }
+
+  /** What moves sideways: the day headers, the all-day row and the hours pan together, each in its own scroller. */
+  const panParts = (): Element[] =>
+    [...(el()?.querySelectorAll('[data-pan-x]') ?? [])].flatMap((scroller) => [...scroller.children])
 
   /** The day a view opens on: a week view shows a whole week, from the week start in Settings. */
   const firstDay = (view: ViewName, date: Date): Date =>
