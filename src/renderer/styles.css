@@ -871,3 +871,29 @@ a:not([class]) {
   color: var(--mc-text-3);
   pointer-events: none;
 }
+
+/*
+ * The buttons of a group's heading show while the pointer is on it. They lie over the end of the heading
+ * and take no room there, so the provider stands at the same edge in every group.
+ */
+.account-header {
+  position: relative;
+}
+
+.account-header .account-remove {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 0;
+  margin: 0;
+  translate: 0 -50%;
+  background: var(--sidebar);
+}
+
+.account-header .account-remove:hover {
+  background: color-mix(in srgb, var(--mc-text) 10%, var(--sidebar));
+}
+
+/* Two buttons: the first stands before the last. */
+.account-header .account-remove:not(:last-child) {
+  inset-inline-end: 24px;
+}

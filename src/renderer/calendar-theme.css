@@ -183,7 +183,9 @@
 /* Named three times over: the rule for an event drawn over another sets a shadow too, and comes later. */
 .nt-event.is-free.is-free {
   background: var(--mc-grid);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--fc-event-color) 45%, var(--mc-grid));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--fc-event-color) 45%, var(--mc-grid)),
+    0 0 0 1.5px var(--mc-grid);
 }
 
 .is-declined.is-declined {
@@ -214,7 +216,7 @@
 
 /* An event drawn over another gets an edge in the grid's color, so the two stay apart. */
 .nt-column-event.nt-column-event {
-  box-shadow: 0 0 0 1px var(--bg);
+  box-shadow: 0 0 0 1.5px var(--mc-grid);
 }
 
 /* A block MyCal created: hatched, so it reads as "held for something elsewhere". */
@@ -274,7 +276,9 @@
 /* Invitations, drawn like Google Calendar: not answered is an outline, maybe is striped. */
 .is-pending.is-pending {
   background: var(--mc-grid);
-  box-shadow: inset 0 0 0 1.5px var(--fc-event-color);
+  box-shadow:
+    inset 0 0 0 1.5px var(--fc-event-color),
+    0 0 0 1.5px var(--mc-grid);
 }
 
 /* Something to answer: a dot in the corner, and room for it next to the title. */
