@@ -180,35 +180,49 @@ export function createAccountService(
     return tokens.accessToken
   }
 
+  // Each account's last answer. What MyCal shows is the worst of them, so one account that answers does
+  // not hide another that fails.
+  const answers = new Map<string, Omit<SyncStatus, 'lastSuccess'>>()
   let sync: SyncStatus = { state: 'ok', lastSuccess: null, message: '' }
-  function setSync(next: SyncStatus): void {
-    const changed = next.state !== sync.state || next.message !== sync.message
-    sync = next
+  function setSync(accountId: string, answer: Omit<SyncStatus, 'lastSuccess'> | null): void {
+    if (answer === null) answers.delete(accountId)
+    else answers.set(accountId, answer)
+    const all = [...answers.values()]
+    const worst = all.find(({ state }) => state === 'error') ??
+      all.find(({ state }) => state === 'offline') ?? { state: 'ok', message: '' }
+    const lastSuccess = answer?.state === 'ok' ? Date.now() : sync.lastSuccess
+    const changed = worst.state !== sync.state || worst.message !== sync.message
+    sync = { ...worst, lastSuccess }
     if (changed) onSyncStatus(sync)
+  }
+
+  /**
+   * Runs a request with the account's access token. A 401 means the provider took that token back: the
+   * request goes once more with a new one, or fails as signed out when the account no longer gives one.
+   */
+  async function withToken<T>(account: Account, request: (token: string) => Promise<T>): Promise<T> {
+    try {
+      return await request(await accessTokenFor(account))
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) throw error
+      accessTokens.delete(account.id)
+      return request(await accessTokenFor(account))
+    }
   }
 
   /**
    * Runs a request to an account and notes whether the account answered. A request that never got an
    * answer (`fetch` throws a TypeError then) means no connection; an answer that is a refusal is an error.
    */
-  async function reach<T>(account: Account, request: () => Promise<T>): Promise<T> {
+  async function reach<T>(account: Account, request: (token: string) => Promise<T>): Promise<T> {
     try {
-      const answer = await request()
-      setSync({ state: 'ok', lastSuccess: Date.now(), message: '' })
+      const answer = await withToken(account, request)
+      setSync(account.id, { state: 'ok', message: '' })
       return answer
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        // The provider took the access back. The token MyCal holds is no use; asking for a new one
-        // shows at once whether the account is signed out.
-        accessTokens.delete(account.id)
-        void accessTokenFor(account).catch(() => {
-          // Signed out: the accounts list says so now.
-        })
-      }
       const offline = error instanceof TypeError
-      setSync({
+      setSync(account.id, {
         state: offline ? 'offline' : 'error',
-        lastSuccess: sync.lastSuccess,
         message: offline ? 'No connection to Google' : errorMessage(error),
       })
       throw error
@@ -216,9 +230,7 @@ export function createAccountService(
   }
 
   async function fetchCalendarList(account: Account): Promise<RemoteCalendar[]> {
-    const calendars = await reach(account, async () =>
-      providers[account.provider].listCalendars(await accessTokenFor(account)),
-    )
+    const calendars = await reach(account, async (token) => providers[account.provider].listCalendars(token))
     calendarLists.set(account.id, calendars)
     stored.saveCalendars(account.id, calendars)
     return calendars
@@ -251,7 +263,7 @@ export function createAccountService(
   }
 
   /** Source IDs are `<account id>/<calendar id>`; account IDs never contain a slash. */
-  async function locate(sourceId: string): Promise<{ account: Account; calendar: RemoteCalendar; token: string }> {
+  async function locate(sourceId: string): Promise<{ account: Account; calendar: RemoteCalendar }> {
     const slash = sourceId.indexOf('/')
     const accountId = sourceId.slice(0, slash)
     const calendarId = sourceId.slice(slash + 1)
@@ -260,14 +272,14 @@ export function createAccountService(
     const calendars = await calendarsOf(account)
     const calendar = calendars.find((c) => c.id === calendarId)
     if (!calendar) throw new Error('This calendar is no longer in the account. Reload and try again.')
-    return { account, calendar, token: await accessTokenFor(account) }
+    return { account, calendar }
   }
 
   /**
    * Runs a change made in MyCal. Afterwards the stored events of those calendars are out of date, also
    * when the account refused the change half way, so the next read fetches them again.
    */
-  async function changing<T>(account: Account, sourceIds: string[], change: () => Promise<T>): Promise<T> {
+  async function changing<T>(account: Account, sourceIds: string[], change: (token: string) => Promise<T>): Promise<T> {
     try {
       const result = await reach(account, change)
       for (const sourceId of sourceIds) stored.invalidate(sourceId)
@@ -285,8 +297,8 @@ export function createAccountService(
    */
   async function fetchInFull(account: Account, calendar: RemoteCalendar, range: TimeRange): Promise<boolean> {
     const sourceId = calendarSourceId(account.id, calendar.id)
-    const fresh = await reach(account, async () =>
-      providers[account.provider].fetchEvents(await accessTokenFor(account), calendar, sourceId, range),
+    const fresh = await reach(account, async (token) =>
+      providers[account.provider].fetchEvents(token, calendar, sourceId, range),
     )
     stored.saveSyncToken(sourceId, range, fresh.syncToken ?? null)
     return stored.write(sourceId, range, fresh.events, Date.now())
@@ -298,8 +310,8 @@ export function createAccountService(
     const last = stored.syncToken(sourceId)
     // No token yet: the fill gets the first one.
     if (!last) return false
-    const changes = await reach(account, async () =>
-      providers[account.provider].fetchChanges(await accessTokenFor(account), calendar, sourceId, last.token),
+    const changes = await reach(account, async (token) =>
+      providers[account.provider].fetchChanges(token, calendar, sourceId, last.token),
     )
     const applied = changes && stored.applyChanges(sourceId, changes.changed, changes.removed)
     // The token is too old, or something went that MyCal cannot find: start over.
@@ -374,8 +386,8 @@ export function createAccountService(
       const sourceId = calendarSourceId(account.id, calendar.id)
       // The token is fetched with the events, so stored events can be shown without a connection.
       const fetch = async (): Promise<CalendarEvent[]> => {
-        const fetched = await reach(account, async () =>
-          providers[account.provider].fetchEvents(await accessTokenFor(account), calendar, sourceId, range),
+        const fetched = await reach(account, async (token) =>
+          providers[account.provider].fetchEvents(token, calendar, sourceId, range),
         )
         return fetched.events
       }
@@ -470,6 +482,7 @@ export function createAccountService(
       signedOut.delete(id)
       accessTokens.delete(id)
       calendarLists.delete(id)
+      setSync(id, null)
       people = people.filter((person) => person.accountId !== id)
       keepPeople()
       await store.remove(id)
@@ -477,36 +490,36 @@ export function createAccountService(
     },
 
     async createEvent(sourceId: string, fields: EventFields, id?: string): Promise<CalendarEvent> {
-      const { account, calendar, token } = await locate(sourceId)
+      const { account, calendar } = await locate(sourceId)
       if (!calendar.writable) throw new Error(`${calendar.title} is read-only.`)
-      return changing(account, [sourceId], async () =>
+      return changing(account, [sourceId], async (token) =>
         providers[account.provider].createEvent(token, calendar, sourceId, fields, id),
       )
     },
 
     async importEvent(sourceId: string, event: ImportedEvent, keepUid: boolean): Promise<void> {
-      const { account, calendar, token } = await locate(sourceId)
+      const { account, calendar } = await locate(sourceId)
       if (!calendar.writable) throw new Error(`${calendar.title} is read-only.`)
-      await changing(account, [sourceId], async () =>
+      await changing(account, [sourceId], async (token) =>
         providers[account.provider].importEvent(token, calendar.id, event, keepUid),
       )
     },
 
     async updateEvent(change, series): Promise<void> {
-      const { account, calendar, token } = await locate(change.sourceId)
-      await changing(account, [change.sourceId], async () =>
+      const { account, calendar } = await locate(change.sourceId)
+      await changing(account, [change.sourceId], async (token) =>
         providers[account.provider].updateEvent(token, calendar.id, change, series),
       )
     },
 
     async repeatOf(sourceId: string, eventId: string): Promise<CurrentRepeat> {
-      const { account, calendar, token } = await locate(sourceId)
-      return reach(account, async () => providers[account.provider].fetchRepeat(token, calendar.id, eventId))
+      const { account, calendar } = await locate(sourceId)
+      return reach(account, async (token) => providers[account.provider].fetchRepeat(token, calendar.id, eventId))
     },
 
     async setWorkingLocation(sourceId: string, eventId: string, change: WorkingLocationChange | null): Promise<void> {
-      const { account, calendar, token } = await locate(sourceId)
-      await changing(account, [sourceId], async () =>
+      const { account, calendar } = await locate(sourceId)
+      await changing(account, [sourceId], async (token) =>
         providers[account.provider].setWorkingLocation(token, calendar.id, eventId, change),
       )
     },
@@ -518,8 +531,8 @@ export function createAccountService(
       scope: EditScope,
       note?: string,
     ): Promise<void> {
-      const { account, calendar, token } = await locate(sourceId)
-      await changing(account, [sourceId], async () =>
+      const { account, calendar } = await locate(sourceId)
+      await changing(account, [sourceId], async (token) =>
         providers[account.provider].respond(token, calendar.id, eventId, reply, scope, note),
       )
     },
@@ -529,8 +542,8 @@ export function createAccountService(
       const to = await locate(targetSourceId)
       if (from.account.id !== to.account.id) throw new Error('Events can only move between calendars of one account.')
       if (!to.calendar.writable) throw new Error(`${to.calendar.title} is read-only.`)
-      await changing(from.account, [sourceId, targetSourceId], async () =>
-        providers[from.account.provider].moveEvent(from.token, from.calendar.id, eventId, to.calendar.id),
+      await changing(from.account, [sourceId, targetSourceId], async (token) =>
+        providers[from.account.provider].moveEvent(token, from.calendar.id, eventId, to.calendar.id),
       )
     },
 
@@ -589,7 +602,7 @@ export function createAccountService(
     },
 
     async setCalendarColor(sourceId: string, color: string): Promise<void> {
-      const { account, calendar, token } = await locate(sourceId)
+      const { account, calendar } = await locate(sourceId)
       if (calendar.person) {
         // Another person's calendar is not in the account's list at Google; its color lives here.
         people = people.map((person) =>
@@ -598,7 +611,7 @@ export function createAccountService(
         keepPeople()
         return
       }
-      await providers[account.provider].setCalendarColor(token, calendar.id, color)
+      await reach(account, async (token) => providers[account.provider].setCalendarColor(token, calendar.id, color))
       calendarLists.set(
         account.id,
         (calendarLists.get(account.id) ?? []).map((c) => (c.id === calendar.id ? { ...c, color } : c)),
@@ -606,8 +619,8 @@ export function createAccountService(
     },
 
     async deleteEvent(sourceId: string, eventId: string, scope: EditScope, notifyGuests?: boolean): Promise<void> {
-      const { account, calendar, token } = await locate(sourceId)
-      await changing(account, [sourceId], async () =>
+      const { account, calendar } = await locate(sourceId)
+      await changing(account, [sourceId], async (token) =>
         providers[account.provider].deleteEvent(token, calendar.id, eventId, scope, notifyGuests),
       )
     },
@@ -624,8 +637,8 @@ export function createAccountService(
     },
 
     async refreshEvents(sourceId: string, range: TimeRange): Promise<CalendarEvent[]> {
-      const { account, calendar, token } = await locate(sourceId)
-      const { events: fresh } = await reach(account, async () =>
+      const { account, calendar } = await locate(sourceId)
+      const { events: fresh } = await reach(account, async (token) =>
         providers[account.provider].fetchEvents(token, calendar, sourceId, range),
       )
       if (stored.write(sourceId, range, fresh, Date.now())) onEventsChanged()

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Account, CalendarEvent, SyncStatus } from '../../shared/types'
 import type { Providers } from '../providers'
-import type { ProviderAdapter } from '../providers/types'
+import { ApiError, type ProviderAdapter } from '../providers/types'
 import { openEventStore, type EventStore } from '../store/event-store'
 import { createAccountService, type AccountService } from './service'
 import type { AccountStore } from './store'
@@ -38,9 +38,13 @@ function google(reachable: boolean): Providers {
 }
 
 /** MyCal as it starts: nothing in memory, only what is on disk in `events`. */
-function start(providers: Providers, events: EventStore): { service: AccountService; statuses: SyncStatus[] } {
+function start(
+  providers: Providers,
+  events: EventStore,
+  signedIn: Account[] = [account],
+): { service: AccountService; statuses: SyncStatus[] } {
   const accounts: AccountStore = {
-    list: async () => [account],
+    list: async () => signedIn,
     getRefreshToken: async () => 'refresh-token',
     save: vi.fn<AccountStore['save']>(),
     remove: vi.fn<AccountStore['remove']>(),
@@ -217,5 +221,49 @@ describe('access tokens', () => {
 
     // One for the list of calendars, one for the three calendars' events.
     expect(asked).toBe(2)
+  })
+})
+
+const other: Account = { id: 'google:other@example.com', provider: 'google', email: 'other@example.com' }
+
+/** A Google where the calendars of `failing` answer with an error, and the others answer a moment later. */
+function failsFor(failing: Account): Providers {
+  const providers = google(true)
+  providers.google.fetchEvents = async (_token, _calendar, sourceId): ReturnType<ProviderAdapter['fetchEvents']> => {
+    if (sourceId.startsWith(`${failing.id}/`)) throw new ApiError(500, 'Backend Error')
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10)
+    })
+    return { events: [] }
+  }
+  return providers
+}
+
+/** A Google that took the access token back: it refuses the first write with a 401, and takes the next. */
+function tookTokenBack(): Providers {
+  const providers = google(true)
+  let refused = false
+  providers.google.createEvent = async (): ReturnType<ProviderAdapter['createEvent']> => {
+    if (refused) return standup
+    refused = true
+    throw new ApiError(401, 'Invalid Credentials')
+  }
+  return providers
+}
+
+describe('an account that refuses', () => {
+  it('gets a new token and tries once more when Google took the old one back', async () => {
+    const { service } = start(tookTokenBack(), openEventStore(':memory:'))
+    const fields = { title: 'Standup', start: standup.start, end: standup.end, allDay: false, busy: true }
+
+    await expect(service.createEvent(standup.sourceId, fields)).resolves.toEqual(standup)
+  })
+
+  it('keeps showing its error when another account answers after it', async () => {
+    const { service } = start(failsFor(account), openEventStore(':memory:'), [account, other])
+
+    await service.events(week)
+
+    expect(service.syncStatus()).toMatchObject({ state: 'error', message: 'Backend Error' })
   })
 })
