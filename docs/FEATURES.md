@@ -36,6 +36,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Today, previous, next | ✅ | Buttons in the top bar. |
 | Current time line | ✅ |  |
 | Light and dark mode | ✅ | System (default), Light or Dark in Settings. |
+| Themes | 🧪 | Daylight (default), Pebble or Legacy in Settings: colors, corners and the typeface. Legacy is the look from before the themes and goes away later. Each theme has a light and a dark side. |
 | Window size and position | ✅ | Opens maximized; the last normal size and position are remembered for when it is un-maximized. |
 | N-day view | ✅ | Press `2` to `6` to show that many days, or use the button in the top bar; `7` shows the week. The count is also in Settings. Pans like the day and week views. |
 | Year view | ✅ | Press `Y`. The twelve months. Under each day's number there is one dot per event, in the event's color: up to 8 in a row and two rows where the window gives the room, fewer in a small window, then a plus sign. Working locations get no dot. Click a day's number to open that day. The months scroll on into the years before and after; their dots show when the scroll comes to rest there, because only the year in view is loaded. |

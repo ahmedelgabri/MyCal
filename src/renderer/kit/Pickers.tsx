@@ -107,7 +107,7 @@ export function ZonePicker({
           <>
             <span className="font-medium">{entry.city}</span>
             <span className="min-w-0 flex-1 truncate text-(--mc-text-2)">{entry.region}</span>
-            <span className="text-(--mc-text-2) tabular-nums">
+            <span className="text-(--mc-text-2) [font-variant-numeric:var(--mc-numeric)]">
               {entry.offset} · {formatTime(now, use24Hour, undefined, entry.zone)}
             </span>
           </>

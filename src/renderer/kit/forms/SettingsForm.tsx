@@ -288,8 +288,18 @@ export function SettingsForm({ onClose, ...all }: Props & { onClose: () => void 
       <Section title="Appearance">
         <Choice
           {...all}
-          name="appearance"
+          name="theme"
           label="Theme"
+          choices={[
+            { label: 'Daylight', value: 'daylight' },
+            { label: 'Pebble', value: 'pebble' },
+            { label: 'Legacy', value: 'legacy' },
+          ]}
+        />
+        <Choice
+          {...all}
+          name="appearance"
+          label="Light or dark"
           choices={[
             { label: 'System', value: 'system' },
             { label: 'Light', value: 'light' },

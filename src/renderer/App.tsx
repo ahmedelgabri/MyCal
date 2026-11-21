@@ -1,6 +1,6 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { useSelector, type ReadonlyStore, type Store } from '@tanstack/react-store'
-import { useEffect, type ComponentProps, type JSX } from 'react'
+import { useEffect, type ComponentProps, type JSX, useLayoutEffect } from 'react'
 
 import type { AccountWithCalendars, SyncStatus } from '../shared/types'
 import { CalendarView } from './calendar-view'
@@ -10,7 +10,7 @@ import { Logo } from './kit/window/Logo'
 import { useMenuPointer } from './Menu'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
 import { Popups } from './popup'
-import type { SettingsStore } from './settings'
+import type { SettingsStore, ThemeName } from './settings'
 import { useShortcuts, type ShortcutDeps } from './shortcuts'
 import { SignedOutBanner } from './SignedOutBanner'
 import { SyncStatusLine } from './SyncStatusLine'
@@ -121,9 +121,19 @@ function useFileDrop(onFile: (name: string, text: string) => void): void {
   }, [onFile])
 }
 
+/** Puts the theme on the page, where themes.css looks for it. "legacy" is what tokens.css holds: it needs no mark. */
+function useTheme(theme: ThemeName): void {
+  // Before the first paint, so the window does not show in one theme and change to another.
+  useLayoutEffect(() => {
+    if (theme === 'legacy') delete document.documentElement.dataset['theme']
+    else document.documentElement.dataset['theme'] = theme
+  }, [theme])
+}
+
 export function App(props: Props): JSX.Element {
   const { settings, sidebarPeeking } = props
-  const { sidebarSide, sidebarHidden, revealSidebarAtEdge, use24Hour } = useSelector(settings.state)
+  const { theme, sidebarSide, sidebarHidden, revealSidebarAtEdge, use24Hour } = useSelector(settings.state)
+  useTheme(theme)
   const peeking = useSelector(sidebarPeeking)
   const right = sidebarSide === 'right'
   const classes = [

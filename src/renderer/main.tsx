@@ -1,4 +1,6 @@
 import '@fontsource-variable/inter'
+import '@fontsource-variable/schibsted-grotesk'
+import '@fontsource-variable/figtree'
 import './app.css'
 import { QueryClient } from '@tanstack/react-query'
 import { createStore } from '@tanstack/react-store'

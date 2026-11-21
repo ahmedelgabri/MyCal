@@ -17,8 +17,12 @@ export const zoneOf = (column: ZoneColumn): string =>
 
 export type Appearance = 'system' | 'light' | 'dark'
 
+/** A set of colors, corners and typefaces from themes.css. "legacy" is the look from before the themes. */
+export type ThemeName = 'daylight' | 'pebble' | 'legacy'
+
 /** Everything the Settings window controls. Missing values fall back to the defaults below. */
 export interface Settings {
+  theme: ThemeName
   appearance: Appearance
   /** macOS opens MyCal at login, in the menu bar only, so changes are sent and events stay fresh. */
   openAtLogin: boolean
@@ -66,6 +70,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  theme: 'daylight',
   appearance: 'system',
   openAtLogin: false,
   notifications: true,

@@ -77,14 +77,25 @@ test('zooms the time grid from the View menu and remembers it', async ({ app, pa
   await expect.poll(async () => hourHeight(page)).toBe(normal)
 })
 
+test('changes the theme, and keeps it', async ({ app, page }) => {
+  const font = async (): Promise<string> => page.evaluate(() => getComputedStyle(document.body).fontFamily)
+  // Daylight until the user picks another.
+  await expect.poll(font).toContain('Schibsted Grotesk')
+  await openSettings(app)
+  await pick(page.getByRole('dialog', { name: 'Settings' }), 'Theme', 'Pebble')
+  await expect.poll(font).toContain('Figtree')
+  await page.reload()
+  await expect.poll(font).toContain('Figtree')
+})
+
 test('switches between light and dark', async ({ app, page }) => {
   // Playwright emulates the page's color scheme, so check what MyCal sets in the main process instead.
   const theme = async (): Promise<string> => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)
   await expect.poll(theme).toBe('system')
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
-  await pick(dialog, 'Theme', 'Dark')
+  await pick(dialog, 'Light or dark', 'Dark')
   await expect.poll(theme).toBe('dark')
-  await pick(dialog, 'Theme', 'Light')
+  await pick(dialog, 'Light or dark', 'Light')
   await expect.poll(theme).toBe('light')
 })

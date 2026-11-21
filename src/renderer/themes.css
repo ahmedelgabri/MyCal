@@ -53,6 +53,9 @@
   --mc-font: 'Schibsted Grotesk Variable', system-ui, sans-serif;
   --mc-display: var(--mc-font);
   --mc-display-weight: 650;
+  /* With digits of one width, Schibsted Grotesk sets the colon of a time far from its digits. */
+  --mc-numeric: normal;
+  --mc-font-features: normal;
 }
 
 /* The softest: round corners, one violet, and the calendar as a card on tinted ground. */
@@ -102,6 +105,8 @@
   --mc-font: 'Figtree Variable', system-ui, sans-serif;
   --mc-display: var(--mc-font);
   --mc-display-weight: 700;
+  --mc-numeric: tabular-nums;
+  --mc-font-features: normal;
 }
 
 /* The exactness of a watch face: hairlines, tight corners, and a serif for the month and the days. */
@@ -149,4 +154,6 @@
   --mc-font: 'Hanken Grotesk Variable', system-ui, sans-serif;
   --mc-display: 'Newsreader Variable', Georgia, serif;
   --mc-display-weight: 450;
+  --mc-numeric: tabular-nums;
+  --mc-font-features: normal;
 }

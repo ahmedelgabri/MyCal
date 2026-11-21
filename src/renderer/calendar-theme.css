@@ -39,7 +39,7 @@
   border-radius: 13px;
   font-size: 15px;
   font-weight: 500;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: var(--mc-numeric);
 }
 
 .dh-date.is-today {
@@ -53,7 +53,7 @@
 }
 
 .ev-time {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: var(--mc-numeric);
   opacity: 0.8;
 }
 
@@ -73,7 +73,7 @@
 .nt-zone-name {
   min-width: 34px;
   text-align: end;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: var(--mc-numeric);
 }
 
 /* Zone names are buttons: click to rename or remove, drag onto another to reorder. */

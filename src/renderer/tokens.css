@@ -57,4 +57,7 @@
   --mc-font: 'Inter Variable', -apple-system, BlinkMacSystemFont, sans-serif;
   --mc-display: var(--mc-font);
   --mc-display-weight: 500;
+  /* Digits of one width, so times line up; and the alternate letters Inter has. Not every typeface takes both well. */
+  --mc-numeric: tabular-nums;
+  --mc-font-features: 'cv11', 'ss01';
 }

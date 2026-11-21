@@ -1,5 +1,3 @@
-@import '../src/renderer/themes.css';
-
 /* The app is one window that never scrolls and whose text cannot be selected. A story is a page. */
 body {
   overflow: auto;
