@@ -1,8 +1,8 @@
-import { clickMenuItem, desktop, EMAIL, expect, signIn, test } from './app'
+import { clickMenuItem, desktop, EMAIL, expect, signIn, test, calendarEvents } from './app'
 
 test('copies debug info without events or addresses, and opens a new issue', async ({ app, page, google }) => {
   await signIn(page)
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
   // A problem for the report: Google stops answering.
   google.offline = true
   await page.reload()

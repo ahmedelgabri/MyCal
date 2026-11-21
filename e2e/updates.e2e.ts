@@ -1,4 +1,4 @@
-import { clickMenuItem, expect, test } from './app'
+import { clickMenuItem, expect, test, DAY_NUMBER } from './app'
 
 const cask = (version: string): string => `cask "mycal" do\n  version "${version}"\n  sha256 "abc"\nend\n`
 
@@ -19,7 +19,7 @@ test('says when a newer MyCal is out, links to the release, and stays quiet afte
 
   await banner.getByRole('button', { name: 'Later' }).click()
   await page.reload()
-  await expect(page.locator('.dh-date').first()).toBeVisible()
+  await expect(page.locator(DAY_NUMBER).first()).toBeVisible()
   await expect(banner).toHaveCount(0)
 })
 
@@ -30,7 +30,7 @@ test('does not look when Settings turns it off, and says nothing for the release
 }) => {
   google.cask = cask('0.2.0-412.g1a2b3c4')
   await page.reload()
-  await expect(page.locator('.dh-date').first()).toBeVisible()
+  await expect(page.locator(DAY_NUMBER).first()).toBeVisible()
   await expect(page.locator('#update-banner')).toHaveCount(0)
 
   google.cask = cask('0.2.0-413.gabcdef1')
@@ -41,6 +41,6 @@ test('does not look when Settings turns it off, and says nothing for the release
     .click()
   await page.keyboard.press('Escape')
   await page.reload()
-  await expect(page.locator('.dh-date').first()).toBeVisible()
+  await expect(page.locator(DAY_NUMBER).first()).toBeVisible()
   await expect(page.locator('#update-banner')).toHaveCount(0)
 })

@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import type { ElectronApplication, Page } from '@playwright/test'
 
-import { clickMenuItem, expect, signIn, test } from './app'
+import { clickMenuItem, expect, signIn, test, calendarEvents } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 import type { MacData } from './fake-helper'
 
@@ -79,7 +79,7 @@ test('imports a dropped file: shows its events, skips what the calendar has, and
     end: { dateTime: at(16).toISOString() },
   })
   await signIn(page)
-  await expect(page.locator('.ev-title', { hasText: 'Retro' })).toBeVisible()
+  await expect(calendarEvents(page, 'Retro')).toBeVisible()
 
   await drop(
     page,
@@ -107,7 +107,7 @@ test('imports a dropped file: shows its events, skips what the calendar has, and
 
   await dialog.getByRole('button', { name: 'Import 2 events' }).click()
   await expect(page.locator('#toast')).toContainText('Imported 2 events.')
-  await expect(page.locator('.ev-title', { hasText: 'Kickoff' })).toBeVisible()
+  await expect(calendarEvents(page, 'Kickoff')).toBeVisible()
 
   const written = mainEvents(google)
   expect(written.filter((event) => event.summary === 'Retro')).toHaveLength(1)
@@ -130,7 +130,7 @@ test('imports an event a second time as a new event when the user asks for that'
     end: { dateTime: at(16).toISOString() },
   })
   await signIn(page)
-  await expect(page.locator('.ev-title', { hasText: 'Retro' })).toBeVisible()
+  await expect(calendarEvents(page, 'Retro')).toBeVisible()
 
   await drop(page, 'retro.ics', ics(vevent('retro', 'Retro', at(15))))
   const dialog = page.getByRole('dialog', { name: 'Add event' })
@@ -175,7 +175,7 @@ test('opens one event from File > Import and shows how long its series goes on',
   await expect(dialog.getByTestId('series-span')).not.toContainText('no end')
 
   await dialog.getByRole('button', { name: 'Add to calendar' }).click()
-  await expect(page.locator('.ev-title', { hasText: 'Weekly sync' })).toBeVisible()
+  await expect(calendarEvents(page, 'Weekly sync')).toBeVisible()
 })
 
 test('opens a file from Finder, and says so when it is no calendar', async ({ app, page }) => {

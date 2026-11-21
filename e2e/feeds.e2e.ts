@@ -1,4 +1,4 @@
-import { expect, test, today } from './app'
+import { expect, test, today, calendarEvents } from './app'
 
 const stamp = (iso: string): string => iso.replaceAll(/[-:]|\.\d{3}/gu, '')
 
@@ -33,7 +33,7 @@ test('subscribes to a calendar by its link, shows it read-only, follows it and r
   const section = page.locator('#feed-section')
   await expect(section).toContainText('Work calendar')
   await expect(section).toContainText('127.0.0.1')
-  const event = page.locator('.ev-title', { hasText: 'Design review' })
+  const event = calendarEvents(page, 'Design review')
   await expect(event).toBeVisible()
 
   // MyCal cannot change a feed.
@@ -44,19 +44,19 @@ test('subscribes to a calendar by its link, shows it read-only, follows it and r
 
   // The owner renames the event; MyCal fetches the feed again by itself.
   google.feeds['work.ics'] = feed('Design review (room 2)')
-  await expect(page.locator('.ev-title', { hasText: 'Design review (room 2)' })).toBeVisible()
+  await expect(calendarEvents(page, 'Design review (room 2)')).toBeVisible()
 
   // The link stops working: the events stay, and the sidebar says why.
   delete google.feeds['work.ics']
   await expect(section.getByRole('img', { name: 'The link answered 404.' })).toBeVisible()
-  await expect(page.locator('.ev-title', { hasText: 'Design review (room 2)' })).toBeVisible()
+  await expect(calendarEvents(page, 'Design review (room 2)')).toBeVisible()
 
   // The button shows when the pointer is over the calendar's heading.
   await section.locator('.account-header').hover()
   await section.getByRole('button', { name: 'Remove Work calendar' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click()
   await expect(section).toHaveCount(0)
-  await expect(page.locator('.ev-title', { hasText: 'Design review' })).toHaveCount(0)
+  await expect(calendarEvents(page, 'Design review')).toHaveCount(0)
 })
 
 test('refuses a link that gives no calendar, and plain http', async ({ page, google }) => {

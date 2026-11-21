@@ -1,4 +1,4 @@
-import { clickMenuItem, expect, signIn, test, today } from './app'
+import { clickMenuItem, expect, signIn, test, today, calendarEvents } from './app'
 
 const event = (
   id: string,
@@ -27,7 +27,7 @@ test("shows a colleague's shared calendar next to yours, read-only, and removes 
   await page.getByLabel("Person's mail address").press('Enter')
 
   await expect(people).toContainText('ada@example.com')
-  const theirs = page.locator('.ev-title', { hasText: 'Ada: design review' })
+  const theirs = calendarEvents(page, 'Ada: design review')
   await expect(theirs).toBeVisible()
   await theirs.click()
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
@@ -55,8 +55,8 @@ test('shows only when someone is busy if their calendar is not shared', async ({
   await page.getByLabel("Person's mail address").fill('grace@example.com')
   await page.getByLabel("Person's mail address").press('Enter')
 
-  await expect(page.locator('.ev-title', { hasText: 'Busy' })).toBeVisible()
-  await expect(page.locator('.ev-title', { hasText: 'doctor' })).toHaveCount(0)
+  await expect(calendarEvents(page, 'Busy')).toBeVisible()
+  await expect(calendarEvents(page, 'doctor')).toHaveCount(0)
 })
 
 test('looks a person up from the command menu until MyCal quits, unless kept', async ({ app, page, google }) => {
@@ -75,7 +75,7 @@ test('looks a person up from the command menu until MyCal quits, unless kept', a
   await command.press('Enter')
 
   const people = page.locator('#people-section')
-  await expect(page.locator('.ev-title', { hasText: 'Ada: design review' })).toBeVisible()
+  await expect(calendarEvents(page, 'Ada: design review')).toBeVisible()
   await people.getByRole('button', { name: 'Keep' }).click()
   await expect(people.getByRole('button', { name: 'Keep' })).toHaveCount(0)
 })
@@ -105,7 +105,7 @@ test('finds a person by name in the command menu, from the contacts', async ({ a
   const menu = page.getByRole('dialog', { name: 'Command menu' })
   await menu.getByRole('searchbox', { name: 'Command' }).fill('lovelace')
   await menu.getByRole('option', { name: 'Show the calendar of Ada Lovelace' }).click()
-  await expect(page.locator('.ev-title', { hasText: 'Ada: design review' })).toBeVisible()
+  await expect(calendarEvents(page, 'Ada: design review')).toBeVisible()
 })
 
 test('says so when there is no calendar for an address', async ({ page }) => {

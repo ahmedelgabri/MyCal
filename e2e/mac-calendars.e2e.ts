@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 
-import { createEvent, expect, test, today } from './app'
+import { createEvent, expect, test, today, EVENT } from './app'
 import type { MacData } from './fake-helper'
 
 const macCalendar: MacData = {
@@ -38,7 +38,7 @@ test('shows an event added in macOS Calendar without being asked', async ({ page
     editable: true,
   }
   await writeFile(macFile, JSON.stringify({ ...macCalendar, events: [dentist] }))
-  await expect(page.locator('.ev-title', { hasText: 'Dentist' })).toBeVisible()
+  await expect(page.locator(EVENT, { hasText: 'Dentist' })).toBeVisible()
 })
 
 test('leaves the events on screen as they are when macOS Calendar changes', async ({ page, macFile }) => {
@@ -47,7 +47,7 @@ test('leaves the events on screen as they are when macOS Calendar changes', asyn
     { ...allDayEvent('lunch', 'Lunch'), end: today(13), allDay: false },
   ]
   await writeFile(macFile, JSON.stringify({ ...macCalendar, events }))
-  const lunch = page.locator('.nt-event', { hasText: 'Lunch' })
+  const lunch = page.locator(EVENT, { hasText: 'Lunch' })
   await expect(lunch).toBeVisible()
   // A mark on the element itself: it is gone if MyCal draws every event again. That also empties the
   // all-day row for a moment, so the grid jumps at each change while an account syncs.
@@ -56,7 +56,7 @@ test('leaves the events on screen as they are when macOS Calendar changes', asyn
   })
 
   await writeFile(macFile, JSON.stringify({ ...macCalendar, events: [...events, allDayEvent('birthday', 'Birthday')] }))
-  await expect(page.locator('.ev-title', { hasText: 'Birthday' })).toBeVisible()
+  await expect(page.locator(EVENT, { hasText: 'Birthday' })).toBeVisible()
   await expect(lunch).toHaveAttribute('data-mark', 'same element')
 })
 
@@ -73,7 +73,7 @@ test('creates an event on a calendar of this Mac and deletes it, with no Google 
   await expect(page.locator('.sidebar')).toContainText('Home')
   await createEvent(page, 'Dentist')
 
-  const dentist = page.locator('.ev-title', { hasText: 'Dentist' })
+  const dentist = page.locator(EVENT, { hasText: 'Dentist' })
   await expect(dentist).toBeVisible()
   expect((await written()).writes).toMatchObject([
     { command: 'create', request: { calendarId: 'home', fields: { title: 'Dentist' } } },

@@ -1,17 +1,28 @@
-import { dragAcrossEmptyTime, expect, lastLane, shownDays, signIn, test, today, yearDots } from './app'
+import {
+  dragAcrossEmptyTime,
+  expect,
+  lastLane,
+  shownDays,
+  signIn,
+  test,
+  today,
+  yearDots,
+  calendarEvents,
+  EVENT,
+} from './app'
 
 const dates = async (page: import('@playwright/test').Page): Promise<string> => (await shownDays(page)).join(',')
 
 /** An event card's left edge and width; zeros until it is drawn. */
 async function eventBox(page: import('@playwright/test').Page, title: string): Promise<{ x: number; width: number }> {
-  const found = await page.locator('.nt-event', { hasText: title }).boundingBox()
+  const found = await calendarEvents(page, title).boundingBox()
   return found ?? { x: 0, width: 0 }
 }
 
 test('shows events from a signed-in Google account', async ({ page }) => {
   await signIn(page)
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
-  await expect(page.locator('.ev-title', { hasText: 'Lunch' })).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
+  await expect(calendarEvents(page, 'Lunch')).toBeVisible()
 })
 
 test('moves between weeks with the buttons and the keyboard', async ({ page }) => {
@@ -67,9 +78,7 @@ test('collapses and expands the all-day row', async ({ page, google }) => {
   }
   await signIn(page)
   // FullCalendar keeps events behind "+N more" in the page, hidden, so only visible ones count.
-  const allDayTitles = page
-    .locator('.ev-title', { hasText: /^(Holiday|Birthday|Conference)$/u })
-    .filter({ visible: true })
+  const allDayTitles = page.locator(EVENT, { hasText: /^(Holiday|Birthday|Conference)$/u }).filter({ visible: true })
   await expect(allDayTitles).toHaveCount(3)
 
   await page.getByRole('button', { name: 'Collapse all-day events' }).click()
@@ -90,7 +99,7 @@ test('draws an event over a longer one it overlaps, at nearly the full width', a
   })
   await signIn(page)
   const box = async (title: string): Promise<{ x: number; width: number }> => eventBox(page, title)
-  await expect(page.locator('.nt-event', { hasText: 'Workshop' })).toBeVisible()
+  await expect(calendarEvents(page, 'Workshop')).toBeVisible()
   // FullCalendar first puts the two side by side; MyCal's own layout comes a frame later. So both boxes
   // are read again until they are at rest: the same right edge.
   const rightEdges = async (): Promise<number> => {
@@ -119,7 +128,7 @@ test('shows the whole year, marks days that have events and opens a day from its
   // Standup and Lunch are today: two dots for the day, and no events drawn. Next year is not loaded yet.
   const todayKey = today(12).slice(0, 10)
   await expect.poll(async () => yearDots(page)).toEqual({ [todayKey]: 2 })
-  await expect(page.locator('.nt-event')).toHaveCount(0)
+  await expect(page.locator(EVENT)).toHaveCount(0)
 
   await page.locator('#next').click()
   await expect(page.locator('#title')).toHaveText(String(year + 1))
@@ -139,5 +148,5 @@ test('shows the whole year, marks days that have events and opens a day from its
 
   await page.locator(`[data-year-scroll] [data-date="${todayKey}"]`).getByRole('link').first().click()
   await expect(page.locator('[data-view="timeGridDay"]')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
 })

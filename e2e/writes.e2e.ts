@@ -1,16 +1,16 @@
-import { createEvent, expect, signIn, test } from './app'
+import { createEvent, expect, signIn, test, calendarEvents } from './app'
 import type { FakeGoogle } from './fake-google'
 
 const titles = (google: FakeGoogle): string[] => google.calendars.flatMap((c) => c.events).map((e) => e.summary)
 
 test('keeps a change made without a connection and sends it when the connection is back', async ({ page, google }) => {
   await signIn(page)
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
 
   google.offline = true
   await createEvent(page, 'Dentist')
   // It is on screen at once, marked as not saved, and Google does not have it.
-  const dentist = page.locator('.nt-event', { hasText: 'Dentist' })
+  const dentist = calendarEvents(page, 'Dentist')
   await expect(dentist).toHaveClass(/is-saving/u)
   expect(titles(google)).not.toContain('Dentist')
 
@@ -32,5 +32,5 @@ test('undoes a change the account refuses, and says why', async ({ page, google 
 
   await expect(page.locator('#toast')).toContainText('“Dentist” was not created')
   await expect(page.locator('#toast')).toContainText('writer access')
-  await expect(page.locator('.nt-event', { hasText: 'Dentist' })).toHaveCount(0)
+  await expect(calendarEvents(page, 'Dentist')).toHaveCount(0)
 })

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { boxOf, day, expect, GRID, pan, signIn, test } from './app'
+import { boxOf, day, expect, GRID, pan, signIn, test, calendarEvents, EVENT } from './app'
 
 /** How many all-day lines the row has room for. */
 const linesInRow = async (page: Page): Promise<number> =>
@@ -31,21 +31,21 @@ test('keeps the all-day row as tall as the days in view need, not as the fullest
     })),
   )
   await signIn(page)
-  await expect(page.locator('.nt-event:visible', { hasText: 'Put trash out' })).toBeVisible()
+  await expect(page.locator(`${EVENT}:visible`, { hasText: 'Put trash out' })).toBeVisible()
   // The one event, and an empty line to click in.
   await expect.poll(async () => linesInRow(page)).toBe(2)
 
   // A week with nothing in the row: it is still tall enough for the chevron in its corner.
   await page.locator('#next').click()
-  await expect(page.locator('.nt-event:visible', { hasText: 'Put trash out' })).not.toBeInViewport()
+  await expect(page.locator(`${EVENT}:visible`, { hasText: 'Put trash out' })).not.toBeInViewport()
   await expect.poll(async () => chevronBelowRow(page)).toBeLessThanOrEqual(0)
 
   await page.locator('#next').click()
-  await expect(page.locator('.nt-event', { hasText: 'Trade fair 4' })).toBeInViewport()
+  await expect(calendarEvents(page, 'Trade fair 4')).toBeInViewport()
   await expect.poll(async () => linesInRow(page)).toBe(5)
 
   // Panned back by trackpad, the row gives the room back.
   await pan(page, -(await boxOf(page.locator(GRID))).width / 7, 0, 14)
-  await expect(page.locator('.nt-event:visible', { hasText: 'Put trash out' })).toBeInViewport()
+  await expect(page.locator(`${EVENT}:visible`, { hasText: 'Put trash out' })).toBeInViewport()
   await expect.poll(async () => linesInRow(page)).toBe(2)
 })

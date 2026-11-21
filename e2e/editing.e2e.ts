@@ -1,9 +1,9 @@
-import { boxOf, dragDown, EMAIL, expect, hourHeight, lastLane, pick, signIn, test, today } from './app'
+import { boxOf, dragDown, EMAIL, expect, hourHeight, lastLane, pick, signIn, test, today, calendarEvents } from './app'
 import type { FakeGoogle } from './fake-google'
 
 test('moves an event to another calendar of the same account', async ({ page, google }) => {
   await signIn(page)
-  await page.locator('.ev-title', { hasText: 'Standup' }).click()
+  await calendarEvents(page, 'Standup').click()
   await page.getByRole('button', { name: 'Edit' }).click()
 
   const dialog = page.getByRole('dialog')
@@ -14,13 +14,13 @@ test('moves an event to another calendar of the same account', async ({ page, go
   await expect.poll(() => google.calendars.find((c) => c.id === 'team')?.events.map((e) => e.id)).toEqual(['standup'])
   expect(google.calendars.find((c) => c.id === EMAIL)?.events.map((e) => e.id)).not.toContain('standup')
   // The event keeps its place in the grid after the reload.
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
 })
 
 test('offers no other calendars for an event whose account has only one', async ({ page, google }) => {
   google.calendars.splice(1)
   await signIn(page)
-  await page.locator('.ev-title', { hasText: 'Standup' }).click()
+  await calendarEvents(page, 'Standup').click()
   await page.getByRole('button', { name: 'Edit' }).click()
   await expect(page.getByRole('dialog').getByLabel('Calendar')).toHaveCount(0)
 })
@@ -34,19 +34,19 @@ test('creates an event from the form', async ({ page, google }) => {
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
   await expect.poll(() => google.calendars[0]?.events.map((e) => e.summary)).toContain('Dentist')
-  await expect(page.locator('.ev-title', { hasText: 'Dentist' })).toBeVisible()
+  await expect(calendarEvents(page, 'Dentist')).toBeVisible()
 })
 
 test('renames an event, then deletes it after confirming', async ({ page, google }) => {
   await signIn(page)
-  await page.locator('.ev-title', { hasText: 'Standup' }).click()
+  await calendarEvents(page, 'Standup').click()
   await page.getByRole('button', { name: 'Edit' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByPlaceholder('Add title').fill('Daily standup')
   await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(page.locator('.ev-title', { hasText: 'Daily standup' })).toBeVisible()
+  await expect(calendarEvents(page, 'Daily standup')).toBeVisible()
 
-  await page.locator('.ev-title', { hasText: 'Daily standup' }).click()
+  await calendarEvents(page, 'Daily standup').click()
   await page.getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await expect.poll(() => google.calendars[0]?.events.map((e) => e.id)).not.toContain('standup')
@@ -54,7 +54,7 @@ test('renames an event, then deletes it after confirming', async ({ page, google
 
 test('blocks an event on another calendar as busy', async ({ page, google }) => {
   await signIn(page)
-  await page.locator('.ev-title', { hasText: 'Standup' }).click()
+  await calendarEvents(page, 'Standup').click()
   await page.getByRole('button', { name: 'Block on…' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByRole('radio', { name: /Busy/u })).toBeChecked()
@@ -80,7 +80,7 @@ test('creates an out of office event with its decline options', async ({ page, g
       eventType: 'outOfOffice',
       outOfOfficeProperties: { autoDeclineMode: 'declineAllConflictingInvitations', declineMessage: 'Back at 3' },
     })
-  await page.locator('.ev-title', { hasText: 'Dentist' }).click()
+  await calendarEvents(page, 'Dentist').click()
   await expect(page.locator('.badge', { hasText: 'Out of office' })).toBeVisible()
 })
 
@@ -167,7 +167,7 @@ test('invites guests to a new event, and removes one later without losing the ot
 
   accept(attendees(), 'grace@example.com')
   await page.reload()
-  await page.locator('.ev-title', { hasText: 'Planning' }).click()
+  await calendarEvents(page, 'Planning').click()
   await page.getByRole('button', { name: 'Edit' }).click()
   await dialog.getByRole('button', { name: 'Remove ada@example.com' }).click()
   await dialog.getByRole('button', { name: 'Save' }).click()
@@ -178,7 +178,7 @@ test('invites guests to a new event, and removes one later without losing the ot
   await expect.poll(() => attendees()).toEqual([{ email: 'grace@example.com', responseStatus: 'accepted' }])
 
   // Deleting it asks once more, and each answer reached Google with its request.
-  await page.locator('.ev-title', { hasText: 'Planning' }).click()
+  await calendarEvents(page, 'Planning').click()
   await page.getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
   await page
@@ -201,7 +201,7 @@ function standupTimes(google: FakeGoogle): number[] {
 
 test('moves an event by dragging it, and makes it longer by dragging its lower edge', async ({ page, google }) => {
   await signIn(page)
-  const standup = page.locator('.nt-event', { hasText: 'Standup' })
+  const standup = calendarEvents(page, 'Standup')
   const hour = await hourHeight(page)
 
   const before = await boxOf(standup)

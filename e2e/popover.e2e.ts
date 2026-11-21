@@ -1,4 +1,4 @@
-import { expect, signIn, test, today } from './app'
+import { expect, signIn, test, today, calendarEvents, EVENT } from './app'
 
 test('names the meeting app on the join button, from a link in the location', async ({ page, google }) => {
   google.calendars[0]?.events.push({
@@ -9,7 +9,7 @@ test('names the meeting app on the join button, from a link in the location', as
     location: 'https://acme.zoom.us/j/987654321',
   })
   await signIn(page)
-  await page.locator('.ev-title', { hasText: 'Vendor sync' }).click()
+  await calendarEvents(page, 'Vendor sync').click()
   const join = page.getByRole('link', { name: 'Join Zoom' })
   await expect(join).toHaveAttribute('href', 'https://acme.zoom.us/j/987654321')
 })
@@ -25,7 +25,7 @@ test('keeps long text inside the popover, and the popover inside the window', as
     attendees: Array.from({ length: 30 }, (_, i) => ({ email: `guest${i}@example.com` })),
   })
   await signIn(page)
-  await page.locator('.ev-title', { hasText: 'Vendor call' }).click()
+  await calendarEvents(page, 'Vendor call').click()
   const location = page.locator('.popover-location')
   await expect(location).toBeVisible()
   expect(await location.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true)
@@ -46,7 +46,7 @@ test('answers an invitation, and declines with a note', async ({ page, google })
   })
   const guests = (): unknown => google.calendars[0]?.events.find((e) => e.id === 'review')?.['attendees']
   await signIn(page)
-  const review = page.locator('.ev-title', { hasText: 'Design review' })
+  const review = calendarEvents(page, 'Design review')
 
   await review.click()
   await page.getByRole('group', { name: 'Going?' }).getByRole('button', { name: 'Yes' }).click()
@@ -57,7 +57,7 @@ test('answers an invitation, and declines with a note', async ({ page, google })
   ])
 
   // The grid draws the answer first: an invitation not yet answered is an outline.
-  await expect(page.locator('.nt-event.is-accepted', { hasText: 'Design review' })).toBeVisible()
+  await expect(page.locator(`${EVENT}.is-accepted`, { hasText: 'Design review' })).toBeVisible()
   await review.click()
   await expect(page.getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'No, with a note…' }).click()
@@ -89,7 +89,7 @@ test('asks whether a reply to a repeating event is for this one or all of them',
     )?.[0]?.responseStatus
   await signIn(page)
 
-  await page.locator('.ev-title', { hasText: 'Weekly' }).click()
+  await calendarEvents(page, 'Weekly').click()
   await page.getByRole('group', { name: 'Going?' }).getByRole('button', { name: 'Maybe' }).click()
   await page
     .getByRole('dialog', { name: 'Reply to recurring event' })
@@ -115,7 +115,7 @@ test('lists the guests with their answers, and marks a meeting the only other gu
     ],
   })
   await signIn(page)
-  const card = page.locator('.nt-event', { hasText: 'Catch-up' })
+  const card = calendarEvents(page, 'Catch-up')
   await expect(card.getByRole('img', { name: 'The other guest declined' })).toBeVisible()
 
   await card.click()
@@ -135,7 +135,7 @@ test('leaves an event that guests may change to Google Calendar, and says so', a
     htmlLink: 'https://calendar.google.com/calendar/event?eid=theirs',
   })
   await signIn(page)
-  const theirs = page.locator('.nt-event', { hasText: 'Their meeting' })
+  const theirs = calendarEvents(page, 'Their meeting')
   await theirs.hover()
   await page.mouse.down()
   await page.mouse.move(400, 500, { steps: 4 })

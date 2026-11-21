@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { boxOf, expect, GRID, pan, shownDays, test } from './app'
+import { boxOf, expect, GRID, pan, shownDays, test, DAY_NUMBER } from './app'
 
 /** Scroll positions of the grid, the day header above it and the hour labels beside it. */
 async function positions(page: Page): Promise<{ grid: [number, number]; header: number; hours: number }> {
@@ -56,7 +56,7 @@ test('keeps panning past the days drawn at first, and the title follows', async 
 
   await page.locator('#today').click()
   await expect.poll(async () => page.locator('#title').textContent()).toBe(title)
-  await expect(page.locator('.dh-date.is-today')).toBeInViewport()
+  await expect(page.locator(`${DAY_NUMBER}[aria-current="date"]`)).toBeInViewport()
 })
 
 test('shows the midnight label in full when scrolled to the top', async ({ page }) => {

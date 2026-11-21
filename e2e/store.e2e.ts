@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, signIn, test, today } from './app'
+import { expect, signIn, test, today, calendarEvents, EVENT } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** Changes an event on the fake server directly, as an edit in Google Calendar would. */
@@ -12,18 +12,18 @@ function rename(google: FakeGoogle, id: string, summary: string): void {
 
 test('shows a change made outside MyCal without being asked', async ({ page, google }) => {
   await signIn(page)
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
 
   // Renamed in Google Calendar. MyCal still holds the old name, shows it, and fetches again behind it.
   rename(google, 'standup', 'Daily sync')
   await page.reload()
-  await expect(page.locator('.ev-title', { hasText: 'Daily sync' })).toBeVisible()
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toHaveCount(0)
+  await expect(calendarEvents(page, 'Daily sync')).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toHaveCount(0)
 })
 
 test('follows a change made in Google while the window stays as it is', async ({ page, google }) => {
   await signIn(page)
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
 
   // No reload and no click: MyCal asks Google what changed and draws it.
   rename(google, 'standup', 'Daily sync')
@@ -31,13 +31,13 @@ test('follows a change made in Google while the window stays as it is', async ({
     google.calendars[0].events.findIndex((e) => e.id === 'lunch'),
     1,
   )
-  await expect(page.locator('.ev-title', { hasText: 'Daily sync' })).toBeVisible()
-  await expect(page.locator('.ev-title', { hasText: 'Lunch' })).toHaveCount(0)
+  await expect(calendarEvents(page, 'Daily sync')).toBeVisible()
+  await expect(calendarEvents(page, 'Lunch')).toHaveCount(0)
 })
 
 test('draws only the event that changed, and leaves the others as they are', async ({ page, google }) => {
   await signIn(page)
-  const lunch = page.locator('.nt-event', { hasText: 'Lunch' })
+  const lunch = calendarEvents(page, 'Lunch')
   await expect(lunch).toBeVisible()
   // A mark on the element itself: it is gone if MyCal draws the event again.
   await lunch.evaluate((el: HTMLElement) => {
@@ -45,13 +45,13 @@ test('draws only the event that changed, and leaves the others as they are', asy
   })
 
   rename(google, 'standup', 'Daily sync')
-  await expect(page.locator('.ev-title', { hasText: 'Daily sync' })).toBeVisible()
+  await expect(calendarEvents(page, 'Daily sync')).toBeVisible()
   await expect(lunch).toHaveAttribute('data-mark', 'same element')
 
   // Events put in one by one must not stay behind when the dates change and come back.
   await page.locator('#next').click()
   await page.locator('#prev').click()
-  await expect(page.locator('.ev-title:visible')).toHaveText(['Daily sync', 'Lunch'])
+  await expect(page.locator(`${EVENT}:visible`)).toHaveText([/^Daily sync/u, /^Lunch/u])
 })
 
 test('leaves the other events as they are when a calendar is hidden', async ({ page, google }) => {
@@ -62,35 +62,35 @@ test('leaves the other events as they are when a calendar is hidden', async ({ p
     end: { dateTime: today(16) },
   })
   await signIn(page)
-  const lunch = page.locator('.nt-event', { hasText: 'Lunch' })
+  const lunch = calendarEvents(page, 'Lunch')
   await expect(lunch).toBeVisible()
   await lunch.evaluate((el: HTMLElement) => {
     el.dataset['mark'] = 'same element'
   })
 
   await page.locator('.sidebar').getByText('Team', { exact: true }).click()
-  await expect(page.locator('.ev-title', { hasText: 'Retro' })).toHaveCount(0)
+  await expect(calendarEvents(page, 'Retro')).toHaveCount(0)
   await expect(lunch).toHaveAttribute('data-mark', 'same element')
 })
 
 test('shows the events it holds when Google cannot be reached', async ({ page, google }) => {
   await signIn(page)
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
 
   const status = page.locator('.sync-status')
   await expect(status).toContainText('Connected')
 
   google.offline = true
   await page.reload()
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
-  await expect(page.locator('.ev-title', { hasText: 'Lunch' })).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
+  await expect(calendarEvents(page, 'Lunch')).toBeVisible()
   await expect(status).toContainText('Offline')
   await expect(status).toContainText('Events as of')
 
   // Moving away and back still works without a connection.
   await page.locator('#next').click()
   await page.locator('#today').click()
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
 
   // Back online: a click on the line tries again.
   google.offline = false
@@ -101,7 +101,7 @@ test('shows the events it holds when Google cannot be reached', async ({ page, g
 /** The colors the standup and the retro are drawn in. */
 const colors = async (page: Page): Promise<string[]> =>
   page
-    .locator('.nt-event')
+    .locator(EVENT)
     .filter({ hasText: /Standup|Retro/u })
     .evaluateAll((events) => events.map((el) => getComputedStyle(el).getPropertyValue('--fc-event-color')))
 
@@ -116,13 +116,13 @@ test("draws the events in their calendar's color from the start, also when the c
     end: { dateTime: today(16) },
   })
   await signIn(page)
-  await expect(page.locator('.nt-event', { hasText: 'Retro' })).toBeVisible()
+  await expect(calendarEvents(page, 'Retro')).toBeVisible()
   const atFirst = await colors(page)
   expect(new Set(atFirst).size).toBe(2)
 
   // At the next start the events come from the store at once, before the list of calendars is there.
   google.calendarListDelayMs = 500
   await page.reload()
-  await expect(page.locator('.nt-event', { hasText: 'Retro' })).toBeVisible()
+  await expect(calendarEvents(page, 'Retro')).toBeVisible()
   await expect.poll(async () => colors(page)).toEqual(atFirst)
 })

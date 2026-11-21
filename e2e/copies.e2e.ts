@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { calendarRow, day, expect, signIn, test, today } from './app'
+import { calendarRow, day, expect, signIn, test, today, EVENT } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** The same invitation on both of the account's calendars, as when a team calendar is invited too. */
@@ -16,7 +16,7 @@ function addInvitation(google: FakeGoogle, time: { start: object; end: object })
 }
 
 const cards = async (page: Page): Promise<{ x: number; y: number; width: number; height: number }[]> =>
-  page.locator('.nt-event:visible', { hasText: 'Planning' }).evaluateAll((events) =>
+  page.locator(`${EVENT}:visible`, { hasText: 'Planning' }).evaluateAll((events) =>
     events.map((event) => {
       const { x, y, width, height } = event.getBoundingClientRect()
       return { x, y, width, height }
@@ -43,7 +43,7 @@ test('stacks the copies of one event as cards in the time grid, each a step in f
 }) => {
   addInvitation(google, { start: { dateTime: today(14) }, end: { dateTime: today(15) } })
   await signIn(page)
-  await expect(page.locator('.nt-event:visible', { hasText: 'Planning' })).toHaveCount(2)
+  await expect(page.locator(`${EVENT}:visible`, { hasText: 'Planning' })).toHaveCount(2)
   // Same place and height; the top card starts 6 px further in, so the edge of the one under it shows.
   await expect.poll(async () => offsets(await cards(page))).toEqual([6, 0, 0])
 
@@ -63,7 +63,7 @@ test('stacks the copies of one event as cards in the time grid, each a step in f
 test('draws one bar with a stripe per copy in the month view and the all-day row', async ({ page, google }) => {
   addInvitation(google, { start: { date: day(0) }, end: { date: day(1) } })
   await signIn(page)
-  const bars = page.locator('.nt-event:visible', { hasText: 'Planning' })
+  const bars = page.locator(`${EVENT}:visible`, { hasText: 'Planning' })
   await expect(bars).toHaveCount(1)
   await expect(bars).toHaveAttribute('data-copies', '2')
 

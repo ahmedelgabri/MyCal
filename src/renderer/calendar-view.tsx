@@ -242,7 +242,15 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     dayHeaderContent: ({ date, isToday, view }) => (
       <>
         <div className="dh-weekday">{date.toLocaleDateString(undefined, { weekday: 'short' })}</div>
-        {!hasDayCells(view.type) && <div className={`dh-date${isToday ? ' is-today' : ''}`}>{date.getDate()}</div>}
+        {!hasDayCells(view.type) && (
+          <div
+            className={`dh-date${isToday ? ' is-today' : ''}`}
+            data-day-number
+            aria-current={isToday ? 'date' : undefined}
+          >
+            {date.getDate()}
+          </div>
+        )}
       </>
     ),
 
@@ -304,6 +312,8 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     eventResize: ({ event, revert }) => moved(event, revert),
 
     eventDidMount: ({ event, el: eventEl }) => {
+      // FullCalendar draws an event as a button. This says what kind of button, to a screen reader and to tests.
+      eventEl.setAttribute('aria-roledescription', 'event')
       const original = event.extendedProps['event'] as CalendarEvent | undefined
       if (!original) return
       eventElements.set(occurrenceKey(original), eventEl)

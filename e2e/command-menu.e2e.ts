@@ -1,8 +1,8 @@
-import { clickMenuItem, expect, shownDays, signIn, test } from './app'
+import { clickMenuItem, expect, shownDays, signIn, test, calendarEvents } from './app'
 
 test('goes to a typed date and switches the view from the command menu', async ({ app, page }) => {
   await signIn(page)
-  await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
   const menu = page.getByRole('dialog', { name: 'Command menu' })
   const command = menu.getByRole('searchbox', { name: 'Command' })
 

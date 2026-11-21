@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, lastLane, pick, signIn, test, today } from './app'
+import { expect, lastLane, pick, signIn, test, today, calendarEvents } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** A weekly series as Google returns it: the series, started long ago, and today's occurrence. */
@@ -28,7 +28,7 @@ const recurrenceOf = (google: FakeGoogle): unknown =>
 
 async function openForm(page: Page): Promise<ReturnType<Page['getByRole']>> {
   await signIn(page)
-  await page.locator('.ev-title', { hasText: 'Team sync' }).click()
+  await calendarEvents(page, 'Team sync').click()
   await page.getByRole('button', { name: 'Edit' }).click()
   return page.getByRole('dialog', { name: 'Edit event' })
 }
@@ -109,10 +109,10 @@ const eventIds = (google: FakeGoogle): string[] => google.calendars[0]?.events.m
 
 async function deleteTeamSync(page: Page, scope: 'This event' | 'All events'): Promise<void> {
   await signIn(page)
-  await page.locator('.ev-title', { hasText: 'Team sync' }).click()
+  await calendarEvents(page, 'Team sync').click()
   await page.getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('dialog', { name: 'Delete recurring event' }).getByRole('button', { name: scope }).click()
-  await expect(page.locator('.ev-title', { hasText: 'Team sync' })).toHaveCount(0)
+  await expect(calendarEvents(page, 'Team sync')).toHaveCount(0)
 }
 
 test('deletes one day of a series and leaves the series', async ({ page, google }) => {

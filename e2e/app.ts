@@ -166,7 +166,7 @@ export const test = base.extend<Fixtures>({
       if (message.type() === 'error') pageErrors.push(message.text())
     })
     // By class, not by role: a dialog open at the start hides the calendar from role queries.
-    await page.locator('.dh-date').first().waitFor()
+    await page.locator(DAY_NUMBER).first().waitFor()
     await use(page)
     pageErrors.push(...(await page.evaluate(() => (window as unknown as { e2eErrors: string[] }).e2eErrors)))
   },
@@ -209,7 +209,17 @@ export async function inView(page: Page, selector: string): Promise<string[]> {
   }, selector)
 }
 
-export const shownDays = async (page: Page): Promise<string[]> => inView(page, '.dh-date')
+/** The number of a day at the head of its column. */
+export const DAY_NUMBER = '[data-day-number]'
+
+export const shownDays = async (page: Page): Promise<string[]> => inView(page, DAY_NUMBER)
+
+/** An event in the calendar: a button that the calendar describes to screen readers as an "event". */
+export const EVENT = '[aria-roledescription="event"]'
+
+/** The events drawn, or those with `title` in their text. More days are drawn than are in view. */
+export const calendarEvents = (page: Page, title?: string | RegExp): Locator =>
+  page.locator(EVENT, title === undefined ? undefined : { hasText: title })
 
 /** The last day column in view, where tests click on empty time. */
 export async function lastLane(page: Page): Promise<Locator> {

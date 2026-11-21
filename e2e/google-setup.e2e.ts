@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { EMAIL, expect, test, today } from './app'
+import { EMAIL, expect, test, today, calendarEvents } from './app'
 
 const welcomeOf = (page: Page): Locator => page.getByRole('dialog', { name: 'Welcome to MyCal' })
 
@@ -76,6 +76,6 @@ test.describe('only calendars on this Mac, in a build without a Google client', 
       .getByRole('button', { name: /^Calendars on this Mac/u })
       .click()
     await expect(page.locator('#account-list')).toContainText('Home')
-    await expect(page.locator('.ev-title', { hasText: 'Dentist' })).toBeVisible()
+    await expect(calendarEvents(page, 'Dentist')).toBeVisible()
   })
 })

@@ -1,6 +1,6 @@
 import type { ElectronApplication } from '@playwright/test'
 
-import { clickMenuItem, expect, hourHeight, inView, pick, shownDays, signIn, test } from './app'
+import { clickMenuItem, expect, hourHeight, inView, pick, shownDays, signIn, test, calendarEvents } from './app'
 import type { FakeCalendar } from './fake-google'
 
 async function openSettings(app: ElectronApplication): Promise<void> {
@@ -20,13 +20,13 @@ const withDeclinedInvite = (calendars: FakeCalendar[]): void => {
 test('opens from the app menu and shows declined events when asked', async ({ app, page, google }) => {
   withDeclinedInvite(google.calendars)
   await signIn(page)
-  await expect(page.locator('.ev-title', { hasText: 'Lunch' })).toBeVisible()
-  await expect(page.locator('.ev-title', { hasText: 'Skipped review' })).toHaveCount(0)
+  await expect(calendarEvents(page, 'Lunch')).toBeVisible()
+  await expect(calendarEvents(page, 'Skipped review')).toHaveCount(0)
 
   await openSettings(app)
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('switch', { name: 'Show declined events' }).check()
-  await expect(page.locator('.ev-title', { hasText: 'Skipped review' })).toBeVisible()
+  await expect(calendarEvents(page, 'Skipped review')).toBeVisible()
 
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
@@ -38,7 +38,7 @@ test('remembers settings after a reload', async ({ app, page, google }) => {
   await openSettings(app)
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('switch', { name: 'Show declined events' }).check()
   await page.reload()
-  await expect(page.locator('.ev-title', { hasText: 'Skipped review' })).toBeVisible()
+  await expect(calendarEvents(page, 'Skipped review')).toBeVisible()
 })
 
 test('switches to 12 hour time and a Sunday week start', async ({ app, page }) => {
