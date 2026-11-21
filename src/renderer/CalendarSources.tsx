@@ -12,8 +12,9 @@ import type {
   SourceError,
 } from '../shared/types'
 import { colorFor } from './colors'
-import { ContactLine, useContactSuggestions } from './contact-suggestions'
+import { useContactSuggestions } from './contact-suggestions'
 import { useDragOrder, type BindDrag, type DragProps } from './drag-order'
+import { ContactLine } from './kit/forms/ContactLine'
 import { MenuButton } from './kit/Menu'
 import { SearchList } from './kit/SearchList'
 import { sidebarGroups, type SidebarGroup } from './sidebar-order'

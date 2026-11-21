@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from 'react'
+import { useEffect, useState } from 'react'
 
 import type { Contact } from '../shared/types'
 
@@ -21,13 +21,4 @@ export function useContactSuggestions(text: string): Contact[] {
     }
   }, [text])
   return suggestions
-}
-
-export function ContactLine({ contact }: { contact: Contact }): JSX.Element {
-  return (
-    <>
-      {contact.name !== undefined && <span className="font-medium">{contact.name}</span>}
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">{contact.email}</span>
-    </>
-  )
 }

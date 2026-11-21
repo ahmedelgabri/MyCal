@@ -20,7 +20,7 @@ const SIZES = {
   'icon-s': 'size-(--mc-control-h-s)',
 } as const
 
-interface Style {
+export interface Style {
   look?: keyof typeof LOOKS
   size?: keyof typeof SIZES
 }
