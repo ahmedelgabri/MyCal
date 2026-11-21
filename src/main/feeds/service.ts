@@ -113,9 +113,11 @@ export function createFeedService({ store, codec, allowsUrl, onEventsChanged, on
     async add(link, title) {
       const url = feedUrl(link, allowsUrl)
       const text = await fetchFeed(url)
+      // Read before it is kept, also when the user gave a name: a text that is no calendar is refused here.
+      const calendar = parseFeed(text)
       const feed: StoredFeed = {
         sourceId: `ics:${randomUUID()}`,
-        title: title.trim() || (parseFeed(text).name ?? url.host),
+        title: title.trim() || (calendar.name ?? url.host),
         color: null,
         secretUrl: await codec.encrypt(url.toString()),
         text,
