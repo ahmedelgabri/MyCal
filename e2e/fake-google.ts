@@ -37,6 +37,8 @@ export interface FakeGoogle {
   writes: RecordedRequest[]
   /** Scopes the user unticks on the sign-in page: the token then comes without them. */
   withheld: string[]
+  /** How many writes to answer with a 503, as when Google is busy for a while. */
+  busyWrites: number
   /** While true, every request is cut off, as when the Mac has no connection. */
   offline: boolean
   /** How long the list of calendars takes to come, in milliseconds: events from the store are drawn first. */
@@ -78,6 +80,20 @@ const endOf = (event: FakeEvent): number => Date.parse(event.end.dateTime ?? `${
 
 function sendJson(res: http.ServerResponse, status: number, body?: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' }).end(body === undefined ? '' : JSON.stringify(body))
+}
+
+/** A write that Google turns down as the test asks: busy for a while, or for good. True when it answered. */
+function answeredWrite(google: FakeGoogle, res: http.ServerResponse): boolean {
+  if (google.busyWrites > 0) {
+    google.busyWrites -= 1
+    sendJson(res, 503, { error: { message: 'Backend Error' } })
+    return true
+  }
+  if (google.refuseWrites) {
+    sendJson(res, 403, { error: { message: 'You need to have writer access to this calendar.' } })
+    return true
+  }
+  return false
 }
 
 /** Sign-in: redirect straight back with a code, as if the user approved, then hand out fake tokens. */
@@ -363,10 +379,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       sendJson(res, 404, { error: { message: `Not found: ${request.method} ${url.pathname}` } })
       return
     }
-    if (google.refuseWrites && request.method !== 'GET') {
-      sendJson(res, 403, { error: { message: 'You need to have writer access to this calendar.' } })
-      return
-    }
+    if (request.method !== 'GET' && answeredWrite(google, res)) return
     const eventId = match[2] === undefined ? undefined : decodeURIComponent(match[2])
     handleEvents(request, res, calendar, eventId, newId, syncPoints)
   }
@@ -386,6 +399,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     calendars,
     writes,
     withheld: [],
+    busyWrites: 0,
     offline: false,
     calendarListDelayMs: 0,
     refuseWrites: false,

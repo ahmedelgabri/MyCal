@@ -1,4 +1,7 @@
 import type { CalendarEvent, EditScope, EventChange, EventFields } from '../shared/types'
+import { SignedOutError } from './accounts/signed-out'
+import { SignInExpiredError } from './oauth/oauth'
+import { ApiError } from './providers/types'
 import { errorMessage } from './settle'
 
 /** A change the user made that the calendar account has not confirmed yet. */
@@ -72,15 +75,37 @@ export function withPendingWrites(events: CalendarEvent[], writes: PendingWrite[
   return result
 }
 
+/** The account a write goes to: the part of its source ID before the first slash. */
+function accountOf(write: PendingWrite): string {
+  const sourceId = write.kind === 'update' ? write.change.sourceId : write.sourceId
+  return sourceId.slice(0, sourceId.indexOf('/'))
+}
+
+/**
+ * Whether a failed write can succeed later as it is: the account is signed out, its token was refused,
+ * or Google is busy or failing for a while. Anything else is a refusal, and the change is undone.
+ */
+function canWait(error: unknown): boolean {
+  if (error instanceof SignedOutError || error instanceof SignInExpiredError) return true
+  return (
+    error instanceof ApiError &&
+    (error.status === 401 || error.status === 408 || error.status === 429 || error.status >= 500)
+  )
+}
+
 interface QueueDeps {
   /** Where the queue is kept, so it survives a restart. */
   store: {
     pendingWrites: () => QueuedWrite[]
     addPendingWrite: (write: PendingWrite) => void
     removePendingWrite: (key: number) => void
+    replacePendingWrite: (key: number, write: PendingWrite) => void
   }
-  /** Sends one write to the account. A TypeError means it never got there. */
-  perform: (write: PendingWrite) => Promise<void>
+  /**
+   * Sends one write to the account. A TypeError means it never got there. `keep` stores what the write
+   * settled before it went out, such as where a series moves to, so that a second try sends the same.
+   */
+  perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Promise<void>
   /** A write left the queue, done or refused; what the window shows is out of date. */
   onSettled: () => void
   /** The account refused a write; the change is undone on screen. */
@@ -97,19 +122,29 @@ export interface WriteQueue {
 /**
  * Sends the user's changes to the account one at a time, in the order they were made. Without a
  * connection a write stays at the head of the queue and the ones behind it wait, so they arrive in order.
+ * An account that is signed out or that Google cannot serve now keeps its writes; other accounts' go ahead.
  */
 export function createWriteQueue({ store, perform, onSettled, onRefused }: QueueDeps): WriteQueue {
   let draining: Promise<void> | undefined
 
   async function drainOnce(): Promise<void> {
+    // Accounts that cannot take a write now. Their writes wait, in order, and the others go ahead.
+    const waiting = new Set<string>()
     for (;;) {
-      const [next] = store.pendingWrites()
+      const next = store.pendingWrites().find(({ write }) => !waiting.has(accountOf(write)))
       if (!next) return
       try {
         // oxlint-disable-next-line no-await-in-loop -- one write at a time, in order
-        await perform(next.write)
+        await perform(next.write, (write) => {
+          store.replacePendingWrite(next.key, write)
+        })
       } catch (error) {
+        // No connection: nothing can go out now.
         if (error instanceof TypeError) return
+        if (canWait(error)) {
+          waiting.add(accountOf(next.write))
+          continue
+        }
         onRefused(`${describeWrite(next.write)}: ${errorMessage(error)}`)
       }
       store.removePendingWrite(next.key)

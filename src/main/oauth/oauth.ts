@@ -1,4 +1,5 @@
 import { hasText } from '../../shared/text'
+import { ApiError } from '../providers/types'
 import { startLoopbackReceiver } from './loopback'
 import { createPkce, randomState } from './pkce'
 
@@ -84,6 +85,15 @@ export async function refreshTokens(client: OAuthClient, refreshToken: string): 
   })
 }
 
+/** The value of a JSON text, or null when it is none, such as an error page from a proxy. */
+function readJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
 async function requestToken(client: OAuthClient, params: Record<string, string>): Promise<TokenSet> {
   const body = new URLSearchParams({ client_id: client.clientId, ...params })
   if (client.clientSecret !== undefined) body.set('client_secret', client.clientSecret)
@@ -93,11 +103,14 @@ async function requestToken(client: OAuthClient, params: Record<string, string>)
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
   })
-  const json = (await res.json()) as TokenResponse & { error?: string; error_description?: string }
+  const text = await res.text()
+  const json = readJson(text) as (TokenResponse & { error?: string; error_description?: string }) | null
   if (!res.ok) {
-    const message = `Token request failed: ${json.error_description ?? json.error ?? res.status}`
-    throw json.error === 'invalid_grant' ? new SignInExpiredError(message) : new Error(message)
+    const message = `Token request failed: ${json?.error_description ?? json?.error ?? res.status}`
+    // With its status, so a write that waits for a token can tell a passing failure from a refusal.
+    throw json?.error === 'invalid_grant' ? new SignInExpiredError(message) : new ApiError(res.status, message)
   }
+  if (!json) throw new Error('Token request failed: the answer was not JSON')
 
   return {
     accessToken: json.access_token,

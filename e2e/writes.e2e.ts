@@ -34,3 +34,14 @@ test('undoes a change the account refuses, and says why', async ({ page, google 
   await expect(page.locator('#toast')).toContainText('writer access')
   await expect(calendarEvents(page, 'Dentist')).toHaveCount(0)
 })
+
+test('keeps a change while Google is busy, and sends it when Google answers again', async ({ page, google }) => {
+  await signIn(page)
+  // The first try is answered with a 503; MyCal tries again by itself.
+  google.busyWrites = 1
+  await createEvent(page, 'Dentist')
+  await expect.poll(() => titles(google)).toContain('Dentist')
+  await expect(calendarEvents(page, 'Dentist')).not.toHaveClass(/is-saving/u)
+  await expect(page.locator('#toast')).not.toContainText('was not created')
+  expect(google.busyWrites).toBe(0)
+})

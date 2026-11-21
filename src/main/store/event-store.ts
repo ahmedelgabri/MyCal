@@ -41,6 +41,7 @@ export interface EventStore {
   pendingWrites: () => QueuedWrite[]
   addPendingWrite: (write: PendingWrite) => void
   removePendingWrite: (key: number) => void
+  replacePendingWrite: (key: number, write: PendingWrite) => void
   /**
    * Replaces the contacts read from an account. Saving, even an empty list, also records that MyCal may
    * read that account's contacts and when it last did.
@@ -246,6 +247,9 @@ export function openEventStore(file: string): EventStore {
       db.prepare('INSERT INTO pending_writes (data) VALUES (?)').run(JSON.stringify(write))
     },
 
+    replacePendingWrite(key, write) {
+      db.prepare('UPDATE pending_writes SET data = ? WHERE key = ?').run(JSON.stringify(write), key)
+    },
     removePendingWrite(key) {
       db.prepare('DELETE FROM pending_writes WHERE key = ?').run(key)
     },

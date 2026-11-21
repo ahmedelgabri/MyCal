@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { CalendarEvent, EventFields } from '../shared/types'
+import { SignedOutError } from './accounts/signed-out'
 import { createWriteQueue, withPendingWrites, type PendingWrite, type QueuedWrite } from './pending-writes'
+import { ApiError } from './providers/types'
 
 const fields: EventFields = {
   title: 'Dentist',
@@ -46,7 +48,7 @@ describe('withPendingWrites', () => {
 })
 
 /** A queue kept in memory, with `perform` deciding what the account does with each write. */
-function queueWith(perform: (write: PendingWrite) => Promise<void>): {
+function queueWith(perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Promise<void>): {
   queue: ReturnType<typeof createWriteQueue>
   refused: string[]
 } {
@@ -62,6 +64,9 @@ function queueWith(perform: (write: PendingWrite) => Promise<void>): {
       },
       removePendingWrite: (gone) => {
         queued = queued.filter((q) => q.key !== gone)
+      },
+      replacePendingWrite: (at, write) => {
+        queued = queued.map((q) => (q.key === at ? { key: at, write } : q))
       },
     },
     perform,
@@ -119,4 +124,79 @@ describe('write queue', () => {
     expect(google.sent).toEqual(['delete'])
     expect(queue.pending()).toEqual([])
   })
+
+  it('keeps the writes of an account that waits for a sign-in or a busy Google, and sends the others', async () => {
+    const accounts = waitingAccounts()
+    const { queue, refused } = queueWith(accounts.perform)
+    queue.add({ ...create, sourceId: 'out/cal' })
+    queue.add({ ...create, sourceId: 'busy/cal', tempId: 'pending-2' })
+    queue.add({ ...remove, sourceId: 'busy/cal' })
+    queue.add({ ...create, sourceId: 'fine/cal', tempId: 'pending-3' })
+    await queue.drain()
+    expect(accounts.sent).toEqual(['fine/cal'])
+    expect(refused).toEqual([])
+    expect(queue.pending()).toHaveLength(3)
+
+    // Signed in again and Google answers: the writes go out in the order they were made.
+    accounts.waiting.clear()
+    await queue.drain()
+    expect(accounts.sent).toEqual(['fine/cal', 'out/cal', 'busy/cal', 'busy/cal'])
+    expect(queue.pending()).toEqual([])
+  })
+
+  it('keeps what a write settled before it was sent, so a second try sends the same', async () => {
+    const google = settlingAccount()
+    const { queue } = queueWith(google.perform)
+    queue.add(create)
+    await queue.drain()
+    google.online = true
+    await queue.drain()
+    expect(google.tries).toEqual([undefined, 'try 1'])
+  })
 })
+
+const sourceOf = (write: PendingWrite): string => (write.kind === 'update' ? write.change.sourceId : write.sourceId)
+
+/** Accounts by the first part of their source ID: "out" is signed out, "busy" answers 503, others take writes. */
+function waitingAccounts(): {
+  waiting: Set<string>
+  sent: string[]
+  perform: (write: PendingWrite) => Promise<void>
+} {
+  const state = {
+    waiting: new Set(['out', 'busy']),
+    sent: [] as string[],
+    perform: async (write: PendingWrite): Promise<void> => {
+      const [name = ''] = sourceOf(write).split('/')
+      if (state.waiting.has(name) && name === 'out') throw new SignedOutError('Signed out')
+      if (state.waiting.has(name)) throw new ApiError(503, 'Backend Error')
+      state.sent.push(sourceOf(write))
+    },
+  }
+  return state
+}
+
+/** An account that settles a write's location on the first try and keeps it, then is offline once. */
+function settlingAccount(): {
+  online: boolean
+  tries: (string | undefined)[]
+  perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Promise<void>
+} {
+  const state = {
+    online: false,
+    tries: [] as (string | undefined)[],
+    perform: async (write: PendingWrite, keep: (write: PendingWrite) => void): Promise<void> => {
+      const settled = write.kind === 'create' ? write.fields.location : undefined
+      state.tries.push(settled)
+      if (settled === undefined)
+        keep({
+          kind: 'create',
+          sourceId: 'acc/cal',
+          tempId: 'pending-1',
+          fields: { ...fields, location: `try ${state.tries.length}` },
+        })
+      if (!state.online) throw new TypeError('fetch failed')
+    },
+  }
+  return state
+}

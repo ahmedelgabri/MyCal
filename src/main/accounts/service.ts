@@ -23,6 +23,7 @@ import type { Providers } from '../providers'
 import { ApiError, type RemoteCalendar, type TimeRange } from '../providers/types'
 import { errorMessage, settle } from '../settle'
 import type { EventStore } from '../store/event-store'
+import { SignedOutError } from './signed-out'
 import type { AccountStore } from './store'
 
 interface CachedAccessToken {
@@ -124,7 +125,7 @@ const PEOPLE = 'people'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const signInAgain = (account: Account): Error =>
-  new Error(`MyCal is signed out of ${account.email}. Sign in again to see and change its events.`)
+  new SignedOutError(`MyCal is signed out of ${account.email}. Sign in again to see and change its events.`)
 
 export function createAccountService(
   store: AccountStore,
