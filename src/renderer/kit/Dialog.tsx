@@ -40,7 +40,7 @@ export function Dialog({
       }}
     >
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-(--mc-scrim)" />
+        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-(--mc-scrim) backdrop-blur-(--mc-scrim-blur)" />
         <BaseDialog.Popup
           initialFocus={initialFocus}
           className={cn(

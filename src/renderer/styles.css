@@ -799,8 +799,15 @@ button.sync-status:hover {
 
 .popover-link {
   margin-left: auto;
-  color: var(--text-2);
   font-size: 12px;
+}
+
+/* A link looks like one wherever it is. Anchors with a class are drawn as buttons. */
+a:not([class]),
+.popover-link {
+  color: var(--mc-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .is-declined.is-declined .ev-title {

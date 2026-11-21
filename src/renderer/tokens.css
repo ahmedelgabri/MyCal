@@ -22,6 +22,7 @@
 
   --mc-accent: light-dark(#37352f, rgba(255, 255, 255, 0.87));
   --mc-on-accent: light-dark(#ffffff, #191919);
+  --mc-link: light-dark(#1a6fc4, #6ab0f3);
   --mc-now: #e5533a;
   --mc-bad: #eb5757;
   --mc-hover: light-dark(rgba(55, 53, 47, 0.06), rgba(255, 255, 255, 0.055));
@@ -30,6 +31,7 @@
 
   /* Over the window, under a dialog. */
   --mc-scrim: rgba(0, 0, 0, 0.8);
+  --mc-scrim-blur: 4px;
 
   --mc-shadow:
     0 0 0 1px light-dark(rgba(15, 15, 15, 0.05), rgba(255, 255, 255, 0.08)),

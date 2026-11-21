@@ -5,6 +5,7 @@ import type { ContextMenuItem } from '../../shared/types'
 import { Button } from './Button'
 import { Dialog, DialogActions } from './Dialog'
 import { TextField } from './Field'
+import { Link } from './Link'
 import { Menu } from './Menu'
 import { Banner, Toast } from './Notice'
 import { Popover } from './Popover'
@@ -81,7 +82,7 @@ export const EventDetails: Story = {
     <Popover anchor={new DOMRect(40, 40, 140, 60)} side="right" label="Design review" onClose={nothing}>
       <strong className="text-sm font-medium">Design review</strong>
       <span className="text-(--mc-text-2)">Tuesday 24 November, 14:00 to 15:00</span>
-      <a href={LONG}>{LONG}</a>
+      <Link href={LONG}>{LONG}</Link>
     </Popover>
   ),
 }

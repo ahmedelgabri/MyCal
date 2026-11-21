@@ -14,6 +14,7 @@ const COLORS = [
   ['text-3', 'The faintest text'],
   ['accent', 'The button that acts'],
   ['on-accent', 'Text on that button'],
+  ['link', 'Text that opens a page'],
   ['now', 'Today, and the line of the present time'],
   ['bad', 'An error, and an action that removes'],
   ['hover', 'Under the pointer'],
