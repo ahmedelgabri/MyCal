@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { useState } from 'react'
 import type { JSX, ReactNode, RefObject } from 'react'
 
@@ -71,6 +72,7 @@ export function FormDialog({
   title,
   description,
   width,
+  hideTitle,
   initialFocus,
   dirty = false,
   onClose,
@@ -79,6 +81,8 @@ export function FormDialog({
   title: string
   description?: ReactNode
   width?: 'question' | 'form' | 'wide'
+  /** For a form whose first field is its heading; the title is still read out. */
+  hideTitle?: boolean
   /** The field to start in; the first control by default. */
   initialFocus?: RefObject<HTMLElement | null>
   /** The user changed something in the form. */
@@ -92,6 +96,7 @@ export function FormDialog({
       title={title}
       description={description}
       width={width}
+      hideTitle={hideTitle}
       initialFocus={initialFocus}
       keepOnClickOutside
       onClose={() => {
@@ -114,23 +119,46 @@ export function FormDialog({
   )
 }
 
-/** One line of a form: what it is at the left, its controls at the right. */
+/**
+ * One line of a form. Its name stands above its controls; with an `icon` the icon stands before them
+ * and the name is only for a screen reader and a tooltip; `beside` puts the name before them in a narrow
+ * column, for the lines that hang under another line.
+ */
 export function Row({
   label,
+  icon,
+  beside = false,
   error,
   children,
 }: {
   label: string
+  /** What the line is about, as a picture. An empty one keeps the line in step with those that have one. */
+  icon?: ReactNode
+  beside?: boolean
   /** What is wrong with the value in this line; it is said right under it. */
   error?: string
   children: ReactNode
 }): JSX.Element {
+  const columns = icon !== undefined || beside
   return (
-    <div className="grid grid-cols-[6rem_1fr] items-center gap-x-3 gap-y-1">
-      <span className="text-(--mc-text-2)">{label}</span>
+    <div
+      className={cn(
+        'grid gap-x-2.5 gap-y-1',
+        columns && 'items-center',
+        icon !== undefined && 'grid-cols-[22px_1fr]',
+        beside && 'grid-cols-[3rem_1fr]',
+      )}
+    >
+      {icon === undefined ? (
+        <span className="text-(--mc-text-2)">{label}</span>
+      ) : (
+        <span className="text-(--mc-text-3) [&_svg]:size-4" title={label}>
+          {icon}
+        </span>
+      )}
       <div className="flex min-w-0 items-center gap-2">{children}</div>
       {error !== undefined && (
-        <p role="alert" className="col-start-2 text-(--mc-bad)">
+        <p role="alert" className={cn('text-(--mc-bad)', columns && 'col-start-2')}>
           {error}
         </p>
       )}

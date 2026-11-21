@@ -39,3 +39,8 @@ export const Gear = icon(
   `${circle(8, 8, 2)}M8 2v1.8M8 12.2V14M2 8h1.8M12.2 8H14M3.8 3.8 5 5M11 11l1.2 1.2M12.2 3.8 11 5M5 11l-1.2 1.2`,
 )
 export const Refresh = icon('M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.4h-2.4')
+export const Clock = icon(`${circle(8, 8, 5.5)}M8 5v3l2 1.5`)
+export const Repeat = icon('M3 7a4 4 0 0 1 4-3h5l-2-2M13 9a4 4 0 0 1-4 3H4l2 2')
+export const Away = icon('M9.5 2.5h3v11h-3M6.5 5.5 9 8l-2.5 2.5M9 8H3')
+export const Focus = icon(`${circle(8, 8, 5.5)}${circle(8, 8, 1.8)}`)
+export const Office = icon('M3.5 2.5h9v11h-9zM6 5.5h1M9 5.5h1M6 8h1M9 8h1M7 13.5v-2.5h2v2.5')

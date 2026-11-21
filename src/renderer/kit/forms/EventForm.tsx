@@ -21,12 +21,13 @@ import {
 } from '../../editing'
 import type { EventKind, FormField, FormValues } from '../../editing'
 import { Button } from '../Button'
-import { Checkbox } from '../Checkbox'
 import { Segmented } from '../Choices'
 import { DialogActions } from '../Dialog'
 import { TextArea, TextField } from '../Field'
+import { Away, CalendarIcon, Clock, Focus, Lines, Office, People, PersonIcon, Pin, Repeat } from '../icons'
 import { List } from '../List'
 import { SearchList } from '../SearchList'
+import { Switch } from '../Switch'
 import { ContactLine } from './ContactLine'
 import { calendarOptions, FormDialog, Row } from './FormDialog'
 import type { Close } from './FormDialog'
@@ -58,6 +59,11 @@ type TextName =
   | 'repeatUntil'
   | 'repeatCount'
   | 'guestDraft'
+
+const SHOWN_AS: { value: 'busy' | 'free'; label: string }[] = [
+  { value: 'busy', label: 'Busy' },
+  { value: 'free', label: 'Free' },
+]
 
 const EVENT_KINDS: { kind: EventKind; label: string }[] = [
   { kind: 'event', label: 'Event' },
@@ -145,7 +151,7 @@ function RepeatFields({
   const monthly = monthlyChoices(values.startDate)
   return (
     <>
-      <Row label="Repeat" error={error}>
+      <Row label="Repeat" icon={<Repeat />} error={error}>
         <List
           label="Repeat"
           name="repeat"
@@ -157,7 +163,7 @@ function RepeatFields({
       </Row>
       {values.repeat === 'custom' && (
         <>
-          <Row label="Every">
+          <Row label="Every" beside>
             <TextField
               type="number"
               min={1}
@@ -175,7 +181,7 @@ function RepeatFields({
             />
           </Row>
           {values.repeatUnit === 'month' && (
-            <Row label="On">
+            <Row label="On" beside>
               <List
                 label="Repeat on"
                 name="repeatMonthly"
@@ -187,7 +193,7 @@ function RepeatFields({
             </Row>
           )}
           {values.repeatUnit === 'week' && (
-            <Row label="On">
+            <Row label="On" beside>
               <div className="flex flex-wrap gap-1" role="group" aria-label="Repeat on">
                 {REPEAT_DAYS.map(({ day, short, long }) => (
                   <Button
@@ -207,7 +213,7 @@ function RepeatFields({
               </div>
             </Row>
           )}
-          <Row label="Ends">
+          <Row label="Ends" beside>
             <List
               label="Repeat ends"
               name="repeatEnds"
@@ -229,7 +235,7 @@ function RepeatFields({
               />
             )}
           </Row>
-          {sentence !== null && <Row label="">{sentence}</Row>}
+          {sentence !== null && <p className="text-(--mc-text)">{sentence}</p>}
         </>
       )}
     </>
@@ -266,7 +272,7 @@ function GuestFields({
   }
   return (
     <>
-      <Row label="Guests" error={error}>
+      <Row label="Guests" icon={<People />} error={error}>
         <div className="grid w-full gap-1.5">
           <SearchList
             type="email"
@@ -330,7 +336,7 @@ function SpecialFields({
     <>
       {(kind === 'outOfOffice' || kind === 'focusTime') && (
         <>
-          <Row label="Decline">
+          <Row label="Decline" icon={<Away />}>
             <List<AutoDecline>
               label="Decline"
               name="autoDecline"
@@ -345,7 +351,7 @@ function SpecialFields({
             />
           </Row>
           {values.autoDecline !== 'none' && (
-            <Row label="Message">
+            <Row label="Message" icon={<span />}>
               <TextField
                 type="text"
                 aria-label="Message"
@@ -357,9 +363,9 @@ function SpecialFields({
         </>
       )}
       {kind === 'focusTime' && (
-        <Row label="Chat">
+        <Row label="Chat" icon={<Focus />}>
           <label className="flex items-center gap-2">
-            <Checkbox
+            <Switch
               name="doNotDisturb"
               aria-label="Do not disturb in chat"
               checked={values.doNotDisturb}
@@ -370,7 +376,7 @@ function SpecialFields({
         </Row>
       )}
       {kind === 'workingLocation' && (
-        <Row label="Place">
+        <Row label="Place" icon={<Office />}>
           <List<WorkingLocation>
             label="Place"
             name="placeKind"
@@ -385,6 +391,77 @@ function SpecialFields({
           {values.placeKind !== 'home' && (
             <TextField type="text" aria-label="Place name" placeholder="Name" {...text('placeName')} />
           )}
+        </Row>
+      )}
+    </>
+  )
+}
+
+/** When the event is: its start, its end, and whether it takes whole days. */
+function TimeRows({
+  values,
+  set,
+  text,
+  allDay,
+  canBeAllDay,
+  error,
+}: {
+  values: FormValues
+  set: Setter
+  text: TextProps
+  allDay: boolean
+  /** Out of office and focus time always have a start and an end time. */
+  canBeAllDay: boolean
+  error: string | undefined
+}): JSX.Element {
+  return (
+    <>
+      <Row label="Starts" icon={<Clock />}>
+        <TextField type="date" aria-label="Start date" {...text('startDate')} />
+        {!allDay && <TextField type="time" aria-label="Start time" className="w-28 shrink-0" {...text('startTime')} />}
+      </Row>
+      <Row label="Ends" icon={<span />} error={error}>
+        <TextField type="date" aria-label="End date" {...text('endDate')} />
+        {!allDay && <TextField type="time" aria-label="End time" className="w-28 shrink-0" {...text('endTime')} />}
+        {canBeAllDay && (
+          <label className="flex shrink-0 items-center gap-1.5 text-(--mc-text-2)">
+            <Switch name="allDay" aria-label="All day" checked={values.allDay} onCheckedChange={set('allDay')} />
+            All day
+          </label>
+        )}
+      </Row>
+    </>
+  )
+}
+
+/** What is asked for less often: whether the time is free, and a description. */
+function MoreRows({ kind, values, set }: { kind: EventKind; values: FormValues; set: Setter }): JSX.Element {
+  return (
+    <>
+      {kind === 'event' && (
+        <Row label="Show as" icon={<PersonIcon />}>
+          <Segmented
+            label="Show as"
+            value={values.busy ? 'busy' : 'free'}
+            options={SHOWN_AS}
+            onChange={(shown) => {
+              set('busy')(shown === 'busy')
+            }}
+          />
+        </Row>
+      )}
+      {kind !== 'workingLocation' && (
+        <Row label="Description" icon={<Lines />}>
+          <TextArea
+            name="description"
+            aria-label="Description"
+            rows={4}
+            placeholder="Add description"
+            value={values.description}
+            onChange={(e) => {
+              set('description')(e.currentTarget.value)
+            }}
+          />
         </Row>
       )}
     </>
@@ -418,6 +495,9 @@ export function EventForm({
   const title = useRef<HTMLInputElement>(null)
   // What the form opened with, to tell whether the user changed anything.
   const [opened] = useState(values)
+  // The type, free or busy and the description are asked for less often: they wait behind "More options",
+  // unless the event already says something there.
+  const [more, setMore] = useState(opened.description !== '' || !opened.busy)
   const dirty = sourceId !== options.sourceId || JSON.stringify(values) !== JSON.stringify(opened)
 
   const set: Setter = (name) => (value) => {
@@ -451,6 +531,7 @@ export function EventForm({
   return (
     <FormDialog
       title={options.title}
+      hideTitle
       width="form"
       initialFocus={title}
       dirty={dirty}
@@ -470,13 +551,13 @@ export function EventForm({
           <TextField
             ref={title}
             type="text"
-            className="h-9 text-base font-medium"
+            className="h-10 rounded-none border-b border-(--mc-line) bg-transparent px-0 font-(family-name:--mc-display) text-xl font-(--mc-display-weight) shadow-none focus-visible:shadow-none"
             placeholder="Add title"
             {...text('title')}
           />
         )}
         {options.calendars && (
-          <Row label="Calendar">
+          <Row label="Calendar" icon={<CalendarIcon />}>
             <List
               label="Calendar"
               name="calendar"
@@ -487,7 +568,7 @@ export function EventForm({
             />
           </Row>
         )}
-        {canPickType && (
+        {canPickType && more && (
           <Segmented
             label="Type"
             className="justify-self-start"
@@ -496,40 +577,11 @@ export function EventForm({
             onChange={set('kind')}
           />
         )}
-        {!declines && (
-          <Row label="All day">
-            <Checkbox name="allDay" aria-label="All day" checked={values.allDay} onCheckedChange={set('allDay')} />
-          </Row>
-        )}
-        <Row label="Starts">
-          <TextField type="date" aria-label="Start date" {...text('startDate')} />
-          {!allDay && (
-            <TextField type="time" aria-label="Start time" className="w-28 shrink-0" {...text('startTime')} />
-          )}
-        </Row>
-        <Row label="Ends" error={wrong('ends')}>
-          <TextField type="date" aria-label="End date" {...text('endDate')} />
-          {!allDay && <TextField type="time" aria-label="End time" className="w-28 shrink-0" {...text('endTime')} />}
-        </Row>
+        <TimeRows values={values} set={set} text={text} allDay={allDay} canBeAllDay={!declines} error={wrong('ends')} />
         {kind === 'event' && <RepeatFields values={values} set={set} text={text} error={wrong('repeat')} />}
         {kind === 'event' && (
           <>
-            <Row label="Show as">
-              <List
-                label="Show as"
-                name="busy"
-                className="w-full"
-                value={values.busy ? 'busy' : 'free'}
-                options={[
-                  { label: 'Busy', value: 'busy' },
-                  { label: 'Free', value: 'free' },
-                ]}
-                onChange={(shown) => {
-                  set('busy')(shown === 'busy')
-                }}
-              />
-            </Row>
-            <Row label="Location">
+            <Row label="Location" icon={<Pin />}>
               <TextField type="text" aria-label="Location" placeholder="Add location" {...text('location')} />
             </Row>
             {/* macOS does not let apps invite people; that is done in Calendar. */}
@@ -548,21 +600,19 @@ export function EventForm({
           </>
         )}
         <SpecialFields kind={kind} values={values} set={set} text={text} />
-        {kind !== 'workingLocation' && (
-          <Row label="Description">
-            <TextArea
-              name="description"
-              aria-label="Description"
-              rows={4}
-              placeholder="Add description"
-              value={values.description}
-              onChange={(e) => {
-                set('description')(e.currentTarget.value)
-              }}
-            />
-          </Row>
-        )}
+        {more && <MoreRows kind={kind} values={values} set={set} />}
         <DialogActions>
+          {!more && (
+            <Button
+              look="quiet"
+              className="mr-auto"
+              onClick={() => {
+                setMore(true)
+              }}
+            >
+              More options
+            </Button>
+          )}
           <Button onClick={() => close(null)}>Cancel</Button>
           <Button look="primary" type="submit">
             Save

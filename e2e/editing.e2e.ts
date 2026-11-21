@@ -82,6 +82,8 @@ test('creates an out of office event with its decline options', async ({ page, g
   const lane = await lastLane(page)
   await lane.dblclick({ position: { x: 20, y: 300 } })
   const dialog = page.getByRole('dialog')
+  // The type is asked for less often, so it waits behind "More options".
+  await dialog.getByRole('button', { name: 'More options' }).click()
   await dialog.getByRole('radio', { name: 'Out of office' }).click()
   await expect(dialog.getByLabel('All day')).toHaveCount(0)
   await dialog.getByPlaceholder('Add title').fill('Dentist')
@@ -107,6 +109,7 @@ test('creates a working location, and offers types only on the main calendar', a
   const lane = await lastLane(page)
   await lane.dblclick({ position: { x: 20, y: 300 } })
   const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'More options' }).click()
   await pick(dialog, 'Calendar', `Team · ${EMAIL}`)
   await expect(dialog.getByRole('radiogroup', { name: 'Type' })).toHaveCount(0)
   await pick(dialog, 'Calendar', `${EMAIL} · ${EMAIL}`)
