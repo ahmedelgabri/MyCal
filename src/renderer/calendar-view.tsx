@@ -211,6 +211,12 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     headerToolbar: false,
     height: '100%',
     nowIndicator: true,
+    nowIndicatorLineClass: 'nt-now-line',
+    nowIndicatorDotClass: 'nt-now-dot',
+    nowIndicatorHeaderClass: 'nt-now-head',
+    nowIndicatorHeaderContent: ({ date }) => (
+      <span className="nt-now-time">{formatTime(date, options.settings().use24Hour)}</span>
+    ),
     // Panning moves the drawn range; the grid must stay at the hour the user scrolled to.
     scrollTimeReset: false,
     // Half an hour early so the 8 AM label is not clipped by the all-day row.

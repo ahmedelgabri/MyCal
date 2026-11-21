@@ -445,3 +445,64 @@
   z-index: 1;
   margin-inline-end: -1px;
 }
+
+/*
+ * The line of the present time reaches across every day in view, not only today, and ends in a dot where
+ * the hour labels meet the days. Pointing at the line shows the exact time next to that dot.
+ */
+.nt-now-line.nt-now-line {
+  /* FullCalendar's own layout rules are outside the layers and would win: this must be marked important. */
+  inset-inline: -400vw !important;
+  pointer-events: auto;
+}
+
+/* A little room above and under the line, so it can be pointed at. */
+.nt-now-line.nt-now-line::before {
+  content: '';
+  position: absolute;
+  inset: -3px 0;
+}
+
+/* FullCalendar's own dot sits at today's column. The one below stays at the edge while the days pan. */
+.nt-now-dot.nt-now-dot {
+  display: none;
+}
+
+.nt-now-head.nt-now-head {
+  inset-inline: 0;
+  width: auto;
+  height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-inline-end: 1px;
+  overflow: visible;
+  pointer-events: auto;
+}
+
+.nt-now-head.nt-now-head::after {
+  content: '';
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mc-now);
+}
+
+.nt-now-time {
+  padding: 1px 5px;
+  border-radius: var(--mc-r-s);
+  background: var(--mc-now);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: var(--mc-numeric);
+  opacity: 0;
+  transition: opacity calc(var(--mc-d-out) * var(--mc-k)) linear;
+}
+
+.calendar:has(.nt-now-line:hover) .nt-now-time,
+.nt-now-head:hover .nt-now-time {
+  opacity: 1;
+}
