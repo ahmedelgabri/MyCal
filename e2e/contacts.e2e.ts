@@ -33,12 +33,16 @@ test("suggests guests from the account's contacts once the user turns that on", 
   await form.getByPlaceholder('Add title').fill('Planning')
   await guest.fill('ada')
   // Names that start with the text first, then those that only have it.
-  await expect(form.getByRole('option')).toHaveText(['Ada Lovelaceada@example.com', 'adam@example.org'])
+  await expect(form.getByRole('option')).toHaveText([
+    /Ada Lovelaceada@example\.com$/u,
+    /adam@example\.org$/u,
+    'Invite “ada” as typed',
+  ])
   await guest.press('Enter')
   await expect(form.getByRole('list', { name: 'Guests' })).toHaveText(/ada@example\.com/u)
   // Someone already invited is not suggested again.
   await guest.fill('ada')
-  await expect(form.getByRole('option')).toHaveText(['adam@example.org'])
+  await expect(form.getByRole('option')).toHaveText([/adam@example\.org$/u, 'Invite “ada” as typed'])
 })
 
 test('says why when the People API is not enabled in the Google project', async ({ app, page, google }) => {
@@ -78,7 +82,10 @@ test.describe('Contacts on this Mac', () => {
     await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
     const form = page.getByRole('dialog', { name: 'New event' })
     await form.getByLabel('Add a guest').fill('john')
-    await expect(form.getByRole('option')).toHaveText(['Katherine Johnsonkatherine@example.com'])
+    await expect(form.getByRole('option')).toHaveText([
+      /Katherine Johnsonkatherine@example\.com$/u,
+      'Invite “john” as typed',
+    ])
   })
 
   test('asks macOS again at a start when the switch is on and the permission is gone', async ({
@@ -101,7 +108,10 @@ test.describe('Contacts on this Mac', () => {
     await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
     const form = page.getByRole('dialog', { name: 'New event' })
     await form.getByLabel('Add a guest').fill('john')
-    await expect(form.getByRole('option')).toHaveText(['Katherine Johnsonkatherine@example.com'])
+    await expect(form.getByRole('option')).toHaveText([
+      /Katherine Johnsonkatherine@example\.com$/u,
+      'Invite “john” as typed',
+    ])
   })
 })
 

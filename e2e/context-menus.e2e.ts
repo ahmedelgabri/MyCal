@@ -45,6 +45,20 @@ test('changes a calendar’s color with the color picker', async ({ page, google
   await expect(page.getByRole('listbox')).toHaveCount(0)
 })
 
+test('takes any color as hex in the color picker', async ({ page, google }) => {
+  await signIn(page)
+  await page.locator('[data-source-id$="/team"]').hover()
+  await page.getByRole('button', { name: 'Change color of Team' }).click()
+  const hex = page.getByLabel('Color as hex')
+  await hex.fill('#12AB9')
+  await hex.press('Enter')
+  // Not a color yet: nothing is picked.
+  await expect(hex).toBeVisible()
+  await hex.fill('#12AB9C')
+  await hex.press('Enter')
+  await expect.poll(() => google.calendars.find((c) => c.id === 'team')?.backgroundColor).toBe('#12ab9c')
+})
+
 test('works with the keyboard', async ({ page, google }) => {
   await signIn(page)
   const standup = calendarEvents(page, 'Standup')

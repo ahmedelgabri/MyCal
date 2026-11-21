@@ -24,7 +24,7 @@ import { Button } from '../Button'
 import { Segmented } from '../Choices'
 import { DialogActions } from '../Dialog'
 import { TextArea, TextField } from '../Field'
-import { Away, CalendarIcon, Clock, Focus, Lines, Office, People, PersonIcon, Pin, Repeat } from '../icons'
+import { Away, CalendarIcon, Clock, Focus, Lines, Office, People, PersonIcon, Pin, Plus, Repeat } from '../icons'
 import { List } from '../List'
 import { SearchList } from '../SearchList'
 import { Switch } from '../Switch'
@@ -242,6 +242,11 @@ function RepeatFields({
   )
 }
 
+/** The address as the user typed it, offered under the people that match it. */
+interface AsTyped {
+  typed: string
+}
+
 /** Who is invited: type an address and press Enter. */
 function GuestFields({
   values,
@@ -260,6 +265,10 @@ function GuestFields({
 }): JSX.Element {
   // Someone already invited is not suggested again.
   const suggestions = found.filter((contact) => !values.guests.includes(contact.email))
+  const typed = values.guestDraft.trim()
+  // Under the people found, the text itself: Enter picks the first person, and this is who was meant otherwise.
+  const options: (Contact | AsTyped)[] =
+    suggestions.length > 0 && typed !== '' ? [...suggestions, { typed }] : suggestions
 
   const add = (address: string): void => {
     try {
@@ -285,14 +294,24 @@ function GuestFields({
               set('guestDraft')(text)
               onQuery?.(text)
             }}
-            results={suggestions}
-            keyOf={(contact) => contact.email}
-            onPick={(contact) => {
-              add(contact.email)
+            results={options}
+            keyOf={(option) => ('typed' in option ? '' : option.email)}
+            apart={(option) => 'typed' in option}
+            onPick={(option) => {
+              add('typed' in option ? option.typed : option.email)
             }}
             onSubmit={add}
           >
-            {(contact) => <ContactLine contact={contact} />}
+            {(option) =>
+              'typed' in option ? (
+                <span className="flex items-center gap-2 text-(--mc-text-2) [&_svg]:size-4">
+                  <Plus />
+                  Invite “{option.typed}” as typed
+                </span>
+              ) : (
+                <ContactLine contact={option} typed={typed} />
+              )
+            }
           </SearchList>
           {values.guests.length > 0 && (
             <ul className="grid grid-cols-1 gap-1" aria-label="Guests">

@@ -23,6 +23,19 @@ function colorOf(email: string): string {
   return COLORS[sum % COLORS.length] ?? '#3b78e7'
 }
 
+/** One person as a circle with their initials, for a line in a list of people. */
+export function Avatar({ person }: { person: Person }): JSX.Element {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-[26px] shrink-0 place-items-center rounded-full text-[10.5px] font-semibold text-white"
+      style={{ background: colorOf(person.email) }}
+    >
+      {initials(person)}
+    </span>
+  )
+}
+
 /** People as overlapping circles with their initials: the first few, the way a row of faces is drawn. */
 export function Avatars({ people, most = 3 }: { people: Person[]; most?: number }): JSX.Element {
   return (

@@ -153,7 +153,11 @@ export function Row({
       {icon === undefined ? (
         <span className="text-(--mc-text-2)">{label}</span>
       ) : (
-        <span className="text-(--mc-text-3) [&_svg]:size-4" title={label}>
+        // At the first control's line, also when the row is taller: a list of guests, or a few lines of text.
+        <span
+          className="flex h-(--mc-control-h) items-center self-start text-(--mc-text-3) [&_svg]:size-4"
+          title={label}
+        >
           {icon}
         </span>
       )}

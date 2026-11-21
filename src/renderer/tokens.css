@@ -65,6 +65,8 @@
   --mc-ev-ink: 0%;
   /* The corners of a calendar's check mark in the sidebar, and of a checkbox. */
   --mc-check-r: 4px;
+  /* The corners of a color to pick. */
+  --mc-swatch-r: 50%;
   /* The frame around settings that belong together. */
   --mc-group: var(--mc-surface);
   --mc-group-line: var(--mc-line);

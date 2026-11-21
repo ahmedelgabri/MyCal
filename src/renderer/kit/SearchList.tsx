@@ -33,6 +33,8 @@ interface Props<T> {
   inputClassName?: string
   /** The group a result belongs to. Results of one group must follow each other; each group gets its name above it. */
   groupOf?: (item: T) => string
+  /** True for a result that stands apart from those before it: a line is drawn above it. */
+  apart?: (item: T) => boolean
   /** Something before the field, in its line, such as a looking glass. With it the field is a bar with no frame. */
   lead?: ReactNode
   /** A line under the results, such as the keys that work here. */
@@ -59,6 +61,7 @@ export function SearchList<T>({
   empty,
   inputClassName,
   groupOf,
+  apart,
   lead,
   footer,
 }: Props<T>): JSX.Element {
@@ -143,12 +146,13 @@ export function SearchList<T>({
                 {groupOf(item)}
               </li>
             )}
+            {apart?.(item) === true && i > 0 && <li role="presentation" className="my-1 border-t border-(--mc-line)" />}
             <li
               role="option"
               aria-selected={i === active}
               className={cn(
                 'flex cursor-default gap-2 rounded-(--mc-r-s) px-2 hover:bg-(--mc-hover) aria-selected:bg-(--mc-selected)',
-                lead === undefined ? 'items-baseline py-1' : 'items-center py-1.5',
+                'items-center py-1.5',
               )}
               // Before the field loses the focus.
               onMouseDown={(e) => {

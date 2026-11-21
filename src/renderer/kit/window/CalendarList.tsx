@@ -265,7 +265,7 @@ export function PersonSearch({
         }}
         onSubmit={lookUp}
       >
-        {(contact) => <ContactLine contact={contact} />}
+        {(contact) => <ContactLine contact={contact} typed={address} />}
       </SearchList>
     </div>
   )
