@@ -8,6 +8,7 @@ import {
   choose,
   shownDays,
   signIn,
+  EMAIL,
   test,
   calendarEvents,
   settingsAt,
@@ -137,4 +138,23 @@ test('switches between light and dark', async ({ app, page }) => {
   await expect.poll(theme).toBe('dark')
   await choose(dialog, 'Light or dark', 'Light')
   await expect.poll(theme).toBe('light')
+})
+
+test('lists what MyCal reads under Accounts, signs an account out from there, and names the Google project', async ({
+  app,
+  page,
+}) => {
+  await signIn(page)
+  await openSettings(app)
+  const dialog = await settingsAt(page, 'Accounts')
+  await expect(dialog).toContainText(`${EMAIL}Google, 2 calendars.`)
+  await expect(dialog).toContainText('Built into this MyCal.')
+
+  await dialog.getByRole('button', { name: `Sign out: ${EMAIL}` }).click()
+  await page
+    .getByRole('dialog', { name: `Remove ${EMAIL} from this computer?` })
+    .getByRole('button', { name: 'Remove' })
+    .click()
+  await expect(dialog).toContainText('No account yet.')
+  await expect(page.locator('#account-list')).not.toContainText(EMAIL)
 })

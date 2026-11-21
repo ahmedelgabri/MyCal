@@ -288,6 +288,16 @@ export interface AccountLine {
   name: string
   /** Where it is from and how many calendars it has, such as "Google, 3 calendars". */
   detail: string
+  /** What can be done about it here, such as "Sign out". */
+  action?: { label: string; run: () => void }
+}
+
+/** The Google project MyCal signs in with, as Settings shows it. */
+export interface GoogleProjectLine {
+  /** The client ID, or why there is none to show. */
+  detail: string
+  /** "Change…", or "Set up…" when MyCal has no project yet. */
+  action: string
 }
 
 const SECTIONS = [
@@ -342,10 +352,12 @@ function VersionRow({ version, actions }: Pick<Props, 'actions'> & { version: st
 export function SettingsForm({
   onClose,
   accounts,
+  project,
   version,
   ...all
 }: Props & {
   accounts: AccountLine[]
+  project: GoogleProjectLine
   /** The MyCal that runs, such as "0.2.0-260". */
   version: string
   onClose: () => void
@@ -547,19 +559,25 @@ export function SettingsForm({
         <Pane name="Accounts">
           <SettingGroup title="Accounts" lead="Add and remove accounts in the sidebar. This list is for a quick look.">
             {accounts.length === 0 && <SettingRow name="No account yet." />}
-            {accounts.map((account) => (
-              <SettingRow name={account.name} hint={account.detail} key={account.name} />
+            {accounts.map(({ name, detail, action }) => (
+              <SettingRow name={name} hint={detail} key={name}>
+                {action && (
+                  <Button size="s" aria-label={`${action.label}: ${name}`} onClick={action.run}>
+                    {action.label}
+                  </Button>
+                )}
+              </SettingRow>
             ))}
           </SettingGroup>
           <SettingGroup title="Google project" lead="The client ID and secret that MyCal signs in to Google with.">
-            <SettingRow name="Client ID and secret">
+            <SettingRow name="Client ID" hint={project.detail}>
               <Button
                 size="s"
                 onClick={() => {
                   all.actions.openGoogleSetup()
                 }}
               >
-                Change…
+                {project.action}
               </Button>
             </SettingRow>
           </SettingGroup>

@@ -205,9 +205,15 @@ function Settings(): JSX.Element {
         checkForUpdate: async () => 'Up to date.',
       }}
       accounts={[
-        { name: 'lena@studio.example', detail: 'Google, 3 calendars' },
-        { name: 'iCloud', detail: 'This Mac, 2 calendars' },
+        { name: 'lena@studio.example', detail: 'Google, 3 calendars.', action: { label: 'Sign out', run: nothing } },
+        {
+          name: 'Calendars on this Mac',
+          detail: 'iCloud and 1 more account, 5 calendars.',
+          action: { label: 'Open macOS settings', run: nothing },
+        },
+        { name: 'Dutch holidays', detail: 'From a link, read-only.', action: { label: 'Remove', run: nothing } },
       ]}
+      project={{ detail: '4821…apps.googleusercontent.com', action: 'Change…' }}
       version="0.2.0-260"
       onClose={nothing}
     />
