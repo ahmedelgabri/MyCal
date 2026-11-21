@@ -10,7 +10,7 @@ const EVENT_HEADER_PX = 40
 /** Events that share the width reach this far under the next one, as a share of their own width. */
 const SHARED_OVERLAP = 0.5
 /** How far, in pixels, each card of a stack of copies sits in from the card under it. */
-const STACK_STEP = 6
+const STACK_STEP = 9
 /** More copies of one event than anyone has; keeps the cards of a stack between two overlap layers. */
 const MAX_STACK = 16
 const HALF_HOUR_MS = 30 * 60 * 1000

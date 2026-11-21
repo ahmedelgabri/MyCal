@@ -44,8 +44,9 @@ test('stacks the copies of one event as cards in the time grid, each a step in f
   addInvitation(google, { start: { dateTime: today(14) }, end: { dateTime: today(15) } })
   await signIn(page)
   await expect(page.locator(`${EVENT}:visible`, { hasText: 'Planning' })).toHaveCount(2)
-  // Same place and height; the top card starts 6 px further in, so the edge of the one under it shows.
-  await expect.poll(async () => offsets(await cards(page))).toEqual([6, 0, 0])
+  // Same place and height; the top card starts 9 px further in, so the edge of the one under it shows.
+  await expect.poll(async () => offsets(await cards(page))).toEqual([9, 0, 0])
+  await expect(page.getByRole('img', { name: 'On 2 calendars' })).toBeVisible()
 
   // A click on the stack opens the top card: the copy on the calendar listed first in the sidebar.
   const [x, y] = middleOfTop(await cards(page))

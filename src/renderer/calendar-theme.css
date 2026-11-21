@@ -206,6 +206,20 @@
   white-space: nowrap;
 }
 
+/* The calendars a stack of copies is on: a small square in each one's color. */
+.ev-also {
+  display: flex;
+  gap: 3px;
+  margin-top: 3px;
+  padding-inline: 4px;
+}
+
+.ev-also i {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+
 /* A title wraps while its event has room for more lines; a short event keeps one line. */
 .nt-column-title.ev-title {
   white-space: normal;

@@ -330,12 +330,22 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
         )
       }
       const end = event.end ?? start
+      const stack = event.extendedProps['stack'] as Stacked['stack']
       return (
         <>
           {title}
           <div className={`${timeClass} ev-time`}>
             {isShort ? formatTime(start, use24Hour) : `${formatTime(start, use24Hour)} – ${formatTime(end, use24Hour)}`}
           </div>
+          {/* The top card of a stack of copies names the calendars the event is on, each by its color. */}
+          {stack?.place === 0 && !isShort && (
+            <div className="ev-also" role="img" aria-label={`On ${stack.colors.length} calendars`}>
+              {stack.colors.map((color, at) => (
+                // The colors have no other name, and their order does not change.
+                <i key={at} style={{ background: color }} />
+              ))}
+            </div>
+          )}
         </>
       )
     },
