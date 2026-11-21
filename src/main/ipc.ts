@@ -269,7 +269,11 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     return listed
   })
   ipcMain.handle(channels.addAccount, async (_e, provider: Provider) => accounts.add(provider))
-  ipcMain.handle(channels.removeAccount, async (_e, id: string) => accounts.remove(id))
+  ipcMain.handle(channels.removeAccount, async (_e, id: string) => {
+    await accounts.remove(id)
+    writes.forget(id)
+    await links.removeAccount(id)
+  })
   ipcMain.handle(channels.reconnectAccount, async (_e, id: string) => {
     await accounts.reconnect(id)
     // Back in: send what waited and catch up on what changed meanwhile.

@@ -82,6 +82,18 @@ describe('link store', () => {
     expect((await store.forSource(source)).map((l) => l.target.id).toSorted()).toEqual(ids)
   })
 
+  it('drops the links to and from the calendars of a removed account', async () => {
+    const store = createLinkStore(file)
+    const mac = { sourceId: 'mac:home', id: 'k@1' }
+    await store.add({ source: { sourceId: 'google:me/work', id: 'w1' }, target: mac, mode: 'busy' })
+    await store.add({ source: mac, target: { sourceId: 'google:me/primary', id: 'b1' }, mode: 'busy' })
+    await store.add({ source: mac, target: { sourceId: 'google:other/primary', id: 'b2' }, mode: 'busy' })
+
+    await store.removeAccount('google:me')
+
+    expect((await store.list()).map((link) => link.target.id)).toEqual(['b2'])
+  })
+
   it('finds links by original, follows renamed blocks, and drops them with either event', async () => {
     const store = createLinkStore(file)
     const source = { sourceId: 'work/primary', id: 'w1' }

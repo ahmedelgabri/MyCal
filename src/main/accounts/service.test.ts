@@ -179,3 +179,23 @@ describe('a signed-out account', () => {
     expect((await service.events(week)).events.map((e) => e.title)).toEqual(['Standup'])
   })
 })
+
+describe('removing an account', () => {
+  it('forgets the people looked up through it', async () => {
+    const events = openEventStore(':memory:')
+    events.saveSetting(
+      'people',
+      JSON.stringify([
+        { accountId: account.id, email: 'ann@example.com' },
+        { accountId: 'google:other@example.com', email: 'bob@example.com' },
+      ]),
+    )
+    const { service } = start(google(true), events)
+
+    await service.remove(account.id)
+
+    expect(events.setting('people')).toBe(
+      JSON.stringify([{ accountId: 'google:other@example.com', email: 'bob@example.com' }]),
+    )
+  })
+})

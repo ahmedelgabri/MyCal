@@ -457,6 +457,8 @@ export function createAccountService(
       signedOut.delete(id)
       accessTokens.delete(id)
       calendarLists.delete(id)
+      people = people.filter((person) => person.accountId !== id)
+      keepPeople()
       await store.remove(id)
       stored.forget(id)
     },

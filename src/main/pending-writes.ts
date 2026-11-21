@@ -118,6 +118,8 @@ export interface WriteQueue {
   /** Tries the writes that are waiting, in order. Called when a connection may be back. */
   drain: () => Promise<void>
   pending: () => PendingWrite[]
+  /** Drops the writes of an account that was removed: there is nothing left to send them to. */
+  forget: (accountId: string) => void
 }
 
 /**
@@ -167,5 +169,9 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
     },
     drain,
     pending: () => store.pendingWrites().map((queued) => queued.write),
+    forget(accountId) {
+      for (const { key, write } of store.pendingWrites())
+        if (accountOf(write) === accountId) store.removePendingWrite(key)
+    },
   }
 }

@@ -144,6 +144,19 @@ describe('write queue', () => {
     expect(queue.pending()).toEqual([])
   })
 
+  it('forgets the writes of an account that was removed', () => {
+    const { queue } = queueWith(async () => {
+      throw new TypeError('fetch failed')
+    })
+    queue.add({ ...create, sourceId: 'gone/cal' })
+    queue.add({ ...create, sourceId: 'kept/cal', tempId: 'pending-2' })
+    queue.add({ ...remove, sourceId: 'gone/cal' })
+
+    queue.forget('gone')
+
+    expect(queue.pending()).toEqual([{ ...create, sourceId: 'kept/cal', tempId: 'pending-2' }])
+  })
+
   it('keeps what a write settled before it was sent, so a second try sends the same', async () => {
     const google = settlingAccount()
     const { queue } = queueWith(google.perform)

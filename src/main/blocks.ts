@@ -41,6 +41,8 @@ export interface LinkStore {
   forSource: (source: EventKey) => Promise<BlockLink[]>
   /** Drops every link that has this event as original or as block, except the links to the blocks in `keep`. */
   removeEvent: (key: EventKey, keep?: EventKey[]) => Promise<void>
+  /** Drops the links to and from the calendars of an account that was removed. */
+  removeAccount: (accountId: string) => Promise<void>
   /** After the original moved to another calendar, its blocks stay linked to it. */
   renameSource: (from: EventKey, to: EventKey) => Promise<void>
   /** Mac event IDs include the start time, so a moved block gets a new ID. Applied in one write. */
@@ -61,6 +63,10 @@ export function createLinkStore(file: string): LinkStore {
     async removeEvent(key, keep = []) {
       const kept = (l: BlockLink): boolean => keep.some((target) => sameKey(l.target, target))
       await update((links) => links.filter((l) => kept(l) || (!sameKey(l.source, key) && !sameKey(l.target, key))))
+    },
+    async removeAccount(accountId) {
+      const of = (key: EventKey): boolean => key.sourceId.startsWith(`${accountId}/`)
+      await update((links) => links.filter((l) => !of(l.source) && !of(l.target)))
     },
     async renameSource(from, to) {
       await update((links) => links.map((l) => (sameKey(l.source, from) ? { ...l, source: to } : l)))
