@@ -79,14 +79,17 @@ export interface CalendarMenuContext {
   writable: boolean
   isDefault: boolean
   muted: boolean
+  /** A calendar from a link: its name is MyCal's own, so the user can change it. */
+  canRename: boolean
 }
 
-/** Item IDs: only, toggle, color, mute, default. */
+/** Item IDs: only, toggle, rename, color, mute, default. */
 export function calendarMenu(context: CalendarMenuContext): ContextMenuItem[] {
   return tidy([
     { id: 'only', label: 'Show only this calendar' },
     { id: 'toggle', label: context.visible ? 'Hide' : 'Show' },
     SEPARATOR,
+    ...(context.canRename ? [{ id: 'rename', label: 'Rename…' }] : []),
     { id: 'color', label: 'Change color…' },
     { id: 'mute', label: context.muted ? 'Turn notifications on' : 'Turn notifications off' },
     ...(context.writable

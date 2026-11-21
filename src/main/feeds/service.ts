@@ -21,6 +21,8 @@ export interface FeedService {
   preview: (link: string) => Promise<FeedPreview>
   remove: (sourceId: string) => void
   setColor: (sourceId: string, color: string) => void
+  /** Gives a calendar the user's own name for it. */
+  rename: (sourceId: string, title: string) => void
   events: (range: TimeRange) => EventsResult
   /** Fetches every feed again and calls `onEventsChanged` if any of them changed. */
   refresh: () => Promise<void>
@@ -147,6 +149,15 @@ export function createFeedService({ store, codec, allowsUrl, onEventsChanged, on
       if (!feed) throw new Error('That calendar is no longer in MyCal.')
       store.saveFeed({ ...feed, color })
       listed = listed.map((f) => (f.id === sourceId ? { ...f, color } : f))
+    },
+
+    rename(sourceId, title) {
+      const feed = store.feeds().find((f) => f.sourceId === sourceId)
+      if (!feed) throw new Error('That calendar is no longer in MyCal.')
+      const name = title.trim()
+      if (name === '') throw new Error('A calendar needs a name.')
+      store.saveFeed({ ...feed, title: name })
+      listed = listed.map((f) => (f.id === sourceId ? { ...f, title: name } : f))
     },
 
     events(range) {

@@ -366,6 +366,7 @@ export function GoogleRefusedStep({
 
 /** What a link gave, once MyCal has read it. */
 export interface FoundCalendar {
+  /** The name the calendar gets in MyCal: the link's own at first, and the user can change it. */
   title: string
   /** Such as "34 events in the next year, the next one on 5 December". */
   note: string
@@ -380,6 +381,7 @@ export function LinkStep({
   reading = false,
   wrong,
   onLink,
+  onName,
   onColor,
   onAdd,
 }: {
@@ -392,6 +394,8 @@ export function LinkStep({
   /** What the link gave when it is no calendar. The step then says how to find the right link. */
   wrong?: string
   onLink: (link: string) => void
+  /** The user gave the calendar another name. */
+  onName: (name: string) => void
   /** A click on "Color", with where the button is. */
   onColor: (anchor: DOMRect) => void
   onAdd: () => void
@@ -453,6 +457,17 @@ export function LinkStep({
         }}
       />
       {state}
+      {found && (
+        <Row label="Name in MyCal">
+          <TextField
+            aria-label="Name in MyCal"
+            value={found.title}
+            onChange={(e) => {
+              onName(e.currentTarget.value)
+            }}
+          />
+        </Row>
+      )}
       {wrong === undefined ? (
         <Hint>Anyone with this link can read the calendar, so MyCal keeps it on this Mac only.</Hint>
       ) : (

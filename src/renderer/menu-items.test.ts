@@ -59,7 +59,9 @@ describe('eventMenu', () => {
 
 describe('calendarMenu', () => {
   it('offers to make a writable calendar the default, unless it already is', () => {
-    expect(labels(calendarMenu({ visible: true, writable: true, isDefault: false, muted: false }))).toEqual([
+    expect(
+      labels(calendarMenu({ visible: true, writable: true, isDefault: false, muted: false, canRename: false })),
+    ).toEqual([
       'Show only this calendar',
       'Hide',
       '—',
@@ -67,16 +69,14 @@ describe('calendarMenu', () => {
       'Turn notifications off',
       'Make default for new events',
     ])
-    expect(calendarMenu({ visible: false, writable: true, isDefault: true, muted: false }).at(-1)).toMatchObject({
+    expect(
+      calendarMenu({ visible: false, writable: true, isDefault: true, muted: false, canRename: false }).at(-1),
+    ).toMatchObject({
       enabled: false,
     })
-    expect(labels(calendarMenu({ visible: false, writable: false, isDefault: false, muted: true }))).toEqual([
-      'Show only this calendar',
-      'Show',
-      '—',
-      'Change color…',
-      'Turn notifications on',
-    ])
+    expect(
+      labels(calendarMenu({ visible: false, writable: false, isDefault: false, muted: true, canRename: false })),
+    ).toEqual(['Show only this calendar', 'Show', '—', 'Change color…', 'Turn notifications on'])
   })
 })
 

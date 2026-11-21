@@ -1,4 +1,4 @@
-import { addLink, expect, test, today, calendarEvents, eventDetails } from './app'
+import { addLink, chooseFromMenu, expect, test, today, calendarEvents, eventDetails } from './app'
 
 const stamp = (iso: string): string => iso.replaceAll(/[-:]|\.\d{3}/gu, '')
 
@@ -67,4 +67,29 @@ test('refuses a link that gives no calendar, and plain http', async ({ page, goo
   await flow.getByRole('button', { name: 'Back' }).click()
   await flow.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.locator('#feed-section')).toHaveCount(0)
+})
+
+test('gives a calendar from a link a name of its own: when it is added, and later from the sidebar', async ({
+  page,
+  google,
+}) => {
+  google.feeds['work.ics'] = feed('Design review')
+  const flow = await addLink(page, `${google.url}/feeds/work.ics`)
+  // The link's own name is there to change.
+  await expect(flow.getByLabel('Name in MyCal')).toHaveValue('Work calendar')
+  await flow.getByLabel('Name in MyCal').fill('Office')
+  await flow.getByRole('button', { name: 'Add calendar' }).click()
+  const section = page.locator('#feed-section')
+  await expect(section).toContainText('Office')
+  await expect(page.locator('[data-dialog]')).toHaveCount(0)
+
+  await section.locator('[data-source-id]').click({ button: 'right' })
+  await chooseFromMenu(page, ['Rename…'])
+  const rename = page.getByRole('dialog', { name: 'Rename calendar' })
+  await rename.getByLabel('Name').fill('Studio')
+  await rename.getByRole('button', { name: 'Save' }).click()
+  await expect(section).toContainText('Studio')
+  // The name is MyCal's own: it is still there after the link is read again at the next start.
+  await page.reload()
+  await expect(page.locator('#feed-section')).toContainText('Studio')
 })

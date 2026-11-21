@@ -47,7 +47,7 @@ type Step =
   | { at: 'google-values'; id: string; secret: string; error?: string }
   | { at: 'google-waiting' }
   | { at: 'google-refused'; answer: string }
-  | { at: 'link'; link: string; reading: boolean; found?: FeedPreview; color?: string; wrong?: string }
+  | { at: 'link'; link: string; reading: boolean; found?: FeedPreview; name?: string; color?: string; wrong?: string }
   | { at: 'settings' }
   | { at: 'tips'; calendars: number; events: number }
 
@@ -232,14 +232,20 @@ function Steps({
     }
   }
 
-  async function addLink(link: string, color: string | undefined, found: FeedPreview | undefined): Promise<void> {
+  async function addLink(
+    link: string,
+    found: FeedPreview | undefined,
+    name: string | undefined,
+    color: string | undefined,
+  ): Promise<void> {
     // The user sees what a link gives before it is added: the first click reads it, the next one adds it.
     if (!found) {
       await read(link)
       return
     }
     try {
-      const feed = await window.calendar.addFeed(link, '')
+      // An empty name takes the calendar's own.
+      const feed = await window.calendar.addFeed(link, name ?? '')
       if (color !== undefined) await window.calendar.setCalendarColor(feed.id, color)
       await deps.loadFeeds()
       added()
@@ -389,7 +395,7 @@ function Steps({
         wrong={step.wrong}
         found={
           step.found && {
-            title: step.found.title,
+            title: step.name ?? step.found.title,
             note: foundNote(step.found),
             color: step.color ?? FEED_COLOR,
           }
@@ -398,11 +404,14 @@ function Steps({
           asked.current += 1
           setStep({ at: 'link', link, reading: false })
         }}
+        onName={(name) => {
+          setStep({ ...step, name })
+        }}
         onColor={(anchor) => {
           void pickColor(anchor, step.color ?? FEED_COLOR)
         }}
         onAdd={() => {
-          void addLink(step.link, step.color, step.found)
+          void addLink(step.link, step.found, step.name, step.color)
         }}
       />
     )

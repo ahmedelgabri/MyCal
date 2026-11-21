@@ -163,6 +163,7 @@ export const Link: Story = {
         color: '#d99a1c',
       }}
       onLink={nothing}
+      onName={nothing}
       onColor={nothing}
       onAdd={nothing}
     />
@@ -175,6 +176,7 @@ export const LinkBeingRead: Story = {
       link="webcal://calendars.example/holidays/nl.ics"
       reading
       onLink={nothing}
+      onName={nothing}
       onColor={nothing}
       onAdd={nothing}
     />
@@ -188,6 +190,7 @@ export const LinkIsNoCalendar: Story = {
       link="https://calendars.example/holidays"
       wrong="The link does not give a calendar. A page that asks to sign in is a common reason."
       onLink={nothing}
+      onName={nothing}
       onColor={nothing}
       onAdd={nothing}
     />

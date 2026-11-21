@@ -431,6 +431,9 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   })
   ipcMain.handle(channels.addFeed, async (_e, link: string, title: string) => feeds.add(link, title))
   ipcMain.handle(channels.previewFeed, async (_e, link: string) => feeds.preview(link))
+  ipcMain.handle(channels.renameFeed, (_e, sourceId: string, title: string) => {
+    feeds.rename(sourceId, title)
+  })
   ipcMain.handle(channels.removeFeed, (_e, sourceId: string) => {
     feeds.remove(sourceId)
   })

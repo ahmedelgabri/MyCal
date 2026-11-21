@@ -60,6 +60,8 @@ export interface CalendarApi {
   /** Fetches a link and says what calendar it gives, without adding it. Fails as `addFeed` does. */
   previewFeed(link: string): Promise<FeedPreview>
   removeFeed(sourceId: string): Promise<void>
+  /** Gives a calendar from a link the user's own name for it. */
+  renameFeed(sourceId: string, title: string): Promise<void>
   /** A calendar read from a link started or stopped failing; list them again. */
   onFeedsChanged(listener: () => void): void
   /** How often, in minutes, MyCal fetches the calendars it reads from links. */
@@ -170,6 +172,7 @@ export const channels = {
   addFeed: 'feeds:add',
   previewFeed: 'feeds:preview',
   removeFeed: 'feeds:remove',
+  renameFeed: 'feeds:rename',
   onFeedsChanged: 'feeds:changed',
   setFeedRefreshMinutes: 'feeds:set-refresh',
   setContactSuggestions: 'contacts:set-suggestions',

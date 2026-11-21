@@ -39,6 +39,7 @@ const api: CalendarApi = {
   reopenSignIn: async () => invoke('reopenSignIn'),
   addFeed: async (link, title) => invoke('addFeed', link, title),
   previewFeed: async (link) => invoke('previewFeed', link),
+  renameFeed: async (sourceId, title) => invoke('renameFeed', sourceId, title),
   removeFeed: async (sourceId) => invoke('removeFeed', sourceId),
   onFeedsChanged: (listener) => {
     ipcRenderer.on(channels.onFeedsChanged, () => {

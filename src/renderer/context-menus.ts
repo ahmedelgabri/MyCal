@@ -1,4 +1,5 @@
 import { meetingLink } from '../shared/meeting'
+import { isFeedSource } from '../shared/sources'
 import type { CalendarChoice, CalendarEvent, InviteReply } from '../shared/types'
 import { promptText } from './Dialogs'
 import type { EventActions } from './event-actions'
@@ -12,6 +13,8 @@ interface Deps {
   toggleVisible: (sourceId: string) => void
   showOnly: (sourceId: string) => void
   changeColor: (sourceId: string, anchor: DOMRect) => void
+  /** Asks for a new name for a calendar from a link. */
+  rename: (sourceId: string) => void
   isMuted: (sourceId: string) => boolean
   toggleMuted: (sourceId: string) => void
 }
@@ -74,10 +77,12 @@ export function createContextMenus(deps: Deps): {
         writable: deps.writableCalendars().some((c) => c.sourceId === sourceId),
         isDefault: deps.actions.defaultCalendar() === sourceId,
         muted: deps.isMuted(sourceId),
+        canRename: isFeedSource(sourceId),
       })
       const choice = await showMenu(items)
       if (choice === 'only') deps.showOnly(sourceId)
       else if (choice === 'toggle') deps.toggleVisible(sourceId)
+      else if (choice === 'rename') deps.rename(sourceId)
       else if (choice === 'color') deps.changeColor(sourceId, anchor)
       else if (choice === 'mute') deps.toggleMuted(sourceId)
       else if (choice === 'default') deps.actions.setDefaultCalendar(sourceId)

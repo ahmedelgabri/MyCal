@@ -16,7 +16,7 @@ import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openColorPicker } from './ColorPicker'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
-import { confirmAction } from './Dialogs'
+import { confirmAction, promptText } from './Dialogs'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
@@ -177,6 +177,9 @@ const menus = createContextMenus({
   },
   changeColor: (sourceId, anchor) => {
     void changeColor(sourceId, anchor)
+  },
+  rename: (sourceId) => {
+    void renameFeed(sourceId)
   },
   isMuted: (sourceId) => settings.get().mutedCalendars.includes(sourceId),
   toggleMuted: (sourceId) => {
@@ -578,6 +581,18 @@ async function requestMacAccess(): Promise<void> {
   try {
     sources.setMacCalendars(await window.calendar.requestMacAccess())
     view.reload()
+  } catch (error) {
+    toast(errorText(error))
+  }
+}
+
+/** A calendar from a link has no name of its own that MyCal could change, so the name is kept here. */
+async function renameFeed(sourceId: string): Promise<void> {
+  const name = await promptText('Rename calendar', 'Name', sources.labelOf(sourceId).calendar)
+  if (name === null || name === '') return
+  try {
+    await window.calendar.renameFeed(sourceId, name)
+    await loadFeeds()
   } catch (error) {
     toast(errorText(error))
   }
