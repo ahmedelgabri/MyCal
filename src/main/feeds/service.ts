@@ -12,6 +12,7 @@ const FETCH_TIMEOUT_MS = 30_000
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000
 /** A feed larger than this is not a calendar a person keeps. */
 const MAX_BYTES = 25 * 1024 * 1024
+const GONE = 'That calendar is no longer in MyCal.'
 
 export interface FeedService {
   list: () => Promise<CalendarFeed[]>
@@ -88,8 +89,8 @@ export function createFeedService({ store, codec, allowsUrl, onEventsChanged, on
       parseFeed(text)
       errors.delete(feed.sourceId)
       if (text === feed.text) return false
-      store.saveFeed({ ...feed, text, fetchedAt: Date.now() })
-      return true
+      // Only the text: the user may have renamed or removed the calendar while it was fetched.
+      return store.updateFeed(feed.sourceId, { text, fetchedAt: Date.now() })
     } catch (error) {
       const offline = error instanceof TypeError
       errors.set(feed.sourceId, offline ? "No connection to the calendar's link." : errorMessage(error))
@@ -147,18 +148,14 @@ export function createFeedService({ store, codec, allowsUrl, onEventsChanged, on
     },
 
     setColor(sourceId, color) {
-      const feed = store.feeds().find((f) => f.sourceId === sourceId)
-      if (!feed) throw new Error('That calendar is no longer in MyCal.')
-      store.saveFeed({ ...feed, color })
+      if (!store.updateFeed(sourceId, { color })) throw new Error(GONE)
       listed = listed.map((f) => (f.id === sourceId ? { ...f, color } : f))
     },
 
     rename(sourceId, title) {
-      const feed = store.feeds().find((f) => f.sourceId === sourceId)
-      if (!feed) throw new Error('That calendar is no longer in MyCal.')
       const name = title.trim()
       if (name === '') throw new Error('A calendar needs a name.')
-      store.saveFeed({ ...feed, title: name })
+      if (!store.updateFeed(sourceId, { title: name })) throw new Error(GONE)
       listed = listed.map((f) => (f.id === sourceId ? { ...f, title: name } : f))
     },
 

@@ -29,3 +29,29 @@ describe('adding a calendar from a link', () => {
     expect(await feeds.list()).toEqual([])
   })
 })
+
+const calendarText = (name: string): string =>
+  ['BEGIN:VCALENDAR', 'VERSION:2.0', `X-WR-CALNAME:${name}`, 'END:VCALENDAR'].join('\r\n')
+
+describe('a refresh that is still fetching', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('does not bring back a calendar removed meanwhile, nor undo a new name', async () => {
+    vi.stubGlobal('fetch', async () => new Response(calendarText('Office')))
+    const feeds = service()
+    const kept = await feeds.add('https://calendars.example/kept', '')
+    const gone = await feeds.add('https://calendars.example/gone', '')
+
+    const answers = Promise.withResolvers<Response>()
+    vi.stubGlobal('fetch', async () => (await answers.promise).clone())
+    const refreshing = feeds.refresh()
+    feeds.rename(kept.id, 'Team')
+    feeds.remove(gone.id)
+    answers.resolve(new Response(calendarText('Office, changed')))
+    await refreshing
+
+    expect((await feeds.list()).map((feed) => [feed.id, feed.title])).toEqual([[kept.id, 'Team']])
+  })
+})

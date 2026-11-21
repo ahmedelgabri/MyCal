@@ -56,6 +56,8 @@ export interface EventStore {
   /** The calendars read from links, with the last text of each. The link itself is kept encrypted. */
   feeds: () => StoredFeed[]
   saveFeed: (feed: StoredFeed) => void
+  /** Changes only the given fields of a feed that is still there. False when it is gone. */
+  updateFeed: (sourceId: string, change: FeedChange) => boolean
   removeFeed: (sourceId: string) => void
   /** A choice the main process must know without a window, by name; null when never made. */
   setting: (name: string) => string | null
@@ -76,6 +78,8 @@ export interface StoredFeed {
   text: string
   fetchedAt: number
 }
+
+export type FeedChange = Partial<Omit<StoredFeed, 'sourceId'>>
 
 interface Held {
   start: number
@@ -373,6 +377,17 @@ export function openEventStore(file: string): EventStore {
          ON CONFLICT (source_id) DO UPDATE SET title = excluded.title, color = excluded.color,
            secret_url = excluded.secret_url, text = excluded.text, fetched_at = excluded.fetched_at`,
       ).run(feed.sourceId, feed.title, feed.color, feed.secretUrl, feed.text, feed.fetchedAt)
+    },
+
+    updateFeed(sourceId, { title, color, secretUrl, text, fetchedAt }) {
+      const { changes } = db
+        .prepare(
+          `UPDATE feeds SET title = coalesce(?, title), color = coalesce(?, color),
+             secret_url = coalesce(?, secret_url), text = coalesce(?, text), fetched_at = coalesce(?, fetched_at)
+           WHERE source_id = ?`,
+        )
+        .run(title ?? null, color ?? null, secretUrl ?? null, text ?? null, fetchedAt ?? null, sourceId)
+      return changes > 0
     },
 
     removeFeed(sourceId) {
