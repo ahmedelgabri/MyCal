@@ -82,67 +82,6 @@ export function TextPrompt({
   )
 }
 
-/** The link of a published calendar, and a name for it. */
-export function LinkForm({ close }: { close: Close<{ link: string; title: string }> }): JSX.Element {
-  const [link, setLink] = useState('')
-  const [title, setTitle] = useState('')
-  const field = useRef<HTMLInputElement>(null)
-  return (
-    <FormDialog
-      title="Add a calendar from a link"
-      width="form"
-      initialFocus={field}
-      dirty={link !== '' || title !== ''}
-      onClose={() => {
-        close(null)
-      }}
-    >
-      <form
-        className="grid gap-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (link.trim() !== '') close({ link: link.trim(), title: title.trim() })
-        }}
-      >
-        <p className="text-sm text-(--mc-text-2)">
-          For a calendar that does not let apps sign in. Paste its private link, often called the iCal or ICS address.
-          MyCal can show the calendar but not change it. Anyone who has the link can read the calendar, so MyCal keeps
-          it encrypted.
-        </p>
-        <Row label="Link">
-          <TextField
-            ref={field}
-            type="url"
-            aria-label="Link"
-            placeholder="https://… or webcal://…"
-            value={link}
-            onChange={(e) => {
-              setLink(e.currentTarget.value)
-            }}
-          />
-        </Row>
-        <Row label="Name">
-          <TextField
-            type="text"
-            aria-label="Name"
-            placeholder="The calendar's own name"
-            value={title}
-            onChange={(e) => {
-              setTitle(e.currentTarget.value)
-            }}
-          />
-        </Row>
-        <DialogActions>
-          <Button onClick={() => close(null)}>Cancel</Button>
-          <Button look="primary" type="submit">
-            Add
-          </Button>
-        </DialogActions>
-      </form>
-    </FormDialog>
-  )
-}
-
 const BLOCK_MODES: Choice<BlockMode>[] = [
   { value: 'busy', label: 'Busy', hint: 'Shows only "Busy" and the time' },
   { value: 'details', label: 'Copy details', hint: 'Shows the title, location and description' },

@@ -6,8 +6,7 @@ import type { AccountsResult, FeedPreview, MacCalendars } from '../shared/types'
 import { openColorPicker } from './ColorPicker'
 import { startOfDay } from './dates'
 import { errorText } from './errors'
-import { GUIDE_URL } from './kit/forms/GoogleForm'
-import type { PickGroup } from './kit/forms/welcome/parts'
+import { FlowDialog, type PickGroup } from './kit/forms/account-flow/parts'
 import {
   FewSettingsStep,
   type Frame,
@@ -22,13 +21,14 @@ import {
   type Source,
   StartStep,
   TipsStep,
-} from './kit/forms/welcome/steps'
+} from './kit/forms/account-flow/steps'
+import { GUIDE_URL } from './kit/forms/GoogleForm'
 import { addDays, startOfWeek } from './panning'
 import { openPopup } from './popup'
 import type { SettingsStore } from './settings'
 import { accountsQuery, macAccountName, macCalendarsQuery, type Sources } from './sources'
 
-export interface WelcomeDeps {
+export interface AccountFlowDeps {
   settings: SettingsStore
   sources: Sources
   /** Reads the accounts or the links again and draws what changed. */
@@ -51,19 +51,24 @@ type Step =
   | { at: 'settings' }
   | { at: 'tips'; calendars: number; events: number }
 
-/** How many steps each path has, and where each step is on it. The two last steps close every path. */
-const PATHS: Record<Source, Step['at'][][]> = {
-  mac: [['start'], ['mac-ask', 'mac-refused'], ['pick'], ['settings'], ['tips']],
-  google: [
-    ['start'],
-    ['google-project'],
-    ['google-values'],
-    ['google-waiting', 'google-refused'],
-    ['pick'],
-    ['settings'],
-    ['tips'],
-  ],
-  link: [['start'], ['link'], ['settings'], ['tips']],
+type Place = Step['at'][]
+
+/**
+ * The steps of a path, for the line that says where the user is. A step that is not needed is not on it:
+ * macOS already gave the calendars, or MyCal already has a Google project. Only the first run ends with
+ * the settings and what is worth knowing.
+ */
+function pathOf(source: Source, known: { mac: boolean; client: boolean }, firstRun: boolean): Place[] {
+  const own: Record<Source, Place[]> = {
+    mac: [...(known.mac ? [] : [['mac-ask', 'mac-refused'] as Place]), ['pick']],
+    google: [
+      ...(known.client ? [] : [['google-project'] as Place, ['google-values'] as Place]),
+      ['google-waiting', 'google-refused'],
+      ['pick'],
+    ],
+    link: [['link']],
+  }
+  return [['start'], ...own[source], ...(firstRun ? [['settings'] as Place, ['tips'] as Place] : [])]
 }
 
 const FEED_COLOR = '#d99a1c'
@@ -78,6 +83,9 @@ function foundNote({ events, next }: FeedPreview): string {
   const day = new Date(startMs({ start: next })).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
   return `${counted(events, 'event')} in the next year, the next one on ${day}`
 }
+
+const macAccess = (sources: Sources): MacCalendars['access'] | undefined =>
+  sources.client.getQueryData<MacCalendars>(macCalendarsQuery.queryKey)?.access
 
 const macGroups = (sources: Sources): PickGroup[] => {
   const calendars = sources.client.getQueryData<MacCalendars>(macCalendarsQuery.queryKey)?.calendars ?? []
@@ -103,11 +111,29 @@ const googleGroups = (sources: Sources, accountId: string): PickGroup[] =>
 const idsOf = (groups: PickGroup[]): string[] => groups.flatMap((group) => group.calendars.map(({ id }) => id))
 
 /**
- * The first run: where the calendars are, then the steps of that source, then a few settings and what is
- * worth knowing. What a step did stays done when the user leaves before the end.
+ * Adds calendars from a source, step by step: where they are, then the steps of that source. At the first
+ * run it greets, and ends with a few settings and what is worth knowing. What a step did stays done when
+ * the user leaves before the end.
  */
-function WelcomeFlow({ deps, close }: { deps: WelcomeDeps; close: () => void }): JSX.Element {
+function Steps({
+  deps,
+  firstRun,
+  close,
+}: {
+  deps: AccountFlowDeps
+  firstRun: boolean
+  close: () => void
+}): JSX.Element {
   const { settings, sources } = deps
+  // What MyCal has already, so the steps that ask for it are left out.
+  const [known, setKnown] = useState({ mac: macAccess(sources) === 'granted', client: false })
+  useEffect(() => {
+    const look = async (): Promise<void> => {
+      const { source: client } = await window.calendar.googleClient()
+      setKnown((before) => ({ ...before, client: client !== 'none' }))
+    }
+    void look()
+  }, [])
   const all = useSelector(settings.state)
   const [source, setSource] = useState<Source>('mac')
   const [step, setStep] = useState<Step>({ at: 'start' })
@@ -115,13 +141,12 @@ function WelcomeFlow({ deps, close }: { deps: WelcomeDeps; close: () => void }):
   const asked = useRef(0)
   const [now] = useState(() => new Date())
 
-  const path = PATHS[source]
+  const path = pathOf(source, known, firstRun)
   const frame = (onBack: () => void): Frame => ({
     hour: now.getHours() + now.getMinutes() / 60,
     sky: all.sky,
     at: path.findIndex((places) => places.includes(step.at)) + 1,
     of: path.length,
-    onClose: close,
     onBack,
   })
   const toStart = (): void => {
@@ -129,8 +154,15 @@ function WelcomeFlow({ deps, close }: { deps: WelcomeDeps; close: () => void }):
     setStep({ at: 'start' })
   }
 
+  /** The calendars are there: the first run goes on to its last steps, and a later visit is done. */
+  const added = (): void => {
+    if (firstRun) setStep({ at: 'settings' })
+    else close()
+  }
+
   const pick = (groups: PickGroup[], sub: string): void => {
-    setStep({ at: 'pick', groups, sub, shown: new Set(idsOf(groups)) })
+    // A calendar the user turned off before stays off.
+    setStep({ at: 'pick', groups, sub, shown: new Set(idsOf(groups).filter((id) => sources.isVisible(id))) })
   }
 
   async function askMac(request: boolean): Promise<void> {
@@ -174,9 +206,8 @@ function WelcomeFlow({ deps, close }: { deps: WelcomeDeps; close: () => void }):
   async function startGoogle(): Promise<void> {
     setSource('google')
     // A build with its own Google project, or a project saved before, has nothing to ask for.
-    const { source: client } = await window.calendar.googleClient()
-    if (client === 'none') setStep({ at: 'google-project' })
-    else await signIn()
+    if (known.client) await signIn()
+    else setStep({ at: 'google-project' })
   }
 
   async function saveValues(id: string, secret: string): Promise<void> {
@@ -185,6 +216,7 @@ function WelcomeFlow({ deps, close }: { deps: WelcomeDeps; close: () => void }):
       return
     }
     await window.calendar.saveGoogleClient({ id: id.trim(), secret: secret.trim() })
+    setKnown((before) => ({ ...before, client: true }))
     await signIn()
   }
 
@@ -210,7 +242,7 @@ function WelcomeFlow({ deps, close }: { deps: WelcomeDeps; close: () => void }):
       const feed = await window.calendar.addFeed(link, '')
       if (color !== undefined) await window.calendar.setCalendarColor(feed.id, color)
       await deps.loadFeeds()
-      setStep({ at: 'settings' })
+      added()
     } catch (error) {
       setStep({ at: 'link', link, reading: false, wrong: errorText(error) })
     }
@@ -237,11 +269,14 @@ function WelcomeFlow({ deps, close }: { deps: WelcomeDeps; close: () => void }):
     return (
       <StartStep
         frame={frame(close)}
+        firstRun={firstRun}
         onPick={(picked) => {
           if (picked === 'google') void startGoogle()
           else {
             setSource(picked)
-            setStep(picked === 'mac' ? { at: 'mac-ask' } : { at: 'link', link: '', reading: false })
+            // macOS gave the calendars before: there is nothing to ask, only which ones to show.
+            if (picked === 'mac' && known.mac) void askMac(false)
+            else setStep(picked === 'mac' ? { at: 'mac-ask' } : { at: 'link', link: '', reading: false })
           }
         }}
       />
@@ -285,7 +320,7 @@ function WelcomeFlow({ deps, close }: { deps: WelcomeDeps; close: () => void }):
         }}
         onShow={() => {
           for (const id of idsOf(step.groups)) if (sources.isVisible(id) !== step.shown.has(id)) sources.toggle(id)
-          setStep({ at: 'settings' })
+          added()
         }}
       />
     )
@@ -400,14 +435,20 @@ function WelcomeFlow({ deps, close }: { deps: WelcomeDeps; close: () => void }):
   )
 }
 
-/** Shows a new user the first run. Resolves when they reach the end or leave it. */
-export const openWelcome = async (deps: WelcomeDeps): Promise<void> => {
-  await openPopup<true>((close) => (
-    <WelcomeFlow
-      deps={deps}
-      close={() => {
-        close(null)
-      }}
-    />
-  ))
+/**
+ * Opens the account flow: for a new user as the first run, later from "Add an account" in the sidebar.
+ * Resolves when they reach the end or leave it.
+ */
+export const openAccountFlow = async (deps: AccountFlowDeps, firstRun: boolean): Promise<void> => {
+  await openPopup<true>((close) => {
+    const leave = (): void => {
+      close(null)
+    }
+    // One dialog for the whole flow: the steps change in it, and it closes once.
+    return (
+      <FlowDialog name={firstRun ? 'Welcome to MyCal' : 'Add an account'} onClose={leave}>
+        <Steps deps={deps} firstRun={firstRun} close={leave} />
+      </FlowDialog>
+    )
+  })
 }

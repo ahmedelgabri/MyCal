@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { day, desktop, EMAIL, expect, test, today, calendarEvents } from './app'
+import { accountFlow, day, desktop, EMAIL, expect, test, today, calendarEvents } from './app'
 
 const welcomeOf = (page: Page): Locator => page.getByRole('dialog', { name: 'Welcome to MyCal' })
 
@@ -68,8 +68,9 @@ test.describe('a new user, in a build without a Google client', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     await page.locator('#add-account').click()
-    await page.getByRole('menuitem', { name: 'Google' }).click()
-    await expect(page.getByRole('dialog', { name: 'Connect MyCal to Google' })).toBeVisible()
+    const flow = accountFlow(page)
+    await flow.getByRole('button', { name: /^Google, signed in from MyCal/u }).click()
+    await expect(flow).toContainText('First, a Google Cloud project')
   })
 
   test('picks a calendar from a link: says what the link gives, then adds it', async ({ page, google }) => {

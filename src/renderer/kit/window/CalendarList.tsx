@@ -17,7 +17,6 @@ import type { BindDrag, DragProps } from '../../drag-order'
 import type { SidebarGroup } from '../../sidebar-order'
 import { macAccountName } from '../../sources'
 import { ContactLine } from '../forms/ContactLine'
-import { MenuButton } from '../Menu'
 import { SearchList } from '../SearchList'
 
 const PROVIDER_LABELS: Record<Provider, string> = { google: 'Google' }
@@ -33,8 +32,8 @@ export interface CalendarListProps {
   onToggle: (sourceId: string) => void
   onAddAccount: (provider: Provider) => void
   onRemoveAccount: (account: AccountWithCalendars) => void
-  /** Asks for a calendar's link and subscribes to it. */
-  onAddFeed: () => void
+  /** Opens the steps that add calendars: from this Mac, from Google, or from a link. */
+  onAdd: () => void
   onRemoveFeed: (feed: CalendarFeed) => void
   /** Shows another person's calendar, by its address, and keeps it in the sidebar. */
   onLookUpPerson: (address: string) => void
@@ -195,29 +194,15 @@ function AccountGroup({
   )
 }
 
-/** The menu of what MyCal can add calendars from. Like every menu, a click elsewhere or Escape closes it. */
-export function AddAccount({
-  onAddAccount,
-  onAddFeed,
-}: Pick<CalendarListProps, 'onAddAccount' | 'onAddFeed'>): JSX.Element {
+/** Opens the steps that add calendars from another place. */
+export function AddAccount({ onAdd }: Pick<CalendarListProps, 'onAdd'>): JSX.Element {
   return (
-    <MenuButton
-      id="add-account"
-      className="add-account"
-      items={[
-        { id: 'google', label: 'Google' },
-        { id: 'link', label: 'Calendar from a link…' },
-      ]}
-      onChoose={(id) => {
-        if (id === 'google') onAddAccount('google')
-        else onAddFeed()
-      }}
-    >
+    <button type="button" id="add-account" className="add-account" onClick={onAdd}>
       <span className="plus" aria-hidden="true">
         +
       </span>
-      Add calendar account
-    </MenuButton>
+      Add an account
+    </button>
   )
 }
 

@@ -223,7 +223,7 @@ export function App(props: Props): JSX.Element {
           {/* These stay in place while the calendar lists under them scroll. */}
           <div className="sidebar-fixed">
             <PersonSearch onLookUpPerson={props.sources.onLookUpPerson} />
-            <AddAccount onAddAccount={props.sources.onAddAccount} onAddFeed={props.sources.onAddFeed} />
+            <AddAccount onAdd={props.sources.onAdd} />
           </div>
           <div className="sidebar-scroll" id="calendar-sources">
             <CalendarSources {...props.sources} />

@@ -1,6 +1,6 @@
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 
-import { clickMenuItem, choose, expect, signIn, test, settingsAt } from './app'
+import { accountFlow, clickMenuItem, choose, expect, signIn, test, settingsAt } from './app'
 
 async function openSettings(app: ElectronApplication, page: Page): Promise<Locator> {
   await clickMenuItem(app, 'settings')
@@ -107,11 +107,17 @@ test('toggles the sidebar with the button in the top bar', async ({ page }) => {
   await expect.poll(async () => left(page, '.sidebar')).toBeLessThan(width - 200)
 })
 
-test('closes the "Add calendar account" menu on a click anywhere else', async ({ page }) => {
+test('opens the steps that add calendars from "Add an account", without the steps of a first run', async ({ page }) => {
   await page.locator('#add-account').click()
-  const menu = page.getByRole('menu')
-  await expect(menu).toContainText('Calendar from a link')
-  // By position: while a menu is open, a press anywhere outside it goes to the menu's own layer.
-  await page.mouse.click(400, 400)
-  await expect(menu).toHaveCount(0)
+  const flow = accountFlow(page)
+  await expect(flow).toContainText('Where are your calendars?')
+  const dialog = await flow.elementHandle()
+  // This build has a Google project: the sign-in starts at once, and the calendars are the last step.
+  await flow.getByRole('button', { name: /^Google, signed in from MyCal/u }).click()
+  await expect(flow.getByRole('img', { name: 'Step 3 of 3' })).toBeVisible()
+  // One dialog from the first step to the last: a step changes what is in it, and nothing opens again.
+  expect(await flow.evaluate((now, first) => now === first, dialog)).toBe(true)
+  await flow.getByRole('button', { name: /^Show \d+ calendars?$/u }).click()
+  await expect(flow).toBeHidden()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })

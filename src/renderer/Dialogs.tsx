@@ -7,7 +7,7 @@ import { EventForm } from './kit/forms/EventForm'
 import type { EditorOptions, EditorResult } from './kit/forms/EventForm'
 import { Question } from './kit/forms/FormDialog'
 import type { Close } from './kit/forms/FormDialog'
-import { BlockForm, LinkForm, TextPrompt } from './kit/forms/SmallForms'
+import { BlockForm, TextPrompt } from './kit/forms/SmallForms'
 import { openPopup } from './popup'
 
 /** For recurring events: change only this occurrence or the whole series. */
@@ -62,10 +62,6 @@ export async function confirmAction(question: string, action: string, note?: str
     />
   ))
   return result === true
-}
-
-export async function openFeedDialog(): Promise<{ link: string; title: string } | null> {
-  return openPopup((close) => <LinkForm close={close} />)
 }
 
 /** Asks for a line of text, or with `several` for a few. Resolves with the trimmed text, or null when cancelled. */

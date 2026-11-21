@@ -50,7 +50,7 @@ function Sidebar({ errors = [], mac }: { errors?: SourceError[]; mac: MacCalenda
     <aside className="sidebar" style={{ width: 248, height: '100vh', paddingTop: 12 }}>
       <div className="sidebar-fixed">
         <PersonSearch suggestions={[]} onQuery={nothing} onLookUpPerson={nothing} />
-        <AddAccount onAddAccount={nothing} onAddFeed={nothing} />
+        <AddAccount onAdd={nothing} />
       </div>
       <div className="sidebar-scroll">
         <CalendarList
@@ -65,7 +65,7 @@ function Sidebar({ errors = [], mac }: { errors?: SourceError[]; mac: MacCalenda
           onReorder={setOrder}
           onAddAccount={nothing}
           onRemoveAccount={nothing}
-          onAddFeed={nothing}
+          onAdd={nothing}
           onRemoveFeed={nothing}
           onLookUpPerson={nothing}
           onRemovePerson={nothing}

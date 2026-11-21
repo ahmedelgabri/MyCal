@@ -182,10 +182,26 @@ export { expect }
 /** Signs in to the fake Google account through the real sign-in flow and waits for its calendars. */
 export async function signIn(page: Page): Promise<void> {
   await page.locator('#add-account').click()
-  await page.getByRole('menuitem', { name: 'Google' }).click()
+  const flow = accountFlow(page)
+  await flow.getByRole('button', { name: /^Google, signed in from MyCal/u }).click()
+  // The account's calendars, all to be shown.
+  await flow.getByRole('button', { name: /^Show \d+ calendars?$/u }).click()
+  // Gone for good, not only on its way out: a dialog that still leaves takes the clicks meant for the calendar.
+  await expect(page.locator('[data-dialog]')).toHaveCount(0)
   await expect(page.locator('#account-list')).toContainText(EMAIL)
-  // The menu is gone a moment after the choice; a key pressed while it still closes goes to the menu.
-  await expect(page.getByRole('menu')).toHaveCount(0)
+}
+
+/** The steps that add calendars, opened from "Add an account" in the sidebar. */
+export const accountFlow = (page: Page): Locator => page.getByRole('dialog', { name: 'Add an account' })
+
+/** Adds a calendar from a link through the account flow, as far as the flow lets it. */
+export async function addLink(page: Page, link: string): Promise<Locator> {
+  await page.locator('#add-account').click()
+  const flow = accountFlow(page)
+  await flow.getByRole('button', { name: /^A calendar from a link/u }).click()
+  await flow.getByLabel('Link to the calendar').fill(link)
+  await flow.getByRole('button', { name: 'Check the link' }).click()
+  return flow
 }
 
 export async function pick(scope: Locator, label: string, option: string): Promise<void> {

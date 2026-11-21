@@ -15,9 +15,10 @@ import {
 /** How far it is, in pixels, from January of a year to January of the next in the year view. */
 const yearHeight = async (page: import('@playwright/test').Page, year: number): Promise<number> =>
   page.evaluate((from) => {
-    const top = (of: number): number =>
-      document.querySelector(`[role="table"][data-date="${of}-01"]`)?.getBoundingClientRect().top ?? Number.NaN
-    return top(from + 1) - top(from)
+    const [top = Number.NaN, next = Number.NaN] = [from, from + 1].map(
+      (of) => document.querySelector(`[role="table"][data-date="${of}-01"]`)?.getBoundingClientRect().top,
+    )
+    return next - top
   }, year)
 
 const dates = async (page: import('@playwright/test').Page): Promise<string> => (await shownDays(page)).join(',')

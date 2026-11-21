@@ -162,7 +162,7 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 
 | To | Do this |
 | --- | --- |
-| Add calendars | **Add calendar account** in the sidebar: Google, or a calendar from a private iCal link (read-only, fetched every 15 minutes). **Connect calendars on this Mac** adds the ones in macOS Calendar. |
+| Add calendars | **Add an account** in the sidebar takes you through it step by step: the calendars on this Mac, Google, or a calendar from a private iCal link (read-only, fetched every 15 minutes). |
 | Show or hide one | Click it in the sidebar. A right-click has more: show only this one, color, notifications. |
 | Order them | Drag an account, or a calendar inside its account. Of the copies of one event, the calendar listed first is on top. |
 | See another person's calendar | Type their mail address in the field under the mini calendar. Without sharing you see only when they are busy. |

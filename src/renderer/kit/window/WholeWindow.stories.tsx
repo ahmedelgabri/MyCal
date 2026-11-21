@@ -153,7 +153,7 @@ function Window({ bare = false }: { bare?: boolean }): JSX.Element {
         </section>
         <div className="sidebar-fixed">
           <PersonSearch suggestions={[]} onQuery={nothing} onLookUpPerson={nothing} />
-          <AddAccount onAddAccount={nothing} onAddFeed={nothing} />
+          <AddAccount onAdd={nothing} />
         </div>
         <div className="sidebar-scroll">
           <CalendarList
@@ -171,7 +171,7 @@ function Window({ bare = false }: { bare?: boolean }): JSX.Element {
             onReorder={setOrder}
             onAddAccount={nothing}
             onRemoveAccount={nothing}
-            onAddFeed={nothing}
+            onAdd={nothing}
             onRemoveFeed={nothing}
             onLookUpPerson={nothing}
             onRemovePerson={nothing}

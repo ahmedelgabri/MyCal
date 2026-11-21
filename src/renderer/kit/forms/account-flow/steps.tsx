@@ -21,11 +21,11 @@ import {
   Todo,
   Way,
   WayTag,
-  WelcomeShell,
+  FlowShell,
 } from './parts'
 
 /** What every step needs to draw itself: the sky, where it is on its path, and the ways out. */
-export type Frame = Pick<ShellProps, 'hour' | 'sky' | 'at' | 'of' | 'onClose'> & { onBack: () => void }
+export type Frame = Pick<ShellProps, 'hour' | 'sky' | 'at' | 'of'> & { onBack: () => void }
 
 const frameOf = (
   { onBack, ...frame }: Frame,
@@ -37,15 +37,26 @@ const frameOf = (
 
 export type Source = 'mac' | 'google' | 'link'
 
-/** The same first step for everyone: where are your calendars? */
-export function StartStep({ frame, onPick }: { frame: Frame; onPick: (source: Source) => void }): JSX.Element {
+/**
+ * The first step: where are the calendars? At the first run it greets; later, opened from the sidebar, it
+ * says what it is for.
+ */
+export function StartStep({
+  frame,
+  firstRun,
+  onPick,
+}: {
+  frame: Frame
+  firstRun: boolean
+  onPick: (source: Source) => void
+}): JSX.Element {
   return (
-    <WelcomeShell
-      {...frameOf(frame, 'Not now')}
-      head={greeting(frame.hour)}
-      sub="All your calendars in one quiet window."
+    <FlowShell
+      {...frameOf(frame, firstRun ? 'Not now' : 'Cancel')}
+      head={firstRun ? greeting(frame.hour) : 'Add an account'}
+      sub={firstRun ? 'All your calendars in one quiet window.' : 'From this Mac, from Google, or from a link.'}
       title="Where are your calendars?"
-      lead="Pick one to start. You can add the others later."
+      lead={firstRun ? 'Pick one to start. You can add the others later.' : 'Pick where the calendars are.'}
     >
       <Way
         glyph={<Mac />}
@@ -80,14 +91,14 @@ export function StartStep({ frame, onPick }: { frame: Frame; onPick: (source: So
           onPick('link')
         }}
       />
-    </WelcomeShell>
+    </FlowShell>
   )
 }
 
 /** Before macOS asks: what it will ask, and which answer MyCal needs. */
 export function MacAskStep({ frame, onAsk }: { frame: Frame; onAsk: () => void }): JSX.Element {
   return (
-    <WelcomeShell
+    <FlowShell
       {...frameOf(frame)}
       head="One permission"
       sub="macOS guards your calendars. It asks once."
@@ -103,7 +114,7 @@ export function MacAskStep({ frame, onAsk }: { frame: Frame; onAsk: () => void }
       <Hint>
         Choose <b>Allow Full Access</b>. With less, MyCal can add events but cannot show them.
       </Hint>
-    </WelcomeShell>
+    </FlowShell>
   )
 }
 
@@ -120,7 +131,7 @@ export function MacRefusedStep({
   onOtherWay: () => void
 }): JSX.Element {
   return (
-    <WelcomeShell
+    <FlowShell
       {...frameOf(frame)}
       head="No access yet"
       sub="This is fixed in one place in macOS."
@@ -149,7 +160,7 @@ export function MacRefusedStep({
         </Button>
         <Button onClick={onCheck}>Check again</Button>
       </div>
-    </WelcomeShell>
+    </FlowShell>
   )
 }
 
@@ -174,7 +185,7 @@ export function PickStep({
 }): JSX.Element {
   const found = groups.reduce((count, group) => count + group.calendars.length, 0)
   return (
-    <WelcomeShell
+    <FlowShell
       {...frameOf(frame)}
       head={`${counted(found, 'calendar')} found`}
       sub={sub}
@@ -187,7 +198,7 @@ export function PickStep({
       }
     >
       <CalendarPick groups={groups} shown={shown} onToggle={onToggle} />
-    </WelcomeShell>
+    </FlowShell>
   )
 }
 
@@ -202,7 +213,7 @@ export function GoogleProjectStep({
   onHaveClient: () => void
 }): JSX.Element {
   return (
-    <WelcomeShell
+    <FlowShell
       {...frameOf(frame)}
       head="A project of your own"
       sub="Google lets an app sign in only through a project."
@@ -224,7 +235,7 @@ export function GoogleProjectStep({
         With a personal Google account you can also add it in macOS and use “Calendars on this Mac”. That needs no
         project.
       </Hint>
-    </WelcomeShell>
+    </FlowShell>
   )
 }
 
@@ -246,7 +257,7 @@ export function GoogleValuesStep({
   onSave: () => void
 }): JSX.Element {
   return (
-    <WelcomeShell
+    <FlowShell
       {...frameOf(frame)}
       head="Two values"
       sub="From the page “Clients” of your project."
@@ -282,14 +293,14 @@ export function GoogleValuesStep({
         />
       </Row>
       <Hint>Lost the secret? In the Google console, add a new one to the same client.</Hint>
-    </WelcomeShell>
+    </FlowShell>
   )
 }
 
 /** The sign-in goes on in the browser; this step waits for it. */
 export function GoogleWaitingStep({ frame, onOpenAgain }: { frame: Frame; onOpenAgain: () => void }): JSX.Element {
   return (
-    <WelcomeShell
+    <FlowShell
       {...frameOf(frame, 'Cancel')}
       head="Over to your browser"
       sub="Google asks which account, then what MyCal may do."
@@ -306,7 +317,7 @@ export function GoogleWaitingStep({ frame, onOpenAgain }: { frame: Frame; onOpen
         Google may say that it has not verified this app. That is your own project: choose <b>Advanced</b>, then{' '}
         <b>Go to MyCal</b>.
       </Hint>
-    </WelcomeShell>
+    </FlowShell>
   )
 }
 
@@ -324,7 +335,7 @@ export function GoogleRefusedStep({
   onGuide: () => void
 }): JSX.Element {
   return (
-    <WelcomeShell
+    <FlowShell
       {...frameOf(frame)}
       head="Not signed in"
       sub="Google sent MyCal away. The reason is on the right."
@@ -349,7 +360,7 @@ export function GoogleRefusedStep({
         </Button>
         <Button onClick={onGuide}>Open the guide</Button>
       </div>
-    </WelcomeShell>
+    </FlowShell>
   )
 }
 
@@ -421,7 +432,7 @@ export function LinkStep({
     )
   }
   return (
-    <WelcomeShell
+    <FlowShell
       {...frameOf(frame)}
       {...words}
       action={
@@ -450,7 +461,7 @@ export function LinkStep({
           “Secret address in iCal format”.
         </Hint>
       )}
-    </WelcomeShell>
+    </FlowShell>
   )
 }
 
@@ -474,7 +485,7 @@ export function FewSettingsStep({
   onContinue: () => void
 }): JSX.Element {
   return (
-    <WelcomeShell
+    <FlowShell
       {...frameOf(frame)}
       head="Almost there"
       sub="Three choices. Each one is in Settings later."
@@ -518,7 +529,7 @@ export function FewSettingsStep({
           />
         </SettingRow>
       </div>
-    </WelcomeShell>
+    </FlowShell>
   )
 }
 
@@ -536,7 +547,7 @@ export function TipsStep({
   onOpen: () => void
 }): JSX.Element {
   return (
-    <WelcomeShell
+    <FlowShell
       {...frameOf(frame)}
       head="Your week is ready"
       sub={`${counted(calendars, 'calendar')}, ${counted(events, 'event')} this week.`}
@@ -565,6 +576,6 @@ export function TipsStep({
           { mark: <Plus />, name: 'More accounts', note: 'With the plus in the sidebar, at any time.' },
         ]}
       />
-    </WelcomeShell>
+    </FlowShell>
   )
 }

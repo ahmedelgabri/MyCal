@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState, type JSX } from 'react'
 
-import type { PickGroup } from './parts'
+import { FlowDialog, type PickGroup } from './parts'
 import {
   FewSettingsStep,
   type Frame,
@@ -17,25 +17,41 @@ import {
   TipsStep,
 } from './steps'
 
-const meta = { title: 'Forms/First run', parameters: { layout: 'fullscreen' } } satisfies Meta
+const nothing = (): undefined => undefined
+
+/** Every step is drawn in the dialog that the flow keeps open from its first step to its last. */
+const meta = {
+  title: 'Forms/Account flow',
+  parameters: { layout: 'fullscreen' },
+  decorators: [
+    (Story): JSX.Element => (
+      <FlowDialog name="Welcome to MyCal" onClose={nothing}>
+        <Story />
+      </FlowDialog>
+    ),
+  ],
+} satisfies Meta
 export default meta
 type Story = StoryObj<typeof meta>
 
-const nothing = (): undefined => undefined
 const at = (step: number, of: number, hour = 9): Frame => ({
   hour,
   sky: true,
   at: step,
   of,
-  onClose: nothing,
   onBack: nothing,
 })
 
-/** The same first step for everyone. */
-export const Start: Story = { render: (): JSX.Element => <StartStep frame={at(1, 5)} onPick={nothing} /> }
+/** The first run starts here, with a greeting. */
+export const Start: Story = { render: (): JSX.Element => <StartStep frame={at(1, 5)} firstRun onPick={nothing} /> }
 /** For the user who turned the sky off, and late in the day. */
 export const StartWithoutSky: Story = {
-  render: (): JSX.Element => <StartStep frame={{ ...at(1, 5, 21), sky: false }} onPick={nothing} />,
+  render: (): JSX.Element => <StartStep frame={{ ...at(1, 5, 21), sky: false }} firstRun onPick={nothing} />,
+}
+
+/** Opened from "Add an account" in the sidebar, by someone who has calendars already. */
+export const StartForOneMoreAccount: Story = {
+  render: (): JSX.Element => <StartStep frame={at(1, 2)} firstRun={false} onPick={nothing} />,
 }
 
 export const MacPermission: Story = { render: (): JSX.Element => <MacAskStep frame={at(2, 5)} onAsk={nothing} /> }

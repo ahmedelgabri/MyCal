@@ -1,4 +1,4 @@
-import { expect, test, today, calendarEvents, eventDetails } from './app'
+import { addLink, expect, test, today, calendarEvents, eventDetails } from './app'
 
 const stamp = (iso: string): string => iso.replaceAll(/[-:]|\.\d{3}/gu, '')
 
@@ -23,11 +23,9 @@ test('subscribes to a calendar by its link, shows it read-only, follows it and r
 }) => {
   google.feeds['work.ics'] = feed('Design review')
 
-  await page.locator('#add-account').click()
-  await page.getByRole('menuitem', { name: 'Calendar from a link…' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add a calendar from a link' })
-  await dialog.getByLabel('Link').fill(`${google.url}/feeds/work.ics`)
-  await dialog.getByRole('button', { name: 'Add' }).click()
+  const flow = await addLink(page, `${google.url}/feeds/work.ics`)
+  await flow.getByRole('button', { name: 'Add calendar' }).click()
+  await expect(flow).toBeHidden()
 
   // Named after the feed's own name, with the host its link points to.
   const section = page.locator('#feed-section')
@@ -61,17 +59,12 @@ test('subscribes to a calendar by its link, shows it read-only, follows it and r
 
 test('refuses a link that gives no calendar, and plain http', async ({ page, google }) => {
   google.feeds['page.html'] = '<html>Sign in</html>'
-  const add = async (link: string): Promise<void> => {
-    await page.locator('#add-account').click()
-    await page.getByRole('menuitem', { name: 'Calendar from a link…' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Add a calendar from a link' })
-    await dialog.getByLabel('Link').fill(link)
-    await dialog.getByRole('button', { name: 'Add' }).click()
-  }
-  await add(`${google.url}/feeds/page.html`)
-  await expect(page.locator('#toast')).toContainText('The link does not give a calendar.')
+  const flow = await addLink(page, `${google.url}/feeds/page.html`)
+  await expect(flow).toContainText('The link does not give a calendar.')
+  await flow.getByLabel('Link to the calendar').fill('http://example.com/calendar.ics')
+  await flow.getByRole('button', { name: 'Check the link' }).click()
+  await expect(flow).toContainText('MyCal only reads calendars from https links.')
+  await flow.getByRole('button', { name: 'Back' }).click()
+  await flow.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.locator('#feed-section')).toHaveCount(0)
-
-  await add('http://example.com/calendar.ics')
-  await expect(page.locator('#toast')).toContainText('MyCal only reads calendars from https links.')
 })

@@ -10,12 +10,13 @@ import { createRoot } from 'react-dom/client'
 
 import { isFeedSource } from '../shared/sources'
 import type { ImportFile, MacCalendars, Provider, SyncStatus } from '../shared/types'
+import { openAccountFlow } from './AccountFlow'
 import { App, type ToastState } from './App'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openColorPicker } from './ColorPicker'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
-import { confirmAction, openFeedDialog } from './Dialogs'
+import { confirmAction } from './Dialogs'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
@@ -32,7 +33,6 @@ import type { ShortcutDeps } from './shortcuts'
 import { createSources, macCalendarsQuery } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
-import { openWelcome } from './Welcome'
 import { zoneHandlers } from './zone-actions'
 
 /** Looks up an element by id and checks its type, so a renamed id fails loudly. */
@@ -362,8 +362,8 @@ flushSync(() => {
         onRemoveAccount: (account) => {
           void removeAccount(account)
         },
-        onAddFeed: () => {
-          void addFeed()
+        onAdd: () => {
+          void accountFlow(false)
         },
         onLookUpPerson: (address) => {
           void lookUpPerson(address, true)
@@ -484,18 +484,6 @@ async function changePeople(change: () => Promise<void>): Promise<void> {
   try {
     await change()
     await refreshAccounts()
-  } catch (error) {
-    toast(errorText(error))
-  }
-}
-
-async function addFeed(): Promise<void> {
-  const asked = await openFeedDialog()
-  if (asked === null) return
-  try {
-    const feed = await window.calendar.addFeed(asked.link, asked.title)
-    await loadFeeds()
-    toast(`Added ${feed.title}`)
   } catch (error) {
     toast(errorText(error))
   }
@@ -638,17 +626,20 @@ if (settings.get().suggestMacContacts) {
   if (access !== 'granted') settings.update({ suggestMacContacts: false })
 }
 
-/** Takes a new user through the first run. */
-async function welcome(): Promise<void> {
-  await openWelcome({
-    settings,
-    sources,
-    refreshAccounts,
-    loadFeeds,
-    redraw: () => {
-      view.reload()
+/** Adds calendars step by step: for a new user as the first run, later from "Add an account". */
+async function accountFlow(firstRun: boolean): Promise<void> {
+  await openAccountFlow(
+    {
+      settings,
+      sources,
+      refreshAccounts,
+      loadFeeds,
+      redraw: () => {
+        view.reload()
+      },
     },
-  })
+    firstRun,
+  )
 }
 
 // The first start welcomes a new user, once. Kept before the answer: closing MyCal with the welcome open
@@ -656,5 +647,5 @@ async function welcome(): Promise<void> {
 if (readSetting(WELCOME_SEEN_KEY) === null) {
   writeSetting(WELCOME_SEEN_KEY, 'yes')
   const macAccess = queryClient.getQueryData<MacCalendars>(macCalendarsQuery.queryKey)?.access
-  if (sources.calendars().length === 0 && macAccess === 'notDetermined') await welcome()
+  if (sources.calendars().length === 0 && macAccess === 'notDetermined') await accountFlow(true)
 }

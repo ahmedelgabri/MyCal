@@ -50,7 +50,7 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 - [ ] **Google contacts:** after the steps in the README (People API and three scopes), turn on "Suggest guests from Google contacts". The browser opens once per account. Typing a few letters of a contact's name in the guest field suggests them.
 - [ ] **Contacts on this Mac:** turn on "Suggest guests from Contacts on this Mac". macOS asks for access once. A contact that is only on this Mac is suggested.
 - [ ] **A colleague's calendar:** under People, type the address of someone whose calendar is shared with you. Their events show. Type someone whose calendar is not shared: only "Busy" shows.
-- [ ] **A calendar from a link:** in Google Calendar, copy a calendar's "Secret address in iCal format" and add it with "Calendar from a link…". Its events show, a series included, at the right local times.
+- [ ] **A calendar from a link:** in Google Calendar, copy a calendar's "Secret address in iCal format" and add it with "Add an account", "A calendar from a link". Its events show, a series included, at the right local times.
 - [ ] **Copies:** an invitation that is on two of your calendars shows as one stack in the week view, and as one bar with two stripes in the month view.
 
 ## The app itself
@@ -68,4 +68,4 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 - [ ] **Debug info:** Help > Copy Debug Info, paste it somewhere. It has no event title, calendar name or mail address.
 - [ ] **Open at login:** turn on "Open at login, in the menu bar", log out and in. MyCal is in the menu bar with no window.
 - [ ] **Undo a delete:** delete an event and click "Undo": it is back, and Google Calendar in the browser never lost it. Delete it again and quit MyCal within 5 seconds: the event is gone in Google Calendar.
-- [ ] **First run:** in a new profile, pick "Calendars on this Mac" and click Don't Allow in the macOS prompt. MyCal says where to allow it. Allow MyCal in System Settings and come back: the step moves on by itself to the calendars found. Do the same for Google with a project in Testing and an account that is no test user: MyCal shows Google's answer and "Sign in again".
+- [ ] **Account flow, as the first run:** in a new profile, pick "Calendars on this Mac" and click Don't Allow in the macOS prompt. MyCal says where to allow it. Allow MyCal in System Settings and come back: the step moves on by itself to the calendars found. Do the same for Google with a project in Testing and an account that is no test user: MyCal shows Google's answer and "Sign in again".

@@ -10,7 +10,7 @@ import { GoogleForm } from './GoogleForm'
 import { GuestSuggestionsSetup } from './GuestSuggestionsSetup'
 import { ImportForm } from './ImportForm'
 import { SettingsForm } from './SettingsForm'
-import { BlockForm, LinkForm, TextPrompt } from './SmallForms'
+import { BlockForm, TextPrompt } from './SmallForms'
 
 const meta = { title: 'Forms', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -102,8 +102,6 @@ export const EventOnThisMac: Story = {
 export const BlockTime: Story = {
   render: (): JSX.Element => <BlockForm title="Design review" calendars={CALENDARS} close={nothing} />,
 }
-
-export const CalendarFromALink: Story = { render: (): JSX.Element => <LinkForm close={nothing} /> }
 
 export const OneLineOfText: Story = {
   render: (): JSX.Element => (

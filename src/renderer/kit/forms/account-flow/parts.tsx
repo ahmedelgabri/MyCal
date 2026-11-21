@@ -28,16 +28,42 @@ export interface ShellProps {
   of: number
   /** The button at the right of the foot. */
   action?: ReactNode
-  /** The window's own way out: Escape. */
-  onClose: () => void
   children: ReactNode
 }
 
 /**
- * One step of the first run: the sky and a few large words on the left, the step on the right, and a foot
- * with the way back, where the user is, and the way on.
+ * The dialog of the account flow. It stays open from the first step to the last: a step changes what is
+ * in it, so nothing closes and opens again on the way.
  */
-export function WelcomeShell({
+export function FlowDialog({
+  name,
+  onClose,
+  children,
+}: {
+  /** What the dialog is called for a screen reader: "Welcome to MyCal" at the first run, "Add an account" later. */
+  name: string
+  /** The window's own way out: Escape. */
+  onClose: () => void
+  children: ReactNode
+}): JSX.Element {
+  return (
+    <Dialog
+      title={name}
+      hideTitle
+      keepOnClickOutside
+      onClose={onClose}
+      className="min-h-[470px] w-[780px] max-w-[calc(100%-2rem)] grid-cols-[290px_1fr] gap-0 overflow-hidden p-0"
+    >
+      {children}
+    </Dialog>
+  )
+}
+
+/**
+ * One step of the account flow, inside its dialog: the sky and a few large words on the left, the step on
+ * the right, and a foot with the way back, where the user is, and the way on.
+ */
+export function FlowShell({
   hour,
   sky,
   head,
@@ -48,17 +74,10 @@ export function WelcomeShell({
   at,
   of,
   action,
-  onClose,
   children,
 }: ShellProps): JSX.Element {
   return (
-    <Dialog
-      title="Welcome to MyCal"
-      hideTitle
-      keepOnClickOutside
-      onClose={onClose}
-      className="min-h-[470px] w-[780px] max-w-[calc(100%-2rem)] grid-cols-[290px_1fr] gap-0 overflow-hidden p-0"
-    >
+    <>
       <div
         className={cn(
           'relative isolate flex flex-col justify-between px-6 pt-[22px] pb-6',
@@ -96,7 +115,7 @@ export function WelcomeShell({
           {action ?? <span className="w-16" />}
         </div>
       </div>
-    </Dialog>
+    </>
   )
 }
 
