@@ -558,7 +558,8 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.googleClient, async () => googleClient.status())
   ipcMain.handle(channels.saveGoogleClient, async (_e, client: GoogleClient | null) => googleClient.save(client))
   ipcMain.handle(channels.copyText, async (_e, text: string) => desktop.copy(text))
-  ipcMain.handle(channels.appVersion, () => app.getVersion())
+  ipcMain.handle(channels.appVersion, () => testMode?.updates.version ?? app.getVersion())
+  ipcMain.handle(channels.copyDebugInfo, copyDebugInfo)
 
   ipcMain.handle(channels.setCalendarColor, async (_e, sourceId: string, color: string) =>
     isFeedSource(sourceId)

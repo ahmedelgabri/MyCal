@@ -47,3 +47,9 @@ export const Office = icon('M3.5 2.5h9v11h-9zM6 5.5h1M9 5.5h1M6 8h1M9 8h1M7 13.5
 export const LinkIcon = icon(
   'M7 9a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8M9 7a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8',
 )
+export const Bell = icon('M4 11V7.5a4 4 0 0 1 8 0V11l1.2 1.5H2.8zM6.5 14h3')
+export const Keys = icon(
+  'M3.5 4h9a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4.5 7h.01M7 7h.01M9.5 7h.01M12 7h.01M5 9.5h6',
+)
+export const Info = icon(`${circle(8, 8, 5.5)}M8 7.5V11M8 5.2v.01`)
+export const Looks = icon(`${circle(8, 8, 5.5)}M8 2.5v11M8 5h4.3M8 8h5.5M8 11h4.3`)

@@ -1,4 +1,4 @@
-import { clickMenuItem, expect, test, DAY_NUMBER } from './app'
+import { clickMenuItem, expect, settingsAt, test, DAY_NUMBER } from './app'
 
 const cask = (version: string): string => `cask "mycal" do\n  version "${version}"\n  sha256 "abc"\nend\n`
 
@@ -37,10 +37,23 @@ test('does not look when Settings turns it off, and says nothing for the release
   await clickMenuItem(app, 'settings')
   await page
     .getByRole('dialog', { name: 'Settings' })
-    .getByRole('switch', { name: 'Tell me when a newer MyCal is out' })
+    .getByRole('switch', { name: 'Tell me about new versions' })
     .click()
   await page.keyboard.press('Escape')
   await page.reload()
   await expect(page.locator(DAY_NUMBER).first()).toBeVisible()
   await expect(page.locator('#update-banner')).toHaveCount(0)
+})
+
+test('looks for a newer MyCal when asked in Settings, and says what it found', async ({ app, page, google }) => {
+  google.cask = cask('0.2.0-412.g1a2b3c4')
+  await clickMenuItem(app, 'settings')
+  const about = await settingsAt(page, 'About')
+  await expect(about).toContainText('Version 0.2.0-412.g1a2b3c4')
+  await about.getByRole('button', { name: 'Check now' }).click()
+  await expect(about).toContainText('Up to date.')
+
+  google.cask = cask('0.2.0-413.gabcdef1')
+  await about.getByRole('button', { name: 'Check now' }).click()
+  await expect(about).toContainText('MyCal 0.2.0-413.gabcdef1 is out.')
 })

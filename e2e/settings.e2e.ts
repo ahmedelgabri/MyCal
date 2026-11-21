@@ -5,7 +5,7 @@ import {
   expect,
   hourHeight,
   inView,
-  pick,
+  choose,
   shownDays,
   signIn,
   test,
@@ -58,8 +58,8 @@ test('switches to 12 hour time and a Sunday week start', async ({ app, page }) =
 
   await openSettings(app)
   const dialog = await settingsAt(page, 'Calendar')
-  await pick(dialog, 'Time format', '12 hour (1:00 PM)')
-  await pick(dialog, 'Week starts on', 'Sunday')
+  await choose(dialog, 'Time format', '1:00 PM')
+  await choose(dialog, 'Week starts on', 'Sunday')
 
   await expect(page.locator('.nt-slot-label', { hasText: '8 AM' })).toHaveCount(1)
   await expect.poll(async () => (await inView(page, '.dh-weekday'))[0]).toBe('Sun')
@@ -93,7 +93,7 @@ test('changes the theme, and keeps it', async ({ app, page }) => {
   // Classic until the user picks another.
   await expect.poll(font).toContain('Inter')
   await openSettings(app)
-  await pick(await settingsAt(page, 'Appearance'), 'Theme', 'Pebble')
+  await choose(await settingsAt(page, 'Appearance'), 'Theme', 'Pebble')
   await expect.poll(font).toContain('Figtree')
   await page.reload()
   await expect.poll(font).toContain('Figtree')
@@ -108,16 +108,14 @@ test('animates as macOS says until told otherwise, and has a faster feel', async
 
   await openSettings(app)
   const dialog = await settingsAt(page, 'Appearance')
-  await pick(dialog, 'Animations', 'On')
+  await choose(dialog, 'Animations', 'On')
   await expect.poll(async () => Number(await token('--mc-from'))).toBe(0.95)
-  await pick(dialog, 'Animation feel', 'Snappy')
+  await choose(dialog, 'Feel', 'Snappy')
   await expect.poll(async () => Number(await token('--mc-k'))).toBe(0.55)
 
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await pick(dialog, 'Animations', 'Off')
+  await choose(dialog, 'Animations', 'Off')
   await expect.poll(async () => Number(await token('--mc-from'))).toBe(1)
-  // With animations off there is no feel to choose.
-  await expect(dialog.getByLabel('Animation feel')).toHaveCount(0)
 })
 
 test('draws a sky behind the logo until the user turns it off', async ({ app, page }) => {
@@ -125,7 +123,7 @@ test('draws a sky behind the logo until the user turns it off', async ({ app, pa
   await expect(sky).toBeVisible()
   await openSettings(app)
   const dialog = await settingsAt(page, 'Appearance')
-  await dialog.getByRole('switch', { name: 'Sky behind the logo, by the time of day' }).uncheck()
+  await dialog.getByRole('switch', { name: 'Sky behind the logo' }).uncheck()
   await expect(sky).toHaveCount(0)
 })
 
@@ -135,8 +133,8 @@ test('switches between light and dark', async ({ app, page }) => {
   await expect.poll(theme).toBe('system')
   await openSettings(app)
   const dialog = await settingsAt(page, 'Appearance')
-  await pick(dialog, 'Light or dark', 'Dark')
+  await choose(dialog, 'Light or dark', 'Dark')
   await expect.poll(theme).toBe('dark')
-  await pick(dialog, 'Light or dark', 'Light')
+  await choose(dialog, 'Light or dark', 'Light')
   await expect.poll(theme).toBe('light')
 })

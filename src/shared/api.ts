@@ -89,6 +89,8 @@ export interface CalendarApi {
   copyText(text: string): Promise<void>
   /** The MyCal that runs, such as "0.2.0-260.g1a2b3c4". */
   appVersion(): Promise<string>
+  /** Copies details about this Mac and MyCal for a problem report, without events, names or addresses. */
+  copyDebugInfo(): Promise<void>
   /** Where the Google client ID and secret come from. */
   googleClient(): Promise<GoogleClientStatus>
   /** Saves the user's own Google client, encrypted; null removes it. */
@@ -178,6 +180,7 @@ export const channels = {
   setCalendarColor: 'calendars:set-color',
   copyText: 'clipboard:write',
   appVersion: 'app:version',
+  copyDebugInfo: 'app:copy-debug-info',
   googleClient: 'google-client:status',
   saveGoogleClient: 'google-client:save',
   setMenuShortcuts: 'menu:set-shortcuts',

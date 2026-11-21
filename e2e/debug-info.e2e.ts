@@ -1,4 +1,4 @@
-import { clickMenuItem, desktop, EMAIL, expect, signIn, test, calendarEvents } from './app'
+import { clickMenuItem, desktop, EMAIL, expect, signIn, test, calendarEvents, settingsAt } from './app'
 
 test('copies debug info without events or addresses, and opens a new issue', async ({ app, page, google }) => {
   await signIn(page)
@@ -15,6 +15,11 @@ test('copies debug info without events or addresses, and opens a new issue', asy
   expect(report).toContain('Sync offline')
   expect(report).not.toContain(EMAIL)
   expect(report).not.toContain('Standup')
+
+  await clickMenuItem(app, 'settings')
+  await (await settingsAt(page, 'About')).getByRole('button', { name: 'Copy debug info' }).click()
+  await expect(page.locator('#toast')).toContainText('Debug info copied')
+  await page.keyboard.press('Escape')
 
   await clickMenuItem(app, 'report-problem')
   await expect

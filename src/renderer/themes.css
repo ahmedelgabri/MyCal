@@ -150,6 +150,8 @@
   --mc-off-hatch: 0%;
   --mc-ev-ink: 100%;
   --mc-check-r: 50%;
+  --mc-group: var(--mc-field);
+  --mc-group-line: transparent;
   --mc-main-r: 20px;
   --mc-main-shadow: 0 0 0 1px var(--mc-line), 0 12px 32px -18px light-dark(#3a2a6e59, #000000cc);
   --mc-today-wash: color-mix(in oklab, var(--mc-accent) 5%, transparent);

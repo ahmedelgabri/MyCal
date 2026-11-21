@@ -193,6 +193,11 @@ export async function pick(scope: Locator, label: string, option: string): Promi
   await scope.page().getByRole('option', { name: option, exact: true }).click()
 }
 
+/** Picks one of a few choices that are all in view. */
+export async function choose(scope: Locator, label: string, option: string): Promise<void> {
+  await scope.getByRole('radiogroup', { name: label }).getByRole('radio', { name: option, exact: true }).click()
+}
+
 /**
  * The text of each match that is in view sideways in the calendar. The day and week views draw more days
  * than fit, for panning, so a plain locator also finds the days off to both sides.

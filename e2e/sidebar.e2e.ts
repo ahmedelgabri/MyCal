@@ -1,6 +1,6 @@
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 
-import { clickMenuItem, expect, pick, signIn, test, settingsAt } from './app'
+import { clickMenuItem, choose, expect, signIn, test, settingsAt } from './app'
 
 async function openSettings(app: ElectronApplication, page: Page): Promise<Locator> {
   await clickMenuItem(app, 'settings')
@@ -28,7 +28,7 @@ test('puts the sidebar on the right by default, and on the left when asked', asy
 
   await openSettings(app, page)
   const dialog = await settingsAt(page, 'Appearance')
-  await pick(dialog, 'Position', 'Left')
+  await choose(dialog, 'Position', 'Left')
   await expect.poll(async () => left(page, '.sidebar')).toBeLessThan(await left(page, '.main'))
 })
 

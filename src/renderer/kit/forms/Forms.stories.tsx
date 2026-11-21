@@ -206,6 +206,8 @@ function Settings(): JSX.Element {
         setMacContactSuggestions: async () => false,
         openContactsPrivacySettings: nothing,
         openGoogleSetup: nothing,
+        copyDebugInfo: nothing,
+        checkForUpdate: async () => 'Up to date.',
       }}
       accounts={[
         { name: 'lena@studio.example', detail: 'Google, 3 calendars' },

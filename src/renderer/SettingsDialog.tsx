@@ -28,6 +28,14 @@ function actionsFor(store: SettingsStore): SettingsActions {
     openGoogleSetup: () => {
       void openGoogleSetup()
     },
+    copyDebugInfo: () => {
+      void window.calendar.copyDebugInfo()
+    },
+    checkForUpdate: async () =>
+      window.calendar.checkForUpdate().then(
+        (update) => (update ? `MyCal ${update.version} is out.` : 'Up to date.'),
+        () => 'MyCal could not look. Try again later.',
+      ),
   }
 }
 

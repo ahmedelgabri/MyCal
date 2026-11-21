@@ -60,6 +60,7 @@ const api: CalendarApi = {
   setCalendarColor: async (sourceId, color) => invoke('setCalendarColor', sourceId, color),
   copyText: async (text) => invoke('copyText', text),
   appVersion: async () => invoke('appVersion'),
+  copyDebugInfo: async () => invoke('copyDebugInfo'),
   googleClient: async () => invoke('googleClient'),
   saveGoogleClient: async (client) => invoke('saveGoogleClient', client),
   setMenuShortcuts: async (keys) => invoke('setMenuShortcuts', keys),
