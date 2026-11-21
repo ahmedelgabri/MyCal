@@ -1,12 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
 import type { JSX } from 'react'
 
 import type { CalendarChoice, ImportedEvent } from '../../../shared/types'
+import { DEFAULT_SETTINGS } from '../../settings'
 import { EventForm } from './EventForm'
 import { Question } from './FormDialog'
 import { GoogleForm } from './GoogleForm'
 import { GuestSuggestionsSetup } from './GuestSuggestionsSetup'
 import { ImportForm } from './ImportForm'
+import { SettingsForm } from './SettingsForm'
 import { BlockForm, LinkForm, TextPrompt } from './SmallForms'
 import { Welcome } from './Welcome'
 
@@ -178,3 +181,28 @@ export const GuestSuggestions: Story = {
 }
 
 export const FirstRun: Story = { render: (): JSX.Element => <Welcome close={nothing} /> }
+
+function Settings(): JSX.Element {
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS)
+  return (
+    <SettingsForm
+      settings={settings}
+      onChange={(change) => {
+        setSettings((now) => ({ ...now, ...change }))
+      }}
+      actions={{
+        testNotification: nothing,
+        openNotificationSettings: nothing,
+        enableGuestSuggestions: async () => 'Guest suggestions are on.',
+        // As when macOS says no: the switch goes back and the form says what to do.
+        setMacContactSuggestions: async () => false,
+        openContactsPrivacySettings: nothing,
+        openGoogleSetup: nothing,
+      }}
+      onClose={nothing}
+    />
+  )
+}
+
+/** The switches and lists work. Turn on "Suggest guests from Contacts on this Mac" to see a refusal. */
+export const AllSettings: Story = { render: (): JSX.Element => <Settings /> }
