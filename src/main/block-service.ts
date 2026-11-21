@@ -20,7 +20,7 @@ export interface BlockService {
    * with automatic sync. Failures come back as warnings, since the original already changed.
    */
   follow: (change: EventChange) => Promise<string[]>
-  /** Deletes the original's blocks, then forgets every link that involves the event. */
+  /** Deletes the original's blocks, then forgets every link that involves the event, but those to blocks still there. */
   forget: (event: EventKey, start: string) => Promise<string[]>
   remove: (block: EventKey, start: string) => Promise<void>
 }
@@ -58,7 +58,9 @@ export function createBlockService(links: LinkStore, writerFor: (sourceId: strin
       const outcomes = await settle(await links.forSource(event), async ({ target }) =>
         writerFor(target.sourceId).delete(target.sourceId, target.id, start, 'this'),
       )
-      await links.removeEvent(event)
+      // A block that is still there stays linked: it is still shown as a block, and "Remove block" deletes it.
+      const left = outcomes.filter((outcome) => !outcome.ok).map((outcome) => outcome.item.target)
+      await links.removeEvent(event, left)
       return outcomes.flatMap((outcome) =>
         outcome.ok ? [] : [`A block on another calendar could not be deleted: ${errorMessage(outcome.error)}`],
       )
