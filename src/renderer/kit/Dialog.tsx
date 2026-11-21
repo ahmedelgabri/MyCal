@@ -4,6 +4,7 @@ import type { JSX, ReactNode, RefObject } from 'react'
 
 import { Button } from './Button'
 import { Cross } from './icons'
+import { useLeaving } from './Leaving'
 
 const WIDTHS = { question: 'max-w-sm', form: 'max-w-md', command: 'max-w-lg', wide: 'max-w-xl' } as const
 
@@ -40,9 +41,13 @@ export function Dialog({
   className?: string
   children?: ReactNode
 }): JSX.Element {
+  const { leaving, gone } = useLeaving()
   return (
     <BaseDialog.Root
-      open
+      open={!leaving}
+      onOpenChangeComplete={(open) => {
+        if (!open) gone()
+      }}
       disablePointerDismissal={keepOnClickOutside}
       onOpenChange={(open) => {
         if (!open) onClose()
@@ -54,6 +59,8 @@ export function Dialog({
           initialFocus={initialFocus}
           // What tells a dialog from a popover, which has the same role: keyboard shortcuts rest in a dialog.
           data-dialog
+          // On its way out it is no longer there for a screen reader, or for a test.
+          aria-hidden={leaving || undefined}
           className={cn(
             // One column that may shrink, and words that may break: no text can run out of the dialog,
             // and the dialog cannot run out of the window.

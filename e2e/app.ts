@@ -159,13 +159,15 @@ export const test = base.extend<Fixtures>({
       else localStorage.removeItem('welcome-seen')
     }, !welcome)
     const page = await app.firstWindow()
+    // The same on every machine: things animate, whatever this Mac's "Reduce motion" says.
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     // The first load may start before the script above is in place.
     await page.reload()
     page.on('pageerror', (error) => pageErrors.push(error.message))
     page.on('console', (message) => {
       if (message.type() === 'error') pageErrors.push(message.text())
     })
-    // By class, not by role: a dialog open at the start hides the calendar from role queries.
+    // Not by role: a dialog open at the start hides the calendar from role queries.
     await page.locator(DAY_NUMBER).first().waitFor()
     await use(page)
     pageErrors.push(...(await page.evaluate(() => (window as unknown as { e2eErrors: string[] }).e2eErrors)))

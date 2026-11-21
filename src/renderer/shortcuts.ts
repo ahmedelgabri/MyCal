@@ -57,7 +57,8 @@ function onKeyDown({ view, showDays, keys, selectedEvent, remove }: ShortcutDeps
   return (e) => {
     // While a dialog is open no key is a shortcut, wherever the focus is: a dialog takes the focus a
     // moment after it shows. An event's popover is no dialog in this sense: Delete removes the event it shows.
-    if (document.querySelector('[data-dialog]')) return
+    // One that is on its way out no longer counts: a key right after Escape is for the calendar.
+    if (document.querySelector('[data-dialog]:not([aria-hidden])')) return
     // Typing in a field or an open list is not a shortcut either.
     if (
       e.target instanceof Element &&

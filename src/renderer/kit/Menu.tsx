@@ -3,6 +3,7 @@ import { useRef } from 'react'
 import type { JSX, ReactNode } from 'react'
 
 import type { ContextMenuItem } from '../../shared/types'
+import { useLeaving } from './Leaving'
 
 const POPUP =
   'mc-appear min-w-44 max-w-(--available-width) rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none'
@@ -72,9 +73,13 @@ export function Menu({
     closed.current = true
     onClose(id)
   }
+  const { leaving, gone } = useLeaving()
   return (
     <BaseMenu.Root
-      open
+      open={!leaving}
+      onOpenChangeComplete={(open) => {
+        if (!open) gone()
+      }}
       onOpenChange={(open) => {
         if (!open) finish(null)
       }}

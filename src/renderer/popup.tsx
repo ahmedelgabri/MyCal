@@ -1,25 +1,43 @@
 import { createStore, useSelector } from '@tanstack/react-store'
-import { Fragment, type JSX } from 'react'
+import type { JSX } from 'react'
 import { flushSync } from 'react-dom'
 
-const open = createStore<{ id: number; element: JSX.Element }[]>([])
+import { LeavingContext } from './kit/Leaving'
+
+interface Popup {
+  id: number
+  element: JSX.Element
+  /** Closed, and still on the page while it animates out. */
+  leaving: boolean
+}
+
+const open = createStore<Popup[]>([])
 let lastId = 0
+
+/** A popup that does not say it is gone, as one with nothing to animate, is taken away after this long. */
+const GONE_AT_LATEST_MS = 600
+
+const remove = (id: number): void => {
+  open.setState((now) => now.filter((popup) => popup.id !== id))
+}
 
 /**
  * Shows a popup and resolves with the value it closes with, or null when dismissed.
- * The popup gets `close`, which it calls with its result.
+ * The popup gets `close`, which it calls with its result. The caller goes on at once; the popup stays on
+ * the page for the moment it takes to leave.
  */
 export async function openPopup<T>(build: (close: (value: T | null) => void) => JSX.Element): Promise<T | null> {
   const { promise, resolve } = Promise.withResolvers<T | null>()
   lastId += 1
   const id = lastId
   const close = (value: T | null): void => {
-    open.setState((now) => now.filter((popup) => popup.id !== id))
+    open.setState((now) => now.map((popup) => (popup.id === id ? { ...popup, leaving: true } : popup)))
+    setTimeout(remove, GONE_AT_LATEST_MS, id)
     resolve(value)
   }
   // Drawn at once, so the caller's next line can already find the popup.
   flushSync(() => {
-    open.setState((now) => [...now, { id, element: build(close) }])
+    open.setState((now) => [...now, { id, element: build(close), leaving: false }])
   })
   return promise
 }
@@ -29,8 +47,18 @@ export function Popups(): JSX.Element {
   const popups = useSelector(open)
   return (
     <>
-      {popups.map((popup) => (
-        <Fragment key={popup.id}>{popup.element}</Fragment>
+      {popups.map(({ id, element, leaving }) => (
+        <LeavingContext
+          key={id}
+          value={{
+            leaving,
+            gone: () => {
+              remove(id)
+            },
+          }}
+        >
+          {element}
+        </LeavingContext>
       ))}
     </>
   )
