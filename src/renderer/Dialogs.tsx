@@ -19,8 +19,8 @@ import type { Choice } from './kit/Choices'
 import { Dialog, DialogActions } from './kit/Dialog'
 import { TextArea, TextField } from './kit/Field'
 import { List } from './kit/List'
+import { SearchList } from './kit/SearchList'
 import { openPopup } from './popup'
-import { SearchList } from './SearchList'
 
 export type Close<T> = (value: T | null) => void
 

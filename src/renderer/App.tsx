@@ -5,6 +5,7 @@ import { useEffect, type ComponentProps, type JSX } from 'react'
 import type { AccountWithCalendars, SyncStatus } from '../shared/types'
 import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
+import { Toast } from './kit/Notice'
 import { Logo } from './Logo'
 import { useMenuPointer } from './Menu'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
@@ -16,7 +17,7 @@ import { SyncStatusLine } from './SyncStatusLine'
 import { TopBar, type TopBarProps } from './TopBar'
 import { UpdateBanner } from './UpdateBanner'
 
-export interface Toast {
+export interface ToastState {
   message: string
   visible: boolean
 }
@@ -26,7 +27,7 @@ interface Props {
   settings: SettingsStore
   /** A hidden sidebar that is showing because the pointer reached the window's edge. */
   sidebarPeeking: Store<boolean>
-  toast: Pick<ReadonlyStore<Toast>, 'get' | 'subscribe'>
+  toast: Pick<ReadonlyStore<ToastState>, 'get' | 'subscribe'>
   miniMonth: MiniMonthState
   onPickDate: (date: Date) => void
   /** A right-click on a calendar row in the sidebar. */
@@ -193,9 +194,9 @@ export function App(props: Props): JSX.Element {
       )}
       <EventPopover />
       <Popups />
-      <div className={`toast${toast.visible ? ' is-visible' : ''}`} id="toast" role="status" aria-live="polite">
+      <Toast id="toast" visible={toast.visible}>
         {toast.message}
-      </div>
+      </Toast>
     </QueryClientProvider>
   )
 }

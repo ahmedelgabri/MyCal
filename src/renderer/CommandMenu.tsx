@@ -3,8 +3,8 @@ import { useState, type JSX } from 'react'
 import { commandsFor, type Command, type CommandContext } from './commands'
 import { useContactSuggestions } from './contact-suggestions'
 import { Dialog } from './kit/Dialog'
+import { SearchList } from './kit/SearchList'
 import { openPopup } from './popup'
-import { SearchList } from './SearchList'
 
 function CommandMenu({
   context,

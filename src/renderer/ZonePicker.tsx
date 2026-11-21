@@ -3,8 +3,8 @@ import { useMemo, useState } from 'react'
 
 import { formatTime } from './dates'
 import { Popover } from './kit/Popover'
+import { SearchList } from './kit/SearchList'
 import { openPopup } from './popup'
-import { SearchList } from './SearchList'
 import { searchZones, zoneCatalog } from './zone-columns'
 
 const MAX_RESULTS = 60

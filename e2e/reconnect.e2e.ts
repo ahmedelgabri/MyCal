@@ -3,7 +3,7 @@ import { EMAIL, expect, signIn, test } from './app'
 test('says when Google took the sign-in back, and signs in again with one click', async ({ page, google }) => {
   await signIn(page)
   await expect(page.locator('.ev-title', { hasText: 'Standup' })).toBeVisible()
-  const banner = page.locator('.banner[role="alert"]')
+  const banner = page.getByRole('alert')
   await expect(banner).toHaveCount(0)
 
   // The user removes MyCal's access at Google. MyCal finds out at its next request, without a reload.

@@ -3,6 +3,7 @@ import { useEffect, useState, type JSX } from 'react'
 
 import type { Update } from '../shared/types'
 import { Button, buttonClass } from './kit/Button'
+import { Banner } from './kit/Notice'
 import type { SettingsStore } from './settings'
 import { readSetting, writeSetting } from './storage'
 
@@ -40,12 +41,10 @@ export function UpdateBanner({ settings }: { settings: SettingsStore }): JSX.Ele
   if (!update || update.version === dismissed) return null
   const { command } = update
   return (
-    <div className="banner" role="status" id="update-banner">
-      <div className="banner-row">
-        <span>
-          A newer MyCal is out: <strong>{update.version}</strong>.
-        </span>
-        <span className="flex gap-2">
+    <Banner
+      id="update-banner"
+      actions={
+        <>
           {command !== undefined && (
             <Button
               size="s"
@@ -70,8 +69,10 @@ export function UpdateBanner({ settings }: { settings: SettingsStore }): JSX.Ele
           >
             Later
           </Button>
-        </span>
-      </div>
-    </div>
+        </>
+      }
+    >
+      A newer MyCal is out: <strong>{update.version}</strong>.
+    </Banner>
   )
 }

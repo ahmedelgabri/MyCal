@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
 
-import { TextField } from './kit/Field'
+import { TextField } from './Field'
 
 interface Props<T> {
   placeholder: string
@@ -87,7 +87,7 @@ export function SearchList<T>({
             key={keyOf(item)}
             role="option"
             aria-selected={i === active}
-            className="flex cursor-default items-baseline gap-2 rounded-sm px-2 py-1 hover:bg-accent aria-selected:bg-accent"
+            className="flex cursor-default items-baseline gap-2 rounded-(--mc-r-s) px-2 py-1 hover:bg-(--mc-hover) aria-selected:bg-(--mc-hover)"
             // Before the field loses the focus.
             onMouseDown={(e) => {
               e.preventDefault()

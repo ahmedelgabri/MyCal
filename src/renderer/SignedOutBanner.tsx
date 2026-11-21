@@ -3,6 +3,7 @@ import type { JSX } from 'react'
 
 import type { AccountWithCalendars } from '../shared/types'
 import { Button } from './kit/Button'
+import { Banner } from './kit/Notice'
 import { accountsQuery } from './sources'
 
 /**
@@ -17,24 +18,27 @@ export function SignedOutBanner({
   const signedOut = (useQuery(accountsQuery).data?.accounts ?? []).filter((account) => account.needsSignIn === true)
   if (signedOut.length === 0) return null
   return (
-    <div className="banner" role="alert">
+    <>
       {signedOut.map((account) => (
-        <div className="banner-row" key={account.id} data-account-id={account.id}>
-          <span>
-            MyCal is signed out of <strong>{account.email}</strong>. Its events may be out of date, and changes wait
-            until you sign in.
-          </span>
-          <Button
-            look="primary"
-            size="s"
-            onClick={() => {
-              onSignIn(account)
-            }}
-          >
-            Sign in again
-          </Button>
-        </div>
+        <Banner
+          key={account.id}
+          urgent
+          actions={
+            <Button
+              look="primary"
+              size="s"
+              onClick={() => {
+                onSignIn(account)
+              }}
+            >
+              Sign in again
+            </Button>
+          }
+        >
+          MyCal is signed out of <strong>{account.email}</strong>. Its events may be out of date, and changes wait until
+          you sign in.
+        </Banner>
       ))}
-    </div>
+    </>
   )
 }

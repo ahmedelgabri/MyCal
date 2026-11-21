@@ -15,7 +15,7 @@ import { colorFor } from './colors'
 import { ContactLine, useContactSuggestions } from './contact-suggestions'
 import { useDragOrder, type BindDrag, type DragProps } from './drag-order'
 import { MenuButton } from './kit/Menu'
-import { SearchList } from './SearchList'
+import { SearchList } from './kit/SearchList'
 import { sidebarGroups, type SidebarGroup } from './sidebar-order'
 import { accountsQuery, feedsQuery, macAccountName, macCalendarsQuery, NO_MAC_CALENDARS, type Sources } from './sources'
 

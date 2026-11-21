@@ -577,30 +577,6 @@ button.sync-status:hover {
   line-height: 1;
 }
 
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: 20px;
-  transform: translate(-50%, 12px);
-  max-width: min(480px, calc(100vw - 40px));
-  overflow-wrap: anywhere;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--text);
-  color: var(--bg);
-  box-shadow: var(--shadow);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 0.15s,
-    transform 0.15s;
-}
-
-.toast.is-visible {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-
 .calendar-group {
   margin: 8px 0 2px;
   padding: 0 6px;
@@ -897,20 +873,6 @@ a:not([class]),
 
 #calendar [data-month-scroll] [role='row'] {
   scroll-snap-align: start;
-}
-
-.banner {
-  border-bottom: 1px solid var(--border);
-  background: var(--muted);
-}
-
-.banner-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 8px 16px;
-  font-size: 13px;
 }
 
 .person-actions {

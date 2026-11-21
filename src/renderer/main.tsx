@@ -8,7 +8,7 @@ import { createRoot } from 'react-dom/client'
 
 import { isFeedSource } from '../shared/sources'
 import type { ImportFile, MacCalendars, Provider, SyncStatus } from '../shared/types'
-import { App, type Toast } from './App'
+import { App, type ToastState } from './App'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openColorPicker } from './ColorPicker'
 import { openCommandMenu } from './CommandMenu'
@@ -171,7 +171,7 @@ const menus = createContextMenus({
 })
 
 const TOAST_MS = 6000
-const toastState = createStore<Toast>({ message: '', visible: false })
+const toastState = createStore<ToastState>({ message: '', visible: false })
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 function toast(message: string): void {
   clearTimeout(toastTimer)
