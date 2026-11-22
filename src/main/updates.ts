@@ -1,5 +1,9 @@
+import { Effect } from 'effect'
+
 import type { Update } from '../shared/types'
 import { isNewer } from '../shared/versions'
+import { ApiError, type Offline } from './errors'
+import { fetchAnswer, textOf } from './providers/types'
 
 /** MyCal's Homebrew cask in the public tap. CI writes each release's version there. */
 export const CASK_URL = 'https://raw.githubusercontent.com/ahmedelgabri/homebrew-tap/HEAD/Casks/mycal.rb'
@@ -11,11 +15,20 @@ const UPGRADE = 'HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew upgrade --cas
 export const caskVersion = (cask: string): string | null =>
   /^\s*version "(?<version>[^"]+)"/mu.exec(cask)?.groups?.['version'] ?? null
 
+/** Reads a cask file as text. */
+export const fetchCask = (url: string): Effect.Effect<string, ApiError | Offline> =>
+  Effect.gen(function* () {
+    const answer = yield* fetchAnswer(url, {})
+    if (!answer.ok)
+      return yield* new ApiError({ status: answer.status, message: `The cask could not be read (${answer.status})` })
+    return yield* textOf(answer)
+  })
+
 interface Deps {
   /** The version of the MyCal that runs. */
   current: string
-  /** Fetches the cask file as text. */
-  fetchCask: () => Promise<string>
+  /** The cask file as text. */
+  cask: Effect.Effect<string, unknown>
   /** MyCal was installed with Homebrew, so Homebrew can upgrade it. */
   viaHomebrew: boolean
 }
@@ -24,12 +37,12 @@ interface Deps {
  * The release that is newer than the MyCal that runs, if there is one. Null also when the cask cannot
  * be read: without a connection there is nothing to tell.
  */
-export async function findUpdate({ current, fetchCask, viaHomebrew }: Deps): Promise<Update | null> {
-  try {
-    const version = caskVersion(await fetchCask())
-    if (version === null || !isNewer(version, current)) return null
-    return { version, url: `${RELEASES}/v${version}`, ...(viaHomebrew ? { command: UPGRADE } : {}) }
-  } catch {
-    return null
-  }
-}
+export const findUpdate = ({ current, cask, viaHomebrew }: Deps): Effect.Effect<Update | null> =>
+  cask.pipe(
+    Effect.map((text): Update | null => {
+      const version = caskVersion(text)
+      if (version === null || !isNewer(version, current)) return null
+      return { version, url: `${RELEASES}/v${version}`, ...(viaHomebrew ? { command: UPGRADE } : {}) }
+    }),
+    Effect.catchCause(() => Effect.succeed(null)),
+  )

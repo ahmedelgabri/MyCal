@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 
 import type { BlockMode, CalendarEvent, EditScope, EventChange, EventFields, EventKey } from '../shared/types'
 import { blockFields, type LinkStore } from './blocks'
-import { errorMessage, settle } from './settle'
+import { errorMessage, settleEach } from './settle'
 
 /** Writes to one source, whichever app or account it lives in. */
 export interface Writer {
@@ -27,50 +27,69 @@ export interface BlockService {
   remove: (block: EventKey, start: string) => Promise<void>
 }
 
+/** A writer's answer as an effect. Its errors are whatever the writer rejects with, so they stay as they are. */
+const written = <A>(write: () => Promise<A>): Effect.Effect<A, unknown> =>
+  Effect.tryPromise({ try: write, catch: (error) => error })
+
 export function createBlockService(links: LinkStore, writerFor: (sourceId: string) => Writer): BlockService {
   return {
-    async create(source, fields, targetSourceId, mode) {
-      const created = await writerFor(targetSourceId).create(targetSourceId, blockFields(fields, mode))
-      await Effect.runPromise(links.add({ source, target: { sourceId: targetSourceId, id: created.id }, mode }))
-    },
+    create: async (source, fields, targetSourceId, mode) =>
+      Effect.runPromise(
+        written(async () => writerFor(targetSourceId).create(targetSourceId, blockFields(fields, mode))).pipe(
+          Effect.flatMap((created) =>
+            links.add({ source, target: { sourceId: targetSourceId, id: created.id }, mode }),
+          ),
+        ),
+      ),
 
-    async follow(change) {
-      // Each block lives on its own calendar, so they can move in parallel.
-      const outcomes = await settle(await Effect.runPromise(links.forSource(change)), async (link) =>
-        writerFor(link.target.sourceId).update({
-          ...link.target,
-          previous: blockFields(change.previous, link.mode),
-          fields: blockFields(change.fields, link.mode),
-          scope: 'this',
+    follow: async (change) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          // Each block lives on its own calendar, so they can move in parallel.
+          const outcomes = yield* settleEach(yield* links.forSource(change), (link) =>
+            written(async () =>
+              writerFor(link.target.sourceId).update({
+                ...link.target,
+                previous: blockFields(change.previous, link.mode),
+                fields: blockFields(change.fields, link.mode),
+                scope: 'this',
+              }),
+            ),
+          )
+
+          const warnings: string[] = []
+          const renames: { from: EventKey; to: EventKey }[] = []
+          for (const outcome of outcomes) {
+            const { target } = outcome.item
+            if (!outcome.ok)
+              warnings.push(`A block on another calendar could not follow: ${errorMessage(outcome.error)}`)
+            else if (outcome.value !== target.id) renames.push({ from: target, to: { ...target, id: outcome.value } })
+          }
+          yield* links.renameTargets(renames)
+          return warnings
         }),
-      )
+      ),
 
-      const warnings: string[] = []
-      const renames: { from: EventKey; to: EventKey }[] = []
-      for (const outcome of outcomes) {
-        const { target } = outcome.item
-        if (!outcome.ok) warnings.push(`A block on another calendar could not follow: ${errorMessage(outcome.error)}`)
-        else if (outcome.value !== target.id) renames.push({ from: target, to: { ...target, id: outcome.value } })
-      }
-      await Effect.runPromise(links.renameTargets(renames))
-      return warnings
-    },
+    forget: async (event, start) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const outcomes = yield* settleEach(yield* links.forSource(event), ({ target }) =>
+            written(async () => writerFor(target.sourceId).delete(target.sourceId, target.id, start, 'this')),
+          )
+          // A block that is still there stays linked: it is still shown as a block, and "Remove block" deletes it.
+          const left = outcomes.filter((outcome) => !outcome.ok).map((outcome) => outcome.item.target)
+          yield* links.removeEvent(event, left)
+          return outcomes.flatMap((outcome) =>
+            outcome.ok ? [] : [`A block on another calendar could not be deleted: ${errorMessage(outcome.error)}`],
+          )
+        }),
+      ),
 
-    async forget(event, start) {
-      const outcomes = await settle(await Effect.runPromise(links.forSource(event)), async ({ target }) =>
-        writerFor(target.sourceId).delete(target.sourceId, target.id, start, 'this'),
-      )
-      // A block that is still there stays linked: it is still shown as a block, and "Remove block" deletes it.
-      const left = outcomes.filter((outcome) => !outcome.ok).map((outcome) => outcome.item.target)
-      await Effect.runPromise(links.removeEvent(event, left))
-      return outcomes.flatMap((outcome) =>
-        outcome.ok ? [] : [`A block on another calendar could not be deleted: ${errorMessage(outcome.error)}`],
-      )
-    },
-
-    async remove(block, start) {
-      await writerFor(block.sourceId).delete(block.sourceId, block.id, start, 'this')
-      await Effect.runPromise(links.removeEvent(block))
-    },
+    remove: async (block, start) =>
+      Effect.runPromise(
+        written(async () => writerFor(block.sourceId).delete(block.sourceId, block.id, start, 'this')).pipe(
+          Effect.andThen(links.removeEvent(block)),
+        ),
+      ),
   }
 }

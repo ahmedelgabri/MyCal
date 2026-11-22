@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from '@effect/vitest'
+import { Effect, Fiber } from 'effect'
+import { TestClock } from 'effect/testing'
 
 import type { Codec } from '../accounts/store'
+import { TimedOut } from '../errors'
 import { openEventStore, type EventStore } from '../store/event-store'
-import { createFeedService } from './service'
+import { createFeedService, fetchFeed } from './service'
 
 const plain = {
   encrypt: async (text: string): Promise<string> => text,
@@ -32,6 +35,36 @@ describe('adding a calendar from a link', () => {
     await expect(feeds.add('https://calendars.example/office', 'Office')).rejects.toThrow('does not give a calendar')
     expect(await feeds.list()).toEqual([])
   })
+})
+
+/** A server that takes the request and never answers. Keeps each request's signal, to see it ended. */
+function silentServer(): AbortSignal[] {
+  const signals: AbortSignal[] = []
+  vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
+    if (init.signal) signals.push(init.signal)
+    return new Promise<Response>(() => {
+      // No answer.
+    })
+  })
+  return signals
+}
+
+describe('fetching a link', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.effect('gives up on a link that has not answered after 30 seconds, and ends the request', () =>
+    Effect.gen(function* () {
+      const signals = silentServer()
+      const fetching = yield* Effect.forkChild(Effect.flip(fetchFeed(new URL('https://calendars.example/slow'))), {
+        startImmediately: true,
+      })
+      yield* TestClock.adjust('30 seconds')
+      expect(yield* Fiber.join(fetching)).toBeInstanceOf(TimedOut)
+      expect(signals.map((signal) => signal.aborted)).toEqual([true])
+    }),
+  )
 })
 
 const calendarText = (name: string): string =>

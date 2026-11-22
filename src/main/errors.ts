@@ -37,6 +37,9 @@ export class SignedOutError extends Data.TaggedError('SignedOutError')<{ message
 /** A request got no answer: no connection. */
 export class Offline extends Data.TaggedError('Offline')<{ message: string }> {}
 
+/** A request did not get its whole answer within its time limit. */
+export class TimedOut extends Data.TaggedError('TimedOut')<{ message: string }> {}
+
 /** An answer that is not what MyCal expected, such as an error page where JSON should be. */
 export class BadAnswer extends Data.TaggedError('BadAnswer')<{ message: string }> {}
 

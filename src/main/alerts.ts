@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 
+import { Clock, Effect, Schedule, Scope } from 'effect'
+
 import type { CalendarEvent, NotificationPrefs } from '../shared/types'
 import type { Desktop } from './desktop'
-import { createNotifier } from './notifier'
+import { StoreFailed } from './errors'
+import { makeNotifier } from './notifier'
 import type { TimeRange } from './providers/types'
 import { reminderText, type Reminder } from './reminders'
+import { errorMessage } from './settle'
 
 /** The timers are also set again on this beat, as later alerts come within their reach. */
 const REPLAN_MS = 60_000
@@ -44,54 +48,63 @@ function readPrefs(file: string): NotificationPrefs {
   }
 }
 
+const writePrefs = (file: string, prefs: NotificationPrefs): Effect.Effect<void, StoreFailed> =>
+  Effect.tryPromise({
+    try: async () => fs.writeFile(file, JSON.stringify(prefs)),
+    catch: (error) => new StoreFailed({ file, message: errorMessage(error) }),
+  })
+
 /** Shows a macOS notification at each alert time of the events MyCal holds, from every calendar. */
 export function startAlerts({ file, desktop, heldEvents, reread, onOpenEvent }: Deps): Alerts {
   let prefs = readPrefs(file)
   let eventToShow: CalendarEvent | null = null
 
-  function show(reminder: Reminder): void {
-    const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: !prefs.use24Hour })
-    const { title, body, meeting } = reminderText(reminder, Date.now(), (date) => time.format(date))
-    // The link comes from the event, which other people can write.
-    const join = meeting !== undefined && URL.canParse(meeting.url) && new URL(meeting.url).protocol === 'https:'
-    desktop.notify({
-      title,
-      body,
-      ...(join ? { action: `Join ${meeting.app?.name ?? 'meeting'}` } : {}),
-      onClick: () => {
-        eventToShow = reminder.event
-        onOpenEvent()
-      },
-      onAction: () => {
-        if (join) void desktop.open(meeting.url)
-      },
+  const show = (reminder: Reminder): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis
+      const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: !prefs.use24Hour })
+      const { title, body, meeting } = reminderText(reminder, now, (date) => time.format(date))
+      // The link comes from the event, which other people can write.
+      const join = meeting !== undefined && URL.canParse(meeting.url) && new URL(meeting.url).protocol === 'https:'
+      desktop.notify({
+        title,
+        body,
+        ...(join ? { action: `Join ${meeting.app?.name ?? 'meeting'}` } : {}),
+        onClick: () => {
+          eventToShow = reminder.event
+          onOpenEvent()
+        },
+        onAction: () => {
+          if (join) void desktop.open(meeting.url)
+        },
+      })
     })
-  }
 
-  const notifier = createNotifier({
-    upcoming: heldEvents,
-    reread,
-    enabled: (sourceId) => prefs.enabled && !prefs.muted.includes(sourceId),
-    callMinutes: CALL_MINUTES,
-    show,
-  })
+  // The alert timers live as long as MyCal does.
+  const notifier = Effect.runSync(
+    makeNotifier({
+      upcoming: (range) => Effect.tryPromise(async () => heldEvents(range)),
+      reread: (event) => Effect.tryPromise(async () => reread(event)),
+      enabled: (sourceId) => prefs.enabled && !prefs.muted.includes(sourceId),
+      callMinutes: CALL_MINUTES,
+      show,
+    }).pipe(Scope.provide(Scope.makeUnsafe())),
+  )
+  // The held events could not be read; the timers set before stay, and the next plan tries again.
+  const plan = Effect.ignoreCause(notifier.plan)
   const replan = (): void => {
-    void notifier.plan().catch(() => {
-      // The held events could not be read; the timers set before stay, and the next plan tries again.
-    })
+    Effect.runFork(plan)
   }
 
-  replan()
-  setInterval(replan, REPLAN_MS)
+  Effect.runFork(plan.pipe(Effect.repeat(Schedule.spaced(REPLAN_MS))))
 
   return {
     replan,
     setPrefs(next) {
       prefs = next
       replan()
-      void fs.writeFile(file, JSON.stringify(next)).catch(() => {
-        // The choices still hold until MyCal quits; the window sends them again at its next start.
-      })
+      // The choices still hold until MyCal quits; the window sends them again at its next start.
+      Effect.runFork(Effect.ignore(writePrefs(file, next)))
     },
     test() {
       desktop.notify({

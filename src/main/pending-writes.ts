@@ -1,3 +1,5 @@
+import { Effect, Fiber } from 'effect'
+
 import type { CalendarEvent, EditScope, EventChange, EventFields } from '../shared/types'
 import { ApiError, isOffline, SignedOutError, SignInExpiredError } from './errors'
 import type { SeriesMove } from './providers/types'
@@ -121,52 +123,68 @@ export interface WriteQueue {
   forget: (accountId: string) => void
 }
 
+/** What sending a write ended with: sent or refused, it leaves the queue; the others keep it. */
+type Sent = 'settled' | 'offline' | 'waits'
+
 /**
  * Sends the user's changes to the account one at a time, in the order they were made. Without a
  * connection a write stays at the head of the queue and the ones behind it wait, so they arrive in order.
  * An account that is signed out or that Google cannot serve now keeps its writes; other accounts' go ahead.
  */
 export function createWriteQueue({ store, perform, onSettled, onRefused }: QueueDeps): WriteQueue {
-  let draining: Promise<void> | undefined
+  const send = ({ key, write }: QueuedWrite): Effect.Effect<Sent> =>
+    Effect.tryPromise({
+      try: async () =>
+        perform(write, (kept) => {
+          store.replacePendingWrite(key, kept)
+        }),
+      catch: (error) => error,
+    }).pipe(
+      Effect.as<Sent>('settled'),
+      Effect.catch((error) => {
+        // No connection: nothing can go out now.
+        if (isOffline(error)) return Effect.succeed<Sent>('offline')
+        if (canWait(error)) return Effect.succeed<Sent>('waits')
+        return Effect.sync((): Sent => {
+          onRefused(`${describeWrite(write)}: ${errorMessage(error)}`)
+          return 'settled'
+        })
+      }),
+    )
 
-  async function drainOnce(): Promise<void> {
+  const drainOnce = Effect.gen(function* () {
     // Accounts that cannot take a write now. Their writes wait, in order, and the others go ahead.
     const waiting = new Set<string>()
     for (;;) {
       const next = store.pendingWrites().find(({ write }) => !waiting.has(accountOf(write)))
       if (!next) return
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- one write at a time, in order
-        await perform(next.write, (write) => {
-          store.replacePendingWrite(next.key, write)
-        })
-      } catch (error) {
-        // No connection: nothing can go out now.
-        if (isOffline(error)) return
-        if (canWait(error)) {
-          waiting.add(accountOf(next.write))
-          continue
-        }
-        onRefused(`${describeWrite(next.write)}: ${errorMessage(error)}`)
+      const sent = yield* send(next)
+      if (sent === 'offline') return
+      if (sent === 'waits') {
+        waiting.add(accountOf(next.write))
+      } else {
+        store.removePendingWrite(next.key)
+        onSettled()
       }
-      store.removePendingWrite(next.key)
-      onSettled()
     }
-  }
+  })
 
-  const drain = async (): Promise<void> => {
-    draining ??= drainOnce().finally(() => {
-      draining = undefined
-    })
-    return draining
-  }
+  // One drain at a time. It reads the queue again after each write, so a drain asked for while one runs
+  // waits for that one. Started at once, so a write the user just made goes out without a delay.
+  let draining: Fiber.Fiber<void> | undefined
+  const drain = Effect.gen(function* () {
+    if (draining === undefined || draining.pollUnsafe() !== undefined) {
+      draining = yield* Effect.forkDetach(drainOnce, { startImmediately: true })
+    }
+    return yield* Fiber.join(draining)
+  })
 
   return {
     add(write) {
       store.addPendingWrite(write)
-      void drain()
+      Effect.runFork(drain)
     },
-    drain,
+    drain: async () => Effect.runPromise(drain),
     pending: () => store.pendingWrites().map((queued) => queued.write),
     forget(accountId) {
       for (const { key, write } of store.pendingWrites())

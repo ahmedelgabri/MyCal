@@ -58,7 +58,7 @@ import type { TimeRange } from './providers/types'
 import { inTurn } from './settle'
 import { openEventStore } from './store/event-store'
 import { followSignInRedirect, isLoopback, type TestMode } from './test-mode'
-import { CASK_URL, findUpdate } from './updates'
+import { CASK_URL, fetchCask, findUpdate } from './updates'
 
 const NEW_ISSUE_URL = 'https://github.com/ahmedelgabri/MyCal/issues/new/choose'
 const MAC_LOCATION_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices'
@@ -602,16 +602,14 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   })
   ipcMain.handle(channels.takeEventToShow, () => alerts?.takeEventToShow() ?? null)
   ipcMain.handle(channels.checkForUpdate, async () =>
-    findUpdate({
-      current: testMode?.updates.version ?? app.getVersion(),
-      fetchCask: async () => {
-        const answer = await fetch(testMode?.updates.caskUrl ?? CASK_URL)
-        if (!answer.ok) throw new Error(`The cask could not be read (${answer.status})`)
-        return answer.text()
-      },
-      // Homebrew on Apple Silicon keeps what it installed here.
-      viaHomebrew: existsSync('/opt/homebrew/Caskroom/mycal'),
-    }),
+    Effect.runPromise(
+      findUpdate({
+        current: testMode?.updates.version ?? app.getVersion(),
+        cask: fetchCask(testMode?.updates.caskUrl ?? CASK_URL),
+        // Homebrew on Apple Silicon keeps what it installed here.
+        viaHomebrew: existsSync('/opt/homebrew/Caskroom/mycal'),
+      }),
+    ),
   )
   ipcMain.handle(channels.testNotification, () => {
     alerts?.test()

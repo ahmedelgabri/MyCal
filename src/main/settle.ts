@@ -2,22 +2,9 @@ import { Cause, Effect } from 'effect'
 
 export type Settled<T, R> = { item: T; ok: true; value: R } | { item: T; ok: false; error: unknown }
 
-/** Like Promise.allSettled, but each outcome keeps the item it came from, so no index lookups are needed. */
-export async function settle<T, R>(items: readonly T[], run: (item: T) => Promise<R>): Promise<Settled<T, R>[]> {
-  return Promise.all(
-    items.map(async (item): Promise<Settled<T, R>> => {
-      try {
-        return { item, ok: true, value: await run(item) }
-      } catch (error) {
-        return { item, ok: false, error }
-      }
-    }),
-  )
-}
-
 /**
- * `settle` for effects: runs `run` for every item at once and keeps each outcome. A defect counts as a
- * failure, as a throw did for `settle`.
+ * Like Promise.allSettled, for effects: runs `run` for every item at once, and each outcome keeps the
+ * item it came from, so no index lookups are needed. A defect counts as a failure, as a throw would.
  */
 export const settleEach = <T, R>(
   items: readonly T[],

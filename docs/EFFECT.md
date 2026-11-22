@@ -45,9 +45,9 @@ Each line is one commit or a few. Ticked when done, with what changed in the mea
 6. [x] `oauth/`: `signIn` and `refreshTokens` return effects. The loopback server is acquired and released in a scope, the code comes through a `Deferred`, and the 5-minute limit is `timeoutOrElse` with `SignInFailed`.
 7. [x] `providers/google.ts`: every request is an effect with `ApiError | Offline | BadAnswer`; a rejected `fetch` is `Offline`, JSON that does not parse and answers the pure helpers cannot read are `BadAnswer`.
 8. [x] `accounts/service.ts`: effects inside, Promises outside (`Effect.runPromise` per method), so `ipc.ts` and `pending-writes.ts` stay as they are. One token request per account through a `Deferred`; the places that caught everything before catch the whole `Cause`, so a throw from the event store (not on Effect yet) is handled as before.
-9. [ ] `pending-writes.ts`: the queue and its drain, retries on a `Schedule`.
-10. [ ] `feeds/`, `block-service.ts`, `updates.ts`, `debug-info.ts`.
-11. [ ] `notifier.ts`, `alerts.ts`: alert timers as fibers.
+9. [x] `pending-writes.ts`: the drain is an effect in one shared fiber (`forkDetach`, started at once, joined by every caller while it runs), and a write's outcome (sent, offline, waits, refused) is a value. `perform` stays a Promise for `ipc.ts`; the retry beat stays its `setInterval` until step 12.
+10. [x] `feeds/service.ts`, `block-service.ts`, `updates.ts`, `debug-info.ts`: a feed is fetched in one request under `timeoutOrElse` (30 s, `TimedOut`), with `Offline`, `ApiError` and `BadAnswer` (no calendar, over 25 MB); links go through `codecEffects`; each feed's failure is caught by its `Cause`, so the others still show. Blocks use `settleEach`, so the Promise `settle` is gone; the update check is an effect with `fetchCask`. The problem log stays synchronous, like the event store: lines must keep their order and none may be lost at a crash.
+11. [x] `notifier.ts`, `alerts.ts`: `makeNotifier` is scoped; each alert is a fiber that sleeps on the `Clock`, forked in that scope and interrupted when a plan drops it; the re-read is its child fiber; plans take turns on a `Semaphore`. `alerts.ts` keeps the scope for MyCal's life and plans again on `Schedule.spaced`. The notifier tests move a `TestClock`, not vitest's fake timers.
 12. [ ] `ipc.ts`, `index.ts`: services as `Layer`s, timers as scheduled fibers, one runtime.
 13. [ ] Measure the main process against the baseline.
 14. [ ] Renderer logic: `calendar-events.ts`, `sources.ts`, `event-actions.ts`, `pending-delete.ts`.
@@ -74,6 +74,11 @@ Effect 4 differs from 3 in names; check the installed types (`node_modules/effec
 - **Tests as effects.** `@effect/vitest` 4.1.5 is added. The lint rule for `expect` outside a test is told about `it.effect`. An error is checked by its class (`toBeInstanceOf`), since `_tag` trips the underscore rule.
 - **Typed errors over IPC.** Electron sends a failed handler's error as `error.toString()`, which starts with the class name. A tagged error's name is its tag, so the window showed `ApiError: …` where it showed the message before. The renderer's `errorText` now drops any class name, not only `Error`.
 - **Moving step by step works.** A service gets an Effect core and keeps a Promise wrapper (`Effect.runPromise`) for its callers, so every step keeps all tests passing.
+- **One run at a time with a shared fiber.** The write queue keeps the running drain's fiber and starts a new one only when `pollUnsafe()` says it ended. Clearing the field in an `ensuring` would not do: a drain that ends at once, as with an empty queue, clears it before it is set, and then every later drain joins that ended fiber.
+- **Timers on Effect's clock.** The live `Clock` sleeps with `setTimeout`, so alerts come at the same times. But a forked fiber starts on the scheduler's `setImmediate`, which vitest's fake timers also hold, so an effect under fake timers can wait for a timer step that never comes. The notifier tests therefore use `TestClock` from `effect/testing`, which `it.effect` provides: `TestClock.setTime` wakes each sleep in turn and waits until the woken fibers are idle, so a re-read ends before the alert after it.
+- **Lint and `Effect.map`.** `array-callback-return` takes `Effect.map(f)` for an array's `map`, so a callback that returns nothing fails it. Side effects go in `Effect.flatMap(() => Effect.sync(…))` or a generator.
+- **Little gain for synchronous code.** The problem log must stay synchronous, so its lines keep their order. As effects run with `runSync`, its file access only gains a typed error, as the event store would (step 5).
+- **Same words for the same failure.** A feed that takes too long still says "The operation was aborted due to timeout", the words `fetch` used for its own limit, so the sidebar shows what it showed before. Clearer words would be a change of behavior.
 
 ## Log
 
@@ -81,3 +86,4 @@ Effect 4 differs from 3 in names; check the installed types (`node_modules/effec
 - 2026-11-22: the macOS helper on Effect. `pnpm check` and 141 of 141 end-to-end tests pass.
 - 2026-11-22: rebased on main (invitation delete, current-time line, sunrise switch fixes). The file stores on Effect. 258 unit and 144 end-to-end tests pass.
 - 2026-11-22: OAuth, the Google provider and the account service on Effect. 259 unit and 144 end-to-end tests pass.
+- 2026-11-22: the write queue, feeds, blocks, the update check, the problem log and the alerts on Effect. 260 unit and 144 end-to-end tests pass.

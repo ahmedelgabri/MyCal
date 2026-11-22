@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
 
+import { Cause, Effect, Fiber } from 'effect'
+
 import { startMs } from '../../shared/event-time'
 import type { CalendarEvent, CalendarFeed, EventsResult, FeedPreview } from '../../shared/types'
-import type { Codec } from '../accounts/store'
+import { codecEffects, type Codec } from '../accounts/store'
+import { ApiError, BadAnswer, InvalidInput, isOffline, Offline, TimedOut, type KeychainFailed } from '../errors'
 import type { TimeRange } from '../providers/types'
-import { errorMessage, settle } from '../settle'
+import { errorMessage } from '../settle'
 import type { EventStore, FeedRow, StoredFeed } from '../store/event-store'
 import { parseFeed, type ParsedFeed } from './ics'
 
@@ -41,111 +44,172 @@ interface Deps {
 }
 
 /** Calendar apps hand out feed links as `webcal://`, which means https. */
-export function feedUrl(link: string, allowsUrl: (url: URL) => boolean): URL {
-  const text = link.trim().replace(/^webcal:\/\//iu, 'https://')
-  if (!URL.canParse(text)) throw new Error('That is not a link.')
-  const url = new URL(text)
-  if (!allowsUrl(url)) throw new Error('MyCal only reads calendars from https links.')
-  return url
-}
+export const feedUrl = (link: string, allowsUrl: (url: URL) => boolean): Effect.Effect<URL, InvalidInput> =>
+  Effect.suspend(() => {
+    const text = link.trim().replace(/^webcal:\/\//iu, 'https://')
+    if (!URL.canParse(text)) return Effect.fail(new InvalidInput({ message: 'That is not a link.' }))
+    const url = new URL(text)
+    return allowsUrl(url)
+      ? Effect.succeed(url)
+      : Effect.fail(new InvalidInput({ message: 'MyCal only reads calendars from https links.' }))
+  })
 
-async function fetchFeed(url: URL): Promise<string> {
-  const res = await fetch(url, { headers: { Accept: 'text/calendar' }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
-  if (!res.ok) throw new Error(`The link answered ${res.status}.`)
-  const text = await res.text()
-  if (text.length > MAX_BYTES) throw new Error('The calendar at that link is too large.')
-  return text
-}
+/** What fetching a feed can fail with. */
+export type FetchError = ApiError | Offline | BadAnswer | TimedOut
+
+/**
+ * The text at a feed's link. One request reads the answer and its body, so the time limit, which
+ * interrupts it, also stops a body that is still coming.
+ */
+export const fetchFeed = (url: URL): Effect.Effect<string, FetchError> =>
+  Effect.gen(function* () {
+    const answer = yield* Effect.tryPromise({
+      try: async (signal) => {
+        const res = await fetch(url, { headers: { Accept: 'text/calendar' }, signal })
+        return res.ok ? { status: res.status, text: await res.text() } : { status: res.status, text: undefined }
+      },
+      catch: (error) => new Offline({ message: errorMessage(error) }),
+    })
+    if (answer.text === undefined)
+      return yield* new ApiError({ status: answer.status, message: `The link answered ${answer.status}.` })
+    if (answer.text.length > MAX_BYTES)
+      return yield* new BadAnswer({ message: 'The calendar at that link is too large.' })
+    return answer.text
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: FETCH_TIMEOUT_MS,
+      // The words `fetch` used for its own time limit before, so the sidebar says the same.
+      orElse: () => Effect.fail(new TimedOut({ message: 'The operation was aborted due to timeout' })),
+    }),
+  )
+
+/** Reads a feed's text. A text that is no calendar, such as a sign-in page, is a bad answer. */
+const readFeed = (text: string): Effect.Effect<ParsedFeed, BadAnswer> =>
+  Effect.try({ try: () => parseFeed(text), catch: (error) => new BadAnswer({ message: errorMessage(error) }) })
+
+const NO_CONNECTION = "No connection to the calendar's link."
 
 export function createFeedService({ store, codec, allowsUrl, onEventsChanged, onFeedsChanged }: Deps): FeedService {
+  const { encrypt, decrypt } = codecEffects(codec)
   // Reading a feed's text takes a moment for a large calendar, so each text is read once, until a fetch changes it.
   const parsed = new Map<string, { fetchedAt: number; feed: ParsedFeed }>()
   const errors = new Map<string, string>()
 
-  function parsedOf({ sourceId, fetchedAt }: FeedRow): ParsedFeed {
-    const known = parsed.get(sourceId)
-    if (known?.fetchedAt === fetchedAt) return known.feed
-    const feed = parseFeed(store.feedText(sourceId))
-    parsed.set(sourceId, { fetchedAt, feed })
-    return feed
-  }
+  const parsedOf = ({ sourceId, fetchedAt }: FeedRow): Effect.Effect<ParsedFeed, BadAnswer> =>
+    Effect.suspend(() => {
+      const known = parsed.get(sourceId)
+      if (known?.fetchedAt === fetchedAt) return Effect.succeed(known.feed)
+      return readFeed(store.feedText(sourceId)).pipe(
+        Effect.tap((feed) =>
+          Effect.sync(() => {
+            parsed.set(sourceId, { fetchedAt, feed })
+          }),
+        ),
+      )
+    })
 
   /** A feed's link. One encrypted with a key from before is encrypted again with today's. */
-  async function linkOf(feed: FeedRow): Promise<URL> {
-    const { plain, stale } = await codec.decrypt(feed.secretUrl)
-    if (stale) store.updateFeed(feed.sourceId, { secretUrl: await codec.encrypt(plain) })
-    return new URL(plain)
-  }
+  const linkOf = (feed: FeedRow): Effect.Effect<URL, KeychainFailed> =>
+    Effect.gen(function* () {
+      const { plain, stale } = yield* decrypt(feed.secretUrl)
+      if (stale) store.updateFeed(feed.sourceId, { secretUrl: yield* encrypt(plain) })
+      return new URL(plain)
+    })
 
-  async function shown(feed: FeedRow): Promise<CalendarFeed> {
+  // A link that cannot be read, for whatever reason, leaves the calendar listed with what went wrong.
+  const shown = (feed: FeedRow): Effect.Effect<CalendarFeed> => {
     const own = { id: feed.sourceId, title: feed.title, ...(feed.color === null ? {} : { color: feed.color }) }
-    try {
-      const { host } = await linkOf(feed)
-      const error = errors.get(feed.sourceId)
-      return { ...own, host, ...(error === undefined ? {} : { error }) }
-    } catch (error) {
-      return { ...own, host: 'link', error: `MyCal cannot read this calendar's link: ${errorMessage(error)}` }
-    }
+    return linkOf(feed).pipe(
+      Effect.map(({ host }): CalendarFeed => {
+        const error = errors.get(feed.sourceId)
+        return { ...own, host, ...(error === undefined ? {} : { error }) }
+      }),
+      Effect.catchCause((cause) =>
+        Effect.succeed({
+          ...own,
+          host: 'link',
+          error: `MyCal cannot read this calendar's link: ${errorMessage(Cause.squash(cause))}`,
+        }),
+      ),
+    )
   }
 
   /** Fetches one feed. Returns true if its text changed. A failure keeps the text from before. */
-  async function fetchAgain(feed: FeedRow): Promise<boolean> {
-    try {
-      const text = await fetchFeed(await linkOf(feed))
+  const fetchAgain = (feed: FeedRow): Effect.Effect<boolean> =>
+    Effect.gen(function* () {
+      const text = yield* fetchFeed(yield* linkOf(feed))
       // Not a calendar, such as a sign-in page: keep what is there and say so.
-      parseFeed(text)
+      yield* readFeed(text)
       errors.delete(feed.sourceId)
       if (text === store.feedText(feed.sourceId)) return false
       // Only the text: the user may have renamed or removed the calendar while it was fetched.
       return store.updateFeed(feed.sourceId, { text, fetchedAt: Date.now() })
-    } catch (error) {
-      const offline = error instanceof TypeError
-      errors.set(feed.sourceId, offline ? "No connection to the calendar's link." : errorMessage(error))
-      return false
-    }
-  }
+    }).pipe(
+      Effect.catchCause((cause) => {
+        const error = Cause.squash(cause)
+        errors.set(feed.sourceId, isOffline(error) ? NO_CONNECTION : errorMessage(error))
+        return Effect.succeed(false)
+      }),
+    )
+
+  /** One calendar MyCal cannot read leaves the others shown. */
+  const eventsOf = (feed: FeedRow, range: TimeRange): Effect.Effect<CalendarEvent[]> =>
+    parsedOf(feed).pipe(
+      Effect.map((calendar) => calendar.eventsIn(feed.sourceId, range)),
+      Effect.catchCause((cause) => {
+        errors.set(feed.sourceId, errorMessage(Cause.squash(cause)))
+        return Effect.succeed([])
+      }),
+    )
 
   // The links are decrypted once, not for every time the sidebar asks.
   let listed: CalendarFeed[] = []
-  const relist = async (): Promise<void> => {
-    listed = await Promise.all(store.feeds().map(async (feed) => shown(feed)))
-  }
-  const ready = relist()
+  const relist = Effect.suspend(() => Effect.forEach(store.feeds(), shown, { concurrency: 'unbounded' })).pipe(
+    Effect.flatMap((feeds) =>
+      Effect.sync(() => {
+        listed = feeds
+      }),
+    ),
+  )
+  const ready = Effect.runFork(relist)
 
   return {
-    async list() {
-      await ready
-      return listed
-    },
+    list: async () => Effect.runPromise(Fiber.join(ready).pipe(Effect.map(() => listed))),
 
-    async add(link, title) {
-      const url = feedUrl(link, allowsUrl)
-      const text = await fetchFeed(url)
-      // Read before it is kept, also when the user gave a name: a text that is no calendar is refused here.
-      const calendar = parseFeed(text)
-      const feed: StoredFeed = {
-        sourceId: `ics:${randomUUID()}`,
-        title: title.trim() || (calendar.name ?? url.host),
-        color: null,
-        secretUrl: await codec.encrypt(url.toString()),
-        text,
-        fetchedAt: Date.now(),
-      }
-      store.saveFeed(feed)
-      await relist()
-      return shown(feed)
-    },
+    add: async (link, title) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const url = yield* feedUrl(link, allowsUrl)
+          const text = yield* fetchFeed(url)
+          // Read before it is kept, also when the user gave a name: a text that is no calendar is refused here.
+          const calendar = yield* readFeed(text)
+          const feed: StoredFeed = {
+            sourceId: `ics:${randomUUID()}`,
+            title: title.trim() || (calendar.name ?? url.host),
+            color: null,
+            secretUrl: yield* encrypt(url.toString()),
+            text,
+            fetchedAt: Date.now(),
+          }
+          store.saveFeed(feed)
+          yield* relist
+          return yield* shown(feed)
+        }),
+      ),
 
-    async preview(link) {
-      const url = feedUrl(link, allowsUrl)
-      const feed = parseFeed(await fetchFeed(url))
-      const now = new Date()
-      const coming = feed
-        .eventsIn('ics:preview', { start: now, end: new Date(now.getTime() + YEAR_MS) })
-        .toSorted((a, b) => startMs(a) - startMs(b))
-      const [first] = coming
-      return { title: feed.name ?? url.host, events: coming.length, ...(first && { next: first.start }) }
-    },
+    preview: async (link) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const url = yield* feedUrl(link, allowsUrl)
+          const feed = yield* readFeed(yield* fetchFeed(url))
+          const now = new Date()
+          const coming = feed
+            .eventsIn('ics:preview', { start: now, end: new Date(now.getTime() + YEAR_MS) })
+            .toSorted((a, b) => startMs(a) - startMs(b))
+          const [first] = coming
+          return { title: feed.name ?? url.host, events: coming.length, ...(first && { next: first.start }) }
+        }),
+      ),
 
     remove(sourceId) {
       store.removeFeed(sourceId)
@@ -167,27 +231,22 @@ export function createFeedService({ store, codec, allowsUrl, onEventsChanged, on
     },
 
     events(range) {
-      const events: CalendarEvent[] = []
-      for (const feed of store.feeds()) {
-        // One calendar MyCal cannot read leaves the others shown.
-        try {
-          events.push(...parsedOf(feed).eventsIn(feed.sourceId, range))
-        } catch (error) {
-          errors.set(feed.sourceId, errorMessage(error))
-        }
-      }
+      const events = Effect.runSync(Effect.forEach(store.feeds(), (feed) => eventsOf(feed, range)))
       return {
-        events,
+        events: events.flat(),
         errors: [...errors].map(([sourceId, message]) => ({ sourceId, message })),
       }
     },
 
-    async refresh() {
-      const failing = JSON.stringify([...errors])
-      const outcomes = await settle(store.feeds(), fetchAgain)
-      await relist()
-      if (JSON.stringify([...errors]) !== failing) onFeedsChanged()
-      if (outcomes.some((outcome) => outcome.ok && outcome.value)) onEventsChanged()
-    },
+    refresh: async () =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const failing = JSON.stringify([...errors])
+          const changed = yield* Effect.forEach(store.feeds(), fetchAgain, { concurrency: 'unbounded' })
+          yield* relist
+          if (JSON.stringify([...errors]) !== failing) onFeedsChanged()
+          if (changed.some(Boolean)) onEventsChanged()
+        }),
+      ),
   }
 }

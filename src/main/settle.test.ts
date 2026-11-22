@@ -1,21 +1,22 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from '@effect/vitest'
+import { Effect } from 'effect'
 
-import { errorMessage, settle } from './settle'
+import { errorMessage, settleEach } from './settle'
 
-async function tenfoldExceptTwo(n: number): Promise<number> {
-  if (n === 2) throw new Error('two failed')
-  return n * 10
-}
+const tenfoldExceptTwo = (n: number): Effect.Effect<number, Error> =>
+  n === 2 ? Effect.fail(new Error('two failed')) : Effect.succeed(n * 10)
 
-describe('settle', () => {
-  it('pairs every item with its result or error', async () => {
-    const outcomes = await settle([1, 2, 3], tenfoldExceptTwo)
-    expect(outcomes).toStrictEqual([
-      { item: 1, ok: true, value: 10 },
-      { item: 2, ok: false, error: new Error('two failed') },
-      { item: 3, ok: true, value: 30 },
-    ])
-  })
+describe('settleEach', () => {
+  it.effect('pairs every item with its result or error', () =>
+    Effect.gen(function* () {
+      const outcomes = yield* settleEach([1, 2, 3], tenfoldExceptTwo)
+      expect(outcomes).toStrictEqual([
+        { item: 1, ok: true, value: 10 },
+        { item: 2, ok: false, error: new Error('two failed') },
+        { item: 3, ok: true, value: 30 },
+      ])
+    }),
+  )
 })
 
 describe('errorMessage', () => {
