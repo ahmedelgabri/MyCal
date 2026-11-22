@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CalendarEvent } from '../shared/types'
@@ -16,8 +17,8 @@ describe('a delete that can be taken back', () => {
 
   it('reaches the account only after the wait, and hides the event until then', () => {
     const pending = createPendingDelete(5000)
-    const send = vi.fn<() => Promise<void>>()
-    pending.hold({ event: event('a'), scope: 'this', send })
+    const send = vi.fn<() => void>()
+    pending.hold({ event: event('a'), scope: 'this', send: Effect.sync(send) })
     expect(pending.hides(event('a'))).toBe(true)
     expect(pending.hides(event('b'))).toBe(false)
     vi.advanceTimersByTime(4999)
@@ -29,8 +30,8 @@ describe('a delete that can be taken back', () => {
 
   it('never reaches the account when it is taken back', () => {
     const pending = createPendingDelete(5000)
-    const send = vi.fn<() => Promise<void>>()
-    pending.hold({ event: event('a'), scope: 'this', send })
+    const send = vi.fn<() => void>()
+    pending.hold({ event: event('a'), scope: 'this', send: Effect.sync(send) })
     expect(pending.undo()).toBe(true)
     vi.advanceTimersByTime(10_000)
     expect(send).not.toHaveBeenCalled()
@@ -40,10 +41,10 @@ describe('a delete that can be taken back', () => {
 
   it('sends the delete that waits when another one starts, and when asked to', async () => {
     const pending = createPendingDelete(5000)
-    const first = vi.fn<() => Promise<void>>()
-    const second = vi.fn<() => Promise<void>>()
-    pending.hold({ event: event('a'), scope: 'this', send: first })
-    pending.hold({ event: event('b'), scope: 'this', send: second })
+    const first = vi.fn<() => void>()
+    const second = vi.fn<() => void>()
+    pending.hold({ event: event('a'), scope: 'this', send: Effect.sync(first) })
+    pending.hold({ event: event('b'), scope: 'this', send: Effect.sync(second) })
     expect(first).toHaveBeenCalledTimes(1)
     await pending.flush()
     expect(second).toHaveBeenCalledTimes(1)
@@ -55,9 +56,9 @@ describe('a delete that can be taken back', () => {
     const monday = event('s_1', { uid: 'series', recurring: true })
     const tuesday = event('s_2', { uid: 'series', recurring: true, start: '2026-11-19T09:00:00.000Z' })
     const pending = createPendingDelete(5000)
-    pending.hold({ event: monday, scope: 'all', send: vi.fn<() => Promise<void>>() })
+    pending.hold({ event: monday, scope: 'all', send: Effect.void })
     expect(pending.hides(tuesday)).toBe(true)
-    pending.hold({ event: monday, scope: 'this', send: vi.fn<() => Promise<void>>() })
+    pending.hold({ event: monday, scope: 'this', send: Effect.void })
     expect(pending.hides(monday)).toBe(true)
     expect(pending.hides(tuesday)).toBe(false)
   })

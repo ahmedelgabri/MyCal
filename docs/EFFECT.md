@@ -67,7 +67,7 @@ Each line is one commit or a few. Ticked when done, with what changed in the mea
 14. [x] Renderer: its state on `@effect/atom-react` 4.1.5 in place of TanStack Store and TanStack Query, which are gone. Every atom is in one registry (`registry.ts`); `main.tsx` puts it in `RegistryContext` above `App`, components read atoms with `useAtomValue` and `useAtom`, and the code that steers the window uses `registry.get`, `set`, `update` and `subscribe`.
     - Stores to atoms: the settings (`settings.ts`; `onChange` with the changed keys and `REDRAWS` stay as they were), the toast, the sync status, the sidebar peek, the refresh, the shown dates, the mini month, the popover, the open popups, and the sidebar's hidden, collapsed and ordered calendars and event errors.
     - Queries to atoms: the accounts, Mac calendars and links are `Atom.fn` atoms (`asked-list.ts`): writing `Option.none()` asks the main process, `Option.some(list)` keeps a list another answer brought (`setMacCalendars`). Each write interrupts the request that still runs, so `askAgain` is a write and a wait (`AtomRegistry.getResult` with `suspendOnWaiting`), and its test is the same. The version and the Google project are effect atoms; Settings asks for the project again when it opens, after its setup, and when the window comes back into view, as the query did.
-    - Kept plain: `calendar-events.ts`, `event-actions.ts`, `pending-delete.ts`. See the findings.
+    - Kept plain at first: `calendar-events.ts`, `event-actions.ts`, `pending-delete.ts`. See the findings, and #219, which moves them.
 
 15. [x] Measure everything against the baseline, and write the verdict (below).
 
@@ -111,6 +111,7 @@ Effect 4 differs from 3 in names; check the installed types (`node_modules/effec
 - **What else changed.** A list given with `setMacCalendars` interrupts a Mac calendars request that still runs; with TanStack that older answer came later and replaced it.
 - **Types and lint.** `registry.update` takes its write type from the callback, so a string literal widened and needed the type (`SyncStatus`). `Atom.map(list, f)` trips `unicorn/no-array-callback-reference`, like `Effect.map`; `Atom.make((get) => …)` does the same.
 - **Little gain for the event feed, the actions and the undo.** The event feed's fetches overlap, and only the newest fills the cache, but each older one must still answer FullCalendar, so interrupting it, which is what Effect offers, would break it; a counter stays. The actions are a row of dialogs and one request each, with one `try`. The undo is one timer and one cancel; a fiber with `Effect.sleep` and `interruptUnsafe` would be the same code with a runtime around it.
+- **The actions and the undo on Effect (#219).** Each action is one effect: a closed dialog fails it with `Cancelled`, a failed request with `RequestFailed`, and one place at the edge stops quietly on the first and shows the second in the toast. The `if (answer === null) return` after each dialog is gone, and a drag is put back with one `tapError` for both. Blocks on several calendars are an `Effect.forEach`. The undo's timer is a fiber that sleeps; undo interrupts it. The actions keep a Promise face for the menus and React, as the services do for Electron.
 - **Bundle.** The renderer grew from 2,964 KB to 3,372 KB: Effect's runtime, which TanStack's two libraries did not need.
 
 ## Log

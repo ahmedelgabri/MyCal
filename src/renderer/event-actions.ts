@@ -1,3 +1,5 @@
+import { Data, Effect } from 'effect'
+
 import { canMoveBetween, isMacSource } from '../shared/sources'
 import type {
   CalendarChoice,
@@ -54,42 +56,64 @@ export interface EventActions {
 
 const DEFAULT_CALENDAR_KEY = 'default-calendar'
 
-async function scopeFor(event: CalendarEvent, kind: 'change' | 'delete'): Promise<EditScope | null> {
-  return event.recurring ? askScope(kind) : 'this'
-}
+/** The user closed a dialog: the action stops there, and nothing is sent. */
+class Cancelled extends Data.TaggedError('Cancelled') {}
+
+/** The main process could not make a change; `message` is what the user reads. */
+class RequestFailed extends Data.TaggedError('RequestFailed')<{ message: string }> {}
+
+/** A dialog's answer; closing it, which answers null, cancels the action. */
+const answer = <A>(dialog: () => Promise<A | null>): Effect.Effect<A, Cancelled> =>
+  Effect.promise(dialog).pipe(
+    Effect.flatMap((value) => (value === null ? Effect.fail(new Cancelled()) : Effect.succeed(value))),
+  )
+
+const confirmed = (question: string, action: string): Effect.Effect<void, Cancelled> =>
+  Effect.promise(async () => confirmAction(question, action)).pipe(
+    Effect.filterOrFail(
+      (yes) => yes,
+      () => new Cancelled(),
+    ),
+    Effect.asVoid,
+  )
+
+const request = <A>(send: () => Promise<A>): Effect.Effect<A, RequestFailed> =>
+  Effect.tryPromise({ try: send, catch: (error) => new RequestFailed({ message: errorText(error) }) })
+
+const scopeFor = (event: CalendarEvent, kind: 'change' | 'delete' | 'reply'): Effect.Effect<EditScope, Cancelled> =>
+  event.recurring ? answer(async () => askScope(kind)) : Effect.succeed('this')
 
 /** Recurring events ask "this or all"; single events ask for a plain confirmation. */
-async function deleteScope(event: CalendarEvent): Promise<EditScope | null> {
-  if (event.recurring) return askScope('delete')
-  return (await confirmAction(`Delete “${event.title}”?`, 'Delete')) ? 'this' : null
-}
+const deleteScope = (event: CalendarEvent): Effect.Effect<EditScope, Cancelled> =>
+  event.recurring ? scopeFor(event, 'delete') : confirmed(`Delete “${event.title}”?`, 'Delete').pipe(Effect.as('this'))
 
 const hasGuests = (fields?: EventFields): boolean => (fields?.guests?.length ?? 0) > 0
 
 /**
  * The fields with the user's answer to "email the guests?", asked when the event has guests before or
- * after the change. Null when the user cancels. macOS sends its own invitations for the calendars on this Mac.
+ * after the change. macOS sends its own invitations for the calendars on this Mac.
  */
-async function withGuestEmail(
+const withGuestEmail = (
   sourceId: string,
   fields: EventFields,
   previous?: EventFields,
-): Promise<EventFields | null> {
-  if (isMacSource(sourceId) || !(hasGuests(fields) || hasGuests(previous))) return fields
-  const send = await askEmailGuests(previous ? 'change' : 'invite')
-  if (send === null) return null
-  return send ? fields : { ...fields, notifyGuests: false }
-}
+): Effect.Effect<EventFields, Cancelled> =>
+  isMacSource(sourceId) || !(hasGuests(fields) || hasGuests(previous))
+    ? Effect.succeed(fields)
+    : answer(async () => askEmailGuests(previous ? 'change' : 'invite')).pipe(
+        Effect.map((send) => (send ? fields : { ...fields, notifyGuests: false })),
+      )
 
-async function update(event: CalendarEvent, fields: EventFields, scope: EditScope): Promise<string[]> {
-  return window.calendar.updateEvent({
-    sourceId: event.sourceId,
-    id: event.id,
-    previous: fieldsOf(event),
-    fields,
-    scope,
-  })
-}
+const update = (event: CalendarEvent, fields: EventFields, scope: EditScope): Effect.Effect<string[], RequestFailed> =>
+  request(async () =>
+    window.calendar.updateEvent({
+      sourceId: event.sourceId,
+      id: event.id,
+      previous: fieldsOf(event),
+      fields,
+      scope,
+    }),
+  )
 
 function failedTo(change: BlockChange): string {
   if (change.from === null) return 'Could not block on'
@@ -98,40 +122,53 @@ function failedTo(change: BlockChange): string {
 }
 
 /**
- * Makes one calendar's change and says what failed, naming the calendar. A new mode is a new block:
+ * Makes one calendar's change, and answers what failed, naming the calendar. A new mode is a new block:
  * it is made before the old one goes, so the time stays blocked if it fails.
  */
-async function changeBlock(event: CalendarEvent, change: BlockChange, calendars: CalendarChoice[]): Promise<string[]> {
-  const old = event.blocks?.find((block) => block.sourceId === change.sourceId)
-  try {
-    if (change.to !== null)
-      await window.calendar.blockEvent(
-        { sourceId: event.sourceId, id: event.id },
-        fieldsOf(event),
-        change.sourceId,
-        change.to,
+const changeBlock = (event: CalendarEvent, change: BlockChange, calendars: CalendarChoice[]): Effect.Effect<string[]> =>
+  Effect.gen(function* () {
+    const old = event.blocks?.find((block) => block.sourceId === change.sourceId)
+    const { to } = change
+    if (to !== null)
+      yield* request(async () =>
+        window.calendar.blockEvent({ sourceId: event.sourceId, id: event.id }, fieldsOf(event), change.sourceId, to),
       )
-    if (old) await window.calendar.removeBlock({ sourceId: old.sourceId, id: old.id }, event.start)
+    if (old)
+      yield* request(async () => window.calendar.removeBlock({ sourceId: old.sourceId, id: old.id }, event.start))
     return []
-  } catch (error) {
-    const label = calendars.find((choice) => choice.sourceId === change.sourceId)?.label ?? change.sourceId
-    const [name] = label.split(' · ')
-    return [`${failedTo(change)} ${name}: ${errorText(error)}`]
-  }
-}
+  }).pipe(
+    Effect.catchTag('RequestFailed', (error) => {
+      const label = calendars.find((choice) => choice.sourceId === change.sourceId)?.label ?? change.sourceId
+      const [name] = label.split(' · ')
+      return Effect.succeed([`${failedTo(change)} ${name}: ${error.message}`])
+    }),
+  )
 
 export function createEventActions(deps: Deps): EventActions {
-  async function run(task: () => Promise<unknown>, onFail?: () => void): Promise<void> {
-    try {
-      const result = await task()
-      // Updates and deletes return warnings about blocks that could not follow.
-      if (Array.isArray(result) && result.length > 0) deps.toast(result.join('\n'))
-      deps.reload()
-    } catch (error) {
-      onFail?.()
-      deps.toast(errorText(error))
-    }
-  }
+  const closePopover = Effect.sync(deps.closePopover)
+
+  /** Sends a change, then shows the warnings it answers and loads the events again. */
+  const send = (task: Effect.Effect<unknown, RequestFailed>): Effect.Effect<void, RequestFailed> =>
+    task.pipe(
+      Effect.flatMap((result) =>
+        Effect.sync(() => {
+          // Updates and deletes answer warnings about blocks that could not follow.
+          if (Array.isArray(result) && result.length > 0) deps.toast(result.join('\n'))
+          deps.reload()
+        }),
+      ),
+    )
+
+  /** An action to its end: a cancel stops it quietly, and a failure is shown in the toast. */
+  const settle = (action: Effect.Effect<void, Cancelled | RequestFailed>): Effect.Effect<void> =>
+    action.pipe(
+      Effect.catchTags({
+        Cancelled: () => Effect.void,
+        RequestFailed: (error) => Effect.sync(() => deps.toast(error.message)),
+      }),
+    )
+  const perform = async (action: Effect.Effect<void, Cancelled | RequestFailed>): Promise<void> =>
+    Effect.runPromise(settle(action))
 
   /** The event's own calendar plus those it can move to. Recurring events and blocks stay where they are. */
   function moveDestinations(event: CalendarEvent): CalendarChoice[] {
@@ -146,144 +183,179 @@ export function createEventActions(deps: Deps): EventActions {
   }
 
   return {
-    async move(event, fields, revert) {
-      const scope = await scopeFor(event, 'change')
-      const asked = scope && (await withGuestEmail(event.sourceId, fields, fieldsOf(event)))
-      if (scope === null || asked === null) {
-        revert()
-        return
-      }
-      await run(async () => update(event, asked, scope), revert)
-    },
+    move: async (event, fields, revert) =>
+      perform(
+        Effect.gen(function* () {
+          const scope = yield* scopeFor(event, 'change')
+          const asked = yield* withGuestEmail(event.sourceId, fields, fieldsOf(event))
+          yield* send(update(event, asked, scope))
+        }).pipe(Effect.tapError(() => Effect.sync(revert))),
+      ),
 
-    async edit(event) {
-      deps.closePopover()
-      const destinations = moveDestinations(event)
-      // The rule lives on the series, not on the occurrence MyCal holds. Unread, it is left as it is.
-      const repeat: CurrentRepeat = event.recurring
-        ? await window.calendar.repeatOf({ sourceId: event.sourceId, id: event.id }, event.start).catch(() => 'other')
-        : null
-      const result = await openEditor({
-        title: 'Edit event',
-        fields: fieldsOf(event),
-        sourceId: event.sourceId,
-        repeat,
-        ...(destinations.length > 1 ? { calendars: destinations } : {}),
-      })
-      if (result === null) return
-      const change = repeatChange(result.fields, repeat)
-      // A new rule is a change to the whole series, so there is nothing to ask.
-      const scope = change.series ? 'all' : await scopeFor(event, 'change')
-      const asked = scope && (await withGuestEmail(event.sourceId, change.fields, fieldsOf(event)))
-      if (scope === null || asked === null) return
-      await run(async () => {
-        const warnings = await update(event, asked, scope)
-        if (result.sourceId !== event.sourceId) {
-          // After the update the event starts at the new time; EventKit finds the occurrence by it.
-          await window.calendar.moveEvent(
-            { sourceId: event.sourceId, id: event.id },
-            result.fields.start,
-            result.sourceId,
+    edit: async (event) =>
+      perform(
+        Effect.gen(function* () {
+          yield* closePopover
+          const destinations = moveDestinations(event)
+          // The rule lives on the series, not on the occurrence MyCal holds. Unread, it is left as it is.
+          const repeat: CurrentRepeat = event.recurring
+            ? yield* request(async () =>
+                window.calendar.repeatOf({ sourceId: event.sourceId, id: event.id }, event.start),
+              ).pipe(Effect.orElseSucceed((): CurrentRepeat => 'other'))
+            : null
+          const result = yield* answer(async () =>
+            openEditor({
+              title: 'Edit event',
+              fields: fieldsOf(event),
+              sourceId: event.sourceId,
+              repeat,
+              ...(destinations.length > 1 ? { calendars: destinations } : {}),
+            }),
           )
-        }
-        return warnings
-      })
-    },
+          const change = repeatChange(result.fields, repeat)
+          // A new rule is a change to the whole series, so there is nothing to ask.
+          const scope = change.series ? 'all' : yield* scopeFor(event, 'change')
+          const asked = yield* withGuestEmail(event.sourceId, change.fields, fieldsOf(event))
+          // After the update the event starts at the new time; EventKit finds the occurrence by it.
+          const moved = request(async () =>
+            window.calendar.moveEvent({ sourceId: event.sourceId, id: event.id }, result.fields.start, result.sourceId),
+          )
+          yield* send(
+            update(event, asked, scope).pipe(
+              Effect.tap(() => (result.sourceId === event.sourceId ? Effect.void : moved)),
+            ),
+          )
+        }),
+      ),
 
-    async remove(event) {
-      deps.closePopover()
-      const scope = await deleteScope(event)
-      if (scope === null) return
-      // Only the organizer emails the guests; deleting an invitation takes it off the user's calendar only.
-      const tell =
-        event.editable && !isMacSource(event.sourceId) && hasGuests(fieldsOf(event))
-          ? await askEmailGuests('delete')
-          : false
-      if (tell === null) return
-      deps.deleteLater({
-        event,
-        scope,
-        send: async () =>
-          run(async () => window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope, tell)),
-      })
-    },
+    remove: async (event) =>
+      perform(
+        Effect.gen(function* () {
+          yield* closePopover
+          const scope = yield* deleteScope(event)
+          // Only the organizer emails the guests; deleting an invitation takes it off the user's calendar only.
+          const tell =
+            event.editable && !isMacSource(event.sourceId) && hasGuests(fieldsOf(event))
+              ? yield* answer(async () => askEmailGuests('delete'))
+              : false
+          deps.deleteLater({
+            event,
+            scope,
+            send: settle(
+              send(
+                request(async () => window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope, tell)),
+              ),
+            ),
+          })
+        }),
+      ),
 
     blockTargets,
 
     moveTargets: (event) => moveDestinations(event).filter((choice) => choice.sourceId !== event.sourceId),
 
-    async moveTo(event, targetSourceId) {
-      deps.closePopover()
-      await run(async () =>
-        window.calendar.moveEvent({ sourceId: event.sourceId, id: event.id }, event.start, targetSourceId),
-      )
-    },
+    moveTo: async (event, targetSourceId) =>
+      perform(
+        closePopover.pipe(
+          Effect.andThen(
+            send(
+              request(async () =>
+                window.calendar.moveEvent({ sourceId: event.sourceId, id: event.id }, event.start, targetSourceId),
+              ),
+            ),
+          ),
+        ),
+      ),
 
-    async setWorkingLocation(event, change) {
-      await run(async () => window.calendar.setWorkingLocation({ sourceId: event.sourceId, id: event.id }, change))
-    },
+    setWorkingLocation: async (event, change) =>
+      perform(
+        send(
+          request(async () => window.calendar.setWorkingLocation({ sourceId: event.sourceId, id: event.id }, change)),
+        ),
+      ),
 
-    async respond(event, reply, askNote = false) {
-      const scope = event.recurring ? await askScope('reply') : 'this'
-      if (scope === null) return
-      const note = askNote ? await promptText('Reply with a note', 'Note to the organizer', '', true) : undefined
-      if (note === null) return
-      deps.closePopover()
-      await run(async () => window.calendar.respond({ sourceId: event.sourceId, id: event.id }, reply, scope, note))
-    },
+    respond: async (event, reply, askNote = false) =>
+      perform(
+        Effect.gen(function* () {
+          const scope = yield* scopeFor(event, 'reply')
+          const note = askNote
+            ? yield* answer(async () => promptText('Reply with a note', 'Note to the organizer', '', true))
+            : undefined
+          yield* closePopover
+          yield* send(
+            request(async () =>
+              window.calendar.respond({ sourceId: event.sourceId, id: event.id }, reply, scope, note),
+            ),
+          )
+        }),
+      ),
 
-    async duplicate(event) {
-      deps.closePopover()
-      const copy = await withGuestEmail(event.sourceId, fieldsOf(event))
-      if (copy === null) return
-      await run(async () => window.calendar.createEvent(event.sourceId, copy))
-    },
+    duplicate: async (event) =>
+      perform(
+        Effect.gen(function* () {
+          yield* closePopover
+          const copy = yield* withGuestEmail(event.sourceId, fieldsOf(event))
+          yield* send(request(async () => window.calendar.createEvent(event.sourceId, copy)))
+        }),
+      ),
 
     defaultCalendar: () => readSetting(DEFAULT_CALENDAR_KEY),
     setDefaultCalendar: (sourceId) => {
       writeSetting(DEFAULT_CALENDAR_KEY, sourceId)
     },
 
-    async block(event) {
-      deps.closePopover()
-      const calendars = blockTargets(event)
-      const blocked = new Map((event.blocks ?? []).map((block) => [block.sourceId, block.mode]))
-      const changes = await openBlockDialog(event.title, calendars, blocked)
-      if (changes === null) return
-      // Each calendar on its own: one that fails does not stop the others.
-      await run(async () =>
-        (await Promise.all(changes.map(async (change) => changeBlock(event, change, calendars)))).flat(),
-      )
-    },
+    block: async (event) =>
+      perform(
+        Effect.gen(function* () {
+          yield* closePopover
+          const calendars = blockTargets(event)
+          const blocked = new Map((event.blocks ?? []).map((block) => [block.sourceId, block.mode]))
+          const changes = yield* answer(async () => openBlockDialog(event.title, calendars, blocked))
+          // Each calendar on its own: one that fails does not stop the others.
+          yield* send(
+            Effect.forEach(changes, (change) => changeBlock(event, change, calendars), {
+              concurrency: 'unbounded',
+            }).pipe(Effect.map((warnings) => warnings.flat())),
+          )
+        }),
+      ),
 
-    async removeBlock(event) {
-      deps.closePopover()
-      await run(async () => window.calendar.removeBlock({ sourceId: event.sourceId, id: event.id }, event.start))
-    },
+    removeBlock: async (event) =>
+      perform(
+        closePopover.pipe(
+          Effect.andThen(
+            send(
+              request(async () => window.calendar.removeBlock({ sourceId: event.sourceId, id: event.id }, event.start)),
+            ),
+          ),
+        ),
+      ),
 
-    async create(start, end, allDay) {
-      const calendars = deps.writableCalendars()
-      const [first] = calendars
-      if (!first) {
-        deps.toast('Connect a calendar you can write to first.')
-        return
-      }
-      const preferred = readSetting(DEFAULT_CALENDAR_KEY)
-      const sourceId = calendars.find((choice) => choice.sourceId === preferred)?.sourceId ?? first.sourceId
-      const blank: EventFields = { title: '', start: '', end: '', allDay, busy: true }
-
-      const result = await openEditor({
-        title: 'New event',
-        fields: movedFields(blank, start, end, allDay),
-        calendars,
-        sourceId,
-        creating: true,
-      })
-      if (result === null) return
-      writeSetting(DEFAULT_CALENDAR_KEY, result.sourceId)
-      const asked = await withGuestEmail(result.sourceId, repeatChange(result.fields, null).fields)
-      if (asked === null) return
-      await run(async () => window.calendar.createEvent(result.sourceId, asked))
-    },
+    create: async (start, end, allDay) =>
+      perform(
+        Effect.gen(function* () {
+          const calendars = deps.writableCalendars()
+          const [first] = calendars
+          if (!first) {
+            deps.toast('Connect a calendar you can write to first.')
+            return
+          }
+          const preferred = readSetting(DEFAULT_CALENDAR_KEY)
+          const sourceId = calendars.find((choice) => choice.sourceId === preferred)?.sourceId ?? first.sourceId
+          const blank: EventFields = { title: '', start: '', end: '', allDay, busy: true }
+          const result = yield* answer(async () =>
+            openEditor({
+              title: 'New event',
+              fields: movedFields(blank, start, end, allDay),
+              calendars,
+              sourceId,
+              creating: true,
+            }),
+          )
+          writeSetting(DEFAULT_CALENDAR_KEY, result.sourceId)
+          const asked = yield* withGuestEmail(result.sourceId, repeatChange(result.fields, null).fields)
+          yield* send(request(async () => window.calendar.createEvent(result.sourceId, asked)))
+        }),
+      ),
   }
 }

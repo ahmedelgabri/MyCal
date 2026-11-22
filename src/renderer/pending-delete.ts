@@ -1,3 +1,5 @@
+import { Effect, type Fiber } from 'effect'
+
 import type { CalendarEvent, EditScope } from '../shared/types'
 
 /** A delete the user confirmed, held back for a moment so it can be taken back. */
@@ -5,7 +7,7 @@ export interface Waiting {
   event: CalendarEvent
   scope: EditScope
   /** Sends the delete to the account. */
-  send: () => Promise<unknown>
+  send: Effect.Effect<void>
 }
 
 export interface PendingDelete {
@@ -24,32 +26,38 @@ export interface PendingDelete {
  * Nothing has to be made again for an undo, so the event keeps its ID and its guests get no mail.
  */
 export function createPendingDelete(delayMs: number): PendingDelete {
-  let waiting: Waiting | null = null
-  let timer: ReturnType<typeof setTimeout> | undefined
+  /** The delete that waits, and the fiber that sends it once the time is up. */
+  let held: { waiting: Waiting; timer: Fiber.Fiber<void> } | null = null
 
   function take(): Waiting | null {
-    clearTimeout(timer)
-    const taken = waiting
-    waiting = null
-    return taken
+    const taken = held
+    held = null
+    taken?.timer.interruptUnsafe()
+    return taken?.waiting ?? null
   }
-  const flush = async (): Promise<void> => {
-    await take()?.send()
-  }
+  const flush = async (): Promise<void> => Effect.runPromise(take()?.send ?? Effect.void)
 
   return {
     hold(next) {
       void flush()
-      waiting = next
-      timer = setTimeout(() => {
-        void flush()
-      }, delayMs)
+      // Once the time is up the delete is no longer held, so nothing can take it back while it is sent.
+      const timer = Effect.runFork(
+        Effect.sleep(delayMs).pipe(
+          Effect.andThen(
+            Effect.suspend(() => {
+              held = null
+              return next.send
+            }),
+          ),
+        ),
+      )
+      held = { waiting: next, timer }
     },
     undo: () => take() !== null,
     flush,
     hides(event) {
-      if (!waiting || event.sourceId !== waiting.event.sourceId) return false
-      const { event: gone, scope } = waiting
+      if (!held || event.sourceId !== held.waiting.event.sourceId) return false
+      const { event: gone, scope } = held.waiting
       // The days of a series share its UID; one day of it is that ID at that time.
       if (scope === 'all' && gone.uid !== undefined) return event.uid === gone.uid
       return event.id === gone.id && event.start === gone.start
