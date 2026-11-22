@@ -465,6 +465,35 @@ html[data-sky="off"] .win.alt .on-sky { color: var(--text); }
 .set + .set { border-top: 1px solid var(--line); }
 .set div:first-child { flex: 1; } .set small { display: block; color: var(--text-2); font-size: 12px; }
 .set .field { width: auto; min-width: 150px; }
+.set.stack { display: grid; gap: 8px; padding: 12px 14px; }
+/* Each theme's picture and Dock icon take its own colors, light or dark as the page is. */
+[data-look="classic"] { --ps: #efefec; --pc: #fafaf9; --pl: #dcdcd7; --pa: #2b2b2b; --pn: #c0503a; --g: #f7f7f5; --l: #1f1f1f; }
+[data-look="daylight"] { --ps: #f2f5f9; --pc: #fbfcfd; --pl: #e2e7ee; --pa: #3257d6; --pn: #ee5b3c; --g: #9fcbf5; --l: #1e3f9e; }
+[data-look="pebble"] { --ps: #ece8f2; --pc: #ffffff; --pl: #e4dfee; --pa: #6a4bd8; --pn: #6a4bd8; --g: #ece8f2; --l: #6a4bd8; }
+[data-look="dial"] { --ps: #f5f5f2; --pc: #fdfdfc; --pl: #d9d9d2; --pa: #1f5c4a; --pn: #c8402b; --g: #ece6d6; --l: #1f5c4a; }
+html[data-theme="dark"] [data-look="classic"] { --ps: #161616; --pc: #1e1e1e; --pl: #333333; --pa: #e6e6e6; --pn: #d0644c; --g: #191919; --l: #f2f2f2; }
+html[data-theme="dark"] [data-look="daylight"] { --ps: #0d1016; --pc: #12151c; --pl: #262c39; --pa: #7f9cff; --pn: #ff7a5c; --g: #14224f; --l: #ffc98a; }
+html[data-theme="dark"] [data-look="pebble"] { --ps: #15121c; --pc: #1e1a29; --pl: #322b44; --pa: #a58cff; --pn: #a58cff; --g: #15121c; --l: #a58cff; }
+html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl: #33342f; --pa: #73c2a3; --pn: #ea6a52; --g: #0c1b17; --l: #73c2a3; }
+.looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.look { display: grid; gap: 6px; padding: 6px 6px 7px; border: 0; border-radius: var(--r-m); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+.look:hover { background: var(--hover); }
+.look[aria-checked="true"] { background: var(--selected); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.look b { font-weight: 600; padding: 0 2px; }
+.tp { display: grid; grid-template-columns: 30% 1fr; height: 50px; border-radius: calc(var(--r-m) - 3px); overflow: hidden; background: var(--pc); box-shadow: inset 0 0 0 1px var(--pl); }
+.tp .s { background: var(--ps); }
+.tp .m { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 6px; align-items: start; }
+.tp .m i { height: 12px; border-radius: 3px; }
+.tp .m i:nth-child(1) { margin-top: 6px; background: color-mix(in oklab, var(--pa) 30%, var(--pc)); }
+.tp .m i:nth-child(2) { margin-top: 12px; height: 20px; background: color-mix(in oklab, var(--pn) 30%, var(--pc)); }
+.tp .m i:nth-child(3) { background: var(--pa); }
+.look-note { margin: 0; color: var(--text-2); font-size: 12px; }
+.look-note b { color: var(--text); font-weight: 600; }
+.icons { display: flex; flex-wrap: wrap; gap: 4px; }
+.icon-pick { display: grid; justify-items: center; gap: 4px; min-width: 64px; padding: 7px 6px 5px; border: 0; border-radius: var(--r-m); background: none; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.icon-pick:hover { background: var(--hover); }
+.icon-pick[aria-checked="true"] { background: var(--selected); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.dock-i { width: 34px; height: 34px; }
 
 /* ───────── Command menu ───────── */
 .cmd { width: 600px; height: 404px; display: flex; flex-direction: column; overflow: hidden; }
@@ -1522,6 +1551,14 @@ const times = (a, b) => `<div class="split"><button class="field time" style="mi
 const keys = (...k) => `<span style="display:flex;gap:4px">${k.map((key) => `<kbd>${key}</kbd>`).join('')}</span>`
 const row = (name, note, control) => `<div class="set"><div>${name}${note ? `<small>${note}</small>` : ''}</div>${control}</div>`
 const group = (title, lead, rows) => `<h4>${title}</h4><p>${lead}</p><div class="set-group">${rows.join('')}</div>`
+const LOOKS = [['classic', 'Classic', 'plain and quiet.'], ['daylight', 'Daylight', 'cool paper, a warm sun.'], ['pebble', 'Pebble', 'soft, round, one violet.'], ['dial', 'Dial', 'hairlines and a serif.']]
+// One line for the chosen theme only: under each card, the lines wrap unevenly and push the names apart.
+const lookNote = (name) => {
+  const [, label, note] = LOOKS.find(([n]) => n === name)
+  return `<p class="look-note"><b>${label}:</b> ${note}</p>`
+}
+// The Dock shows one icon at a time, for the light or dark Mac, so the picker shows that one only.
+const dockIcon = () => `<svg class="dock-i" viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="4.6" style="fill:var(--g)"/><path d="M5.5 13a4.5 4.5 0 0 1 9 0M2.5 13h15M10 4.5v1.6M4.3 7.3l1.1 1.1M15.7 7.3l-1.1 1.1M6 16h8" style="fill:none;stroke:var(--l);stroke-width:1.6;stroke-linecap:round"/></svg>`
 const PANES = {
   general: group('General', 'How MyCal starts and keeps itself up to date.', [
     row('Open at login', 'MyCal starts in the menu bar, without a window.', toggle(false)),
@@ -1544,9 +1581,14 @@ const PANES = {
     row('Suggest guests from Google contacts', 'Asks Google for one more permission.', toggle(true)),
     row('Suggest guests from Contacts on this Mac', 'macOS asks for permission the first time.', toggle(false)),
   ]) + group('Calendars from links', 'How often MyCal reads them again.', [row('Fetch every', '', list('15 minutes'))]),
-  appearance: group('Look', 'MyCal follows macOS unless you say otherwise.', [
-    row('Theme', '', seg(['System', 'Light', 'Dark'])),
+  appearance: group('Theme', 'MyCal follows macOS unless you say otherwise.', [
+    row('Light or dark', '', seg(['System', 'Light', 'Dark']).replace('class="seg"', 'class="seg" data-mode')),
+    `<div class="set stack"><div class="looks" role="radiogroup" aria-label="Theme">${LOOKS.map(([name, label]) => `<button class="look" role="radio" aria-checked="${name === 'daylight'}" data-look="${name}"><span class="tp"><i class="s"></i><span class="m"><i></i><i></i><i></i></span></span><b>${label}</b></button>`).join('')}</div>${lookNote('daylight')}</div>`,
+  ]) + group('Dock icon', 'When MyCal is closed, macOS shows the Classic icon.', [
+    `<div class="set stack"><div class="icons" role="radiogroup" aria-label="Dock icon">${[['daylight', 'Theme', true], ...LOOKS.map(([name, label]) => [name, label, false])].map(([name, label, on]) => `<button class="icon-pick" role="radio" aria-checked="${on}" data-look="${name}"${on ? ' data-follows' : ''}>${dockIcon()}${label}</button>`).join('')}</div></div>`,
+  ]) + group('Sky', 'At the top left of the window.', [
     row('Sky behind the logo', 'Follows the time of day.', toggle(true)),
+    row('Real sunrise and sunset', 'Uses where this Mac is. When off: 6:00 to 19:30.', toggle(false)),
   ]) + group('Motion', 'How things open, close and move.', [
     row('Animations', 'Follow macOS obeys “Reduce motion” in the macOS settings.', seg(['Follow macOS', 'On', 'Off'])),
     row('Feel', 'Natural takes its time. Snappy is about twice as fast and moves half as far. Has an effect only when animations run.', seg(['Natural', 'Snappy'])),
@@ -1582,6 +1624,23 @@ function showPane(name) {
   pane.innerHTML = PANES[name]
   for (const link of settingsNav.querySelectorAll('a')) link.classList.toggle('on', link.dataset.p === name)
 }
+pane.addEventListener('click', (e) => {
+  // Light or dark changes the whole page, as it changes the whole app; the previews and icons follow it.
+  const mode = e.target.closest('[data-mode] button')
+  if (mode) {
+    for (const other of mode.parentElement.children) other.setAttribute('aria-pressed', String(other === mode))
+    const dark = mode.textContent === 'System' ? matchMedia('(prefers-color-scheme: dark)').matches : mode.textContent === 'Dark'
+    document.querySelector(`#theme button[data-v="${dark ? 'dark' : 'light'}"]`).click()
+    return
+  }
+  const pick = e.target.closest('[role="radio"]')
+  if (!pick) return
+  for (const other of pick.parentElement.children) other.setAttribute('aria-checked', String(other === pick))
+  if (!pick.classList.contains('look')) return
+  const look = pick.dataset.look
+  pane.querySelector('.look-note').outerHTML = lookNote(look)
+  pane.querySelector('[data-follows]').dataset.look = look
+})
 settingsNav.addEventListener('click', (e) => {
   const link = e.target.closest('a')
   if (!link) return
