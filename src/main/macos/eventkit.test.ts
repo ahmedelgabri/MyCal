@@ -120,6 +120,29 @@ esac
       rmSync(folder, { recursive: true })
     },
   )
+
+  it.runIf(process.platform === 'darwin')(
+    'stops waiting for the place when macOS does not answer, as with MyCal off in Location Services',
+    async () => {
+      const folder = mkdtempSync(path.join(os.tmpdir(), 'mycal-place-'))
+      const helper = path.join(folder, 'helper.sh')
+      writeFileSync(
+        helper,
+        `#!/bin/sh
+case "$1" in
+  location-status) echo '{"status":"notDetermined"}';;
+  location) sleep 30;;
+esac
+`,
+      )
+      chmodSync(helper, 0o755)
+      const kit = createEventKit(helper, undefined, 100, 300)
+
+      // Node ends the helper and names the command that failed.
+      await expect(kit.place(true)).rejects.toThrow(/location/u)
+      rmSync(folder, { recursive: true })
+    },
+  )
 })
 
 describe('watch', () => {

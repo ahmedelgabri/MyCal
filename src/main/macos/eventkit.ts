@@ -23,6 +23,12 @@ import { errorMessage } from '../settle'
 
 /** How long a helper command may take. */
 const HELPER_TIMEOUT_MS = 15_000
+/**
+ * How long a request for the Mac's place may take, its question included. macOS does not always answer:
+ * with MyCal off in Location Services it showed no question and reported nothing, and the switch waited
+ * for ever. Ended, the request fails, and the window says where to allow MyCal.
+ */
+const PLACE_TIMEOUT_MS = 30_000
 
 /** `timeoutMs` 0 sets no limit. */
 export async function run(path: string, args: string[], timeoutMs: number, input?: string): Promise<string> {
@@ -179,7 +185,12 @@ export interface WatchRestart {
 
 const WATCH_RESTART: WatchRestart = { minUptimeMs: 5000, delayMs: 5000 }
 
-export function createEventKit(helperPath: string, restart = WATCH_RESTART, timeoutMs = HELPER_TIMEOUT_MS): EventKit {
+export function createEventKit(
+  helperPath: string,
+  restart = WATCH_RESTART,
+  timeoutMs = HELPER_TIMEOUT_MS,
+  placeTimeoutMs = PLACE_TIMEOUT_MS,
+): EventKit {
   const supported = process.platform === 'darwin'
 
   async function call<T>(args: string[], request?: unknown, limitMs = timeoutMs): Promise<T> {
@@ -294,7 +305,11 @@ export function createEventKit(helperPath: string, restart = WATCH_RESTART, time
       if (!supported) return { access: 'unsupported' }
       const { status } = await helper<{ status: MacAccess }>('location-status')
       if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
-      const found = await ask<{ status: MacAccess; latitude?: number; longitude?: number }>('location')
+      const found = await call<{ status: MacAccess; latitude?: number; longitude?: number }>(
+        ['location'],
+        undefined,
+        placeTimeoutMs,
+      )
       return { access: found.status, latitude: found.latitude, longitude: found.longitude }
     },
 
