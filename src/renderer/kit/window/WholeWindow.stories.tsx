@@ -138,7 +138,7 @@ function MockupWindow(props: Partial<ComponentProps<typeof StoryWindow>>): JSX.E
 
 /** The window of the design mockup: Lena's week, on Friday at 11:18, with the details of an event open. */
 export const EventOpen: Story = {
-  render: (): JSX.Element => <MockupWindow open={MOCKUP.INTERVIEW} size={{ height: 740 }} />,
+  render: (): JSX.Element => <MockupWindow open={MOCKUP.LAUNCH} size={{ height: 740 }} />,
 }
 
 /** The sidebar is hidden: the mark and the sky move to the corner of the top bar. In Pebble the sky stays across the window. */

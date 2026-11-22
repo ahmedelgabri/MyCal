@@ -13,7 +13,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const GUESTS = [
-  { email: 'alicia@analog.example', name: 'Alicia Pérez' },
+  { email: 'maya@client.example', name: 'Maya Okafor' },
   { email: 'lena@studio.example', name: 'Lena Kovač' },
   { email: 'jonas@studio.example' },
   { email: 'mira@home.example', name: 'Mira' },

@@ -48,7 +48,7 @@ export const Invitation: Story = {
         url: 'https://calendar.google.com/event?eid=abc',
         description: 'Agenda\n1. The new event form\n2. Themes',
         guests: [
-          { email: 'alicia@analog.example', name: 'Alicia Pérez', response: 'accepted', organizer: true },
+          { email: 'maya@client.example', name: 'Maya Okafor', response: 'accepted', organizer: true },
           { email: 'lena@studio.example', name: 'Lena', response: 'pending', self: true },
           { email: 'jonas@studio.example', response: 'declined' },
         ],

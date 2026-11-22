@@ -40,7 +40,7 @@ const FIELDS = {
 
 const PEOPLE = [
   { email: 'jonas@studio.example', name: 'Jonas Sørensen' },
-  { email: 'joanna.meyer@analog.example', name: 'Joanna Meyer' },
+  { email: 'joanna.meyer@client.example', name: 'Joanna Meyer' },
   { email: 'mira@home.example', name: 'Mira Johansson' },
 ]
 
@@ -53,7 +53,7 @@ const kindSteps =
     await more?.(root)
   }
 
-const MOCKUP_EVENT = { ...FIELDS, guests: ['alicia@analog.example', 'jonas@studio.example'] }
+const MOCKUP_EVENT = { ...FIELDS, guests: ['maya@client.example', 'jonas@studio.example'] }
 
 const on = (date: number, from: string, to: string): Pick<typeof FIELDS, 'start' | 'end'> => ({
   start: `2026-11-${String(date)}T${from}:00+01:00`,
@@ -132,7 +132,7 @@ export const NewEventEveryField: Story = {
     <EventForm
       options={{
         title: 'New event',
-        fields: { ...FIELDS, title: '', guests: ['alicia@analog.example'] },
+        fields: { ...FIELDS, title: '', guests: ['maya@client.example'] },
         calendars: CALENDARS,
         sourceId: 'google:work',
         creating: true,
@@ -223,7 +223,7 @@ export const FieldIsWrong: Story = {
     <EventForm
       options={{
         title: 'Edit event',
-        fields: { ...FIELDS, ...on(24, '15:00', '14:00'), guests: ['alicia@analog.example'] },
+        fields: { ...FIELDS, ...on(24, '15:00', '14:00'), guests: ['maya@client.example'] },
         calendars: CALENDARS,
         sourceId: 'google:work',
       }}
@@ -252,7 +252,7 @@ export const EditEvent: Story = {
     <EventForm
       options={{
         title: 'Edit event',
-        fields: { ...FIELDS, location: 'Room 4, second floor', guests: ['alicia@analog.example'] },
+        fields: { ...FIELDS, location: 'Room 4, second floor', guests: ['maya@client.example'] },
         calendars: CALENDARS,
         sourceId: 'google:work',
       }}

@@ -113,24 +113,24 @@ function allDay(
 const free = { busy: false }
 
 const GUESTS: Guest[] = [
-  { email: 'alicia@analog.example', name: 'Alicia Pérez', response: 'accepted', organizer: true },
+  { email: 'maya@client.example', name: 'Maya Okafor', response: 'accepted', organizer: true },
   { email: 'lena@studio.example', name: 'Lena Kovač', response: 'accepted', self: true },
   { email: 'jonas@studio.example', name: 'Jonas Sørensen', response: 'pending' },
 ]
 
 /** The event whose details are open in the window. */
-export const INTERVIEW = timed({
+export const LAUNCH = timed({
   day: 20,
   from: 12,
   to: 13,
-  title: 'Interview with Analog',
+  title: 'Launch planning',
   color: BLUE,
   more: {
     response: 'accepted',
     guests: GUESTS,
     location: 'teams.microsoft.com/l/meetup-join/19%3ameeting_ZjQ0ZjE2',
     videoUrl: 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZjQ0ZjE2',
-    description: 'Second round. Bring the portfolio review and two questions about the team.',
+    description: 'Go over the launch checklist and who owns each step.',
   },
 })
 
@@ -150,7 +150,7 @@ export const WEEK: CalendarEvent[] = [
   timed({ day: 19, from: 10, to: 11.5, title: 'Quarter planning', color: GREEN }),
   timed({ day: 19, from: 13.5, to: 14.5, title: 'One to one', color: BLUE }),
   timed({ day: 19, from: 17, to: 18, title: 'Daycare pickup', color: VIOLET }),
-  INTERVIEW,
+  LAUNCH,
   timed({ day: 20, from: 14, to: 15, title: 'Portfolio prep', color: GREY, more: free }),
   timed({ day: 20, from: 16, to: 16.75, title: 'Friday demo', color: GREEN }),
   timed({ day: 21, from: 10, to: 12, title: 'Farmers market', color: RED }),
@@ -178,7 +178,7 @@ export const STACKS: CalendarEvent[] = [
   timed({ day: 22, from: 11, to: 13, title: 'Mentoring', color: VIOLET }),
   timed({ day: 22, from: 12.25, to: 12.75, title: 'Pick up the parcel', color: RED }),
   ...[RED, VIOLET, BLUE].map((color) =>
-    timed({ day: 23, from: 9.5, to: 11, title: 'Interview with Analog', color, more: { uid: 'interview' } }),
+    timed({ day: 23, from: 9.5, to: 11, title: 'Launch planning', color, more: { uid: 'launch' } }),
   ),
   ...[AMBER, GREEN].map((color) =>
     timed({ day: 23, from: 12, to: 13.5, title: 'Team offsite', color, more: { uid: 'offsite' } }),
@@ -203,7 +203,7 @@ export const STACK_CASES = [
 ]
 
 const FEED = 'ics:demo'
-const PERSON = 'google:lena/ada@analog.example'
+const PERSON = 'google:lena/ada@client.example'
 
 /** One kind of event as the calendar draws it, and what tells it from the others. */
 export interface Kind {
@@ -392,7 +392,7 @@ export const MONTH: CalendarEvent[] = [
   timed({ day: 19, from: 16, to: 17, title: 'Retro', color: GREEN, more: { response: 'declined' } }),
   timed({ day: 19, from: 17, to: 18, title: 'Daycare pickup', color: VIOLET }),
   allDay(20, 5, 'Out of office', RED, { kind: 'outOfOffice' }),
-  INTERVIEW,
+  LAUNCH,
   timed({ day: 20, from: 16, to: 16.75, title: 'Friday demo', color: GREEN }),
   timed({ day: 21, from: 10, to: 12, title: 'Farmers market', color: RED }),
   timed({ day: 22, from: 11, to: 13, title: 'Brunch at Nora’s', color: VIOLET }),
@@ -426,6 +426,6 @@ export const TIGHT: CalendarEvent[] = [
   timed({ day: 18, from: 11, to: 13.5, title: 'Design critique', color: BLUE }),
   timed({ day: 18, from: 8.25, to: 9, title: 'Gym', color: RED }),
   timed({ day: 19, from: 10, to: 11, title: 'Call the school', color: AMBER }),
-  timed({ day: 20, from: 10.5, to: 12.5, title: 'Interview with Analog', color: BLUE }),
+  timed({ day: 20, from: 10.5, to: 12.5, title: 'Launch planning', color: BLUE }),
   timed({ day: 20, from: 18.5, to: 19.5, title: 'Friday drinks', color: GREEN }),
 ]
