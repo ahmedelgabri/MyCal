@@ -4,23 +4,19 @@ import type { JSX } from 'react'
 import type { CalendarEvent } from '../../shared/types'
 import { EventDetails } from './EventDetails'
 import type { DetailsOptions } from './EventDetails'
+import { DETAILS_ACTIONS } from './window/story-window'
 
 const meta = { title: 'Overlays/Event details', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
 type Story = StoryObj<typeof meta>
 
 const nothing = (): undefined => undefined
-const later = async (): Promise<void> => undefined
 const ANCHOR = new DOMRect(20, 20, 140, 60)
 
 const OPTIONS: DetailsOptions = {
   describeSource: () => ({ calendar: 'Work', account: 'lena@studio.example', color: '#3b78e7' }),
   use24Hour: () => true,
-  actions: () => [
-    { label: 'Edit', run: later },
-    { label: 'Delete', run: later },
-    { label: 'Block on…', run: later },
-  ],
+  actions: () => DETAILS_ACTIONS,
   onReply: nothing,
 }
 

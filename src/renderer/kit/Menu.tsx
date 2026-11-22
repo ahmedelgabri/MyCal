@@ -6,6 +6,7 @@ import type { JSX, ReactNode } from 'react'
 import type { ContextMenuItem, MenuIcon } from '../../shared/types'
 import { Bin, CalendarIcon, Camera, LinkIcon, Pencil, Plus, Repeat, Tick } from './icons'
 import { useLeaving } from './Leaving'
+import { STILL, useStage } from './Stage'
 
 const POPUP =
   'mc-appear min-w-44 max-w-(--available-width) rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none'
@@ -105,9 +106,11 @@ export function Menu({
     onClose(id)
   }
   const { leaving, gone } = useLeaving()
+  const stage = useStage()
   return (
     <BaseMenu.Root
       open={!leaving}
+      modal={stage === null}
       onOpenChangeComplete={(open) => {
         if (!open) gone()
       }}
@@ -115,11 +118,11 @@ export function Menu({
         if (!open) finish(null)
       }}
     >
-      <BaseMenu.Portal>
+      <BaseMenu.Portal container={stage ?? undefined}>
         <BaseMenu.Positioner
           anchor={{ getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) }}
           align="start"
-          className="z-50"
+          className={cn('z-50', stage && STILL)}
         >
           <BaseMenu.Popup className={POPUP}>
             <Items items={items} onChoose={finish} />

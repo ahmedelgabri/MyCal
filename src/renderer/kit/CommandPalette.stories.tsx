@@ -41,5 +41,22 @@ function Menu({ first }: { first: string }): JSX.Element {
 }
 
 export const WithResults: Story = { render: (): JSX.Element => <Menu first="" /> }
+
+/** What "next fri" could find: dates, an event, and the commands. */
+const NEXT_FRIDAY: PaletteItem[] = [
+  { icon: 'calendar', id: 'date', label: 'Go to Friday, 27 November 2026', group: 'Go to' },
+  { icon: 'calendar', id: 'later', label: 'Go to Friday, 4 December 2026', group: 'Go to' },
+  { icon: 'calendar', id: 'demo', label: 'Friday demo', group: 'Events', note: 'Fri 27 Nov, 16:00' },
+  { icon: 'plus', id: 'new', label: 'New event', group: 'Commands' },
+  { icon: 'refresh', id: 'refresh', label: 'Refresh', group: 'Commands', keys: '⌘R' },
+]
+
+function Found(): JSX.Element {
+  const [query, setQuery] = useState('next fri')
+  return <CommandPalette query={query} onQuery={setQuery} items={NEXT_FRIDAY} onPick={nothing} onClose={nothing} />
+}
+
+/** Results in every group: the first is the one Enter runs. */
+export const NextFriday: Story = { render: (): JSX.Element => <Found /> }
 /** The same size and place as with results. */
 export const NothingFound: Story = { render: (): JSX.Element => <Menu first="standpu" /> }

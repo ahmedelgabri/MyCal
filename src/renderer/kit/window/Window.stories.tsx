@@ -18,9 +18,9 @@ const ON = { onToday: nothing, onPrevious: nothing, onNext: nothing, onView: not
 
 const WEEK: ShownDates = {
   type: 'timeGridWeek',
-  start: new Date(2026, 10, 23),
-  end: new Date(2026, 10, 30),
-  current: new Date(2026, 10, 23),
+  start: new Date(2026, 10, 16),
+  end: new Date(2026, 10, 23),
+  current: new Date(2026, 10, 16),
 }
 
 function Bar({

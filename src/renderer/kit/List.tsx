@@ -1,8 +1,10 @@
 import { Select } from '@base-ui/react/select'
 import { cn } from 'cn'
+import { useState } from 'react'
 import type { JSX } from 'react'
 
 import { Tick, UpDown } from './icons'
+import { useStage } from './Stage'
 
 export interface ListOption<Value extends string> {
   value: Value
@@ -51,6 +53,8 @@ function Content<Value extends string>({
   )
 }
 
+const STILL_CLOSES = new Set<string>(['item-press', 'trigger-press', 'escape-key'])
+
 /** A list to pick one option from, named by `label` for screen readers and tests. */
 export function List<Value extends string>({
   label,
@@ -68,8 +72,16 @@ export function List<Value extends string>({
   className?: string
 }): JSX.Element {
   const chosen = options.find((option) => option.value === value)
+  const stage = useStage()
+  const [open, setOpen] = useState(false)
   return (
     <Select.Root
+      modal={stage === null}
+      // A still closes only by its own hand: not by what happens outside it, such as another still being set up.
+      open={stage ? open : undefined}
+      onOpenChange={(next, { reason }) => {
+        if (next || STILL_CLOSES.has(reason)) setOpen(next)
+      }}
       name={name}
       value={value}
       onValueChange={(next) => {
@@ -88,9 +100,12 @@ export function List<Value extends string>({
         </span>
         <UpDown className="size-3.5 shrink-0 text-(--mc-text-2)" />
       </Select.Trigger>
-      <Select.Portal>
+      <Select.Portal container={stage ?? undefined}>
         <Select.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
-          <Select.Popup className="mc-appear max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none">
+          <Select.Popup
+            finalFocus={stage === null}
+            className="mc-appear max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none"
+          >
             {groupsOf(options).map((group, at) => (
               <Select.Group key={group.name ?? at} className={cn(at > 0 && 'mt-1 border-t border-(--mc-line) pt-1')}>
                 {group.name !== undefined && (

@@ -2,6 +2,8 @@ import { Input } from '@base-ui/react/input'
 import { cn } from 'cn'
 import type { ComponentProps, JSX } from 'react'
 
+import { useStage } from './Stage'
+
 /** A wrong value is marked with `aria-invalid`, which also tells a screen reader. */
 const FIELD = cn(
   'w-full min-w-0 rounded-(--mc-r-m) bg-(--mc-input) px-2 text-(length:--mc-control-text) shadow-[inset_0_0_0_1px_var(--mc-line-strong)] outline-none',
@@ -10,8 +12,12 @@ const FIELD = cn(
   'aria-invalid:shadow-[inset_0_0_0_1.5px_var(--mc-bad)]',
 )
 
-export function TextField({ className, ...props }: ComponentProps<'input'>): JSX.Element {
-  return <Input className={cn(FIELD, 'h-(--mc-control-h)', className)} {...props} />
+export function TextField({ className, autoFocus, ...props }: ComponentProps<'input'>): JSX.Element {
+  // A still must not take the focus, which would scroll the page to it.
+  const still = useStage() !== null
+  return (
+    <Input className={cn(FIELD, 'h-(--mc-control-h)', className)} autoFocus={autoFocus === true && !still} {...props} />
+  )
 }
 
 /** Grows with its text, from three lines. */

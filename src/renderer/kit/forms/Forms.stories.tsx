@@ -3,10 +3,13 @@ import { useState } from 'react'
 import type { JSX } from 'react'
 
 import { useToolbarTheme } from '../../../../.storybook/toolbar-theme'
-import type { BlockMode, CalendarChoice, ImportedEvent } from '../../../shared/types'
+import type { BlockMode, CalendarChoice, CalendarEvent, ImportedEvent } from '../../../shared/types'
 import { DEFAULT_SETTINGS } from '../../settings'
+import { click, openList, type, withSteps } from '../overlay-story'
+import type { Steps } from '../overlay-story'
 import { EventForm } from './EventForm'
 import { Question } from './FormDialog'
+import type { Answer } from './FormDialog'
 import { GoogleForm } from './GoogleForm'
 import { GuestSuggestionsSetup } from './GuestSuggestionsSetup'
 import { ImportForm } from './ImportForm'
@@ -24,6 +27,7 @@ const CALENDARS: CalendarChoice[] = [
   { sourceId: 'google:work', label: 'Work · lena@studio.example', color: '#3b78e7', specialTypes: true },
   { sourceId: 'google:offsites', label: 'Team offsites · lena@studio.example', color: '#1e8e5a' },
   { sourceId: 'mac:home', label: 'Home · iCloud', color: '#e0523d' },
+  { sourceId: 'mac:family', label: 'Family · iCloud', color: '#8a5cd6' },
 ]
 
 const FIELDS = {
@@ -37,7 +41,24 @@ const FIELDS = {
 const PEOPLE = [
   { email: 'jonas@studio.example', name: 'Jonas Sørensen' },
   { email: 'joanna.meyer@analog.example', name: 'Joanna Meyer' },
+  { email: 'mira@home.example', name: 'Mira Johansson' },
 ]
+
+/** A new event of one of Google's special types, from "More options". */
+const kindSteps =
+  (kind: string, more?: Steps): Steps =>
+  async (root) => {
+    await click(root, 'button', 'More options')
+    await click(root, '[role="radio"]', kind)
+    await more?.(root)
+  }
+
+const MOCKUP_EVENT = { ...FIELDS, guests: ['alicia@analog.example', 'jonas@studio.example'] }
+
+const on = (date: number, from: string, to: string): Pick<typeof FIELDS, 'start' | 'end'> => ({
+  start: `2026-11-${String(date)}T${from}:00+01:00`,
+  end: `2026-11-${String(date)}T${to}:00+01:00`,
+})
 
 const imported = (uid: string, title: string, day: number, hour: number): ImportedEvent => ({
   uid,
@@ -54,7 +75,39 @@ const OFFSITE = [
   imported('b', 'Where we are', 3, 10),
   imported('c', 'Dinner', 3, 19),
   imported('d', 'Workshops', 4, 9),
+  // Its rule is one MyCal's forms cannot show, so a calendar on this Mac cannot take it.
+  {
+    ...imported('e', 'Morning run', 4, 8),
+    series: { lines: ['RRULE:FREQ=DAILY;BYSETPOS=1'], rule: null, skipped: [], moved: 0 },
+  },
+  { ...imported('f', 'Travel home', 5, 0), allDay: true, start: '2026-12-05', end: '2026-12-06' },
 ]
+
+/** The dinner is on Home already. */
+const ON_HOME: CalendarEvent[] = [
+  {
+    id: 'dinner',
+    sourceId: 'mac:home',
+    title: 'Dinner',
+    start: '2026-12-03T19:00:00+01:00',
+    end: '2026-12-03T20:00:00+01:00',
+    allDay: false,
+    busy: true,
+    recurring: false,
+    editable: true,
+  },
+]
+
+const FRIDAY_DEMO: ImportedEvent = {
+  uid: 'demo',
+  title: 'Friday demo',
+  start: '2026-11-27T16:00:00+01:00',
+  end: '2026-11-27T16:45:00+01:00',
+  location: 'Room 4, second floor',
+  allDay: false,
+  busy: true,
+  guests: 0,
+}
 
 /** A new event on a calendar that allows the special types: the Type list is there. */
 export const NewEvent: Story = {
@@ -71,6 +124,126 @@ export const NewEvent: Story = {
       close={nothing}
     />
   ),
+}
+
+/** A new event with every field: "More options" shows the type, free or busy, and the description. */
+export const NewEventEveryField: Story = {
+  render: (): JSX.Element => (
+    <EventForm
+      options={{
+        title: 'New event',
+        fields: { ...FIELDS, title: '', guests: ['alicia@analog.example'] },
+        calendars: CALENDARS,
+        sourceId: 'google:work',
+        creating: true,
+      }}
+      guestSuggestions={[]}
+      close={nothing}
+    />
+  ),
+  ...withSteps(async (root) => click(root, 'button', 'More options')),
+}
+
+/** The list of calendars open: each calendar with its color, under its account. */
+export const EditEventWithAListOpen: Story = {
+  render: (): JSX.Element => (
+    <EventForm
+      options={{ title: 'Edit event', fields: MOCKUP_EVENT, calendars: CALENDARS, sourceId: 'google:work' }}
+      guestSuggestions={[]}
+      close={nothing}
+    />
+  ),
+  ...withSteps(async (root) => openList(root, 'Calendar')),
+}
+
+/** A repeat of its own: every 2 weeks on Monday and Wednesday, until a date. */
+export const RepeatOfYourOwn: Story = {
+  render: (): JSX.Element => (
+    <EventForm
+      options={{
+        title: 'Edit event',
+        fields: { ...FIELDS, ...on(23, '14:00', '15:00'), location: 'Room 4, second floor' },
+        sourceId: 'google:work',
+        repeat: { unit: 'week', interval: 2, weekdays: [1, 3], until: '2027-02-26' },
+      }}
+      guestSuggestions={[]}
+      close={nothing}
+    />
+  ),
+}
+
+const SPECIAL = { calendars: CALENDARS, sourceId: 'google:work', creating: true, title: 'New event' }
+
+export const OutOfOffice: Story = {
+  render: (): JSX.Element => (
+    <EventForm
+      options={{ ...SPECIAL, fields: { ...FIELDS, ...on(26, '09:00', '17:30'), title: 'Out of office' } }}
+      guestSuggestions={[]}
+      close={nothing}
+    />
+  ),
+  ...withSteps(kindSteps('Out of office')),
+}
+
+/** With Decline set to Nothing, the message row goes away. */
+export const FocusTime: Story = {
+  render: (): JSX.Element => (
+    <EventForm
+      options={{ ...SPECIAL, fields: { ...FIELDS, ...on(25, '09:00', '11:00'), title: 'Focus time' } }}
+      guestSuggestions={[]}
+      close={nothing}
+    />
+  ),
+  ...withSteps(kindSteps('Focus time', async (root) => openList(root, 'Decline', 'Nothing'))),
+}
+
+/** No title and no description: the event is named after its place. */
+export const WorkingLocation: Story = {
+  render: (): JSX.Element => (
+    <EventForm
+      options={{
+        ...SPECIAL,
+        fields: { ...FIELDS, title: '', allDay: true, start: '2026-11-27', end: '2026-11-28' },
+      }}
+      guestSuggestions={[]}
+      close={nothing}
+    />
+  ),
+  ...withSteps(
+    kindSteps('Working location', async (root) => {
+      await openList(root, 'Place', 'Office')
+      await type(root, 'Place name', 'Studio, Keizersgracht')
+    }),
+  ),
+}
+
+/** Saved with the end before the start: the message stands under the times, and the form keeps what was typed. */
+export const FieldIsWrong: Story = {
+  render: (): JSX.Element => (
+    <EventForm
+      options={{
+        title: 'Edit event',
+        fields: { ...FIELDS, ...on(24, '15:00', '14:00'), guests: ['alicia@analog.example'] },
+        calendars: CALENDARS,
+        sourceId: 'google:work',
+      }}
+      guestSuggestions={[]}
+      close={nothing}
+    />
+  ),
+  ...withSteps(async (root) => click(root, 'button', 'Save')),
+}
+
+/** While a guest's name is typed: people that match, and the text itself to invite as typed. */
+export const GuestWhileTyping: Story = {
+  render: (): JSX.Element => (
+    <EventForm
+      options={{ title: 'Edit event', fields: FIELDS, calendars: CALENDARS, sourceId: 'google:work' }}
+      guestSuggestions={PEOPLE}
+      close={nothing}
+    />
+  ),
+  ...withSteps(async (root) => type(root, 'Add a guest', 'jo')),
 }
 
 /** An existing event with guests. Change something and press Escape to see the question. */
@@ -130,16 +303,17 @@ export const BlockNothingPicked: Story = {
   ),
 }
 
-/** Two new blocks, one of them with the details: "Block on 2 calendars". */
+/** Two new blocks, one of them with the details, and Family blocked already: "Block on 2 calendars". */
 export const BlockOnTwo: Story = {
   render: (): JSX.Element => (
     <BlockForm
       title="Design review"
       calendars={BLOCK_ON}
-      blocked={modes([])}
+      blocked={modes([['mac:family', 'busy']])}
       picked={modes([
         ['google:offsites', 'details'],
         ['mac:home', 'busy'],
+        ['mac:family', 'busy'],
       ])}
       close={nothing}
     />
@@ -198,24 +372,35 @@ export const BlockOnMany: Story = {
 }
 
 export const OneLineOfText: Story = {
-  render: (): JSX.Element => (
-    <TextPrompt title="Which office?" label="Location name" initial="Studio" close={nothing} />
-  ),
+  render: (): JSX.Element => <TextPrompt title="Which office?" label="Location name" initial="" close={nothing} />,
 }
 
 export const ANote: Story = {
   render: (): JSX.Element => (
-    <TextPrompt title="Reply with a note" label="Note to the organizer" initial="" several close={nothing} />
+    <TextPrompt
+      title="Reply with a note"
+      label="Note to the organizer"
+      initial="I can join from 14:15, I am in the train before that."
+      several
+      close={nothing}
+    />
   ),
 }
 
+export const ZoneName: Story = {
+  render: (): JSX.Element => (
+    <TextPrompt title="Name for Europe/Amsterdam" label="Name" initial="Home" close={nothing} />
+  ),
+}
+
+/** Six events: one is there already, and one repeats in a way a calendar on this Mac cannot take. */
 export const ImportManyEvents: Story = {
   render: (): JSX.Element => (
     <ImportForm
       file={{ name: 'team-offsite.ics', events: OFFSITE }}
       calendars={CALENDARS}
-      sourceId="google:offsites"
-      known={[]}
+      sourceId="mac:home"
+      known={ON_HOME}
       use24Hour
       close={nothing}
     />
@@ -225,7 +410,7 @@ export const ImportManyEvents: Story = {
 export const ImportOneEvent: Story = {
   render: (): JSX.Element => (
     <ImportForm
-      file={{ name: 'demo.ics', events: OFFSITE.slice(0, 1) }}
+      file={{ name: 'demo.ics', events: [FRIDAY_DEMO] }}
       calendars={CALENDARS}
       sourceId="google:offsites"
       known={[]}
@@ -235,28 +420,37 @@ export const ImportOneEvent: Story = {
   ),
 }
 
-export const RecurringEvent: Story = {
-  render: (): JSX.Element => (
-    <Question
-      title="Change recurring event"
-      answers={[
-        { label: 'All events', value: 'all' },
-        { label: 'This event', value: 'this', look: 'primary' },
-      ]}
-      onAnswer={nothing}
-    />
-  ),
-}
+/** A question as the app asks it, with Cancel before the answers. */
+const question = (title: string, answers: Answer<unknown>[], description?: string): Story => ({
+  render: (): JSX.Element => <Question title={title} description={description} answers={answers} onAnswer={nothing} />,
+})
 
-export const Remove: Story = {
-  render: (): JSX.Element => (
-    <Question
-      title="Remove lena@studio.example from this computer?"
-      answers={[{ label: 'Remove', value: true, look: 'danger' }]}
-      onAnswer={nothing}
-    />
-  ),
-}
+export const RecurringEvent = question('Change recurring event', [
+  { label: 'All events', value: 'all' },
+  { label: 'This event', value: 'this', look: 'primary' },
+])
+
+export const DeleteRecurringEvent = question('Delete recurring event', [
+  { label: 'All events', value: 'all', look: 'danger' },
+  { label: 'This event', value: 'this', look: 'primary' },
+])
+
+export const EmailTheGuests = question(
+  'Email the guests about this change?',
+  [
+    { label: 'Don’t send', value: false },
+    { label: 'Send', value: true, look: 'primary' },
+  ],
+  'Google sends the mail.',
+)
+
+export const Discard = question('Discard your changes?', [{ label: 'Discard', value: true, look: 'danger' }])
+
+export const Remove = question(
+  'Remove lena@studio.example from this computer?',
+  [{ label: 'Remove', value: true, look: 'danger' }],
+  'Its events stay at Google.',
+)
 
 export const ConnectToGoogle: Story = {
   render: (): JSX.Element => <GoogleForm status={{ source: 'none', clientId: '' }} save={later} close={nothing} />,

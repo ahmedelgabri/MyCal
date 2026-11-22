@@ -1,28 +1,20 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useRef, useState } from 'react'
-import type { JSX } from 'react'
+import type { ComponentProps, JSX } from 'react'
 
+import { stopClock } from '../../../../.storybook/look'
 import type { CalendarEvent } from '../../../shared/types'
-import { CalendarView } from '../../calendar-view'
-import type { CalendarHandle } from '../../calendar-view'
 import { addDays } from '../../panning'
-import { DEFAULT_SETTINGS } from '../../settings'
-import { sidebarGroups } from '../../sidebar-order'
-import { useStoryListProps } from './calendar-list-story'
-import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
-import { Logo } from './Logo'
-import { MiniMonth } from './MiniMonth'
-import { Sky } from './Sky'
-import { SyncLine } from './SyncLine'
-import { TopBar } from './TopBar'
-import type { ShownDates } from './TopBar'
+import * as MOCKUP from './story-data'
+import { StoryWindow } from './story-window'
 
-const meta = { title: 'Window/Whole window', parameters: { layout: 'fullscreen' } } satisfies Meta
+/** On Friday 20 November 2026 at 11:18, the moment of the design mockup. */
+const meta = {
+  title: 'Window/Whole window',
+  parameters: { layout: 'fullscreen' },
+  beforeEach: (): (() => void) => stopClock(MOCKUP.MOCKUP_NOW),
+} satisfies Meta
 export default meta
 type Story = StoryObj<typeof meta>
-
-const nothing = (): undefined => undefined
-const later = async (): Promise<void> => undefined
 
 /** Calendars with colors that are hard to draw on: a yellow, and one nearly black. */
 const COLORS: Record<string, string> = {
@@ -125,112 +117,48 @@ function week(): CalendarEvent[] {
   ]
 }
 
-function Window({ bare = false }: { bare?: boolean }): JSX.Element {
-  const calendar = useRef<CalendarHandle>(null)
-  const [shown, setShown] = useState<ShownDates | null>(null)
-  const [month, setMonth] = useState(new Date())
-  const [hidden, setHidden] = useState<string[]>([])
-  const [order, setOrder] = useState<string[]>([])
-  const listProps = useStoryListProps()
-  const [events] = useState(week)
-  // The calendar asks these when it draws, not when this component does.
-  const state = useRef({ hidden })
-  state.current = { hidden }
-  return (
-    <div className={bare ? 'app is-sidebar-hidden' : 'app'} id="app">
-      <Sky hour={13} />
-      <aside className="sidebar">
-        <div className="sidebar-drag">
-          <Logo />
-        </div>
-        <section className="mini" aria-label="Month overview">
-          <MiniMonth
-            month={month}
-            highlighted={shown && { start: shown.start, end: shown.end }}
-            weekStart={1}
-            showWeekNumbers
-            onMonth={setMonth}
-            onPick={(date) => calendar.current?.gotoDate(date)}
-          />
-        </section>
-        <div className="sidebar-fixed">
-          <PersonSearch suggestions={[]} onQuery={nothing} onLookUpPerson={nothing} />
-          <AddAccount onAdd={nothing} />
-        </div>
-        <div className="sidebar-scroll">
-          <CalendarList
-            {...listProps}
-            groups={sidebarGroups(LISTED, order)}
-            errors={[]}
-            mac={{ access: 'granted', calendars: LISTED.mac }}
-            isVisible={(id) => !hidden.includes(id)}
-            colorOf={(id) => COLORS[id] ?? '#7b8494'}
-            onToggle={(id) => {
-              const next = hidden.includes(id) ? hidden.filter((other) => other !== id) : [...hidden, id]
-              state.current = { hidden: next }
-              setHidden(next)
-              calendar.current?.redraw()
-            }}
-            onReorder={setOrder}
-          />
-        </div>
-        <SyncLine
-          status={{ state: 'ok', lastSuccess: Date.now(), message: '' }}
-          refreshing={false}
-          use24Hour
-          onRetry={nothing}
-        />
-      </aside>
-      <main className="main">
-        <header className="topbar">
-          {bare && <Sky hour={13} />}
-          {bare && <Logo markOnly />}
-          <TopBar
-            shown={shown}
-            showWeekNumbers
-            shortcuts={{}}
-            dayCount={DEFAULT_SETTINGS.dayCount}
-            onToday={() => calendar.current?.today()}
-            onPrevious={() => calendar.current?.prev()}
-            onNext={() => calendar.current?.next()}
-            onView={(view) => calendar.current?.changeView(view)}
-            onToggleSidebar={nothing}
-          />
-        </header>
-        <CalendarView
-          handle={calendar}
-          options={{
-            loadEvents: async () => ({ events, errors: [] }),
-            colorOf: (id) => COLORS[id] ?? '#7b8494',
-            orderOf: (id) => Object.keys(COLORS).indexOf(id),
-            isVisible: (id) => !state.current.hidden.includes(id),
-            settings: () => DEFAULT_SETTINGS,
-            onEventClick: nothing,
-            onGuestDrag: nothing,
-            onEventContextMenu: nothing,
-            onEmptyContextMenu: nothing,
-            handlers: { toggleAllDay: nothing, addZone: later, zoneMenu: later, moveZone: nothing },
-            onEventMove: nothing,
-            onSelect: nothing,
-            onErrors: nothing,
-            onDatesChange: (dates) => {
-              setShown(dates)
-              setMonth(dates.current)
-            },
-          }}
-        />
-      </main>
-    </div>
-  )
-}
-
 /**
  * The whole window with the real calendar grid and a week that has one of every kind of event: at the
  * same time, short, all day, free, not answered, maybe, declined, out of office, focus time, a working
  * location, a long title, and calendars in colors that are hard to draw on. The views, the arrows, the
  * mini month and the calendar list work. Use the toolbar to see it in each theme, light and dark.
  */
-export const KitchenSink: Story = { render: (): JSX.Element => <Window /> }
+export const KitchenSink: Story = {
+  render: (): JSX.Element => <StoryWindow setup={{ events: week(), colors: COLORS }} listed={LISTED} />,
+}
+
+const [MONDAY_STANDUP, , WEDNESDAY_STANDUP] = MOCKUP.WEEK
+/** The week from Monday's standup on, with the hour before it at the top. */
+const MOCKUP_WEEK = { events: MOCKUP.WEEK, colors: MOCKUP.COLORS, show: MONDAY_STANDUP }
+
+/** Lena's window of the design mockup, with the holidays unticked. */
+function MockupWindow(props: Partial<ComponentProps<typeof StoryWindow>>): JSX.Element {
+  return <StoryWindow setup={MOCKUP_WEEK} listed={MOCKUP.LISTED} hidden={[MOCKUP.HOLIDAYS]} {...props} />
+}
+
+/** The window of the design mockup: Lena's week, on Friday at 11:18, with the details of an event open. */
+export const EventOpen: Story = {
+  render: (): JSX.Element => <MockupWindow open={MOCKUP.INTERVIEW} size={{ height: 740 }} />,
+}
 
 /** The sidebar is hidden: the mark and the sky move to the corner of the top bar. In Pebble the sky stays across the window. */
-export const SidebarHidden: Story = { render: (): JSX.Element => <Window bare /> }
+export const SidebarHidden: Story = {
+  render: (): JSX.Element => <MockupWindow bare size={{ height: 600 }} />,
+}
+
+/** The sidebar at the right: the sky stays with it and the mark, and the window buttons sit in the top bar. */
+export const SidebarRight: Story = {
+  render: (): JSX.Element => <MockupWindow side="right" size={{ height: 600 }} />,
+}
+
+/**
+ * For a window too narrow for the sidebar, under 720 points: make the page that narrow. The sidebar hides
+ * by itself, the month is short, the week number goes, and the view switch is one list that also holds Today.
+ */
+export const Narrow: Story = {
+  render: (): JSX.Element => (
+    <MockupWindow
+      setup={{ ...MOCKUP_WEEK, view: 'timeGridDays', settings: { dayCount: 3 }, show: WEDNESDAY_STANDUP }}
+    />
+  ),
+}

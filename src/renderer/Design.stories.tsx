@@ -1,16 +1,29 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { JSX } from 'react'
 
-/** The design mockup, the spec for the UI. Served by Storybook from docs/design; a relative path works on the published site too. */
-const meta = { title: 'Design/Mockup', parameters: { layout: 'fullscreen' } } satisfies Meta
+import { stopClock } from '../../.storybook/look'
+import { Mockup as Page } from './design/Mockup'
+import { MOCKUP_NOW } from './kit/window/story-data'
+
+/**
+ * The design mockup, the spec for the UI, drawn with the kit. Designs not built yet are drafts in plain
+ * HTML, served by Storybook from docs/design; a relative path works on the published site too.
+ */
+const meta = { title: 'Design', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
 type Story = StoryObj<typeof meta>
 
+/** The calendars stand on Friday 20 November 2026 at 11:18, so the same events are past at every visit. */
 export const Mockup: Story = {
+  beforeEach: (): (() => void) => stopClock(MOCKUP_NOW),
+  render: (): JSX.Element => <Page />,
+}
+
+export const Drafts: Story = {
   render: (): JSX.Element => (
     <iframe
-      title="MyCal design mockup"
-      src="design/directions.html"
+      title="MyCal design drafts"
+      src="design/drafts.html"
       style={{ width: '100%', height: '100vh', border: 0 }}
     />
   ),

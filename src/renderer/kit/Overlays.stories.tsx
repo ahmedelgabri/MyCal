@@ -57,7 +57,7 @@ export const Form: Story = {
   render: (): JSX.Element => (
     <Dialog
       title="Add a calendar from a link"
-      description="MyCal can show it but not change it."
+      description="For a calendar that somebody publishes: holidays, a team, a school. MyCal can show it but not change it."
       width="form"
       keepOnClickOutside
       onClose={nothing}

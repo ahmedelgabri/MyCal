@@ -8,6 +8,11 @@ import './preview.css'
 import type { Preview } from '@storybook/react-vite'
 import { useEffect } from 'react'
 
+import { StoryLookContext } from './look'
+
+/** Enough hours to see the sky change: night, dawn, morning, midday, afternoon, dusk and evening. */
+const HOURS = [0, 3, 6, 7, 9, 12, 15, 18, 19, 21]
+
 const preview: Preview = {
   // The mockup first: Storybook opens on the first page.
   parameters: { options: { storySort: { order: ['Design', '*'] } } },
@@ -60,8 +65,46 @@ const preview: Preview = {
         ],
       },
     },
+    sky: {
+      description: 'The sky behind the logo',
+      toolbar: {
+        icon: 'cloud',
+        dynamicTitle: true,
+        items: [
+          { value: 'on', title: 'Sky' },
+          { value: 'off', title: 'No sky' },
+        ],
+      },
+    },
+    hour: {
+      description: 'Time of day, for the sky',
+      toolbar: {
+        icon: 'time',
+        dynamicTitle: true,
+        items: HOURS.map((hour) => ({ value: String(hour), title: `${String(hour).padStart(2, '0')}:00` })),
+      },
+    },
+    sidebar: {
+      description: "The side of the window's sidebar",
+      toolbar: {
+        icon: 'sidebar',
+        dynamicTitle: true,
+        items: [
+          { value: 'left', title: 'Sidebar left' },
+          { value: 'right', title: 'Sidebar right' },
+        ],
+      },
+    },
   },
-  initialGlobals: { scheme: 'light dark', theme: 'classic', motion: 'system', feel: 'natural' },
+  initialGlobals: {
+    scheme: 'light dark',
+    theme: 'classic',
+    motion: 'system',
+    feel: 'natural',
+    sky: 'on',
+    hour: '12',
+    sidebar: 'left',
+  },
   decorators: [
     (Story, { globals }) => {
       const scheme = String(globals['scheme'])
@@ -78,7 +121,16 @@ const preview: Preview = {
         else marks['motion'] = motion
         marks['feel'] = feel
       }, [scheme, theme, motion, feel])
-      return <Story />
+      const look = {
+        sky: globals['sky'] !== 'off',
+        hour: Number(globals['hour'] ?? 12),
+        sidebar: globals['sidebar'] === 'right' ? ('right' as const) : ('left' as const),
+      }
+      return (
+        <StoryLookContext value={look}>
+          <Story />
+        </StoryLookContext>
+      )
     },
   ],
 }

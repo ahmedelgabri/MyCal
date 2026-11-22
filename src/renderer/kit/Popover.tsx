@@ -3,6 +3,7 @@ import { cn } from 'cn'
 import type { JSX, ReactNode } from 'react'
 
 import { useLeaving } from './Leaving'
+import { STILL, useStage } from './Stage'
 
 /**
  * A popover beside a place on screen, such as an event or a sidebar row, instead of beside a button that
@@ -27,6 +28,7 @@ export function Popover({
   children: ReactNode
 }): JSX.Element {
   const { leaving, gone } = useLeaving()
+  const stage = useStage()
   return (
     <BasePopover.Root
       open={!leaving}
@@ -37,15 +39,17 @@ export function Popover({
         if (!open) onClose()
       }}
     >
-      <BasePopover.Portal>
+      <BasePopover.Portal container={stage ?? undefined}>
         <BasePopover.Positioner
           anchor={{ getBoundingClientRect: () => anchor }}
           side={side}
           align={align}
           sideOffset={6}
-          className="z-50"
+          className={cn('z-50', stage && STILL)}
         >
           <BasePopover.Popup
+            initialFocus={stage === null}
+            finalFocus={stage === null}
             aria-label={label}
             aria-hidden={leaving || undefined}
             className={cn(

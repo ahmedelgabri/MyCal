@@ -2,6 +2,19 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-23: The design mockup is drawn in Storybook from the kit; designs not built yet are drafts in HTML
+
+**Decision.** The mockup that is the spec for the UI is the Storybook page "Design/Mockup". Each of its pictures is a story of the kit, drawn with `composeStories`, so a picture is the component the app uses with the app's own CSS. The page has no controls: the toolbar sets the theme, light or dark, the motion and its feel, the sky, the time of day and the side of the sidebar. A design that has no component yet is drawn in plain HTML in `docs/design/drafts.html` ("Design/Drafts"); once built, it moves into the mockup as a story and leaves the drafts. This replaces `docs/design/directions.html`.
+
+**Why.** The old mockup was HTML and CSS written by hand, and the kit copied it by hand: two drawings of each part that drifted apart. A picture made from the component cannot drift from the app.
+
+**What follows from it.**
+
+- Overlays take the stage they are in from `kit/Stage.tsx`. In the app there is none; on the mockup a `Still` gives each picture one, and there a dialog, popover, menu, list or message draws in the page's flow, is not modal, and leaves the focus and the scroll alone. This is the one thing the kit knows about the mockup.
+- The stories that draw the calendar stop the clock on Friday 20 November 2026 at 11:18, so a picture shows the same past events, the same today and the same line for now at every visit.
+- The narrow window is a story in a page of its own, in a frame of its width: the app asks the page, not the element, whether the window is narrow.
+- Where the component differs from the old drawing, the component wins, and the mockup shows the app as it is.
+
 ## 2026-11-22: A request's failure reaches the window as its typed error
 
 **Decision.** An IPC handler answers `{ ok: true, value }` or `{ ok: false, error }`, where the error is its tag and fields as plain data. The preload passes the answers on as `window.calendarBridge`, and the window's `window.calendar` unwraps them and rejects with the same error class the main process failed with. The error classes live in `src/shared/errors.ts`. A defect still rejects as before.

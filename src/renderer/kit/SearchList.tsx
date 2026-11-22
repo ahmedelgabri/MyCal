@@ -2,6 +2,7 @@ import { cn } from 'cn'
 import { Fragment, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
 
 import { TextField } from './Field'
+import { useStage } from './Stage'
 
 interface Props<T> {
   placeholder: string
@@ -67,9 +68,11 @@ export function SearchList<T>({
 }: Props<T>): JSX.Element {
   const [active, setActive] = useState(0)
   const list = useRef<HTMLUListElement>(null)
+  const still = useStage() !== null
   useLayoutEffect(() => {
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [active, results])
+    // A still must not scroll the page to itself.
+    if (!still) list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [active, results, still])
 
   const field = (className: string | undefined): JSX.Element => (
     <TextField
@@ -77,7 +80,7 @@ export function SearchList<T>({
       placeholder={placeholder}
       aria-label={inputLabel}
       className={className}
-      autoFocus={autoFocus}
+      autoFocus={autoFocus && !still}
       value={query}
       onChange={(e) => {
         onQuery(e.currentTarget.value)

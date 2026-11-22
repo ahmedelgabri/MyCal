@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState, type JSX } from 'react'
 
+import { useStoryLook } from '../../../../../.storybook/look'
 import { useToolbarTheme } from '../../../../../.storybook/toolbar-theme'
 import { FlowDialog, type PickGroup } from './parts'
 import {
@@ -36,35 +37,39 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
-const at = (step: number, of: number, hour = 9): Frame => ({
-  hour,
-  sky: true,
-  at: step,
-  of,
-  onBack: nothing,
-})
+/** Where a step is on its path, under the sky and at the hour the toolbar sets. */
+function useFrame(step: number, of: number): Frame {
+  const { sky, hour } = useStoryLook()
+  return { hour, sky, at: step, of, onBack: nothing }
+}
 
 /** The first run starts here, with a greeting. */
-export const Start: Story = { render: (): JSX.Element => <StartStep frame={at(1, 5)} firstRun onPick={nothing} /> }
+export const Start: Story = {
+  render: (): JSX.Element => <StartStep frame={useFrame(1, 5)} firstRun onPick={nothing} />,
+}
 /** For the user who turned the sky off, and late in the day. */
 export const StartWithoutSky: Story = {
-  render: (): JSX.Element => <StartStep frame={{ ...at(1, 5, 21), sky: false }} firstRun onPick={nothing} />,
+  render: (): JSX.Element => (
+    <StartStep frame={{ ...useFrame(1, 5), hour: 21, sky: false }} firstRun onPick={nothing} />
+  ),
 }
 
 /** Opened from "Add an account" in the sidebar, by someone who has calendars already. */
 export const StartForOneMoreAccount: Story = {
-  render: (): JSX.Element => <StartStep frame={at(1, 2)} firstRun={false} onPick={nothing} />,
+  render: (): JSX.Element => <StartStep frame={useFrame(1, 2)} firstRun={false} onPick={nothing} />,
 }
 
-export const MacPermission: Story = { render: (): JSX.Element => <MacAskStep frame={at(2, 5)} onAsk={nothing} /> }
+export const MacPermission: Story = { render: (): JSX.Element => <MacAskStep frame={useFrame(2, 5)} onAsk={nothing} /> }
 
 export const MacPermissionFailed: Story = {
-  render: (): JSX.Element => <MacAskStep frame={{ ...at(2, 5), error: 'EventKit did not answer.' }} onAsk={nothing} />,
+  render: (): JSX.Element => (
+    <MacAskStep frame={{ ...useFrame(2, 5), error: 'EventKit did not answer.' }} onAsk={nothing} />
+  ),
 }
 /** When it goes wrong: macOS said no. */
 export const MacRefused: Story = {
   render: (): JSX.Element => (
-    <MacRefusedStep frame={at(2, 5)} onOpenSettings={nothing} onCheck={nothing} onOtherWay={nothing} />
+    <MacRefusedStep frame={useFrame(2, 5)} onOpenSettings={nothing} onCheck={nothing} onOtherWay={nothing} />
   ),
 }
 
@@ -94,7 +99,7 @@ function Pick({ groups, sub, step, of }: { groups: PickGroup[]; sub: string; ste
   )
   return (
     <PickStep
-      frame={at(step, of)}
+      frame={useFrame(step, of)}
       sub={sub}
       groups={groups}
       shown={shown}
@@ -114,12 +119,24 @@ export const MacCalendars: Story = {
 }
 
 export const GoogleProject: Story = {
-  render: (): JSX.Element => <GoogleProjectStep frame={at(2, 7)} onGuide={nothing} onHaveClient={nothing} />,
+  render: (): JSX.Element => <GoogleProjectStep frame={useFrame(2, 7)} onGuide={nothing} onHaveClient={nothing} />,
 }
 export const GoogleValues: Story = {
   render: (): JSX.Element => (
     <GoogleValuesStep
-      frame={at(3, 7)}
+      frame={useFrame(3, 7)}
+      id="482193…apps.googleusercontent.com"
+      secret=""
+      onChange={nothing}
+      onSave={nothing}
+    />
+  ),
+}
+/** Saved with the secret still empty. */
+export const GoogleValuesNotComplete: Story = {
+  render: (): JSX.Element => (
+    <GoogleValuesStep
+      frame={useFrame(3, 7)}
       id="482193…apps.googleusercontent.com"
       secret=""
       error="Enter both the client ID and the secret."
@@ -129,18 +146,18 @@ export const GoogleValues: Story = {
   ),
 }
 export const GoogleWaiting: Story = {
-  render: (): JSX.Element => <GoogleWaitingStep frame={at(4, 7)} onOpenAgain={nothing} />,
+  render: (): JSX.Element => <GoogleWaitingStep frame={useFrame(4, 7)} onOpenAgain={nothing} />,
 }
 /** When it goes wrong: Google sent MyCal away. */
 export const GoogleRefused: Story = {
   render: (): JSX.Element => (
-    <GoogleRefusedStep frame={at(4, 7)} answer="Error 403: access_denied" onAgain={nothing} onGuide={nothing} />
+    <GoogleRefusedStep frame={useFrame(4, 7)} answer="Error 403: access_denied" onAgain={nothing} onGuide={nothing} />
   ),
 }
 /** When it goes wrong: the box for Calendar was not ticked on Google's page. */
 export const GoogleWithoutCalendars: Story = {
   render: (): JSX.Element => (
-    <GoogleRefusedStep frame={at(4, 7)} answer="" noCalendars onAgain={nothing} onGuide={nothing} />
+    <GoogleRefusedStep frame={useFrame(4, 7)} answer="" noCalendars onAgain={nothing} onGuide={nothing} />
   ),
 }
 export const GoogleCalendars: Story = {
@@ -167,7 +184,7 @@ export const GoogleCalendars: Story = {
 export const Link: Story = {
   render: (): JSX.Element => (
     <LinkStep
-      frame={at(2, 4)}
+      frame={useFrame(2, 4)}
       link="webcal://calendars.example/holidays/nl.ics"
       found={{
         title: 'Dutch holidays',
@@ -184,7 +201,7 @@ export const Link: Story = {
 export const LinkBeingRead: Story = {
   render: (): JSX.Element => (
     <LinkStep
-      frame={at(2, 4)}
+      frame={useFrame(2, 4)}
       link="webcal://calendars.example/holidays/nl.ics"
       reading
       onLink={nothing}
@@ -198,7 +215,7 @@ export const LinkBeingRead: Story = {
 export const LinkIsNoCalendar: Story = {
   render: (): JSX.Element => (
     <LinkStep
-      frame={at(2, 4)}
+      frame={useFrame(2, 4)}
       link="https://calendars.example/holidays"
       wrong="The link does not give a calendar. A page that asks to sign in is a common reason."
       onLink={nothing}
@@ -211,7 +228,7 @@ export const LinkIsNoCalendar: Story = {
 
 function Look(): JSX.Element {
   const [theme, setTheme] = useToolbarTheme()
-  return <LookStep frame={at(4, 6)} theme={theme} onTheme={setTheme} onContinue={nothing} />
+  return <LookStep frame={useFrame(4, 6)} theme={theme} onTheme={setTheme} onContinue={nothing} />
 }
 
 /** The first run only. A click changes the theme of the toolbar, as the app changes the window behind. */
@@ -221,7 +238,7 @@ function Few(): JSX.Element {
   const [values, setValues] = useState({ notifications: true, openAtLogin: false, weekStart: 1 })
   return (
     <FewSettingsStep
-      frame={at(4, 5)}
+      frame={useFrame(4, 5)}
       {...values}
       onChange={(change) => {
         setValues((now) => ({ ...now, ...change }))
@@ -235,5 +252,5 @@ function Few(): JSX.Element {
 export const AFewSettings: Story = { render: (): JSX.Element => <Few /> }
 
 export const WorthKnowing: Story = {
-  render: (): JSX.Element => <TipsStep frame={at(5, 5)} calendars={4} events={23} onOpen={nothing} />,
+  render: (): JSX.Element => <TipsStep frame={useFrame(5, 5)} calendars={4} events={23} onOpen={nothing} />,
 }

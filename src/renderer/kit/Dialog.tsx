@@ -5,6 +5,7 @@ import type { JSX, ReactNode, RefObject } from 'react'
 import { Button } from './Button'
 import { Cross } from './icons'
 import { useLeaving } from './Leaving'
+import { useStage } from './Stage'
 
 const WIDTHS = {
   question: 'max-w-sm',
@@ -48,9 +49,11 @@ export function Dialog({
   children?: ReactNode
 }): JSX.Element {
   const { leaving, gone } = useLeaving()
+  const stage = useStage()
   return (
     <BaseDialog.Root
       open={!leaving}
+      modal={stage === null}
       onOpenChangeComplete={(open) => {
         if (!open) gone()
       }}
@@ -59,10 +62,17 @@ export function Dialog({
         if (!open) onClose()
       }}
     >
-      <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="mc-fade fixed inset-0 z-50 bg-(--mc-scrim) backdrop-blur-(--mc-scrim-blur)" />
+      {/* In a still the dialog sizes itself by the stage, not by the portal's own element. */}
+      <BaseDialog.Portal container={stage ?? undefined} className={stage ? 'contents' : undefined}>
+        <BaseDialog.Backdrop
+          className={cn(
+            'mc-fade inset-0 z-50 bg-(--mc-scrim) backdrop-blur-(--mc-scrim-blur)',
+            stage ? 'absolute' : 'fixed',
+          )}
+        />
         <BaseDialog.Popup
-          initialFocus={initialFocus}
+          initialFocus={stage ? false : initialFocus}
+          finalFocus={stage === null}
           // What tells a dialog from a popover, which has the same role: keyboard shortcuts rest in a dialog.
           data-dialog
           // On its way out it is no longer there for a screen reader, or for a test.
@@ -70,9 +80,14 @@ export function Dialog({
           className={cn(
             // One column that may shrink, and words that may break: no text can run out of the dialog,
             // and the dialog cannot run out of the window.
-            'mc-appear fixed left-1/2 z-50 grid max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] -translate-x-1/2 grid-cols-1 gap-4 overflow-y-auto wrap-anywhere',
+            'mc-appear z-50 grid w-[calc(100%-2rem)] grid-cols-1 gap-4 overflow-y-auto wrap-anywhere',
             'rounded-(--mc-r-xl) bg-(--mc-surface) p-4 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none',
-            place === 'top' ? 'top-[14vh] max-h-[calc(86vh-1rem)]' : 'top-1/2 -translate-y-1/2',
+            stage
+              ? 'relative'
+              : cn(
+                  'fixed left-1/2 max-h-[calc(100%-2rem)] -translate-x-1/2',
+                  place === 'top' ? 'top-[14vh] max-h-[calc(86vh-1rem)]' : 'top-1/2 -translate-y-1/2',
+                ),
             WIDTHS[width],
             className,
           )}
