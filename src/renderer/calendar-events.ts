@@ -1,4 +1,5 @@
 import { joinClassNames, type CalendarApi, type EventInput, type EventSourceFuncInfo } from '@fullcalendar/react'
+import { Data, Effect } from 'effect'
 
 import type { CalendarEvent, EventsResult, SourceError } from '../shared/types'
 import { drawable } from './colors'
@@ -10,6 +11,9 @@ import type { Settings } from './settings'
 import { FC_VIEWS, hasDayCells, type ViewName } from './views'
 import { dotsByDay } from './year-dots'
 import { YEAR_VIEW } from './year-scroll'
+
+/** The main process did not answer with the events. */
+class LoadFailed extends Data.TaggedError('LoadFailed')<{ cause: unknown }> {}
 
 /** An event as it is drawn: its place in a stack of copies and its color. */
 type Drawn = Stacked & { color: string }
@@ -51,16 +55,25 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
   // fill the cache; otherwise a slow older fetch would replace newer events at the next redraw.
   let newestFetch = 0
 
-  async function fetchEvents(key: string, start: Date, end: Date): Promise<CalendarEvent[]> {
-    newestFetch += 1
-    const fetchId = newestFetch
-    const result = await options.loadEvents(start.toISOString(), end.toISOString())
-    if (fetchId === newestFetch) {
-      cache = { key, start, end, events: result.events }
-      options.onErrors(result.errors)
-    }
-    return result.events
-  }
+  // An older fetch is not interrupted: FullCalendar still waits for its answer.
+  const fetchEvents = (key: string, start: Date, end: Date): Effect.Effect<CalendarEvent[], LoadFailed> =>
+    Effect.suspend(() => {
+      newestFetch += 1
+      const fetchId = newestFetch
+      return Effect.tryPromise({
+        try: async () => options.loadEvents(start.toISOString(), end.toISOString()),
+        catch: (cause) => new LoadFailed({ cause }),
+      }).pipe(
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            if (fetchId !== newestFetch) return
+            cache = { key, start, end, events: result.events }
+            options.onErrors(result.errors)
+          }),
+        ),
+        Effect.map((result) => result.events),
+      )
+    })
 
   const colorOf = (event: CalendarEvent): string => event.color ?? options.colorOf(event.sourceId)
 
@@ -125,29 +138,32 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     else calendar().refetchEvents()
   }
 
+  /** Forgets the events held and lets FullCalendar fetch the dates on screen itself. */
+  const fetchAnew = Effect.sync(() => {
+    cache = undefined
+    calendar().refetchEvents()
+  })
+
   /** Fetches the dates on screen again and changes only what changed. */
-  async function followChanges(): Promise<void> {
+  const followChanges = Effect.suspend(() => {
     if (pressed()) {
       heldBack = true
-      return
+      return Effect.void
     }
     const held = cache
-    if (!held || !drawsEvents()) {
-      cache = undefined
-      calendar().refetchEvents()
-      return
-    }
-    try {
-      const fresh = await fetchEvents(held.key, held.start, held.end)
-      // The view moved to other dates meanwhile; its own fetch has the new events.
-      if (cache?.events !== fresh) return
-      change(fresh)
-    } catch {
+    if (!held || !drawsEvents()) return fetchAnew
+    return fetchEvents(held.key, held.start, held.end).pipe(
+      Effect.flatMap((fresh) =>
+        // The view moved to other dates meanwhile; its own fetch has the new events.
+        Effect.sync(() => {
+          if (cache?.events === fresh) change(fresh)
+        }),
+      ),
       // The main process did not answer; a plain fetch reports that the usual way.
-      cache = undefined
-      calendar().refetchEvents()
-    }
-  }
+      Effect.catchTag('LoadFailed', () => fetchAnew),
+    )
+  })
+  const follow = async (): Promise<void> => Effect.runPromise(followChanges)
 
   const toInput = ({ event, stack, color }: Drawn): EventInput => {
     const placement = placeEvent(event)
@@ -176,7 +192,7 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     const start = shownYear === undefined ? info.start : new Date(shownYear, 0, 1)
     const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
     const key = `${start.toISOString()}|${end.toISOString()}`
-    const events = cache?.key === key ? cache.events : await fetchEvents(key, start, end)
+    const events = cache?.key === key ? cache.events : await Effect.runPromise(fetchEvents(key, start, end))
     if (shownYear === undefined) {
       const items = drawnOf(events)
       // FullCalendar draws only the answer to its newest fetch, the one that fills the cache.
@@ -198,8 +214,8 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     heldBack = false
     // Fetched again, not drawn from what was held back: a drop changes events too, and the main process
     // has that change now.
-    void followChanges()
+    void follow()
   }
 
-  return { source, follow: followChanges, redraw, released }
+  return { source, follow, redraw, released }
 }
