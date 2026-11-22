@@ -181,6 +181,33 @@ test('blocks an event on two calendars at once, then removes one block and chang
   await expect(page.getByRole('img', { name: 'On 2 calendars' })).toBeVisible()
 })
 
+test('keeps a block with its event when the event goes to another calendar and is changed again at once', async ({
+  page,
+  google,
+}) => {
+  google.calendars.push({
+    id: 'clients',
+    summary: 'Clients',
+    backgroundColor: '#f09300',
+    accessRole: 'owner',
+    events: [],
+  })
+  await signIn(page)
+  await calendarEvents(page, 'Lunch').click()
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Block on…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Block “Lunch”' })
+  await calendarLine(dialog, 'Team').click()
+  await dialog.getByRole('button', { name: 'Block on 1 calendar' }).click()
+  await expect.poll(() => summaries(google, 'team')).toEqual(['Busy'])
+
+  // Slow enough that the new time is on screen before the move to Clients is done.
+  google.writeDelayMs = 700
+  await moveTo(page, 'Lunch', '15:00', '16:00', 'Clients')
+  await moveTo(page, 'Lunch', '16:00', '17:00')
+  await expect.poll(() => teamBlockStart(google), { timeout: 10_000 }).toBe(Date.parse(today(16)))
+})
+
 test('creates an out of office event with its decline options', async ({ page, google }) => {
   await signIn(page)
   const lane = await lastLane(page)

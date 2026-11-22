@@ -88,6 +88,12 @@ export interface CalendarHandle {
   /** Fetches fresh events from the providers. */
   reload: () => void
   /**
+   * Holds the events on screen as they are while a change is sent, and answers what lets them go. A
+   * change can take two requests, such as a new time and then another calendar; drawn in between, the
+   * event would be one the next action finds no longer there.
+   */
+  holdChanges: () => () => void
+  /**
    * Goes to an event's day and hour. Resolves to where the event is drawn, or to the top of the calendar
    * when it is not on screen a few seconds later, as for a hidden calendar.
    */
@@ -220,12 +226,14 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
   // The view the user chose. FullCalendar's own word for it lags behind during a change.
   let shownView: ViewName = 'timeGridWeek'
   let pointerDown = false
+  /** How many changes are being sent; the events on screen wait for them as for a press. */
+  let changing = 0
   const feed = createEventFeed({
     options,
     calendar,
     shownView: () => shownView,
     markYear: year.mark,
-    pressed: () => pointerDown,
+    pressed: () => pointerDown || changing > 0,
   })
   // Where each event is drawn, to open an event's details next to it.
   const eventElements = new Map<string, HTMLElement>()
@@ -563,6 +571,13 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
   }
 
   const handle: CalendarHandle = {
+    holdChanges: () => {
+      changing += 1
+      return () => {
+        changing -= 1
+        feed.released()
+      }
+    },
     today: () => {
       goTo(new Date())
     },

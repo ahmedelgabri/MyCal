@@ -192,6 +192,12 @@ const popover = createEventPopover({
 const actions = createEventActions({
   writableCalendars: () => sources.writableCalendars(),
   reload: () => view.reload(),
+  hold: (change) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => view.holdChanges()),
+      () => change,
+      (letGo) => Effect.sync(letGo),
+    ),
   toast,
   closePopover: () => popover.close(),
   deleteLater: (waiting) => {

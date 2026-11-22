@@ -21,6 +21,8 @@ interface Deps {
   writableCalendars: () => CalendarChoice[]
   /** Fetch events again so new IDs and series changes show up. */
   reload: () => void
+  /** Runs a change with the events on screen held as they are until it ends. */
+  hold: <A, E>(change: Effect.Effect<A, E>) => Effect.Effect<A, E>
   toast: (message: string) => void
   closePopover: () => void
   /** Takes the event from the screen and sends its delete after a moment, unless the user takes it back. */
@@ -149,7 +151,7 @@ export function createEventActions(deps: Deps): EventActions {
 
   /** Sends a change, then shows the warnings it answers and loads the events again. */
   const send = (task: Effect.Effect<unknown, RequestFailed>): Effect.Effect<void, RequestFailed> =>
-    task.pipe(
+    deps.hold(task).pipe(
       Effect.flatMap((result) =>
         Effect.sync(() => {
           // Updates and deletes answer warnings about blocks that could not follow.
