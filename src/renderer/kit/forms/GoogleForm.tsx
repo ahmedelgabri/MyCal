@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { JSX } from 'react'
 
 import type { GoogleClientStatus } from '../../../shared/types'
-import { request } from '../../user-action'
+import { errorText } from '../../errors'
 import { Button } from '../Button'
 import { DialogActions } from '../Dialog'
 import { TextField } from '../Field'
@@ -33,10 +33,10 @@ export function GoogleForm({
   /** Saves the client, or removes it with null, and closes; a failure stays in the form. */
   const save = async (client: { id: string; secret: string } | null): Promise<void> =>
     Effect.runPromise(
-      request(async () => store(client)).pipe(
+      Effect.tryPromise(async () => store(client)).pipe(
         Effect.match({
           onFailure: (failure) => {
-            setError(failure.message)
+            setError(errorText(failure.cause))
           },
           onSuccess: () => {
             close(true)
