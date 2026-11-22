@@ -324,3 +324,7 @@ export function repeatSentence(rule: RepeatRule): string {
   const times = rule.count === undefined ? '' : `, ${rule.count} times`
   return `${everyText(rule)}${days}${place}${until}${times}.`
 }
+
+/** Whether the user can take the event off its calendar: one they may change, or an invitation to them. */
+export const canDelete = (event: Pick<CalendarEvent, 'editable' | 'deletable'>): boolean =>
+  event.editable || event.deletable === true

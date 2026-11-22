@@ -82,6 +82,29 @@ test('renames an event, then deletes it after confirming', async ({ page, google
   expect(google.writes.filter((write) => write.method === 'DELETE')).toHaveLength(1)
 })
 
+test('deletes an invitation from someone else from the calendar, and emails no one', async ({ page, google }) => {
+  google.calendars[0]?.events.push({
+    id: 'theirs',
+    summary: 'Their meeting',
+    start: { dateTime: today(15) },
+    end: { dateTime: today(16) },
+    organizer: { email: 'ann@example.com' },
+    attendees: [
+      { email: 'ann@example.com', organizer: true, responseStatus: 'accepted' },
+      { email: EMAIL, self: true, responseStatus: 'needsAction' },
+    ],
+  })
+  await signIn(page)
+  await calendarEvents(page, 'Their meeting').click()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  // Asked only whether to delete: the guests are the organizer's to email.
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(calendarEvents(page, 'Their meeting')).toHaveCount(0)
+
+  await expect.poll(() => eventIds(google), AFTER_UNDO).not.toContain('theirs')
+  expect(google.writes.filter((write) => write.method === 'DELETE')).toMatchObject([{ sendUpdates: null }])
+})
+
 test('sends a delete that still waits for "Undo" when the window goes', async ({ page, google }) => {
   await signIn(page)
   await calendarEvents(page, 'Standup').click()

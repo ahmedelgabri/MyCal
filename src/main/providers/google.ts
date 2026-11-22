@@ -250,6 +250,16 @@ function optionalParts(event: GoogleEvent): Pick<CalendarEvent, 'kind' | 'respon
   }
 }
 
+/**
+ * What the user may do to an event on one of their calendars. Working locations are set in Google
+ * Calendar's settings, not edited as events. As in Google Calendar, an invitation can be deleted from the
+ * user's own calendar, though only the organizer can change it.
+ */
+function permissions(ownCalendar: boolean, organizedByMe: boolean): Pick<CalendarEvent, 'editable' | 'deletable'> {
+  if (!ownCalendar) return { editable: false }
+  return organizedByMe ? { editable: true } : { editable: false, deletable: true }
+}
+
 export function normalizeGoogleEvent(
   event: GoogleEvent,
   sourceId: string,
@@ -276,8 +286,7 @@ export function normalizeGoogleEvent(
     allDay,
     busy: event.transparency !== 'transparent',
     recurring: event.recurringEventId !== undefined,
-    // Working locations are set in Google Calendar's settings, not edited as events.
-    editable: workingLocation === undefined && calendarWritable && organizedByMe,
+    ...permissions(workingLocation === undefined && calendarWritable, organizedByMe),
     ...(!organizedByMe && event.guestsCanModify === true ? { guestsCanModify: true as const } : {}),
     location: event.location,
     description: event.description,

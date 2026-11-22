@@ -93,6 +93,8 @@ export interface CalendarEvent {
   pending?: boolean
   /** False when the calendar is read-only or someone else organizes the event. */
   editable: boolean
+  /** An invitation on a calendar of the user's: it cannot be changed, but it can be taken off this calendar. */
+  deletable?: true
   /**
    * Someone else organizes the event and lets guests change it. Google only takes such a change in
    * Google Calendar itself: one sent by an app stays on the guest's own copy.

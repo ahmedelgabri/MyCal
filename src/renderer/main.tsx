@@ -19,6 +19,7 @@ import { openColorPicker } from './ColorPicker'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
 import { confirmAction, promptText } from './Dialogs'
+import { canDelete } from './editing'
 import { errorText } from './errors'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
@@ -172,12 +173,10 @@ const popover = createEventPopover({
     if (event.pending === true) return []
     const unblock: PopoverAction = { label: 'Remove block', run: async () => actions.removeBlock(event) }
     if (event.blockOf) return [unblock]
-    const buttons: PopoverAction[] = event.editable
-      ? [
-          { label: 'Edit', run: async () => actions.edit(event) },
-          { label: 'Delete', run: async () => actions.remove(event) },
-        ]
-      : []
+    const buttons: PopoverAction[] = [
+      ...(event.editable ? [{ label: 'Edit', run: async () => actions.edit(event) }] : []),
+      ...(canDelete(event) ? [{ label: 'Delete', run: async () => actions.remove(event) }] : []),
+    ]
     if (actions.blockTargets(event).length > 0) {
       buttons.push({ label: 'Block on…', run: async () => actions.block(event) })
     }

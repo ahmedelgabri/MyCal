@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 
 import type { CalendarEvent } from '../shared/types'
 import type { CalendarHandle } from './calendar-view'
+import { canDelete } from './editing'
 import { DAY_COUNTS } from './panning'
 import { EXTRA_KEYS, keyFromEvent, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
 
@@ -48,7 +49,7 @@ function onKeyDown({ view, showDays, keys, selectedEvent, remove }: ShortcutDeps
     yearView: handled(() => view().changeView('multiMonthYear')),
     deleteEvent: () => {
       const selected = selectedEvent()
-      if (selected?.editable !== true) return false
+      if (!selected || !canDelete(selected)) return false
       void remove(selected)
       return true
     },

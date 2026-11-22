@@ -1,6 +1,7 @@
 import { meetingLink } from '../shared/meeting'
 import { isMacSource } from '../shared/sources'
 import type { CalendarChoice, CalendarEvent, ContextMenuItem, InviteReply, WorkingLocation } from '../shared/types'
+import { canDelete } from './editing'
 
 const SEPARATOR: ContextMenuItem = { separator: true }
 
@@ -53,7 +54,7 @@ export function eventMenu(event: CalendarEvent, context: EventMenuContext): Cont
       ...REPLIES.map(({ reply, label }) => ({ id: `reply:${reply}`, label, checked: event.response === reply })),
     )
   }
-  if (event.editable && !event.blockOf)
+  if (canDelete(event) && !event.blockOf)
     items.push(SEPARATOR, { id: 'delete', label: 'Delete', icon: 'trash', danger: true })
   return tidy(items)
 }

@@ -164,7 +164,11 @@ export function createEventActions(deps: Deps): EventActions {
       deps.closePopover()
       const scope = await deleteScope(event)
       if (scope === null) return
-      const tell = !isMacSource(event.sourceId) && hasGuests(fieldsOf(event)) ? await askEmailGuests('delete') : false
+      // Only the organizer emails the guests; deleting an invitation takes it off the user's calendar only.
+      const tell =
+        event.editable && !isMacSource(event.sourceId) && hasGuests(fieldsOf(event))
+          ? await askEmailGuests('delete')
+          : false
       if (tell === null) return
       deps.deleteLater({
         event,
