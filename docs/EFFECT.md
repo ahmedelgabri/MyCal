@@ -4,7 +4,7 @@ This branch (`effect`, jj workspace `../calendar-effect`) rewrites MyCal with [E
 
 ## Scope and rules
 
-- **First the main process**, every service in `src/main`. **Then the renderer's logic** with no DOM: the event feed, the lists, the actions. React components stay React.
+- **First the main process**, every service in `src/main`. **Then the renderer**: its logic with no DOM on Effect, and its state on `@effect/atom-react` instead of TanStack Store and Query (asked for on 2026-11-22). React components stay React.
 - **One service at a time.** After each step `pnpm check` and the end-to-end tests pass, and the step is one commit.
 - **The same behavior.** The tests are the contract. A test changes only when it tested how a thing was built, not what it does.
 - **Measured against `main`** with the same tools: `scripts/measure/`.
@@ -64,7 +64,7 @@ Each line is one commit or a few. Ticked when done, with what changed in the mea
 
     New behavior: typed errors on every main-process failure; time limits end the helper and the fetch they limit; dead fibers are written to `problems.log` instead of only the console.
 
-14. [ ] Renderer logic: `calendar-events.ts`, `sources.ts`, `event-actions.ts`, `pending-delete.ts`.
+14. [ ] Renderer: its logic with no DOM on Effect (`calendar-events.ts`, `sources.ts`, `event-actions.ts`, `pending-delete.ts`), and its state on `@effect/atom-react` in place of TanStack Store and TanStack Query (16 files, 67 uses). React components stay React.
 15. [ ] Measure everything against the baseline, and write the verdict.
 
 ## Effect 4 notes
