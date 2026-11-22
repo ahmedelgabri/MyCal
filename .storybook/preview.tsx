@@ -9,6 +9,8 @@ import type { Preview } from '@storybook/react-vite'
 import { useEffect } from 'react'
 
 const preview: Preview = {
+  // The mockup first: Storybook opens on the first page.
+  parameters: { options: { storySort: { order: ['Design', '*'] } } },
   globalTypes: {
     theme: {
       description: 'Theme',

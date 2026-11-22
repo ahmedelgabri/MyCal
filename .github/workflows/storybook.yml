@@ -44,9 +44,6 @@ jobs:
         run: nix develop --command pnpm install --frozen-lockfile
       - name: Build Storybook
         run: nix develop --command pnpm build:storybook
-      # The design mockup, until a page built from the real components replaces it.
-      - name: Add the design directions
-        run: cp -R docs/design storybook-static/design
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: storybook-static
