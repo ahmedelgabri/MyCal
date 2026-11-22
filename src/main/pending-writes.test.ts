@@ -154,6 +154,19 @@ describe('write queue', () => {
     }),
   )
 
+  it.effect('refuses a write that fails with a bug, so the writes behind it still go out', () =>
+    Effect.gen(function* () {
+      const { queue, refused } = queueWith((write) =>
+        write.kind === 'create' ? Effect.die(new TypeError('fields.guests is not iterable')) : Effect.void,
+      )
+      yield* queue.add(create)
+      yield* queue.add(remove)
+      yield* queue.drain
+      expect(refused).toEqual(['“Dentist” was not created: fields.guests is not iterable'])
+      expect(queue.pending()).toEqual([])
+    }),
+  )
+
   it.effect('forgets the writes of an account that was removed', () =>
     Effect.gen(function* () {
       const { queue } = queueWith(() => Effect.fail(new Offline({ message: 'fetch failed' })))

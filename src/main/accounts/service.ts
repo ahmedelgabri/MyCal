@@ -24,7 +24,7 @@ import {
   ApiError,
   BadAnswer,
   InvalidInput,
-  isOffline,
+  Offline,
   SignedOutError,
   SignInExpiredError,
   SignInFailed,
@@ -294,7 +294,7 @@ export function createAccountService(
       Effect.tapCause((cause) =>
         Effect.sync(() => {
           const error = Cause.squash(cause)
-          const offline = isOffline(error)
+          const offline = error instanceof Offline
           setSync(account.id, {
             state: offline ? 'offline' : 'error',
             message: offline ? 'No connection to Google' : errorMessage(error),
@@ -392,7 +392,7 @@ export function createAccountService(
       Effect.tapCause((cause) =>
         Effect.sync(() => {
           // Without a connection nothing changed at the account, and the stored events are all there is to show.
-          if (!isOffline(Cause.squash(cause))) invalidate(sourceIds)
+          if (!(Cause.squash(cause) instanceof Offline)) invalidate(sourceIds)
         }),
       ),
     )

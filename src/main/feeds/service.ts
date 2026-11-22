@@ -5,7 +5,7 @@ import { Cause, Effect, Fiber, type Scope } from 'effect'
 import { startMs } from '../../shared/event-time'
 import type { CalendarEvent, CalendarFeed, EventsResult, FeedPreview } from '../../shared/types'
 import type { Codec } from '../accounts/store'
-import { ApiError, BadAnswer, InvalidInput, isOffline, Offline, TimedOut, type KeychainFailed } from '../errors'
+import { ApiError, BadAnswer, InvalidInput, Offline, TimedOut, type KeychainFailed } from '../errors'
 import type { TimeRange } from '../providers/types'
 import { errorMessage } from '../settle'
 import type { EventStore, FeedRow, StoredFeed } from '../store/event-store'
@@ -161,7 +161,7 @@ export const makeFeedService = ({
       }).pipe(
         Effect.catchCause((cause) => {
           const error = Cause.squash(cause)
-          errors.set(feed.sourceId, isOffline(error) ? NO_CONNECTION : errorMessage(error))
+          errors.set(feed.sourceId, error instanceof Offline ? NO_CONNECTION : errorMessage(error))
           return Effect.succeed(false)
         }),
       )

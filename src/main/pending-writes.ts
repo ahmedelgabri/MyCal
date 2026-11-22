@@ -1,7 +1,7 @@
 import { Cause, Effect, Fiber } from 'effect'
 
 import type { CalendarEvent, EditScope, EventChange, EventFields } from '../shared/types'
-import { ApiError, isOffline, SignedOutError, SignInExpiredError } from './errors'
+import { ApiError, Offline, SignedOutError, SignInExpiredError } from './errors'
 import type { SeriesMove } from './providers/types'
 import { errorMessage } from './settle'
 
@@ -142,7 +142,7 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
       Effect.catchCause((cause) => {
         const error = Cause.squash(cause)
         // No connection: nothing can go out now.
-        if (isOffline(error)) return Effect.succeed<Sent>('offline')
+        if (error instanceof Offline) return Effect.succeed<Sent>('offline')
         if (canWait(error)) return Effect.succeed<Sent>('waits')
         return Effect.sync((): Sent => {
           onRefused(`${describeWrite(write)}: ${errorMessage(error)}`)
