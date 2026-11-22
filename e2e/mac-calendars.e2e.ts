@@ -48,7 +48,9 @@ test('leaves the events on screen as they are when macOS Calendar changes', asyn
   ]
   await writeFile(macFile, JSON.stringify({ ...macCalendar, events }))
   const lunch = page.locator(EVENT, { hasText: 'Lunch' })
-  await expect(lunch).toBeVisible()
+  // In its calendar's color: the list of calendars can come after the events, and the color it brings
+  // draws the event again. That is the start settling, not the change this test is about.
+  await expect(lunch).toHaveAttribute('style', /#ff2d55/u)
   // A mark on the element itself: it is gone if MyCal draws every event again. That also empties the
   // all-day row for a moment, so the grid jumps at each change while an account syncs.
   await lunch.evaluate((el: HTMLElement) => {
