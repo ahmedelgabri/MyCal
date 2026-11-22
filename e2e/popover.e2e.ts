@@ -1,4 +1,4 @@
-import { expect, signIn, test, today, calendarEvents, EVENT, boxOf } from './app'
+import { expect, signIn, test, today, calendarEvents, eventDetails, EVENT, GRID, boxOf } from './app'
 
 test('names the meeting app on the join button, from a link in the location', async ({ page, google }) => {
   google.calendars[0]?.events.push({
@@ -163,4 +163,25 @@ test('leaves an event that guests may change to Google Calendar, and says so', a
   await expect(page.getByRole('menuitem', { name: 'Open in Google Calendar' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
+})
+
+test('opens an event that the current-time line crosses, from a click on the line', async ({ page, google }) => {
+  const now = Date.now()
+  google.calendars[0]?.events.push({
+    id: 'now',
+    summary: 'Going on now',
+    start: { dateTime: new Date(now - 20 * 60_000).toISOString() },
+    end: { dateTime: new Date(now + 20 * 60_000).toISOString() },
+  })
+  await signIn(page)
+  // The middle of the event is where the line is: the click goes to the event, not to the line.
+  await calendarEvents(page, 'Going on now').click({ timeout: 5000 })
+  await expect(eventDetails(page).getByRole('heading', { name: 'Going on now' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // The dot at the left edge of the days still shows the exact time when pointed at.
+  const line = await boxOf(page.locator('.nt-now-line'))
+  const days = await boxOf(page.locator(GRID))
+  await page.mouse.move(days.x + 4, line.y + line.height / 2)
+  await expect(page.locator('.nt-now-time')).toHaveCSS('opacity', '1')
 })

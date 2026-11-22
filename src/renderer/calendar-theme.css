@@ -645,24 +645,18 @@
 
 /*
  * The line of the present time reaches across every day in view, not only today, and starts with a dot
- * at the left edge of the days. Pointing at the line shows the exact time among the hour labels.
+ * at the left edge of the days. Pointing at the dot shows the exact time among the hour labels. The line
+ * lets the pointer through: it lies over events, and a click on it is meant for the event under it.
  */
 .nt-now-line.nt-now-line {
   /* FullCalendar's own layout rules are outside the layers and would win: this must be marked important. */
   inset-inline: -400vw !important;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 /* The days after today are drawn after it, and would lie over its line. */
 [role='cell']:has(.nt-now-line) {
   z-index: 5 !important;
-}
-
-/* A little room above and under the line, so it can be pointed at. */
-.nt-now-line.nt-now-line::before {
-  content: '';
-  position: absolute;
-  inset: -3px 0;
 }
 
 /*
@@ -680,6 +674,7 @@
   margin-block: -5px -4px;
   border-radius: 50%;
   background: var(--mc-now);
+  pointer-events: auto;
 }
 
 /* FullCalendar's own dot sits at today's column. */
