@@ -22,7 +22,7 @@ export interface FakeCalendar {
   events: FakeEvent[]
 }
 
-export interface RecordedRequest {
+interface RecordedRequest {
   method: string
   path: string
   body: unknown

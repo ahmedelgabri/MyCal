@@ -385,7 +385,7 @@ const guestsChanged = (fields: EventFields, previous?: EventFields): boolean =>
  * The attendee list after the form's change. Entries that stay are kept as Google has them, with their
  * answers; the user's own entry and rooms are not in the form and so always stay.
  */
-export function attendeesAfter(current: Attendees, fields: EventFields, previous?: EventFields): Attendees {
+function attendeesAfter(current: Attendees, fields: EventFields, previous?: EventFields): Attendees {
   const before = new Set(previous?.guests)
   const after = new Set(fields.guests)
   const kept = current.filter((attendee) => !before.has(attendee.email ?? '') || after.has(attendee.email ?? ''))

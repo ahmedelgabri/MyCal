@@ -31,9 +31,9 @@ export const macAccountName = (account: string): string => (account === '' ? 'On
  * The lists the sidebar shows, from the main process. Asked for again on purpose after a sign-in, a removal
  * or a color change, never in the background.
  */
-export const accountsList = askedList(async (): Promise<AccountsResult> => window.calendar.listAccounts())
-export const feedsList = askedList(async (): Promise<CalendarFeed[]> => window.calendar.listFeeds())
-export const macCalendarsList = askedList(async (): Promise<MacCalendars> => window.calendar.macCalendars())
+const accountsList = askedList(async (): Promise<AccountsResult> => window.calendar.listAccounts())
+const feedsList = askedList(async (): Promise<CalendarFeed[]> => window.calendar.listFeeds())
+const macCalendarsList = askedList(async (): Promise<MacCalendars> => window.calendar.macCalendars())
 export const accountsAnswer = answerOf(accountsList)
 export const feedsAnswer = answerOf(feedsList)
 export const macCalendarsAnswer = answerOf(macCalendarsList)

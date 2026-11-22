@@ -95,7 +95,7 @@ interface HelperCalendar {
   writable: boolean
 }
 
-export const macSourceId = (calendarId: string): string => `mac:${calendarId}`
+const macSourceId = (calendarId: string): string => `mac:${calendarId}`
 const calendarIdOf = (sourceId: string): string => sourceId.slice('mac:'.length)
 /** Event IDs are `<EventKit identifier>@<occurrence start>`; the helper needs the identifier alone. */
 const eventIdentifierOf = (id: string): string => id.slice(0, id.lastIndexOf('@'))
@@ -198,7 +198,7 @@ const WATCH_SETTLE_MS = 300
  * A watcher that stops is started again after `delayMs`, but only if it ran for `minUptimeMs`: one that
  * stops at once has no access to calendars, and would stop at once again.
  */
-export interface WatchRestart {
+interface WatchRestart {
   minUptimeMs: number
   delayMs: number
 }

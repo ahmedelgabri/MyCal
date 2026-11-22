@@ -7,7 +7,7 @@ import type { DetailsOptions } from './kit/EventDetails'
 import { LeavingContext } from './kit/Leaving'
 import { keptAtom, registry } from './registry'
 
-export type { PopoverAction, SourceLabel } from './kit/EventDetails'
+export type { PopoverAction } from './kit/EventDetails'
 
 export interface EventPopover {
   /** Draws the popover while an event is open. The app has one of these. */

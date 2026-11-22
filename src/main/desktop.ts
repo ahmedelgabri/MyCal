@@ -5,7 +5,7 @@ import { DesktopFailed } from '../shared/errors'
 import { errorMessage } from './settle'
 
 /** A notification as MyCal means it; macOS decides how it looks. */
-export interface DesktopNotice {
+interface DesktopNotice {
   title: string
   body: string
   /** The label of its one button, if it has one. */
@@ -59,7 +59,7 @@ export function realDesktop(): Desktop {
 }
 
 /** What a test run would have done to the Mac. Tests read it from the main process as `globalThis.mycalE2E`. */
-export interface DesktopRecord {
+interface DesktopRecord {
   notifications: DesktopNotice[]
   clipboard: string | null
   opened: string[]

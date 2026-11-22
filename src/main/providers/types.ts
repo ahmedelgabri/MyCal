@@ -224,7 +224,7 @@ export const postJson = <T>(
     ),
   )
 
-export interface FetchedEvents {
+interface FetchedEvents {
   events: CalendarEvent[]
   /** Given to `fetchChanges` later, it returns only what changed since this fetch. */
   syncToken?: string

@@ -52,7 +52,7 @@ const EXPIRY_MARGIN_MS = 60_000
 /** How far around today the store is filled, and how old a stored copy may get before it is filled again. */
 const FILL = { monthsBack: 3, monthsAhead: 12, everyMs: 6 * 60 * 60 * 1000 }
 
-export const calendarSourceId = (accountId: string, calendarId: string): string => `${accountId}/${calendarId}`
+const calendarSourceId = (accountId: string, calendarId: string): string => `${accountId}/${calendarId}`
 
 export interface AccountService {
   list: () => Effect.Effect<AccountsResult, StoreFailed>
@@ -180,10 +180,10 @@ type TokenFailure =
 type AccountError = RequestError | TokenFailure
 
 /** What a request to an account can fail with, or what MyCal refuses before asking. */
-export type AccountFailure = AccountError | InvalidInput
+type AccountFailure = AccountError | InvalidInput
 
 /** What a sign-in in the browser can fail with. */
-export type SignInError = AccountError | TokenError | SignInFailed
+type SignInError = AccountError | TokenError | SignInFailed
 
 /** Starts with the people whose calendars the user saved. */
 export const createAccountService = (

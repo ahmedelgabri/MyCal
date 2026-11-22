@@ -55,7 +55,7 @@ interface Deps {
 }
 
 /** Calendar apps hand out feed links as `webcal://`, which means https. */
-export const feedUrl = (link: string, allowsUrl: (url: URL) => boolean): Effect.Effect<URL, InvalidInput> =>
+const feedUrl = (link: string, allowsUrl: (url: URL) => boolean): Effect.Effect<URL, InvalidInput> =>
   Effect.suspend(() => {
     const text = link.trim().replace(/^webcal:\/\//iu, 'https://')
     if (!URL.canParse(text)) return Effect.fail(new InvalidInput({ message: 'That is not a link.' }))

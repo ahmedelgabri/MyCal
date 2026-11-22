@@ -90,7 +90,7 @@ export interface StoredFeed extends FeedRow {
   text: string
 }
 
-export type FeedChange = Partial<Omit<StoredFeed, 'sourceId'>>
+type FeedChange = Partial<Omit<StoredFeed, 'sourceId'>>
 
 interface Held {
   start: number

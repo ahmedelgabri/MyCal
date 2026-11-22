@@ -52,7 +52,7 @@ import { useYearScroll, YEAR_VIEW, yearRange, type YearScroll } from './year-scr
 /** The width, in pixels, of the stripe each further copy gets on an event drawn in a day cell. */
 const COPY_STRIPE_PX = 3
 
-export interface Options {
+interface Options {
   /** The events between two instants, from every account, with what went wrong for an account. */
   loadEvents(start: string, end: string): Promise<EventsResult>
   colorOf(sourceId: string): string

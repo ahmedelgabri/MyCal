@@ -6,7 +6,7 @@ import { StoreFailed } from '../shared/errors'
 import { errorMessage } from './settle'
 
 /** Mail addresses are in calendar IDs and in some of Google's error messages. A report carries none. */
-export const withoutAddresses = (text: string): string => text.replaceAll(/[^\s"'<>/:]+@[^\s"'<>/:]+/gu, '<address>')
+const withoutAddresses = (text: string): string => text.replaceAll(/[^\s"'<>/:]+@[^\s"'<>/:]+/gu, '<address>')
 
 export interface ProblemLog {
   add: (message: string) => void

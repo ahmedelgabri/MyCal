@@ -15,7 +15,7 @@ const pad = (n: number): string => String(n).padStart(2, '0')
 export const localDate = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
 /** `HH:MM` in local time. */
-export const localTime = (d: Date): string => `${pad(d.getHours())}:${pad(d.getMinutes())}`
+const localTime = (d: Date): string => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 
 const parseLocalDate = (value: string): Date => {
   const [y, m, d] = value.split('-').map(Number) as [number, number, number]

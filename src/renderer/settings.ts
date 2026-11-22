@@ -16,7 +16,6 @@ export const zoneOf = (column: ZoneColumn): string =>
   column.zone === LOCAL_ZONE ? Intl.DateTimeFormat().resolvedOptions().timeZone : column.zone
 
 const AppearanceSchema = Schema.Literals(['system', 'light', 'dark'])
-export type Appearance = typeof AppearanceSchema.Type
 
 /** A set of colors, corners and typefaces. "classic" is MyCal's first look and the default; its values are in tokens.css. */
 const ThemeNameSchema = Schema.Literals(['classic', 'daylight', 'pebble', 'dial'])
@@ -24,7 +23,6 @@ export type ThemeName = typeof ThemeNameSchema.Type
 
 /** Whether things animate: as macOS says with "Reduce motion", always, or never. */
 const AnimationsSchema = Schema.Literals(['system', 'on', 'off'])
-export type Animations = typeof AnimationsSchema.Type
 
 const ShortcutsSchema = Schema.Record(Schema.Literals(SHORTCUT_ACTIONS), Schema.optional(Schema.String))
 
@@ -128,7 +126,7 @@ export const DEFAULT_SETTINGS: Settings = {
 }
 
 /** Half-hour slot heights; 24 px makes Notion's 48 px hour. */
-export const ZOOM_LEVELS = [14, 18, 24, 32, 40, 52]
+const ZOOM_LEVELS = [14, 18, 24, 32, 40, 52]
 
 /** The next zoom level up (1) or down (-1), or the default (0). */
 export function zoomedSlotHeight(current: number, step: number): number {

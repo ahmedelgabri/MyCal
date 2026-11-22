@@ -181,7 +181,7 @@ const RepeatUnitSchema = Schema.Literals(['day', 'week', 'month', 'year'])
 export type RepeatUnit = typeof RepeatUnitSchema.Type
 
 /** How an event repeats: every `interval` units, from its own start. */
-export const RepeatRuleSchema = Schema.Struct({
+const RepeatRuleSchema = Schema.Struct({
   unit: RepeatUnitSchema,
   interval: Schema.Number,
   /** For weeks: the days it falls on, 0 for Sunday as in Date.getDay(). Without them, the start's weekday. */

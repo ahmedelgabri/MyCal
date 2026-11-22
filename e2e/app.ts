@@ -40,7 +40,7 @@ export const EMAIL = 'e2e@example.com'
  */
 const KNOWN_LIBRARY_ERRORS = new Set(['ResizeObserver loop completed with undelivered notifications.'])
 
-export function defaultCalendars(): FakeCalendar[] {
+function defaultCalendars(): FakeCalendar[] {
   return [
     {
       id: EMAIL,

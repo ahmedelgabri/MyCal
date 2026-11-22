@@ -15,7 +15,7 @@ import { makeJsonFile } from './json-file'
 const BlockLinkSchema = Schema.Struct({ source: EventKeySchema, target: EventKeySchema, mode: BlockModeSchema })
 export type BlockLink = typeof BlockLinkSchema.Type
 
-export const sameKey = (a: EventKey, b: EventKey): boolean => a.sourceId === b.sourceId && a.id === b.id
+const sameKey = (a: EventKey, b: EventKey): boolean => a.sourceId === b.sourceId && a.id === b.id
 
 /** What the block on the other calendar shows. It always blocks time, even if the original is free. */
 export function blockFields(fields: EventFields, mode: BlockMode): EventFields {

@@ -22,7 +22,9 @@
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint",
-    "check": "pnpm typecheck && pnpm lint && pnpm lint:actions && pnpm format:check && pnpm test",
+    "check": "pnpm typecheck && pnpm lint && pnpm lint:actions && pnpm format:check && pnpm unused && pnpm test",
+    "unused": "knip",
+    "copies": "jscpd",
     "lint:actions": "actionlint && zizmor --persona auditor --strict-collection ."
   },
   "devDependencies": {
@@ -47,6 +49,8 @@
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "ical.js": "2.2.1",
+    "jscpd": "5.4.3",
+    "knip": "6.44.2",
     "oxfmt": "^0.78.0",
     "oxlint": "^1.93.0",
     "oxlint-tsgolint": "^7.0.2007",

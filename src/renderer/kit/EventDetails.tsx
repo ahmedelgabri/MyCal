@@ -31,7 +31,7 @@ const REPLIES: { value: InviteReply; label: string }[] = [
 const GUEST_CHANGE_NOTE = 'Guests can change this event, but only in Google Calendar.'
 const KIND_LABELS = { outOfOffice: 'Out of office', focusTime: 'Focus time' }
 
-export interface SourceLabel {
+interface SourceLabel {
   calendar: string
   account: string
   color: string

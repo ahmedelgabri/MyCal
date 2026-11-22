@@ -19,7 +19,7 @@ export interface QueuedWrite {
 }
 
 /** The event a write is about, as the user knows it: its title, or what happened to it. */
-export function describeWrite(write: PendingWrite): string {
+function describeWrite(write: PendingWrite): string {
   if (write.kind === 'create') return `“${write.fields.title}” was not created`
   if (write.kind === 'update') return `The change to “${write.change.fields.title}” was not saved`
   return 'The event was not deleted'
