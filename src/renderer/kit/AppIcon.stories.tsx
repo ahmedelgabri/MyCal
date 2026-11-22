@@ -32,7 +32,7 @@ function Picker(): JSX.Element {
   return <IconPicker value={icon} theme="classic" onChange={setIcon} />
 }
 
-/** The choice in Settings. "As the theme" shows the icon of the theme MyCal has. */
+/** The choice in Settings, in the light or dark of the toolbar. "Theme" shows the icon of the theme MyCal has. */
 export const Choice: Story = { render: (): JSX.Element => <Picker /> }
 
 /** The drawing without its tile, as the logo has it. Its colors come from the theme in the toolbar. */

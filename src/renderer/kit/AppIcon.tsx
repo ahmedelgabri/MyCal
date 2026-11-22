@@ -2,7 +2,7 @@ import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
 import type { JSX } from 'react'
 
-import { HORIZON, ICON_SIZE, ICONS, LINES, SUN, TILE, type IconColors } from '../app-icon'
+import { forThePage, HORIZON, ICON_SIZE, ICONS, LINES, SUN, TILE, type IconColors } from '../app-icon'
 import type { ThemeName } from '../settings'
 import { THEMES } from './ThemePicker'
 
@@ -56,19 +56,10 @@ export function Mark({ className }: { className?: string }): JSX.Element {
 /** Which icon the Dock shows: the theme's own, or one theme's whatever the theme is. */
 export type IconChoice = 'theme' | ThemeName
 
-/** An icon's light and dark side by side, as the Dock shows one or the other. */
-function Pair({ theme }: { theme: ThemeName }): JSX.Element {
-  return (
-    <span className="flex gap-1">
-      <AppIcon colors={ICONS[theme].light} size={36} />
-      <AppIcon colors={ICONS[theme].dark} size={36} />
-    </span>
-  )
-}
-
 /**
- * The icons to pick from, each as its light and dark pair. The first choice follows the theme; `theme`
- * is the one MyCal has now, so that choice shows what it gives today.
+ * The icons to pick from, each in the colors of the light or dark MyCal has now, as the Dock shows one at a
+ * time. The first choice follows the theme; `theme` is the one MyCal has now, so that choice shows what it
+ * gives today.
  */
 export function IconPicker({
   value,
@@ -80,24 +71,24 @@ export function IconPicker({
   onChange: (icon: IconChoice) => void
 }): JSX.Element {
   const choices: { value: IconChoice; label: string; shown: ThemeName }[] = [
-    { value: 'theme', label: 'As the theme', shown: theme },
+    { value: 'theme', label: 'Theme', shown: theme },
     ...THEMES.map(({ name, label }) => ({ value: name, label, shown: name })),
   ]
   return (
     <RadioGroup
-      aria-label="Icon"
+      aria-label="Dock icon"
       value={value}
       onValueChange={onChange}
-      className="grid grid-cols-5 gap-2 text-(length:--mc-control-text)"
+      className="flex flex-wrap gap-1 text-(length:--mc-control-text)"
     >
       {choices.map((choice) => (
         <Radio.Root
           key={choice.value}
           value={choice.value}
           aria-label={choice.label}
-          className="grid justify-items-center gap-1 rounded-(--mc-r-l) p-2 shadow-[inset_0_0_0_1px_var(--mc-line)] outline-none select-none hover:bg-(--mc-hover) focus-visible:ring-2 focus-visible:ring-(--mc-ring) data-checked:bg-(--mc-selected) data-checked:shadow-[inset_0_0_0_1.5px_var(--mc-accent)]"
+          className="grid min-w-16 justify-items-center gap-1 rounded-(--mc-r-m) px-1.5 pt-[7px] pb-[5px] text-(--mc-text-2) outline-none select-none hover:bg-(--mc-hover) focus-visible:ring-2 focus-visible:ring-(--mc-ring) data-checked:bg-(--mc-selected) data-checked:text-(--mc-text) data-checked:shadow-[inset_0_0_0_1.5px_var(--mc-accent)]"
         >
-          <Pair theme={choice.shown} />
+          <AppIcon colors={forThePage(ICONS[choice.shown])} size={36} />
           <span className="text-xs">{choice.label}</span>
         </Radio.Root>
       ))}

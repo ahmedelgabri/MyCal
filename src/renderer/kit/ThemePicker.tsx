@@ -38,7 +38,10 @@ function Preview({ name }: { name: ThemeName }): JSX.Element {
   )
 }
 
-/** The themes as pictures to pick from: one of them holds. */
+/**
+ * The themes as pictures to pick from: one of them holds. Four across, the cards are too narrow for their
+ * notes, which wrap unevenly and push the names apart; there one line under them gives the chosen one's.
+ */
 export function ThemePicker({
   value,
   onChange,
@@ -49,7 +52,9 @@ export function ThemePicker({
   /** How many stand in a row: two where there is room for large pictures, four in a wide, low place. */
   across?: 2 | 4
 }): JSX.Element {
-  return (
+  const wide = across === 4
+  const chosen = THEMES.find((theme) => theme.name === value)
+  const group = (
     <RadioGroup
       aria-label="Theme"
       value={value}
@@ -66,10 +71,19 @@ export function ThemePicker({
           <Preview name={name} />
           <span className="grid px-0.5">
             <b className="font-semibold">{label}</b>
-            <small className="text-xs text-(--mc-text-2)">{note}</small>
+            {!wide && <small className="text-xs text-(--mc-text-2)">{note}</small>}
           </span>
         </Radio.Root>
       ))}
     </RadioGroup>
+  )
+  if (!wide || !chosen) return group
+  return (
+    <div className="grid gap-2">
+      {group}
+      <p className="text-xs text-(--mc-text-2)">
+        <b className="font-semibold text-(--mc-text)">{chosen.label}:</b> {chosen.note.toLowerCase()}
+      </p>
+    </div>
   )
 }

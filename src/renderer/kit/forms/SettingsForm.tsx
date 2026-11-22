@@ -314,7 +314,7 @@ function RealSunToggle({ settings, actions }: Props): JSX.Element {
             and turn MyCal on under Location Services, then try again.
           </>
         ) : (
-          'For where this Mac is; macOS asks for permission the first time. Off, the sun rises at 6:00 and sets at 19:30.'
+          'Uses where this Mac is. When off: 6:00 to 19:30.'
         )
       }
     >
@@ -519,33 +519,8 @@ export function SettingsForm({
           </SettingGroup>
         </Pane>
         <Pane name="Appearance">
-          <SettingGroup title="Look" lead="MyCal follows macOS unless you say otherwise.">
-            {/* The themes as pictures, as the first run shows them: a name says little to someone who has not tried one. */}
-            <div className="p-3.5">
-              <ThemePicker
-                across={4}
-                value={all.settings.theme}
-                onChange={(theme) => {
-                  all.onChange({ theme })
-                }}
-              />
-            </div>
-            <div className="grid gap-2.5 p-3.5">
-              <span>
-                <span className="block">Icon in the Dock</span>
-                <small className="block text-xs text-(--mc-text-2)">
-                  While MyCal runs, for a light and a dark Mac. Closed, macOS shows Classic’s icon; that one cannot
-                  change.
-                </small>
-              </span>
-              <IconPicker
-                value={all.settings.appIcon}
-                theme={all.settings.theme}
-                onChange={(appIcon) => {
-                  all.onChange({ appIcon })
-                }}
-              />
-            </div>
+          <SettingGroup title="Theme" lead="MyCal follows macOS unless you say otherwise.">
+            {/* First: it changes how the pictures below look. */}
             <Choice
               {...all}
               name="appearance"
@@ -556,6 +531,29 @@ export function SettingsForm({
                 { label: 'Dark', value: 'dark' },
               ]}
             />
+            {/* The themes as pictures, as the first run shows them: a name says little to someone who has not tried one. */}
+            <div className="p-3.5">
+              <ThemePicker
+                across={4}
+                value={all.settings.theme}
+                onChange={(theme) => {
+                  all.onChange({ theme })
+                }}
+              />
+            </div>
+          </SettingGroup>
+          <SettingGroup title="Dock icon" lead="When MyCal is closed, macOS shows the Classic icon.">
+            <div className="p-3.5">
+              <IconPicker
+                value={all.settings.appIcon}
+                theme={all.settings.theme}
+                onChange={(appIcon) => {
+                  all.onChange({ appIcon })
+                }}
+              />
+            </div>
+          </SettingGroup>
+          <SettingGroup title="Sky" lead="At the top left of the window.">
             <Toggle {...all} name="sky" label="Sky behind the logo" hint="Follows the time of day." />
             {all.settings.sky && <RealSunToggle {...all} />}
           </SettingGroup>

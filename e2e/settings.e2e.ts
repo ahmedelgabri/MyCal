@@ -95,8 +95,10 @@ test('changes the theme, and keeps it', async ({ app, page }) => {
   // Classic until the user picks another.
   await expect.poll(font).toContain('Inter')
   await openSettings(app)
-  await choose(await settingsAt(page, 'Appearance'), 'Theme', 'Pebble')
+  const pane = await settingsAt(page, 'Appearance')
+  await choose(pane, 'Theme', 'Pebble')
   await expect.poll(font).toContain('Figtree')
+  await expect(pane.getByText('Pebble: soft, round, one violet.')).toBeVisible()
   await page.reload()
   await expect.poll(font).toContain('Figtree')
 })
