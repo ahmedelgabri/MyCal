@@ -180,7 +180,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   // The page of the last sign-in, for the user who closed it or cannot find it.
   let signInPage: string | null = null
   const accounts = createAccountService(store, {
-    providers: createProviders(async () => Effect.runPromise(googleClient.current()), testMode?.google),
+    providers: createProviders(() => googleClient.current(), testMode?.google),
     openBrowser: async (url): Promise<void> => {
       signInPage = url
       await openBrowser(url)

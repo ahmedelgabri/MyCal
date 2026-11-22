@@ -38,13 +38,13 @@ This branch (`effect`, jj workspace `../calendar-effect`) rewrites MyCal with [E
 Each line is one commit or a few. Ticked when done, with what changed in the measures when it matters.
 
 1. [x] Set-up: `effect` as a dev dependency, these notes, the measuring tools.
-2. [ ] Shared pieces: typed errors (`ApiError`, signed out, sign-in expired, helper failure, offline), the runtime the IPC handlers run effects with. Started: `src/main/errors.ts` has the helper's errors; the others come with their services, the runtime with `ipc.ts`.
+2. [ ] Shared pieces: typed errors (`ApiError`, signed out, sign-in expired, helper failure, offline), the runtime the IPC handlers run effects with. Started: `src/main/errors.ts` has the helper's, the stores', the requests' and the sign-in's errors; the runtime comes with `ipc.ts`.
 3. [x] `macos/eventkit.ts`: `makeEventKit` returns every operation as an effect with `HelperFailed | HelperTimedOut`; a time limit (`timeoutOrElse`) interrupts the run, and the abort signal ends the helper; the watcher is a fiber that restarts on `Schedule.spaced`. `createEventKit` wraps it in Promises until `ipc.ts` moves.
 4. [x] `json-file.ts`, `accounts/store.ts`, `google-client.ts`, `blocks.ts` links: their interfaces return effects with `StoreFailed`, `KeychainFailed`, `UnknownAccount` and `InvalidInput`; a `Semaphore` keeps file changes in order, in place of a promise chain. Callers run them with `Effect.runPromise` until they move. The `Codec` stays Promise-based until `ipc.ts` moves; `codecEffects` wraps it.
-5. [ ] `store/event-store.ts`: SQLite as a service.
-6. [ ] `oauth/`: the loopback server with `acquireRelease` and a time limit; PKCE.
-7. [ ] `providers/google.ts`: requests, pages, typed errors.
-8. [ ] `accounts/service.ts`: one token refresh per account, the retry after a 401, the sync state per account.
+5. [x] `store/event-store.ts`: stays synchronous. `node:sqlite`'s `DatabaseSync` neither waits nor fails like a file or a request, so effects around each call would only wrap simple code. It becomes a service the others are given when `ipc.ts` turns into layers.
+6. [x] `oauth/`: `signIn` and `refreshTokens` return effects. The loopback server is acquired and released in a scope, the code comes through a `Deferred`, and the 5-minute limit is `timeoutOrElse` with `SignInFailed`.
+7. [x] `providers/google.ts`: every request is an effect with `ApiError | Offline | BadAnswer`; a rejected `fetch` is `Offline`, JSON that does not parse and answers the pure helpers cannot read are `BadAnswer`.
+8. [x] `accounts/service.ts`: effects inside, Promises outside (`Effect.runPromise` per method), so `ipc.ts` and `pending-writes.ts` stay as they are. One token request per account through a `Deferred`; the places that caught everything before catch the whole `Cause`, so a throw from the event store (not on Effect yet) is handled as before.
 9. [ ] `pending-writes.ts`: the queue and its drain, retries on a `Schedule`.
 10. [ ] `feeds/`, `block-service.ts`, `updates.ts`, `debug-info.ts`.
 11. [ ] `notifier.ts`, `alerts.ts`: alert timers as fibers.
@@ -72,6 +72,7 @@ Effect 4 differs from 3 in names; check the installed types (`node_modules/effec
 
 - **Lint and Effect.** Effect's typed errors are classes, and the repo allowed one class per file. That rule is now off on main (#208). The errors are kept together in `src/main/errors.ts`.
 - **Tests as effects.** `@effect/vitest` 4.1.5 is added. The lint rule for `expect` outside a test is told about `it.effect`. An error is checked by its class (`toBeInstanceOf`), since `_tag` trips the underscore rule.
+- **Typed errors over IPC.** Electron sends a failed handler's error as `error.toString()`, which starts with the class name. A tagged error's name is its tag, so the window showed `ApiError: …` where it showed the message before. The renderer's `errorText` now drops any class name, not only `Error`.
 - **Moving step by step works.** A service gets an Effect core and keeps a Promise wrapper (`Effect.runPromise`) for its callers, so every step keeps all tests passing.
 
 ## Log
@@ -79,3 +80,4 @@ Effect 4 differs from 3 in names; check the installed types (`node_modules/effec
 - 2026-11-22: branch made from `f19bff05`; baseline measured; `effect@4.1.5` added.
 - 2026-11-22: the macOS helper on Effect. `pnpm check` and 141 of 141 end-to-end tests pass.
 - 2026-11-22: rebased on main (invitation delete, current-time line, sunrise switch fixes). The file stores on Effect. 258 unit and 144 end-to-end tests pass.
+- 2026-11-22: OAuth, the Google provider and the account service on Effect. 259 unit and 144 end-to-end tests pass.

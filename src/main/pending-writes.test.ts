@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import type { CalendarEvent, EventFields } from '../shared/types'
-import { SignedOutError } from './accounts/signed-out'
+import { ApiError, Offline, SignedOutError } from './errors'
 import { createWriteQueue, withPendingWrites, type PendingWrite, type QueuedWrite } from './pending-writes'
-import { ApiError } from './providers/types'
 
 const fields: EventFields = {
   title: 'Dentist',
@@ -88,7 +87,7 @@ function account(options: { refusesCreates?: boolean } = {}): {
     online: true,
     sent: [] as string[],
     perform: async (write: PendingWrite): Promise<void> => {
-      if (!state.online) throw new TypeError('fetch failed')
+      if (!state.online) throw new Offline({ message: 'fetch failed' })
       if (options.refusesCreates === true && write.kind === 'create') {
         throw new Error('Google Calendar: Forbidden (error 403)')
       }
@@ -146,7 +145,7 @@ describe('write queue', () => {
 
   it('forgets the writes of an account that was removed', () => {
     const { queue } = queueWith(async () => {
-      throw new TypeError('fetch failed')
+      throw new Offline({ message: 'fetch failed' })
     })
     queue.add({ ...create, sourceId: 'gone/cal' })
     queue.add({ ...create, sourceId: 'kept/cal', tempId: 'pending-2' })
@@ -181,8 +180,8 @@ function waitingAccounts(): {
     sent: [] as string[],
     perform: async (write: PendingWrite): Promise<void> => {
       const [name = ''] = sourceOf(write).split('/')
-      if (state.waiting.has(name) && name === 'out') throw new SignedOutError('Signed out')
-      if (state.waiting.has(name)) throw new ApiError(503, 'Backend Error')
+      if (state.waiting.has(name) && name === 'out') throw new SignedOutError({ message: 'Signed out' })
+      if (state.waiting.has(name)) throw new ApiError({ status: 503, message: 'Backend Error' })
       state.sent.push(sourceOf(write))
     },
   }
@@ -208,7 +207,7 @@ function settlingAccount(): {
           tempId: 'pending-1',
           fields: { ...fields, location: `try ${state.tries.length}` },
         })
-      if (!state.online) throw new TypeError('fetch failed')
+      if (!state.online) throw new Offline({ message: 'fetch failed' })
     },
   }
   return state

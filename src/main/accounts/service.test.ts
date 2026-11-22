@@ -2,8 +2,9 @@ import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Account, CalendarEvent, SyncStatus } from '../../shared/types'
+import { ApiError, Offline } from '../errors'
 import type { Providers } from '../providers'
-import { ApiError, type ProviderAdapter } from '../providers/types'
+import type { EventChanges, ProviderAdapter } from '../providers/types'
 import { openEventStore, type EventStore } from '../store/event-store'
 import { createAccountService, type AccountService } from './service'
 import type { AccountStore } from './store'
@@ -22,18 +23,20 @@ const standup: CalendarEvent = {
   editable: true,
 }
 
-/** A Google that answers, or one that cannot be reached: `fetch` throws a TypeError without a connection. */
+/** A Google that answers, or one that cannot be reached: then `fetch` throws a TypeError, and requests fail as offline. */
 function google(reachable: boolean): Providers {
-  const answer = async <T>(value: T): Promise<T> => {
-    if (!reachable) throw new TypeError('fetch failed')
-    return value
-  }
+  const answer = <T>(value: T): Effect.Effect<T, Offline> =>
+    reachable ? Effect.succeed(value) : Effect.fail(new Offline({ message: 'fetch failed' }))
   // The service gets its access token with a real request to the token address.
-  vi.stubGlobal('fetch', async () => answer(Response.json({ access_token: 'token', expires_in: 3600 })))
+  vi.stubGlobal('fetch', async () => {
+    if (!reachable) throw new TypeError('fetch failed')
+    return Response.json({ access_token: 'token', expires_in: 3600 })
+  })
   const adapter: Partial<ProviderAdapter> = {
-    oauthClient: async () => ({ authorizeUrl: '', tokenUrl: 'https://token.invalid', clientId: 'id', scopes: [] }),
-    listCalendars: async () => answer([{ id: 'work', title: 'Work', writable: true }]),
-    fetchEvents: async () => answer({ events: [standup] }),
+    oauthClient: () =>
+      Effect.succeed({ authorizeUrl: '', tokenUrl: 'https://token.invalid', clientId: 'id', scopes: [] }),
+    listCalendars: () => answer([{ id: 'work', title: 'Work', writable: true }]),
+    fetchEvents: () => answer({ events: [standup] }),
   }
   return { google: adapter as ProviderAdapter }
 }
@@ -130,17 +133,18 @@ describe('account service sync', () => {
   }
 
   /** A filled store, and a Google that answers the next sync with `changes`. */
-  async function filled(changes: Awaited<ReturnType<ProviderAdapter['fetchChanges']>>): Promise<{
+  async function filled(changes: EventChanges | null): Promise<{
     service: AccountService
     fetches: () => number
   }> {
     const providers = google(true)
     let fetches = 0
-    providers.google.fetchEvents = async (): ReturnType<ProviderAdapter['fetchEvents']> => {
-      fetches += 1
-      return { events: fetches === 1 ? [standup] : [lunch], syncToken: `token-${fetches}` }
-    }
-    providers.google.fetchChanges = async (): ReturnType<ProviderAdapter['fetchChanges']> => changes
+    providers.google.fetchEvents = (): ReturnType<ProviderAdapter['fetchEvents']> =>
+      Effect.sync(() => {
+        fetches += 1
+        return { events: fetches === 1 ? [standup] : [lunch], syncToken: `token-${fetches}` }
+      })
+    providers.google.fetchChanges = (): ReturnType<ProviderAdapter['fetchChanges']> => Effect.succeed(changes)
     const { service } = start(providers, openEventStore(':memory:'))
     await service.fillStore(today)
     return { service, fetches: () => fetches }
@@ -208,8 +212,8 @@ describe('removing an account', () => {
 describe('access tokens', () => {
   it('asks for one new token when several calendars of an account need one at once', async () => {
     const providers = google(true)
-    providers.google.listCalendars = async (): ReturnType<ProviderAdapter['listCalendars']> =>
-      ['work', 'home', 'team'].map((id) => ({ id, title: id, writable: true }))
+    providers.google.listCalendars = (): ReturnType<ProviderAdapter['listCalendars']> =>
+      Effect.succeed(['work', 'home', 'team'].map((id) => ({ id, title: id, writable: true })))
     let asked = 0
     vi.stubGlobal('fetch', async () => {
       asked += 1
@@ -230,13 +234,10 @@ const other: Account = { id: 'google:other@example.com', provider: 'google', ema
 /** A Google where the calendars of `failing` answer with an error, and the others answer a moment later. */
 function failsFor(failing: Account): Providers {
   const providers = google(true)
-  providers.google.fetchEvents = async (_token, _calendar, sourceId): ReturnType<ProviderAdapter['fetchEvents']> => {
-    if (sourceId.startsWith(`${failing.id}/`)) throw new ApiError(500, 'Backend Error')
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10)
-    })
-    return { events: [] }
-  }
+  providers.google.fetchEvents = (_token, _calendar, sourceId): ReturnType<ProviderAdapter['fetchEvents']> =>
+    sourceId.startsWith(`${failing.id}/`)
+      ? Effect.fail(new ApiError({ status: 500, message: 'Backend Error' }))
+      : Effect.sleep(10).pipe(Effect.as({ events: [] }))
   return providers
 }
 
@@ -244,11 +245,12 @@ function failsFor(failing: Account): Providers {
 function tookTokenBack(): Providers {
   const providers = google(true)
   let refused = false
-  providers.google.createEvent = async (): ReturnType<ProviderAdapter['createEvent']> => {
-    if (refused) return standup
-    refused = true
-    throw new ApiError(401, 'Invalid Credentials')
-  }
+  providers.google.createEvent = (): ReturnType<ProviderAdapter['createEvent']> =>
+    Effect.suspend(() => {
+      if (refused) return Effect.succeed(standup)
+      refused = true
+      return Effect.fail(new ApiError({ status: 401, message: 'Invalid Credentials' }))
+    })
   return providers
 }
 

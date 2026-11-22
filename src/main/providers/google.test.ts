@@ -1,12 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from '@effect/vitest'
+import { Effect } from 'effect'
 
 import type { EventFields } from '../../shared/types'
 import { createGoogle } from './google'
 import type { SeriesMove } from './types'
 
 const API = 'https://api.invalid'
-const client = async (): Promise<{ id: string; secret: string }> => ({ id: 'id', secret: 'secret' })
-const google = createGoogle({ api: API, people: '', authorize: '', token: '' }, client)
+const google = createGoogle({ api: API, people: '', authorize: '', token: '' }, () =>
+  Effect.succeed({ id: 'id', secret: 'secret' }),
+)
 
 const at = (hour: number): EventFields => ({
   title: 'Standup',
@@ -58,22 +60,24 @@ describe('moving a whole series', () => {
     vi.unstubAllGlobals()
   })
 
-  it('sends the same place on a second try, also when the first one reached Google', async () => {
-    const { patches } = googleWithASeries()
-    const change = {
-      sourceId: 'google:me/primary',
-      id: 'weekly_20261118T090000Z',
-      previous: at(9),
-      fields: at(10),
-      scope: 'all' as const,
-    }
-    const queued = queuedWrite()
-    await google.updateEvent('token', 'primary', change, queued.series())
-    // The answer was lost; the queue tries the same write again.
-    await google.updateEvent('token', 'primary', change, queued.series())
-    expect(patches).toEqual([
-      { dateTime: '2026-11-02T10:00:00', timeZone: 'UTC' },
-      { dateTime: '2026-11-02T10:00:00', timeZone: 'UTC' },
-    ])
-  })
+  it.effect('sends the same place on a second try, also when the first one reached Google', () =>
+    Effect.gen(function* () {
+      const { patches } = googleWithASeries()
+      const change = {
+        sourceId: 'google:me/primary',
+        id: 'weekly_20261118T090000Z',
+        previous: at(9),
+        fields: at(10),
+        scope: 'all' as const,
+      }
+      const queued = queuedWrite()
+      yield* google.updateEvent('token', 'primary', change, queued.series())
+      // The answer was lost; the queue tries the same write again.
+      yield* google.updateEvent('token', 'primary', change, queued.series())
+      expect(patches).toEqual([
+        { dateTime: '2026-11-02T10:00:00', timeZone: 'UTC' },
+        { dateTime: '2026-11-02T10:00:00', timeZone: 'UTC' },
+      ])
+    }),
+  )
 })

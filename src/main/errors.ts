@@ -21,3 +21,30 @@ export class UnknownAccount extends Data.TaggedError('UnknownAccount')<{ id: str
 
 /** What the user typed is not what MyCal can use; the message says what to change. */
 export class InvalidInput extends Data.TaggedError('InvalidInput')<{ message: string }> {}
+
+/** A provider refused a request. With its HTTP status, so a caller can tell "sign in again" (401) from the rest. */
+export class ApiError extends Data.TaggedError('ApiError')<{ status: number; message: string }> {}
+
+/**
+ * The provider no longer accepts a refresh token: the user took MyCal's access away, changed the
+ * password, or the sign-in ran out. Only a new sign-in helps.
+ */
+export class SignInExpiredError extends Data.TaggedError('SignInExpiredError')<{ message: string }> {}
+
+/** The account must be signed in to again before it takes requests. What it was asked can wait for that. */
+export class SignedOutError extends Data.TaggedError('SignedOutError')<{ message: string }> {}
+
+/** A request got no answer: no connection. */
+export class Offline extends Data.TaggedError('Offline')<{ message: string }> {}
+
+/** An answer that is not what MyCal expected, such as an error page where JSON should be. */
+export class BadAnswer extends Data.TaggedError('BadAnswer')<{ message: string }> {}
+
+/** The sign-in in the browser did not end with a code: it was cancelled, did not match, or took too long. */
+export class SignInFailed extends Data.TaggedError('SignInFailed')<{ message: string }> {}
+
+/** There is no OAuth client to sign in with yet. */
+export class MissingClient extends Data.TaggedError('MissingClient')<{ message: string }> {}
+
+/** Whether a request failed for want of a connection. Code not on Effect yet still says so with `fetch`'s TypeError. */
+export const isOffline = (error: unknown): boolean => error instanceof Offline || error instanceof TypeError

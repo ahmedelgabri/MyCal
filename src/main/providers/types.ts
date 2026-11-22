@@ -1,3 +1,5 @@
+import { Effect } from 'effect'
+
 import { hasText } from '../../shared/text'
 import type {
   CalendarEvent,
@@ -10,7 +12,9 @@ import type {
   InviteReply,
   WorkingLocationChange,
 } from '../../shared/types'
+import { ApiError, BadAnswer, Offline, type KeychainFailed, type MissingClient, type StoreFailed } from '../errors'
 import type { OAuthClient } from '../oauth/oauth'
+import { errorMessage } from '../settle'
 
 export interface TimeRange {
   start: Date
@@ -33,11 +37,14 @@ export interface RemoteCalendar {
   person?: { saved: boolean }
 }
 
+/** A request to a provider, as an effect. */
+type Request<A> = Effect.Effect<A, RequestError>
+
 export interface ProviderAdapter {
-  oauthClient(): Promise<OAuthClient>
+  oauthClient(): Effect.Effect<OAuthClient, MissingClient | StoreFailed | KeychainFailed>
   emailFromClaims(claims: Record<string, unknown>): string
-  listCalendars(accessToken: string): Promise<RemoteCalendar[]>
-  fetchEvents(accessToken: string, calendar: RemoteCalendar, sourceId: string, range: TimeRange): Promise<FetchedEvents>
+  listCalendars(accessToken: string): Request<RemoteCalendar[]>
+  fetchEvents(accessToken: string, calendar: RemoteCalendar, sourceId: string, range: TimeRange): Request<FetchedEvents>
   /**
    * What changed on a calendar since a sync token was given. Null when the provider no longer accepts
    * the token; the events must then be fetched in full again.
@@ -47,7 +54,7 @@ export interface ProviderAdapter {
     calendar: RemoteCalendar,
     sourceId: string,
     syncToken: string,
-  ): Promise<EventChanges | null>
+  ): Request<EventChanges | null>
   /**
    * Makes an event. With `id`, the event gets that ID, and an event that already has it counts as made:
    * so a second try after a lost answer does not make a second event.
@@ -58,12 +65,12 @@ export interface ProviderAdapter {
     sourceId: string,
     fields: EventFields,
     id?: string,
-  ): Promise<CalendarEvent>
+  ): Request<CalendarEvent>
   /**
    * Adds an event from a file. With `keepUid` the copy keeps the file's UID, so a calendar never gets the
    * same event twice; without it the copy is a new event.
    */
-  importEvent(accessToken: string, calendarId: string, event: ImportedEvent, keepUid: boolean): Promise<void>
+  importEvent(accessToken: string, calendarId: string, event: ImportedEvent, keepUid: boolean): Request<void>
   /**
    * Changes an event. For a whole series `series` keeps where the series moves to the first time, and
    * gives it back on a second try, so a try after a lost answer does not move the series again.
@@ -73,7 +80,7 @@ export interface ProviderAdapter {
     calendarId: string,
     change: EventChange,
     series?: { kept?: SeriesMove; keep: (move: SeriesMove) => void },
-  ): Promise<void>
+  ): Request<void>
   /**
    * Whether a sign-in that returned these scopes may read and change calendars. A user can leave that box
    * unticked on the provider's page, and an organization can take the scope away.
@@ -84,9 +91,9 @@ export interface ProviderAdapter {
   /** Whether a sign-in that returned these scopes may read contacts. */
   canReadContacts(grantedScopes: string): boolean
   /** The people the account knows by mail address: its contacts, the people it wrote to, and its organization. */
-  fetchContacts(accessToken: string): Promise<Contact[]>
+  fetchContacts(accessToken: string): Request<Contact[]>
   /** How the event repeats, read from its series. */
-  fetchRepeat(accessToken: string, calendarId: string, eventId: string): Promise<CurrentRepeat>
+  fetchRepeat(accessToken: string, calendarId: string, eventId: string): Request<CurrentRepeat>
   /** `notifyGuests` has the provider email the guests that the event is cancelled. */
   deleteEvent(
     accessToken: string,
@@ -94,14 +101,14 @@ export interface ProviderAdapter {
     eventId: string,
     scope: EditScope,
     notifyGuests?: boolean,
-  ): Promise<void>
-  setCalendarColor(accessToken: string, calendarId: string, color: string): Promise<void>
+  ): Request<void>
+  setCalendarColor(accessToken: string, calendarId: string, color: string): Request<void>
   setWorkingLocation(
     accessToken: string,
     calendarId: string,
     eventId: string,
     change: WorkingLocationChange | null,
-  ): Promise<void>
+  ): Request<void>
   respond(
     accessToken: string,
     calendarId: string,
@@ -109,9 +116,9 @@ export interface ProviderAdapter {
     reply: InviteReply,
     scope: EditScope,
     note?: string,
-  ): Promise<void>
+  ): Request<void>
   /** Moves an event to another calendar of the same account; it keeps its ID. */
-  moveEvent(accessToken: string, calendarId: string, eventId: string, targetCalendarId: string): Promise<void>
+  moveEvent(accessToken: string, calendarId: string, eventId: string, targetCalendarId: string): Request<void>
 }
 
 /**
@@ -129,7 +136,6 @@ export function apiErrorMessage(status: number, body: string): string {
   return `Google Calendar: ${message || 'no details'} (error ${status})`
 }
 
-/** A provider's refusal, with its HTTP status, so a caller can tell "sign in again" (401) from the rest. */
 /** Where a whole series moves to: its first event, and that event's new start and end as the provider writes them. */
 export interface SeriesMove {
   masterId: string
@@ -137,45 +143,66 @@ export interface SeriesMove {
   end: Record<string, string>
 }
 
-export class ApiError extends Error {
-  public readonly status: number
+/** What a request to a provider can fail with. */
+export type RequestError = ApiError | Offline | BadAnswer
 
-  public constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
-}
+const offline = (error: unknown): Offline => new Offline({ message: errorMessage(error) })
+
+/** Sends a request. `fetch` rejects only when no answer came. */
+export const fetchAnswer = (url: string | URL, init: RequestInit): Effect.Effect<Response, Offline> =>
+  Effect.tryPromise({ try: async (signal) => fetch(url, { ...init, signal }), catch: offline })
+
+/** The body of an answer as text. Reading it fails only when the connection drops on the way. */
+export const textOf = (res: Response): Effect.Effect<string, Offline> =>
+  Effect.tryPromise({ try: async () => res.text(), catch: offline })
+
+/** A refused request as an error, with the provider's own explanation. */
+export const refusal = (res: Response): Effect.Effect<never, ApiError | Offline> =>
+  textOf(res).pipe(
+    Effect.flatMap((body) =>
+      Effect.fail(new ApiError({ status: res.status, message: apiErrorMessage(res.status, body) })),
+    ),
+  )
+
+/** The JSON body of an answer. */
+export const jsonOf = <T>(res: Response): Effect.Effect<T, BadAnswer | Offline> =>
+  Effect.tryPromise({
+    try: async () => (await res.json()) as T,
+    catch: (error) => (error instanceof SyntaxError ? new BadAnswer({ message: error.message }) : offline(error)),
+  })
 
 /** Sends a JSON request; returns the parsed body, or undefined for 204 No Content. */
-export async function sendJson<T>(
+export const sendJson = <T>(
   method: 'POST' | 'PATCH' | 'DELETE',
   url: string,
   accessToken: string,
   body?: unknown,
   headers: Record<string, string> = {},
-): Promise<T | undefined> {
-  const res = await fetch(url, {
-    method,
-    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', ...headers },
-    body: body === undefined ? undefined : JSON.stringify(body),
+): Effect.Effect<T | undefined, RequestError> =>
+  Effect.gen(function* () {
+    const res = yield* fetchAnswer(url, {
+      method,
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    if (!res.ok) return yield* refusal(res)
+    return res.status === 204 ? undefined : yield* jsonOf<T>(res)
   })
-  if (!res.ok) {
-    throw new ApiError(res.status, apiErrorMessage(res.status, await res.text()))
-  }
-  return res.status === 204 ? undefined : ((await res.json()) as T)
-}
 
 /** Like sendJson for requests that must answer with a body, such as creating an event. */
-export async function postJson<T>(
+export const postJson = <T>(
   url: string,
   accessToken: string,
   body: unknown,
   headers: Record<string, string> = {},
-): Promise<T> {
-  const result = await sendJson<T>('POST', url, accessToken, body, headers)
-  if (result === undefined) throw new Error(`POST ${new URL(url).pathname} returned no content`)
-  return result
-}
+): Effect.Effect<T, RequestError> =>
+  sendJson<T>('POST', url, accessToken, body, headers).pipe(
+    Effect.flatMap((result) =>
+      result === undefined
+        ? Effect.fail(new BadAnswer({ message: `POST ${new URL(url).pathname} returned no content` }))
+        : Effect.succeed(result),
+    ),
+  )
 
 export interface FetchedEvents {
   events: CalendarEvent[]
@@ -197,16 +224,25 @@ export interface Page<T> {
 }
 
 /** Follows page cursors to the end. Pages are sequential: each needs the previous one's cursor. */
-export async function collectPages<T>(load: (cursor?: string) => Promise<Page<T>>, cursor?: string): Promise<T[]> {
-  const page = await load(cursor)
-  if (!hasText(page.next)) return page.items
-  return [...page.items, ...(await collectPages(load, page.next))]
-}
+export const collectPages = <T, E>(
+  load: (cursor?: string) => Effect.Effect<Page<T>, E>,
+  cursor?: string,
+): Effect.Effect<T[], E> =>
+  load(cursor).pipe(
+    Effect.flatMap((page) =>
+      hasText(page.next)
+        ? collectPages(load, page.next).pipe(Effect.map((rest) => [...page.items, ...rest]))
+        : Effect.succeed(page.items),
+    ),
+  )
 
-export async function getJson<T>(url: string, accessToken: string, headers: Record<string, string> = {}): Promise<T> {
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}`, ...headers } })
-  if (!res.ok) {
-    throw new ApiError(res.status, apiErrorMessage(res.status, await res.text()))
-  }
-  return (await res.json()) as T
-}
+export const getJson = <T>(
+  url: string,
+  accessToken: string,
+  headers: Record<string, string> = {},
+): Effect.Effect<T, RequestError> =>
+  Effect.gen(function* () {
+    const res = yield* fetchAnswer(url, { headers: { Authorization: `Bearer ${accessToken}`, ...headers } })
+    if (!res.ok) return yield* refusal(res)
+    return yield* jsonOf<T>(res)
+  })

@@ -1,7 +1,6 @@
 import type { CalendarEvent, EditScope, EventChange, EventFields } from '../shared/types'
-import { SignedOutError } from './accounts/signed-out'
-import { SignInExpiredError } from './oauth/oauth'
-import { ApiError, type SeriesMove } from './providers/types'
+import { ApiError, isOffline, SignedOutError, SignInExpiredError } from './errors'
+import type { SeriesMove } from './providers/types'
 import { errorMessage } from './settle'
 
 /** A change the user made that the calendar account has not confirmed yet. */
@@ -103,7 +102,7 @@ interface QueueDeps {
     replacePendingWrite: (key: number, write: PendingWrite) => void
   }
   /**
-   * Sends one write to the account. A TypeError means it never got there. `keep` stores what the write
+   * Sends one write to the account. `Offline` means it never got there. `keep` stores what the write
    * settled before it went out, such as where a series moves to, so that a second try sends the same.
    */
   perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Promise<void>
@@ -143,7 +142,7 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
         })
       } catch (error) {
         // No connection: nothing can go out now.
-        if (error instanceof TypeError) return
+        if (isOffline(error)) return
         if (canWait(error)) {
           waiting.add(accountOf(next.write))
           continue
