@@ -287,7 +287,14 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices> 
   const base = Layer.mergeAll(
     Layer.succeed(Secrets, testMode ? plainCodec : keychainCodec),
     Layer.sync(Signals, makeSignals),
-    Layer.sync(EventDb, () => openEventStore(inProfile('events.db'))),
+    // Closed when MyCal quits, after every service that uses it has ended.
+    Layer.effect(
+      EventDb,
+      Effect.acquireRelease(
+        Effect.sync(() => openEventStore(inProfile('events.db'))),
+        (store) => Effect.sync(() => store.close()),
+      ),
+    ),
     Layer.sync(BlockLinks, () => createLinkStore(inProfile('blocks.json'))),
     Layer.effect(MacHelper, makeEventKit(testMode?.helper ?? helperPath())),
     // A test run shows no notification, leaves the clipboard alone and opens nothing outside MyCal.

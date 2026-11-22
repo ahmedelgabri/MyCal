@@ -90,29 +90,27 @@ const awaited = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
   Effect.tryPromise({ try: run, catch: (error) => error })
 
 const QUIT_WAIT_MS = 5000
+/** Ending the runtime closes the helper's watcher and the event store; it should take a moment at most. */
+const DISPOSE_WAIT_MS = 2000
 
-const wait = async (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-
-/** Asks the window to send what it holds back, and answers when it did. MyCal has one window at most. */
-async function windowSent(): Promise<void> {
-  const [win] = BrowserWindow.getAllWindows()
-  if (!win) return
-  const answered = new Promise<void>((resolve) => {
-    ipcMain.once(channels.onQuit, () => {
-      resolve()
+/** Asks the window to send what it holds back, and answers when it did. */
+const sentBy = (win: BrowserWindow): Effect.Effect<null> =>
+  Effect.callback<null>((resume) => {
+    const answered = (): void => {
+      resume(Effect.succeed(null))
+    }
+    ipcMain.once(channels.onQuit, answered)
+    win.webContents.send(channels.onQuit)
+    return Effect.sync(() => {
+      ipcMain.removeListener(channels.onQuit, answered)
     })
   })
-  win.webContents.send(channels.onQuit)
-  await answered
-}
 
-async function sendWhatWaits(drain: () => Promise<void>): Promise<void> {
-  await windowSent()
-  await drain()
-}
+/** MyCal has one window at most; with none, nothing waits there. */
+const windowSent = Effect.suspend(() => {
+  const [win] = BrowserWindow.getAllWindows()
+  return win ? sentBy(win) : Effect.void
+})
 
 /**
  * Builds the services, starts their timers, and answers every channel through one runtime. The runtime
@@ -236,8 +234,11 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     if (quitting) return
     quitting = true
     event.preventDefault()
-    void Promise.race([sendWhatWaits(async () => runtime.runPromise(writes.drain)), wait(QUIT_WAIT_MS)])
-      .then(async () => runtime.dispose())
+    const sendWhatWaits = windowSent.pipe(Effect.andThen(writes.drain), Effect.timeout(QUIT_WAIT_MS), Effect.ignore)
+    const end = Effect.promise(async () => runtime.dispose()).pipe(Effect.timeout(DISPOSE_WAIT_MS), Effect.ignore)
+    void runtime
+      .runPromise(sendWhatWaits)
+      .then(async () => Effect.runPromise(end))
       .finally(() => {
         app.quit()
       })
