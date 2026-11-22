@@ -65,7 +65,7 @@ flowchart LR
 
 ## Main process
 
-`src/main/index.ts` starts the app. It reads test mode, keeps one window (`newWindow`, `openWindow`), restores the window's size and place (`window-state.ts`), and lets only `https:`, `http:` and `mailto:` links leave the app. `src/main/ipc.ts` (`registerIpc`) builds every service below, starts the timers, and connects each channel to a service.
+`src/main/index.ts` starts the app. It reads test mode, keeps one window (`newWindow`, `openWindow`), restores the window's size and place (`window-state.ts`), and lets only `https:`, `http:` and `mailto:` links leave the app. `src/main/layers.ts` builds every service below as an Effect layer, each under its key from `services.ts`, and chooses test mode's stand-ins. `src/main/ipc.ts` (`registerIpc`) runs them in one runtime, starts the timers as fibers of it, and connects each channel to a service. The runtime ends when MyCal quits, after the waiting writes went out.
 
 ```mermaid
 flowchart TB

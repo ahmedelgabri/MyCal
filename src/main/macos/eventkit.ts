@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 
-import { Effect, Schedule } from 'effect'
+import { Effect, Schedule, type Scope } from 'effect'
 
 import { startMs } from '../../shared/event-time'
 import { hasText } from '../../shared/text'
@@ -66,11 +66,6 @@ const within =
           }),
         )
 
-/** `runHelper` with a time limit, as a Promise, for code that is not on Effect yet. `timeoutMs` 0 sets no limit. */
-export async function run(path: string, args: string[], timeoutMs: number, input?: string): Promise<string> {
-  return Effect.runPromise(runHelper(path, args, input).pipe(within(args[0] ?? '', timeoutMs)))
-}
-
 /** The JSON the Swift helper prints. Dates are ISO 8601 instants. */
 export interface HelperEvent {
   id: string
@@ -132,31 +127,32 @@ export function helperFields(fields: EventFields, previous?: EventFields): Helpe
 }
 
 export interface EventKit {
-  calendars: () => Promise<MacCalendars>
+  calendars: () => Effect.Effect<MacCalendars, HelperError>
   /** Shows the macOS prompt the first time; later calls only report the status. */
-  requestAccess: () => Promise<MacCalendars>
+  requestAccess: () => Effect.Effect<MacCalendars, HelperError>
   /** Whether MyCal may read macOS Contacts. With `ask`, macOS shows its prompt the first time. */
-  contactsAccess: (ask: boolean) => Promise<MacAccess>
+  contactsAccess: (ask: boolean) => Effect.Effect<MacAccess, HelperError>
   /** Where this Mac is. With `ask`, macOS shows its prompt the first time; without, it is read only when allowed before. */
-  place: (ask: boolean) => Promise<MacPlace>
+  place: (ask: boolean) => Effect.Effect<MacPlace, HelperError>
   /** People in macOS Contacts whose name or mail address has the text. Nothing without access. */
-  searchContacts: (text: string, limit: number) => Promise<Contact[]>
+  searchContacts: (text: string, limit: number) => Effect.Effect<Contact[], HelperError>
   /** How an event repeats, read from its series. */
-  repeatOf: (id: string, occurrenceStart: string) => Promise<CurrentRepeat>
+  repeatOf: (id: string, occurrenceStart: string) => Effect.Effect<CurrentRepeat, HelperError>
   /**
    * Calls `onChange` when anything changes in macOS Calendar, from any app. Does nothing without access
-   * or while it already watches, so it is safe to call again after access was granted.
+   * or while it already watches, so it is safe to run again after access was granted. The watcher ends
+   * with the scope the helper was made in.
    */
-  watch: (onChange: () => void) => void
-  setCalendarColor: (sourceId: string, color: string) => Promise<void>
-  createEvent: (sourceId: string, fields: EventFields) => Promise<CalendarEvent>
+  watch: (onChange: () => void) => Effect.Effect<void>
+  setCalendarColor: (sourceId: string, color: string) => Effect.Effect<void, HelperError>
+  createEvent: (sourceId: string, fields: EventFields) => Effect.Effect<CalendarEvent, HelperError>
   /** Returns the event's ID after the change; it includes the start time, so a move changes it. */
-  updateEvent: (change: EventChange) => Promise<string>
-  deleteEvent: (id: string, occurrenceStart: string, scope: EditScope) => Promise<void>
+  updateEvent: (change: EventChange) => Effect.Effect<string, HelperError>
+  deleteEvent: (id: string, occurrenceStart: string, scope: EditScope) => Effect.Effect<void, HelperError>
   /** Returns the event's ID on the new calendar. */
-  moveEvent: (id: string, occurrenceStart: string, targetSourceId: string) => Promise<string>
+  moveEvent: (id: string, occurrenceStart: string, targetSourceId: string) => Effect.Effect<string, HelperError>
   /** Without access this returns nothing rather than an error; the sidebar shows how to grant it. */
-  events: (range: TimeRange) => Promise<{ events: CalendarEvent[]; errors: SourceError[] }>
+  events: (range: TimeRange) => Effect.Effect<{ events: CalendarEvent[]; errors: SourceError[] }>
 }
 
 const localDate = (d: Date): string =>
@@ -209,19 +205,21 @@ export interface WatchRestart {
 
 const WATCH_RESTART: WatchRestart = { minUptimeMs: 5000, delayMs: 5000 }
 
-/** The same operations as effects, with the helper's errors typed. */
-export type EventKitEffects = {
-  [K in keyof EventKit]: EventKit[K] extends (...args: infer P) => Promise<infer R>
-    ? (...args: P) => Effect.Effect<R, HelperError>
-    : EventKit[K]
-}
-
-export function makeEventKit(
+export const makeEventKit = (
   helperPath: string,
   restart = WATCH_RESTART,
   timeoutMs = HELPER_TIMEOUT_MS,
   placeTimeoutMs = PLACE_TIMEOUT_MS,
-): EventKitEffects {
+): Effect.Effect<EventKit, never, Scope.Scope> =>
+  Effect.map(Effect.scope, (lifetime) => eventKitIn(lifetime, helperPath, restart, timeoutMs, placeTimeoutMs))
+
+function eventKitIn(
+  lifetime: Scope.Scope,
+  helperPath: string,
+  restart: WatchRestart,
+  timeoutMs: number,
+  placeTimeoutMs: number,
+): EventKit {
   const supported = process.platform === 'darwin'
 
   const call = <T>(args: string[], request?: unknown, limitMs = timeoutMs): Effect.Effect<T, HelperError> => {
@@ -286,22 +284,23 @@ export function makeEventKit(
   return {
     calendars,
 
-    watch(onChange) {
-      if (!supported || watching) return
-      watching = true
-      // Without access the helper exits at once; then it is not started again, and the next call from
-      // outside tries again. One that ran long enough is started again after a pause.
-      Effect.runFork(
-        watchOnce(onChange).pipe(
+    watch: (onChange) =>
+      Effect.suspend(() => {
+        if (!supported || watching) return Effect.void
+        watching = true
+        // Without access the helper exits at once; then it is not started again, and the next call from
+        // outside tries again. One that ran long enough is started again after a pause.
+        return watchOnce(onChange).pipe(
           Effect.repeat({ while: (ranMs) => ranMs >= restart.minUptimeMs, schedule: Schedule.spaced(restart.delayMs) }),
           Effect.ensuring(
             Effect.sync(() => {
               watching = false
             }),
           ),
-        ),
-      )
-    },
+          Effect.forkIn(lifetime),
+          Effect.asVoid,
+        )
+      }),
 
     requestAccess: () =>
       Effect.gen(function* () {
@@ -378,30 +377,5 @@ export function makeEventKit(
           Effect.succeed({ events: [], errors: [{ sourceId: 'mac', message: error.message }] }),
         ),
       ),
-  }
-}
-
-/** The helper as Promises, for code that is not on Effect yet. */
-export function createEventKit(
-  helperPath: string,
-  restart = WATCH_RESTART,
-  timeoutMs = HELPER_TIMEOUT_MS,
-  placeTimeoutMs = PLACE_TIMEOUT_MS,
-): EventKit {
-  const kit = makeEventKit(helperPath, restart, timeoutMs, placeTimeoutMs)
-  return {
-    calendars: async () => Effect.runPromise(kit.calendars()),
-    watch: kit.watch,
-    requestAccess: async () => Effect.runPromise(kit.requestAccess()),
-    setCalendarColor: async (sourceId, color) => Effect.runPromise(kit.setCalendarColor(sourceId, color)),
-    createEvent: async (sourceId, fields) => Effect.runPromise(kit.createEvent(sourceId, fields)),
-    updateEvent: async (change) => Effect.runPromise(kit.updateEvent(change)),
-    moveEvent: async (id, start, target) => Effect.runPromise(kit.moveEvent(id, start, target)),
-    contactsAccess: async (shouldAsk) => Effect.runPromise(kit.contactsAccess(shouldAsk)),
-    place: async (shouldAsk) => Effect.runPromise(kit.place(shouldAsk)),
-    searchContacts: async (text, limit) => Effect.runPromise(kit.searchContacts(text, limit)),
-    repeatOf: async (id, start) => Effect.runPromise(kit.repeatOf(id, start)),
-    deleteEvent: async (id, start, scope) => Effect.runPromise(kit.deleteEvent(id, start, scope)),
-    events: async (range) => Effect.runPromise(kit.events(range)),
   }
 }

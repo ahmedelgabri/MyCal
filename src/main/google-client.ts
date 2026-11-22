@@ -5,7 +5,7 @@ import { Effect } from 'effect'
 
 import { hasText } from '../shared/text'
 import type { GoogleClient, GoogleClientStatus } from '../shared/types'
-import { codecEffects, type Codec } from './accounts/store'
+import type { Codec } from './accounts/store'
 import { InvalidInput, StoreFailed, type KeychainFailed } from './errors'
 import { errorMessage } from './settle'
 
@@ -22,8 +22,11 @@ export interface GoogleClientStore {
   save: (client: GoogleClient | null) => Effect.Effect<void, StoreFailed | KeychainFailed | InvalidInput>
 }
 
-export function createGoogleClientStore(file: string, codec: Codec, builtIn: GoogleClient | null): GoogleClientStore {
-  const { encrypt, decrypt } = codecEffects(codec)
+export function createGoogleClientStore(
+  file: string,
+  { encrypt, decrypt }: Codec,
+  builtIn: GoogleClient | null,
+): GoogleClientStore {
   const failed = (error: unknown): StoreFailed => new StoreFailed({ file, message: errorMessage(error) })
 
   const saved: Effect.Effect<GoogleClient | null, StoreFailed | KeychainFailed> = Effect.gen(function* () {

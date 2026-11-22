@@ -105,7 +105,10 @@ export const makeNotifier = <E>({
         if (!waiting.has(key) && !shown.has(key))
           waiting.set(key, {
             at: reminder.at,
-            timer: yield* Effect.forkIn(alertAt(reminder, key), scope, { startImmediately: true }),
+            // Nothing waits for a timer, so a timer that dies says so in problems.log.
+            timer: yield* Effect.forkIn(alertAt(reminder, key).pipe(Effect.withErrorReporting), scope, {
+              startImmediately: true,
+            }),
           })
       }
       for (const [key, at] of shown) {

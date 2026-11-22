@@ -1,0 +1,325 @@
+/**
+ * Builds the main process's services. Test mode chooses its stand-ins here and nowhere else: plain text
+ * for the Keychain, a recorded desktop, the fake helper, the Google stand-in and its client, and links
+ * served locally. `test-mode.ts` makes sure those can only point at the test's own folder and machine.
+ */
+import path from 'node:path'
+
+import { Effect, Layer } from 'effect'
+import { app, safeStorage, shell } from 'electron'
+
+import { startMs } from '../shared/event-time'
+import { isFeedSource, isMacSource } from '../shared/sources'
+import { hasText } from '../shared/text'
+import type { CalendarEvent, GoogleClient } from '../shared/types'
+import { createAccountService, type AccountService } from './accounts/service'
+import { createAccountStore, type Codec } from './accounts/store'
+import { makeAlerts } from './alerts'
+import { createBlockService, type BlockService, type Writer } from './block-service'
+import { createLinkStore } from './blocks'
+import { createProblemLog } from './debug-info'
+import { realDesktop, recordingDesktop } from './desktop'
+import { KeychainFailed } from './errors'
+import { makeFeedService } from './feeds/service'
+import { createGoogleClientStore } from './google-client'
+import { makeEventKit, type EventKit } from './macos/eventkit'
+import { createWriteQueue, type PendingWrite } from './pending-writes'
+import { createProviders } from './providers'
+import type { TimeRange } from './providers/types'
+import {
+  AccountFile,
+  Accounts,
+  AlertTimers,
+  asShown,
+  BlockLinks,
+  Blocks,
+  DesktopActions,
+  EventDb,
+  Feeds,
+  GoogleClientFile,
+  MacHelper,
+  makeSignals,
+  Problems,
+  ProviderAdapters,
+  reportProblems,
+  Secrets,
+  SignIn,
+  Signals,
+  Writers,
+  Writes,
+  type MainServices,
+  type SignalHub,
+  type SignInPages,
+} from './services'
+import { errorMessage } from './settle'
+import { openEventStore } from './store/event-store'
+import { followSignInRedirect, isLoopback, type TestMode } from './test-mode'
+
+/**
+ * Stored events are shown at once; when they are older than this, they are also fetched again and the
+ * window follows if they changed.
+ */
+const STALE_AFTER_MS = 20_000
+
+const inProfile = (name: string): string => path.join(app.getPath('userData'), name)
+
+function helperPath(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'bin', 'eventkit-helper')
+    : path.join(app.getAppPath(), 'resources', 'bin', 'eventkit-helper')
+}
+
+/** The client a build carries when `.env.local` had one at build time. Published builds have none. */
+function builtInGoogleClient(): GoogleClient | null {
+  const id = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID
+  const secret = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET
+  return hasText(id) && hasText(secret) ? { id, secret } : null
+}
+
+const keychainFailed = (error: unknown): KeychainFailed => new KeychainFailed({ message: errorMessage(error) })
+
+/** Encrypts tokens with the macOS Keychain. Tests keep fake tokens in plain text and never touch the Keychain. */
+const keychainCodec: Codec = {
+  encrypt: (plain) =>
+    Effect.tryPromise({
+      try: async () => (await safeStorage.encryptStringAsync(plain)).toString('base64'),
+      catch: keychainFailed,
+    }),
+  decrypt: (cipher) =>
+    Effect.tryPromise({
+      try: async () => {
+        const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(Buffer.from(cipher, 'base64'))
+        return { plain: result, stale: shouldReEncrypt }
+      },
+      catch: keychainFailed,
+    }),
+}
+const plainCodec: Codec = {
+  encrypt: (plain) => Effect.succeed(plain),
+  decrypt: (cipher) => Effect.succeed({ plain: cipher, stale: false }),
+}
+
+function signInPages(openBrowser: (url: string) => Promise<void>): SignInPages {
+  let last: string | null = null
+  return {
+    open: async (url) => {
+      last = url
+      await openBrowser(url)
+    },
+    reopen: async () => {
+      if (last !== null) await openBrowser(last)
+    },
+  }
+}
+
+function writersFor(mac: EventKit, accounts: AccountService): (sourceId: string) => Writer {
+  const macWriter: Writer = {
+    create: (sourceId, fields) => mac.createEvent(sourceId, fields),
+    update: (change) => mac.updateEvent(change),
+    delete: (_sourceId, id, start, scope) => mac.deleteEvent(id, start, scope),
+    move: (event, start, targetSourceId) => mac.moveEvent(event.id, start, targetSourceId),
+  }
+  const accountWriter: Writer = {
+    create: (sourceId, fields) => accounts.createEvent(sourceId, fields),
+    // Google keeps an event's ID when it moves.
+    update: (change) => accounts.updateEvent(change).pipe(Effect.as(change.id)),
+    delete: (sourceId, id, _start, scope) => accounts.deleteEvent(sourceId, id, scope),
+    // Google keeps an event's ID when it moves to another calendar.
+    move: (event, _start, targetSourceId) =>
+      accounts.moveEvent(event.sourceId, event.id, targetSourceId).pipe(Effect.as(event.id)),
+  }
+  return (sourceId) => (isMacSource(sourceId) ? macWriter : accountWriter)
+}
+
+/**
+ * The ID a queued new event gets at Google, chosen before it is sent, so a second try after a lost answer
+ * finds the event made and does not make another. Google takes 5 to 1024 of 0-9 and a-v; hex is in that.
+ */
+const eventIdOf = (tempId: string): string => tempId.replace(/^pending-/u, '').replaceAll('-', '')
+
+/** Sends one queued write to its account. Blocks follow once the account has the change. */
+const performWith =
+  (accounts: AccountService, blocks: BlockService, signals: SignalHub) =>
+  (write: PendingWrite, keep: (write: PendingWrite) => void): Effect.Effect<void, unknown> =>
+    Effect.gen(function* () {
+      if (write.kind === 'create') {
+        yield* accounts.createEvent(write.sourceId, write.fields, eventIdOf(write.tempId))
+      } else if (write.kind === 'update') {
+        yield* accounts.updateEvent(write.change, {
+          ...(write.series === undefined ? {} : { kept: write.series }),
+          keep: (series) => {
+            keep({ ...write, series })
+          },
+        })
+        signals.emit('notice', yield* blocks.follow(write.change))
+      } else {
+        yield* accounts.deleteEvent(write.sourceId, write.id, write.scope, write.notifyGuests)
+        signals.emit('notice', yield* blocks.forget({ sourceId: write.sourceId, id: write.id }, write.start))
+      }
+    })
+
+/** The minute an event starts in: enough to read that one event again. */
+function startOf(event: CalendarEvent): TimeRange {
+  const start = startMs(event)
+  return { start: new Date(start), end: new Date(start + 60_000) }
+}
+
+const accountsLayer = (
+  testMode: TestMode | null,
+): Layer.Layer<Accounts, never, Signals | AccountFile | ProviderAdapters | SignIn | EventDb> =>
+  Layer.effect(
+    Accounts,
+    Effect.gen(function* () {
+      const signals = yield* Signals
+      return createAccountService(yield* AccountFile, {
+        providers: yield* ProviderAdapters,
+        openBrowser: (yield* SignIn).open,
+        events: yield* EventDb,
+        // Tests change the fake Google server directly and expect the window to follow at once.
+        staleAfterMs: testMode ? 0 : STALE_AFTER_MS,
+        onEventsChanged: () => {
+          signals.emit('eventsChanged')
+        },
+        onAccountsChanged: () => {
+          signals.emit('accountsChanged')
+        },
+        onSyncStatus: (status) => {
+          signals.emit('syncStatus', status)
+        },
+      })
+    }),
+  )
+
+const feedsLayer = (testMode: TestMode | null): Layer.Layer<Feeds, never, Signals | EventDb | Secrets> =>
+  Layer.effect(
+    Feeds,
+    Effect.gen(function* () {
+      const signals = yield* Signals
+      return yield* makeFeedService({
+        store: yield* EventDb,
+        codec: yield* Secrets,
+        // A feed's link carries the calendar; over plain http anyone on the way could read it. A test
+        // serves its feeds locally.
+        allowsUrl: (url) => url.protocol === 'https:' || (testMode !== null && isLoopback(url.href)),
+        onEventsChanged: () => {
+          signals.emit('eventsChanged')
+        },
+        onFeedsChanged: () => {
+          signals.emit('feedsChanged')
+        },
+      })
+    }),
+  )
+
+const writersLayer = Layer.effect(
+  Writers,
+  Effect.gen(function* () {
+    return writersFor(yield* MacHelper, yield* Accounts)
+  }),
+)
+
+const blocksLayer = Layer.effect(
+  Blocks,
+  Effect.gen(function* () {
+    return createBlockService(yield* BlockLinks, yield* Writers)
+  }),
+)
+
+// Changes to account calendars are shown at once and sent from a queue, so they also work without a
+// connection. Changes to calendars on this Mac are local and fast, so `ipc.ts` makes them directly.
+const writesLayer = Layer.effect(
+  Writes,
+  Effect.gen(function* () {
+    const signals = yield* Signals
+    const problems = yield* Problems
+    return createWriteQueue({
+      store: yield* EventDb,
+      perform: performWith(yield* Accounts, yield* Blocks, signals),
+      onSettled: () => {
+        signals.emit('eventsChanged')
+      },
+      onRefused: (message) => {
+        problems.add(`Change refused: ${message}`)
+        signals.emit('notice', [message])
+      },
+    })
+  }),
+)
+
+const alertsLayer = Layer.effect(
+  AlertTimers,
+  Effect.gen(function* () {
+    const accounts = yield* Accounts
+    const mac = yield* MacHelper
+    const feeds = yield* Feeds
+    const writes = yield* Writes
+    const links = yield* BlockLinks
+    const signals = yield* Signals
+    return yield* makeAlerts({
+      file: inProfile('notifications.json'),
+      desktop: yield* DesktopActions,
+      heldEvents: (range) =>
+        Effect.gen(function* () {
+          const stored = yield* accounts.storedEvents(range)
+          const { events: onMac } = yield* mac.events(range)
+          return yield* asShown(writes, links, [...stored, ...onMac, ...feeds.events(range).events])
+        }),
+      reread: (event) => {
+        // A feed is fetched on its own beat; what MyCal holds of it is what there is.
+        const fresh = isFeedSource(event.sourceId)
+          ? Effect.sync(() => feeds.events(startOf(event)).events)
+          : isMacSource(event.sourceId)
+            ? mac.events(startOf(event)).pipe(Effect.map((found) => found.events))
+            : accounts.refreshEvents(event.sourceId, startOf(event))
+        return fresh.pipe(Effect.map((events) => events.find((candidate) => candidate.id === event.id)))
+      },
+      onOpenEvent: () => {
+        signals.emit('showEvent')
+      },
+    })
+  }),
+)
+
+/** Every service of the main process, each built once, with what it needs. Scoped ones end with the layer. */
+export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices> {
+  // Test mode never uses the client built into this build: that one belongs to a real Google project.
+  const googleClient = testMode ? testMode.googleClient : builtInGoogleClient()
+  const base = Layer.mergeAll(
+    Layer.succeed(Secrets, testMode ? plainCodec : keychainCodec),
+    Layer.sync(Signals, makeSignals),
+    Layer.sync(EventDb, () => openEventStore(inProfile('events.db'))),
+    Layer.sync(BlockLinks, () => createLinkStore(inProfile('blocks.json'))),
+    Layer.effect(MacHelper, makeEventKit(testMode?.helper ?? helperPath())),
+    // A test run shows no notification, leaves the clipboard alone and opens nothing outside MyCal.
+    Layer.sync(DesktopActions, () => (testMode ? recordingDesktop() : realDesktop())),
+    Layer.sync(SignIn, () =>
+      signInPages(testMode ? followSignInRedirect : async (url): Promise<void> => shell.openExternal(url)),
+    ),
+  )
+  const files = Layer.mergeAll(
+    Layer.effect(
+      AccountFile,
+      Secrets.useSync((codec) => createAccountStore(inProfile('accounts.json'), codec)),
+    ),
+    Layer.effect(
+      GoogleClientFile,
+      Secrets.useSync((codec) => createGoogleClientStore(inProfile('google-client.json'), codec, googleClient)),
+    ),
+  )
+  const providers = Layer.effect(
+    ProviderAdapters,
+    GoogleClientFile.useSync((clients) => createProviders(() => clients.current(), testMode?.google)),
+  )
+  return alertsLayer.pipe(
+    Layer.provideMerge(writesLayer),
+    Layer.provideMerge(blocksLayer),
+    Layer.provideMerge(writersLayer),
+    Layer.provideMerge(Layer.mergeAll(accountsLayer(testMode), feedsLayer(testMode))),
+    Layer.provideMerge(providers),
+    Layer.provideMerge(files),
+    Layer.provideMerge(base),
+    // Every service is built with it, so fibers they start report to problems.log too.
+    Layer.provideMerge(reportProblems),
+    Layer.provideMerge(Layer.sync(Problems, () => createProblemLog(inProfile('problems.log')))),
+  )
+}

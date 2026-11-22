@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from '@effect/vitest'
+import { Effect } from 'effect'
 
 import type { CalendarEvent, EventFields } from '../shared/types'
 import { ApiError, Offline, SignedOutError } from './errors'
@@ -47,7 +48,9 @@ describe('withPendingWrites', () => {
 })
 
 /** A queue kept in memory, with `perform` deciding what the account does with each write. */
-function queueWith(perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Promise<void>): {
+function queueWith(
+  perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Effect.Effect<void, unknown>,
+): {
   queue: ReturnType<typeof createWriteQueue>
   refused: string[]
 } {
@@ -81,90 +84,100 @@ function queueWith(perform: (write: PendingWrite, keep: (write: PendingWrite) =>
 function account(options: { refusesCreates?: boolean } = {}): {
   online: boolean
   sent: string[]
-  perform: (write: PendingWrite) => Promise<void>
+  perform: (write: PendingWrite) => Effect.Effect<void, unknown>
 } {
   const state = {
     online: true,
     sent: [] as string[],
-    perform: async (write: PendingWrite): Promise<void> => {
-      if (!state.online) throw new Offline({ message: 'fetch failed' })
-      if (options.refusesCreates === true && write.kind === 'create') {
-        throw new Error('Google Calendar: Forbidden (error 403)')
-      }
-      state.sent.push(write.kind)
-    },
+    perform: (write: PendingWrite): Effect.Effect<void, unknown> =>
+      Effect.suspend(() => {
+        if (!state.online) return Effect.fail(new Offline({ message: 'fetch failed' }))
+        if (options.refusesCreates === true && write.kind === 'create') {
+          return Effect.fail(new Error('Google Calendar: Forbidden (error 403)'))
+        }
+        state.sent.push(write.kind)
+        return Effect.void
+      }),
   }
   return state
 }
 
 describe('write queue', () => {
-  it('keeps writes in order while there is no connection, and sends them when it is back', async () => {
-    const google = account()
-    google.online = false
-    const { queue } = queueWith(google.perform)
-    queue.add(create)
-    queue.add(remove)
-    await queue.drain()
-    expect(queue.pending()).toHaveLength(2)
+  it.effect('keeps writes in order while there is no connection, and sends them when it is back', () =>
+    Effect.gen(function* () {
+      const google = account()
+      google.online = false
+      const { queue } = queueWith(google.perform)
+      yield* queue.add(create)
+      yield* queue.add(remove)
+      yield* queue.drain
+      expect(queue.pending()).toHaveLength(2)
 
-    google.online = true
-    await queue.drain()
-    expect(google.sent).toEqual(['create', 'delete'])
-    expect(queue.pending()).toEqual([])
-  })
+      google.online = true
+      yield* queue.drain
+      expect(google.sent).toEqual(['create', 'delete'])
+      expect(queue.pending()).toEqual([])
+    }),
+  )
 
-  it('drops a write the account refuses, says why, and goes on with the next', async () => {
-    const google = account({ refusesCreates: true })
-    const { queue, refused } = queueWith(google.perform)
-    queue.add(create)
-    queue.add(remove)
-    await queue.drain()
-    expect(refused).toEqual(['“Dentist” was not created: Google Calendar: Forbidden (error 403)'])
-    expect(google.sent).toEqual(['delete'])
-    expect(queue.pending()).toEqual([])
-  })
+  it.effect('drops a write the account refuses, says why, and goes on with the next', () =>
+    Effect.gen(function* () {
+      const google = account({ refusesCreates: true })
+      const { queue, refused } = queueWith(google.perform)
+      yield* queue.add(create)
+      yield* queue.add(remove)
+      yield* queue.drain
+      expect(refused).toEqual(['“Dentist” was not created: Google Calendar: Forbidden (error 403)'])
+      expect(google.sent).toEqual(['delete'])
+      expect(queue.pending()).toEqual([])
+    }),
+  )
 
-  it('keeps the writes of an account that waits for a sign-in or a busy Google, and sends the others', async () => {
-    const accounts = waitingAccounts()
-    const { queue, refused } = queueWith(accounts.perform)
-    queue.add({ ...create, sourceId: 'out/cal' })
-    queue.add({ ...create, sourceId: 'busy/cal', tempId: 'pending-2' })
-    queue.add({ ...remove, sourceId: 'busy/cal' })
-    queue.add({ ...create, sourceId: 'fine/cal', tempId: 'pending-3' })
-    await queue.drain()
-    expect(accounts.sent).toEqual(['fine/cal'])
-    expect(refused).toEqual([])
-    expect(queue.pending()).toHaveLength(3)
+  it.effect('keeps the writes of an account that waits for a sign-in or a busy Google, and sends the others', () =>
+    Effect.gen(function* () {
+      const accounts = waitingAccounts()
+      const { queue, refused } = queueWith(accounts.perform)
+      yield* queue.add({ ...create, sourceId: 'out/cal' })
+      yield* queue.add({ ...create, sourceId: 'busy/cal', tempId: 'pending-2' })
+      yield* queue.add({ ...remove, sourceId: 'busy/cal' })
+      yield* queue.add({ ...create, sourceId: 'fine/cal', tempId: 'pending-3' })
+      yield* queue.drain
+      expect(accounts.sent).toEqual(['fine/cal'])
+      expect(refused).toEqual([])
+      expect(queue.pending()).toHaveLength(3)
 
-    // Signed in again and Google answers: the writes go out in the order they were made.
-    accounts.waiting.clear()
-    await queue.drain()
-    expect(accounts.sent).toEqual(['fine/cal', 'out/cal', 'busy/cal', 'busy/cal'])
-    expect(queue.pending()).toEqual([])
-  })
+      // Signed in again and Google answers: the writes go out in the order they were made.
+      accounts.waiting.clear()
+      yield* queue.drain
+      expect(accounts.sent).toEqual(['fine/cal', 'out/cal', 'busy/cal', 'busy/cal'])
+      expect(queue.pending()).toEqual([])
+    }),
+  )
 
-  it('forgets the writes of an account that was removed', () => {
-    const { queue } = queueWith(async () => {
-      throw new Offline({ message: 'fetch failed' })
-    })
-    queue.add({ ...create, sourceId: 'gone/cal' })
-    queue.add({ ...create, sourceId: 'kept/cal', tempId: 'pending-2' })
-    queue.add({ ...remove, sourceId: 'gone/cal' })
+  it.effect('forgets the writes of an account that was removed', () =>
+    Effect.gen(function* () {
+      const { queue } = queueWith(() => Effect.fail(new Offline({ message: 'fetch failed' })))
+      yield* queue.add({ ...create, sourceId: 'gone/cal' })
+      yield* queue.add({ ...create, sourceId: 'kept/cal', tempId: 'pending-2' })
+      yield* queue.add({ ...remove, sourceId: 'gone/cal' })
 
-    queue.forget('gone')
+      queue.forget('gone')
 
-    expect(queue.pending()).toEqual([{ ...create, sourceId: 'kept/cal', tempId: 'pending-2' }])
-  })
+      expect(queue.pending()).toEqual([{ ...create, sourceId: 'kept/cal', tempId: 'pending-2' }])
+    }),
+  )
 
-  it('keeps what a write settled before it was sent, so a second try sends the same', async () => {
-    const google = settlingAccount()
-    const { queue } = queueWith(google.perform)
-    queue.add(create)
-    await queue.drain()
-    google.online = true
-    await queue.drain()
-    expect(google.tries).toEqual([undefined, 'try 1'])
-  })
+  it.effect('keeps what a write settled before it was sent, so a second try sends the same', () =>
+    Effect.gen(function* () {
+      const google = settlingAccount()
+      const { queue } = queueWith(google.perform)
+      yield* queue.add(create)
+      yield* queue.drain
+      google.online = true
+      yield* queue.drain
+      expect(google.tries).toEqual([undefined, 'try 1'])
+    }),
+  )
 })
 
 const sourceOf = (write: PendingWrite): string => (write.kind === 'update' ? write.change.sourceId : write.sourceId)
@@ -173,17 +186,19 @@ const sourceOf = (write: PendingWrite): string => (write.kind === 'update' ? wri
 function waitingAccounts(): {
   waiting: Set<string>
   sent: string[]
-  perform: (write: PendingWrite) => Promise<void>
+  perform: (write: PendingWrite) => Effect.Effect<void, unknown>
 } {
   const state = {
     waiting: new Set(['out', 'busy']),
     sent: [] as string[],
-    perform: async (write: PendingWrite): Promise<void> => {
-      const [name = ''] = sourceOf(write).split('/')
-      if (state.waiting.has(name) && name === 'out') throw new SignedOutError({ message: 'Signed out' })
-      if (state.waiting.has(name)) throw new ApiError({ status: 503, message: 'Backend Error' })
-      state.sent.push(sourceOf(write))
-    },
+    perform: (write: PendingWrite): Effect.Effect<void, unknown> =>
+      Effect.suspend((): Effect.Effect<void, unknown> => {
+        const [name = ''] = sourceOf(write).split('/')
+        if (state.waiting.has(name) && name === 'out') return Effect.fail(new SignedOutError({ message: 'Signed out' }))
+        if (state.waiting.has(name)) return Effect.fail(new ApiError({ status: 503, message: 'Backend Error' }))
+        state.sent.push(sourceOf(write))
+        return Effect.void
+      }),
   }
   return state
 }
@@ -192,23 +207,24 @@ function waitingAccounts(): {
 function settlingAccount(): {
   online: boolean
   tries: (string | undefined)[]
-  perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Promise<void>
+  perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Effect.Effect<void, unknown>
 } {
   const state = {
     online: false,
     tries: [] as (string | undefined)[],
-    perform: async (write: PendingWrite, keep: (write: PendingWrite) => void): Promise<void> => {
-      const settled = write.kind === 'create' ? write.fields.location : undefined
-      state.tries.push(settled)
-      if (settled === undefined)
-        keep({
-          kind: 'create',
-          sourceId: 'acc/cal',
-          tempId: 'pending-1',
-          fields: { ...fields, location: `try ${state.tries.length}` },
-        })
-      if (!state.online) throw new Offline({ message: 'fetch failed' })
-    },
+    perform: (write: PendingWrite, keep: (write: PendingWrite) => void): Effect.Effect<void, unknown> =>
+      Effect.suspend(() => {
+        const settled = write.kind === 'create' ? write.fields.location : undefined
+        state.tries.push(settled)
+        if (settled === undefined)
+          keep({
+            kind: 'create',
+            sourceId: 'acc/cal',
+            tempId: 'pending-1',
+            fields: { ...fields, location: `try ${state.tries.length}` },
+          })
+        return state.online ? Effect.void : Effect.fail(new Offline({ message: 'fetch failed' }))
+      }),
   }
   return state
 }

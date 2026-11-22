@@ -1,4 +1,4 @@
-import { Effect, Fiber } from 'effect'
+import { Cause, Effect, Fiber } from 'effect'
 
 import type { CalendarEvent, EditScope, EventChange, EventFields } from '../shared/types'
 import { ApiError, isOffline, SignedOutError, SignInExpiredError } from './errors'
@@ -107,7 +107,7 @@ interface QueueDeps {
    * Sends one write to the account. `Offline` means it never got there. `keep` stores what the write
    * settled before it went out, such as where a series moves to, so that a second try sends the same.
    */
-  perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Promise<void>
+  perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Effect.Effect<void, unknown>
   /** A write left the queue, done or refused; what the window shows is out of date. */
   onSettled: () => void
   /** The account refused a write; the change is undone on screen. */
@@ -115,9 +115,10 @@ interface QueueDeps {
 }
 
 export interface WriteQueue {
-  add: (write: PendingWrite) => void
-  /** Tries the writes that are waiting, in order. Called when a connection may be back. */
-  drain: () => Promise<void>
+  /** Keeps the write and starts sending at once. */
+  add: (write: PendingWrite) => Effect.Effect<void>
+  /** Tries the writes that are waiting, in order. Run it when a connection may be back. */
+  drain: Effect.Effect<void>
   pending: () => PendingWrite[]
   /** Drops the writes of an account that was removed: there is nothing left to send them to. */
   forget: (accountId: string) => void
@@ -133,15 +134,13 @@ type Sent = 'settled' | 'offline' | 'waits'
  */
 export function createWriteQueue({ store, perform, onSettled, onRefused }: QueueDeps): WriteQueue {
   const send = ({ key, write }: QueuedWrite): Effect.Effect<Sent> =>
-    Effect.tryPromise({
-      try: async () =>
-        perform(write, (kept) => {
-          store.replacePendingWrite(key, kept)
-        }),
-      catch: (error) => error,
+    perform(write, (kept) => {
+      store.replacePendingWrite(key, kept)
     }).pipe(
       Effect.as<Sent>('settled'),
-      Effect.catch((error) => {
+      // Whatever went wrong on the way, a throw as well, decides what happens to the write.
+      Effect.catchCause((cause) => {
+        const error = Cause.squash(cause)
         // No connection: nothing can go out now.
         if (isOffline(error)) return Effect.succeed<Sent>('offline')
         if (canWait(error)) return Effect.succeed<Sent>('waits')
@@ -180,11 +179,11 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
   })
 
   return {
-    add(write) {
-      store.addPendingWrite(write)
-      Effect.runFork(drain)
-    },
-    drain: async () => Effect.runPromise(drain),
+    add: (write) =>
+      Effect.sync(() => {
+        store.addPendingWrite(write)
+      }).pipe(Effect.andThen(Effect.forkDetach(drain)), Effect.asVoid),
+    drain,
     pending: () => store.pendingWrites().map((queued) => queued.write),
     forget(accountId) {
       for (const { key, write } of store.pendingWrites())

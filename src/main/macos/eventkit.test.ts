@@ -1,10 +1,11 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+import { Effect } from 'effect'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { createEventKit, helperFields, normalizeMacEvent, run, type HelperEvent } from './eventkit'
+import { helperFields, makeEventKit, normalizeMacEvent, runHelper, type HelperEvent } from './eventkit'
 
 describe('Mac event normalization', () => {
   beforeAll(() => {
@@ -88,10 +89,20 @@ describe('helper fields', () => {
   })
 })
 
-describe('run', () => {
+/** Runs `use` with a helper made from `helper`, which lives as long as `use` runs. Its limits are short, for tests. */
+const withKit = async <A, E>(
+  helper: string,
+  use: (kit: Effect.Success<ReturnType<typeof makeEventKit>>) => Effect.Effect<A, E>,
+  limits: { timeoutMs?: number; placeTimeoutMs?: number; restart?: { minUptimeMs: number; delayMs: number } } = {},
+): Promise<A> =>
+  Effect.runPromise(
+    Effect.scoped(Effect.flatMap(makeEventKit(helper, limits.restart, limits.timeoutMs, limits.placeTimeoutMs), use)),
+  )
+
+describe('runHelper', () => {
   it('does not crash when the helper exits before reading its input', async () => {
     // `true` ignores stdin and exits at once, so writing a large input hits a closed pipe (EPIPE).
-    await expect(run('/usr/bin/true', [], 1000, 'x'.repeat(4 * 1024 * 1024))).resolves.toBe('')
+    await expect(Effect.runPromise(runHelper('/usr/bin/true', [], 'x'.repeat(4 * 1024 * 1024)))).resolves.toBe('')
   })
 })
 
@@ -113,10 +124,11 @@ esac
 `,
       )
       chmodSync(helper, 0o755)
-      const kit = createEventKit(helper, undefined, 100)
+      const answers = withKit(helper, (kit) => Effect.all([kit.requestAccess(), kit.contactsAccess(true)]), {
+        timeoutMs: 100,
+      })
 
-      await expect(kit.requestAccess()).resolves.toEqual({ access: 'granted', calendars: [] })
-      await expect(kit.contactsAccess(true)).resolves.toBe('granted')
+      await expect(answers).resolves.toEqual([{ access: 'granted', calendars: [] }, 'granted'])
       rmSync(folder, { recursive: true })
     },
   )
@@ -136,10 +148,10 @@ esac
 `,
       )
       chmodSync(helper, 0o755)
-      const kit = createEventKit(helper, undefined, 100, 300)
+      const place = withKit(helper, (kit) => kit.place(true), { timeoutMs: 100, placeTimeoutMs: 300 })
 
       // Node ends the helper and names the command that failed.
-      await expect(kit.place(true)).rejects.toThrow(/location/u)
+      await expect(place).rejects.toThrow(/location/u)
       rmSync(folder, { recursive: true })
     },
   )
@@ -156,11 +168,47 @@ describe('watch', () => {
     chmodSync(helper, 0o755)
     const onChange = vi.fn<() => void>()
 
-    createEventKit(helper, { minUptimeMs: 20, delayMs: 10 }).watch(onChange)
+    await withKit(
+      helper,
+      (kit) =>
+        kit.watch(onChange).pipe(
+          Effect.andThen(
+            Effect.promise(async () =>
+              vi.waitFor(() => {
+                expect(readFileSync(starts, 'utf8').trim().split('\n').length).toBeGreaterThanOrEqual(3)
+              }),
+            ),
+          ),
+        ),
+      { restart: { minUptimeMs: 20, delayMs: 10 } },
+    )
+    rmSync(folder, { recursive: true })
+  })
+
+  it.runIf(process.platform === 'darwin')('ends the watcher with the scope the helper was made in', async () => {
+    const folder = mkdtempSync(path.join(os.tmpdir(), 'mycal-watch-'))
+    const pidFile = path.join(folder, 'pid')
+    const helper = path.join(folder, 'helper.sh')
+    // A watcher that runs until it is ended, as the real one does while MyCal runs.
+    writeFileSync(helper, `#!/bin/sh\necho $$ > "${pidFile}"\nexec sleep 30\n`)
+    chmodSync(helper, 0o755)
+
+    await withKit(helper, (kit) =>
+      kit.watch(vi.fn<() => void>()).pipe(
+        Effect.andThen(
+          Effect.promise(async () =>
+            vi.waitFor(() => {
+              expect(existsSync(pidFile)).toBe(true)
+            }),
+          ),
+        ),
+      ),
+    )
+    const pid = Number(readFileSync(pidFile, 'utf8'))
+
     await vi.waitFor(() => {
-      expect(readFileSync(starts, 'utf8').trim().split('\n').length).toBeGreaterThanOrEqual(3)
+      expect(() => process.kill(pid, 0)).toThrow('ESRCH')
     })
-    // Without the helper the next start fails at once, which ends the restarts.
     rmSync(folder, { recursive: true })
   })
 })

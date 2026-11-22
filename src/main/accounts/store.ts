@@ -1,28 +1,15 @@
 import { Effect } from 'effect'
 
 import type { Account } from '../../shared/types'
-import { KeychainFailed, UnknownAccount, type StoreFailed } from '../errors'
+import { UnknownAccount, type KeychainFailed, type StoreFailed } from '../errors'
 import { makeJsonFile } from '../json-file'
-import { errorMessage } from '../settle'
 
+/** Encrypts the secrets MyCal keeps on disk: with the Keychain, or as plain text in tests. */
 export interface Codec {
-  encrypt(plain: string): Promise<string>
-  /** `stale` means the key changed since encrypting; the value should be encrypted again. */
-  decrypt(cipher: string): Promise<{ plain: string; stale: boolean }>
-}
-
-const keychainFailed = (error: unknown): KeychainFailed => new KeychainFailed({ message: errorMessage(error) })
-
-/** The codec's work as effects, with a Keychain failure typed. */
-export const codecEffects = (
-  codec: Codec,
-): {
   encrypt: (plain: string) => Effect.Effect<string, KeychainFailed>
+  /** `stale` means the key changed since encrypting; the value should be encrypted again. */
   decrypt: (cipher: string) => Effect.Effect<{ plain: string; stale: boolean }, KeychainFailed>
-} => ({
-  encrypt: (plain) => Effect.tryPromise({ try: async () => codec.encrypt(plain), catch: keychainFailed }),
-  decrypt: (cipher) => Effect.tryPromise({ try: async () => codec.decrypt(cipher), catch: keychainFailed }),
-})
+}
 
 interface StoredAccount extends Account {
   /** Encrypted refresh token. */
@@ -36,9 +23,8 @@ export interface AccountStore {
   remove: (id: string) => Effect.Effect<void, StoreFailed>
 }
 
-export function createAccountStore(file: string, codec: Codec): AccountStore {
+export function createAccountStore(file: string, { encrypt, decrypt }: Codec): AccountStore {
   const accounts = makeJsonFile<StoredAccount[]>(file, [], 0o600)
-  const { encrypt, decrypt } = codecEffects(codec)
 
   const save = (account: Account, refreshToken: string): Effect.Effect<void, StoreFailed | KeychainFailed> =>
     encrypt(refreshToken).pipe(

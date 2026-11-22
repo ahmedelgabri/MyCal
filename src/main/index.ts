@@ -113,7 +113,7 @@ app.on('open-file', (event, file) => {
 
 async function start(): Promise<void> {
   await app.whenReady()
-  registerIpc(testMode, openWindow)
+  await registerIpc(testMode, openWindow)
   installMenu()
   // "About MyCal" shows MyCal's version; under `pnpm dev` it would show Electron's.
   app.setAboutPanelOptions({ applicationName: 'MyCal', applicationVersion: app.getVersion() })

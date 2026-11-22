@@ -54,59 +54,77 @@ const FILL = { monthsBack: 3, monthsAhead: 12, everyMs: 6 * 60 * 60 * 1000 }
 export const calendarSourceId = (accountId: string, calendarId: string): string => `${accountId}/${calendarId}`
 
 export interface AccountService {
-  list: () => Promise<AccountsResult>
-  add: (provider: Provider) => Promise<Account>
+  list: () => Effect.Effect<AccountsResult, StoreFailed>
+  add: (provider: Provider) => Effect.Effect<Account, SignInError>
   /** Signs in again to an account whose sign-in the provider no longer accepts. */
-  reconnect: (id: string) => Promise<void>
-  remove: (id: string) => Promise<void>
+  reconnect: (id: string) => Effect.Effect<void, SignInError>
+  remove: (id: string) => Effect.Effect<void, StoreFailed>
   /** With `id`, the event gets that ID; see ProviderAdapter.createEvent. */
-  createEvent: (sourceId: string, fields: EventFields, id?: string) => Promise<CalendarEvent>
-  importEvent: (sourceId: string, event: ImportedEvent, keepUid: boolean) => Promise<void>
+  createEvent: (sourceId: string, fields: EventFields, id?: string) => Effect.Effect<CalendarEvent, AccountFailure>
+  importEvent: (sourceId: string, event: ImportedEvent, keepUid: boolean) => Effect.Effect<void, AccountFailure>
   /** `series` keeps where a whole series moves to; see ProviderAdapter.updateEvent. */
-  updateEvent: (change: EventChange, series?: { kept?: SeriesMove; keep: (move: SeriesMove) => void }) => Promise<void>
-  setCalendarColor: (sourceId: string, color: string) => Promise<void>
-  deleteEvent: (sourceId: string, eventId: string, scope: EditScope, notifyGuests?: boolean) => Promise<void>
-  moveEvent: (sourceId: string, eventId: string, targetSourceId: string) => Promise<void>
-  setWorkingLocation: (sourceId: string, eventId: string, change: WorkingLocationChange | null) => Promise<void>
-  respond: (sourceId: string, eventId: string, reply: InviteReply, scope: EditScope, note?: string) => Promise<void>
+  updateEvent: (
+    change: EventChange,
+    series?: { kept?: SeriesMove; keep: (move: SeriesMove) => void },
+  ) => Effect.Effect<void, AccountFailure>
+  setCalendarColor: (sourceId: string, color: string) => Effect.Effect<void, AccountFailure>
+  deleteEvent: (
+    sourceId: string,
+    eventId: string,
+    scope: EditScope,
+    notifyGuests?: boolean,
+  ) => Effect.Effect<void, AccountFailure>
+  moveEvent: (sourceId: string, eventId: string, targetSourceId: string) => Effect.Effect<void, AccountFailure>
+  setWorkingLocation: (
+    sourceId: string,
+    eventId: string,
+    change: WorkingLocationChange | null,
+  ) => Effect.Effect<void, AccountFailure>
+  respond: (
+    sourceId: string,
+    eventId: string,
+    reply: InviteReply,
+    scope: EditScope,
+    note?: string,
+  ) => Effect.Effect<void, AccountFailure>
   /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
-  events: (range: TimeRange) => Promise<EventsResult>
+  events: (range: TimeRange) => Effect.Effect<EventsResult, StoreFailed>
   /**
    * Turns guest suggestions on or off. On, every sign-in from now also asks to read the account's
    * contacts. Off, MyCal forgets the contacts it read.
    */
   setContactSuggestions: (enabled: boolean) => void
   /** Reads the contacts again for every account that allows it and was last read a day or more ago. */
-  refreshContacts: () => Promise<void>
+  refreshContacts: () => Effect.Effect<void, StoreFailed>
   /** Contacts whose name or address has the text, for suggesting guests. Nothing while suggestions are off. */
   searchContacts: (text: string) => Contact[]
   /**
    * Looks up another person's calendar by its address, through the first account that may see it, and
    * shows it with the user's own. `saved` keeps it for the next start.
    */
-  lookUpPerson: (address: string, saved: boolean) => Promise<void>
+  lookUpPerson: (address: string, saved: boolean) => Effect.Effect<void, AccountFailure>
   removePerson: (sourceId: string) => void
   /** Keeps a person's calendar that was only looked up. */
   savePerson: (sourceId: string) => void
   /** How an event repeats, read from its series at the account. */
-  repeatOf: (sourceId: string, eventId: string) => Promise<CurrentRepeat>
+  repeatOf: (sourceId: string, eventId: string) => Effect.Effect<CurrentRepeat, AccountFailure>
   /** Whether the accounts were reachable the last time MyCal tried. */
   syncStatus: () => SyncStatus
   /**
    * Asks every calendar that was filled what changed since, and stores it. One small request per
    * calendar, so it can run every minute.
    */
-  syncChanges: () => Promise<void>
+  syncChanges: () => Effect.Effect<void, StoreFailed>
   /** The events the store holds for a range, without asking the accounts. */
-  storedEvents: (range: TimeRange) => Promise<CalendarEvent[]>
+  storedEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], StoreFailed>
   /** Fetches one calendar's events for a range now, stores them and returns them. */
-  refreshEvents: (sourceId: string, range: TimeRange) => Promise<CalendarEvent[]>
+  refreshEvents: (sourceId: string, range: TimeRange) => Effect.Effect<CalendarEvent[], AccountFailure>
   /**
    * Fills the store around today, from 3 months back to 12 months ahead, for every calendar whose stored
    * copy of that span is missing or older than 6 hours. After it, moving through the calendar draws from
    * the store, also without a connection.
    */
-  fillStore: (now?: Date) => Promise<void>
+  fillStore: (now?: Date) => Effect.Effect<void, StoreFailed>
 }
 
 export interface AccountServiceDeps {
@@ -159,6 +177,12 @@ type TokenFailure =
 
 /** What a request to an account can fail with. */
 type AccountError = RequestError | TokenFailure
+
+/** What a request to an account can fail with, or what MyCal refuses before asking. */
+export type AccountFailure = AccountError | InvalidInput
+
+/** What a sign-in in the browser can fail with. */
+export type SignInError = AccountError | TokenError | SignInFailed
 
 export function createAccountService(
   store: AccountStore,
@@ -557,218 +581,190 @@ export function createAccountService(
 
   return {
     /** Refetches every calendar list. A failing account still appears, with its last known calendars. */
-    list: async () =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const outcomes = yield* settleEach(yield* store.list(), fetchCalendarList)
+    list: () =>
+      Effect.gen(function* () {
+        const outcomes = yield* settleEach(yield* store.list(), fetchCalendarList)
 
-          const withCalendars: AccountWithCalendars[] = []
-          const errors: SourceError[] = []
-          for (const outcome of outcomes) {
-            const account = outcome.item
-            const needsSignIn = signedOut.has(account.id)
-            // A signed-out account gets its own banner with a button; an error line would say it twice.
-            if (!outcome.ok && !needsSignIn) errors.push({ sourceId: account.id, message: errorMessage(outcome.error) })
-            const own = outcome.ok
-              ? outcome.value
-              : (calendarLists.get(account.id) ?? stored.calendars(account.id) ?? [])
-            const calendars = [...own, ...peopleOf(account)]
-            withCalendars.push({
-              ...account,
-              calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
-              ...(needsSignIn ? { needsSignIn } : {}),
-              ...(stored.contactsFetchedAt(account.id) === null ? {} : { contacts: true as const }),
-            })
-          }
-          return { accounts: withCalendars, errors }
-        }),
-      ),
+        const withCalendars: AccountWithCalendars[] = []
+        const errors: SourceError[] = []
+        for (const outcome of outcomes) {
+          const account = outcome.item
+          const needsSignIn = signedOut.has(account.id)
+          // A signed-out account gets its own banner with a button; an error line would say it twice.
+          if (!outcome.ok && !needsSignIn) errors.push({ sourceId: account.id, message: errorMessage(outcome.error) })
+          const own = outcome.ok ? outcome.value : (calendarLists.get(account.id) ?? stored.calendars(account.id) ?? [])
+          const calendars = [...own, ...peopleOf(account)]
+          withCalendars.push({
+            ...account,
+            calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
+            ...(needsSignIn ? { needsSignIn } : {}),
+            ...(stored.contactsFetchedAt(account.id) === null ? {} : { contacts: true as const }),
+          })
+        }
+        return { accounts: withCalendars, errors }
+      }),
 
-    add: async (provider) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const { email, tokens, refreshToken } = yield* signInTo(provider)
-          const account: Account = { id: `${provider}:${email}`, provider, email }
-          yield* signedIn(account, tokens, refreshToken)
-          return account
-        }),
-      ),
+    add: (provider) =>
+      Effect.gen(function* () {
+        const { email, tokens, refreshToken } = yield* signInTo(provider)
+        const account: Account = { id: `${provider}:${email}`, provider, email }
+        yield* signedIn(account, tokens, refreshToken)
+        return account
+      }),
 
-    reconnect: async (id) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const account = yield* accountWith(id, 'That account is no longer in MyCal.')
-          const { email, tokens, refreshToken } = yield* signInTo(account.provider, account.email)
-          // The browser may be signed in to another account; its token must not land under this one.
-          if (email !== account.email) {
-            yield* new SignInFailed({ message: `You signed in as ${email}. Sign in as ${account.email}.` })
-          }
-          yield* signedIn(account, tokens, refreshToken)
-          signedOut.delete(account.id)
-          onAccountsChanged()
-        }),
-      ),
+    reconnect: (id) =>
+      Effect.gen(function* () {
+        const account = yield* accountWith(id, 'That account is no longer in MyCal.')
+        const { email, tokens, refreshToken } = yield* signInTo(account.provider, account.email)
+        // The browser may be signed in to another account; its token must not land under this one.
+        if (email !== account.email) {
+          yield* new SignInFailed({ message: `You signed in as ${email}. Sign in as ${account.email}.` })
+        }
+        yield* signedIn(account, tokens, refreshToken)
+        signedOut.delete(account.id)
+        onAccountsChanged()
+      }),
 
     setContactSuggestions(enabled: boolean): void {
       stored.saveSetting(CONTACT_SUGGESTIONS, enabled ? 'on' : 'off')
       if (!enabled) stored.clearContacts()
     },
 
-    refreshContacts: async () =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          if (!suggestsContacts()) return
-          const due = (yield* store.list()).filter((account) => {
-            const fetchedAt = stored.contactsFetchedAt(account.id)
-            return fetchedAt !== null && Date.now() - fetchedAt >= CONTACTS_EVERY_MS
-          })
-          // A failure leaves the contacts read before; the next day tries again.
-          yield* settleEach(due, loadContacts)
-        }),
-      ),
+    refreshContacts: () =>
+      Effect.gen(function* () {
+        if (!suggestsContacts()) return
+        const due = (yield* store.list()).filter((account) => {
+          const fetchedAt = stored.contactsFetchedAt(account.id)
+          return fetchedAt !== null && Date.now() - fetchedAt >= CONTACTS_EVERY_MS
+        })
+        // A failure leaves the contacts read before; the next day tries again.
+        yield* settleEach(due, loadContacts)
+      }),
 
     searchContacts: (text: string) =>
       suggestsContacts() && text.trim() !== '' ? stored.searchContacts(text.trim(), MAX_SUGGESTIONS) : [],
 
-    remove: async (id) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          signedOut.delete(id)
-          accessTokens.delete(id)
-          calendarLists.delete(id)
-          setSync(id, null)
-          people = people.filter((person) => person.accountId !== id)
-          keepPeople()
-          yield* store.remove(id)
-          stored.forget(id)
-        }),
-      ),
+    remove: (id) =>
+      Effect.gen(function* () {
+        signedOut.delete(id)
+        accessTokens.delete(id)
+        calendarLists.delete(id)
+        setSync(id, null)
+        people = people.filter((person) => person.accountId !== id)
+        keepPeople()
+        yield* store.remove(id)
+        stored.forget(id)
+      }),
 
-    createEvent: async (sourceId, fields, id) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const { account, calendar } = yield* locate(sourceId)
-          if (!calendar.writable) return yield* readOnly(calendar)
-          return yield* changing(account, [sourceId], (token) =>
-            providers[account.provider].createEvent(token, calendar, sourceId, fields, id),
-          )
-        }),
-      ),
+    createEvent: (sourceId, fields, id) =>
+      Effect.gen(function* () {
+        const { account, calendar } = yield* locate(sourceId)
+        if (!calendar.writable) return yield* readOnly(calendar)
+        return yield* changing(account, [sourceId], (token) =>
+          providers[account.provider].createEvent(token, calendar, sourceId, fields, id),
+        )
+      }),
 
-    importEvent: async (sourceId, event, keepUid) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const { account, calendar } = yield* locate(sourceId)
-          if (!calendar.writable) return yield* readOnly(calendar)
-          return yield* changing(account, [sourceId], (token) =>
-            providers[account.provider].importEvent(token, calendar.id, event, keepUid),
-          )
-        }),
-      ),
+    importEvent: (sourceId, event, keepUid) =>
+      Effect.gen(function* () {
+        const { account, calendar } = yield* locate(sourceId)
+        if (!calendar.writable) return yield* readOnly(calendar)
+        return yield* changing(account, [sourceId], (token) =>
+          providers[account.provider].importEvent(token, calendar.id, event, keepUid),
+        )
+      }),
 
-    updateEvent: async (change, series) =>
-      Effect.runPromise(
-        locate(change.sourceId).pipe(
-          Effect.flatMap(({ account, calendar }) =>
-            changing(account, [change.sourceId], (token) =>
-              providers[account.provider].updateEvent(token, calendar.id, change, series),
-            ),
+    updateEvent: (change, series) =>
+      locate(change.sourceId).pipe(
+        Effect.flatMap(({ account, calendar }) =>
+          changing(account, [change.sourceId], (token) =>
+            providers[account.provider].updateEvent(token, calendar.id, change, series),
           ),
         ),
       ),
 
-    repeatOf: async (sourceId, eventId) =>
-      Effect.runPromise(
-        locate(sourceId).pipe(
-          Effect.flatMap(({ account, calendar }) =>
-            reach(account, (token) => providers[account.provider].fetchRepeat(token, calendar.id, eventId)),
+    repeatOf: (sourceId, eventId) =>
+      locate(sourceId).pipe(
+        Effect.flatMap(({ account, calendar }) =>
+          reach(account, (token) => providers[account.provider].fetchRepeat(token, calendar.id, eventId)),
+        ),
+      ),
+
+    setWorkingLocation: (sourceId, eventId, change) =>
+      locate(sourceId).pipe(
+        Effect.flatMap(({ account, calendar }) =>
+          changing(account, [sourceId], (token) =>
+            providers[account.provider].setWorkingLocation(token, calendar.id, eventId, change),
           ),
         ),
       ),
 
-    setWorkingLocation: async (sourceId, eventId, change) =>
-      Effect.runPromise(
-        locate(sourceId).pipe(
-          Effect.flatMap(({ account, calendar }) =>
-            changing(account, [sourceId], (token) =>
-              providers[account.provider].setWorkingLocation(token, calendar.id, eventId, change),
-            ),
+    respond: (sourceId, eventId, reply, scope, note) =>
+      locate(sourceId).pipe(
+        Effect.flatMap(({ account, calendar }) =>
+          changing(account, [sourceId], (token) =>
+            providers[account.provider].respond(token, calendar.id, eventId, reply, scope, note),
           ),
         ),
       ),
 
-    respond: async (sourceId, eventId, reply, scope, note) =>
-      Effect.runPromise(
-        locate(sourceId).pipe(
-          Effect.flatMap(({ account, calendar }) =>
-            changing(account, [sourceId], (token) =>
-              providers[account.provider].respond(token, calendar.id, eventId, reply, scope, note),
-            ),
-          ),
-        ),
-      ),
+    moveEvent: (sourceId, eventId, targetSourceId) =>
+      Effect.gen(function* () {
+        const from = yield* locate(sourceId)
+        const to = yield* locate(targetSourceId)
+        if (from.account.id !== to.account.id) {
+          return yield* new InvalidInput({ message: 'Events can only move between calendars of one account.' })
+        }
+        if (!to.calendar.writable) return yield* readOnly(to.calendar)
+        return yield* changing(from.account, [sourceId, targetSourceId], (token) =>
+          providers[from.account.provider].moveEvent(token, from.calendar.id, eventId, to.calendar.id),
+        )
+      }),
 
-    moveEvent: async (sourceId, eventId, targetSourceId) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const from = yield* locate(sourceId)
-          const to = yield* locate(targetSourceId)
-          if (from.account.id !== to.account.id) {
-            return yield* new InvalidInput({ message: 'Events can only move between calendars of one account.' })
-          }
-          if (!to.calendar.writable) return yield* readOnly(to.calendar)
-          return yield* changing(from.account, [sourceId, targetSourceId], (token) =>
-            providers[from.account.provider].moveEvent(token, from.calendar.id, eventId, to.calendar.id),
-          )
-        }),
-      ),
-
-    lookUpPerson: async (address, saved) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const email = address.trim().toLowerCase()
-          if (!/^[^\s@]+@[^\s@]+$/u.test(email)) {
-            return yield* new InvalidInput({ message: `"${address.trim()}" is not a mail address.` })
-          }
-          const known = people.find((person) => person.email === email)
-          if (known) {
-            // Looked up before; saving it now is all that can change.
-            return yield* Effect.sync(() => {
-              known.saved ||= saved
-              keepPeople()
-            })
-          }
-          const now = Date.now()
-          const today = { start: new Date(now), end: new Date(now + DAY_MS) }
-          // The first account that can see the calendar is the one to use.
-          for (const account of yield* store.list()) {
-            const person: Person = { accountId: account.id, email, saved }
-            const own = yield* calendarsOf(account)
-            if (account.email === email || own.some((calendar) => calendar.id === email)) {
-              return yield* new InvalidInput({ message: `${email} is one of your own calendars.` })
-            }
-            const visible = yield* accessTokenFor(account).pipe(
-              Effect.flatMap((token) =>
-                providers[account.provider].fetchEvents(
-                  token,
-                  personCalendar(person),
-                  calendarSourceId(account.id, email),
-                  today,
-                ),
-              ),
-              Effect.as(true),
-              // Not visible through this account; another one may be in the same organization.
-              Effect.catchTag('ApiError', (error) =>
-                error.status === 403 || error.status === 404 ? Effect.succeed(false) : Effect.fail(error),
-              ),
-            )
-            if (visible) return yield* addPerson(person)
-          }
-          return yield* new InvalidInput({
-            message: `MyCal found no calendar for ${email}. It does not exist, or none of your accounts may see when that person is busy.`,
+    lookUpPerson: (address, saved) =>
+      Effect.gen(function* () {
+        const email = address.trim().toLowerCase()
+        if (!/^[^\s@]+@[^\s@]+$/u.test(email)) {
+          return yield* new InvalidInput({ message: `"${address.trim()}" is not a mail address.` })
+        }
+        const known = people.find((person) => person.email === email)
+        if (known) {
+          // Looked up before; saving it now is all that can change.
+          return yield* Effect.sync(() => {
+            known.saved ||= saved
+            keepPeople()
           })
-        }),
-      ),
+        }
+        const now = Date.now()
+        const today = { start: new Date(now), end: new Date(now + DAY_MS) }
+        // The first account that can see the calendar is the one to use.
+        for (const account of yield* store.list()) {
+          const person: Person = { accountId: account.id, email, saved }
+          const own = yield* calendarsOf(account)
+          if (account.email === email || own.some((calendar) => calendar.id === email)) {
+            return yield* new InvalidInput({ message: `${email} is one of your own calendars.` })
+          }
+          const visible = yield* accessTokenFor(account).pipe(
+            Effect.flatMap((token) =>
+              providers[account.provider].fetchEvents(
+                token,
+                personCalendar(person),
+                calendarSourceId(account.id, email),
+                today,
+              ),
+            ),
+            Effect.as(true),
+            // Not visible through this account; another one may be in the same organization.
+            Effect.catchTag('ApiError', (error) =>
+              error.status === 403 || error.status === 404 ? Effect.succeed(false) : Effect.fail(error),
+            ),
+          )
+          if (visible) return yield* addPerson(person)
+        }
+        return yield* new InvalidInput({
+          message: `MyCal found no calendar for ${email}. It does not exist, or none of your accounts may see when that person is busy.`,
+        })
+      }),
 
     removePerson(sourceId: string): void {
       people = people.filter((person) => calendarSourceId(person.accountId, person.email) !== sourceId)
@@ -783,106 +779,95 @@ export function createAccountService(
       keepPeople()
     },
 
-    setCalendarColor: async (sourceId, color) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const { account, calendar } = yield* locate(sourceId)
-          if (calendar.person) {
-            // Another person's calendar is not in the account's list at Google; its color lives here.
-            people = people.map((person) =>
-              person.accountId === account.id && person.email === calendar.id ? { ...person, color } : person,
-            )
-            keepPeople()
-            return
-          }
-          yield* reach(account, (token) => providers[account.provider].setCalendarColor(token, calendar.id, color))
-          calendarLists.set(
-            account.id,
-            (calendarLists.get(account.id) ?? []).map((c) => (c.id === calendar.id ? { ...c, color } : c)),
+    setCalendarColor: (sourceId, color) =>
+      Effect.gen(function* () {
+        const { account, calendar } = yield* locate(sourceId)
+        if (calendar.person) {
+          // Another person's calendar is not in the account's list at Google; its color lives here.
+          people = people.map((person) =>
+            person.accountId === account.id && person.email === calendar.id ? { ...person, color } : person,
           )
-        }),
-      ),
+          keepPeople()
+          return
+        }
+        yield* reach(account, (token) => providers[account.provider].setCalendarColor(token, calendar.id, color))
+        calendarLists.set(
+          account.id,
+          (calendarLists.get(account.id) ?? []).map((c) => (c.id === calendar.id ? { ...c, color } : c)),
+        )
+      }),
 
-    deleteEvent: async (sourceId, eventId, scope, notifyGuests) =>
-      Effect.runPromise(
-        locate(sourceId).pipe(
-          Effect.flatMap(({ account, calendar }) =>
-            changing(account, [sourceId], (token) =>
-              providers[account.provider].deleteEvent(token, calendar.id, eventId, scope, notifyGuests),
-            ),
+    deleteEvent: (sourceId, eventId, scope, notifyGuests) =>
+      locate(sourceId).pipe(
+        Effect.flatMap(({ account, calendar }) =>
+          changing(account, [sourceId], (token) =>
+            providers[account.provider].deleteEvent(token, calendar.id, eventId, scope, notifyGuests),
           ),
         ),
       ),
 
     syncStatus: () => sync,
 
-    storedEvents: async (range) =>
-      Effect.runPromise(
-        store
-          .list()
-          .pipe(
-            Effect.map((accounts) =>
-              accounts.flatMap((account) =>
-                (calendarLists.get(account.id) ?? stored.calendars(account.id) ?? []).flatMap(
-                  (calendar) => stored.readAny(calendarSourceId(account.id, calendar.id), range).events,
-                ),
+    storedEvents: (range) =>
+      store
+        .list()
+        .pipe(
+          Effect.map((accounts) =>
+            accounts.flatMap((account) =>
+              (calendarLists.get(account.id) ?? stored.calendars(account.id) ?? []).flatMap(
+                (calendar) => stored.readAny(calendarSourceId(account.id, calendar.id), range).events,
               ),
             ),
           ),
-      ),
+        ),
 
-    refreshEvents: async (sourceId, range) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const { account, calendar } = yield* locate(sourceId)
-          const { events: fresh } = yield* reach(account, (token) =>
-            providers[account.provider].fetchEvents(token, calendar, sourceId, range),
-          )
-          if (stored.write(sourceId, range, fresh, Date.now())) onEventsChanged()
-          return fresh
-        }),
-      ),
+    refreshEvents: (sourceId, range) =>
+      Effect.gen(function* () {
+        const { account, calendar } = yield* locate(sourceId)
+        const { events: fresh } = yield* reach(account, (token) =>
+          providers[account.provider].fetchEvents(token, calendar, sourceId, range),
+        )
+        if (stored.write(sourceId, range, fresh, Date.now())) onEventsChanged()
+        return fresh
+      }),
 
-    fillStore: async (now = new Date()) => {
-      const range = {
-        start: new Date(now.getFullYear(), now.getMonth() - FILL.monthsBack, 1),
-        end: new Date(now.getFullYear(), now.getMonth() + FILL.monthsAhead + 1, 1),
-      }
-      return Effect.runPromise(
-        everyCalendar((account, calendar) => {
+    // Today is read when the fill runs: a timer runs the same effect again and again.
+    fillStore: (at) =>
+      Effect.suspend(() => {
+        const now = at ?? new Date()
+        const range = {
+          start: new Date(now.getFullYear(), now.getMonth() - FILL.monthsBack, 1),
+          end: new Date(now.getFullYear(), now.getMonth() + FILL.monthsAhead + 1, 1),
+        }
+        return everyCalendar((account, calendar) => {
           const sourceId = calendarSourceId(account.id, calendar.id)
           const held = stored.read(sourceId, range)
           if (held !== null && now.getTime() - held.fetchedAt < FILL.everyMs) return Effect.succeed(false)
           // Not reachable now; the next fill tries again.
           return fetchInFull(account, calendar, range).pipe(Effect.catchCause(() => Effect.succeed(false)))
-        }),
-      )
-    },
+        })
+      }),
 
-    syncChanges: async () =>
-      Effect.runPromise(
-        // Not reachable now: the next sync tries again with the same token.
-        everyCalendar((account, calendar) =>
-          syncCalendar(account, calendar).pipe(Effect.catchCause(() => Effect.succeed(false))),
-        ),
+    syncChanges: () =>
+      // Not reachable now: the next sync tries again with the same token.
+      everyCalendar((account, calendar) =>
+        syncCalendar(account, calendar).pipe(Effect.catchCause(() => Effect.succeed(false))),
       ),
 
-    events: async (range) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const outcomes = yield* settleEach(yield* store.list(), (account) => accountEvents(account, range))
+    events: (range) =>
+      Effect.gen(function* () {
+        const outcomes = yield* settleEach(yield* store.list(), (account) => accountEvents(account, range))
 
-          const all: EventsResult = { events: [], errors: [] }
-          for (const outcome of outcomes) {
-            if (outcome.ok) {
-              all.events.push(...outcome.value.events)
-              all.errors.push(...outcome.value.errors)
-            } else {
-              all.errors.push({ sourceId: outcome.item.id, message: errorMessage(outcome.error) })
-            }
+        const all: EventsResult = { events: [], errors: [] }
+        for (const outcome of outcomes) {
+          if (outcome.ok) {
+            all.events.push(...outcome.value.events)
+            all.errors.push(...outcome.value.errors)
+          } else {
+            all.errors.push({ sourceId: outcome.item.id, message: errorMessage(outcome.error) })
           }
-          return all
-        }),
-      ),
+        }
+        return all
+      }),
   }
 }

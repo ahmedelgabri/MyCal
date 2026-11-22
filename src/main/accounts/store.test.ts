@@ -11,17 +11,19 @@ import { createAccountStore, type Codec } from './store'
 const reverse = (text: string): string => Array.from(text).toReversed().join('')
 
 const reversingCodec: Codec = {
-  encrypt: async (plain) => reverse(plain),
-  decrypt: async (cipher) => ({ plain: reverse(cipher), stale: false }),
+  encrypt: (plain) => Effect.succeed(reverse(plain)),
+  decrypt: (cipher) => Effect.succeed({ plain: reverse(cipher), stale: false }),
 }
 
 /** A codec whose key rotated: it still decrypts old values but marks them stale. */
 const rotatedCodec: Codec = {
-  encrypt: async (plain) => `v2:${reverse(plain)}`,
-  decrypt: async (cipher) =>
-    cipher.startsWith('v2:')
-      ? { plain: reverse(cipher.slice(3)), stale: false }
-      : { plain: reverse(cipher), stale: true },
+  encrypt: (plain) => Effect.succeed(`v2:${reverse(plain)}`),
+  decrypt: (cipher) =>
+    Effect.succeed(
+      cipher.startsWith('v2:')
+        ? { plain: reverse(cipher.slice(3)), stale: false }
+        : { plain: reverse(cipher), stale: true },
+    ),
 }
 
 const work = { id: 'google:me@work.com', provider: 'google', email: 'me@work.com' } as const

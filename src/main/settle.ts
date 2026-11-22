@@ -23,11 +23,3 @@ export const settleEach = <T, R>(
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
-
-/** Runs `run` for each item, one after the other: for writes that an account or macOS must not get all at once. */
-export async function inTurn<T>(items: readonly T[], run: (item: T) => Promise<void>): Promise<void> {
-  const [first, ...rest] = items
-  if (first === undefined) return
-  await run(first)
-  await inTurn(rest, run)
-}
