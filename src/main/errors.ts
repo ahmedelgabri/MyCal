@@ -49,5 +49,8 @@ export class SignInFailed extends Data.TaggedError('SignInFailed')<{ message: st
 /** There is no OAuth client to sign in with yet. */
 export class MissingClient extends Data.TaggedError('MissingClient')<{ message: string }> {}
 
+/** A file to import could not be read as a calendar; `file` is its name, without the folders. */
+export class ImportFailed extends Data.TaggedError('ImportFailed')<{ file: string; message: string }> {}
+
 /** Whether a request failed for want of a connection. Code not on Effect yet still says so with `fetch`'s TypeError. */
 export const isOffline = (error: unknown): boolean => error instanceof Offline || error instanceof TypeError

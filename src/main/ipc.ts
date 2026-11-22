@@ -16,7 +16,6 @@ import type {
   EventKey,
   EventsResult,
   GoogleClient,
-  ImportFile,
   ImportResult,
   ImportedEvent,
   InviteReply,
@@ -28,8 +27,7 @@ import type {
 import { MAX_SUGGESTIONS } from './accounts/service'
 import { setDockIcon } from './brand'
 import { debugReport } from './debug-info'
-import { readImport } from './feeds/import'
-import { onFileOpened, readImportFile, takeOpenedFile } from './import-files'
+import { importOf, onFileOpened, readImportFile, takeOpenedFile } from './import-files'
 import { mainLayer } from './layers'
 import { occurrenceId, type HelperError } from './macos/eventkit'
 import { help, installMenu } from './menu'
@@ -289,13 +287,11 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
         win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options),
       )
       const [file] = filePaths
-      return file === undefined ? null : yield* awaited(async () => readImportFile(file))
+      return file === undefined ? null : yield* readImportFile(file)
     }),
   )
-  handle(channels.readImport, (name: string, text: string) =>
-    Effect.try({ try: (): ImportFile => ({ name, events: readImport(text) }), catch: (error) => error }),
-  )
-  handle(channels.takeImportFile, () => awaited(takeOpenedFile))
+  handle(channels.readImport, (name: string, text: string) => importOf(name, text))
+  handle(channels.takeImportFile, () => takeOpenedFile)
   onFileOpened(() => {
     openWindow()
     send(channels.onImportFile)
