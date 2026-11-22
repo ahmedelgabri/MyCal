@@ -11,7 +11,17 @@ import formaTheme from '@fullcalendar/react/themes/forma'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
 
 import '@fullcalendar/react/skeleton.css'
-import { memo, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type JSX, type Ref } from 'react'
+import {
+  memo,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type JSX,
+  type Ref,
+} from 'react'
 import { flushSync } from 'react-dom'
 
 import { startMs } from '../shared/event-time'
@@ -140,6 +150,10 @@ interface Steering {
   onEmptyContextMenu: (e: MouseEvent) => void
   /** A double-click there. */
   onEmptyDoubleClick: (e: MouseEvent) => void
+  /** A pointer went down on the calendar. */
+  press: () => void
+  /** The pointer is up again, anywhere. */
+  release: () => void
   handle: CalendarHandle
 }
 
@@ -203,7 +217,14 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
 
   // The view the user chose. FullCalendar's own word for it lags behind during a change.
   let shownView: ViewName = 'timeGridWeek'
-  const feed = createEventFeed({ options, calendar, shownView: () => shownView, markYear: year.mark })
+  let pointerDown = false
+  const feed = createEventFeed({
+    options,
+    calendar,
+    shownView: () => shownView,
+    markYear: year.mark,
+    pressed: () => pointerDown,
+  })
   // Where each event is drawn, to open an event's details next to it.
   const eventElements = new Map<string, HTMLElement>()
   // A typed variable, so every callback below is checked against FullCalendar's types.
@@ -603,6 +624,17 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     applyViewOptions,
     onEmptyContextMenu,
     onEmptyDoubleClick,
+    press() {
+      pointerDown = true
+    },
+    release() {
+      if (!pointerDown) return
+      pointerDown = false
+      // After FullCalendar's own handler for the same release, which drops what was dragged.
+      setTimeout(() => {
+        feed.released()
+      }, 0)
+    },
     start() {
       started = true
       panning.place()
@@ -683,12 +715,27 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     if (ready) steering.start()
   }, [ready, steering])
   useImperativeHandle(handle, () => steering.handle, [steering])
+  // The pointer can come up anywhere: a drag may end outside the calendar.
+  useEffect(() => {
+    const released = (): void => {
+      steering.release()
+    }
+    document.addEventListener('pointerup', released, true)
+    document.addEventListener('pointercancel', released, true)
+    return (): void => {
+      document.removeEventListener('pointerup', released, true)
+      document.removeEventListener('pointercancel', released, true)
+    }
+  }, [steering])
 
   return (
     <div
       className="calendar"
       id="calendar"
       ref={el}
+      onPointerDownCapture={() => {
+        steering.press()
+      }}
       onContextMenu={(e) => {
         steering.onEmptyContextMenu(e.nativeEvent)
       }}

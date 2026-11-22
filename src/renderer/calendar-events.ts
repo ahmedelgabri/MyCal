@@ -28,6 +28,8 @@ interface Deps {
   shownView: () => ViewName
   /** Draws the year view's dots, by day. */
   markYear: (days: Map<string, string[]>) => void
+  /** Whether a pointer is down on the calendar: an event may be about to move or to change its length. */
+  pressed: () => boolean
 }
 
 export interface EventFeed {
@@ -37,10 +39,12 @@ export interface EventFeed {
   follow: () => Promise<void>
   /** Draws the events it holds again, for a calendar that was hidden, moved or recolored. Changes only what changed. */
   redraw: () => void
+  /** The pointer is up: catches up with what was held back while it was down. */
+  released: () => void
 }
 
 /** Where the calendar's events come from: fetched, kept for a redraw, and made into what FullCalendar draws. */
-export function createEventFeed({ options, calendar, shownView, markYear }: Deps): EventFeed {
+export function createEventFeed({ options, calendar, shownView, markYear, pressed }: Deps): EventFeed {
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
   let cache: { key: string; start: Date; end: Date; events: CalendarEvent[] } | undefined
   // Fetches can overlap, such as the first, empty load and the reload after a sign-in. Only the newest may
@@ -87,6 +91,12 @@ export function createEventFeed({ options, calendar, shownView, markYear }: Deps
   // What is on screen now. A calendar's color can change while its events stay the same, as when the list
   // of calendars arrives after the events from the store, so this is kept and not worked out again.
   let onScreen: Drawn[] = []
+  /*
+   * FullCalendar keeps the event a press is on from the press until the pointer is up, and the drag begins
+   * only after a few pixels. Taken away and put back meanwhile, the event is not the one it keeps, and the
+   * drop throws: the move is lost. So events are not changed while a pointer is down.
+   */
+  let heldBack = false
 
   /**
    * Puts `events` on screen by changing only what differs from what is there: an event that is the same
@@ -94,6 +104,10 @@ export function createEventFeed({ options, calendar, shownView, markYear }: Deps
    * an event away from under the pointer and empties the all-day row for a moment.
    */
   function change(events: CalendarEvent[]): void {
+    if (pressed()) {
+      heldBack = true
+      return
+    }
     const next = drawnOf(events)
     const { remove, add } = eventChanges(onScreen, next)
     onScreen = next
@@ -113,6 +127,10 @@ export function createEventFeed({ options, calendar, shownView, markYear }: Deps
 
   /** Fetches the dates on screen again and changes only what changed. */
   async function followChanges(): Promise<void> {
+    if (pressed()) {
+      heldBack = true
+      return
+    }
     const held = cache
     if (!held || !drawsEvents()) {
       cache = undefined
@@ -175,5 +193,13 @@ export function createEventFeed({ options, calendar, shownView, markYear }: Deps
     return []
   }
 
-  return { source, follow: followChanges, redraw }
+  function released(): void {
+    if (!heldBack) return
+    heldBack = false
+    // Fetched again, not drawn from what was held back: a drop changes events too, and the main process
+    // has that change now.
+    void followChanges()
+  }
+
+  return { source, follow: followChanges, redraw, released }
 }

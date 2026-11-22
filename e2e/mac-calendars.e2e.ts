@@ -1,6 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 
-import { AFTER_UNDO, createEvent, expect, test, today, EVENT, sidebar } from './app'
+import { AFTER_UNDO, boxOf, createEvent, expect, hourHeight, test, today, EVENT, sidebar } from './app'
 import type { MacData } from './fake-helper'
 
 const macCalendar: MacData = {
@@ -60,6 +60,33 @@ test('leaves the events on screen as they are when macOS Calendar changes', asyn
   await writeFile(macFile, JSON.stringify({ ...macCalendar, events: [...events, allDayEvent('birthday', 'Birthday')] }))
   await expect(page.locator(EVENT, { hasText: 'Birthday' })).toBeVisible()
   await expect(lunch).toHaveAttribute('data-mark', 'same element')
+})
+
+test('keeps a resize that a change in macOS Calendar comes in the middle of', async ({ page, macFile }) => {
+  const lunch = { ...allDayEvent('lunch', 'Lunch'), start: today(12), end: today(13), allDay: false }
+  await writeFile(macFile, JSON.stringify({ ...macCalendar, events: [lunch] }))
+  const event = page.locator(EVENT, { hasText: 'Lunch' })
+  await expect(event).toHaveAttribute('style', /#ff2d55/u)
+  const hour = await hourHeight(page)
+  // The edge to drag by appears when the pointer is over the event.
+  await event.hover()
+  const box = await boxOf(event)
+  const x = box.x + box.width / 2
+  const edge = box.y + box.height - 2
+  await page.mouse.move(x, edge)
+  await page.mouse.down()
+
+  // The edge is pressed, and the drag has not begun yet: it begins after a few pixels. The event changes
+  // in macOS Calendar meanwhile, and MyCal hears of it.
+  await writeFile(macFile, JSON.stringify({ ...macCalendar, events: [{ ...lunch, title: 'Lunch with Ada' }] }))
+  await page.waitForTimeout(1500)
+  await page.mouse.move(x, edge + hour / 2, { steps: 4 })
+  await page.mouse.up()
+
+  const written = async (): Promise<MacData> => JSON.parse(await readFile(macFile, 'utf8')) as MacData
+  await expect
+    .poll(async () => (await written()).writes.at(-1))
+    .toMatchObject({ command: 'update', request: { fields: { end: new Date(today(13, 30)).toISOString() } } })
 })
 
 test('shows a calendar added in macOS Calendar without being asked', async ({ page, macFile }) => {
