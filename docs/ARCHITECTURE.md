@@ -225,7 +225,7 @@ sequenceDiagram
     Q->>Q: remove the write
     Q->>W: events changed: the event looks normal again
   else offline, signed out, busy or 5xx
-    Q->>Q: keep it; try again later
+    Q->>Q: keep it and try again later
   else refused
     Q->>Q: remove it
     Q->>W: notice: "The change to … was not saved", and the event goes back
