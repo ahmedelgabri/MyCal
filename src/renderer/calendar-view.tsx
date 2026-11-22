@@ -11,7 +11,7 @@ import formaTheme from '@fullcalendar/react/themes/forma'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
 
 import '@fullcalendar/react/skeleton.css'
-import { useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type JSX, type Ref } from 'react'
+import { memo, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type JSX, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 
 import { startMs } from '../shared/event-time'
@@ -618,7 +618,11 @@ interface Props {
 }
 
 /** The calendar grid. FullCalendar draws it; the hooks here own what MyCal adds to it. */
-export function CalendarView({ options, handle }: Props): JSX.Element {
+/**
+ * The calendar draws again only through its handle, which reads the settings when it draws. Memo keeps it
+ * out of App's draws: App draws on every settings change, and FullCalendar would draw all over again.
+ */
+export const CalendarView = memo(function CalendarView({ options, handle }: Props): JSX.Element {
   const el = useRef<HTMLDivElement>(null)
   const calendarRef = useRef<CalendarRef>(null)
   const dim = useRef<HTMLStyleElement>(null)
@@ -697,7 +701,7 @@ export function CalendarView({ options, handle }: Props): JSX.Element {
       {ready && <FullCalendar ref={calendarRef} {...steering.calendarOptions} {...steering.viewOptions()} />}
     </div>
   )
-}
+})
 
 function apiOf(calendar: CalendarRef | null): CalendarApi {
   if (!calendar) throw new Error('FullCalendar is not drawn yet')

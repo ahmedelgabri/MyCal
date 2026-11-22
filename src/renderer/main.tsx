@@ -28,7 +28,7 @@ import { spanOf } from './import-events'
 import { openImportDialog } from './ImportDialog'
 import { createMiniMonthState } from './MiniMonth'
 import { createPendingDelete } from './pending-delete'
-import { createSettingsStore, zoomedSlotHeight } from './settings'
+import { createSettingsStore, zoomedSlotHeight, type Settings } from './settings'
 import { openSettings, placeOf } from './SettingsDialog'
 import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import type { ShortcutDeps } from './shortcuts'
@@ -76,10 +76,49 @@ function toggleSidebar(): void {
 }
 window.calendar.onToggleSidebar(toggleSidebar)
 
-settings.onChange(() => {
+/**
+ * Whether the calendar draws again when a setting changes. A redraw is a full FullCalendar render, a forced
+ * layout and a second render, so only what the calendar reads asks for one; the sidebar settings change the
+ * calendar's size, which draws it again by itself. Every setting is here, so a new one has to choose.
+ */
+const REDRAWS: Record<keyof Settings, boolean> = {
+  dayCount: true,
+  weekStart: true,
+  use24Hour: true,
+  showWeekends: true,
+  showWeekNumbers: true,
+  shadeWorkingHours: true,
+  workStart: true,
+  workEnd: true,
+  slotHeight: true,
+  zoneColumns: true,
+  allDayCollapsed: true,
+  showDeclined: true,
+  showWorkingLocation: true,
+  theme: false,
+  appIcon: false,
+  appearance: false,
+  animations: false,
+  animationFeel: false,
+  sky: false,
+  realSun: false,
+  sunPlace: false,
+  sidebarSide: false,
+  sidebarHidden: false,
+  revealSidebarAtEdge: false,
+  openAtLogin: false,
+  notifications: false,
+  checkForUpdates: false,
+  mutedCalendars: false,
+  suggestGuests: false,
+  suggestMacContacts: false,
+  feedRefreshMinutes: false,
+  shortcuts: false,
+}
+settings.onChange((_next, changed) => {
   applyToMainProcess()
   sidebarPeeking.setState(() => false)
-  view.applySettings()
+  if ((Object.keys(changed) as (keyof Settings)[]).some((name) => REDRAWS[name])) view.applySettings()
 })
 window.calendar.onZoom((step) => {
   settings.update({ slotHeight: zoomedSlotHeight(settings.get().slotHeight, step) })

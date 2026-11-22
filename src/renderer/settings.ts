@@ -136,19 +136,20 @@ export interface SettingsStore {
   state: Pick<ReadonlyStore<Settings>, 'get' | 'subscribe'>
   get: () => Settings
   update: (patch: Partial<Settings>) => void
-  onChange: (listener: (settings: Settings) => void) => void
+  /** Calls `listener` after each update with the new settings and the ones the update set. */
+  onChange: (listener: (settings: Settings, changed: Partial<Settings>) => void) => void
 }
 
 export function createSettingsStore(): SettingsStore {
   const state = createStore<Settings>({ ...DEFAULT_SETTINGS, ...readJsonSetting<Partial<Settings>>(STORAGE_KEY, {}) })
-  const listeners: ((settings: Settings) => void)[] = []
+  const listeners: ((settings: Settings, changed: Partial<Settings>) => void)[] = []
   return {
     state,
     get: () => state.get(),
     update(patch) {
       state.setState((previous) => ({ ...previous, ...patch }))
       writeSetting(STORAGE_KEY, JSON.stringify(state.get()))
-      for (const listener of listeners) listener(state.get())
+      for (const listener of listeners) listener(state.get(), patch)
     },
     onChange(listener) {
       listeners.push(listener)

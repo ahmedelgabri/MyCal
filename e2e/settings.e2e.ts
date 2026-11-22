@@ -1,4 +1,4 @@
-import type { ElectronApplication } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 
 import {
   clickMenuItem,
@@ -101,6 +101,32 @@ test('changes the theme, and keeps it', async ({ app, page }) => {
   await expect(pane.getByText('Pebble: soft, round, one violet.')).toBeVisible()
   await page.reload()
   await expect.poll(font).toContain('Figtree')
+})
+
+/** Counts the nodes added to or taken from the calendar from now on. A redraw of the calendar changes hundreds. */
+async function watchCalendar(page: Page): Promise<() => Promise<number>> {
+  await page.locator('#calendar').evaluate((calendar) => {
+    const seen = { changes: 0 }
+    Object.assign(window, { calendarChanges: seen })
+    new MutationObserver((records) => {
+      seen.changes += records.length
+    }).observe(calendar, { subtree: true, childList: true })
+  })
+  return async () =>
+    page.evaluate(() => (window as unknown as { calendarChanges: { changes: number } }).calendarChanges.changes)
+}
+
+test('changes the theme and light or dark without drawing the calendar again', async ({ app, page }) => {
+  await expect(page.locator('.nt-slot-label', { hasText: '08:00' })).toBeVisible()
+  await openSettings(app)
+  const pane = await settingsAt(page, 'Appearance')
+  const changes = await watchCalendar(page)
+  // Not Pebble: its calendar is a smaller card, and a new size draws the calendar again, as a resize does.
+  await choose(pane, 'Theme', 'Daylight')
+  await choose(pane, 'Light or dark', 'Dark')
+  // The main process has the new appearance, so everything the change started has run.
+  await expect.poll(async () => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark')
+  expect(await changes()).toBe(0)
 })
 
 test('animates as macOS says until told otherwise, and has a faster feel', async ({ app, page }) => {
