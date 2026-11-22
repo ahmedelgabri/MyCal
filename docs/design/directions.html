@@ -527,6 +527,16 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
 .days { display: flex; gap: 5px; }
 .days span { width: 28px; height: 28px; border-radius: var(--r-m); display: grid; place-items: center; font-size: 12px; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-2); }
 .days span.on { background: var(--accent); color: var(--on-accent); box-shadow: none; font-weight: 600; }
+/* Block on several calendars: a check per calendar, and on a checked one how much it shows. */
+.block-list { display: grid; gap: 1px; margin-top: 12px; max-height: 260px; overflow-y: auto; }
+.block-list .group-name { margin-top: 8px; }
+.block-list .group-name:first-child { margin-top: 0; }
+.block-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 9px; min-height: 32px; padding: 3px 6px; border-radius: var(--r-s); cursor: pointer; }
+.block-row:hover { background: var(--hover); }
+.block-row .goes { font-size: 12px; color: var(--bad); }
+.block-row .faint { font-size: 12px; }
+.seg.small button { padding: 2px 8px; font-size: 12px; }
+.dialog > p.block-note { margin: 14px 0 0; color: var(--text-2); font-size: 12px; }
 .radios { display: grid; gap: 6px; margin-top: 10px; }
 .radio { display: grid; grid-template-columns: 16px 1fr; gap: 0 10px; padding: 9px 11px; border-radius: var(--r-m); box-shadow: inset 0 0 0 1px var(--line); align-items: start; }
 .radio::before { content: ""; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--text-3); margin-top: 1px; }
@@ -1044,15 +1054,19 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
       <figure>
         <div class="backdrop"><div class="pop dialog">
           <h3>Block “Design review”</h3>
-          <p>Puts a copy of this time on another calendar, so people who see only that calendar know you are busy.</p>
-          <button class="field" style="--ev:var(--ev-red)"><span class="dot"></span><span class="grow">Home <span class="faint">iCloud, on this Mac</span></span><svg class="i faint"><use href="#i-updown"/></svg></button>
-          <div class="radios">
-            <div class="radio on"><span>Busy</span><small>Shows only “Busy” and the time</small></div>
-            <div class="radio"><span>Copy details</span><small>Shows the title, location and description</small></div>
+          <p>Puts this time on other calendars, so people who see only one of them know you are busy.</p>
+          <div class="block-list">
+            <div class="group-name">lena@studio.example <small>Google</small></div>
+            <div class="block-row" role="checkbox" aria-checked="true" style="--ev:var(--ev-green)"><span class="check"><svg viewBox="0 0 16 16"><use href="#i-check"/></svg></span><span>Team offsites</span><div class="seg small"><button aria-pressed="false">Busy</button><button aria-pressed="true">Details</button></div></div>
+            <div class="block-row" role="checkbox" aria-checked="false" style="--ev:var(--ev-amber)"><span class="check off"></span><span>Clients</span><span></span></div>
+            <div class="group-name">iCloud <small>This Mac</small></div>
+            <div class="block-row" role="checkbox" aria-checked="true" style="--ev:var(--ev-red)"><span class="check"><svg viewBox="0 0 16 16"><use href="#i-check"/></svg></span><span>Home</span><div class="seg small"><button aria-pressed="true">Busy</button><button aria-pressed="false">Details</button></div></div>
+            <div class="block-row" role="checkbox" aria-checked="true" data-had="busy" style="--ev:var(--ev-violet)"><span class="check"><svg viewBox="0 0 16 16"><use href="#i-check"/></svg></span><span>Family <span class="faint">blocked already</span></span><div class="seg small"><button aria-pressed="true">Busy</button><button aria-pressed="false">Details</button></div></div>
           </div>
-          <div class="foot"><span class="spacer"></span><button class="btn">Cancel</button><button class="btn primary">Block time</button></div>
+          <p class="block-note"><b>Busy</b> shows only the time. <b>Details</b> copies the title, place and notes.</p>
+          <div class="foot"><span class="spacer"></span><button class="btn">Cancel</button><button class="btn primary">Block on 2 calendars</button></div>
         </div></div>
-        <figcaption><b>Block time on another calendar.</b>Two choices with a line of explanation each are drawn as cards: the whole card is the target.</figcaption>
+        <figcaption><b>Block time on other calendars.</b>One or more at once. A checked calendar shows a switch: Busy, the default, or Details. The event's own calendar is not listed. A calendar that has a block of it already is listed checked, with its mode; unticked, it says the block goes, and a new mode replaces the block. The button says what will happen: "Block on 2 calendars", "Remove 1 block", or "Save changes" for both; it waits for a change.</figcaption>
       </figure>
 
       <figure>
@@ -1792,6 +1806,45 @@ repaint()
   for (const b of document.querySelectorAll('[data-step]'))
     b.addEventListener('click', () => { week = Math.max(0, Math.min(WEEKS.length - 1, week + Number(b.dataset.step))); show() })
   show(); apply()
+}
+</script>
+<script>
+// Block on several calendars: try it in the mockup.
+for (const list of document.querySelectorAll('.block-list')) {
+  const dialog = list.closest('.dialog')
+  const button = dialog.querySelector('.btn.primary')
+  const CHECK = '<svg viewBox="0 0 16 16"><use href="#i-check"/></svg>'
+  const toggle = (mode) =>
+    `<div class="seg small"><button aria-pressed="${mode === 'busy'}">Busy</button><button aria-pressed="${mode === 'details'}">Details</button></div>`
+  const modeOf = (row) => (row.querySelector('.seg.small button[aria-pressed="true"]')?.textContent ?? '').toLowerCase()
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+  const update = () => {
+    const rows = [...list.querySelectorAll('.block-row')]
+    const on = (row) => row.getAttribute('aria-checked') === 'true'
+    const added = rows.filter((row) => on(row) && !row.dataset.had).length
+    const removed = rows.filter((row) => !on(row) && row.dataset.had).length
+    const changed = rows.filter((row) => on(row) && row.dataset.had && modeOf(row) !== row.dataset.had).length
+    const kinds = [added, removed, changed].filter((n) => n > 0).length
+    button.textContent =
+      kinds === 0 ? 'Block time' : kinds > 1 || changed > 0 ? 'Save changes' : added > 0 ? `Block on ${plural(added, 'calendar', 'calendars')}` : `Remove ${plural(removed, 'block', 'blocks')}`
+    button.disabled = kinds === 0
+  }
+  list.addEventListener('click', (e) => {
+    const mode = e.target.closest('.seg.small button')
+    if (mode) {
+      for (const b of mode.parentElement.children) b.setAttribute('aria-pressed', String(b === mode))
+      update()
+      return
+    }
+    const row = e.target.closest('.block-row')
+    if (!row) return
+    const on = row.getAttribute('aria-checked') !== 'true'
+    row.setAttribute('aria-checked', String(on))
+    row.children[0].outerHTML = on ? `<span class="check">${CHECK}</span>` : '<span class="check off"></span>'
+    row.children[2].outerHTML = on ? toggle(row.dataset.had ?? 'busy') : row.dataset.had ? '<span class="goes">Removes the block</span>' : '<span></span>'
+    update()
+  })
+  update()
 }
 </script>
 </body>
