@@ -11,7 +11,7 @@ import { Segmented } from '../Choices'
 import type { Choice } from '../Choices'
 import { DialogActions } from '../Dialog'
 import { TextArea, TextField } from '../Field'
-import { calendarOptions, FormDialog } from './FormDialog'
+import { calendarOptions, FormDialog, SaveActions } from './FormDialog'
 import type { Close } from './FormDialog'
 
 /** One line of text, such as a name. `close` gets the trimmed text. */
@@ -74,12 +74,7 @@ export function TextPrompt({
             }}
           />
         )}
-        <DialogActions>
-          <Button onClick={() => close(null)}>Cancel</Button>
-          <Button look="primary" type="submit">
-            Save
-          </Button>
-        </DialogActions>
+        <SaveActions onCancel={() => close(null)} />
       </form>
     </FormDialog>
   )

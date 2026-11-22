@@ -8,6 +8,7 @@ import type { CalendarHandle } from '../../calendar-view'
 import { addDays } from '../../panning'
 import { DEFAULT_SETTINGS } from '../../settings'
 import { sidebarGroups } from '../../sidebar-order'
+import { useStoryListProps } from './calendar-list-story'
 import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
 import { Logo } from './Logo'
 import { MiniMonth } from './MiniMonth'
@@ -129,8 +130,8 @@ function Window({ bare = false }: { bare?: boolean }): JSX.Element {
   const [shown, setShown] = useState<ShownDates | null>(null)
   const [month, setMonth] = useState(new Date())
   const [hidden, setHidden] = useState<string[]>([])
-  const [collapsed, setCollapsed] = useState<string[]>([])
   const [order, setOrder] = useState<string[]>([])
+  const listProps = useStoryListProps()
   const [events] = useState(week)
   // The calendar asks these when it draws, not when this component does.
   const state = useRef({ hidden })
@@ -158,14 +159,11 @@ function Window({ bare = false }: { bare?: boolean }): JSX.Element {
         </div>
         <div className="sidebar-scroll">
           <CalendarList
+            {...listProps}
             groups={sidebarGroups(LISTED, order)}
             errors={[]}
             mac={{ access: 'granted', calendars: LISTED.mac }}
             isVisible={(id) => !hidden.includes(id)}
-            isCollapsed={(key) => collapsed.includes(key)}
-            onCollapse={(key) => {
-              setCollapsed((now) => (now.includes(key) ? now.filter((k) => k !== key) : [...now, key]))
-            }}
             colorOf={(id) => COLORS[id] ?? '#7b8494'}
             onToggle={(id) => {
               const next = hidden.includes(id) ? hidden.filter((other) => other !== id) : [...hidden, id]
@@ -174,17 +172,6 @@ function Window({ bare = false }: { bare?: boolean }): JSX.Element {
               calendar.current?.redraw()
             }}
             onReorder={setOrder}
-            onAddAccount={nothing}
-            onRemoveAccount={nothing}
-            onAdd={nothing}
-            onRemoveFeed={nothing}
-            onLookUpPerson={nothing}
-            onRemovePerson={nothing}
-            onSavePerson={nothing}
-            onColor={nothing}
-            onImport={nothing}
-            onRequestMacAccess={nothing}
-            onOpenMacSettings={nothing}
           />
         </div>
         <SyncLine

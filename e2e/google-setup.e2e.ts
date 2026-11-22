@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { accountFlow, day, desktop, EMAIL, expect, test, today, calendarEvents } from './app'
+import { accountFlow, day, desktop, EMAIL, expect, MAC_HOME, macEvent, test, calendarEvents } from './app'
 
 const welcomeOf = (page: Page): Locator => page.getByRole('dialog', { name: 'Welcome to MyCal' })
 
@@ -103,24 +103,7 @@ test.describe('only calendars on this Mac, in a build without a Google client', 
   test.use({
     hasGoogleClient: false,
     welcome: true,
-    macCalendar: {
-      status: 'notDetermined',
-      calendars: [{ id: 'home', title: 'Home', source: 'iCloud', color: '#ff2d55', writable: true }],
-      events: [
-        {
-          id: 'dentist',
-          calendarId: 'home',
-          title: 'Dentist',
-          start: today(15),
-          end: today(16),
-          allDay: false,
-          busy: true,
-          recurring: false,
-          editable: true,
-        },
-      ],
-      writes: [],
-    },
+    macCalendar: { ...MAC_HOME, status: 'notDetermined', events: [macEvent('dentist', 'Dentist', 15, 16)] },
   })
 
   test('picks the calendars on this Mac: macOS is asked, the calendars show, and the last step counts them', async ({

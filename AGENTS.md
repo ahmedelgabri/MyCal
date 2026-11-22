@@ -13,7 +13,7 @@ MyCal is a personal macOS calendar app: Electron, TypeScript, React (with @effec
 
 - Use the Nix dev shell (`direnv` or `nix develop`). Install nothing globally.
 - The repo uses `jj`, not `git`. Make small, atomic commits with Conventional Commits messages.
-- `pnpm check` must pass before a commit: types, oxlint, workflow lint, format check, unused code (knip) and tests.
+- `pnpm check` must pass before a commit: types, oxlint, workflow lint, format check, unused code (knip), copied code (jscpd) and tests.
 - Keep the repo free of personal details, such as employers or work machines.
 - Add packages as dev dependencies (`pnpm add -D`). Vite bundles everything the app imports into `out/`; electron-builder would also copy every package under `dependencies` into the app, unused.
 - In the renderer, code that touches the DOM is React: a component or a hook, with refs and effects. Plain modules are for logic with no DOM. `docs/DECISIONS.md` has the exceptions.

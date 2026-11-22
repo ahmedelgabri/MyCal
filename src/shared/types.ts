@@ -216,8 +216,8 @@ const SpecialEventSchema = Schema.Union([
 ])
 export type SpecialEvent = typeof SpecialEventSchema.Type
 
-/** What can be written to an event. Dates follow CalendarEvent: instants, or `YYYY-MM-DD` when all-day. */
-export const EventFieldsSchema = Schema.Struct({
+/** What every event that MyCal writes has. Dates follow CalendarEvent: instants, or `YYYY-MM-DD` when all-day. */
+const EventBasicsSchema = Schema.Struct({
   title: Schema.String,
   start: Schema.String,
   end: Schema.String,
@@ -225,6 +225,11 @@ export const EventFieldsSchema = Schema.Struct({
   busy: Schema.Boolean,
   location: Schema.optional(Schema.String),
   description: Schema.optional(Schema.String),
+})
+
+/** What can be written to an event. */
+export const EventFieldsSchema = Schema.Struct({
+  ...EventBasicsSchema.fields,
   /** Set when creating one of Google's special event types; a plain event has none. */
   special: Schema.optional(SpecialEventSchema),
   /**
@@ -371,14 +376,7 @@ export type ImportedSeries = typeof ImportedSeriesSchema.Type
 /** An event read from an .ics file: what the import shows, and what it writes to a calendar. */
 export const ImportedEventSchema = Schema.Struct({
   uid: Schema.String,
-  title: Schema.String,
-  /** As in CalendarEvent: instants, or `YYYY-MM-DD` when all-day. */
-  start: Schema.String,
-  end: Schema.String,
-  allDay: Schema.Boolean,
-  busy: Schema.Boolean,
-  location: Schema.optional(Schema.String),
-  description: Schema.optional(Schema.String),
+  ...EventBasicsSchema.fields,
   /** The time zone the file gives the start. A series needs it to keep its hour across a clock change. */
   timeZone: Schema.optional(Schema.String),
   /** How many people the file invites. They are shown, not copied. */

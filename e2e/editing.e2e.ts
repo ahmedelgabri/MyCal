@@ -5,27 +5,32 @@ import {
   boxOf,
   choose,
   chooseFromMenu,
+  deleteEvent,
   dragDown,
   EMAIL,
   expect,
+  FAMILY,
+  HOME,
   hourHeight,
   lastLane,
+  MAC_HOME,
+  macEvent,
+  openEditEvent,
+  openNewEvent,
   pick,
   signIn,
   test,
+  timedEvent,
   today,
   calendarEvents,
   eventDetails,
   WORKING_LOCATION,
 } from './app'
-import type { FakeGoogle } from './fake-google'
+import type { FakeCalendar, FakeGoogle } from './fake-google'
 
 test('moves an event to another calendar of the same account', async ({ page, google }) => {
   await signIn(page)
-  await calendarEvents(page, 'Standup').click()
-  await page.getByRole('button', { name: 'Edit' }).click()
-
-  const dialog = page.getByRole('dialog')
+  const dialog = await openEditEvent(page, 'Standup')
   await pick(dialog, 'Calendar', 'Team')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
@@ -39,16 +44,12 @@ test('moves an event to another calendar of the same account', async ({ page, go
 test('offers no other calendars for an event whose account has only one', async ({ page, google }) => {
   google.calendars.splice(1)
   await signIn(page)
-  await calendarEvents(page, 'Standup').click()
-  await page.getByRole('button', { name: 'Edit' }).click()
-  await expect(page.getByRole('dialog').getByLabel('Calendar')).toHaveCount(0)
+  await expect((await openEditEvent(page, 'Standup')).getByLabel('Calendar')).toHaveCount(0)
 })
 
 test('creates an event from the form', async ({ page, google }) => {
   await signIn(page)
-  const lane = await lastLane(page)
-  await lane.dblclick({ position: { x: 20, y: 300 } })
-  const dialog = page.getByRole('dialog')
+  const dialog = await openNewEvent(page)
   await dialog.getByPlaceholder('Add title').fill('Dentist')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
@@ -58,38 +59,27 @@ test('creates an event from the form', async ({ page, google }) => {
 
 test('renames an event, then deletes it after confirming', async ({ page, google }) => {
   await signIn(page)
-  await calendarEvents(page, 'Standup').click()
-  await page.getByRole('button', { name: 'Edit' }).click()
-  const dialog = page.getByRole('dialog')
+  const dialog = await openEditEvent(page, 'Standup')
   await dialog.getByPlaceholder('Add title').fill('Daily standup')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(calendarEvents(page, 'Daily standup')).toBeVisible()
 
   const ids = (): string[] => eventIds(google)
-  const remove = async (): Promise<void> => {
-    await calendarEvents(page, 'Daily standup').click()
-    await page.getByRole('button', { name: 'Delete' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
-    await expect(calendarEvents(page, 'Daily standup')).toHaveCount(0)
-  }
   // Gone from the screen at once, and back with "Undo": the account never heard of it.
-  await remove()
+  await deleteEvent(page, 'Daily standup')
   await expect(page.locator('#toast')).toContainText('Deleted “Daily standup”')
   await page.locator('#toast').getByRole('button', { name: 'Undo' }).click()
   await expect(calendarEvents(page, 'Daily standup')).toBeVisible()
   expect(ids()).toContain('standup')
 
-  await remove()
+  await deleteEvent(page, 'Daily standup')
   await expect.poll(ids, AFTER_UNDO).not.toContain('standup')
   expect(google.writes.filter((write) => write.method === 'DELETE')).toHaveLength(1)
 })
 
 test('deletes an invitation from someone else from the calendar, and emails no one', async ({ page, google }) => {
   google.calendars[0]?.events.push({
-    id: 'theirs',
-    summary: 'Their meeting',
-    start: { dateTime: today(15) },
-    end: { dateTime: today(16) },
+    ...timedEvent('theirs', 'Their meeting', 15, 16),
     organizer: { email: 'ann@example.com' },
     attendees: [
       { email: 'ann@example.com', organizer: true, responseStatus: 'accepted' },
@@ -97,11 +87,8 @@ test('deletes an invitation from someone else from the calendar, and emails no o
     ],
   })
   await signIn(page)
-  await calendarEvents(page, 'Their meeting').click()
-  await page.getByRole('button', { name: 'Delete' }).click()
   // Asked only whether to delete: the guests are the organizer's to email.
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
-  await expect(calendarEvents(page, 'Their meeting')).toHaveCount(0)
+  await deleteEvent(page, 'Their meeting')
 
   await expect.poll(() => eventIds(google), AFTER_UNDO).not.toContain('theirs')
   expect(google.writes.filter((write) => write.method === 'DELETE')).toMatchObject([{ sendUpdates: null }])
@@ -109,20 +96,14 @@ test('deletes an invitation from someone else from the calendar, and emails no o
 
 test('sends a delete that still waits for "Undo" when the window goes', async ({ page, google }) => {
   await signIn(page)
-  await calendarEvents(page, 'Standup').click()
-  await page.getByRole('button', { name: 'Delete' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
-  await expect(calendarEvents(page, 'Standup')).toHaveCount(0)
+  await deleteEvent(page, 'Standup')
   await page.reload()
   await expect.poll(() => eventIds(google), { timeout: 2000 }).not.toContain('standup')
 })
 
 test('sends a delete that still waits for "Undo" before MyCal quits', async ({ app, page, google }) => {
   await signIn(page)
-  await calendarEvents(page, 'Standup').click()
-  await page.getByRole('button', { name: 'Delete' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
-  await expect(calendarEvents(page, 'Standup')).toHaveCount(0)
+  await deleteEvent(page, 'Standup')
   google.writeDelayMs = 300
   const gone = new Promise((resolve) => {
     app.process().once('exit', resolve)
@@ -138,18 +119,9 @@ test('blocks an event on two calendars at once, then removes one block and chang
   page,
   google,
 }) => {
-  google.calendars.push({
-    id: 'clients',
-    summary: 'Clients',
-    backgroundColor: '#f09300',
-    accessRole: 'owner',
-    events: [],
-  })
+  google.calendars.push(clientsCalendar())
   await signIn(page)
-  await calendarEvents(page, 'Lunch').click()
-  await page.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Block on…' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Block “Lunch”' })
+  const dialog = await openBlockOn(page, 'Lunch')
   await expect(dialog.getByRole('button', { name: 'Block time' })).toBeDisabled()
   await calendarLine(dialog, 'Team').click()
   await calendarLine(dialog, 'Clients').click()
@@ -185,18 +157,9 @@ test('keeps a block with its event when the event goes to another calendar and i
   page,
   google,
 }) => {
-  google.calendars.push({
-    id: 'clients',
-    summary: 'Clients',
-    backgroundColor: '#f09300',
-    accessRole: 'owner',
-    events: [],
-  })
+  google.calendars.push(clientsCalendar())
   await signIn(page)
-  await calendarEvents(page, 'Lunch').click()
-  await page.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Block on…' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Block “Lunch”' })
+  const dialog = await openBlockOn(page, 'Lunch')
   await calendarLine(dialog, 'Team').click()
   await dialog.getByRole('button', { name: 'Block on 1 calendar' }).click()
   await expect.poll(() => summaries(google, 'team')).toEqual(['Busy'])
@@ -210,9 +173,7 @@ test('keeps a block with its event when the event goes to another calendar and i
 
 test('creates an out of office event with its decline options', async ({ page, google }) => {
   await signIn(page)
-  const lane = await lastLane(page)
-  await lane.dblclick({ position: { x: 20, y: 300 } })
-  const dialog = page.getByRole('dialog')
+  const dialog = await openNewEvent(page)
   // The type is asked for less often, so it waits behind "More options".
   await dialog.getByRole('button', { name: 'More options' }).click()
   await dialog.getByRole('radio', { name: 'Out of office' }).click()
@@ -237,9 +198,7 @@ test('creates an out of office event with its decline options', async ({ page, g
 
 test('creates a working location, and offers types only on the main calendar', async ({ page, google }) => {
   await signIn(page)
-  const lane = await lastLane(page)
-  await lane.dblclick({ position: { x: 20, y: 300 } })
-  const dialog = page.getByRole('dialog')
+  const dialog = await openNewEvent(page)
   await dialog.getByRole('button', { name: 'More options' }).click()
   await pick(dialog, 'Calendar', 'Team')
   await expect(dialog.getByRole('radiogroup', { name: 'Type' })).toHaveCount(0)
@@ -300,15 +259,13 @@ test('invites guests to a new event, and removes one later without losing the ot
   google,
 }) => {
   await signIn(page)
-  const lane = await lastLane(page)
-  await lane.dblclick({ position: { x: 20, y: 300 } })
-  const dialog = page.getByRole('dialog')
-  await dialog.getByPlaceholder('Add title').fill('Planning')
-  await dialog.getByLabel('Add a guest').fill('ada@example.com')
-  await dialog.getByLabel('Add a guest').press('Enter')
+  const form = await openNewEvent(page)
+  await form.getByPlaceholder('Add title').fill('Planning')
+  await form.getByLabel('Add a guest').fill('ada@example.com')
+  await form.getByLabel('Add a guest').press('Enter')
   // An address still in the field when saving counts too.
-  await dialog.getByLabel('Add a guest').fill('grace@example.com')
-  await dialog.getByRole('button', { name: 'Save' }).click()
+  await form.getByLabel('Add a guest').fill('grace@example.com')
+  await form.getByRole('button', { name: 'Save' }).click()
   await page
     .getByRole('dialog', { name: 'Email an invitation to the guests?' })
     .getByRole('button', { name: 'Send', exact: true })
@@ -319,10 +276,9 @@ test('invites guests to a new event, and removes one later without losing the ot
 
   accept(attendees(), 'grace@example.com')
   await page.reload()
-  await calendarEvents(page, 'Planning').click()
-  await page.getByRole('button', { name: 'Edit' }).click()
-  await dialog.getByRole('button', { name: 'Remove ada@example.com' }).click()
-  await dialog.getByRole('button', { name: 'Save' }).click()
+  const edit = await openEditEvent(page, 'Planning')
+  await edit.getByRole('button', { name: 'Remove ada@example.com' }).click()
+  await edit.getByRole('button', { name: 'Save' }).click()
   await page
     .getByRole('dialog', { name: 'Email the guests about this change?' })
     .getByRole('button', { name: 'Don’t send' })
@@ -374,8 +330,7 @@ test('moves an event by dragging it, and makes it longer by dragging its lower e
 
 test('keeps a changed event form open on a click outside it, and asks before Escape discards it', async ({ page }) => {
   await signIn(page)
-  await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
-  const form = page.getByRole('dialog', { name: 'New event' })
+  const form = await openNewEvent(page)
   await form.getByPlaceholder('Add title').fill('Dentist')
 
   // By position: a press outside a dialog goes to the layer behind it.
@@ -392,7 +347,7 @@ test('keeps a changed event form open on a click outside it, and asks before Esc
   await expect(form).toBeHidden()
 
   // An untouched form closes at once.
-  await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
+  await openNewEvent(page)
   await expect(form).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -400,9 +355,7 @@ test('keeps a changed event form open on a click outside it, and asks before Esc
 
 test('says what is wrong under the field it is about, and keeps the form open', async ({ page }) => {
   await signIn(page)
-  await calendarEvents(page, 'Standup').click()
-  await page.getByRole('button', { name: 'Edit' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Edit event' })
+  const dialog = await openEditEvent(page, 'Standup')
   await dialog.getByLabel('End time').fill('08:00')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog.getByRole('alert')).toHaveText('The event must end after it starts.')
@@ -412,25 +365,9 @@ test('says what is wrong under the field it is about, and keeps the form open', 
 test.describe('a block of an event on this Mac', () => {
   test.use({
     macCalendar: {
-      status: 'granted',
-      calendars: [
-        { id: 'home', title: 'Home', source: 'iCloud', color: '#ff2d55', writable: true },
-        { id: 'family', title: 'Family', source: 'iCloud', color: '#34c759', writable: true },
-      ],
-      events: [
-        {
-          id: `dentist@${Date.parse(today(15)) / 1000}`,
-          calendarId: 'home',
-          title: 'Dentist',
-          start: today(15),
-          end: today(16),
-          allDay: false,
-          busy: true,
-          recurring: false,
-          editable: true,
-        },
-      ],
-      writes: [],
+      ...MAC_HOME,
+      calendars: [HOME, FAMILY],
+      events: [macEvent(`dentist@${Date.parse(today(15)) / 1000}`, 'Dentist', 15, 16)],
     },
   })
 
@@ -439,11 +376,7 @@ test.describe('a block of an event on this Mac', () => {
     google,
   }) => {
     await signIn(page)
-    const dentist = calendarEvents(page, 'Dentist')
-    await dentist.click()
-    await page.getByRole('button', { name: 'More' }).click()
-    await page.getByRole('menuitem', { name: 'Block on…' }).click()
-    const dialog = page.getByRole('dialog')
+    const dialog = await openBlockOn(page, 'Dentist')
     await calendarLine(dialog, 'Team').click()
     await dialog.getByRole('button', { name: 'Block on 1 calendar' }).click()
     await expect.poll(() => teamBlockStart(google)).toBe(Date.parse(today(15)))
@@ -461,21 +394,12 @@ test.describe('a block of an event on this Mac', () => {
 
 test.describe('a block on a Mac calendar that fails', () => {
   test.use({
-    macCalendar: {
-      status: 'granted',
-      fails: ['create'],
-      calendars: [{ id: 'family', title: 'Family', source: 'iCloud', color: '#34c759', writable: true }],
-      events: [],
-      writes: [],
-    },
+    macCalendar: { ...MAC_HOME, fails: ['create'], calendars: [FAMILY] },
   })
 
   test('does not stop the block on the other calendar, and names the one that failed', async ({ page, google }) => {
     await signIn(page)
-    await calendarEvents(page, 'Lunch').click()
-    await page.getByRole('button', { name: 'More' }).click()
-    await page.getByRole('menuitem', { name: 'Block on…' }).click()
-    const dialog = page.getByRole('dialog')
+    const dialog = await openBlockOn(page, 'Lunch')
     await calendarLine(dialog, 'Team').click()
     await calendarLine(dialog, 'Family').click()
     await dialog.getByRole('button', { name: 'Block on 2 calendars' }).click()
@@ -483,6 +407,23 @@ test.describe('a block on a Mac calendar that fails', () => {
     await expect.poll(() => summaries(google, 'team')).toEqual(['Busy'])
   })
 })
+
+/** A second calendar of the account to block on, empty. */
+const clientsCalendar = (): FakeCalendar => ({
+  id: 'clients',
+  summary: 'Clients',
+  backgroundColor: '#f09300',
+  accessRole: 'owner',
+  events: [],
+})
+
+/** Opens the dialog that blocks the time of an event on other calendars, from the event's details. */
+async function openBlockOn(page: Page, title: string): Promise<Locator> {
+  await calendarEvents(page, title).click()
+  await page.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Block on…' }).click()
+  return page.getByRole('dialog', { name: `Block “${title}”` })
+}
 
 /** A calendar's line in the block dialog: a click on it ticks or unticks the calendar. */
 const calendarLine = (dialog: Locator, name: string): Locator => dialog.locator('label', { hasText: name })
@@ -498,9 +439,7 @@ function teamBlockStart(google: FakeGoogle): number {
 
 /** Gives an event a new start and end time today, and maybe a new calendar, through its form. */
 async function moveTo(page: Page, title: string, start: string, end: string, calendar?: string): Promise<void> {
-  await calendarEvents(page, title).click()
-  await page.getByRole('button', { name: 'Edit' }).click()
-  const form = page.getByRole('dialog', { name: 'Edit event' })
+  const form = await openEditEvent(page, title)
   await form.getByLabel('Start time').fill(start)
   await form.getByLabel('End time').fill(end)
   if (calendar !== undefined) await pick(form, 'Calendar', calendar)

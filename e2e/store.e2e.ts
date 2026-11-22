@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { expect, signIn, test, today, calendarEvents, EVENT, sidebar } from './app'
+import { expect, signIn, test, timedEvent, calendarEvents, EVENT, sidebar } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** Changes an event on the fake server directly, as an edit in Google Calendar would. */
@@ -55,12 +55,7 @@ test('draws only the event that changed, and leaves the others as they are', asy
 })
 
 test('leaves the other events as they are when a calendar is hidden', async ({ page, google }) => {
-  google.calendars[1]?.events.push({
-    id: 'retro',
-    summary: 'Retro',
-    start: { dateTime: today(15) },
-    end: { dateTime: today(16) },
-  })
+  google.calendars[1]?.events.push(timedEvent('retro', 'Retro', 15, 16))
   await signIn(page)
   const lunch = calendarEvents(page, 'Lunch')
   await expect(lunch).toBeVisible()
@@ -109,12 +104,7 @@ test("draws the events in their calendar's color from the start, also when the c
   page,
   google,
 }) => {
-  google.calendars[1]?.events.push({
-    id: 'retro',
-    summary: 'Retro',
-    start: { dateTime: today(15) },
-    end: { dateTime: today(16) },
-  })
+  google.calendars[1]?.events.push(timedEvent('retro', 'Retro', 15, 16))
   await signIn(page)
   await expect(calendarEvents(page, 'Retro')).toBeVisible()
   const atFirst = await colors(page)

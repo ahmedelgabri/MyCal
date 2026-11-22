@@ -21,19 +21,21 @@ MAIN_VITE_GOOGLE_CLIENT_ID=
 MAIN_VITE_GOOGLE_CLIENT_SECRET=
 ```
 
-| Command                | What it does                                                         |
-| ---------------------- | -------------------------------------------------------------------- |
-| `pnpm dev`             | Run the app with hot reload                                          |
-| `pnpm start`           | Build and run the production bundle                                  |
-| `pnpm dist`            | Build `dist/MyCal-<version>-arm64.dmg`                               |
-| `pnpm test`            | Run unit tests                                                       |
-| `pnpm test:e2e`        | Build, then run end-to-end tests against fake calendar data          |
-| `pnpm test:packaged`   | Start the app from `dist/` and check that its window opens           |
-| `pnpm storybook`       | Show the components by themselves, at localhost:6006                 |
-| `pnpm build:storybook` | Build that page into `storybook-static/`                             |
-| `pnpm unused`          | Files, exports and packages nothing uses (knip)                      |
-| `pnpm copies`          | Copied blocks of code (jscpd)                                        |
-| `pnpm check`           | Types, linters, format check, unused code and tests, as CI runs them |
+| Command                | What it does                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `pnpm dev`             | Run the app with hot reload                                                      |
+| `pnpm start`           | Build and run the production bundle                                              |
+| `pnpm dist`            | Build `dist/MyCal-<version>-arm64.dmg`                                           |
+| `pnpm test`            | Run unit tests                                                                   |
+| `pnpm test:e2e`        | Build, then run end-to-end tests against fake calendar data                      |
+| `pnpm test:packaged`   | Start the app from `dist/` and check that its window opens                       |
+| `pnpm storybook`       | Show the components by themselves, at localhost:6006                             |
+| `pnpm build:storybook` | Build that page into `storybook-static/`                                         |
+| `pnpm unused`          | Files, exports and packages nothing uses (knip)                                  |
+| `pnpm copies`          | Copied blocks of code (jscpd); see below                                         |
+| `pnpm check`           | Types, linters, format check, unused and copied code, and tests, as CI runs them |
+
+`pnpm copies` fails on any block of 5 lines or more that is in two places in `src`, `e2e` or `scripts`. Put the code in one place that both use. A copy kept on purpose goes between `jscpd:ignore-start` and `jscpd:ignore-end` comments, with the reason in the first one; `themes.css` and `motion.css` have the examples.
 
 Notes for coding agents are in [AGENTS.md](../AGENTS.md).
 

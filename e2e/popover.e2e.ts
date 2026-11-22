@@ -1,4 +1,4 @@
-import { expect, signIn, test, today, calendarEvents, eventDetails, EVENT, GRID, boxOf } from './app'
+import { expect, signIn, test, timedEvent, today, calendarEvents, eventDetails, EVENT, GRID, boxOf } from './app'
 
 test('names the meeting app on the join button, from a link in the location', async ({ page, google }) => {
   google.calendars[0]?.events.push({
@@ -140,10 +140,7 @@ test('lists the guests with their answers, and marks a meeting the only other gu
 
 test('leaves an event that guests may change to Google Calendar, and says so', async ({ page, google }) => {
   google.calendars[0]?.events.push({
-    id: 'theirs',
-    summary: 'Their meeting',
-    start: { dateTime: today(15) },
-    end: { dateTime: today(16) },
+    ...timedEvent('theirs', 'Their meeting', 15, 16),
     organizer: { email: 'ann@example.com' },
     guestsCanModify: true,
     htmlLink: 'https://calendar.google.com/calendar/event?eid=theirs',

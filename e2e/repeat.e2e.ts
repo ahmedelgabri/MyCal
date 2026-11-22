@@ -1,6 +1,6 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
-import { AFTER_UNDO, expect, lastLane, pick, signIn, test, today, calendarEvents } from './app'
+import { AFTER_UNDO, expect, openEditEvent, openNewEvent, pick, signIn, test, today, calendarEvents } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** A weekly series as Google returns it: the series, started long ago, and today's occurrence. */
@@ -26,11 +26,9 @@ function addSeries(google: FakeGoogle, recurrence: string[]): void {
 const recurrenceOf = (google: FakeGoogle): unknown =>
   google.calendars[0]?.events.find((e) => e.id === 'weekly')?.recurrence
 
-async function openForm(page: Page): Promise<ReturnType<Page['getByRole']>> {
+async function openForm(page: Page): Promise<Locator> {
   await signIn(page)
-  await calendarEvents(page, 'Team sync').click()
-  await page.getByRole('button', { name: 'Edit' }).click()
-  return page.getByRole('dialog', { name: 'Edit event' })
+  return openEditEvent(page, 'Team sync')
 }
 
 test('shows the rule of a series; a changed rule goes to the whole series without a question', async ({
@@ -87,8 +85,7 @@ test('leaves a rule it cannot show as it is', async ({ page, google }) => {
 
 test('creates a monthly event on a weekday of the month', async ({ page, google }) => {
   await signIn(page)
-  await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
-  const form = page.getByRole('dialog')
+  const form = await openNewEvent(page)
   await form.getByPlaceholder('Add title').fill('Board')
   await pick(form, 'Repeat', 'Custom…')
   await pick(form, 'Repeat unit', 'months')

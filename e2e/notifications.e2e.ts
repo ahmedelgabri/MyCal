@@ -1,6 +1,16 @@
 import { clickMenuItem, clickNotification, desktop, expect, signIn, test, EVENT, eventDetails, settingsAt } from './app'
+import type { FakeEvent } from './fake-google'
 
 const MEET = 'https://meet.google.com/abc-defg-hij'
+
+/** Half an hour that starts at `start`, in milliseconds, with an alert 10 minutes before it. */
+const review = (start: number): FakeEvent => ({
+  id: 'review',
+  summary: 'Review',
+  start: { dateTime: new Date(start).toISOString() },
+  end: { dateTime: new Date(start + 30 * 60_000).toISOString() },
+  reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] },
+})
 
 test('notifies at the alert time; the button joins the meeting and a click opens the event', async ({
   app,
@@ -9,14 +19,7 @@ test('notifies at the alert time; the button joins the meeting and a click opens
 }) => {
   // An alert 10 minutes before the start, due a few seconds from now.
   const start = Date.now() + 10 * 60_000 + 4000
-  google.calendars[0]?.events.push({
-    id: 'review',
-    summary: 'Review',
-    start: { dateTime: new Date(start).toISOString() },
-    end: { dateTime: new Date(start + 30 * 60_000).toISOString() },
-    location: MEET,
-    reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] },
-  })
+  google.calendars[0]?.events.push({ ...review(start), location: MEET })
   await signIn(page)
 
   await expect
@@ -37,13 +40,7 @@ test('notifies at the alert time; the button joins the meeting and a click opens
 
 test('stays quiet for a calendar whose notifications are off', async ({ app, page, google }) => {
   const start = Date.now() + 10 * 60_000 + 6000
-  google.calendars[0]?.events.push({
-    id: 'review',
-    summary: 'Review',
-    start: { dateTime: new Date(start).toISOString() },
-    end: { dateTime: new Date(start + 30 * 60_000).toISOString() },
-    reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }] },
-  })
+  google.calendars[0]?.events.push(review(start))
   await signIn(page)
   await page.locator('[data-source-id$="/e2e@example.com"]').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Turn notifications off' }).click()

@@ -22,14 +22,13 @@ import {
 import type { EventKind, FormField, FormValues } from '../../editing'
 import { Button } from '../Button'
 import { Segmented } from '../Choices'
-import { DialogActions } from '../Dialog'
 import { TextArea, TextField } from '../Field'
 import { Away, CalendarIcon, Clock, Focus, Lines, Office, People, PersonIcon, Pin, Plus, Repeat } from '../icons'
 import { List } from '../List'
 import { SearchList } from '../SearchList'
 import { Switch } from '../Switch'
 import { ContactLine } from './ContactLine'
-import { calendarOptions, FormDialog, Row } from './FormDialog'
+import { calendarOptions, FormDialog, Row, SaveActions } from './FormDialog'
 import type { Close } from './FormDialog'
 
 export interface EditorOptions {
@@ -620,7 +619,7 @@ export function EventForm({
         )}
         <SpecialFields kind={kind} values={values} set={set} text={text} />
         {more && <MoreRows kind={kind} values={values} set={set} />}
-        <DialogActions>
+        <SaveActions onCancel={() => close(null)}>
           {!more && (
             <Button
               look="quiet"
@@ -632,11 +631,7 @@ export function EventForm({
               More options
             </Button>
           )}
-          <Button onClick={() => close(null)}>Cancel</Button>
-          <Button look="primary" type="submit">
-            Save
-          </Button>
-        </DialogActions>
+        </SaveActions>
       </form>
     </FormDialog>
   )

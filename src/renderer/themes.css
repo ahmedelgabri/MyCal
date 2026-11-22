@@ -116,6 +116,7 @@
     0 24px 48px -16px light-dark(#3a2a6e40, #000000b8), 0 4px 12px light-dark(#3a2a6e14, #00000000),
     0 0 0 1px light-dark(#3a2a6e0f, #ffffff0f);
 
+  /* jscpd:ignore-start: the same as Daylight's today, but each theme sets its own controls. */
   --mc-button: var(--mc-surface);
   --mc-input: var(--mc-field);
   --mc-knob: #ffffff;
@@ -125,6 +126,7 @@
   --mc-control-h: 30px;
   --mc-control-h-s: 26px;
   --mc-control-text: 0.8125rem;
+  /* jscpd:ignore-end */
 
   --mc-r-s: 9px;
   --mc-r-m: 12px;
@@ -203,6 +205,7 @@
   --mc-scrim-blur: 0px;
   --mc-shadow: 0 0 0 1px light-dark(#1b1c1926, #ffffff1c), 0 10px 24px -10px light-dark(#1b1c1940, #000000c0);
 
+  /* jscpd:ignore-start: the same as Daylight's today, but each theme sets its own controls. */
   --mc-button: var(--mc-surface);
   --mc-input: var(--mc-field);
   --mc-knob: #ffffff;
@@ -212,6 +215,7 @@
   --mc-control-h: 30px;
   --mc-control-h-s: 26px;
   --mc-control-text: 0.8125rem;
+  /* jscpd:ignore-end */
 
   --mc-r-s: 4px;
   --mc-swatch-r: var(--mc-r-s);

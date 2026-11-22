@@ -2,21 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import type { CalendarEvent } from '../shared/types'
 import { remindersDue, reminderText, stillDue, type Reminder } from './reminders'
+import { at, standup } from './reminders.fixture'
 
-const at = (hour: number, minute = 0): number => Date.UTC(2026, 10, 18, hour, minute)
-const event = (over: Partial<CalendarEvent> = {}): CalendarEvent => ({
-  id: 'standup',
-  sourceId: 'acc/cal',
-  title: 'Standup',
-  start: new Date(at(10)).toISOString(),
-  end: new Date(at(10, 30)).toISOString(),
-  allDay: false,
-  busy: true,
-  recurring: false,
-  editable: true,
-  reminders: [10],
-  ...over,
-})
+const event = (over: Partial<CalendarEvent> = {}): CalendarEvent => ({ ...standup, ...over })
 
 /** The alert times, in minutes before the start, of what is due between 9 and 10. */
 const minutes = (events: CalendarEvent[], callMinutes: number | null): number[] =>

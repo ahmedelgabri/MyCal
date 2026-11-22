@@ -1,0 +1,30 @@
+import { useState } from 'react'
+
+import type { CalendarListProps } from './CalendarList'
+
+const nothing = (): undefined => undefined
+
+/**
+ * The calendar list's props that stories share: a group's calendars fold away and come back, and the
+ * actions that would leave the list do nothing.
+ */
+export function useStoryListProps(): Omit<CalendarListProps, 'isVisible' | 'colorOf' | 'onToggle'> {
+  const [collapsed, setCollapsed] = useState<string[]>([])
+  return {
+    isCollapsed: (key) => collapsed.includes(key),
+    onCollapse: (key) => {
+      setCollapsed((now) => (now.includes(key) ? now.filter((k) => k !== key) : [...now, key]))
+    },
+    onAddAccount: nothing,
+    onRemoveAccount: nothing,
+    onAdd: nothing,
+    onRemoveFeed: nothing,
+    onLookUpPerson: nothing,
+    onRemovePerson: nothing,
+    onSavePerson: nothing,
+    onColor: nothing,
+    onImport: nothing,
+    onRequestMacAccess: nothing,
+    onOpenMacSettings: nothing,
+  }
+}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { CSSProperties, JSX } from 'react'
+import type { CSSProperties, JSX, ReactNode } from 'react'
 
 import type {
   AccountCalendar,
@@ -160,22 +160,27 @@ function CalendarRow({
   )
 }
 
-function AccountGroup({
-  account,
+/**
+ * The calendars of one account, or of one account in macOS Calendar: its name and buttons above them,
+ * and the calendars, which can be folded away.
+ */
+function SourceGroup({
+  name,
+  label,
   calendars,
-  index,
-  errors,
-  drag,
   groupKey,
+  drag,
+  children,
   ...props
 }: GroupProps & {
   groupKey: string
-  account: AccountWithCalendars
-  calendars: AccountCalendar[]
-  index: number
-  errors: SourceError[]
+  name: string
+  /** Where the calendars come from, under the name. */
+  label: string
+  calendars: { id: string; title: string; color: string }[]
+  /** The buttons before the one that folds the calendars away. */
+  children: ReactNode
 }): JSX.Element {
-  const own = errors.filter((e) => belongsTo(e.sourceId, account.id))
   const ids = calendars.map((c) => c.id)
   const collapsed = props.isCollapsed(groupKey)
   return (
@@ -183,40 +188,13 @@ function AccountGroup({
       <div className="account account-header" data-group-header>
         <span className="account-text">
           <span className="account-email" data-sidebar-name>
-            {account.email}
+            {name}
           </span>
-          <span className="account-provider">{PROVIDER_LABELS[account.provider]}</span>
+          <span className="account-provider">{label}</span>
         </span>
-        {own.length > 0 && (
-          <button
-            type="button"
-            className="account-warning"
-            title={`${own.map((e) => e.message).join('\n')}\n\nClick to sign in again.`}
-            aria-label="Sign in again"
-            onClick={() => {
-              props.onAddAccount(account.provider)
-            }}
-          >
-            !
-          </button>
-        )}
-
-        <ImportButton name={account.email} calendars={calendars} onImport={props.onImport} />
-        <button
-          type="button"
-          className="account-remove"
-          title="Remove account"
-          aria-label={`Remove ${account.email}`}
-          onClick={() => {
-            props.onRemoveAccount(account)
-          }}
-        >
-          <svg viewBox="0 0 16 16">
-            <path d="m4 4 8 8M12 4l-8 8" />
-          </svg>
-        </button>
+        {children}
         <CollapseButton
-          name={account.email}
+          name={name}
           collapsed={collapsed}
           onCollapse={() => {
             props.onCollapse(groupKey)
@@ -230,12 +208,64 @@ function AccountGroup({
             {...props}
             id={c.id}
             title={c.title}
-            color={c.color ?? colorFor(index)}
+            color={c.color}
             drag={props.bindDrag(c.id, ids)}
           />
         ))}
       </ul>
     </li>
+  )
+}
+
+function AccountGroup({
+  account,
+  calendars,
+  index,
+  errors,
+  ...props
+}: GroupProps & {
+  groupKey: string
+  account: AccountWithCalendars
+  calendars: AccountCalendar[]
+  index: number
+  errors: SourceError[]
+}): JSX.Element {
+  const own = errors.filter((e) => belongsTo(e.sourceId, account.id))
+  return (
+    <SourceGroup
+      {...props}
+      name={account.email}
+      label={PROVIDER_LABELS[account.provider]}
+      calendars={calendars.map((c) => ({ ...c, color: c.color ?? colorFor(index) }))}
+    >
+      {own.length > 0 && (
+        <button
+          type="button"
+          className="account-warning"
+          title={`${own.map((e) => e.message).join('\n')}\n\nClick to sign in again.`}
+          aria-label="Sign in again"
+          onClick={() => {
+            props.onAddAccount(account.provider)
+          }}
+        >
+          !
+        </button>
+      )}
+      <ImportButton name={account.email} calendars={calendars} onImport={props.onImport} />
+      <button
+        type="button"
+        className="account-remove"
+        title="Remove account"
+        aria-label={`Remove ${account.email}`}
+        onClick={() => {
+          props.onRemoveAccount(account)
+        }}
+      >
+        <svg viewBox="0 0 16 16">
+          <path d="m4 4 8 8M12 4l-8 8" />
+        </svg>
+      </button>
+    </SourceGroup>
   )
 }
 
@@ -387,44 +417,13 @@ function FeedGroup({ feeds, drag, ...props }: GroupProps & { feeds: CalendarFeed
 function MacGroup({
   account,
   calendars,
-  drag,
-  groupKey,
   ...props
 }: GroupProps & { groupKey: string; account: string; calendars: MacCalendar[] }): JSX.Element {
-  const ids = calendars.map((c) => c.id)
-  const collapsed = props.isCollapsed(groupKey)
+  const name = macAccountName(account)
   return (
-    <li className="account-group" {...drag}>
-      <div className="account account-header" data-group-header>
-        <span className="account-text">
-          <span className="account-email" data-sidebar-name>
-            {macAccountName(account)}
-          </span>
-          <span className="account-provider">This Mac</span>
-        </span>
-
-        <ImportButton name={macAccountName(account)} calendars={calendars} onImport={props.onImport} />
-        <CollapseButton
-          name={macAccountName(account)}
-          collapsed={collapsed}
-          onCollapse={() => {
-            props.onCollapse(groupKey)
-          }}
-        />
-      </div>
-      <ul className="account-list" hidden={collapsed}>
-        {calendars.map((c) => (
-          <CalendarRow
-            key={c.id}
-            {...props}
-            id={c.id}
-            title={c.title}
-            color={c.color}
-            drag={props.bindDrag(c.id, ids)}
-          />
-        ))}
-      </ul>
-    </li>
+    <SourceGroup {...props} name={name} label="This Mac" calendars={calendars}>
+      <ImportButton name={name} calendars={calendars} onImport={props.onImport} />
+    </SourceGroup>
   )
 }
 

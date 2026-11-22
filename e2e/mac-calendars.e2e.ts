@@ -1,52 +1,39 @@
 import { readFile, writeFile } from 'node:fs/promises'
 
-import { AFTER_UNDO, boxOf, createEvent, expect, hourHeight, test, today, EVENT, sidebar } from './app'
+import {
+  AFTER_UNDO,
+  boxOf,
+  createEvent,
+  deleteEvent,
+  expect,
+  FAMILY,
+  hourHeight,
+  MAC_HOME,
+  macEvent,
+  test,
+  today,
+  EVENT,
+  sidebar,
+} from './app'
 import type { MacData } from './fake-helper'
 
-const macCalendar: MacData = {
-  status: 'granted',
-  calendars: [{ id: 'home', title: 'Home', source: 'iCloud', color: '#ff2d55', writable: true }],
-  events: [],
-  writes: [],
-}
-test.use({ macCalendar })
+test.use({ macCalendar: MAC_HOME })
 
 const allDayEvent = (id: string, title: string): MacData['events'][number] => ({
-  id,
-  calendarId: 'home',
-  title,
-  start: today(12),
-  end: today(36),
+  ...macEvent(id, title, 12, 36),
   allDay: true,
-  busy: true,
-  recurring: false,
-  editable: true,
 })
 
 test('shows an event added in macOS Calendar without being asked', async ({ page, macFile }) => {
   await expect(sidebar(page)).toContainText('Home')
 
-  const dentist = {
-    id: 'dentist',
-    calendarId: 'home',
-    title: 'Dentist',
-    start: today(15),
-    end: today(16),
-    allDay: false,
-    busy: true,
-    recurring: false,
-    editable: true,
-  }
-  await writeFile(macFile, JSON.stringify({ ...macCalendar, events: [dentist] }))
+  await writeFile(macFile, JSON.stringify({ ...MAC_HOME, events: [macEvent('dentist', 'Dentist', 15, 16)] }))
   await expect(page.locator(EVENT, { hasText: 'Dentist' })).toBeVisible()
 })
 
 test('leaves the events on screen as they are when macOS Calendar changes', async ({ page, macFile }) => {
-  const events = [
-    allDayEvent('holiday', 'Holiday'),
-    { ...allDayEvent('lunch', 'Lunch'), end: today(13), allDay: false },
-  ]
-  await writeFile(macFile, JSON.stringify({ ...macCalendar, events }))
+  const events = [allDayEvent('holiday', 'Holiday'), macEvent('lunch', 'Lunch', 12, 13)]
+  await writeFile(macFile, JSON.stringify({ ...MAC_HOME, events }))
   const lunch = page.locator(EVENT, { hasText: 'Lunch' })
   // In its calendar's color: the list of calendars can come after the events, and the color it brings
   // draws the event again. That is the start settling, not the change this test is about.
@@ -57,14 +44,14 @@ test('leaves the events on screen as they are when macOS Calendar changes', asyn
     el.dataset['mark'] = 'same element'
   })
 
-  await writeFile(macFile, JSON.stringify({ ...macCalendar, events: [...events, allDayEvent('birthday', 'Birthday')] }))
+  await writeFile(macFile, JSON.stringify({ ...MAC_HOME, events: [...events, allDayEvent('birthday', 'Birthday')] }))
   await expect(page.locator(EVENT, { hasText: 'Birthday' })).toBeVisible()
   await expect(lunch).toHaveAttribute('data-mark', 'same element')
 })
 
 test('keeps a resize that a change in macOS Calendar comes in the middle of', async ({ page, macFile }) => {
-  const lunch = { ...allDayEvent('lunch', 'Lunch'), start: today(12), end: today(13), allDay: false }
-  await writeFile(macFile, JSON.stringify({ ...macCalendar, events: [lunch] }))
+  const lunch = macEvent('lunch', 'Lunch', 12, 13)
+  await writeFile(macFile, JSON.stringify({ ...MAC_HOME, events: [lunch] }))
   const event = page.locator(EVENT, { hasText: 'Lunch' })
   await expect(event).toHaveAttribute('style', /#ff2d55/u)
   const hour = await hourHeight(page)
@@ -78,7 +65,7 @@ test('keeps a resize that a change in macOS Calendar comes in the middle of', as
 
   // The edge is pressed, and the drag has not begun yet: it begins after a few pixels. The event changes
   // in macOS Calendar meanwhile, and MyCal hears of it.
-  await writeFile(macFile, JSON.stringify({ ...macCalendar, events: [{ ...lunch, title: 'Lunch with Ada' }] }))
+  await writeFile(macFile, JSON.stringify({ ...MAC_HOME, events: [{ ...lunch, title: 'Lunch with Ada' }] }))
   await page.waitForTimeout(1500)
   await page.mouse.move(x, edge + hour / 2, { steps: 4 })
   await page.mouse.up()
@@ -91,8 +78,7 @@ test('keeps a resize that a change in macOS Calendar comes in the middle of', as
 
 test('shows a calendar added in macOS Calendar without being asked', async ({ page, macFile }) => {
   await expect(sidebar(page)).toContainText('Home')
-  const family = { id: 'family', title: 'Family', source: 'iCloud', color: '#34c759', writable: true }
-  await writeFile(macFile, JSON.stringify({ ...macCalendar, calendars: [...macCalendar.calendars, family] }))
+  await writeFile(macFile, JSON.stringify({ ...MAC_HOME, calendars: [...MAC_HOME.calendars, FAMILY] }))
   await expect(sidebar(page)).toContainText('Family')
 })
 
@@ -108,9 +94,6 @@ test('creates an event on a calendar of this Mac and deletes it, with no Google 
     { command: 'create', request: { calendarId: 'home', fields: { title: 'Dentist' } } },
   ])
 
-  await dentist.click()
-  await page.getByRole('button', { name: 'Delete' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
-  await expect(dentist).toHaveCount(0)
+  await deleteEvent(page, 'Dentist')
   await expect.poll(async () => (await written()).writes.at(-1), AFTER_UNDO).toMatchObject({ command: 'delete' })
 })

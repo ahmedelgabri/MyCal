@@ -1,26 +1,22 @@
-import { clickMenuItem, expect, signIn, test, today, calendarEvents, settingsAt } from './app'
+import { clickMenuItem, expect, signIn, suggestFromGoogleContacts, test, timedEvent, calendarEvents } from './app'
+import type { FakeEvent, FakeGoogle } from './fake-google'
 
-const event = (
-  id: string,
-  summary: string,
-  from: number,
-  to: number,
-): { id: string; summary: string; start: object; end: object } => ({
-  id,
-  summary,
-  start: { dateTime: today(from) },
-  end: { dateTime: today(to) },
+type Person = FakeGoogle['people'][number]
+
+/** Another person's calendar, as the account sees it: `shared` lets the account read its events. */
+const person = (email: string, shared: boolean, events: FakeEvent[]): Person => ({
+  id: email,
+  summary: email,
+  backgroundColor: '#8e24aa',
+  accessRole: 'reader',
+  shared,
+  events,
 })
 
+const ada = (): Person => person('ada@example.com', true, [timedEvent('ada-1', 'Ada: design review', 15, 16)])
+
 test("shows a colleague's shared calendar next to yours, read-only, and removes it", async ({ page, google }) => {
-  google.people.push({
-    id: 'ada@example.com',
-    summary: 'ada@example.com',
-    backgroundColor: '#8e24aa',
-    accessRole: 'reader',
-    shared: true,
-    events: [event('ada-1', 'Ada: design review', 15, 16)],
-  })
+  google.people.push(ada())
   await signIn(page)
   const people = page.locator('#people-section')
   await page.getByLabel("Person's mail address").fill('ada@example.com')
@@ -43,14 +39,7 @@ test("shows a colleague's shared calendar next to yours, read-only, and removes 
 })
 
 test('shows only when someone is busy if their calendar is not shared', async ({ page, google }) => {
-  google.people.push({
-    id: 'grace@example.com',
-    summary: 'grace@example.com',
-    backgroundColor: '#8e24aa',
-    accessRole: 'reader',
-    shared: false,
-    events: [event('grace-1', 'Private: doctor', 15, 16)],
-  })
+  google.people.push(person('grace@example.com', false, [timedEvent('grace-1', 'Private: doctor', 15, 16)]))
   await signIn(page)
   await page.getByLabel("Person's mail address").fill('grace@example.com')
   await page.getByLabel("Person's mail address").press('Enter')
@@ -60,14 +49,7 @@ test('shows only when someone is busy if their calendar is not shared', async ({
 })
 
 test('looks a person up from the command menu until MyCal quits, unless kept', async ({ app, page, google }) => {
-  google.people.push({
-    id: 'ada@example.com',
-    summary: 'ada@example.com',
-    backgroundColor: '#8e24aa',
-    accessRole: 'reader',
-    shared: true,
-    events: [event('ada-1', 'Ada: design review', 15, 16)],
-  })
+  google.people.push(ada())
   await signIn(page)
   await clickMenuItem(app, 'command-menu')
   const command = page.getByRole('searchbox', { name: 'Command' })
@@ -82,22 +64,9 @@ test('looks a person up from the command menu until MyCal quits, unless kept', a
 
 test('finds a person by name in the command menu, from the contacts', async ({ app, page, google }) => {
   google.contacts = [{ name: 'Ada Lovelace', email: 'ada@example.com' }]
-  google.people.push({
-    id: 'ada@example.com',
-    summary: 'ada@example.com',
-    backgroundColor: '#8e24aa',
-    accessRole: 'reader',
-    shared: true,
-    events: [event('ada-1', 'Ada: design review', 15, 16)],
-  })
+  google.people.push(ada())
   await signIn(page)
-  await clickMenuItem(app, 'settings')
-  const settings = await settingsAt(page, 'Events')
-  await settings.getByRole('switch', { name: 'Suggest guests from Google contacts' }).click()
-  await page
-    .getByRole('dialog', { name: 'Suggest guests from Google contacts' })
-    .getByRole('button', { name: 'Continue' })
-    .click()
+  const settings = await suggestFromGoogleContacts(app, page)
   await expect(settings).toContainText('Guest suggestions are on.')
   await page.keyboard.press('Escape')
 

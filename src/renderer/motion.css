@@ -43,6 +43,7 @@
   }
 }
 
+/* jscpd:ignore-start: the rules above, for "off"; a media query and a selector cannot share one rule. */
 [data-motion='off'] .mc-turn {
   animation: none;
 }
@@ -55,6 +56,7 @@
   --mc-rise: 0px;
   --mc-from: 1;
 }
+/* jscpd:ignore-end */
 
 /*
  * An overlay comes forward from where it belongs, and leaves faster than it came.

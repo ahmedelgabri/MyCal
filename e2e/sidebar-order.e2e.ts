@@ -1,14 +1,6 @@
-import { calendarRow, EMAIL, expect, signIn, test } from './app'
-import type { MacData } from './fake-helper'
+import { calendarRow, EMAIL, expect, MAC_HOME, signIn, test } from './app'
 
-const mac: MacData = {
-  status: 'granted',
-  calendars: [{ id: 'home', title: 'Home', source: 'iCloud', color: '#ff2d55', writable: true }],
-  events: [],
-  writes: [],
-}
-
-test.use({ macCalendar: mac })
+test.use({ macCalendar: MAC_HOME })
 
 test('orders the groups and the calendars of the sidebar by dragging, and keeps the order', async ({ page }) => {
   await signIn(page)

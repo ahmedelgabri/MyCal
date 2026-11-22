@@ -4,6 +4,7 @@ import type { JSX } from 'react'
 
 import type { MacCalendars, SourceError } from '../../../shared/types'
 import { sidebarGroups } from '../../sidebar-order'
+import { useStoryListProps } from './calendar-list-story'
 import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
 
 const meta = { title: 'Window/Calendar list', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -45,8 +46,8 @@ const LISTED = {
 
 function Sidebar({ errors = [], mac }: { errors?: SourceError[]; mac: MacCalendars }): JSX.Element {
   const [hidden, setHidden] = useState<string[]>(['mac:family'])
-  const [collapsed, setCollapsed] = useState<string[]>([])
   const [order, setOrder] = useState<string[]>([])
+  const listProps = useStoryListProps()
   return (
     <aside className="sidebar" style={{ width: 248, height: '100vh', paddingTop: 12 }}>
       <div className="sidebar-fixed">
@@ -55,30 +56,16 @@ function Sidebar({ errors = [], mac }: { errors?: SourceError[]; mac: MacCalenda
       </div>
       <div className="sidebar-scroll">
         <CalendarList
+          {...listProps}
           groups={sidebarGroups({ ...LISTED, mac: mac.calendars }, order)}
           errors={errors}
           mac={mac}
           isVisible={(id) => !hidden.includes(id)}
-          isCollapsed={(key) => collapsed.includes(key)}
-          onCollapse={(key) => {
-            setCollapsed((now) => (now.includes(key) ? now.filter((k) => k !== key) : [...now, key]))
-          }}
           colorOf={(id) => COLORS[id] ?? '#7b8494'}
           onToggle={(id) => {
             setHidden((now) => (now.includes(id) ? now.filter((other) => other !== id) : [...now, id]))
           }}
           onReorder={setOrder}
-          onAddAccount={nothing}
-          onRemoveAccount={nothing}
-          onAdd={nothing}
-          onRemoveFeed={nothing}
-          onLookUpPerson={nothing}
-          onRemovePerson={nothing}
-          onSavePerson={nothing}
-          onColor={nothing}
-          onImport={nothing}
-          onRequestMacAccess={nothing}
-          onOpenMacSettings={nothing}
         />
       </div>
     </aside>

@@ -36,7 +36,7 @@ import type {
 } from '../../shared/types'
 import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSet } from '../oauth/oauth'
 import type { Providers } from '../providers'
-import type { RemoteCalendar, RequestError, SeriesMove, TimeRange } from '../providers/types'
+import type { ProviderAdapter, RemoteCalendar, RequestError, SeriesMove, TimeRange } from '../providers/types'
 import { errorMessage, settleEach } from '../settle'
 import type { EventStore } from '../store/event-store'
 import type { AccountStore } from './store'
@@ -403,6 +403,17 @@ function accountService(
       Effect.tapCause((cause) => (Cause.squash(cause) instanceof Offline ? Effect.void : invalidate(sourceIds))),
     )
 
+  /** Runs a change that adds an event to a calendar, if MyCal may write to that calendar. */
+  const adding = <A, E>(
+    sourceId: string,
+    add: (provider: ProviderAdapter, token: string, calendar: RemoteCalendar) => Effect.Effect<A, E>,
+  ): Effect.Effect<A, E | AccountFailure> =>
+    Effect.gen(function* () {
+      const { account, calendar } = yield* locate(sourceId)
+      if (!calendar.writable) return yield* readOnly(calendar)
+      return yield* changing(account, [sourceId], (token) => add(providers[account.provider], token, calendar))
+    })
+
   /**
    * Fetches a calendar's whole range, stores it and keeps the sync token that comes with it. Returns
    * true if that changed any stored event.
@@ -672,22 +683,10 @@ function accountService(
       }),
 
     createEvent: (sourceId, fields, id) =>
-      Effect.gen(function* () {
-        const { account, calendar } = yield* locate(sourceId)
-        if (!calendar.writable) return yield* readOnly(calendar)
-        return yield* changing(account, [sourceId], (token) =>
-          providers[account.provider].createEvent(token, calendar, sourceId, fields, id),
-        )
-      }),
+      adding(sourceId, (provider, token, calendar) => provider.createEvent(token, calendar, sourceId, fields, id)),
 
     importEvent: (sourceId, event, keepUid) =>
-      Effect.gen(function* () {
-        const { account, calendar } = yield* locate(sourceId)
-        if (!calendar.writable) return yield* readOnly(calendar)
-        return yield* changing(account, [sourceId], (token) =>
-          providers[account.provider].importEvent(token, calendar.id, event, keepUid),
-        )
-      }),
+      adding(sourceId, (provider, token, calendar) => provider.importEvent(token, calendar.id, event, keepUid)),
 
     updateEvent: (change, series) =>
       locate(change.sourceId).pipe(

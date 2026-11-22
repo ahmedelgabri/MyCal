@@ -120,6 +120,19 @@ export function FormDialog({
   )
 }
 
+/** The buttons at the end of a form: Cancel, and Save, which submits it. `children` go before them. */
+export function SaveActions({ onCancel, children }: { onCancel: () => void; children?: ReactNode }): JSX.Element {
+  return (
+    <DialogActions>
+      {children}
+      <Button onClick={onCancel}>Cancel</Button>
+      <Button look="primary" type="submit">
+        Save
+      </Button>
+    </DialogActions>
+  )
+}
+
 /**
  * One line of a form. Its name stands above its controls; with an `icon` the icon stands before them
  * and the name is only for a screen reader and a tooltip; `beside` puts the name before them in a narrow

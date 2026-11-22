@@ -11,7 +11,7 @@ import {
   type Page,
 } from '@playwright/test'
 
-import { startFakeGoogle, type FakeCalendar, type FakeGoogle } from './fake-google'
+import { startFakeGoogle, type FakeCalendar, type FakeEvent, type FakeGoogle } from './fake-google'
 import type { MacData } from './fake-helper'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
@@ -32,6 +32,45 @@ export function day(fromToday: number): string {
 }
 
 export const EMAIL = 'e2e@example.com'
+
+/** A Google event today, from one hour to another. */
+export const timedEvent = (id: string, summary: string, from: number, to: number): FakeEvent => ({
+  id,
+  summary,
+  start: { dateTime: today(from) },
+  end: { dateTime: today(to) },
+})
+
+export const HOME: MacData['calendars'][number] = {
+  id: 'home',
+  title: 'Home',
+  source: 'iCloud',
+  color: '#ff2d55',
+  writable: true,
+}
+export const FAMILY: MacData['calendars'][number] = {
+  id: 'family',
+  title: 'Family',
+  source: 'iCloud',
+  color: '#34c759',
+  writable: true,
+}
+
+/** macOS Calendar with access given, and one empty calendar in it: Home. */
+export const MAC_HOME: MacData = { status: 'granted', calendars: [HOME], events: [], writes: [] }
+
+/** An event on Home today, from one hour to another, as the EventKit helper gives it. */
+export const macEvent = (id: string, title: string, from: number, to: number): MacData['events'][number] => ({
+  id,
+  calendarId: 'home',
+  title,
+  start: today(from),
+  end: today(to),
+  allDay: false,
+  busy: true,
+  recurring: false,
+  editable: true,
+})
 
 /**
  * FullCalendar 7.1.5's time grid applies new sizes inside its own ResizeObserver callback, so Chromium reports
@@ -319,13 +358,33 @@ export async function hourHeight(page: Page): Promise<number> {
   return nine.y - eight.y
 }
 
+/** Opens the form for a new event, on empty time in the last day in view. */
+export async function openNewEvent(page: Page): Promise<Locator> {
+  await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
+  return page.getByRole('dialog', { name: 'New event' })
+}
+
 /** Creates an event from the form, on empty time in the last day in view. */
 export async function createEvent(page: Page, title: string): Promise<void> {
-  await (await lastLane(page)).dblclick({ position: { x: 20, y: 300 } })
-  const form = page.getByRole('dialog', { name: 'New event' })
+  const form = await openNewEvent(page)
   await form.getByPlaceholder('Add title').fill(title)
   await form.getByRole('button', { name: 'Save' }).click()
   await expect(form).toBeHidden()
+}
+
+/** Opens the form of an event in the calendar, from its details. */
+export async function openEditEvent(page: Page, title: string): Promise<Locator> {
+  await calendarEvents(page, title).click()
+  await page.getByRole('button', { name: 'Edit' }).click()
+  return page.getByRole('dialog', { name: 'Edit event' })
+}
+
+/** Deletes an event in the calendar from its details, past the question whether to. */
+export async function deleteEvent(page: Page, title: string): Promise<void> {
+  await calendarEvents(page, title).click()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(calendarEvents(page, title)).toHaveCount(0)
 }
 
 /**
@@ -422,4 +481,16 @@ export async function settingsAt(page: Page, section: string): Promise<Locator> 
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('tab', { name: section }).click()
   return dialog
+}
+
+/** Turns on guest suggestions from the account's Google contacts. Settings stay open at Events. */
+export async function suggestFromGoogleContacts(app: ElectronApplication, page: Page): Promise<Locator> {
+  await clickMenuItem(app, 'settings')
+  const settings = await settingsAt(page, 'Events')
+  await settings.getByRole('switch', { name: 'Suggest guests from Google contacts' }).click()
+  await page
+    .getByRole('dialog', { name: 'Suggest guests from Google contacts' })
+    .getByRole('button', { name: 'Continue' })
+    .click()
+  return settings
 }

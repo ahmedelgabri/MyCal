@@ -1,0 +1,5 @@
+{
+  "path": ["src", "e2e", "scripts"],
+  "minLines": 5,
+  "threshold": 0
+}

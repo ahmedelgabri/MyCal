@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import type { ElectronApplication, Page } from '@playwright/test'
 
-import { clickMenuItem, expect, signIn, test, calendarEvents, sidebar } from './app'
+import { clickMenuItem, expect, MAC_HOME, signIn, test, calendarEvents, sidebar } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 import type { MacData } from './fake-helper'
 
@@ -55,6 +55,19 @@ function mainEvents(google: FakeGoogle): FakeEvent[] {
   return main.events
 }
 
+/** Signs in to an account whose main calendar has the retro of the files already, under the same UID. */
+async function signInWithRetro(page: Page, google: FakeGoogle): Promise<void> {
+  google.calendars[0]?.events.push({
+    id: 'known',
+    iCalUID: 'retro',
+    summary: 'Retro',
+    start: { dateTime: at(15).toISOString() },
+    end: { dateTime: at(16).toISOString() },
+  })
+  await signIn(page)
+  await expect(calendarEvents(page, 'Retro')).toBeVisible()
+}
+
 /** The file the user picks in macOS's own dialog, which a test cannot click. */
 async function choose(app: ElectronApplication, file: string): Promise<void> {
   await app.evaluate(({ dialog }, picked) => {
@@ -71,15 +84,7 @@ test('imports a dropped file: shows its events, skips what the calendar has, and
   page,
   google,
 }) => {
-  google.calendars[0]?.events.push({
-    id: 'known',
-    iCalUID: 'retro',
-    summary: 'Retro',
-    start: { dateTime: at(15).toISOString() },
-    end: { dateTime: at(16).toISOString() },
-  })
-  await signIn(page)
-  await expect(calendarEvents(page, 'Retro')).toBeVisible()
+  await signInWithRetro(page, google)
 
   await drop(
     page,
@@ -122,15 +127,7 @@ test('imports a dropped file: shows its events, skips what the calendar has, and
 })
 
 test('imports an event a second time as a new event when the user asks for that', async ({ page, google }) => {
-  google.calendars[0]?.events.push({
-    id: 'known',
-    iCalUID: 'retro',
-    summary: 'Retro',
-    start: { dateTime: at(15).toISOString() },
-    end: { dateTime: at(16).toISOString() },
-  })
-  await signIn(page)
-  await expect(calendarEvents(page, 'Retro')).toBeVisible()
+  await signInWithRetro(page, google)
 
   await drop(page, 'retro.ics', ics(vevent('retro', 'Retro', at(15))))
   const dialog = page.getByRole('dialog', { name: 'Add event' })
@@ -195,13 +192,7 @@ test('opens a file from Finder, and says so when it is no calendar', async ({ ap
 })
 
 test.describe('with a calendar on this Mac', () => {
-  const macCalendar: MacData = {
-    status: 'granted',
-    calendars: [{ id: 'home', title: 'Home', source: 'iCloud', color: '#ff2d55', writable: true }],
-    events: [],
-    writes: [],
-  }
-  test.use({ macCalendar })
+  test.use({ macCalendar: MAC_HOME })
 
   test('imports into the account whose + was clicked', async ({ app, page, macFile }) => {
     await signIn(page)

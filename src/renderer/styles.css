@@ -843,16 +843,16 @@ a:not([class]) {
  * The logo's name reads on the sky: dark on a bright one, white on the others and in a dark window. A
  * hidden sidebar that slides in stands on its own ground, with no sky behind it.
  */
-.app:not(.is-sidebar-hidden):has(> .sky) .logo {
+.app:not(.is-sidebar-hidden):has(> .sky) .logo,
+.topbar:has(> .sky) > .logo {
   --text: var(--mc-on-sky);
   --logo-land: var(--mc-logo-land-on-sky, var(--text));
   --logo-sun: var(--mc-logo-sun-on-sky, var(--text));
 }
 
-.app:not(.is-sidebar-hidden):has(> .sky[data-bright='true']) .logo {
+.app:not(.is-sidebar-hidden):has(> .sky[data-bright='true']) .logo,
+.topbar:has(> .sky[data-bright='true']) > .logo {
   --text: var(--mc-on-bright-sky);
-  --logo-land: var(--mc-logo-land-on-sky, var(--text));
-  --logo-sun: var(--mc-logo-sun-on-sky, var(--text));
 }
 
 .app:not(.is-sidebar-hidden):has(> .sky) .logo-name {
@@ -909,18 +909,6 @@ a:not([class]) {
 .topbar > .logo {
   order: -2;
   margin-right: 8px;
-}
-
-.topbar:has(> .sky) > .logo {
-  --text: var(--mc-on-sky);
-  --logo-land: var(--mc-logo-land-on-sky, var(--text));
-  --logo-sun: var(--mc-logo-sun-on-sky, var(--text));
-}
-
-.topbar:has(> .sky[data-bright='true']) > .logo {
-  --text: var(--mc-on-bright-sky);
-  --logo-land: var(--mc-logo-land-on-sky, var(--text));
-  --logo-sun: var(--mc-logo-sun-on-sky, var(--text));
 }
 
 .app.is-sidebar-hidden .sidebar-toggle {

@@ -4,20 +4,8 @@ import { TestClock } from 'effect/testing'
 
 import type { CalendarEvent } from '../shared/types'
 import { makeNotifier } from './notifier'
+import { at, standup } from './reminders.fixture'
 
-const at = (hour: number, minute = 0, second = 0): number => Date.UTC(2026, 10, 18, hour, minute, second)
-const standup: CalendarEvent = {
-  id: 'standup',
-  sourceId: 'acc/cal',
-  title: 'Standup',
-  start: new Date(at(10)).toISOString(),
-  end: new Date(at(10, 30)).toISOString(),
-  allDay: false,
-  busy: true,
-  recurring: false,
-  editable: true,
-  reminders: [10],
-}
 const NOTHING_HELD: CalendarEvent[] = []
 
 /** A notifier that starts at 09:40 over the events in `held`, with the calendar's answer to a re-read. */

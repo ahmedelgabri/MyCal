@@ -71,65 +71,42 @@ export function SearchList<T>({
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [active, results])
 
+  const field = (className: string | undefined): JSX.Element => (
+    <TextField
+      type={type}
+      placeholder={placeholder}
+      aria-label={inputLabel}
+      className={className}
+      autoFocus={autoFocus}
+      value={query}
+      onChange={(e) => {
+        onQuery(e.currentTarget.value)
+        setActive(0)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault()
+          const step = e.key === 'ArrowDown' ? 1 : -1
+          setActive(Math.min(Math.max(active + step, 0), results.length - 1))
+        } else if (e.key === 'Enter' || (e.key === ',' && onSubmit !== undefined)) {
+          // Inside a form, Enter must not save the form.
+          e.preventDefault()
+          const picked = e.key === 'Enter' ? results[active] : undefined
+          if (picked === undefined) onSubmit?.(query)
+          else onPick(picked)
+        }
+      }}
+    />
+  )
+
   return (
     <>
       {lead === undefined ? (
-        <TextField
-          type={type}
-          placeholder={placeholder}
-          aria-label={inputLabel}
-          className={inputClassName}
-          autoFocus={autoFocus}
-          value={query}
-          onChange={(e) => {
-            onQuery(e.currentTarget.value)
-            setActive(0)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault()
-              const step = e.key === 'ArrowDown' ? 1 : -1
-              setActive(Math.min(Math.max(active + step, 0), results.length - 1))
-            } else if (e.key === 'Enter' || (e.key === ',' && onSubmit !== undefined)) {
-              // Inside a form, Enter must not save the form.
-              e.preventDefault()
-              const picked = e.key === 'Enter' ? results[active] : undefined
-              if (picked === undefined) onSubmit?.(query)
-              else onPick(picked)
-            }
-          }}
-        />
+        field(inputClassName)
       ) : (
         <div className="flex h-13 shrink-0 items-center gap-2.5 border-b border-(--mc-line) px-4 text-(--mc-text-3) [&_svg]:size-4">
           {lead}
-          <TextField
-            type={type}
-            placeholder={placeholder}
-            aria-label={inputLabel}
-            className={cn(
-              'h-full bg-transparent px-0 text-[15px] shadow-none focus-visible:shadow-none',
-              inputClassName,
-            )}
-            autoFocus={autoFocus}
-            value={query}
-            onChange={(e) => {
-              onQuery(e.currentTarget.value)
-              setActive(0)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault()
-                const step = e.key === 'ArrowDown' ? 1 : -1
-                setActive(Math.min(Math.max(active + step, 0), results.length - 1))
-              } else if (e.key === 'Enter' || (e.key === ',' && onSubmit !== undefined)) {
-                // Inside a form, Enter must not save the form.
-                e.preventDefault()
-                const picked = e.key === 'Enter' ? results[active] : undefined
-                if (picked === undefined) onSubmit?.(query)
-                else onPick(picked)
-              }
-            }}
-          />
+          {field(cn('h-full bg-transparent px-0 text-[15px] shadow-none focus-visible:shadow-none', inputClassName))}
         </div>
       )}
       <ul
