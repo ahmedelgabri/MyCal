@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto'
 
 import { Cause, Effect, Fiber, type Scope } from 'effect'
 
+import { ApiError, BadAnswer, InvalidInput, Offline, TimedOut, type KeychainFailed } from '../../shared/errors'
 import { startMs } from '../../shared/event-time'
 import type { CalendarEvent, CalendarFeed, EventsResult, FeedPreview } from '../../shared/types'
 import type { Codec } from '../accounts/store'
-import { ApiError, BadAnswer, InvalidInput, Offline, TimedOut, type KeychainFailed } from '../errors'
 import type { TimeRange } from '../providers/types'
 import { errorMessage } from '../settle'
 import type { EventStore, FeedRow, StoredFeed } from '../store/event-store'

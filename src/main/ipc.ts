@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs'
 import { Cause, Context, Effect, Fiber, ManagedRuntime, Semaphore } from 'effect'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, type OpenDialogOptions } from 'electron'
 
-import { channels } from '../shared/api'
+import { channels, type Answer } from '../shared/api'
+import { NotSupported, sendable } from '../shared/errors'
 import { canMoveBetween, isFeedSource, isMacSource } from '../shared/sources'
 import type {
   BlockMode,
@@ -27,7 +28,6 @@ import type {
 import { MAX_SUGGESTIONS } from './accounts/service'
 import { setDockIcon } from './brand'
 import { debugReport } from './debug-info'
-import { NotSupported } from './errors'
 import { importOf, onFileOpened, readImportFile, takeOpenedFile } from './import-files'
 import { mainLayer } from './layers'
 import { occurrenceId, type HelperError } from './macos/eventkit'
@@ -144,7 +144,14 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
    */
   const handle = <A, E>(channel: string, answer: (...args: never[]) => Effect.Effect<A, E>): void => {
     ipcMain.handle(channel, async (_event, ...args: unknown[]) =>
-      runtime.runPromise(answer(...(args as never[])).pipe(Effect.withErrorReporting({ defectsOnly: true }))),
+      runtime.runPromise(
+        answer(...(args as never[])).pipe(
+          Effect.map((value): Answer<A> => ({ ok: true, value })),
+          // A defect still rejects, and goes to problems.log.
+          Effect.catch((error) => Effect.succeed<Answer<A>>({ ok: false, error: sendable(error) })),
+          Effect.withErrorReporting({ defectsOnly: true }),
+        ),
+      ),
     )
   }
 

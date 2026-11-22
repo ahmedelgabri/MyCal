@@ -1,7 +1,7 @@
 import { expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 
-import { Offline } from './errors'
+import { Offline } from '../shared/errors'
 import { findUpdate } from './updates'
 
 const cask = (version: string): string => `cask "mycal" do\n  version "${version}"\n  sha256 "abc"\nend\n`

@@ -61,6 +61,7 @@ flowchart LR
 
 - **One window.** MyCal keeps running in the menu bar when the window closes. Opened at login, it starts with no window.
 - **The window holds no secrets.** It sees only `window.calendar` (`src/shared/api.ts`). The preload script (`src/preload/index.ts`) turns each call into `ipcRenderer.invoke` on a channel from `channels`, and each `on…` into a listener.
+- **Typed failures reach the window.** A handler that fails answers `{ ok: false, error }` with the error's tag and fields as plain data (`sendable` in `src/shared/errors.ts`), because Electron's `contextBridge` keeps only an error's message. The preload exposes these answers as `window.calendarBridge`; `overBridge` (`src/renderer/calendar-api.ts`) makes `window.calendar` from it, which rejects with the same class, such as `ApiError` or `Offline`. A defect still rejects as a plain error and goes to `problems.log`.
 - **Events arrive from three places**, and the main process joins them: Google accounts, the calendars on this Mac, and calendars from iCal links.
 
 ## Main process

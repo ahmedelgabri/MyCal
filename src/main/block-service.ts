@@ -1,8 +1,8 @@
 import { Effect } from 'effect'
 
+import type { StoreFailed } from '../shared/errors'
 import type { BlockMode, CalendarEvent, EditScope, EventChange, EventFields, EventKey } from '../shared/types'
 import { blockFields, type LinkStore } from './blocks'
-import type { StoreFailed } from './errors'
 import { errorMessage, settleEach } from './settle'
 
 /**

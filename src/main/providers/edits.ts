@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 
+import { NotSupported } from '../../shared/errors'
 import type { EventFields, RepeatRule, RepeatUnit } from '../../shared/types'
-import { NotSupported } from '../errors'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 

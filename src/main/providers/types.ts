@@ -1,5 +1,16 @@
 import { Effect } from 'effect'
 
+import {
+  ApiError,
+  BadAnswer,
+  Offline,
+  type KeychainFailed,
+  type MissingClient,
+  type NotAGuest,
+  type NotFound,
+  type NotSupported,
+  type StoreFailed,
+} from '../../shared/errors'
 import { hasText } from '../../shared/text'
 import type {
   CalendarEvent,
@@ -12,17 +23,6 @@ import type {
   InviteReply,
   WorkingLocationChange,
 } from '../../shared/types'
-import {
-  ApiError,
-  BadAnswer,
-  Offline,
-  type KeychainFailed,
-  type MissingClient,
-  type NotAGuest,
-  type NotFound,
-  type NotSupported,
-  type StoreFailed,
-} from '../errors'
 import type { OAuthClient } from '../oauth/oauth'
 import { errorMessage } from '../settle'
 

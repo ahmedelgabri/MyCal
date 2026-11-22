@@ -1,5 +1,13 @@
 import { Effect, Result } from 'effect'
 
+import {
+  BadAnswer,
+  MissingClient,
+  NotAGuest,
+  NotFound,
+  type KeychainFailed,
+  type StoreFailed,
+} from '../../shared/errors'
 import { hasText } from '../../shared/text'
 import type {
   AutoDecline,
@@ -14,7 +22,6 @@ import type {
   WorkingLocation,
   WorkingLocationChange,
 } from '../../shared/types'
-import { BadAnswer, MissingClient, NotAGuest, NotFound, type KeychainFailed, type StoreFailed } from '../errors'
 import { errorMessage } from '../settle'
 import { fromRRule, localTimeZone, shiftNaive, toRRule, wallClockShift } from './edits'
 import {

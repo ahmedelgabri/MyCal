@@ -3,10 +3,10 @@ import path from 'node:path'
 
 import { Effect } from 'effect'
 
+import { InvalidInput, StoreFailed, type KeychainFailed } from '../shared/errors'
 import { hasText } from '../shared/text'
 import type { GoogleClient, GoogleClientStatus } from '../shared/types'
 import type { Codec } from './accounts/store'
-import { InvalidInput, StoreFailed, type KeychainFailed } from './errors'
 import { errorMessage } from './settle'
 
 /**

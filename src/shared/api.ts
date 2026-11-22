@@ -1,3 +1,4 @@
+import type { SentError } from './errors'
 import type {
   Account,
   AccountsResult,
@@ -28,7 +29,7 @@ import type {
   WorkingLocationChange,
 } from './types'
 
-/** The API the preload script exposes to the renderer as `window.calendar`. */
+/** What the window asks the main process for, as `window.calendar`. A failure rejects with its typed error. */
 export interface CalendarApi {
   /** Accounts with their calendars. Fetches each account's calendar list from its provider. */
   listAccounts(): Promise<AccountsResult>
@@ -165,6 +166,16 @@ export interface CalendarApi {
   onSyncStatus(listener: (status: SyncStatus) => void): void
   /** View > Zoom In (1), Zoom Out (-1) or Actual Size (0). */
   onZoom(listener: (step: number) => void): void
+}
+
+/** A request's answer as it crosses from the main process: its value, or the failure as plain data. */
+export type Answer<T> = { ok: true; value: T } | { ok: false; error: SentError }
+
+/** What the preload script exposes as `window.calendarBridge`: `CalendarApi`, with each request answering an `Answer`. */
+export type CalendarBridge = {
+  [K in keyof CalendarApi]: CalendarApi[K] extends (...args: infer Args) => Promise<infer Value>
+    ? (...args: Args) => Promise<Answer<Value>>
+    : CalendarApi[K]
 }
 
 export const channels = {

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 
-import { ImportFailed } from './errors'
+import { ImportFailed } from '../shared/errors'
 import { readImportFile } from './import-files'
 
 const fileWith = async (name: string, write: (file: string) => Promise<void>): Promise<string> => {

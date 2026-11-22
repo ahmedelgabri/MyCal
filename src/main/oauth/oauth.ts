@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 
+import { ApiError, BadAnswer, SignInExpiredError, SignInFailed, type Offline } from '../../shared/errors'
 import { hasText } from '../../shared/text'
-import { ApiError, BadAnswer, SignInExpiredError, SignInFailed, type Offline } from '../errors'
 import { fetchAnswer, textOf } from '../providers/types'
 import { errorMessage } from '../settle'
 import { loopbackReceiver } from './loopback'

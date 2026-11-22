@@ -23,6 +23,8 @@
   "rules": {
     // Configured, not off.
     "eslint/no-void": ["error", { "allowAsStatement": true }],
+    // Effect's tagged errors and unions name their kind `_tag`.
+    "eslint/no-underscore-dangle": ["error", { "allow": ["_tag"] }],
     "eslint/no-use-before-define": ["error", { "functions": false, "classes": true, "variables": false }],
     "typescript/no-confusing-void-expression": ["error", { "ignoreArrowShorthand": true }],
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@fontsource-variable/*"] }],

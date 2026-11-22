@@ -1,8 +1,8 @@
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { ApiError, Offline } from '../../shared/errors'
 import type { Account, CalendarEvent, SyncStatus } from '../../shared/types'
-import { ApiError, Offline } from '../errors'
 import type { Providers } from '../providers'
 import type { EventChanges, ProviderAdapter } from '../providers/types'
 import { openEventStore, type EventStore } from '../store/event-store'

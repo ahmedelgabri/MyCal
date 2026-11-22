@@ -14,6 +14,7 @@ import { isFeedSource } from '../shared/sources'
 import type { ImportFile, Provider, SyncStatus } from '../shared/types'
 import { openAccountFlow } from './AccountFlow'
 import { App, type ToastState } from './App'
+import { overBridge } from './calendar-api'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openColorPicker } from './ColorPicker'
 import { openCommandMenu } from './CommandMenu'
@@ -39,6 +40,9 @@ import { createSources, macCalendarsAnswer } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
 import { zoneHandlers } from './zone-actions'
+
+// Before anything asks the main process. The modules above ask only when they are used.
+window.calendar = overBridge(window.calendarBridge)
 
 /** Looks up an element by id and checks its type, so a renamed id fails loudly. */
 function byId<T extends HTMLElement>(id: string, type: new () => T): T {

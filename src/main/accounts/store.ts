@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 
+import { UnknownAccount, type KeychainFailed, type StoreFailed } from '../../shared/errors'
 import type { Account } from '../../shared/types'
-import { UnknownAccount, type KeychainFailed, type StoreFailed } from '../errors'
 import { makeJsonFile } from '../json-file'
 
 /** Encrypts the secrets MyCal keeps on disk: with the Keychain, or as plain text in tests. */

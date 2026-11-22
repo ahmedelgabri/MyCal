@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 
 import { Deferred, Effect, type Scope } from 'effect'
 
-import { SignInFailed } from '../errors'
+import { SignInFailed } from '../../shared/errors'
 
 export interface LoopbackReceiver {
   port: number

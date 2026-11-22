@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from '@effect/vitest'
 import { Effect } from 'effect'
 
-import { ApiError, SignInExpiredError } from '../errors'
+import { ApiError, SignInExpiredError } from '../../shared/errors'
 import { refreshTokens } from './oauth'
 
 const client = { authorizeUrl: '', tokenUrl: 'https://token.invalid', clientId: 'id', scopes: [] }

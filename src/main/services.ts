@@ -4,6 +4,7 @@
  */
 import { Context, Effect, ErrorReporter, Schedule, type Layer } from 'effect'
 
+import type { StoreFailed } from '../shared/errors'
 import type { CalendarEvent, SyncStatus } from '../shared/types'
 import type { AccountService } from './accounts/service'
 import type { AccountStore, Codec } from './accounts/store'
@@ -12,7 +13,6 @@ import type { BlockService, Writer } from './block-service'
 import { annotateBlocks, type LinkStore } from './blocks'
 import type { ProblemLog } from './debug-info'
 import type { Desktop } from './desktop'
-import type { StoreFailed } from './errors'
 import type { FeedService } from './feeds/service'
 import type { GoogleClientStore } from './google-client'
 import type { EventKit } from './macos/eventkit'

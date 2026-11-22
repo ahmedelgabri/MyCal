@@ -1,8 +1,8 @@
 import { Effect } from 'effect'
 import { beforeAll, describe, expect, it } from 'vitest'
 
+import { NotSupported } from '../../shared/errors'
 import type { EventFields, RepeatRule } from '../../shared/types'
-import { NotSupported } from '../errors'
 import { fromRRule, shiftNaive, toRRule, wallClockShift } from './edits'
 
 const timed = (start: string, end: string): EventFields => ({ title: 'x', start, end, allDay: false, busy: true })

@@ -1,8 +1,8 @@
 import { Effect } from 'effect'
 
+import { ApiError, type Offline } from '../shared/errors'
 import type { Update } from '../shared/types'
 import { isNewer } from '../shared/versions'
-import { ApiError, type Offline } from './errors'
 import { fetchAnswer, textOf } from './providers/types'
 
 /** MyCal's Homebrew cask in the public tap. CI writes each release's version there. */

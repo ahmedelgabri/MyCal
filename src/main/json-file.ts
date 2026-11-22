@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import { Effect, Semaphore } from 'effect'
 
-import { StoreFailed } from './errors'
+import { StoreFailed } from '../shared/errors'
 import { errorMessage } from './settle'
 
 export interface JsonFile<T> {

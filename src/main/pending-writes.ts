@@ -1,7 +1,7 @@
 import { Cause, Effect, Fiber } from 'effect'
 
+import { ApiError, Offline, SignedOutError, SignInExpiredError } from '../shared/errors'
 import type { CalendarEvent, EditScope, EventChange, EventFields } from '../shared/types'
-import { ApiError, Offline, SignedOutError, SignInExpiredError } from './errors'
 import type { SeriesMove } from './providers/types'
 import { errorMessage } from './settle'
 

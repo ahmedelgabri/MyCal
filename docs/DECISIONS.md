@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-22: A request's failure reaches the window as its typed error
+
+**Decision.** An IPC handler answers `{ ok: true, value }` or `{ ok: false, error }`, where the error is its tag and fields as plain data. The preload passes the answers on as `window.calendarBridge`, and the window's `window.calendar` unwraps them and rejects with the same error class the main process failed with. The error classes live in `src/shared/errors.ts`. A defect still rejects as before.
+
+**Why.** Electron's `contextBridge` copies a thrown error with its message only, so the window could not tell `Offline` from `ApiError` except by reading words. Rebuilding the class in the preload does not help: the copy across `contextBridge` drops it again.
+
+**What we accepted.** Every request goes through one more wrapper in the window, and `window.calendar` is set in `main.tsx` before anything asks the main process.
+
 ## 2026-11-22: One dialog blocks an event on several calendars; each calendar's change is its own
 
 **Decision.** "Block on…" lists every calendar the user can write to, but the event's own, with the calendars that hold a block already checked. Saving sends one call per change from the window, all at once: a new block, a removed block, or, for a new mode, a new block and then the removal of the old one. A change that fails does not stop the others; the message names each calendar that failed.

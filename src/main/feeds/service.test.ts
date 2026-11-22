@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from '@effect/vitest'
 import { Effect, Fiber } from 'effect'
 import { TestClock } from 'effect/testing'
 
+import { KeychainFailed, TimedOut } from '../../shared/errors'
 import type { Codec } from '../accounts/store'
-import { KeychainFailed, TimedOut } from '../errors'
 import { openEventStore, type EventStore } from '../store/event-store'
 import { makeFeedService, fetchFeed } from './service'
 

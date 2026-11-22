@@ -3,8 +3,8 @@ import path from 'node:path'
 
 import { Effect } from 'effect'
 
+import { ImportFailed } from '../shared/errors'
 import type { ImportFile } from '../shared/types'
-import { ImportFailed } from './errors'
 import { readImport } from './feeds/import'
 import { errorMessage } from './settle'
 

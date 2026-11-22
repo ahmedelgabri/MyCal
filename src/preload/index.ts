@@ -1,22 +1,22 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
-import { channels, type CalendarApi } from '../shared/api'
+import { channels, type CalendarApi, type CalendarBridge } from '../shared/api'
 import type { SyncStatus } from '../shared/types'
 
 type Method = keyof CalendarApi
 
 /**
  * ipcRenderer.invoke resolves to `any`. This ties each call to its CalendarApi method, so the
- * channel, the arguments and the result type all come from one place.
+ * channel, the arguments and the answer's type all come from one place.
  */
 async function invoke<K extends Method>(
   name: K,
   ...args: Parameters<CalendarApi[K]>
-): Promise<Awaited<ReturnType<CalendarApi[K]>>> {
-  return ipcRenderer.invoke(channels[name], ...args) as Promise<Awaited<ReturnType<CalendarApi[K]>>>
+): Promise<Awaited<ReturnType<CalendarBridge[K]>>> {
+  return ipcRenderer.invoke(channels[name], ...args) as Promise<Awaited<ReturnType<CalendarBridge[K]>>>
 }
 
-const api: CalendarApi = {
+const api: CalendarBridge = {
   listAccounts: async () => invoke('listAccounts'),
   addAccount: async (provider) => invoke('addAccount', provider),
   removeAccount: async (id) => invoke('removeAccount', id),
@@ -152,4 +152,4 @@ const api: CalendarApi = {
   },
 }
 
-contextBridge.exposeInMainWorld('calendar', api)
+contextBridge.exposeInMainWorld('calendarBridge', api)

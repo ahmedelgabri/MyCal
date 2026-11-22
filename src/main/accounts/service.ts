@@ -1,5 +1,18 @@
 import { Cause, Deferred, Effect } from 'effect'
 
+import {
+  ApiError,
+  BadAnswer,
+  InvalidInput,
+  Offline,
+  SignedOutError,
+  SignInExpiredError,
+  SignInFailed,
+  UnknownAccount,
+  type KeychainFailed,
+  type MissingClient,
+  type StoreFailed,
+} from '../../shared/errors'
 import { NO_CALENDAR_ACCESS } from '../../shared/messages'
 import { hasText } from '../../shared/text'
 import type {
@@ -20,19 +33,6 @@ import type {
   SyncStatus,
   WorkingLocationChange,
 } from '../../shared/types'
-import {
-  ApiError,
-  BadAnswer,
-  InvalidInput,
-  Offline,
-  SignedOutError,
-  SignInExpiredError,
-  SignInFailed,
-  UnknownAccount,
-  type KeychainFailed,
-  type MissingClient,
-  type StoreFailed,
-} from '../errors'
 import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSet } from '../oauth/oauth'
 import type { Providers } from '../providers'
 import type { RemoteCalendar, RequestError, SeriesMove, TimeRange } from '../providers/types'

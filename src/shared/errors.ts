@@ -60,3 +60,48 @@ export class NotAGuest extends Data.TaggedError('NotAGuest')<{ message: string }
 
 /** A file to import could not be read as a calendar; `file` is its name, without the folders. */
 export class ImportFailed extends Data.TaggedError('ImportFailed')<{ file: string; message: string }> {}
+
+/** Every typed failure the window can be sent, by its tag. */
+const SENT_KINDS = {
+  HelperFailed,
+  HelperTimedOut,
+  StoreFailed,
+  KeychainFailed,
+  UnknownAccount,
+  InvalidInput,
+  ApiError,
+  SignInExpiredError,
+  SignedOutError,
+  Offline,
+  TimedOut,
+  BadAnswer,
+  SignInFailed,
+  MissingClient,
+  NotSupported,
+  NotFound,
+  NotAGuest,
+  ImportFailed,
+}
+
+/**
+ * A failure as it goes from the main process to the window: its tag and its fields, as plain data.
+ * Electron's `contextBridge` keeps only an error's message, so the class and its fields go this way.
+ */
+export interface SentError {
+  tag: string
+  fields: Record<string, unknown>
+}
+
+export function sendable(error: unknown): SentError {
+  if (!(error instanceof Error)) return { tag: 'Error', fields: { message: String(error) } }
+  // A tagged error's fields are its own properties, with its tag.
+  const { _tag: tag, ...fields }: Record<string, unknown> = Object.fromEntries(Object.entries(error))
+  return { tag: typeof tag === 'string' ? tag : 'Error', fields: { ...fields, message: error.message } }
+}
+
+/** The failure the main process sent, as its own class; one the window does not know is a plain Error. */
+export function received({ tag, fields }: SentError): Error {
+  const Kind = Object.hasOwn(SENT_KINDS, tag) ? SENT_KINDS[tag as keyof typeof SENT_KINDS] : undefined
+  // Each class takes the fields it was sent with.
+  return Kind ? new Kind(fields as never) : new Error(String(fields['message']))
+}

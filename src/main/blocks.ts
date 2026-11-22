@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 
+import type { StoreFailed } from '../shared/errors'
 import type { BlockMode, BlockRef, CalendarEvent, EventFields, EventKey } from '../shared/types'
-import type { StoreFailed } from './errors'
 import { makeJsonFile } from './json-file'
 
 export interface BlockLink {

@@ -1,7 +1,7 @@
 import type { Effect } from 'effect'
 
+import type { KeychainFailed, StoreFailed } from '../../shared/errors'
 import type { GoogleClient, Provider } from '../../shared/types'
-import type { KeychainFailed, StoreFailed } from '../errors'
 import { createGoogle, GOOGLE_ENDPOINTS, type GoogleEndpoints } from './google'
 import type { ProviderAdapter } from './types'
 

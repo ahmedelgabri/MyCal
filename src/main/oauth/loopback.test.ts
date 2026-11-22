@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 
-import { SignInFailed } from '../errors'
+import { SignInFailed } from '../../shared/errors'
 import { loopbackReceiver, type LoopbackReceiver } from './loopback'
 
 const redirect = (to: LoopbackReceiver, query: string): Effect.Effect<Response> =>

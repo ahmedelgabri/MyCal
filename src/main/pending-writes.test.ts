@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from '@effect/vitest'
 import { Effect } from 'effect'
 
+import { ApiError, Offline, SignedOutError } from '../shared/errors'
 import type { CalendarEvent, EventFields } from '../shared/types'
-import { ApiError, Offline, SignedOutError } from './errors'
 import { createWriteQueue, withPendingWrites, type PendingWrite, type QueuedWrite } from './pending-writes'
 
 const fields: EventFields = {

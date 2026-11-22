@@ -3,9 +3,9 @@ import fs from 'node:fs/promises'
 
 import { Clock, Effect, Schedule, type Scope } from 'effect'
 
+import { StoreFailed } from '../shared/errors'
 import type { CalendarEvent, NotificationPrefs } from '../shared/types'
 import type { Desktop } from './desktop'
-import { StoreFailed } from './errors'
 import { makeNotifier } from './notifier'
 import type { TimeRange } from './providers/types'
 import { reminderText, type Reminder } from './reminders'
