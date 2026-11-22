@@ -1,12 +1,12 @@
 import { useAtomValue } from '@effect/atom-react'
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { Effect } from 'effect'
+import { useEffect, useState, type JSX } from 'react'
 
 import { startMs } from '../shared/event-time'
 import { NO_CALENDAR_ACCESS } from '../shared/messages'
-import type { FeedPreview, MacCalendars } from '../shared/types'
+import type { CalendarEvent, FeedPreview, MacCalendars } from '../shared/types'
 import { openColorPicker } from './ColorPicker'
 import { startOfDay } from './dates'
-import { errorText } from './errors'
 import { FlowDialog, type PickGroup } from './kit/forms/account-flow/parts'
 import {
   FewSettingsStep,
@@ -28,8 +28,10 @@ import { GUIDE_URL } from './kit/forms/GoogleForm'
 import { addDays, startOfWeek } from './panning'
 import { openPopup } from './popup'
 import { registry } from './registry'
+import { useLatestRun } from './run-latest'
 import type { SettingsStore } from './settings'
 import { accountsAnswer, macAccountName, macCalendarsAnswer, type Sources } from './sources'
+import { request, type RequestFailed } from './user-action'
 
 export interface AccountFlowDeps {
   settings: SettingsStore
@@ -135,8 +137,8 @@ function Steps({
   const [step, setStep] = useState<Step>({ at: 'start' })
   // Kept with the step it happened on, so it goes away with that step.
   const [failure, setFailure] = useState<{ on: Step; text: string }>()
-  // A sign-in or a read that the user left behind must not move the steps when it ends.
-  const asked = useRef(0)
+  // Only the newest step's work may move the steps: a sign-in or a read the user left behind is interrupted.
+  const latest = useLatestRun()
   const [now] = useState(() => new Date())
 
   const path = pathOf(source, known, firstRun)
@@ -149,9 +151,16 @@ function Steps({
     onBack,
   })
   const toStart = (): void => {
-    asked.current += 1
+    latest(Effect.void)
     setStep({ at: 'start' })
   }
+  /** Shows a failure on the step it happened on. */
+  const failedOn =
+    (on: Step) =>
+    (error: RequestFailed): Effect.Effect<void> =>
+      Effect.sync(() => {
+        setFailure({ on, text: error.message })
+      })
 
   /** The calendars are there: the first run goes on to its last steps, and a later visit is done. */
   const added = (): void => {
@@ -164,30 +173,31 @@ function Steps({
     setStep({ at: 'pick', groups, sub, shown: new Set(idsOf(groups).filter((id) => sources.isVisible(id))) })
   }
 
-  async function askMac(request: boolean): Promise<void> {
-    const mine = asked.current
-    const on = step
-    try {
-      const mac = await (request ? window.calendar.requestMacAccess() : window.calendar.macCalendars())
-      sources.setMacCalendars(mac)
-      deps.redraw()
-      if (mine !== asked.current) return
-      if (mac.access !== 'granted') {
-        setStep({ at: 'mac-refused' })
-        return
-      }
-      const groups = macGroups()
-      pick(groups, `On this Mac, in ${counted(groups.length, 'account')}.`)
-    } catch (error) {
-      setFailure({ on, text: errorText(error) })
-    }
+  function askMac(ask: boolean): void {
+    latest(
+      request(async () => (ask ? window.calendar.requestMacAccess() : window.calendar.macCalendars())).pipe(
+        Effect.flatMap((mac) =>
+          Effect.sync(() => {
+            sources.setMacCalendars(mac)
+            deps.redraw()
+            if (mac.access !== 'granted') {
+              setStep({ at: 'mac-refused' })
+              return
+            }
+            const groups = macGroups()
+            pick(groups, `On this Mac, in ${counted(groups.length, 'account')}.`)
+          }),
+        ),
+        Effect.catchTag('RequestFailed', failedOn(step)),
+      ),
+    )
   }
   // "MyCal sees the change by itself": the user comes back from System Settings, and the window gets the focus.
   const refused = step.at === 'mac-refused'
   useEffect(() => {
     if (!refused) return NOTHING_TO_UNDO
     const check = (): void => {
-      void askMac(false)
+      askMac(false)
     }
     window.addEventListener('focus', check)
     return (): void => {
@@ -196,81 +206,97 @@ function Steps({
     // askMac reads nothing that changes while this step shows, so the effect follows the step alone.
   }, [refused])
 
-  async function signIn(): Promise<void> {
-    asked.current += 1
-    const mine = asked.current
-    setStep({ at: 'google-waiting' })
-    try {
-      const account = await window.calendar.addAccount('google')
-      await deps.refreshAccounts()
-      if (mine === asked.current) pick(googleGroups(sources, account.id), `In ${account.email}.`)
-    } catch (error) {
-      if (mine === asked.current) setStep({ at: 'google-refused', answer: errorText(error) })
-    }
+  const signIn = Effect.gen(function* () {
+    yield* Effect.sync(() => {
+      setStep({ at: 'google-waiting' })
+    })
+    const account = yield* request(async () => window.calendar.addAccount('google'))
+    yield* request(deps.refreshAccounts)
+    pick(googleGroups(sources, account.id), `In ${account.email}.`)
+  }).pipe(
+    Effect.catchTag('RequestFailed', (error) =>
+      Effect.sync(() => {
+        setStep({ at: 'google-refused', answer: error.message })
+      }),
+    ),
+  )
+
+  function startGoogle(): void {
+    latest(
+      Effect.gen(function* () {
+        // A build with its own Google project, or a project saved before, has nothing to ask for.
+        const client = (yield* request(async () => window.calendar.googleClient())).source !== 'none'
+        setKnown((before) => ({ ...before, client }))
+        setSource('google')
+        if (client) yield* signIn
+        else setStep({ at: 'google-project' })
+      }).pipe(Effect.catchTag('RequestFailed', failedOn(step))),
+    )
   }
 
-  async function startGoogle(): Promise<void> {
-    const on = step
-    try {
-      // A build with its own Google project, or a project saved before, has nothing to ask for.
-      const client = (await window.calendar.googleClient()).source !== 'none'
-      setKnown((before) => ({ ...before, client }))
-      setSource('google')
-      if (client) await signIn()
-      else setStep({ at: 'google-project' })
-    } catch (error) {
-      setFailure({ on, text: errorText(error) })
-    }
-  }
-
-  async function saveValues(id: string, secret: string): Promise<void> {
+  function saveValues(id: string, secret: string): void {
     if (id.trim() === '' || secret.trim() === '') {
       setStep({ at: 'google-values', id, secret, error: 'Enter both the client ID and the secret.' })
       return
     }
-    try {
-      await window.calendar.saveGoogleClient({ id: id.trim(), secret: secret.trim() })
-    } catch (error) {
-      setStep({ at: 'google-values', id, secret, error: errorText(error) })
-      return
-    }
-    setKnown((before) => ({ ...before, client: true }))
-    await signIn()
+    latest(
+      request(async () => window.calendar.saveGoogleClient({ id: id.trim(), secret: secret.trim() })).pipe(
+        Effect.matchEffect({
+          onFailure: (error) =>
+            Effect.sync(() => {
+              setStep({ at: 'google-values', id, secret, error: error.message })
+            }),
+          onSuccess: () =>
+            Effect.sync(() => {
+              setKnown((before) => ({ ...before, client: true }))
+            }).pipe(Effect.andThen(signIn)),
+        }),
+      ),
+    )
   }
 
-  async function read(link: string): Promise<void> {
-    asked.current += 1
-    const mine = asked.current
+  function read(link: string): void {
     setStep({ at: 'link', link, reading: true })
-    try {
-      const found = await window.calendar.previewFeed(link)
-      if (mine === asked.current) setStep({ at: 'link', link, reading: false, found })
-    } catch (error) {
-      if (mine === asked.current) setStep({ at: 'link', link, reading: false, wrong: errorText(error) })
-    }
+    latest(
+      request(async () => window.calendar.previewFeed(link)).pipe(
+        Effect.match({
+          onFailure: (error) => {
+            setStep({ at: 'link', link, reading: false, wrong: error.message })
+          },
+          onSuccess: (found) => {
+            setStep({ at: 'link', link, reading: false, found })
+          },
+        }),
+      ),
+    )
   }
 
-  async function addLink(
+  function addLink(
     link: string,
     found: FeedPreview | undefined,
     name: string | undefined,
     color: string | undefined,
-  ): Promise<void> {
+  ): void {
     // The user sees what a link gives before it is added: the first click reads it, the next one adds it.
     if (!found) {
-      await read(link)
+      read(link)
       return
     }
-    const mine = asked.current
-    try {
-      // An empty name takes the calendar's own.
-      const feed = await window.calendar.addFeed(link, name ?? '')
-      if (color !== undefined) await window.calendar.setCalendarColor(feed.id, color)
-      await deps.loadFeeds()
-      if (mine === asked.current) added()
-    } catch (error) {
-      if (mine === asked.current) setStep({ at: 'link', link, reading: false, wrong: errorText(error) })
-    }
+    latest(
+      Effect.gen(function* () {
+        // An empty name takes the calendar's own.
+        const feed = yield* request(async () => window.calendar.addFeed(link, name ?? ''))
+        if (color !== undefined) yield* request(async () => window.calendar.setCalendarColor(feed.id, color))
+        yield* request(deps.loadFeeds)
+        added()
+      }).pipe(
+        Effect.catchTag('RequestFailed', (error) =>
+          Effect.sync(() => {
+            setStep({ at: 'link', link, reading: false, wrong: error.message })
+          }),
+        ),
+      ),
+    )
   }
 
   async function pickColor(anchor: DOMRect, current: string): Promise<void> {
@@ -278,16 +304,23 @@ function Steps({
     if (color !== null) setStep((shown) => (shown.at === 'link' ? { ...shown, color } : shown))
   }
 
-  async function finish(): Promise<void> {
+  function finish(): void {
     const week = startOfWeek(startOfDay(new Date()), settings.get().weekStart)
-    const { events } = await window.calendar
-      .events(week.toISOString(), addDays(week, 7).toISOString())
-      .catch(() => ({ events: [] }))
-    setStep({
-      at: 'tips',
-      calendars: sources.calendars().filter(({ sourceId }) => sources.isVisible(sourceId)).length,
-      events: events.filter((event) => sources.isVisible(event.sourceId)).length,
-    })
+    latest(
+      request(async () => window.calendar.events(week.toISOString(), addDays(week, 7).toISOString())).pipe(
+        Effect.map((result) => result.events),
+        Effect.orElseSucceed((): CalendarEvent[] => []),
+        Effect.flatMap((events) =>
+          Effect.sync(() => {
+            setStep({
+              at: 'tips',
+              calendars: sources.calendars().filter(({ sourceId }) => sources.isVisible(sourceId)).length,
+              events: events.filter((event) => sources.isVisible(event.sourceId)).length,
+            })
+          }),
+        ),
+      ),
+    )
   }
 
   if (step.at === 'start') {
@@ -296,11 +329,11 @@ function Steps({
         frame={frame(close)}
         firstRun={firstRun}
         onPick={(picked) => {
-          if (picked === 'google') void startGoogle()
+          if (picked === 'google') startGoogle()
           else {
             setSource(picked)
             // macOS gave the calendars before: there is nothing to ask, only which ones to show.
-            if (picked === 'mac' && known.mac) void askMac(false)
+            if (picked === 'mac' && known.mac) askMac(false)
             else setStep(picked === 'mac' ? { at: 'mac-ask' } : { at: 'link', link: '', reading: false })
           }
         }}
@@ -312,7 +345,7 @@ function Steps({
       <MacAskStep
         frame={frame(toStart)}
         onAsk={() => {
-          void askMac(true)
+          askMac(true)
         }}
       />
     )
@@ -325,7 +358,7 @@ function Steps({
           void window.calendar.openMacPrivacySettings()
         }}
         onCheck={() => {
-          void askMac(false)
+          askMac(false)
         }}
         onOtherWay={toStart}
       />
@@ -376,7 +409,7 @@ function Steps({
           setStep({ at: 'google-values', id: step.id, secret: step.secret, ...change })
         }}
         onSave={() => {
-          void saveValues(step.id, step.secret)
+          saveValues(step.id, step.secret)
         }}
       />
     )
@@ -398,7 +431,7 @@ function Steps({
         answer={step.answer}
         noCalendars={step.answer.includes(NO_CALENDAR_ACCESS)}
         onAgain={() => {
-          void signIn()
+          latest(signIn)
         }}
         onGuide={() => {
           window.open(GUIDE_URL)
@@ -421,7 +454,7 @@ function Steps({
           }
         }
         onLink={(link) => {
-          asked.current += 1
+          latest(Effect.void)
           setStep({ at: 'link', link, reading: false })
         }}
         onName={(name) => {
@@ -431,7 +464,7 @@ function Steps({
           void pickColor(anchor, step.color ?? FEED_COLOR)
         }}
         onAdd={() => {
-          void addLink(step.link, step.found, step.name, step.color)
+          addLink(step.link, step.found, step.name, step.color)
         }}
       />
     )
@@ -463,7 +496,7 @@ function Steps({
           settings.update(change)
         }}
         onContinue={() => {
-          void finish()
+          finish()
         }}
       />
     )

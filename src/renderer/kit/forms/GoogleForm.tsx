@@ -1,8 +1,9 @@
+import { Effect } from 'effect'
 import { useState } from 'react'
 import type { JSX } from 'react'
 
 import type { GoogleClientStatus } from '../../../shared/types'
-import { errorText } from '../../errors'
+import { request } from '../../user-action'
 import { Button } from '../Button'
 import { DialogActions } from '../Dialog'
 import { TextField } from '../Field'
@@ -29,19 +30,20 @@ export function GoogleForm({
   const [secret, setSecret] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const save = async (): Promise<void> => {
-    try {
-      await store({ id, secret })
-      close(true)
-    } catch (err) {
-      setError(errorText(err))
-    }
-  }
-
-  const remove = async (): Promise<void> => {
-    await store(null)
-    close(true)
-  }
+  /** Saves the client, or removes it with null, and closes; a failure stays in the form. */
+  const save = async (client: { id: string; secret: string } | null): Promise<void> =>
+    Effect.runPromise(
+      request(async () => store(client)).pipe(
+        Effect.match({
+          onFailure: (failure) => {
+            setError(failure.message)
+          },
+          onSuccess: () => {
+            close(true)
+          },
+        }),
+      ),
+    )
 
   return (
     <FormDialog
@@ -62,7 +64,7 @@ export function GoogleForm({
         className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault()
-          void save()
+          void save({ id, secret })
         }}
       >
         <TextField
@@ -96,7 +98,7 @@ export function GoogleForm({
               look="quiet"
               className="mr-auto"
               onClick={() => {
-                void remove()
+                void save(null)
               }}
             >
               Remove
