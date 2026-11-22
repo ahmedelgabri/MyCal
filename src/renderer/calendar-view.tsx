@@ -617,10 +617,10 @@ interface Props {
   handle: Ref<CalendarHandle>
 }
 
-/** The calendar grid. FullCalendar draws it; the hooks here own what MyCal adds to it. */
 /**
- * The calendar draws again only through its handle, which reads the settings when it draws. Memo keeps it
- * out of App's draws: App draws on every settings change, and FullCalendar would draw all over again.
+ * The calendar grid. FullCalendar draws it; the hooks here own what MyCal adds to it. It draws again only
+ * through its handle, which reads the settings when it draws. Memo keeps it out of App's draws: App draws
+ * on every settings change, and FullCalendar would draw all over again.
  */
 export const CalendarView = memo(function CalendarView({ options, handle }: Props): JSX.Element {
   const el = useRef<HTMLDivElement>(null)
