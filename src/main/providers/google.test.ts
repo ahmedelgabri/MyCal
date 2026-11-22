@@ -43,14 +43,15 @@ function googleWithASeries(): { patches: unknown[] } {
 }
 
 /** What the write queue keeps for a series move between two tries. */
-function queuedWrite(): { series: () => { kept?: SeriesMove; keep: (move: SeriesMove) => void } } {
+function queuedWrite(): { series: () => { kept?: SeriesMove; keep: (move: SeriesMove) => Effect.Effect<void> } } {
   const state: { kept?: SeriesMove } = {}
   return {
     series: () => ({
       ...state,
-      keep: (move) => {
-        state.kept = move
-      },
+      keep: (move) =>
+        Effect.sync(() => {
+          state.kept = move
+        }),
     }),
   }
 }

@@ -32,20 +32,21 @@ export interface TimeRange {
 }
 
 /** A calendar as the provider names it, before it gets a source ID. */
-export interface RemoteCalendar {
-  id: string
-  title: string
-  color?: string
-  writable: boolean
-  primary?: boolean
+export const RemoteCalendarSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  color: Schema.optional(Schema.String),
+  writable: Schema.Boolean,
+  primary: Schema.optional(Schema.Boolean),
   /** The calendar's own alert times, in minutes before the start, for events that use the default. */
-  defaultReminders?: number[]
+  defaultReminders: Schema.optional(Schema.mutable(Schema.Array(Schema.Number))),
   /**
    * Another person's calendar that the user looked up by its address; it is not in the account's own
    * list. `saved` is false for one that is shown until MyCal quits.
    */
-  person?: { saved: boolean }
-}
+  person: Schema.optional(Schema.Struct({ saved: Schema.Boolean })),
+})
+export type RemoteCalendar = typeof RemoteCalendarSchema.Type
 
 /** A request to a provider, as an effect. */
 type Request<A> = Effect.Effect<A, RequestError>
@@ -89,7 +90,7 @@ export interface ProviderAdapter {
     accessToken: string,
     calendarId: string,
     change: EventChange,
-    series?: { kept?: SeriesMove; keep: (move: SeriesMove) => void },
+    series?: { kept?: SeriesMove; keep: (move: SeriesMove) => Effect.Effect<void> },
   ): Request<void>
   /**
    * Whether a sign-in that returned these scopes may read and change calendars. A user can leave that box
@@ -157,11 +158,12 @@ const decodeErrorBody = Schema.decodeUnknownOption(
 )
 
 /** Where a whole series moves to: its first event, and that event's new start and end as the provider writes them. */
-export interface SeriesMove {
-  masterId: string
-  start: Record<string, string>
-  end: Record<string, string>
-}
+export const SeriesMoveSchema = Schema.Struct({
+  masterId: Schema.String,
+  start: Schema.Record(Schema.String, Schema.String),
+  end: Schema.Record(Schema.String, Schema.String),
+})
+export type SeriesMove = typeof SeriesMoveSchema.Type
 
 /** What a request to a provider can fail with. */
 export type RequestError = ApiError | Offline | BadAnswer | NotFound | NotAGuest | NotSupported

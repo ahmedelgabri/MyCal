@@ -646,7 +646,7 @@ export function createGoogle(
             start: { ...shiftGoogleTime(master.start, shift.start) },
             end: { ...shiftGoogleTime(master.end, shift.end) },
           }))
-          series?.keep(move)
+          if (series !== undefined) yield* series.keep(move)
         }
         const { start: _start, end: _end, recurrence: _recurrence, ...rest } = googleEventBody(fields, previous)
         yield* sendJson('PATCH', eventUrl(api, calendarId, masterId) + query, accessToken, {

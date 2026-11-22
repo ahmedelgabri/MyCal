@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-23: The event store runs on Effect's SQL client, with migrations
+
+**Decision.** `events.db` is opened with `@effect/sql-sqlite-node`, which runs on the same `node:sqlite` driver. Its tables come from numbered migrations in the code, run by Effect's `Migrator`; the table `effect_sql_migrations` records which ran. Migration 1 makes the tables MyCal had before, each only when it is not there, so a store from before opens with what it holds. Every query is a `sql` template with bound values, every stored row is read through a `Schema`, and changes of more than one row run in `withTransaction`. The store's methods still fail with `StoreFailed`. A row that does not read is left out, and `problems.log` gets a line; a read of the rest goes on.
+
+**Why.** A new column or table needs a way to change a user's `events.db` in order, once. Rows were cast to their types with `JSON.parse(...) as T`, so a row of another shape reached the app unchecked. The client's transactions also hold back other queries until they end, which the store's own `BEGIN` and `COMMIT` did not.
+
+**What we accepted.** The main bundle grew by about 190 KB. The client is marked unstable in 4.1.5. Reading 3,000 stored events through the schema takes about 10 ms. A write that waits for the database can no longer be run with `runSync`, so the write queue's `keep` became an effect. A row that does not read stays in the table; it is skipped each time it is read.
+
 ## 2026-11-23: The design mockup is drawn in Storybook from the kit; designs not built yet are drafts in HTML
 
 **Decision.** The mockup that is the spec for the UI is the Storybook page "Design/Mockup". Each of its pictures is a story of the kit, drawn with `composeStories`, so a picture is the component the app uses with the app's own CSS. The page has no controls: the toolbar sets the theme, light or dark, the motion and its feel, the sky, the time of day and the side of the sidebar. A design that has no component yet is drawn in plain HTML in `docs/design/drafts.html` ("Design/Drafts"); once built, it moves into the mockup as a story and leaves the drafts. This replaces `docs/design/directions.html`.

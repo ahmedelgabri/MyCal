@@ -1,9 +1,14 @@
-import { describe, expect, it } from '@effect/vitest'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+
+import { describe, expect, it, vi } from '@effect/vitest'
 import { Effect } from 'effect'
 
 import { StoreFailed } from '../../shared/errors'
 import type { CalendarEvent } from '../../shared/types'
-import { oldestFetch, openEventStore, withoutRange } from './event-store'
+import { oldestFetch, openEventStore as openStore, withoutRange } from './event-store'
 
 const at = (hour: number): Date => new Date(Date.UTC(2026, 10, 18, hour))
 const event = (id: string, from: number, to: number, title = id): CalendarEvent => ({
@@ -18,6 +23,79 @@ const event = (id: string, from: number, to: number, title = id): CalendarEvent 
   editable: true,
 })
 const day = { start: at(0), end: at(24) }
+
+const openEventStore = (file: string): ReturnType<typeof openStore> =>
+  openStore(file, { add: vi.fn<(line: string) => void>() })
+
+/** The tables as MyCal made them before it had migrations, with what such a store holds. */
+const EARLIER_TABLES = `
+  PRAGMA journal_mode = WAL;
+  CREATE TABLE IF NOT EXISTS events (
+    source_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    start_ms INTEGER NOT NULL,
+    end_ms INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (source_id, id)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS events_by_time ON events (source_id, start_ms, end_ms);
+  CREATE TABLE IF NOT EXISTS calendars (
+    account_id TEXT PRIMARY KEY,
+    data TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS pending_writes (
+    key INTEGER PRIMARY KEY AUTOINCREMENT,
+    data TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS sync_tokens (
+    source_id TEXT PRIMARY KEY,
+    token TEXT NOT NULL,
+    start_ms INTEGER NOT NULL,
+    end_ms INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS feeds (
+    source_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    color TEXT,
+    secret_url TEXT NOT NULL,
+    text TEXT NOT NULL,
+    fetched_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS settings (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS contacts (
+    account_id TEXT NOT NULL,
+    email TEXT NOT NULL,
+    name TEXT NOT NULL,
+    PRIMARY KEY (account_id, email)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS contact_access (
+    account_id TEXT PRIMARY KEY,
+    fetched_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS held (
+    source_id TEXT NOT NULL,
+    start_ms INTEGER NOT NULL,
+    end_ms INTEGER NOT NULL,
+    fetched_at INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO held VALUES ('acc/cal', ${at(0).getTime()}, ${at(24).getTime()}, 100);
+  INSERT INTO settings VALUES ('feedMinutes', '30');
+`
+
+/** An events.db made the way MyCal made it before migrations, holding `events` as rows of their own. */
+const earlierStore = (events: { id: string; data: string }[]): Effect.Effect<string> =>
+  Effect.promise(async () => {
+    const file = path.join(await mkdtemp(path.join(tmpdir(), 'mycal-store-')), 'events.db')
+    const db = new DatabaseSync(file)
+    db.exec(EARLIER_TABLES)
+    const insert = db.prepare('INSERT INTO events VALUES (?, ?, ?, ?, ?)')
+    for (const { id, data } of events) insert.run('acc/cal', id, at(9).getTime(), at(10).getTime(), data)
+    db.close()
+    return file
+  })
 
 describe('event store', () => {
   it.effect('answers only for ranges it holds in full', () =>
@@ -83,6 +161,38 @@ describe('event store', () => {
       yield* store.forget('acc')
       expect(yield* store.read('acc/cal', day)).toBeNull()
       expect(yield* store.read('acc2/cal', day)).not.toBeNull()
+    }),
+  )
+
+  it.effect('opens a store made before migrations with what it held, and records the migration', () =>
+    Effect.gen(function* () {
+      const file = yield* earlierStore([{ id: 'a', data: JSON.stringify(event('a', 9, 10)) }])
+      const store = yield* openEventStore(file)
+      expect(yield* store.read('acc/cal', day)).toEqual({ events: [event('a', 9, 10)], fetchedAt: 100 })
+      expect(yield* store.setting('feedMinutes')).toBe('30')
+
+      const db = new DatabaseSync(file, { readOnly: true })
+      expect(db.prepare('SELECT migration_id, name FROM effect_sql_migrations').all()).toEqual([
+        { migration_id: 1, name: 'tables' },
+      ])
+      db.close()
+    }),
+  )
+
+  it.effect('skips a stored event it cannot read, and writes that to the problem log', () =>
+    Effect.gen(function* () {
+      const file = yield* earlierStore([
+        { id: 'a', data: JSON.stringify(event('a', 9, 10)) },
+        { id: 'b', data: JSON.stringify({ ...event('b', 9, 10), title: 7 }) },
+      ])
+      const problems: string[] = []
+      const store = yield* openStore(file, {
+        add: (line) => {
+          problems.push(line)
+        },
+      })
+      expect(yield* store.read('acc/cal', day)).toEqual({ events: [event('a', 9, 10)], fetchedAt: 100 })
+      expect(problems).toEqual(['Store: skipped an event that MyCal cannot read'])
     }),
   )
 })

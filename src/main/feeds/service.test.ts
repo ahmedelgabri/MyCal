@@ -7,6 +7,8 @@ import type { Codec } from '../accounts/store'
 import { openEventStore, type EventStore } from '../store/event-store'
 import { makeFeedService, fetchFeed } from './service'
 
+const memoryStore = openEventStore(':memory:', { add: vi.fn<(line: string) => void>() })
+
 const plain: Codec = {
   encrypt: (text) => Effect.succeed(text),
   decrypt: (text) => Effect.succeed({ plain: text, stale: false }),
@@ -29,7 +31,7 @@ describe('adding a calendar from a link', () => {
   it.effect('refuses a link that gives a web page, also when the user gave it a name', () =>
     Effect.gen(function* () {
       vi.stubGlobal('fetch', async () => new Response('<html>Sign in</html>', { status: 200 }))
-      const feeds = yield* service(yield* openEventStore(':memory:'))
+      const feeds = yield* service(yield* memoryStore)
       const refused = yield* Effect.flip(feeds.add('https://calendars.example/office', 'Office'))
       expect(refused.message).toContain('does not give a calendar')
       expect(yield* feeds.list()).toEqual([])
@@ -80,7 +82,7 @@ describe('a refresh that is still fetching', () => {
   it.effect('does not bring back a calendar removed meanwhile, nor undo a new name', () =>
     Effect.gen(function* () {
       vi.stubGlobal('fetch', async () => new Response(calendarText('Office')))
-      const feeds = yield* service(yield* openEventStore(':memory:'))
+      const feeds = yield* service(yield* memoryStore)
       const kept = yield* feeds.add('https://calendars.example/kept', '')
       const gone = yield* feeds.add('https://calendars.example/gone', '')
 
@@ -131,7 +133,7 @@ const refusesBroken: Codec = {
 describe('links that MyCal cannot read', () => {
   it.effect('shows the other calendars when one link cannot be decrypted, and says which', () =>
     Effect.gen(function* () {
-      const store = yield* openEventStore(':memory:')
+      const store = yield* memoryStore
       yield* store.saveFeed(stored('ics:good', 'https://calendars.example/good', meeting))
       yield* store.saveFeed(stored('ics:bad', 'broken', meeting))
       const feeds = yield* (yield* service(store, refusesBroken)).list()
@@ -146,7 +148,7 @@ describe('links that MyCal cannot read', () => {
 
   it.effect('encrypts a link again when the key has changed', () =>
     Effect.gen(function* () {
-      const store = yield* openEventStore(':memory:')
+      const store = yield* memoryStore
       yield* store.saveFeed(stored('ics:old', 'https://calendars.example/old', meeting))
       const codec: Codec = {
         encrypt: (text) => Effect.succeed(`v2:${text}`),
@@ -161,7 +163,7 @@ describe('links that MyCal cannot read', () => {
 
   it.effect('shows the events of the other calendars when one saved text is no calendar', () =>
     Effect.gen(function* () {
-      const store = yield* openEventStore(':memory:')
+      const store = yield* memoryStore
       yield* store.saveFeed(stored('ics:good', 'https://calendars.example/good', meeting))
       yield* store.saveFeed(stored('ics:bad', 'https://calendars.example/bad', '<html>Sign in</html>'))
 

@@ -1,16 +1,40 @@
-import { Cause, Effect, Fiber } from 'effect'
+import { Cause, Effect, Fiber, Schema } from 'effect'
 
 import { ApiError, Offline, SignedOutError, SignInExpiredError, type StoreFailed } from '../shared/errors'
-import type { CalendarEvent, EditScope, EventChange, EventFields } from '../shared/types'
-import type { SeriesMove } from './providers/types'
+import {
+  EditScopeSchema,
+  EventChangeSchema,
+  EventFieldsSchema,
+  type CalendarEvent,
+  type EventFields,
+} from '../shared/types'
+import { SeriesMoveSchema } from './providers/types'
 import { errorMessage } from './settle'
 
 /** A change the user made that the calendar account has not confirmed yet. */
-export type PendingWrite =
-  | { kind: 'create'; sourceId: string; tempId: string; fields: EventFields }
+export const PendingWriteSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal('create'),
+    sourceId: Schema.String,
+    tempId: Schema.String,
+    fields: EventFieldsSchema,
+  }),
   /** `series`: where a whole series moves to, kept on the first try. */
-  | { kind: 'update'; change: EventChange; series?: SeriesMove }
-  | { kind: 'delete'; sourceId: string; id: string; start: string; scope: EditScope; notifyGuests?: boolean }
+  Schema.Struct({
+    kind: Schema.Literal('update'),
+    change: EventChangeSchema,
+    series: Schema.optional(SeriesMoveSchema),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('delete'),
+    sourceId: Schema.String,
+    id: Schema.String,
+    start: Schema.String,
+    scope: EditScopeSchema,
+    notifyGuests: Schema.optional(Schema.Boolean),
+  }),
+])
+export type PendingWrite = typeof PendingWriteSchema.Type
 
 export interface QueuedWrite {
   /** Its place in the queue. */
@@ -107,7 +131,7 @@ interface QueueDeps {
    * Sends one write to the account. `Offline` means it never got there. `keep` stores what the write
    * settled before it went out, such as where a series moves to, so that a second try sends the same.
    */
-  perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Effect.Effect<void, unknown>
+  perform: (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>) => Effect.Effect<void, unknown>
   /** A write left the queue, done or refused; what the window shows is out of date. */
   onSettled: () => void
   /** The account refused a write; the change is undone on screen. */
@@ -134,10 +158,9 @@ type Sent = 'settled' | 'offline' | 'waits'
  */
 export function createWriteQueue({ store, perform, onSettled, onRefused }: QueueDeps): WriteQueue {
   const send = ({ key, write }: QueuedWrite): Effect.Effect<Sent> =>
-    // `keep` is called in the middle of a request, which goes on only once the write is stored.
-    perform(write, (kept) => {
-      Effect.runSync(store.replacePendingWrite(key, kept))
-    }).pipe(
+    // `keep` runs in the middle of a request, which goes on only once the write is stored. A store that
+    // fails then ends the request, as a throw did.
+    perform(write, (kept) => store.replacePendingWrite(key, kept).pipe(Effect.orDie)).pipe(
       Effect.as<Sent>('settled'),
       // Whatever went wrong on the way, a throw as well, decides what happens to the write.
       Effect.catchCause((cause) => {

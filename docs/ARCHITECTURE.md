@@ -105,7 +105,7 @@ flowchart TB
 | `oauth/` | Sign-in with PKCE. The browser comes back to a one-shot server on `127.0.0.1` that checks `state` and closes after one request or 5 minutes. |
 | `google-client.ts` | The Google client ID and secret: the user's own (encrypted in `google-client.json`), or one built into the app from `.env.local`. |
 | `providers/google.ts` | Google Calendar v3 and People v1: list, create (with a fixed ID, so a retry makes no copy), update, import, delete, move, answer, colors, free/busy for a calendar that is not shared. |
-| `store/event-store.ts` | `events.db`, see [What is stored where](#what-is-stored-where). A range counts as held only when it was fetched in full. |
+| `store/event-store.ts` | `events.db`, see [What is stored where](#what-is-stored-where). A range counts as held only when it was fetched in full. Its tables come from numbered migrations in the code, and `effect_sql_migrations` records which ran. |
 | `pending-writes.ts` | The write queue: changes to Google calendars wait here and are sent in order, each account on its own. See [An edit](#an-edit-on-a-google-calendar). |
 | `feeds/` | Calendars from iCal links: fetch (https only, 30 s, 25 MB), parse with ical.js, keep the text, refresh on a timer. `import.ts` reads `.ics` files for File > Import. |
 | `macos/eventkit.ts` | Runs the Swift helper (`native/eventkit-helper`) for each command: JSON in on stdin or argv, JSON out on stdout. A long-lived `watch` child reports changes in macOS Calendar. Mac events are never stored. |

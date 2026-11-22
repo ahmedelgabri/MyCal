@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from '@effect/vitest'
-import { Effect } from 'effect'
+import { Effect, type Scope } from 'effect'
 
 import { ApiError, Offline, type StoreFailed } from '../../shared/errors'
 import type { Account, CalendarEvent, SyncStatus } from '../../shared/types'
@@ -67,7 +67,7 @@ function start(
   }).pipe(Effect.map((service) => ({ service, statuses })))
 }
 
-const memoryStore = openEventStore(':memory:')
+const memoryStore = openEventStore(':memory:', { add: vi.fn<(line: string) => void>() })
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -144,7 +144,7 @@ describe('account service sync', () => {
   /** A filled store, and a Google that answers the next sync with `changes`. */
   const filled = (
     changes: EventChanges | null,
-  ): Effect.Effect<{ service: AccountService; fetches: () => number }, StoreFailed> =>
+  ): Effect.Effect<{ service: AccountService; fetches: () => number }, StoreFailed, Scope.Scope> =>
     Effect.gen(function* () {
       const providers = google(true)
       let fetches = 0

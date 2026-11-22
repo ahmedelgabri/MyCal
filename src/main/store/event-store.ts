@@ -1,11 +1,14 @@
-import { DatabaseSync } from 'node:sqlite'
-
-import { Effect, Exit } from 'effect'
+import { SqliteClient, SqliteMigrator } from '@effect/sql-sqlite-node'
+import { Effect, Option, Schema, type Scope } from 'effect'
+import * as Reactivity from 'effect/reactivity/Reactivity'
+import * as SqlClient from 'effect/sql/SqlClient'
+import type { SqlError } from 'effect/sql/SqlError'
 
 import { StoreFailed } from '../../shared/errors'
-import type { CalendarEvent, Contact } from '../../shared/types'
-import type { PendingWrite, QueuedWrite } from '../pending-writes'
-import type { RemoteCalendar, TimeRange } from '../providers/types'
+import { CalendarEventSchema, type CalendarEvent, type Contact } from '../../shared/types'
+import type { ProblemLog } from '../debug-info'
+import { PendingWriteSchema, type PendingWrite, type QueuedWrite } from '../pending-writes'
+import { RemoteCalendarSchema, type RemoteCalendar, type TimeRange } from '../providers/types'
 import { errorMessage } from '../settle'
 
 type StoreEffect<A> = Effect.Effect<A, StoreFailed>
@@ -73,17 +76,17 @@ export interface EventStore {
   forgetCalendar: (sourceId: string) => StoreEffect<void>
   /** Removes everything for the calendars of an account. */
   forget: (accountId: string) => StoreEffect<void>
-  close: () => StoreEffect<void>
 }
 
-export interface FeedRow {
-  sourceId: string
-  title: string
-  color: string | null
+const FeedRowSchema = Schema.Struct({
+  sourceId: Schema.String,
+  title: Schema.String,
+  color: Schema.NullOr(Schema.String),
   /** The feed's link, encrypted. */
-  secretUrl: string
-  fetchedAt: number
-}
+  secretUrl: Schema.String,
+  fetchedAt: Schema.Number,
+})
+export type FeedRow = typeof FeedRowSchema.Type
 
 export interface StoredFeed extends FeedRow {
   /** The feed as last fetched; empty until the first fetch. */
@@ -92,11 +95,8 @@ export interface StoredFeed extends FeedRow {
 
 type FeedChange = Partial<Omit<StoredFeed, 'sourceId'>>
 
-interface Held {
-  start: number
-  end: number
-  fetchedAt: number
-}
+const HeldSchema = Schema.Struct({ start: Schema.Number, end: Schema.Number, fetchedAt: Schema.Number })
+type Held = typeof HeldSchema.Type
 
 /** An all-day event's dates are days in this Mac's time zone; a timed event's are instants. */
 function toMs(time: string): number {
@@ -126,354 +126,403 @@ export function oldestFetch(held: Held[], range: { start: number; end: number })
   return reached >= range.end ? Math.min(...inside.map((piece) => piece.fetchedAt)) : null
 }
 
-const span = (range: TimeRange): { start: number; end: number } => ({
+type Span = { start: number; end: number }
+
+const span = (range: TimeRange): Span => ({
   start: range.start.getTime(),
   end: range.end.getTime(),
 })
 
-const TABLES = `
-  PRAGMA journal_mode = WAL;
-  CREATE TABLE IF NOT EXISTS events (
-    source_id TEXT NOT NULL,
-    id TEXT NOT NULL,
-    start_ms INTEGER NOT NULL,
-    end_ms INTEGER NOT NULL,
-    data TEXT NOT NULL,
-    PRIMARY KEY (source_id, id)
-  ) STRICT;
-  CREATE INDEX IF NOT EXISTS events_by_time ON events (source_id, start_ms, end_ms);
-  CREATE TABLE IF NOT EXISTS calendars (
-    account_id TEXT PRIMARY KEY,
-    data TEXT NOT NULL
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS pending_writes (
-    key INTEGER PRIMARY KEY AUTOINCREMENT,
-    data TEXT NOT NULL
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS sync_tokens (
-    source_id TEXT PRIMARY KEY,
-    token TEXT NOT NULL,
-    start_ms INTEGER NOT NULL,
-    end_ms INTEGER NOT NULL
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS feeds (
-    source_id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    color TEXT,
-    secret_url TEXT NOT NULL,
-    text TEXT NOT NULL,
-    fetched_at INTEGER NOT NULL
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS settings (
-    name TEXT PRIMARY KEY,
-    value TEXT NOT NULL
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS contacts (
-    account_id TEXT NOT NULL,
-    email TEXT NOT NULL,
-    name TEXT NOT NULL,
-    PRIMARY KEY (account_id, email)
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS contact_access (
-    account_id TEXT PRIMARY KEY,
-    fetched_at INTEGER NOT NULL
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS held (
-    source_id TEXT NOT NULL,
-    start_ms INTEGER NOT NULL,
-    end_ms INTEGER NOT NULL,
-    fetched_at INTEGER NOT NULL
-  ) STRICT;
-`
+/**
+ * The tables MyCal had before it had migrations. A store made then has them already, with what it holds,
+ * so each is made only when it is not there.
+ */
+const tables = (sql: SqlClient.SqlClient): Effect.Effect<void, unknown> =>
+  Effect.all(
+    [
+      sql`CREATE TABLE IF NOT EXISTS events (
+        source_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        start_ms INTEGER NOT NULL,
+        end_ms INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (source_id, id)
+      ) STRICT`,
+      sql`CREATE INDEX IF NOT EXISTS events_by_time ON events (source_id, start_ms, end_ms)`,
+      sql`CREATE TABLE IF NOT EXISTS calendars (
+        account_id TEXT PRIMARY KEY,
+        data TEXT NOT NULL
+      ) STRICT`,
+      sql`CREATE TABLE IF NOT EXISTS pending_writes (
+        key INTEGER PRIMARY KEY AUTOINCREMENT,
+        data TEXT NOT NULL
+      ) STRICT`,
+      sql`CREATE TABLE IF NOT EXISTS sync_tokens (
+        source_id TEXT PRIMARY KEY,
+        token TEXT NOT NULL,
+        start_ms INTEGER NOT NULL,
+        end_ms INTEGER NOT NULL
+      ) STRICT`,
+      sql`CREATE TABLE IF NOT EXISTS feeds (
+        source_id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        color TEXT,
+        secret_url TEXT NOT NULL,
+        text TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL
+      ) STRICT`,
+      sql`CREATE TABLE IF NOT EXISTS settings (
+        name TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      ) STRICT`,
+      sql`CREATE TABLE IF NOT EXISTS contacts (
+        account_id TEXT NOT NULL,
+        email TEXT NOT NULL,
+        name TEXT NOT NULL,
+        PRIMARY KEY (account_id, email)
+      ) STRICT`,
+      sql`CREATE TABLE IF NOT EXISTS contact_access (
+        account_id TEXT PRIMARY KEY,
+        fetched_at INTEGER NOT NULL
+      ) STRICT`,
+      sql`CREATE TABLE IF NOT EXISTS held (
+        source_id TEXT NOT NULL,
+        start_ms INTEGER NOT NULL,
+        end_ms INTEGER NOT NULL,
+        fetched_at INTEGER NOT NULL
+      ) STRICT`,
+    ],
+    { discard: true },
+  )
 
-/** Runs synchronous SQLite work as an effect; whatever it throws is StoreFailed. */
-type Run = <A>(work: () => A) => StoreEffect<A>
+/** SQLite's own words for what went wrong; the client and the migrator wrap them in errors of their own. */
+const sqliteText = (error: unknown): string =>
+  error instanceof Error && error.cause !== undefined ? sqliteText(error.cause) : errorMessage(error)
 
-export const openEventStore = (file: string): StoreEffect<EventStore> => {
-  const run: Run = (work) =>
-    Effect.try({ try: work, catch: (error) => new StoreFailed({ file, message: errorMessage(error) }) })
-  return run(() => {
-    const db = new DatabaseSync(file)
-    db.exec(TABLES)
-    return storeIn(db, run)
-  })
+/**
+ * Opens the store in `file` for the scope, and brings its tables up to date. A stored row MyCal cannot
+ * read is left out of what the store gives, and `problems` gets a line about it.
+ */
+export const openEventStore = (
+  file: string,
+  problems: Pick<ProblemLog, 'add'>,
+): Effect.Effect<EventStore, StoreFailed, Scope.Scope> => {
+  const failed = (error: unknown): StoreFailed => new StoreFailed({ file, message: sqliteText(error) })
+  return Effect.gen(function* () {
+    const sql = yield* SqliteClient.make({ filename: file })
+    yield* SqliteMigrator.run({ loader: SqliteMigrator.fromRecord({ '1_tables': tables(sql) }) }).pipe(
+      Effect.provideService(SqlClient.SqlClient, sql),
+    )
+    return storeOn(sql, problems, failed)
+  }).pipe(Effect.provide(Reactivity.layer), Effect.mapError(failed))
 }
 
-function storeIn(db: DatabaseSync, run: Run): EventStore {
-  const selectEvents = db.prepare(
-    'SELECT data FROM events WHERE source_id = ? AND start_ms < ? AND end_ms > ? ORDER BY start_ms, id',
-  )
-  const deleteEvents = db.prepare('DELETE FROM events WHERE source_id = ? AND start_ms < ? AND end_ms > ?')
-  const insertEvent = db.prepare('INSERT OR REPLACE INTO events VALUES (?, ?, ?, ?, ?)')
-  const selectHeld = db.prepare('SELECT start_ms, end_ms, fetched_at FROM held WHERE source_id = ?')
-  const deleteHeld = db.prepare('DELETE FROM held WHERE source_id = ?')
-  const insertHeld = db.prepare('INSERT INTO held VALUES (?, ?, ?, ?)')
+const EventRow = Schema.Struct({ event: Schema.fromJsonString(CalendarEventSchema) })
+const DataRow = Schema.Struct({ data: Schema.String })
+const QueuedRow = Schema.Struct({ key: Schema.Number, write: Schema.fromJsonString(PendingWriteSchema) })
+const CalendarsRow = Schema.Struct({
+  calendars: Schema.fromJsonString(Schema.mutable(Schema.Array(RemoteCalendarSchema))),
+})
+const SyncTokenRow = Schema.Struct({ token: Schema.String, start: Schema.Number, end: Schema.Number })
+const ContactRow = Schema.Struct({ email: Schema.String, name: Schema.String })
+const FetchedAtRow = Schema.Struct({ fetchedAt: Schema.Number })
+const TextRow = Schema.Struct({ text: Schema.String })
+const ValueRow = Schema.Struct({ value: Schema.String })
 
-  const heldFor = (sourceId: string): Held[] =>
-    selectHeld.all(sourceId).map((row) => ({
-      start: Number(row['start_ms']),
-      end: Number(row['end_ms']),
-      fetchedAt: Number(row['fetched_at']),
-    }))
-  const stored = (sourceId: string, { start, end }: { start: number; end: number }): string[] =>
-    selectEvents.all(sourceId, end, start).map((row) => String(row['data']))
-  const syncTokenOf = (sourceId: string): { token: string; range: TimeRange } | null => {
-    const row = db.prepare('SELECT token, start_ms, end_ms FROM sync_tokens WHERE source_id = ?').get(sourceId)
-    if (!row) return null
-    return {
-      token: String(row['token']),
-      range: { start: new Date(Number(row['start_ms'])), end: new Date(Number(row['end_ms'])) },
-    }
+function storeOn(
+  sql: SqlClient.SqlClient,
+  problems: Pick<ProblemLog, 'add'>,
+  failed: (error: unknown) => StoreFailed,
+): EventStore {
+  const stored = <A>(effect: Effect.Effect<A, SqlError>): StoreEffect<A> => Effect.mapError(effect, failed)
+
+  /** The rows that `schema` reads. Each other row is left out, so one bad row does not hide the rest. */
+  const readEach = <A>(what: string, schema: Schema.Decoder<A>): ((rows: ReadonlyArray<unknown>) => A[]) => {
+    const decode = Schema.decodeUnknownOption(schema)
+    return (rows) =>
+      rows.flatMap((row) => {
+        const value = decode(row)
+        if (Option.isNone(value)) problems.add(`Store: skipped ${what} that MyCal cannot read`)
+        return Option.toArray(value)
+      })
   }
+  const readOne = <A>(what: string, schema: Schema.Decoder<A>): ((rows: ReadonlyArray<unknown>) => A | null) => {
+    const read = readEach(what, schema)
+    return (rows) => read(rows)[0] ?? null
+  }
+  const heldRows = readEach('a held range', HeldSchema)
+  const eventRows = readEach('an event', EventRow)
+  const eventText = readOne('an event', DataRow)
+  const eventTexts = readEach('an event', DataRow)
+  const syncTokenRow = readOne('a sync token', SyncTokenRow)
 
-  const exec = (sql: string): StoreEffect<void> =>
-    run(() => {
-      db.exec(sql)
-    })
-  /** Keeps all that `work` changes, or, when it fails or is interrupted, none of it. */
-  const transaction = <A>(work: () => A): StoreEffect<A> =>
-    Effect.acquireUseRelease(
-      exec('BEGIN'),
-      () => run(work).pipe(Effect.tap(() => exec('COMMIT'))),
-      (_, exit) => (Exit.isSuccess(exit) ? Effect.void : exec('ROLLBACK')),
+  const heldFor = (sourceId: string): Effect.Effect<Held[], SqlError> =>
+    sql`SELECT start_ms AS start, end_ms AS end, fetched_at AS fetchedAt FROM held WHERE source_id = ${sourceId}`.pipe(
+      Effect.map(heldRows),
     )
+  const eventsIn = (sourceId: string, { start, end }: Span): Effect.Effect<CalendarEvent[], SqlError> =>
+    sql`SELECT data AS event FROM events WHERE source_id = ${sourceId} AND start_ms < ${end} AND end_ms > ${start}
+        ORDER BY start_ms, id`.pipe(Effect.map((rows) => eventRows(rows).map((row) => row.event)))
+  /** The events as stored, to tell whether a fetch changed any. */
+  const storedText = (sourceId: string, { start, end }: Span): Effect.Effect<string[], SqlError> =>
+    sql`SELECT data FROM events WHERE source_id = ${sourceId} AND start_ms < ${end} AND end_ms > ${start}
+        ORDER BY start_ms, id`.pipe(Effect.map((rows) => eventTexts(rows).map((row) => row.data)))
+  const syncTokenOf = (sourceId: string): Effect.Effect<{ token: string; range: TimeRange } | null, SqlError> =>
+    sql`SELECT token, start_ms AS start, end_ms AS end FROM sync_tokens WHERE source_id = ${sourceId}`.pipe(
+      Effect.map(syncTokenRow),
+      Effect.map((row) =>
+        row === null ? null : { token: row.token, range: { start: new Date(row.start), end: new Date(row.end) } },
+      ),
+    )
+  const insertEvent = (sourceId: string, event: CalendarEvent, data: string): Effect.Effect<unknown, SqlError> =>
+    sql`INSERT OR REPLACE INTO events VALUES (${sourceId}, ${event.id}, ${toMs(event.start)}, ${toMs(event.end)}, ${data})`
+  /** True when there was such an event. */
+  const deleteEvent = (sourceId: string, id: string): Effect.Effect<boolean, SqlError> =>
+    sql`DELETE FROM events WHERE source_id = ${sourceId} AND id = ${id} RETURNING id`.pipe(
+      Effect.map((rows) => rows.length > 0),
+    )
+  const deleteHeld = (sourceId: string): Effect.Effect<unknown, SqlError> =>
+    sql`DELETE FROM held WHERE source_id = ${sourceId}`
 
   return {
     read: (sourceId, range) =>
-      run(() => {
-        const fetchedAt = oldestFetch(heldFor(sourceId), span(range))
-        if (fetchedAt === null) return null
-        return { events: stored(sourceId, span(range)).map((data) => JSON.parse(data) as CalendarEvent), fetchedAt }
-      }),
-
-    readAny: (sourceId, range) =>
-      run(() => {
-        const within = span(range)
-        const touching = heldFor(sourceId).filter((piece) => piece.start < within.end && piece.end > within.start)
-        return {
-          events: stored(sourceId, within).map((data) => JSON.parse(data) as CalendarEvent),
-          fetchedAt: touching.length === 0 ? null : Math.min(...touching.map((piece) => piece.fetchedAt)),
-        }
-      }),
-
-    calendars: (accountId) =>
-      run(() => {
-        const row = db.prepare('SELECT data FROM calendars WHERE account_id = ?').get(accountId)
-        return row ? (JSON.parse(String(row['data'])) as RemoteCalendar[]) : null
-      }),
-
-    saveCalendars: (accountId, calendars) =>
-      run(() => {
-        db.prepare('INSERT OR REPLACE INTO calendars VALUES (?, ?)').run(accountId, JSON.stringify(calendars))
-      }),
-
-    write: (sourceId, range, events, fetchedAt) =>
-      Effect.gen(function* () {
-        const within = span(range)
-        const { before, rows, held } = yield* run(() => ({
-          before: stored(sourceId, within),
-          rows: events
-            .map((event) => ({ event, start: toMs(event.start), end: toMs(event.end), data: JSON.stringify(event) }))
-            .toSorted((a, b) => a.start - b.start || a.event.id.localeCompare(b.event.id)),
-          held: [...withoutRange(heldFor(sourceId), within), { ...within, fetchedAt }],
-        }))
-        yield* transaction(() => {
-          deleteEvents.run(sourceId, within.end, within.start)
-          for (const row of rows) insertEvent.run(sourceId, row.event.id, row.start, row.end, row.data)
-          deleteHeld.run(sourceId)
-          for (const piece of held) insertHeld.run(sourceId, piece.start, piece.end, piece.fetchedAt)
-        })
-        return before.length !== rows.length || rows.some((row, i) => row.data !== before[i])
-      }),
-
-    pendingWrites: () =>
-      run(() =>
-        db
-          .prepare('SELECT key, data FROM pending_writes ORDER BY key')
-          .all()
-          .map((row) => ({ key: Number(row['key']), write: JSON.parse(String(row['data'])) as PendingWrite })),
+      stored(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            const fetchedAt = oldestFetch(yield* heldFor(sourceId), span(range))
+            if (fetchedAt === null) return null
+            return { events: yield* eventsIn(sourceId, span(range)), fetchedAt }
+          }),
+        ),
       ),
 
-    addPendingWrite: (write) =>
-      run(() => {
-        db.prepare('INSERT INTO pending_writes (data) VALUES (?)').run(JSON.stringify(write))
-      }),
+    readAny: (sourceId, range) =>
+      stored(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            const within = span(range)
+            const touching = (yield* heldFor(sourceId)).filter(
+              (piece) => piece.start < within.end && piece.end > within.start,
+            )
+            return {
+              events: yield* eventsIn(sourceId, within),
+              fetchedAt: touching.length === 0 ? null : Math.min(...touching.map((piece) => piece.fetchedAt)),
+            }
+          }),
+        ),
+      ),
+
+    calendars: (accountId) =>
+      stored(
+        sql`SELECT data AS calendars FROM calendars WHERE account_id = ${accountId}`.pipe(
+          Effect.map(readOne('a calendar list', CalendarsRow)),
+          Effect.map((row) => row?.calendars ?? null),
+        ),
+      ),
+
+    saveCalendars: (accountId, calendars) =>
+      stored(sql`INSERT OR REPLACE INTO calendars VALUES (${accountId}, ${JSON.stringify(calendars)})`),
+
+    write: (sourceId, range, events, fetchedAt) =>
+      stored(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            const within = span(range)
+            const before = yield* storedText(sourceId, within)
+            const rows = events
+              .map((event) => ({ event, start: toMs(event.start), data: JSON.stringify(event) }))
+              .toSorted((a, b) => a.start - b.start || a.event.id.localeCompare(b.event.id))
+            const held = [...withoutRange(yield* heldFor(sourceId), within), { ...within, fetchedAt }]
+            yield* sql`DELETE FROM events WHERE source_id = ${sourceId} AND start_ms < ${within.end} AND end_ms > ${within.start}`
+            yield* Effect.forEach(rows, (row) => insertEvent(sourceId, row.event, row.data), { discard: true })
+            yield* deleteHeld(sourceId)
+            yield* Effect.forEach(
+              held,
+              (piece) => sql`INSERT INTO held VALUES (${sourceId}, ${piece.start}, ${piece.end}, ${piece.fetchedAt})`,
+              { discard: true },
+            )
+            return before.length !== rows.length || rows.some((row, i) => row.data !== before[i])
+          }),
+        ),
+      ),
+
+    pendingWrites: () =>
+      stored(
+        sql`SELECT key, data AS write FROM pending_writes ORDER BY key`.pipe(
+          Effect.map(readEach('a change waiting to be sent', QueuedRow)),
+        ),
+      ),
+
+    addPendingWrite: (write) => stored(sql`INSERT INTO pending_writes (data) VALUES (${JSON.stringify(write)})`),
 
     replacePendingWrite: (key, write) =>
-      run(() => {
-        db.prepare('UPDATE pending_writes SET data = ? WHERE key = ?').run(JSON.stringify(write), key)
-      }),
-    removePendingWrite: (key) =>
-      run(() => {
-        db.prepare('DELETE FROM pending_writes WHERE key = ?').run(key)
-      }),
+      stored(sql`UPDATE pending_writes SET data = ${JSON.stringify(write)} WHERE key = ${key}`),
 
-    invalidate: (sourceId) =>
-      run(() => {
-        deleteHeld.run(sourceId)
-      }),
+    removePendingWrite: (key) => stored(sql`DELETE FROM pending_writes WHERE key = ${key}`),
 
-    syncToken: (sourceId) => run(() => syncTokenOf(sourceId)),
+    invalidate: (sourceId) => stored(deleteHeld(sourceId)),
+
+    syncToken: (sourceId) => stored(syncTokenOf(sourceId)),
 
     saveSyncToken: (sourceId, range, token) =>
-      run(() => {
-        if (token === null) db.prepare('DELETE FROM sync_tokens WHERE source_id = ?').run(sourceId)
-        else {
-          db.prepare('INSERT OR REPLACE INTO sync_tokens VALUES (?, ?, ?, ?)').run(
-            sourceId,
-            token,
-            range.start.getTime(),
-            range.end.getTime(),
-          )
-        }
-      }),
+      stored(
+        token === null
+          ? sql`DELETE FROM sync_tokens WHERE source_id = ${sourceId}`
+          : sql`INSERT OR REPLACE INTO sync_tokens
+                VALUES (${sourceId}, ${token}, ${range.start.getTime()}, ${range.end.getTime()})`,
+      ),
 
     applyChanges: (sourceId, changed, removed) =>
-      Effect.gen(function* () {
-        const synced = yield* run(() => syncTokenOf(sourceId)?.range)
-        const within = synced ? span(synced) : null
-        return yield* transaction(() => {
-          const result = { changed: false, unknown: false }
-          const selectOne = db.prepare('SELECT data FROM events WHERE source_id = ? AND id = ?')
-          const deleteOne = db.prepare('DELETE FROM events WHERE source_id = ? AND id = ?')
-          for (const id of removed) {
-            if (deleteOne.run(sourceId, id).changes === 0) result.unknown = true
-            else result.changed = true
-          }
-          for (const event of changed) {
-            const start = toMs(event.start)
-            const end = toMs(event.end)
-            const data = JSON.stringify(event)
-            if (within && (start >= within.end || end <= within.start)) {
+      stored(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            const synced = (yield* syncTokenOf(sourceId))?.range
+            const within = synced ? span(synced) : null
+            const found = yield* Effect.forEach(removed, (id) => deleteEvent(sourceId, id))
+            const updated = yield* Effect.forEach(changed, (event) => {
+              const start = toMs(event.start)
+              const end = toMs(event.end)
               // It moved out of the range MyCal keeps.
-              if (deleteOne.run(sourceId, event.id).changes > 0) result.changed = true
-            } else if (selectOne.get(sourceId, event.id)?.['data'] !== data) {
-              insertEvent.run(sourceId, event.id, start, end, data)
-              result.changed = true
-            }
-          }
-          return result
-        })
-      }),
+              if (within && (start >= within.end || end <= within.start)) return deleteEvent(sourceId, event.id)
+              const data = JSON.stringify(event)
+              return sql`SELECT data FROM events WHERE source_id = ${sourceId} AND id = ${event.id}`.pipe(
+                Effect.map(eventText),
+                Effect.flatMap((row) =>
+                  row?.data === data ? Effect.succeed(false) : insertEvent(sourceId, event, data).pipe(Effect.as(true)),
+                ),
+              )
+            })
+            return { changed: [...found, ...updated].includes(true), unknown: found.includes(false) }
+          }),
+        ),
+      ),
 
     saveContacts: (accountId, contacts, fetchedAt) =>
-      transaction(() => {
-        const insert = db.prepare('INSERT OR REPLACE INTO contacts VALUES (?, ?, ?)')
-        db.prepare('DELETE FROM contacts WHERE account_id = ?').run(accountId)
-        for (const contact of contacts) insert.run(accountId, contact.email, contact.name ?? '')
-        db.prepare('INSERT OR REPLACE INTO contact_access VALUES (?, ?)').run(accountId, fetchedAt)
-      }),
+      stored(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            yield* sql`DELETE FROM contacts WHERE account_id = ${accountId}`
+            yield* Effect.forEach(
+              contacts,
+              (contact) =>
+                sql`INSERT OR REPLACE INTO contacts VALUES (${accountId}, ${contact.email}, ${contact.name ?? ''})`,
+              { discard: true },
+            )
+            yield* sql`INSERT OR REPLACE INTO contact_access VALUES (${accountId}, ${fetchedAt})`
+          }),
+        ),
+      ),
 
     contactsFetchedAt: (accountId) =>
-      run(() => {
-        const row = db.prepare('SELECT fetched_at FROM contact_access WHERE account_id = ?').get(accountId)
-        return row ? Number(row['fetched_at']) : null
-      }),
+      stored(
+        sql`SELECT fetched_at AS fetchedAt FROM contact_access WHERE account_id = ${accountId}`.pipe(
+          Effect.map(readOne('when contacts were read', FetchedAtRow)),
+          Effect.map((row) => row?.fetchedAt ?? null),
+        ),
+      ),
 
-    searchContacts: (text, limit) =>
-      run(() => {
-        const has = `%${likeText(text)}%`
-        const starts = `${likeText(text)}%`
-        // One person can be in several accounts; the list shows each address once.
-        return db
-          .prepare(
-            `SELECT email, MAX(name) AS name FROM contacts
-             WHERE email LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\'
-             GROUP BY email
-             ORDER BY (MAX(name) LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\') DESC, MAX(name) = '', MAX(name), email
-             LIMIT ?`,
-          )
-          .all(has, has, starts, starts, limit)
-          .map((row) => {
-            const name = String(row['name'])
-            return { email: String(row['email']), ...(name === '' ? {} : { name }) }
-          })
-      }),
+    searchContacts: (text, limit) => {
+      const has = `%${likeText(text)}%`
+      const starts = `${likeText(text)}%`
+      // One person can be in several accounts; the list shows each address once.
+      return stored(
+        sql`SELECT email, MAX(name) AS name FROM contacts
+            WHERE email LIKE ${has} ESCAPE '\\' OR name LIKE ${has} ESCAPE '\\'
+            GROUP BY email
+            ORDER BY (MAX(name) LIKE ${starts} ESCAPE '\\' OR email LIKE ${starts} ESCAPE '\\') DESC,
+              MAX(name) = '', MAX(name), email
+            LIMIT ${limit}`.pipe(
+          Effect.map(readEach('a contact', ContactRow)),
+          Effect.map((rows) => rows.map(({ email, name }): Contact => (name === '' ? { email } : { email, name }))),
+        ),
+      )
+    },
 
-    clearContacts: () => exec('DELETE FROM contacts; DELETE FROM contact_access;'),
+    clearContacts: () =>
+      stored(
+        sql.withTransaction(
+          Effect.all([sql`DELETE FROM contacts`, sql`DELETE FROM contact_access`], { discard: true }),
+        ),
+      ),
 
     // Without the texts: a calendar's text can be megabytes, and the list is read for every view.
     feeds: () =>
-      run(() =>
-        db
-          .prepare('SELECT source_id, title, color, secret_url, fetched_at FROM feeds ORDER BY rowid')
-          .all()
-          .map((row) => ({
-            sourceId: String(row['source_id']),
-            title: String(row['title']),
-            color: row['color'] === null ? null : String(row['color']),
-            secretUrl: String(row['secret_url']),
-            fetchedAt: Number(row['fetched_at']),
-          })),
+      stored(
+        sql`SELECT source_id AS sourceId, title, color, secret_url AS secretUrl, fetched_at AS fetchedAt
+            FROM feeds ORDER BY rowid`.pipe(Effect.map(readEach('a calendar from a link', FeedRowSchema))),
       ),
 
     feedText: (sourceId) =>
-      run(() => {
-        const row = db.prepare('SELECT text FROM feeds WHERE source_id = ?').get(sourceId)
-        return row ? String(row['text']) : ''
-      }),
+      stored(
+        sql`SELECT text FROM feeds WHERE source_id = ${sourceId}`.pipe(
+          Effect.map(readOne('the text of a calendar from a link', TextRow)),
+          Effect.map((row) => row?.text ?? ''),
+        ),
+      ),
 
     saveFeed: (feed) =>
-      run(() => {
-        // An update keeps the feed's place in the list.
-        db.prepare(
-          `INSERT INTO feeds VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (source_id) DO UPDATE SET title = excluded.title, color = excluded.color,
-             secret_url = excluded.secret_url, text = excluded.text, fetched_at = excluded.fetched_at`,
-        ).run(feed.sourceId, feed.title, feed.color, feed.secretUrl, feed.text, feed.fetchedAt)
-      }),
+      // An update keeps the feed's place in the list.
+      stored(
+        sql`INSERT INTO feeds
+            VALUES (${feed.sourceId}, ${feed.title}, ${feed.color}, ${feed.secretUrl}, ${feed.text}, ${feed.fetchedAt})
+            ON CONFLICT (source_id) DO UPDATE SET title = excluded.title, color = excluded.color,
+              secret_url = excluded.secret_url, text = excluded.text, fetched_at = excluded.fetched_at`,
+      ),
 
     updateFeed: (sourceId, { title, color, secretUrl, text, fetchedAt }) =>
-      run(() => {
-        const { changes } = db
-          .prepare(
-            `UPDATE feeds SET title = coalesce(?, title), color = coalesce(?, color),
-               secret_url = coalesce(?, secret_url), text = coalesce(?, text), fetched_at = coalesce(?, fetched_at)
-             WHERE source_id = ?`,
-          )
-          .run(title ?? null, color ?? null, secretUrl ?? null, text ?? null, fetchedAt ?? null, sourceId)
-        return changes > 0
-      }),
+      stored(
+        sql`UPDATE feeds SET title = coalesce(${title ?? null}, title), color = coalesce(${color ?? null}, color),
+              secret_url = coalesce(${secretUrl ?? null}, secret_url), text = coalesce(${text ?? null}, text),
+              fetched_at = coalesce(${fetchedAt ?? null}, fetched_at)
+            WHERE source_id = ${sourceId} RETURNING source_id`.pipe(Effect.map((rows) => rows.length > 0)),
+      ),
 
-    removeFeed: (sourceId) =>
-      run(() => {
-        db.prepare('DELETE FROM feeds WHERE source_id = ?').run(sourceId)
-      }),
+    removeFeed: (sourceId) => stored(sql`DELETE FROM feeds WHERE source_id = ${sourceId}`),
 
     setting: (name) =>
-      run(() => {
-        const row = db.prepare('SELECT value FROM settings WHERE name = ?').get(name)
-        return row ? String(row['value']) : null
-      }),
+      stored(
+        sql`SELECT value FROM settings WHERE name = ${name}`.pipe(
+          Effect.map(readOne('a setting', ValueRow)),
+          Effect.map((row) => row?.value ?? null),
+        ),
+      ),
 
-    saveSetting: (name, value) =>
-      run(() => {
-        db.prepare('INSERT OR REPLACE INTO settings VALUES (?, ?)').run(name, value)
-      }),
+    saveSetting: (name, value) => stored(sql`INSERT OR REPLACE INTO settings VALUES (${name}, ${value})`),
 
     forgetCalendar: (sourceId) =>
-      run(() => {
-        db.prepare('DELETE FROM events WHERE source_id = ?').run(sourceId)
-        db.prepare('DELETE FROM sync_tokens WHERE source_id = ?').run(sourceId)
-        deleteHeld.run(sourceId)
-      }),
+      stored(
+        sql.withTransaction(
+          Effect.all(
+            [
+              sql`DELETE FROM events WHERE source_id = ${sourceId}`,
+              sql`DELETE FROM sync_tokens WHERE source_id = ${sourceId}`,
+              deleteHeld(sourceId),
+            ],
+            { discard: true },
+          ),
+        ),
+      ),
 
     forget: (accountId) =>
-      run(() => {
-        db.prepare('DELETE FROM contacts WHERE account_id = ?').run(accountId)
-        db.prepare('DELETE FROM contact_access WHERE account_id = ?').run(accountId)
-        // An account's calendars have source IDs that start with the account's ID and a slash.
-        db.prepare('DELETE FROM events WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')
-        db.prepare('DELETE FROM held WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')
-        db.prepare('DELETE FROM sync_tokens WHERE source_id LIKE ? ESCAPE ?').run(`${likeText(accountId)}/%`, '\\')
-        db.prepare('DELETE FROM calendars WHERE account_id = ?').run(accountId)
-      }),
-
-    close: () =>
-      run(() => {
-        db.close()
-      }),
+      stored(
+        sql.withTransaction(
+          Effect.all(
+            [
+              sql`DELETE FROM contacts WHERE account_id = ${accountId}`,
+              sql`DELETE FROM contact_access WHERE account_id = ${accountId}`,
+              sql`DELETE FROM events WHERE source_id LIKE ${ofAccount(accountId)} ESCAPE '\\'`,
+              sql`DELETE FROM held WHERE source_id LIKE ${ofAccount(accountId)} ESCAPE '\\'`,
+              sql`DELETE FROM sync_tokens WHERE source_id LIKE ${ofAccount(accountId)} ESCAPE '\\'`,
+              sql`DELETE FROM calendars WHERE account_id = ${accountId}`,
+            ],
+            { discard: true },
+          ),
+        ),
+      ),
   }
 }
 
 const likeText = (text: string): string => text.replaceAll(/[\\%_]/gu, String.raw`\$&`)
+
+// An account's calendars have source IDs that start with the account's ID and a slash.
+const ofAccount = (accountId: string): string => `${likeText(accountId)}/%`

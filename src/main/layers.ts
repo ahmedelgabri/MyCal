@@ -139,16 +139,14 @@ const eventIdOf = (tempId: string): string => tempId.replace(/^pending-/u, '').r
 /** Sends one queued write to its account. Blocks follow once the account has the change. */
 const performWith =
   (accounts: AccountService, blocks: BlockService, signals: SignalHub) =>
-  (write: PendingWrite, keep: (write: PendingWrite) => void): Effect.Effect<void, unknown> =>
+  (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
       if (write.kind === 'create') {
         yield* accounts.createEvent(write.sourceId, write.fields, eventIdOf(write.tempId))
       } else if (write.kind === 'update') {
         yield* accounts.updateEvent(write.change, {
           ...(write.series === undefined ? {} : { kept: write.series }),
-          keep: (series) => {
-            keep({ ...write, series })
-          },
+          keep: (series) => keep({ ...write, series }),
         })
         signals.emit('notice', yield* blocks.follow(write.change))
       } else {
@@ -290,7 +288,7 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, 
     // Closed when MyCal quits, after every service that uses it has ended.
     Layer.effect(
       EventDb,
-      Effect.acquireRelease(openEventStore(inProfile('events.db')), (store) => Effect.ignore(store.close())),
+      Problems.use((problems) => openEventStore(inProfile('events.db'), problems)),
     ),
     Layer.sync(BlockLinks, () => createLinkStore(inProfile('blocks.json'))),
     Layer.effect(MacHelper, makeEventKit(testMode?.helper ?? helperPath())),

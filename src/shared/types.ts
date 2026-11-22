@@ -63,66 +63,12 @@ export interface CalendarFeed {
 }
 
 /** A person MyCal can suggest as a guest. */
-export interface Contact {
-  email: string
-  name?: string
-}
+const ContactSchema = Schema.Struct({ email: Schema.String, name: Schema.optional(Schema.String) })
+export type Contact = typeof ContactSchema.Type
 
 export interface AccountsResult {
   accounts: AccountWithCalendars[]
   errors: SourceError[]
-}
-
-export interface CalendarEvent {
-  id: string
-  /**
-   * The event's iCalendar UID: the same on every calendar that has a copy of it, such as each guest's.
-   * The occurrences of a series share one.
-   */
-  uid?: string
-  /** The account or Mac calendar the event comes from. Drives color and visibility. */
-  sourceId: string
-  title: string
-  /** ISO 8601 instant for timed events, `YYYY-MM-DD` for all-day events. */
-  start: string
-  end: string
-  allDay: boolean
-  /** False for events marked free; they do not block time. */
-  busy: boolean
-  /** The user's answer to an invitation. Unset when the user is not on the guest list. */
-  response?: InviteResponse
-  /** The people invited, the user included. Unset for an event without guests. */
-  guests?: Guest[]
-  /** An occurrence of a recurring series. */
-  recurring: boolean
-  /** When to alert before the start, in minutes, as set at the account. Unset for no alert. */
-  reminders?: number[]
-  /** A change made in MyCal that the account has not confirmed yet: it is on its way, or waits for a connection. */
-  pending?: boolean
-  /** False when the calendar is read-only or someone else organizes the event. */
-  editable: boolean
-  /** An invitation on a calendar of the user's: it cannot be changed, but it can be taken off this calendar. */
-  deletable?: true
-  /**
-   * Someone else organizes the event and lets guests change it. Google only takes such a change in
-   * Google Calendar itself: one sent by an app stays on the guest's own copy.
-   */
-  guestsCanModify?: true
-  location?: string
-  description?: string
-  /** Opens the event in Google Calendar. */
-  url?: string
-  videoUrl?: string
-  /** The event's own color, when the provider lets an event override its calendar's color. */
-  color?: string
-  /** Out of office or focus time, shown as a badge. */
-  kind?: 'outOfOffice' | 'focusTime'
-  /** Set on Google working location entries ("Home", an office). Shown as a label, not as an event. */
-  workingLocation?: WorkingLocation
-  /** Set when MyCal created this event as a block for another event. */
-  blockOf?: EventKey
-  /** Blocks MyCal created for this event on other calendars. */
-  blocks?: BlockRef[]
 }
 
 /** An OAuth client from a Google Cloud project: what MyCal signs in to Google with. */
@@ -138,21 +84,23 @@ export interface GoogleClientStatus {
   clientId: string
 }
 
-export interface Guest {
-  email: string
-  name?: string
-  response: InviteResponse
-  /** The user. */
-  self?: boolean
-  organizer?: boolean
-}
-
 /** An answer the user can give. */
 export const InviteReplySchema = Schema.Literals(['accepted', 'maybe', 'declined'])
 export type InviteReply = typeof InviteReplySchema.Type
 
 /** A guest's answer to an invitation; `pending` is no answer yet. */
-export type InviteResponse = 'pending' | InviteReply
+const InviteResponseSchema = Schema.Union([Schema.Literal('pending'), InviteReplySchema])
+export type InviteResponse = typeof InviteResponseSchema.Type
+
+const GuestSchema = Schema.Struct({
+  email: Schema.String,
+  name: Schema.optional(Schema.String),
+  response: InviteResponseSchema,
+  /** The user. */
+  self: Schema.optional(Schema.Boolean),
+  organizer: Schema.optional(Schema.Boolean),
+})
+export type Guest = typeof GuestSchema.Type
 
 const WorkingLocationSchema = Schema.Literals(['home', 'office', 'other'])
 export type WorkingLocation = typeof WorkingLocationSchema.Type
@@ -173,9 +121,61 @@ export const BlockModeSchema = Schema.Literals(['busy', 'details'])
 export type BlockMode = typeof BlockModeSchema.Type
 
 /** A block MyCal made of an event on another calendar, and what it shows. */
-export interface BlockRef extends EventKey {
-  mode: BlockMode
-}
+const BlockRefSchema = Schema.Struct({ ...EventKeySchema.fields, mode: BlockModeSchema })
+export type BlockRef = typeof BlockRefSchema.Type
+
+export const CalendarEventSchema = Schema.Struct({
+  id: Schema.String,
+  /**
+   * The event's iCalendar UID: the same on every calendar that has a copy of it, such as each guest's.
+   * The occurrences of a series share one.
+   */
+  uid: Schema.optional(Schema.String),
+  /** The account or Mac calendar the event comes from. Drives color and visibility. */
+  sourceId: Schema.String,
+  title: Schema.String,
+  /** ISO 8601 instant for timed events, `YYYY-MM-DD` for all-day events. */
+  start: Schema.String,
+  end: Schema.String,
+  allDay: Schema.Boolean,
+  /** False for events marked free; they do not block time. */
+  busy: Schema.Boolean,
+  /** The user's answer to an invitation. Unset when the user is not on the guest list. */
+  response: Schema.optional(InviteResponseSchema),
+  /** The people invited, the user included. Unset for an event without guests. */
+  guests: Schema.optional(List(GuestSchema)),
+  /** An occurrence of a recurring series. */
+  recurring: Schema.Boolean,
+  /** When to alert before the start, in minutes, as set at the account. Unset for no alert. */
+  reminders: Schema.optional(List(Schema.Number)),
+  /** A change made in MyCal that the account has not confirmed yet: it is on its way, or waits for a connection. */
+  pending: Schema.optional(Schema.Boolean),
+  /** False when the calendar is read-only or someone else organizes the event. */
+  editable: Schema.Boolean,
+  /** An invitation on a calendar of the user's: it cannot be changed, but it can be taken off this calendar. */
+  deletable: Schema.optional(Schema.Literal(true)),
+  /**
+   * Someone else organizes the event and lets guests change it. Google only takes such a change in
+   * Google Calendar itself: one sent by an app stays on the guest's own copy.
+   */
+  guestsCanModify: Schema.optional(Schema.Literal(true)),
+  location: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
+  /** Opens the event in Google Calendar. */
+  url: Schema.optional(Schema.String),
+  videoUrl: Schema.optional(Schema.String),
+  /** The event's own color, when the provider lets an event override its calendar's color. */
+  color: Schema.optional(Schema.String),
+  /** Out of office or focus time, shown as a badge. */
+  kind: Schema.optional(Schema.Literals(['outOfOffice', 'focusTime'])),
+  /** Set on Google working location entries ("Home", an office). Shown as a label, not as an event. */
+  workingLocation: Schema.optional(WorkingLocationSchema),
+  /** Set when MyCal created this event as a block for another event. */
+  blockOf: Schema.optional(EventKeySchema),
+  /** Blocks MyCal created for this event on other calendars. */
+  blocks: Schema.optional(List(BlockRefSchema)),
+})
+export type CalendarEvent = typeof CalendarEventSchema.Type
 
 const RepeatUnitSchema = Schema.Literals(['day', 'week', 'month', 'year'])
 export type RepeatUnit = typeof RepeatUnitSchema.Type

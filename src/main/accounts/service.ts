@@ -66,7 +66,7 @@ export interface AccountService {
   /** `series` keeps where a whole series moves to; see ProviderAdapter.updateEvent. */
   updateEvent: (
     change: EventChange,
-    series?: { kept?: SeriesMove; keep: (move: SeriesMove) => void },
+    series?: { kept?: SeriesMove; keep: (move: SeriesMove) => Effect.Effect<void> },
   ) => Effect.Effect<void, AccountFailure>
   setCalendarColor: (sourceId: string, color: string) => Effect.Effect<void, AccountFailure>
   deleteEvent: (

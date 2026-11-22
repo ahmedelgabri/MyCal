@@ -49,7 +49,7 @@ describe('withPendingWrites', () => {
 
 /** A queue kept in memory, with `perform` deciding what the account does with each write. */
 function queueWith(
-  perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Effect.Effect<void, unknown>,
+  perform: (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>) => Effect.Effect<void, unknown>,
 ): {
   queue: ReturnType<typeof createWriteQueue>
   refused: string[]
@@ -223,23 +223,23 @@ function waitingAccounts(): {
 function settlingAccount(): {
   online: boolean
   tries: (string | undefined)[]
-  perform: (write: PendingWrite, keep: (write: PendingWrite) => void) => Effect.Effect<void, unknown>
+  perform: (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>) => Effect.Effect<void, unknown>
 } {
   const state = {
     online: false,
     tries: [] as (string | undefined)[],
-    perform: (write: PendingWrite, keep: (write: PendingWrite) => void): Effect.Effect<void, unknown> =>
-      Effect.suspend(() => {
+    perform: (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>): Effect.Effect<void, unknown> =>
+      Effect.gen(function* () {
         const settled = write.kind === 'create' ? write.fields.location : undefined
         state.tries.push(settled)
         if (settled === undefined)
-          keep({
+          yield* keep({
             kind: 'create',
             sourceId: 'acc/cal',
             tempId: 'pending-1',
             fields: { ...fields, location: `try ${state.tries.length}` },
           })
-        return state.online ? Effect.void : Effect.fail(new Offline({ message: 'fetch failed' }))
+        if (!state.online) yield* Effect.fail(new Offline({ message: 'fetch failed' }))
       }),
   }
   return state

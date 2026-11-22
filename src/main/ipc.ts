@@ -191,7 +191,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     feedBeat?.interruptUnsafe()
     feedBeat = runtime.runFork(every(testMode ? TEST_SYNC_MS : minutes * 60_000, feeds.refresh()))
   }
-  fetchFeedsEvery(Number(Effect.runSync(eventStore.setting(FEED_MINUTES)) ?? DEFAULT_FEED_MINUTES))
+  fetchFeedsEvery(Number((await runtime.runPromise(eventStore.setting(FEED_MINUTES))) ?? DEFAULT_FEED_MINUTES))
   background(feeds.refresh())
 
   // One fill at a time. It skips what is fresh, so it is asked for often: whenever the window lists the
