@@ -27,6 +27,9 @@
     "typescript/no-confusing-void-expression": ["error", { "ignoreArrowShorthand": true }],
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@fontsource-variable/*"] }],
 
+    // Tests written as effects run in it.effect, from @effect/vitest.
+    "vitest/no-standalone-expect": ["error", { "additionalTestBlockFunctions": ["it.effect"] }],
+
     // Off: a file holds what belongs together, such as a family of small error classes.
     "eslint/max-classes-per-file": "off",
 

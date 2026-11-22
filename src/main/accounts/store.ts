@@ -1,5 +1,9 @@
+import { Effect } from 'effect'
+
 import type { Account } from '../../shared/types'
-import { createJsonFile } from '../json-file'
+import { KeychainFailed, UnknownAccount, type StoreFailed } from '../errors'
+import { makeJsonFile } from '../json-file'
+import { errorMessage } from '../settle'
 
 export interface Codec {
   encrypt(plain: string): Promise<string>
@@ -7,46 +11,59 @@ export interface Codec {
   decrypt(cipher: string): Promise<{ plain: string; stale: boolean }>
 }
 
+const keychainFailed = (error: unknown): KeychainFailed => new KeychainFailed({ message: errorMessage(error) })
+
+/** The codec's work as effects, with a Keychain failure typed. */
+export const codecEffects = (
+  codec: Codec,
+): {
+  encrypt: (plain: string) => Effect.Effect<string, KeychainFailed>
+  decrypt: (cipher: string) => Effect.Effect<{ plain: string; stale: boolean }, KeychainFailed>
+} => ({
+  encrypt: (plain) => Effect.tryPromise({ try: async () => codec.encrypt(plain), catch: keychainFailed }),
+  decrypt: (cipher) => Effect.tryPromise({ try: async () => codec.decrypt(cipher), catch: keychainFailed }),
+})
+
 interface StoredAccount extends Account {
   /** Encrypted refresh token. */
   secret: string
 }
 
 export interface AccountStore {
-  list(): Promise<Account[]>
-  getRefreshToken(id: string): Promise<string>
-  save(account: Account, refreshToken: string): Promise<void>
-  remove(id: string): Promise<void>
+  list: () => Effect.Effect<Account[], StoreFailed>
+  getRefreshToken: (id: string) => Effect.Effect<string, StoreFailed | KeychainFailed | UnknownAccount>
+  save: (account: Account, refreshToken: string) => Effect.Effect<void, StoreFailed | KeychainFailed>
+  remove: (id: string) => Effect.Effect<void, StoreFailed>
 }
 
 export function createAccountStore(file: string, codec: Codec): AccountStore {
-  const { read, update } = createJsonFile<StoredAccount[]>(file, [], 0o600)
+  const accounts = makeJsonFile<StoredAccount[]>(file, [], 0o600)
+  const { encrypt, decrypt } = codecEffects(codec)
 
-  async function save(account: Account, refreshToken: string): Promise<void> {
-    const secret = await codec.encrypt(refreshToken)
-    await update((accounts) => [...accounts.filter((a) => a.id !== account.id), { ...account, secret }])
-  }
+  const save = (account: Account, refreshToken: string): Effect.Effect<void, StoreFailed | KeychainFailed> =>
+    encrypt(refreshToken).pipe(
+      Effect.flatMap((secret) =>
+        accounts.update((list) => [...list.filter((a) => a.id !== account.id), { ...account, secret }]),
+      ),
+    )
 
   return {
-    async list() {
-      return (await read()).map(({ secret: _secret, ...account }) => account)
-    },
+    list: () => accounts.read.pipe(Effect.map((list) => list.map(({ secret: _secret, ...account }) => account))),
 
-    async getRefreshToken(id) {
-      const stored = (await read()).find((a) => a.id === id)
-      if (!stored) throw new Error(`Unknown account: ${id}`)
-      const { plain, stale } = await codec.decrypt(stored.secret)
-      if (stale) {
-        const { secret: _secret, ...account } = stored
-        await save(account, plain)
-      }
-      return plain
-    },
+    getRefreshToken: (id) =>
+      Effect.gen(function* () {
+        const stored = (yield* accounts.read).find((a) => a.id === id)
+        if (!stored) return yield* new UnknownAccount({ id, message: `Unknown account: ${id}` })
+        const { plain, stale } = yield* decrypt(stored.secret)
+        if (stale) {
+          const { secret: _secret, ...account } = stored
+          yield* save(account, plain)
+        }
+        return plain
+      }),
 
     save,
 
-    async remove(id) {
-      await update((accounts) => accounts.filter((a) => a.id !== id))
-    },
+    remove: (id) => accounts.update((list) => list.filter((a) => a.id !== id)),
   }
 }

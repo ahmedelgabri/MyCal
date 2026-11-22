@@ -1,3 +1,5 @@
+import { Effect } from 'effect'
+
 import { NO_CALENDAR_ACCESS } from '../../shared/messages'
 import { hasText } from '../../shared/text'
 import type {
@@ -167,14 +169,16 @@ export function createAccountService(
 
   async function newAccessToken(account: Account): Promise<string> {
     const client = await providers[account.provider].oauthClient()
-    const tokens = await refreshTokens(client, await store.getRefreshToken(account.id)).catch((error: unknown) => {
-      if (!(error instanceof SignInExpiredError)) throw error
-      signedOut.add(account.id)
-      onAccountsChanged()
-      throw signInAgain(account)
-    })
+    const tokens = await refreshTokens(client, await Effect.runPromise(store.getRefreshToken(account.id))).catch(
+      (error: unknown) => {
+        if (!(error instanceof SignInExpiredError)) throw error
+        signedOut.add(account.id)
+        onAccountsChanged()
+        throw signInAgain(account)
+      },
+    )
     // Google may send a new refresh token with an access token; keep the newest one.
-    if (hasText(tokens.refreshToken)) await store.save(account, tokens.refreshToken)
+    if (hasText(tokens.refreshToken)) await Effect.runPromise(store.save(account, tokens.refreshToken))
 
     accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
     return tokens.accessToken
@@ -267,7 +271,7 @@ export function createAccountService(
     const slash = sourceId.indexOf('/')
     const accountId = sourceId.slice(0, slash)
     const calendarId = sourceId.slice(slash + 1)
-    const account = (await store.list()).find((a) => a.id === accountId)
+    const account = (await Effect.runPromise(store.list())).find((a) => a.id === accountId)
     if (!account) throw new Error(`Unknown account: ${accountId}`)
     const calendars = await calendarsOf(account)
     const calendar = calendars.find((c) => c.id === calendarId)
@@ -350,7 +354,7 @@ export function createAccountService(
 
   /** Keeps a finished sign-in, and reads the account's contacts if the user allowed that. */
   async function signedIn(account: Account, tokens: TokenSet, refreshToken: string): Promise<void> {
-    await store.save(account, refreshToken)
+    await Effect.runPromise(store.save(account, refreshToken))
     accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
     if (suggestsContacts() && providers[account.provider].canReadContacts(tokens.scope ?? '')) {
       // The first read says at once if something is missing, such as the People API in the user's project.
@@ -421,7 +425,7 @@ export function createAccountService(
   return {
     /** Refetches every calendar list. A failing account still appears, with its last known calendars. */
     async list(): Promise<AccountsResult> {
-      const outcomes = await settle(await store.list(), fetchCalendarList)
+      const outcomes = await settle(await Effect.runPromise(store.list()), fetchCalendarList)
 
       const withCalendars: AccountWithCalendars[] = []
       const errors: SourceError[] = []
@@ -450,7 +454,7 @@ export function createAccountService(
     },
 
     async reconnect(id: string): Promise<void> {
-      const account = (await store.list()).find((a) => a.id === id)
+      const account = (await Effect.runPromise(store.list())).find((a) => a.id === id)
       if (!account) throw new Error('That account is no longer in MyCal.')
       const { email, tokens, refreshToken } = await signInTo(account.provider, account.email)
       // The browser may be signed in to another account; its token must not land under this one.
@@ -467,7 +471,7 @@ export function createAccountService(
 
     async refreshContacts(): Promise<void> {
       if (!suggestsContacts()) return
-      const due = (await store.list()).filter((account) => {
+      const due = (await Effect.runPromise(store.list())).filter((account) => {
         const fetchedAt = stored.contactsFetchedAt(account.id)
         return fetchedAt !== null && Date.now() - fetchedAt >= CONTACTS_EVERY_MS
       })
@@ -485,7 +489,7 @@ export function createAccountService(
       setSync(id, null)
       people = people.filter((person) => person.accountId !== id)
       keepPeople()
-      await store.remove(id)
+      await Effect.runPromise(store.remove(id))
       stored.forget(id)
     },
 
@@ -559,7 +563,7 @@ export function createAccountService(
       }
       const now = Date.now()
       const today = { start: new Date(now), end: new Date(now + DAY_MS) }
-      for (const account of await store.list()) {
+      for (const account of await Effect.runPromise(store.list())) {
         const person: Person = { accountId: account.id, email, saved }
         // oxlint-disable-next-line no-await-in-loop -- the first account that can see the calendar is the one to use.
         const own = await calendarsOf(account)
@@ -628,7 +632,7 @@ export function createAccountService(
     syncStatus: () => sync,
 
     async storedEvents(range: TimeRange): Promise<CalendarEvent[]> {
-      const accounts = await store.list()
+      const accounts = await Effect.runPromise(store.list())
       return accounts.flatMap((account) =>
         (calendarLists.get(account.id) ?? stored.calendars(account.id) ?? []).flatMap(
           (calendar) => stored.readAny(calendarSourceId(account.id, calendar.id), range).events,
@@ -651,7 +655,7 @@ export function createAccountService(
         end: new Date(now.getFullYear(), now.getMonth() + FILL.monthsAhead + 1, 1),
       }
       let changed = false
-      for (const account of await store.list()) {
+      for (const account of await Effect.runPromise(store.list())) {
         // One calendar after the other: this runs behind the user's own requests and need not be fast.
         // oxlint-disable-next-line no-await-in-loop
         const calendars = await calendarsOf(account).catch(() => [])
@@ -672,7 +676,7 @@ export function createAccountService(
 
     async syncChanges(): Promise<void> {
       let changed = false
-      for (const account of await store.list()) {
+      for (const account of await Effect.runPromise(store.list())) {
         // oxlint-disable-next-line no-await-in-loop
         const calendars = await calendarsOf(account).catch(() => [])
         for (const calendar of calendars) {
@@ -685,7 +689,9 @@ export function createAccountService(
     },
 
     async events(range: TimeRange): Promise<EventsResult> {
-      const outcomes = await settle(await store.list(), async (account) => accountEvents(account, range))
+      const outcomes = await settle(await Effect.runPromise(store.list()), async (account) =>
+        accountEvents(account, range),
+      )
 
       const all: EventsResult = { events: [], errors: [] }
       for (const outcome of outcomes) {

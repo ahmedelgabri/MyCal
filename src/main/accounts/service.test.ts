@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Account, CalendarEvent, SyncStatus } from '../../shared/types'
@@ -44,10 +45,10 @@ function start(
   signedIn: Account[] = [account],
 ): { service: AccountService; statuses: SyncStatus[] } {
   const accounts: AccountStore = {
-    list: async () => signedIn,
-    getRefreshToken: async () => 'refresh-token',
-    save: vi.fn<AccountStore['save']>(),
-    remove: vi.fn<AccountStore['remove']>(),
+    list: () => Effect.succeed(signedIn),
+    getRefreshToken: () => Effect.succeed('refresh-token'),
+    save: vi.fn<AccountStore['save']>(() => Effect.void),
+    remove: vi.fn<AccountStore['remove']>(() => Effect.void),
   }
   const statuses: SyncStatus[] = []
   const service = createAccountService(accounts, {

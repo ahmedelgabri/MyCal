@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
+import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { createBlockService, type Writer } from './block-service'
@@ -44,13 +45,13 @@ describe('deleting an original with blocks', () => {
   it('keeps the link of a block it could not delete, so that block can still be removed', async () => {
     const links = createLinkStore(path.join(dir, 'links.json'))
     const source = { sourceId: 'mac:home', id: 'dentist@1' }
-    await links.add({ source, target: { sourceId: 'work/team', id: 'b1' }, mode: 'busy' })
-    await links.add({ source, target: { sourceId: 'me/me', id: 'b2' }, mode: 'busy' })
+    await Effect.runPromise(links.add({ source, target: { sourceId: 'work/team', id: 'b1' }, mode: 'busy' }))
+    await Effect.runPromise(links.add({ source, target: { sourceId: 'me/me', id: 'b2' }, mode: 'busy' }))
     const blocks = createBlockService(links, meRefuses)
 
     const warnings = await blocks.forget(source, '2026-11-23T09:00:00Z')
 
     expect(warnings).toEqual(['A block on another calendar could not be deleted: No connection'])
-    expect((await links.list()).map((link) => link.target.id)).toEqual(['b2'])
+    expect((await Effect.runPromise(links.list())).map((link) => link.target.id)).toEqual(['b2'])
   })
 })

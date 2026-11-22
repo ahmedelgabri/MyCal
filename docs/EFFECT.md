@@ -40,7 +40,7 @@ Each line is one commit or a few. Ticked when done, with what changed in the mea
 1. [x] Set-up: `effect` as a dev dependency, these notes, the measuring tools.
 2. [ ] Shared pieces: typed errors (`ApiError`, signed out, sign-in expired, helper failure, offline), the runtime the IPC handlers run effects with. Started: `src/main/errors.ts` has the helper's errors; the others come with their services, the runtime with `ipc.ts`.
 3. [x] `macos/eventkit.ts`: `makeEventKit` returns every operation as an effect with `HelperFailed | HelperTimedOut`; a time limit (`timeoutOrElse`) interrupts the run, and the abort signal ends the helper; the watcher is a fiber that restarts on `Schedule.spaced`. `createEventKit` wraps it in Promises until `ipc.ts` moves.
-4. [ ] `json-file.ts`, `accounts/store.ts`, `google-client.ts`, `blocks.ts` links: file stores as services; serialized writes with a `Semaphore`.
+4. [x] `json-file.ts`, `accounts/store.ts`, `google-client.ts`, `blocks.ts` links: their interfaces return effects with `StoreFailed`, `KeychainFailed`, `UnknownAccount` and `InvalidInput`; a `Semaphore` keeps file changes in order, in place of a promise chain. Callers run them with `Effect.runPromise` until they move. The `Codec` stays Promise-based until `ipc.ts` moves; `codecEffects` wraps it.
 5. [ ] `store/event-store.ts`: SQLite as a service.
 6. [ ] `oauth/`: the loopback server with `acquireRelease` and a time limit; PKCE.
 7. [ ] `providers/google.ts`: requests, pages, typed errors.
@@ -65,13 +65,17 @@ Effect 4 differs from 3 in names; check the installed types (`node_modules/effec
 - `Effect.timeoutOrElse({ duration, orElse })` for a time limit with a typed error of our own; `Effect.timeout` fails with `Cause.TimeoutError`.
 - `Effect.repeat({ while, schedule })`, `Schedule.spaced(ms)`.
 - `Effect.try({ try, catch })` is exported as `try`.
+- `Semaphore.makeUnsafe(1)` and `semaphore.withPermit(effect)`.
+- Tests: `it.effect(name, () => Effect.gen(...))` from `@effect/vitest`; `Effect.flip` to check an error; `Effect.all([...], { concurrency: 'unbounded' })`.
 
 ## Findings so far
 
 - **Lint and Effect.** Effect's typed errors are classes, and the repo allowed one class per file. That rule is now off on main (#208). The errors are kept together in `src/main/errors.ts`.
+- **Tests as effects.** `@effect/vitest` 4.1.5 is added. The lint rule for `expect` outside a test is told about `it.effect`. An error is checked by its class (`toBeInstanceOf`), since `_tag` trips the underscore rule.
 - **Moving step by step works.** A service gets an Effect core and keeps a Promise wrapper (`Effect.runPromise`) for its callers, so every step keeps all tests passing.
 
 ## Log
 
 - 2026-11-22: branch made from `f19bff05`; baseline measured; `effect@4.1.5` added.
 - 2026-11-22: the macOS helper on Effect. `pnpm check` and 141 of 141 end-to-end tests pass.
+- 2026-11-22: rebased on main (invitation delete, current-time line, sunrise switch fixes). The file stores on Effect. 258 unit and 144 end-to-end tests pass.

@@ -1,3 +1,5 @@
+import { Effect } from 'effect'
+
 import type { BlockMode, CalendarEvent, EditScope, EventChange, EventFields, EventKey } from '../shared/types'
 import { blockFields, type LinkStore } from './blocks'
 import { errorMessage, settle } from './settle'
@@ -29,12 +31,12 @@ export function createBlockService(links: LinkStore, writerFor: (sourceId: strin
   return {
     async create(source, fields, targetSourceId, mode) {
       const created = await writerFor(targetSourceId).create(targetSourceId, blockFields(fields, mode))
-      await links.add({ source, target: { sourceId: targetSourceId, id: created.id }, mode })
+      await Effect.runPromise(links.add({ source, target: { sourceId: targetSourceId, id: created.id }, mode }))
     },
 
     async follow(change) {
       // Each block lives on its own calendar, so they can move in parallel.
-      const outcomes = await settle(await links.forSource(change), async (link) =>
+      const outcomes = await settle(await Effect.runPromise(links.forSource(change)), async (link) =>
         writerFor(link.target.sourceId).update({
           ...link.target,
           previous: blockFields(change.previous, link.mode),
@@ -50,17 +52,17 @@ export function createBlockService(links: LinkStore, writerFor: (sourceId: strin
         if (!outcome.ok) warnings.push(`A block on another calendar could not follow: ${errorMessage(outcome.error)}`)
         else if (outcome.value !== target.id) renames.push({ from: target, to: { ...target, id: outcome.value } })
       }
-      await links.renameTargets(renames)
+      await Effect.runPromise(links.renameTargets(renames))
       return warnings
     },
 
     async forget(event, start) {
-      const outcomes = await settle(await links.forSource(event), async ({ target }) =>
+      const outcomes = await settle(await Effect.runPromise(links.forSource(event)), async ({ target }) =>
         writerFor(target.sourceId).delete(target.sourceId, target.id, start, 'this'),
       )
       // A block that is still there stays linked: it is still shown as a block, and "Remove block" deletes it.
       const left = outcomes.filter((outcome) => !outcome.ok).map((outcome) => outcome.item.target)
-      await links.removeEvent(event, left)
+      await Effect.runPromise(links.removeEvent(event, left))
       return outcomes.flatMap((outcome) =>
         outcome.ok ? [] : [`A block on another calendar could not be deleted: ${errorMessage(outcome.error)}`],
       )
@@ -68,7 +70,7 @@ export function createBlockService(links: LinkStore, writerFor: (sourceId: strin
 
     async remove(block, start) {
       await writerFor(block.sourceId).delete(block.sourceId, block.id, start, 'this')
-      await links.removeEvent(block)
+      await Effect.runPromise(links.removeEvent(block))
     },
   }
 }

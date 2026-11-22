@@ -1,9 +1,13 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
+import { Effect } from 'effect'
+
 import { hasText } from '../shared/text'
 import type { GoogleClient, GoogleClientStatus } from '../shared/types'
-import type { Codec } from './accounts/store'
+import { codecEffects, type Codec } from './accounts/store'
+import { InvalidInput, StoreFailed, type KeychainFailed } from './errors'
+import { errorMessage } from './settle'
 
 /**
  * The OAuth client MyCal signs in to Google with. A build can carry one (from `.env.local`), and anyone
@@ -12,41 +16,57 @@ import type { Codec } from './accounts/store'
  */
 export interface GoogleClientStore {
   /** The client to sign in with, or null when there is none yet. */
-  current: () => Promise<GoogleClient | null>
-  status: () => Promise<GoogleClientStatus>
+  current: () => Effect.Effect<GoogleClient | null, StoreFailed | KeychainFailed>
+  status: () => Effect.Effect<GoogleClientStatus, StoreFailed | KeychainFailed>
   /** Saves the user's own client; null removes it, which goes back to the built-in one if there is one. */
-  save: (client: GoogleClient | null) => Promise<void>
+  save: (client: GoogleClient | null) => Effect.Effect<void, StoreFailed | KeychainFailed | InvalidInput>
 }
 
 export function createGoogleClientStore(file: string, codec: Codec, builtIn: GoogleClient | null): GoogleClientStore {
-  async function saved(): Promise<GoogleClient | null> {
-    try {
-      const { secret } = JSON.parse(await fs.readFile(file, 'utf8')) as { secret: string }
-      return JSON.parse((await codec.decrypt(secret)).plain) as GoogleClient
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
-      throw err
-    }
-  }
+  const { encrypt, decrypt } = codecEffects(codec)
+  const failed = (error: unknown): StoreFailed => new StoreFailed({ file, message: errorMessage(error) })
+
+  const saved: Effect.Effect<GoogleClient | null, StoreFailed | KeychainFailed> = Effect.gen(function* () {
+    const stored = yield* Effect.tryPromise({
+      try: async (): Promise<{ secret: string } | null> => {
+        try {
+          return JSON.parse(await fs.readFile(file, 'utf8')) as { secret: string }
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+          throw error
+        }
+      },
+      catch: failed,
+    })
+    if (!stored) return null
+    return JSON.parse((yield* decrypt(stored.secret)).plain) as GoogleClient
+  })
 
   return {
-    current: async () => (await saved()) ?? builtIn,
+    current: () => saved.pipe(Effect.map((own) => own ?? builtIn)),
 
-    async status() {
-      const own = await saved()
-      if (own) return { source: 'saved', clientId: own.id }
-      return builtIn ? { source: 'built-in', clientId: '' } : { source: 'none', clientId: '' }
-    },
+    status: () =>
+      saved.pipe(
+        Effect.map((own): GoogleClientStatus => {
+          if (own) return { source: 'saved', clientId: own.id }
+          return builtIn ? { source: 'built-in', clientId: '' } : { source: 'none', clientId: '' }
+        }),
+      ),
 
-    async save(client) {
-      if (client === null) {
-        await fs.rm(file, { force: true })
-        return
-      }
-      if (!hasText(client.id) || !hasText(client.secret)) throw new Error('Enter both the client ID and the secret.')
-      await fs.mkdir(path.dirname(file), { recursive: true })
-      const secret = await codec.encrypt(JSON.stringify({ id: client.id.trim(), secret: client.secret.trim() }))
-      await fs.writeFile(file, JSON.stringify({ secret }), { mode: 0o600 })
-    },
+    save: (client) =>
+      Effect.gen(function* () {
+        if (client === null)
+          return yield* Effect.tryPromise({ try: async () => fs.rm(file, { force: true }), catch: failed })
+        if (!hasText(client.id) || !hasText(client.secret))
+          return yield* new InvalidInput({ message: 'Enter both the client ID and the secret.' })
+        const secret = yield* encrypt(JSON.stringify({ id: client.id.trim(), secret: client.secret.trim() }))
+        return yield* Effect.tryPromise({
+          try: async () => {
+            await fs.mkdir(path.dirname(file), { recursive: true })
+            await fs.writeFile(file, JSON.stringify({ secret }), { mode: 0o600 })
+          },
+          catch: failed,
+        })
+      }),
   }
 }

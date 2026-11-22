@@ -9,3 +9,15 @@ export class HelperFailed extends Data.TaggedError('HelperFailed')<{ command: st
 
 /** The macOS helper took longer than its time limit and was ended. */
 export class HelperTimedOut extends Data.TaggedError('HelperTimedOut')<{ command: string; message: string }> {}
+
+/** A file in MyCal's folder could not be read or written. */
+export class StoreFailed extends Data.TaggedError('StoreFailed')<{ file: string; message: string }> {}
+
+/** The Keychain could not encrypt or decrypt a secret. */
+export class KeychainFailed extends Data.TaggedError('KeychainFailed')<{ message: string }> {}
+
+/** An account MyCal does not hold. */
+export class UnknownAccount extends Data.TaggedError('UnknownAccount')<{ id: string; message: string }> {}
+
+/** What the user typed is not what MyCal can use; the message says what to change. */
+export class InvalidInput extends Data.TaggedError('InvalidInput')<{ message: string }> {}

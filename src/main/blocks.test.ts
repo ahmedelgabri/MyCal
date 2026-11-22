@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
+import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { CalendarEvent, EventFields } from '../shared/types'
@@ -77,35 +78,43 @@ describe('link store', () => {
     const store = createLinkStore(file)
     const source = { sourceId: 'work/primary', id: 'w1' }
     const ids = Array.from({ length: 10 }, (_, i) => `b${i}`)
-    await Promise.all(ids.map(async (id) => store.add({ source, target: { sourceId: 'me/me', id }, mode: 'busy' })))
+    await Promise.all(
+      ids.map(async (id) => Effect.runPromise(store.add({ source, target: { sourceId: 'me/me', id }, mode: 'busy' }))),
+    )
 
-    expect((await store.forSource(source)).map((l) => l.target.id).toSorted()).toEqual(ids)
+    expect((await Effect.runPromise(store.forSource(source))).map((l) => l.target.id).toSorted()).toEqual(ids)
   })
 
   it('drops the links to and from the calendars of a removed account', async () => {
     const store = createLinkStore(file)
     const mac = { sourceId: 'mac:home', id: 'k@1' }
-    await store.add({ source: { sourceId: 'google:me/work', id: 'w1' }, target: mac, mode: 'busy' })
-    await store.add({ source: mac, target: { sourceId: 'google:me/primary', id: 'b1' }, mode: 'busy' })
-    await store.add({ source: mac, target: { sourceId: 'google:other/primary', id: 'b2' }, mode: 'busy' })
+    await Effect.runPromise(store.add({ source: { sourceId: 'google:me/work', id: 'w1' }, target: mac, mode: 'busy' }))
+    await Effect.runPromise(
+      store.add({ source: mac, target: { sourceId: 'google:me/primary', id: 'b1' }, mode: 'busy' }),
+    )
+    await Effect.runPromise(
+      store.add({ source: mac, target: { sourceId: 'google:other/primary', id: 'b2' }, mode: 'busy' }),
+    )
 
-    await store.removeAccount('google:me')
+    await Effect.runPromise(store.removeAccount('google:me'))
 
-    expect((await store.list()).map((link) => link.target.id)).toEqual(['b2'])
+    expect((await Effect.runPromise(store.list())).map((link) => link.target.id)).toEqual(['b2'])
   })
 
   it('finds links by original, follows renamed blocks, and drops them with either event', async () => {
     const store = createLinkStore(file)
     const source = { sourceId: 'work/primary', id: 'w1' }
-    await store.add({ source, target: { sourceId: 'mac:home', id: 'k@1' }, mode: 'busy' })
-    await store.add({ source, target: { sourceId: 'me/me', id: 'b2' }, mode: 'details' })
+    await Effect.runPromise(store.add({ source, target: { sourceId: 'mac:home', id: 'k@1' }, mode: 'busy' }))
+    await Effect.runPromise(store.add({ source, target: { sourceId: 'me/me', id: 'b2' }, mode: 'details' }))
 
-    await store.renameTargets([{ from: { sourceId: 'mac:home', id: 'k@1' }, to: { sourceId: 'mac:home', id: 'k@2' } }])
-    expect((await store.forSource(source)).map((l) => l.target.id)).toEqual(['k@2', 'b2'])
+    await Effect.runPromise(
+      store.renameTargets([{ from: { sourceId: 'mac:home', id: 'k@1' }, to: { sourceId: 'mac:home', id: 'k@2' } }]),
+    )
+    expect((await Effect.runPromise(store.forSource(source))).map((l) => l.target.id)).toEqual(['k@2', 'b2'])
 
-    await store.removeEvent({ sourceId: 'me/me', id: 'b2' })
-    expect(await store.forSource(source)).toHaveLength(1)
-    await store.removeEvent(source)
-    expect(await createLinkStore(file).list()).toEqual([])
+    await Effect.runPromise(store.removeEvent({ sourceId: 'me/me', id: 'b2' }))
+    expect(await Effect.runPromise(store.forSource(source))).toHaveLength(1)
+    await Effect.runPromise(store.removeEvent(source))
+    expect(await Effect.runPromise(createLinkStore(file).list())).toEqual([])
   })
 })

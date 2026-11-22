@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
+import { Effect } from 'effect'
 import {
   app,
   BrowserWindow,
@@ -179,7 +180,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   // The page of the last sign-in, for the user who closed it or cannot find it.
   let signInPage: string | null = null
   const accounts = createAccountService(store, {
-    providers: createProviders(async () => googleClient.current(), testMode?.google),
+    providers: createProviders(async () => Effect.runPromise(googleClient.current()), testMode?.google),
     openBrowser: async (url): Promise<void> => {
       signInPage = url
       await openBrowser(url)
@@ -272,7 +273,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.removeAccount, async (_e, id: string) => {
     await accounts.remove(id)
     writes.forget(id)
-    await links.removeAccount(id)
+    await Effect.runPromise(links.removeAccount(id))
   })
   ipcMain.handle(channels.reconnectAccount, async (_e, id: string) => {
     await accounts.reconnect(id)
@@ -435,7 +436,8 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
       // linked to it. For a series the helper answers with the series' first event: the moved occurrence's
       // new ID is its own identifier and its new start.
       const moved = change.scope === 'this' ? id : occurrenceId(change.id, change.fields.start)
-      if (moved !== change.id) await links.renameSource(change, { sourceId: change.sourceId, id: moved })
+      if (moved !== change.id)
+        await Effect.runPromise(links.renameSource(change, { sourceId: change.sourceId, id: moved }))
       return warnings
     }
     writes.add({ kind: 'update', change })
@@ -539,7 +541,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     const id = await writerFor(event.sourceId).move(event, start, targetSourceId)
     // The editor changes the time first, and that gave a Mac event a new ID, the one its blocks are linked by.
     const current = isMacSource(event.sourceId) ? { ...event, id: occurrenceId(event.id, start) } : event
-    await links.renameSource(current, { sourceId: targetSourceId, id })
+    await Effect.runPromise(links.renameSource(current, { sourceId: targetSourceId, id }))
   })
   ipcMain.handle(
     channels.blockEvent,
@@ -569,7 +571,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   })
   /** Events as the window shows them: with the changes that wait to be sent, and with blocks marked. */
   const asShown = async (events: CalendarEvent[]): Promise<CalendarEvent[]> =>
-    annotateBlocks(withPendingWrites(events, writes.pending()), await links.list())
+    annotateBlocks(withPendingWrites(events, writes.pending()), await Effect.runPromise(links.list()))
 
   alerts = startAlerts({
     file: path.join(app.getPath('userData'), 'notifications.json'),
@@ -616,7 +618,11 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   })
   ipcMain.handle(channels.openNotificationSettings, async () => desktop.open(MAC_NOTIFICATION_SETTINGS))
   const copyDebugInfo = async (): Promise<void> => {
-    const [listed, macCalendars, client] = await Promise.all([accounts.list(), mac.calendars(), googleClient.status()])
+    const [listed, macCalendars, client] = await Promise.all([
+      accounts.list(),
+      mac.calendars(),
+      Effect.runPromise(googleClient.status()),
+    ])
     const sync = accounts.syncStatus()
     await desktop.copy(
       debugReport(
@@ -648,8 +654,10 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
     void desktop.open(NEW_ISSUE_URL)
   }
   ipcMain.handle(channels.syncStatus, () => accounts.syncStatus())
-  ipcMain.handle(channels.googleClient, async () => googleClient.status())
-  ipcMain.handle(channels.saveGoogleClient, async (_e, client: GoogleClient | null) => googleClient.save(client))
+  ipcMain.handle(channels.googleClient, async () => Effect.runPromise(googleClient.status()))
+  ipcMain.handle(channels.saveGoogleClient, async (_e, client: GoogleClient | null) =>
+    Effect.runPromise(googleClient.save(client)),
+  )
   ipcMain.handle(channels.copyText, async (_e, text: string) => desktop.copy(text))
   ipcMain.handle(channels.appVersion, () => testMode?.updates.version ?? app.getVersion())
   ipcMain.handle(channels.copyDebugInfo, copyDebugInfo)

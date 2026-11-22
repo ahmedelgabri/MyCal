@@ -1,5 +1,8 @@
+import { Effect } from 'effect'
+
 import type { BlockMode, CalendarEvent, EventFields, EventKey } from '../shared/types'
-import { createJsonFile } from './json-file'
+import type { StoreFailed } from './errors'
+import { makeJsonFile } from './json-file'
 
 export interface BlockLink {
   source: EventKey
@@ -36,49 +39,44 @@ export function annotateBlocks(events: CalendarEvent[], links: BlockLink[]): Cal
  * events themselves; until then this file is how MyCal knows which events are blocks.
  */
 export interface LinkStore {
-  list: () => Promise<BlockLink[]>
-  add: (link: BlockLink) => Promise<void>
-  forSource: (source: EventKey) => Promise<BlockLink[]>
+  list: () => Effect.Effect<BlockLink[], StoreFailed>
+  add: (link: BlockLink) => Effect.Effect<void, StoreFailed>
+  forSource: (source: EventKey) => Effect.Effect<BlockLink[], StoreFailed>
   /** Drops every link that has this event as original or as block, except the links to the blocks in `keep`. */
-  removeEvent: (key: EventKey, keep?: EventKey[]) => Promise<void>
+  removeEvent: (key: EventKey, keep?: EventKey[]) => Effect.Effect<void, StoreFailed>
   /** Drops the links to and from the calendars of an account that was removed. */
-  removeAccount: (accountId: string) => Promise<void>
+  removeAccount: (accountId: string) => Effect.Effect<void, StoreFailed>
   /** After the original moved to another calendar, its blocks stay linked to it. */
-  renameSource: (from: EventKey, to: EventKey) => Promise<void>
+  renameSource: (from: EventKey, to: EventKey) => Effect.Effect<void, StoreFailed>
   /** Mac event IDs include the start time, so a moved block gets a new ID. Applied in one write. */
-  renameTargets: (renames: { from: EventKey; to: EventKey }[]) => Promise<void>
+  renameTargets: (renames: { from: EventKey; to: EventKey }[]) => Effect.Effect<void, StoreFailed>
 }
 
 export function createLinkStore(file: string): LinkStore {
-  const { read, update } = createJsonFile<BlockLink[]>(file, [])
+  const { read, update } = makeJsonFile<BlockLink[]>(file, [])
 
   return {
-    list: read,
-    async add(link) {
-      await update((links) => [...links, link])
-    },
-    async forSource(source) {
-      return (await read()).filter((l) => sameKey(l.source, source))
-    },
-    async removeEvent(key, keep = []) {
+    list: () => read,
+    add: (link) => update((links) => [...links, link]),
+    forSource: (source) => read.pipe(Effect.map((links) => links.filter((l) => sameKey(l.source, source)))),
+    removeEvent: (key, keep = []) => {
       const kept = (l: BlockLink): boolean => keep.some((target) => sameKey(l.target, target))
-      await update((links) => links.filter((l) => kept(l) || (!sameKey(l.source, key) && !sameKey(l.target, key))))
+      return update((links) => links.filter((l) => kept(l) || (!sameKey(l.source, key) && !sameKey(l.target, key))))
     },
-    async removeAccount(accountId) {
+    removeAccount: (accountId) => {
       const of = (key: EventKey): boolean => key.sourceId.startsWith(`${accountId}/`)
-      await update((links) => links.filter((l) => !of(l.source) && !of(l.target)))
+      return update((links) => links.filter((l) => !of(l.source) && !of(l.target)))
     },
-    async renameSource(from, to) {
-      await update((links) => links.map((l) => (sameKey(l.source, from) ? { ...l, source: to } : l)))
-    },
-    async renameTargets(renames) {
-      if (renames.length === 0) return
-      await update((links) =>
-        links.map((l) => {
-          const rename = renames.find(({ from }) => sameKey(l.target, from))
-          return rename ? { ...l, target: rename.to } : l
-        }),
-      )
-    },
+    renameSource: (from, to) =>
+      update((links) => links.map((l) => (sameKey(l.source, from) ? { ...l, source: to } : l))),
+    renameTargets: (renames) =>
+      renames.length === 0
+        ? Effect.void
+        : update((links) =>
+            links.map((l) => {
+              const rename = renames.find(({ from }) => sameKey(l.target, from))
+              return rename ? { ...l, target: rename.to } : l
+            }),
+          ),
   }
 }
