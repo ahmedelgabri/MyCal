@@ -25,6 +25,9 @@
     "typescript/no-confusing-void-expression": ["error", { "ignoreArrowShorthand": true }],
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@fontsource-variable/*"] }],
 
+    // Off: a file holds what belongs together, such as a family of small error classes.
+    "eslint/max-classes-per-file": "off",
+
     // These forbid async/await, optional chaining and object spread, for targets older than ES2018.
     "oxc/no-async-await": "off",
     "oxc/no-optional-chaining": "off",
