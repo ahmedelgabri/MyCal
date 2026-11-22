@@ -1,4 +1,4 @@
-import { Data, Effect } from 'effect'
+import { Effect } from 'effect'
 
 import { canMoveBetween, isMacSource } from '../shared/sources'
 import type {
@@ -11,11 +11,11 @@ import type {
   WorkingLocationChange,
 } from '../shared/types'
 import type { BlockChange } from './block-changes'
-import { askEmailGuests, askScope, confirmAction, openBlockDialog, openEditor, promptText } from './Dialogs'
+import { askEmailGuests, askScope, openBlockDialog, openEditor, promptText } from './Dialogs'
 import { fieldsOf, movedFields, repeatChange } from './editing'
-import { errorText } from './errors'
 import type { Waiting } from './pending-delete'
 import { readSetting, writeSetting } from './storage'
+import { answer, confirmed, request, settled, type Cancelled, type RequestFailed } from './user-action'
 
 interface Deps {
   writableCalendars: () => CalendarChoice[]
@@ -57,30 +57,6 @@ export interface EventActions {
 }
 
 const DEFAULT_CALENDAR_KEY = 'default-calendar'
-
-/** The user closed a dialog: the action stops there, and nothing is sent. */
-class Cancelled extends Data.TaggedError('Cancelled') {}
-
-/** The main process could not make a change; `message` is what the user reads. */
-class RequestFailed extends Data.TaggedError('RequestFailed')<{ message: string }> {}
-
-/** A dialog's answer; closing it, which answers null, cancels the action. */
-const answer = <A>(dialog: () => Promise<A | null>): Effect.Effect<A, Cancelled> =>
-  Effect.promise(dialog).pipe(
-    Effect.flatMap((value) => (value === null ? Effect.fail(new Cancelled()) : Effect.succeed(value))),
-  )
-
-const confirmed = (question: string, action: string): Effect.Effect<void, Cancelled> =>
-  Effect.promise(async () => confirmAction(question, action)).pipe(
-    Effect.filterOrFail(
-      (yes) => yes,
-      () => new Cancelled(),
-    ),
-    Effect.asVoid,
-  )
-
-const request = <A>(send: () => Promise<A>): Effect.Effect<A, RequestFailed> =>
-  Effect.tryPromise({ try: send, catch: (error) => new RequestFailed({ message: errorText(error) }) })
 
 const scopeFor = (event: CalendarEvent, kind: 'change' | 'delete' | 'reply'): Effect.Effect<EditScope, Cancelled> =>
   event.recurring ? answer(async () => askScope(kind)) : Effect.succeed('this')
@@ -161,14 +137,7 @@ export function createEventActions(deps: Deps): EventActions {
       ),
     )
 
-  /** An action to its end: a cancel stops it quietly, and a failure is shown in the toast. */
-  const settle = (action: Effect.Effect<void, Cancelled | RequestFailed>): Effect.Effect<void> =>
-    action.pipe(
-      Effect.catchTags({
-        Cancelled: () => Effect.void,
-        RequestFailed: (error) => Effect.sync(() => deps.toast(error.message)),
-      }),
-    )
+  const settle = settled(deps.toast)
   const perform = async (action: Effect.Effect<void, Cancelled | RequestFailed>): Promise<void> =>
     Effect.runPromise(settle(action))
 

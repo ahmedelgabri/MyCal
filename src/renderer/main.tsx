@@ -11,7 +11,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
 import { isFeedSource } from '../shared/sources'
-import type { ImportFile, Provider, SyncStatus } from '../shared/types'
+import type { CalendarEvent, ImportFile, Provider, SyncStatus } from '../shared/types'
 import { openAccountFlow } from './AccountFlow'
 import { App, type ToastState } from './App'
 import { overBridge } from './calendar-api'
@@ -19,9 +19,8 @@ import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openColorPicker } from './ColorPicker'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
-import { confirmAction, promptText } from './Dialogs'
+import { promptText } from './Dialogs'
 import { canDelete } from './editing'
-import { errorText } from './errors'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
 import { isDayFirst } from './go-to-date'
@@ -39,6 +38,7 @@ import type { ShortcutDeps } from './shortcuts'
 import { createSources, macCalendarsAnswer } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
+import { agreed, answer, Cancelled, confirmed, request, settled, type RequestFailed } from './user-action'
 import { zoneHandlers } from './zone-actions'
 
 // Before anything asks the main process. The modules above ask only when they are used.
@@ -511,27 +511,29 @@ registry.subscribe(sources.hidden, () => {
   view.redraw()
 })
 
-async function addAccount(provider: Provider): Promise<void> {
-  // Without a Google client there is nothing to sign in with; ask for one first.
-  const { source } = await window.calendar.googleClient()
-  if (source === 'none' && !(await openGoogleSetup())) return
-  try {
-    const account = await window.calendar.addAccount(provider)
-    await refreshAccounts()
-    toast(`Connected ${account.email}`)
-  } catch (error) {
-    toast(errorText(error))
-  }
-}
+/** Runs an action of the window to its end: a cancel stops it quietly, and a failure shows in the toast. */
+const perform = async (action: Effect.Effect<void, Cancelled | RequestFailed>): Promise<void> =>
+  Effect.runPromise(settled(toast)(action))
+const told = (message: string): Effect.Effect<void> => Effect.sync(() => toast(message))
 
-async function signInAgain(account: { id: string; email: string }): Promise<void> {
-  try {
-    await window.calendar.reconnectAccount(account.id)
-    toast(`Signed in to ${account.email} again`)
-  } catch (error) {
-    toast(errorText(error))
-  }
-}
+const addAccount = async (provider: Provider): Promise<void> =>
+  perform(
+    Effect.gen(function* () {
+      // Without a Google client there is nothing to sign in with; ask for one first.
+      const { source } = yield* request(async () => window.calendar.googleClient())
+      if (source === 'none') yield* agreed(openGoogleSetup)
+      const account = yield* request(async () => window.calendar.addAccount(provider))
+      yield* request(refreshAccounts)
+      yield* told(`Connected ${account.email}`)
+    }),
+  )
+
+const signInAgain = async (account: { id: string; email: string }): Promise<void> =>
+  perform(
+    request(async () => window.calendar.reconnectAccount(account.id)).pipe(
+      Effect.andThen(told(`Signed in to ${account.email} again`)),
+    ),
+  )
 // Found signed out while MyCal ran, or signed in again: the sidebar and the banner follow.
 window.calendar.onAccountsChanged(() => {
   void refreshAccounts()
@@ -542,23 +544,16 @@ async function lookUpPerson(address: string, saved: boolean): Promise<void> {
   await changePeople(async () => window.calendar.lookUpPerson(address, saved))
 }
 
-async function changePeople(change: () => Promise<void>): Promise<void> {
-  try {
-    await change()
-    await refreshAccounts()
-  } catch (error) {
-    toast(errorText(error))
-  }
-}
+const changePeople = async (change: () => Promise<void>): Promise<void> =>
+  perform(request(change).pipe(Effect.andThen(request(refreshAccounts))))
 
-async function removeFeed(feed: { id: string; title: string }): Promise<void> {
-  if (
-    !(await confirmAction(`Remove ${feed.title} from this computer?`, 'Remove', 'The calendar itself does not change.'))
+const removeFeed = async (feed: { id: string; title: string }): Promise<void> =>
+  perform(
+    confirmed(`Remove ${feed.title} from this computer?`, 'Remove', 'The calendar itself does not change.').pipe(
+      Effect.andThen(request(async () => window.calendar.removeFeed(feed.id))),
+      Effect.andThen(request(loadFeeds)),
+    ),
   )
-    return
-  await window.calendar.removeFeed(feed.id)
-  await loadFeeds()
-}
 
 const count = (n: number): string => `${n} ${n === 1 ? 'event' : 'events'}`
 
@@ -566,57 +561,65 @@ const count = (n: number): string => `${n} ${n === 1 ? 'event' : 'events'}`
  * Shows what is in a file, asks where it goes and copies the events there. `sourceId` is the calendar
  * picked at first; without it, the first one that can be written to.
  */
-async function importFile(file: ImportFile | null, sourceId?: string): Promise<void> {
-  if (!file) return
+function importFile(file: ImportFile, sourceId?: string): Effect.Effect<void, Cancelled | RequestFailed> {
   const calendars = sources.writableCalendars()
   const [firstCalendar] = calendars
-  if (file.events.length === 0) toast(`${file.name} has no events.`)
-  else if (!firstCalendar) toast('There is no calendar that MyCal can write to.')
-  if (file.events.length === 0 || !firstCalendar) return
-  const span = spanOf(file.events)
-  // What MyCal holds says which events a calendar has already; without it every event counts as new.
-  const known = await window.calendar
-    .events(span.start.toISOString(), span.end.toISOString())
-    .then((result) => result.events)
-    .catch(() => [])
-  const choice = await openImportDialog({
-    file,
-    calendars,
-    sourceId: sourceId ?? firstCalendar.sourceId,
-    known,
-    use24Hour: settings.get().use24Hour,
+  if (file.events.length === 0) return told(`${file.name} has no events.`)
+  if (!firstCalendar) return told('There is no calendar that MyCal can write to.')
+  return Effect.gen(function* () {
+    const span = spanOf(file.events)
+    // What MyCal holds says which events a calendar has already; without it every event counts as new.
+    const known = yield* request(async () =>
+      window.calendar.events(span.start.toISOString(), span.end.toISOString()),
+    ).pipe(
+      Effect.map((result) => result.events),
+      Effect.orElseSucceed((): CalendarEvent[] => []),
+    )
+    const choice = yield* answer(async () =>
+      openImportDialog({
+        file,
+        calendars,
+        sourceId: sourceId ?? firstCalendar.sourceId,
+        known,
+        use24Hour: settings.get().use24Hour,
+      }),
+    )
+    yield* told(`Importing ${count(choice.events.length)}…`)
+    const result = yield* request(async () =>
+      window.calendar.importEvents(choice.sourceId, choice.events, choice.again),
+    )
+    const [failure] = result.failed
+    yield* told(
+      failure
+        ? `Imported ${count(result.imported)}. ${result.failed.length} could not be imported: ${failure.title}: ${failure.message}`
+        : `Imported ${count(result.imported)}.`,
+    )
+    const [first] = choice.events
+    if (first && result.imported > 0) view.gotoDate(new Date(first.start))
   })
-  if (!choice) return
-  toast(`Importing ${count(choice.events.length)}…`)
-  const result = await window.calendar.importEvents(choice.sourceId, choice.events, choice.again)
-  const [failure] = result.failed
-  toast(
-    failure
-      ? `Imported ${count(result.imported)}. ${result.failed.length} could not be imported: ${failure.title}: ${failure.message}`
-      : `Imported ${count(result.imported)}.`,
-  )
-  const [first] = choice.events
-  if (first && result.imported > 0) view.gotoDate(new Date(first.start))
 }
 
-/** Runs an import and says what went wrong with the file, such as text that is no calendar. */
-async function importing(file: Promise<ImportFile | null>, sourceId?: string): Promise<void> {
-  try {
-    await importFile(await file, sourceId)
-  } catch (error) {
-    toast(errorText(error))
-  }
-}
+/**
+ * Shows what is in a file, asks where it goes and copies the events there, or says what went wrong with
+ * the file, such as text that is no calendar. `sourceId` is the calendar picked at first; without it, the
+ * first one that can be written to. No file, as when the user picks none, does nothing.
+ */
+const importing = async (file: () => Promise<ImportFile | null>, sourceId?: string): Promise<void> =>
+  perform(
+    request(file).pipe(
+      Effect.flatMap((picked) => (picked === null ? Effect.fail(new Cancelled()) : importFile(picked, sourceId))),
+    ),
+  )
 const chooseAndImport = async (sourceId?: string): Promise<void> =>
-  importing(window.calendar.chooseImportFile(), sourceId)
+  importing(async () => window.calendar.chooseImportFile(), sourceId)
 function importDropped(name: string, text: string): void {
-  void importing(window.calendar.readImport(name, text))
+  void importing(async () => window.calendar.readImport(name, text))
 }
 window.calendar.onImport(() => {
   void chooseAndImport()
 })
 window.calendar.onImportFile(() => {
-  void importing(window.calendar.takeImportFile())
+  void importing(async () => window.calendar.takeImportFile())
 })
 
 /** What Settings can take away, the same way the sidebar does. */
@@ -629,47 +632,52 @@ const removers = {
   },
 }
 
-async function removeAccount(account: { id: string; email: string }): Promise<void> {
-  if (!(await confirmAction(`Remove ${account.email} from this computer?`, 'Remove', 'Its events stay at Google.')))
-    return
-  await window.calendar.removeAccount(account.id)
-  await refreshAccounts()
-}
+const removeAccount = async (account: { id: string; email: string }): Promise<void> =>
+  perform(
+    confirmed(`Remove ${account.email} from this computer?`, 'Remove', 'Its events stay at Google.').pipe(
+      Effect.andThen(request(async () => window.calendar.removeAccount(account.id))),
+      Effect.andThen(request(refreshAccounts)),
+    ),
+  )
 
-async function requestMacAccess(): Promise<void> {
-  try {
-    sources.setMacCalendars(await window.calendar.requestMacAccess())
-    view.reload()
-  } catch (error) {
-    toast(errorText(error))
-  }
-}
+const requestMacAccess = async (): Promise<void> =>
+  perform(
+    request(async () => window.calendar.requestMacAccess()).pipe(
+      Effect.flatMap((calendars) =>
+        Effect.sync(() => {
+          sources.setMacCalendars(calendars)
+          view.reload()
+        }),
+      ),
+    ),
+  )
 
 /** A calendar from a link has no name of its own that MyCal could change, so the name is kept here. */
-async function renameFeed(sourceId: string): Promise<void> {
-  const name = await promptText('Rename calendar', 'Name', sources.labelOf(sourceId).calendar)
-  if (name === null || name === '') return
-  try {
-    await window.calendar.renameFeed(sourceId, name)
-    await loadFeeds()
-  } catch (error) {
-    toast(errorText(error))
-  }
+const renameFeed = async (sourceId: string): Promise<void> =>
+  perform(
+    answer(async () => promptText('Rename calendar', 'Name', sources.labelOf(sourceId).calendar)).pipe(
+      Effect.filterOrFail(
+        (name) => name !== '',
+        () => new Cancelled(),
+      ),
+      Effect.flatMap((name) => request(async () => window.calendar.renameFeed(sourceId, name))),
+      Effect.andThen(request(loadFeeds)),
+    ),
+  )
+
+/** The list a calendar is in, read again after a change to it. */
+function listOf(sourceId: string): () => Promise<void> {
+  if (isFeedSource(sourceId)) return loadFeeds
+  return sourceId.startsWith('mac:') ? loadMacCalendars : refreshAccounts
 }
 
-async function changeColor(sourceId: string, anchor: DOMRect): Promise<void> {
-  const color = await openColorPicker(anchor, sources.colorOf(sourceId))
-  if (color === null) return
-  try {
-    await window.calendar.setCalendarColor(sourceId, color)
-
-    if (isFeedSource(sourceId)) await loadFeeds()
-    else if (sourceId.startsWith('mac:')) await loadMacCalendars()
-    else await refreshAccounts()
-  } catch (error) {
-    toast(errorText(error))
-  }
-}
+const changeColor = async (sourceId: string, anchor: DOMRect): Promise<void> =>
+  perform(
+    answer(async () => openColorPicker(anchor, sources.colorOf(sourceId))).pipe(
+      Effect.flatMap((color) => request(async () => window.calendar.setCalendarColor(sourceId, color))),
+      Effect.andThen(request(listOf(sourceId))),
+    ),
+  )
 
 /**
  * Reads a list of calendars again, then draws what changed. A calendar's color or name can change with
@@ -696,11 +704,19 @@ async function loadFeeds(): Promise<void> {
  * on does, and let the switch show what macOS said. First thing at a start: a guest typed before the
  * answer found no one on this Mac.
  */
-async function askForMacContactsAgain(): Promise<void> {
-  if (!settings.get().suggestMacContacts) return
-  const access = await window.calendar.setMacContactSuggestions(true).catch(() => 'denied' as const)
-  if (access !== 'granted') settings.update({ suggestMacContacts: false })
-}
+const askForMacContactsAgain = async (): Promise<void> =>
+  Effect.runPromise(
+    request(async () => window.calendar.setMacContactSuggestions(true)).pipe(
+      Effect.orElseSucceed(() => 'denied' as const),
+      Effect.flatMap((access) =>
+        Effect.sync(() => {
+          if (access !== 'granted') settings.update({ suggestMacContacts: false })
+        }),
+      ),
+      Effect.when(Effect.sync(() => settings.get().suggestMacContacts)),
+      Effect.asVoid,
+    ),
+  )
 // Waited for at the end of the start: macOS may show its question, and the calendar loads meanwhile.
 // oxlint-disable-next-line unicorn/prefer-top-level-await -- awaited below, after the calendar has loaded.
 const askedForMacContacts = askForMacContactsAgain()
@@ -709,7 +725,7 @@ const savedView = readSetting(VIEW_KEY)
 if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
 await loadCalendars()
 // MyCal was opened with a file: the calendars it can go to are known now.
-void importing(window.calendar.takeImportFile())
+void importing(async () => window.calendar.takeImportFile())
 // After a reload of the window, the main process already knows whether the accounts answer.
 registry.set(syncStatus, await window.calendar.syncStatus())
 
