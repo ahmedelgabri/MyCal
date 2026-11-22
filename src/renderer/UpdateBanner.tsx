@@ -1,8 +1,8 @@
 import { useAtomValue } from '@effect/atom-react'
-import { AsyncResult } from 'effect/reactivity'
-import { useEffect, useState, type JSX } from 'react'
+import { Effect, Schedule, Stream } from 'effect'
+import { AsyncResult, Atom } from 'effect/reactivity'
+import { useState, type JSX } from 'react'
 
-import type { Update } from '../shared/types'
 import { versionAtom } from './app-version'
 import { Button, buttonClass } from './kit/Button'
 import { Cross } from './kit/icons'
@@ -14,32 +14,23 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** The version the user said "Later" to; a release after it is told again. */
 const DISMISSED_KEY = 'update-dismissed'
 
-/** The newer release, looked for now and then once a day, while Settings allows it. */
-function useUpdate(enabled: boolean): Update | null {
-  const [update, setUpdate] = useState<Update | null>(null)
-  useEffect(() => {
-    let current = true
-    const check = async (): Promise<void> => {
-      if (!enabled) return
-      const found = await window.calendar.checkForUpdate().catch(() => null)
-      if (current) setUpdate(found)
-    }
-    void check()
-    const timer = setInterval(() => {
-      void check()
-    }, DAY_MS)
-    return (): void => {
-      current = false
-      clearInterval(timer)
-    }
-  }, [enabled])
-  return enabled ? update : null
-}
+/** The newer release, looked for at once and then once a day, for as long as a banner reads it. */
+const newerRelease = Atom.make(
+  Stream.fromEffectSchedule(
+    Effect.tryPromise(async () => window.calendar.checkForUpdate()).pipe(Effect.orElseSucceed(() => null)),
+    Schedule.spaced(DAY_MS),
+  ),
+)
 
 /** One line above the calendar when a newer MyCal is out: where to get it, and how with Homebrew. */
 export function UpdateBanner({ settings }: { settings: SettingsStore }): JSX.Element | null {
   const { checkForUpdates } = useAtomValue(settings.state)
-  const update = useUpdate(checkForUpdates)
+  // With nothing reading the release, its check stops until Settings allows it again.
+  return checkForUpdates ? <NewerRelease /> : null
+}
+
+function NewerRelease(): JSX.Element | null {
+  const update = AsyncResult.getOrElse(useAtomValue(newerRelease), () => null)
   const [dismissed, setDismissed] = useState(() => readSetting(DISMISSED_KEY))
   const current = AsyncResult.getOrElse(useAtomValue(versionAtom), () => '')
 

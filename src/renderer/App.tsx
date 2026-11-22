@@ -1,4 +1,5 @@
 import { useAtom, useAtomValue } from '@effect/atom-react'
+import { Effect } from 'effect'
 import type { Atom } from 'effect/reactivity'
 import { useEffect, type ComponentProps, type JSX, useLayoutEffect, useState } from 'react'
 
@@ -6,6 +7,7 @@ import type { AccountWithCalendars, SyncStatus } from '../shared/types'
 import { drawDockIcon, ICONS } from './app-icon'
 import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
+import { clock } from './clock'
 import { Toast, ToastButton } from './kit/Notice'
 import { Logo } from './kit/window/Logo'
 import { Sky } from './kit/window/Sky'
@@ -64,12 +66,17 @@ function useConnection({ onOffline, onOnline, onMinuteInView }: Props['connectio
     const stopped = new AbortController()
     window.addEventListener('offline', onOffline, { signal: stopped.signal })
     window.addEventListener('online', onOnline, { signal: stopped.signal })
-    const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') onMinuteInView()
-    }, MINUTE_MS)
+    const minutes = Effect.runFork(
+      Effect.sleep(MINUTE_MS).pipe(
+        Effect.andThen(
+          Effect.sync(onMinuteInView).pipe(Effect.when(Effect.sync(() => document.visibilityState === 'visible'))),
+        ),
+        Effect.forever,
+      ),
+    )
     return (): void => {
       stopped.abort()
-      clearInterval(timer)
+      minutes.interruptUnsafe()
     }
   }, [onOffline, onOnline, onMinuteInView])
 }
@@ -146,17 +153,12 @@ function useLook({ theme, animations, animationFeel }: Settings): void {
 
 const SKY_STEP_MS = 5 * 60 * 1000
 
-/** The hour of the day now, with the minutes as a fraction. It moves on every few minutes, as the sky does. */
+/** The time now, which moves on every few minutes, as the sky does. */
+const skyClock = clock(SKY_STEP_MS)
+
+/** The hour of the day now, with the minutes as a fraction. */
 function useHour(): number {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(new Date())
-    }, SKY_STEP_MS)
-    return (): void => {
-      clearInterval(timer)
-    }
-  }, [])
+  const now = useAtomValue(skyClock)
   return now.getHours() + now.getMinutes() / 60
 }
 
