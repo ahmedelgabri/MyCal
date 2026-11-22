@@ -52,18 +52,18 @@ export function searchZones(entries: ZoneEntry[], query: string): ZoneEntry[] {
 }
 
 /** New zones go on the left, as in Google Calendar; a zone already shown is not added twice. */
-export function addZoneColumn(columns: ZoneColumn[], zone: string): ZoneColumn[] {
+export function addZoneColumn(columns: readonly ZoneColumn[], zone: string): readonly ZoneColumn[] {
   if (columns.length >= MAX_ZONE_COLUMNS || columns.some((c) => c.zone === zone)) return columns
   return [{ zone, label: '' }, ...columns]
 }
 
-export function moveZoneColumn(columns: ZoneColumn[], from: number, to: number): ZoneColumn[] {
+export function moveZoneColumn(columns: readonly ZoneColumn[], from: number, to: number): readonly ZoneColumn[] {
   const moved = columns[from]
   if (moved === undefined || to < 0 || to >= columns.length) return columns
   return columns.toSpliced(from, 1).toSpliced(to, 0, moved)
 }
 
 /** This Mac's zone always stays. */
-export function removeZoneColumn(columns: ZoneColumn[], index: number): ZoneColumn[] {
+export function removeZoneColumn(columns: readonly ZoneColumn[], index: number): readonly ZoneColumn[] {
   return columns[index]?.zone === LOCAL_ZONE ? columns : columns.toSpliced(index, 1)
 }

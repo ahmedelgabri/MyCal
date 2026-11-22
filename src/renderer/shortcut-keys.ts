@@ -2,22 +2,24 @@
  * Shortcuts use Electron's accelerator format, such as "T", "Cmd+," or "Cmd+Shift+K", so one string drives
  * both the page's key handling and the app menu.
  */
-export type ShortcutAction =
-  | 'today'
-  | 'next'
-  | 'previous'
-  | 'dayView'
-  | 'weekView'
-  | 'monthView'
-  | 'yearView'
-  | 'deleteEvent'
-  | 'commandMenu'
-  | 'settings'
-  | 'toggleSidebar'
-  | 'refresh'
-  | 'zoomIn'
-  | 'zoomOut'
-  | 'zoomReset'
+export const SHORTCUT_ACTIONS = [
+  'today',
+  'next',
+  'previous',
+  'dayView',
+  'weekView',
+  'monthView',
+  'yearView',
+  'deleteEvent',
+  'commandMenu',
+  'settings',
+  'toggleSidebar',
+  'refresh',
+  'zoomIn',
+  'zoomOut',
+  'zoomReset',
+] as const
+export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number]
 
 export interface ShortcutInfo {
   action: ShortcutAction

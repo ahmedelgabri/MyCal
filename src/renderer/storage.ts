@@ -1,3 +1,5 @@
+import { Option, Schema } from 'effect'
+
 // Settings kept in localStorage are conveniences; when storage is unavailable they reset next launch.
 
 export function readSetting(key: string): string | null {
@@ -16,13 +18,9 @@ export function writeSetting(key: string, value: string): void {
   }
 }
 
-/** Parses a JSON setting, or returns the fallback when it is missing or malformed. */
-export function readJsonSetting<T>(key: string, fallback: T): T {
+/** A JSON setting as `schema` reads it, or the fallback when it is missing, malformed or not that shape. */
+export function readJsonSetting<A>(key: string, schema: Schema.Decoder<A>, fallback: A): A {
   const raw = readSetting(key)
   if (raw === null) return fallback
-  try {
-    return JSON.parse(raw) as T
-  } catch {
-    return fallback
-  }
+  return Option.getOrElse(Schema.decodeUnknownOption(Schema.fromJsonString(schema))(raw), () => fallback)
 }

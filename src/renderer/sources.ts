@@ -1,4 +1,4 @@
-import { Option } from 'effect'
+import { Option, Schema } from 'effect'
 import type { Atom } from 'effect/reactivity'
 
 import type {
@@ -115,14 +115,17 @@ export interface Sources {
   setMacCalendars: (next: MacCalendars) => void
 }
 
+/** Calendar IDs, as the sidebar stores its lists. */
+const Names = Schema.mutable(Schema.Array(Schema.String))
+
 export function createSources(): Sources {
-  const hidden = keptAtom<ReadonlySet<string>>(new Set(readJsonSetting<string[]>(HIDDEN_KEY, [])))
+  const hidden = keptAtom<ReadonlySet<string>>(new Set(readJsonSetting(HIDDEN_KEY, Names, [])))
   const setHidden = (next: ReadonlySet<string>): void => {
     registry.set(hidden, next)
     writeSetting(HIDDEN_KEY, JSON.stringify([...next]))
   }
-  const collapsed = keptAtom<ReadonlySet<string>>(new Set(readJsonSetting<string[]>(COLLAPSED_KEY, [])))
-  const order = keptAtom<string[]>(readJsonSetting<string[]>(ORDER_KEY, []))
+  const collapsed = keptAtom<ReadonlySet<string>>(new Set(readJsonSetting(COLLAPSED_KEY, Names, [])))
+  const order = keptAtom<string[]>(readJsonSetting(ORDER_KEY, Names, []))
   /** Every calendar as a choice in a list, named with its account, in the sidebar's order. */
   const choices = (): (CalendarChoice & { writable: boolean })[] => {
     const places = sidebarGroups(

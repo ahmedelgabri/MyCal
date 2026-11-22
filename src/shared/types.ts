@@ -323,7 +323,7 @@ export interface Update {
 export interface NotificationPrefs {
   enabled: boolean
   /** Source IDs of the calendars that stay quiet. */
-  muted: string[]
+  muted: readonly string[]
   use24Hour: boolean
 }
 

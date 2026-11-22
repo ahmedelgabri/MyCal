@@ -1,13 +1,12 @@
+import { Option, Schema } from 'effect'
 import type { Atom } from 'effect/reactivity'
 
 import { keptAtom, registry } from './registry'
-import type { ShortcutAction } from './shortcut-keys'
+import { SHORTCUT_ACTIONS } from './shortcut-keys'
 import { readJsonSetting, writeSetting } from './storage'
 
-export interface ZoneColumn {
-  zone: string
-  label: string
-}
+const ZoneColumnSchema = Schema.Struct({ zone: Schema.String, label: Schema.String })
+export type ZoneColumn = typeof ZoneColumnSchema.Type
 
 export const LOCAL_ZONE = 'local'
 export const MAX_ZONE_COLUMNS = 4
@@ -16,73 +15,82 @@ export const MAX_ZONE_COLUMNS = 4
 export const zoneOf = (column: ZoneColumn): string =>
   column.zone === LOCAL_ZONE ? Intl.DateTimeFormat().resolvedOptions().timeZone : column.zone
 
-export type Appearance = 'system' | 'light' | 'dark'
+const AppearanceSchema = Schema.Literals(['system', 'light', 'dark'])
+export type Appearance = typeof AppearanceSchema.Type
 
 /** A set of colors, corners and typefaces. "classic" is MyCal's first look and the default; its values are in tokens.css. */
-export type ThemeName = 'classic' | 'daylight' | 'pebble' | 'dial'
+const ThemeNameSchema = Schema.Literals(['classic', 'daylight', 'pebble', 'dial'])
+export type ThemeName = typeof ThemeNameSchema.Type
 
-/** Everything the Settings window controls. Missing values fall back to the defaults below. */
 /** Whether things animate: as macOS says with "Reduce motion", always, or never. */
-export type Animations = 'system' | 'on' | 'off'
+const AnimationsSchema = Schema.Literals(['system', 'on', 'off'])
+export type Animations = typeof AnimationsSchema.Type
 
-export interface Settings {
-  theme: ThemeName
+const ShortcutsSchema = Schema.Record(Schema.Literals(SHORTCUT_ACTIONS), Schema.optional(Schema.String))
+
+/** A whole number, as the pickers in Settings give. */
+const Whole = Schema.Number.check(Schema.isInt())
+
+/** Everything the Settings window controls. A stored value MyCal cannot use falls back to its default below. */
+const SettingsSchema = Schema.Struct({
+  theme: ThemeNameSchema,
   /** The icon in the Dock while MyCal runs: the theme's own, or one theme's whatever the theme is. */
-  appIcon: 'theme' | ThemeName
-  animations: Animations
+  appIcon: Schema.Union([Schema.Literal('theme'), ThemeNameSchema]),
+  animations: AnimationsSchema,
   /** How animations feel when they run: at the theme's own pace, or faster and over a shorter way. */
-  animationFeel: 'natural' | 'snappy'
+  animationFeel: Schema.Literals(['natural', 'snappy']),
   /** A sky behind the logo that follows the time of day. */
-  sky: boolean
+  sky: Schema.Boolean,
   /** The sky follows the real sunrise and sunset where this Mac is, not fixed hours. Needs the macOS permission. */
-  realSun: boolean
+  realSun: Schema.Boolean,
   /** Where this Mac was, to about 11 km, when MyCal last asked macOS; null until it did. Kept so the sky is right at once at the next start. */
-  sunPlace: { latitude: number; longitude: number } | null
-  appearance: Appearance
+  sunPlace: Schema.NullOr(Schema.Struct({ latitude: Schema.Finite, longitude: Schema.Finite })),
+  appearance: AppearanceSchema,
   /** macOS opens MyCal at login, in the menu bar only, so changes are sent and events stay fresh. */
-  openAtLogin: boolean
+  openAtLogin: Schema.Boolean,
   /** macOS notifications for events on account calendars, at the alert times each event has. */
-  notifications: boolean
+  notifications: Schema.Boolean,
   /** Looks once a day whether a newer MyCal is out. */
-  checkForUpdates: boolean
+  checkForUpdates: Schema.Boolean,
   /** Source IDs of calendars that show no notifications. */
-  mutedCalendars: string[]
+  mutedCalendars: Schema.Array(Schema.String),
   /** Suggests guests from the Google accounts' contacts. Needs extra permissions, so it is off until asked for. */
-  suggestGuests: boolean
+  suggestGuests: Schema.Boolean,
   /** Suggests guests from macOS Contacts. Needs the macOS permission, so it is off until asked for. */
-  suggestMacContacts: boolean
+  suggestMacContacts: Schema.Boolean,
   /** How often, in minutes, MyCal fetches the calendars it reads from links. */
-  feedRefreshMinutes: number
+  feedRefreshMinutes: Whole,
   /** Keys the user picked, in accelerator format; actions not listed use their default. */
-  shortcuts: Partial<Record<ShortcutAction, string>>
+  shortcuts: ShortcutsSchema,
   /** How many days the N-day view shows, 2 to 6. */
-  dayCount: number
+  dayCount: Whole.check(Schema.isBetween({ minimum: 2, maximum: 6 })),
   /** 0 is Sunday, 1 is Monday, as in Date.getDay(). */
-  weekStart: number
-  use24Hour: boolean
-  showWeekends: boolean
-  showWeekNumbers: boolean
+  weekStart: Whole.check(Schema.isBetween({ minimum: 0, maximum: 6 })),
+  use24Hour: Schema.Boolean,
+  showWeekends: Schema.Boolean,
+  showWeekNumbers: Schema.Boolean,
   /** Shades time outside working hours, Monday to Friday. Times are `HH:MM`. */
-  shadeWorkingHours: boolean
-  workStart: string
-  workEnd: string
-  showDeclined: boolean
-  showWorkingLocation: boolean
+  shadeWorkingHours: Schema.Boolean,
+  workStart: Schema.String,
+  workEnd: Schema.String,
+  showDeclined: Schema.Boolean,
+  showWorkingLocation: Schema.Boolean,
   /** Height of a half-hour slot in pixels; ⌘+ and ⌘− step through ZOOM_LEVELS. */
-  slotHeight: number
+  slotHeight: Schema.Finite,
   /**
    * The time grid's hour columns, left to right: up to four, one of them this Mac's zone (`zone: 'local'`).
    * Other zones are IANA names like `America/Los_Angeles`; an empty label shows the zone's short name.
    */
-  zoneColumns: ZoneColumn[]
+  zoneColumns: Schema.Array(ZoneColumnSchema),
   /** Day and week views show one row of all-day events, then "+N more". */
-  allDayCollapsed: boolean
-  sidebarSide: 'left' | 'right'
+  allDayCollapsed: Schema.Boolean,
+  sidebarSide: Schema.Literals(['left', 'right']),
   /** Toggled with ⌘\ or View > Toggle Sidebar. */
-  sidebarHidden: boolean
+  sidebarHidden: Schema.Boolean,
   /** While hidden, the sidebar slides over the calendar when the pointer reaches the window's edge. */
-  revealSidebarAtEdge: boolean
-}
+  revealSidebarAtEdge: Schema.Boolean,
+})
+export type Settings = typeof SettingsSchema.Type
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'classic',
@@ -132,6 +140,21 @@ export function zoomedSlotHeight(current: number, step: number): number {
 
 const STORAGE_KEY = 'settings'
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+/**
+ * The settings as stored, each one checked on its own: one that is missing, or that MyCal cannot use, such
+ * as one an older MyCal wrote another way, gets its default and leaves the others as they are.
+ */
+export function storedSettings(stored: unknown): Settings {
+  const given = isRecord(stored) ? stored : {}
+  const checked = Object.entries(SettingsSchema.fields).map(([name, field]) => [
+    name,
+    Option.getOrElse(Schema.decodeUnknownOption(field)(given[name]), () => DEFAULT_SETTINGS[name as keyof Settings]),
+  ])
+  return Object.fromEntries(checked) as Settings
+}
+
 export interface SettingsStore {
   /** The current settings as an atom: components read it with `useAtomValue` and draw again when it changes. */
   state: Atom.Atom<Settings>
@@ -142,7 +165,7 @@ export interface SettingsStore {
 }
 
 export function createSettingsStore(): SettingsStore {
-  const state = keptAtom<Settings>({ ...DEFAULT_SETTINGS, ...readJsonSetting<Partial<Settings>>(STORAGE_KEY, {}) })
+  const state = keptAtom<Settings>(storedSettings(readJsonSetting(STORAGE_KEY, Schema.Unknown, {})))
   const listeners: ((settings: Settings, changed: Partial<Settings>) => void)[] = []
   return {
     state,
