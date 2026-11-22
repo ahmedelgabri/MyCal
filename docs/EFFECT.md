@@ -49,7 +49,21 @@ Each line is one commit or a few. Ticked when done, with what changed in the mea
 10. [x] `feeds/service.ts`, `block-service.ts`, `updates.ts`, `debug-info.ts`: a feed is fetched in one request under `timeoutOrElse` (30 s, `TimedOut`), with `Offline`, `ApiError` and `BadAnswer` (no calendar, over 25 MB); links go through `codecEffects`; each feed's failure is caught by its `Cause`, so the others still show. Blocks use `settleEach`, so the Promise `settle` is gone; the update check is an effect with `fetchCask`. The problem log stays synchronous, like the event store: lines must keep their order and none may be lost at a crash.
 11. [x] `notifier.ts`, `alerts.ts`: `makeNotifier` is scoped; each alert is a fiber that sleeps on the `Clock`, forked in that scope and interrupted when a plan drops it; the re-read is its child fiber; plans take turns on a `Semaphore`. `alerts.ts` keeps the scope for MyCal's life and plans again on `Schedule.spaced`. The notifier tests move a `TestClock`, not vitest's fake timers.
 12. [x] `ipc.ts`, `index.ts`: services as `Layer`s, timers as scheduled fibers, one runtime. Each service has a key in `services.ts`; `layers.ts` builds them all and chooses test mode's stand-ins in that one place. `ipc.ts` makes one `ManagedRuntime` from that layer, runs every handler through it, starts the timers as fibers of it, and disposes it when MyCal quits, after the 5 s write drain; that ends the timers, the alert fibers and the helper's watcher. The codec, the helper, the account service, the write queue, the block service and the feed service hand effects to `ipc.ts`; their Promise wrappers, `codecEffects`, `createEventKit` and `inTurn` are gone. A defect, or a failure in a fiber nothing waits for, goes to `problems.log` through an `ErrorReporter`. `index.ts` only waits for `registerIpc`.
-13. [ ] Measure the main process against the baseline.
+13. [x] Measure the main process against the baseline (2026-11-22, after step 12):
+
+    | Measure | Main | Effect branch |
+    | --- | --- | --- |
+    | `src/main` | 35 files, 5,397 lines | 37 files, 6,328 lines (+17%) |
+    | `try` / `.catch(` / `setTimeout` | 30 / 14 / 7 | 13 / 3 / 3 |
+    | Type-check, lint, unit tests | 0.5 s, 0.4 s, 1.8 s (258) | 0.5 s, 0.5 s, 2.4 s (262) |
+    | Main bundle | 360 KB | 708 KB (the Effect library) |
+    | App, DMG, `app.asar` | 263 MB, 122 MB, 3.3 MB | 263 MB, 122 MB, 3.6 MB |
+    | Cold start: window, first event | 225–294 ms, 712–807 ms | 237–247 ms, 729–740 ms |
+    | Memory 3 s after start | 690–701 MB | 690–692 MB |
+    | Under load | 846 of 846 | 2,159 of 2,160 (one `google-setup.e2e.ts:24` time-out; 40 of 40 alone) |
+
+    New behavior: typed errors on every main-process failure; time limits end the helper and the fetch they limit; dead fibers are written to `problems.log` instead of only the console.
+
 14. [ ] Renderer logic: `calendar-events.ts`, `sources.ts`, `event-actions.ts`, `pending-delete.ts`.
 15. [ ] Measure everything against the baseline, and write the verdict.
 
