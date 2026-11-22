@@ -56,3 +56,14 @@ test('sends a new event once, also when the answer to it was lost', async ({ pag
   await expect(calendarEvents(page, 'Dentist')).not.toHaveClass(/is-saving/u)
   expect(titles(google).filter((title) => title === 'Dentist')).toHaveLength(1)
 })
+
+test('refuses a request whose arguments do not fit, before it reaches the account', async ({ page }) => {
+  await signIn(page)
+  const answer = await page.evaluate(async () => {
+    const { calendar } = window as unknown as { calendar: { createEvent: (...args: unknown[]) => Promise<unknown> } }
+    return calendar.createEvent('google:someone/calendar', { title: 42, start: 'soon' }).then(() => 'created', String)
+  })
+  // The arguments' check names what does not fit; an unknown account would have been the next failure.
+  expect(answer).toContain('["title"]')
+  expect(answer).not.toContain('UnknownAccount')
+})

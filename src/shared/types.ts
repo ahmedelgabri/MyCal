@@ -1,5 +1,16 @@
+import { Schema } from 'effect'
+
+/*
+ * The types the window sends the main process are Schemas, so the main process checks each request's
+ * arguments (`REQUEST_ARGS` in api.ts) against the same definition the types come from.
+ */
+
+/** A list as the window sends it. */
+const List = <S extends Schema.Top>(item: S): Schema.mutable<Schema.$Array<S>> => Schema.mutable(Schema.Array(item))
+
 /** Calendar providers MyCal signs in to. Calendars on this Mac come through EventKit instead. */
-export type Provider = 'google'
+export const ProviderSchema = Schema.Literal('google')
+export type Provider = typeof ProviderSchema.Type
 
 export interface Account {
   id: string
@@ -118,10 +129,8 @@ export interface CalendarEvent {
 }
 
 /** An OAuth client from a Google Cloud project: what MyCal signs in to Google with. */
-export interface GoogleClient {
-  id: string
-  secret: string
-}
+export const GoogleClientSchema = Schema.Struct({ id: Schema.String, secret: Schema.String })
+export type GoogleClient = typeof GoogleClientSchema.Type
 
 /**
  * Where the Google client comes from: entered by the user, built into this build, or not there yet.
@@ -141,80 +150,97 @@ export interface Guest {
   organizer?: boolean
 }
 
-/** A guest's answer to an invitation; `pending` is no answer yet. */
-export type InviteResponse = 'pending' | 'accepted' | 'maybe' | 'declined'
-
 /** An answer the user can give. */
-export type InviteReply = Exclude<InviteResponse, 'pending'>
+export const InviteReplySchema = Schema.Literals(['accepted', 'maybe', 'declined'])
+export type InviteReply = typeof InviteReplySchema.Type
 
-export type WorkingLocation = 'home' | 'office' | 'other'
+/** A guest's answer to an invitation; `pending` is no answer yet. */
+export type InviteResponse = 'pending' | InviteReply
+
+const WorkingLocationSchema = Schema.Literals(['home', 'office', 'other'])
+export type WorkingLocation = typeof WorkingLocationSchema.Type
 
 /** A day's new working location; offices and other places carry a name, like "Amsterdam office". */
-export interface WorkingLocationChange {
-  kind: WorkingLocation
-  label?: string
-}
+export const WorkingLocationChangeSchema = Schema.Struct({
+  kind: WorkingLocationSchema,
+  label: Schema.optional(Schema.String),
+})
+export type WorkingLocationChange = typeof WorkingLocationChangeSchema.Type
 
 /** Identifies one event (or occurrence) across sources. */
-export interface EventKey {
-  sourceId: string
-  id: string
-}
+export const EventKeySchema = Schema.Struct({ sourceId: Schema.String, id: Schema.String })
+export type EventKey = typeof EventKeySchema.Type
 
 /** "busy" hides the details on the other calendar; "details" copies title, location and description. */
-export type BlockMode = 'busy' | 'details'
+export const BlockModeSchema = Schema.Literals(['busy', 'details'])
+export type BlockMode = typeof BlockModeSchema.Type
 
 /** A block MyCal made of an event on another calendar, and what it shows. */
 export interface BlockRef extends EventKey {
   mode: BlockMode
 }
 
+const RepeatUnitSchema = Schema.Literals(['day', 'week', 'month', 'year'])
+export type RepeatUnit = typeof RepeatUnitSchema.Type
+
+/** How an event repeats: every `interval` units, from its own start. */
+export const RepeatRuleSchema = Schema.Struct({
+  unit: RepeatUnitSchema,
+  interval: Schema.Number,
+  /** For weeks: the days it falls on, 0 for Sunday as in Date.getDay(). Without them, the start's weekday. */
+  weekdays: Schema.optional(List(Schema.Number)),
+  /** For months: a weekday of a week of the month, such as the second Tuesday; week -1 is the last. Without it, the start's day of the month. */
+  monthly: Schema.optional(Schema.Struct({ week: Schema.Number, weekday: Schema.Number })),
+  /** The last day it may fall on, `YYYY-MM-DD`. */
+  until: Schema.optional(Schema.String),
+  /** How many times it happens in all. */
+  count: Schema.optional(Schema.Number),
+})
+export type RepeatRule = typeof RepeatRuleSchema.Type
+
+/** Which meetings Google declines for the user during out of office or focus time. */
+const AutoDeclineSchema = Schema.Literals(['none', 'new', 'all'])
+export type AutoDecline = typeof AutoDeclineSchema.Type
+
+/** Google's event types besides a plain event. They exist only on an account's main calendar. */
+const SpecialEventSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal('outOfOffice'),
+    autoDecline: AutoDeclineSchema,
+    declineMessage: Schema.optional(Schema.String),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal('focusTime'),
+    autoDecline: AutoDeclineSchema,
+    declineMessage: Schema.optional(Schema.String),
+    doNotDisturb: Schema.Boolean,
+  }),
+  Schema.Struct({ kind: Schema.Literal('workingLocation'), location: WorkingLocationChangeSchema }),
+])
+export type SpecialEvent = typeof SpecialEventSchema.Type
+
 /** What can be written to an event. Dates follow CalendarEvent: instants, or `YYYY-MM-DD` when all-day. */
-export interface EventFields {
-  title: string
-  start: string
-  end: string
-  allDay: boolean
-  busy: boolean
-  location?: string
-  description?: string
+export const EventFieldsSchema = Schema.Struct({
+  title: Schema.String,
+  start: Schema.String,
+  end: Schema.String,
+  allDay: Schema.Boolean,
+  busy: Schema.Boolean,
+  location: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
   /** Set when creating one of Google's special event types; a plain event has none. */
-  special?: SpecialEvent
+  special: Schema.optional(SpecialEventSchema),
   /**
    * How the event repeats from now on: a rule makes it a series or changes its series' rule, and null
    * makes a series stop repeating. Left out, the event keeps what it has.
    */
-  repeat?: RepeatRule | null
+  repeat: Schema.optional(Schema.NullOr(RepeatRuleSchema)),
   /** Mail addresses of the people invited, without the user. Google calendars only. */
-  guests?: string[]
+  guests: Schema.optional(List(Schema.String)),
   /** False keeps Google from emailing the guests about this change. */
-  notifyGuests?: boolean
-}
-
-export type RepeatUnit = 'day' | 'week' | 'month' | 'year'
-
-/** How an event repeats: every `interval` units, from its own start. */
-export interface RepeatRule {
-  unit: RepeatUnit
-  interval: number
-  /** For weeks: the days it falls on, 0 for Sunday as in Date.getDay(). Without them, the start's weekday. */
-  weekdays?: number[]
-  /** For months: a weekday of a week of the month, such as the second Tuesday; week -1 is the last. Without it, the start's day of the month. */
-  monthly?: { week: number; weekday: number }
-  /** The last day it may fall on, `YYYY-MM-DD`. */
-  until?: string
-  /** How many times it happens in all. */
-  count?: number
-}
-
-/** Which meetings Google declines for the user during out of office or focus time. */
-export type AutoDecline = 'none' | 'new' | 'all'
-
-/** Google's event types besides a plain event. They exist only on an account's main calendar. */
-export type SpecialEvent =
-  | { kind: 'outOfOffice'; autoDecline: AutoDecline; declineMessage?: string }
-  | { kind: 'focusTime'; autoDecline: AutoDecline; declineMessage?: string; doNotDisturb: boolean }
-  | { kind: 'workingLocation'; location: WorkingLocationChange }
+  notifyGuests: Schema.optional(Schema.Boolean),
+})
+export type EventFields = typeof EventFieldsSchema.Type
 
 /**
  * How an existing event repeats, for the edit form: its rule, `other` for a rule the form cannot show
@@ -223,16 +249,18 @@ export type SpecialEvent =
 export type CurrentRepeat = RepeatRule | 'other' | null
 
 /** For an occurrence of a recurring event: change just it, or the whole series. */
-export type EditScope = 'this' | 'all'
+export const EditScopeSchema = Schema.Literals(['this', 'all'])
+export type EditScope = typeof EditScopeSchema.Type
 
-export interface EventChange {
-  sourceId: string
-  id: string
+export const EventChangeSchema = Schema.Struct({
+  sourceId: Schema.String,
+  id: Schema.String,
   /** The event as it was before the change; locates EventKit occurrences and shifts series. */
-  previous: EventFields
-  fields: EventFields
-  scope: EditScope
-}
+  previous: EventFieldsSchema,
+  fields: EventFieldsSchema,
+  scope: EditScopeSchema,
+})
+export type EventChange = typeof EventChangeSchema.Type
 
 export interface SourceError {
   sourceId: string
@@ -320,45 +348,48 @@ export interface Update {
   command?: string
 }
 
-export interface NotificationPrefs {
-  enabled: boolean
+export const NotificationPrefsSchema = Schema.Struct({
+  enabled: Schema.Boolean,
   /** Source IDs of the calendars that stay quiet. */
-  muted: readonly string[]
-  use24Hour: boolean
-}
+  muted: Schema.Array(Schema.String),
+  use24Hour: Schema.Boolean,
+})
+export type NotificationPrefs = typeof NotificationPrefsSchema.Type
+
+const ImportedSeriesSchema = Schema.Struct({
+  /** The RRULE and RDATE lines as the file has them. */
+  lines: List(Schema.String),
+  /** The rule as MyCal's forms know it, or null for one they cannot show. A calendar on this Mac takes only these. */
+  rule: Schema.NullOr(RepeatRuleSchema),
+  /** How many times it happens, and the start of its last time. Neither for a series with no end. */
+  count: Schema.optional(Schema.Number),
+  last: Schema.optional(Schema.String),
+  /** The starts of the times the file leaves out, or moved to another time. */
+  skipped: List(Schema.String),
+  /** How many of those were moved; each moved one is an event of its own in the file. */
+  moved: Schema.Number,
+})
+export type ImportedSeries = typeof ImportedSeriesSchema.Type
 
 /** An event read from an .ics file: what the import shows, and what it writes to a calendar. */
-export interface ImportedEvent {
-  uid: string
-  title: string
+export const ImportedEventSchema = Schema.Struct({
+  uid: Schema.String,
+  title: Schema.String,
   /** As in CalendarEvent: instants, or `YYYY-MM-DD` when all-day. */
-  start: string
-  end: string
-  allDay: boolean
-  busy: boolean
-  location?: string
-  description?: string
+  start: Schema.String,
+  end: Schema.String,
+  allDay: Schema.Boolean,
+  busy: Schema.Boolean,
+  location: Schema.optional(Schema.String),
+  description: Schema.optional(Schema.String),
   /** The time zone the file gives the start. A series needs it to keep its hour across a clock change. */
-  timeZone?: string
+  timeZone: Schema.optional(Schema.String),
   /** How many people the file invites. They are shown, not copied. */
-  guests: number
-  organizer?: string
-  series?: ImportedSeries
-}
-
-export interface ImportedSeries {
-  /** The RRULE and RDATE lines as the file has them. */
-  lines: string[]
-  /** The rule as MyCal's forms know it, or null for one they cannot show. A calendar on this Mac takes only these. */
-  rule: RepeatRule | null
-  /** How many times it happens, and the start of its last time. Neither for a series with no end. */
-  count?: number
-  last?: string
-  /** The starts of the times the file leaves out, or moved to another time. */
-  skipped: string[]
-  /** How many of those were moved; each moved one is an event of its own in the file. */
-  moved: number
-}
+  guests: Schema.Number,
+  organizer: Schema.optional(Schema.String),
+  series: Schema.optional(ImportedSeriesSchema),
+})
+export type ImportedEvent = typeof ImportedEventSchema.Type
 
 export interface ImportFile {
   name: string

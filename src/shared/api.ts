@@ -1,4 +1,19 @@
+import { Schema } from 'effect'
+
 import type { SentError } from './errors'
+import {
+  BlockModeSchema,
+  EditScopeSchema,
+  EventChangeSchema,
+  EventFieldsSchema,
+  EventKeySchema,
+  GoogleClientSchema,
+  ImportedEventSchema,
+  InviteReplySchema,
+  NotificationPrefsSchema,
+  ProviderSchema,
+  WorkingLocationChangeSchema,
+} from './types'
 import type {
   Account,
   AccountsResult,
@@ -249,3 +264,71 @@ export const channels = {
   syncStatus: 'sync:status',
   onSyncStatus: 'sync:status-changed',
 } as const satisfies Record<keyof CalendarApi, string>
+
+/** The methods of `CalendarApi` that ask the main process and wait for its answer; the rest are listeners. */
+export type Request = {
+  [K in keyof CalendarApi]: ReturnType<CalendarApi[K]> extends Promise<unknown> ? K : never
+}[keyof CalendarApi]
+
+const args = <const Items extends readonly Schema.Top[]>(...items: Items): Schema.mutable<Schema.Tuple<Items>> =>
+  Schema.mutable(Schema.Tuple(items))
+
+const { String: Text, Boolean: Flag, Number: Count } = Schema
+
+/** The arguments of each request, as the main process checks them before it answers. */
+export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarApi[K]>> } = {
+  listAccounts: args(),
+  addAccount: args(ProviderSchema),
+  removeAccount: args(Text),
+  reconnectAccount: args(Text),
+  reopenSignIn: args(),
+  events: args(Text, Text),
+  createEvent: args(Text, EventFieldsSchema),
+  updateEvent: args(EventChangeSchema),
+  deleteEvent: args(Text, Text, Text, EditScopeSchema, Schema.optional(Flag)),
+  lookUpPerson: args(Text, Flag),
+  removePerson: args(Text),
+  savePerson: args(Text),
+  listFeeds: args(),
+  addFeed: args(Text, Text),
+  previewFeed: args(Text),
+  removeFeed: args(Text),
+  renameFeed: args(Text, Text),
+  setFeedRefreshMinutes: args(Count),
+  repeatOf: args(EventKeySchema, Text),
+  setContactSuggestions: args(Flag),
+  setMacContactSuggestions: args(Flag),
+  openContactsPrivacySettings: args(),
+  macPlace: args(Flag),
+  openLocationPrivacySettings: args(),
+  searchContacts: args(Text),
+  setWorkingLocation: args(EventKeySchema, Schema.NullOr(WorkingLocationChangeSchema)),
+  respond: args(EventKeySchema, InviteReplySchema, EditScopeSchema, Schema.optional(Text)),
+  moveEvent: args(EventKeySchema, Text, Text),
+  blockEvent: args(EventKeySchema, EventFieldsSchema, Text, BlockModeSchema),
+  removeBlock: args(EventKeySchema, Text),
+  macCalendars: args(),
+  requestMacAccess: args(),
+  openMacPrivacySettings: args(),
+  setCalendarColor: args(Text, Text),
+  copyText: args(Text),
+  appVersion: args(),
+  copyDebugInfo: args(),
+  googleClient: args(),
+  saveGoogleClient: args(Schema.NullOr(GoogleClientSchema)),
+  setMenuShortcuts: args(Schema.Record(Text, Text)),
+  setAppearance: args(Schema.Literals(['system', 'light', 'dark'])),
+  setDockIcon: args(Text),
+  setOpenAtLogin: args(Flag),
+  setNotifications: args(NotificationPrefsSchema),
+  checkForUpdate: args(),
+  testNotification: args(),
+  openNotificationSettings: args(),
+  takeEventToShow: args(),
+  takeImportFile: args(),
+  chooseImportFile: args(),
+  readImport: args(Text, Text),
+  importEvents: args(Text, Schema.mutable(Schema.Array(ImportedEventSchema)), Schema.mutable(Schema.Array(Text))),
+  refresh: args(),
+  syncStatus: args(),
+}

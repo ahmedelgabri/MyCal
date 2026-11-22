@@ -87,38 +87,32 @@ function untilDay(value: string): string | undefined {
 }
 
 /**
- * Reads one part of a rule, such as `COUNT=5`, into `rule`. False for a value the edit form has no
+ * What one part of a rule, such as `COUNT=5`, adds to `rule`. Null for a value the edit form has no
  * field for. `start` is the series' first start, on this Mac: a part that only repeats what the start
  * already says, like `BYMONTHDAY=18` for an event on the 18th, adds nothing.
  */
-const PARTS: Record<string, (value: string, rule: RepeatRule, start: Date) => boolean> = {
-  FREQ: () => true,
-  INTERVAL: () => true,
-  WKST: () => true,
-  COUNT(value, rule) {
-    rule.count = Number(value)
-    return true
-  },
-  UNTIL(value, rule) {
+const PARTS: Record<string, (value: string, rule: RepeatRule, start: Date) => Partial<RepeatRule> | null> = {
+  FREQ: () => ({}),
+  INTERVAL: () => ({}),
+  WKST: () => ({}),
+  COUNT: (value) => ({ count: Number(value) }),
+  UNTIL(value) {
     const until = untilDay(value)
-    if (until !== undefined) rule.until = until
-    return until !== undefined
+    return until === undefined ? null : { until }
   },
   BYDAY(value, rule) {
     if (rule.unit === 'week') {
       const days = value.split(',').map((day) => BYDAY.indexOf(day))
-      rule.weekdays = days.toSorted((a, b) => a - b)
-      return !days.includes(-1)
+      return days.includes(-1) ? null : { weekdays: days.toSorted((a, b) => a - b) }
     }
     const nth = /^(-1|[1-4])([A-Z]{2})$/u.exec(value)
     const weekday = BYDAY.indexOf(nth?.[2] ?? '')
-    if (rule.unit !== 'month' || !nth || weekday === -1) return false
-    rule.monthly = { week: Number(nth[1]), weekday }
-    return true
+    if (rule.unit !== 'month' || !nth || weekday === -1) return null
+    return { monthly: { week: Number(nth[1]), weekday } }
   },
   BYMONTHDAY: (value, rule, start) =>
-    (rule.unit === 'month' || rule.unit === 'year') && Number(value) === start.getDate(),
-  BYMONTH: (value, rule, start) => rule.unit === 'year' && Number(value) === start.getMonth() + 1,
+    (rule.unit === 'month' || rule.unit === 'year') && Number(value) === start.getDate() ? {} : null,
+  BYMONTH: (value, rule, start) => (rule.unit === 'year' && Number(value) === start.getMonth() + 1 ? {} : null),
 }
 
 /**
@@ -137,5 +131,7 @@ export function fromRRule(lines: string[], start: Date): RepeatRule | 'other' {
   const interval = Number(parts.find(([name]) => name === 'INTERVAL')?.[1] ?? '1')
   if (unit === undefined || !Number.isInteger(interval) || interval < 1) return 'other'
   const rule: RepeatRule = { unit, interval }
-  return parts.every(([name, value]) => PARTS[name]?.(value, rule, start) === true) ? rule : 'other'
+  const read = parts.map(([name, value]) => PARTS[name]?.(value, rule, start) ?? null)
+  // Each part sets keys of its own, so their order does not matter.
+  return read.includes(null) ? 'other' : (Object.assign({}, rule, ...read) as RepeatRule)
 }

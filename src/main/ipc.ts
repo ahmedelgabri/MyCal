@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 
-import { Cause, Context, Effect, Fiber, ManagedRuntime, Semaphore } from 'effect'
+import { Cause, Context, Effect, Fiber, ManagedRuntime, Schema, Semaphore } from 'effect'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, type OpenDialogOptions } from 'electron'
 
-import { channels, type Answer } from '../shared/api'
+import { channels, REQUEST_ARGS, type Answer, type CalendarApi, type Request } from '../shared/api'
 import { NotSupported, sendable } from '../shared/errors'
 import { canMoveBetween, isFeedSource, isMacSource } from '../shared/sources'
 import type {
@@ -142,10 +142,20 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
    * Answers the window on `channel`. A failure rejects with the error, so the window shows its message;
    * a defect does too, and also goes to problems.log.
    */
-  const handle = <A, E>(channel: string, answer: (...args: never[]) => Effect.Effect<A, E>): void => {
-    ipcMain.handle(channel, async (_event, ...args: unknown[]) =>
+  /**
+   * Answers a request from the window. Its arguments are checked first: ones that do not fit are a bug in
+   * the window, a defect that goes to problems.log.
+   */
+  const handle = <K extends Request, A, E>(
+    name: K,
+    answer: (...args: Parameters<CalendarApi[K]>) => Effect.Effect<A, E>,
+  ): void => {
+    const checked = Schema.decodeUnknownEffect(REQUEST_ARGS[name])
+    ipcMain.handle(channels[name], async (_event, ...args: unknown[]) =>
       runtime.runPromise(
-        answer(...(args as never[])).pipe(
+        checked(args).pipe(
+          Effect.orDie,
+          Effect.flatMap((given) => answer(...given)),
           Effect.map((value): Answer<A> => ({ ok: true, value })),
           // A defect still rejects, and goes to problems.log.
           Effect.catch((error) => Effect.succeed<Answer<A>>({ ok: false, error: sendable(error) })),
@@ -198,16 +208,16 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   // Between fills, each calendar is asked only for what changed. That keeps events made elsewhere, and
   // their alerts, current while MyCal has no window.
   runtime.runFork(every(testMode ? TEST_SYNC_MS : SYNC_MS, accounts.syncChanges()))
-  handle(channels.listAccounts, () => accounts.list().pipe(Effect.tap(() => Effect.sync(fillStore))))
-  handle(channels.addAccount, (provider: Provider) => accounts.add(provider))
-  handle(channels.removeAccount, (id: string) =>
+  handle('listAccounts', () => accounts.list().pipe(Effect.tap(() => Effect.sync(fillStore))))
+  handle('addAccount', (provider: Provider) => accounts.add(provider))
+  handle('removeAccount', (id: string) =>
     Effect.gen(function* () {
       yield* accounts.remove(id)
       writes.forget(id)
       yield* links.removeAccount(id)
     }),
   )
-  handle(channels.reconnectAccount, (id: string) =>
+  handle('reconnectAccount', (id: string) =>
     accounts.reconnect(id).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
@@ -219,7 +229,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       ),
     ),
   )
-  handle(channels.macCalendars, () => mac.calendars())
+  handle('macCalendars', () => mac.calendars())
   // A change made in macOS Calendar, or by a sync of one of its accounts, shows in the window at once.
   const watchMac = mac.watch(() => {
     // The change can be a calendar as well as an event, so the window reads both again.
@@ -227,8 +237,8 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     signals.emit('eventsChanged')
   })
   background(watchMac)
-  handle(channels.requestMacAccess, () => mac.requestAccess().pipe(Effect.tap(() => watchMac)))
-  handle(channels.openMacPrivacySettings, () => awaited(async () => desktop.open(MAC_PRIVACY_SETTINGS)))
+  handle('requestMacAccess', () => mac.requestAccess().pipe(Effect.tap(() => watchMac)))
+  handle('openMacPrivacySettings', () => awaited(async () => desktop.open(MAC_PRIVACY_SETTINGS)))
 
   // Writes left from the last run, and a retry for those that wait for a connection.
   background(writes.drain)
@@ -268,9 +278,9 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   powerMonitor.on('resume', () => {
     background(catchUp)
   })
-  handle(channels.refresh, () => catchUp)
+  handle('refresh', () => catchUp)
 
-  handle(channels.createEvent, (sourceId: string, fields: EventFields) =>
+  handle('createEvent', (sourceId: string, fields: EventFields) =>
     Effect.gen(function* () {
       if (isMacSource(sourceId)) return yield* mac.createEvent(sourceId, fields)
       const write: PendingWrite = {
@@ -285,7 +295,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       return created
     }),
   )
-  handle(channels.chooseImportFile, () =>
+  handle('chooseImportFile', () =>
     Effect.gen(function* () {
       const [win] = BrowserWindow.getAllWindows()
       const options: OpenDialogOptions = {
@@ -299,8 +309,8 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       return file === undefined ? null : yield* readImportFile(file)
     }),
   )
-  handle(channels.readImport, (name: string, text: string) => importOf(name, text))
-  handle(channels.takeImportFile, () => takeOpenedFile)
+  handle('readImport', (name: string, text: string) => importOf(name, text))
+  handle('takeImportFile', () => takeOpenedFile)
   onFileOpened(() => {
     openWindow()
     send(channels.onImportFile)
@@ -328,7 +338,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
         discard: true,
       })
     })
-  handle(channels.importEvents, (sourceId: string, events: ImportedEvent[], again: string[]) =>
+  handle('importEvents', (sourceId: string, events: ImportedEvent[], again: string[]) =>
     Effect.gen(function* () {
       const result: ImportResult = { imported: 0, failed: [] }
       // One at a time: an account limits how fast it takes writes.
@@ -355,7 +365,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       return result
     }),
   )
-  handle(channels.updateEvent, (change: EventChange) =>
+  handle('updateEvent', (change: EventChange) =>
     Effect.gen(function* () {
       if (!isMacSource(change.sourceId)) {
         yield* writes.add({ kind: 'update', change })
@@ -371,26 +381,24 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       return warnings
     }),
   )
-  handle(
-    channels.deleteEvent,
-    (sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean) =>
-      Effect.gen(function* () {
-        if (isMacSource(sourceId)) {
-          yield* mac.deleteEvent(id, start, scope)
-          return yield* blocks.forget({ sourceId, id }, start)
-        }
-        yield* writes.add({
-          kind: 'delete',
-          sourceId,
-          id,
-          start,
-          scope,
-          ...(notifyGuests === true ? { notifyGuests } : {}),
-        })
-        return []
-      }),
+  handle('deleteEvent', (sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean) =>
+    Effect.gen(function* () {
+      if (isMacSource(sourceId)) {
+        yield* mac.deleteEvent(id, start, scope)
+        return yield* blocks.forget({ sourceId, id }, start)
+      }
+      yield* writes.add({
+        kind: 'delete',
+        sourceId,
+        id,
+        start,
+        scope,
+        ...(notifyGuests === true ? { notifyGuests } : {}),
+      })
+      return []
+    }),
   )
-  handle(channels.setContactSuggestions, (enabled: boolean) =>
+  handle('setContactSuggestions', (enabled: boolean) =>
     Effect.sync(() => {
       accounts.setContactSuggestions(enabled)
     }),
@@ -398,7 +406,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   // A search waits for an answer from macOS that is still to come: the window asks again at each start,
   // and a guest typed meanwhile would find no one on this Mac.
   let contactsAsked: Fiber.Fiber<MacAccess, HelperError> | undefined
-  handle(channels.setMacContactSuggestions, (enabled: boolean) =>
+  handle('setMacContactSuggestions', (enabled: boolean) =>
     Effect.gen(function* () {
       const asking = yield* Effect.forkDetach(mac.contactsAccess(enabled))
       contactsAsked = asking
@@ -407,11 +415,11 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       return access
     }),
   )
-  handle(channels.openContactsPrivacySettings, () => awaited(async () => desktop.open(MAC_CONTACTS_SETTINGS)))
+  handle('openContactsPrivacySettings', () => awaited(async () => desktop.open(MAC_CONTACTS_SETTINGS)))
   // Read when asked for and never stored by the main process: the window keeps it with the sky's setting.
-  handle(channels.macPlace, (shouldAsk: boolean) => mac.place(shouldAsk))
-  handle(channels.openLocationPrivacySettings, () => awaited(async () => desktop.open(MAC_LOCATION_SETTINGS)))
-  handle(channels.searchContacts, (text: string) =>
+  handle('macPlace', (shouldAsk: boolean) => mac.place(shouldAsk))
+  handle('openLocationPrivacySettings', () => awaited(async () => desktop.open(MAC_LOCATION_SETTINGS)))
+  handle('searchContacts', (text: string) =>
     Effect.gen(function* () {
       if (contactsAsked) yield* Fiber.await(contactsAsked)
       const fromAccounts = accounts.searchContacts(text)
@@ -428,28 +436,28 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   // Contacts change slowly: once at the start and then once a day is enough.
   background(accounts.refreshContacts())
   runtime.runFork(every(CONTACTS_CHECK_MS, accounts.refreshContacts()))
-  handle(channels.lookUpPerson, (address: string, saved: boolean) => accounts.lookUpPerson(address, saved))
-  handle(channels.removePerson, (sourceId: string) =>
+  handle('lookUpPerson', (address: string, saved: boolean) => accounts.lookUpPerson(address, saved))
+  handle('removePerson', (sourceId: string) =>
     Effect.sync(() => {
       accounts.removePerson(sourceId)
     }),
   )
-  handle(channels.savePerson, (sourceId: string) =>
+  handle('savePerson', (sourceId: string) =>
     Effect.sync(() => {
       accounts.savePerson(sourceId)
     }),
   )
-  handle(channels.listFeeds, () => feeds.list())
-  handle(channels.reopenSignIn, () => awaited(signIn.reopen))
-  handle(channels.addFeed, (link: string, title: string) => feeds.add(link, title))
-  handle(channels.previewFeed, (link: string) => feeds.preview(link))
-  handle(channels.renameFeed, (sourceId: string, title: string) => feeds.rename(sourceId, title))
-  handle(channels.removeFeed, (sourceId: string) =>
+  handle('listFeeds', () => feeds.list())
+  handle('reopenSignIn', () => awaited(signIn.reopen))
+  handle('addFeed', (link: string, title: string) => feeds.add(link, title))
+  handle('previewFeed', (link: string) => feeds.preview(link))
+  handle('renameFeed', (sourceId: string, title: string) => feeds.rename(sourceId, title))
+  handle('removeFeed', (sourceId: string) =>
     Effect.sync(() => {
       feeds.remove(sourceId)
     }),
   )
-  handle(channels.setFeedRefreshMinutes, (minutes: number) =>
+  handle('setFeedRefreshMinutes', (minutes: number) =>
     Effect.sync(() => {
       // Only when it changes: the window sends its settings at every start, and that must not restart the wait.
       if (eventStore.setting(FEED_MINUTES) === String(minutes)) return
@@ -457,20 +465,20 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       fetchFeedsEvery(minutes)
     }),
   )
-  handle(channels.repeatOf, (event: EventKey, start: string): Effect.Effect<CurrentRepeat, unknown> =>
+  handle('repeatOf', (event: EventKey, start: string): Effect.Effect<CurrentRepeat, unknown> =>
     isMacSource(event.sourceId) ? mac.repeatOf(event.id, start) : accounts.repeatOf(event.sourceId, event.id),
   )
   // The changes below go to the account directly. Queued writes go first, so the account gets every
   // change in the order the user made it.
-  handle(channels.setWorkingLocation, (event: EventKey, change: WorkingLocationChange | null) =>
+  handle('setWorkingLocation', (event: EventKey, change: WorkingLocationChange | null) =>
     writes.drain.pipe(Effect.andThen(accounts.setWorkingLocation(event.sourceId, event.id, change))),
   )
-  handle(channels.respond, (event: EventKey, reply: InviteReply, scope: EditScope, note?: string) =>
+  handle('respond', (event: EventKey, reply: InviteReply, scope: EditScope, note?: string) =>
     isMacSource(event.sourceId)
       ? Effect.fail(new NotSupported({ message: 'macOS does not let apps answer invitations. Answer in Calendar.' }))
       : writes.drain.pipe(Effect.andThen(accounts.respond(event.sourceId, event.id, reply, scope, note))),
   )
-  handle(channels.moveEvent, (event: EventKey, start: string, targetSourceId: string) =>
+  handle('moveEvent', (event: EventKey, start: string, targetSourceId: string) =>
     Effect.gen(function* () {
       if (!canMoveBetween(event.sourceId, targetSourceId)) {
         return yield* new NotSupported({
@@ -484,39 +492,39 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       return yield* links.renameSource(current, { sourceId: targetSourceId, id })
     }),
   )
-  handle(channels.blockEvent, (source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>
+  handle('blockEvent', (source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>
     writes.drain.pipe(Effect.andThen(blocks.create(source, fields, targetSourceId, mode))),
   )
-  handle(channels.removeBlock, (block: EventKey, start: string) =>
+  handle('removeBlock', (block: EventKey, start: string) =>
     writes.drain.pipe(Effect.andThen(blocks.remove(block, start))),
   )
 
-  handle(channels.setMenuShortcuts, (keys: Record<string, string>) =>
+  handle('setMenuShortcuts', (keys: Record<string, string>) =>
     Effect.sync(() => {
       installMenu(keys)
     }),
   )
-  handle(channels.setAppearance, (appearance: 'system' | 'light' | 'dark') =>
+  handle('setAppearance', (appearance: 'system' | 'light' | 'dark') =>
     Effect.sync(() => {
       nativeTheme.themeSource = appearance
     }),
   )
-  handle(channels.setDockIcon, (png: string) =>
+  handle('setDockIcon', (png: string) =>
     Effect.sync(() => {
       // A test run must not change the Dock.
       if (testMode === null) setDockIcon(png)
     }),
   )
-  handle(channels.setOpenAtLogin, (openAtLogin: boolean) =>
+  handle('setOpenAtLogin', (openAtLogin: boolean) =>
     Effect.sync(() => {
       // Under `pnpm dev` this would register Electron itself as a login item.
       if (app.isPackaged) app.setLoginItemSettings({ openAtLogin })
     }),
   )
 
-  handle(channels.setNotifications, (prefs: NotificationPrefs) => alerts.setPrefs(prefs))
-  handle(channels.takeEventToShow, () => Effect.sync(() => alerts.takeEventToShow()))
-  handle(channels.checkForUpdate, () =>
+  handle('setNotifications', (prefs: NotificationPrefs) => alerts.setPrefs(prefs))
+  handle('takeEventToShow', () => Effect.sync(() => alerts.takeEventToShow()))
+  handle('checkForUpdate', () =>
     findUpdate({
       current: testMode?.updates.version ?? app.getVersion(),
       cask: fetchCask(testMode?.updates.caskUrl ?? CASK_URL),
@@ -524,12 +532,12 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       viaHomebrew: existsSync('/opt/homebrew/Caskroom/mycal'),
     }),
   )
-  handle(channels.testNotification, () =>
+  handle('testNotification', () =>
     Effect.sync(() => {
       alerts.test()
     }),
   )
-  handle(channels.openNotificationSettings, () => awaited(async () => desktop.open(MAC_NOTIFICATION_SETTINGS)))
+  handle('openNotificationSettings', () => awaited(async () => desktop.open(MAC_NOTIFICATION_SETTINGS)))
   const copyDebugInfo = Effect.gen(function* () {
     const [listed, macCalendars, client] = yield* Effect.all(
       [accounts.list(), mac.calendars(), googleClient.status()],
@@ -568,14 +576,14 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   help.reportProblem = (): void => {
     void desktop.open(NEW_ISSUE_URL)
   }
-  handle(channels.syncStatus, () => Effect.sync(() => accounts.syncStatus()))
-  handle(channels.googleClient, () => googleClient.status())
-  handle(channels.saveGoogleClient, (client: GoogleClient | null) => googleClient.save(client))
-  handle(channels.copyText, (text: string) => awaited(async () => desktop.copy(text)))
-  handle(channels.appVersion, () => Effect.sync(() => testMode?.updates.version ?? app.getVersion()))
-  handle(channels.copyDebugInfo, () => copyDebugInfo)
+  handle('syncStatus', () => Effect.sync(() => accounts.syncStatus()))
+  handle('googleClient', () => googleClient.status())
+  handle('saveGoogleClient', (client: GoogleClient | null) => googleClient.save(client))
+  handle('copyText', (text: string) => awaited(async () => desktop.copy(text)))
+  handle('appVersion', () => Effect.sync(() => testMode?.updates.version ?? app.getVersion()))
+  handle('copyDebugInfo', () => copyDebugInfo)
 
-  handle(channels.setCalendarColor, (sourceId: string, color: string): Effect.Effect<void, unknown> =>
+  handle('setCalendarColor', (sourceId: string, color: string): Effect.Effect<void, unknown> =>
     isFeedSource(sourceId)
       ? feeds.setColor(sourceId, color)
       : isMacSource(sourceId)
@@ -583,7 +591,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
         : accounts.setCalendarColor(sourceId, color),
   )
 
-  handle(channels.events, (start: string, end: string) =>
+  handle('events', (start: string, end: string) =>
     Effect.gen(function* () {
       const range = { start: new Date(start), end: new Date(end) }
       const results = [

@@ -166,6 +166,13 @@ export function monthPlace(date: string): { day: number; weekday: number; week: 
   }
 }
 
+/** The weekday of a week of the month the form's start date falls on. */
+function monthlyOn(values: FormValues): Pick<RepeatRule, 'monthly'> {
+  const { weekday, week } = monthPlace(values.startDate)
+  // A fifth Tuesday does not come every month, so it can only mean the last one.
+  return { monthly: { week: values.repeatMonthly === 'last' || week > 4 ? -1 : week, weekday } }
+}
+
 /**
  * What the form's Repeat fields say: a rule, null for an event that happens once, or undefined when the
  * form shows a rule it cannot edit, which stays as it is.
@@ -174,20 +181,18 @@ export function repeatFromForm(values: FormValues): RepeatRule | null | undefine
   if (values.repeat === 'other') return undefined
   if (values.repeat === 'none') return null
   if (values.repeat !== 'custom') return { unit: values.repeat, interval: 1 }
-  const rule: RepeatRule = { unit: values.repeatUnit, interval: wholeNumber(values.repeatEvery, 'Repeat every') }
-  if (values.repeatUnit === 'week' && values.repeatWeekdays.length > 0) rule.weekdays = values.repeatWeekdays
-  if (values.repeatUnit === 'month' && values.repeatMonthly !== 'day') {
-    const { weekday, week } = monthPlace(values.startDate)
-    // A fifth Tuesday does not come every month, so it can only mean the last one.
-    rule.monthly = { week: values.repeatMonthly === 'last' || week > 4 ? -1 : week, weekday }
+  const interval = wholeNumber(values.repeatEvery, 'Repeat every')
+  const count = values.repeatEnds === 'count' ? { count: wholeNumber(values.repeatCount, 'Number of times') } : {}
+  if (values.repeatEnds === 'date' && values.repeatUntil < values.startDate)
+    throw new FormError('repeat', 'The repeat must end on or after the start date.')
+  return {
+    unit: values.repeatUnit,
+    interval,
+    ...(values.repeatUnit === 'week' && values.repeatWeekdays.length > 0 ? { weekdays: values.repeatWeekdays } : {}),
+    ...(values.repeatUnit === 'month' && values.repeatMonthly !== 'day' ? monthlyOn(values) : {}),
+    ...count,
+    ...(values.repeatEnds === 'date' ? { until: values.repeatUntil } : {}),
   }
-  if (values.repeatEnds === 'count') rule.count = wholeNumber(values.repeatCount, 'Number of times')
-  if (values.repeatEnds === 'date') {
-    if (values.repeatUntil < values.startDate)
-      throw new FormError('repeat', 'The repeat must end on or after the start date.')
-    rule.until = values.repeatUntil
-  }
-  return rule
 }
 
 function repeatToForm(current: CurrentRepeat): Partial<FormValues> {

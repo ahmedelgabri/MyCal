@@ -116,6 +116,7 @@ Effect 4 differs from 3 in names; check the installed types (`node_modules/effec
 - **Bugs the second round found (#219).** `isOffline` also took any `TypeError` as "no connection", for code that called `fetch` before the move. After it every request turned that `TypeError` into `Offline`, so the only ones left were bugs, and a write that hit one stayed at the head of the queue for good. Stored settings were spread over the defaults with no check; a value of the wrong type reached the app. `events.db` was never closed at quit.
 - **Settings from a `Schema`.** `Settings` is derived from a `Schema.Struct`, and each stored setting is decoded on its own, so one bad value falls back to its default and leaves the rest.
 - **Typed errors reach the window.** Electron's `contextBridge` copies an error with its message only: its class and fields are lost, so a tagged error cannot be rebuilt in the preload. So a failed handler answers `{ ok: false, error }` with the tag and fields as data, and the window rebuilds the class (`overBridge`). The errors moved to `src/shared/errors.ts` for that.
+- **Checked arguments (#219).** Each request's arguments are decoded with a `Schema` before its handler runs. The shared types the window sends are now derived from those schemas, so their fields became `readonly`; the two places that built a repeat rule by setting its fields one by one now build it from parts.
 - **Bundle.** The renderer grew from 2,964 KB to 3,372 KB: Effect's runtime, which TanStack's two libraries did not need.
 
 ## Log
