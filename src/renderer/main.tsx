@@ -5,6 +5,7 @@ import '@fontsource-variable/hanken-grotesk'
 import '@fontsource-variable/newsreader'
 import './app.css'
 import { RegistryContext } from '@effect/atom-react'
+import { Effect } from 'effect'
 import { createRef, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -29,6 +30,7 @@ import { openImportDialog } from './ImportDialog'
 import { createMiniMonthState } from './MiniMonth'
 import { createPendingDelete } from './pending-delete'
 import { keptAtom, registry } from './registry'
+import { runLatest } from './run-latest'
 import { createSettingsStore, zoomedSlotHeight, type Settings } from './settings'
 import { openSettings, placeOf } from './SettingsDialog'
 import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
@@ -231,14 +233,12 @@ const menus = createContextMenus({
 
 const TOAST_MS = 6000
 const toastState = keptAtom<ToastState>({ message: '', visible: false })
-let toastTimer: ReturnType<typeof setTimeout> | undefined
+const toastTimer = runLatest()
+const hideToast = Effect.sync(() => {
+  registry.update(toastState, (shown) => ({ ...shown, visible: false }))
+})
 /** Shows a message for a while. With `action`, it has a button that does it and takes the message away. */
 function toast(message: string, action?: { label: string; run: () => void }, ms = TOAST_MS): void {
-  clearTimeout(toastTimer)
-  const hide = (): void => {
-    clearTimeout(toastTimer)
-    registry.update(toastState, (shown) => ({ ...shown, visible: false }))
-  }
   registry.set(toastState, {
     message,
     visible: true,
@@ -246,13 +246,13 @@ function toast(message: string, action?: { label: string; run: () => void }, ms 
       action: {
         label: action.label,
         run: (): void => {
-          hide()
+          toastTimer(hideToast)
           action.run()
         },
       },
     }),
   })
-  toastTimer = setTimeout(hide, ms)
+  toastTimer(Effect.sleep(ms).pipe(Effect.andThen(hideToast)))
 }
 
 /** How long a delete waits for "Undo" before it goes to the account. The message stays that long. */
@@ -282,18 +282,22 @@ const loadCalendars = async (): Promise<unknown> => Promise.all([loadMacCalendar
 const REFRESH_SHOWN_MS = 600
 const refreshing = keptAtom(false)
 /** The user asks for everything again: the accounts, the links and the calendars on this Mac. */
-async function refresh(): Promise<void> {
-  if (registry.get(refreshing)) return
-  registry.set(refreshing, true)
-  await Promise.allSettled([
-    window.calendar.refresh(),
-    loadCalendars(),
-    new Promise((resolve) => {
-      setTimeout(resolve, REFRESH_SHOWN_MS)
-    }),
-  ])
-  registry.set(refreshing, false)
-}
+const refreshAll = Effect.sync(() => registry.set(refreshing, true)).pipe(
+  Effect.andThen(
+    Effect.all(
+      [
+        Effect.tryPromise(async () => window.calendar.refresh()).pipe(Effect.ignore),
+        Effect.tryPromise(loadCalendars).pipe(Effect.ignore),
+        Effect.sleep(REFRESH_SHOWN_MS),
+      ],
+      { concurrency: 'unbounded', discard: true },
+    ),
+  ),
+  Effect.ensuring(Effect.sync(() => registry.set(refreshing, false))),
+)
+/** A refresh while one runs adds nothing. */
+const refresh = async (): Promise<void> =>
+  Effect.runPromise(Effect.suspend(() => (registry.get(refreshing) ? Effect.void : refreshAll)))
 window.calendar.onRefresh(() => {
   void refresh()
 })
