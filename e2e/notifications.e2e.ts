@@ -29,8 +29,9 @@ test('notifies at the alert time; the button joins the meeting and a click opens
   await clickNotification(app, 0, 'body')
   const details = eventDetails(page).getByRole('heading', { name: 'Review' })
   await expect(details).toBeVisible()
-  // The details open next to the event, which is in view at its hour.
-  const event = page.locator(`${EVENT}:visible`, { hasText: 'Review' })
+  // The details open next to the event, which is in view at its hour. Near midnight it runs into the
+  // next day and is drawn in two pieces; the first is where it starts.
+  const event = page.locator(`${EVENT}:visible`, { hasText: 'Review' }).first()
   await expect(event).toBeInViewport()
 })
 

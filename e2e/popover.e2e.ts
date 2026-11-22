@@ -174,8 +174,10 @@ test('opens an event that the current-time line crosses, from a click on the lin
     end: { dateTime: new Date(now + 20 * 60_000).toISOString() },
   })
   await signIn(page)
-  // The middle of the event is where the line is: the click goes to the event, not to the line.
-  await calendarEvents(page, 'Going on now').click({ timeout: 5000 })
+  // The middle of the event is where the line is: the click goes to the event, not to the line. Near
+  // midnight the event is in two days; the line crosses the part in today's column.
+  const todayColumn = page.locator('[data-date][aria-current="date"]')
+  await todayColumn.locator(EVENT, { hasText: 'Going on now' }).click({ timeout: 5000 })
   await expect(eventDetails(page).getByRole('heading', { name: 'Going on now' })).toBeVisible()
   await page.keyboard.press('Escape')
 
