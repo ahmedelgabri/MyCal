@@ -14,7 +14,7 @@ import type {
   WorkingLocation,
   WorkingLocationChange,
 } from '../../shared/types'
-import { ApiError, BadAnswer, MissingClient, type KeychainFailed, type StoreFailed } from '../errors'
+import { BadAnswer, MissingClient, NotAGuest, NotFound, type KeychainFailed, type StoreFailed } from '../errors'
 import { errorMessage } from '../settle'
 import { fromRRule, localTimeZone, shiftNaive, toRRule, wallClockShift } from './edits'
 import {
@@ -417,7 +417,7 @@ const busyTimes = (
     }>(`${api}/freeBusy`, accessToken, { ...span, items: [{ id: calendarId }] })
     const found = answer.calendars?.[calendarId]
     if (!found || (found.errors?.length ?? 0) > 0) {
-      return yield* new ApiError({ status: 404, message: `There is no calendar for ${calendarId}.` })
+      return yield* new NotFound({ message: `There is no calendar for ${calendarId}.` })
     }
     return yield* readAnswer(() =>
       (found.busy ?? []).map(({ start, end }) => ({
@@ -633,7 +633,7 @@ export function createGoogle(
         // sends the same place, also when the first one moved the series and its answer was lost.
         let move = series?.kept
         if (move === undefined) {
-          const shift = wallClockShift(previous, fields)
+          const shift = yield* wallClockShift(previous, fields)
           move = yield* readAnswer(() => ({
             masterId,
             start: { ...shiftGoogleTime(master.start, shift.start) },
@@ -712,7 +712,7 @@ export function createGoogle(
         const event = yield* getJson<GoogleEvent>(url, accessToken)
         const guests = event.attendees ?? []
         if (!guests.some((a) => a.self === true)) {
-          yield* new BadAnswer({ message: 'You are not on the guest list of this event.' })
+          yield* new NotAGuest({ message: 'You are not on the guest list of this event.' })
         }
         const attendees = guests.map((attendee) =>
           attendee.self === true

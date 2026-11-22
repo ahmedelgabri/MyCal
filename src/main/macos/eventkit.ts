@@ -19,7 +19,7 @@ import type {
   RepeatRule,
   SourceError,
 } from '../../shared/types'
-import { HelperFailed, HelperTimedOut } from '../errors'
+import { HelperFailed, HelperTimedOut, type NotSupported } from '../errors'
 import { wallClockShift } from '../providers/edits'
 import type { TimeRange } from '../providers/types'
 
@@ -147,7 +147,7 @@ export interface EventKit {
   setCalendarColor: (sourceId: string, color: string) => Effect.Effect<void, HelperError>
   createEvent: (sourceId: string, fields: EventFields) => Effect.Effect<CalendarEvent, HelperError>
   /** Returns the event's ID after the change; it includes the start time, so a move changes it. */
-  updateEvent: (change: EventChange) => Effect.Effect<string, HelperError>
+  updateEvent: (change: EventChange) => Effect.Effect<string, HelperError | NotSupported>
   deleteEvent: (id: string, occurrenceStart: string, scope: EditScope) => Effect.Effect<void, HelperError>
   /** Returns the event's ID on the new calendar. */
   moveEvent: (id: string, occurrenceStart: string, targetSourceId: string) => Effect.Effect<string, HelperError>
@@ -316,17 +316,20 @@ function eventKitIn(
         Effect.map((created) => normalizeMacEvent(created)),
       ),
 
-    updateEvent: ({ id, previous, fields, scope }) => {
-      const shift = scope === 'all' ? wallClockShift(previous, fields) : { start: 0, end: 0 }
-      return write<HelperEvent>('update', {
-        eventId: eventIdentifierOf(id),
-        occurrenceStart: previous.start,
-        scope,
-        fields: helperFields(fields, previous),
-        startShift: shift.start / 1000,
-        endShift: shift.end / 1000,
-      }).pipe(Effect.map((updated) => updated.id))
-    },
+    updateEvent: ({ id, previous, fields, scope }) =>
+      (scope === 'all' ? wallClockShift(previous, fields) : Effect.succeed({ start: 0, end: 0 })).pipe(
+        Effect.flatMap((shift) =>
+          write<HelperEvent>('update', {
+            eventId: eventIdentifierOf(id),
+            occurrenceStart: previous.start,
+            scope,
+            fields: helperFields(fields, previous),
+            startShift: shift.start / 1000,
+            endShift: shift.end / 1000,
+          }),
+        ),
+        Effect.map((updated) => updated.id),
+      ),
 
     moveEvent: (id, occurrenceStart, targetSourceId) =>
       write<HelperEvent>('move', {

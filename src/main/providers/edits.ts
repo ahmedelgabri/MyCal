@@ -1,4 +1,7 @@
+import { Effect } from 'effect'
+
 import type { EventFields, RepeatRule, RepeatUnit } from '../../shared/types'
+import { NotSupported } from '../errors'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -16,15 +19,20 @@ function wallClockMs(value: string, allDay: boolean): number {
  * How far an occurrence moved, in wall-clock time. Applied to a series start, it keeps
  * "9:00 every Monday" at 9:00 even when the change crosses a daylight-saving switch.
  */
-export function wallClockShift(previous: EventFields, next: EventFields): { start: number; end: number } {
-  if (previous.allDay !== next.allDay) {
-    throw new Error('Switching a whole series between all-day and timed is not supported. Change this event only.')
-  }
-  return {
-    start: wallClockMs(next.start, next.allDay) - wallClockMs(previous.start, previous.allDay),
-    end: wallClockMs(next.end, next.allDay) - wallClockMs(previous.end, previous.allDay),
-  }
-}
+export const wallClockShift = (
+  previous: EventFields,
+  next: EventFields,
+): Effect.Effect<{ start: number; end: number }, NotSupported> =>
+  previous.allDay === next.allDay
+    ? Effect.succeed({
+        start: wallClockMs(next.start, next.allDay) - wallClockMs(previous.start, previous.allDay),
+        end: wallClockMs(next.end, next.allDay) - wallClockMs(previous.end, previous.allDay),
+      })
+    : Effect.fail(
+        new NotSupported({
+          message: 'Switching a whole series between all-day and timed is not supported. Change this event only.',
+        }),
+      )
 
 /**
  * Shifts a provider's offset-less local time, `2026-11-18T09:00:00` or `2026-11-18`,

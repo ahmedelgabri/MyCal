@@ -755,9 +755,11 @@ export function createAccountService(
             ),
             Effect.as(true),
             // Not visible through this account; another one may be in the same organization.
-            Effect.catchTag('ApiError', (error) =>
-              error.status === 403 || error.status === 404 ? Effect.succeed(false) : Effect.fail(error),
-            ),
+            Effect.catchTags({
+              ApiError: (error) =>
+                error.status === 403 || error.status === 404 ? Effect.succeed(false) : Effect.fail(error),
+              NotFound: () => Effect.succeed(false),
+            }),
           )
           if (visible) return yield* addPerson(person)
         }

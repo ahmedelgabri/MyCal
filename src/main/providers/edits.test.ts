@@ -1,6 +1,8 @@
+import { Effect } from 'effect'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { EventFields, RepeatRule } from '../../shared/types'
+import { NotSupported } from '../errors'
 import { fromRRule, shiftNaive, toRRule, wallClockShift } from './edits'
 
 const timed = (start: string, end: string): EventFields => ({ title: 'x', start, end, allDay: false, busy: true })
@@ -11,27 +13,33 @@ describe('wallClockShift', () => {
   })
 
   it('measures a move and a resize separately', () => {
-    const shift = wallClockShift(
-      timed('2026-11-18T08:00:00.000Z', '2026-11-18T09:00:00.000Z'),
-      timed('2026-11-18T09:00:00.000Z', '2026-11-18T10:30:00.000Z'),
+    const shift = Effect.runSync(
+      wallClockShift(
+        timed('2026-11-18T08:00:00.000Z', '2026-11-18T09:00:00.000Z'),
+        timed('2026-11-18T09:00:00.000Z', '2026-11-18T10:30:00.000Z'),
+      ),
     )
     expect(shift).toEqual({ start: 60 * 60_000, end: 90 * 60_000 })
   })
 
   it('counts a move across the daylight-saving switch as whole days', () => {
     // Saturday 9:00 CET to Monday 9:00 CEST (clocks go forward on Sunday 29 March 2026).
-    const shift = wallClockShift(
-      timed('2026-03-28T08:00:00.000Z', '2026-03-28T09:00:00.000Z'),
-      timed('2026-03-30T07:00:00.000Z', '2026-03-30T08:00:00.000Z'),
+    const shift = Effect.runSync(
+      wallClockShift(
+        timed('2026-03-28T08:00:00.000Z', '2026-03-28T09:00:00.000Z'),
+        timed('2026-03-30T07:00:00.000Z', '2026-03-30T08:00:00.000Z'),
+      ),
     )
     expect(shift.start).toBe(2 * 24 * 60 * 60_000)
   })
 
   it('refuses to switch a series between all-day and timed', () => {
     const allDay: EventFields = { title: 'x', start: '2026-11-18', end: '2026-11-19', allDay: true, busy: true }
-    expect(() => wallClockShift(allDay, timed('2026-11-18T08:00:00.000Z', '2026-11-18T09:00:00.000Z'))).toThrow(
-      'all-day',
+    const refused = Effect.runSync(
+      Effect.flip(wallClockShift(allDay, timed('2026-11-18T08:00:00.000Z', '2026-11-18T09:00:00.000Z'))),
     )
+    expect(refused).toBeInstanceOf(NotSupported)
+    expect(refused.message).toContain('all-day')
   })
 })
 

@@ -27,6 +27,7 @@ import type {
 import { MAX_SUGGESTIONS } from './accounts/service'
 import { setDockIcon } from './brand'
 import { debugReport } from './debug-info'
+import { NotSupported } from './errors'
 import { importOf, onFileOpened, readImportFile, takeOpenedFile } from './import-files'
 import { mainLayer } from './layers'
 import { occurrenceId, type HelperError } from './macos/eventkit'
@@ -272,7 +273,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       }
       yield* writes.add(write)
       const [created] = withPendingWrites([], [write])
-      if (!created) return yield* Effect.fail(new Error('The event could not be queued.'))
+      if (!created) return yield* Effect.die(new Error('The event could not be queued.'))
       return created
     }),
   )
@@ -296,11 +297,13 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     openWindow()
     send(channels.onImportFile)
   })
-  const importToMac = (sourceId: string, event: ImportedEvent): Effect.Effect<void, Error | HelperError> =>
+  const importToMac = (sourceId: string, event: ImportedEvent): Effect.Effect<void, NotSupported | HelperError> =>
     Effect.gen(function* () {
       const { series } = event
       if (series && !series.rule) {
-        return yield* Effect.fail(new Error('It repeats in a way that MyCal cannot write to a calendar on this Mac.'))
+        return yield* new NotSupported({
+          message: 'It repeats in a way that MyCal cannot write to a calendar on this Mac.',
+        })
       }
       const created = yield* mac.createEvent(sourceId, {
         title: event.title,
@@ -324,9 +327,10 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       yield* Effect.forEach(
         events,
         (event) =>
-          (isMacSource(sourceId)
-            ? importToMac(sourceId, event)
-            : accounts.importEvent(sourceId, event, !again.includes(event.uid))
+          Effect.suspend((): Effect.Effect<void, unknown> =>
+            isMacSource(sourceId)
+              ? importToMac(sourceId, event)
+              : accounts.importEvent(sourceId, event, !again.includes(event.uid)),
           ).pipe(
             Effect.matchCause({
               onSuccess: () => {
@@ -455,15 +459,15 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   )
   handle(channels.respond, (event: EventKey, reply: InviteReply, scope: EditScope, note?: string) =>
     isMacSource(event.sourceId)
-      ? Effect.fail(new Error('macOS does not let apps answer invitations. Answer in Calendar.'))
+      ? Effect.fail(new NotSupported({ message: 'macOS does not let apps answer invitations. Answer in Calendar.' }))
       : writes.drain.pipe(Effect.andThen(accounts.respond(event.sourceId, event.id, reply, scope, note))),
   )
   handle(channels.moveEvent, (event: EventKey, start: string, targetSourceId: string) =>
     Effect.gen(function* () {
       if (!canMoveBetween(event.sourceId, targetSourceId)) {
-        return yield* Effect.fail(
-          new Error('Events can only move between calendars of one account, or between calendars on this Mac.'),
-        )
+        return yield* new NotSupported({
+          message: 'Events can only move between calendars of one account, or between calendars on this Mac.',
+        })
       }
       yield* writes.drain
       const id = yield* writerFor(event.sourceId).move(event, start, targetSourceId)

@@ -12,7 +12,17 @@ import type {
   InviteReply,
   WorkingLocationChange,
 } from '../../shared/types'
-import { ApiError, BadAnswer, Offline, type KeychainFailed, type MissingClient, type StoreFailed } from '../errors'
+import {
+  ApiError,
+  BadAnswer,
+  Offline,
+  type KeychainFailed,
+  type MissingClient,
+  type NotAGuest,
+  type NotFound,
+  type NotSupported,
+  type StoreFailed,
+} from '../errors'
 import type { OAuthClient } from '../oauth/oauth'
 import { errorMessage } from '../settle'
 
@@ -144,7 +154,7 @@ export interface SeriesMove {
 }
 
 /** What a request to a provider can fail with. */
-export type RequestError = ApiError | Offline | BadAnswer
+export type RequestError = ApiError | Offline | BadAnswer | NotFound | NotAGuest | NotSupported
 
 const offline = (error: unknown): Offline => new Offline({ message: errorMessage(error) })
 

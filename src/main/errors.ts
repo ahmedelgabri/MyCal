@@ -49,5 +49,14 @@ export class SignInFailed extends Data.TaggedError('SignInFailed')<{ message: st
 /** There is no OAuth client to sign in with yet. */
 export class MissingClient extends Data.TaggedError('MissingClient')<{ message: string }> {}
 
+/** What the user asked for is something MyCal or the calendar cannot do; the message says what to do instead. */
+export class NotSupported extends Data.TaggedError('NotSupported')<{ message: string }> {}
+
+/** The calendar asked for is not there, or not visible to this account. */
+export class NotFound extends Data.TaggedError('NotFound')<{ message: string }> {}
+
+/** An answer to an invitation the user is not a guest of. */
+export class NotAGuest extends Data.TaggedError('NotAGuest')<{ message: string }> {}
+
 /** A file to import could not be read as a calendar; `file` is its name, without the folders. */
 export class ImportFailed extends Data.TaggedError('ImportFailed')<{ file: string; message: string }> {}
