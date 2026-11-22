@@ -1,4 +1,6 @@
-import type { ElectronApplication, Page } from '@playwright/test'
+import { readFile, writeFile } from 'node:fs/promises'
+
+import type { ElectronApplication, Locator, Page } from '@playwright/test'
 
 import {
   clickMenuItem,
@@ -209,6 +211,37 @@ test.describe('the sky by the real sunrise and sunset', () => {
     await real.click()
     await expect(real).not.toBeChecked()
     expect(await kept()).toBeNull()
+  })
+
+  test('stays on at the next start while macOS has not answered, and goes off when macOS says no', async ({
+    app,
+    page,
+    macFile,
+  }) => {
+    const kept = async (): Promise<unknown> =>
+      page.evaluate(() => (JSON.parse(String(localStorage.getItem('settings'))) as { sunPlace?: unknown }).sunPlace)
+    const realSwitch = async (): Promise<Locator> => {
+      await openSettings(app)
+      return (await settingsAt(page, 'Appearance')).getByRole('switch', { name: 'Real sunrise and sunset' })
+    }
+    const startWith = async (locationStatus: string): Promise<void> => {
+      const data = JSON.parse(await readFile(macFile, 'utf8')) as Record<string, unknown>
+      await writeFile(macFile, JSON.stringify({ ...data, locationStatus }))
+      await page.reload()
+    }
+    const real = await realSwitch()
+    await real.click()
+    await expect(real).toBeChecked()
+    expect(await kept()).toEqual(AT)
+
+    // As when the status is read before macOS has answered, or the place is not found this time.
+    await startWith('notDetermined')
+    await expect(await realSwitch()).toBeChecked()
+    expect(await kept()).toEqual(AT)
+
+    await startWith('denied')
+    await expect.poll(kept).toBeNull()
+    await expect(await realSwitch()).not.toBeChecked()
   })
 })
 

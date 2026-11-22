@@ -700,10 +700,13 @@ syncStatus.setState(() => knownStatus)
 await showNotifiedEvent()
 
 // The Mac may have moved since the last start, or the permission may be gone. Not asked again here: the
-// switch in Settings does that.
+// switch in Settings does that. Only a "no" from macOS turns the switch off: macOS may not have answered
+// yet, or the place may not be found this time, and then the place from the last start stays.
 if (settings.get().realSun) {
-  const sunPlace = placeOf(await window.calendar.macPlace(false).catch(() => ({ access: 'denied' as const })))
-  settings.update({ realSun: sunPlace !== null, sunPlace })
+  const found = await window.calendar.macPlace(false).catch(() => null)
+  const sunPlace = found && placeOf(found)
+  if (found?.access === 'denied') settings.update({ realSun: false, sunPlace: null })
+  else if (sunPlace) settings.update({ sunPlace })
 }
 await askedForMacContacts
 
