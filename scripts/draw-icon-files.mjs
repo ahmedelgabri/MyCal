@@ -10,9 +10,26 @@ const source = fs.readFileSync(path.join(repo, 'src/renderer/app-icon.ts'), 'utf
 const shape = (name) => source.match(new RegExp(String.raw`export const ${name} =\s*'([^']+)'`, 'u'))[1]
 const SHAPES = JSON.stringify({ TILE: shape('TILE'), SUN: shape('SUN'), LINES: shape('LINES') })
 
-/** Classic's colors, as in ICONS in app-icon.ts. */
-const LIGHT = ['#f7f7f5', '#1f1f1f', '#1f1f1f']
-const DARK = ['#191919', '#f2f2f2', '#f2f2f2']
+const THEMES = ['classic', 'daylight', 'pebble', 'dial']
+/**
+ * Each theme's [ground, land, sun] for a light and a dark Mac, from ICONS in app-icon.ts.
+ * @type {Record<string, { light: string[]; dark: string[] }>}
+ */
+const colors = Object.fromEntries(
+  THEMES.map((theme) => {
+    const block = source.match(new RegExp(String.raw`\n  ${theme}: \{([^}]+\}[^}]+\})`, 'u'))[1]
+    /** @type {(name: string) => string[]} */
+    const side = (name) => {
+      const found = block.match(
+        new RegExp(String.raw`${name}: \{ ground: '(#\w+)', land: '(#\w+)', sun: '(#\w+)' \}`, 'u'),
+      )
+      return found.slice(1, 4)
+    }
+    return [theme, { light: side('light'), dark: side('dark') }]
+  }),
+)
+const LIGHT = colors.classic.light
+const DARK = colors.classic.dark
 
 /** Code for the page: a canvas of `px` pixels with `body` drawn on it, as a PNG data URL. */
 const drawn = (px, body) =>
@@ -31,7 +48,28 @@ const tile = (px, [ground, land, sun]) =>
 /** The menu bar: the drawing alone, black on nothing; macOS colors it. */
 const menuBar = (px) => drawn(px, `const k=${px}/835; p.scale(k,k); p.translate(-96,-83); ${mark('#000', '#000')}`)
 
+const HORIZON = '<rect x="116.116" y="576" width="795" height="65" rx="32.5" fill="LAND"/>'
+/** @type {(land: string, sun: string, viewBox: string, ground?: string) => string} */
+const markSvg = (land, sun, viewBox, ground = '') =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="MyCal">${
+    ground ? `<path d="${shape('TILE')}" fill="${ground}"/>` : ''
+  }<path d="${shape('SUN')}" fill="${sun}" fill-rule="evenodd"/><path d="${shape('LINES')}" fill="${land}"/>${HORIZON.replace('LAND', land)}</svg>\n`
+
+/** For the README and docs/brand: the mark alone in Classic's ink, and each theme's icon. */
+function writeSvgs() {
+  const [, lightInk] = LIGHT
+  const [, darkInk] = DARK
+  fs.writeFileSync(path.join(out, 'mark-light.svg'), markSvg(lightInk, lightInk, '96 83 835 833'))
+  fs.writeFileSync(path.join(out, 'mark-dark.svg'), markSvg(darkInk, darkInk, '96 83 835 833'))
+  for (const [theme, looks] of Object.entries(colors)) {
+    for (const [look, [ground = '', land = '', sun = '']] of Object.entries(looks)) {
+      fs.writeFileSync(path.join(out, `icon-${theme}-${look}.svg`), markSvg(land, sun, '0 0 1024 1024', ground))
+    }
+  }
+}
+
 async function drawAll() {
+  writeSvgs()
   const win = new BrowserWindow({ show: false, webPreferences: { offscreen: true } })
   await win.loadURL('about:blank')
   const files = [

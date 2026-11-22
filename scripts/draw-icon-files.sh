@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Draws the icon files that are kept in the repo, from the shapes in src/renderer/app-icon.ts and the
-# colors of Classic: the Dock pictures for the first moment in development, the menu bar picture, and
-# build/icon.icns for macOS before 26. Run it after the drawing or Classic's colors change.
+# Draws the icon files that are kept in the repo, from the shapes and colors in src/renderer/app-icon.ts:
+# in Classic's colors, the Dock pictures for the first moment in development, the menu bar picture and
+# build/icon.icns for macOS before 26; and the SVGs in docs/brand, which the README shows. Run it after the
+# drawing or a theme's icon colors change.
 #
 # build/icon.icon (the layered file for macOS 26) is not drawn here: its two SVG layers hold the same
 # shapes and are changed by hand or in Icon Composer.
@@ -14,6 +15,7 @@ trap 'rm -rf "$tmp"' EXIT
 "$root/node_modules/.bin/electron" "$root/scripts/draw-icon-files.mjs" "$root" "$tmp"
 
 cp "$tmp"/dock-icon-light.png "$tmp"/dock-icon-dark.png "$tmp"/trayTemplate.png "$tmp"/trayTemplate@2x.png "$root/resources/brand/"
+cp "$tmp"/mark-*.svg "$tmp"/icon-*.svg "$root/docs/brand/"
 
 set="$tmp/MyCal.iconset"
 mkdir "$set"
