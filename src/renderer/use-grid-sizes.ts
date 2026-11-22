@@ -69,7 +69,11 @@ function createGridSizes({ el, onResized, onSettled }: Deps): { sizes: GridSizes
         const grid = root ? panGrid(root) : null
         if (!grid) {
           const found = rows()
-          if (found) observer.observe(found)
+          if (!found) return
+          observer.observe(found)
+          // FullCalendar lays the months or weeks out again after their box got its new size. Then the
+          // content is taller or shorter, and the scroll position has to be put back again.
+          if (found.firstElementChild) observer.observe(found.firstElementChild)
           return
         }
         observer.observe(grid)

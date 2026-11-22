@@ -216,6 +216,19 @@ test('scrolls on into the next year in a wide window, where a year takes little 
   await expect(page.locator('#title')).toHaveText(String(year + 2))
 })
 
+test('keeps the year in view when the window gets wider in the year view', async ({ app, page }) => {
+  const year = new Date().getFullYear()
+  await page.keyboard.press('y')
+  await expect(page.locator('#title')).toHaveText(String(year))
+  // Wider, a row holds more months, so the years get shorter after the window has its new size.
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setSize(1750, 1000)
+  })
+  await expect.poll(async () => page.evaluate(() => window.innerWidth)).toBe(1750)
+  await expect(page.locator(`[role="table"][data-date="${year}-01"]`)).toBeInViewport()
+  await expect(page.locator('#title')).toHaveText(String(year))
+})
+
 test('opens one window when asked for a window twice at once', async ({ app, page }) => {
   await page.close()
   const windows = await app.evaluate(async ({ app: electron, BrowserWindow }) => {
