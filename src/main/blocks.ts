@@ -1,14 +1,19 @@
-import { Effect } from 'effect'
+import { Effect, Schema } from 'effect'
 
 import type { StoreFailed } from '../shared/errors'
-import type { BlockMode, BlockRef, CalendarEvent, EventFields, EventKey } from '../shared/types'
+import {
+  BlockModeSchema,
+  EventKeySchema,
+  type BlockMode,
+  type BlockRef,
+  type CalendarEvent,
+  type EventFields,
+  type EventKey,
+} from '../shared/types'
 import { makeJsonFile } from './json-file'
 
-export interface BlockLink {
-  source: EventKey
-  target: EventKey
-  mode: BlockMode
-}
+const BlockLinkSchema = Schema.Struct({ source: EventKeySchema, target: EventKeySchema, mode: BlockModeSchema })
+export type BlockLink = typeof BlockLinkSchema.Type
 
 export const sameKey = (a: EventKey, b: EventKey): boolean => a.sourceId === b.sourceId && a.id === b.id
 
@@ -53,7 +58,7 @@ export interface LinkStore {
 }
 
 export function createLinkStore(file: string): LinkStore {
-  const { read, update } = makeJsonFile<BlockLink[]>(file, [])
+  const { read, update } = makeJsonFile(file, Schema.mutable(Schema.Array(BlockLinkSchema)), [])
 
   return {
     list: () => read,

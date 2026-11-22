@@ -1,7 +1,7 @@
-import { Effect } from 'effect'
+import { Effect, Schema } from 'effect'
 
 import { UnknownAccount, type KeychainFailed, type StoreFailed } from '../../shared/errors'
-import type { Account } from '../../shared/types'
+import { AccountSchema, type Account } from '../../shared/types'
 import { makeJsonFile } from '../json-file'
 
 /** Encrypts the secrets MyCal keeps on disk: with the Keychain, or as plain text in tests. */
@@ -11,10 +11,15 @@ export interface Codec {
   decrypt: (cipher: string) => Effect.Effect<{ plain: string; stale: boolean }, KeychainFailed>
 }
 
-interface StoredAccount extends Account {
-  /** Encrypted refresh token. */
-  secret: string
-}
+const StoredAccounts = Schema.mutable(
+  Schema.Array(
+    Schema.Struct({
+      ...AccountSchema.fields,
+      /** Encrypted refresh token. */
+      secret: Schema.String,
+    }),
+  ),
+)
 
 export interface AccountStore {
   list: () => Effect.Effect<Account[], StoreFailed>
@@ -24,7 +29,7 @@ export interface AccountStore {
 }
 
 export function createAccountStore(file: string, { encrypt, decrypt }: Codec): AccountStore {
-  const accounts = makeJsonFile<StoredAccount[]>(file, [], 0o600)
+  const accounts = makeJsonFile(file, StoredAccounts, [], 0o600)
 
   const save = (account: Account, refreshToken: string): Effect.Effect<void, StoreFailed | KeychainFailed> =>
     encrypt(refreshToken).pipe(

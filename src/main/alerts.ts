@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 
-import { Clock, Effect, Schedule, type Scope } from 'effect'
+import { Clock, Effect, Option, Schedule, type Scope } from 'effect'
 
 import { StoreFailed } from '../shared/errors'
-import type { CalendarEvent, NotificationPrefs } from '../shared/types'
+import { NotificationPrefsSchema, type CalendarEvent, type NotificationPrefs } from '../shared/types'
 import type { Desktop } from './desktop'
+import { readJson } from './json-file'
 import { makeNotifier } from './notifier'
 import type { TimeRange } from './providers/types'
 import { reminderText, type Reminder } from './reminders'
@@ -41,13 +41,12 @@ export interface Alerts {
   takeEventToShow: () => CalendarEvent | null
 }
 
-function readPrefs(file: string): NotificationPrefs {
-  try {
-    return { ...DEFAULT_PREFS, ...(JSON.parse(readFileSync(file, 'utf8')) as Partial<NotificationPrefs>) }
-  } catch {
-    return DEFAULT_PREFS
-  }
-}
+/** The choices as saved; none, or ones MyCal cannot read, are the defaults. */
+const readPrefs = (file: string): Effect.Effect<NotificationPrefs> =>
+  readJson(file, NotificationPrefsSchema).pipe(
+    Effect.map(Option.getOrElse(() => DEFAULT_PREFS)),
+    Effect.orElseSucceed(() => DEFAULT_PREFS),
+  )
 
 const writePrefs = (file: string, prefs: NotificationPrefs): Effect.Effect<void, StoreFailed> =>
   Effect.tryPromise({
@@ -67,7 +66,7 @@ export const makeAlerts = ({
   onOpenEvent,
 }: Deps): Effect.Effect<Alerts, never, Scope.Scope> =>
   Effect.gen(function* () {
-    let prefs = readPrefs(file)
+    let prefs = yield* readPrefs(file)
     let eventToShow: CalendarEvent | null = null
 
     const show = (reminder: Reminder): Effect.Effect<void> =>

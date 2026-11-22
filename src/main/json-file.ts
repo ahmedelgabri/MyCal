@@ -1,10 +1,25 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { Effect, Semaphore } from 'effect'
+import { Effect, Option, Schema, Semaphore } from 'effect'
 
 import { StoreFailed } from '../shared/errors'
 import { errorMessage } from './settle'
+
+const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT'
+
+/**
+ * A JSON file as `schema` reads it, or none when there is no file. One MyCal cannot read, or of another
+ * shape, is StoreFailed.
+ */
+export const readJson = <A>(file: string, schema: Schema.Decoder<A>): Effect.Effect<Option.Option<A>, StoreFailed> =>
+  Effect.tryPromise({ try: async () => fs.readFile(file, 'utf8'), catch: (error) => error }).pipe(
+    Effect.flatMap((text) => Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(text)),
+    Effect.map(Option.some),
+    Effect.catch((error) =>
+      missing(error) ? Effect.succeedNone : Effect.fail(new StoreFailed({ file, message: errorMessage(error) })),
+    ),
+  )
 
 export interface JsonFile<T> {
   read: Effect.Effect<T, StoreFailed>
@@ -12,23 +27,13 @@ export interface JsonFile<T> {
   update: (change: (current: T) => T) => Effect.Effect<void, StoreFailed>
 }
 
-/** A JSON file that `empty` stands in for until the first write. `mode` sets who may read it. */
-export function makeJsonFile<T>(file: string, empty: T, mode?: number): JsonFile<T> {
+/** A JSON file of `schema`'s shape, which `empty` stands in for until the first write. `mode` sets who may read it. */
+export function makeJsonFile<T>(file: string, schema: Schema.Decoder<T>, empty: T, mode?: number): JsonFile<T> {
   const failed = (error: unknown): StoreFailed => new StoreFailed({ file, message: errorMessage(error) })
   // One change at a time: a change reads what the one before it wrote.
   const lock = Semaphore.makeUnsafe(1)
 
-  const read = Effect.tryPromise({
-    try: async (): Promise<T> => {
-      try {
-        return JSON.parse(await fs.readFile(file, 'utf8')) as T
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return empty
-        throw error
-      }
-    },
-    catch: failed,
-  })
+  const read = readJson(file, schema).pipe(Effect.map(Option.getOrElse(() => empty)))
 
   const write = (value: T): Effect.Effect<void, StoreFailed> =>
     Effect.tryPromise({

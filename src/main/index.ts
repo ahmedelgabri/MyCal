@@ -1,6 +1,7 @@
 import os from 'node:os'
 import path from 'node:path'
 
+import { Effect } from 'effect'
 import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 
 import { showDockIcon, showMenuBarIcon } from './brand'
@@ -32,7 +33,7 @@ function isSafeExternalUrl(url: string): boolean {
 
 async function createWindow(): Promise<void> {
   const stateFile = path.join(app.getPath('userData'), 'window-state.json')
-  const saved = await loadWindowState(stateFile)
+  const saved = await Effect.runPromise(loadWindowState(stateFile))
   const bounds = saved
     ? fitToDisplays(
         saved.bounds,

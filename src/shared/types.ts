@@ -12,11 +12,8 @@ const List = <S extends Schema.Top>(item: S): Schema.mutable<Schema.$Array<S>> =
 export const ProviderSchema = Schema.Literal('google')
 export type Provider = typeof ProviderSchema.Type
 
-export interface Account {
-  id: string
-  provider: Provider
-  email: string
-}
+export const AccountSchema = Schema.Struct({ id: Schema.String, provider: ProviderSchema, email: Schema.String })
+export type Account = typeof AccountSchema.Type
 
 export interface AccountCalendar {
   /** Source ID used on events: `<account id>/<provider calendar id>`. */

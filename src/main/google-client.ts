@@ -1,12 +1,13 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { Effect } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 
 import { InvalidInput, StoreFailed, type KeychainFailed } from '../shared/errors'
 import { hasText } from '../shared/text'
-import type { GoogleClient, GoogleClientStatus } from '../shared/types'
+import { GoogleClientSchema, type GoogleClient, type GoogleClientStatus } from '../shared/types'
 import type { Codec } from './accounts/store'
+import { readJson } from './json-file'
 import { errorMessage } from './settle'
 
 /**
@@ -30,19 +31,12 @@ export function createGoogleClientStore(
   const failed = (error: unknown): StoreFailed => new StoreFailed({ file, message: errorMessage(error) })
 
   const saved: Effect.Effect<GoogleClient | null, StoreFailed | KeychainFailed> = Effect.gen(function* () {
-    const stored = yield* Effect.tryPromise({
-      try: async (): Promise<{ secret: string } | null> => {
-        try {
-          return JSON.parse(await fs.readFile(file, 'utf8')) as { secret: string }
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
-          throw error
-        }
-      },
-      catch: failed,
-    })
-    if (!stored) return null
-    return JSON.parse((yield* decrypt(stored.secret)).plain) as GoogleClient
+    const stored = yield* readJson(file, Schema.Struct({ secret: Schema.String }))
+    if (Option.isNone(stored)) return null
+    const { plain } = yield* decrypt(stored.value.secret)
+    return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(GoogleClientSchema))(plain).pipe(
+      Effect.mapError((error) => failed(error)),
+    )
   })
 
   return {

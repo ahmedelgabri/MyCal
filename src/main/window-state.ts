@@ -1,11 +1,15 @@
 import fs from 'node:fs/promises'
 
+import { Effect, Option, Schema } from 'effect'
 import type { BrowserWindow, Rectangle } from 'electron'
 
-export interface WindowState {
-  bounds: Rectangle
-  maximized: boolean
-}
+import { readJson } from './json-file'
+
+const WindowStateSchema = Schema.Struct({
+  bounds: Schema.Struct({ x: Schema.Number, y: Schema.Number, width: Schema.Number, height: Schema.Number }),
+  maximized: Schema.Boolean,
+})
+export type WindowState = typeof WindowStateSchema.Type
 
 const MIN_VISIBLE = 100
 
@@ -25,14 +29,9 @@ export function fitToDisplays(
   return visible ? bounds : { width: bounds.width, height: bounds.height }
 }
 
-export async function loadWindowState(file: string): Promise<WindowState | undefined> {
-  try {
-    return JSON.parse(await fs.readFile(file, 'utf8')) as WindowState
-  } catch {
-    // Missing or unreadable state just means default size.
-    return undefined
-  }
-}
+/** The window's last size and place; none, or one MyCal cannot read, means the default size. */
+export const loadWindowState = (file: string): Effect.Effect<WindowState | undefined> =>
+  readJson(file, WindowStateSchema).pipe(Effect.orElseSucceed(Option.none), Effect.map(Option.getOrUndefined))
 
 function ignoreWriteFailure(): void {
   // Failing to remember the window size only means the default size next launch.
