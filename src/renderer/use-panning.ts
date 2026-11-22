@@ -69,7 +69,9 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
     const { showWeekends, dayCount } = settings()
     const columns = columnDates(activeStart, activeEnd, showWeekends)
     const visible = visibleColumns(type, showWeekends, dayCount)
-    const columnWidth = grid.scrollWidth / columns.length
+    // The columns' own box: FullCalendar puts a spacer after them that is wider for a moment while it lays
+    // out, and in the scroll width that looks like columns that do not fit.
+    const columnWidth = (grid.firstElementChild?.getBoundingClientRect().width ?? grid.scrollWidth) / columns.length
     // Until FullCalendar has measured the grid, the columns are squeezed into it and positions mean nothing.
     if (Math.abs(columnWidth * visible - grid.clientWidth) > 1) return null
     return { grid, columns, columnWidth, visible, buffer: PAN_VIEWS[type].buffer }
