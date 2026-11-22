@@ -8,7 +8,7 @@ import path from 'node:path'
 import { Effect, Layer } from 'effect'
 import { app, safeStorage } from 'electron'
 
-import { KeychainFailed, type DesktopFailed } from '../shared/errors'
+import { KeychainFailed, type DesktopFailed, type StoreFailed } from '../shared/errors'
 import { startMs } from '../shared/event-time'
 import { isFeedSource, isMacSource } from '../shared/sources'
 import { hasText } from '../shared/text'
@@ -165,12 +165,12 @@ function startOf(event: CalendarEvent): TimeRange {
 
 const accountsLayer = (
   testMode: TestMode | null,
-): Layer.Layer<Accounts, never, Signals | AccountFile | ProviderAdapters | SignIn | EventDb> =>
+): Layer.Layer<Accounts, StoreFailed, Signals | AccountFile | ProviderAdapters | SignIn | EventDb> =>
   Layer.effect(
     Accounts,
     Effect.gen(function* () {
       const signals = yield* Signals
-      return createAccountService(yield* AccountFile, {
+      return yield* createAccountService(yield* AccountFile, {
         providers: yield* ProviderAdapters,
         openBrowser: (yield* SignIn).open,
         events: yield* EventDb,
@@ -261,12 +261,13 @@ const alertsLayer = Layer.effect(
         Effect.gen(function* () {
           const stored = yield* accounts.storedEvents(range)
           const { events: onMac } = yield* mac.events(range)
-          return yield* asShown(writes, links, [...stored, ...onMac, ...feeds.events(range).events])
+          const { events: fromFeeds } = yield* feeds.events(range)
+          return yield* asShown(writes, links, [...stored, ...onMac, ...fromFeeds])
         }),
       reread: (event) => {
         // A feed is fetched on its own beat; what MyCal holds of it is what there is.
         const fresh = isFeedSource(event.sourceId)
-          ? Effect.sync(() => feeds.events(startOf(event)).events)
+          ? feeds.events(startOf(event)).pipe(Effect.map((found) => found.events))
           : isMacSource(event.sourceId)
             ? mac.events(startOf(event)).pipe(Effect.map((found) => found.events))
             : accounts.refreshEvents(event.sourceId, startOf(event))
@@ -280,7 +281,7 @@ const alertsLayer = Layer.effect(
 )
 
 /** Every service of the main process, each built once, with what it needs. Scoped ones end with the layer. */
-export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices> {
+export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, StoreFailed> {
   // Test mode never uses the client built into this build: that one belongs to a real Google project.
   const googleClient = testMode ? testMode.googleClient : builtInGoogleClient()
   const base = Layer.mergeAll(
@@ -289,10 +290,7 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices> 
     // Closed when MyCal quits, after every service that uses it has ended.
     Layer.effect(
       EventDb,
-      Effect.acquireRelease(
-        Effect.sync(() => openEventStore(inProfile('events.db'))),
-        (store) => Effect.sync(() => store.close()),
-      ),
+      Effect.acquireRelease(openEventStore(inProfile('events.db')), (store) => Effect.ignore(store.close())),
     ),
     Layer.sync(BlockLinks, () => createLinkStore(inProfile('blocks.json'))),
     Layer.effect(MacHelper, makeEventKit(testMode?.helper ?? helperPath())),

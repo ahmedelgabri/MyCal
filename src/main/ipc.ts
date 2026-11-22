@@ -5,7 +5,7 @@ import { Cause, Context, Effect, Fiber, ManagedRuntime, Schema, Semaphore } from
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, type OpenDialogOptions } from 'electron'
 
 import { channels, REQUEST_ARGS, type Answer, type CalendarApi, type Request } from '../shared/api'
-import { DesktopFailed, NotSupported, sendable } from '../shared/errors'
+import { DesktopFailed, NotSupported, sendable, StoreFailed } from '../shared/errors'
 import { canMoveBetween, isFeedSource, isMacSource } from '../shared/sources'
 import type {
   BlockMode,
@@ -148,6 +148,10 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
         checked(args).pipe(
           Effect.orDie,
           Effect.flatMap((given) => answer(...given)),
+          // A file MyCal cannot read or write is for the problem report, as it was when it threw.
+          Effect.tapError((error) =>
+            error instanceof StoreFailed ? Effect.sync(() => problems.add(`Store: ${error.message}`)) : Effect.void,
+          ),
           Effect.map((value): Answer<A> => ({ ok: true, value })),
           // A defect still rejects, and goes to problems.log.
           Effect.catch((error) => Effect.succeed<Answer<A>>({ ok: false, error: sendable(error) })),
@@ -181,12 +185,13 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     send(channels.onShowEvent)
   })
 
-  let feedBeat: Fiber.Fiber<void> | undefined
+  // The runtime fails when the event store cannot be opened.
+  let feedBeat: Fiber.Fiber<void, StoreFailed> | undefined
   const fetchFeedsEvery = (minutes: number): void => {
     feedBeat?.interruptUnsafe()
     feedBeat = runtime.runFork(every(testMode ? TEST_SYNC_MS : minutes * 60_000, feeds.refresh()))
   }
-  fetchFeedsEvery(Number(eventStore.setting(FEED_MINUTES) ?? DEFAULT_FEED_MINUTES))
+  fetchFeedsEvery(Number(Effect.runSync(eventStore.setting(FEED_MINUTES)) ?? DEFAULT_FEED_MINUTES))
   background(feeds.refresh())
 
   // One fill at a time. It skips what is fresh, so it is asked for often: whenever the window lists the
@@ -205,7 +210,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   handle('removeAccount', (id: string) =>
     Effect.gen(function* () {
       yield* accounts.remove(id)
-      writes.forget(id)
+      yield* writes.forget(id)
       yield* links.removeAccount(id)
     }),
   )
@@ -391,11 +396,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       return []
     }),
   )
-  handle('setContactSuggestions', (enabled: boolean) =>
-    Effect.sync(() => {
-      accounts.setContactSuggestions(enabled)
-    }),
-  )
+  handle('setContactSuggestions', (enabled: boolean) => accounts.setContactSuggestions(enabled))
   // A search waits for an answer from macOS that is still to come: the window asks again at each start,
   // and a guest typed meanwhile would find no one on this Mac.
   let contactsAsked: Fiber.Fiber<MacAccess, HelperError> | undefined
@@ -404,7 +405,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       const asking = yield* Effect.forkDetach(mac.contactsAccess(enabled))
       contactsAsked = asking
       const access = yield* Fiber.join(asking)
-      eventStore.saveSetting(MAC_CONTACTS, enabled && access === 'granted' ? 'on' : 'off')
+      yield* eventStore.saveSetting(MAC_CONTACTS, enabled && access === 'granted' ? 'on' : 'off')
       return access
     }),
   )
@@ -415,8 +416,8 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   handle('searchContacts', (text: string) =>
     Effect.gen(function* () {
       if (contactsAsked) yield* Fiber.await(contactsAsked)
-      const fromAccounts = accounts.searchContacts(text)
-      if (eventStore.setting(MAC_CONTACTS) !== 'on' || text.trim() === '') return fromAccounts
+      const fromAccounts = yield* accounts.searchContacts(text)
+      if ((yield* eventStore.setting(MAC_CONTACTS)) !== 'on' || text.trim() === '') return fromAccounts
       // Contacts on this Mac are read when asked for and never stored by MyCal.
       const fromMac = yield* mac.searchContacts(text.trim(), MAX_SUGGESTIONS).pipe(
         Effect.withErrorReporting({ defectsOnly: true }),
@@ -430,31 +431,19 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   background(accounts.refreshContacts())
   runtime.runFork(every(CONTACTS_CHECK_MS, accounts.refreshContacts()))
   handle('lookUpPerson', (address: string, saved: boolean) => accounts.lookUpPerson(address, saved))
-  handle('removePerson', (sourceId: string) =>
-    Effect.sync(() => {
-      accounts.removePerson(sourceId)
-    }),
-  )
-  handle('savePerson', (sourceId: string) =>
-    Effect.sync(() => {
-      accounts.savePerson(sourceId)
-    }),
-  )
+  handle('removePerson', (sourceId: string) => accounts.removePerson(sourceId))
+  handle('savePerson', (sourceId: string) => accounts.savePerson(sourceId))
   handle('listFeeds', () => feeds.list())
   handle('reopenSignIn', () => signIn.reopen)
   handle('addFeed', (link: string, title: string) => feeds.add(link, title))
   handle('previewFeed', (link: string) => feeds.preview(link))
   handle('renameFeed', (sourceId: string, title: string) => feeds.rename(sourceId, title))
-  handle('removeFeed', (sourceId: string) =>
-    Effect.sync(() => {
-      feeds.remove(sourceId)
-    }),
-  )
+  handle('removeFeed', (sourceId: string) => feeds.remove(sourceId))
   handle('setFeedRefreshMinutes', (minutes: number) =>
-    Effect.sync(() => {
+    Effect.gen(function* () {
       // Only when it changes: the window sends its settings at every start, and that must not restart the wait.
-      if (eventStore.setting(FEED_MINUTES) === String(minutes)) return
-      eventStore.saveSetting(FEED_MINUTES, String(minutes))
+      if ((yield* eventStore.setting(FEED_MINUTES)) === String(minutes)) return
+      yield* eventStore.saveSetting(FEED_MINUTES, String(minutes))
       fetchFeedsEvery(minutes)
     }),
   )
@@ -537,6 +526,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       { concurrency: 'unbounded' },
     )
     const sync = accounts.syncStatus()
+    const waiting = yield* writes.pending()
     yield* desktop.copy(
       debugReport(
         {
@@ -552,7 +542,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
           'Mac calendars': macCalendars.calendars.length,
           Sync: sync.state,
           'Last answer from an account': sync.lastSuccess === null ? 'none' : new Date(sync.lastSuccess).toISOString(),
-          'Changes waiting to be sent': writes.pending().length,
+          'Changes waiting to be sent': waiting.length,
           'Opened at login': app.getLoginItemSettings().openAtLogin,
         },
         problems.recent(),
@@ -586,7 +576,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       const range = { start: new Date(start), end: new Date(end) }
       const results = [
         ...(yield* Effect.all([accounts.events(range), mac.events(range)], { concurrency: 'unbounded' })),
-        feeds.events(range),
+        yield* feeds.events(range),
       ]
       for (const error of results.flatMap((r) => r.errors)) problems.add(`Events: ${error.message}`)
       // The window asks again after every change the user makes, so the alert timers follow those too.

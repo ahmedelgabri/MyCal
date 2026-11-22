@@ -135,4 +135,6 @@ export const asShown = (
   links: LinkStore,
   events: CalendarEvent[],
 ): Effect.Effect<CalendarEvent[], StoreFailed> =>
-  links.list().pipe(Effect.map((linked) => annotateBlocks(withPendingWrites(events, writes.pending()), linked)))
+  Effect.all([links.list(), writes.pending()]).pipe(
+    Effect.map(([linked, pending]) => annotateBlocks(withPendingWrites(events, pending), linked)),
+  )

@@ -59,17 +59,20 @@ function queueWith(
   const refused: string[] = []
   const queue = createWriteQueue({
     store: {
-      pendingWrites: () => queued,
-      addPendingWrite: (write) => {
-        key += 1
-        queued = [...queued, { key, write }]
-      },
-      removePendingWrite: (gone) => {
-        queued = queued.filter((q) => q.key !== gone)
-      },
-      replacePendingWrite: (at, write) => {
-        queued = queued.map((q) => (q.key === at ? { key: at, write } : q))
-      },
+      pendingWrites: () => Effect.sync(() => queued),
+      addPendingWrite: (write) =>
+        Effect.sync(() => {
+          key += 1
+          queued = [...queued, { key, write }]
+        }),
+      removePendingWrite: (gone) =>
+        Effect.sync(() => {
+          queued = queued.filter((q) => q.key !== gone)
+        }),
+      replacePendingWrite: (at, write) =>
+        Effect.sync(() => {
+          queued = queued.map((q) => (q.key === at ? { key: at, write } : q))
+        }),
     },
     perform,
     onSettled: vi.fn<() => void>(),
@@ -111,12 +114,12 @@ describe('write queue', () => {
       yield* queue.add(create)
       yield* queue.add(remove)
       yield* queue.drain
-      expect(queue.pending()).toHaveLength(2)
+      expect(yield* queue.pending()).toHaveLength(2)
 
       google.online = true
       yield* queue.drain
       expect(google.sent).toEqual(['create', 'delete'])
-      expect(queue.pending()).toEqual([])
+      expect(yield* queue.pending()).toEqual([])
     }),
   )
 
@@ -129,7 +132,7 @@ describe('write queue', () => {
       yield* queue.drain
       expect(refused).toEqual(['“Dentist” was not created: Google Calendar: Forbidden (error 403)'])
       expect(google.sent).toEqual(['delete'])
-      expect(queue.pending()).toEqual([])
+      expect(yield* queue.pending()).toEqual([])
     }),
   )
 
@@ -144,13 +147,13 @@ describe('write queue', () => {
       yield* queue.drain
       expect(accounts.sent).toEqual(['fine/cal'])
       expect(refused).toEqual([])
-      expect(queue.pending()).toHaveLength(3)
+      expect(yield* queue.pending()).toHaveLength(3)
 
       // Signed in again and Google answers: the writes go out in the order they were made.
       accounts.waiting.clear()
       yield* queue.drain
       expect(accounts.sent).toEqual(['fine/cal', 'out/cal', 'busy/cal', 'busy/cal'])
-      expect(queue.pending()).toEqual([])
+      expect(yield* queue.pending()).toEqual([])
     }),
   )
 
@@ -163,7 +166,7 @@ describe('write queue', () => {
       yield* queue.add(remove)
       yield* queue.drain
       expect(refused).toEqual(['“Dentist” was not created: fields.guests is not iterable'])
-      expect(queue.pending()).toEqual([])
+      expect(yield* queue.pending()).toEqual([])
     }),
   )
 
@@ -174,9 +177,9 @@ describe('write queue', () => {
       yield* queue.add({ ...create, sourceId: 'kept/cal', tempId: 'pending-2' })
       yield* queue.add({ ...remove, sourceId: 'gone/cal' })
 
-      queue.forget('gone')
+      yield* queue.forget('gone')
 
-      expect(queue.pending()).toEqual([{ ...create, sourceId: 'kept/cal', tempId: 'pending-2' }])
+      expect(yield* queue.pending()).toEqual([{ ...create, sourceId: 'kept/cal', tempId: 'pending-2' }])
     }),
   )
 

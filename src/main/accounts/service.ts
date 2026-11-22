@@ -94,19 +94,19 @@ export interface AccountService {
    * Turns guest suggestions on or off. On, every sign-in from now also asks to read the account's
    * contacts. Off, MyCal forgets the contacts it read.
    */
-  setContactSuggestions: (enabled: boolean) => void
+  setContactSuggestions: (enabled: boolean) => Effect.Effect<void, StoreFailed>
   /** Reads the contacts again for every account that allows it and was last read a day or more ago. */
   refreshContacts: () => Effect.Effect<void, StoreFailed>
   /** Contacts whose name or address has the text, for suggesting guests. Nothing while suggestions are off. */
-  searchContacts: (text: string) => Contact[]
+  searchContacts: (text: string) => Effect.Effect<Contact[], StoreFailed>
   /**
    * Looks up another person's calendar by its address, through the first account that may see it, and
    * shows it with the user's own. `saved` keeps it for the next start.
    */
   lookUpPerson: (address: string, saved: boolean) => Effect.Effect<void, AccountFailure>
-  removePerson: (sourceId: string) => void
+  removePerson: (sourceId: string) => Effect.Effect<void, StoreFailed>
   /** Keeps a person's calendar that was only looked up. */
-  savePerson: (sourceId: string) => void
+  savePerson: (sourceId: string) => Effect.Effect<void, StoreFailed>
   /** How an event repeats, read from its series at the account. */
   repeatOf: (sourceId: string, eventId: string) => Effect.Effect<CurrentRepeat, AccountFailure>
   /** Whether the accounts were reachable the last time MyCal tried. */
@@ -185,7 +185,14 @@ export type AccountFailure = AccountError | InvalidInput
 /** What a sign-in in the browser can fail with. */
 export type SignInError = AccountError | TokenError | SignInFailed
 
-export function createAccountService(
+/** Starts with the people whose calendars the user saved. */
+export const createAccountService = (
+  store: AccountStore,
+  deps: AccountServiceDeps,
+): Effect.Effect<AccountService, StoreFailed> =>
+  deps.events.setting(PEOPLE).pipe(Effect.map((savedPeople) => accountService(store, deps, savedPeople)))
+
+function accountService(
   store: AccountStore,
   {
     providers,
@@ -196,6 +203,7 @@ export function createAccountService(
     onSyncStatus,
     onAccountsChanged,
   }: AccountServiceDeps,
+  savedPeople: string | null,
 ): AccountService {
   const accessTokens = new Map<string, CachedAccessToken>()
   // Calendar lists change rarely; events reuse the last list instead of fetching it each time.
@@ -306,23 +314,22 @@ export function createAccountService(
 
   const fetchCalendarList = (account: Account): Effect.Effect<RemoteCalendar[], AccountError> =>
     reach(account, (token) => providers[account.provider].listCalendars(token)).pipe(
-      Effect.tap((calendars) =>
-        Effect.sync(() => {
-          calendarLists.set(account.id, calendars)
-          stored.saveCalendars(account.id, calendars)
-        }),
-      ),
+      Effect.tap((calendars) => {
+        calendarLists.set(account.id, calendars)
+        return stored.saveCalendars(account.id, calendars)
+      }),
     )
 
   // Other people's calendars the user looked up. Those not saved are gone when MyCal quits.
-  let people: Person[] = (JSON.parse(stored.setting(PEOPLE) ?? '[]') as Omit<Person, 'saved'>[]).map((person) => ({
+  let people: Person[] = (JSON.parse(savedPeople ?? '[]') as Omit<Person, 'saved'>[]).map((person) => ({
     ...person,
     saved: true,
   }))
-  const keepPeople = (): void => {
-    const saved = people.filter((person) => person.saved).map(({ saved: _saved, ...person }) => person)
-    stored.saveSetting(PEOPLE, JSON.stringify(saved))
-  }
+  const keepPeople = (): Effect.Effect<void, StoreFailed> =>
+    Effect.suspend(() => {
+      const saved = people.filter((person) => person.saved).map(({ saved: _saved, ...person }) => person)
+      return stored.saveSetting(PEOPLE, JSON.stringify(saved))
+    })
   const personCalendar = ({ email, saved, color }: Person): RemoteCalendar => ({
     id: email,
     title: email,
@@ -330,21 +337,28 @@ export function createAccountService(
     person: { saved },
     ...(color === undefined ? {} : { color }),
   })
-  const addPerson = (person: Person): Effect.Effect<void> =>
-    Effect.sync(() => {
+  const addPerson = (person: Person): Effect.Effect<void, StoreFailed> =>
+    Effect.suspend(() => {
       people.push(person)
-      keepPeople()
+      return keepPeople()
     })
   /** The people looked up through an account, as calendars after the account's own. */
   const peopleOf = (account: Account): RemoteCalendar[] =>
     people.filter((person) => person.accountId === account.id).map((person) => personCalendar(person))
 
+  /** The account's calendars as fetched since MyCal started, else as last stored. */
+  const knownCalendars = (account: Account): Effect.Effect<RemoteCalendar[] | null, StoreFailed> =>
+    Effect.suspend(() => {
+      const fetched = calendarLists.get(account.id)
+      return fetched ? Effect.succeed(fetched) : stored.calendars(account.id)
+    })
+
   /** The account's calendars: as fetched since MyCal started, else as last stored, else fetched now. */
   const calendarsOf = (account: Account): Effect.Effect<RemoteCalendar[], AccountError> =>
-    Effect.suspend(() => {
-      const known = calendarLists.get(account.id) ?? stored.calendars(account.id)
-      return known ? Effect.succeed(known) : fetchCalendarList(account)
-    }).pipe(Effect.map((own) => [...own, ...peopleOf(account)]))
+    knownCalendars(account).pipe(
+      Effect.flatMap((known) => (known ? Effect.succeed(known) : fetchCalendarList(account))),
+      Effect.map((own) => [...own, ...peopleOf(account)]),
+    )
 
   const accountWith = (id: string, unknown: string): Effect.Effect<Account, StoreFailed | UnknownAccount> =>
     store.list().pipe(
@@ -371,9 +385,8 @@ export function createAccountService(
       return { account, calendar }
     })
 
-  const invalidate = (sourceIds: string[]): void => {
-    for (const sourceId of sourceIds) stored.invalidate(sourceId)
-  }
+  const invalidate = (sourceIds: string[]): Effect.Effect<void, StoreFailed> =>
+    Effect.forEach(sourceIds, (sourceId) => stored.invalidate(sourceId), { discard: true })
 
   /**
    * Runs a change made in MyCal. Afterwards the stored events of those calendars are out of date, also
@@ -385,17 +398,9 @@ export function createAccountService(
     change: (token: string) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E | TokenFailure> =>
     reach(account, change).pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          invalidate(sourceIds)
-        }),
-      ),
-      Effect.tapCause((cause) =>
-        Effect.sync(() => {
-          // Without a connection nothing changed at the account, and the stored events are all there is to show.
-          if (!(Cause.squash(cause) instanceof Offline)) invalidate(sourceIds)
-        }),
-      ),
+      Effect.tap(() => invalidate(sourceIds)),
+      // Without a connection nothing changed at the account, and the stored events are all there is to show.
+      Effect.tapCause((cause) => (Cause.squash(cause) instanceof Offline ? Effect.void : invalidate(sourceIds))),
     )
 
   /**
@@ -409,10 +414,11 @@ export function createAccountService(
   ): Effect.Effect<boolean, AccountError> => {
     const sourceId = calendarSourceId(account.id, calendar.id)
     return reach(account, (token) => providers[account.provider].fetchEvents(token, calendar, sourceId, range)).pipe(
-      Effect.map((fresh) => {
-        stored.saveSyncToken(sourceId, range, fresh.syncToken ?? null)
-        return stored.write(sourceId, range, fresh.events, Date.now())
-      }),
+      Effect.flatMap((fresh) =>
+        stored
+          .saveSyncToken(sourceId, range, fresh.syncToken ?? null)
+          .pipe(Effect.andThen(stored.write(sourceId, range, fresh.events, Date.now()))),
+      ),
     )
   }
 
@@ -420,29 +426,26 @@ export function createAccountService(
   const syncCalendar = (account: Account, calendar: RemoteCalendar): Effect.Effect<boolean, AccountError> =>
     Effect.gen(function* () {
       const sourceId = calendarSourceId(account.id, calendar.id)
-      const last = stored.syncToken(sourceId)
+      const last = yield* stored.syncToken(sourceId)
       // No token yet: the fill gets the first one.
       if (!last) return false
       const changes = yield* reach(account, (token) =>
         providers[account.provider].fetchChanges(token, calendar, sourceId, last.token),
       )
-      const applied = changes && stored.applyChanges(sourceId, changes.changed, changes.removed)
+      const applied = changes ? yield* stored.applyChanges(sourceId, changes.changed, changes.removed) : null
       // The token is too old, or something went that MyCal cannot find: start over.
       if (!changes || !applied || applied.unknown) return yield* fetchInFull(account, calendar, last.range)
-      stored.saveSyncToken(sourceId, last.range, changes.syncToken)
+      yield* stored.saveSyncToken(sourceId, last.range, changes.syncToken)
       return applied.changed
     })
 
-  const suggestsContacts = (): boolean => stored.setting(CONTACT_SUGGESTIONS) === 'on'
+  const suggestsContacts = (): Effect.Effect<boolean, StoreFailed> =>
+    stored.setting(CONTACT_SUGGESTIONS).pipe(Effect.map((value) => value === 'on'))
 
   const loadContacts = (account: Account): Effect.Effect<void, AccountError> =>
     accessTokenFor(account).pipe(
       Effect.flatMap((token) => providers[account.provider].fetchContacts(token)),
-      Effect.flatMap((contacts) =>
-        Effect.sync(() => {
-          stored.saveContacts(account.id, contacts, Date.now())
-        }),
-      ),
+      Effect.flatMap((contacts) => stored.saveContacts(account.id, contacts, Date.now())),
     )
 
   /** Runs the sign-in in the browser. With guest suggestions on, it also asks to read contacts. */
@@ -456,7 +459,7 @@ export function createAccountService(
     Effect.gen(function* () {
       const adapter = providers[provider]
       const client = yield* adapter.oauthClient()
-      const scopes = suggestsContacts() ? [...client.scopes, ...adapter.contactScopes] : client.scopes
+      const scopes = (yield* suggestsContacts()) ? [...client.scopes, ...adapter.contactScopes] : client.scopes
       const tokens = yield* signIn({ ...client, scopes }, openBrowser, loginHint)
       if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
         return yield* new BadAnswer({ message: 'The provider did not return an ID token and a refresh token' })
@@ -479,10 +482,15 @@ export function createAccountService(
     Effect.gen(function* () {
       yield* store.save(account, refreshToken)
       accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
-      if (suggestsContacts() && providers[account.provider].canReadContacts(tokens.scope ?? '')) {
+      if ((yield* suggestsContacts()) && providers[account.provider].canReadContacts(tokens.scope ?? '')) {
         // The first read says at once if something is missing, such as the People API in the user's project.
         yield* loadContacts(account)
       }
+    })
+
+  const tellIfChanged = (changed: boolean): Effect.Effect<void> =>
+    Effect.sync(() => {
+      if (changed) onEventsChanged()
     })
 
   // One background fetch at a time per calendar and range; the window asks again while one is running.
@@ -501,11 +509,8 @@ export function createAccountService(
       if (refreshing.has(key)) return Effect.void
       refreshing.add(key)
       return fetch.pipe(
-        Effect.flatMap((events) =>
-          Effect.sync(() => {
-            if (stored.write(sourceId, range, events, Date.now())) onEventsChanged()
-          }),
-        ),
+        Effect.flatMap((events) => stored.write(sourceId, range, events, Date.now())),
+        Effect.flatMap((changed) => tellIfChanged(changed)),
         // Stored events stay on screen; the next read tries again.
         Effect.catchCause(() => Effect.void),
         Effect.ensuring(
@@ -528,25 +533,27 @@ export function createAccountService(
     const fetch = reach(account, (token) =>
       providers[account.provider].fetchEvents(token, calendar, sourceId, range),
     ).pipe(Effect.map((fetched) => fetched.events))
-    return Effect.suspend(() => {
-      const held = stored.read(sourceId, range)
-      if (held !== null) {
-        const stale = Date.now() - held.fetchedAt >= staleAfterMs
-        return (stale ? refreshInBackground(sourceId, range, fetch) : Effect.void).pipe(Effect.as(held.events))
-      }
-      return fetch.pipe(
-        Effect.tap((fresh) =>
-          Effect.sync(() => {
-            stored.write(sourceId, range, fresh, Date.now())
-          }),
-        ),
-        Effect.catchCause((cause) => {
+    return stored.read(sourceId, range).pipe(
+      Effect.flatMap((held) => {
+        if (held !== null) {
+          const stale = Date.now() - held.fetchedAt >= staleAfterMs
+          return (stale ? refreshInBackground(sourceId, range, fetch) : Effect.void).pipe(Effect.as(held.events))
+        }
+        return fetch.pipe(
+          Effect.tap((fresh) => stored.write(sourceId, range, fresh, Date.now())),
           // Not reachable, and the range is not held in full: show the part that is, if any.
-          const partial = stored.readAny(sourceId, range)
-          return partial.fetchedAt === null ? Effect.failCause(cause) : Effect.succeed(partial.events)
-        }),
-      )
-    })
+          Effect.catchCause((cause) =>
+            stored
+              .readAny(sourceId, range)
+              .pipe(
+                Effect.flatMap((partial) =>
+                  partial.fetchedAt === null ? Effect.failCause(cause) : Effect.succeed(partial.events),
+                ),
+              ),
+          ),
+        )
+      }),
+    )
   }
 
   const accountEvents = (account: Account, range: TimeRange): Effect.Effect<EventsResult, AccountError> =>
@@ -569,7 +576,7 @@ export function createAccountService(
    * other: this runs behind the user's own requests and need not be fast.
    */
   const everyCalendar = (
-    run: (account: Account, calendar: RemoteCalendar) => Effect.Effect<boolean>,
+    run: (account: Account, calendar: RemoteCalendar) => Effect.Effect<boolean, StoreFailed>,
   ): Effect.Effect<void, StoreFailed> =>
     Effect.gen(function* () {
       let changed = false
@@ -593,13 +600,13 @@ export function createAccountService(
           const needsSignIn = signedOut.has(account.id)
           // A signed-out account gets its own banner with a button; an error line would say it twice.
           if (!outcome.ok && !needsSignIn) errors.push({ sourceId: account.id, message: errorMessage(outcome.error) })
-          const own = outcome.ok ? outcome.value : (calendarLists.get(account.id) ?? stored.calendars(account.id) ?? [])
+          const own = outcome.ok ? outcome.value : ((yield* knownCalendars(account)) ?? [])
           const calendars = [...own, ...peopleOf(account)]
           withCalendars.push({
             ...account,
             calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
             ...(needsSignIn ? { needsSignIn } : {}),
-            ...(stored.contactsFetchedAt(account.id) === null ? {} : { contacts: true as const }),
+            ...((yield* stored.contactsFetchedAt(account.id)) === null ? {} : { contacts: true as const }),
           })
         }
         return { accounts: withCalendars, errors }
@@ -626,24 +633,31 @@ export function createAccountService(
         onAccountsChanged()
       }),
 
-    setContactSuggestions(enabled: boolean): void {
-      stored.saveSetting(CONTACT_SUGGESTIONS, enabled ? 'on' : 'off')
-      if (!enabled) stored.clearContacts()
-    },
+    setContactSuggestions: (enabled) =>
+      stored
+        .saveSetting(CONTACT_SUGGESTIONS, enabled ? 'on' : 'off')
+        .pipe(Effect.andThen(enabled ? Effect.void : stored.clearContacts())),
 
     refreshContacts: () =>
       Effect.gen(function* () {
-        if (!suggestsContacts()) return
-        const due = (yield* store.list()).filter((account) => {
-          const fetchedAt = stored.contactsFetchedAt(account.id)
-          return fetchedAt !== null && Date.now() - fetchedAt >= CONTACTS_EVERY_MS
-        })
+        if (!(yield* suggestsContacts())) return
+        const due = yield* Effect.filter(yield* store.list(), (account) =>
+          stored
+            .contactsFetchedAt(account.id)
+            .pipe(Effect.map((fetchedAt) => fetchedAt !== null && Date.now() - fetchedAt >= CONTACTS_EVERY_MS)),
+        )
         // A failure leaves the contacts read before; the next day tries again.
         yield* settleEach(due, loadContacts)
       }),
 
-    searchContacts: (text: string) =>
-      suggestsContacts() && text.trim() !== '' ? stored.searchContacts(text.trim(), MAX_SUGGESTIONS) : [],
+    searchContacts: (text) =>
+      suggestsContacts().pipe(
+        Effect.flatMap((suggests) =>
+          suggests && text.trim() !== ''
+            ? stored.searchContacts(text.trim(), MAX_SUGGESTIONS)
+            : Effect.succeed<Contact[]>([]),
+        ),
+      ),
 
     remove: (id) =>
       Effect.gen(function* () {
@@ -652,9 +666,9 @@ export function createAccountService(
         calendarLists.delete(id)
         setSync(id, null)
         people = people.filter((person) => person.accountId !== id)
-        keepPeople()
+        yield* keepPeople()
         yield* store.remove(id)
-        stored.forget(id)
+        yield* stored.forget(id)
       }),
 
     createEvent: (sourceId, fields, id) =>
@@ -731,10 +745,8 @@ export function createAccountService(
         const known = people.find((person) => person.email === email)
         if (known) {
           // Looked up before; saving it now is all that can change.
-          return yield* Effect.sync(() => {
-            known.saved ||= saved
-            keepPeople()
-          })
+          known.saved ||= saved
+          return yield* keepPeople()
         }
         const now = Date.now()
         const today = { start: new Date(now), end: new Date(now + DAY_MS) }
@@ -769,18 +781,19 @@ export function createAccountService(
         })
       }),
 
-    removePerson(sourceId: string): void {
-      people = people.filter((person) => calendarSourceId(person.accountId, person.email) !== sourceId)
-      keepPeople()
-      stored.forgetCalendar(sourceId)
-    },
+    removePerson: (sourceId) =>
+      Effect.suspend(() => {
+        people = people.filter((person) => calendarSourceId(person.accountId, person.email) !== sourceId)
+        return keepPeople().pipe(Effect.andThen(stored.forgetCalendar(sourceId)))
+      }),
 
-    savePerson(sourceId: string): void {
-      people = people.map((person) =>
-        calendarSourceId(person.accountId, person.email) === sourceId ? { ...person, saved: true } : person,
-      )
-      keepPeople()
-    },
+    savePerson: (sourceId) =>
+      Effect.suspend(() => {
+        people = people.map((person) =>
+          calendarSourceId(person.accountId, person.email) === sourceId ? { ...person, saved: true } : person,
+        )
+        return keepPeople()
+      }),
 
     setCalendarColor: (sourceId, color) =>
       Effect.gen(function* () {
@@ -790,7 +803,7 @@ export function createAccountService(
           people = people.map((person) =>
             person.accountId === account.id && person.email === calendar.id ? { ...person, color } : person,
           )
-          keepPeople()
+          yield* keepPeople()
           return
         }
         yield* reach(account, (token) => providers[account.provider].setCalendarColor(token, calendar.id, color))
@@ -812,17 +825,15 @@ export function createAccountService(
     syncStatus: () => sync,
 
     storedEvents: (range) =>
-      store
-        .list()
-        .pipe(
-          Effect.map((accounts) =>
-            accounts.flatMap((account) =>
-              (calendarLists.get(account.id) ?? stored.calendars(account.id) ?? []).flatMap(
-                (calendar) => stored.readAny(calendarSourceId(account.id, calendar.id), range).events,
-              ),
-            ),
-          ),
-        ),
+      Effect.gen(function* () {
+        const events: CalendarEvent[] = []
+        for (const account of yield* store.list()) {
+          for (const calendar of (yield* knownCalendars(account)) ?? []) {
+            events.push(...(yield* stored.readAny(calendarSourceId(account.id, calendar.id), range)).events)
+          }
+        }
+        return events
+      }),
 
     refreshEvents: (sourceId, range) =>
       Effect.gen(function* () {
@@ -830,7 +841,7 @@ export function createAccountService(
         const { events: fresh } = yield* reach(account, (token) =>
           providers[account.provider].fetchEvents(token, calendar, sourceId, range),
         )
-        if (stored.write(sourceId, range, fresh, Date.now())) onEventsChanged()
+        yield* tellIfChanged(yield* stored.write(sourceId, range, fresh, Date.now()))
         return fresh
       }),
 
@@ -842,13 +853,15 @@ export function createAccountService(
           start: new Date(now.getFullYear(), now.getMonth() - FILL.monthsBack, 1),
           end: new Date(now.getFullYear(), now.getMonth() + FILL.monthsAhead + 1, 1),
         }
-        return everyCalendar((account, calendar) => {
-          const sourceId = calendarSourceId(account.id, calendar.id)
-          const held = stored.read(sourceId, range)
-          if (held !== null && now.getTime() - held.fetchedAt < FILL.everyMs) return Effect.succeed(false)
-          // Not reachable now; the next fill tries again.
-          return fetchInFull(account, calendar, range).pipe(Effect.catchCause(() => Effect.succeed(false)))
-        })
+        return everyCalendar((account, calendar) =>
+          stored.read(calendarSourceId(account.id, calendar.id), range).pipe(
+            Effect.flatMap((held) => {
+              if (held !== null && now.getTime() - held.fetchedAt < FILL.everyMs) return Effect.succeed(false)
+              // Not reachable now; the next fill tries again.
+              return fetchInFull(account, calendar, range).pipe(Effect.catchCause(() => Effect.succeed(false)))
+            }),
+          ),
+        )
       }),
 
     syncChanges: () =>

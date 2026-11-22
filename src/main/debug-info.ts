@@ -1,5 +1,10 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 
+import { Effect } from 'effect'
+
+import { StoreFailed } from '../shared/errors'
+import { errorMessage } from './settle'
+
 /** Mail addresses are in calendar IDs and in some of Google's error messages. A report carries none. */
 export const withoutAddresses = (text: string): string => text.replaceAll(/[^\s"'<>/:]+@[^\s"'<>/:]+/gu, '<address>')
 
@@ -13,12 +18,15 @@ export interface ProblemLog {
  * a problem from before a restart or a crash is still in the report.
  */
 export function createProblemLog(file: string, limit = 50, now: () => Date = () => new Date()): ProblemLog {
-  let lines: string[] = []
-  try {
-    lines = readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-limit)
-  } catch {
-    // No problems kept yet.
-  }
+  // Each is run at once with `runSync`, so the lines keep their order and none is lost at a crash.
+  const onDisk = <A>(run: () => A): Effect.Effect<A, StoreFailed> =>
+    Effect.try({ try: run, catch: (error) => new StoreFailed({ file, message: errorMessage(error) }) })
+  let lines = Effect.runSync(
+    onDisk(() => readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-limit)).pipe(
+      // No problems kept yet.
+      Effect.orElseSucceed((): string[] => []),
+    ),
+  )
   let last = ''
   return {
     add(message) {
@@ -26,11 +34,14 @@ export function createProblemLog(file: string, limit = 50, now: () => Date = () 
       if (message === last) return
       last = message
       lines = [...lines, `${now().toISOString()} ${withoutAddresses(message)}`].slice(-limit)
-      try {
-        writeFileSync(file, `${lines.join('\n')}\n`)
-      } catch {
-        // The report still has them until MyCal quits.
-      }
+      Effect.runSync(
+        onDisk(() => {
+          writeFileSync(file, `${lines.join('\n')}\n`)
+        }).pipe(
+          // The report still has them until MyCal quits.
+          Effect.ignore,
+        ),
+      )
     },
     recent: () => [...lines],
   }

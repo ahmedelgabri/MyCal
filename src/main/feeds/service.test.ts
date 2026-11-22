@@ -12,10 +12,7 @@ const plain: Codec = {
   decrypt: (text) => Effect.succeed({ plain: text, stale: false }),
 }
 
-const service = (
-  store: EventStore = openEventStore(':memory:'),
-  codec: Codec = plain,
-): ReturnType<typeof makeFeedService> =>
+const service = (store: EventStore, codec: Codec = plain): ReturnType<typeof makeFeedService> =>
   makeFeedService({
     store,
     codec,
@@ -32,7 +29,7 @@ describe('adding a calendar from a link', () => {
   it.effect('refuses a link that gives a web page, also when the user gave it a name', () =>
     Effect.gen(function* () {
       vi.stubGlobal('fetch', async () => new Response('<html>Sign in</html>', { status: 200 }))
-      const feeds = yield* service()
+      const feeds = yield* service(yield* openEventStore(':memory:'))
       const refused = yield* Effect.flip(feeds.add('https://calendars.example/office', 'Office'))
       expect(refused.message).toContain('does not give a calendar')
       expect(yield* feeds.list()).toEqual([])
@@ -83,7 +80,7 @@ describe('a refresh that is still fetching', () => {
   it.effect('does not bring back a calendar removed meanwhile, nor undo a new name', () =>
     Effect.gen(function* () {
       vi.stubGlobal('fetch', async () => new Response(calendarText('Office')))
-      const feeds = yield* service()
+      const feeds = yield* service(yield* openEventStore(':memory:'))
       const kept = yield* feeds.add('https://calendars.example/kept', '')
       const gone = yield* feeds.add('https://calendars.example/gone', '')
 
@@ -91,7 +88,7 @@ describe('a refresh that is still fetching', () => {
       vi.stubGlobal('fetch', async () => (await answers.promise).clone())
       const refreshing = yield* Effect.forkChild(feeds.refresh(), { startImmediately: true })
       yield* feeds.rename(kept.id, 'Team')
-      feeds.remove(gone.id)
+      yield* feeds.remove(gone.id)
       answers.resolve(new Response(calendarText('Office, changed')))
       yield* Fiber.join(refreshing)
 
@@ -134,9 +131,9 @@ const refusesBroken: Codec = {
 describe('links that MyCal cannot read', () => {
   it.effect('shows the other calendars when one link cannot be decrypted, and says which', () =>
     Effect.gen(function* () {
-      const store = openEventStore(':memory:')
-      store.saveFeed(stored('ics:good', 'https://calendars.example/good', meeting))
-      store.saveFeed(stored('ics:bad', 'broken', meeting))
+      const store = yield* openEventStore(':memory:')
+      yield* store.saveFeed(stored('ics:good', 'https://calendars.example/good', meeting))
+      yield* store.saveFeed(stored('ics:bad', 'broken', meeting))
       const feeds = yield* (yield* service(store, refusesBroken)).list()
 
       expect(feeds.map((feed) => [feed.id, feed.host])).toEqual([
@@ -149,8 +146,8 @@ describe('links that MyCal cannot read', () => {
 
   it.effect('encrypts a link again when the key has changed', () =>
     Effect.gen(function* () {
-      const store = openEventStore(':memory:')
-      store.saveFeed(stored('ics:old', 'https://calendars.example/old', meeting))
+      const store = yield* openEventStore(':memory:')
+      yield* store.saveFeed(stored('ics:old', 'https://calendars.example/old', meeting))
       const codec: Codec = {
         encrypt: (text) => Effect.succeed(`v2:${text}`),
         decrypt: (text) => Effect.succeed({ plain: text.replace(/^v2:/u, ''), stale: !text.startsWith('v2:') }),
@@ -158,17 +155,17 @@ describe('links that MyCal cannot read', () => {
 
       yield* (yield* service(store, codec)).list()
 
-      expect(store.feeds()[0]?.secretUrl).toBe('v2:https://calendars.example/old')
+      expect((yield* store.feeds())[0]?.secretUrl).toBe('v2:https://calendars.example/old')
     }),
   )
 
   it.effect('shows the events of the other calendars when one saved text is no calendar', () =>
     Effect.gen(function* () {
-      const store = openEventStore(':memory:')
-      store.saveFeed(stored('ics:good', 'https://calendars.example/good', meeting))
-      store.saveFeed(stored('ics:bad', 'https://calendars.example/bad', '<html>Sign in</html>'))
+      const store = yield* openEventStore(':memory:')
+      yield* store.saveFeed(stored('ics:good', 'https://calendars.example/good', meeting))
+      yield* store.saveFeed(stored('ics:bad', 'https://calendars.example/bad', '<html>Sign in</html>'))
 
-      const { events, errors } = (yield* service(store)).events(week)
+      const { events, errors } = yield* (yield* service(store)).events(week)
 
       expect(events.map((event) => event.title)).toEqual(['Meeting'])
       expect(errors.map((error) => error.sourceId)).toEqual(['ics:bad'])
