@@ -1,6 +1,6 @@
 # MyCal on Effect: status
 
-This branch (`effect`, jj workspace `../calendar-effect`) rewrites MyCal with [Effect](https://effect.website) 4, to measure whether it is worth it. It never goes to `main` unless Ahmed decides so. It is pushed only when he asks.
+MyCal moved to [Effect](https://effect.website) 4 on 2026-11-22. The work was done on a separate branch and measured against the code before; Ahmed then made it `main`. This file is the record: the plan as it was followed, how to measure, the measures, the findings and the verdict. `docs/DECISIONS.md` has the decision.
 
 ## Scope and rules
 

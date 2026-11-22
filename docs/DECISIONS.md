@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-22: Effect in the main process, and @effect/atom-react for the window's state
+
+**Decision.** MyCal is written with [Effect](https://effect.website) 4. In the main process every service is an Effect service with typed errors, built as a `Layer` under one `ManagedRuntime`; timers are fibers on a schedule; resources such as the sign-in server and the Calendar watcher live in a scope. In the window, shared state and the lists from the main process are atoms from `@effect/atom-react`, in place of TanStack Store and TanStack Query. React components stay React and the kit stays plain views. The SQLite store and the problem log stay synchronous. `docs/EFFECT.md` has the plan, the measures against the code before, and the findings.
+
+**Why.** A failure's type says what can go wrong, and the code handles it by type instead of by message. Order, sharing and time limits are library tools (a `Semaphore`, a `Deferred`, `timeoutOrElse`) instead of hand-made promise chains, and a time limit ends the work it limits. A failure in a timer or a background task is written to `problems.log` instead of reaching only the console. Tests of time run on Effect's `TestClock`.
+
+**What we accepted.** About 17% more main-process code; bundles 350 KB (main) and 408 KB (window) larger; the first events of a cold start about 60 ms later; a style with a learning curve; Effect 4's atoms marked unstable in 4.1.5; Promise wrappers wherever the code meets Electron's own APIs. This replaces "TanStack Store, not signals" in the React entry of 2026-11-17.
+
 ## 2026-11-21: The sky asks macOS where the Mac is, through the native helper, and keeps a coarse place
 
 **Decision.** With "Real sunrise and sunset" on, the Swift helper asks Core Location for the Mac's place once at each start, and MyCal works out sunrise and sunset itself. The helper rounds the place to one decimal of a degree, about 11 km, before it gives it to MyCal. The window keeps that place with its settings and forgets it when the switch goes off. The place goes nowhere else: no request carries it.
@@ -187,7 +195,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 **Why these parts.**
 
-- **TanStack Store, not signals.** Signals work in React only with a build transform or a hook call in every component. A store read with `useSelector` is plain React.
+- **TanStack Store, not signals** (replaced by atoms, see 2026-11-22). Signals work in React only with a build transform or a hook call in every component. A store read with `useSelector` is plain React.
 - **shadcn.** It copies component source into the repo, so MyCal owns it. It replaces the hand-built menus, pickers and dialogs, and brings a command palette for the planned ⌘K.
 - **Base UI under shadcn, not Radix.** It is shadcn's default since July 2026 and stable since December 2025. FullCalendar's shadcn files use only MyCal's own `Button` and `Tabs`, so they work with either.
 - **Not UI SDK (Vercel Labs).** First released in November 2026 and still in beta. It has behaviors but no styled components or themes, and FullCalendar has no theme for it. It could replace Base UI later without touching the app.
