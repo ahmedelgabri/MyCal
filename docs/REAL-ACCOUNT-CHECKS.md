@@ -18,6 +18,7 @@ Use a throwaway calendar for anything that writes. Delete what you created when 
 - [ ] **Only calendars on this Mac:** on a Mac where MyCal never asked for calendar access, in a downloaded build with no Google client: click "Not now", then "Connect calendars on this Mac". Wait 30 seconds before you click Allow in the macOS question. The calendars appear.
 - [ ] **A series on a Mac calendar:** repeat the first three checks on an iCloud calendar.
 - [ ] **A block of a Mac event:** block an iCloud event on a Google calendar. Drag the event two times, then change its time and its calendar in the form, then drag it again. The block follows each time. Do the same with an occurrence of an iCloud series and "All events": the block follows that occurrence.
+- [ ] **Block on two calendars at once:** "Block on…" an event, check a Google calendar as Busy and an iCloud calendar as Details, and save. One calendar shows "Busy", the other the title, place and notes. Open "Block on…" again: both are checked, each with its mode. Untick one and save: its block is gone and the other stays.
 
 ## Guests
 

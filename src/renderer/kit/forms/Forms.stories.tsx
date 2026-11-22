@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { JSX } from 'react'
 
 import { useToolbarTheme } from '../../../../.storybook/toolbar-theme'
-import type { CalendarChoice, ImportedEvent } from '../../../shared/types'
+import type { BlockMode, CalendarChoice, ImportedEvent } from '../../../shared/types'
 import { DEFAULT_SETTINGS } from '../../settings'
 import { EventForm } from './EventForm'
 import { Question } from './FormDialog'
@@ -100,8 +100,101 @@ export const EventOnThisMac: Story = {
   ),
 }
 
-export const BlockTime: Story = {
-  render: (): JSX.Element => <BlockForm title="Design review" calendars={CALENDARS} close={nothing} />,
+/** Where "Design review", on Work, can be blocked: as in the mockup. */
+const BLOCK_ON: CalendarChoice[] = [
+  { sourceId: 'google:offsites', label: 'Team offsites · lena@studio.example', color: '#1e8e5a' },
+  { sourceId: 'google:clients', label: 'Clients · lena@studio.example', color: '#d9822b' },
+  { sourceId: 'mac:home', label: 'Home · iCloud', color: '#e0523d' },
+  { sourceId: 'mac:family', label: 'Family · iCloud', color: '#8e5bd0' },
+]
+
+const BLOCK_ON_MANY: CalendarChoice[] = [
+  ...BLOCK_ON,
+  { sourceId: 'google:launch', label: 'Launch · lena@studio.example', color: '#3b78e7' },
+  { sourceId: 'google:hiring', label: 'Hiring · lena@studio.example', color: '#c2569a' },
+  { sourceId: 'google:mira', label: 'Mira · mira@home.example', color: '#0f9d9a' },
+  { sourceId: 'google:trips', label: 'Trips · mira@home.example', color: '#b08a00' },
+  { sourceId: 'google:school', label: 'School · mira@home.example', color: '#5b6ee1' },
+  { sourceId: 'mac:gym', label: 'Gym · iCloud', color: '#34a853' },
+  { sourceId: 'mac:books', label: 'Book club · iCloud', color: '#a0522d' },
+  { sourceId: 'mac:local', label: 'Errands · On My Mac', color: '#8e8e93' },
+  { sourceId: 'mac:garden', label: 'Garden · On My Mac', color: '#6b8e23' },
+]
+
+const modes = (entries: [string, BlockMode][]): ReadonlyMap<string, BlockMode> => new Map(entries)
+
+/** Nothing checked yet: the button waits for a pick. */
+export const BlockNothingPicked: Story = {
+  render: (): JSX.Element => (
+    <BlockForm title="Design review" calendars={BLOCK_ON} blocked={modes([])} close={nothing} />
+  ),
+}
+
+/** Two new blocks, one of them with the details: "Block on 2 calendars". */
+export const BlockOnTwo: Story = {
+  render: (): JSX.Element => (
+    <BlockForm
+      title="Design review"
+      calendars={BLOCK_ON}
+      blocked={modes([])}
+      picked={modes([
+        ['google:offsites', 'details'],
+        ['mac:home', 'busy'],
+      ])}
+      close={nothing}
+    />
+  ),
+}
+
+/** Family holds a block already: it starts checked, with its mode. */
+export const BlockedAlready: Story = {
+  render: (): JSX.Element => (
+    <BlockForm title="Design review" calendars={BLOCK_ON} blocked={modes([['mac:family', 'busy']])} close={nothing} />
+  ),
+}
+
+/** Family unticked: its block goes when saved. */
+export const BlockRemoved: Story = {
+  render: (): JSX.Element => (
+    <BlockForm
+      title="Design review"
+      calendars={BLOCK_ON}
+      blocked={modes([['mac:family', 'busy']])}
+      picked={modes([])}
+      close={nothing}
+    />
+  ),
+}
+
+/** A new block, a block that goes and one in a new mode: "Save changes". */
+export const BlockChanges: Story = {
+  render: (): JSX.Element => (
+    <BlockForm
+      title="Design review"
+      calendars={BLOCK_ON}
+      blocked={modes([
+        ['mac:family', 'busy'],
+        ['google:clients', 'busy'],
+      ])}
+      picked={modes([
+        ['mac:family', 'details'],
+        ['google:offsites', 'busy'],
+      ])}
+      close={nothing}
+    />
+  ),
+}
+
+/** More calendars than fit: the list scrolls, and the dialog keeps its height. */
+export const BlockOnMany: Story = {
+  render: (): JSX.Element => (
+    <BlockForm
+      title="Design review"
+      calendars={BLOCK_ON_MANY}
+      blocked={modes([['mac:gym', 'details']])}
+      close={nothing}
+    />
+  ),
 }
 
 export const OneLineOfText: Story = {

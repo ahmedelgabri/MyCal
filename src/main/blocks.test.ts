@@ -55,7 +55,7 @@ describe('annotateBlocks', () => {
       [event('work/primary', 'w1'), event('me/me', 'b1'), event('me/me', 'x')],
       [link],
     )
-    expect(original?.blocks).toEqual([link.target])
+    expect(original?.blocks).toEqual([{ ...link.target, mode: 'busy' }])
     expect(block).toMatchObject({ blockOf: link.source, editable: false })
     expect(other).not.toHaveProperty('blockOf')
   })

@@ -4,8 +4,9 @@ import type { CSSProperties, JSX, ReactNode } from 'react'
 import { forThePage, ICONS } from '../../../app-icon'
 import { AppIcon } from '../../AppIcon'
 import { Button } from '../../Button'
+import { CalendarCheck, CalendarGroup } from '../../CalendarCheck'
 import { Dialog } from '../../Dialog'
-import { ChevronRight, Info, Tick } from '../../icons'
+import { ChevronRight, Info } from '../../icons'
 import { Logo } from '../../window/Logo'
 import { Sky } from '../../window/Sky'
 
@@ -284,11 +285,7 @@ export function CalendarPick({
   return (
     <div className="my-0.5 grid max-h-64 gap-px overflow-y-auto">
       {groups.map((group) => (
-        <div key={group.name} role="group" aria-label={group.name} className="mt-2 grid gap-px first:mt-0">
-          <div className="mb-0.5 flex items-baseline justify-between px-1.5 text-xs font-semibold">
-            {group.name}
-            <small className="text-[11px] font-normal text-(--mc-text-3)">{group.detail}</small>
-          </div>
+        <CalendarGroup key={group.name} name={group.name} detail={group.detail}>
           {group.calendars.map((calendar) => {
             const on = shown.has(calendar.id)
             return (
@@ -296,26 +293,18 @@ export function CalendarPick({
                 key={calendar.id}
                 className="flex items-center gap-[9px] rounded-(--mc-r-s) px-1.5 py-[5px] hover:bg-(--mc-hover) has-focus-visible:ring-2 has-focus-visible:ring-(--mc-ring)"
               >
-                <input
-                  type="checkbox"
-                  className="sr-only"
+                <CalendarCheck
                   checked={on}
+                  color={calendar.color}
                   onChange={() => {
                     onToggle(calendar.id)
                   }}
                 />
-                <span
-                  aria-hidden
-                  className="grid size-3.5 shrink-0 place-items-center rounded-(--mc-check-r) text-white"
-                  style={on ? { background: calendar.color } : { boxShadow: `inset 0 0 0 1.5px ${calendar.color}` }}
-                >
-                  {on && <Tick className="size-2.5 stroke-[2.2]" />}
-                </span>
                 <span className={on ? undefined : 'text-(--mc-text-2)'}>{calendar.name}</span>
               </label>
             )
           })}
-        </div>
+        </CalendarGroup>
       ))}
     </div>
   )

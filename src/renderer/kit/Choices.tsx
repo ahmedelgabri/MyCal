@@ -58,8 +58,12 @@ export function Segmented<Value extends string>({
   value,
   options,
   onChange,
+  small = false,
   className,
-}: Props<Value>): JSX.Element {
+}: Props<Value> & {
+  /** For a line in a list, where a full-size control would make the line taller. */
+  small?: boolean
+}): JSX.Element {
   return (
     <RadioGroup
       aria-label={label}
@@ -67,6 +71,7 @@ export function Segmented<Value extends string>({
       onValueChange={onChange}
       className={cn(
         'inline-flex gap-0.5 rounded-(--mc-r-m) bg-(--mc-field) p-0.5 text-(length:--mc-control-text)',
+        small && 'text-xs',
         className,
       )}
     >
@@ -74,7 +79,10 @@ export function Segmented<Value extends string>({
         <Radio.Root
           key={option.value}
           value={option.value}
-          className="flex h-[calc(var(--mc-control-h)-4px)] items-center rounded-[calc(var(--mc-r-m)-2px)] px-2.5 text-(--mc-text-2) outline-none select-none focus-visible:ring-2 focus-visible:ring-(--mc-ring) data-checked:bg-(--mc-surface) data-checked:font-medium data-checked:text-(--mc-text) data-checked:shadow-[0_0_0_1px_var(--mc-line-strong)]"
+          className={cn(
+            'flex h-[calc(var(--mc-control-h)-4px)] items-center rounded-[calc(var(--mc-r-m)-2px)] px-2.5 text-(--mc-text-2) outline-none select-none focus-visible:ring-2 focus-visible:ring-(--mc-ring) data-checked:bg-(--mc-surface) data-checked:font-medium data-checked:text-(--mc-text) data-checked:shadow-[0_0_0_1px_var(--mc-line-strong)]',
+            small && 'h-auto px-2 py-0.5',
+          )}
         >
           {option.label}
         </Radio.Root>

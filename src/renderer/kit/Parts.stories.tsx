@@ -1,8 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
 import type { JSX } from 'react'
 
 import { Avatars } from './Avatars'
 import { Badge } from './Badge'
+import { CalendarCheck, CalendarGroup } from './CalendarCheck'
 import { People, Pin } from './icons'
 import { InfoLine } from './InfoLine'
 
@@ -44,3 +46,35 @@ export const Facts: Story = {
     </div>
   ),
 }
+
+function Checks(): JSX.Element {
+  const [on, setOn] = useState(new Set(['home']))
+  const calendars = [
+    { id: 'home', name: 'Home', color: '#e0523d' },
+    { id: 'family', name: 'Family', color: '#8e5bd0' },
+  ]
+  return (
+    <div className="grid w-64 text-(length:--mc-control-text)">
+      <CalendarGroup name="iCloud" detail="This Mac">
+        {calendars.map((calendar) => (
+          <label key={calendar.id} className="flex items-center gap-[9px] px-1.5 py-[5px]">
+            <CalendarCheck
+              checked={on.has(calendar.id)}
+              color={calendar.color}
+              onChange={() => {
+                setOn(
+                  (now) =>
+                    new Set(now.has(calendar.id) ? [...now].filter((id) => id !== calendar.id) : [...now, calendar.id]),
+                )
+              }}
+            />
+            {calendar.name}
+          </label>
+        ))}
+      </CalendarGroup>
+    </div>
+  )
+}
+
+/** Calendars of one account, each with a check in its own color. */
+export const CalendarChecks: Story = { render: (): JSX.Element => <Checks /> }

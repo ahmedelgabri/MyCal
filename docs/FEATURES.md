@@ -117,11 +117,11 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 
 | Feature | State | Notes |
 | --- | --- | --- |
-| Block an event on another calendar | ✅ | "Block on…" in the popover. Works across Google and Mac calendars. |
+| Block an event on other calendars | ✅ | "Block on…" in the popover or the right-click menu opens one list of the calendars you can write to, by account. Check one or more, each as Busy or Details. A calendar that holds a block already is checked with its mode: untick it to remove the block, or pick the other mode to replace it. The button says what saving does. If one calendar fails, the others still change, and a message names the one that failed. Works across Google and Mac calendars. |
 | Copies of one event are stacked | 🧪 | The same invitation on several calendars, or an event and the block MyCal made for it, is drawn once. In the day and week views the copies are cards on each other, each a step in so its calendar's color shows; in the all-day row and the month view it is one bar with a stripe per calendar. On top: an original over its blocks, then the copy you can edit, then the calendar listed first in the sidebar, which you order by dragging. A hidden calendar's copy does not count. Copies are matched by iCalendar UID and time. Not yet tried with real calendars. |
-| Busy or Copy details | ✅ | Busy hides the title and details. Copy details copies them. |
+| Busy or Details | ✅ | Busy shows only the time. Details copies the title, place and notes. |
 | Blocks follow changes made in MyCal | ✅ | Edits, moves and deletes update or remove the blocks. |
-| Remove a block | ✅ | "Remove block" in the block's popover. |
+| Remove a block | ✅ | "Remove block" in the block's popover, or untick its calendar in "Block on…". |
 | See where an event is blocked | ✅ | The popover lists the calendars. |
 | Blocks follow changes made in other apps | ⬜ | Needs automatic sync. |
 | Automatic sync rules | ⬜ | Mirror one calendar into another, in one or both directions. |

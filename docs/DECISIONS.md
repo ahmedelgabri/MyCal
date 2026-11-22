@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-22: One dialog blocks an event on several calendars; each calendar's change is its own
+
+**Decision.** "Block on…" lists every calendar the user can write to, but the event's own, with the calendars that hold a block already checked. Saving sends one call per change from the window, all at once: a new block, a removed block, or, for a new mode, a new block and then the removal of the old one. A change that fails does not stop the others; the message names each calendar that failed.
+
+**Why.** Blocking on two calendars took two trips through the dialog, and a block could only be removed from the block itself. The calls the window had (`blockEvent`, `removeBlock`) cover every change, and the window knows the calendars' names for the message. For a new mode, the new block comes first, so the time stays blocked if it fails.
+
+**What we accepted.** A new mode whose old block then cannot be removed leaves two blocks on that calendar until "Remove block" takes one away.
+
 ## 2026-11-22: Effect in the main process, and @effect/atom-react for the window's state
 
 **Decision.** MyCal is written with [Effect](https://effect.website) 4. In the main process every service is an Effect service with typed errors, built as a `Layer` under one `ManagedRuntime`; timers are fibers on a schedule; resources such as the sign-in server and the Calendar watcher live in a scope. In the window, shared state and the lists from the main process are atoms from `@effect/atom-react`, in place of TanStack Store and TanStack Query. React components stay React and the kit stays plain views. The SQLite store and the problem log stay synchronous. `docs/EFFECT.md` has the plan, the measures against the code before, and the findings.

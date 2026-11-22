@@ -8,6 +8,7 @@ import type {
   InviteReply,
   WorkingLocationChange,
 } from '../shared/types'
+import type { BlockChange } from './block-changes'
 import { askEmailGuests, askScope, confirmAction, openBlockDialog, openEditor, promptText } from './Dialogs'
 import { fieldsOf, movedFields, repeatChange } from './editing'
 import { errorText } from './errors'
@@ -29,8 +30,9 @@ export interface EventActions {
   move: (event: CalendarEvent, fields: EventFields, revert: () => void) => Promise<void>
   edit: (event: CalendarEvent) => Promise<void>
   remove: (event: CalendarEvent) => Promise<void>
-  /** Calendars an event can be blocked on: every writable one except its own and those it is already on. */
+  /** Calendars an event can be blocked on: every writable one except its own. */
   blockTargets: (event: CalendarEvent) => CalendarChoice[]
+  /** Opens the block dialog, then adds, changes and removes the event's blocks as it says. */
   block: (event: CalendarEvent) => Promise<void>
   removeBlock: (event: CalendarEvent) => Promise<void>
   create: (start: Date, end: Date, allDay: boolean) => Promise<void>
@@ -89,6 +91,35 @@ async function update(event: CalendarEvent, fields: EventFields, scope: EditScop
   })
 }
 
+function failedTo(change: BlockChange): string {
+  if (change.from === null) return 'Could not block on'
+  if (change.to === null) return 'Could not remove the block on'
+  return 'Could not change the block on'
+}
+
+/**
+ * Makes one calendar's change and says what failed, naming the calendar. A new mode is a new block:
+ * it is made before the old one goes, so the time stays blocked if it fails.
+ */
+async function changeBlock(event: CalendarEvent, change: BlockChange, calendars: CalendarChoice[]): Promise<string[]> {
+  const old = event.blocks?.find((block) => block.sourceId === change.sourceId)
+  try {
+    if (change.to !== null)
+      await window.calendar.blockEvent(
+        { sourceId: event.sourceId, id: event.id },
+        fieldsOf(event),
+        change.sourceId,
+        change.to,
+      )
+    if (old) await window.calendar.removeBlock({ sourceId: old.sourceId, id: old.id }, event.start)
+    return []
+  } catch (error) {
+    const label = calendars.find((choice) => choice.sourceId === change.sourceId)?.label ?? change.sourceId
+    const [name] = label.split(' · ')
+    return [`${failedTo(change)} ${name}: ${errorText(error)}`]
+  }
+}
+
 export function createEventActions(deps: Deps): EventActions {
   async function run(task: () => Promise<unknown>, onFail?: () => void): Promise<void> {
     try {
@@ -111,8 +142,7 @@ export function createEventActions(deps: Deps): EventActions {
   }
 
   function blockTargets(event: CalendarEvent): CalendarChoice[] {
-    const taken = new Set([event.sourceId, ...(event.blocks ?? []).map((block) => block.sourceId)])
-    return deps.writableCalendars().filter((choice) => !taken.has(choice.sourceId))
+    return deps.writableCalendars().filter((choice) => choice.sourceId !== event.sourceId)
   }
 
   return {
@@ -216,15 +246,13 @@ export function createEventActions(deps: Deps): EventActions {
 
     async block(event) {
       deps.closePopover()
-      const choice = await openBlockDialog(event.title, blockTargets(event))
-      if (choice === null) return
+      const calendars = blockTargets(event)
+      const blocked = new Map((event.blocks ?? []).map((block) => [block.sourceId, block.mode]))
+      const changes = await openBlockDialog(event.title, calendars, blocked)
+      if (changes === null) return
+      // Each calendar on its own: one that fails does not stop the others.
       await run(async () =>
-        window.calendar.blockEvent(
-          { sourceId: event.sourceId, id: event.id },
-          fieldsOf(event),
-          choice.sourceId,
-          choice.mode,
-        ),
+        (await Promise.all(changes.map(async (change) => changeBlock(event, change, calendars)))).flat(),
       )
     },
 

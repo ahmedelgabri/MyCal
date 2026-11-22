@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { JSX } from 'react'
 
 import type { BlockMode, CalendarChoice, EditScope } from '../shared/types'
+import type { BlockChange } from './block-changes'
 import { useContactSuggestions } from './contact-suggestions'
 import { EventForm } from './kit/forms/EventForm'
 import type { EditorOptions, EditorResult } from './kit/forms/EventForm'
@@ -71,12 +72,13 @@ export async function promptText(title: string, label: string, value: string, se
   ))
 }
 
-/** Where to block an event, and whether the block shows its details. */
+/** Where to block an event, and what each block shows. Resolves with what changes, or null when cancelled. */
 export async function openBlockDialog(
   title: string,
   calendars: CalendarChoice[],
-): Promise<{ sourceId: string; mode: BlockMode } | null> {
-  return openPopup((close) => <BlockForm title={title} calendars={calendars} close={close} />)
+  blocked: ReadonlyMap<string, BlockMode>,
+): Promise<BlockChange[] | null> {
+  return openPopup((close) => <BlockForm title={title} calendars={calendars} blocked={blocked} close={close} />)
 }
 
 /** The event form with guests suggested from the contacts MyCal may read. */

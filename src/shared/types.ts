@@ -114,7 +114,7 @@ export interface CalendarEvent {
   /** Set when MyCal created this event as a block for another event. */
   blockOf?: EventKey
   /** Blocks MyCal created for this event on other calendars. */
-  blocks?: EventKey[]
+  blocks?: BlockRef[]
 }
 
 /** An OAuth client from a Google Cloud project: what MyCal signs in to Google with. */
@@ -163,6 +163,11 @@ export interface EventKey {
 
 /** "busy" hides the details on the other calendar; "details" copies title, location and description. */
 export type BlockMode = 'busy' | 'details'
+
+/** A block MyCal made of an event on another calendar, and what it shows. */
+export interface BlockRef extends EventKey {
+  mode: BlockMode
+}
 
 /** What can be written to an event. Dates follow CalendarEvent: instants, or `YYYY-MM-DD` when all-day. */
 export interface EventFields {

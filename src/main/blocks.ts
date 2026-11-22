@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 
-import type { BlockMode, CalendarEvent, EventFields, EventKey } from '../shared/types'
+import type { BlockMode, BlockRef, CalendarEvent, EventFields, EventKey } from '../shared/types'
 import type { StoreFailed } from './errors'
 import { makeJsonFile } from './json-file'
 
@@ -25,7 +25,7 @@ export function annotateBlocks(events: CalendarEvent[], links: BlockLink[]): Cal
   if (links.length === 0) return events
   return events.map((event) => {
     const asTarget = links.find((l) => sameKey(l.target, event))
-    const asSource = links.filter((l) => sameKey(l.source, event)).map((l) => l.target)
+    const asSource = links.filter((l) => sameKey(l.source, event)).map((l): BlockRef => ({ ...l.target, mode: l.mode }))
     return {
       ...event,
       ...(asTarget ? { blockOf: asTarget.source, editable: false } : {}),

@@ -1,8 +1,10 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import {
   AFTER_UNDO,
   boxOf,
+  choose,
+  chooseFromMenu,
   dragDown,
   EMAIL,
   expect,
@@ -132,15 +134,51 @@ test('sends a delete that still waits for "Undo" before MyCal quits', async ({ a
   expect(eventIds(google)).not.toContain('standup')
 })
 
-test('blocks an event on another calendar as busy', async ({ page, google }) => {
+test('blocks an event on two calendars at once, then removes one block and changes the other', async ({
+  page,
+  google,
+}) => {
+  google.calendars.push({
+    id: 'clients',
+    summary: 'Clients',
+    backgroundColor: '#f09300',
+    accessRole: 'owner',
+    events: [],
+  })
   await signIn(page)
-  await calendarEvents(page, 'Standup').click()
+  await calendarEvents(page, 'Lunch').click()
   await page.getByRole('button', { name: 'More' }).click()
   await page.getByRole('menuitem', { name: 'Block on…' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('radio', { name: /Busy/u })).toBeChecked()
-  await dialog.getByRole('button', { name: 'Block time' }).click()
-  await expect.poll(() => google.calendars.find((c) => c.id === 'team')?.events.map((e) => e.summary)).toEqual(['Busy'])
+  const dialog = page.getByRole('dialog', { name: 'Block “Lunch”' })
+  await expect(dialog.getByRole('button', { name: 'Block time' })).toBeDisabled()
+  await calendarLine(dialog, 'Team').click()
+  await calendarLine(dialog, 'Clients').click()
+  await expect(
+    dialog.getByRole('radiogroup', { name: 'What the block on Team shows' }).getByRole('radio', { name: 'Busy' }),
+  ).toBeChecked()
+  await choose(dialog, 'What the block on Clients shows', 'Details')
+  await dialog.getByRole('button', { name: 'Block on 2 calendars' }).click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => summaries(google, 'team')).toEqual(['Busy'])
+  await expect.poll(() => summaries(google, 'clients')).toEqual(['Lunch'])
+
+  // The original is the top card of the stack, and the one its menu is for.
+  const original = calendarEvents(page, 'Lunch').filter({ has: page.getByRole('img', { name: 'On 3 calendars' }) })
+  await original.click({ button: 'right' })
+  await chooseFromMenu(page, ['Block on…'])
+  await expect(dialog.getByRole('checkbox', { name: 'Team blocked already' })).toBeChecked()
+  await expect(
+    dialog.getByRole('radiogroup', { name: 'What the block on Clients shows' }).getByRole('radio', { name: 'Details' }),
+  ).toBeChecked()
+  await calendarLine(dialog, 'Team').click()
+  await expect(dialog.getByText('Removes the block')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Remove 1 block' })).toBeEnabled()
+  await choose(dialog, 'What the block on Clients shows', 'Busy')
+  await dialog.getByRole('button', { name: 'Save changes' }).click()
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => summaries(google, 'team')).toEqual([])
+  await expect.poll(() => summaries(google, 'clients')).toEqual(['Busy'])
+  await expect(page.getByRole('img', { name: 'On 2 calendars' })).toBeVisible()
 })
 
 test('creates an out of office event with its decline options', async ({ page, google }) => {
@@ -379,8 +417,8 @@ test.describe('a block of an event on this Mac', () => {
     await page.getByRole('button', { name: 'More' }).click()
     await page.getByRole('menuitem', { name: 'Block on…' }).click()
     const dialog = page.getByRole('dialog')
-    await pick(dialog, 'Calendar', 'Team')
-    await dialog.getByRole('button', { name: 'Block time' }).click()
+    await calendarLine(dialog, 'Team').click()
+    await dialog.getByRole('button', { name: 'Block on 1 calendar' }).click()
     await expect.poll(() => teamBlockStart(google)).toBe(Date.parse(today(15)))
 
     await moveTo(page, 'Dentist', '16:00', '17:00')
@@ -393,6 +431,37 @@ test.describe('a block of an event on this Mac', () => {
     await expect.poll(() => teamBlockStart(google)).toBe(Date.parse(today(18)))
   })
 })
+
+test.describe('a block on a Mac calendar that fails', () => {
+  test.use({
+    macCalendar: {
+      status: 'granted',
+      fails: ['create'],
+      calendars: [{ id: 'family', title: 'Family', source: 'iCloud', color: '#34c759', writable: true }],
+      events: [],
+      writes: [],
+    },
+  })
+
+  test('does not stop the block on the other calendar, and names the one that failed', async ({ page, google }) => {
+    await signIn(page)
+    await calendarEvents(page, 'Lunch').click()
+    await page.getByRole('button', { name: 'More' }).click()
+    await page.getByRole('menuitem', { name: 'Block on…' }).click()
+    const dialog = page.getByRole('dialog')
+    await calendarLine(dialog, 'Team').click()
+    await calendarLine(dialog, 'Family').click()
+    await dialog.getByRole('button', { name: 'Block on 2 calendars' }).click()
+    await expect(page.locator('#toast')).toContainText('Could not block on Family: ')
+    await expect.poll(() => summaries(google, 'team')).toEqual(['Busy'])
+  })
+})
+
+/** A calendar's line in the block dialog: a click on it ticks or unticks the calendar. */
+const calendarLine = (dialog: Locator, name: string): Locator => dialog.locator('label', { hasText: name })
+
+const summaries = (google: FakeGoogle, calendarId: string): string[] | undefined =>
+  google.calendars.find((c) => c.id === calendarId)?.events.map((e) => e.summary)
 
 /** When the block on the calendar "Team" starts, in milliseconds; NaN while there is none. */
 function teamBlockStart(google: FakeGoogle): number {

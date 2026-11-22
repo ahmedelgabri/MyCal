@@ -1,14 +1,17 @@
 import { useRef, useState } from 'react'
 import type { JSX } from 'react'
 
+import { isMacSource } from '../../../shared/sources'
 import type { BlockMode, CalendarChoice } from '../../../shared/types'
+import { blockAction, blockChanges } from '../../block-changes'
+import type { BlockChange } from '../../block-changes'
 import { Button } from '../Button'
-import { Choices } from '../Choices'
+import { CalendarCheck, CalendarGroup } from '../CalendarCheck'
+import { Segmented } from '../Choices'
 import type { Choice } from '../Choices'
 import { DialogActions } from '../Dialog'
 import { TextArea, TextField } from '../Field'
-import { List } from '../List'
-import { calendarOptions, FormDialog, Row } from './FormDialog'
+import { calendarOptions, FormDialog } from './FormDialog'
 import type { Close } from './FormDialog'
 
 /** One line of text, such as a name. `close` gets the trimmed text. */
@@ -83,44 +86,137 @@ export function TextPrompt({
 }
 
 const BLOCK_MODES: Choice<BlockMode>[] = [
-  { value: 'busy', label: 'Busy', hint: 'Shows only "Busy" and the time' },
-  { value: 'details', label: 'Copy details', hint: 'Shows the title, location and description' },
+  { value: 'busy', label: 'Busy' },
+  { value: 'details', label: 'Details' },
 ]
 
-/** Where to block an event, and whether the block shows its details. */
+interface BlockGroup {
+  name: string
+  detail: string
+  calendars: { sourceId: string; name: string; color: string }[]
+}
+
+/** The calendars by account, as lists show them, each account with where it is from. */
+function blockGroups(calendars: CalendarChoice[]): BlockGroup[] {
+  const groups: BlockGroup[] = []
+  for (const option of calendarOptions(calendars)) {
+    const provider = isMacSource(option.value) ? 'This Mac' : 'Google'
+    // A calendar named without its account, such as another person's, stands under where it is from.
+    const name = option.group ?? provider
+    const calendar = { sourceId: option.value, name: option.label, color: option.color ?? '' }
+    const last = groups.at(-1)
+    if (last?.name === name) last.calendars.push(calendar)
+    else groups.push({ name, detail: option.group === undefined ? '' : provider, calendars: [calendar] })
+  }
+  return groups
+}
+
+/** What stands at the end of a calendar's line: the switch while it is checked, or what saving does to its block. */
+function BlockRowEnd({
+  name,
+  had,
+  mode,
+  onMode,
+}: {
+  name: string
+  had: BlockMode | undefined
+  mode: BlockMode | undefined
+  onMode: (mode: BlockMode) => void
+}): JSX.Element | null {
+  if (mode !== undefined)
+    return (
+      <Segmented small label={`What the block on ${name} shows`} value={mode} options={BLOCK_MODES} onChange={onMode} />
+    )
+  if (had !== undefined) return <span className="text-xs text-(--mc-bad)">Removes the block</span>
+  return null
+}
+
+/**
+ * Where to block an event, on several calendars at once, and whether each block shows its details. A
+ * calendar that holds a block of it already starts checked; `close` gets what changes.
+ */
 export function BlockForm({
   title,
   calendars,
+  blocked,
+  picked = blocked,
   close,
 }: {
   title: string
+  /** Where it can be blocked: the calendars the user can write to, but the event's own. */
   calendars: CalendarChoice[]
-  close: Close<{ sourceId: string; mode: BlockMode }>
+  /** The calendars that hold a block of it already, and what each block shows. */
+  blocked: ReadonlyMap<string, BlockMode>
+  /** What is checked when the dialog opens; by default the blocks there are. */
+  picked?: ReadonlyMap<string, BlockMode>
+  close: Close<BlockChange[]>
 }): JSX.Element {
-  const [sourceId, setSourceId] = useState(calendars[0]?.sourceId ?? '')
-  const [mode, setMode] = useState<BlockMode>('busy')
+  const [picks, setPicks] = useState(picked)
+  const changes = blockChanges(blocked, picks)
+  const pick = (sourceId: string, mode: BlockMode | null): void => {
+    setPicks((now) => {
+      const next = new Map(now)
+      if (mode === null) next.delete(sourceId)
+      else next.set(sourceId, mode)
+      return next
+    })
+  }
   return (
     <FormDialog
       title={`Block “${title}”`}
-      description="Puts a copy of this time on another calendar, so people who see only that one know you are busy."
+      description="Puts this time on other calendars, so people who see only one of them know you are busy."
+      width="form"
+      dirty={changes.length > 0}
       onClose={() => {
         close(null)
       }}
     >
-      <Row label="Calendar">
-        <List
-          label="Calendar"
-          className="w-full"
-          value={sourceId}
-          options={calendarOptions(calendars)}
-          onChange={setSourceId}
-        />
-      </Row>
-      <Choices label="What the block shows" value={mode} options={BLOCK_MODES} onChange={setMode} />
+      <div className="grid max-h-[260px] gap-px overflow-y-auto">
+        {blockGroups(calendars).map((group) => (
+          <CalendarGroup key={`${group.name} ${group.detail}`} name={group.name} detail={group.detail}>
+            {group.calendars.map(({ sourceId, name, color }) => {
+              const had = blocked.get(sourceId)
+              const mode = picks.get(sourceId)
+              return (
+                <div
+                  key={sourceId}
+                  className="grid min-h-8 grid-cols-[1fr_auto] items-center gap-[9px] rounded-(--mc-r-s) px-1.5 py-[3px] hover:bg-(--mc-hover) has-[label>input:focus-visible]:ring-2 has-[label>input:focus-visible]:ring-(--mc-ring) has-[label>input:focus-visible]:ring-inset"
+                >
+                  <label className="flex min-w-0 cursor-pointer items-center gap-[9px] self-stretch">
+                    <CalendarCheck
+                      checked={mode !== undefined}
+                      color={color}
+                      onChange={() => {
+                        // Checked again, a block keeps what it showed.
+                        pick(sourceId, mode === undefined ? (had ?? 'busy') : null)
+                      }}
+                    />
+                    <span className="min-w-0 truncate">
+                      {name}
+                      {had !== undefined && <span className="text-xs text-(--mc-text-3)"> blocked already</span>}
+                    </span>
+                  </label>
+                  <BlockRowEnd
+                    name={name}
+                    had={had}
+                    mode={mode}
+                    onMode={(next) => {
+                      pick(sourceId, next)
+                    }}
+                  />
+                </div>
+              )
+            })}
+          </CalendarGroup>
+        ))}
+      </div>
+      <p className="text-xs text-(--mc-text-2) [&_b]:font-semibold [&_b]:text-(--mc-text)">
+        <b>Busy</b> shows only the time. <b>Details</b> copies the title, place and notes.
+      </p>
       <DialogActions>
         <Button onClick={() => close(null)}>Cancel</Button>
-        <Button look="primary" onClick={() => close({ sourceId, mode })}>
-          Block time
+        <Button look="primary" disabled={changes.length === 0} onClick={() => close(changes)}>
+          {blockAction(changes)}
         </Button>
       </DialogActions>
     </FormDialog>
