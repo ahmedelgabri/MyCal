@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
 
 import {
   ApiError,
@@ -90,14 +90,10 @@ export const refreshTokens = (client: OAuthClient, refreshToken: string): Effect
     refresh_token: refreshToken,
   })
 
+const parseJson = Option.liftThrowable((text: string): unknown => JSON.parse(text))
+
 /** The value of a JSON text, or null when it is none, such as an error page from a proxy. */
-function readJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
+const readJson = (text: string): unknown => Option.getOrNull(parseJson(text))
 
 const requestToken = (client: OAuthClient, params: Record<string, string>): Effect.Effect<TokenSet, TokenError> =>
   Effect.gen(function* () {

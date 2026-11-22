@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 
 import {
   ApiError,
@@ -136,15 +136,25 @@ export interface ProviderAdapter {
  * working location event in a way that is not valid for this event type.", not the raw JSON.
  */
 export function apiErrorMessage(status: number, body: string): string {
-  let message = body.trim()
-  try {
-    const parsed = JSON.parse(body) as { error?: { message?: string } | string; error_description?: string }
-    message = (typeof parsed.error === 'object' ? parsed.error.message : parsed.error_description) ?? message
-  } catch {
-    // Not JSON: keep the text as it is.
-  }
+  // Text that is not this JSON is kept as it is.
+  const message = decodeErrorBody(body).pipe(
+    Option.flatMap((parsed) =>
+      Option.fromNullishOr(typeof parsed.error === 'object' ? parsed.error.message : parsed.error_description),
+    ),
+    Option.getOrElse(() => body.trim()),
+  )
   return `Google Calendar: ${message || 'no details'} (error ${status})`
 }
+
+/** Google's error answers: a JSON API error, or an OAuth error with its description. */
+const decodeErrorBody = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      error: Schema.optional(Schema.Union([Schema.Struct({ message: Schema.optional(Schema.String) }), Schema.String])),
+      error_description: Schema.optional(Schema.String),
+    }),
+  ),
+)
 
 /** Where a whole series moves to: its first event, and that event's new start and end as the provider writes them. */
 export interface SeriesMove {

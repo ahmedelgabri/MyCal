@@ -1,3 +1,4 @@
+import { Option } from 'effect'
 import type ICAL from 'ical.js'
 
 import type { ImportedEvent, ImportedSeries } from '../../shared/types'
@@ -11,12 +12,13 @@ const MAX_COUNTED = 5000
 function knownZone(time: ICAL.Time): string | undefined {
   const name = time.zone?.tzid
   if (name === undefined || name === 'floating') return undefined
-  try {
-    return new Intl.DateTimeFormat('en', { timeZone: name }).resolvedOptions().timeZone
-  } catch {
-    return undefined
-  }
+  return Option.getOrUndefined(resolvedZone(name))
 }
+
+/** The zone's own name, or none for a name `Intl` does not know: it throws on those. */
+const resolvedZone = Option.liftThrowable(
+  (name: string): string => new Intl.DateTimeFormat('en', { timeZone: name }).resolvedOptions().timeZone,
+)
 
 function organizerOf(event: ICAL.Event): string | undefined {
   const property = event.component.getFirstProperty('organizer')

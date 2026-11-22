@@ -1,3 +1,4 @@
+import { Option } from 'effect'
 import ICAL from 'ical.js'
 
 import type { CalendarEvent, Guest, InviteResponse } from '../../shared/types'
@@ -103,19 +104,17 @@ export interface ReadCalendar {
   series: ICAL.Event[]
 }
 
+const parseIcs = Option.liftThrowable((text: string) => new ICAL.Component(ICAL.parse(text) as unknown[]))
+
 /**
  * Reads iCalendar text. Throws when the text is no calendar. Times with a time zone use the zone's rules
  * from the text itself.
  */
 export function readCalendar(text: string): ReadCalendar {
-  let root: ICAL.Component
-  try {
-    root = new ICAL.Component(ICAL.parse(text) as unknown[])
-  } catch {
-    // The parser's own words, such as "invalid line (no token)", say nothing to a user.
-    throw new Error(NOT_A_CALENDAR)
-  }
-  if (root.name !== 'vcalendar') throw new Error(NOT_A_CALENDAR)
+  // The parser's own words, such as "invalid line (no token)", say nothing to a user.
+  const parsed = parseIcs(text).pipe(Option.filter((component) => component.name === 'vcalendar'))
+  if (Option.isNone(parsed)) throw new Error(NOT_A_CALENDAR)
+  const root = parsed.value
 
   // With no list of its own, ical.js gives a series every changed occurrence in the text at one of its
   // times, of whatever series. So each series gets only those with its own UID.
