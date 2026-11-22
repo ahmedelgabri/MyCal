@@ -1,5 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
-import { useSelector } from '@tanstack/react-store'
+import { useAtomValue } from '@effect/atom-react'
 import { useState } from 'react'
 import type { JSX } from 'react'
 
@@ -7,7 +6,7 @@ import { useContactSuggestions } from './contact-suggestions'
 import { CalendarList, PersonSearch as PersonSearchView } from './kit/window/CalendarList'
 import type { CalendarListProps } from './kit/window/CalendarList'
 import { sidebarGroups } from './sidebar-order'
-import { accountsQuery, feedsQuery, macCalendarsQuery, NO_MAC_CALENDARS, type Sources } from './sources'
+import { accountsAnswer, feedsAnswer, macCalendarsAnswer, NO_MAC_CALENDARS, type Sources } from './sources'
 
 export { AddAccount } from './kit/window/CalendarList'
 
@@ -18,7 +17,7 @@ export type CalendarSourcesProps = Omit<
 
 /** The field that shows another person's calendar. It stays above the scrolling lists. */
 export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onLookUpPerson'>): JSX.Element | null {
-  const accounts = useQuery(accountsQuery).data?.accounts ?? []
+  const accounts = useAtomValue(accountsAnswer)?.accounts ?? []
   const [query, setQuery] = useState('')
   const suggestions = useContactSuggestions(query)
   // A person's calendar is read through an account, so without one there is nobody to look up.
@@ -28,15 +27,15 @@ export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onL
 
 /** The sidebar's calendar lists with what the accounts, this Mac and the links give. */
 export function CalendarSources({ sources, ...on }: CalendarSourcesProps): JSX.Element {
-  const accounts = useQuery(accountsQuery).data
-  const mac = useQuery(macCalendarsQuery).data ?? NO_MAC_CALENDARS
-  const feeds = useQuery(feedsQuery).data ?? []
+  const accounts = useAtomValue(accountsAnswer)
+  const mac = useAtomValue(macCalendarsAnswer) ?? NO_MAC_CALENDARS
+  const feeds = useAtomValue(feedsAnswer) ?? []
   // Listing calendars and loading events fail independently; show both so neither hides the other.
-  const errors = [...(accounts?.errors ?? []), ...useSelector(sources.eventErrors)]
+  const errors = [...(accounts?.errors ?? []), ...useAtomValue(sources.eventErrors)]
   // Subscribing here draws the rows again when a calendar is shown or hidden.
-  useSelector(sources.hidden)
-  const order = useSelector(sources.order)
-  const collapsed = useSelector(sources.collapsed)
+  useAtomValue(sources.hidden)
+  const order = useAtomValue(sources.order)
+  const collapsed = useAtomValue(sources.collapsed)
   return (
     <CalendarList
       {...on}

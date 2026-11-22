@@ -119,7 +119,7 @@ flowchart TB
 
 `src/renderer/main.tsx` builds the window's parts and starts them in this order:
 
-1. The settings store (`settings.ts`, kept in `localStorage`), the lists (`sources.ts`), the popover, the actions and the menus.
+1. The settings (`settings.ts`, kept in `localStorage`), the lists (`sources.ts`), the popover, the actions and the menus. Their state is in atoms of `@effect/atom-react`, all in one registry (`registry.ts`): components read them with its hooks, and `main.tsx` reads and writes them through the registry.
 2. `applyToMainProcess()`: light or dark, open at login, contact suggestions, feed refresh, notifications and menu keys. It runs again on every change in Settings.
 3. The first render, with `flushSync`, so the calendar can be steered from the next line on. FullCalendar asks for its first events at once.
 4. The listeners for what the main process reports (`onEventsChanged`, `onAccountsChanged`, `onSyncStatus` and more).
@@ -135,7 +135,7 @@ flowchart TB
 | `use-panning.ts`, `month-scroll.ts`, `year-scroll.ts` | Time without an end. FullCalendar shows fixed ranges; MyCal draws weeks, months or years on each side and moves the drawn range when a pan or scroll comes to rest. |
 | `scroll-sync.ts` | Keeps the day headers, the all-day row and the hour labels with the grid. FullCalendar's free package leaves this to a paid plugin; `docs/DECISIONS.md` has the reasons. |
 | `overlap-layout.ts`, `event-copies.ts` | MyCal's own layout for events at the same time, and the stacks of copies of one event on several calendars. |
-| `sources.ts` | The lists from the main process (accounts, Mac calendars, links) through TanStack Query, asked for again only on purpose. Hidden, collapsed and ordered calendars, and each calendar's color. |
+| `sources.ts`, `asked-list.ts` | The lists from the main process (accounts, Mac calendars, links) as atoms, asked for again only on purpose. A new request interrupts one that still runs, as that one may be from before the change. Hidden, collapsed and ordered calendars, and each calendar's color. |
 | `event-actions.ts`, `pending-delete.ts` | What the user does to events. A delete waits 5 s for Undo, and is sent at once when the window closes or MyCal quits. |
 | `AccountFlow.tsx` | The first run and "Add an account", step by step: this Mac, Google, a link. |
 | `kit/` | MyCal's components on Base UI, each with a Storybook story. They read the design tokens only. |

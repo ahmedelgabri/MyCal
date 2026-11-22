@@ -1,19 +1,20 @@
-import { useSelector, type ReadonlyStore } from '@tanstack/react-store'
+import { useAtomValue } from '@effect/atom-react'
+import type { Atom } from 'effect/reactivity'
 import type { JSX } from 'react'
 
 import type { SyncStatus } from '../shared/types'
 import { SyncLine } from './kit/window/SyncLine'
 
-/** The sync line with what the stores hold. */
+/** The sync line with what the atoms hold. */
 export function SyncStatusLine({
   status,
   refreshing,
   ...rest
 }: {
-  status: Pick<ReadonlyStore<SyncStatus>, 'get' | 'subscribe'>
-  refreshing: Pick<ReadonlyStore<boolean>, 'get' | 'subscribe'>
+  status: Atom.Atom<SyncStatus>
+  refreshing: Atom.Atom<boolean>
   use24Hour: boolean
   onRetry: () => void
 }): JSX.Element {
-  return <SyncLine status={useSelector(status)} refreshing={useSelector(refreshing)} {...rest} />
+  return <SyncLine status={useAtomValue(status)} refreshing={useAtomValue(refreshing)} {...rest} />
 }

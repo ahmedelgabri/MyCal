@@ -64,7 +64,11 @@ Each line is one commit or a few. Ticked when done, with what changed in the mea
 
     New behavior: typed errors on every main-process failure; time limits end the helper and the fetch they limit; dead fibers are written to `problems.log` instead of only the console.
 
-14. [ ] Renderer: its logic with no DOM on Effect (`calendar-events.ts`, `sources.ts`, `event-actions.ts`, `pending-delete.ts`), and its state on `@effect/atom-react` in place of TanStack Store and TanStack Query (16 files, 67 uses). React components stay React.
+14. [x] Renderer: its state on `@effect/atom-react` 4.1.5 in place of TanStack Store and TanStack Query, which are gone. Every atom is in one registry (`registry.ts`); `main.tsx` puts it in `RegistryContext` above `App`, components read atoms with `useAtomValue` and `useAtom`, and the code that steers the window uses `registry.get`, `set`, `update` and `subscribe`.
+    - Stores to atoms: the settings (`settings.ts`; `onChange` with the changed keys and `REDRAWS` stay as they were), the toast, the sync status, the sidebar peek, the refresh, the shown dates, the mini month, the popover, the open popups, and the sidebar's hidden, collapsed and ordered calendars and event errors.
+    - Queries to atoms: the accounts, Mac calendars and links are `Atom.fn` atoms (`asked-list.ts`): writing `Option.none()` asks the main process, `Option.some(list)` keeps a list another answer brought (`setMacCalendars`). Each write interrupts the request that still runs, so `askAgain` is a write and a wait (`AtomRegistry.getResult` with `suspendOnWaiting`), and its test is the same. The version and the Google project are effect atoms; Settings asks for the project again when it opens, after its setup, and when the window comes back into view, as the query did.
+    - Kept plain: `calendar-events.ts`, `event-actions.ts`, `pending-delete.ts`. See the findings.
+
 15. [ ] Measure everything against the baseline, and write the verdict.
 
 ## Effect 4 notes
@@ -100,6 +104,14 @@ Effect 4 differs from 3 in names; check the installed types (`node_modules/effec
 - **The same rejection over IPC.** `runPromise` rejects with the original error, also for a defect, so the window shows what it showed before. Checks that threw at once, such as an empty name for a calendar from a link, now fail with `InvalidInput`; otherwise they would count as defects and fill `problems.log`.
 - **An effect that runs again must read the time when it runs.** `fillStore(now = new Date())` fixed today when the effect was made, and a timer runs the same effect for days. Today is now read inside `Effect.suspend`.
 - **Lint and generators.** `unicorn/consistent-function-scoping` counts an `Effect.gen` generator as a scope: a helper in it that uses only the outer function's parameters must move out.
+- **Atoms are dropped when nobody reads them.** A registry removes an atom's value once no component or other atom uses it, so every state atom is `Atom.keepAlive` (`keptAtom` in `registry.ts`). A TanStack store kept its value without that.
+- **Hooks read the registry from React context.** `App`'s own hooks run above anything `App` renders, so the provider is in `main.tsx`. TanStack Store needed no provider; the popups and the popover render inside `App` and see the same registry.
+- **A refresh that interrupts.** TanStack Query needed `askAgain` to choose between `client.query` and `refetchQueries` so a running request was not reused. An `Atom.fn` write interrupts the running request's fiber, so the newest request wins without a check, and every waiting caller gets its answer.
+- **TanStack Query's defaults, made by hand.** A failed request is made up to three times more, 1, 2 and 4 s apart (`askMain`, with `Effect.retry`). The Google project is asked for again when Settings opens and when the window comes back into view (`Atom.refreshOnWindowFocus`). Gone: TanStack held a request back while the browser said it was offline, and asked for the Google project again when the connection came back; the main process needs no connection to answer. A `useQuery` asked when a component first read it; `Atom.fn` waits for a write, so the lists are asked for by the start in `main.tsx` alone, which asked for them already.
+- **What else changed.** A list given with `setMacCalendars` interrupts a Mac calendars request that still runs; with TanStack that older answer came later and replaced it.
+- **Types and lint.** `registry.update` takes its write type from the callback, so a string literal widened and needed the type (`SyncStatus`). `Atom.map(list, f)` trips `unicorn/no-array-callback-reference`, like `Effect.map`; `Atom.make((get) => …)` does the same.
+- **Little gain for the event feed, the actions and the undo.** The event feed's fetches overlap, and only the newest fills the cache, but each older one must still answer FullCalendar, so interrupting it, which is what Effect offers, would break it; a counter stays. The actions are a row of dialogs and one request each, with one `try`. The undo is one timer and one cancel; a fiber with `Effect.sleep` and `interruptUnsafe` would be the same code with a runtime around it.
+- **Bundle.** The renderer grew from 2,964 KB to 3,372 KB: Effect's runtime, which TanStack's two libraries did not need.
 
 ## Log
 
@@ -109,3 +121,4 @@ Effect 4 differs from 3 in names; check the installed types (`node_modules/effec
 - 2026-11-22: OAuth, the Google provider and the account service on Effect. 259 unit and 144 end-to-end tests pass.
 - 2026-11-22: the write queue, feeds, blocks, the update check, the problem log and the alerts on Effect. 260 unit and 144 end-to-end tests pass.
 - 2026-11-22: the services as layers, one runtime, timers as fibers, defects in `problems.log` (steps 2 and 12). 262 unit and 144 end-to-end tests pass, and the unsigned packaged app starts with an empty profile.
+- 2026-11-22: the renderer's state on `@effect/atom-react`; TanStack Store and Query removed (step 14). 262 unit and 144 end-to-end tests pass, and Storybook builds.

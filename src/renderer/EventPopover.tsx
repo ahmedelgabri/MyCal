@@ -1,10 +1,11 @@
-import { createStore, useSelector } from '@tanstack/react-store'
+import { useAtomValue } from '@effect/atom-react'
 import type { JSX } from 'react'
 
 import type { CalendarEvent } from '../shared/types'
 import { EventDetails } from './kit/EventDetails'
 import type { DetailsOptions } from './kit/EventDetails'
 import { LeavingContext } from './kit/Leaving'
+import { keptAtom, registry } from './registry'
 
 export type { PopoverAction, SourceLabel } from './kit/EventDetails'
 
@@ -25,17 +26,17 @@ interface Shown {
 }
 
 export function createEventPopover(options: DetailsOptions): EventPopover {
-  const shown = createStore<Shown | null>(null)
+  const shown = keptAtom<Shown | null>(null)
   const close = (): void => {
-    shown.setState((now) => now && { ...now, leaving: true })
+    registry.update(shown, (now) => now && { ...now, leaving: true })
   }
   /** Takes the popover off the page, unless another event was opened while this one left. */
   const gone = (left: Shown): void => {
-    shown.setState((now) => (now === null || now.event !== left.event || !now.leaving ? now : null))
+    registry.update(shown, (now) => (now === null || now.event !== left.event || !now.leaving ? now : null))
   }
 
   function Popover(): JSX.Element | null {
-    const state = useSelector(shown)
+    const state = useAtomValue(shown)
     if (!state) return null
     return (
       <LeavingContext
@@ -61,11 +62,11 @@ export function createEventPopover(options: DetailsOptions): EventPopover {
   return {
     Popover,
     open(event, anchor) {
-      shown.setState(() => ({ event, anchor, leaving: false }))
+      registry.set(shown, { event, anchor, leaving: false })
     },
     close,
     get current(): CalendarEvent | undefined {
-      const now = shown.get()
+      const now = registry.get(shown)
       return now === null || now.leaving ? undefined : now.event
     },
   }

@@ -1,5 +1,6 @@
-import { createStore, type ReadonlyStore } from '@tanstack/react-store'
+import type { Atom } from 'effect/reactivity'
 
+import { keptAtom, registry } from './registry'
 import type { ShortcutAction } from './shortcut-keys'
 import { readJsonSetting, writeSetting } from './storage'
 
@@ -132,8 +133,8 @@ export function zoomedSlotHeight(current: number, step: number): number {
 const STORAGE_KEY = 'settings'
 
 export interface SettingsStore {
-  /** The current settings as a store: components read it with `useSelector` and draw again when it changes. */
-  state: Pick<ReadonlyStore<Settings>, 'get' | 'subscribe'>
+  /** The current settings as an atom: components read it with `useAtomValue` and draw again when it changes. */
+  state: Atom.Atom<Settings>
   get: () => Settings
   update: (patch: Partial<Settings>) => void
   /** Calls `listener` after each update with the new settings and the ones the update set. */
@@ -141,15 +142,15 @@ export interface SettingsStore {
 }
 
 export function createSettingsStore(): SettingsStore {
-  const state = createStore<Settings>({ ...DEFAULT_SETTINGS, ...readJsonSetting<Partial<Settings>>(STORAGE_KEY, {}) })
+  const state = keptAtom<Settings>({ ...DEFAULT_SETTINGS, ...readJsonSetting<Partial<Settings>>(STORAGE_KEY, {}) })
   const listeners: ((settings: Settings, changed: Partial<Settings>) => void)[] = []
   return {
     state,
-    get: () => state.get(),
+    get: () => registry.get(state),
     update(patch) {
-      state.setState((previous) => ({ ...previous, ...patch }))
-      writeSetting(STORAGE_KEY, JSON.stringify(state.get()))
-      for (const listener of listeners) listener(state.get(), patch)
+      registry.update(state, (previous) => ({ ...previous, ...patch }))
+      writeSetting(STORAGE_KEY, JSON.stringify(registry.get(state)))
+      for (const listener of listeners) listener(registry.get(state), patch)
     },
     onChange(listener) {
       listeners.push(listener)

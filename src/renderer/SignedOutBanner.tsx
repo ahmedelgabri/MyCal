@@ -1,10 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useAtomValue } from '@effect/atom-react'
 import type { JSX } from 'react'
 
 import type { AccountWithCalendars } from '../shared/types'
 import { Button } from './kit/Button'
 import { Banner } from './kit/Notice'
-import { accountsQuery } from './sources'
+import { accountsAnswer } from './sources'
 
 /**
  * One line above the calendar for each account MyCal is signed out of: Google took the sign-in back,
@@ -15,7 +15,7 @@ export function SignedOutBanner({
 }: {
   onSignIn: (account: AccountWithCalendars) => void
 }): JSX.Element | null {
-  const signedOut = (useQuery(accountsQuery).data?.accounts ?? []).filter((account) => account.needsSignIn === true)
+  const signedOut = (useAtomValue(accountsAnswer)?.accounts ?? []).filter((account) => account.needsSignIn === true)
   if (signedOut.length === 0) return null
   return (
     <>

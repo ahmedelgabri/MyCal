@@ -1,8 +1,9 @@
-import { createStore, useSelector } from '@tanstack/react-store'
+import { useAtomValue } from '@effect/atom-react'
 import type { JSX } from 'react'
 import { flushSync } from 'react-dom'
 
 import { LeavingContext } from './kit/Leaving'
+import { keptAtom, registry } from './registry'
 
 interface Popup {
   id: number
@@ -11,14 +12,14 @@ interface Popup {
   leaving: boolean
 }
 
-const open = createStore<Popup[]>([])
+const open = keptAtom<Popup[]>([])
 let lastId = 0
 
 /** A popup that does not say it is gone, as one with nothing to animate, is taken away after this long. */
 const GONE_AT_LATEST_MS = 600
 
 const remove = (id: number): void => {
-  open.setState((now) => now.filter((popup) => popup.id !== id))
+  registry.update(open, (now) => now.filter((popup) => popup.id !== id))
 }
 
 /**
@@ -31,20 +32,20 @@ export async function openPopup<T>(build: (close: (value: T | null) => void) => 
   lastId += 1
   const id = lastId
   const close = (value: T | null): void => {
-    open.setState((now) => now.map((popup) => (popup.id === id ? { ...popup, leaving: true } : popup)))
+    registry.update(open, (now) => now.map((popup) => (popup.id === id ? { ...popup, leaving: true } : popup)))
     setTimeout(remove, GONE_AT_LATEST_MS, id)
     resolve(value)
   }
   // Drawn at once, so the caller's next line can already find the popup.
   flushSync(() => {
-    open.setState((now) => [...now, { id, element: build(close), leaving: false }])
+    registry.update(open, (now) => [...now, { id, element: build(close), leaving: false }])
   })
   return promise
 }
 
 /** Draws the popups that are open. The app has one of these. */
 export function Popups(): JSX.Element {
-  const popups = useSelector(open)
+  const popups = useAtomValue(open)
   return (
     <>
       {popups.map(({ id, element, leaving }) => (

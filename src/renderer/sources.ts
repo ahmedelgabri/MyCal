@@ -1,5 +1,5 @@
-import { QueryClient } from '@tanstack/react-query'
-import { createStore, type Store } from '@tanstack/react-store'
+import { Option } from 'effect'
+import type { Atom } from 'effect/reactivity'
 
 import type {
   AccountCalendar,
@@ -10,8 +10,9 @@ import type {
   MacCalendars,
   SourceError,
 } from '../shared/types'
-import { askAgain } from './ask-again'
+import { answerOf, askAgain, askedList } from './asked-list'
 import { colorFor } from './colors'
+import { keptAtom, registry } from './registry'
 import { sidebarGroups, standsAlone } from './sidebar-order'
 import { readJsonSetting, writeSetting } from './storage'
 
@@ -26,38 +27,80 @@ export const NO_MAC_CALENDARS: MacCalendars = { access: 'unsupported', calendars
 /** macOS Calendar shows calendars without an account under "On My Mac". */
 export const macAccountName = (account: string): string => (account === '' ? 'On My Mac' : account)
 
-/** The two lists the sidebar shows, loaded from the main process and cached by TanStack Query. */
-export const accountsQuery = {
-  queryKey: ['accounts'],
-  queryFn: async (): Promise<AccountsResult> => window.calendar.listAccounts(),
-  // Refreshed on purpose after sign-in, removal or a color change, never in the background.
-  staleTime: Number.POSITIVE_INFINITY,
-}
-export const feedsQuery = {
-  queryKey: ['feeds'],
-  queryFn: async (): Promise<CalendarFeed[]> => window.calendar.listFeeds(),
-  staleTime: Number.POSITIVE_INFINITY,
-}
-export const macCalendarsQuery = {
-  queryKey: ['mac-calendars'],
-  queryFn: async (): Promise<MacCalendars> => window.calendar.macCalendars(),
-  staleTime: Number.POSITIVE_INFINITY,
+/**
+ * The lists the sidebar shows, from the main process. Asked for again on purpose after a sign-in, a removal
+ * or a color change, never in the background.
+ */
+export const accountsList = askedList(async (): Promise<AccountsResult> => window.calendar.listAccounts())
+export const feedsList = askedList(async (): Promise<CalendarFeed[]> => window.calendar.listFeeds())
+export const macCalendarsList = askedList(async (): Promise<MacCalendars> => window.calendar.macCalendars())
+export const accountsAnswer = answerOf(accountsList)
+export const feedsAnswer = answerOf(feedsList)
+export const macCalendarsAnswer = answerOf(macCalendarsList)
+
+const accounts = (): AccountsResult['accounts'] => registry.get(accountsAnswer)?.accounts ?? []
+const mac = (): MacCalendars => registry.get(macCalendarsAnswer) ?? NO_MAC_CALENDARS
+
+/** The account a Mac calendar is named with: none when macOS made the account for that calendar alone. */
+const macAccountOf = (calendar: MacCalendar): string =>
+  standsAlone(calendar, mac().calendars) ? '' : macAccountName(calendar.account)
+// A calendar read from a link without a color of its own takes the palette, after the accounts.
+const feeds = (): (CalendarFeed & { color: string })[] =>
+  (registry.get(feedsAnswer) ?? []).map((feed, i) => ({
+    ...feed,
+    color: feed.color ?? colorFor(accounts().length + i),
+  }))
+
+// Account calendars without a provider color take the palette by account order.
+const accountCalendars = (): (AccountCalendar & { email: string; color: string })[] => {
+  // Each person looked up takes the next palette color after the accounts, so they tell apart from the
+  // account they are read through.
+  let person = accounts().length
+  return accounts().flatMap((account, i) =>
+    account.calendars.map((c) => {
+      const fallback = c.person ? colorFor(person) : colorFor(i)
+      if (c.person) person += 1
+      return { ...c, email: account.email, color: c.color ?? fallback }
+    }),
+  )
 }
 
+const unordered = (): (CalendarChoice & { writable: boolean })[] => [
+  ...accountCalendars().map((c) => ({
+    sourceId: c.id,
+    // Another person's calendar is named by its address; the account it is read through adds nothing.
+    label: c.person ? c.title : `${c.title} · ${c.email}`,
+    color: c.color,
+    writable: c.writable,
+    ...(c.primary === true ? { specialTypes: true } : {}),
+  })),
+  ...mac().calendars.map((c) => ({
+    sourceId: c.id,
+    label: macAccountOf(c) === '' ? c.title : `${c.title} · ${macAccountOf(c)}`,
+    color: c.color,
+    writable: c.writable,
+  })),
+  ...feeds().map((feed) => ({
+    sourceId: feed.id,
+    label: `${feed.title} · ${feed.host}`,
+    color: feed.color,
+    writable: false,
+  })),
+]
+
 export interface Sources {
-  client: QueryClient
   /** Calendars turned off in the sidebar, kept between launches. */
-  hidden: Pick<Store<ReadonlySet<string>>, 'get' | 'subscribe'>
+  hidden: Atom.Atom<ReadonlySet<string>>
   /** Errors from the last event load, shown next to their account or section. */
-  eventErrors: Store<SourceError[]>
+  eventErrors: Atom.Writable<SourceError[]>
   /** The groups and calendars the user moved in the sidebar, by key, in their order. */
-  order: Pick<Store<string[]>, 'get' | 'subscribe'>
+  order: Atom.Atom<string[]>
   /** Keeps a new order for the groups, or for the calendars of one group. */
   reorder: (keys: string[]) => void
   isVisible: (sourceId: string) => boolean
   toggle: (sourceId: string) => void
   /** The accounts whose list of calendars is folded away in the sidebar, by group key; kept between launches. */
-  collapsed: Pick<Store<ReadonlySet<string>>, 'get' | 'subscribe'>
+  collapsed: Atom.Atom<ReadonlySet<string>>
   toggleCollapsed: (key: string) => void
   /** Hides every listed calendar except this one. */
   showOnly: (sourceId: string) => void
@@ -72,90 +115,43 @@ export interface Sources {
   setMacCalendars: (next: MacCalendars) => void
 }
 
-export function createSources(client: QueryClient): Sources {
-  const hidden = createStore<ReadonlySet<string>>(new Set(readJsonSetting<string[]>(HIDDEN_KEY, [])))
+export function createSources(): Sources {
+  const hidden = keptAtom<ReadonlySet<string>>(new Set(readJsonSetting<string[]>(HIDDEN_KEY, [])))
   const setHidden = (next: ReadonlySet<string>): void => {
-    hidden.setState(() => next)
+    registry.set(hidden, next)
     writeSetting(HIDDEN_KEY, JSON.stringify([...next]))
   }
-  const collapsed = createStore<ReadonlySet<string>>(new Set(readJsonSetting<string[]>(COLLAPSED_KEY, [])))
-  const order = createStore<string[]>(readJsonSetting<string[]>(ORDER_KEY, []))
-  const accounts = (): AccountsResult['accounts'] =>
-    client.getQueryData<AccountsResult>(accountsQuery.queryKey)?.accounts ?? []
-  const mac = (): MacCalendars => client.getQueryData<MacCalendars>(macCalendarsQuery.queryKey) ?? NO_MAC_CALENDARS
-  /** The account a Mac calendar is named with: none when macOS made the account for that calendar alone. */
-  const macAccountOf = (calendar: MacCalendar): string =>
-    standsAlone(calendar, mac().calendars) ? '' : macAccountName(calendar.account)
-  // A calendar read from a link without a color of its own takes the palette, after the accounts.
-  const feeds = (): (CalendarFeed & { color: string })[] =>
-    (client.getQueryData<CalendarFeed[]>(feedsQuery.queryKey) ?? []).map((feed, i) => ({
-      ...feed,
-      color: feed.color ?? colorFor(accounts().length + i),
-    }))
-  // Account calendars without a provider color take the palette by account order.
-  const accountCalendars = (): (AccountCalendar & { email: string; color: string })[] => {
-    // Each person looked up takes the next palette color after the accounts, so they tell apart from the
-    // account they are read through.
-    let person = accounts().length
-    return accounts().flatMap((account, i) =>
-      account.calendars.map((c) => {
-        const fallback = c.person ? colorFor(person) : colorFor(i)
-        if (c.person) person += 1
-        return { ...c, email: account.email, color: c.color ?? fallback }
-      }),
-    )
-  }
+  const collapsed = keptAtom<ReadonlySet<string>>(new Set(readJsonSetting<string[]>(COLLAPSED_KEY, [])))
+  const order = keptAtom<string[]>(readJsonSetting<string[]>(ORDER_KEY, []))
   /** Every calendar as a choice in a list, named with its account, in the sidebar's order. */
   const choices = (): (CalendarChoice & { writable: boolean })[] => {
-    const places = sidebarGroups({ accounts: accounts(), feeds: feeds(), mac: mac().calendars }, order.get()).flatMap(
-      (group) => group.calendars.map((c) => c.id),
-    )
+    const places = sidebarGroups(
+      { accounts: accounts(), feeds: feeds(), mac: mac().calendars },
+      registry.get(order),
+    ).flatMap((group) => group.calendars.map((c) => c.id))
     return unordered().toSorted((a, b) => places.indexOf(a.sourceId) - places.indexOf(b.sourceId))
   }
-  const unordered = (): (CalendarChoice & { writable: boolean })[] => [
-    ...accountCalendars().map((c) => ({
-      sourceId: c.id,
-      // Another person's calendar is named by its address; the account it is read through adds nothing.
-      label: c.person ? c.title : `${c.title} · ${c.email}`,
-      color: c.color,
-      writable: c.writable,
-      ...(c.primary === true ? { specialTypes: true } : {}),
-    })),
-    ...mac().calendars.map((c) => ({
-      sourceId: c.id,
-      label: macAccountOf(c) === '' ? c.title : `${c.title} · ${macAccountOf(c)}`,
-      color: c.color,
-      writable: c.writable,
-    })),
-    ...feeds().map((feed) => ({
-      sourceId: feed.id,
-      label: `${feed.title} · ${feed.host}`,
-      color: feed.color,
-      writable: false,
-    })),
-  ]
   const listed = (): string[] => choices().map((choice) => choice.sourceId)
 
   return {
-    client,
     hidden,
-    eventErrors: createStore<SourceError[]>([]),
+    eventErrors: keptAtom<SourceError[]>([]),
     order,
     reorder(keys) {
-      const next = [...order.get().filter((key) => !keys.includes(key)), ...keys]
-      order.setState(() => next)
+      const next = [...registry.get(order).filter((key) => !keys.includes(key)), ...keys]
+      registry.set(order, next)
       writeSetting(ORDER_KEY, JSON.stringify(next))
     },
-    isVisible: (sourceId) => !hidden.get().has(sourceId),
+    isVisible: (sourceId) => !registry.get(hidden).has(sourceId),
     collapsed,
     toggleCollapsed(key) {
-      const next = new Set(collapsed.get())
+      const next = new Set(registry.get(collapsed))
       if (!next.delete(key)) next.add(key)
-      collapsed.setState(() => next)
+      registry.set(collapsed, next)
       writeSetting(COLLAPSED_KEY, JSON.stringify([...next]))
     },
     toggle(sourceId) {
-      const next = new Set(hidden.get())
+      const next = new Set(registry.get(hidden))
       if (!next.delete(sourceId)) next.add(sourceId)
       setHidden(next)
     },
@@ -182,11 +178,11 @@ export function createSources(client: QueryClient): Sources {
       choices()
         .filter((choice) => choice.writable)
         .map(({ writable: _writable, ...choice }) => choice),
-    loadAccounts: async () => askAgain(client, accountsQuery),
-    loadMacCalendars: async () => askAgain(client, macCalendarsQuery),
-    loadFeeds: async () => askAgain(client, feedsQuery),
+    loadAccounts: async () => askAgain(registry, accountsList),
+    loadMacCalendars: async () => askAgain(registry, macCalendarsList),
+    loadFeeds: async () => askAgain(registry, feedsList),
     setMacCalendars(next) {
-      client.setQueryData(macCalendarsQuery.queryKey, next)
+      registry.set(macCalendarsList, Option.some(next))
     },
   }
 }

@@ -4,14 +4,13 @@ import '@fontsource-variable/figtree'
 import '@fontsource-variable/hanken-grotesk'
 import '@fontsource-variable/newsreader'
 import './app.css'
-import { QueryClient } from '@tanstack/react-query'
-import { createStore } from '@tanstack/react-store'
+import { RegistryContext } from '@effect/atom-react'
 import { createRef, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
 import { isFeedSource } from '../shared/sources'
-import type { ImportFile, MacCalendars, Provider, SyncStatus } from '../shared/types'
+import type { ImportFile, Provider, SyncStatus } from '../shared/types'
 import { openAccountFlow } from './AccountFlow'
 import { App, type ToastState } from './App'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
@@ -29,11 +28,12 @@ import { spanOf } from './import-events'
 import { openImportDialog } from './ImportDialog'
 import { createMiniMonthState } from './MiniMonth'
 import { createPendingDelete } from './pending-delete'
+import { keptAtom, registry } from './registry'
 import { createSettingsStore, zoomedSlotHeight, type Settings } from './settings'
 import { openSettings, placeOf } from './SettingsDialog'
 import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import type { ShortcutDeps } from './shortcuts'
-import { createSources, macCalendarsQuery } from './sources'
+import { createSources, macCalendarsAnswer } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
 import { zoneHandlers } from './zone-actions'
@@ -49,8 +49,7 @@ const VIEW_KEY = 'view'
 const WELCOME_SEEN_KEY = 'welcome-seen'
 const VIEWS = new Set<string>(['timeGridDay', 'timeGridDays', 'timeGridWeek', 'dayGridMonth', 'multiMonthYear'])
 
-const queryClient = new QueryClient()
-const sources = createSources(queryClient)
+const sources = createSources()
 
 const settings = createSettingsStore()
 
@@ -71,7 +70,7 @@ applyToMainProcess()
 
 // A hidden sidebar comes back only when the pointer reaches the window's edge (the strip in App), and goes
 // as soon as the pointer is anywhere outside it.
-const sidebarPeeking = createStore(false)
+const sidebarPeeking = keptAtom(false)
 function toggleSidebar(): void {
   settings.update({ sidebarHidden: !settings.get().sidebarHidden })
 }
@@ -118,7 +117,7 @@ const REDRAWS: Record<keyof Settings, boolean> = {
 }
 settings.onChange((_next, changed) => {
   applyToMainProcess()
-  sidebarPeeking.setState(() => false)
+  registry.set(sidebarPeeking, false)
   if ((Object.keys(changed) as (keyof Settings)[]).some((name) => REDRAWS[name])) view.applySettings()
 })
 window.calendar.onZoom((step) => {
@@ -231,16 +230,16 @@ const menus = createContextMenus({
 })
 
 const TOAST_MS = 6000
-const toastState = createStore<ToastState>({ message: '', visible: false })
+const toastState = keptAtom<ToastState>({ message: '', visible: false })
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 /** Shows a message for a while. With `action`, it has a button that does it and takes the message away. */
 function toast(message: string, action?: { label: string; run: () => void }, ms = TOAST_MS): void {
   clearTimeout(toastTimer)
   const hide = (): void => {
     clearTimeout(toastTimer)
-    toastState.setState((shown) => ({ ...shown, visible: false }))
+    registry.update(toastState, (shown) => ({ ...shown, visible: false }))
   }
-  toastState.setState(() => ({
+  registry.set(toastState, {
     message,
     visible: true,
     ...(action && {
@@ -252,7 +251,7 @@ function toast(message: string, action?: { label: string; run: () => void }, ms 
         },
       },
     }),
-  }))
+  })
   toastTimer = setTimeout(hide, ms)
 }
 
@@ -269,9 +268,9 @@ const mini = createMiniMonthState()
 
 // Whether the accounts can be reached. The main process knows from its requests; the browser knows at once
 // when the Mac loses its connection.
-const syncStatus = createStore<SyncStatus>({ state: 'ok', lastSuccess: null, message: '' })
+const syncStatus = keptAtom<SyncStatus>({ state: 'ok', lastSuccess: null, message: '' })
 window.calendar.onSyncStatus((status) => {
-  syncStatus.setState(() => status)
+  registry.set(syncStatus, status)
 })
 /** Asks the accounts again; stored events stay on screen until they answer. */
 function syncNow(): void {
@@ -281,11 +280,11 @@ function syncNow(): void {
 const loadCalendars = async (): Promise<unknown> => Promise.all([loadMacCalendars(), refreshAccounts(), loadFeeds()])
 // Shorter than this, the turning icon would not be seen.
 const REFRESH_SHOWN_MS = 600
-const refreshing = createStore(false)
+const refreshing = keptAtom(false)
 /** The user asks for everything again: the accounts, the links and the calendars on this Mac. */
 async function refresh(): Promise<void> {
-  if (refreshing.get()) return
-  refreshing.setState(() => true)
+  if (registry.get(refreshing)) return
+  registry.set(refreshing, true)
   await Promise.allSettled([
     window.calendar.refresh(),
     loadCalendars(),
@@ -293,12 +292,12 @@ async function refresh(): Promise<void> {
       setTimeout(resolve, REFRESH_SHOWN_MS)
     }),
   ])
-  refreshing.setState(() => false)
+  registry.set(refreshing, false)
 }
 window.calendar.onRefresh(() => {
   void refresh()
 })
-const shownDates = createStore<ShownDates | null>(null)
+const shownDates = keptAtom<ShownDates | null>(null)
 
 const viewRef = createRef<CalendarHandle>()
 const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
@@ -339,10 +338,10 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
     void actions.create(start, end, allDay)
   },
   onErrors: (errors) => {
-    sources.eventErrors.setState(() => errors)
+    registry.set(sources.eventErrors, errors)
   },
   onDatesChange: (dates) => {
-    shownDates.setState(() => dates)
+    registry.set(shownDates, dates)
     const { type, start, end, current } = dates
     writeSetting(VIEW_KEY, type)
     // A month is already obvious in the mini calendar; highlight only weeks and days.
@@ -362,7 +361,11 @@ const shortcuts: ShortcutDeps = {
 }
 const connection: ComponentProps<typeof App>['connection'] = {
   onOffline: () => {
-    syncStatus.setState((now) => ({ ...now, state: 'offline', message: 'This Mac has no connection' }))
+    registry.update(syncStatus, (now): SyncStatus => ({
+      ...now,
+      state: 'offline',
+      message: 'This Mac has no connection',
+    }))
   },
   onOnline: syncNow,
   onMinuteInView: () => {
@@ -373,84 +376,85 @@ const connection: ComponentProps<typeof App>['connection'] = {
 // The whole window is drawn first, at once, so the calendar can be steered from the next line on.
 flushSync(() => {
   createRoot(byId('root', HTMLDivElement)).render(
-    <App
-      queryClient={queryClient}
-      calendar={{ options: calendarOptions, handle: viewRef }}
-      shortcuts={shortcuts}
-      EventPopover={popover.Popover}
-      connection={connection}
-      settings={settings}
-      sidebarPeeking={sidebarPeeking}
-      toast={toastState}
-      miniMonth={mini}
-      onPickDate={(date) => {
-        view.gotoDate(date)
-      }}
-      onCalendarMenu={(sourceId, anchor) => {
-        void menus.forCalendar(sourceId, anchor)
-      }}
-      sync={syncStatus}
-      refreshing={refreshing}
-      onDropFile={importDropped}
-      onRetrySync={() => {
-        void refresh()
-      }}
-      onSignInAgain={(account) => {
-        void signInAgain(account)
-      }}
-      sources={{
-        sources,
-        onAddAccount: (provider) => {
-          void addAccount(provider)
-        },
-        onRemoveAccount: (account) => {
-          void removeAccount(account)
-        },
-        onAdd: () => {
-          void accountFlow(false)
-        },
-        onLookUpPerson: (address) => {
-          void lookUpPerson(address, true)
-        },
-        onRemovePerson: (sourceId) => {
-          void changePeople(async () => window.calendar.removePerson(sourceId))
-        },
-        onSavePerson: (sourceId) => {
-          void changePeople(async () => window.calendar.savePerson(sourceId))
-        },
-        onRemoveFeed: (feed) => {
-          void removeFeed(feed)
-        },
-        onColor: (sourceId, anchor) => {
-          void changeColor(sourceId, anchor)
-        },
-        onImport: (sourceId) => {
-          void chooseAndImport(sourceId)
-        },
-        onRequestMacAccess: () => {
-          void requestMacAccess()
-        },
-        onOpenMacSettings: () => {
-          void window.calendar.openMacPrivacySettings()
-        },
-      }}
-      topBar={{
-        dates: shownDates,
-        onToday: () => {
-          view.today()
-        },
-        onPrevious: () => {
-          view.prev()
-        },
-        onNext: () => {
-          view.next()
-        },
-        onView: (name) => {
-          view.changeView(name)
-        },
-        onToggleSidebar: toggleSidebar,
-      }}
-    />,
+    <RegistryContext value={registry}>
+      <App
+        calendar={{ options: calendarOptions, handle: viewRef }}
+        shortcuts={shortcuts}
+        EventPopover={popover.Popover}
+        connection={connection}
+        settings={settings}
+        sidebarPeeking={sidebarPeeking}
+        toast={toastState}
+        miniMonth={mini}
+        onPickDate={(date) => {
+          view.gotoDate(date)
+        }}
+        onCalendarMenu={(sourceId, anchor) => {
+          void menus.forCalendar(sourceId, anchor)
+        }}
+        sync={syncStatus}
+        refreshing={refreshing}
+        onDropFile={importDropped}
+        onRetrySync={() => {
+          void refresh()
+        }}
+        onSignInAgain={(account) => {
+          void signInAgain(account)
+        }}
+        sources={{
+          sources,
+          onAddAccount: (provider) => {
+            void addAccount(provider)
+          },
+          onRemoveAccount: (account) => {
+            void removeAccount(account)
+          },
+          onAdd: () => {
+            void accountFlow(false)
+          },
+          onLookUpPerson: (address) => {
+            void lookUpPerson(address, true)
+          },
+          onRemovePerson: (sourceId) => {
+            void changePeople(async () => window.calendar.removePerson(sourceId))
+          },
+          onSavePerson: (sourceId) => {
+            void changePeople(async () => window.calendar.savePerson(sourceId))
+          },
+          onRemoveFeed: (feed) => {
+            void removeFeed(feed)
+          },
+          onColor: (sourceId, anchor) => {
+            void changeColor(sourceId, anchor)
+          },
+          onImport: (sourceId) => {
+            void chooseAndImport(sourceId)
+          },
+          onRequestMacAccess: () => {
+            void requestMacAccess()
+          },
+          onOpenMacSettings: () => {
+            void window.calendar.openMacPrivacySettings()
+          },
+        }}
+        topBar={{
+          dates: shownDates,
+          onToday: () => {
+            view.today()
+          },
+          onPrevious: () => {
+            view.prev()
+          },
+          onNext: () => {
+            view.next()
+          },
+          onView: (name) => {
+            view.changeView(name)
+          },
+          onToggleSidebar: toggleSidebar,
+        }}
+      />
+    </RegistryContext>,
   )
 })
 
@@ -485,11 +489,11 @@ window.calendar.onShowEvent(() => {
 })
 
 // The sidebar's order decides which copy of an event is on top of its stack.
-sources.order.subscribe(() => {
+registry.subscribe(sources.order, () => {
   view.redraw()
 })
 // Showing or hiding a calendar draws the calendar again from the events it already has.
-sources.hidden.subscribe(() => {
+registry.subscribe(sources.hidden, () => {
   view.redraw()
 })
 
@@ -693,8 +697,7 @@ await loadCalendars()
 // MyCal was opened with a file: the calendars it can go to are known now.
 void importing(window.calendar.takeImportFile())
 // After a reload of the window, the main process already knows whether the accounts answer.
-const knownStatus = await window.calendar.syncStatus()
-syncStatus.setState(() => knownStatus)
+registry.set(syncStatus, await window.calendar.syncStatus())
 
 // A window opened by a click on a notification starts on that event.
 await showNotifiedEvent()
@@ -730,6 +733,6 @@ async function accountFlow(firstRun: boolean): Promise<void> {
 // is also a "not now". Someone who has calendars here already, or answered macOS before, is not new.
 if (readSetting(WELCOME_SEEN_KEY) === null) {
   writeSetting(WELCOME_SEEN_KEY, 'yes')
-  const macAccess = queryClient.getQueryData<MacCalendars>(macCalendarsQuery.queryKey)?.access
+  const macAccess = registry.get(macCalendarsAnswer)?.access
   if (sources.calendars().length === 0 && macAccess === 'notDetermined') await accountFlow(true)
 }

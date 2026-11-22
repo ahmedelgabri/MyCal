@@ -1,5 +1,5 @@
-import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
-import { useSelector, type ReadonlyStore, type Store } from '@tanstack/react-store'
+import { useAtom, useAtomValue } from '@effect/atom-react'
+import type { Atom } from 'effect/reactivity'
 import { useEffect, type ComponentProps, type JSX, useLayoutEffect, useState } from 'react'
 
 import type { AccountWithCalendars, SyncStatus } from '../shared/types'
@@ -12,6 +12,7 @@ import { Sky } from './kit/window/Sky'
 import { useMenuPointer } from './Menu'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
 import { Popups } from './popup'
+import { registry } from './registry'
 import type { Settings, SettingsStore } from './settings'
 import { useShortcuts, type ShortcutDeps } from './shortcuts'
 import { SignedOutBanner } from './SignedOutBanner'
@@ -28,20 +29,19 @@ export interface ToastState {
 }
 
 interface Props {
-  queryClient: QueryClient
   settings: SettingsStore
   /** A hidden sidebar that is showing because the pointer reached the window's edge. */
-  sidebarPeeking: Store<boolean>
-  toast: Pick<ReadonlyStore<ToastState>, 'get' | 'subscribe'>
+  sidebarPeeking: Atom.Writable<boolean>
+  toast: Atom.Atom<ToastState>
   miniMonth: MiniMonthState
   onPickDate: (date: Date) => void
   /** A right-click on a calendar row in the sidebar. */
   onCalendarMenu: (sourceId: string, anchor: DOMRect) => void
   sources: CalendarSourcesProps
   /** Whether the accounts can be reached, for the line at the bottom of the sidebar. */
-  sync: Pick<ReadonlyStore<SyncStatus>, 'get' | 'subscribe'>
+  sync: Atom.Atom<SyncStatus>
   /** True while a refresh the user asked for runs. */
-  refreshing: Pick<ReadonlyStore<boolean>, 'get' | 'subscribe'>
+  refreshing: Atom.Atom<boolean>
   onRetrySync: () => void
   /** An .ics file was dropped on the window. Must stay the same function. */
   onDropFile: (name: string, text: string) => void
@@ -74,16 +74,16 @@ function useConnection({ onOffline, onOnline, onMinuteInView }: Props['connectio
 }
 
 /** A sidebar that came back at the window's edge goes as soon as the pointer is anywhere outside it. */
-function useSidebarPeek(peeking: Store<boolean>): void {
+function useSidebarPeek(peeking: Atom.Writable<boolean>): void {
   useEffect(() => {
     const stopped = new AbortController()
     document.addEventListener(
       'mousemove',
       (e) => {
-        if (!peeking.get()) return
+        if (!registry.get(peeking)) return
         const target = e.target instanceof Element ? e.target : null
         // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
-        if (!target?.closest('.sidebar, .sidebar-edge, [data-color-picker]')) peeking.setState(() => false)
+        if (!target?.closest('.sidebar, .sidebar-edge, [data-color-picker]')) registry.set(peeking, false)
       },
       { signal: stopped.signal },
     )
@@ -212,7 +212,7 @@ function useNarrow(): boolean {
 
 export function App(props: Props): JSX.Element {
   const { settings, sidebarPeeking } = props
-  const all = useSelector(settings.state)
+  const all = useAtomValue(settings.state)
   const { sidebarSide, revealSidebarAtEdge, use24Hour } = all
   const narrow = useNarrow()
   // A narrow window hides the sidebar by itself; the setting stays as the user left it.
@@ -223,7 +223,7 @@ export function App(props: Props): JSX.Element {
   // The real sunrise and sunset of today, when the user asked for them and macOS gave the place.
   const sun =
     all.realSun && all.sunPlace ? sunTimes(new Date(), all.sunPlace.latitude, all.sunPlace.longitude) : undefined
-  const peeking = useSelector(sidebarPeeking)
+  const [peeking, setPeeking] = useAtom(sidebarPeeking)
   const right = sidebarSide === 'right'
   const classes = [
     'app',
@@ -231,7 +231,7 @@ export function App(props: Props): JSX.Element {
     sidebarHidden && 'is-sidebar-hidden',
     sidebarHidden && peeking && 'is-sidebar-peeking',
   ].filter(Boolean)
-  const toast = useSelector(props.toast)
+  const toast = useAtomValue(props.toast)
   useShortcuts(props.shortcuts)
   useConnection(props.connection)
   useSidebarPeek(sidebarPeeking)
@@ -240,7 +240,7 @@ export function App(props: Props): JSX.Element {
   const { EventPopover } = props
 
   return (
-    <QueryClientProvider client={props.queryClient}>
+    <>
       <div className={classes.join(' ')} id="app">
         {all.sky && <Sky hour={hour} sun={sun} />}
         <aside
@@ -291,7 +291,7 @@ export function App(props: Props): JSX.Element {
           className={`sidebar-edge${right ? ' is-right' : ''}`}
           id="sidebar-edge"
           onMouseEnter={() => {
-            sidebarPeeking.setState(() => true)
+            setPeeking(true)
           }}
         />
       )}
@@ -304,6 +304,6 @@ export function App(props: Props): JSX.Element {
       >
         {toast.message}
       </Toast>
-    </QueryClientProvider>
+    </>
   )
 }

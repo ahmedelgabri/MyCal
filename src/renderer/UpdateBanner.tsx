@@ -1,9 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
-import { useSelector } from '@tanstack/react-store'
+import { useAtomValue } from '@effect/atom-react'
+import { AsyncResult } from 'effect/reactivity'
 import { useEffect, useState, type JSX } from 'react'
 
 import type { Update } from '../shared/types'
-import { versionQuery } from './app-version'
+import { versionAtom } from './app-version'
 import { Button, buttonClass } from './kit/Button'
 import { Cross } from './kit/icons'
 import { Banner } from './kit/Notice'
@@ -38,10 +38,10 @@ function useUpdate(enabled: boolean): Update | null {
 
 /** One line above the calendar when a newer MyCal is out: where to get it, and how with Homebrew. */
 export function UpdateBanner({ settings }: { settings: SettingsStore }): JSX.Element | null {
-  const { checkForUpdates } = useSelector(settings.state)
+  const { checkForUpdates } = useAtomValue(settings.state)
   const update = useUpdate(checkForUpdates)
   const [dismissed, setDismissed] = useState(() => readSetting(DISMISSED_KEY))
-  const current = useQuery(versionQuery).data ?? ''
+  const current = AsyncResult.getOrElse(useAtomValue(versionAtom), () => '')
 
   if (!update || update.version === dismissed) return null
   const { command } = update

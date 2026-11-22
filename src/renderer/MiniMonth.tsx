@@ -1,32 +1,34 @@
-import { createStore, useSelector, type Store } from '@tanstack/react-store'
+import { useAtom, useAtomValue } from '@effect/atom-react'
+import type { Atom } from 'effect/reactivity'
 import type { JSX } from 'react'
 
 import { startOfDay } from './dates'
 import { MiniMonth as MiniMonthView } from './kit/window/MiniMonth'
+import { keptAtom, registry } from './registry'
 import type { SettingsStore } from './settings'
 
 /** What the mini month shows: its month, and the main view's range to highlight, if any. */
 export interface MiniMonthState {
-  shown: Store<Date>
-  range: Store<{ start: Date; end: Date } | null>
+  shown: Atom.Writable<Date>
+  range: Atom.Atom<{ start: Date; end: Date } | null>
   /** Highlights the main view's range, if any, and follows it to its month. */
   show: (current: Date, visible: { start: Date; end: Date } | null) => void
 }
 
 export function createMiniMonthState(): MiniMonthState {
-  const shown = createStore(new Date())
-  const range = createStore<{ start: Date; end: Date } | null>(null)
+  const shown = keptAtom(new Date())
+  const range = keptAtom<{ start: Date; end: Date } | null>(null)
   return {
     shown,
     range,
     show(current, visible) {
-      range.setState(() => visible && { start: startOfDay(visible.start), end: visible.end })
-      shown.setState(() => current)
+      registry.set(range, visible && { start: startOfDay(visible.start), end: visible.end })
+      registry.set(shown, current)
     },
   }
 }
 
-/** The mini month with what the stores hold. */
+/** The mini month with what the atoms hold. */
 export function MiniMonth({
   state: { shown, range },
   settings,
@@ -36,16 +38,15 @@ export function MiniMonth({
   settings: SettingsStore
   onPick: (date: Date) => void
 }): JSX.Element {
-  const { weekStart, showWeekNumbers } = useSelector(settings.state)
+  const { weekStart, showWeekNumbers } = useAtomValue(settings.state)
+  const [month, setMonth] = useAtom(shown)
   return (
     <MiniMonthView
-      month={useSelector(shown)}
-      highlighted={useSelector(range)}
+      month={month}
+      highlighted={useAtomValue(range)}
       weekStart={weekStart}
       showWeekNumbers={showWeekNumbers}
-      onMonth={(month) => {
-        shown.setState(() => month)
-      }}
+      onMonth={setMonth}
       onPick={onPick}
     />
   )

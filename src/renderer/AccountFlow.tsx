@@ -1,9 +1,9 @@
-import { useSelector } from '@tanstack/react-store'
+import { useAtomValue } from '@effect/atom-react'
 import { useEffect, useRef, useState, type JSX } from 'react'
 
 import { startMs } from '../shared/event-time'
 import { NO_CALENDAR_ACCESS } from '../shared/messages'
-import type { AccountsResult, FeedPreview, MacCalendars } from '../shared/types'
+import type { FeedPreview, MacCalendars } from '../shared/types'
 import { openColorPicker } from './ColorPicker'
 import { startOfDay } from './dates'
 import { errorText } from './errors'
@@ -27,8 +27,9 @@ import {
 import { GUIDE_URL } from './kit/forms/GoogleForm'
 import { addDays, startOfWeek } from './panning'
 import { openPopup } from './popup'
+import { registry } from './registry'
 import type { SettingsStore } from './settings'
-import { accountsQuery, macAccountName, macCalendarsQuery, type Sources } from './sources'
+import { accountsAnswer, macAccountName, macCalendarsAnswer, type Sources } from './sources'
 
 export interface AccountFlowDeps {
   settings: SettingsStore
@@ -87,11 +88,10 @@ function foundNote({ events, next }: FeedPreview): string {
   return `${counted(events, 'event')} in the next year, the next one on ${day}`
 }
 
-const macAccess = (sources: Sources): MacCalendars['access'] | undefined =>
-  sources.client.getQueryData<MacCalendars>(macCalendarsQuery.queryKey)?.access
+const macAccess = (): MacCalendars['access'] | undefined => registry.get(macCalendarsAnswer)?.access
 
-const macGroups = (sources: Sources): PickGroup[] => {
-  const calendars = sources.client.getQueryData<MacCalendars>(macCalendarsQuery.queryKey)?.calendars ?? []
+const macGroups = (): PickGroup[] => {
+  const calendars = registry.get(macCalendarsAnswer)?.calendars ?? []
   return [...new Set(calendars.map((calendar) => calendar.account))].map((account) => {
     const own = calendars.filter((calendar) => calendar.account === account)
     return {
@@ -103,7 +103,7 @@ const macGroups = (sources: Sources): PickGroup[] => {
 }
 
 const googleGroups = (sources: Sources, accountId: string): PickGroup[] =>
-  (sources.client.getQueryData<AccountsResult>(accountsQuery.queryKey)?.accounts ?? [])
+  (registry.get(accountsAnswer)?.accounts ?? [])
     .filter((account) => account.id === accountId)
     .map((account) => ({
       name: account.email,
@@ -129,8 +129,8 @@ function Steps({
 }): JSX.Element {
   const { settings, sources } = deps
   // What MyCal has already, so the steps that ask for it are left out.
-  const [known, setKnown] = useState({ mac: macAccess(sources) === 'granted', client: false })
-  const all = useSelector(settings.state)
+  const [known, setKnown] = useState({ mac: macAccess() === 'granted', client: false })
+  const all = useAtomValue(settings.state)
   const [source, setSource] = useState<Source>('mac')
   const [step, setStep] = useState<Step>({ at: 'start' })
   // Kept with the step it happened on, so it goes away with that step.
@@ -176,7 +176,7 @@ function Steps({
         setStep({ at: 'mac-refused' })
         return
       }
-      const groups = macGroups(sources)
+      const groups = macGroups()
       pick(groups, `On this Mac, in ${counted(groups.length, 'account')}.`)
     } catch (error) {
       setFailure({ on, text: errorText(error) })

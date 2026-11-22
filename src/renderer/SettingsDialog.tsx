@@ -1,16 +1,19 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSelector } from '@tanstack/react-store'
-import type { JSX } from 'react'
+import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
+import { Option } from 'effect'
+import { AsyncResult, Atom } from 'effect/reactivity'
+import { useEffect, type JSX } from 'react'
 
 import type { GoogleClientStatus, MacPlace } from '../shared/types'
-import { versionQuery } from './app-version'
+import { versionAtom } from './app-version'
+import { askMain } from './asked-list'
 import { openGoogleSetup } from './GoogleSetup'
 import { enableGuestSuggestions } from './GuestSuggestions'
 import { SettingsForm } from './kit/forms/SettingsForm'
 import type { AccountLine, GoogleProjectLine, SettingsActions } from './kit/forms/SettingsForm'
 import { openPopup } from './popup'
+import { registry } from './registry'
 import type { SettingsStore } from './settings'
-import { accountsQuery, feedsQuery, macAccountName, macCalendarsQuery } from './sources'
+import { accountsAnswer, feedsAnswer, macAccountName, macCalendarsAnswer } from './sources'
 
 /** The place macOS gave, or null when it gave none. */
 export const placeOf = ({ latitude, longitude }: MacPlace): { latitude: number; longitude: number } | null =>
@@ -68,9 +71,9 @@ export interface Removers {
 
 /** What MyCal reads: each account, the calendars of this Mac, and each calendar from a link. */
 function useAccountLines({ removeAccount, removeFeed }: Removers): AccountLine[] {
-  const accounts = useQuery(accountsQuery).data?.accounts ?? []
-  const mac = useQuery(macCalendarsQuery).data?.calendars ?? []
-  const feeds = useQuery(feedsQuery).data ?? []
+  const accounts = useAtomValue(accountsAnswer)?.accounts ?? []
+  const mac = useAtomValue(macCalendarsAnswer)?.calendars ?? []
+  const feeds = useAtomValue(feedsAnswer) ?? []
   const [first = '', ...others] = [...new Set(mac.map((calendar) => macAccountName(calendar.account)))]
   return [
     ...accounts.map((account) => ({
@@ -110,9 +113,19 @@ function useAccountLines({ removeAccount, removeFeed }: Removers): AccountLine[]
   ]
 }
 
-const googleClientQuery = {
-  queryKey: ['google-client'],
-  queryFn: async (): Promise<GoogleClientStatus> => window.calendar.googleClient(),
+/** MyCal's Google project. It can change outside Settings too, from "Add an account". */
+const googleClientAtom = Atom.keepAlive(Atom.make(askMain(async () => window.calendar.googleClient())))
+// Asked again while Settings shows, when the window comes back into view.
+const shownGoogleClient = Atom.refreshOnWindowFocus(googleClientAtom)
+
+/** Asks for the Google project again each time Settings opens; the one known shows meanwhile. */
+function useGoogleClient(): GoogleClientStatus | undefined {
+  const refresh = useAtomRefresh(googleClientAtom)
+  useEffect(() => {
+    // The first read asks already.
+    if (!AsyncResult.isInitial(registry.get(googleClientAtom))) refresh()
+  }, [refresh])
+  return Option.getOrUndefined(AsyncResult.value(useAtomValue(shownGoogleClient)))
 }
 
 /** "4821…apps.googleusercontent.com": enough of a client ID to know which one it is. */
@@ -136,11 +149,11 @@ function SettingsDialog({
   removers: Removers
   onClose: () => void
 }): JSX.Element {
-  const client = useQueryClient()
   const actions = actionsFor(store)
+  const refreshProject = useAtomRefresh(googleClientAtom)
   return (
     <SettingsForm
-      settings={useSelector(store.state)}
+      settings={useAtomValue(store.state)}
       onChange={(change) => {
         store.update(change)
       }}
@@ -148,12 +161,12 @@ function SettingsDialog({
         ...actions,
         openGoogleSetup: () => {
           // The row shows the client ID, so it is read again once the form closes.
-          void openGoogleSetup().then(async () => client.invalidateQueries(googleClientQuery))
+          void openGoogleSetup().then(refreshProject)
         },
       }}
       accounts={useAccountLines(removers)}
-      project={projectLine(useQuery(googleClientQuery).data)}
-      version={useQuery(versionQuery).data ?? ''}
+      project={projectLine(useGoogleClient())}
+      version={AsyncResult.getOrElse(useAtomValue(versionAtom), () => '')}
       onClose={onClose}
     />
   )
