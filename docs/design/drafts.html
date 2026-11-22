@@ -659,7 +659,7 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
 
   <section class="shot" id="tight">
     <h2>Tight places in the time grid: the pointer</h2>
-    <p>The three things you do with the pointer: move, resize and draw a new event. The time zone columns, the shaded hours and the line for now are built; see the mockup.</p>
+    <p>The three things you do with the pointer: move, resize and draw a new event. The time zone columns, the shaded hours and the line for now are built, but for the paler second time zone (below); see the mockup.</p>
     <div class="panel tight">
       <div class="heads"><div class="zone-name">SF</div><div class="zone-name">AMS</div><div class="head">Mon<b>16</b></div><div class="head">Tue<b>17</b></div><div class="head">Wed<b>18</b></div><div class="head">Thu<b>19</b></div><div class="head today">Fri<b>20</b></div></div>
       <div class="grid" id="tight-grid"></div>
@@ -671,32 +671,228 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
     </div>
   </section>
 
+  <section class="shot" id="zones">
+    <h2>Tight places in the time grid: a second time zone</h2>
+    <p>The column of the other time zone is paler than the one of this Mac. Today MyCal draws every time zone column in the same gray.</p>
+    <div class="panel tight">
+      <div class="heads"><div class="zone-name">SF</div><div class="zone-name">AMS</div><div class="head">Mon<b>16</b></div><div class="head">Tue<b>17</b></div><div class="head">Wed<b>18</b></div><div class="head">Thu<b>19</b></div><div class="head today">Fri<b>20</b></div></div>
+      <div class="grid" id="zones-grid"></div>
+      <div class="callouts">
+        <div><b>Time zones.</b> The second column is paler, so the eye lands on your own time first.</div>
+      </div>
+    </div>
+  </section>
+
   <section class="shot" id="open">
     <h2>The open event</h2>
     <p>The event whose details are shown stands out from the others, in the time grid and in the month view.</p>
     <div class="panel">
       <div class="kinds" style="grid-template-columns:repeat(2,minmax(0,1fr))">
-        <div class="kind"><div class="ev picked demo" style="--ev:var(--ev-blue)"><b>Interview with Analog</b><small>12:00 – 13:00</small></div><b>Open</b><span>The event whose details are shown: a ring and a soft shadow.</span></div>
-        <div class="kind"><div class="month" style="grid-template-columns:1fr;margin:0"><div class="cell" style="min-height:0"><i>20</i><div class="line-ev" style="--ev:var(--ev-blue);background:var(--selected)"><i></i><span>12:00</span><b>Interview with Analog</b></div><div class="line-ev" style="--ev:var(--ev-green)"><i></i><span>16:00</span><b>Friday demo</b></div></div></div><b>Open, in the month view</b><span>The line of the open event has the selection's ground.</span></div>
+        <div class="kind"><div class="ev picked demo" style="--ev:var(--ev-blue)"><b>Launch planning</b><small>12:00 – 13:00</small></div><b>Open</b><span>The event whose details are shown: a ring and a soft shadow.</span></div>
+        <div class="kind"><div class="month" style="grid-template-columns:1fr;margin:0"><div class="cell" style="min-height:0"><i>20</i><div class="line-ev" style="--ev:var(--ev-blue);background:var(--selected)"><i></i><span>12:00</span><b>Launch planning</b></div><div class="line-ev" style="--ev:var(--ev-green)"><i></i><span>16:00</span><b>Friday demo</b></div></div></div><b>Open, in the month view</b><span>The line of the open event has the selection's ground.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="shot" id="kinds">
+    <h2>Every kind of event: out of office and focus time</h2>
+    <p>An icon says what kind of time it is. Today MyCal draws these two like any other event, with the title only; of the special types, only a working location has an icon.</p>
+    <div class="panel">
+      <div class="kinds">
+        <div class="kind"><div class="ev" style="--ev:var(--ev-red)"><b><svg class="i"><use href="#i-away"/></svg>Out of office</b><small>09:00 – 18:00</small></div><b>Out of office</b><span>An icon in front of the title. Invitations in it are declined.</span></div>
+        <div class="kind"><div class="ev" style="--ev:var(--ev-violet)"><b><svg class="i"><use href="#i-focus"/></svg>Focus time</b><small>09:00 – 11:00</small></div><b>Focus time</b><span>An icon in front of the title.</span></div>
       </div>
     </div>
   </section>
 
   <section class="shot" id="motion">
-    <h2>Motion: another week</h2>
-    <p>Use the arrows. The days travel in the direction of time. With animations off, the week is replaced in place. The calendar does not animate from week to week yet; the other motion is built, see the mockup.</p>
+    <h2>Motion: switches, and another week</h2>
+    <p>Two kinds of motion that MyCal does not have yet: the calendar check and the segmented switch as they change, and the calendar from week to week. The other motion is built; see the mockup.</p>
     <div class="mo-bar">
       <label>Animations</label><div class="seg" id="mo-mode"><button data-v="system" aria-pressed="true">Follow macOS</button><button data-v="on" aria-pressed="false">On</button><button data-v="off" aria-pressed="false">Off</button></div>
       <label>Feel</label><div class="seg" id="mo-feel"><button data-v="natural" aria-pressed="true">Natural</button><button data-v="snappy" aria-pressed="false">Snappy</button></div>
     </div>
     <div class="mo-grid">
       <figure class="mo"><div class="backdrop mo-stage">
+        <div class="mo-ctl">
+          <div data-flip><span class="toggle on"></span>All day</div>
+          <div data-flip style="--ev:var(--ev-green)"><span class="check"><svg viewBox="0 0 16 16"><use href="#i-check"/></svg></span>Team offsites</div>
+          <div class="seg mo-seg" style="--i:1;cursor:pointer"><i></i><button>Day</button><button class="cur">Week</button><button>Month</button></div>
+        </div>
+      </div><figcaption><b>Switches.</b>Click each one. The answer to a click is always the shortest motion. Today only the switch moves; the calendar check and the segmented switch change at once.</figcaption></figure>
+      <figure class="mo"><div class="backdrop mo-stage">
         <div class="mo-nav"><b id="mo-wk-name"></b><button class="btn icon" data-step="-1"><svg class="i"><use href="#i-chev-l"/></svg></button><button class="btn icon" data-step="1"><svg class="i"><use href="#i-chev-r"/></svg></button></div>
         <div class="mo-week"><div class="mo-strip" id="mo-strip" style="--i:1"></div></div>
       </div><figcaption><b>Another week.</b>Use the arrows. The days travel in the direction of time. With animations off, the week is replaced in place.</figcaption></figure>
     </div>
   </section>
-<!-- drafts-from-forms -->
+
+  <section class="shot" id="forms">
+    <h2>The event form</h2>
+    <p>Parts of the event form that MyCal does not have yet. The rest of each form is built; see Every form in the mockup.</p>
+    <div class="fgrid">
+
+      <figure>
+        <div class="backdrop"><div class="pop dialog">
+          <input class="title-input" placeholder="Add title">
+          <div class="form">
+            <svg class="i"><use href="#i-text"/></svg>
+            <div class="seg"><button aria-pressed="true">Event</button><button>Out of office</button><button>Focus time</button><button>Working location</button></div>
+            <svg class="i"><use href="#i-clock"/></svg>
+            <div class="split"><button class="field"><span class="grow">Tue 24 Nov 2026</span></button><button class="field time">14:00</button><span class="faint">to</span><button class="field time">15:00</button><span class="muted" style="display:flex;gap:6px;align-items:center;margin-left:6px"><span class="toggle"></span>All day</span></div>
+            <svg class="i"><use href="#i-cal"/></svg>
+            <button class="field" style="--ev:var(--ev-blue)"><span class="dot"></span><span class="grow">Work <span class="faint">lena@studio.example</span></span><svg class="i faint"><use href="#i-updown"/></svg></button>
+            <svg class="i"><use href="#i-repeat"/></svg>
+            <button class="field"><span class="grow">Does not repeat</span><svg class="i faint"><use href="#i-updown"/></svg></button>
+            <svg class="i"><use href="#i-user"/></svg>
+            <div class="split"><span class="muted">Show as</span><div class="seg"><button aria-pressed="true">Busy</button><button>Free</button></div></div>
+            <svg class="i"><use href="#i-pin"/></svg>
+            <button class="field"><span class="grow faint">Add location</span></button>
+            <svg class="i"><use href="#i-people"/></svg>
+            <div class="field" style="flex-wrap:wrap;padding:4px 6px;gap:5px"><span class="chip"><i style="background:#c2569a">MO</i>maya@client.example</span><span class="faint" style="padding-left:4px">Add a guest by mail address</span></div>
+            <svg class="i up"><use href="#i-text"/></svg>
+            <div class="field area"><span class="faint">Add description</span></div>
+          </div>
+          <div class="foot"><span class="spacer"></span><button class="btn">Cancel</button><button class="btn primary">Save</button></div>
+        </div></div>
+        <figcaption><b>Every field at once.</b>The type switch, Show as and the description are always in the form, with no “More options”. Today they wait behind “More options”, and the form shows them by itself only for an event that has a description or is free.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="backdrop"><div class="pop dialog">
+          <input class="title-input" value="Design review">
+          <div class="form">
+            <svg class="i"><use href="#i-clock"/></svg>
+            <div class="split"><button class="field"><span class="grow">Tue 24 Nov 2026</span></button><button class="field time">14:00</button><span class="faint">to</span><button class="field time">15:00</button><span class="muted" style="display:flex;gap:6px;align-items:center;margin-left:6px"><span class="toggle"></span>All day</span></div>
+            <svg class="i"><use href="#i-cal"/></svg>
+            <button class="field" style="--ev:var(--ev-blue)"><span class="dot"></span><span class="grow">Work <span class="faint">lena@studio.example</span></span><svg class="i faint"><use href="#i-updown"/></svg></button>
+            <svg class="i"><use href="#i-repeat"/></svg>
+            <button class="field"><span class="grow">Does not repeat</span><svg class="i faint"><use href="#i-updown"/></svg></button>
+            <svg class="i"><use href="#i-pin"/></svg>
+            <button class="field"><span class="grow faint">Add a place or a link</span></button>
+            <svg class="i"><use href="#i-people"/></svg>
+            <div class="field" style="flex-wrap:wrap;padding:4px 6px;gap:5px"><span class="chip"><i style="background:#c2569a">MO</i>maya@client.example</span><span class="chip"><i style="background:#1e8e5a">JS</i>jonas@studio.example</span><span class="faint" style="padding-left:4px">Add a guest</span></div>
+          </div>
+          <div class="foot"><button class="btn quiet">More options</button><span class="spacer"></span><button class="btn">Cancel</button><button class="btn primary">Save</button></div>
+        </div></div>
+        <figcaption><b>Guests as chips.</b>Each guest is a chip with the person's initials, in the same field where you type the next one. Today the field is a search box, and the guests are a list under it, each with a Remove button.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="backdrop"><div class="pop dialog">
+          <h3>Working location</h3>
+          <div class="form">
+            <svg class="i"><use href="#i-text"/></svg>
+            <div class="seg"><button>Event</button><button>Out of office</button><button>Focus time</button><button aria-pressed="true">Working location</button></div>
+            <svg class="i"><use href="#i-clock"/></svg>
+            <div class="split"><button class="field"><span class="grow">Fri 27 Nov 2026</span></button><span class="faint">to</span><button class="field"><span class="grow">Fri 27 Nov 2026</span></button><span class="muted" style="display:flex;gap:6px;align-items:center;margin-left:6px"><span class="toggle on"></span>All day</span></div>
+            <svg class="i"><use href="#i-cal"/></svg>
+            <button class="field" style="--ev:var(--ev-blue)"><span class="dot"></span><span class="grow">Work <span class="faint">lena@studio.example</span></span><svg class="i faint"><use href="#i-updown"/></svg></button>
+            <svg class="i"><use href="#i-office"/></svg>
+            <div class="split"><div class="seg"><button>Home</button><button aria-pressed="true">Office</button><button>Other</button></div><button class="field focus"><span class="grow">Studio, Keizersgracht</span></button></div>
+          </div>
+          <div class="foot"><span class="spacer"></span><button class="btn">Cancel</button><button class="btn primary">Save</button></div>
+        </div></div>
+        <figcaption><b>Working location as a switch.</b>Home, Office or Other is a switch you see whole, with the name of the place next to it. With Home, the name field is not there. Today the place is a list: Home, Office or Other location.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="backdrop"><div class="pop dialog">
+          <input class="title-input" value="Design review">
+          <div class="form">
+            <svg class="i"><use href="#i-clock"/></svg>
+            <div class="split"><button class="field"><span class="grow">Tue 24 Nov 2026</span></button><button class="field time">15:00</button><span class="faint">to</span><button class="field time bad">14:00</button><span class="muted" style="display:flex;gap:6px;align-items:center;margin-left:6px"><span class="toggle"></span>All day</span></div>
+            <div class="err">The event must end after it starts.</div>
+            <svg class="i"><use href="#i-cal"/></svg>
+            <button class="field" style="--ev:var(--ev-blue)"><span class="dot"></span><span class="grow">Work <span class="faint">lena@studio.example</span></span><svg class="i faint"><use href="#i-updown"/></svg></button>
+            <svg class="i"><use href="#i-people"/></svg>
+            <div class="field bad" style="flex-wrap:wrap;padding:4px 6px;gap:5px"><span class="chip"><i style="background:#c2569a">MO</i>maya@client.example</span><span style="padding-left:4px">jonas@studio</span></div>
+            <div class="err">“jonas@studio” is not a mail address.</div>
+          </div>
+          <div class="foot"><span class="spacer"></span><button class="btn">Cancel</button><button class="btn primary">Save</button></div>
+        </div></div>
+        <figcaption><b>Every wrong field at once.</b>Each wrong field has the red line and its message under it, all at the same time. The form stays open and keeps what you typed. Today MyCal shows one message at a time: you fix one field, save, and then see the next.</figcaption>
+      </figure>
+
+    </div>
+  </section>
+
+  <section class="shot" id="menus">
+    <h2>Menus, a question and the Google setup</h2>
+    <p>Smaller parts that MyCal has in a simpler form today.</p>
+    <div class="fgrid">
+
+      <figure>
+        <div class="backdrop">
+          <div class="pop menu">
+            <div class="opt"><svg class="i"><use href="#i-edit"/></svg>Edit</div>
+            <div class="opt active"><svg class="i"><use href="#i-cal"/></svg>Block on…</div>
+            <div class="opt"><svg class="i"><use href="#i-repeat"/></svg>Duplicate</div>
+            <hr>
+            <div class="label">Going?</div>
+            <div class="opt">Yes<svg class="i tick"><use href="#i-check"/></svg></div>
+            <div class="opt">Maybe</div>
+            <div class="opt">No</div>
+            <hr>
+            <div class="opt" style="color:var(--bad)"><svg class="i"><use href="#i-trash"/></svg>Delete<kbd>⌫</kbd></div>
+          </div>
+        </div>
+        <figcaption><b>The event menu, with its key.</b>Delete shows its key, ⌫, at the right. Today the menu shows no keys.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="backdrop">
+          <div class="pop confirm" style="max-width:380px">
+            <h3>Delete “Design review”?</h3>
+            <p>It repeats every week. Choose what to delete.</p>
+            <div class="menu" style="padding:10px 0 0;min-width:0">
+              <div class="opt active">This event<svg class="i tick"><use href="#i-check"/></svg></div>
+              <div class="opt">All events</div>
+            </div>
+            <div class="foot"><span class="spacer"></span><button class="btn">Cancel</button><button class="btn primary" style="background:var(--bad);color:#fff">Delete</button></div>
+          </div>
+        </div>
+        <figcaption><b>Deleting a recurring event.</b>The question names the event, the choices are a list with a tick, and one red button deletes. Today MyCal asks “Delete recurring event” with three buttons: Cancel, All events and This event.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="backdrop" style="padding:36px 16px">
+          <div class="pop cmd" style="width:100%">
+            <div class="cmd-in"><svg class="i"><use href="#i-search"/></svg><span>next fri</span><span class="caret"></span></div>
+            <div class="cmd-list">
+              <div class="label">Go to</div>
+              <div class="cmd-item active"><svg class="i"><use href="#i-cal"/></svg>Friday 27 November 2026<span class="keys"><kbd><svg class="i" style="width:11px;height:11px"><use href="#i-return"/></svg></kbd></span></div>
+              <div class="cmd-item"><svg class="i"><use href="#i-cal"/></svg>Friday 4 December 2026</div>
+              <div class="label">Events</div>
+              <div class="cmd-item" style="--ev:var(--ev-green)"><span class="dot" style="margin:0 3px"></span>Friday demo<span class="keys">Fri 27 Nov, 16:00</span></div>
+              <div class="label">Commands</div>
+              <div class="cmd-item"><svg class="i"><use href="#i-plus"/></svg>New event</div>
+              <div class="cmd-item"><svg class="i"><use href="#i-refresh"/></svg>Refresh<span class="keys"><kbd>⌘</kbd><kbd>R</kbd></span></div>
+            </div>
+            <div class="cmd-foot"><span><kbd>↑</kbd><kbd>↓</kbd> Move</span><span><kbd><svg class="i" style="width:11px;height:11px"><use href="#i-return"/></svg></kbd> Run</span><span style="margin-left:auto"><kbd>esc</kbd> Close</span></div>
+          </div>
+        </div>
+        <figcaption><b>An event in the command menu.</b>A found event has a dot in its calendar's color, where other rows have an icon. Today the kit draws an event row with the calendar icon, as for a date, and the app's command menu does not find events yet.</figcaption>
+      </figure>
+
+      <figure>
+        <div class="backdrop">
+          <div class="pop setup">
+            <h3>Connect MyCal to Google</h3>
+            <p>Google lets an app sign in only through a project. MyCal uses one that is yours, so nobody else is between you and your calendar.</p>
+            <ol>
+              <li class="done"><b>Make a project in Google Cloud</b><div><small>About 10 minutes, free. <a href="#">Open the guide</a>, or let a coding agent take you through it with the MyCal skill.</small></div></li>
+              <li><b>Paste what the project gave you</b><div><label>Client ID</label><div class="field focus"><span class="grow">4821…apps.googleusercontent.com</span></div><label>Client secret</label><div class="field"><span class="grow faint">Shown once, when you make the client</span></div><small style="margin:6px 0 0">Both stay on this Mac, encrypted.</small></div></li>
+              <li><b>Sign in</b><div><small>Your browser opens. Google may say the app is not verified: that is your own project.</small></div></li>
+            </ol>
+            <div class="foot"><span class="spacer"></span><button class="btn">Cancel</button><button class="btn primary">Save and sign in</button></div>
+          </div>
+        </div>
+        <figcaption><b>The Google setup in three steps.</b>Make a project, paste the client ID and secret, sign in. A step that is done gets a tick. Today the form is one paragraph that says what to do, with a link to the step-by-step guide, and the two fields under it.</figcaption>
+      </figure>
+
+    </div>
+  </section>
 </div>
 
 <script>
@@ -723,10 +919,19 @@ const TIGHT = [
   ['<div class="ev moving" style="--s:10;--e:11.5;--ev:var(--ev-green)"><b>Roadmap review</b><small>10:00 – 11:30</small></div><div class="ev lifted" style="--s:13;--e:14.5;--ev:var(--ev-green)"><b>Roadmap review</b><small>13:00 – 14:30</small></div><div class="pill" style="--at:13">13:00 – 14:30</div>'],
   ['<div class="ev resizing" style="--s:11;--e:13.5;--ev:var(--ev-blue)"><b>Design critique</b><small>11:00 – 13:30</small></div><div class="pill" style="--at:13.5;top:calc((13.5 - 8) * var(--hour) + 4px)">Ends 13:30</div><div class="ev" style="--s:8.25;--e:9;--ev:var(--ev-red)"><b>Gym</b></div>'],
   ['<div class="ev new" style="--s:14;--e:15.5"><b>New event</b><small>14:00 – 15:30</small></div><div class="ev" style="--s:10;--e:11;--ev:var(--ev-amber)"><b>Call the school</b></div>'],
-  ['<div class="ev" style="--s:10.5;--e:12.5;--ev:var(--ev-blue)"><b>Interview with Analog</b><small>10:30 – 12:30</small></div><div class="now" style="--at:11.3"></div><div class="ev" style="--s:18.5;--e:19.5;--ev:var(--ev-green)"><b>Friday drinks</b></div>'],
+  ['<div class="ev" style="--s:10.5;--e:12.5;--ev:var(--ev-blue)"><b>Launch planning</b><small>10:30 – 12:30</small></div><div class="now" style="--at:11.3"></div><div class="ev" style="--s:18.5;--e:19.5;--ev:var(--ev-green)"><b>Friday drinks</b></div>'],
 ]
-document.getElementById('tight-grid').innerHTML = hourLabels(-9, 'alt') + hourLabels(0) +
-  TIGHT.map(([html], d) => `<div class="col ${d === 4 ? 'today' : ''}">${shade}${html}</div>`).join('')
+const tightGrid = (days) => hourLabels(-9, 'alt') + hourLabels(0) +
+  days.map((html, d) => `<div class="col ${d === 4 ? 'today' : ''}">${shade}${html}</div>`).join('')
+document.getElementById('tight-grid').innerHTML = tightGrid(TIGHT.map(([html]) => html))
+// The same week with nothing under the pointer, so the time zone columns are the only thing to look at.
+document.getElementById('zones-grid').innerHTML = tightGrid([
+  TIGHT[0][0],
+  '<div class="ev" style="--s:10;--e:11.5;--ev:var(--ev-green)"><b>Roadmap review</b><small>10:00 – 11:30</small></div>',
+  '<div class="ev" style="--s:11;--e:13.5;--ev:var(--ev-blue)"><b>Design critique</b><small>11:00 – 13:30</small></div><div class="ev" style="--s:8.25;--e:9;--ev:var(--ev-red)"><b>Gym</b></div>',
+  '<div class="ev" style="--s:10;--e:11;--ev:var(--ev-amber)"><b>Call the school</b></div>',
+  TIGHT[4][0],
+])
 
 {
   const mq = matchMedia('(prefers-reduced-motion: reduce)')
@@ -748,6 +953,19 @@ document.getElementById('tight-grid').innerHTML = hourLabels(-9, 'alt') + hourLa
     })
   }
   mq.addEventListener('change', apply)
+  for (const item of document.querySelectorAll('[data-flip]'))
+    item.addEventListener('click', () => {
+      const part = item.firstElementChild
+      part.classList.toggle(part.classList.contains('toggle') ? 'on' : 'off')
+    })
+  const seg = document.querySelector('.mo-seg')
+  seg.addEventListener('click', (e) => {
+    const buttons = [...seg.querySelectorAll('button')]
+    const at = buttons.indexOf(e.target.closest('button'))
+    if (at < 0) return
+    seg.style.setProperty('--i', at)
+    buttons.forEach((b, i) => b.classList.toggle('cur', i === at))
+  })
   const WEEKS = [['9 to 15 November', 9], ['16 to 22 November', 16], ['23 to 29 November', 23], ['30 November to 6 December', 30], ['7 to 13 December', 7]]
   const COLORS = ['blue', 'green', 'red', 'violet']
   const strip = document.getElementById('mo-strip')
