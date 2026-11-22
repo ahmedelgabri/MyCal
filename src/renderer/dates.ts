@@ -6,8 +6,18 @@ const timeOptions = (use24Hour: boolean): Intl.DateTimeFormatOptions =>
     ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
     : { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' }
 
-export const formatTime = (date: Date, use24Hour: boolean, locale?: string, timeZone?: string): string =>
-  date.toLocaleTimeString(locale, { ...timeOptions(use24Hour), timeZone })
+// Making a formatter is slow, and the calendar formats a time for each event it draws: one is kept per kind.
+const timeFormats = new Map<string, Intl.DateTimeFormat>()
+
+export function formatTime(date: Date, use24Hour: boolean, locale?: string, timeZone?: string): string {
+  const key = `${locale ?? ''} ${String(use24Hour)} ${timeZone ?? ''}`
+  let format = timeFormats.get(key)
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { ...timeOptions(use24Hour), timeZone })
+    timeFormats.set(key, format)
+  }
+  return format.format(date)
+}
 
 /** Hour labels in the time grid: "08:00", or "8 AM". Zones with half-hour offsets show their minutes. */
 export function formatHour(date: Date, use24Hour: boolean, locale?: string, timeZone?: string): string {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { daySpan, formatEventTime, formatHour, isoWeek, monthGrid, timeZoneLabel } from './dates'
+import { daySpan, formatEventTime, formatHour, formatTime, isoWeek, monthGrid, timeZoneLabel } from './dates'
 
 const iso = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -41,6 +41,16 @@ describe('monthGrid', () => {
     expect(new Set(march).size).toBe(42)
     expect(march).toContain('2026-03-29')
     expect(march).toContain('2026-03-30')
+  })
+})
+
+describe('formatTime', () => {
+  it('keeps the format of each kind apart: 12 or 24 hours, and the time zone', () => {
+    const at = new Date('2026-11-18T14:05:00.000Z')
+    expect(formatTime(at, true, 'en-US', 'UTC')).toBe('14:05')
+    expect(formatTime(at, false, 'en-US', 'UTC')).toMatch(/^2:05\sPM$/u)
+    expect(formatTime(at, true, 'en-US', 'Asia/Tokyo')).toBe('23:05')
+    expect(formatTime(at, true, 'en-US', 'UTC')).toBe('14:05')
   })
 })
 
