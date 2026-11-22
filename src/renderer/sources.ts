@@ -10,6 +10,7 @@ import type {
   MacCalendars,
   SourceError,
 } from '../shared/types'
+import { askAgain } from './ask-again'
 import { colorFor } from './colors'
 import { sidebarGroups, standsAlone } from './sidebar-order'
 import { readJsonSetting, writeSetting } from './storage'
@@ -181,15 +182,9 @@ export function createSources(client: QueryClient): Sources {
       choices()
         .filter((choice) => choice.writable)
         .map(({ writable: _writable, ...choice }) => choice),
-    async loadAccounts() {
-      await client.query({ ...accountsQuery, staleTime: 0 })
-    },
-    async loadMacCalendars() {
-      await client.query({ ...macCalendarsQuery, staleTime: 0 })
-    },
-    async loadFeeds() {
-      await client.query({ ...feedsQuery, staleTime: 0 })
-    },
+    loadAccounts: async () => askAgain(client, accountsQuery),
+    loadMacCalendars: async () => askAgain(client, macCalendarsQuery),
+    loadFeeds: async () => askAgain(client, feedsQuery),
     setMacCalendars(next) {
       client.setQueryData(macCalendarsQuery.queryKey, next)
     },
