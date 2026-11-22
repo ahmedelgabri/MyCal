@@ -281,7 +281,6 @@ export function AddAccount({ onAdd }: Pick<CalendarListProps, 'onAdd'>): JSX.Ele
   )
 }
 
-/** The field that shows another person's calendar, by name or address. It stays above the scrolling lists. */
 /** The field that shows another person's calendar, by name or address. */
 export function PersonSearch({
   suggestions,
