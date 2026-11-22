@@ -1,49 +1,344 @@
 # Architecture
 
-MyCal is an Electron app. The window never talks to Google or to macOS itself; it asks the main process through a small typed API.
+MyCal is an Electron app with two processes. The **main process** owns every account, token, file and network call. The **window** (the renderer) draws the calendar and asks the main process for everything through one typed API, `window.calendar`. A small **Swift helper** talks to macOS Calendar, Contacts and Location for the main process.
+
+- [The parts](#the-parts)
+- [Main process](#main-process)
+- [Window](#window)
+- [How the main flows work](#how-the-main-flows-work)
+- [What is stored where](#what-is-stored-where)
+- [Security](#security)
+- [Test mode](#test-mode)
+- [Build and release](#build-and-release)
+- [Folders](#folders)
+
+## The parts
 
 ```mermaid
 flowchart LR
-  subgraph window["Window (renderer, sandboxed)"]
-    ui["React UI<br>MyCal's own kit"]
-    grid["FullCalendar grid"]
+  subgraph window["Window: renderer, sandboxed"]
+    ui["React UI<br>kit components on Base UI"]
+    grid["FullCalendar grid<br>panning, endless scroll"]
+    feed["Event feed<br>one range cached, diffed"]
   end
+
+  preload["Preload<br>window.calendar"]
 
   subgraph main["Main process"]
-    api["window.calendar API<br>(preload + IPC)"]
-    accounts["Accounts and tokens"]
-    store[("events.db<br>SQLite")]
+    ipc["ipc.ts<br>wires every service"]
+    accounts["Accounts<br>tokens, sync, people, contacts"]
+    queue["Write queue"]
+    feeds["Calendars from links"]
     blocks["Blocks"]
+    alerts["Notifications"]
+    store[("events.db<br>SQLite")]
+    files[("JSON files<br>accounts, blocks, prefs")]
   end
 
-  helper["EventKit helper<br>(Swift)"]
-  keychain[("macOS Keychain")]
-  google(["Google Calendar API"])
-  maccal(["macOS Calendar<br>iCloud, Exchange, CalDAV"])
+  helper["EventKit helper<br>Swift, child process"]
+  keychain[("macOS Keychain<br>safeStorage key")]
+  google(["Google Calendar<br>and People API"])
+  links(["iCal links"])
+  mac(["macOS Calendar,<br>Contacts, Location"])
+  tap(["Homebrew tap<br>on GitHub"])
 
-  ui --> api
-  grid --> api
-  api --> accounts
-  api --> blocks
-  api --> helper
+  ui --> preload
+  grid --> feed --> preload
+  preload <--> ipc
+  ipc --> accounts & queue & feeds & blocks & alerts
+  queue --> accounts
   accounts <--> store
+  feeds <--> store
+  queue <--> store
   accounts --> google
-  accounts -. "encryption key" .-> keychain
-  helper --> maccal
+  feeds --> links
+  ipc --> helper --> mac
+  accounts -. "encrypts refresh tokens" .-> keychain
+  feeds -. "encrypts links" .-> keychain
+  ipc -. "update check" .-> tap
+  blocks --> files
 ```
 
-- **Main process.** It owns all tokens. Refresh tokens and the Google client are encrypted with Electron `safeStorage`, which keeps its key in the macOS Keychain, and stored in `~/Library/Application Support/MyCal/`.
-- **Sign-in.** OAuth with PKCE. The browser redirects to a one-shot server on `127.0.0.1`.
-- **Window.** It only sees `window.calendar` (`src/shared/api.ts`) through the preload script. The UI is React with MyCal's own components (`src/renderer/kit/`) on Base UI, which read the design tokens in `src/renderer/tokens.css`; shared state is in TanStack Store, and lists from the main process come through TanStack Query.
-- **Calendar grid.** FullCalendar 7 with its Forma theme, restyled in `src/renderer/calendar-theme.css`. MyCal adds panning, month scrolling and its own layout for overlapping events.
-- **Local events.** Google events that were looked at are kept in `events.db`, a SQLite file that is not encrypted. The calendar draws from it at once and fetches again in the background.
-- **Mac calendars.** They come from the EventKit helper, which the app runs as a child process. It ships in `MyCal.app/Contents/Resources/bin`.
+- **One window.** MyCal keeps running in the menu bar when the window closes. Opened at login, it starts with no window.
+- **The window holds no secrets.** It sees only `window.calendar` (`src/shared/api.ts`). The preload script (`src/preload/index.ts`) turns each call into `ipcRenderer.invoke` on a channel from `channels`, and each `on…` into a listener.
+- **Events arrive from three places**, and the main process joins them: Google accounts, the calendars on this Mac, and calendars from iCal links.
 
-| Folder                   | What is in it                                           |
-| ------------------------ | ------------------------------------------------------- |
-| `src/main`               | Main process: accounts, Google, the event store, blocks |
-| `src/preload`            | The bridge that exposes `window.calendar`               |
-| `src/renderer`           | The window: React components and the calendar           |
-| `src/shared`             | Types and the API both sides use                        |
-| `native/eventkit-helper` | The Swift helper for macOS Calendar                     |
-| `e2e`                    | End-to-end tests, with a fake Google server and helper  |
+## Main process
+
+`src/main/index.ts` starts the app. It reads test mode, keeps one window (`newWindow`, `openWindow`), restores the window's size and place (`window-state.ts`), and lets only `https:`, `http:` and `mailto:` links leave the app. `src/main/ipc.ts` (`registerIpc`) builds every service below, starts the timers, and connects each channel to a service.
+
+```mermaid
+flowchart TB
+  ipc["ipc.ts"]
+  subgraph acc["accounts/"]
+    service["service.ts<br>tokens, events, writes,<br>sync, people, contacts"]
+    accstore["store.ts<br>accounts.json"]
+  end
+  subgraph auth["oauth/"]
+    oauth["oauth.ts, pkce.ts<br>sign-in with PKCE"]
+    loop["loopback.ts<br>one-shot 127.0.0.1 server"]
+  end
+  google["providers/google.ts<br>Calendar v3, People v1"]
+  eventstore["store/event-store.ts<br>events.db"]
+  queue["pending-writes.ts<br>write queue"]
+  feeds["feeds/<br>service.ts, ics.ts, import.ts"]
+  eventkit["macos/eventkit.ts<br>runs the helper"]
+  blocks["blocks.ts, block-service.ts"]
+  alerts["alerts.ts, notifier.ts,<br>reminders.ts"]
+  other["menu.ts, brand.ts, updates.ts,<br>import-files.ts, debug-info.ts,<br>desktop.ts, google-client.ts"]
+
+  ipc --> service & queue & feeds & eventkit & blocks & alerts & other
+  service --> accstore & oauth & google & eventstore
+  oauth --> loop
+  queue --> service & eventstore
+  feeds --> eventstore
+  blocks --> service & eventkit
+  alerts --> service & eventkit & feeds
+```
+
+| Part | What it does |
+| --- | --- |
+| `accounts/service.ts` | Google accounts. Keeps access tokens in memory and asks for a new one 60 s before it expires, one request per account; tries once more after a 401. Reads events from `events.db` first. Fills the store, syncs changes with sync tokens, writes events, answers invitations, and keeps people's calendars and contact suggestions. Each account has its own sync state; the window sees the worst one. |
+| `accounts/store.ts` | `accounts.json`: each account with its refresh token, encrypted. |
+| `oauth/` | Sign-in with PKCE. The browser comes back to a one-shot server on `127.0.0.1` that checks `state` and closes after one request or 5 minutes. |
+| `google-client.ts` | The Google client ID and secret: the user's own (encrypted in `google-client.json`), or one built into the app from `.env.local`. |
+| `providers/google.ts` | Google Calendar v3 and People v1: list, create (with a fixed ID, so a retry makes no copy), update, import, delete, move, answer, colors, free/busy for a calendar that is not shared. |
+| `store/event-store.ts` | `events.db`, see [What is stored where](#what-is-stored-where). A range counts as held only when it was fetched in full. |
+| `pending-writes.ts` | The write queue: changes to Google calendars wait here and are sent in order, each account on its own. See [An edit](#an-edit-on-a-google-calendar). |
+| `feeds/` | Calendars from iCal links: fetch (https only, 30 s, 25 MB), parse with ical.js, keep the text, refresh on a timer. `import.ts` reads `.ics` files for File > Import. |
+| `macos/eventkit.ts` | Runs the Swift helper (`native/eventkit-helper`) for each command: JSON in on stdin or argv, JSON out on stdout. A long-lived `watch` child reports changes in macOS Calendar. Mac events are never stored. |
+| `blocks.ts`, `block-service.ts` | A block is a copy of an event on another calendar that holds the time, as "Busy" or with the details. The links between event and block are in `blocks.json`; the block follows its event when MyCal moves or deletes it. |
+| `alerts.ts`, `notifier.ts`, `reminders.ts` | Notifications: plans a timer for each alert in the next minutes, reads the event again just before it, and shows a macOS notification with a Join button for a meeting link. |
+| `menu.ts`, `brand.ts` | The app menu with keys the user can change; the Dock icon and the menu bar icon. |
+| `updates.ts` | Compares the version with the cask in the Homebrew tap. Installs nothing. |
+| `import-files.ts` | An `.ics` file opened from Finder: kept until the window takes it. |
+| `debug-info.ts` | `problems.log` (last 50 problems, no mail addresses) and Help > Copy Debug Info. |
+| `desktop.ts` | Notifications, clipboard and opening links: real, or recorded in test mode. |
+
+## Window
+
+`src/renderer/main.tsx` builds the window's parts and starts them in this order:
+
+1. The settings store (`settings.ts`, kept in `localStorage`), the lists (`sources.ts`), the popover, the actions and the menus.
+2. `applyToMainProcess()`: light or dark, open at login, contact suggestions, feed refresh, notifications and menu keys. It runs again on every change in Settings.
+3. The first render, with `flushSync`, so the calendar can be steered from the next line on. FullCalendar asks for its first events at once.
+4. The listeners for what the main process reports (`onEventsChanged`, `onAccountsChanged`, `onSyncStatus` and more).
+5. The view the user had last, then `loadCalendars()`: the lists of Mac calendars, accounts and links.
+6. A file opened from Finder, the known sync state, an event from a clicked notification, the Mac's place for the sky, and Contacts access.
+7. The first-run flow, when there is nothing to show yet.
+
+| Part | What it does |
+| --- | --- |
+| `App.tsx` | The layout: sidebar (logo and sky, mini month, people, accounts and calendars, sync line), top bar, banners, calendar, popover, dialogs and toast. Sets the theme and motion marks on `<html>` and draws the Dock icon. |
+| `calendar-view.tsx` | The calendar. `createSteering()` holds FullCalendar's options and the `CalendarHandle` the app steers it with (`today`, `gotoDate`, `changeView`, `reload`, `applySettings`, `showEvent`). The component is memoized: it draws again only through that handle. |
+| `calendar-events.ts` | The event feed: FullCalendar's event source. Keeps one fetched range, filters and stacks events, and on a reload changes only the events that differ (`event-diff.ts`), so nothing flickers. While a pointer is down it holds changes back until the pointer is up, because a drag holds on to its event. |
+| `use-panning.ts`, `month-scroll.ts`, `year-scroll.ts` | Time without an end. FullCalendar shows fixed ranges; MyCal draws weeks, months or years on each side and moves the drawn range when a pan or scroll comes to rest. |
+| `scroll-sync.ts` | Keeps the day headers, the all-day row and the hour labels with the grid. FullCalendar's free package leaves this to a paid plugin; `docs/DECISIONS.md` has the reasons. |
+| `overlap-layout.ts`, `event-copies.ts` | MyCal's own layout for events at the same time, and the stacks of copies of one event on several calendars. |
+| `sources.ts` | The lists from the main process (accounts, Mac calendars, links) through TanStack Query, asked for again only on purpose. Hidden, collapsed and ordered calendars, and each calendar's color. |
+| `event-actions.ts`, `pending-delete.ts` | What the user does to events. A delete waits 5 s for Undo, and is sent at once when the window closes or MyCal quits. |
+| `AccountFlow.tsx` | The first run and "Add an account", step by step: this Mac, Google, a link. |
+| `kit/` | MyCal's components on Base UI, each with a Storybook story. They read the design tokens only. |
+| `tokens.css`, `themes.css`, `motion.css` | The tokens (Classic, with `light-dark()`), the other themes as token values (Daylight, Pebble, Dial), and the motion settings. `calendar-theme.css` restyles FullCalendar's Forma theme. |
+
+## How the main flows work
+
+### From the start to the first events
+
+```mermaid
+sequenceDiagram
+  participant M as Main process
+  participant W as Window
+  participant F as FullCalendar
+  M->>M: registerIpc: open events.db, refresh links,<br>watch macOS Calendar, send waiting writes, plan alerts
+  M->>W: create the window
+  W->>W: settings, lists, first render (flushSync)
+  F->>W: source(range)
+  W->>M: events(start, end)
+  M-->>W: stored Google events, Mac events, link events
+  W->>F: events, in fallback colors
+  W->>M: macCalendars, listAccounts, listFeeds
+  M->>M: listAccounts also fills the store
+  M-->>W: the lists
+  W->>F: reload: fetch again, change only what differs (colors)
+```
+
+### Loading events for a range
+
+```mermaid
+sequenceDiagram
+  participant F as FullCalendar
+  participant E as Event feed
+  participant I as ipc.ts
+  participant A as Accounts
+  participant S as events.db
+  participant G as Google
+  participant H as Swift helper
+  F->>E: source(range)
+  alt the same range is cached
+    E-->>F: cached events
+  else
+    E->>I: events(start, end)
+    par Google accounts
+      I->>A: events(range)
+      A->>S: read(range)
+      alt held in full
+        S-->>A: events
+        opt fetched 20 s ago or more
+          A-)G: fetch again in the background, then events changed
+        end
+      else not held
+        A->>G: fetch now
+        A->>S: write(range)
+      end
+    and calendars on this Mac
+      I->>H: events start end
+    and calendars from links
+      I->>I: parse the kept text
+    end
+    I->>I: add pending writes and block marks
+    I-->>E: events
+    E-->>F: filtered, stacked, colored
+  end
+```
+
+The window caches one range, plus the lists. The main process keeps access tokens, calendar lists and parsed links in memory, and Google events in `events.db`. Mac events are read from the helper each time.
+
+### An edit on a Google calendar
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant W as Window
+  participant Q as Write queue
+  participant A as Accounts
+  participant G as Google
+  U->>W: drag an event
+  W->>W: ask "This event or all?" and "Email guests?" when needed
+  W->>Q: updateEvent(change)
+  Q->>Q: add to pending_writes in events.db
+  Q-->>W: done at once
+  W->>W: reload: the event shows its new place,<br>pale ("is-saving"), with no actions
+  Q->>A: send, in order
+  A->>G: PATCH
+  alt saved
+    Q->>Q: remove the write
+    Q->>W: events changed: the event looks normal again
+  else offline, signed out, busy or 5xx
+    Q->>Q: keep it; try again later
+  else refused
+    Q->>Q: remove it
+    Q->>W: notice: "The change to … was not saved", and the event goes back
+  end
+```
+
+- **When the queue tries again:** every 30 s, when an account answers again, after sign-in, when the Mac wakes, at ⌘R, before MyCal quits (at most 5 s), and at the next start.
+- **Calendars on this Mac** do not use the queue: the helper writes the change at once.
+- **Blocks follow.** After an edit or a delete, `block-service.ts` moves or deletes the event's blocks.
+
+### Staying in sync
+
+| Timer (main process) | Every | What it does |
+| --- | --- | --- |
+| Fill the store | 30 min | Google events from 3 months back to 12 months ahead, when the last fill is 6 h old or more |
+| Sync changes | 60 s | Only what changed, with each calendar's sync token |
+| Send waiting writes | 30 s | The write queue |
+| Calendars from links | 15 min, or as set | Fetch each link again |
+| Plan alerts | 60 s | The notification timers |
+| Contacts | 1 h | Each account's contacts, once a day |
+
+The main process tells the window what changed, and the window reacts:
+
+```mermaid
+flowchart LR
+  sync["sync, fill, saved write,<br>link text, macOS change"] --> ec["onEventsChanged"] --> reload["view.reload():<br>fetch again, change what differs"]
+  signout["account signed out<br>or back"] --> ac["onAccountsChanged"] --> accounts["load accounts again"]
+  state["sync state changed"] --> ss["onSyncStatus"] --> line["sync line"]
+  linkerr["a link's errors changed"] --> fc["onFeedsChanged"] --> feeds["load links again"]
+  macwatch["helper watch: changed"] --> mc["onMacCalendarsChanged"] --> maccals["load Mac calendars again"]
+```
+
+The window also reloads every minute while it can be seen, and when the Mac comes back online.
+
+### Notifications
+
+1. `notifier.ts` reads the events MyCal holds for the next 28 days, with no network for Google, and finds each alert. Muted calendars and declined events, blocks, working locations and unsaved events are left out.
+2. Each alert due in the next 10 minutes gets a timer. 20 s before it, the event is read again; at the time, MyCal checks that it is still due and shows the notification.
+3. A click opens the window on the event. The plan is made again every minute, after every change to events, and when Settings change.
+
+## What is stored where
+
+All files are in `~/Library/Application Support/MyCal/`.
+
+| File | What it holds | Encrypted |
+| --- | --- | --- |
+| `accounts.json` (mode 600) | Each Google account and its refresh token | The refresh token |
+| `google-client.json` (mode 600) | The user's own Google client ID and secret | Yes |
+| `events.db` (SQLite, WAL) | Google events and the ranges held, calendar lists, sync tokens, the write queue, links' text, contacts' names and addresses, and a few main-process settings (people, contact suggestions, link refresh) | Only the links' address (`feeds.secret_url`) |
+| `blocks.json` | Which block belongs to which event | No |
+| `notifications.json` | Notifications on or off, muted calendars | No |
+| `problems.log` | The last 50 problems, with no mail addresses | No |
+| `window-state.json` | The window's size and place | No |
+
+The window keeps its settings in `localStorage`: `settings` (including the Mac's place for the sky, to about 11 km), the view, the sidebar's order, hidden and collapsed calendars, the default calendar, the first-run mark and a dismissed update. Mac events, Contacts results and the Mac's place are never stored by the main process.
+
+## Security
+
+- **Tokens stay in the main process.** The window is sandboxed, with context isolation and a CSP of `default-src 'self'`.
+- **Encryption** uses Electron `safeStorage`, whose key is in the macOS Keychain: refresh tokens, the Google client, and the address of each calendar from a link. A key that changed is re-encrypted on the next read.
+- **Network.** Google over https; links over https only; the update check reads the Homebrew tap. Sign-in uses PKCE and a loopback server that accepts one request.
+- **The helper** has the macOS permissions (calendars, contacts, location). It rounds the Mac's place to 0.1° before MyCal sees it.
+
+## Test mode
+
+The end-to-end tests (`e2e/`, Playwright) run the built app for real, against stand-ins for Google and for the helper. `AGENTS.md` says why this one exception to "no mocks in end-to-end tests" is allowed.
+
+```mermaid
+flowchart LR
+  pw["Playwright test"] -->|"MYCAL_E2E=1 and the paths"| app["MyCal, built (out/)"]
+  app -->|"http on 127.0.0.1"| fg["fake-google.ts<br>OAuth, Calendar, People, links, cask"]
+  app -->|"runs as the helper"| fh["fake-helper.ts<br>reads and writes a JSON file"]
+  app --> rec["recordingDesktop<br>notifications, clipboard, links"]
+  pw -->|"reads"| rec
+```
+
+Test mode fails closed (`src/main/test-mode.ts`):
+
+- It is off unless `MYCAL_E2E=1`, and a packaged app refuses it.
+- The profile must be a folder in the system's temporary folder; the Google stand-in must be on loopback; every other network call from the main process throws.
+- Nothing touches the Keychain, the Dock, the menu bar, notifications, the clipboard or the browser.
+- The window is hidden, and timers run fast (sync and links every second).
+
+A page error fails a test. `e2e/app.packaged.ts` also starts the packaged app once, with an empty profile.
+
+## Build and release
+
+```mermaid
+flowchart LR
+  push["push to a branch"] --> check["check (Linux)<br>types, lint, workflow lint,<br>format, unit tests"]
+  check -->|"app files changed"| build["build (macOS)<br>helper, app, DMG"]
+  build --> e2e["end-to-end tests,<br>then the packaged app"]
+  e2e -->|"main"| release["GitHub release<br>and the Homebrew cask"]
+  push -->|"main, kit or design changed"| sb["Storybook to GitHub Pages"]
+```
+
+- **Build.** `electron-vite` builds the main process, the preload (as CommonJS, which a sandboxed preload needs) and the window. `scripts/build-helper.sh` compiles the Swift helper with `swiftc`. `electron-builder` makes the app and the DMG, with the hardened runtime and the entitlements in `build/entitlements.mac.plist`.
+- **Signing.** On `main`, with the secrets set, CI signs with the Developer ID certificate and notarizes with Apple; otherwise the app is signed ad hoc. `docs/RELEASING.md` has the steps.
+- **Version.** `<package.json version>-<commit count>.g<short hash>`.
+- **Homebrew.** The release writes `Casks/mycal.rb` in `ahmedelgabri/homebrew-tap`; the app reads that cask to know a newer release is out.
+- **Icons.** `scripts/draw-icon-files.sh` draws the icon files from `src/renderer/app-icon.ts`; `docs/BRANDING.md` lists them.
+
+## Folders
+
+| Folder | What is in it |
+| --- | --- |
+| `src/main` | Main process: accounts and sign-in, Google, the event store, the write queue, links, the helper, blocks, notifications, the menu and icons |
+| `src/preload` | The bridge that exposes `window.calendar` |
+| `src/renderer` | The window: the calendar, its panning and layout, dialogs, settings |
+| `src/renderer/kit` | MyCal's components, each with a Storybook story |
+| `src/shared` | The API, the channels and the types both sides use |
+| `native/eventkit-helper` | The Swift helper for macOS Calendar, Contacts and Location |
+| `e2e` | End-to-end tests, the fake Google server and the fake helper |
+| `scripts` | Helper build, icon drawing, release notes, the Homebrew cask, the backlog |
+| `build`, `resources` | The app icon, entitlements, and the files the app ships |
+| `docs` | These documents, the design mockup and the brand files |
