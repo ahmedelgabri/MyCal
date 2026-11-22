@@ -673,6 +673,21 @@ async function loadFeeds(): Promise<void> {
   await reloadAfter(async () => sources.loadFeeds())
 }
 
+/**
+ * The switch for Contacts on this Mac can be on while macOS has no answer for this app: after an update
+ * that macOS takes for a new app, or when the permission was taken away. Ask again, as turning the switch
+ * on does, and let the switch show what macOS said. First thing at a start: a guest typed before the
+ * answer found no one on this Mac.
+ */
+async function askForMacContactsAgain(): Promise<void> {
+  if (!settings.get().suggestMacContacts) return
+  const access = await window.calendar.setMacContactSuggestions(true).catch(() => 'denied' as const)
+  if (access !== 'granted') settings.update({ suggestMacContacts: false })
+}
+// Waited for at the end of the start: macOS may show its question, and the calendar loads meanwhile.
+// oxlint-disable-next-line unicorn/prefer-top-level-await -- awaited below, after the calendar has loaded.
+const askedForMacContacts = askForMacContactsAgain()
+
 const savedView = readSetting(VIEW_KEY)
 if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
 await loadCalendars()
@@ -685,20 +700,13 @@ syncStatus.setState(() => knownStatus)
 // A window opened by a click on a notification starts on that event.
 await showNotifiedEvent()
 
-// The switch for Contacts on this Mac can be on while macOS has no answer for this app: after an update
-// that macOS takes for a new app, or when the permission was taken away. Ask again, as turning the switch
-// on does, and let the switch show what macOS said.
 // The Mac may have moved since the last start, or the permission may be gone. Not asked again here: the
 // switch in Settings does that.
 if (settings.get().realSun) {
   const sunPlace = placeOf(await window.calendar.macPlace(false).catch(() => ({ access: 'denied' as const })))
   settings.update({ realSun: sunPlace !== null, sunPlace })
 }
-
-if (settings.get().suggestMacContacts) {
-  const access = await window.calendar.setMacContactSuggestions(true).catch(() => 'denied' as const)
-  if (access !== 'granted') settings.update({ suggestMacContacts: false })
-}
+await askedForMacContacts
 
 /** Adds calendars step by step: for a new user as the first run, later from "Add an account". */
 async function accountFlow(firstRun: boolean): Promise<void> {

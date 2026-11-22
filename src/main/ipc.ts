@@ -462,8 +462,13 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.setContactSuggestions, (_e, enabled: boolean) => {
     accounts.setContactSuggestions(enabled)
   })
+  // A search waits for an answer from macOS that is still to come: the window asks again at each start,
+  // and a guest typed meanwhile would find no one on this Mac.
+  let contactsAsked: Promise<unknown> = Promise.resolve()
   ipcMain.handle(channels.setMacContactSuggestions, async (_e, enabled: boolean): Promise<MacAccess> => {
-    const access = await mac.contactsAccess(enabled)
+    const asking = mac.contactsAccess(enabled)
+    contactsAsked = asking.catch(() => null)
+    const access = await asking
     eventStore.saveSetting(MAC_CONTACTS, enabled && access === 'granted' ? 'on' : 'off')
     return access
   })
@@ -472,6 +477,7 @@ export function registerIpc(testMode: TestMode | null, openWindow: () => void): 
   ipcMain.handle(channels.macPlace, async (_e, shouldAsk: boolean) => mac.place(shouldAsk))
   ipcMain.handle(channels.openLocationPrivacySettings, async () => desktop.open(MAC_LOCATION_SETTINGS))
   ipcMain.handle(channels.searchContacts, async (_e, text: string): Promise<Contact[]> => {
+    await contactsAsked
     const fromAccounts = accounts.searchContacts(text)
     if (eventStore.setting(MAC_CONTACTS) !== 'on' || text.trim() === '') return fromAccounts
     // Contacts on this Mac are read when asked for and never stored by MyCal.
