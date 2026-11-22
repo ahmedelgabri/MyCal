@@ -1,4 +1,12 @@
+import type { ElectronApplication } from '@playwright/test'
+
 import { chooseFromMenu, expect, test } from './app'
+
+async function resize(app: ElectronApplication, width: number): Promise<void> {
+  await app.evaluate(({ BrowserWindow }, to) => {
+    BrowserWindow.getAllWindows()[0]?.setSize(to, 820)
+  }, width)
+}
 
 test('adds, renames, reorders and removes time zones from the grid corner', async ({ page }) => {
   const names = page.locator('.nt-zone-name')
@@ -26,4 +34,24 @@ test('adds, renames, reorders and removes time zones from the grid corner', asyn
   await names.last().click()
   await chooseFromMenu(page, ['Remove'])
   await expect(names).toHaveCount(1)
+})
+
+test("shows only this Mac's hours in a narrow window, and the other zones again when it is wider", async ({
+  app,
+  page,
+}) => {
+  const names = page.locator('.nt-zone-name')
+  await page.getByRole('button', { name: 'Add time zone' }).click()
+  await page.getByRole('searchbox', { name: 'Search time zones' }).fill('tokyo')
+  await page.keyboard.press('Enter')
+  await expect(names).toHaveCount(2)
+  const eight = page.locator('.nt-slot-label').filter({ hasText: /08:00/u }).first()
+
+  await resize(app, 700)
+  await expect(names).toHaveCount(1)
+  await expect(eight.locator('.nt-zone-time')).toHaveCount(1)
+
+  await resize(app, 1280)
+  await expect(names).toHaveCount(2)
+  await expect(eight.locator('.nt-zone-time')).toHaveCount(2)
 })

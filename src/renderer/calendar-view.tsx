@@ -1,3 +1,4 @@
+import { useAtomValue } from '@effect/atom-react'
 import FullCalendar, {
   joinClassNames,
   type CalendarApi,
@@ -40,6 +41,7 @@ import type { Stacked } from './event-copies'
 import { onlyGuestDeclined } from './event-placement'
 import { Icon, ICONS, WORKING_LOCATION_ICONS } from './icons'
 import { MONTH_VIEW, useMonthScroll, type MonthScroll } from './month-scroll'
+import { narrowWindow } from './narrow-window'
 import { addDays, daysShown, isPanView, monthRange, PAN_VIEWS, visibleColumns, type PanViewName } from './panning'
 import { scrollSyncPlugin } from './scroll-sync'
 import type { Settings } from './settings'
@@ -137,7 +139,7 @@ function slotUnder(e: MouseEvent): { start: Date; allDay: boolean } | null {
  */
 interface Steering {
   calendarOptions: CalendarOptions
-  viewOptions: () => CalendarOptions
+  viewOptions: (narrow: boolean) => CalendarOptions
   /** Called once FullCalendar is on screen. */
   start: () => void
   /** Tells the app which dates are in view. */
@@ -174,8 +176,8 @@ interface Parts {
 
 function createSteering({ el, calendar, options, month, year, panning, overlaps, sizes, redraw }: Parts): Steering {
   /** The options from Settings, plus the wide range and the column width that make a view pannable. */
-  function viewOptions(): CalendarOptions {
-    const next = settingsOptions(options.settings(), options.handlers)
+  function viewOptions(narrow: boolean): CalendarOptions {
+    const next = settingsOptions(options.settings(), options.handlers, narrow)
     const { showWeekends, dayCount } = options.settings()
     const pannable = (name: PanViewName): object => ({
       duration: { days: daysShown(name, dayCount) + 2 * PAN_VIEWS[name].buffer },
@@ -660,6 +662,7 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
   const dim = useRef<HTMLStyleElement>(null)
   const dots = useRef<HTMLStyleElement>(null)
   const [, redraw] = useReducer((draws: number) => draws + 1, 0)
+  const narrow = useAtomValue(narrowWindow)
   const [ready, setReady] = useState(false)
 
   // The parts below are made once and call each other when something happens, not while this draws. So
@@ -745,7 +748,7 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     >
       <style ref={dim} />
       <style ref={dots} />
-      {ready && <FullCalendar ref={calendarRef} {...steering.calendarOptions} {...steering.viewOptions()} />}
+      {ready && <FullCalendar ref={calendarRef} {...steering.calendarOptions} {...steering.viewOptions(narrow)} />}
     </div>
   )
 })

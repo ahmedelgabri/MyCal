@@ -3,7 +3,7 @@ import type { JSX } from 'react'
 
 import { formatHour, timeZoneLabel } from './dates'
 import { Icon, ICONS } from './icons'
-import { MAX_ZONE_COLUMNS, zoneOf, type Settings } from './settings'
+import { LOCAL_ZONE, MAX_ZONE_COLUMNS, zoneOf, type Settings, type ZoneColumn } from './settings'
 
 const WEEKDAYS = [1, 2, 3, 4, 5]
 const ZONE_DRAG_TYPE = 'application/x-mycal-zone'
@@ -17,16 +17,29 @@ export interface ViewHandlers {
   moveZone: (from: number, to: number) => void
 }
 
+/** The zone columns on screen, each with its place in Settings. A narrow window shows only this Mac's hours. */
+function shownZones(zoneColumns: readonly ZoneColumn[], narrow: boolean): { column: ZoneColumn; index: number }[] {
+  return zoneColumns
+    .map((column, index) => ({ column, index }))
+    .filter(({ column }) => !narrow || column.zone === LOCAL_ZONE)
+}
+
+interface ZoneHeaderProps {
+  settings: Settings
+  handlers: ViewHandlers
+  narrow: boolean
+}
+
 /**
  * The corner above the hour labels: each zone column's name above its labels, then a + to add a zone.
  * Names can be dragged onto each other to reorder the columns, and clicked to rename or remove them.
  */
-function ZoneHeader({ settings, handlers }: { settings: Settings; handlers: ViewHandlers }): JSX.Element {
+function ZoneHeader({ settings, handlers, narrow }: ZoneHeaderProps): JSX.Element {
   const now = new Date()
   return (
     <div className="nt-zone-names">
       {/* First, at the left edge, so the names stay right-aligned over their columns like the hour labels. */}
-      {settings.zoneColumns.length < MAX_ZONE_COLUMNS && (
+      {!narrow && settings.zoneColumns.length < MAX_ZONE_COLUMNS && (
         <button
           type="button"
           className="nt-zone-add"
@@ -38,7 +51,7 @@ function ZoneHeader({ settings, handlers }: { settings: Settings; handlers: View
           +
         </button>
       )}
-      {settings.zoneColumns.map((column, i) => {
+      {shownZones(settings.zoneColumns, narrow).map(({ column, index: i }) => {
         const zone = zoneOf(column)
         return (
           <button
@@ -74,9 +87,9 @@ function ZoneHeader({ settings, handlers }: { settings: Settings; handlers: View
  * The FullCalendar options that come from Settings. The content functions are new on every call, which
  * makes FullCalendar draw those parts again after a change.
  */
-export function settingsOptions(settings: Settings, handlers: ViewHandlers): CalendarOptions {
+export function settingsOptions(settings: Settings, handlers: ViewHandlers, narrow: boolean): CalendarOptions {
   const { use24Hour, zoneColumns } = settings
-  const zones = zoneColumns.map((column) => zoneOf(column))
+  const zones = shownZones(zoneColumns, narrow).map(({ column }) => zoneOf(column))
   return {
     slotMinHeight: settings.slotHeight,
     firstDay: settings.weekStart,
@@ -96,7 +109,7 @@ export function settingsOptions(settings: Settings, handlers: ViewHandlers): Cal
       ? { daysOfWeek: WEEKDAYS, startTime: settings.workStart, endTime: settings.workEnd }
       : false,
 
-    weekNumberHeaderContent: () => <ZoneHeader settings={settings} handlers={handlers} />,
+    weekNumberHeaderContent: () => <ZoneHeader settings={settings} handlers={handlers} narrow={narrow} />,
     // FullCalendar hides the corner from screen readers, since it normally holds only a week number;
     // the zone names and + are controls, so they must stay reachable.
     weekNumberHeaderDidMount: ({ el }) => {

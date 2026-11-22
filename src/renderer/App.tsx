@@ -11,6 +11,7 @@ import { Logo } from './kit/window/Logo'
 import { Sky } from './kit/window/Sky'
 import { useMenuPointer } from './Menu'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
+import { narrowWindow } from './narrow-window'
 import { Popups } from './popup'
 import { registry } from './registry'
 import type { Settings, SettingsStore } from './settings'
@@ -192,29 +193,11 @@ function useDockIcon({ theme, appIcon }: Settings): void {
   }, [picked, dark])
 }
 
-/** Under this width the window has no room for the sidebar beside the calendar. */
-const NARROW = '(max-width: 720px)'
-
-function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches)
-  useEffect(() => {
-    const query = window.matchMedia(NARROW)
-    const follow = (): void => {
-      setNarrow(query.matches)
-    }
-    query.addEventListener('change', follow)
-    return (): void => {
-      query.removeEventListener('change', follow)
-    }
-  }, [])
-  return narrow
-}
-
 export function App(props: Props): JSX.Element {
   const { settings, sidebarPeeking } = props
   const all = useAtomValue(settings.state)
   const { sidebarSide, revealSidebarAtEdge, use24Hour } = all
-  const narrow = useNarrow()
+  const narrow = useAtomValue(narrowWindow)
   // A narrow window hides the sidebar by itself; the setting stays as the user left it.
   const sidebarHidden = all.sidebarHidden || narrow
   useLook(all)
