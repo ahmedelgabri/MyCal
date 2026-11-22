@@ -1,4 +1,6 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+
+import { Effect, Schedule } from 'effect'
 
 import { startMs } from '../../shared/event-time'
 import { hasText } from '../../shared/text'
@@ -17,9 +19,9 @@ import type {
   RepeatRule,
   SourceError,
 } from '../../shared/types'
+import { HelperFailed, HelperTimedOut } from '../errors'
 import { wallClockShift } from '../providers/edits'
 import type { TimeRange } from '../providers/types'
-import { errorMessage } from '../settle'
 
 /** How long a helper command may take. */
 const HELPER_TIMEOUT_MS = 15_000
@@ -30,21 +32,43 @@ const HELPER_TIMEOUT_MS = 15_000
  */
 const PLACE_TIMEOUT_MS = 30_000
 
-/** `timeoutMs` 0 sets no limit. */
-export async function run(path: string, args: string[], timeoutMs: number, input?: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = execFile(path, args, { timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 }, (err, stdout, stderr) => {
-      // The helper explains failures on stderr; that beats Node's generic "Command failed".
-      if (err) reject(new Error(stderr.trim() || err.message))
-      else resolve(stdout)
+export type HelperError = HelperFailed | HelperTimedOut
+
+/** Runs the helper once. Interrupted, as by a time limit, it ends the helper through the abort signal. */
+export const runHelper = (path: string, args: string[], input?: string): Effect.Effect<string, HelperFailed> =>
+  Effect.callback<string, HelperFailed>((resume, signal) => {
+    const command = args[0] ?? ''
+    const child = execFile(path, args, { maxBuffer: 32 * 1024 * 1024, signal }, (err, stdout, stderr) => {
+      if (err) resume(Effect.fail(new HelperFailed({ command, message: stderr.trim() || err.message })))
+      else resume(Effect.succeed(stdout))
     })
     // Read commands ignore their input and can exit before it is written, which closes the pipe (EPIPE).
     // That is expected; a real failure still shows in the exit code and stderr above.
     child.stdin?.on('error', (error: NodeJS.ErrnoException) => {
-      if (error.code !== 'EPIPE') reject(error)
+      if (error.code !== 'EPIPE') resume(Effect.fail(new HelperFailed({ command, message: error.message })))
     })
     child.stdin?.end(input ?? '')
   })
+
+/** A time limit for one helper command. 0 sets none: a macOS question waits for the user. */
+const within =
+  (command: string, ms: number) =>
+  <A>(effect: Effect.Effect<A, HelperFailed>): Effect.Effect<A, HelperError> =>
+    ms === 0
+      ? effect
+      : effect.pipe(
+          Effect.timeoutOrElse({
+            duration: ms,
+            orElse: () =>
+              Effect.fail(
+                new HelperTimedOut({ command, message: `The helper's ${command} took longer than ${ms} ms.` }),
+              ),
+          }),
+        )
+
+/** `runHelper` with a time limit, as a Promise, for code that is not on Effect yet. `timeoutMs` 0 sets no limit. */
+export async function run(path: string, args: string[], timeoutMs: number, input?: string): Promise<string> {
+  return Effect.runPromise(runHelper(path, args, input).pipe(within(args[0] ?? '', timeoutMs)))
 }
 
 /** The JSON the Swift helper prints. Dates are ISO 8601 instants. */
@@ -185,55 +209,65 @@ export interface WatchRestart {
 
 const WATCH_RESTART: WatchRestart = { minUptimeMs: 5000, delayMs: 5000 }
 
-export function createEventKit(
+/** The same operations as effects, with the helper's errors typed. */
+export type EventKitEffects = {
+  [K in keyof EventKit]: EventKit[K] extends (...args: infer P) => Promise<infer R>
+    ? (...args: P) => Effect.Effect<R, HelperError>
+    : EventKit[K]
+}
+
+export function makeEventKit(
   helperPath: string,
   restart = WATCH_RESTART,
   timeoutMs = HELPER_TIMEOUT_MS,
   placeTimeoutMs = PLACE_TIMEOUT_MS,
-): EventKit {
+): EventKitEffects {
   const supported = process.platform === 'darwin'
 
-  async function call<T>(args: string[], request?: unknown, limitMs = timeoutMs): Promise<T> {
-    const input = request === undefined ? undefined : JSON.stringify(request)
-    return JSON.parse(await run(helperPath, args, limitMs, input)) as T
+  const call = <T>(args: string[], request?: unknown, limitMs = timeoutMs): Effect.Effect<T, HelperError> => {
+    const command = args[0] ?? ''
+    return runHelper(helperPath, args, request === undefined ? undefined : JSON.stringify(request)).pipe(
+      within(command, limitMs),
+      Effect.flatMap((out) =>
+        Effect.try({
+          try: () => JSON.parse(out) as T,
+          catch: () => new HelperFailed({ command, message: `The helper's ${command} gave no JSON.` }),
+        }),
+      ),
+    )
   }
-  const helper = async <T>(...args: string[]): Promise<T> => call<T>(args)
-  const write = async <T>(command: string, request: unknown): Promise<T> => call<T>([command], request)
+  const helper = <T>(...args: string[]): Effect.Effect<T, HelperError> => call<T>(args)
+  const write = <T>(command: string, request: unknown): Effect.Effect<T, HelperError> => call<T>([command], request)
   /** Runs a command that shows a macOS question. The user answers when they answer, so nothing ends it. */
-  const ask = async <T>(command: string): Promise<T> => call<T>([command], undefined, 0)
+  const ask = <T>(command: string): Effect.Effect<T, HelperError> => call<T>([command], undefined, 0)
 
-  async function access(): Promise<MacAccess> {
-    if (!supported) return 'unsupported'
-    return (await helper<{ status: MacAccess }>('status')).status
-  }
+  const access = (): Effect.Effect<MacAccess, HelperError> =>
+    supported
+      ? helper<{ status: MacAccess }>('status').pipe(Effect.map(({ status }) => status))
+      : Effect.succeed('unsupported')
 
-  async function calendars(): Promise<MacCalendars> {
-    const current = await access()
-    if (current !== 'granted') return { access: current, calendars: [] }
+  const calendars = (): Effect.Effect<MacCalendars, HelperError> =>
+    Effect.gen(function* () {
+      const current = yield* access()
+      if (current !== 'granted') return { access: current, calendars: [] }
+      const list = yield* helper<HelperCalendar[]>('calendars')
+      return {
+        access: current,
+        calendars: list.map((c) => ({
+          id: macSourceId(c.id),
+          title: c.title,
+          account: c.source,
+          color: c.color,
+          writable: c.writable,
+        })),
+      }
+    })
 
-    const list = await helper<HelperCalendar[]>('calendars')
-    return {
-      access: current,
-      calendars: list.map((c) => ({
-        id: macSourceId(c.id),
-        title: c.title,
-        account: c.source,
-        color: c.color,
-        writable: c.writable,
-      })),
-    }
-  }
-
-  let watcher: ChildProcess | undefined
-
-  return {
-    calendars,
-
-    watch(onChange) {
-      if (!supported || watcher) return
+  /** One run of the watcher: calls `onChange` after each burst of changes, and ends with how long it ran. */
+  const watchOnce = (onChange: () => void): Effect.Effect<number> =>
+    Effect.callback<number>((resume, signal) => {
       // The helper prints a line per change and stops when its input closes, which happens when MyCal quits.
-      const child = spawn(helperPath, ['watch'], { stdio: ['pipe', 'pipe', 'ignore'] })
-      watcher = child
+      const child = spawn(helperPath, ['watch'], { stdio: ['pipe', 'pipe', 'ignore'], signal })
       const started = Date.now()
       let settled: ReturnType<typeof setTimeout> | undefined
       child.stdout.on('data', () => {
@@ -242,100 +276,132 @@ export function createEventKit(
         settled = setTimeout(onChange, WATCH_SETTLE_MS)
       })
       const stopped = (): void => {
-        if (watcher !== child) return
-        watcher = undefined
-        // Without access the helper exits at once; the next call from outside tries again.
-        if (Date.now() - started < restart.minUptimeMs) return
-        setTimeout(() => {
-          this.watch(onChange)
-        }, restart.delayMs)
+        resume(Effect.succeed(Date.now() - started))
       }
       child.on('exit', stopped)
       child.on('error', stopped)
+    })
+  let watching = false
+
+  return {
+    calendars,
+
+    watch(onChange) {
+      if (!supported || watching) return
+      watching = true
+      // Without access the helper exits at once; then it is not started again, and the next call from
+      // outside tries again. One that ran long enough is started again after a pause.
+      Effect.runFork(
+        watchOnce(onChange).pipe(
+          Effect.repeat({ while: (ranMs) => ranMs >= restart.minUptimeMs, schedule: Schedule.spaced(restart.delayMs) }),
+          Effect.ensuring(
+            Effect.sync(() => {
+              watching = false
+            }),
+          ),
+        ),
+      )
     },
 
-    async requestAccess(): Promise<MacCalendars> {
-      if (supported) await ask('request-access')
-      return calendars()
-    },
+    requestAccess: () =>
+      Effect.gen(function* () {
+        if (supported) yield* ask('request-access')
+        return yield* calendars()
+      }),
 
-    async setCalendarColor(sourceId: string, color: string): Promise<void> {
-      await write('set-color', { calendarId: calendarIdOf(sourceId), color })
-    },
+    setCalendarColor: (sourceId, color) =>
+      write('set-color', { calendarId: calendarIdOf(sourceId), color }).pipe(Effect.asVoid),
 
-    async createEvent(sourceId: string, fields: EventFields): Promise<CalendarEvent> {
-      const created = await write<HelperEvent>('create', {
-        calendarId: calendarIdOf(sourceId),
-        fields: helperFields(fields),
-      })
-      return normalizeMacEvent(created)
-    },
+    createEvent: (sourceId, fields) =>
+      write<HelperEvent>('create', { calendarId: calendarIdOf(sourceId), fields: helperFields(fields) }).pipe(
+        Effect.map((created) => normalizeMacEvent(created)),
+      ),
 
-    async updateEvent({ id, previous, fields, scope }: EventChange): Promise<string> {
+    updateEvent: ({ id, previous, fields, scope }) => {
       const shift = scope === 'all' ? wallClockShift(previous, fields) : { start: 0, end: 0 }
-      const updated = await write<HelperEvent>('update', {
+      return write<HelperEvent>('update', {
         eventId: eventIdentifierOf(id),
         occurrenceStart: previous.start,
         scope,
         fields: helperFields(fields, previous),
         startShift: shift.start / 1000,
         endShift: shift.end / 1000,
-      })
-      return updated.id
+      }).pipe(Effect.map((updated) => updated.id))
     },
 
-    async moveEvent(id: string, occurrenceStart: string, targetSourceId: string): Promise<string> {
-      const moved = await write<HelperEvent>('move', {
+    moveEvent: (id, occurrenceStart, targetSourceId) =>
+      write<HelperEvent>('move', {
         eventId: eventIdentifierOf(id),
         occurrenceStart,
         calendarId: calendarIdOf(targetSourceId),
-      })
-      return moved.id
-    },
+      }).pipe(Effect.map((moved) => moved.id)),
 
-    async contactsAccess(shouldAsk: boolean): Promise<MacAccess> {
-      if (!supported) return 'unsupported'
+    contactsAccess: (shouldAsk) => {
+      if (!supported) return Effect.succeed('unsupported')
       const answer = shouldAsk
         ? ask<{ status: MacAccess }>('contacts-request')
         : helper<{ status: MacAccess }>('contacts-status')
-      return (await answer).status
+      return answer.pipe(Effect.map(({ status }) => status))
     },
 
-    async place(shouldAsk: boolean): Promise<MacPlace> {
-      if (!supported) return { access: 'unsupported' }
-      const { status } = await helper<{ status: MacAccess }>('location-status')
-      if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
-      const found = await call<{ status: MacAccess; latitude?: number; longitude?: number }>(
-        ['location'],
-        undefined,
-        placeTimeoutMs,
-      )
-      return { access: found.status, latitude: found.latitude, longitude: found.longitude }
-    },
+    place: (shouldAsk) =>
+      Effect.gen(function* () {
+        if (!supported) return { access: 'unsupported' as const }
+        const { status } = yield* helper<{ status: MacAccess }>('location-status')
+        if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
+        const found = yield* call<{ status: MacAccess; latitude?: number; longitude?: number }>(
+          ['location'],
+          undefined,
+          placeTimeoutMs,
+        )
+        return { access: found.status, latitude: found.latitude, longitude: found.longitude }
+      }),
 
-    async searchContacts(text: string, limit: number): Promise<Contact[]> {
-      if (!supported) return []
-      // The text goes in through stdin, like event text, so it is not in the process list.
-      return write<Contact[]>('contacts', { text, limit })
-    },
+    // The text goes in through stdin, like event text, so it is not in the process list.
+    searchContacts: (text, limit) => (supported ? write<Contact[]>('contacts', { text, limit }) : Effect.succeed([])),
 
-    async repeatOf(id: string, occurrenceStart: string): Promise<CurrentRepeat> {
-      const found = await helper<{ rule?: RepeatRule; other: boolean }>('rule', eventIdentifierOf(id), occurrenceStart)
-      return found.other ? 'other' : (found.rule ?? null)
-    },
+    repeatOf: (id, occurrenceStart) =>
+      helper<{ rule?: RepeatRule; other: boolean }>('rule', eventIdentifierOf(id), occurrenceStart).pipe(
+        Effect.map((found): CurrentRepeat => (found.other ? 'other' : (found.rule ?? null))),
+      ),
 
-    async deleteEvent(id: string, occurrenceStart: string, scope: EditScope): Promise<void> {
-      await write('delete', { eventId: eventIdentifierOf(id), occurrenceStart, scope })
-    },
+    deleteEvent: (id, occurrenceStart, scope) =>
+      write('delete', { eventId: eventIdentifierOf(id), occurrenceStart, scope }).pipe(Effect.asVoid),
 
-    async events(range: TimeRange): Promise<{ events: CalendarEvent[]; errors: SourceError[] }> {
-      try {
-        if ((await access()) !== 'granted') return { events: [], errors: [] }
-        const events = await helper<HelperEvent[]>('events', range.start.toISOString(), range.end.toISOString())
+    events: (range) =>
+      Effect.gen(function* () {
+        if ((yield* access()) !== 'granted') return { events: [], errors: [] }
+        const events = yield* helper<HelperEvent[]>('events', range.start.toISOString(), range.end.toISOString())
         return { events: events.map((event) => normalizeMacEvent(event)), errors: [] }
-      } catch (error) {
-        return { events: [], errors: [{ sourceId: 'mac', message: errorMessage(error) }] }
-      }
-    },
+      }).pipe(
+        Effect.catch((error: HelperError) =>
+          Effect.succeed({ events: [], errors: [{ sourceId: 'mac', message: error.message }] }),
+        ),
+      ),
+  }
+}
+
+/** The helper as Promises, for code that is not on Effect yet. */
+export function createEventKit(
+  helperPath: string,
+  restart = WATCH_RESTART,
+  timeoutMs = HELPER_TIMEOUT_MS,
+  placeTimeoutMs = PLACE_TIMEOUT_MS,
+): EventKit {
+  const kit = makeEventKit(helperPath, restart, timeoutMs, placeTimeoutMs)
+  return {
+    calendars: async () => Effect.runPromise(kit.calendars()),
+    watch: kit.watch,
+    requestAccess: async () => Effect.runPromise(kit.requestAccess()),
+    setCalendarColor: async (sourceId, color) => Effect.runPromise(kit.setCalendarColor(sourceId, color)),
+    createEvent: async (sourceId, fields) => Effect.runPromise(kit.createEvent(sourceId, fields)),
+    updateEvent: async (change) => Effect.runPromise(kit.updateEvent(change)),
+    moveEvent: async (id, start, target) => Effect.runPromise(kit.moveEvent(id, start, target)),
+    contactsAccess: async (shouldAsk) => Effect.runPromise(kit.contactsAccess(shouldAsk)),
+    place: async (shouldAsk) => Effect.runPromise(kit.place(shouldAsk)),
+    searchContacts: async (text, limit) => Effect.runPromise(kit.searchContacts(text, limit)),
+    repeatOf: async (id, start) => Effect.runPromise(kit.repeatOf(id, start)),
+    deleteEvent: async (id, start, scope) => Effect.runPromise(kit.deleteEvent(id, start, scope)),
+    events: async (range) => Effect.runPromise(kit.events(range)),
   }
 }
