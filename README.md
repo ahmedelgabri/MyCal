@@ -8,6 +8,27 @@
 
 A personal macOS calendar for several Google accounts and every calendar set up on the Mac. Its goal is to block time across calendars, with or without showing details. The UI is inspired by Notion Calendar.
 
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/icon-classic-dark.svg">
+    <img src="docs/brand/icon-classic-light.svg" alt="Classic" width="64" height="64">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/icon-daylight-dark.svg">
+    <img src="docs/brand/icon-daylight-light.svg" alt="Daylight" width="64" height="64">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/icon-pebble-dark.svg">
+    <img src="docs/brand/icon-pebble-light.svg" alt="Pebble" width="64" height="64">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/icon-dial-dark.svg">
+    <img src="docs/brand/icon-dial-light.svg" alt="Dial" width="64" height="64">
+  </picture>
+</p>
+
+Four themes, each with its own icon: Classic, Daylight, Pebble and Dial.
+
 Apple Silicon only, macOS 14 or later.
 
 - [Install](#install)
@@ -176,6 +197,16 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 | Get notified | At each event's alert times, and one minute before an event with a meeting link, with a Join button. "Send a test" in Settings checks that macOS shows them. |
 | Report a problem | Help > Copy Debug Info, then Help > Report a Problem…. The info holds no events, calendar names or addresses. |
 
+**Appearance** (Settings, Appearance)
+
+| To | Do this |
+| --- | --- |
+| Change the look | Pick a theme: Classic (the default), Daylight, Pebble or Dial. Light or dark follows macOS unless you choose one. |
+| Pick the Dock icon | The theme's icon, or one theme's icon always. When MyCal is closed, macOS shows the Classic icon. |
+| See the time of day | The sky behind the logo follows the day. With "Real sunrise and sunset" on, it uses where the Mac is; macOS asks once. |
+| Calm the motion | Animations follow "Reduce motion" in macOS, or are on or off. "Snappy" makes them faster and shorter. |
+| Place the sidebar | Left or right. `⌘\` hides it; it comes back when the pointer reaches the window's edge. |
+
 Good to know:
 
 - **Closing the window does not quit MyCal.** It stays in the menu bar and keeps syncing. Quit with `⌘Q`.
@@ -217,5 +248,5 @@ The "This Mac" section shows every calendar in macOS Calendar: iCloud, Exchange,
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Running and testing it from source |
 | [docs/RELEASING.md](docs/RELEASING.md) | Building, signing, notarizing and releases |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Why it is built this way |
-| [docs/BRANDING.md](docs/BRANDING.md) | The mark and where its files are |
+| [docs/BRANDING.md](docs/BRANDING.md) | The icon, its colors per theme, and where its files are |
 | [MyCal project](https://github.com/users/ahmedelgabri/projects/2) | The plan; [docs/STATUS.md](docs/STATUS.md) says how to read it |
