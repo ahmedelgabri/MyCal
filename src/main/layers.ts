@@ -6,9 +6,9 @@
 import path from 'node:path'
 
 import { Effect, Layer } from 'effect'
-import { app, safeStorage, shell } from 'electron'
+import { app, safeStorage } from 'electron'
 
-import { KeychainFailed } from '../shared/errors'
+import { KeychainFailed, type DesktopFailed } from '../shared/errors'
 import { startMs } from '../shared/event-time'
 import { isFeedSource, isMacSource } from '../shared/sources'
 import { hasText } from '../shared/text'
@@ -19,7 +19,7 @@ import { makeAlerts } from './alerts'
 import { createBlockService, type BlockService, type Writer } from './block-service'
 import { createLinkStore } from './blocks'
 import { createProblemLog } from './debug-info'
-import { realDesktop, recordingDesktop } from './desktop'
+import { openExternal, realDesktop, recordingDesktop } from './desktop'
 import { makeFeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
 import { makeEventKit, type EventKit } from './macos/eventkit'
@@ -99,16 +99,15 @@ const plainCodec: Codec = {
   decrypt: (cipher) => Effect.succeed({ plain: cipher, stale: false }),
 }
 
-function signInPages(openBrowser: (url: string) => Promise<void>): SignInPages {
+function signInPages(openBrowser: (url: string) => Effect.Effect<void, DesktopFailed>): SignInPages {
   let last: string | null = null
   return {
-    open: async (url) => {
-      last = url
-      await openBrowser(url)
-    },
-    reopen: async () => {
-      if (last !== null) await openBrowser(last)
-    },
+    open: (url) =>
+      Effect.suspend(() => {
+        last = url
+        return openBrowser(url)
+      }),
+    reopen: Effect.suspend(() => (last === null ? Effect.void : openBrowser(last))),
   }
 }
 
@@ -299,9 +298,7 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices> 
     Layer.effect(MacHelper, makeEventKit(testMode?.helper ?? helperPath())),
     // A test run shows no notification, leaves the clipboard alone and opens nothing outside MyCal.
     Layer.sync(DesktopActions, () => (testMode ? recordingDesktop() : realDesktop())),
-    Layer.sync(SignIn, () =>
-      signInPages(testMode ? followSignInRedirect : async (url): Promise<void> => shell.openExternal(url)),
-    ),
+    Layer.sync(SignIn, () => signInPages(testMode ? followSignInRedirect : openExternal)),
   )
   const files = Layer.mergeAll(
     Layer.effect(

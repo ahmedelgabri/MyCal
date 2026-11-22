@@ -1,7 +1,11 @@
 import path from 'node:path'
 
+import { Effect } from 'effect'
+
+import { DesktopFailed } from '../shared/errors'
 import type { GoogleClient } from '../shared/types'
 import type { GoogleEndpoints } from './providers/google'
+import { errorMessage } from './settle'
 
 /**
  * End-to-end tests run the built app with a throwaway profile, a local stand-in for Google and a fake
@@ -74,6 +78,8 @@ export function blockRemoteFetch(): void {
 }
 
 /** Sign-in in test mode: follow the stand-in's redirect to MyCal's local receiver instead of opening a browser. */
-export async function followSignInRedirect(url: string): Promise<void> {
-  await fetch(url)
-}
+export const followSignInRedirect = (url: string): Effect.Effect<void, DesktopFailed> =>
+  Effect.tryPromise({
+    try: async () => fetch(url),
+    catch: (error) => new DesktopFailed({ message: errorMessage(error) }),
+  }).pipe(Effect.asVoid)

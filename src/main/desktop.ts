@@ -1,4 +1,8 @@
+import { Effect } from 'effect'
 import { clipboard, Notification, shell } from 'electron'
+
+import { DesktopFailed } from '../shared/errors'
+import { errorMessage } from './settle'
 
 /** A notification as MyCal means it; macOS decides how it looks. */
 export interface DesktopNotice {
@@ -13,10 +17,16 @@ export interface DesktopNotice {
 /** What MyCal does to the Mac outside its own window. End-to-end tests get a stand-in, see `recordingDesktop`. */
 export interface Desktop {
   notify: (notice: DesktopNotice) => void
-  copy: (text: string) => Promise<void>
+  copy: (text: string) => Effect.Effect<void, DesktopFailed>
   /** Opens a link in the default browser, or a settings pane. */
-  open: (url: string) => Promise<void>
+  open: (url: string) => Effect.Effect<void, DesktopFailed>
 }
+
+const failed = (error: unknown): DesktopFailed => new DesktopFailed({ message: errorMessage(error) })
+
+/** Opens a link in the default browser, or a settings pane. */
+export const openExternal = (url: string): Effect.Effect<void, DesktopFailed> =>
+  Effect.tryPromise({ try: async () => shell.openExternal(url), catch: failed })
 
 export function realDesktop(): Desktop {
   // Electron drops a notification's listeners when nothing refers to it any more.
@@ -43,8 +53,8 @@ export function realDesktop(): Desktop {
       notification.on('close', gone)
       notification.show()
     },
-    copy: async (text) => clipboard.writeText(text),
-    open: async (url) => shell.openExternal(url),
+    copy: (text) => Effect.tryPromise({ try: async () => clipboard.writeText(text), catch: failed }),
+    open: openExternal,
   }
 }
 
@@ -66,11 +76,13 @@ export function recordingDesktop(): Desktop {
     notify: (notice) => {
       record.notifications.push(notice)
     },
-    copy: async (text) => {
-      record.clipboard = text
-    },
-    open: async (url) => {
-      record.opened.push(url)
-    },
+    copy: (text) =>
+      Effect.sync(() => {
+        record.clipboard = text
+      }),
+    open: (url) =>
+      Effect.sync(() => {
+        record.opened.push(url)
+      }),
   }
 }

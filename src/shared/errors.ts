@@ -58,6 +58,9 @@ export class NotFound extends Data.TaggedError('NotFound')<{ message: string }> 
 /** An answer to an invitation the user is not a guest of. */
 export class NotAGuest extends Data.TaggedError('NotAGuest')<{ message: string }> {}
 
+/** macOS did not do what MyCal asked of it outside the window: open a link or a settings page, copy text, or show a file dialog. */
+export class DesktopFailed extends Data.TaggedError('DesktopFailed')<{ message: string }> {}
+
 /** A file to import could not be read as a calendar; `file` is its name, without the folders. */
 export class ImportFailed extends Data.TaggedError('ImportFailed')<{ file: string; message: string }> {}
 
@@ -81,6 +84,7 @@ const SENT_KINDS = {
   NotFound,
   NotAGuest,
   ImportFailed,
+  DesktopFailed,
 }
 
 /**

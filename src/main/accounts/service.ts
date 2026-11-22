@@ -9,6 +9,7 @@ import {
   SignInExpiredError,
   SignInFailed,
   UnknownAccount,
+  type DesktopFailed,
   type KeychainFailed,
   type MissingClient,
   type StoreFailed,
@@ -129,7 +130,7 @@ export interface AccountService {
 
 export interface AccountServiceDeps {
   providers: Providers
-  openBrowser: (url: string) => Promise<void>
+  openBrowser: (url: string) => Effect.Effect<void, DesktopFailed>
   /** Events kept on this Mac. Reads are answered from it when it holds the range; see `events`. */
   events: EventStore
   /** Stored events older than this are fetched again in the background after they are returned. */

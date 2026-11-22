@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 
-import { Clock, Effect, Option, Schedule, type Scope } from 'effect'
+import { Clock, Effect, FiberSet, Option, Schedule, type Scope } from 'effect'
 
 import { StoreFailed } from '../shared/errors'
 import { NotificationPrefsSchema, type CalendarEvent, type NotificationPrefs } from '../shared/types'
@@ -67,6 +67,8 @@ export const makeAlerts = ({
 }: Deps): Effect.Effect<Alerts, never, Scope.Scope> =>
   Effect.gen(function* () {
     let prefs = yield* readPrefs(file)
+    // A click on a notification's button runs for as long as the alerts do.
+    const clicked = yield* FiberSet.makeRuntime()
     let eventToShow: CalendarEvent | null = null
 
     const show = (reminder: Reminder): Effect.Effect<void> =>
@@ -89,7 +91,7 @@ export const makeAlerts = ({
             onOpenEvent()
           },
           onAction: () => {
-            if (join) void desktop.open(meeting.url)
+            if (join) clicked(reported(desktop.open(meeting.url)))
           },
         })
       })

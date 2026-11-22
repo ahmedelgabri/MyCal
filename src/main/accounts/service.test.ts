@@ -56,7 +56,7 @@ function start(
   const statuses: SyncStatus[] = []
   const service = createAccountService(accounts, {
     providers,
-    openBrowser: vi.fn<(url: string) => Promise<void>>(),
+    openBrowser: () => Effect.void,
     events,
     staleAfterMs: 60_000,
     onEventsChanged: vi.fn<() => void>(),

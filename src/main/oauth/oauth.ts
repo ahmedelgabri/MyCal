@@ -1,9 +1,15 @@
 import { Effect } from 'effect'
 
-import { ApiError, BadAnswer, SignInExpiredError, SignInFailed, type Offline } from '../../shared/errors'
+import {
+  ApiError,
+  BadAnswer,
+  SignInExpiredError,
+  SignInFailed,
+  type DesktopFailed,
+  type Offline,
+} from '../../shared/errors'
 import { hasText } from '../../shared/text'
 import { fetchAnswer, textOf } from '../providers/types'
-import { errorMessage } from '../settle'
 import { loopbackReceiver } from './loopback'
 import { createPkce, randomState } from './pkce'
 
@@ -43,7 +49,7 @@ export type TokenError = ApiError | SignInExpiredError | Offline | BadAnswer
  */
 export const signIn = (
   client: OAuthClient,
-  openBrowser: (url: string) => Promise<void>,
+  openBrowser: (url: string) => Effect.Effect<void, DesktopFailed>,
   loginHint?: string,
 ): Effect.Effect<TokenSet, TokenError | SignInFailed> =>
   Effect.scoped(
@@ -66,10 +72,7 @@ export const signIn = (
         ...(loginHint === undefined ? {} : { login_hint: loginHint }),
       }).toString()
 
-      yield* Effect.tryPromise({
-        try: async () => openBrowser(url.toString()),
-        catch: (error) => new SignInFailed({ message: errorMessage(error) }),
-      })
+      yield* openBrowser(url.toString()).pipe(Effect.mapError((error) => new SignInFailed({ message: error.message })))
       const code = yield* receiver.code
 
       return yield* requestToken(client, {

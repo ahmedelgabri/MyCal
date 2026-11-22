@@ -4,7 +4,7 @@
  */
 import { Context, Effect, ErrorReporter, Schedule, type Layer } from 'effect'
 
-import type { StoreFailed } from '../shared/errors'
+import type { DesktopFailed, StoreFailed } from '../shared/errors'
 import type { CalendarEvent, SyncStatus } from '../shared/types'
 import type { AccountService } from './accounts/service'
 import type { AccountStore, Codec } from './accounts/store'
@@ -57,8 +57,8 @@ export function makeSignals(): SignalHub {
 
 /** Opens sign-in pages in the browser, and the last one again for the user who closed it or cannot find it. */
 export interface SignInPages {
-  open: (url: string) => Promise<void>
-  reopen: () => Promise<void>
+  open: (url: string) => Effect.Effect<void, DesktopFailed>
+  reopen: Effect.Effect<void, DesktopFailed>
 }
 
 export class Problems extends Context.Service<Problems, ProblemLog>()('mycal/Problems') {}

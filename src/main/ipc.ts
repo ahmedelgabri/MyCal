@@ -5,7 +5,7 @@ import { Cause, Context, Effect, Fiber, ManagedRuntime, Schema, Semaphore } from
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, type OpenDialogOptions } from 'electron'
 
 import { channels, REQUEST_ARGS, type Answer, type CalendarApi, type Request } from '../shared/api'
-import { NotSupported, sendable } from '../shared/errors'
+import { DesktopFailed, NotSupported, sendable } from '../shared/errors'
 import { canMoveBetween, isFeedSource, isMacSource } from '../shared/sources'
 import type {
   BlockMode,
@@ -85,10 +85,6 @@ function notice(lines: string[]): void {
   if (lines.length > 0) send(channels.onNotice, lines.join('\n'))
 }
 
-/** A Promise from Electron or Node as an effect. It fails with what it rejects with, so the window sees that. */
-const awaited = <A>(run: () => Promise<A>): Effect.Effect<A, unknown> =>
-  Effect.tryPromise({ try: run, catch: (error) => error })
-
 const QUIT_WAIT_MS = 5000
 /** Ending the runtime closes the helper's watcher and the event store; it should take a moment at most. */
 const DISPOSE_WAIT_MS = 2000
@@ -138,10 +134,6 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   const background = (effect: Effect.Effect<unknown, unknown>): void => {
     runtime.runFork(reported(effect))
   }
-  /**
-   * Answers the window on `channel`. A failure rejects with the error, so the window shows its message;
-   * a defect does too, and also goes to problems.log.
-   */
   /**
    * Answers a request from the window. Its arguments are checked first: ones that do not fit are a bug in
    * the window, a defect that goes to problems.log.
@@ -238,7 +230,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   })
   background(watchMac)
   handle('requestMacAccess', () => mac.requestAccess().pipe(Effect.tap(() => watchMac)))
-  handle('openMacPrivacySettings', () => awaited(async () => desktop.open(MAC_PRIVACY_SETTINGS)))
+  handle('openMacPrivacySettings', () => desktop.open(MAC_PRIVACY_SETTINGS))
 
   // Writes left from the last run, and a retry for those that wait for a connection.
   background(writes.drain)
@@ -302,9 +294,10 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
         properties: ['openFile'],
         filters: [{ name: 'Calendar files', extensions: ['ics'] }],
       }
-      const { filePaths } = yield* awaited(async () =>
-        win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options),
-      )
+      const { filePaths } = yield* Effect.tryPromise({
+        try: async () => (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options)),
+        catch: (error) => new DesktopFailed({ message: errorMessage(error) }),
+      })
       const [file] = filePaths
       return file === undefined ? null : yield* readImportFile(file)
     }),
@@ -415,10 +408,10 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       return access
     }),
   )
-  handle('openContactsPrivacySettings', () => awaited(async () => desktop.open(MAC_CONTACTS_SETTINGS)))
+  handle('openContactsPrivacySettings', () => desktop.open(MAC_CONTACTS_SETTINGS))
   // Read when asked for and never stored by the main process: the window keeps it with the sky's setting.
   handle('macPlace', (shouldAsk: boolean) => mac.place(shouldAsk))
-  handle('openLocationPrivacySettings', () => awaited(async () => desktop.open(MAC_LOCATION_SETTINGS)))
+  handle('openLocationPrivacySettings', () => desktop.open(MAC_LOCATION_SETTINGS))
   handle('searchContacts', (text: string) =>
     Effect.gen(function* () {
       if (contactsAsked) yield* Fiber.await(contactsAsked)
@@ -448,7 +441,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     }),
   )
   handle('listFeeds', () => feeds.list())
-  handle('reopenSignIn', () => awaited(signIn.reopen))
+  handle('reopenSignIn', () => signIn.reopen)
   handle('addFeed', (link: string, title: string) => feeds.add(link, title))
   handle('previewFeed', (link: string) => feeds.preview(link))
   handle('renameFeed', (sourceId: string, title: string) => feeds.rename(sourceId, title))
@@ -537,35 +530,32 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       alerts.test()
     }),
   )
-  handle('openNotificationSettings', () => awaited(async () => desktop.open(MAC_NOTIFICATION_SETTINGS)))
+  handle('openNotificationSettings', () => desktop.open(MAC_NOTIFICATION_SETTINGS))
   const copyDebugInfo = Effect.gen(function* () {
     const [listed, macCalendars, client] = yield* Effect.all(
       [accounts.list(), mac.calendars(), googleClient.status()],
       { concurrency: 'unbounded' },
     )
     const sync = accounts.syncStatus()
-    yield* awaited(async () =>
-      desktop.copy(
-        debugReport(
-          {
-            MyCal: app.getVersion(),
-            Packaged: app.isPackaged,
-            Electron: process.versions.electron,
-            macOS: process.getSystemVersion(),
-            Chip: process.arch,
-            'Google client': client.source,
-            'Google accounts': listed.accounts.length,
-            'Google calendars': listed.accounts.reduce((count, account) => count + account.calendars.length, 0),
-            'Mac calendar access': macCalendars.access,
-            'Mac calendars': macCalendars.calendars.length,
-            Sync: sync.state,
-            'Last answer from an account':
-              sync.lastSuccess === null ? 'none' : new Date(sync.lastSuccess).toISOString(),
-            'Changes waiting to be sent': writes.pending().length,
-            'Opened at login': app.getLoginItemSettings().openAtLogin,
-          },
-          problems.recent(),
-        ),
+    yield* desktop.copy(
+      debugReport(
+        {
+          MyCal: app.getVersion(),
+          Packaged: app.isPackaged,
+          Electron: process.versions.electron,
+          macOS: process.getSystemVersion(),
+          Chip: process.arch,
+          'Google client': client.source,
+          'Google accounts': listed.accounts.length,
+          'Google calendars': listed.accounts.reduce((count, account) => count + account.calendars.length, 0),
+          'Mac calendar access': macCalendars.access,
+          'Mac calendars': macCalendars.calendars.length,
+          Sync: sync.state,
+          'Last answer from an account': sync.lastSuccess === null ? 'none' : new Date(sync.lastSuccess).toISOString(),
+          'Changes waiting to be sent': writes.pending().length,
+          'Opened at login': app.getLoginItemSettings().openAtLogin,
+        },
+        problems.recent(),
       ),
     )
     notice(['Debug info copied. It holds no events, calendar names or addresses.'])
@@ -574,12 +564,12 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     background(copyDebugInfo)
   }
   help.reportProblem = (): void => {
-    void desktop.open(NEW_ISSUE_URL)
+    background(desktop.open(NEW_ISSUE_URL))
   }
   handle('syncStatus', () => Effect.sync(() => accounts.syncStatus()))
   handle('googleClient', () => googleClient.status())
   handle('saveGoogleClient', (client: GoogleClient | null) => googleClient.save(client))
-  handle('copyText', (text: string) => awaited(async () => desktop.copy(text)))
+  handle('copyText', (text: string) => desktop.copy(text))
   handle('appVersion', () => Effect.sync(() => testMode?.updates.version ?? app.getVersion()))
   handle('copyDebugInfo', () => copyDebugInfo)
 
