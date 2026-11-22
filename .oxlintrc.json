@@ -1,5 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // The Effect branch's measuring tools: copied into e2e/ to run, so no tsconfig sees them here.
+  "ignorePatterns": ["scripts/measure/**"],
   // Every category except style and nursery is an error. Style is left to oxfmt and to taste.
   // Rules below are only switched off when they contradict another rule or the runtime
   // (Electron 45), or cannot work with the libraries in use, each with the reason.
