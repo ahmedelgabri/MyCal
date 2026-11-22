@@ -10,6 +10,7 @@ import interactionPlugin from '@fullcalendar/react/interaction'
 import multiMonthPlugin from '@fullcalendar/react/multimonth'
 import formaTheme from '@fullcalendar/react/themes/forma'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
+import { Effect } from 'effect'
 
 import '@fullcalendar/react/skeleton.css'
 import {
@@ -101,6 +102,16 @@ export interface CalendarHandle {
 }
 
 const SHOW_EVENT_WAIT_MS = 3000
+
+/** Waits for the next frame the browser draws. */
+const nextFrame = Effect.callback<null>((resume) => {
+  const frame = requestAnimationFrame(() => {
+    resume(Effect.succeed(null))
+  })
+  return Effect.sync(() => {
+    cancelAnimationFrame(frame)
+  })
+})
 const DRAG_START_PX = 5
 
 /** Calls `tell` once if the mouse, pressed on an element that cannot be dragged, moves as for a drag. */
@@ -607,7 +618,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     reload: () => {
       void feed.follow()
     },
-    async showEvent(event) {
+    showEvent: async (event) => {
       const start = new Date(startMs(event))
       goTo(start)
       if (!event.allDay && isPanView(calendar().view.type)) {
@@ -615,21 +626,25 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
         const sinceMidnight = start.getTime() - startOfDay(start).getTime()
         calendar().scrollToTime({ milliseconds: Math.max(sinceMidnight - HOUR_MS, 0) })
       }
-      const deadline = performance.now() + SHOW_EVENT_WAIT_MS
       const area = el()?.getBoundingClientRect() ?? new DOMRect()
-      // The events of a day not looked at before are drawn a moment after the day itself.
-      const drawn = async (): Promise<DOMRect> => {
+      const drawnAt = (): DOMRect | null => {
         const box = eventElements.get(occurrenceKey(event))
         const rect = box?.isConnected === true ? box.getBoundingClientRect() : null
         const middle = rect ? rect.left + rect.width / 2 : Number.NaN
-        if (rect && rect.height > 0 && middle > area.left && middle < area.right) return rect
-        if (performance.now() > deadline) return new DOMRect(area.x + area.width / 2, area.y, 0, 0)
-        await new Promise((resolve) => {
-          requestAnimationFrame(resolve)
-        })
-        return drawn()
+        return rect && rect.height > 0 && middle > area.left && middle < area.right ? rect : null
       }
-      return drawn()
+      // The events of a day not looked at before are drawn a moment after the day itself: look again at
+      // each frame, and give up on one that is not drawn, as for a hidden calendar.
+      return Effect.runPromise(
+        Effect.sync(drawnAt).pipe(
+          Effect.flatMap((rect) => (rect ? Effect.succeed(rect) : nextFrame.pipe(Effect.andThen(Effect.fail(rect))))),
+          Effect.eventually,
+          Effect.timeoutOrElse({
+            duration: SHOW_EVENT_WAIT_MS,
+            orElse: () => Effect.succeed(new DOMRect(area.x + area.width / 2, area.y, 0, 0)),
+          }),
+        ),
+      )
     },
   }
 
