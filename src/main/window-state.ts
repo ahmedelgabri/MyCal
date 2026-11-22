@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import { Effect, Option, Schema } from 'effect'
 import type { BrowserWindow, Rectangle } from 'electron'
 
+import { runLatest } from '../shared/run-latest'
 import { readJson } from './json-file'
 
 const WindowStateSchema = Schema.Struct({
@@ -33,27 +34,25 @@ export function fitToDisplays(
 export const loadWindowState = (file: string): Effect.Effect<WindowState | undefined> =>
   readJson(file, WindowStateSchema).pipe(Effect.orElseSucceed(Option.none), Effect.map(Option.getOrUndefined))
 
-function ignoreWriteFailure(): void {
-  // Failing to remember the window size only means the default size next launch.
-}
+/** The window's size and place now; the normal ones, not those of a maximized window. */
+const stateOf = (win: BrowserWindow): WindowState => ({ bounds: win.getNormalBounds(), maximized: win.isMaximized() })
 
-/** Saves the normal (not maximized) bounds whenever the window settles, and once more on close. */
+/** Saves the window's state; failing to only means the default size at the next start. */
+const save = (file: string, state: WindowState): Effect.Effect<void> =>
+  Effect.tryPromise(async () => fs.writeFile(file, JSON.stringify(state))).pipe(Effect.ignore)
+
+const SETTLE_MS = 500
+
+/** Saves the window's state once it has settled after a resize or a move, and once more on close. */
 export function trackWindowState(win: BrowserWindow, file: string): void {
-  let timer: NodeJS.Timeout | undefined
-
-  const save = (): void => {
-    const state: WindowState = { bounds: win.getNormalBounds(), maximized: win.isMaximized() }
-    fs.writeFile(file, JSON.stringify(state)).catch(ignoreWriteFailure)
-  }
+  // Each change starts the wait again; the close saves at once, in place of a wait that runs.
+  const saving = runLatest()
   const saveSoon = (): void => {
-    clearTimeout(timer)
-    timer = setTimeout(save, 500)
+    saving(Effect.sleep(SETTLE_MS).pipe(Effect.andThen(Effect.suspend(() => save(file, stateOf(win))))))
   }
-
   win.on('resize', saveSoon)
   win.on('move', saveSoon)
   win.on('close', () => {
-    clearTimeout(timer)
-    save()
+    saving(save(file, stateOf(win)))
   })
 }

@@ -1,9 +1,7 @@
-import { Effect, type Fiber, FiberHandle, Scope } from 'effect'
+import { Effect } from 'effect'
 import { useEffect, useState } from 'react'
 
-/** A runner for the window's life where each effect interrupts the one it ran before, such as a timer that starts again. */
-export const runLatest = (): (<A, E>(effect: Effect.Effect<A, E>) => Fiber.Fiber<A, E>) =>
-  Effect.runSync(FiberHandle.makeRuntime<never>().pipe(Scope.provide(Scope.makeUnsafe())))
+import { runLatest } from '../shared/run-latest'
 
 /** `runLatest` for a component's life: what still runs when the component goes is interrupted too. */
 export function useLatestRun(): (effect: Effect.Effect<void>) => void {

@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 
-import { Effect, Schedule, type Scope } from 'effect'
+import { Effect, FiberHandle, Schedule, type Scope } from 'effect'
 
 import { HelperFailed, HelperTimedOut, type NotSupported } from '../../shared/errors'
 import { startMs } from '../../shared/event-time'
@@ -263,22 +263,25 @@ function eventKitIn(
 
   /** One run of the watcher: calls `onChange` after each burst of changes, and ends with how long it ran. */
   const watchOnce = (onChange: () => void): Effect.Effect<number> =>
-    Effect.callback<number>((resume, signal) => {
-      // The helper prints a line per change and stops when its input closes, which happens when MyCal quits.
-      const child = spawn(helperPath, ['watch'], { stdio: ['pipe', 'pipe', 'ignore'], signal })
-      const started = Date.now()
-      let settled: ReturnType<typeof setTimeout> | undefined
-      child.stdout.on('data', () => {
-        // One edit in Calendar arrives as a burst of changes.
-        clearTimeout(settled)
-        settled = setTimeout(onChange, WATCH_SETTLE_MS)
+    Effect.gen(function* () {
+      // One edit in Calendar arrives as a burst of changes: each change starts the wait again, and the wait
+      // ends with the run.
+      const settle = yield* FiberHandle.makeRuntime<never>()
+      const changed = Effect.sleep(WATCH_SETTLE_MS).pipe(Effect.andThen(Effect.sync(onChange)))
+      return yield* Effect.callback<number>((resume, signal) => {
+        // The helper prints a line per change and stops when its input closes, which happens when MyCal quits.
+        const child = spawn(helperPath, ['watch'], { stdio: ['pipe', 'pipe', 'ignore'], signal })
+        const started = Date.now()
+        child.stdout.on('data', () => {
+          settle(changed)
+        })
+        const stopped = (): void => {
+          resume(Effect.succeed(Date.now() - started))
+        }
+        child.on('exit', stopped)
+        child.on('error', stopped)
       })
-      const stopped = (): void => {
-        resume(Effect.succeed(Date.now() - started))
-      }
-      child.on('exit', stopped)
-      child.on('error', stopped)
-    })
+    }).pipe(Effect.scoped)
   let watching = false
 
   return {
