@@ -69,7 +69,7 @@ Each line is one commit or a few. Ticked when done, with what changed in the mea
     - Queries to atoms: the accounts, Mac calendars and links are `Atom.fn` atoms (`asked-list.ts`): writing `Option.none()` asks the main process, `Option.some(list)` keeps a list another answer brought (`setMacCalendars`). Each write interrupts the request that still runs, so `askAgain` is a write and a wait (`AtomRegistry.getResult` with `suspendOnWaiting`), and its test is the same. The version and the Google project are effect atoms; Settings asks for the project again when it opens, after its setup, and when the window comes back into view, as the query did.
     - Kept plain: `calendar-events.ts`, `event-actions.ts`, `pending-delete.ts`. See the findings.
 
-15. [ ] Measure everything against the baseline, and write the verdict.
+15. [x] Measure everything against the baseline, and write the verdict (below).
 
 ## Effect 4 notes
 
@@ -122,3 +122,44 @@ Effect 4 differs from 3 in names; check the installed types (`node_modules/effec
 - 2026-11-22: the write queue, feeds, blocks, the update check, the problem log and the alerts on Effect. 260 unit and 144 end-to-end tests pass.
 - 2026-11-22: the services as layers, one runtime, timers as fibers, defects in `problems.log` (steps 2 and 12). 262 unit and 144 end-to-end tests pass, and the unsigned packaged app starts with an empty profile.
 - 2026-11-22: the renderer's state on `@effect/atom-react`; TanStack Store and Query removed (step 14). 262 unit and 144 end-to-end tests pass, and Storybook builds.
+
+## Verdict (2026-11-22)
+
+Measured on the same Mac, main and the branch one after the other.
+
+| Measure | Main | Effect branch |
+| --- | --- | --- |
+| `src/main` | 5,397 lines | 6,328 lines (+17%) |
+| `src/renderer` | 13,283 lines | 13,351 lines (+0.5%) |
+| `try` / `.catch(` / `setTimeout` in `src/main` | 30 / 14 / 7 | 13 / 3 / 3 |
+| Bundles: main, renderer | 360 KB, 2,964 KB | 708 KB, 3,372 KB |
+| App, DMG, `app.asar` | 263 MB, 122 MB, 3.3 MB | 263 MB, 122 MB, 4.0 MB |
+| Cold start, 3,000 events: window, first event | 234–254 ms, 721–745 ms | 243–283 ms, 763–816 ms (+60 ms) |
+| Memory 3 s after start | 687–693 MB | 686–718 MB |
+| Unit tests, time | 258, 1.8 s | 262, 2.4 s |
+| Under load, three runs each (1,296) | 2 failed | 3 failed (the same flaky year test as main's) |
+
+**What Effect gave**
+
+- Every main-process failure has a type, and a function's type says which failures it can have.
+- Order and sharing are library tools: a `Semaphore` for file writes and alert plans, a `Deferred` per account for token refreshes, one shared fiber for the write-queue drain.
+- Resources close on every path: the sign-in server, the Calendar watcher, the timers, at quit too.
+- Failures nobody saw (a timer tick, a background task) are written to `problems.log`.
+- Time in tests: the notifier runs on `TestClock`.
+- In the renderer, one registry for all state; a new ask for a list interrupts an old one.
+
+**What it did not give**
+
+- No bug that existed before was found by the migration. One regression it caused (class names in error messages) was caught before commit.
+- No change you see in the app, its speed, memory or size, except the slower start below.
+
+**What it cost**
+
+- 17% more main-process code; bundles 350 KB (main) and 408 KB (renderer) larger.
+- About 60 ms more to the first event at a cold start, from the renderer step (likely the larger bundle; not profiled).
+- A new style with a learning curve; Effect 4 renamed much of 3; atom-react and Effect's atoms are marked unstable in 4.1.5.
+- Friction with the lint rules, a signal hub to break a cycle between services, and Promise wrappers wherever the code meets Electron.
+
+**Recommendation**
+
+Keep `main` as it is. If anything is taken from this branch, take the main process (typed errors, scoped resources, timers as fibers, logged defects), where the gain is real and the cost is code size, not speed. Leave the renderer on TanStack: atom-react cost start time and an unstable API for little gain over what TanStack already gave.
