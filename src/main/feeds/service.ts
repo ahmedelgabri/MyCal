@@ -78,8 +78,8 @@ export const fetchFeed = (url: URL): Effect.Effect<string, FetchError> =>
   }).pipe(
     Effect.timeoutOrElse({
       duration: FETCH_TIMEOUT_MS,
-      // The words `fetch` used for its own time limit before, so the sidebar says the same.
-      orElse: () => Effect.fail(new TimedOut({ message: 'The operation was aborted due to timeout' })),
+      orElse: () =>
+        Effect.fail(new TimedOut({ message: `The link did not answer within ${FETCH_TIMEOUT_MS / 1000} seconds.` })),
     }),
   )
 

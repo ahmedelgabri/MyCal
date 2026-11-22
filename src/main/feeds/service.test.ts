@@ -64,7 +64,9 @@ describe('fetching a link', () => {
         startImmediately: true,
       })
       yield* TestClock.adjust('30 seconds')
-      expect(yield* Fiber.join(fetching)).toBeInstanceOf(TimedOut)
+      const failure = yield* Fiber.join(fetching)
+      expect(failure).toBeInstanceOf(TimedOut)
+      expect(failure.message).toBe('The link did not answer within 30 seconds.')
       expect(signals.map((signal) => signal.aborted)).toEqual([true])
     }),
   )
