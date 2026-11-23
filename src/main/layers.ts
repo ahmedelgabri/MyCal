@@ -23,6 +23,7 @@ import { openExternal, realDesktop, recordingDesktop } from './desktop'
 import { makeFeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
 import { makeEventKit, type EventKit } from './macos/eventkit'
+import { moduleLocator } from './macos/location'
 import { createWriteQueue, type PendingWrite } from './pending-writes'
 import { createProviders } from './providers'
 import type { TimeRange } from './providers/types'
@@ -63,10 +64,10 @@ const STALE_AFTER_MS = 20_000
 
 const inProfile = (name: string): string => path.join(app.getPath('userData'), name)
 
-function helperPath(): string {
+function binPath(name: string): string {
   return app.isPackaged
-    ? path.join(process.resourcesPath, 'bin', 'eventkit-helper')
-    : path.join(app.getAppPath(), 'resources', 'bin', 'eventkit-helper')
+    ? path.join(process.resourcesPath, 'bin', name)
+    : path.join(app.getAppPath(), 'resources', 'bin', name)
 }
 
 /** The client a build carries when `.env.local` had one at build time. Published builds have none. */
@@ -291,7 +292,18 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, 
       Problems.use((problems) => openEventStore(inProfile('events.db'), problems)),
     ),
     Layer.sync(BlockLinks, () => createLinkStore(inProfile('blocks.json'))),
-    Layer.effect(MacHelper, makeEventKit(testMode?.helper ?? helperPath())),
+    Layer.effect(
+      MacHelper,
+      testMode
+        ? makeEventKit(testMode.helper)
+        : makeEventKit(
+            binPath('eventkit-helper'),
+            undefined,
+            undefined,
+            undefined,
+            moduleLocator(binPath('location.node')),
+          ),
+    ),
     // A test run shows no notification, leaves the clipboard alone and opens nothing outside MyCal.
     Layer.sync(DesktopActions, () => (testMode ? recordingDesktop() : realDesktop())),
     Layer.sync(SignIn, () => signInPages(testMode ? followSignInRedirect : openExternal)),

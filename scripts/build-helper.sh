@@ -1,22 +1,36 @@
 #!/usr/bin/env bash
-# Builds the EventKit helper for Apple Silicon. Skips the build when the
-# binary is newer than its sources, so dev startup stays fast.
+# Builds the EventKit helper and the location module for Apple Silicon. Skips
+# each one when it is newer than its sources, so dev startup stays fast.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-src="$root/native/eventkit-helper"
-out="$root/resources/bin/eventkit-helper"
+bin="$root/resources/bin"
+mkdir -p "$bin"
 
-if [[ -f "$out" && "$out" -nt "$src/main.swift" && "$out" -nt "$src/Info.plist" ]]; then
-  exit 0
+src="$root/native/eventkit-helper"
+out="$bin/eventkit-helper"
+if [[ ! -f "$out" || "$src/main.swift" -nt "$out" || "$src/Info.plist" -nt "$out" ]]; then
+  # The embedded Info.plist carries the calendar usage text when the helper
+  # runs on its own, for example from a terminal.
+  xcrun swiftc -O \
+    -target arm64-apple-macos14.0 \
+    -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$src/Info.plist" \
+    -o "$out" \
+    "$src/main.swift"
+  echo "Built $out"
 fi
 
-mkdir -p "$(dirname "$out")"
-# The embedded Info.plist carries the calendar usage text when the helper
-# runs on its own, for example from a terminal.
-xcrun swiftc -O \
-  -target arm64-apple-macos14.0 \
-  -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$src/Info.plist" \
-  -o "$out" \
-  "$src/main.swift"
-echo "Built $out"
+# A Node-API module, so one build loads in any Electron version. Its headers come with Node.
+src="$root/native/location/location.m"
+out="$bin/location.node"
+if [[ ! -f "$out" || "$src" -nt "$out" ]]; then
+  headers="$(node -p "require('node:path').join(process.execPath, '..', '..', 'include', 'node')")"
+  xcrun clang -O2 -fobjc-arc \
+    -target arm64-apple-macos14.0 \
+    -bundle -undefined dynamic_lookup \
+    -I "$headers" \
+    -framework Foundation -framework CoreLocation \
+    -o "$out" \
+    "$src"
+  echo "Built $out"
+fi

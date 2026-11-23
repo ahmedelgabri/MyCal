@@ -10,6 +10,8 @@ files:
 extraResources:
   - from: resources/bin/eventkit-helper
     to: bin/eventkit-helper
+  - from: resources/bin/location.node
+    to: bin/location.node
 mac:
   # A layered Icon Composer file: macOS 26 and later draw the light, dark, clear and tinted icon styles
   # from it. Building it needs Xcode 26 or later. build/icon.icns is still packed for older macOS.

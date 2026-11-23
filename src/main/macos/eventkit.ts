@@ -53,7 +53,7 @@ export const runHelper = (path: string, args: string[], input?: string): Effect.
 /** A time limit for one helper command. 0 sets none: a macOS question waits for the user. */
 const within =
   (command: string, ms: number) =>
-  <A>(effect: Effect.Effect<A, HelperFailed>): Effect.Effect<A, HelperError> =>
+  <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E | HelperTimedOut> =>
     ms === 0
       ? effect
       : effect.pipe(
@@ -124,6 +124,13 @@ export function helperFields(fields: EventFields, previous?: EventFields): Helpe
     ...(repeat === null ? { stopRepeating: true as const } : {}),
     notes: changed ? (description ?? '') : undefined,
   }
+}
+
+/** Asks macOS where this Mac is: the location module in the app, the helper in tests. */
+export interface Locator {
+  status: Effect.Effect<MacAccess, HelperError>
+  /** Asks the first time, as macOS does. */
+  find: Effect.Effect<MacPlace, HelperError>
 }
 
 export interface EventKit {
@@ -210,8 +217,9 @@ export const makeEventKit = (
   restart = WATCH_RESTART,
   timeoutMs = HELPER_TIMEOUT_MS,
   placeTimeoutMs = PLACE_TIMEOUT_MS,
+  locator?: Locator,
 ): Effect.Effect<EventKit, never, Scope.Scope> =>
-  Effect.map(Effect.scope, (lifetime) => eventKitIn(lifetime, helperPath, restart, timeoutMs, placeTimeoutMs))
+  Effect.map(Effect.scope, (lifetime) => eventKitIn(lifetime, helperPath, restart, timeoutMs, placeTimeoutMs, locator))
 
 function eventKitIn(
   lifetime: Scope.Scope,
@@ -219,6 +227,7 @@ function eventKitIn(
   restart: WatchRestart,
   timeoutMs: number,
   placeTimeoutMs: number,
+  locator: Locator | undefined,
 ): EventKit {
   const supported = process.platform === 'darwin'
 
@@ -238,6 +247,13 @@ function eventKitIn(
   const write = <T>(command: string, request: unknown): Effect.Effect<T, HelperError> => call<T>([command], request)
   /** Runs a command that shows a macOS question. The user answers when they answer, so nothing ends it. */
   const ask = <T>(command: string): Effect.Effect<T, HelperError> => call<T>([command], undefined, 0)
+
+  const places: Locator = locator ?? {
+    status: helper<{ status: MacAccess }>('location-status').pipe(Effect.map(({ status }) => status)),
+    find: call<{ status: MacAccess; latitude?: number; longitude?: number }>(['location'], undefined, 0).pipe(
+      Effect.map((found) => ({ access: found.status, latitude: found.latitude, longitude: found.longitude })),
+    ),
+  }
 
   const access = (): Effect.Effect<MacAccess, HelperError> =>
     supported
@@ -352,14 +368,9 @@ function eventKitIn(
     place: (shouldAsk) =>
       Effect.gen(function* () {
         if (!supported) return { access: 'unsupported' as const }
-        const { status } = yield* helper<{ status: MacAccess }>('location-status')
+        const status = yield* places.status
         if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
-        const found = yield* call<{ status: MacAccess; latitude?: number; longitude?: number }>(
-          ['location'],
-          undefined,
-          placeTimeoutMs,
-        )
-        return { access: found.status, latitude: found.latitude, longitude: found.longitude }
+        return yield* places.find.pipe(within('location', placeTimeoutMs))
       }),
 
     // The text goes in through stdin, like event text, so it is not in the process list.
