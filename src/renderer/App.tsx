@@ -1,7 +1,7 @@
 import { useAtom, useAtomValue } from '@effect/atom-react'
 import { Effect } from 'effect'
 import type { Atom } from 'effect/reactivity'
-import { useEffect, type ComponentProps, type JSX, useLayoutEffect, useState } from 'react'
+import { useEffect, type ComponentProps, type JSX, useLayoutEffect } from 'react'
 
 import type { AccountWithCalendars, SyncStatus } from '../shared/types'
 import { drawDockIcon, ICONS } from './app-icon'
@@ -9,6 +9,7 @@ import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
 import { clock } from './clock'
 import { listen, useScoped } from './dom-effects'
+import { mediaMatches } from './dom-effects-more'
 import { Toast, ToastButton } from './kit/Notice'
 import { Logo } from './kit/window/Logo'
 import { Sky } from './kit/window/Sky'
@@ -84,55 +85,56 @@ function useConnection({ onOffline, onOnline, onMinuteInView }: Props['connectio
 
 /** A sidebar that came back at the window's edge goes as soon as the pointer is anywhere outside it. */
 function useSidebarPeek(peeking: Atom.Writable<boolean>): void {
-  useEffect(() => {
-    const stopped = new AbortController()
-    document.addEventListener(
-      'mousemove',
-      (e) => {
-        if (!registry.get(peeking)) return
-        const target = e.target instanceof Element ? e.target : null
-        // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
-        if (!target?.closest('.sidebar, .sidebar-edge, [data-color-picker]')) registry.set(peeking, false)
-      },
-      { signal: stopped.signal },
-    )
-    return (): void => {
-      stopped.abort()
-    }
-  }, [peeking])
+  useScoped(
+    () =>
+      listen(document, 'mousemove', (e) =>
+        Effect.sync(() => {
+          if (!registry.get(peeking)) return
+          const target = e.target instanceof Element ? e.target : null
+          // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
+          if (!target?.closest('.sidebar, .sidebar-edge, [data-color-picker]')) registry.set(peeking, false)
+        }),
+      ),
+    [peeking],
+  )
 }
 
 /**
  * MyCal's window: the sidebar with the mini month and calendar lists, the top bar, and the calendar.
  */
+const hasFiles = (e: DragEvent): boolean => e.dataTransfer?.types.includes('Files') === true
+
 /** An .ics file dropped anywhere on the window is imported. Other files and plain drags are left alone. */
 function useFileDrop(onFile: (name: string, text: string) => void): void {
-  useEffect(() => {
-    const stopped = new AbortController()
-    const { signal } = stopped
-    const hasFiles = (e: DragEvent): boolean => e.dataTransfer?.types.includes('Files') === true
-    // Without this the window would not take the drop, and the file would open in place of MyCal.
-    window.addEventListener(
-      'dragover',
-      (e) => {
-        if (hasFiles(e)) e.preventDefault()
-      },
-      { signal },
-    )
-    window.addEventListener(
-      'drop',
-      (e) => {
-        if (!hasFiles(e)) return
-        e.preventDefault()
-        const file = [...(e.dataTransfer?.files ?? [])].find((dropped) => dropped.name.toLowerCase().endsWith('.ics'))
-        if (file) void file.text().then((text) => onFile(file.name, text))
-      },
-      { signal },
-    )
-    return (): void => {
-      stopped.abort()
-    }
-  }, [onFile])
+  useScoped(
+    () =>
+      Effect.gen(function* () {
+        const scope = yield* Effect.scope
+        // Without this the window would not take the drop, and the file would open in place of MyCal.
+        yield* listen(window, 'dragover', (e) =>
+          Effect.sync(() => {
+            if (hasFiles(e)) e.preventDefault()
+          }),
+        )
+        yield* listen(window, 'drop', (e) =>
+          Effect.suspend(() => {
+            if (!hasFiles(e)) return Effect.void
+            e.preventDefault()
+            const file = [...(e.dataTransfer?.files ?? [])].find((dropped) =>
+              dropped.name.toLowerCase().endsWith('.ics'),
+            )
+            if (!file) return Effect.void
+            // A handler runs at once, and reading the file waits, so the reading goes on in a fiber of its own.
+            return Effect.promise(async () => file.text()).pipe(
+              Effect.andThen((text) => Effect.sync(() => onFile(file.name, text))),
+              Effect.forkIn(scope),
+              Effect.asVoid,
+            )
+          }),
+        )
+      }),
+    [onFile],
+  )
 }
 
 /**
@@ -163,7 +165,8 @@ function useHour(): number {
   return now.getHours() + now.getMinutes() / 60
 }
 
-const DARK = '(prefers-color-scheme: dark)'
+/** Whether macOS is in dark mode now. */
+const macDark = mediaMatches('(prefers-color-scheme: dark)')
 /** The Dock draws an icon at up to 128 points, on a screen with two pixels to the point and more. */
 const DOCK_PX = 512
 
@@ -173,17 +176,7 @@ const DOCK_PX = 512
  * while it runs.
  */
 function useDockIcon({ theme, appIcon }: Settings): void {
-  const [dark, setDark] = useState(() => window.matchMedia(DARK).matches)
-  useEffect(() => {
-    const query = window.matchMedia(DARK)
-    const follow = (): void => {
-      setDark(query.matches)
-    }
-    query.addEventListener('change', follow)
-    return (): void => {
-      query.removeEventListener('change', follow)
-    }
-  }, [])
+  const dark = useAtomValue(macDark)
   const picked = appIcon === 'theme' ? theme : appIcon
   useEffect(() => {
     const canvas = document.createElement('canvas')

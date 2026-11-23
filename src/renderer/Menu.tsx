@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { Effect } from 'effect'
 
 import type { ContextMenuItem } from '../shared/types'
+import { listen, useScoped } from './dom-effects'
 import { Menu } from './kit/Menu'
 import { openPopup } from './popup'
 
@@ -9,19 +10,19 @@ let pointer = { x: 0, y: 0 }
 
 /** Keeps track of where the pointer last went down. The app calls this once. */
 export function useMenuPointer(): void {
-  useEffect(() => {
-    const stopped = new AbortController()
-    document.addEventListener(
-      'pointerdown',
-      (e) => {
-        pointer = { x: e.clientX, y: e.clientY }
-      },
-      { capture: true, signal: stopped.signal },
-    )
-    return (): void => {
-      stopped.abort()
-    }
-  }, [])
+  useScoped(
+    () =>
+      listen(
+        document,
+        'pointerdown',
+        (e) =>
+          Effect.sync(() => {
+            pointer = { x: e.clientX, y: e.clientY }
+          }),
+        { capture: true },
+      ),
+    [],
+  )
 }
 
 /** Resolves with the chosen item's ID, or null when dismissed with Escape or a click elsewhere. */

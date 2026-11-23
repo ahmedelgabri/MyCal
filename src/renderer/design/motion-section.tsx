@@ -1,7 +1,10 @@
 import { composeStories } from '@storybook/react-vite'
-import { useEffect, useState } from 'react'
+import { Effect } from 'effect'
+import { useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 
+import { listen, useScoped } from '../dom-effects'
+import { observer } from '../dom-effects-more'
 import { Button } from '../kit/Button'
 import { CalendarCheck } from '../kit/CalendarCheck'
 import { Segmented } from '../kit/Choices'
@@ -27,10 +30,10 @@ const FEEL: Record<string, string> = {
 /** What the motion is now, read from the tokens the toolbar's theme, Animations and Feel set on the page. */
 function useMotionLine(): string {
   const [line, setLine] = useState('')
-  useEffect(() => {
+  useScoped(() => {
     const root = document.documentElement
     const reduce = matchMedia('(prefers-reduced-motion: reduce)')
-    const read = (): void => {
+    const read = Effect.sync(() => {
       const style = getComputedStyle(root)
       const value = (name: string): number => Number(style.getPropertyValue(name).trim().replace('ms', ''))
       const k = value('--mc-k')
@@ -43,15 +46,21 @@ function useMotionLine(): string {
           ? `${mac} Animations are off: a ${ms('--mc-d-in')} ms fade, and no movement.`
           : `${mac} ${feel} Opens in ${ms('--mc-d-in')} ms, closes in ${ms('--mc-d-out')} ms, a switch moves in ${ms('--mc-d-move', 0.5)} ms.`,
       )
-    }
-    read()
-    const watch = new MutationObserver(read)
-    watch.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-motion', 'data-feel'] })
-    reduce.addEventListener('change', read)
-    return (): void => {
-      watch.disconnect()
-      reduce.removeEventListener('change', read)
-    }
+    })
+    return Effect.all(
+      [
+        read,
+        observer(() => {
+          const watch = new MutationObserver(() => {
+            Effect.runSync(read)
+          })
+          watch.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-motion', 'data-feel'] })
+          return watch
+        }),
+        listen(reduce, 'change', () => read),
+      ],
+      { discard: true },
+    )
   }, [])
   return line
 }
@@ -192,14 +201,17 @@ const MESSAGE_MS = 2400
 function MessageDemo(): JSX.Element {
   const [shown, setShown] = useState(false)
   // A message goes by itself after a while.
-  useEffect(() => {
-    const hide = setTimeout(() => {
-      setShown(false)
-    }, MESSAGE_MS)
-    return (): void => {
-      clearTimeout(hide)
-    }
-  }, [shown])
+  useScoped(
+    () =>
+      Effect.sleep(MESSAGE_MS).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            setShown(false)
+          }),
+        ),
+      ),
+    [shown],
+  )
   return (
     <Demo
       name="A message"

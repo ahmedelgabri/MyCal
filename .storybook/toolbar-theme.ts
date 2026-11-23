@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { Effect } from 'effect'
+import { useState } from 'react'
 import { addons } from 'storybook/preview-api'
 
+import { useScoped } from '../src/renderer/dom-effects'
 import type { ThemeName } from '../src/renderer/settings'
 
 /** Storybook's own names for the two messages about its toolbar values. */
@@ -15,15 +17,20 @@ export function useToolbarTheme(): [ThemeName, (theme: ThemeName) => void] {
   const [theme, setTheme] = useState<ThemeName>(
     () => (document.documentElement.dataset['theme'] as ThemeName | undefined) ?? 'classic',
   )
-  useEffect(() => {
+  useScoped(() => {
     const channel = addons.getChannel()
     const follow = ({ globals }: { globals: { theme?: ThemeName } }): void => {
       setTheme(globals.theme ?? 'classic')
     }
-    channel.on(UPDATED, follow)
-    return (): void => {
-      channel.off(UPDATED, follow)
-    }
+    return Effect.acquireRelease(
+      Effect.sync(() => {
+        channel.on(UPDATED, follow)
+      }),
+      () =>
+        Effect.sync(() => {
+          channel.off(UPDATED, follow)
+        }),
+    )
   }, [])
   return [
     theme,

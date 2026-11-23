@@ -1,12 +1,13 @@
 import { useAtomValue } from '@effect/atom-react'
 import { Effect } from 'effect'
-import { useEffect, useState, type JSX } from 'react'
+import { useState, type JSX } from 'react'
 
 import { startMs } from '../shared/event-time'
 import { NO_CALENDAR_ACCESS } from '../shared/messages'
 import type { CalendarEvent, FeedPreview, MacCalendars } from '../shared/types'
 import { openColorPicker } from './ColorPicker'
 import { startOfDay } from './dates'
+import { listen, useScoped } from './dom-effects'
 import { FlowDialog, type PickGroup } from './kit/forms/account-flow/parts'
 import {
   FewSettingsStep,
@@ -78,9 +79,6 @@ function pathOf(source: Source, known: { mac: boolean; client: boolean }, firstR
 }
 
 const FEED_COLOR = '#d99a1c'
-const NOTHING_TO_UNDO = (): void => {
-  // An effect with nothing to undo.
-}
 const counted = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`
 
 /** "34 events in the next year, the next one on 5 December". */
@@ -194,17 +192,18 @@ function Steps({
   }
   // "MyCal sees the change by itself": the user comes back from System Settings, and the window gets the focus.
   const refused = step.at === 'mac-refused'
-  useEffect(() => {
-    if (!refused) return NOTHING_TO_UNDO
-    const check = (): void => {
-      askMac(false)
-    }
-    window.addEventListener('focus', check)
-    return (): void => {
-      window.removeEventListener('focus', check)
-    }
+  useScoped(
+    () =>
+      refused
+        ? listen(window, 'focus', () =>
+            Effect.sync(() => {
+              askMac(false)
+            }),
+          )
+        : Effect.void,
     // askMac reads nothing that changes while this step shows, so the effect follows the step alone.
-  }, [refused])
+    [refused],
+  )
 
   const signIn = Effect.gen(function* () {
     yield* Effect.sync(() => {

@@ -1,4 +1,5 @@
 import { useAtomValue } from '@effect/atom-react'
+import { Effect } from 'effect'
 import type { JSX } from 'react'
 import { flushSync } from 'react-dom'
 
@@ -33,7 +34,7 @@ export async function openPopup<T>(build: (close: (value: T | null) => void) => 
   const id = lastId
   const close = (value: T | null): void => {
     registry.update(open, (now) => now.map((popup) => (popup.id === id ? { ...popup, leaving: true } : popup)))
-    setTimeout(remove, GONE_AT_LATEST_MS, id)
+    Effect.runFork(Effect.sleep(GONE_AT_LATEST_MS).pipe(Effect.andThen(Effect.sync(() => remove(id)))))
     resolve(value)
   }
   // Drawn at once, so the caller's next line can already find the popup.

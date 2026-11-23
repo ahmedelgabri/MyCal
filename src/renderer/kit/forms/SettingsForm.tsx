@@ -1,6 +1,9 @@
 import { Tabs } from '@base-ui/react/tabs'
-import { useLayoutEffect, useState, type ComponentType, type JSX, type ReactNode } from 'react'
+import { Effect } from 'effect'
+import { useState, type ComponentType, type JSX, type ReactNode } from 'react'
 
+import { listen } from '../../dom-effects'
+import { useLayoutScoped } from '../../dom-effects-more'
 import { DAY_COUNTS } from '../../panning'
 import type { Settings } from '../../settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from '../../shortcut-keys'
@@ -15,10 +18,6 @@ import { List } from '../List'
 import { SettingGroup, SettingRow } from '../SettingRows'
 import { Switch } from '../Switch'
 import { ThemePicker } from '../ThemePicker'
-
-const NOTHING_TO_CLEAN_UP = (): void => {
-  // An effect with nothing to undo.
-}
 
 type BooleanSetting = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
 
@@ -136,28 +135,30 @@ function Shortcuts({ settings, onChange }: Props): JSX.Element {
   const keys = resolveShortcuts(settings.shortcuts)
 
   // A layout effect listens as soon as the button says "Press keys…"; a plain effect waits for the next frame.
-  useLayoutEffect(() => {
-    if (recording === null) return NOTHING_TO_CLEAN_UP
-    const record = (e: KeyboardEvent): void => {
-      e.preventDefault()
-      e.stopPropagation()
-      if (e.key === 'Escape') {
-        setRecording(null)
-        return
-      }
-      const pressed = keyFromEvent(e)
-      if (pressed === null) return
-      const next: Partial<Record<ShortcutAction, string>> = { ...settings.shortcuts, [recording]: pressed }
-      for (const other of SHORTCUTS) {
-        if (other.action !== recording && keys[other.action] === pressed) next[other.action] = ''
-      }
-      onChange({ shortcuts: next })
-      setRecording(null)
-    }
-    window.addEventListener('keydown', record, true)
-    return (): void => {
-      window.removeEventListener('keydown', record, true)
-    }
+  useLayoutScoped(() => {
+    if (recording === null) return Effect.void
+    return listen(
+      window,
+      'keydown',
+      (e) =>
+        Effect.sync(() => {
+          e.preventDefault()
+          e.stopPropagation()
+          if (e.key === 'Escape') {
+            setRecording(null)
+            return
+          }
+          const pressed = keyFromEvent(e)
+          if (pressed === null) return
+          const next: Partial<Record<ShortcutAction, string>> = { ...settings.shortcuts, [recording]: pressed }
+          for (const other of SHORTCUTS) {
+            if (other.action !== recording && keys[other.action] === pressed) next[other.action] = ''
+          }
+          onChange({ shortcuts: next })
+          setRecording(null)
+        }),
+      { capture: true },
+    )
   }, [recording, keys, settings.shortcuts, onChange])
 
   return (

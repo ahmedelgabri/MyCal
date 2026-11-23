@@ -5,7 +5,7 @@ import '@fontsource-variable/hanken-grotesk'
 import '@fontsource-variable/newsreader'
 import './app.css'
 import { RegistryContext } from '@effect/atom-react'
-import { Effect } from 'effect'
+import { Effect, Scope } from 'effect'
 import { createRef, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -21,6 +21,7 @@ import { openColorPicker } from './ColorPicker'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
 import { promptText } from './Dialogs'
+import { listen } from './dom-effects'
 import { canDelete } from './editing'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
@@ -269,9 +270,14 @@ function toast(message: string, action?: { label: string; run: () => void }, ms 
 const UNDO_MS = 5000
 const pendingDelete = createPendingDelete(UNDO_MS)
 // A window that closes or loads again takes its timers along: the delete must not be lost with them.
-window.addEventListener('pagehide', () => {
-  void pendingDelete.flush()
-})
+// The window's life is the scope: it is never closed.
+Effect.runSync(
+  listen(window, 'pagehide', () =>
+    Effect.sync(() => {
+      void pendingDelete.flush()
+    }),
+  ).pipe(Scope.provide(Scope.makeUnsafe())),
+)
 window.calendar.onQuit(pendingDelete.flush)
 
 const mini = createMiniMonthState()

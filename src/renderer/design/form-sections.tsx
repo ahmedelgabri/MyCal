@@ -1,7 +1,9 @@
 import { composeStories } from '@storybook/react-vite'
-import { useEffect, useRef } from 'react'
+import { Effect } from 'effect'
+import { useRef } from 'react'
 import type { JSX, ReactNode } from 'react'
 
+import { useScoped } from '../dom-effects'
 import * as FormsStories from '../kit/forms/Forms.stories'
 import type { Steps } from '../kit/overlay-story'
 import * as OverlaysStories from '../kit/Overlays.stories'
@@ -32,20 +34,31 @@ function Stills({
   children: ReactNode
 }): JSX.Element {
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  useScoped(() => {
     const picture = box.current
-    const seen = new IntersectionObserver(
-      ([entry]) => {
-        if (entry?.isIntersecting !== true || !picture || !steps) return
-        seen.disconnect()
-        void steps(picture)
-      },
-      { threshold: Math.min(1, window.innerHeight / Math.max(picture?.offsetHeight ?? 1, 1)) },
+    if (!picture || !steps) return Effect.void
+    const threshold = Math.min(1, window.innerHeight / Math.max(picture.offsetHeight, 1))
+    const seen = Effect.callback<null>((resume) => {
+      const watch = new IntersectionObserver(
+        ([entry]) => {
+          if (entry?.isIntersecting !== true) return
+          watch.disconnect()
+          resume(Effect.succeed(null))
+        },
+        { threshold },
+      )
+      watch.observe(picture)
+      return Effect.sync(() => {
+        watch.disconnect()
+      })
+    })
+    return seen.pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          void steps(picture)
+        }),
+      ),
     )
-    if (picture && steps) seen.observe(picture)
-    return (): void => {
-      seen.disconnect()
-    }
   }, [steps])
   return (
     <div ref={box} className="min-w-0">

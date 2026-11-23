@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { Effect } from 'effect'
 
 import type { CalendarEvent } from '../shared/types'
 import type { CalendarHandle } from './calendar-view'
+import { listen, useScoped } from './dom-effects'
 import { canDelete } from './editing'
 import { DAY_COUNTS } from './panning'
 import { EXTRA_KEYS, keyFromEvent, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
@@ -29,16 +30,16 @@ const handled =
  * `deps` must stay the same object.
  */
 export function useShortcuts(deps: ShortcutDeps): void {
-  useEffect(() => {
-    const stopped = new AbortController()
-    document.addEventListener('keydown', onKeyDown(deps), { signal: stopped.signal })
-    return (): void => {
-      stopped.abort()
-    }
-  }, [deps])
+  useScoped(() => listen(document, 'keydown', onKeyDown(deps)), [deps])
 }
 
-function onKeyDown({ view, showDays, keys, selectedEvent, remove }: ShortcutDeps): (e: KeyboardEvent) => void {
+function onKeyDown({
+  view,
+  showDays,
+  keys,
+  selectedEvent,
+  remove,
+}: ShortcutDeps): (e: KeyboardEvent) => Effect.Effect<void> {
   const run: Partial<Record<ShortcutAction, () => boolean>> = {
     today: handled(() => view().today()),
     next: handled(() => view().next()),
@@ -55,34 +56,35 @@ function onKeyDown({ view, showDays, keys, selectedEvent, remove }: ShortcutDeps
     },
   }
 
-  return (e) => {
-    // While a dialog is open no key is a shortcut, wherever the focus is: a dialog takes the focus a
-    // moment after it shows. An event's popover is no dialog in this sense: Delete removes the event it shows.
-    // One that is on its way out no longer counts: a key right after Escape is for the calendar.
-    if (document.querySelector('[data-dialog]:not([aria-hidden])')) return
-    // Typing in a field or an open list is not a shortcut either.
-    if (
-      e.target instanceof Element &&
-      e.target.closest('input, textarea, select, [contenteditable], [role="listbox"], [role="menu"]')
-    )
-      return
-    const pressed = keyFromEvent(e)
-    if (pressed === null) return
-    const current = keys()
-    const match = SHORTCUTS.find(
-      ({ action, menuId }) => menuId === undefined && (current[action] === pressed || EXTRA_KEYS[action] === pressed),
-    )
-    if (match) {
-      if (run[match.action]?.() === true) e.preventDefault()
-      return
-    }
-    // A number shows that many days, unless Settings gave the key to something else.
-    if (DAY_COUNTS.includes(Number(pressed))) {
-      showDays(Number(pressed))
-      e.preventDefault()
-    } else if (pressed === '7') {
-      view().changeView('timeGridWeek')
-      e.preventDefault()
-    }
-  }
+  return (e) =>
+    Effect.sync(() => {
+      // While a dialog is open no key is a shortcut, wherever the focus is: a dialog takes the focus a
+      // moment after it shows. An event's popover is no dialog in this sense: Delete removes the event it shows.
+      // One that is on its way out no longer counts: a key right after Escape is for the calendar.
+      if (document.querySelector('[data-dialog]:not([aria-hidden])')) return
+      // Typing in a field or an open list is not a shortcut either.
+      if (
+        e.target instanceof Element &&
+        e.target.closest('input, textarea, select, [contenteditable], [role="listbox"], [role="menu"]')
+      )
+        return
+      const pressed = keyFromEvent(e)
+      if (pressed === null) return
+      const current = keys()
+      const match = SHORTCUTS.find(
+        ({ action, menuId }) => menuId === undefined && (current[action] === pressed || EXTRA_KEYS[action] === pressed),
+      )
+      if (match) {
+        if (run[match.action]?.() === true) e.preventDefault()
+        return
+      }
+      // A number shows that many days, unless Settings gave the key to something else.
+      if (DAY_COUNTS.includes(Number(pressed))) {
+        showDays(Number(pressed))
+        e.preventDefault()
+      } else if (pressed === '7') {
+        view().changeView('timeGridWeek')
+        e.preventDefault()
+      }
+    })
 }
