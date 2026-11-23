@@ -22,6 +22,37 @@ async function wheelDown(page: Page, y: number, steps: number): Promise<void> {
   if (steps > 1) await wheelDown(page, y, steps - 1)
 }
 
+/** The date of the first day in view, from FullCalendar's own mark on the day headers. */
+async function firstDay(page: Page): Promise<Date> {
+  const iso = await page.evaluate(() => {
+    const area = document.querySelector('[data-pan-x][data-pan-y]')?.getBoundingClientRect()
+    if (!area) return ''
+    const first = [...document.querySelectorAll<HTMLElement>('.dh-date')]
+      .map((el) => ({ el, box: el.getBoundingClientRect() }))
+      .filter(({ box }) => {
+        const middle = box.left + box.width / 2
+        return middle > area.left && middle < area.right
+      })
+      .toSorted((a, b) => a.box.left - b.box.left)[0]
+    return first?.el.closest<HTMLElement>('[data-date]')?.dataset['date'] ?? ''
+  })
+  return new Date(`${iso}T00:00:00`)
+}
+
+/** A pan in small, slow steps, so it is a careful scroll and not a flick. */
+async function slowPan(page: Page, x: number): Promise<void> {
+  const box = await boxOf(page.locator(GRID))
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const step = 8
+  const move = async (left: number): Promise<void> => {
+    if (left <= 0) return
+    await page.mouse.wheel(Math.min(step, left), 0)
+    await page.waitForTimeout(50)
+    await move(left - step)
+  }
+  await move(x)
+}
+
 test('pans the week diagonally; the day header and the hour labels each follow on one axis', async ({ page }) => {
   const week = await shownDays(page)
   const before = await positions(page)
@@ -40,11 +71,71 @@ test('pans the week diagonally; the day header and the hour labels each follow o
     .toBeLessThan(0.02)
   expect(await shownDays(page)).toHaveLength(7)
 
+  // The snap moves the grid at once; the day header follows it on the next scroll event.
+  await expect
+    .poll(async () => {
+      const { grid, header } = await positions(page)
+      return header - grid[0]
+    })
+    .toBe(0)
   const after = await positions(page)
   expect(after.grid[0]).toBeGreaterThan(before.grid[0])
   expect(after.grid[1]).toBe(before.grid[1] + 90)
   expect(after.header).toBe(after.grid[0])
   expect(after.hours).toBe(after.grid[1])
+})
+
+test('a flick comes to rest on a start of the week; a slow pan on any day', async ({ page }) => {
+  // Monday is the default start of the week.
+  expect((await firstDay(page)).getDay()).toBe(1)
+  const { width } = await boxOf(page.locator(GRID))
+  await slowPan(page, (width * 3) / 7)
+  await expect.poll(async () => (await firstDay(page)).getDay()).not.toBe(1)
+
+  // From that day, a flick goes on to the next Monday.
+  await pan(page, 60, 0)
+  await expect.poll(async () => (await firstDay(page)).getDay()).toBe(1)
+})
+
+test('a flick from the weekend goes on to the next Monday', async ({ page }) => {
+  const monday = await firstDay(page)
+  const nextMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7)
+  const { width } = await boxOf(page.locator(GRID))
+
+  // Saturday, close to the next week, then a flick forward.
+  await slowPan(page, (width * 5) / 7)
+  await expect.poll(async () => (await firstDay(page)).getDay()).toBe(6)
+  await pan(page, 50, 0)
+  await expect.poll(async () => (await firstDay(page)).getTime()).toBe(nextMonday.getTime())
+
+  // Sunday, one day closer still.
+  await page.locator('#today').click()
+  await expect.poll(async () => (await firstDay(page)).getTime()).toBe(monday.getTime())
+  await slowPan(page, (width * 6) / 7)
+  await expect.poll(async () => (await firstDay(page)).getDay()).toBe(0)
+  await pan(page, 50, 0)
+  await expect.poll(async () => (await firstDay(page)).getTime()).toBe(nextMonday.getTime())
+})
+
+test('a flick that lands just past a week start snaps back to it', async ({ page }) => {
+  const start = await firstDay(page)
+  const nextWeek = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7)
+  const { width } = await boxOf(page.locator(GRID))
+  // One week and more than half a day, so the flick lands on the Tuesday after the next Monday.
+  await pan(page, width + width / 14 + 10, 0)
+  await expect.poll(async () => (await firstDay(page)).getTime()).toBe(nextWeek.getTime())
+})
+
+test('moves the drawn range on while a pan is still at its edge', async ({ page }) => {
+  const { width } = await boxOf(page.locator(GRID))
+  // Ten weeks forward runs out of the days drawn at first.
+  await pan(page, width * 10, 0)
+  const edge = (await positions(page)).grid[0]
+
+  // Keep scrolling: the range must move on before the pan rests, not leave the view stuck at the edge.
+  const streaming = pan(page, 300, 0, 200)
+  await expect.poll(async () => (await positions(page)).grid[0], { timeout: 2000 }).not.toBe(edge)
+  await streaming
 })
 
 test('keeps panning past the days drawn at first, and the title follows', async ({ page }) => {

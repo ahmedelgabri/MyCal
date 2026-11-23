@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import { startOfDay, durationMs } from './dates'
-import { listenToScrolls, useLatestRun, useScoped } from './dom-effects'
+import { listen, listenToScrolls, useLatestRun, useScoped } from './dom-effects'
 import {
   addDays,
   columnAt,
@@ -12,13 +12,26 @@ import {
   columnOf,
   isPanView,
   nearEdge,
+  netDirection,
   PAN_VIEWS,
   startOfWeek,
   visibleColumns,
+  weekSnap,
 } from './panning'
 import { isUserScroll, panGrid } from './scroll-sync'
 import type { Settings } from './settings'
 import type { ViewName } from './views'
+
+/** A pan faster than this, in pixels per second, is a flick and snaps to a week in the week view. */
+const FLICK_SPEED = 900
+/** A single wheel step this wide is a flick too, for a mouse wheel that sends one step at a time. */
+const FLICK_STEP_PX = 40
+/** A pause this long starts a new pan, so one pan's speed does not count for the next. */
+const PAN_GAP_MS = 120
+/** A pan still for this long has come to rest; only then does it snap. */
+const REST_MS = 150
+/** A pan held at the edge of the drawn range picks up a new range this soon, without waiting to rest. */
+const EDGE_MS = 60
 
 interface Deps {
   /** The calendar's element, once it is on screen. */
@@ -65,6 +78,28 @@ function createPanning(
   let focus = startOfWeek(startOfDay(new Date()), settings().weekStart)
   // How far, in pixels, a pan has moved past the focus day's left edge.
   let focusOffset = 0
+  // The pan in progress: where it started, the way it moves and whether it moves fast enough to be a flick.
+  let wheelAt = 0
+  let startIndex: number | undefined
+  let startLeft = 0
+  let wheelDirection = 0
+  let flick = false
+  // True while a pan snaps itself into place; the scroll events of that are not the user's.
+  let settling = false
+  let restTimer: number | undefined
+  let edgeTimer: number | undefined
+  // True while a pan that reached the edge draws a new range, so `place` leaves the pending snap alone.
+  let extending = false
+
+  function stopRest(): void {
+    if (restTimer !== undefined) window.clearTimeout(restTimer)
+    restTimer = undefined
+  }
+
+  function stopEdge(): void {
+    if (edgeTimer !== undefined) window.clearTimeout(edgeTimer)
+    edgeTimer = undefined
+  }
 
   /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
   const pan = Effect.sync(
@@ -87,6 +122,11 @@ function createPanning(
 
   /** Puts the focus day at the grid's left edge, or as far past it as the pan was, and reports the days in view. */
   const place = Effect.gen(function* () {
+    // Moving on at the edge must not drop the snap that is still waiting for the pan to rest.
+    if (!extending) {
+      stopRest()
+      stopEdge()
+    }
     const now = yield* pan
     if (!now) return
     const { grid, columns, columnWidth, visible } = now
@@ -107,6 +147,8 @@ function createPanning(
 
   const show = (date: Date): Effect.Effect<void> =>
     Effect.gen(function* () {
+      stopRest()
+      stopEdge()
       const { type } = calendar().view
       if (!isPanView(type)) return
       yield* stopSlide
@@ -178,41 +220,160 @@ function createPanning(
   const firstDay = (view: ViewName, date: Date): Date =>
     view === 'timeGridWeek' ? startOfWeek(date, settings().weekStart) : date
 
+  // A flick goes on to the start of a week; a careful scroll rests on the nearest day. The other day
+  // views have no week to go on to, so they rest on the nearest day in either case.
+  const rest = (flicked: boolean, direction: number): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const now = yield* pan
+      if (!now) return
+      yield* fitAllDay(true)
+      const { grid, columns, columnWidth, visible, buffer } = now
+      const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
+      const day = columns[index]
+      if (!day) return
+      const way = netDirection(startLeft, grid.scrollLeft, direction)
+      const target =
+        flicked && calendar().view.type === 'timeGridWeek' && startIndex !== undefined
+          ? weekSnap(columns, startIndex, index, way, settings().weekStart)
+          : index
+      const targetDay = columns[target]
+      if (!targetDay) return
+      focus = targetDay
+      focusOffset = 0
+      const left = target * columnWidth
+      if (Math.abs(left - grid.scrollLeft) > 1) {
+        settling = true
+        // A flick moves on at once, so the next flick is not swallowed by a long scroll. A careful
+        // scroll settles gently, and it is short.
+        if (flicked) grid.scrollLeft = left
+        else grid.scrollTo({ left, behavior: 'smooth' })
+      }
+      yield* reportDays(columns, target, visible)
+      if (nearEdge(target, columns.length, visible)) {
+        flushSync(() => {
+          calendar().gotoDate(addDays(targetDay, -buffer))
+        })
+        yield* place
+      }
+    })
+
+  /**
+   * A long pan can reach the end of the days drawn for it before the user is done. If it is still
+   * moving outward, draw the next range now; waiting for the pan to rest leaves the view stuck at the
+   * edge until the fingers stop.
+   */
+  const extend = Effect.gen(function* () {
+    const now = yield* pan
+    if (!now) return
+    const { grid, columns, columnWidth, visible, buffer } = now
+    const at = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
+    const stillOutward = wheelDirection > 0 ? at >= columns.length - visible : wheelDirection < 0 && at <= 0
+    const day = columns[at]
+    if (!stillOutward || !day) return
+    focus = day
+    focusOffset = 0
+    extending = true
+    try {
+      flushSync(() => {
+        calendar().gotoDate(addDays(day, -buffer))
+      })
+      yield* place
+    } finally {
+      extending = false
+    }
+    // The pan goes on in a new drawn range; its start moves with it.
+    startLeft = grid.scrollLeft
+    startIndex = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
+  })
+
+  function stretch(index: number, count: number, shown: number): void {
+    const outward = wheelDirection > 0 ? index >= count - shown : wheelDirection < 0 && index <= 0
+    if (!outward || edgeTimer !== undefined) return
+    edgeTimer = window.setTimeout(() => {
+      edgeTimer = undefined
+      Effect.runSync(extend)
+    }, EDGE_MS)
+  }
+
+  function handleWheel(e: WheelEvent): void {
+    stopRest()
+    if (settling) {
+      // The pan starts again: leave the snap where it is, so the wheel is not swallowed.
+      const now = Effect.runSync(pan)
+      settling = false
+      now?.grid.scrollTo({ left: now.grid.scrollLeft, behavior: 'instant' })
+    }
+    if (Math.abs(e.deltaX) < 1) return
+    const at = performance.now()
+    if (at - wheelAt > PAN_GAP_MS) {
+      const now = Effect.runSync(pan)
+      startIndex = now ? columnAt(now.grid.scrollLeft, now.columnWidth, now.columns.length, now.visible) : undefined
+      startLeft = now?.grid.scrollLeft ?? 0
+      wheelDirection = 0
+      flick = false
+    }
+    const gap = at - wheelAt
+    const speed = gap > 4 ? (Math.abs(e.deltaX) / gap) * 1000 : 0
+    if (Math.abs(e.deltaX) >= FLICK_STEP_PX || speed >= FLICK_SPEED) flick = true
+    wheelDirection = Math.sign(e.deltaX)
+    wheelAt = at
+  }
+
   // The title and the mini calendar follow the pan.
   const follow = (e: Event): Effect.Effect<void> =>
     Effect.gen(function* () {
       if (!isUserScroll()) return
       const now = yield* pan
       if (!now || e.target !== now.grid) return
+      if (settling) return
       const { grid, columns, columnWidth, visible } = now
       const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
       const day = columns[index]
       if (!day) return
+      stretch(index, columns.length, visible)
       focusOffset = grid.scrollLeft - index * columnWidth
       yield* fitAllDay(false)
       if (day.getTime() !== focus.getTime()) yield* reportDays(columns, index, visible)
     })
 
-  // The drawn range moves only once a pan has come to rest. Moving it in the middle of a pan means
-  // setting the scroll position while the trackpad's momentum is still setting it too.
+  // A scroll can end between two steps of a mouse wheel, so the snap waits for the pan to be still.
   const settle = (e: Event): Effect.Effect<void> =>
     Effect.gen(function* () {
       const now = yield* pan
       if (!now || e.target !== now.grid) return
-      yield* fitAllDay(true)
-      const { grid, columns, columnWidth, visible, buffer } = now
-      const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
-      const day = columns[index]
-      if (!day || !nearEdge(index, columns.length, visible)) return
-      focus = day
-      focusOffset = 0
-      flushSync(() => {
-        calendar().gotoDate(addDays(day, -buffer))
-      })
-      yield* place
+      if (settling) {
+        settling = false
+        return
+      }
+      const flicked = flick
+      const direction = wheelDirection
+      // The direction stays until a new pan starts, so a range drawn at the edge can still use it.
+      wheelAt = 0
+      stopRest()
+      restTimer = window.setTimeout(() => {
+        restTimer = undefined
+        Effect.runSync(rest(flicked, direction))
+      }, REST_MS)
     })
 
-  const listen = listenToScrolls(el, { scroll: follow, scrollend: settle })
+  const listenToPan: Effect.Effect<void, never, Scope.Scope> = Effect.gen(function* () {
+    yield* listenToScrolls(el, { scroll: follow, scrollend: settle })
+    yield* Effect.suspend(() => {
+      const target = el()
+      return target
+        ? listen(target, 'wheel', (event) => Effect.sync(() => handleWheel(event)), {
+            capture: true,
+            passive: true,
+          })
+        : Effect.void
+    })
+    yield* Effect.acquireRelease(Effect.void, () =>
+      Effect.sync(() => {
+        stopRest()
+        stopEdge()
+      }),
+    )
+  })
 
-  return { panning: { place, show, step, focus: () => focus, firstDay }, listen }
+  return { panning: { place, show, step, focus: () => focus, firstDay }, listen: listenToPan }
 }
