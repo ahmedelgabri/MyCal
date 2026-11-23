@@ -368,7 +368,7 @@ function eventKitIn(
     place: (shouldAsk) =>
       Effect.gen(function* () {
         if (!supported) return { access: 'unsupported' as const }
-        const status = yield* places.status
+        const status = yield* places.status.pipe(within('location-status', timeoutMs))
         if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
         return yield* places.find.pipe(within('location', placeTimeoutMs))
       }),

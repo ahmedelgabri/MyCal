@@ -2,7 +2,7 @@
 // app, and only for an app Launch Services knows: asked from the EventKit helper, a bare program, the
 // switch in System Settings went back off at once. See docs/DECISIONS.md.
 //
-//   status()        "granted", "notDetermined" or "denied"; never asks.
+//   status(done)    calls done({ status }) once: "granted", "notDetermined" or "denied"; never asks.
 //   locate(done)    asks the first time, then calls done({ status, latitude?, longitude? }) once.
 
 #define NAPI_VERSION 8
@@ -36,6 +36,7 @@ static NSMutableSet *running;
 @interface MCPlaceFinder : NSObject <CLLocationManagerDelegate>
 @property(nonatomic, strong) CLLocationManager *manager;
 @property(nonatomic) napi_threadsafe_function done;
+@property(nonatomic) BOOL onlyStatus;
 @end
 
 @implementation MCPlaceFinder
@@ -45,7 +46,7 @@ static NSMutableSet *running;
   // The sky needs the region, not the street.
   self.manager.desiredAccuracy = kCLLocationAccuracyReduced;
   self.manager.delegate = self;
-  if (self.manager.authorizationStatus == kCLAuthorizationStatusNotDetermined) {
+  if (!self.onlyStatus && self.manager.authorizationStatus == kCLAuthorizationStatusNotDetermined) {
     [self.manager requestWhenInUseAuthorization];
   }
 }
@@ -75,8 +76,14 @@ static NSMutableSet *running;
   [running removeObject:self];
 }
 
+// Also called once the new manager knows the status. Read before that, the status can still be
+// "notDetermined" for an app that was allowed.
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager {
-  [self locate];
+  if (self.onlyStatus) {
+    [self finish:nil];
+  } else {
+    [self locate];
+  }
 }
 
 - (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations {
@@ -108,28 +115,26 @@ static void CallDone(napi_env env, napi_value done, void *context, void *data) {
   free(answer);
 }
 
-static napi_value Status(napi_env env, napi_callback_info info) {
-  napi_value result;
-  NSString *status = StatusName([[CLLocationManager alloc] init].authorizationStatus);
-  napi_create_string_utf8(env, status.UTF8String, NAPI_AUTO_LENGTH, &result);
-  return result;
-}
-
-static napi_value Locate(napi_env env, napi_callback_info info) {
+static napi_value Start(napi_env env, napi_callback_info info, BOOL onlyStatus) {
   size_t count = 1;
   napi_value done, name;
   napi_get_cb_info(env, info, &count, &done, NULL, NULL);
-  napi_create_string_utf8(env, "locate", NAPI_AUTO_LENGTH, &name);
+  napi_create_string_utf8(env, "location", NAPI_AUTO_LENGTH, &name);
   MCPlaceFinder *finder = [[MCPlaceFinder alloc] init];
   napi_threadsafe_function call;
   napi_create_threadsafe_function(env, done, NULL, name, 0, 1, NULL, NULL, NULL, CallDone, &call);
   finder.done = call;
+  finder.onlyStatus = onlyStatus;
   // The manager answers on this thread's run loop, which is Electron's main thread; the set keeps the finder alive until then.
   if (running == nil) running = [NSMutableSet set];
   [running addObject:finder];
   [finder start];
   return NULL;
 }
+
+static napi_value Status(napi_env env, napi_callback_info info) { return Start(env, info, YES); }
+
+static napi_value Locate(napi_env env, napi_callback_info info) { return Start(env, info, NO); }
 
 NAPI_MODULE_INIT() {
   napi_value fn;

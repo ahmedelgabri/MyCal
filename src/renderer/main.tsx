@@ -736,12 +736,14 @@ registry.set(syncStatus, await window.calendar.syncStatus())
 await showNotifiedEvent()
 
 // The Mac may have moved since the last start, or the permission may be gone. Not asked again here: the
-// switch in Settings does that. Only a "no" from macOS turns the switch off: macOS may not have answered
-// yet, or the place may not be found this time, and then the place from the last start stays.
+// switch in Settings does that. Without a permission the switch goes off, also when macOS was never asked,
+// as after the move from the helper to MyCal itself (#227). A place not found this time, or a request that
+// fails, keeps the place from the last start.
 if (settings.get().realSun) {
   const found = await window.calendar.macPlace(false).catch(() => null)
   const sunPlace = found && placeOf(found)
-  if (found?.access === 'denied') settings.update({ realSun: false, sunPlace: null })
+  if (found?.access === 'denied' || found?.access === 'notDetermined')
+    settings.update({ realSun: false, sunPlace: null })
   else if (sunPlace) settings.update({ sunPlace })
 }
 await askedForMacContacts

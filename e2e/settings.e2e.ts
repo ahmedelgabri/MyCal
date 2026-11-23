@@ -215,7 +215,7 @@ test.describe('the sky by the real sunrise and sunset', () => {
     expect(await kept()).toBeNull()
   })
 
-  test('stays on at the next start while macOS has not answered, and goes off when macOS says no', async ({
+  test('stays on at the next start when the place is not found, and goes off without a permission', async ({
     app,
     page,
     macFile,
@@ -226,24 +226,34 @@ test.describe('the sky by the real sunrise and sunset', () => {
       await openSettings(app)
       return (await settingsAt(page, 'Appearance')).getByRole('switch', { name: 'Real sunrise and sunset' })
     }
-    const startWith = async (locationStatus: string): Promise<void> => {
+    const startWith = async (change: Partial<MacData>): Promise<void> => {
       const data = JSON.parse(await readFile(macFile, 'utf8')) as MacData
-      writeMacData(macFile, { ...data, locationStatus })
+      writeMacData(macFile, { ...data, ...change })
       await page.reload()
     }
-    const real = await realSwitch()
-    await real.click()
-    await expect(real).toBeChecked()
-    expect(await kept()).toEqual(AT)
+    const turnOn = async (): Promise<void> => {
+      const real = await realSwitch()
+      await real.click()
+      await expect(real).toBeChecked()
+      expect(await kept()).toEqual(AT)
+    }
+    const expectOff = async (): Promise<void> => {
+      await expect.poll(kept).toBeNull()
+      await expect(await realSwitch()).not.toBeChecked()
+    }
+    await turnOn()
 
-    // As when the status is read before macOS has answered, or the place is not found this time.
-    await startWith('notDetermined')
+    await startWith({ place: undefined })
     await expect(await realSwitch()).toBeChecked()
     expect(await kept()).toEqual(AT)
 
-    await startWith('denied')
-    await expect.poll(kept).toBeNull()
-    await expect(await realSwitch()).not.toBeChecked()
+    // Never asked, as after the move from the helper to MyCal itself: the switch was on from before.
+    await startWith({ locationStatus: 'notDetermined', place: AT })
+    await expectOff()
+
+    await turnOn()
+    await startWith({ locationStatus: 'denied' })
+    await expectOff()
   })
 })
 

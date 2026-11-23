@@ -5,10 +5,16 @@ import type { MacAccess } from '../../shared/types'
 import { errorMessage } from '../settle'
 import type { Locator } from './eventkit'
 
-/** The Node-API module built from native/location/location.m. */
+interface Answer {
+  status: MacAccess
+  latitude?: number
+  longitude?: number
+}
+
+/** The Node-API module built from native/location/location.m. Each call answers once. */
 interface LocationModule {
-  status: () => MacAccess
-  locate: (done: (place: { status: MacAccess; latitude?: number; longitude?: number }) => void) => void
+  status: (done: (answer: Answer) => void) => void
+  locate: (done: (answer: Answer) => void) => void
 }
 
 /**
@@ -28,14 +34,20 @@ export function moduleLocator(file: string): Locator {
     },
     catch: (error) => new HelperFailed({ command: 'location', message: errorMessage(error) }),
   })
-  return {
-    status: Effect.map(open, (module) => module.status()),
-    find: Effect.flatMap(open, (module) =>
-      Effect.callback((resume) => {
-        module.locate((place) => {
-          resume(Effect.succeed({ access: place.status, latitude: place.latitude, longitude: place.longitude }))
+  const answer = (command: 'status' | 'locate'): Effect.Effect<Answer, HelperFailed> =>
+    Effect.flatMap(open, (module) =>
+      Effect.callback<Answer>((resume) => {
+        module[command]((found) => {
+          resume(Effect.succeed(found))
         })
       }),
-    ),
+    )
+  return {
+    status: Effect.map(answer('status'), (found) => found.status),
+    find: Effect.map(answer('locate'), (found) => ({
+      access: found.status,
+      latitude: found.latitude,
+      longitude: found.longitude,
+    })),
   }
 }
