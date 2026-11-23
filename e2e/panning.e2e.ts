@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { boxOf, expect, GRID, pan, shownDays, test, DAY_NUMBER } from './app'
+import { boxOf, expect, GRID, pan, shownDays, slideEnded, test, DAY_NUMBER } from './app'
 
 /** Scroll positions of the grid, the day header above it and the hour labels beside it. */
 async function positions(page: Page): Promise<{ grid: [number, number]; header: number; hours: number }> {
@@ -129,6 +129,7 @@ test('shows as many days as the number key pressed, steps by that many and remem
 
   const first = await shownDays(page)
   await page.locator('#next').click()
+  await slideEnded(page)
   await expect.poll(async () => shownDays(page)).not.toEqual(first)
   expect(await shownDays(page)).toHaveLength(3)
   expect(await shownDays(page)).not.toContain(first[2])
@@ -158,7 +159,7 @@ test('slides the days in when it steps to the next week', async ({ page }) => {
 // frames. The day header must be where the grid is then, not where it was at the last frame.
 test('keeps the day header over its days when a slide ends between frames', async ({ page }) => {
   await page.locator('#next').click()
-  await page.evaluate(async () => Promise.all(document.getAnimations().map(async (animation) => animation.finished)))
+  await slideEnded(page)
   const offsets = await page.locator(GRID).evaluate(async (grid, header) => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', bubbles: true }))
     await new Promise((resolve) => {

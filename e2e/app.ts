@@ -310,6 +310,11 @@ export const DAY_NUMBER = '[data-day-number]'
 
 export const shownDays = async (page: Page): Promise<string[]> => inView(page, DAY_NUMBER)
 
+/** Waits for a step's slide to end: read in the middle, the days are where the slide has them, not where they end. */
+export async function slideEnded(page: Page): Promise<void> {
+  await page.evaluate(async () => Promise.all(document.getAnimations().map(async (animation) => animation.finished)))
+}
+
 /** An event in the calendar: a button that the calendar describes to screen readers as an "event". */
 export const EVENT = '[aria-roledescription="event"]'
 
