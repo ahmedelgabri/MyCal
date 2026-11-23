@@ -1,7 +1,9 @@
 import type { CalendarApi } from '@fullcalendar/react'
-import { useEffect, useState } from 'react'
+import { Effect, type Scope } from 'effect'
+import { useState } from 'react'
 import { flushSync } from 'react-dom'
 
+import { listenToScrolls, useScoped } from './dom-effects'
 import { addDays, MONTH_ROWS, monthOfRows, nearRowEdge, startOfWeek } from './panning'
 import { isUserScroll } from './scroll-sync'
 
@@ -35,13 +37,13 @@ export interface MonthScroll {
 /** The month view that scrolls through the weeks without end. Call it once, with functions that stay the same. */
 export function useMonthScroll(deps: Deps): MonthScroll {
   const [made] = useState(() => createMonthScroll(deps))
-  useEffect(() => made.listen(), [made])
+  useScoped(() => made.listen, [made])
   return made.scroll
 }
 
 function createMonthScroll({ el, dim, calendar, weekStart, report }: Deps): {
   scroll: MonthScroll
-  listen: () => () => void
+  listen: Effect.Effect<void, never, Scope.Scope>
 } {
   // The first day of the week row at the grid's top edge.
   let top = startOfWeek(new Date(), weekStart())
@@ -93,39 +95,28 @@ function createMonthScroll({ el, dim, calendar, weekStart, report }: Deps): {
     return Math.min(Math.max(Math.round(now.grid.scrollTop / now.rowHeight), 0), last)
   }
 
-  function listen(): () => void {
-    const stopped = new AbortController()
-    const { signal } = stopped
-    // Scroll events do not bubble, so these listen on the way down.
-    el()?.addEventListener(
-      'scroll',
-      (e) => {
-        if (!isUserScroll()) return
-        const now = rows()
-        if (!now || e.target !== now.grid) return
-        const index = rowAtTop(now)
-        const week = now.weeks[index]
-        if (!week) return
-        offset = now.grid.scrollTop - index * now.rowHeight
-        if (week.getTime() !== top.getTime()) reportFrom(week)
-      },
-      { capture: true, passive: true, signal },
-    )
-    // The range moves only once a scroll has come to rest. A draw in the middle of a scroll would jump:
-    // FullCalendar scrolls to its current date's row after every draw.
-    el()?.addEventListener(
-      'scrollend',
-      (e) => {
-        const now = rows()
-        if (!now || e.target !== now.grid) return
-        if (nearRowEdge(rowAtTop(now), now.weeks.length)) draw(top)
-      },
-      { capture: true, passive: true, signal },
-    )
-    return (): void => {
-      stopped.abort()
-    }
-  }
+  const follow = (e: Event): Effect.Effect<void> =>
+    Effect.sync(() => {
+      if (!isUserScroll()) return
+      const now = rows()
+      if (!now || e.target !== now.grid) return
+      const index = rowAtTop(now)
+      const week = now.weeks[index]
+      if (!week) return
+      offset = now.grid.scrollTop - index * now.rowHeight
+      if (week.getTime() !== top.getTime()) reportFrom(week)
+    })
+
+  // The range moves only once a scroll has come to rest. A draw in the middle of a scroll would jump:
+  // FullCalendar scrolls to its current date's row after every draw.
+  const settle = (e: Event): Effect.Effect<void> =>
+    Effect.sync(() => {
+      const now = rows()
+      if (!now || e.target !== now.grid) return
+      if (nearRowEdge(rowAtTop(now), now.weeks.length)) draw(top)
+    })
+
+  const listen = listenToScrolls(el, { scroll: follow, scrollend: settle })
 
   function goTo(date: Date): void {
     top = startOfWeek(new Date(date.getFullYear(), date.getMonth(), 1), weekStart())

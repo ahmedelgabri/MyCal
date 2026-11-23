@@ -1,8 +1,10 @@
 import type { CalendarApi } from '@fullcalendar/react'
-import { useEffect, useState } from 'react'
+import { Effect, type Scope } from 'effect'
+import { useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import { startOfDay } from './dates'
+import { listenToScrolls, useScoped } from './dom-effects'
 import {
   addDays,
   columnAt,
@@ -47,13 +49,13 @@ export interface Panning {
  */
 export function usePanning(deps: Deps): Panning {
   const [made] = useState(() => createPanning(deps))
-  useEffect(() => made.listen(), [made])
+  useScoped(() => made.listen, [made])
   return made.panning
 }
 
 function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
   panning: Panning
-  listen: () => () => void
+  listen: Effect.Effect<void, never, Scope.Scope>
 } {
   // The first day shown in the day and week views. FullCalendar draws more days around it, see panning.ts.
   let focus = startOfWeek(startOfDay(new Date()), settings().weekStart)
@@ -145,52 +147,41 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
   const firstDay = (view: ViewName, date: Date): Date =>
     view === 'timeGridWeek' ? startOfWeek(date, settings().weekStart) : date
 
-  function listen(): () => void {
-    const stopped = new AbortController()
-    const { signal } = stopped
-    // The title and the mini calendar follow the pan. Scroll events do not bubble, so these listen on the
-    // way down.
-    el()?.addEventListener(
-      'scroll',
-      (e) => {
-        if (!isUserScroll()) return
-        const now = pan()
-        if (!now || e.target !== now.grid) return
-        const { grid, columns, columnWidth, visible } = now
-        const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
-        const day = columns[index]
-        if (!day) return
-        focusOffset = grid.scrollLeft - index * columnWidth
-        fitAllDay(false)
-        if (day.getTime() !== focus.getTime()) reportDays(columns, index, visible)
-      },
-      { capture: true, passive: true, signal },
-    )
-    // The drawn range moves only once a pan has come to rest. Moving it in the middle of a pan means
-    // setting the scroll position while the trackpad's momentum is still setting it too.
-    el()?.addEventListener(
-      'scrollend',
-      (e) => {
-        const now = pan()
-        if (!now || e.target !== now.grid) return
-        fitAllDay(true)
-        const { grid, columns, columnWidth, visible, buffer } = now
-        const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
-        const day = columns[index]
-        if (!day || !nearEdge(index, columns.length, visible)) return
-        focus = day
-        focusOffset = 0
-        flushSync(() => {
-          calendar().gotoDate(addDays(day, -buffer))
-        })
-        place()
-      },
-      { capture: true, passive: true, signal },
-    )
-    return (): void => {
-      stopped.abort()
-    }
-  }
+  // The title and the mini calendar follow the pan.
+  const follow = (e: Event): Effect.Effect<void> =>
+    Effect.sync(() => {
+      if (!isUserScroll()) return
+      const now = pan()
+      if (!now || e.target !== now.grid) return
+      const { grid, columns, columnWidth, visible } = now
+      const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
+      const day = columns[index]
+      if (!day) return
+      focusOffset = grid.scrollLeft - index * columnWidth
+      fitAllDay(false)
+      if (day.getTime() !== focus.getTime()) reportDays(columns, index, visible)
+    })
+
+  // The drawn range moves only once a pan has come to rest. Moving it in the middle of a pan means
+  // setting the scroll position while the trackpad's momentum is still setting it too.
+  const settle = (e: Event): Effect.Effect<void> =>
+    Effect.sync(() => {
+      const now = pan()
+      if (!now || e.target !== now.grid) return
+      fitAllDay(true)
+      const { grid, columns, columnWidth, visible, buffer } = now
+      const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
+      const day = columns[index]
+      if (!day || !nearEdge(index, columns.length, visible)) return
+      focus = day
+      focusOffset = 0
+      flushSync(() => {
+        calendar().gotoDate(addDays(day, -buffer))
+      })
+      place()
+    })
+
+  const listen = listenToScrolls(el, { scroll: follow, scrollend: settle })
 
   return { panning: { place, show, step, focus: () => focus, firstDay }, listen }
 }

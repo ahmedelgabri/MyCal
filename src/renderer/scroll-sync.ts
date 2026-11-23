@@ -1,5 +1,8 @@
 import type { CalendarOptions } from '@fullcalendar/react'
 import type { Scroller, ScrollerSyncerInterface } from '@fullcalendar/react/protected-api'
+import { Effect, Exit, Scope } from 'effect'
+
+import { listen } from './dom-effects'
 
 type ScrollerInterface = Parameters<ScrollerSyncerInterface['handleChildren']>[0][number]
 type Plugin = NonNullable<CalendarOptions['plugins']>[number]
@@ -9,29 +12,42 @@ type ScrollHandler = (isDevice: boolean, scroll: number) => void
 /** How long after a wheel event a scroll still counts as the user's own, as FullCalendar's scrollers do. */
 const WHEEL_MS = 500
 
-// Listeners for the whole page; FullCalendar never destroys its syncers, so they cannot own any.
 let mouseIsDown = false
 let lastWheel = -Infinity
-document.addEventListener(
-  'wheel',
-  () => {
-    lastWheel = performance.now()
-  },
-  { capture: true, passive: true },
-)
-document.addEventListener(
-  'mousedown',
-  () => {
-    mouseIsDown = true
-  },
-  true,
-)
-document.addEventListener(
-  'mouseup',
-  () => {
-    mouseIsDown = false
-  },
-  true,
+// For the whole page: FullCalendar never destroys its syncers, so they cannot own these listeners.
+Effect.runSync(
+  Effect.all(
+    [
+      listen(
+        document,
+        'wheel',
+        () =>
+          Effect.sync(() => {
+            lastWheel = performance.now()
+          }),
+        { capture: true, passive: true },
+      ),
+      listen(
+        document,
+        'mousedown',
+        () =>
+          Effect.sync(() => {
+            mouseIsDown = true
+          }),
+        { capture: true },
+      ),
+      listen(
+        document,
+        'mouseup',
+        () =>
+          Effect.sync(() => {
+            mouseIsDown = false
+          }),
+        { capture: true },
+      ),
+    ],
+    { discard: true },
+  ).pipe(Scope.provide(Scope.makeUnsafe())),
 )
 
 /**
@@ -51,6 +67,8 @@ export const isUserScroll = (): boolean => mouseIsDown || performance.now() - la
  */
 class ScrollSync implements ScrollerSyncerInterface {
   private els: HTMLElement[] = []
+  /** Where the listeners on the group's elements live, until the group changes. */
+  private listening = Scope.makeUnsafe()
   /** Positions this class set itself. The scroll event each one causes must not be copied back. */
   private readonly echoes = new WeakMap<HTMLElement, number>()
   private scrolling = false
@@ -77,29 +95,31 @@ class ScrollSync implements ScrollerSyncerInterface {
     this.echoes.set(el, this.read(el))
   }
 
-  private readonly onScrollEnd = (): void => {
-    this.scrolling = false
-  }
+  private readonly onScrollEnd = (): Effect.Effect<void> =>
+    Effect.sync(() => {
+      this.scrolling = false
+    })
 
-  private readonly onScroll = (e: Event): void => {
-    const source = e.currentTarget as HTMLElement
-    const position = this.read(source)
-    if (this.echoes.get(source) === position) {
-      this.echoes.delete(source)
-      return
-    }
-    for (const el of this.els) if (el !== source) this.write(el, position)
+  private readonly onScroll = (e: Event): Effect.Effect<void> =>
+    Effect.sync(() => {
+      const source = e.currentTarget as HTMLElement
+      const position = this.read(source)
+      if (this.echoes.get(source) === position) {
+        this.echoes.delete(source)
+        return
+      }
+      for (const el of this.els) if (el !== source) this.write(el, position)
 
-    const isDevice = isUserScroll()
-    if (!this.scrolling) {
-      this.scrolling = true
-      for (const handler of this.startHandlers) handler(isDevice)
-    }
-    for (const handler of this.scrollHandlers) handler(isDevice, position)
-    // The time grid remembers where the user scrolled only when told a scroll ended, and returns to that
-    // place on every redraw. MyCal redraws in the middle of a pan, so it is told on every step.
-    if (isDevice) for (const handler of this.endHandlers) handler(true)
-  }
+      const isDevice = isUserScroll()
+      if (!this.scrolling) {
+        this.scrolling = true
+        for (const handler of this.startHandlers) handler(isDevice)
+      }
+      for (const handler of this.scrollHandlers) handler(isDevice, position)
+      // The time grid remembers where the user scrolled only when told a scroll ended, and returns to that
+      // place on every redraw. MyCal redraws in the middle of a pan, so it is told on every step.
+      if (isDevice) for (const handler of this.endHandlers) handler(true)
+    })
 
   public handleChildren(scrollers: (ScrollerInterface | null)[]): void {
     const els = scrollers.filter((s) => s !== null).map((s) => (s as Scroller).listener.el)
@@ -107,19 +127,24 @@ class ScrollSync implements ScrollerSyncerInterface {
     const position = this.els[0] ? this.read(this.els[0]) : undefined
     this.unbind()
     this.els = els
-    for (const el of els) {
-      el.dataset[this.mark] = ''
-      el.addEventListener('scroll', this.onScroll, { passive: true })
-      el.addEventListener('scrollend', this.onScrollEnd)
-      if (position !== undefined) this.write(el, position)
-    }
+    const bind = (el: HTMLElement): Effect.Effect<void, never, Scope.Scope> =>
+      Effect.sync(() => {
+        el.dataset[this.mark] = ''
+      }).pipe(
+        Effect.andThen(listen(el, 'scroll', this.onScroll, { passive: true })),
+        Effect.andThen(listen(el, 'scrollend', this.onScrollEnd)),
+        Effect.andThen(
+          Effect.sync(() => {
+            if (position !== undefined) this.write(el, position)
+          }),
+        ),
+      )
+    Effect.runSync(Effect.forEach(els, bind, { discard: true }).pipe(Scope.provide(this.listening)))
   }
 
   private unbind(): void {
-    for (const el of this.els) {
-      el.removeEventListener('scroll', this.onScroll)
-      el.removeEventListener('scrollend', this.onScrollEnd)
-    }
+    Effect.runSync(Scope.close(this.listening, Exit.void))
+    this.listening = Scope.makeUnsafe()
     this.els = []
   }
 

@@ -1,4 +1,7 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { Effect, FiberHandle, Ref, type Scope } from 'effect'
+import { useState, type RefObject } from 'react'
+
+import { observeChanges, oncePerFrame, useScoped } from './dom-effects'
 
 /** An inline length in pixels, such as `23px`, as a number. */
 const pixels = (value: string | undefined): number => Number((value ?? '').replace('px', '')) || 0
@@ -15,65 +18,74 @@ const pixels = (value: string | undefined): number => Number((value ?? '').repla
  */
 export function useAllDayFit(calendarEl: RefObject<HTMLElement | null>): { changed: (exact: boolean) => void } {
   const [fit] = useState(() => createFit(() => calendarEl.current))
-  useEffect(() => fit.stop, [fit])
+  useScoped(() => fit.fitting, [fit])
   return fit
 }
 
-function createFit(calendarEl: () => HTMLElement | null): { changed: (exact: boolean) => void; stop: () => void } {
-  let frame: number | undefined
-  let exactNext = false
-  let watched: HTMLElement | undefined
-  // FullCalendar gives each day the height its events need one step after they appear, as an inline
-  // style, and nothing tells when. So the days are watched for that.
-  const heights = new MutationObserver(() => {
-    changed(true)
+function createFit(calendarEl: () => HTMLElement | null): {
+  changed: (exact: boolean) => void
+  fitting: Effect.Effect<never, never, Scope.Scope>
+} {
+  const frame = oncePerFrame()
+  // One exact ask makes the next fit exact.
+  const exactNext = Ref.makeUnsafe(false)
+  const ask = (exact: boolean): Effect.Effect<void> =>
+    Ref.update(exactNext, (before) => before || exact).pipe(Effect.andThen(frame.ask))
+
+  const fitting = Effect.gen(function* () {
+    const watching = yield* FiberHandle.make()
+    let watched: HTMLElement | undefined
+    // FullCalendar gives each day the height its events need one step after they appear, as an inline
+    // style, and nothing tells when. So the days are watched for that.
+    const watch = (lane: HTMLElement | undefined): Effect.Effect<unknown> => {
+      if (lane === watched) return Effect.void
+      watched = lane
+      const heights = lane
+        ? Effect.scoped(
+            observeChanges(lane, { subtree: true, attributes: true, attributeFilter: ['style'] }, ask(true)).pipe(
+              Effect.andThen(Effect.never),
+            ),
+          )
+        : Effect.void
+      return FiberHandle.run(watching, heights)
+    }
+
+    return yield* frame.run(
+      Effect.gen(function* () {
+        const exact = yield* Ref.getAndSet(exactNext, false)
+        const lane = calendarEl()?.querySelector<HTMLElement>('[data-pan-x] .nt-day-row') ?? undefined
+        yield* watch(lane)
+        fitRow(lane, exact)
+      }),
+    )
   })
 
-  function watch(lane: HTMLElement | undefined): void {
-    if (lane === watched) return
-    heights.disconnect()
-    if (lane) heights.observe(lane, { subtree: true, attributes: true, attributeFilter: ['style'] })
-    watched = lane
-  }
-
-  function fit(exact: boolean): void {
-    const lane = calendarEl()?.querySelector<HTMLElement>('[data-pan-x] .nt-day-row') ?? undefined
-    const scroller = lane?.closest<HTMLElement>('[data-pan-x]')
-    watch(lane)
-    if (!lane || !scroller) return
-    const needs = [...lane.querySelectorAll('[role="cell"]')].map((day) =>
-      pixels(day.querySelector<HTMLElement>('[style*="min-height"]')?.style.minHeight),
-    )
-    const dayWidth = scroller.scrollWidth / needs.length
-    const first = Math.floor(scroller.scrollLeft / dayWidth)
-    const last = Math.floor((scroller.scrollLeft + scroller.clientWidth - 1) / dayWidth)
-    // What FullCalendar puts around the events of the fullest day, and at least one line of an event.
-    const spare = Math.max(
-      lane.scrollHeight - Math.max(...needs),
-      lane.querySelector<HTMLElement>('[role="listitem"]')?.offsetHeight ?? 0,
-    )
-    // The corner with the chevron sets the row's least height; a shorter lane would end the day lines early.
-    const corner = lane.closest('[role="row"]')?.querySelector<HTMLElement>('.nt-all-day-header > *')
-    const height = Math.max(Math.max(0, ...needs.slice(first, last + 1)) + spare, corner?.offsetHeight ?? 0)
-    const now = pixels(lane.style.maxHeight)
-    if (height === now || (!exact && height < now)) return
-    lane.style.maxHeight = `${height}px`
-  }
-
-  function changed(exact: boolean): void {
-    exactNext ||= exact
-    frame ??= requestAnimationFrame(() => {
-      frame = undefined
-      fit(exactNext)
-      exactNext = false
-    })
-  }
-
   return {
-    changed,
-    stop() {
-      heights.disconnect()
-      if (frame !== undefined) cancelAnimationFrame(frame)
+    changed: (exact) => {
+      Effect.runSync(ask(exact))
     },
+    fitting,
   }
+}
+
+function fitRow(lane: HTMLElement | undefined, exact: boolean): void {
+  const scroller = lane?.closest<HTMLElement>('[data-pan-x]')
+  if (!lane || !scroller) return
+  const needs = [...lane.querySelectorAll('[role="cell"]')].map((day) =>
+    pixels(day.querySelector<HTMLElement>('[style*="min-height"]')?.style.minHeight),
+  )
+  const dayWidth = scroller.scrollWidth / needs.length
+  const first = Math.floor(scroller.scrollLeft / dayWidth)
+  const last = Math.floor((scroller.scrollLeft + scroller.clientWidth - 1) / dayWidth)
+  // What FullCalendar puts around the events of the fullest day, and at least one line of an event.
+  const spare = Math.max(
+    lane.scrollHeight - Math.max(...needs),
+    lane.querySelector<HTMLElement>('[role="listitem"]')?.offsetHeight ?? 0,
+  )
+  // The corner with the chevron sets the row's least height; a shorter lane would end the day lines early.
+  const corner = lane.closest('[role="row"]')?.querySelector<HTMLElement>('.nt-all-day-header > *')
+  const height = Math.max(Math.max(0, ...needs.slice(first, last + 1)) + spare, corner?.offsetHeight ?? 0)
+  const now = pixels(lane.style.maxHeight)
+  if (height === now || (!exact && height < now)) return
+  lane.style.maxHeight = `${height}px`
 }

@@ -1,12 +1,14 @@
 import { useAtomValue } from '@effect/atom-react'
 import { cn } from 'cn'
-import { useEffect, useRef, useState } from 'react'
+import { Deferred, Effect, FiberHandle } from 'effect'
+import { useRef, useState } from 'react'
 import type { ComponentProps, CSSProperties, JSX, ReactNode, RefObject } from 'react'
 
 import { useStoryLook } from '../../../../.storybook/look'
 import type { CalendarEvent } from '../../../shared/types'
 import { CalendarView } from '../../calendar-view'
 import type { CalendarHandle, ViewName } from '../../calendar-view'
+import { listenToScrolls, nextFrame, observeChanges, useScoped } from '../../dom-effects'
 import { narrowWindow } from '../../narrow-window'
 import { DEFAULT_SETTINGS } from '../../settings'
 import type { Settings } from '../../settings'
@@ -26,6 +28,9 @@ type Listed = Parameters<typeof sidebarGroups>[0]
 
 const nothing = (): undefined => undefined
 const later = async (): Promise<void> => undefined
+
+/** How long a story waits for its calendar to report the dates it shows, before it fails. */
+const FIRST_REPORT_MS = 5000
 
 /** What a story's calendar shows: its events, the colors of their calendars, and where it starts. */
 export interface CalendarSetup {
@@ -56,21 +61,39 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[]): Stor
   // The calendar asks these when it draws, not when this component does.
   const visible = useRef(hidden)
   visible.current = hidden
-  const drawn = shown !== null
+  // The calendar's first report of the dates it shows: then it has drawn.
+  const [drawn] = useState(() => Deferred.makeUnsafe<ShownDates>())
+  const [failed, setFailed] = useState<Error | null>(null)
   // Once the calendar has drawn, it is sent to the story's view and day, as the app sends it to the last view.
   const [start] = useState(() => setup)
-  useEffect(() => {
-    if (!drawn) return
+  useScoped(() => {
     const { view, date, show } = start
-    // Outside React's own drawing, as a click would come; the day after the new view is laid out, since
-    // the year view finds a year by where its January is drawn.
-    requestAnimationFrame(() => {
-      if (view !== undefined) handle.current?.changeView(view)
-      requestAnimationFrame(() => {
-        if (show !== undefined) void handle.current?.showEvent(show)
-        else if (date !== undefined) handle.current?.gotoDate(date)
-      })
-    })
+    return Deferred.await(drawn).pipe(
+      Effect.timeoutOrElse({
+        duration: FIRST_REPORT_MS,
+        orElse: () => Effect.fail(new Error(`The calendar did not report its dates within ${FIRST_REPORT_MS} ms`)),
+      }),
+      // Outside React's own drawing, as a click would come; the day after the new view is laid out, since
+      // the year view finds a year by where its January is drawn.
+      Effect.andThen(nextFrame),
+      Effect.andThen(
+        Effect.sync(() => {
+          if (view !== undefined) handle.current?.changeView(view)
+        }),
+      ),
+      Effect.andThen(nextFrame),
+      Effect.andThen(
+        Effect.sync(() => {
+          if (show !== undefined) void handle.current?.showEvent(show)
+          else if (date !== undefined) handle.current?.gotoDate(date)
+        }),
+      ),
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          setFailed(error)
+        }),
+      ),
+    )
   }, [drawn, start])
   // Made once, as the app makes them: the calendar draws again whenever its options change.
   const [options] = useState(() => {
@@ -89,10 +112,15 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[]): Stor
       onEventMove: nothing,
       onSelect: nothing,
       onErrors: nothing,
-      onDatesChange: setShown,
+      onDatesChange: (dates) => {
+        setShown(dates)
+        Effect.runSync(Deferred.succeed(drawn, dates))
+      },
     }
     return made
   })
+  // Thrown while drawing, so the story shows it.
+  if (failed) throw failed
   const view = <CalendarView handle={handle} options={options} />
   return { handle, shown, settings, view }
 }
@@ -158,42 +186,50 @@ interface Drawn {
   width: number
 }
 
+/** The event with this title, once the calendar has drawn it inside `element`. */
+const drawnEvent = (element: HTMLElement, title: string): Effect.Effect<Element> =>
+  Effect.gen(function* () {
+    const found = yield* Deferred.make<Element>()
+    const find = Effect.suspend(() => {
+      const drawn = [...element.querySelectorAll('.nt-event')].find((event) => event.textContent.includes(title))
+      return drawn ? Effect.asVoid(Deferred.succeed(found, drawn)) : Effect.void
+    })
+    yield* observeChanges(element, { childList: true, subtree: true }, find)
+    yield* find
+    return yield* Deferred.await(found)
+  }).pipe(Effect.scoped)
+
 /** Where an event is drawn inside `root`, once the calendar has drawn it, found by its title. */
 function useDrawnBox(root: RefObject<HTMLElement | null>, title: string | undefined): Drawn | null {
   const [box, setBox] = useState<Drawn | null>(null)
-  useEffect(() => {
-    const element = root.current
-    let drawn: Element | undefined
-    let frame = 0
-    // After the frame in which the overlaps are laid out, and again when the grid scrolls to an hour.
-    const measure = (): void => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        if (element === null || drawn === undefined) return
-        const at = drawn.getBoundingClientRect()
-        const from = element.getBoundingClientRect()
-        setBox({ box: new DOMRect(at.left - from.left, at.top - from.top, at.width, at.height), width: from.width })
-      })
-    }
-    const find = (): void => {
-      drawn =
-        title === undefined
-          ? undefined
-          : [...(element?.querySelectorAll('.nt-event') ?? [])].find((event) => event.textContent.includes(title))
-      if (drawn === undefined) return
-      watch.disconnect()
-      measure()
-    }
-    const watch = new MutationObserver(find)
-    if (element !== null) watch.observe(element, { childList: true, subtree: true })
-    element?.addEventListener('scroll', measure, { capture: true, passive: true })
-    find()
-    return (): void => {
-      watch.disconnect()
-      element?.removeEventListener('scroll', measure, { capture: true })
-      cancelAnimationFrame(frame)
-    }
-  }, [root, title])
+  useScoped(
+    () =>
+      Effect.gen(function* () {
+        const element = root.current
+        if (element === null || title === undefined) return
+        const drawn = yield* drawnEvent(element, title)
+        const measuring = yield* FiberHandle.make()
+        // After the frame in which the overlaps are laid out, and again when the grid scrolls to an hour.
+        const measure = FiberHandle.run(
+          measuring,
+          nextFrame.pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                const at = drawn.getBoundingClientRect()
+                const from = element.getBoundingClientRect()
+                setBox({
+                  box: new DOMRect(at.left - from.left, at.top - from.top, at.width, at.height),
+                  width: from.width,
+                })
+              }),
+            ),
+          ),
+        )
+        yield* listenToScrolls(() => element, { scroll: () => Effect.asVoid(measure) })
+        yield* measure
+      }),
+    [root, title],
+  )
   return box
 }
 
@@ -325,7 +361,15 @@ export function StoryWindow({
             onToggle={(id) => {
               setHidden((now) => (now.includes(id) ? now.filter((other) => other !== id) : [...now, id]))
               // After the list is drawn again, so the calendar reads the new one.
-              requestAnimationFrame(() => handle.current?.redraw())
+              Effect.runFork(
+                nextFrame.pipe(
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      handle.current?.redraw()
+                    }),
+                  ),
+                ),
+              )
             }}
             onReorder={setOrder}
           />

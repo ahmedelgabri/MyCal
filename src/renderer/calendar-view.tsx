@@ -10,20 +10,10 @@ import interactionPlugin from '@fullcalendar/react/interaction'
 import multiMonthPlugin from '@fullcalendar/react/multimonth'
 import formaTheme from '@fullcalendar/react/themes/forma'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
-import { Effect } from 'effect'
+import { Deferred, Effect } from 'effect'
 
 import '@fullcalendar/react/skeleton.css'
-import {
-  memo,
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useReducer,
-  useRef,
-  useState,
-  type JSX,
-  type Ref,
-} from 'react'
+import { memo, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type JSX, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 
 import { startMs } from '../shared/event-time'
@@ -37,7 +27,7 @@ import { FC_VIEWS, hasDayCells, VIEW_NAMES, type ViewName } from './views'
 
 export type { ViewName } from './views'
 import { daySpan, formatTime, startOfDay } from './dates'
-import { nextFrame } from './dom-effects'
+import { listen, nextFrame, useScoped } from './dom-effects'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import type { Stacked } from './event-copies'
 import { onlyGuestDeclined } from './event-placement'
@@ -106,26 +96,20 @@ const SHOW_EVENT_WAIT_MS = 3000
 const DRAG_START_PX = 5
 
 /** Calls `tell` once if the mouse, pressed on an element that cannot be dragged, moves as for a drag. */
-function tellOnDrag(down: MouseEvent, tell: () => void): void {
-  const stop = new AbortController()
-  const { signal } = stop
-  document.addEventListener(
-    'mousemove',
-    (move) => {
-      if (Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < DRAG_START_PX) return
-      stop.abort()
-      tell()
-    },
-    { signal },
+const tellOnDrag = (down: MouseEvent, tell: () => void): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const dragged = yield* Deferred.make<boolean>()
+    yield* listen(document, 'mousemove', (move) =>
+      Math.hypot(move.clientX - down.clientX, move.clientY - down.clientY) < DRAG_START_PX
+        ? Effect.void
+        : Deferred.succeed(dragged, true),
+    )
+    yield* listen(document, 'mouseup', () => Deferred.succeed(dragged, false))
+    return yield* Deferred.await(dragged)
+  }).pipe(
+    Effect.scoped,
+    Effect.flatMap((dragged) => (dragged ? Effect.sync(tell) : Effect.void)),
   )
-  document.addEventListener(
-    'mouseup',
-    () => {
-      stop.abort()
-    },
-    { signal },
-  )
-}
 const HOUR_MS = 60 * 60 * 1000
 const occurrenceKey = (event: CalendarEvent): string => `${event.sourceId}|${event.id}|${event.start}`
 
@@ -162,8 +146,8 @@ interface Steering {
   onEmptyDoubleClick: (e: MouseEvent) => void
   /** A pointer went down on the calendar. */
   press: () => void
-  /** The pointer is up again, anywhere. */
-  release: () => void
+  /** The pointer is up again, anywhere. Ends after FullCalendar's own handler for it has run. */
+  release: Effect.Effect<void>
   handle: CalendarHandle
 }
 
@@ -423,9 +407,11 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       })
       if (original.guestsCanModify === true) {
         eventEl.addEventListener('mousedown', (down) => {
-          tellOnDrag(down, () => {
-            options.onGuestDrag()
-          })
+          Effect.runFork(
+            tellOnDrag(down, () => {
+              options.onGuestDrag()
+            }),
+          )
         })
       }
     },
@@ -650,14 +636,13 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     press() {
       pointerDown = true
     },
-    release() {
+    release: Effect.gen(function* () {
       if (!pointerDown) return
       pointerDown = false
       // After FullCalendar's own handler for the same release, which drops what was dragged.
-      setTimeout(() => {
-        feed.released()
-      }, 0)
-    },
+      yield* Effect.sleep(0)
+      feed.released()
+    }),
     start() {
       started = true
       panning.place()
@@ -740,17 +725,16 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
   }, [ready, steering])
   useImperativeHandle(handle, () => steering.handle, [steering])
   // The pointer can come up anywhere: a drag may end outside the calendar.
-  useEffect(() => {
-    const released = (): void => {
-      steering.release()
-    }
-    document.addEventListener('pointerup', released, true)
-    document.addEventListener('pointercancel', released, true)
-    return (): void => {
-      document.removeEventListener('pointerup', released, true)
-      document.removeEventListener('pointercancel', released, true)
-    }
-  }, [steering])
+  useScoped(
+    () =>
+      Effect.gen(function* () {
+        const scope = yield* Effect.scope
+        const released = (): Effect.Effect<void> => Effect.asVoid(Effect.forkIn(steering.release, scope))
+        yield* listen(document, 'pointerup', released, { capture: true })
+        yield* listen(document, 'pointercancel', released, { capture: true })
+      }),
+    [steering],
+  )
 
   return (
     <div

@@ -1,7 +1,9 @@
 import type { CalendarApi } from '@fullcalendar/react'
-import { useEffect, useState } from 'react'
+import { Effect, type Scope } from 'effect'
+import { useState } from 'react'
 import { flushSync } from 'react-dom'
 
+import { listenToScrolls, useScoped } from './dom-effects'
 import { isUserScroll } from './scroll-sync'
 import { dotsCss } from './year-dots'
 
@@ -59,11 +61,14 @@ export interface YearScroll {
 /** The year view that scrolls on into the next year. Call it once, with functions that stay the same. */
 export function useYearScroll(deps: Deps): YearScroll {
   const [made] = useState(() => createYearScroll(deps))
-  useEffect(() => made.listen(), [made])
+  useScoped(() => made.listen, [made])
   return made.scroll
 }
 
-function createYearScroll({ el, dots, calendar, report }: Deps): { scroll: YearScroll; listen: () => () => void } {
+function createYearScroll({ el, dots, calendar, report }: Deps): {
+  scroll: YearScroll
+  listen: Effect.Effect<void, never, Scope.Scope>
+} {
   let year = new Date().getFullYear()
   // How far, in pixels, a scroll has moved past the top of that year's January.
   let offset = 0
@@ -104,41 +109,30 @@ function createYearScroll({ el, dots, calendar, report }: Deps): { scroll: YearS
     place()
   }
 
-  function listen(): () => void {
-    const stopped = new AbortController()
-    const { signal } = stopped
-    // Scroll events do not bubble, so these listen on the way down.
-    el()?.addEventListener(
-      'scroll',
-      (e) => {
-        const scroller = grid()
-        if (!isUserScroll() || !scroller || e.target !== scroller) return
-        // The year that fills the upper part of the grid is the one in the title.
-        const line = scroller.scrollTop + scroller.clientHeight / 3
-        const drawn = calendar().getDate().getFullYear()
-        const inView = Array.from({ length: 2 * YEARS_AROUND + 1 }, (_year, i) => drawn + YEARS_AROUND - i).find(
-          (candidate) => (topOf(scroller, candidate) ?? Infinity) <= line,
-        )
-        if (inView === undefined) return
-        offset = scroller.scrollTop - (topOf(scroller, inView) ?? 0)
-        if (inView !== year) reportYear(inView)
-      },
-      { capture: true, passive: true, signal },
-    )
-    // The drawn years move only once a scroll has come to rest; a draw in the middle of one would jump.
-    el()?.addEventListener(
-      'scrollend',
-      (e) => {
-        const scroller = grid()
-        if (!scroller || e.target !== scroller) return
-        if (year !== calendar().getDate().getFullYear()) draw()
-      },
-      { capture: true, passive: true, signal },
-    )
-    return (): void => {
-      stopped.abort()
-    }
-  }
+  const follow = (e: Event): Effect.Effect<void> =>
+    Effect.sync(() => {
+      const scroller = grid()
+      if (!isUserScroll() || !scroller || e.target !== scroller) return
+      // The year that fills the upper part of the grid is the one in the title.
+      const line = scroller.scrollTop + scroller.clientHeight / 3
+      const drawn = calendar().getDate().getFullYear()
+      const inView = Array.from({ length: 2 * YEARS_AROUND + 1 }, (_year, i) => drawn + YEARS_AROUND - i).find(
+        (candidate) => (topOf(scroller, candidate) ?? Infinity) <= line,
+      )
+      if (inView === undefined) return
+      offset = scroller.scrollTop - (topOf(scroller, inView) ?? 0)
+      if (inView !== year) reportYear(inView)
+    })
+
+  // The drawn years move only once a scroll has come to rest; a draw in the middle of one would jump.
+  const settle = (e: Event): Effect.Effect<void> =>
+    Effect.sync(() => {
+      const scroller = grid()
+      if (!scroller || e.target !== scroller) return
+      if (year !== calendar().getDate().getFullYear()) draw()
+    })
+
+  const listen = listenToScrolls(el, { scroll: follow, scrollend: settle })
 
   const scroll: YearScroll = {
     attach() {

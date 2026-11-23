@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react'
+import { Effect } from 'effect'
+import { useState } from 'react'
 
+import { observeSizes } from './dom-effects'
+import { useLatestRun } from './run-latest'
 import { panGrid } from './scroll-sync'
 
 interface Size {
@@ -32,57 +35,56 @@ export interface GridSizes {
  * resize, the sidebar, or wider hour labels. Call it once, with functions that stay the same.
  */
 export function useGridSizes(deps: Deps): GridSizes {
-  const [made] = useState(() => createGridSizes(deps))
-  useEffect(() => made.stop, [made])
-  return made.sizes
+  // Each view's sizes are followed until the next view appears, or the component goes.
+  const follow = useLatestRun()
+  const [sizes] = useState(() => createGridSizes(deps, follow))
+  return sizes
 }
 
-function createGridSizes({ el, onResized, onSettled }: Deps): { sizes: GridSizes; stop: () => void } {
+function createGridSizes({ el, onResized, onSettled }: Deps, follow: (effect: Effect.Effect<void>) => void): GridSizes {
   let gridWidth = 0
   let monthSize: Size = { width: 1, height: 1 }
-  const observer = new ResizeObserver(() => {
+  const resized = Effect.sync(() => {
     const root = el()
     const grid = root ? panGrid(root) : null
     const rows = root?.querySelector('[data-month-scroll]') ?? null
-    const resized =
+    const changed =
       (grid !== null && grid.clientWidth !== gridWidth) ||
       (rows !== null && (rows.clientWidth !== monthSize.width || rows.clientHeight !== monthSize.height))
     if (grid) gridWidth = grid.clientWidth
     if (rows) monthSize = { width: rows.clientWidth, height: rows.clientHeight }
-    if (resized) onResized()
+    if (changed) onResized()
     else onSettled()
   })
+  const sizesOf = (targets: (Element | null)[]): Effect.Effect<never> =>
+    Effect.scoped(
+      observeSizes(
+        targets.filter((target) => target !== null),
+        resized,
+      ).pipe(Effect.andThen(Effect.never)),
+    )
 
   return {
-    sizes: {
-      gridWidth: () => gridWidth,
-      monthSize: () => monthSize,
-      measure() {
-        const root = el()
-        if (!root) return
-        gridWidth = root.clientWidth
-        monthSize = { width: root.clientWidth, height: root.clientHeight }
-      },
-      watch(rows) {
-        observer.disconnect()
-        const root = el()
-        const grid = root ? panGrid(root) : null
-        if (!grid) {
-          const found = rows()
-          if (!found) return
-          observer.observe(found)
-          // FullCalendar lays the months or weeks out again after their box got its new size. Then the
-          // content is taller or shorter, and the scroll position has to be put back again.
-          if (found.firstElementChild) observer.observe(found.firstElementChild)
-          return
-        }
-        observer.observe(grid)
-        // The grid's content gets its full width one step after the grid appears.
-        if (grid.firstElementChild) observer.observe(grid.firstElementChild)
-      },
+    gridWidth: () => gridWidth,
+    monthSize: () => monthSize,
+    measure() {
+      const root = el()
+      if (!root) return
+      gridWidth = root.clientWidth
+      monthSize = { width: root.clientWidth, height: root.clientHeight }
     },
-    stop() {
-      observer.disconnect()
+    watch(rows) {
+      const root = el()
+      const grid = root ? panGrid(root) : null
+      if (grid) {
+        // The grid's content gets its full width one step after the grid appears.
+        follow(sizesOf([grid, grid.firstElementChild]))
+        return
+      }
+      const found = rows()
+      // FullCalendar lays the months or weeks out again after their box got its new size. Then the
+      // content is taller or shorter, and the scroll position has to be put back again.
+      follow(found ? sizesOf([found, found.firstElementChild]) : Effect.void)
     },
   }
 }

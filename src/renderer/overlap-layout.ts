@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { Effect } from 'effect'
+import { useState } from 'react'
 
+import { oncePerFrame, useScoped } from './dom-effects'
 import type { Stacked } from './event-copies'
 import { placeOverlaps, type Span } from './event-overlap'
 
@@ -35,20 +37,17 @@ export interface OverlapLayout {
  */
 export function useOverlapLayout(slotHeight: () => number): OverlapLayout {
   const [made] = useState(() => createOverlapLayout(slotHeight))
-  useEffect(() => made.stop, [made])
+  useScoped(() => made.placing, [made])
   return made.layout
 }
 
-function createOverlapLayout(slotHeight: () => number): { layout: OverlapLayout; stop: () => void } {
+function createOverlapLayout(slotHeight: () => number): { layout: OverlapLayout; placing: Effect.Effect<never> } {
   // The timed events on screen, by their element, for placing those that overlap.
   const timedEvents = new Map<HTMLElement, Timed>()
-  let overlapFrame: number | undefined
-  /** Many events appear in one draw; they are placed once, before the next paint. */
+  // Many events appear in one draw; they are placed once, before the next paint.
+  const frame = oncePerFrame()
   function overlapsChanged(): void {
-    overlapFrame ??= requestAnimationFrame(() => {
-      overlapFrame = undefined
-      layOutOverlaps()
-    })
+    Effect.runSync(frame.ask)
   }
 
   /**
@@ -114,8 +113,6 @@ function createOverlapLayout(slotHeight: () => number): { layout: OverlapLayout;
       },
       changed: overlapsChanged,
     },
-    stop() {
-      if (overlapFrame !== undefined) cancelAnimationFrame(overlapFrame)
-    },
+    placing: frame.run(Effect.sync(layOutOverlaps)),
   }
 }
