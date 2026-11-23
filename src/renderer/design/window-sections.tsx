@@ -139,7 +139,7 @@ export function Layouts(): JSX.Element {
       </Figure>
       <Figure
         name="Narrow window"
-        caption="At this width the sidebar hides by itself. The month is shortened, the week number goes, and the view switch becomes one list that also holds Today. Only this Mac's hours show; the other time zones come back when the window is wider."
+        caption="At this width the sidebar hides by itself. The month is shortened and the week number goes. Only this Mac's hours show; the other time zones come back when the window is wider."
       >
         <Frame className={`${CUT} w-fit`}>
           <OwnPage id="window-whole-window--narrow" width={NARROW_PX} title="A narrow window" />

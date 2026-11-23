@@ -63,7 +63,7 @@ test('toggles the sidebar from the View menu and shows it only at the window edg
   await expect.poll(async () => left(page, '.sidebar')).toBeLessThan(width - 200)
 })
 
-test('in a narrow window: no sidebar, a short title, and one list for the view and Today', async ({ app, page }) => {
+test('in a narrow window: no sidebar, a short title, and the bar still whole', async ({ app, page }) => {
   await expect(page.locator('#title')).toHaveText(/W(eek )?\d+$/u)
   await app.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.setSize(560, 700)
@@ -71,15 +71,13 @@ test('in a narrow window: no sidebar, a short title, and one list for the view a
   await expect(page.locator('#app')).toHaveClass(/is-sidebar-hidden/u)
   // "Nov 2026": the month in short, and no week.
   await expect(page.locator('#title')).toHaveText(/^\S{3,5} \d{4}$/u)
-  await expect(page.locator('#today')).toHaveCount(0)
 
   const views = page.getByRole('button', { name: 'View' })
   await expect(views).toHaveText('Week')
   await views.click()
   await page.getByRole('menu').getByText('Month').click()
   await expect(views).toHaveText('Month')
-  await views.click()
-  await page.getByRole('menu').getByText('Today').click()
+  await page.locator('#today').click()
   await expect(page.locator('[data-date][aria-current="date"]').first()).toBeInViewport()
 })
 

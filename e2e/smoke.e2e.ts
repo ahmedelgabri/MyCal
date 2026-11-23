@@ -159,7 +159,7 @@ test('shows the whole year, marks days that have events and opens a day from its
   await page.locator('#today').click()
 
   await page.locator(`[data-year-scroll] [data-date="${todayKey}"]`).getByRole('link').first().click()
-  await expect(page.locator('[data-view="timeGridDay"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('button', { name: 'View' })).toHaveText('Day')
   await expect(calendarEvents(page, 'Standup')).toBeVisible()
 })
 

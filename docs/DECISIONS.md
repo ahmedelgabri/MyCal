@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-23: The view is picked from one list, at every width
+
+**Decision.** The top bar has one view switch: a list that shows the view in use and opens to the others. Today stays a button at every width.
+
+**Why.** The row of five buttons did not fit half the screen of a 14-inch MacBook Pro ("4 days" broke onto two lines), and a narrow window had a second switch of its own, a list that also held Today. One switch is simpler, and it fits any width.
+
+**What we accepted.** One more click to change the view with the pointer. The keys (D, W, M, Y and 2 to 6) are as before, and the list no longer shows them on hover.
+
 ## 2026-11-23: MyCal asks Core Location from its own process, through a small native module
 
 **Decision.** The sky's place comes from a Node-API module (`native/location/location.m`) that MyCal's main process loads, not from the EventKit helper. It asks Core Location the same way and rounds the place to one decimal of a degree, about 11 km, before MyCal gets it. It reads the status only once Core Location reports it, and a start turns "Real sunrise and sunset" off when macOS says no or was never asked. The end-to-end tests use the fake helper in its place. This replaces "through the native helper" in the entry of 2026-11-21; the rest of that entry stands.

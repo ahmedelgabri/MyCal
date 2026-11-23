@@ -32,7 +32,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 
 | Feature | State | Notes |
 | --- | --- | --- |
-| Day, week and month views | ✅ | The last view is remembered. In the month view a timed event is a line with a dot, its time and its title; only events of whole days are bars. |
+| Day, week and month views | ✅ | One list in the top bar picks the view, at every width of the window. The last view is remembered. In the month view a timed event is a line with a dot, its time and its title; only events of whole days are bars. |
 | Mini month in the sidebar | ✅ | Click a day to go to it. |
 | Today, previous, next | ✅ | Buttons in the top bar. |
 | Current time line | ✅ |  |
@@ -52,7 +52,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Zoom the time grid | ✅ | Taller or shorter hours. |
 | Overlapping events | ✅ | As in Notion Calendar: an event that starts below the title and time of another is drawn over it, a step in from the left, at nearly the full width, so its title has room and wraps onto more lines. Events that start closer together share the width, each partly over the one before, so every title and time stays readable. Past events are paler but solid. |
 | Canvas panning | ✅ | In the day and week views, pan the grid freely with the trackpad, diagonally too: day headers move only sideways, hour labels only up and down. A pan has no end and comes to rest on a day boundary, so a week can start on any day; the title and the mini month follow. Today and the arrows jump. No scrollbars in the calendar area. The month view scrolls up and down through the weeks, also without end, and rests on a week. |
-| Narrow window | 🧪 | Under 720 points wide the sidebar hides by itself, the title shows the month in short with no week, and the view switch is one list that also holds Today. Only this Mac's hours show, so the extra time zone columns give their room to the days; they come back when the window is wider. With the sidebar hidden, the mark and the sky sit in the corner of the top bar; in Pebble the sky stays across the window. |
+| Narrow window | 🧪 | Under 720 points wide the sidebar hides by itself, and the title shows the month in short with no week. Only this Mac's hours show, so the extra time zone columns give their room to the days; they come back when the window is wider. With the sidebar hidden, the mark and the sky sit in the corner of the top bar; in Pebble the sky stays across the window. |
 | Mini month highlights | ✅ | Highlight the visible range. The mini month stays fixed; the calendar list below it scrolls. |
 | Week start and time format | ✅ | Settings. Default: Monday and 24 hour time. |
 | Command menu | ⬜ | `⌘K`: views, go to date, people's calendars, new event. |

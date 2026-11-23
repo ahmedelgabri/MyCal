@@ -43,7 +43,7 @@ export const TopBarInAWeek: Story = { render: (): JSX.Element => <Bar shown={WEE
 export const TopBarInAYear: Story = {
   render: (): JSX.Element => <Bar shown={{ ...WEEK, type: 'multiMonthYear' }} />,
 }
-/** In a narrow window: the month in short, no week, and one list for the view that also holds Today. */
+/** In a narrow window: the month in short, and no week. */
 export const TopBarInANarrowWindow: Story = { render: (): JSX.Element => <Bar shown={WEEK} narrow /> }
 /** Before the calendar has drawn, the title is empty and no view is chosen. */
 export const TopBarAtStart: Story = { render: (): JSX.Element => <Bar shown={null} /> }

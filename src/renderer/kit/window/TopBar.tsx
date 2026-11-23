@@ -21,7 +21,7 @@ export interface TopBarProps {
   shortcuts: Partial<Record<ShortcutAction, string>>
   /** How many days the "days" view shows. */
   dayCount: number
-  /** A window too narrow for the whole bar: a short month, no week, and one list for the view and Today. */
+  /** A narrow window: a short month, no week, and no sidebar to toggle. */
   narrow?: boolean
   onToday: () => void
   onPrevious: () => void
@@ -30,13 +30,12 @@ export interface TopBarProps {
   onToggleSidebar: () => void
 }
 
-/** The N-day view has no key of its own in Settings: the number keys 2 to 6 show that many days. */
-const VIEW_BUTTONS: { view: ViewName; label: string; shortcut?: ShortcutAction }[] = [
-  { view: 'timeGridDay', label: 'Day', shortcut: 'dayView' },
+const VIEWS: { view: ViewName; label: string }[] = [
+  { view: 'timeGridDay', label: 'Day' },
   { view: 'timeGridDays', label: 'Days' },
-  { view: 'timeGridWeek', label: 'Week', shortcut: 'weekView' },
-  { view: 'dayGridMonth', label: 'Month', shortcut: 'monthView' },
-  { view: 'multiMonthYear', label: 'Year', shortcut: 'yearView' },
+  { view: 'timeGridWeek', label: 'Week' },
+  { view: 'dayGridMonth', label: 'Month' },
+  { view: 'multiMonthYear', label: 'Year' },
 ]
 
 /** The line above the calendar: the month in view, and the buttons that move it and pick the view. */
@@ -78,11 +77,9 @@ export function TopBar({
         )}
       </h1>
       <div className="controls">
-        {!narrow && (
-          <button type="button" className="pill" id="today" title={hint('Today', 'today')} onClick={on.onToday}>
-            Today
-          </button>
-        )}
+        <button type="button" className="pill" id="today" title={hint('Today', 'today')} onClick={on.onToday}>
+          Today
+        </button>
         <div className="nav">
           <button
             type="button"
@@ -109,46 +106,23 @@ export function TopBar({
             </svg>
           </button>
         </div>
-        {narrow ? (
-          <MenuButton
-            className="pill view-list"
-            label="View"
-            items={[
-              ...VIEW_BUTTONS.map(({ view, label }) => ({
-                id: view,
-                label: nameOf(view, label),
-                checked: shown?.type === view,
-              })),
-              { separator: true as const },
-              { id: 'today', label: 'Today' },
-            ]}
-            onChoose={(id) => {
-              if (id === 'today') on.onToday()
-              else on.onView(id as ViewName)
-            }}
-          >
-            {VIEW_BUTTONS.filter(({ view }) => view === shown?.type).map(({ view, label }) => nameOf(view, label))}
-            <UpDown />
-          </MenuButton>
-        ) : (
-          <div className="views" role="radiogroup" aria-label="View">
-            {VIEW_BUTTONS.map(({ view, label, shortcut }) => (
-              <button
-                type="button"
-                role="radio"
-                key={view}
-                data-view={view}
-                aria-checked={shown?.type === view}
-                title={shortcut ? hint(label, shortcut) : `${dayCount} days (2 to 6)`}
-                onClick={() => {
-                  on.onView(view)
-                }}
-              >
-                {nameOf(view, label)}
-              </button>
-            ))}
-          </div>
-        )}
+        {/* One list at every width: a row of five buttons does not fit half a laptop's screen. */}
+        <MenuButton
+          id="view"
+          className="pill view-list"
+          label="View"
+          items={VIEWS.map(({ view, label }) => ({
+            id: view,
+            label: nameOf(view, label),
+            checked: shown?.type === view,
+          }))}
+          onChoose={(id) => {
+            on.onView(id as ViewName)
+          }}
+        >
+          {VIEWS.filter(({ view }) => view === shown?.type).map(({ view, label }) => nameOf(view, label))}
+          <UpDown />
+        </MenuButton>
       </div>
       {/* A narrow window hides the sidebar by itself, so there is nothing to toggle. */}
       {!narrow && (

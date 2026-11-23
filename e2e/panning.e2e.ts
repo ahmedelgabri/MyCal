@@ -125,7 +125,8 @@ test('scrolls the month view through the weeks without end, resting on a week', 
 test('shows as many days as the number key pressed, steps by that many and remembers it', async ({ page }) => {
   await page.keyboard.press('3')
   await expect.poll(async () => shownDays(page)).toHaveLength(3)
-  await expect(page.locator('[data-view="timeGridDays"]')).toHaveText('3 days')
+  const views = page.getByRole('button', { name: 'View' })
+  await expect(views).toHaveText('3 days')
 
   const first = await shownDays(page)
   await page.locator('#next').click()
@@ -142,8 +143,10 @@ test('shows as many days as the number key pressed, steps by that many and remem
 
   // Seven days are the week view, from the week's first day.
   await page.keyboard.press('7')
-  await expect(page.locator('[data-view="timeGridWeek"]')).toHaveAttribute('aria-checked', 'true')
-  await expect(page.locator('[data-view="timeGridDays"]')).toHaveText('5 days')
+  await expect(views).toHaveText('Week')
+  // The days view keeps its count for next time.
+  await views.click()
+  await expect(page.getByRole('menu')).toContainText('5 days')
 })
 
 test('slides the days in when it steps to the next week', async ({ page }) => {
