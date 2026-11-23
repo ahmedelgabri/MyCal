@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { durationMs } from './durations'
+import { durationMs } from './dom-effects'
 
 describe('durationMs', () => {
   it('reads a CSS time in milliseconds or seconds, as the build may write either', () => {

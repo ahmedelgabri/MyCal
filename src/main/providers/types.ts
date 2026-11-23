@@ -11,7 +11,7 @@ import {
   type NotSupported,
   type StoreFailed,
 } from '../../shared/errors'
-import { hasText } from '../../shared/text'
+import { hasText } from '../../shared/types'
 import type {
   CalendarEvent,
   Contact,

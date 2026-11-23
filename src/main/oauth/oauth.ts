@@ -1,3 +1,5 @@
+import { createHash, randomBytes } from 'node:crypto'
+
 import { Effect, Option } from 'effect'
 
 import {
@@ -8,10 +10,9 @@ import {
   type DesktopFailed,
   type Offline,
 } from '../../shared/errors'
-import { hasText } from '../../shared/text'
+import { hasText } from '../../shared/types'
 import { fetchAnswer, textOf } from '../providers/types'
 import { loopbackReceiver } from './loopback'
-import { createPkce, randomState } from './pkce'
 
 export interface OAuthClient {
   authorizeUrl: string
@@ -133,4 +134,19 @@ export function readIdTokenClaims(idToken: string): Record<string, unknown> {
   const [, payload] = idToken.split('.')
   if (!hasText(payload)) throw new Error('Malformed ID token')
   return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>
+}
+
+interface Pkce {
+  verifier: string
+  challenge: string
+}
+
+function createPkce(): Pkce {
+  const verifier = randomBytes(32).toString('base64url')
+  const challenge = createHash('sha256').update(verifier).digest('base64url')
+  return { verifier, challenge }
+}
+
+function randomState(): string {
+  return randomBytes(16).toString('base64url')
 }

@@ -4,8 +4,7 @@ import { useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import { startOfDay } from './dates'
-import { listenToScrolls, useScoped } from './dom-effects'
-import { durationMs } from './durations'
+import { listenToScrolls, useScoped, durationMs } from './dom-effects'
 import {
   addDays,
   columnAt,

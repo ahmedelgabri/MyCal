@@ -8,7 +8,11 @@ import { EventForm } from './kit/forms/EventForm'
 import type { EditorOptions, EditorResult } from './kit/forms/EventForm'
 import { Question } from './kit/forms/FormDialog'
 import type { Close } from './kit/forms/FormDialog'
+import { GoogleForm } from './kit/forms/GoogleForm'
+import { ImportForm } from './kit/forms/ImportForm'
+import type { ImportChoice, ImportOptions } from './kit/forms/ImportForm'
 import { BlockForm, TextPrompt } from './kit/forms/SmallForms'
+import { ColorPicker, ZonePicker } from './kit/Pickers'
 import { openPopup } from './popup'
 
 /** For recurring events: change only this occurrence or the whole series. */
@@ -96,4 +100,34 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
 
 export async function openEditor(options: EditorOptions): Promise<EditorResult | null> {
   return openPopup<EditorResult>((close) => <Editor options={options} close={close} />)
+}
+
+/** A small palette beside the anchor. Resolves with the picked color, or null when dismissed. */
+export async function openColorPicker(anchor: DOMRect, current: string): Promise<string | null> {
+  return openPopup<string>((close) => <ColorPicker anchor={anchor} current={current} close={close} />)
+}
+
+export type { ImportChoice } from './kit/forms/ImportForm'
+
+/** Shows what is in a file and asks where it goes. Resolves with null when the user cancels. */
+export async function openImportDialog(options: ImportOptions): Promise<ImportChoice | null> {
+  return openPopup((close) => <ImportForm {...options} close={close} />)
+}
+
+/**
+ * A search box with zones listed as "Los Angeles · America" with their offset and current time.
+ * Resolves with the picked zone ID, or null when dismissed.
+ */
+export async function openZonePicker(anchor: DOMRect, use24Hour: boolean): Promise<string | null> {
+  return openPopup<string>((close) => <ZonePicker anchor={anchor} use24Hour={use24Hour} close={close} />)
+}
+
+/** Asks for the Google client ID and secret. Resolves true when they were saved or removed. */
+export async function openGoogleSetup(): Promise<boolean> {
+  const status = await window.calendar.googleClient()
+  return (
+    (await openPopup<true>((close) => (
+      <GoogleForm status={status} save={async (client) => window.calendar.saveGoogleClient(client)} close={close} />
+    ))) === true
+  )
 }

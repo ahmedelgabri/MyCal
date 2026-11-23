@@ -77,7 +77,7 @@ flowchart TB
     accstore["store.ts<br>accounts.json"]
   end
   subgraph auth["oauth/"]
-    oauth["oauth.ts, pkce.ts<br>sign-in with PKCE"]
+    oauth["oauth.ts<br>sign-in with PKCE"]
     loop["loopback.ts<br>one-shot 127.0.0.1 server"]
   end
   google["providers/google.ts<br>Calendar v3, People v1"]
@@ -133,7 +133,7 @@ flowchart TB
 | --- | --- |
 | `App.tsx` | The layout: sidebar (logo and sky, mini month, people, accounts and calendars, sync line), top bar, banners, calendar, popover, dialogs and toast. Sets the theme and motion marks on `<html>` and draws the Dock icon. |
 | `calendar-view.tsx` | The calendar. `createSteering()` holds FullCalendar's options and the `CalendarHandle` the app steers it with (`today`, `gotoDate`, `changeView`, `reload`, `applySettings`, `showEvent`). The component is memoized: it draws again only through that handle. |
-| `calendar-events.ts` | The event feed: FullCalendar's event source. Keeps one fetched range, filters and stacks events, and on a reload changes only the events that differ (`event-diff.ts`), so nothing flickers. While a pointer is down it holds changes back until the pointer is up, because a drag holds on to its event. |
+| `calendar-events.ts` | The event feed: FullCalendar's event source. Keeps one fetched range, filters and stacks events, and on a reload changes only the events that differ (`eventChanges` in `event-copies.ts`), so nothing flickers. While a pointer is down it holds changes back until the pointer is up, because a drag holds on to its event. |
 | `use-panning.ts`, `month-scroll.ts`, `year-scroll.ts` | Time without an end. FullCalendar shows fixed ranges; MyCal draws weeks, months or years on each side and moves the drawn range when a pan or scroll comes to rest. |
 | `scroll-sync.ts` | Keeps the day headers, the all-day row and the hour labels with the grid. FullCalendar's free package leaves this to a paid plugin; `docs/DECISIONS.md` has the reasons. |
 | `overlap-layout.ts`, `event-copies.ts` | MyCal's own layout for events at the same time, and the stacks of copies of one event on several calendars. |

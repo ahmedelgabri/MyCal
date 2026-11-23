@@ -1,8 +1,7 @@
 import { Effect } from 'effect'
 import { useState } from 'react'
 
-import { observeSizes } from './dom-effects'
-import { useLatestRun } from './run-latest'
+import { observeSizes, useLatestRun } from './dom-effects'
 import { panGrid } from './scroll-sync'
 
 interface Size {

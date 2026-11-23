@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { CalendarEvent } from '../shared/types'
-import { stackCopies } from './event-copies'
+import { stackCopies, eventChanges } from './event-copies'
 
 const event = (sourceId: string, over: Partial<CalendarEvent> = {}): CalendarEvent => ({
   id: 'invite',
@@ -46,4 +46,34 @@ describe('stackCopies', () => {
     const stale = event('work', { id: 'busy', uid: 'b', ...later, blockOf: { sourceId: 'home', id: 'dentist' } })
     expect(stack([original, stale])).toEqual([undefined, undefined])
   })
+})
+
+const titled = (id: string, title: string): CalendarEvent => ({
+  id,
+  sourceId: 'a/work',
+  title,
+  start: '2026-11-18T09:00:00.000Z',
+  end: '2026-11-18T10:00:00.000Z',
+  allDay: false,
+  busy: true,
+  recurring: false,
+  editable: true,
+})
+
+const drawn = (...events: CalendarEvent[]): { event: CalendarEvent }[] => events.map((e) => ({ event: e }))
+
+it('leaves an unchanged event alone, redraws a changed one, and adds and removes the rest', () => {
+  const before = drawn(titled('same', 'Standup'), titled('renamed', 'Lunch'), titled('gone', 'Dentist'))
+  const after = drawn(titled('same', 'Standup'), titled('renamed', 'Lunch with Ada'), titled('new', 'Review'))
+  expect(eventChanges(before, after)).toEqual({
+    remove: ['a/work|renamed', 'a/work|gone'],
+    add: drawn(titled('renamed', 'Lunch with Ada'), titled('new', 'Review')),
+  })
+  expect(eventChanges(before, before)).toEqual({ remove: [], add: [] })
+})
+
+it('redraws an event whose look changed though the event did not, as when it gets a copy', () => {
+  const alone = [{ event: titled('same', 'Standup') }]
+  const stacked = [{ event: titled('same', 'Standup'), stack: { place: 0 } }]
+  expect(eventChanges(alone, stacked)).toEqual({ remove: ['a/work|same'], add: stacked })
 })

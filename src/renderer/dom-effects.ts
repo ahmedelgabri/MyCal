@@ -1,6 +1,8 @@
 import { Effect, Exit, Latch, Scope } from 'effect'
 import { Atom } from 'effect/reactivity'
-import { useEffect, useLayoutEffect, type DependencyList } from 'react'
+import { useEffect, useLayoutEffect, type DependencyList, useState } from 'react'
+
+import { runLatest } from '../shared/run-latest'
 
 /** Waits for the next frame the browser draws; interrupted, it cancels that frame. */
 export const nextFrame = Effect.callback<null>((resume) => {
@@ -149,4 +151,31 @@ export const oncePerFrame = (): {
     run: (work) =>
       asked.await.pipe(Effect.andThen(nextFrame), Effect.andThen(asked.close), Effect.andThen(work), Effect.forever),
   }
+}
+
+/** `runLatest` for a component's life: what still runs when the component goes is interrupted too. */
+export function useLatestRun(): (effect: Effect.Effect<void>) => void {
+  const [run] = useState(() => {
+    const latest = runLatest()
+    return (effect: Effect.Effect<void>): void => {
+      latest(effect)
+    }
+  })
+  useEffect(
+    () => (): void => {
+      run(Effect.void)
+    },
+    [run],
+  )
+  return run
+}
+
+/**
+ * A CSS time from a custom property, in milliseconds. The build rewrites `220ms` as `.22s`, so both units
+ * are read; anything else is no time at all.
+ */
+export function durationMs(value: string): number {
+  const time = /^(\d*\.?\d+)(ms|s)$/u.exec(value.trim())
+  if (!time) return 0
+  return Number(time[1]) * (time[2] === 's' ? 1000 : 1)
 }

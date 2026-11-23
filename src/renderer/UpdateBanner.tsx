@@ -3,7 +3,7 @@ import { Effect, Schedule, Stream } from 'effect'
 import { AsyncResult, Atom } from 'effect/reactivity'
 import { useState, type JSX } from 'react'
 
-import { versionAtom } from './app-version'
+import { versionAtom } from './asked-list'
 import { Button, buttonClass } from './kit/Button'
 import { Cross } from './kit/icons'
 import { Banner } from './kit/Notice'

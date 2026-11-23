@@ -1,4 +1,4 @@
-import { startMs } from '../shared/event-time'
+import { startMs } from '../shared/types'
 import type { CalendarEvent } from '../shared/types'
 
 /** A dot and the step from one to the next, in pixels, and the most dots a day shows. */

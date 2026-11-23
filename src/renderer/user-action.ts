@@ -1,7 +1,7 @@
 import { Data, Effect } from 'effect'
 
+import { errorText } from './calendar-api'
 import { confirmAction } from './Dialogs'
-import { errorText } from './errors'
 
 /** The user closed a dialog or said no: the action stops there, and nothing is sent. */
 export class Cancelled extends Data.TaggedError('Cancelled') {}

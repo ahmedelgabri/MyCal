@@ -396,3 +396,14 @@ export interface ImportResult {
   /** The events no calendar took, each with the reason. */
   failed: { title: string; message: string }[]
 }
+
+/** Optional text from providers counts only when it has content. */
+export function hasText(text: string | null | undefined): text is string {
+  return text !== undefined && text !== null && text !== ''
+}
+
+/** An all-day event's dates are days in this Mac's time zone; a timed event's are instants. */
+export function startMs(event: Pick<CalendarEvent, 'start'>): number {
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(event.start)
+  return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).getTime() : Date.parse(event.start)
+}

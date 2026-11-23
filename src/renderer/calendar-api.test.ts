@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { errorText } from './errors'
+import { errorText } from './calendar-api'
 
 describe('errorText', () => {
   it('keeps only the message of an error from the main process, whatever its class', () => {

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { JSX } from 'react'
 
 import type { GoogleClientStatus } from '../../../shared/types'
-import { errorText } from '../../errors'
+import { errorText } from '../../calendar-api'
 import { Button } from '../Button'
 import { DialogActions } from '../Dialog'
 import { TextField } from '../Field'

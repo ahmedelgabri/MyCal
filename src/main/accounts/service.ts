@@ -15,7 +15,7 @@ import {
   type StoreFailed,
 } from '../../shared/errors'
 import { NO_CALENDAR_ACCESS } from '../../shared/messages'
-import { hasText } from '../../shared/text'
+import { hasText } from '../../shared/types'
 import type {
   Account,
   AccountsResult,

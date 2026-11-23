@@ -1,5 +1,5 @@
-import { startMs } from '../shared/event-time'
 import { meetingLink, type MeetingLink } from '../shared/meeting'
+import { startMs } from '../shared/types'
 import type { CalendarEvent } from '../shared/types'
 
 /** One alert that is due: an event and how long before its start. */

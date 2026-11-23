@@ -3,8 +3,7 @@ import { execFile, spawn } from 'node:child_process'
 import { Effect, FiberHandle, Schedule, type Scope } from 'effect'
 
 import { HelperFailed, HelperTimedOut, type NotSupported } from '../../shared/errors'
-import { startMs } from '../../shared/event-time'
-import { hasText } from '../../shared/text'
+import { startMs, hasText } from '../../shared/types'
 import type {
   CalendarEvent,
   Contact,

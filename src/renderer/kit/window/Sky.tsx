@@ -1,7 +1,7 @@
 import type { CSSProperties, JSX } from 'react'
 
 import { skyAt } from '../../sky'
-import type { Sun } from '../../sun'
+import type { Sun } from '../../sky'
 
 /**
  * A sky behind the logo that follows the time of day: dawn, a sun that crosses, dusk, and a moon with

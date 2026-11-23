@@ -88,7 +88,7 @@ Effect 4 differs from 3 in names; check the installed types (`node_modules/effec
 
 ## Findings so far
 
-- **Lint and Effect.** Effect's typed errors are classes, and the repo allowed one class per file. That rule is now off on main (#208). The errors are kept together in `src/main/errors.ts`.
+- **Lint and Effect.** Effect's typed errors are classes, and the repo allowed one class per file. That rule is now off on main (#208). The errors are kept together in `src/main/errors.ts` (now `src/shared/errors.ts`).
 - **Tests as effects.** `@effect/vitest` 4.1.5 is added. The lint rule for `expect` outside a test is told about `it.effect`. An error is checked by its class (`toBeInstanceOf`), since `_tag` trips the underscore rule.
 - **Typed errors over IPC.** Electron sends a failed handler's error as `error.toString()`, which starts with the class name. A tagged error's name is its tag, so the window showed `ApiError: …` where it showed the message before. The renderer's `errorText` now drops any class name, not only `Error`.
 - **Moving step by step works.** A service gets an Effect core and keeps a Promise wrapper (`Effect.runPromise`) for its callers, so every step keeps all tests passing.

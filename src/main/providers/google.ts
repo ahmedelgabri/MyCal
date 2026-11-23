@@ -8,7 +8,7 @@ import {
   type KeychainFailed,
   type StoreFailed,
 } from '../../shared/errors'
-import { hasText } from '../../shared/text'
+import { hasText } from '../../shared/types'
 import type {
   AutoDecline,
   CalendarEvent,
