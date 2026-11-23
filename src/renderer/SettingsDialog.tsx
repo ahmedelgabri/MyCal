@@ -4,7 +4,7 @@ import { AsyncResult, Atom } from 'effect/reactivity'
 import { useEffect, type JSX } from 'react'
 
 import type { GoogleClientStatus, MacPlace } from '../shared/types'
-import { versionAtom, askMain } from './asked-list'
+import { askMain } from './asked-list'
 import { openGoogleSetup } from './Dialogs'
 import { enableGuestSuggestions } from './GuestSuggestions'
 import { SettingsForm } from './kit/forms/SettingsForm'
@@ -114,6 +114,8 @@ function useAccountLines({ removeAccount, removeFeed }: Removers): AccountLine[]
 
 /** MyCal's Google project. It can change outside Settings too, from "Add an account". */
 const googleClientAtom = Atom.keepAlive(Atom.make(askMain(async () => window.calendar.googleClient())))
+/** The MyCal that runs, asked once: Settings and the update banner show it. */
+export const versionAtom = Atom.keepAlive(Atom.make(askMain(async () => window.calendar.appVersion())))
 // Asked again while Settings shows, when the window comes back into view.
 const shownGoogleClient = Atom.refreshOnWindowFocus(googleClientAtom)
 

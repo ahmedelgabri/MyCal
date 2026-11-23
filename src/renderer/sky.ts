@@ -1,3 +1,4 @@
+import { DAY_MS } from './dates'
 /** What the sky behind the logo looks like at an hour of the day. */
 export interface Sky {
   /** The sky's color at its top and near the horizon, and the color of the sun or the moon. */
@@ -32,6 +33,12 @@ const AT: Hour[] = [
   [21, '#141949', '#3b2b68', '#cdd6ff'],
   [24, '#0a0e2c', '#1c1a4d', '#cdd6ff'],
 ]
+
+/**
+ * When the sun rises and sets on a day: hours of the day, with minutes as a fraction. "up" where the sun
+ * does not set that day, "down" where it does not rise, as north of the polar circle.
+ */
+export type Sun = { rise: number; set: number } | 'up' | 'down'
 
 const SUNRISE = 6
 const SUNSET = 19.5
@@ -95,16 +102,9 @@ export function skyAt(clockHour: number, sun: Sun = FIXED_SUN): Sky {
   }
 }
 
-/**
- * When the sun rises and sets on a day: hours of the day, with minutes as a fraction. "up" where the sun
- * does not set that day, "down" where it does not rise, as north of the polar circle.
- */
-export type Sun = { rise: number; set: number } | 'up' | 'down'
-
 const RADIANS = Math.PI / 180
 /** The sun's middle is this far under the horizon when its upper edge shows, with the air's bending of light. */
 const ZENITH = 90.833 * RADIANS
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * Sunrise and sunset at a place, by the method the US weather service (NOAA) publishes for general use;

@@ -11,7 +11,7 @@ import {
   type KeychainFailed,
   type StoreFailed,
 } from '../../shared/errors'
-import { startMs } from '../../shared/types'
+import { startMs } from '../../shared/event-time'
 import type { CalendarEvent, CalendarFeed, EventsResult, FeedPreview } from '../../shared/types'
 import type { Codec } from '../accounts/store'
 import type { TimeRange } from '../providers/types'

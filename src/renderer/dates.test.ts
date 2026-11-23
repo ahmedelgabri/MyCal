@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { daySpan, formatEventTime, formatHour, formatTime, isoWeek, monthGrid, timeZoneLabel } from './dates'
+import {
+  daySpan,
+  durationMs,
+  formatEventTime,
+  formatHour,
+  formatTime,
+  isoWeek,
+  monthGrid,
+  timeZoneLabel,
+} from './dates'
 
 const iso = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -128,5 +137,15 @@ describe('isoWeek', () => {
     expect(isoWeek(new Date(2027, 0, 4))).toBe(1)
     // December 29, 2025 is a Monday in week 1 of 2026.
     expect(isoWeek(new Date(2025, 11, 29))).toBe(1)
+  })
+})
+
+describe('durationMs', () => {
+  it('reads a CSS time in milliseconds or seconds, as the build may write either', () => {
+    expect([' 90ms', '.22s', '0s', '1.5s', '120ms '].map((value) => durationMs(value))).toEqual([90, 220, 0, 1500, 120])
+  })
+
+  it('takes what is no CSS time as no time at all', () => {
+    expect(['', 'auto', 'ms'].map((value) => durationMs(value))).toEqual([0, 0, 0])
   })
 })

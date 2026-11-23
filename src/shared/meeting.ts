@@ -1,4 +1,4 @@
-import { hasText } from './types'
+import { hasText } from './text'
 import type { CalendarEvent } from './types'
 
 export interface MeetingApp {

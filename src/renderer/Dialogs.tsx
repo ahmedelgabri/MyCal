@@ -107,8 +107,6 @@ export async function openColorPicker(anchor: DOMRect, current: string): Promise
   return openPopup<string>((close) => <ColorPicker anchor={anchor} current={current} close={close} />)
 }
 
-export type { ImportChoice } from './kit/forms/ImportForm'
-
 /** Shows what is in a file and asks where it goes. Resolves with null when the user cancels. */
 export async function openImportDialog(options: ImportOptions): Promise<ImportChoice | null> {
   return openPopup((close) => <ImportForm {...options} close={close} />)

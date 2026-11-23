@@ -36,7 +36,7 @@ export function timeZoneLabel(timeZone: string, date: Date, locale?: string): st
 
 export const startOfDay = (d: Date): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate())
 
-const DAY_MS = 24 * 60 * 60 * 1000
+export const DAY_MS = 24 * 60 * 60 * 1000
 
 /** The local days a timed range touches, as all-day dates with an exclusive end. */
 export function daysTouched(start: Date, end: Date): { start: string; end: string } {
@@ -104,4 +104,14 @@ export function formatEventTime(
     ...timeOptions(use24Hour),
     timeZone,
   }).formatRange(new Date(event.start), new Date(event.end))
+}
+
+/**
+ * A CSS time from a custom property, in milliseconds. The build rewrites `220ms` as `.22s`, so both units
+ * are read; anything else is no time at all.
+ */
+export function durationMs(value: string): number {
+  const time = /^(\d*\.?\d+)(ms|s)$/u.exec(value.trim())
+  if (!time) return 0
+  return Number(time[1]) * (time[2] === 's' ? 1000 : 1)
 }

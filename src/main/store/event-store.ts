@@ -5,6 +5,7 @@ import * as SqlClient from 'effect/sql/SqlClient'
 import type { SqlError } from 'effect/sql/SqlError'
 
 import { StoreFailed } from '../../shared/errors'
+import { timeMs } from '../../shared/event-time'
 import { CalendarEventSchema, type CalendarEvent, type Contact } from '../../shared/types'
 import type { ProblemLog } from '../debug-info'
 import { PendingWriteSchema, type PendingWrite, type QueuedWrite } from '../pending-writes'
@@ -97,12 +98,6 @@ type FeedChange = Partial<Omit<StoredFeed, 'sourceId'>>
 
 const HeldSchema = Schema.Struct({ start: Schema.Number, end: Schema.Number, fetchedAt: Schema.Number })
 type Held = typeof HeldSchema.Type
-
-/** An all-day event's dates are days in this Mac's time zone; a timed event's are instants. */
-function toMs(time: string): number {
-  const day = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(time)
-  return day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).getTime() : Date.parse(time)
-}
 
 /** What stays of the held ranges once `range` is taken out of them. */
 export function withoutRange(held: Held[], range: { start: number; end: number }): Held[] {
@@ -296,7 +291,7 @@ function storeOn(
       ),
     )
   const insertEvent = (sourceId: string, event: CalendarEvent, data: string): Effect.Effect<unknown, SqlError> =>
-    sql`INSERT OR REPLACE INTO events VALUES (${sourceId}, ${event.id}, ${toMs(event.start)}, ${toMs(event.end)}, ${data})`
+    sql`INSERT OR REPLACE INTO events VALUES (${sourceId}, ${event.id}, ${timeMs(event.start)}, ${timeMs(event.end)}, ${data})`
   /** True when there was such an event. */
   const deleteEvent = (sourceId: string, id: string): Effect.Effect<boolean, SqlError> =>
     sql`DELETE FROM events WHERE source_id = ${sourceId} AND id = ${id} RETURNING id`.pipe(
@@ -351,7 +346,7 @@ function storeOn(
             const within = span(range)
             const before = yield* storedText(sourceId, within)
             const rows = events
-              .map((event) => ({ event, start: toMs(event.start), data: JSON.stringify(event) }))
+              .map((event) => ({ event, start: timeMs(event.start), data: JSON.stringify(event) }))
               .toSorted((a, b) => a.start - b.start || a.event.id.localeCompare(b.event.id))
             const held = [...withoutRange(yield* heldFor(sourceId), within), { ...within, fetchedAt }]
             yield* sql`DELETE FROM events WHERE source_id = ${sourceId} AND start_ms < ${within.end} AND end_ms > ${within.start}`
@@ -401,8 +396,8 @@ function storeOn(
             const within = synced ? span(synced) : null
             const found = yield* Effect.forEach(removed, (id) => deleteEvent(sourceId, id))
             const updated = yield* Effect.forEach(changed, (event) => {
-              const start = toMs(event.start)
-              const end = toMs(event.end)
+              const start = timeMs(event.start)
+              const end = timeMs(event.end)
               // It moved out of the range MyCal keeps.
               if (within && (start >= within.end || end <= within.start)) return deleteEvent(sourceId, event.id)
               const data = JSON.stringify(event)

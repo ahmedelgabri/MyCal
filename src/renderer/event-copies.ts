@@ -9,6 +9,9 @@ export interface Stacked {
   stack?: { id: string; place: number; colors: string[] }
 }
 
+/** The ID an event has in FullCalendar: unique among everything drawn. */
+export const drawnId = (event: Pick<CalendarEvent, 'sourceId' | 'id'>): string => `${event.sourceId}|${event.id}`
+
 const sameTime = (a: CalendarEvent, b: CalendarEvent): boolean => a.start === b.start && a.end === b.end
 
 interface Options {
@@ -71,9 +74,6 @@ export function stackCopies(events: CalendarEvent[], { colorOf, orderOf }: Optio
     }
   })
 }
-
-/** The ID an event has in FullCalendar: unique among everything drawn. */
-export const drawnId = (event: Pick<CalendarEvent, 'sourceId' | 'id'>): string => `${event.sourceId}|${event.id}`
 
 /**
  * What to do to the events on screen to get from one list to the next: the IDs to take away and the

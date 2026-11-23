@@ -48,17 +48,7 @@ describe('stackCopies', () => {
   })
 })
 
-const titled = (id: string, title: string): CalendarEvent => ({
-  id,
-  sourceId: 'a/work',
-  title,
-  start: '2026-11-18T09:00:00.000Z',
-  end: '2026-11-18T10:00:00.000Z',
-  allDay: false,
-  busy: true,
-  recurring: false,
-  editable: true,
-})
+const titled = (id: string, title: string): CalendarEvent => event('a/work', { id, title })
 
 const drawn = (...events: CalendarEvent[]): { event: CalendarEvent }[] => events.map((e) => ({ event: e }))
 

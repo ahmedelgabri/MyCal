@@ -1,6 +1,6 @@
 import { Clock, Effect, Fiber, Semaphore, type Scope } from 'effect'
 
-import { startMs } from '../shared/types'
+import { startMs } from '../shared/event-time'
 import type { CalendarEvent } from '../shared/types'
 import type { TimeRange } from './providers/types'
 import { remindersDue, stillDue, type Reminder } from './reminders'

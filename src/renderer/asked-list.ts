@@ -39,4 +39,3 @@ export async function askAgain<A>(registry: AtomRegistry.AtomRegistry, list: Ask
 }
 
 /** The MyCal that runs. It does not change while the window is open. */
-export const versionAtom = Atom.keepAlive(Atom.make(askMain(async () => window.calendar.appVersion())))

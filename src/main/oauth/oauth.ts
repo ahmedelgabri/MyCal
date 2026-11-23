@@ -10,7 +10,7 @@ import {
   type DesktopFailed,
   type Offline,
 } from '../../shared/errors'
-import { hasText } from '../../shared/types'
+import { hasText } from '../../shared/text'
 import { fetchAnswer, textOf } from '../providers/types'
 import { loopbackReceiver } from './loopback'
 
@@ -55,8 +55,10 @@ export const signIn = (
 ): Effect.Effect<TokenSet, TokenError | SignInFailed> =>
   Effect.scoped(
     Effect.gen(function* () {
-      const pkce = createPkce()
-      const state = randomState()
+      // PKCE: the browser gets the challenge, and only this sign-in knows the verifier that answers it.
+      const verifier = randomBytes(32).toString('base64url')
+      const challenge = createHash('sha256').update(verifier).digest('base64url')
+      const state = randomBytes(16).toString('base64url')
       const receiver = yield* loopbackReceiver(state)
       const redirectUri = `http://127.0.0.1:${receiver.port}/`
 
@@ -67,7 +69,7 @@ export const signIn = (
         response_type: 'code',
         scope: client.scopes.join(' '),
         state,
-        code_challenge: pkce.challenge,
+        code_challenge: challenge,
         code_challenge_method: 'S256',
         ...client.extraAuthorizeParams,
         ...(loginHint === undefined ? {} : { login_hint: loginHint }),
@@ -80,7 +82,7 @@ export const signIn = (
         grant_type: 'authorization_code',
         code,
         redirect_uri: redirectUri,
-        code_verifier: pkce.verifier,
+        code_verifier: verifier,
       })
     }),
   )
@@ -134,19 +136,4 @@ export function readIdTokenClaims(idToken: string): Record<string, unknown> {
   const [, payload] = idToken.split('.')
   if (!hasText(payload)) throw new Error('Malformed ID token')
   return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>
-}
-
-interface Pkce {
-  verifier: string
-  challenge: string
-}
-
-function createPkce(): Pkce {
-  const verifier = randomBytes(32).toString('base64url')
-  const challenge = createHash('sha256').update(verifier).digest('base64url')
-  return { verifier, challenge }
-}
-
-function randomState(): string {
-  return randomBytes(16).toString('base64url')
 }

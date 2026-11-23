@@ -78,6 +78,20 @@ export const mediaMatches = (query: string): Atom.Atom<boolean> =>
     get.addFinalizer(startScoped(listen(list, 'change', () => Effect.sync(() => get.setSelf(list.matches)))))
     return list.matches
   })
+/** Under this width the window has no room for the sidebar, or for more than one column of hours. */
+const NARROW = '(max-width: 720px)'
+
+/** Whether the window is narrow now; it follows the window as it is resized. */
+export const narrowWindow = Atom.keepAlive(mediaMatches(NARROW))
+
+/** The time now, read again every `ms` for as long as something reads it. */
+export const clock = (ms: number): Atom.Atom<Date> =>
+  Atom.make((get) => {
+    get.addFinalizer(
+      startScoped(Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(() => get.setSelf(new Date()))), Effect.forever)),
+    )
+    return new Date()
+  })
 
 /**
  * Listens to the scroll events of every scroller inside the element `root` finds when the scope opens. They
@@ -168,14 +182,4 @@ export function useLatestRun(): (effect: Effect.Effect<void>) => void {
     [run],
   )
   return run
-}
-
-/**
- * A CSS time from a custom property, in milliseconds. The build rewrites `220ms` as `.22s`, so both units
- * are read; anything else is no time at all.
- */
-export function durationMs(value: string): number {
-  const time = /^(\d*\.?\d+)(ms|s)$/u.exec(value.trim())
-  if (!time) return 0
-  return Number(time[1]) * (time[2] === 's' ? 1000 : 1)
 }
