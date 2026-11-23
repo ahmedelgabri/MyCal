@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-23: A stored copy MyCal cannot read is deleted; the user's own data is kept
+
+**Decision.** When a row in `events.db` does not decode, it is left out of what the store gives and logged to `problems.log`. A row that is a copy of what an account or macOS has (events, held ranges, sync tokens, calendar lists, when contacts were read) is also deleted. A row that is the user's own (a change waiting to be sent, a setting, a calendar from a link) is kept.
+
+**Why.** A copy comes back with the next fetch, so keeping one that cannot be read only logs the same line at every read. The user's own data may be the only copy of what they did, so it stays for a fix.
+
+**What we accepted.** A change waiting to be sent that cannot be read is never sent until a fix reads it again. A contact that cannot be read is only left out, since contacts are read grouped by address.
+
 ## 2026-11-23: The event store runs on Effect's SQL client, with migrations
 
 **Decision.** `events.db` is opened with `@effect/sql-sqlite-node`, which runs on the same `node:sqlite` driver. Its tables come from numbered migrations in the code, run by Effect's `Migrator`; the table `effect_sql_migrations` records which ran. Migration 1 makes the tables MyCal had before, each only when it is not there, so a store from before opens with what it holds. Every query is a `sql` template with bound values, every stored row is read through a `Schema`, and changes of more than one row run in `withTransaction`. The store's methods still fail with `StoreFailed`. A row that does not read is left out, and `problems.log` gets a line; a read of the rest goes on.

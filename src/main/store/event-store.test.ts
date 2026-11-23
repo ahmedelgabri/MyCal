@@ -179,12 +179,17 @@ describe('event store', () => {
     }),
   )
 
-  it.effect('skips a stored event it cannot read, and writes that to the problem log', () =>
+  it.effect('deletes a cached row it cannot read, and keeps a change waiting to be sent that it cannot read', () =>
     Effect.gen(function* () {
       const file = yield* earlierStore([
         { id: 'a', data: JSON.stringify(event('a', 9, 10)) },
         { id: 'b', data: JSON.stringify({ ...event('b', 9, 10), title: 7 }) },
       ])
+      yield* Effect.sync(() => {
+        const db = new DatabaseSync(file)
+        db.prepare('INSERT INTO pending_writes (data) VALUES (?)').run('{"kind":7}')
+        db.close()
+      })
       const problems: string[] = []
       const store = yield* openStore(file, {
         add: (line) => {
@@ -192,7 +197,24 @@ describe('event store', () => {
         },
       })
       expect(yield* store.read('acc/cal', day)).toEqual({ events: [event('a', 9, 10)], fetchedAt: 100 })
-      expect(problems).toEqual(['Store: skipped an event that MyCal cannot read'])
+      expect(yield* store.pendingWrites()).toEqual([])
+      const left = yield* Effect.sync(() => {
+        const db = new DatabaseSync(file)
+        const rows = {
+          events: db
+            .prepare('SELECT id FROM events')
+            .all()
+            .map((row) => row['id']),
+          writes: db.prepare('SELECT count(*) AS n FROM pending_writes').get()?.['n'],
+        }
+        db.close()
+        return rows
+      })
+      expect(left).toEqual({ events: ['a'], writes: 1 })
+      expect(problems).toEqual([
+        'Store: deleted an event that MyCal cannot read; the next fetch brings it back',
+        'Store: kept a change waiting to be sent that MyCal cannot read',
+      ])
     }),
   )
 })

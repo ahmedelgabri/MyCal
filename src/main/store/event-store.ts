@@ -217,6 +217,9 @@ export const openEventStore = (
   }).pipe(Effect.provide(Reactivity.layer), Effect.mapError(failed))
 }
 
+/** The tables that hold copies of what an account or macOS has, fetched again when they are gone. */
+type CachedTable = 'events' | 'held' | 'sync_tokens' | 'calendars' | 'contact_access'
+
 const EventRow = Schema.Struct({ event: Schema.fromJsonString(CalendarEventSchema) })
 const DataRow = Schema.Struct({ data: Schema.String })
 const QueuedRow = Schema.Struct({ key: Schema.Number, write: Schema.fromJsonString(PendingWriteSchema) })
@@ -236,40 +239,58 @@ function storeOn(
 ): EventStore {
   const stored = <A>(effect: Effect.Effect<A, SqlError>): StoreEffect<A> => Effect.mapError(effect, failed)
 
-  /** The rows that `schema` reads. Each other row is left out, so one bad row does not hide the rest. */
-  const readEach = <A>(what: string, schema: Schema.Decoder<A>): ((rows: ReadonlyArray<unknown>) => A[]) => {
-    const decode = Schema.decodeUnknownOption(schema)
-    return (rows) =>
-      rows.flatMap((row) => {
-        const value = decode(row)
-        if (Option.isNone(value)) problems.add(`Store: skipped ${what} that MyCal cannot read`)
-        return Option.toArray(value)
-      })
-  }
-  const readOne = <A>(what: string, schema: Schema.Decoder<A>): ((rows: ReadonlyArray<unknown>) => A | null) => {
-    const read = readEach(what, schema)
-    return (rows) => read(rows)[0] ?? null
-  }
-  const heldRows = readEach('a held range', HeldSchema)
-  const eventRows = readEach('an event', EventRow)
-  const eventText = readOne('an event', DataRow)
-  const eventTexts = readEach('an event', DataRow)
-  const syncTokenRow = readOne('a sync token', SyncTokenRow)
+  /**
+   * The rows that `schema` reads. Each other row is left out, so one bad row does not hide the rest. In a
+   * table of `cached` copies of what an account or macOS has, such a row is deleted too, since the next
+   * fetch brings it back; those rows are selected with their `rowid`. Any other row is the user's own,
+   * such as a change waiting to be sent, and stays for a fix.
+   */
+  const readEach =
+    <A>(what: string, schema: Schema.Decoder<A>, cached?: CachedTable) =>
+    (rows: ReadonlyArray<unknown>): Effect.Effect<A[], SqlError> => {
+      const decode = Schema.decodeUnknownOption(schema)
+      const read = rows.map((row) => ({ row, value: decode(row) }))
+      const unread = read.filter(({ value }) => Option.isNone(value))
+      const kept = read.flatMap(({ value }) => Option.toArray(value))
+      if (unread.length === 0) return Effect.succeed(kept)
+      if (cached === undefined) {
+        problems.add(`Store: kept ${what} that MyCal cannot read`)
+        return Effect.succeed(kept)
+      }
+      problems.add(`Store: deleted ${what} that MyCal cannot read; the next fetch brings it back`)
+      const rowids = unread.map(({ row }) => Number((row as { rowid?: unknown }).rowid))
+      return sql`DELETE FROM ${sql(cached)} WHERE rowid IN ${sql.in(rowids)}`.pipe(Effect.as(kept))
+    }
+  const readOne =
+    <A>(what: string, schema: Schema.Decoder<A>, cached?: CachedTable) =>
+    (rows: ReadonlyArray<unknown>): Effect.Effect<A | null, SqlError> =>
+      readEach(what, schema, cached)(rows).pipe(Effect.map((read) => read[0] ?? null))
+  const heldRows = readEach('a held range', HeldSchema, 'held')
+  const eventRows = readEach('an event', EventRow, 'events')
+  const eventText = readOne('an event', DataRow, 'events')
+  const eventTexts = readEach('an event', DataRow, 'events')
+  const syncTokenRow = readOne('a sync token', SyncTokenRow, 'sync_tokens')
 
   const heldFor = (sourceId: string): Effect.Effect<Held[], SqlError> =>
-    sql`SELECT start_ms AS start, end_ms AS end, fetched_at AS fetchedAt FROM held WHERE source_id = ${sourceId}`.pipe(
-      Effect.map(heldRows),
+    sql`SELECT rowid, start_ms AS start, end_ms AS end, fetched_at AS fetchedAt FROM held WHERE source_id = ${sourceId}`.pipe(
+      Effect.flatMap(heldRows),
     )
   const eventsIn = (sourceId: string, { start, end }: Span): Effect.Effect<CalendarEvent[], SqlError> =>
-    sql`SELECT data AS event FROM events WHERE source_id = ${sourceId} AND start_ms < ${end} AND end_ms > ${start}
-        ORDER BY start_ms, id`.pipe(Effect.map((rows) => eventRows(rows).map((row) => row.event)))
+    sql`SELECT rowid, data AS event FROM events WHERE source_id = ${sourceId} AND start_ms < ${end} AND end_ms > ${start}
+        ORDER BY start_ms, id`.pipe(
+      Effect.flatMap(eventRows),
+      Effect.map((rows) => rows.map((row) => row.event)),
+    )
   /** The events as stored, to tell whether a fetch changed any. */
   const storedText = (sourceId: string, { start, end }: Span): Effect.Effect<string[], SqlError> =>
-    sql`SELECT data FROM events WHERE source_id = ${sourceId} AND start_ms < ${end} AND end_ms > ${start}
-        ORDER BY start_ms, id`.pipe(Effect.map((rows) => eventTexts(rows).map((row) => row.data)))
+    sql`SELECT rowid, data FROM events WHERE source_id = ${sourceId} AND start_ms < ${end} AND end_ms > ${start}
+        ORDER BY start_ms, id`.pipe(
+      Effect.flatMap(eventTexts),
+      Effect.map((rows) => rows.map((row) => row.data)),
+    )
   const syncTokenOf = (sourceId: string): Effect.Effect<{ token: string; range: TimeRange } | null, SqlError> =>
-    sql`SELECT token, start_ms AS start, end_ms AS end FROM sync_tokens WHERE source_id = ${sourceId}`.pipe(
-      Effect.map(syncTokenRow),
+    sql`SELECT rowid, token, start_ms AS start, end_ms AS end FROM sync_tokens WHERE source_id = ${sourceId}`.pipe(
+      Effect.flatMap(syncTokenRow),
       Effect.map((row) =>
         row === null ? null : { token: row.token, range: { start: new Date(row.start), end: new Date(row.end) } },
       ),
@@ -314,8 +335,8 @@ function storeOn(
 
     calendars: (accountId) =>
       stored(
-        sql`SELECT data AS calendars FROM calendars WHERE account_id = ${accountId}`.pipe(
-          Effect.map(readOne('a calendar list', CalendarsRow)),
+        sql`SELECT rowid, data AS calendars FROM calendars WHERE account_id = ${accountId}`.pipe(
+          Effect.flatMap(readOne('a calendar list', CalendarsRow, 'calendars')),
           Effect.map((row) => row?.calendars ?? null),
         ),
       ),
@@ -349,7 +370,7 @@ function storeOn(
     pendingWrites: () =>
       stored(
         sql`SELECT key, data AS write FROM pending_writes ORDER BY key`.pipe(
-          Effect.map(readEach('a change waiting to be sent', QueuedRow)),
+          Effect.flatMap(readEach('a change waiting to be sent', QueuedRow)),
         ),
       ),
 
@@ -385,8 +406,8 @@ function storeOn(
               // It moved out of the range MyCal keeps.
               if (within && (start >= within.end || end <= within.start)) return deleteEvent(sourceId, event.id)
               const data = JSON.stringify(event)
-              return sql`SELECT data FROM events WHERE source_id = ${sourceId} AND id = ${event.id}`.pipe(
-                Effect.map(eventText),
+              return sql`SELECT rowid, data FROM events WHERE source_id = ${sourceId} AND id = ${event.id}`.pipe(
+                Effect.flatMap(eventText),
                 Effect.flatMap((row) =>
                   row?.data === data ? Effect.succeed(false) : insertEvent(sourceId, event, data).pipe(Effect.as(true)),
                 ),
@@ -415,8 +436,8 @@ function storeOn(
 
     contactsFetchedAt: (accountId) =>
       stored(
-        sql`SELECT fetched_at AS fetchedAt FROM contact_access WHERE account_id = ${accountId}`.pipe(
-          Effect.map(readOne('when contacts were read', FetchedAtRow)),
+        sql`SELECT rowid, fetched_at AS fetchedAt FROM contact_access WHERE account_id = ${accountId}`.pipe(
+          Effect.flatMap(readOne('when contacts were read', FetchedAtRow, 'contact_access')),
           Effect.map((row) => row?.fetchedAt ?? null),
         ),
       ),
@@ -432,7 +453,8 @@ function storeOn(
             ORDER BY (MAX(name) LIKE ${starts} ESCAPE '\\' OR email LIKE ${starts} ESCAPE '\\') DESC,
               MAX(name) = '', MAX(name), email
             LIMIT ${limit}`.pipe(
-          Effect.map(readEach('a contact', ContactRow)),
+          // Grouped by address, so a row has no one rowid: an unreadable contact is only left out.
+          Effect.flatMap(readEach('a contact', ContactRow)),
           Effect.map((rows) => rows.map(({ email, name }): Contact => (name === '' ? { email } : { email, name }))),
         ),
       )
@@ -449,13 +471,13 @@ function storeOn(
     feeds: () =>
       stored(
         sql`SELECT source_id AS sourceId, title, color, secret_url AS secretUrl, fetched_at AS fetchedAt
-            FROM feeds ORDER BY rowid`.pipe(Effect.map(readEach('a calendar from a link', FeedRowSchema))),
+            FROM feeds ORDER BY rowid`.pipe(Effect.flatMap(readEach('a calendar from a link', FeedRowSchema))),
       ),
 
     feedText: (sourceId) =>
       stored(
         sql`SELECT text FROM feeds WHERE source_id = ${sourceId}`.pipe(
-          Effect.map(readOne('the text of a calendar from a link', TextRow)),
+          Effect.flatMap(readOne('the text of a calendar from a link', TextRow)),
           Effect.map((row) => row?.text ?? ''),
         ),
       ),
@@ -482,7 +504,7 @@ function storeOn(
     setting: (name) =>
       stored(
         sql`SELECT value FROM settings WHERE name = ${name}`.pipe(
-          Effect.map(readOne('a setting', ValueRow)),
+          Effect.flatMap(readOne('a setting', ValueRow)),
           Effect.map((row) => row?.value ?? null),
         ),
       ),
