@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 
 import { startOfDay } from './dates'
 import { listenToScrolls, useScoped } from './dom-effects'
+import { durationMs } from './durations'
 import {
   addDays,
   columnAt,
@@ -101,6 +102,7 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
   function show(date: Date): void {
     const { type } = calendar().view
     if (!isPanView(type)) return
+    stopSlide()
     focus = startOfDay(date)
     focusOffset = 0
     const start = addDays(focus, -PAN_VIEWS[type].buffer)
@@ -111,8 +113,7 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
   }
 
   function step(direction: -1 | 1): void {
-    // A slide that still runs moves the grid's content, and the grid cannot be measured then.
-    for (const part of panParts()) for (const running of part.getAnimations()) running.cancel()
+    stopSlide()
     const now = pan()
     if (!now) return
     const day = now.columns[columnOf(now.columns, focus) + direction * now.visible]
@@ -130,13 +131,20 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
     const root = el()
     if (!root) return
     const tokens = getComputedStyle(root)
-    const duration =
-      Number(tokens.getPropertyValue('--mc-d-move').replace('ms', '')) * Number(tokens.getPropertyValue('--mc-k'))
+    const duration = durationMs(tokens.getPropertyValue('--mc-d-move')) * Number(tokens.getPropertyValue('--mc-k'))
     if (!(duration > 0)) return
     const easing = tokens.getPropertyValue('--mc-e-move').trim()
     for (const part of panParts()) {
       part.animate([{ transform: `translateX(${distance}px)` }, { transform: 'none' }], { duration, easing })
     }
+  }
+
+  /**
+   * Ends a slide that still runs. It moves the grid's content, so the grid can be neither measured nor
+   * placed under it: a step or a jump to a day while it runs would land where the slide was.
+   */
+  function stopSlide(): void {
+    for (const part of panParts()) for (const running of part.getAnimations()) running.cancel()
   }
 
   /** What moves sideways: the day headers, the all-day row and the hours pan together, each in its own scroller. */

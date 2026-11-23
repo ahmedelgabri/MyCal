@@ -38,6 +38,8 @@ test('shows events from a signed-in Google account', async ({ page }) => {
 test('moves between weeks with the buttons and the keyboard', async ({ page }) => {
   const thisWeek = await dates(page)
   await page.locator('#next').click()
+  // The days slide in; read in the middle, the columns are where the slide has them, not where they end.
+  await page.evaluate(async () => Promise.all(document.getAnimations().map(async (animation) => animation.finished)))
   const nextWeek = await dates(page)
   expect(nextWeek).not.toBe(thisWeek)
 

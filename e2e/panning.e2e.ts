@@ -144,3 +144,12 @@ test('shows as many days as the number key pressed, steps by that many and remem
   await expect(page.locator('[data-view="timeGridWeek"]')).toHaveAttribute('aria-checked', 'true')
   await expect(page.locator('[data-view="timeGridDays"]')).toHaveText('5 days')
 })
+
+test('slides the days in when it steps to the next week', async ({ page }) => {
+  await page.locator('#next').click()
+  // The slide is a Web Animation (made with element.animate), not one of the CSS animations or transitions.
+  const sliding = await page.evaluate(
+    () => document.getAnimations().filter((animation) => animation.constructor === Animation).length,
+  )
+  expect(sliding).toBeGreaterThan(0)
+})

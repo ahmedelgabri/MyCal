@@ -5,6 +5,7 @@ import type { JSX, ReactNode } from 'react'
 
 import { listen, useScoped } from '../dom-effects'
 import { observer } from '../dom-effects'
+import { durationMs } from '../durations'
 import { Button } from '../kit/Button'
 import { CalendarCheck } from '../kit/CalendarCheck'
 import { Segmented } from '../kit/Choices'
@@ -35,9 +36,8 @@ function useMotionLine(): string {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)')
     const read = Effect.sync(() => {
       const style = getComputedStyle(root)
-      const value = (name: string): number => Number(style.getPropertyValue(name).trim().replace('ms', ''))
-      const k = value('--mc-k')
-      const ms = (name: string, share = 1): number => Math.round(value(name) * k * share)
+      const k = Number(style.getPropertyValue('--mc-k'))
+      const ms = (name: string, share = 1): number => Math.round(durationMs(style.getPropertyValue(name)) * k * share)
       const off = root.dataset['motion'] === 'off' || (root.dataset['motion'] !== 'on' && reduce.matches)
       const mac = `“Reduce motion” is ${reduce.matches ? 'on' : 'off'} on this Mac.`
       const feel = FEEL[root.dataset['theme'] ?? ''] ?? ''
