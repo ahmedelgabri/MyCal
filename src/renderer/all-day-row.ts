@@ -16,14 +16,16 @@ const pixels = (value: string | undefined): number => Number((value ?? '').repla
  * `changed(false)` is for the middle of a pan, where the row only grows: a row that shrank would move
  * the hours under the pointer.
  */
-export function useAllDayFit(calendarEl: RefObject<HTMLElement | null>): { changed: (exact: boolean) => void } {
+export function useAllDayFit(calendarEl: RefObject<HTMLElement | null>): {
+  changed: (exact: boolean) => Effect.Effect<void>
+} {
   const [fit] = useState(() => createFit(() => calendarEl.current))
   useScoped(() => fit.fitting, [fit])
   return fit
 }
 
 function createFit(calendarEl: () => HTMLElement | null): {
-  changed: (exact: boolean) => void
+  changed: (exact: boolean) => Effect.Effect<void>
   fitting: Effect.Effect<never, never, Scope.Scope>
 } {
   const frame = oncePerFrame()
@@ -60,12 +62,7 @@ function createFit(calendarEl: () => HTMLElement | null): {
     )
   })
 
-  return {
-    changed: (exact) => {
-      Effect.runSync(ask(exact))
-    },
-    fitting,
-  }
+  return { changed: ask, fitting }
 }
 
 function fitRow(lane: HTMLElement | undefined, exact: boolean): void {

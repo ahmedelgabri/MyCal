@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 
 import { listenToScrolls, useScoped } from './dom-effects'
 import { isUserScroll } from './scroll-sync'
+import type { ScrollView } from './views'
 import { dotsCss } from './year-dots'
 
 /**
@@ -41,21 +42,12 @@ interface Deps {
   dots: () => HTMLStyleElement | null
   calendar: () => CalendarApi
   /** Called with the year in view. */
-  report: (start: Date, end: Date) => void
+  report: (start: Date, end: Date) => Effect.Effect<void>
 }
 
-export interface YearScroll {
-  /** Finds the scrolling months after the year view appears. */
-  attach: () => HTMLElement | null
-  /** Puts the year back where it was, after a draw or a resize. */
-  place: () => void
-  /** Jumps to the year of a date, with the date's month in view. */
-  goTo: (date: Date) => void
-  step: (direction: -1 | 1) => void
-  /** The first day of the year in the title. */
-  shown: () => Date
+export interface YearScroll extends ScrollView {
   /** Draws these days' dots, one per event in the event's color, and no other. */
-  mark: (days: Map<string, string[]>) => void
+  mark: (days: Map<string, string[]>) => Effect.Effect<void>
 }
 
 /** The year view that scrolls on into the next year. Call it once, with functions that stay the same. */
@@ -74,44 +66,46 @@ function createYearScroll({ el, dots, calendar, report }: Deps): {
   let offset = 0
   let marked = new Map<string, string[]>()
 
-  const grid = (): HTMLElement | null =>
-    calendar().view.type === YEAR_VIEW ? (el()?.querySelector<HTMLElement>('[data-year-scroll]') ?? null) : null
+  const grid = Effect.sync((): HTMLElement | null =>
+    calendar().view.type === YEAR_VIEW ? (el()?.querySelector<HTMLElement>('[data-year-scroll]') ?? null) : null,
+  )
 
-  function reportYear(next: number): void {
-    year = next
-    report(new Date(year, 0, 1), new Date(year + 1, 0, 1))
-  }
+  const reportYear = (next: number): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      year = next
+      return report(new Date(year, 0, 1), new Date(year + 1, 0, 1))
+    })
 
-  function place(): void {
-    const scroller = grid()
+  const place = Effect.gen(function* () {
+    const scroller = yield* grid
     if (!scroller) return
     const top = topOf(scroller, year)
     if (top === null) return
     scroller.scrollTop = top + offset
-    reportYear(year)
-    drawDots()
-  }
+    yield* reportYear(year)
+    yield* drawDots
+  })
 
   /** Writes the dots, and the color of this month's name. */
-  function drawDots(): void {
+  const drawDots = Effect.sync(() => {
     const style = dots()
     if (!style) return
     const now = new Date()
     const thisMonth = `[data-year-scroll] [data-date="${monthKey(now.getFullYear(), now.getMonth())}"] .nt-month-title { color: var(--mc-now); }`
     // A style rule, so the dots do not depend on when FullCalendar draws a day again.
     style.textContent = `${thisMonth}\n${dotsCss(marked)}`
-  }
+  })
 
-  function draw(): void {
+  const draw = Effect.gen(function* () {
     flushSync(() => {
       calendar().gotoDate(new Date(year, 0, 1))
     })
-    place()
-  }
+    yield* place
+  })
 
   const follow = (e: Event): Effect.Effect<void> =>
-    Effect.sync(() => {
-      const scroller = grid()
+    Effect.gen(function* () {
+      const scroller = yield* grid
       if (!isUserScroll() || !scroller || e.target !== scroller) return
       // The year that fills the upper part of the grid is the one in the title.
       const line = scroller.scrollTop + scroller.clientHeight / 3
@@ -121,55 +115,58 @@ function createYearScroll({ el, dots, calendar, report }: Deps): {
       )
       if (inView === undefined) return
       offset = scroller.scrollTop - (topOf(scroller, inView) ?? 0)
-      if (inView !== year) reportYear(inView)
+      if (inView !== year) yield* reportYear(inView)
     })
 
   // The drawn years move only once a scroll has come to rest; a draw in the middle of one would jump.
   const settle = (e: Event): Effect.Effect<void> =>
-    Effect.sync(() => {
-      const scroller = grid()
+    Effect.gen(function* () {
+      const scroller = yield* grid
       if (!scroller || e.target !== scroller) return
-      if (year !== calendar().getDate().getFullYear()) draw()
+      if (year !== calendar().getDate().getFullYear()) yield* draw
     })
 
   const listen = listenToScrolls(el, { scroll: follow, scrollend: settle })
 
   const scroll: YearScroll = {
-    attach() {
+    attach: Effect.sync(() => {
       const scroller = [...(el()?.querySelectorAll<HTMLElement>('div') ?? [])].find(
         (div) => getComputedStyle(div).overflowY === 'auto',
       )
       if (scroller) scroller.dataset['yearScroll'] = ''
       return scroller ?? null
-    },
+    }),
     place,
-    goTo(date) {
-      year = date.getFullYear()
-      offset = 0
-      draw()
-      // January is at the top now. In a short window the date's month can be below the fold.
-      const scroller = grid()
-      const month = scroller && topOf(scroller, year, date.getMonth())
-      const january = scroller && topOf(scroller, year)
-      if (!scroller || month === null || january === null) return
-      const bottom = scroller
-        .querySelector(`[data-date="${monthKey(year, date.getMonth())}"]`)
-        ?.getBoundingClientRect().bottom
-      if (bottom !== undefined && bottom > scroller.getBoundingClientRect().bottom) {
-        offset = month - january
-        place()
-      }
-    },
-    step(direction) {
-      year += direction
-      offset = 0
-      draw()
-    },
+    goTo: (date) =>
+      Effect.gen(function* () {
+        year = date.getFullYear()
+        offset = 0
+        yield* draw
+        // January is at the top now. In a short window the date's month can be below the fold.
+        const scroller = yield* grid
+        const month = scroller && topOf(scroller, year, date.getMonth())
+        const january = scroller && topOf(scroller, year)
+        if (!scroller || month === null || january === null) return
+        const bottom = scroller
+          .querySelector(`[data-date="${monthKey(year, date.getMonth())}"]`)
+          ?.getBoundingClientRect().bottom
+        if (bottom !== undefined && bottom > scroller.getBoundingClientRect().bottom) {
+          offset = month - january
+          yield* place
+        }
+      }),
+    step: (direction) =>
+      Effect.suspend(() => {
+        year += direction
+        offset = 0
+        return draw
+      }),
     shown: () => new Date(year, 0, 1),
-    mark(days) {
-      marked = days
-      drawDots()
-    },
+    mark: (days) =>
+      Effect.suspend(() => {
+        marked = days
+        return drawDots
+      }),
   }
   return { scroll, listen }
 }

@@ -27,17 +27,17 @@ interface Deps {
   calendar: () => CalendarApi
   settings: () => Settings
   /** Fits the all-day row to the days in view; not exactly in the middle of a pan. */
-  fitAllDay: (exact: boolean) => void
+  fitAllDay: (exact: boolean) => Effect.Effect<void>
   /** Called with the days in view. */
-  report: (start: Date, end: Date, current: Date) => void
+  report: (start: Date, end: Date, current: Date) => Effect.Effect<void>
 }
 
 export interface Panning {
   /** Puts the focus day at the grid's left edge, or as far past it as the pan was, and reports the days in view. */
-  place: () => void
+  place: Effect.Effect<void>
   /** Shows a day at the grid's left edge. */
-  show: (date: Date) => void
-  step: (direction: -1 | 1) => void
+  show: (date: Date) => Effect.Effect<void>
+  step: (direction: -1 | 1) => Effect.Effect<void>
   /** The first day shown. */
   focus: () => Date
   /** The day a view opens on: a week view shows a whole week, from the week start in Settings. */
@@ -64,88 +64,94 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
   let focusOffset = 0
 
   /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
-  function pan(): { grid: HTMLElement; columns: Date[]; columnWidth: number; visible: number; buffer: number } | null {
-    const { type, activeStart, activeEnd } = calendar().view
-    const root = el()
-    const grid = root && panGrid(root)
-    if (!isPanView(type) || !grid) return null
-    const { showWeekends, dayCount } = settings()
-    const columns = columnDates(activeStart, activeEnd, showWeekends)
-    const visible = visibleColumns(type, showWeekends, dayCount)
-    // The columns' own box: FullCalendar puts a spacer after them that is wider for a moment while it lays
-    // out, and in the scroll width that looks like columns that do not fit.
-    const columnWidth = (grid.firstElementChild?.getBoundingClientRect().width ?? grid.scrollWidth) / columns.length
-    // Until FullCalendar has measured the grid, the columns are squeezed into it and positions mean nothing.
-    if (Math.abs(columnWidth * visible - grid.clientWidth) > 1) return null
-    return { grid, columns, columnWidth, visible, buffer: PAN_VIEWS[type].buffer }
-  }
+  const pan = Effect.sync(
+    (): { grid: HTMLElement; columns: Date[]; columnWidth: number; visible: number; buffer: number } | null => {
+      const { type, activeStart, activeEnd } = calendar().view
+      const root = el()
+      const grid = root && panGrid(root)
+      if (!isPanView(type) || !grid) return null
+      const { showWeekends, dayCount } = settings()
+      const columns = columnDates(activeStart, activeEnd, showWeekends)
+      const visible = visibleColumns(type, showWeekends, dayCount)
+      // The columns' own box: FullCalendar puts a spacer after them that is wider for a moment while it lays
+      // out, and in the scroll width that looks like columns that do not fit.
+      const columnWidth = (grid.firstElementChild?.getBoundingClientRect().width ?? grid.scrollWidth) / columns.length
+      // Until FullCalendar has measured the grid, the columns are squeezed into it and positions mean nothing.
+      if (Math.abs(columnWidth * visible - grid.clientWidth) > 1) return null
+      return { grid, columns, columnWidth, visible, buffer: PAN_VIEWS[type].buffer }
+    },
+  )
 
   /** Puts the focus day at the grid's left edge, or as far past it as the pan was, and reports the days in view. */
-  function place(): void {
-    const now = pan()
+  const place = Effect.gen(function* () {
+    const now = yield* pan
     if (!now) return
     const { grid, columns, columnWidth, visible } = now
     const index = columnOf(columns, focus)
     grid.scrollLeft = index * columnWidth + focusOffset
-    fitAllDay(true)
-    reportDays(columns, index, visible)
-  }
+    yield* fitAllDay(true)
+    yield* reportDays(columns, index, visible)
+  })
 
-  function reportDays(columns: Date[], index: number, visible: number): void {
-    const first = columns[index]
-    const last = columns[index + visible - 1]
-    if (!first || !last) return
-    focus = first
-    report(first, addDays(last, 1), first)
-  }
-
-  function show(date: Date): void {
-    const { type } = calendar().view
-    if (!isPanView(type)) return
-    stopSlide()
-    focus = startOfDay(date)
-    focusOffset = 0
-    const start = addDays(focus, -PAN_VIEWS[type].buffer)
-    flushSync(() => {
-      calendar().gotoDate(start)
+  const reportDays = (columns: Date[], index: number, visible: number): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      const first = columns[index]
+      const last = columns[index + visible - 1]
+      if (!first || !last) return Effect.void
+      focus = first
+      return report(first, addDays(last, 1), first)
     })
-    place()
-  }
 
-  function step(direction: -1 | 1): void {
-    stopSlide()
-    const now = pan()
-    if (!now) return
-    const day = now.columns[columnOf(now.columns, focus) + direction * now.visible]
-    if (!day) return
-    show(day)
-    slide(direction * now.visible * now.columnWidth)
-  }
+  const show = (date: Date): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const { type } = calendar().view
+      if (!isPanView(type)) return
+      yield* stopSlide
+      focus = startOfDay(date)
+      focusOffset = 0
+      const start = addDays(focus, -PAN_VIEWS[type].buffer)
+      flushSync(() => {
+        calendar().gotoDate(start)
+      })
+      yield* place
+    })
+
+  const step = (direction: -1 | 1): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      yield* stopSlide
+      const now = yield* pan
+      if (!now) return
+      const day = now.columns[columnOf(now.columns, focus) + direction * now.visible]
+      if (!day) return
+      yield* show(day)
+      yield* slide(direction * now.visible * now.columnWidth)
+    })
 
   /**
    * The days travel in the direction of time. The new days are in place already, with the days before
    * drawn beside them: the grid starts that far to the side and moves home. With animations off the
    * time for a move is zero, and the days are replaced in place.
    */
-  function slide(distance: number): void {
-    const root = el()
-    if (!root) return
-    const tokens = getComputedStyle(root)
-    const duration = durationMs(tokens.getPropertyValue('--mc-d-move')) * Number(tokens.getPropertyValue('--mc-k'))
-    if (!(duration > 0)) return
-    const easing = tokens.getPropertyValue('--mc-e-move').trim()
-    for (const part of panParts()) {
-      part.animate([{ transform: `translateX(${distance}px)` }, { transform: 'none' }], { duration, easing })
-    }
-  }
+  const slide = (distance: number): Effect.Effect<void> =>
+    Effect.sync(() => {
+      const root = el()
+      if (!root) return
+      const tokens = getComputedStyle(root)
+      const duration = durationMs(tokens.getPropertyValue('--mc-d-move')) * Number(tokens.getPropertyValue('--mc-k'))
+      if (!(duration > 0)) return
+      const easing = tokens.getPropertyValue('--mc-e-move').trim()
+      for (const part of panParts()) {
+        part.animate([{ transform: `translateX(${distance}px)` }, { transform: 'none' }], { duration, easing })
+      }
+    })
 
   /**
    * Ends a slide that still runs. It moves the grid's content, so the grid can be neither measured nor
    * placed under it: a step or a jump to a day while it runs would land where the slide was.
    */
-  function stopSlide(): void {
+  const stopSlide = Effect.sync(() => {
     for (const part of panParts()) for (const running of part.getAnimations()) running.cancel()
-  }
+  })
 
   /** What moves sideways: the day headers, the all-day row and the hours pan together, each in its own scroller. */
   const panParts = (): Element[] =>
@@ -157,26 +163,26 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
 
   // The title and the mini calendar follow the pan.
   const follow = (e: Event): Effect.Effect<void> =>
-    Effect.sync(() => {
+    Effect.gen(function* () {
       if (!isUserScroll()) return
-      const now = pan()
+      const now = yield* pan
       if (!now || e.target !== now.grid) return
       const { grid, columns, columnWidth, visible } = now
       const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
       const day = columns[index]
       if (!day) return
       focusOffset = grid.scrollLeft - index * columnWidth
-      fitAllDay(false)
-      if (day.getTime() !== focus.getTime()) reportDays(columns, index, visible)
+      yield* fitAllDay(false)
+      if (day.getTime() !== focus.getTime()) yield* reportDays(columns, index, visible)
     })
 
   // The drawn range moves only once a pan has come to rest. Moving it in the middle of a pan means
   // setting the scroll position while the trackpad's momentum is still setting it too.
   const settle = (e: Event): Effect.Effect<void> =>
-    Effect.sync(() => {
-      const now = pan()
+    Effect.gen(function* () {
+      const now = yield* pan
       if (!now || e.target !== now.grid) return
-      fitAllDay(true)
+      yield* fitAllDay(true)
       const { grid, columns, columnWidth, visible, buffer } = now
       const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
       const day = columns[index]
@@ -186,7 +192,7 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
       flushSync(() => {
         calendar().gotoDate(addDays(day, -buffer))
       })
-      place()
+      yield* place
     })
 
   const listen = listenToScrolls(el, { scroll: follow, scrollend: settle })

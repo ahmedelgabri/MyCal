@@ -132,14 +132,14 @@ function slotUnder(e: MouseEvent): { start: Date; allDay: boolean } | null {
 interface Steering {
   calendarOptions: CalendarOptions
   viewOptions: (narrow: boolean) => CalendarOptions
-  /** Called once FullCalendar is on screen. */
-  start: () => void
+  /** Run once FullCalendar is on screen. */
+  start: Effect.Effect<void>
   /** Tells the app which dates are in view. */
-  reportView: (start: Date, end: Date, current: Date) => void
+  reportView: (start: Date, end: Date, current: Date) => Effect.Effect<void>
   /** Puts every view's scroll position back, after a size was reported. */
-  placeView: () => void
+  placeView: Effect.Effect<void>
   /** Draws the view again with the sizes and settings of this moment. */
-  applyViewOptions: () => void
+  applyViewOptions: Effect.Effect<void>
   /** A right-click on empty time or an empty part of a day. */
   onEmptyContextMenu: (e: MouseEvent) => void
   /** A double-click there. */
@@ -202,7 +202,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
           // A click on a day's number opens that day.
           navLinks: true,
           navLinkDayClick: (date: Date) => {
-            switchView('timeGridDay', date)
+            Effect.runSync(switchView('timeGridDay', date))
           },
         },
       },
@@ -218,7 +218,9 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     options,
     calendar,
     shownView: () => shownView,
-    markYear: year.mark,
+    markYear: (days) => {
+      Effect.runSync(year.mark(days))
+    },
     pressed: () => pointerDown || changing > 0,
   })
   // Where each event is drawn, to open an event's details next to it.
@@ -435,41 +437,42 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
 
     viewDidMount: ({ view }) => {
       // Each view scrolls in its own way, so each marks its own scroller.
-      sizes.watch(() => (view.type === YEAR_VIEW ? year.attach() : month.attach()))
+      Effect.runSync(sizes.watch(view.type === YEAR_VIEW ? year.attach : month.attach))
     },
 
     datesSet: ({ view }) => {
       // The first draw reports its dates before the calendar's API is here; `start` below places it.
       if (!started) return
-      if (isPanView(view.type)) panning.place()
-      else if (view.type === YEAR_VIEW) year.place()
-      else month.place()
+      if (isPanView(view.type)) Effect.runSync(panning.place)
+      else if (view.type === YEAR_VIEW) Effect.runSync(year.place)
+      else Effect.runSync(month.place)
     },
   }
 
   // Each draw finishes before the next line runs, since the code below reads the grid right after a change.
-  function draw(): void {
+  const draw = Effect.sync(() => {
     flushSync(redraw)
-  }
+  })
   let started = false
 
   // What was last reported as in view, to carry a date from one view to the next.
   let inView = { start: panning.focus(), end: panning.focus() }
-  function reportView(start: Date, end: Date, current: Date): void {
-    inView = { start, end }
-    const { type } = calendar().view
-    options.onDatesChange({ type: VIEW_NAMES[type] ?? (type as ViewName), start, end, current })
-  }
-  function placeView(): void {
-    panning.place()
-    month.place()
-    year.place()
-  }
+  const reportView = (start: Date, end: Date, current: Date): Effect.Effect<void> =>
+    Effect.sync(() => {
+      inView = { start, end }
+      const { type } = calendar().view
+      options.onDatesChange({ type: VIEW_NAMES[type] ?? (type as ViewName), start, end, current })
+    })
+  const placeView = Effect.gen(function* () {
+    yield* panning.place
+    yield* month.place
+    yield* year.place
+  })
 
-  function applyViewOptions(): void {
-    draw()
-    placeView()
-  }
+  const applyViewOptions = Effect.gen(function* () {
+    yield* draw
+    yield* placeView
+  })
 
   // FullCalendar has no hooks for these. Events handle their own right-click first and prevent the default.
   function onEmptyContextMenu(e: MouseEvent): void {
@@ -517,46 +520,47 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
   let { weekStart } = options.settings()
 
   /** The date to keep when the view changes: today when it is in view, otherwise where the view starts. */
-  function anchor(): Date {
+  const anchor = Effect.suspend(() => {
     const today = startOfDay(new Date())
-    if (today >= inView.start && today < inView.end) return today
-    return shownStart()
-  }
+    if (today >= inView.start && today < inView.end) return Effect.succeed(today)
+    return shownStart
+  })
 
   /** Where the view on screen starts: its first day, month or year. */
-  function shownStart(): Date {
+  const shownStart = Effect.sync(() => {
     const { type } = calendar().view
     if (isPanView(type)) return panning.focus()
     return type === YEAR_VIEW ? year.shown() : month.shown()
-  }
+  })
 
-  function goTo(date: Date): void {
-    const { type } = calendar().view
-    if (isPanView(type)) panning.show(panning.firstDay(type, date))
-    else if (type === YEAR_VIEW) year.goTo(date)
-    else month.goTo(date)
-  }
+  const goTo = (date: Date): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      const { type } = calendar().view
+      if (isPanView(type)) return panning.show(panning.firstDay(type, date))
+      return type === YEAR_VIEW ? year.goTo(date) : month.goTo(date)
+    })
 
   /** The year view has no scrolling of its own: it moves a year at a time. */
-  function stepView(direction: -1 | 1): void {
-    const { type } = calendar().view
-    if (isPanView(type)) panning.step(direction)
-    else if (type === YEAR_VIEW) year.step(direction)
-    else month.step(direction)
-  }
-
-  function switchView(view: ViewName, date: Date): void {
-    const fromYear = calendar().view.type === YEAR_VIEW
-    // Before the change: FullCalendar asks for the new view's events while it still names the old view.
-    shownView = view
-    flushSync(() => {
-      calendar().changeView(FC_VIEWS[view] ?? view)
+  const stepView = (direction: -1 | 1): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      const { type } = calendar().view
+      if (isPanView(type)) return panning.step(direction)
+      return type === YEAR_VIEW ? year.step(direction) : month.step(direction)
     })
-    goTo(date)
-    // FullCalendar keeps the events it has while the new dates lie inside the old ones. The year view
-    // gave it none, so a view opened from there must ask again.
-    if (fromYear) calendar().refetchEvents()
-  }
+
+  const switchView = (view: ViewName, date: Date): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      const fromYear = calendar().view.type === YEAR_VIEW
+      // Before the change: FullCalendar asks for the new view's events while it still names the old view.
+      shownView = view
+      flushSync(() => {
+        calendar().changeView(FC_VIEWS[view] ?? view)
+      })
+      yield* goTo(date)
+      // FullCalendar keeps the events it has while the new dates lie inside the old ones. The year view
+      // gave it none, so a view opened from there must ask again.
+      if (fromYear) calendar().refetchEvents()
+    })
 
   const handle: CalendarHandle = {
     holdChanges: () => {
@@ -567,37 +571,43 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       }
     },
     today: () => {
-      goTo(new Date())
+      Effect.runSync(goTo(new Date()))
     },
     prev: () => {
-      stepView(-1)
+      Effect.runSync(stepView(-1))
     },
     next: () => {
-      stepView(1)
+      Effect.runSync(stepView(1))
     },
-    gotoDate: goTo,
+    gotoDate: (date) => {
+      Effect.runSync(goTo(date))
+    },
     changeView: (view: ViewName) => {
-      switchView(view, anchor())
+      Effect.runSync(Effect.flatMap(anchor, (date) => switchView(view, date)))
     },
     redraw: () => {
       feed.redraw()
     },
     applySettings: () => {
-      applyViewOptions()
-      // A new week start moves the week in view to start on that day; other settings leave a pan alone.
-      const { weekStart: nextWeekStart } = options.settings()
-      if (nextWeekStart !== weekStart) {
-        weekStart = nextWeekStart
-        goTo(shownStart())
-      }
-      calendar().refetchEvents()
+      Effect.runSync(
+        Effect.gen(function* () {
+          yield* applyViewOptions
+          // A new week start moves the week in view to start on that day; other settings leave a pan alone.
+          const { weekStart: nextWeekStart } = options.settings()
+          if (nextWeekStart !== weekStart) {
+            weekStart = nextWeekStart
+            yield* goTo(yield* shownStart)
+          }
+          calendar().refetchEvents()
+        }),
+      )
     },
     reload: () => {
       void feed.follow()
     },
     showEvent: async (event) => {
       const start = new Date(startMs(event))
-      goTo(start)
+      Effect.runSync(goTo(start))
       if (!event.allDay && isPanView(calendar().view.type)) {
         // An hour above the event, so it does not sit at the very top edge.
         const sinceMidnight = start.getTime() - startOfDay(start).getTime()
@@ -643,10 +653,10 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       yield* Effect.sleep(0)
       feed.released()
     }),
-    start() {
+    start: Effect.gen(function* () {
       started = true
-      panning.place()
-    },
+      yield* panning.place
+    }),
     handle,
   }
 }
@@ -675,9 +685,8 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
   // the ones made first can name the steering, which is made last.
   const root = (): HTMLElement | null => el.current
   const api = (): CalendarApi => apiOf(calendarRef.current)
-  const report = (start: Date, end: Date, current: Date): void => {
+  const report = (start: Date, end: Date, current: Date): Effect.Effect<void> =>
     steering.reportView(start, end, current)
-  }
   const allDayRow = useAllDayFit(el)
   const month = useMonthScroll({
     el: root,
@@ -690,9 +699,7 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     el: root,
     dots: () => dots.current,
     calendar: api,
-    report: (start, end) => {
-      report(start, end, start)
-    },
+    report: (start, end) => report(start, end, start),
   })
   const panning = usePanning({
     el: root,
@@ -704,12 +711,8 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
   const overlaps = useOverlapLayout(() => options.settings().slotHeight)
   const sizes = useGridSizes({
     el: root,
-    onResized: () => {
-      steering.applyViewOptions()
-    },
-    onSettled: () => {
-      steering.placeView()
-    },
+    onResized: Effect.suspend(() => steering.applyViewOptions),
+    onSettled: Effect.suspend(() => steering.placeView),
   })
   const [steering] = useState(() =>
     createSteering({ el: root, calendar: api, options, month, year, panning, overlaps, sizes, redraw }),
@@ -717,11 +720,11 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
 
   // The column width comes from the element's size, so the element is there before FullCalendar.
   useLayoutEffect(() => {
-    sizes.measure()
+    Effect.runSync(sizes.measure)
     setReady(true)
   }, [sizes])
   useLayoutEffect(() => {
-    if (ready) steering.start()
+    if (ready) Effect.runSync(steering.start)
   }, [ready, steering])
   useImperativeHandle(handle, () => steering.handle, [steering])
   // The pointer can come up anywhere: a drag may end outside the calendar.
