@@ -1,6 +1,6 @@
 # Architecture
 
-MyCal is an Electron app with two processes. The **main process** owns every account, token, file and network call. The **window** (the renderer) draws the calendar and asks the main process for everything through one typed API, `window.calendar`. A small **Swift helper** talks to macOS Calendar, Contacts and Location for the main process.
+MyCal is an Electron app with two processes. The **main process** owns every account, token, file and network call. The **window** (the renderer) draws the calendar and asks the main process for everything through one typed API, `window.calendar`. A small **Swift helper** talks to macOS Calendar and Contacts for the main process, and a small native module asks macOS where the Mac is.
 
 - [The parts](#the-parts)
 - [Main process](#main-process)
@@ -36,6 +36,7 @@ flowchart LR
   end
 
   helper["EventKit helper<br>Swift, child process"]
+  locator["Location module<br>Node-API, in the main process"]
   keychain[("macOS Keychain<br>safeStorage key")]
   google(["Google Calendar<br>and People API"])
   links(["iCal links"])
@@ -53,6 +54,7 @@ flowchart LR
   accounts --> google
   feeds --> links
   ipc --> helper --> mac
+  ipc --> locator --> mac
   accounts -. "encrypts refresh tokens" .-> keychain
   feeds -. "encrypts links" .-> keychain
   ipc -. "update check" .-> tap
@@ -109,6 +111,7 @@ flowchart TB
 | `pending-writes.ts` | The write queue: changes to Google calendars wait here and are sent in order, each account on its own. See [An edit](#an-edit-on-a-google-calendar). |
 | `feeds/` | Calendars from iCal links: fetch (https only, 30 s, 25 MB), parse with ical.js, keep the text, refresh on a timer. `import.ts` reads `.ics` files for File > Import. |
 | `macos/eventkit.ts` | Runs the Swift helper (`native/eventkit-helper`) for each command: JSON in on stdin or argv, JSON out on stdout. A long-lived `watch` child reports changes in macOS Calendar. Mac events are never stored. |
+| `macos/location.ts` | Loads the location module (`native/location`) and asks it for the status and the place. Test mode asks the fake helper instead. |
 | `blocks.ts`, `block-service.ts` | A block is a copy of an event on another calendar that holds the time, as "Busy" or with the details. The links between event and block are in `blocks.json`; the block follows its event when MyCal moves or deletes it. |
 | `alerts.ts`, `notifier.ts`, `reminders.ts` | Notifications: plans a timer for each alert in the next minutes, reads the event again just before it, and shows a macOS notification with a Join button for a meeting link. |
 | `menu.ts`, `brand.ts` | The app menu with keys the user can change; the Dock icon and the menu bar icon. |
@@ -289,7 +292,7 @@ The window keeps its settings in `localStorage`: `settings` (including the Mac's
 - **Tokens stay in the main process.** The window is sandboxed, with context isolation and a CSP of `default-src 'self'`.
 - **Encryption** uses Electron `safeStorage`, whose key is in the macOS Keychain: refresh tokens, the Google client, and the address of each calendar from a link. A key that changed is re-encrypted on the next read.
 - **Network.** Google over https; links over https only; the update check reads the Homebrew tap. Sign-in uses PKCE and a loopback server that accepts one request.
-- **The helper** has the macOS permissions (calendars, contacts, location). It rounds the Mac's place to 0.1° before MyCal sees it.
+- **The helper** has the macOS permissions for calendars and contacts. **MyCal itself** has the one for location, through its location module, which rounds the Mac's place to 0.1° before MyCal sees it.
 
 ## Test mode
 
@@ -339,7 +342,8 @@ flowchart LR
 | `src/renderer` | The window: the calendar, its panning and layout, dialogs, settings |
 | `src/renderer/kit` | MyCal's components, each with a Storybook story |
 | `src/shared` | The API, the channels and the types both sides use |
-| `native/eventkit-helper` | The Swift helper for macOS Calendar, Contacts and Location |
+| `native/eventkit-helper` | The Swift helper for macOS Calendar and Contacts |
+| `native/location` | The Node-API module that asks Core Location from MyCal's own process |
 | `e2e` | End-to-end tests, the fake Google server and the fake helper |
 | `scripts` | Helper build, icon drawing, release notes, the Homebrew cask, the backlog |
 | `build`, `resources` | The app icon, entitlements, and the files the app ships |

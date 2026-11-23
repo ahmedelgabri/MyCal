@@ -13,14 +13,11 @@
 //   eventkit-helper contacts-status
 //   eventkit-helper contacts-request
 //   eventkit-helper contacts < {"text", "limit"}
-//   eventkit-helper location-status
-//   eventkit-helper location
 //
 // Writes read JSON from stdin, so event text never appears in process arguments.
 
 import AppKit
 import Contacts
-import CoreLocation
 import EventKit
 import Foundation
 
@@ -401,72 +398,6 @@ func eventInfo(_ event: EKEvent) -> EventInfo {
     )
 }
 
-func locationStatusName(_ status: CLAuthorizationStatus) -> String {
-    switch status {
-    case .notDetermined: "notDetermined"
-    case .denied, .restricted: "denied"
-    default: "granted"
-    }
-}
-
-struct PlaceInfo: Encodable {
-    let status: String
-    let latitude: Double?
-    let longitude: Double?
-}
-
-/// Asks macOS where this Mac is, once. macOS shows its question the first time.
-@MainActor
-final class PlaceFinder: NSObject, CLLocationManagerDelegate {
-    private let manager = CLLocationManager()
-    private var done: CheckedContinuation<CLLocation?, Never>?
-
-    func find() async -> CLLocation? {
-        await withCheckedContinuation { continuation in
-            done = continuation
-            manager.delegate = self
-            // The sky needs the region, not the street.
-            manager.desiredAccuracy = kCLLocationAccuracyReduced
-            if manager.authorizationStatus == .notDetermined {
-                manager.requestWhenInUseAuthorization()
-            } else {
-                locate()
-            }
-        }
-    }
-
-    var status: CLAuthorizationStatus { manager.authorizationStatus }
-
-    private func locate() {
-        switch locationStatusName(manager.authorizationStatus) {
-        case "granted": manager.requestLocation()
-        case "denied": finish(nil)
-        default: break
-        }
-    }
-
-    private func finish(_ place: CLLocation?) {
-        done?.resume(returning: place)
-        done = nil
-    }
-
-    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        Task { @MainActor in self.locate() }
-    }
-
-    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        let place = locations.last
-        Task { @MainActor in self.finish(place) }
-    }
-
-    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor in self.finish(nil) }
-    }
-}
-
-/// One decimal is about 11 km: enough for sunrise to the minute, and the exact place never leaves this program.
-func coarse(_ degrees: Double) -> Double { (degrees * 10).rounded() / 10 }
-
 func run(_ arguments: [String]) async throws -> any Encodable {
     let store = EKEventStore()
 
@@ -488,18 +419,6 @@ func run(_ arguments: [String]) async throws -> any Encodable {
 
     case "contacts":
         return try matchingContacts(try readRequest(ContactsRequest.self))
-
-    case "location-status":
-        return ["status": locationStatusName(CLLocationManager().authorizationStatus)]
-
-    case "location":
-        let finder = await PlaceFinder()
-        let place = await finder.find()
-        return PlaceInfo(
-            status: locationStatusName(await finder.status),
-            latitude: place.map { coarse($0.coordinate.latitude) },
-            longitude: place.map { coarse($0.coordinate.longitude) }
-        )
 
     case "calendars":
         try requireAccess()

@@ -1,15 +1,21 @@
 import { Effect } from 'effect'
 
 import { HelperFailed } from '../../shared/errors'
-import type { MacAccess } from '../../shared/types'
+import type { MacAccess, MacPlace } from '../../shared/types'
 import { errorMessage } from '../settle'
-import type { Locator } from './eventkit'
+import { helperJson, type Locator } from './eventkit'
 
 interface Answer {
   status: MacAccess
   latitude?: number
   longitude?: number
 }
+
+const placeOf = (found: Answer): MacPlace => ({
+  access: found.status,
+  latitude: found.latitude,
+  longitude: found.longitude,
+})
 
 /** The Node-API module built from native/location/location.m. Each call answers once. */
 interface LocationModule {
@@ -44,10 +50,12 @@ export function moduleLocator(file: string): Locator {
     )
   return {
     status: Effect.map(answer('status'), (found) => found.status),
-    find: Effect.map(answer('locate'), (found) => ({
-      access: found.status,
-      latitude: found.latitude,
-      longitude: found.longitude,
-    })),
+    find: Effect.map(answer('locate'), placeOf),
   }
 }
+
+/** The end-to-end tests' stand-in for Core Location: the fake helper answers as macOS would. */
+export const fakeLocator = (helperPath: string): Locator => ({
+  status: Effect.map(helperJson<Answer>(helperPath, ['location-status']), (found) => found.status),
+  find: Effect.map(helperJson<Answer>(helperPath, ['location']), placeOf),
+})

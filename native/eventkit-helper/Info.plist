@@ -6,10 +6,6 @@
 	<string>com.ahmedelgabri.mycal.eventkit-helper</string>
 	<key>CFBundleName</key>
 	<string>eventkit-helper</string>
-	<key>NSLocationUsageDescription</key>
-	<string>MyCal draws the sky behind its logo by the sunrise and sunset where this Mac is.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>MyCal draws the sky behind its logo by the sunrise and sunset where this Mac is.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>MyCal suggests people from your contacts when you invite guests to an event.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

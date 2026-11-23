@@ -2,6 +2,17 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-23: MyCal asks Core Location from its own process, through a small native module
+
+**Decision.** The sky's place comes from a Node-API module (`native/location/location.m`) that MyCal's main process loads, not from the EventKit helper. It asks Core Location the same way and rounds the place to one decimal of a degree, about 11 km, before MyCal gets it. It reads the status only once Core Location reports it, and a start turns "Real sunrise and sunset" off when macOS says no or was never asked. The end-to-end tests use the fake helper in its place. This replaces "through the native helper" in the entry of 2026-11-21; the rest of that entry stands.
+
+**Why.** Location Services keeps its switch per app, and only for an app that Launch Services knows. The helper is a bare program with its own ID, so its switch in System Settings went back off at once, and MyCal could never be allowed (#227). Asked from MyCal's own process, the question names MyCal and the switch stays. Electron's `navigator.geolocation` still shows no question in a signed app.
+
+**What we accepted.**
+
+- One more native file to build and sign, next to the helper.
+- Macs that used an older MyCal keep its location entries, which nothing can change. One of them can take over MyCal's row in System Settings so its switch does not stick; deleting MyCal and installing it again clears them.
+
 ## 2026-11-23: A stored copy MyCal cannot read is deleted; the user's own data is kept
 
 **Decision.** When a row in `events.db` does not decode, it is left out of what the store gives and logged to `problems.log`. A row that is a copy of what an account or macOS has (events, held ranges, sync tokens, calendar lists, when contacts were read) is also deleted. A row that is the user's own (a change waiting to be sent, a setting, a calendar from a link) is kept.

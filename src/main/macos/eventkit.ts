@@ -50,6 +50,19 @@ export const runHelper = (path: string, args: string[], input?: string): Effect.
     child.stdin?.end(input ?? '')
   })
 
+/** Runs the helper once and reads the JSON it prints. */
+export const helperJson = <T>(path: string, args: string[], input?: string): Effect.Effect<T, HelperFailed> => {
+  const command = args[0] ?? ''
+  return runHelper(path, args, input).pipe(
+    Effect.flatMap((out) =>
+      Effect.try({
+        try: () => JSON.parse(out) as T,
+        catch: () => new HelperFailed({ command, message: `The helper's ${command} gave no JSON.` }),
+      }),
+    ),
+  )
+}
+
 /** A time limit for one helper command. 0 sets none: a macOS question waits for the user. */
 const within =
   (command: string, ms: number) =>
@@ -126,7 +139,7 @@ export function helperFields(fields: EventFields, previous?: EventFields): Helpe
   }
 }
 
-/** Asks macOS where this Mac is: the location module in the app, the helper in tests. */
+/** Asks macOS where this Mac is: MyCal's location module, or the fake helper in tests. See location.ts. */
 export interface Locator {
   status: Effect.Effect<MacAccess, HelperError>
   /** Asks the first time, as macOS does. */
@@ -214,46 +227,31 @@ const WATCH_RESTART: WatchRestart = { minUptimeMs: 5000, delayMs: 5000 }
 
 export const makeEventKit = (
   helperPath: string,
+  locator: Locator,
   restart = WATCH_RESTART,
   timeoutMs = HELPER_TIMEOUT_MS,
   placeTimeoutMs = PLACE_TIMEOUT_MS,
-  locator?: Locator,
 ): Effect.Effect<EventKit, never, Scope.Scope> =>
-  Effect.map(Effect.scope, (lifetime) => eventKitIn(lifetime, helperPath, restart, timeoutMs, placeTimeoutMs, locator))
+  Effect.map(Effect.scope, (lifetime) => eventKitIn(lifetime, helperPath, locator, restart, timeoutMs, placeTimeoutMs))
 
 function eventKitIn(
   lifetime: Scope.Scope,
   helperPath: string,
+  locator: Locator,
   restart: WatchRestart,
   timeoutMs: number,
   placeTimeoutMs: number,
-  locator: Locator | undefined,
 ): EventKit {
   const supported = process.platform === 'darwin'
 
   const call = <T>(args: string[], request?: unknown, limitMs = timeoutMs): Effect.Effect<T, HelperError> => {
-    const command = args[0] ?? ''
-    return runHelper(helperPath, args, request === undefined ? undefined : JSON.stringify(request)).pipe(
-      within(command, limitMs),
-      Effect.flatMap((out) =>
-        Effect.try({
-          try: () => JSON.parse(out) as T,
-          catch: () => new HelperFailed({ command, message: `The helper's ${command} gave no JSON.` }),
-        }),
-      ),
-    )
+    const input = request === undefined ? undefined : JSON.stringify(request)
+    return helperJson<T>(helperPath, args, input).pipe(within(args[0] ?? '', limitMs))
   }
   const helper = <T>(...args: string[]): Effect.Effect<T, HelperError> => call<T>(args)
   const write = <T>(command: string, request: unknown): Effect.Effect<T, HelperError> => call<T>([command], request)
   /** Runs a command that shows a macOS question. The user answers when they answer, so nothing ends it. */
   const ask = <T>(command: string): Effect.Effect<T, HelperError> => call<T>([command], undefined, 0)
-
-  const places: Locator = locator ?? {
-    status: helper<{ status: MacAccess }>('location-status').pipe(Effect.map(({ status }) => status)),
-    find: call<{ status: MacAccess; latitude?: number; longitude?: number }>(['location'], undefined, 0).pipe(
-      Effect.map((found) => ({ access: found.status, latitude: found.latitude, longitude: found.longitude })),
-    ),
-  }
 
   const access = (): Effect.Effect<MacAccess, HelperError> =>
     supported
@@ -368,9 +366,9 @@ function eventKitIn(
     place: (shouldAsk) =>
       Effect.gen(function* () {
         if (!supported) return { access: 'unsupported' as const }
-        const status = yield* places.status.pipe(within('location-status', timeoutMs))
+        const status = yield* locator.status.pipe(within('location-status', timeoutMs))
         if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
-        return yield* places.find.pipe(within('location', placeTimeoutMs))
+        return yield* locator.find.pipe(within('location', placeTimeoutMs))
       }),
 
     // The text goes in through stdin, like event text, so it is not in the process list.

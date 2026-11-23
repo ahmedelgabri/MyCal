@@ -23,7 +23,7 @@ import { openExternal, realDesktop, recordingDesktop } from './desktop'
 import { makeFeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
 import { makeEventKit, type EventKit } from './macos/eventkit'
-import { moduleLocator } from './macos/location'
+import { fakeLocator, moduleLocator } from './macos/location'
 import { createWriteQueue, type PendingWrite } from './pending-writes'
 import { createProviders } from './providers'
 import type { TimeRange } from './providers/types'
@@ -295,14 +295,8 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, 
     Layer.effect(
       MacHelper,
       testMode
-        ? makeEventKit(testMode.helper)
-        : makeEventKit(
-            binPath('eventkit-helper'),
-            undefined,
-            undefined,
-            undefined,
-            moduleLocator(binPath('location.node')),
-          ),
+        ? makeEventKit(testMode.helper, fakeLocator(testMode.helper))
+        : makeEventKit(binPath('eventkit-helper'), moduleLocator(binPath('location.node'))),
     ),
     // A test run shows no notification, leaves the clipboard alone and opens nothing outside MyCal.
     Layer.sync(DesktopActions, () => (testMode ? recordingDesktop() : realDesktop())),

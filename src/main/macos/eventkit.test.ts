@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Effect } from 'effect'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { helperFields, makeEventKit, normalizeMacEvent, runHelper, type HelperEvent } from './eventkit'
+import { helperFields, makeEventKit, normalizeMacEvent, runHelper, type HelperEvent, type Locator } from './eventkit'
 
 describe('Mac event normalization', () => {
   beforeAll(() => {
@@ -89,14 +89,27 @@ describe('helper fields', () => {
   })
 })
 
+/** A Mac whose place MyCal may not know. */
+const NO_PLACE: Locator = { status: Effect.succeed('denied'), find: Effect.die('not asked') }
+
 /** Runs `use` with a helper made from `helper`, which lives as long as `use` runs. Its limits are short, for tests. */
 const withKit = async <A, E>(
   helper: string,
   use: (kit: Effect.Success<ReturnType<typeof makeEventKit>>) => Effect.Effect<A, E>,
-  limits: { timeoutMs?: number; placeTimeoutMs?: number; restart?: { minUptimeMs: number; delayMs: number } } = {},
+  limits: {
+    timeoutMs?: number
+    placeTimeoutMs?: number
+    restart?: { minUptimeMs: number; delayMs: number }
+    locator?: Locator
+  } = {},
 ): Promise<A> =>
   Effect.runPromise(
-    Effect.scoped(Effect.flatMap(makeEventKit(helper, limits.restart, limits.timeoutMs, limits.placeTimeoutMs), use)),
+    Effect.scoped(
+      Effect.flatMap(
+        makeEventKit(helper, limits.locator ?? NO_PLACE, limits.restart, limits.timeoutMs, limits.placeTimeoutMs),
+        use,
+      ),
+    ),
   )
 
 describe('runHelper', () => {
@@ -136,23 +149,10 @@ esac
   it.runIf(process.platform === 'darwin')(
     'stops waiting for the place when macOS does not answer, as with MyCal off in Location Services',
     async () => {
-      const folder = mkdtempSync(path.join(os.tmpdir(), 'mycal-place-'))
-      const helper = path.join(folder, 'helper.sh')
-      writeFileSync(
-        helper,
-        `#!/bin/sh
-case "$1" in
-  location-status) echo '{"status":"notDetermined"}';;
-  location) sleep 30;;
-esac
-`,
-      )
-      chmodSync(helper, 0o755)
-      const place = withKit(helper, (kit) => kit.place(true), { timeoutMs: 100, placeTimeoutMs: 300 })
+      const silent: Locator = { status: Effect.succeed('notDetermined'), find: Effect.never }
+      const place = withKit('/usr/bin/true', (kit) => kit.place(true), { placeTimeoutMs: 300, locator: silent })
 
-      // Node ends the helper and names the command that failed.
       await expect(place).rejects.toThrow(/location/u)
-      rmSync(folder, { recursive: true })
     },
   )
 })

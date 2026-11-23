@@ -6,12 +6,13 @@
     <key>com.apple.security.cs.allow-jit</key>
     <true/>
     <!-- With the hardened runtime, macOS only shows its permission question to a program that says it
-         wants the data. The EventKit helper reads calendars and contacts, and where the Mac is; it is signed with this file too. -->
+         wants the data. The EventKit helper reads calendars and contacts; it is signed with this file too. -->
     <key>com.apple.security.personal-information.calendars</key>
     <true/>
     <key>com.apple.security.personal-information.addressbook</key>
     <true/>
-    <!-- Only for the sky's real sunrise and sunset, and only when the user turns that on. -->
+    <!-- For MyCal itself, through its location module: only for the sky's real sunrise and sunset, and only
+         when the user turns that on. -->
     <key>com.apple.security.personal-information.location</key>
     <true/>
   </dict>
