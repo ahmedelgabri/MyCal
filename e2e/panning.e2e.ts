@@ -153,3 +153,19 @@ test('slides the days in when it steps to the next week', async ({ page }) => {
   )
   expect(sliding).toBeGreaterThan(0)
 })
+
+// A slow machine can draw no frame for a while, and the browser still times the slide: it ends between
+// frames. The day header must be where the grid is then, not where it was at the last frame.
+test('keeps the day header over its days when a slide ends between frames', async ({ page }) => {
+  await page.locator('#next').click()
+  await page.evaluate(async () => Promise.all(document.getAnimations().map(async (animation) => animation.finished)))
+  const offsets = await page.locator(GRID).evaluate(async (grid, header) => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', bubbles: true }))
+    await new Promise((resolve) => {
+      requestAnimationFrame(resolve)
+    })
+    for (const animation of document.getAnimations()) animation.finish()
+    return { grid: grid.scrollLeft, header: Number(document.querySelector(header)?.scrollLeft) }
+  }, '[data-pan-x]:not([data-pan-y])')
+  expect(Math.abs(offsets.header - offsets.grid)).toBeLessThanOrEqual(1)
+})

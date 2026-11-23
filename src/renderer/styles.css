@@ -737,8 +737,9 @@ a:not([class]) {
   display: none;
 }
 
-/* A pan in the day and week views comes to rest with a day at the left edge. */
-#calendar [data-pan-x][data-pan-y] {
+/* A pan in the day and week views comes to rest with a day at the left edge. Not while the days slide:
+   see slide() in use-panning.ts. */
+#calendar [data-pan-x][data-pan-y]:not([data-sliding]) {
   scroll-snap-type: x mandatory;
 }
 
