@@ -167,7 +167,7 @@ export const test = base.extend<Fixtures>({
     await rm(folder, { recursive: true, force: true })
   },
 
-  app: async ({ google, hasGoogleClient, macFile, appVersion }, use) => {
+  app: async ({ google, hasGoogleClient, macFile, appVersion }, use, testInfo) => {
     const userData = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-'))
 
     const app = await electron.launch({
@@ -184,7 +184,19 @@ export const test = base.extend<Fixtures>({
         ...(appVersion === undefined ? {} : { MYCAL_E2E_VERSION: appVersion }),
       },
     })
+    // Playwright's `trace` option covers the browsers it starts, not Electron. A failure that happens only
+    // in CI can then be seen step by step: CI keeps test-results/ when a test fails.
+    await app.context().tracing.start({ screenshots: true, snapshots: true })
+    let quit = false
+    app.process().once('exit', () => {
+      quit = true
+    })
     await use(app)
+    const failed = testInfo.status !== testInfo.expectedStatus
+    // A test that quits MyCal leaves no window to trace.
+    if (!quit) {
+      await app.context().tracing.stop(failed ? { path: testInfo.outputPath('trace.zip') } : {})
+    }
     await app.close()
     await rm(userData, { recursive: true, force: true })
   },

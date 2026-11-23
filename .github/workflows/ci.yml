@@ -138,6 +138,14 @@ jobs:
       # Runs the app built above against fake calendar data; see AGENTS.md. Electron downloads its binary lazily.
       - name: End-to-end tests
         run: nix develop --command bash -c 'pnpm exec install-electron && pnpm exec playwright test --workers=3'
+      # A trace for each failed test; open one with `pnpm exec playwright show-trace trace.zip`.
+      - name: Keep the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-traces
+          path: test-results/
+          retention-days: 7
       # The tests above run the built code. This starts the packaged app itself, which holds only the files
       # listed in electron-builder.yml, with an empty profile.
       - name: Start the packaged app
