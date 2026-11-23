@@ -37,6 +37,7 @@ import { FC_VIEWS, hasDayCells, VIEW_NAMES, type ViewName } from './views'
 
 export type { ViewName } from './views'
 import { daySpan, formatTime, startOfDay } from './dates'
+import { nextFrame } from './dom-effects'
 import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import type { Stacked } from './event-copies'
 import { onlyGuestDeclined } from './event-placement'
@@ -102,16 +103,6 @@ export interface CalendarHandle {
 }
 
 const SHOW_EVENT_WAIT_MS = 3000
-
-/** Waits for the next frame the browser draws. */
-const nextFrame = Effect.callback<null>((resume) => {
-  const frame = requestAnimationFrame(() => {
-    resume(Effect.succeed(null))
-  })
-  return Effect.sync(() => {
-    cancelAnimationFrame(frame)
-  })
-})
 const DRAG_START_PX = 5
 
 /** Calls `tell` once if the mouse, pressed on an element that cannot be dragged, moves as for a drag. */

@@ -8,6 +8,7 @@ import { drawDockIcon, ICONS } from './app-icon'
 import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
 import { clock } from './clock'
+import { listen, useScoped } from './dom-effects'
 import { Toast, ToastButton } from './kit/Notice'
 import { Logo } from './kit/window/Logo'
 import { Sky } from './kit/window/Sky'
@@ -62,23 +63,23 @@ const MINUTE_MS = 60_000
 
 /** Follows the Mac's connection, and looks for changes made elsewhere about once a minute. */
 function useConnection({ onOffline, onOnline, onMinuteInView }: Props['connection']): void {
-  useEffect(() => {
-    const stopped = new AbortController()
-    window.addEventListener('offline', onOffline, { signal: stopped.signal })
-    window.addEventListener('online', onOnline, { signal: stopped.signal })
-    const minutes = Effect.runFork(
-      Effect.sleep(MINUTE_MS).pipe(
-        Effect.andThen(
-          Effect.sync(onMinuteInView).pipe(Effect.when(Effect.sync(() => document.visibilityState === 'visible'))),
-        ),
-        Effect.forever,
+  useScoped(
+    () =>
+      Effect.all(
+        [
+          listen(window, 'offline', () => Effect.sync(onOffline)),
+          listen(window, 'online', () => Effect.sync(onOnline)),
+          Effect.sleep(MINUTE_MS).pipe(
+            Effect.andThen(
+              Effect.sync(onMinuteInView).pipe(Effect.when(Effect.sync(() => document.visibilityState === 'visible'))),
+            ),
+            Effect.forever,
+          ),
+        ],
+        { concurrency: 'unbounded', discard: true },
       ),
-    )
-    return (): void => {
-      stopped.abort()
-      minutes.interruptUnsafe()
-    }
-  }, [onOffline, onOnline, onMinuteInView])
+    [onOffline, onOnline, onMinuteInView],
+  )
 }
 
 /** A sidebar that came back at the window's edge goes as soon as the pointer is anywhere outside it. */
