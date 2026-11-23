@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 
@@ -15,8 +15,10 @@ import {
   test,
   calendarEvents,
   settingsAt,
+  writeMacData,
 } from './app'
 import type { FakeCalendar } from './fake-google'
+import type { MacData } from './fake-helper'
 
 async function openSettings(app: ElectronApplication): Promise<void> {
   await clickMenuItem(app, 'settings')
@@ -225,8 +227,8 @@ test.describe('the sky by the real sunrise and sunset', () => {
       return (await settingsAt(page, 'Appearance')).getByRole('switch', { name: 'Real sunrise and sunset' })
     }
     const startWith = async (locationStatus: string): Promise<void> => {
-      const data = JSON.parse(await readFile(macFile, 'utf8')) as Record<string, unknown>
-      await writeFile(macFile, JSON.stringify({ ...data, locationStatus }))
+      const data = JSON.parse(await readFile(macFile, 'utf8')) as MacData
+      writeMacData(macFile, { ...data, locationStatus })
       await page.reload()
     }
     const real = await realSwitch()

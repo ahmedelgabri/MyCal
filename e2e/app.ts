@@ -1,4 +1,5 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { renameSync, writeFileSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -122,6 +123,16 @@ interface Fixtures {
 }
 
 /**
+ * Writes the fake macOS data in one step, a new file renamed over the old one: the fake helper that reads
+ * it meanwhile would otherwise get half of it.
+ */
+export function writeMacData(file: string, data: MacData): void {
+  const next = `${file}.next`
+  writeFileSync(next, JSON.stringify(data))
+  renameSync(next, file)
+}
+
+/**
  * Starts the built app in test mode: a throwaway profile, the fake Google server and the fake EventKit
  * helper. Nothing reaches real calendars, tokens or the Keychain.
  */
@@ -151,7 +162,7 @@ export const test = base.extend<Fixtures>({
   macFile: async ({ macCalendar }, use) => {
     const folder = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-mac-'))
     const file = path.join(folder, 'mac-data.json')
-    await writeFile(file, JSON.stringify(macCalendar))
+    writeMacData(file, macCalendar)
     await use(file)
     await rm(folder, { recursive: true, force: true })
   },

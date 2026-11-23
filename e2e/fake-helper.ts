@@ -3,7 +3,8 @@
  * Stands in for native/eventkit-helper in end-to-end tests, with the same commands and JSON. Calendars and
  * events come from the file in MYCAL_E2E_MAC_DATA, and writes are appended to it so tests can check them.
  */
-import { readFileSync, watch, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, watch, writeFileSync } from 'node:fs'
+import path from 'node:path'
 
 export interface MacData {
   status: string
@@ -29,15 +30,19 @@ const [command = '', ...args] = process.argv.slice(2)
 /** Like the real helper: a line for every change, until MyCal closes the input. */
 function watchData(): void {
   if (data.status !== 'granted') throw new Error('No access to calendars')
-  watch(file, () => {
-    process.stdout.write('changed\n')
+  // The folder, not the file: each write puts a new file in its place, and a watch on the old one sees no more.
+  watch(path.dirname(file), (_event, name) => {
+    if (name === path.basename(file)) process.stdout.write('changed\n')
   })
   process.stdin.resume()
   process.stdin.on('end', () => process.exit(0))
 }
 
+/** In one step, a new file renamed over the old one: another helper that reads meanwhile would get half of it. */
 function save(): void {
-  writeFileSync(file, JSON.stringify(data))
+  const next = `${file}.${process.pid}.next`
+  writeFileSync(next, JSON.stringify(data))
+  renameSync(next, file)
 }
 
 /** What the user clicks in the macOS prompt: Allow, or "Don't Allow". */

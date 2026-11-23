@@ -1,5 +1,3 @@
-import { writeFile } from 'node:fs/promises'
-
 import type { ElectronApplication, Page } from '@playwright/test'
 
 import {
@@ -12,6 +10,7 @@ import {
   suggestFromGoogleContacts,
   test,
   settingsAt,
+  writeMacData,
 } from './app'
 import type { MacData } from './fake-helper'
 
@@ -90,7 +89,7 @@ test.describe('Contacts on this Mac', () => {
     await turnOnMacContacts(app, page)
 
     // As after an update that macOS takes for a new app: the setting is still on, the permission is not there.
-    await writeFile(macFile, JSON.stringify(withContacts('notDetermined')))
+    writeMacData(macFile, withContacts('notDetermined'))
     await page.reload()
     await expectKatherineSuggested(page)
   })
