@@ -44,8 +44,9 @@ test('keeps the all-day row as tall as the days in view need, not as the fullest
   await expect(calendarEvents(page, 'Trade fair 4')).toBeInViewport()
   await expect.poll(async () => linesInRow(page)).toBe(5)
 
-  // Panned back by trackpad, the row gives the room back.
-  await pan(page, -(await boxOf(page.locator(GRID))).width / 7, 0, 14)
+  // Panned back by trackpad, the row gives the room back. Two weeks in one flick: a one-column flick
+  // moves a whole week now, so the old 14 little steps would have gone back 14 weeks.
+  await pan(page, -(await boxOf(page.locator(GRID))).width * 2, 0)
   await expect(page.locator(`${EVENT}:visible`, { hasText: 'Put trash out' })).toBeInViewport()
   await expect.poll(async () => linesInRow(page)).toBe(2)
 })

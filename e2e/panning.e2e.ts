@@ -39,11 +39,13 @@ async function firstDay(page: Page): Promise<Date> {
   return new Date(`${iso}T00:00:00`)
 }
 
-/** A pan in small, slow steps, so it is a careful scroll and not a flick. */
+/** A pan in slow steps, so it is a careful scroll and not a flick. */
 async function slowPan(page: Page, x: number): Promise<void> {
   const box = await boxOf(page.locator(GRID))
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  const step = 8
+  // A step this wide is under the flick step and slow enough not to be a flick, while a rest between
+  // two steps under load still leaves a day behind it rather than snapping back to the same one.
+  const step = 35
   const move = async (left: number): Promise<void> => {
     if (left <= 0) return
     await page.mouse.wheel(Math.min(step, left), 0)
