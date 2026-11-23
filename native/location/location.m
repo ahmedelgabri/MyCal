@@ -3,7 +3,8 @@
 // switch in System Settings went back off at once. See docs/DECISIONS.md.
 //
 //   status(done)    calls done({ status }) once: "granted", "notDetermined" or "denied"; never asks.
-//   locate(done)    asks the first time, then calls done({ status, latitude?, longitude? }) once.
+//   read(done)      calls done({ status, latitude?, longitude? }) once; a place only when allowed, never asks.
+//   locate(done)    the same, but asks the first time.
 
 #define NAPI_VERSION 8
 #import <CoreLocation/CoreLocation.h>
@@ -33,10 +34,12 @@ typedef struct {
 
 static NSMutableSet *running;
 
+typedef NS_ENUM(NSInteger, Mode) { ModeStatus, ModeRead, ModeAsk };
+
 @interface MCPlaceFinder : NSObject <CLLocationManagerDelegate>
 @property(nonatomic, strong) CLLocationManager *manager;
 @property(nonatomic) napi_threadsafe_function done;
-@property(nonatomic) BOOL onlyStatus;
+@property(nonatomic) Mode mode;
 @end
 
 @implementation MCPlaceFinder
@@ -46,7 +49,7 @@ static NSMutableSet *running;
   // The sky needs the region, not the street.
   self.manager.desiredAccuracy = kCLLocationAccuracyReduced;
   self.manager.delegate = self;
-  if (!self.onlyStatus && self.manager.authorizationStatus == kCLAuthorizationStatusNotDetermined) {
+  if (self.mode == ModeAsk && self.manager.authorizationStatus == kCLAuthorizationStatusNotDetermined) {
     [self.manager requestWhenInUseAuthorization];
   }
 }
@@ -55,7 +58,7 @@ static NSMutableSet *running;
   NSString *status = StatusName(self.manager.authorizationStatus);
   if ([status isEqualToString:@"granted"]) {
     [self.manager requestLocation];
-  } else if ([status isEqualToString:@"denied"]) {
+  } else if ([status isEqualToString:@"denied"] || self.mode == ModeRead) {
     [self finish:nil];
   }
 }
@@ -79,7 +82,7 @@ static NSMutableSet *running;
 // Also called once the new manager knows the status. Read before that, the status can still be
 // "notDetermined" for an app that was allowed.
 - (void)locationManagerDidChangeAuthorization:(CLLocationManager *)manager {
-  if (self.onlyStatus) {
+  if (self.mode == ModeStatus) {
     [self finish:nil];
   } else {
     [self locate];
@@ -115,7 +118,7 @@ static void CallDone(napi_env env, napi_value done, void *context, void *data) {
   free(answer);
 }
 
-static napi_value Start(napi_env env, napi_callback_info info, BOOL onlyStatus) {
+static napi_value Start(napi_env env, napi_callback_info info, Mode mode) {
   size_t count = 1;
   napi_value done, name;
   napi_get_cb_info(env, info, &count, &done, NULL, NULL);
@@ -124,7 +127,7 @@ static napi_value Start(napi_env env, napi_callback_info info, BOOL onlyStatus) 
   napi_threadsafe_function call;
   napi_create_threadsafe_function(env, done, NULL, name, 0, 1, NULL, NULL, NULL, CallDone, &call);
   finder.done = call;
-  finder.onlyStatus = onlyStatus;
+  finder.mode = mode;
   // The manager answers on this thread's run loop, which is Electron's main thread; the set keeps the finder alive until then.
   if (running == nil) running = [NSMutableSet set];
   [running addObject:finder];
@@ -132,14 +135,18 @@ static napi_value Start(napi_env env, napi_callback_info info, BOOL onlyStatus) 
   return NULL;
 }
 
-static napi_value Status(napi_env env, napi_callback_info info) { return Start(env, info, YES); }
+static napi_value Status(napi_env env, napi_callback_info info) { return Start(env, info, ModeStatus); }
 
-static napi_value Locate(napi_env env, napi_callback_info info) { return Start(env, info, NO); }
+static napi_value Read(napi_env env, napi_callback_info info) { return Start(env, info, ModeRead); }
+
+static napi_value Locate(napi_env env, napi_callback_info info) { return Start(env, info, ModeAsk); }
 
 NAPI_MODULE_INIT() {
   napi_value fn;
   napi_create_function(env, "status", NAPI_AUTO_LENGTH, Status, NULL, &fn);
   napi_set_named_property(env, exports, "status", fn);
+  napi_create_function(env, "read", NAPI_AUTO_LENGTH, Read, NULL, &fn);
+  napi_set_named_property(env, exports, "read", fn);
   napi_create_function(env, "locate", NAPI_AUTO_LENGTH, Locate, NULL, &fn);
   napi_set_named_property(env, exports, "locate", fn);
   return exports;

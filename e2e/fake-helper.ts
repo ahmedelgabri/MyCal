@@ -105,13 +105,16 @@ function write(request: Record<string, unknown>): unknown {
   return { ok: true }
 }
 
-/** `location-status` only says whether MyCal may know the place; `location` asks first, as macOS does. */
+/** `location-status` only says whether MyCal may know the place; `location ask` asks first, as macOS does, and `location read` never asks. */
 function place(): unknown {
   const before = data.locationStatus ?? 'notDetermined'
   if (command === 'location-status') return { status: before }
-  // As when the user clicks Allow in the macOS prompt.
-  data.locationStatus = before === 'notDetermined' ? 'granted' : before
-  save()
+  // As when the user clicks Allow in the macOS prompt. Written only then: a write of data read earlier would
+  // undo what a test wrote in the meantime.
+  if (before === 'notDetermined' && args[0] === 'ask') {
+    data.locationStatus = 'granted'
+    save()
+  }
   return { status: data.locationStatus, ...(data.locationStatus === 'granted' ? data.place : {}) }
 }
 

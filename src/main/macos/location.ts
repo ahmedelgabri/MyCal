@@ -20,6 +20,7 @@ const placeOf = (found: Answer): MacPlace => ({
 /** The Node-API module built from native/location/location.m. Each call answers once. */
 interface LocationModule {
   status: (done: (answer: Answer) => void) => void
+  read: (done: (answer: Answer) => void) => void
   locate: (done: (answer: Answer) => void) => void
 }
 
@@ -40,7 +41,7 @@ export function moduleLocator(file: string): Locator {
     },
     catch: (error) => new HelperFailed({ command: 'location', message: errorMessage(error) }),
   })
-  const answer = (command: 'status' | 'locate'): Effect.Effect<Answer, HelperFailed> =>
+  const answer = (command: keyof LocationModule): Effect.Effect<Answer, HelperFailed> =>
     Effect.flatMap(open, (module) =>
       Effect.callback<Answer>((resume) => {
         module[command]((found) => {
@@ -50,12 +51,12 @@ export function moduleLocator(file: string): Locator {
     )
   return {
     status: Effect.map(answer('status'), (found) => found.status),
-    find: Effect.map(answer('locate'), placeOf),
+    locate: (ask) => Effect.map(answer(ask ? 'locate' : 'read'), placeOf),
   }
 }
 
 /** The end-to-end tests' stand-in for Core Location: the fake helper answers as macOS would. */
 export const fakeLocator = (helperPath: string): Locator => ({
   status: Effect.map(helperJson<Answer>(helperPath, ['location-status']), (found) => found.status),
-  find: Effect.map(helperJson<Answer>(helperPath, ['location']), placeOf),
+  locate: (ask) => Effect.map(helperJson<Answer>(helperPath, ['location', ask ? 'ask' : 'read']), placeOf),
 })

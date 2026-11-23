@@ -142,8 +142,8 @@ export function helperFields(fields: EventFields, previous?: EventFields): Helpe
 /** Asks macOS where this Mac is: MyCal's location module, or the fake helper in tests. See location.ts. */
 export interface Locator {
   status: Effect.Effect<MacAccess, HelperError>
-  /** Asks the first time, as macOS does. */
-  find: Effect.Effect<MacPlace, HelperError>
+  /** The place when MyCal may know it. With `ask`, macOS shows its question the first time; without, it never does. */
+  locate: (ask: boolean) => Effect.Effect<MacPlace, HelperError>
 }
 
 export interface EventKit {
@@ -368,7 +368,7 @@ function eventKitIn(
         if (!supported) return { access: 'unsupported' as const }
         const status = yield* locator.status.pipe(within('location-status', timeoutMs))
         if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
-        return yield* locator.find.pipe(within('location', placeTimeoutMs))
+        return yield* locator.locate(shouldAsk).pipe(within('location', placeTimeoutMs))
       }),
 
     // The text goes in through stdin, like event text, so it is not in the process list.
