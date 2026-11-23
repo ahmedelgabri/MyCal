@@ -154,7 +154,7 @@
 
   /* The calendar is a card that stands on the tinted window. */
   --mc-grid: var(--mc-card);
-  --mc-main-inset: 10px;
+  --mc-main-inset: 8px;
   --mc-side-line: transparent;
   --mc-sky-width: 100%;
   --mc-sky-across: block;
@@ -167,7 +167,9 @@
   --mc-check-r: 50%;
   --mc-group: var(--mc-field);
   --mc-group-line: transparent;
-  --mc-main-r: 20px;
+  /* macOS draws the window's corner at 16 points. The card stands the inset inside it, so its corner is
+     that much smaller, and the two curves keep the same distance. */
+  --mc-main-r: calc(16px - var(--mc-main-inset));
   --mc-main-shadow: 0 0 0 1px var(--mc-line), 0 12px 32px -18px light-dark(#3a2a6e59, #000000cc);
   --mc-today-wash: color-mix(in oklab, var(--mc-accent) 5%, transparent);
 }
