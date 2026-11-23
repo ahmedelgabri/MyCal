@@ -1,5 +1,6 @@
 import { Effect, Exit, Latch, Scope } from 'effect'
-import { useEffect, type DependencyList } from 'react'
+import { Atom } from 'effect/reactivity'
+import { useEffect, useLayoutEffect, type DependencyList } from 'react'
 
 /** Waits for the next frame the browser draws; interrupted, it cancels that frame. */
 export const nextFrame = Effect.callback<null>((resume) => {
@@ -11,13 +12,13 @@ export const nextFrame = Effect.callback<null>((resume) => {
   })
 })
 
+/** The events of the window, the document and their elements, by name. */
+type DomEvents = WindowEventMap & DocumentEventMap & HTMLElementEventMap
+
 /**
  * Listens to an event for as long as the scope is open. The handler runs at once, with `runSync`, inside
  * the browser's dispatch, so it can still call `preventDefault` or read and write the layout in one frame.
  */
-/** The events of the window, the document and their elements, by name. */
-type DomEvents = WindowEventMap & DocumentEventMap & HTMLElementEventMap
-
 export const listen = <K extends keyof DomEvents>(
   target: EventTarget,
   type: K,
@@ -39,19 +40,42 @@ export const listen = <K extends keyof DomEvents>(
 }
 
 /**
+ * Starts an effect in a scope of its own and gives back what closes that scope, such as a React effect's
+ * cleanup. It starts at once, so its synchronous part is done when this returns.
+ */
+const startScoped = (effect: Effect.Effect<unknown, never, Scope.Scope>): (() => void) => {
+  const scope = Scope.makeUnsafe()
+  Effect.runSync(Effect.forkIn(effect.pipe(Scope.provide(scope)), scope))
+  return (): void => {
+    Effect.runFork(Scope.close(scope, Exit.void))
+  }
+}
+
+/**
  * Runs an effect for as long as the component is there, or until `deps` change: its listeners, observers
- * and fibers end with it. It starts at once, so its synchronous part is done when the component's effect is.
+ * and fibers end with it.
  */
 export function useScoped(make: () => Effect.Effect<unknown, never, Scope.Scope>, deps: DependencyList): void {
-  useEffect(() => {
-    const scope = Scope.makeUnsafe()
-    Effect.runSync(Effect.forkIn(make().pipe(Scope.provide(scope)), scope))
-    return (): void => {
-      Effect.runFork(Scope.close(scope, Exit.void))
-    }
-    // The caller names what the effect depends on, as with useEffect itself.
-  }, deps)
+  // The caller names what the effect depends on, as with useEffect itself.
+  useEffect(() => startScoped(make()), deps)
 }
+
+/**
+ * `useScoped` before the browser paints: what the effect sets up is there when the frame that shows the
+ * component is drawn, not one frame later.
+ */
+export function useLayoutScoped(make: () => Effect.Effect<unknown, never, Scope.Scope>, deps: DependencyList): void {
+  // The caller names what the effect depends on, as with useLayoutEffect itself.
+  useLayoutEffect(() => startScoped(make()), deps)
+}
+
+/** Whether the page matches a media query now; it follows the query for as long as something reads it. */
+export const mediaMatches = (query: string): Atom.Atom<boolean> =>
+  Atom.make((get) => {
+    const list = window.matchMedia(query)
+    get.addFinalizer(startScoped(listen(list, 'change', () => Effect.sync(() => get.setSelf(list.matches)))))
+    return list.matches
+  })
 
 /**
  * Listens to the scroll events of every scroller inside the element `root` finds when the scope opens. They
@@ -74,11 +98,11 @@ export const listenToScrolls = (
     )
   })
 
-/** An observer that is disconnected when the scope closes. */
-const observing = <O extends { disconnect: () => void }>(make: () => O): Effect.Effect<O, never, Scope.Scope> =>
-  Effect.acquireRelease(Effect.sync(make), (observer) =>
+/** An observer, such as a `MutationObserver`, that is disconnected when the scope closes. */
+export const observer = <O extends { disconnect: () => void }>(make: () => O): Effect.Effect<O, never, Scope.Scope> =>
+  Effect.acquireRelease(Effect.sync(make), (made) =>
     Effect.sync(() => {
-      observer.disconnect()
+      made.disconnect()
     }),
   )
 
@@ -87,12 +111,12 @@ export const observeSizes = (
   targets: readonly Element[],
   onChange: Effect.Effect<void>,
 ): Effect.Effect<ResizeObserver, never, Scope.Scope> =>
-  observing(() => {
-    const observer = new ResizeObserver(() => {
+  observer(() => {
+    const sizes = new ResizeObserver(() => {
       Effect.runSync(onChange)
     })
-    for (const target of targets) observer.observe(target)
-    return observer
+    for (const target of targets) sizes.observe(target)
+    return sizes
   })
 
 /** Follows the changes to `target` for as long as the scope is open. `onChange` runs at once, with `runSync`. */
@@ -101,12 +125,12 @@ export const observeChanges = (
   options: MutationObserverInit,
   onChange: Effect.Effect<void>,
 ): Effect.Effect<MutationObserver, never, Scope.Scope> =>
-  observing(() => {
-    const observer = new MutationObserver(() => {
+  observer(() => {
+    const changes = new MutationObserver(() => {
       Effect.runSync(onChange)
     })
-    observer.observe(target, options)
-    return observer
+    changes.observe(target, options)
+    return changes
   })
 
 /**

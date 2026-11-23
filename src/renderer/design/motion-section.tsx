@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 
 import { listen, useScoped } from '../dom-effects'
-import { observer } from '../dom-effects-more'
+import { observer } from '../dom-effects'
 import { Button } from '../kit/Button'
 import { CalendarCheck } from '../kit/CalendarCheck'
 import { Segmented } from '../kit/Choices'

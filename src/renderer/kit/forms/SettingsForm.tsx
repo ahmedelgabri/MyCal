@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import { useState, type ComponentType, type JSX, type ReactNode } from 'react'
 
 import { listen } from '../../dom-effects'
-import { useLayoutScoped } from '../../dom-effects-more'
+import { useLayoutScoped } from '../../dom-effects'
 import { DAY_COUNTS } from '../../panning'
 import type { Settings } from '../../settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from '../../shortcut-keys'
