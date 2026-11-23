@@ -213,10 +213,10 @@ export const test = base.extend<Fixtures>({
         errors.push(String(event.reason))
       })
     })
-    // Once for the window, not at every load: a test that reloads the page is at MyCal's next start.
+    // At both loads of the start below, not after: a test that reloads the page is at MyCal's next start.
+    // Set at the first load only, it was undone when MyCal marked the welcome as seen before the reload.
     await app.context().addInitScript((seen) => {
-      if (sessionStorage.getItem('e2e-welcome') !== null) return
-      sessionStorage.setItem('e2e-welcome', 'set')
+      if (sessionStorage.getItem('e2e-started') !== null) return
       if (seen) localStorage.setItem('welcome-seen', 'yes')
       else localStorage.removeItem('welcome-seen')
     }, !welcome)
@@ -225,6 +225,9 @@ export const test = base.extend<Fixtures>({
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     // The first load may start before the script above is in place.
     await page.reload()
+    await page.evaluate(() => {
+      sessionStorage.setItem('e2e-started', 'yes')
+    })
     page.on('pageerror', (error) => pageErrors.push(error.message))
     page.on('console', (message) => {
       if (message.type() === 'error') pageErrors.push(message.text())
