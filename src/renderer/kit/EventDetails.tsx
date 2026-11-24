@@ -2,7 +2,7 @@ import { cn } from 'cn'
 import type { CSSProperties, JSX } from 'react'
 
 import { meetingLink } from '../../shared/meeting'
-import { isMacSource } from '../../shared/sources'
+import { canReplyTo, isICloudSource, isMacSource } from '../../shared/sources'
 import type { CalendarEvent, ContextMenuItem, InviteReply, InviteResponse } from '../../shared/types'
 import { drawable } from '../colors'
 import { formatEventTime } from '../dates'
@@ -91,13 +91,11 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
   const meeting = meetingLink(event)
   const actions = options.actions(event)
   const openIn = filled(event.url) ? appName(event.sourceId) : undefined
-  // macOS does not let apps answer invitations, so only Google events can be answered.
-  const canAnswer = event.response !== undefined && !isMacSource(event.sourceId)
   const more: ContextMenuItem[] = [
     ...actions
       .filter((action) => !OWN_BUTTON.has(action.label))
       .map((action) => ({ id: action.label, label: action.label })),
-    ...(canAnswer ? [{ id: WITH_A_NOTE, label: 'No, with a note…' }] : []),
+    ...(canReplyTo(event) && !isICloudSource(event.sourceId) ? [{ id: WITH_A_NOTE, label: 'No, with a note…' }] : []),
     ...(openIn === undefined ? [] : [{ id: OPEN_IN, label: `Open in ${openIn}` }]),
   ]
   const run = (label: string): void => {
@@ -159,20 +157,39 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
         </a>
       )}
       <Facts event={event} blockedOn={blockedOn} options={options} />
-      {canAnswer && (
-        <div className="mt-3 flex items-center gap-2 border-t border-(--mc-line) pt-2.5">
-          <span className="flex-1 text-(--mc-text-2)">Going?</span>
-          <Segmented
-            label="Going?"
-            value={event.response === 'pending' || event.response === undefined ? '' : event.response}
-            options={[...REPLIES]}
-            onChange={(reply) => {
-              if (reply !== '') options.onReply(event, reply, false)
-            }}
-          />
-        </div>
-      )}
+      <Invitation event={event} account={source.account} options={options} />
     </>
+  )
+}
+
+function Invitation({
+  event,
+  account,
+  options,
+}: {
+  event: CalendarEvent
+  account: string
+  options: DetailsOptions
+}): JSX.Element | null {
+  if (event.response === undefined) return null
+  const icloud = isICloudSource(event.sourceId)
+  if (!canReplyTo(event)) {
+    return icloud || isMacSource(event.sourceId) ? (
+      <p className="mt-2 ml-5 text-xs text-(--mc-text-2)">Answer this invitation in Apple Calendar.</p>
+    ) : null
+  }
+  return (
+    <div className="mt-3 flex items-center gap-2 border-t border-(--mc-line) pt-2.5">
+      <span className="flex-1 text-(--mc-text-2)">{icloud ? `Reply as ${account}` : 'Going?'}</span>
+      <Segmented
+        label="Going?"
+        value={event.response === 'pending' ? '' : event.response}
+        options={[...REPLIES]}
+        onChange={(reply) => {
+          if (reply !== '') options.onReply(event, reply, false)
+        }}
+      />
+    </div>
   )
 }
 
@@ -197,7 +214,9 @@ function Facts({
     event.guests && event.guests.length > 0 && <GuestList key="who" guests={event.guests} />,
     filled(event.description) && (
       <InfoLine key="what" icon={<Lines />}>
-        <div className="max-h-40 overflow-y-auto whitespace-pre-wrap">{plainText(event.description)}</div>
+        <div className="max-h-40 overflow-y-auto whitespace-pre-wrap">
+          {isICloudSource(event.sourceId) ? event.description : plainText(event.description)}
+        </div>
       </InfoLine>
     ),
     event.blockOf && (

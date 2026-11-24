@@ -19,6 +19,7 @@ async function invoke<K extends Method>(
 const api: CalendarBridge = {
   listAccounts: async () => invoke('listAccounts'),
   addAccount: async (provider) => invoke('addAccount', provider),
+  connectICloud: async (email, password, reconnectId) => invoke('connectICloud', email, password, reconnectId),
   removeAccount: async (id) => invoke('removeAccount', id),
   reconnectAccount: async (id) => invoke('reconnectAccount', id),
   onAccountsChanged: (listener) => {
@@ -29,8 +30,8 @@ const api: CalendarBridge = {
   events: async (start, end) => invoke('events', start, end),
   createEvent: async (sourceId, fields) => invoke('createEvent', sourceId, fields),
   updateEvent: async (change) => invoke('updateEvent', change),
-  deleteEvent: async (sourceId, id, start, scope, notifyGuests) =>
-    invoke('deleteEvent', sourceId, id, start, scope, notifyGuests),
+  deleteEvent: async (sourceId, id, start, scope, notifyGuests, revision) =>
+    invoke('deleteEvent', sourceId, id, start, scope, notifyGuests, revision),
   repeatOf: async (event, start) => invoke('repeatOf', event, start),
   lookUpPerson: async (address, saved) => invoke('lookUpPerson', address, saved),
   removePerson: async (sourceId) => invoke('removePerson', sourceId),

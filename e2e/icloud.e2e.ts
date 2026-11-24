@@ -1,0 +1,313 @@
+import assert from 'node:assert/strict'
+
+import type { Page } from '@playwright/test'
+
+import type { CalendarApi } from '../src/shared/api'
+import {
+  accountFlow,
+  AFTER_UNDO,
+  calendarEvents,
+  clickMenuItem,
+  clickNotification,
+  desktop,
+  deleteEvent,
+  eventDetails,
+  expect,
+  MAC_HOME,
+  macEvent,
+  openEditEvent,
+  openNewEvent,
+  pick,
+  signIn,
+  test as base,
+  timedEvent,
+  today,
+} from './app'
+import { EMAIL_ICLOUD, PASSWORD_ICLOUD, icsEvent, startFakeICloud } from './fake-icloud'
+
+const test = base.extend<{ dav: Awaited<ReturnType<typeof startFakeICloud>> }>({
+  // oxlint-disable-next-line no-empty-pattern -- Playwright fixtures take their dependencies by destructuring.
+  dav: async ({}, use) => {
+    const server = await startFakeICloud()
+    try {
+      await use(server)
+    } finally {
+      await server.close()
+    }
+  },
+  icloudUrl: async ({ dav }, use) => {
+    await use(dav.url)
+  },
+})
+
+test.use({ macCalendar: { ...MAC_HOME, events: [macEvent('dentist', 'Dentist', 8, 9)] } })
+
+const directSignIn = async (page: Page): ReturnType<CalendarApi['connectICloud']> =>
+  page.evaluate(async ({ email, password }) => window.calendar.connectICloud(email, password), {
+    email: EMAIL_ICLOUD,
+    password: PASSWORD_ICLOUD,
+  })
+
+test('connects direct iCloud alongside Google and EventKit, keeps a complete cache and reconnects the same principal', async ({
+  app,
+  page,
+  dav,
+  google,
+}) => {
+  dav.set('personal.ics', icsEvent('personal-uid', 'Direct appointment', today(10), today(11)))
+  await page.locator('#add-account').click()
+  const flow = accountFlow(page)
+  await flow.getByRole('button', { name: /^iCloud, signed in from MyCal/u }).click()
+  await flow.getByLabel('Apple Account email').fill(EMAIL_ICLOUD)
+  await flow.getByLabel('App-specific password').fill(PASSWORD_ICLOUD)
+  await flow.getByRole('button', { name: 'Connect to iCloud' }).click()
+  await expect(flow.getByRole('group', { name: EMAIL_ICLOUD })).toBeVisible()
+  await flow.getByRole('button', { name: 'Show 2 calendars' }).click()
+  await expect(flow).toBeHidden()
+  await signIn(page)
+  await Promise.all(
+    ['Dentist', 'Standup', 'Direct appointment'].map(async (title) =>
+      expect(calendarEvents(page, title)).toBeVisible(),
+    ),
+  )
+
+  google.people.push({
+    id: 'shared@example.test',
+    summary: 'Shared on Google',
+    backgroundColor: '#8e24aa',
+    accessRole: 'reader',
+    shared: true,
+    events: [timedEvent('google-shared', 'Colleague on Google', 15, 16)],
+  })
+  const person = page.getByLabel("Person's mail address")
+  await person.fill('shared@example.test')
+  await person.press('Enter')
+  await expect(calendarEvents(page, 'Colleague on Google')).toBeVisible()
+
+  dav.resources.clear()
+  dav.state.mode = 'partial'
+  await page.evaluate(async () => window.calendar.refresh())
+  await expect(calendarEvents(page, 'Direct appointment')).toBeVisible()
+
+  dav.state.mode = 'revoked'
+  await page.evaluate(async () => window.calendar.listAccounts())
+  await expect(page.getByText(`${EMAIL_ICLOUD} is signed out.`)).toBeVisible()
+  dav.state.mode = 'ok'
+  dav.state.principal = '/345/'
+  await page.getByRole('button', { name: 'Sign in again' }).click()
+  const reconnect = page.getByRole('dialog', { name: 'Reconnect iCloud' })
+  await reconnect.getByLabel('App-specific password').fill(PASSWORD_ICLOUD)
+  await reconnect.getByRole('button', { name: 'Connect to iCloud' }).click()
+  await expect(reconnect.getByRole('alert')).toContainText('same iCloud account')
+  await expect(reconnect.getByLabel('App-specific password')).toHaveValue('')
+  dav.state.principal = '/123/'
+  await reconnect.getByLabel('App-specific password').fill(PASSWORD_ICLOUD)
+  await reconnect.getByRole('button', { name: 'Connect to iCloud' }).click()
+  await expect(reconnect).toBeHidden()
+  await page.evaluate(async () => window.calendar.refresh())
+  await expect(calendarEvents(page, 'Direct appointment')).toHaveCount(0)
+
+  const invalid = await page.evaluate(async (password) => {
+    try {
+      await window.calendar.connectICloud({ nested: password } as unknown as string, password)
+      return ''
+    } catch (error) {
+      return String(error)
+    }
+  }, PASSWORD_ICLOUD)
+  expect(invalid).toContain('Invalid iCloud sign-in details')
+  expect(invalid).not.toContain(PASSWORD_ICLOUD)
+  await clickMenuItem(app, 'copy-debug-info')
+  await expect(page.locator('#toast')).toContainText('Debug info copied')
+  const report = (await desktop(app)).clipboard
+  expect(report).toContain('Google calendars: 3')
+  expect(report).toContain('iCloud accounts: 1')
+  expect(report).toContain('iCloud calendars: 2')
+  expect(report).not.toContain(EMAIL_ICLOUD)
+  expect(report).not.toContain(PASSWORD_ICLOUD)
+  expect(report).not.toContain('/123/calendars/')
+})
+
+test('keeps its calendar across an offline app restart without replaying rejected writes', async ({
+  app,
+  launchApp,
+  page,
+  pageErrors,
+  dav,
+}) => {
+  dav.set('cached.ics', icsEvent('cached-uid', 'Cached appointment', today(12), today(13)))
+  await directSignIn(page)
+  const edit = await openEditEvent(page, 'Cached appointment')
+  dav.state.mode = 'offline'
+  await edit.getByPlaceholder('Add title').fill('Offline rename')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('#toast')).toContainText('No response from iCloud')
+  await expect(calendarEvents(page, 'Cached appointment')).toBeVisible()
+  await app.close()
+
+  const restarted = await launchApp()
+  try {
+    const offline = await restarted.firstWindow()
+    offline.on('pageerror', (error) => pageErrors.push(error.message))
+    await expect(calendarEvents(offline, 'Cached appointment')).toBeVisible()
+    dav.state.mode = 'ok'
+    await offline.evaluate(async () => window.calendar.refresh())
+    await expect(calendarEvents(offline, 'Offline rename')).toHaveCount(0)
+    expect(dav.writes).toHaveLength(0)
+  } finally {
+    await restarted.close()
+  }
+})
+
+test('answers the direct account copy and sends one conditional write even when its response is lost', async ({
+  page,
+  dav,
+}) => {
+  dav.set(
+    'meeting.ics',
+    icsEvent(
+      'direct-meeting',
+      'Direct invitation',
+      today(14),
+      today(15),
+      'ORGANIZER:mailto:outside@example.test',
+      'ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:alias@example.test',
+    ),
+  )
+  await directSignIn(page)
+  const event = calendarEvents(page, 'Direct invitation')
+  await event.click()
+  await expect(page.getByText(`Reply as ${EMAIL_ICLOUD}`)).toBeVisible()
+  dav.state.loseWrite = true
+  await page.getByRole('radiogroup', { name: 'Going?' }).getByRole('radio', { name: 'Yes' }).click()
+  await expect.poll(() => dav.resources.get('meeting.ics')?.body).toContain('PARTSTAT=ACCEPTED')
+  await expect
+    .poll(async () =>
+      page.evaluate(async (start) => {
+        const end = new Date(Date.parse(start) + 86_400_000).toISOString()
+        const { events } = await window.calendar.events(start, end)
+        return events.find((item) => item.id === 'meeting.ics')?.response
+      }, today(0)),
+    )
+    .toBe('accepted')
+  expect(dav.writes).toHaveLength(1)
+  expect(dav.writes[0]?.condition).toBe('"1"')
+})
+
+test('creates an iCloud event from the form, rejects a stale edit, and supports undo before sending a delete', async ({
+  page,
+  dav,
+}) => {
+  await directSignIn(page)
+  await expect(page.locator('#account-list')).toContainText('Direct Personal')
+  const form = await openNewEvent(page)
+  await pick(form, 'Calendar', 'Direct Personal')
+  await form.getByPlaceholder('Add title').fill('Direct new event')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(calendarEvents(page, 'Direct new event')).toBeVisible()
+  const item = [...dav.resources][0]
+  assert.ok(item)
+  const [name, { body }] = item
+  expect(dav.writes).toMatchObject([{ method: 'PUT', condition: '*' }])
+
+  const edit = await openEditEvent(page, 'Direct new event')
+  dav.set(name, body.replace('SUMMARY:Direct new event', 'SUMMARY:External rename'))
+  await edit.getByPlaceholder('Add title').fill('Stale rename')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('#toast')).toContainText('The iCloud event changed')
+  await expect(calendarEvents(page, 'External rename')).toBeVisible()
+  expect(dav.writes).toHaveLength(1)
+
+  await deleteEvent(page, 'External rename')
+  await page.locator('#toast').getByRole('button', { name: 'Undo' }).click()
+  await expect(calendarEvents(page, 'External rename')).toBeVisible()
+  expect(dav.writes).toHaveLength(1)
+  await deleteEvent(page, 'External rename')
+  await expect.poll(() => dav.resources.has(name), AFTER_UNDO).toBe(false)
+  expect(dav.writes[1]).toMatchObject({ method: 'DELETE', condition: '"2"' })
+})
+
+test('polls with no window and opens the occurrence from its alert', async ({ app, page, dav }) => {
+  await page.evaluate(
+    async ({ email, password }) => {
+      await window.calendar.connectICloud(email, password)
+      await window.calendar.setNotifications({ enabled: true, use24Hour: false, muted: [] })
+    },
+    { email: EMAIL_ICLOUD, password: PASSWORD_ICLOUD },
+  )
+  await app.evaluate(({ BrowserWindow }) => {
+    for (const win of BrowserWindow.getAllWindows()) win.close()
+  })
+  await expect.poll(() => app.windows().length).toBe(0)
+
+  const start = Date.now() + 60_000 + 7000
+  dav.set(
+    'reminder.ics',
+    icsEvent(
+      'reminder-series',
+      'Reminder from direct iCloud',
+      new Date(start).toISOString(),
+      new Date(start + 30 * 60_000).toISOString(),
+      'RRULE:FREQ=DAILY;COUNT=2',
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:Alert',
+      'TRIGGER:-PT1M',
+      'END:VALARM',
+    ),
+  )
+  await expect
+    .poll(async () => (await desktop(app)).notifications, { timeout: 15_000 })
+    .toEqual([{ title: 'Reminder from direct iCloud', body: expect.stringMatching(/^In 1 minute, at /u) }])
+  await clickNotification(app, 0, 'body')
+  const reopened = await app.firstWindow()
+  await expect(eventDetails(reopened).getByRole('heading', { name: 'Reminder from direct iCloud' })).toBeVisible()
+})
+
+test('follows a Google event on a direct iCloud block and leaves a changed block untouched', async ({ page, dav }) => {
+  await signIn(page)
+  const setup = await page.evaluate(
+    async ({ email, password, start, end }) => {
+      await window.calendar.connectICloud(email, password)
+      const { accounts } = await window.calendar.listAccounts()
+      const target = accounts
+        .find((account) => account.provider === 'icloud')
+        ?.calendars.find((calendar) => calendar.writable)
+      const { events } = await window.calendar.events(start, end)
+      const original = events.find((event) => event.title === 'Standup')
+      // oxlint-disable-next-line vitest/no-conditional-in-test -- Fixture assertion inside a page callback.
+      if (!target || !original) throw new Error('Missing fixture calendars')
+      const { id, sourceId, title, busy, allDay, start: from, end: until } = original
+      const previous = { title, busy, allDay, start: from, end: until }
+      await window.calendar.blockEvent({ sourceId, id }, previous, target.id, 'details')
+      return { sourceId, id, previous }
+    },
+    { email: EMAIL_ICLOUD, password: PASSWORD_ICLOUD, start: today(0), end: today(23) },
+  )
+  const block = [...dav.resources][0]
+  assert.ok(block, 'No block was created')
+  const [name] = block
+  const update = async (nextTitle: string, before = setup.previous): ReturnType<CalendarApi['updateEvent']> =>
+    page.evaluate(
+      async ({ id, sourceId, previous, title }) =>
+        window.calendar.updateEvent({ id, sourceId, previous, fields: { ...previous, title }, scope: 'this' }),
+      { ...setup, previous: before, title: nextTitle },
+    )
+  await update('Moved standup')
+  await expect.poll(() => dav.resources.get(name)?.body).toContain('SUMMARY:Moved standup')
+  const { body } = block[1]
+  const latest = dav.resources.get(name)
+  assert.ok(latest)
+  expect(latest.body).not.toBe(body)
+  dav.set(
+    name,
+    latest.body.replace(
+      'END:VEVENT',
+      'ORGANIZER:mailto:other@example.test\r\nATTENDEE:mailto:guest@example.test\r\nEND:VEVENT',
+    ),
+  )
+  await update('Renamed meeting', { ...setup.previous, title: 'Moved standup' })
+  await expect(page.locator('#toast')).toContainText('could not follow')
+  expect(dav.writes).toHaveLength(2)
+  expect(dav.resources.get(name)?.body).toContain('SUMMARY:Moved standup')
+})

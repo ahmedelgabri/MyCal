@@ -19,7 +19,7 @@ import { macAccountName } from '../../sources'
 import { ContactLine } from '../forms/ContactLine'
 import { SearchList } from '../SearchList'
 
-const PROVIDER_LABELS: Record<Provider, string> = { google: 'Google' }
+const PROVIDER_LABELS: Record<Provider, string> = { google: 'Google', icloud: 'iCloud' }
 
 const belongsTo = (sourceId: string, accountId: string): boolean =>
   sourceId === accountId || sourceId.startsWith(`${accountId}/`)

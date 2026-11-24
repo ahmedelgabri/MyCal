@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 
-import { ApiError, BadAnswer, Offline } from '../../../shared/errors'
+import { Effect } from 'effect'
+
+import { ApiError, BadAnswer, NotSupported, Offline } from '../../../shared/errors'
 import type {
   CalendarEvent,
   CurrentRepeat,
@@ -11,7 +13,7 @@ import type {
   InviteReply,
 } from '../../../shared/types'
 import { isCancelled } from '../../feeds/ics'
-import type { FetchedEvents, RemoteCalendar, TimeRange } from '../types'
+import type { FetchedEvents, RemoteCalendar, RequestError, TimeRange } from '../types'
 import { addOrganizer, confirmsReply, exclude, newResource, patch, patchReply } from './changes'
 import {
   CALDAV,
@@ -50,6 +52,18 @@ import {
   type MeetingAccess,
   type Resource,
 } from './resource'
+
+export const requestICloud = <A>(run: () => Promise<A>): Effect.Effect<A, RequestError> =>
+  Effect.tryPromise({
+    try: run,
+    catch: (error) =>
+      error instanceof ApiError ||
+      error instanceof BadAnswer ||
+      error instanceof Offline ||
+      error instanceof NotSupported
+        ? error
+        : invalid(),
+  })
 
 // The whole organizer lifecycle and CalDAV reply delivery need real-account verification first.
 const unverifiedScheduling: MeetingAccess = { organize: false, reply: false }

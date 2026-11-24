@@ -1,7 +1,15 @@
 import { Effect } from 'effect'
 
 import type { StoreFailed } from '../shared/errors'
-import type { BlockMode, CalendarEvent, EditScope, EventChange, EventFields, EventKey } from '../shared/types'
+import type {
+  BlockMode,
+  CalendarEvent,
+  EditScope,
+  EventChange,
+  EventFields,
+  EventIntent,
+  EventKey,
+} from '../shared/types'
 import { blockFields, type LinkStore } from './blocks'
 import { errorMessage, settleEach } from './settle'
 
@@ -14,7 +22,7 @@ export interface Writer {
   /** Returns the event's ID after the change. */
   update: (change: EventChange) => Effect.Effect<string, unknown>
   /** Moves an event to another calendar of the same account or Mac; returns its ID there. */
-  move: (event: EventKey, start: string, targetSourceId: string) => Effect.Effect<string, unknown>
+  move: (event: EventIntent, start: string, targetSourceId: string) => Effect.Effect<string, unknown>
   delete: (sourceId: string, id: string, start: string, scope: EditScope) => Effect.Effect<void, unknown>
 }
 

@@ -37,7 +37,7 @@ const frameOf = (
   back: { label: back, run: onBack },
 })
 
-export type Source = 'mac' | 'google' | 'link'
+export type Source = 'mac' | 'google' | 'icloud' | 'link'
 
 /**
  * The first step: where are the calendars? At the first run it greets; later, opened from the sidebar, it
@@ -56,7 +56,7 @@ export function StartStep({
     <FlowShell
       {...frameOf(frame, firstRun ? 'Not now' : 'Cancel')}
       head={firstRun ? greeting(frame.hour) : 'Add an account'}
-      sub={firstRun ? 'All your calendars in one quiet window.' : 'From this Mac, from Google, or from a link.'}
+      sub={firstRun ? 'All your calendars in one quiet window.' : 'From this Mac, Google, iCloud, or a link.'}
       title="Where are your calendars?"
       lead={firstRun ? 'Pick one to start. You can add the others later.' : 'Pick where the calendars are.'}
     >
@@ -83,6 +83,14 @@ export function StartStep({
         note="Needs a Google Cloud project of your own. The setup takes about 10 minutes."
         onPick={() => {
           onPick('google')
+        }}
+      />
+      <Way
+        glyph={<Mac />}
+        name="iCloud, signed in from MyCal"
+        note="Connect directly with an Apple Account and an app-specific password. If you also show the same calendars from this Mac, hide one copy."
+        onPick={() => {
+          onPick('icloud')
         }}
       />
       <Way

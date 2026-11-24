@@ -73,6 +73,8 @@ const unordered = (): (CalendarChoice & { writable: boolean })[] => [
     color: c.color,
     writable: c.writable,
     ...(c.primary === true ? { specialTypes: true } : {}),
+    ...(c.canInvite === true ? { canInvite: true } : {}),
+    ...(c.canMove === true ? { canMove: true } : {}),
   })),
   ...mac().calendars.map((c) => ({
     sourceId: c.id,

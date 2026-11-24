@@ -11,7 +11,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
 import { runLatest } from '../shared/run-latest'
-import { isFeedSource } from '../shared/sources'
+import { isFeedSource, isICloudSource } from '../shared/sources'
 import type { CalendarEvent, ImportFile, Provider, SyncStatus } from '../shared/types'
 import { openAccountFlow } from './AccountFlow'
 import { App, type ToastState } from './App'
@@ -19,7 +19,7 @@ import { overBridge } from './calendar-api'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
-import { openColorPicker, promptText, openImportDialog, openGoogleSetup } from './Dialogs'
+import { openColorPicker, promptText, openImportDialog, openGoogleSetup, openICloudSetup } from './Dialogs'
 import { listen } from './dom-effects'
 import { canDelete } from './editing'
 import { createEventActions } from './event-actions'
@@ -520,22 +520,26 @@ const perform = async (action: Effect.Effect<void, Cancelled | RequestFailed>): 
 const told = (message: string): Effect.Effect<void> => Effect.sync(() => toast(message))
 
 const addAccount = async (provider: Provider): Promise<void> =>
-  perform(
-    Effect.gen(function* () {
-      // Without a Google client there is nothing to sign in with; ask for one first.
-      const { source } = yield* request(async () => window.calendar.googleClient())
-      if (source === 'none') yield* agreed(openGoogleSetup)
-      const account = yield* request(async () => window.calendar.addAccount(provider))
-      yield* request(refreshAccounts)
-      yield* told(`Connected ${account.email}`)
-    }),
-  )
+  provider === 'icloud'
+    ? accountFlow(false)
+    : perform(
+        Effect.gen(function* () {
+          // Without a Google client there is nothing to sign in with; ask for one first.
+          const { source } = yield* request(async () => window.calendar.googleClient())
+          if (source === 'none') yield* agreed(openGoogleSetup)
+          const account = yield* request(async () => window.calendar.addAccount(provider))
+          yield* request(refreshAccounts)
+          yield* told(`Connected ${account.email}`)
+        }),
+      )
 
 const signInAgain = async (account: { id: string; email: string }): Promise<void> =>
   perform(
-    request(async () => window.calendar.reconnectAccount(account.id)).pipe(
-      Effect.andThen(told(`Signed in to ${account.email} again`)),
-    ),
+    Effect.gen(function* () {
+      if (isICloudSource(account.id)) yield* answer(async () => openICloudSetup(account))
+      else yield* request(async () => window.calendar.reconnectAccount(account.id))
+      yield* told(`Signed in to ${account.email} again`)
+    }),
   )
 // Found signed out while MyCal ran, or signed in again: the sidebar and the banner follow.
 window.calendar.onAccountsChanged(() => {
@@ -637,7 +641,13 @@ const removers = {
 
 const removeAccount = async (account: { id: string; email: string }): Promise<void> =>
   perform(
-    confirmed(`Remove ${account.email} from this computer?`, 'Remove', 'Its events stay at Google.').pipe(
+    confirmed(
+      `Remove ${account.email} from this computer?`,
+      'Remove',
+      isICloudSource(account.id)
+        ? 'Its events stay in iCloud. Revoke the MyCal app-specific password in your Apple Account.'
+        : 'Its events stay at Google.',
+    ).pipe(
       Effect.andThen(request(async () => window.calendar.removeAccount(account.id))),
       Effect.andThen(request(refreshAccounts)),
     ),

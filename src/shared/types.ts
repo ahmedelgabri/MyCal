@@ -9,7 +9,7 @@ import { Schema } from 'effect'
 const List = <S extends Schema.Top>(item: S): Schema.mutable<Schema.$Array<S>> => Schema.mutable(Schema.Array(item))
 
 /** Calendar providers MyCal signs in to. Calendars on this Mac come through EventKit instead. */
-export const ProviderSchema = Schema.Literal('google')
+export const ProviderSchema = Schema.Literals(['google', 'icloud'])
 export type Provider = typeof ProviderSchema.Type
 
 export const AccountSchema = Schema.Struct({ id: Schema.String, provider: ProviderSchema, email: Schema.String })
@@ -116,6 +116,8 @@ export type WorkingLocationChange = typeof WorkingLocationChangeSchema.Type
 
 /** Identifies one event (or occurrence) across sources. */
 export const EventKeySchema = Schema.Struct({ sourceId: Schema.String, id: Schema.String })
+export const EventIntentSchema = Schema.Struct({ ...EventKeySchema.fields, revision: Schema.optional(Schema.String) })
+export type EventIntent = typeof EventIntentSchema.Type
 export type EventKey = typeof EventKeySchema.Type
 
 /** "busy" hides the details on the other calendar; "details" copies title, location and description. */
@@ -265,8 +267,7 @@ export const EditScopeSchema = Schema.Literals(['this', 'all'])
 export type EditScope = typeof EditScopeSchema.Type
 
 export const EventChangeSchema = Schema.Struct({
-  ...EventKeySchema.fields,
-  revision: Schema.optional(Schema.String),
+  ...EventIntentSchema.fields,
   /** The event as it was before the change; locates EventKit occurrences and shifts series. */
   previous: EventFieldsSchema,
   fields: EventFieldsSchema,

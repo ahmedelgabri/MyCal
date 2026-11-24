@@ -43,7 +43,7 @@ export interface EventStore {
   /** Keeps the token of a full fetch of `range`; null forgets it. */
   saveSyncToken: (sourceId: string, range: TimeRange, token: string | null) => StoreEffect<void>
   /** Forgets which ranges are held, so the next read fetches again. Used after a change made in MyCal. */
-  invalidate: (sourceId: string) => StoreEffect<void>
+  invalidate: (sourceId: string, retain?: boolean) => StoreEffect<void>
   /** An account's calendar list as last fetched, so a start without a connection still knows its calendars. */
   calendars: (accountId: string) => StoreEffect<RemoteCalendar[] | null>
   saveCalendars: (accountId: string, calendars: RemoteCalendar[]) => StoreEffect<void>
@@ -376,7 +376,10 @@ function storeOn(
 
     removePendingWrite: (key) => stored(sql`DELETE FROM pending_writes WHERE key = ${key}`),
 
-    invalidate: (sourceId) => stored(deleteHeld(sourceId)),
+    invalidate: (sourceId, retain) =>
+      stored(
+        retain === true ? sql`UPDATE held SET fetched_at = 0 WHERE source_id = ${sourceId}` : deleteHeld(sourceId),
+      ),
 
     syncToken: (sourceId) => stored(syncTokenOf(sourceId)),
 

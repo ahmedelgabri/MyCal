@@ -1,4 +1,4 @@
-import { Cause, Deferred, Effect } from 'effect'
+import { Cause, Deferred, Effect, Semaphore } from 'effect'
 
 import {
   ApiError,
@@ -8,6 +8,7 @@ import {
   SignedOutError,
   SignInExpiredError,
   SignInFailed,
+  NotSupported,
   UnknownAccount,
   type DesktopFailed,
   type KeychainFailed,
@@ -15,6 +16,7 @@ import {
   type StoreFailed,
 } from '../../shared/errors'
 import { NO_CALENDAR_ACCESS } from '../../shared/messages'
+import { isICloudSource } from '../../shared/sources'
 import { hasText } from '../../shared/text'
 import type {
   Account,
@@ -36,7 +38,16 @@ import type {
 } from '../../shared/types'
 import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSet } from '../oauth/oauth'
 import type { Providers } from '../providers'
-import type { ProviderAdapter, RemoteCalendar, RequestError, SeriesMove, TimeRange } from '../providers/types'
+import { openICloud, requestICloud, type ICloudClient } from '../providers/icloud/client'
+import type { MeetingAccess } from '../providers/icloud/resource'
+import type {
+  FetchedEvents,
+  ProviderAdapter,
+  RemoteCalendar,
+  RequestError,
+  SeriesMove,
+  TimeRange,
+} from '../providers/types'
 import { errorMessage, settleEach } from '../settle'
 import type { EventStore } from '../store/event-store'
 import type { AccountStore } from './store'
@@ -51,17 +62,28 @@ const EXPIRY_MARGIN_MS = 60_000
 
 /** How far around today the store is filled, and how old a stored copy may get before it is filled again. */
 const FILL = { monthsBack: 3, monthsAhead: 12, everyMs: 6 * 60 * 60 * 1000 }
+const retainedRange = (day: Date): TimeRange => ({
+  start: new Date(day.getFullYear(), day.getMonth() - FILL.monthsBack, 1),
+  end: new Date(day.getFullYear(), day.getMonth() + FILL.monthsAhead + 1, 1),
+})
 
 const calendarSourceId = (accountId: string, calendarId: string): string => `${accountId}/${calendarId}`
 
 export interface AccountService {
   list: () => Effect.Effect<AccountsResult, StoreFailed>
   add: (provider: Provider) => Effect.Effect<Account, SignInError>
+  connectICloud: (email: string, password: string, reconnectId?: string) => Effect.Effect<Account, SignInError>
   /** Signs in again to an account whose sign-in the provider no longer accepts. */
   reconnect: (id: string) => Effect.Effect<void, SignInError>
   remove: (id: string) => Effect.Effect<void, StoreFailed>
   /** With `id`, the event gets that ID; see ProviderAdapter.createEvent. */
-  createEvent: (sourceId: string, fields: EventFields, id?: string) => Effect.Effect<CalendarEvent, AccountFailure>
+  createEvent: (
+    sourceId: string,
+    fields: EventFields,
+    id?: string,
+    block?: boolean,
+  ) => Effect.Effect<CalendarEvent, AccountFailure>
+  blockRevision: (sourceId: string, eventId: string) => Effect.Effect<string, AccountFailure>
   importEvent: (sourceId: string, event: ImportedEvent, keepUid: boolean) => Effect.Effect<void, AccountFailure>
   /** `series` keeps where a whole series moves to; see ProviderAdapter.updateEvent. */
   updateEvent: (
@@ -74,8 +96,14 @@ export interface AccountService {
     eventId: string,
     scope: EditScope,
     notifyGuests?: boolean,
+    revision?: string,
   ) => Effect.Effect<void, AccountFailure>
-  moveEvent: (sourceId: string, eventId: string, targetSourceId: string) => Effect.Effect<void, AccountFailure>
+  moveEvent: (
+    sourceId: string,
+    eventId: string,
+    targetSourceId: string,
+    revision?: string,
+  ) => Effect.Effect<void, AccountFailure>
   setWorkingLocation: (
     sourceId: string,
     eventId: string,
@@ -87,6 +115,7 @@ export interface AccountService {
     reply: InviteReply,
     scope: EditScope,
     note?: string,
+    revision?: string,
   ) => Effect.Effect<void, AccountFailure>
   /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
   events: (range: TimeRange) => Effect.Effect<EventsResult, StoreFailed>
@@ -115,7 +144,7 @@ export interface AccountService {
    * Asks every calendar that was filled what changed since, and stores it. One small request per
    * calendar, so it can run every minute.
    */
-  syncChanges: () => Effect.Effect<void, StoreFailed>
+  syncChanges: (force?: boolean) => Effect.Effect<void, StoreFailed>
   /** The events the store holds for a range, without asking the accounts. */
   storedEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], StoreFailed>
   /** Fetches one calendar's events for a range now, stores them and returns them. */
@@ -130,6 +159,7 @@ export interface AccountService {
 
 export interface AccountServiceDeps {
   providers: Providers
+  icloud?: { send: typeof fetch; scheduling?: MeetingAccess; pollMs?: number }
   openBrowser: (url: string) => Effect.Effect<void, DesktopFailed>
   /** Events kept on this Mac. Reads are answered from it when it holds the range; see `events`. */
   events: EventStore
@@ -143,6 +173,7 @@ export interface AccountServiceDeps {
   onAccountsChanged: () => void
 }
 
+const colorSetting = (accountId: string): string => `icloud-colors:${accountId}`
 const CONTACT_SUGGESTIONS = 'contact-suggestions'
 const CONTACTS_EVERY_MS = 24 * 60 * 60 * 1000
 export const MAX_SUGGESTIONS = 8
@@ -158,6 +189,10 @@ interface Person {
 /** The name under which the event store keeps the people whose calendars the user saved. */
 const PEOPLE = 'people'
 const DAY_MS = 24 * 60 * 60 * 1000
+
+const noICloudOperation = async (): Promise<never> => {
+  throw new NotSupported({ message: 'This operation is not supported on iCloud calendars.' })
+}
 
 const signInAgain = (account: Account): SignedOutError =>
   new SignedOutError({
@@ -196,6 +231,7 @@ function accountService(
   store: AccountStore,
   {
     providers,
+    icloud,
     openBrowser,
     events: stored,
     staleAfterMs,
@@ -206,6 +242,24 @@ function accountService(
   savedPeople: string | null,
 ): AccountService {
   const accessTokens = new Map<string, CachedAccessToken>()
+  const icloudSessions = new Map<string, ICloudClient>()
+  const icloudRequests = new Map<string, Semaphore.Semaphore>()
+  const dueICloud = new Map<string, { next: number; failures: number }>()
+  const polling = new Set<string>()
+  const pollMs = icloud?.pollMs ?? 5 * 60_000
+  // Serialize iCloud requests with cache commits and disconnect so a late reply cannot restore stale data.
+  const exclusive = <A, E>(accountId: string, effect: Effect.Effect<A, E>): Effect.Effect<A, E> => {
+    if (!isICloudSource(accountId)) return effect
+    let gate = icloudRequests.get(accountId)
+    if (!gate) {
+      gate = Semaphore.makeUnsafe(1)
+      icloudRequests.set(accountId, gate)
+    }
+    return Semaphore.withPermits(gate, 1, effect)
+  }
+
+  const icloudColors = (id: string): Effect.Effect<Record<string, string>, StoreFailed> =>
+    stored.setting(colorSetting(id)).pipe(Effect.map((text) => JSON.parse(text ?? '{}') as Record<string, string>))
   // Calendar lists change rarely; events reuse the last list instead of fetching it each time.
   const calendarLists = new Map<string, RemoteCalendar[]>()
 
@@ -235,8 +289,8 @@ function accountService(
 
   const newAccessToken = (account: Account): Effect.Effect<string, TokenFailure> =>
     Effect.gen(function* () {
-      const client = yield* providers[account.provider].oauthClient()
-      const tokens = yield* refreshTokens(client, yield* store.getRefreshToken(account.id)).pipe(
+      const client = yield* providers.google.oauthClient()
+      const tokens = yield* refreshTokens(client, yield* store.getSecret(account.id)).pipe(
         Effect.catchTag('SignInExpiredError', () =>
           Effect.suspend(() => {
             signedOut.add(account.id)
@@ -290,11 +344,8 @@ function accountService(
    * Runs a request to an account and notes whether the account answered. A request that never got an
    * answer means no connection; an answer that is a refusal is an error.
    */
-  const reach = <A, E>(
-    account: Account,
-    request: (token: string) => Effect.Effect<A, E>,
-  ): Effect.Effect<A, E | TokenFailure> =>
-    withToken(account, request).pipe(
+  const noteReach = <A, E>(account: Account, request: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+    request.pipe(
       Effect.tap(() =>
         Effect.sync(() => {
           setSync(account.id, { state: 'ok', message: '' })
@@ -306,18 +357,65 @@ function accountService(
           const offline = error instanceof Offline
           setSync(account.id, {
             state: offline ? 'offline' : 'error',
-            message: offline ? 'No connection to Google' : errorMessage(error),
+            message: offline
+              ? `No connection to ${account.provider === 'icloud' ? 'iCloud' : 'Google'}`
+              : errorMessage(error),
           })
         }),
       ),
     )
 
+  const reach = <A, E>(
+    account: Account,
+    request: (token: string) => Effect.Effect<A, E>,
+  ): Effect.Effect<A, E | TokenFailure> => noteReach(account, withToken(account, request))
+
+  const startICloud = (email: string, password: string, expected?: string): Effect.Effect<ICloudClient, RequestError> =>
+    requestICloud(async () => openICloud({ email, password }, expected, icloud?.send, icloud?.scheduling))
+
+  const withICloud = <A>(account: Account, run: (client: ICloudClient) => Promise<A>): Effect.Effect<A, AccountError> =>
+    noteReach(
+      account,
+      Effect.gen(function* () {
+        if (signedOut.has(account.id)) return yield* signInAgain(account)
+        let session = icloudSessions.get(account.id)
+        if (!session) {
+          const password = yield* store.getSecret(account.id)
+          session = yield* startICloud(account.email, password, account.id.slice('icloud:'.length))
+          icloudSessions.set(account.id, session)
+        }
+        return yield* requestICloud(async () => run(session))
+      }).pipe(
+        Effect.catchTag('ApiError', (error): Effect.Effect<never, ApiError | SignedOutError> => {
+          if (error.status !== 401) return Effect.fail(error)
+          icloudSessions.delete(account.id)
+          signedOut.add(account.id)
+          onAccountsChanged()
+          return Effect.fail(signInAgain(account))
+        }),
+      ),
+    )
+
+  const useCalendar = <A>(
+    account: Account,
+    google: (token: string) => Effect.Effect<A, RequestError>,
+    apple: (client: ICloudClient) => Promise<A>,
+  ): Effect.Effect<A, AccountError> =>
+    account.provider === 'icloud' ? withICloud(account, apple) : reach(account, google)
+
   const fetchCalendarList = (account: Account): Effect.Effect<RemoteCalendar[], AccountError> =>
-    reach(account, (token) => providers[account.provider].listCalendars(token)).pipe(
-      Effect.tap((calendars) => {
-        calendarLists.set(account.id, calendars)
-        return stored.saveCalendars(account.id, calendars)
-      }),
+    exclusive(
+      account.id,
+      useCalendar(
+        account,
+        (token) => providers.google.listCalendars(token),
+        async (client) => client.list(),
+      ).pipe(
+        Effect.tap((calendars) => {
+          calendarLists.set(account.id, calendars)
+          return stored.saveCalendars(account.id, calendars)
+        }),
+      ),
     )
 
   // Other people's calendars the user looked up. Those not saved are gone when MyCal quits.
@@ -386,33 +484,63 @@ function accountService(
     })
 
   const invalidate = (sourceIds: string[]): Effect.Effect<void, StoreFailed> =>
-    Effect.forEach(sourceIds, (sourceId) => stored.invalidate(sourceId), { discard: true })
+    Effect.forEach(sourceIds, (sourceId) => stored.invalidate(sourceId, isICloudSource(sourceId)), { discard: true })
 
   /**
    * Runs a change made in MyCal. Afterwards the stored events of those calendars are out of date, also
    * when the account refused the change half way, so the next read fetches them again.
    */
-  const changing = <A, E>(
+  const changing = <A>(
     account: Account,
     sourceIds: string[],
-    change: (token: string) => Effect.Effect<A, E>,
-  ): Effect.Effect<A, E | TokenFailure> =>
-    reach(account, change).pipe(
-      Effect.tap(() => invalidate(sourceIds)),
-      // Without a connection nothing changed at the account, and the stored events are all there is to show.
-      Effect.tapCause((cause) => (Cause.squash(cause) instanceof Offline ? Effect.void : invalidate(sourceIds))),
+    google: (token: string) => Effect.Effect<A, RequestError>,
+    apple: (client: ICloudClient) => Promise<A>,
+  ): Effect.Effect<A, AccountError> =>
+    exclusive(
+      account.id,
+      useCalendar(account, google, apple).pipe(
+        Effect.tap(() => invalidate(sourceIds)),
+        // Without a connection nothing changed at the account, and the stored events are all there is to show.
+        Effect.tapCause((cause) => (Cause.squash(cause) instanceof Offline ? Effect.void : invalidate(sourceIds))),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (account.provider === 'icloud') {
+              for (const id of sourceIds) dueICloud.delete(id)
+              onEventsChanged()
+            }
+          }),
+        ),
+      ),
     )
 
   /** Runs a change that adds an event to a calendar, if MyCal may write to that calendar. */
-  const adding = <A, E>(
+  const adding = <A>(
     sourceId: string,
-    add: (provider: ProviderAdapter, token: string, calendar: RemoteCalendar) => Effect.Effect<A, E>,
-  ): Effect.Effect<A, E | AccountFailure> =>
+    add: (provider: ProviderAdapter, token: string, calendar: RemoteCalendar) => Effect.Effect<A, RequestError>,
+    apple: (client: ICloudClient, calendar: RemoteCalendar) => Promise<A>,
+  ): Effect.Effect<A, AccountFailure> =>
     Effect.gen(function* () {
       const { account, calendar } = yield* locate(sourceId)
       if (!calendar.writable) return yield* readOnly(calendar)
-      return yield* changing(account, [sourceId], (token) => add(providers[account.provider], token, calendar))
+      return yield* changing(
+        account,
+        [sourceId],
+        (token) => add(providers.google, token, calendar),
+        async (client) => apple(client, calendar),
+      )
     })
+
+  const fetchRange = (
+    account: Account,
+    calendar: RemoteCalendar,
+    sourceId: string,
+    range: TimeRange,
+  ): Effect.Effect<FetchedEvents, AccountError> =>
+    useCalendar(
+      account,
+      (token) => providers.google.fetchEvents(token, calendar, sourceId, range),
+      async (client) => client.read(calendar.id, sourceId, range),
+    )
 
   /**
    * Fetches a calendar's whole range, stores it and keeps the sync token that comes with it. Returns
@@ -422,13 +550,23 @@ function accountService(
     account: Account,
     calendar: RemoteCalendar,
     range: TimeRange,
+    saveToken = true,
   ): Effect.Effect<boolean, AccountError> => {
     const sourceId = calendarSourceId(account.id, calendar.id)
-    return reach(account, (token) => providers[account.provider].fetchEvents(token, calendar, sourceId, range)).pipe(
-      Effect.flatMap((fresh) =>
-        stored
-          .saveSyncToken(sourceId, range, fresh.syncToken ?? null)
-          .pipe(Effect.andThen(stored.write(sourceId, range, fresh.events, Date.now()))),
+    return exclusive(
+      account.id,
+      fetchRange(account, calendar, sourceId, range).pipe(
+        Effect.flatMap((fresh) =>
+          stored
+            .write(sourceId, range, fresh.events, Date.now())
+            .pipe(
+              Effect.tap(() =>
+                !saveToken || account.provider === 'icloud'
+                  ? Effect.void
+                  : stored.saveSyncToken(sourceId, range, fresh.syncToken ?? null),
+              ),
+            ),
+        ),
       ),
     )
   }
@@ -441,7 +579,7 @@ function accountService(
       // No token yet: the fill gets the first one.
       if (!last) return false
       const changes = yield* reach(account, (token) =>
-        providers[account.provider].fetchChanges(token, calendar, sourceId, last.token),
+        providers.google.fetchChanges(token, calendar, sourceId, last.token),
       )
       const applied = changes ? yield* stored.applyChanges(sourceId, changes.changed, changes.removed) : null
       // The token is too old, or something went that MyCal cannot find: start over.
@@ -450,12 +588,50 @@ function accountService(
       return applied.changed
     })
 
+  const pollICloud = (
+    account: Account,
+    calendar: RemoteCalendar,
+    force = false,
+  ): Effect.Effect<boolean, AccountError> =>
+    Effect.gen(function* () {
+      const id = calendarSourceId(account.id, calendar.id)
+      const last = dueICloud.get(id)
+      const now = Date.now()
+      if (!force && (polling.has(id) || (last !== undefined && last.next > now))) return false
+      if (!force) polling.add(id)
+      const today = new Date(now)
+      const range = force
+        ? retainedRange(today)
+        : {
+            start: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1),
+            end: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 2),
+          }
+      return yield* fetchInFull(account, calendar, range).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            const failures = Math.min(3, (last?.failures ?? 0) + 1)
+            dueICloud.set(id, { next: Date.now() + pollMs * 2 ** failures, failures })
+          }),
+        ),
+        Effect.tap(() =>
+          Effect.sync(() => {
+            dueICloud.set(id, { next: Date.now() + pollMs, failures: 0 })
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (!force) polling.delete(id)
+          }),
+        ),
+      )
+    })
+
   const suggestsContacts = (): Effect.Effect<boolean, StoreFailed> =>
     stored.setting(CONTACT_SUGGESTIONS).pipe(Effect.map((value) => value === 'on'))
 
   const loadContacts = (account: Account): Effect.Effect<void, AccountError> =>
     accessTokenFor(account).pipe(
-      Effect.flatMap((token) => providers[account.provider].fetchContacts(token)),
+      Effect.flatMap((token) => providers.google.fetchContacts(token)),
       Effect.flatMap((contacts) => stored.saveContacts(account.id, contacts, Date.now())),
     )
 
@@ -468,7 +644,11 @@ function accountService(
     AccountError | TokenError | SignInFailed
   > =>
     Effect.gen(function* () {
-      const adapter = providers[provider]
+      if (provider !== 'google')
+        return yield* new SignInFailed({
+          message: 'Use an Apple Account and an app-specific password to connect to iCloud.',
+        })
+      const adapter = providers.google
       const client = yield* adapter.oauthClient()
       const scopes = (yield* suggestsContacts()) ? [...client.scopes, ...adapter.contactScopes] : client.scopes
       const tokens = yield* signIn({ ...client, scopes }, openBrowser, loginHint)
@@ -493,7 +673,7 @@ function accountService(
     Effect.gen(function* () {
       yield* store.save(account, refreshToken)
       accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
-      if ((yield* suggestsContacts()) && providers[account.provider].canReadContacts(tokens.scope ?? '')) {
+      if ((yield* suggestsContacts()) && providers.google.canReadContacts(tokens.scope ?? '')) {
         // The first read says at once if something is missing, such as the People API in the user's project.
         yield* loadContacts(account)
       }
@@ -513,15 +693,14 @@ function accountService(
   const refreshInBackground = (
     sourceId: string,
     range: TimeRange,
-    fetch: Effect.Effect<CalendarEvent[], AccountError>,
+    fetch: Effect.Effect<boolean, AccountError>,
   ): Effect.Effect<void> =>
     Effect.suspend(() => {
       const key = `${sourceId}|${range.start.getTime()}|${range.end.getTime()}`
       if (refreshing.has(key)) return Effect.void
       refreshing.add(key)
       return fetch.pipe(
-        Effect.flatMap((events) => stored.write(sourceId, range, events, Date.now())),
-        Effect.flatMap((changed) => tellIfChanged(changed)),
+        Effect.flatMap(tellIfChanged),
         // Stored events stay on screen; the next read tries again.
         Effect.catchCause(() => Effect.void),
         Effect.ensuring(
@@ -541,17 +720,22 @@ function accountService(
   ): Effect.Effect<CalendarEvent[], AccountError> => {
     const sourceId = calendarSourceId(account.id, calendar.id)
     // The token is fetched with the events, so stored events can be shown without a connection.
-    const fetch = reach(account, (token) =>
-      providers[account.provider].fetchEvents(token, calendar, sourceId, range),
-    ).pipe(Effect.map((fetched) => fetched.events))
+    const fetch = exclusive(
+      account.id,
+      fetchRange(account, calendar, sourceId, range).pipe(
+        Effect.tap(({ events }) => stored.write(sourceId, range, events, Date.now())),
+        Effect.map(({ events }) => events),
+      ),
+    )
     return stored.read(sourceId, range).pipe(
       Effect.flatMap((held) => {
         if (held !== null) {
           const stale = Date.now() - held.fetchedAt >= staleAfterMs
-          return (stale ? refreshInBackground(sourceId, range, fetch) : Effect.void).pipe(Effect.as(held.events))
+          return (
+            stale ? refreshInBackground(sourceId, range, fetchInFull(account, calendar, range, false)) : Effect.void
+          ).pipe(Effect.as(held.events))
         }
         return fetch.pipe(
-          Effect.tap((fresh) => stored.write(sourceId, range, fresh, Date.now())),
           // Not reachable, and the range is not held in full: show the part that is, if any.
           Effect.catchCause((cause) =>
             stored
@@ -612,7 +796,11 @@ function accountService(
           // A signed-out account gets its own banner with a button; an error line would say it twice.
           if (!outcome.ok && !needsSignIn) errors.push({ sourceId: account.id, message: errorMessage(outcome.error) })
           const own = outcome.ok ? outcome.value : ((yield* knownCalendars(account)) ?? [])
-          const calendars = [...own, ...peopleOf(account)]
+          const colors = account.provider === 'icloud' ? yield* icloudColors(account.id) : {}
+          const calendars = [...own, ...peopleOf(account)].map((calendar) => ({
+            ...calendar,
+            color: colors[calendar.id] ?? calendar.color,
+          }))
           withCalendars.push({
             ...account,
             calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
@@ -628,6 +816,41 @@ function accountService(
         const { email, tokens, refreshToken } = yield* signInTo(provider)
         const account: Account = { id: `${provider}:${email}`, provider, email }
         yield* signedIn(account, tokens, refreshToken)
+        return account
+      }),
+
+    connectICloud: (value, password, reconnectId) =>
+      Effect.gen(function* () {
+        const email = value.trim()
+        if (
+          email.length > 254 ||
+          !/^[^\s:@]+@[^\s:@]+$/u.test(email) ||
+          !/^[a-z]{4}(?:-[a-z]{4}){3}$/iu.test(password)
+        ) {
+          return yield* new SignInFailed({
+            message: 'Enter the Apple Account email and a MyCal app-specific password.',
+          })
+        }
+        const prior =
+          reconnectId === undefined ? undefined : yield* accountWith(reconnectId, 'That account is no longer in MyCal.')
+        if (prior && prior.provider !== 'icloud')
+          return yield* new SignInFailed({ message: 'This is not an iCloud account.' })
+        const client = yield* startICloud(email, password, prior?.id.slice('icloud:'.length))
+        const calendars = yield* requestICloud(client.verify)
+        const account: Account = { id: `icloud:${client.principalId}`, provider: 'icloud', email }
+        yield* exclusive(
+          account.id,
+          Effect.gen(function* () {
+            if (prior) yield* accountWith(prior.id, 'That account is no longer in MyCal.')
+            yield* store.save(account, password)
+            yield* stored.saveCalendars(account.id, calendars)
+            calendarLists.set(account.id, calendars)
+            icloudSessions.set(account.id, client)
+            signedOut.delete(account.id)
+            setSync(account.id, { state: 'ok', message: '' })
+            onAccountsChanged()
+          }),
+        )
         return account
       }),
 
@@ -652,10 +875,12 @@ function accountService(
     refreshContacts: () =>
       Effect.gen(function* () {
         if (!(yield* suggestsContacts())) return
-        const due = yield* Effect.filter(yield* store.list(), (account) =>
-          stored
-            .contactsFetchedAt(account.id)
-            .pipe(Effect.map((fetchedAt) => fetchedAt !== null && Date.now() - fetchedAt >= CONTACTS_EVERY_MS)),
+        const due = yield* Effect.filter(
+          (yield* store.list()).filter((account) => account.provider === 'google'),
+          (account) =>
+            stored
+              .contactsFetchedAt(account.id)
+              .pipe(Effect.map((fetchedAt) => fetchedAt !== null && Date.now() - fetchedAt >= CONTACTS_EVERY_MS)),
         )
         // A failure leaves the contacts read before; the next day tries again.
         yield* settleEach(due, loadContacts)
@@ -671,28 +896,60 @@ function accountService(
       ),
 
     remove: (id) =>
-      Effect.gen(function* () {
-        signedOut.delete(id)
-        accessTokens.delete(id)
-        calendarLists.delete(id)
-        setSync(id, null)
-        people = people.filter((person) => person.accountId !== id)
-        yield* keepPeople()
-        yield* store.remove(id)
-        yield* stored.forget(id)
-      }),
+      exclusive(
+        id,
+        Effect.gen(function* () {
+          signedOut.delete(id)
+          accessTokens.delete(id)
+          calendarLists.delete(id)
+          icloudSessions.delete(id)
+          for (const sourceId of dueICloud.keys()) if (sourceId.startsWith(`${id}/`)) dueICloud.delete(sourceId)
+          setSync(id, null)
+          people = people.filter((person) => person.accountId !== id)
+          yield* keepPeople()
+          yield* store.remove(id)
+          yield* stored.forget(id)
+          if (isICloudSource(id)) yield* stored.saveSetting(colorSetting(id), '{}')
+          onEventsChanged()
+        }),
+      ),
 
-    createEvent: (sourceId, fields, id) =>
-      adding(sourceId, (provider, token, calendar) => provider.createEvent(token, calendar, sourceId, fields, id)),
+    createEvent: (sourceId, fields, id, block) =>
+      adding(
+        sourceId,
+        (provider, token, calendar) => provider.createEvent(token, calendar, sourceId, fields, id),
+        async (client, calendar) => client.create(calendar.id, sourceId, fields, undefined, false, block),
+      ),
+
+    blockRevision: (sourceId, eventId) =>
+      locate(sourceId).pipe(
+        Effect.flatMap(({ account, calendar }) =>
+          useCalendar(
+            account,
+            () => Effect.fail(new NotSupported({ message: 'Only iCloud blocks have a revision.' })),
+            async (client) => client.blockRevision(calendar.id, eventId),
+          ),
+        ),
+      ),
 
     importEvent: (sourceId, event, keepUid) =>
-      adding(sourceId, (provider, token, calendar) => provider.importEvent(token, calendar.id, event, keepUid)),
+      adding(
+        sourceId,
+        (provider, token, calendar) => provider.importEvent(token, calendar.id, event, keepUid),
+        async (client, calendar) => {
+          const { guests: _guests, ...fields } = event
+          await client.create(calendar.id, sourceId, fields, event, keepUid)
+        },
+      ),
 
     updateEvent: (change, series) =>
       locate(change.sourceId).pipe(
         Effect.flatMap(({ account, calendar }) =>
-          changing(account, [change.sourceId], (token) =>
-            providers[account.provider].updateEvent(token, calendar.id, change, series),
+          changing(
+            account,
+            [change.sourceId],
+            (token) => providers.google.updateEvent(token, calendar.id, change, series),
+            async (client) => client.update(calendar.id, change),
           ),
         ),
       ),
@@ -700,29 +957,39 @@ function accountService(
     repeatOf: (sourceId, eventId) =>
       locate(sourceId).pipe(
         Effect.flatMap(({ account, calendar }) =>
-          reach(account, (token) => providers[account.provider].fetchRepeat(token, calendar.id, eventId)),
+          useCalendar(
+            account,
+            (token) => providers.google.fetchRepeat(token, calendar.id, eventId),
+            async (client) => client.repeat(calendar.id, eventId),
+          ),
         ),
       ),
 
     setWorkingLocation: (sourceId, eventId, change) =>
       locate(sourceId).pipe(
         Effect.flatMap(({ account, calendar }) =>
-          changing(account, [sourceId], (token) =>
-            providers[account.provider].setWorkingLocation(token, calendar.id, eventId, change),
+          changing(
+            account,
+            [sourceId],
+            (token) => providers.google.setWorkingLocation(token, calendar.id, eventId, change),
+            noICloudOperation,
           ),
         ),
       ),
 
-    respond: (sourceId, eventId, reply, scope, note) =>
+    respond: (sourceId, eventId, reply, scope, note, revision) =>
       locate(sourceId).pipe(
         Effect.flatMap(({ account, calendar }) =>
-          changing(account, [sourceId], (token) =>
-            providers[account.provider].respond(token, calendar.id, eventId, reply, scope, note),
+          changing(
+            account,
+            [sourceId],
+            (token) => providers.google.respond(token, calendar.id, eventId, reply, scope, note),
+            async (client) => client.respond(calendar.id, eventId, reply, scope, note, revision),
           ),
         ),
       ),
 
-    moveEvent: (sourceId, eventId, targetSourceId) =>
+    moveEvent: (sourceId, eventId, targetSourceId, revision) =>
       Effect.gen(function* () {
         const from = yield* locate(sourceId)
         const to = yield* locate(targetSourceId)
@@ -730,8 +997,11 @@ function accountService(
           return yield* new InvalidInput({ message: 'Events can only move between calendars of one account.' })
         }
         if (!to.calendar.writable) return yield* readOnly(to.calendar)
-        return yield* changing(from.account, [sourceId, targetSourceId], (token) =>
-          providers[from.account.provider].moveEvent(token, from.calendar.id, eventId, to.calendar.id),
+        return yield* changing(
+          from.account,
+          [sourceId, targetSourceId],
+          (token) => providers.google.moveEvent(token, from.calendar.id, eventId, to.calendar.id),
+          async (client) => client.move(from.calendar.id, eventId, to.calendar.id, revision),
         )
       }),
 
@@ -751,6 +1021,7 @@ function accountService(
         const today = { start: new Date(now), end: new Date(now + DAY_MS) }
         // The first account that can see the calendar is the one to use.
         for (const account of yield* store.list()) {
+          if (account.provider !== 'google') continue
           const person: Person = { accountId: account.id, email, saved }
           const own = yield* calendarsOf(account)
           if (account.email === email || own.some((calendar) => calendar.id === email)) {
@@ -758,12 +1029,7 @@ function accountService(
           }
           const visible = yield* accessTokenFor(account).pipe(
             Effect.flatMap((token) =>
-              providers[account.provider].fetchEvents(
-                token,
-                personCalendar(person),
-                calendarSourceId(account.id, email),
-                today,
-              ),
+              providers.google.fetchEvents(token, personCalendar(person), calendarSourceId(account.id, email), today),
             ),
             Effect.as(true),
             // Not visible through this account; another one may be in the same organization.
@@ -797,6 +1063,18 @@ function accountService(
     setCalendarColor: (sourceId, color) =>
       Effect.gen(function* () {
         const { account, calendar } = yield* locate(sourceId)
+        if (account.provider === 'icloud') {
+          if (!/^#[a-f\d]{6}$/iu.test(color)) yield* new InvalidInput({ message: 'Invalid calendar color.' })
+          yield* exclusive(
+            account.id,
+            icloudColors(account.id).pipe(
+              Effect.flatMap((colors) =>
+                stored.saveSetting(colorSetting(account.id), JSON.stringify({ ...colors, [calendar.id]: color })),
+              ),
+            ),
+          )
+          return
+        }
         if (calendar.person) {
           // Another person's calendar is not in the account's list at Google; its color lives here.
           people = people.map((person) =>
@@ -805,18 +1083,25 @@ function accountService(
           yield* keepPeople()
           return
         }
-        yield* reach(account, (token) => providers[account.provider].setCalendarColor(token, calendar.id, color))
+        yield* useCalendar(
+          account,
+          (token) => providers.google.setCalendarColor(token, calendar.id, color),
+          noICloudOperation,
+        )
         calendarLists.set(
           account.id,
           (calendarLists.get(account.id) ?? []).map((c) => (c.id === calendar.id ? { ...c, color } : c)),
         )
       }),
 
-    deleteEvent: (sourceId, eventId, scope, notifyGuests) =>
+    deleteEvent: (sourceId, eventId, scope, notifyGuests, revision) =>
       locate(sourceId).pipe(
         Effect.flatMap(({ account, calendar }) =>
-          changing(account, [sourceId], (token) =>
-            providers[account.provider].deleteEvent(token, calendar.id, eventId, scope, notifyGuests),
+          changing(
+            account,
+            [sourceId],
+            (token) => providers.google.deleteEvent(token, calendar.id, eventId, scope, notifyGuests),
+            async (client) => client.delete(calendar.id, eventId, scope, notifyGuests, revision),
           ),
         ),
       ),
@@ -837,21 +1122,22 @@ function accountService(
     refreshEvents: (sourceId, range) =>
       Effect.gen(function* () {
         const { account, calendar } = yield* locate(sourceId)
-        const { events: fresh } = yield* reach(account, (token) =>
-          providers[account.provider].fetchEvents(token, calendar, sourceId, range),
+        return yield* exclusive(
+          account.id,
+          fetchRange(account, calendar, sourceId, range).pipe(
+            Effect.tap(({ events }) =>
+              stored.write(sourceId, range, events, Date.now()).pipe(Effect.flatMap(tellIfChanged)),
+            ),
+            Effect.map(({ events }) => events),
+          ),
         )
-        yield* tellIfChanged(yield* stored.write(sourceId, range, fresh, Date.now()))
-        return fresh
       }),
 
     // Today is read when the fill runs: a timer runs the same effect again and again.
     fillStore: (at) =>
       Effect.suspend(() => {
         const now = at ?? new Date()
-        const range = {
-          start: new Date(now.getFullYear(), now.getMonth() - FILL.monthsBack, 1),
-          end: new Date(now.getFullYear(), now.getMonth() + FILL.monthsAhead + 1, 1),
-        }
+        const range = retainedRange(now)
         return everyCalendar((account, calendar) =>
           stored.read(calendarSourceId(account.id, calendar.id), range).pipe(
             Effect.flatMap((held) => {
@@ -863,10 +1149,11 @@ function accountService(
         )
       }),
 
-    syncChanges: () =>
-      // Not reachable now: the next sync tries again with the same token.
+    syncChanges: (force) =>
       everyCalendar((account, calendar) =>
-        syncCalendar(account, calendar).pipe(Effect.catchCause(() => Effect.succeed(false))),
+        (account.provider === 'icloud' ? pollICloud(account, calendar, force) : syncCalendar(account, calendar)).pipe(
+          Effect.catchCause(() => Effect.succeed(false)),
+        ),
       ),
 
     events: (range) =>

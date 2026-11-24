@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import type { JSX } from 'react'
 
-import type { BlockMode, CalendarChoice, EditScope } from '../shared/types'
+import type { Account, BlockMode, CalendarChoice, EditScope } from '../shared/types'
 import type { BlockChange } from './block-changes'
 import { useContactSuggestions } from './contact-suggestions'
 import { EventForm } from './kit/forms/EventForm'
 import type { EditorOptions, EditorResult } from './kit/forms/EventForm'
-import { Question } from './kit/forms/FormDialog'
+import { FormDialog, Question } from './kit/forms/FormDialog'
 import type { Close } from './kit/forms/FormDialog'
 import { GoogleForm } from './kit/forms/GoogleForm'
+import { ICloudForm } from './kit/forms/ICloudForm'
 import { ImportForm } from './kit/forms/ImportForm'
 import type { ImportChoice, ImportOptions } from './kit/forms/ImportForm'
 import { BlockForm, TextPrompt } from './kit/forms/SmallForms'
@@ -42,13 +43,15 @@ const EMAIL_GUESTS = {
 }
 
 /** For an event with guests: true to have Google email them, false to change it quietly, null to cancel. */
-export async function askEmailGuests(kind: keyof typeof EMAIL_GUESTS): Promise<boolean | null> {
+export async function askEmailGuests(kind: keyof typeof EMAIL_GUESTS, icloud = false): Promise<boolean | null> {
   return openPopup<boolean>((close) => (
     <Question
       title={EMAIL_GUESTS[kind]}
-      description="Google sends the mail."
+      description={
+        icloud ? 'iCloud may notify the guests. MyCal cannot make this change silently.' : 'Google sends the mail.'
+      }
       answers={[
-        { label: 'Don’t send', value: false },
+        ...(icloud ? [] : [{ label: 'Don’t send', value: false }]),
         { label: 'Send', value: true, look: 'primary' },
       ]}
       onAnswer={close}
@@ -118,6 +121,14 @@ export async function openImportDialog(options: ImportOptions): Promise<ImportCh
  */
 export async function openZonePicker(anchor: DOMRect, use24Hour: boolean): Promise<string | null> {
   return openPopup<string>((close) => <ZonePicker anchor={anchor} use24Hour={use24Hour} close={close} />)
+}
+
+export async function openICloudSetup(reconnect: Pick<Account, 'id' | 'email'>): Promise<Account | null> {
+  return openPopup<Account>((close) => (
+    <FormDialog title="Reconnect iCloud" width="form" onClose={() => close(null)}>
+      <ICloudForm reconnect={reconnect} onConnected={close} />
+    </FormDialog>
+  ))
 }
 
 /** Asks for the Google client ID and secret. Resolves true when they were saved or removed. */

@@ -10,7 +10,7 @@ import { app, safeStorage } from 'electron'
 
 import { KeychainFailed, type DesktopFailed, type StoreFailed } from '../shared/errors'
 import { startMs } from '../shared/event-time'
-import { isFeedSource, isMacSource } from '../shared/sources'
+import { isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
 import { hasText } from '../shared/text'
 import type { CalendarEvent, GoogleClient } from '../shared/types'
 import { createAccountService, type AccountService } from './accounts/service'
@@ -126,9 +126,21 @@ function writersFor(mac: EventKit, accounts: AccountService): (sourceId: string)
     delete: (sourceId, id, _start, scope) => accounts.deleteEvent(sourceId, id, scope),
     // Google keeps an event's ID when it moves to another calendar.
     move: (event, _start, targetSourceId) =>
-      accounts.moveEvent(event.sourceId, event.id, targetSourceId).pipe(Effect.as(event.id)),
+      accounts.moveEvent(event.sourceId, event.id, targetSourceId, event.revision).pipe(Effect.as(event.id)),
   }
-  return (sourceId) => (isMacSource(sourceId) ? macWriter : accountWriter)
+  const icloudWriter: Writer = {
+    ...accountWriter,
+    create: (sourceId, fields) => accounts.createEvent(sourceId, fields, undefined, true),
+    update: (change) =>
+      accounts
+        .blockRevision(change.sourceId, change.id)
+        .pipe(Effect.flatMap((revision) => accountWriter.update({ ...change, revision }))),
+    delete: (sourceId, id, _start, scope) =>
+      accounts
+        .blockRevision(sourceId, id)
+        .pipe(Effect.flatMap((revision) => accounts.deleteEvent(sourceId, id, scope, undefined, revision))),
+  }
+  return (sourceId) => (isMacSource(sourceId) ? macWriter : isICloudSource(sourceId) ? icloudWriter : accountWriter)
 }
 
 /**
@@ -171,6 +183,19 @@ const accountsLayer = (
       const signals = yield* Signals
       return yield* createAccountService(yield* AccountFile, {
         providers: yield* ProviderAdapters,
+        ...(testMode?.icloudUrl === undefined
+          ? {}
+          : {
+              icloud: {
+                send: async (input: string | URL | Request, init?: RequestInit) => {
+                  const target = new URL(testMode.icloudUrl ?? '')
+                  target.pathname = new URL(input instanceof Request ? input.url : input).pathname
+                  return fetch(target, init)
+                },
+                scheduling: { organize: true, reply: true, move: true, recurringReply: true },
+                pollMs: 1_000,
+              },
+            }),
         openBrowser: (yield* SignIn).open,
         events: yield* EventDb,
         // Tests change the fake Google server directly and expect the window to follow at once.

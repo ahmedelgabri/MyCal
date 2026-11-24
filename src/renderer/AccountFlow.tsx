@@ -8,7 +8,7 @@ import type { CalendarEvent, FeedPreview, MacCalendars } from '../shared/types'
 import { startOfDay } from './dates'
 import { openColorPicker } from './Dialogs'
 import { listen, useScoped, useLatestRun } from './dom-effects'
-import { FlowDialog, type PickGroup } from './kit/forms/account-flow/parts'
+import { FlowDialog, FlowShell, type PickGroup } from './kit/forms/account-flow/parts'
 import {
   FewSettingsStep,
   type Frame,
@@ -26,6 +26,7 @@ import {
   TipsStep,
 } from './kit/forms/account-flow/steps'
 import { GUIDE_URL } from './kit/forms/GoogleForm'
+import { ICloudForm } from './kit/forms/ICloudForm'
 import { addDays, startOfWeek } from './panning'
 import { openPopup } from './popup'
 import { registry } from './registry'
@@ -51,6 +52,7 @@ type Step =
   | { at: 'google-project' }
   | { at: 'google-values'; id: string; secret: string; error?: string }
   | { at: 'google-waiting' }
+  | { at: 'icloud' }
   | { at: 'google-refused'; answer: string }
   | { at: 'link'; link: string; reading: boolean; found?: FeedPreview; name?: string; color?: string; wrong?: string }
   | { at: 'look' }
@@ -72,6 +74,7 @@ function pathOf(source: Source, known: { mac: boolean; client: boolean }, firstR
       ['google-waiting', 'google-refused'],
       ['pick'],
     ],
+    icloud: [['icloud'], ['pick']],
     link: [['link']],
   }
   return [['start'], ...own[source], ...(firstRun ? [['look'] as Place, ['settings'] as Place, ['tips'] as Place] : [])]
@@ -101,12 +104,12 @@ const macGroups = (): PickGroup[] => {
   })
 }
 
-const googleGroups = (sources: Sources, accountId: string): PickGroup[] =>
+const accountGroups = (sources: Sources, accountId: string): PickGroup[] =>
   (registry.get(accountsAnswer)?.accounts ?? [])
     .filter((account) => account.id === accountId)
     .map((account) => ({
       name: account.email,
-      detail: 'Google',
+      detail: account.provider === 'icloud' ? 'iCloud' : 'Google',
       calendars: account.calendars.map(({ id, title }) => ({ id, name: title, color: sources.colorOf(id) })),
     }))
 
@@ -210,7 +213,7 @@ function Steps({
     })
     const account = yield* request(async () => window.calendar.addAccount('google'))
     yield* request(deps.refreshAccounts)
-    pick(googleGroups(sources, account.id), `In ${account.email}.`)
+    pick(accountGroups(sources, account.id), `In ${account.email}.`)
   }).pipe(
     Effect.catchTag('RequestFailed', (error) =>
       Effect.sync(() => {
@@ -332,6 +335,7 @@ function Steps({
             setSource(picked)
             // macOS gave the calendars before: there is nothing to ask, only which ones to show.
             if (picked === 'mac' && known.mac) askMac(false)
+            else if (picked === 'icloud') setStep({ at: 'icloud' })
             else setStep(picked === 'mac' ? { at: 'mac-ask' } : { at: 'link', link: '', reading: false })
           }
         }}
@@ -381,6 +385,34 @@ function Steps({
       />
     )
   }
+  if (step.at === 'icloud') {
+    return (
+      <FlowShell
+        {...frame(toStart)}
+        back={{ label: 'Back', run: toStart }}
+        head="iCloud Calendar"
+        sub="Direct connection"
+        title="Connect directly to iCloud"
+        lead="MyCal checks the password by reading one of your calendars before saving it."
+      >
+        <ICloudForm
+          onConnected={(account) => {
+            latest(
+              request(deps.refreshAccounts).pipe(
+                Effect.tap(() =>
+                  Effect.sync(() => {
+                    pick(accountGroups(sources, account.id), `In ${account.email}.`)
+                  }),
+                ),
+                Effect.catchTag('RequestFailed', failedOn(step)),
+              ),
+            )
+          }}
+        />
+      </FlowShell>
+    )
+  }
+
   if (step.at === 'google-project') {
     return (
       <GoogleProjectStep

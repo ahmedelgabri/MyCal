@@ -1,5 +1,5 @@
 import { meetingLink } from '../shared/meeting'
-import { isMacSource } from '../shared/sources'
+import { canReplyTo } from '../shared/sources'
 import type { CalendarChoice, CalendarEvent, ContextMenuItem, InviteReply, WorkingLocation } from '../shared/types'
 import { canDelete } from './editing'
 
@@ -47,7 +47,7 @@ export function eventMenu(event: CalendarEvent, context: EventMenuContext): Cont
   else if (context.blockTargets.length > 0) items.push({ id: 'block', label: 'Block on…', icon: 'calendar' })
   if (event.url !== undefined && event.url !== '') items.push({ id: 'copy-link', label: 'Copy link', icon: 'link' })
   // macOS does not let apps answer invitations, so only Google events can be answered.
-  if (event.response !== undefined && !isMacSource(event.sourceId)) {
+  if (canReplyTo(event)) {
     items.push(
       SEPARATOR,
       { heading: true, label: 'Going?' },

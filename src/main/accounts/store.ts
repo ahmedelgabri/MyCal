@@ -15,7 +15,7 @@ const StoredAccounts = Schema.mutable(
   Schema.Array(
     Schema.Struct({
       ...AccountSchema.fields,
-      /** Encrypted refresh token. */
+      /** Encrypted OAuth refresh token or iCloud app-specific password. */
       secret: Schema.String,
     }),
   ),
@@ -23,16 +23,16 @@ const StoredAccounts = Schema.mutable(
 
 export interface AccountStore {
   list: () => Effect.Effect<Account[], StoreFailed>
-  getRefreshToken: (id: string) => Effect.Effect<string, StoreFailed | KeychainFailed | UnknownAccount>
-  save: (account: Account, refreshToken: string) => Effect.Effect<void, StoreFailed | KeychainFailed>
+  getSecret: (id: string) => Effect.Effect<string, StoreFailed | KeychainFailed | UnknownAccount>
+  save: (account: Account, plain: string) => Effect.Effect<void, StoreFailed | KeychainFailed>
   remove: (id: string) => Effect.Effect<void, StoreFailed>
 }
 
 export function createAccountStore(file: string, { encrypt, decrypt }: Codec): AccountStore {
   const accounts = makeJsonFile(file, StoredAccounts, [], 0o600)
 
-  const save = (account: Account, refreshToken: string): Effect.Effect<void, StoreFailed | KeychainFailed> =>
-    encrypt(refreshToken).pipe(
+  const save = (account: Account, plain: string): Effect.Effect<void, StoreFailed | KeychainFailed> =>
+    encrypt(plain).pipe(
       Effect.flatMap((secret) =>
         accounts.update((list) => [...list.filter((a) => a.id !== account.id), { ...account, secret }]),
       ),
@@ -41,7 +41,7 @@ export function createAccountStore(file: string, { encrypt, decrypt }: Codec): A
   return {
     list: () => accounts.read.pipe(Effect.map((list) => list.map(({ secret: _secret, ...account }) => account))),
 
-    getRefreshToken: (id) =>
+    getSecret: (id) =>
       Effect.gen(function* () {
         const stored = (yield* accounts.read).find((a) => a.id === id)
         if (!stored) return yield* new UnknownAccount({ id, message: `Unknown account: ${id}` })

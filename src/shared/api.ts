@@ -7,6 +7,7 @@ import {
   EventChangeSchema,
   EventFieldsSchema,
   EventKeySchema,
+  EventIntentSchema,
   GoogleClientSchema,
   ImportedEventSchema,
   InviteReplySchema,
@@ -27,6 +28,7 @@ import type {
   EventChange,
   EventFields,
   EventKey,
+  EventIntent,
   EventsResult,
   GoogleClient,
   GoogleClientStatus,
@@ -49,6 +51,7 @@ export interface CalendarApi {
   /** Accounts with their calendars. Fetches each account's calendar list from its provider. */
   listAccounts(): Promise<AccountsResult>
   addAccount(provider: Provider): Promise<Account>
+  connectICloud(email: string, password: string, reconnectId?: string): Promise<Account>
   removeAccount(id: string): Promise<void>
   /** Signs in again to an account that is signed out. Opens the browser; resolves when the sign-in is done. */
   reconnectAccount(id: string): Promise<void>
@@ -62,7 +65,14 @@ export interface CalendarApi {
   /** Returns warnings about blocks that could not follow; the event itself was changed. */
   updateEvent(change: EventChange): Promise<string[]>
   /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. Returns block warnings. */
-  deleteEvent(sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean): Promise<string[]>
+  deleteEvent(
+    sourceId: string,
+    id: string,
+    start: string,
+    scope: EditScope,
+    notifyGuests?: boolean,
+    revision?: string,
+  ): Promise<string[]>
   /**
    * Shows another person's calendar next to the user's, by its mail address. Without sharing, Google
    * only gives when the person is busy. `saved` keeps it in the sidebar for the next start.
@@ -104,9 +114,9 @@ export interface CalendarApi {
   /** Changes one day's Google working location entry, or removes it for that day with null. */
   setWorkingLocation(event: EventKey, change: WorkingLocationChange | null): Promise<void>
   /** Answers an invitation on a Google calendar, for one occurrence or the series, with an optional note. */
-  respond(event: EventKey, reply: InviteReply, scope: EditScope, note?: string): Promise<void>
+  respond(event: EventIntent, reply: InviteReply, scope: EditScope, note?: string): Promise<void>
   /** Moves an event to another calendar of the same account, or between calendars on this Mac. */
-  moveEvent(event: EventKey, start: string, targetSourceId: string): Promise<void>
+  moveEvent(event: EventIntent, start: string, targetSourceId: string): Promise<void>
   /** Creates a linked block for `source` on another calendar. */
   blockEvent(source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode): Promise<void>
   removeBlock(block: EventKey, start: string): Promise<void>
@@ -196,6 +206,7 @@ export type CalendarBridge = {
 export const channels = {
   listAccounts: 'accounts:list',
   addAccount: 'accounts:add',
+  connectICloud: 'accounts:connect-icloud',
   removeAccount: 'accounts:remove',
   reconnectAccount: 'accounts:reconnect',
   onAccountsChanged: 'accounts:changed',
@@ -279,13 +290,14 @@ const { String: Text, Boolean: Flag, Number: Count } = Schema
 export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarApi[K]>> } = {
   listAccounts: args(),
   addAccount: args(ProviderSchema),
+  connectICloud: args(Text, Text, Schema.optional(Text)),
   removeAccount: args(Text),
   reconnectAccount: args(Text),
   reopenSignIn: args(),
   events: args(Text, Text),
   createEvent: args(Text, EventFieldsSchema),
   updateEvent: args(EventChangeSchema),
-  deleteEvent: args(Text, Text, Text, EditScopeSchema, Schema.optional(Flag)),
+  deleteEvent: args(Text, Text, Text, EditScopeSchema, Schema.optional(Flag), Schema.optional(Text)),
   lookUpPerson: args(Text, Flag),
   removePerson: args(Text),
   savePerson: args(Text),
@@ -303,8 +315,8 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   openLocationPrivacySettings: args(),
   searchContacts: args(Text),
   setWorkingLocation: args(EventKeySchema, Schema.NullOr(WorkingLocationChangeSchema)),
-  respond: args(EventKeySchema, InviteReplySchema, EditScopeSchema, Schema.optional(Text)),
-  moveEvent: args(EventKeySchema, Text, Text),
+  respond: args(EventIntentSchema, InviteReplySchema, EditScopeSchema, Schema.optional(Text)),
+  moveEvent: args(EventIntentSchema, Text, Text),
   blockEvent: args(EventKeySchema, EventFieldsSchema, Text, BlockModeSchema),
   removeBlock: args(EventKeySchema, Text),
   macCalendars: args(),

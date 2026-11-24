@@ -55,7 +55,7 @@ describe('account store', () => {
 
       const reopened = createAccountStore(file, reversingCodec)
       expect(yield* reopened.list()).toEqual([personal])
-      expect(yield* reopened.getRefreshToken(personal.id)).toBe('refresh-123')
+      expect(yield* reopened.getSecret(personal.id)).toBe('refresh-123')
       expect(yield* fileText).not.toContain('refresh-123')
     }),
   )
@@ -67,7 +67,7 @@ describe('account store', () => {
       yield* store.save(work, 'new')
 
       expect(yield* store.list()).toEqual([work])
-      expect(yield* store.getRefreshToken(work.id)).toBe('new')
+      expect(yield* store.getSecret(work.id)).toBe('new')
     }),
   )
 
@@ -77,7 +77,7 @@ describe('account store', () => {
 
       const store = createAccountStore(file, rotatedCodec)
 
-      expect(yield* store.getRefreshToken(personal.id)).toBe('refresh-123')
+      expect(yield* store.getSecret(personal.id)).toBe('refresh-123')
       expect(yield* fileText).toContain('v2:')
       expect(yield* store.list()).toEqual([personal])
     }),
@@ -89,15 +89,12 @@ describe('account store', () => {
       const store = createAccountStore(file, rotatedCodec)
 
       // Each read of the old token saves it again, while another account signs in.
-      yield* Effect.all(
-        [...Array.from({ length: 5 }, () => store.getRefreshToken(personal.id)), store.save(work, 'b')],
-        {
-          concurrency: 'unbounded',
-        },
-      )
+      yield* Effect.all([...Array.from({ length: 5 }, () => store.getSecret(personal.id)), store.save(work, 'b')], {
+        concurrency: 'unbounded',
+      })
 
       expect(yield* store.list()).toEqual(expect.arrayContaining([personal, work]))
-      expect(yield* store.getRefreshToken(work.id)).toBe('b')
+      expect(yield* store.getSecret(work.id)).toBe('b')
     }),
   )
 
@@ -109,7 +106,7 @@ describe('account store', () => {
       yield* store.remove(work.id)
 
       expect(yield* store.list()).toEqual([personal])
-      expect(yield* Effect.flip(store.getRefreshToken(work.id))).toBeInstanceOf(UnknownAccount)
+      expect(yield* Effect.flip(store.getSecret(work.id))).toBeInstanceOf(UnknownAccount)
     }),
   )
 })

@@ -14,6 +14,7 @@ import { errorMessage } from './settle'
 export interface TestMode {
   userData: string
   google: GoogleEndpoints
+  icloudUrl?: string
   googleClient: GoogleClient | null
   helper: string
   /** Where the stand-in publishes MyCal's Homebrew cask, and the version this run claims to be. */
@@ -42,16 +43,19 @@ export function readTestMode(
 
   const userData = env['MYCAL_E2E_USER_DATA'] ?? ''
   const googleUrl = env['MYCAL_E2E_GOOGLE_URL'] ?? ''
+  const icloudUrl = env['MYCAL_E2E_ICLOUD_URL']
   const helper = env['MYCAL_E2E_HELPER'] ?? ''
   if (!path.isAbsolute(userData) || !isInside(userData, options.tmpdir)) {
     throw new Error(`MYCAL_E2E_USER_DATA must be a folder inside ${options.tmpdir}`)
   }
   if (!isLoopback(googleUrl)) throw new Error('MYCAL_E2E_GOOGLE_URL must be a local address')
+  if (icloudUrl !== undefined && !isLoopback(icloudUrl)) throw new Error('MYCAL_E2E_ICLOUD_URL must be a local address')
   if (!path.isAbsolute(helper)) throw new Error('MYCAL_E2E_HELPER must be an absolute path')
 
   return {
     userData,
     helper,
+    icloudUrl,
     google: {
       api: `${googleUrl}/calendar/v3`,
       people: `${googleUrl}/people/v1`,

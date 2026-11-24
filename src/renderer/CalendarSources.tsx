@@ -21,7 +21,7 @@ export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onL
   const [query, setQuery] = useState('')
   const suggestions = useContactSuggestions(query)
   // A person's calendar is read through an account, so without one there is nobody to look up.
-  if (accounts.length === 0) return null
+  if (!accounts.some((account) => account.provider === 'google')) return null
   return <PersonSearchView suggestions={suggestions} onQuery={setQuery} onLookUpPerson={onLookUpPerson} />
 }
 

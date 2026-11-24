@@ -5,8 +5,8 @@ import { Cause, Context, Effect, Fiber, ManagedRuntime, Schema, Semaphore } from
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, type OpenDialogOptions } from 'electron'
 
 import { channels, REQUEST_ARGS, type Answer, type CalendarApi, type Request } from '../shared/api'
-import { DesktopFailed, NotSupported, sendable, StoreFailed } from '../shared/errors'
-import { canMoveBetween, isFeedSource, isMacSource } from '../shared/sources'
+import { DesktopFailed, InvalidInput, NotSupported, sendable, StoreFailed } from '../shared/errors'
+import { canMoveBetween, isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
 import type {
   BlockMode,
   Contact,
@@ -15,6 +15,7 @@ import type {
   EventChange,
   EventFields,
   EventKey,
+  EventIntent,
   EventsResult,
   GoogleClient,
   ImportResult,
@@ -146,7 +147,10 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     ipcMain.handle(channels[name], async (_event, ...args: unknown[]) =>
       runtime.runPromise(
         checked(args).pipe(
-          Effect.orDie,
+          (decoded) =>
+            name === 'connectICloud'
+              ? decoded.pipe(Effect.mapError(() => new InvalidInput({ message: 'Invalid iCloud sign-in details.' })))
+              : decoded.pipe(Effect.orDie),
           Effect.flatMap((given) => answer(...given)),
           // A file MyCal cannot read or write is for the problem report, as it was when it threw.
           Effect.tapError((error) =>
@@ -207,6 +211,9 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   runtime.runFork(every(testMode ? TEST_SYNC_MS : SYNC_MS, accounts.syncChanges()))
   handle('listAccounts', () => accounts.list().pipe(Effect.tap(() => Effect.sync(fillStore))))
   handle('addAccount', (provider: Provider) => accounts.add(provider))
+  handle('connectICloud', (email, password, reconnectId) =>
+    accounts.connectICloud(email, password, reconnectId).pipe(Effect.tap(() => Effect.sync(fillStore))),
+  )
   handle('removeAccount', (id: string) =>
     Effect.gen(function* () {
       yield* accounts.remove(id)
@@ -268,7 +275,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     fillStore()
     signals.emit('eventsChanged')
     yield* Effect.all(
-      [reported(accounts.syncChanges(), { defectsOnly: true }), reported(feeds.refresh(), { defectsOnly: true })],
+      [reported(accounts.syncChanges(true), { defectsOnly: true }), reported(feeds.refresh(), { defectsOnly: true })],
       { concurrency: 'unbounded', discard: true },
     )
   })
@@ -280,6 +287,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   handle('createEvent', (sourceId: string, fields: EventFields) =>
     Effect.gen(function* () {
       if (isMacSource(sourceId)) return yield* mac.createEvent(sourceId, fields)
+      if (isICloudSource(sourceId)) return yield* accounts.createEvent(sourceId, fields)
       const write: PendingWrite = {
         kind: 'create',
         sourceId,
@@ -365,6 +373,10 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   )
   handle('updateEvent', (change: EventChange) =>
     Effect.gen(function* () {
+      if (isICloudSource(change.sourceId)) {
+        yield* accounts.updateEvent(change)
+        return yield* blocks.follow(change)
+      }
       if (!isMacSource(change.sourceId)) {
         yield* writes.add({ kind: 'update', change })
         return []
@@ -379,22 +391,28 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       return warnings
     }),
   )
-  handle('deleteEvent', (sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean) =>
-    Effect.gen(function* () {
-      if (isMacSource(sourceId)) {
-        yield* mac.deleteEvent(id, start, scope)
-        return yield* blocks.forget({ sourceId, id }, start)
-      }
-      yield* writes.add({
-        kind: 'delete',
-        sourceId,
-        id,
-        start,
-        scope,
-        ...(notifyGuests === true ? { notifyGuests } : {}),
-      })
-      return []
-    }),
+  handle(
+    'deleteEvent',
+    (sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean, revision?: string) =>
+      Effect.gen(function* () {
+        if (isMacSource(sourceId)) {
+          yield* mac.deleteEvent(id, start, scope)
+          return yield* blocks.forget({ sourceId, id }, start)
+        }
+        if (isICloudSource(sourceId)) {
+          yield* accounts.deleteEvent(sourceId, id, scope, notifyGuests, revision)
+          return yield* blocks.forget({ sourceId, id }, start)
+        }
+        yield* writes.add({
+          kind: 'delete',
+          sourceId,
+          id,
+          start,
+          scope,
+          ...(notifyGuests === true ? { notifyGuests } : {}),
+        })
+        return []
+      }),
   )
   handle('setContactSuggestions', (enabled: boolean) => accounts.setContactSuggestions(enabled))
   // A search waits for an answer from macOS that is still to come: the window asks again at each start,
@@ -455,19 +473,22 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   handle('setWorkingLocation', (event: EventKey, change: WorkingLocationChange | null) =>
     writes.drain.pipe(Effect.andThen(accounts.setWorkingLocation(event.sourceId, event.id, change))),
   )
-  handle('respond', (event: EventKey, reply: InviteReply, scope: EditScope, note?: string) =>
-    isMacSource(event.sourceId)
-      ? Effect.fail(new NotSupported({ message: 'macOS does not let apps answer invitations. Answer in Calendar.' }))
-      : writes.drain.pipe(Effect.andThen(accounts.respond(event.sourceId, event.id, reply, scope, note))),
-  )
-  handle('moveEvent', (event: EventKey, start: string, targetSourceId: string) =>
+  handle('respond', (event: EventIntent, reply: InviteReply, scope: EditScope, note?: string) => {
+    if (isMacSource(event.sourceId))
+      return Effect.fail(
+        new NotSupported({ message: 'macOS does not let apps answer invitations. Answer in Calendar.' }),
+      )
+    const replyNow = accounts.respond(event.sourceId, event.id, reply, scope, note, event.revision)
+    return isICloudSource(event.sourceId) ? replyNow : writes.drain.pipe(Effect.andThen(replyNow))
+  })
+  handle('moveEvent', (event: EventIntent, start: string, targetSourceId: string) =>
     Effect.gen(function* () {
       if (!canMoveBetween(event.sourceId, targetSourceId)) {
         return yield* new NotSupported({
           message: 'Events can only move between calendars of one account, or between calendars on this Mac.',
         })
       }
-      yield* writes.drain
+      if (!isICloudSource(event.sourceId)) yield* writes.drain
       const id = yield* writerFor(event.sourceId).move(event, start, targetSourceId)
       // The editor changes the time first, and that gave a Mac event a new ID, the one its blocks are linked by.
       const current = isMacSource(event.sourceId) ? { ...event, id: occurrenceId(event.id, start) } : event
@@ -527,6 +548,13 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     )
     const sync = accounts.syncStatus()
     const waiting = yield* writes.pending()
+    const byProvider = Map.groupBy(listed.accounts, ({ provider }) => provider)
+    const counts = (provider: Provider): { accounts: number; calendars: number } => {
+      const group = byProvider.get(provider) ?? []
+      return { accounts: group.length, calendars: group.reduce((count, { calendars }) => count + calendars.length, 0) }
+    }
+    const google = counts('google')
+    const icloud = counts('icloud')
     yield* desktop.copy(
       debugReport(
         {
@@ -536,8 +564,10 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
           macOS: process.getSystemVersion(),
           Chip: process.arch,
           'Google client': client.source,
-          'Google accounts': listed.accounts.length,
-          'Google calendars': listed.accounts.reduce((count, account) => count + account.calendars.length, 0),
+          'Google accounts': google.accounts,
+          'Google calendars': google.calendars,
+          'iCloud accounts': icloud.accounts,
+          'iCloud calendars': icloud.calendars,
           'Mac calendar access': macCalendars.access,
           'Mac calendars': macCalendars.calendars.length,
           Sync: sync.state,

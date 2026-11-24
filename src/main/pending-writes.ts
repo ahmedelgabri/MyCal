@@ -1,6 +1,7 @@
 import { Cause, Effect, Fiber, Schema } from 'effect'
 
-import { ApiError, Offline, SignedOutError, SignInExpiredError, type StoreFailed } from '../shared/errors'
+import { ApiError, NotSupported, Offline, SignedOutError, SignInExpiredError, type StoreFailed } from '../shared/errors'
+import { isICloudSource } from '../shared/sources'
 import {
   EditScopeSchema,
   EventChangeSchema,
@@ -140,7 +141,7 @@ interface QueueDeps {
 
 export interface WriteQueue {
   /** Keeps the write and starts sending at once. */
-  add: (write: PendingWrite) => Effect.Effect<void, StoreFailed>
+  add: (write: PendingWrite) => Effect.Effect<void, StoreFailed | NotSupported>
   /** Tries the writes that are waiting, in order. Run it when a connection may be back. */
   drain: Effect.Effect<void, StoreFailed>
   pending: () => Effect.Effect<PendingWrite[], StoreFailed>
@@ -181,7 +182,7 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
     for (;;) {
       const next = (yield* store.pendingWrites()).find(({ write }) => !waiting.has(accountOf(write)))
       if (!next) return
-      const sent = yield* send(next)
+      const sent = isICloudSource(accountOf(next.write)) ? 'settled' : yield* send(next)
       if (sent === 'offline') return
       if (sent === 'waits') {
         waiting.add(accountOf(next.write))
@@ -203,9 +204,17 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
   })
 
   return {
-    add: (write) => store.addPendingWrite(write).pipe(Effect.andThen(Effect.forkDetach(drain)), Effect.asVoid),
+    add: (write) =>
+      isICloudSource(accountOf(write))
+        ? Effect.fail(new NotSupported({ message: 'iCloud writes require a connection and are not queued.' }))
+        : store.addPendingWrite(write).pipe(Effect.andThen(Effect.forkDetach(drain)), Effect.asVoid),
     drain,
-    pending: () => store.pendingWrites().pipe(Effect.map((queued) => queued.map(({ write }) => write))),
+    pending: () =>
+      store
+        .pendingWrites()
+        .pipe(
+          Effect.map((queued) => queued.map(({ write }) => write).filter((write) => !isICloudSource(accountOf(write)))),
+        ),
     forget: (accountId) =>
       store.pendingWrites().pipe(
         Effect.flatMap((queued) =>

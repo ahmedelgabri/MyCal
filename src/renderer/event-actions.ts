@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 
-import { canMoveBetween, isMacSource } from '../shared/sources'
+import { canMoveBetween, isICloudSource, isMacSource } from '../shared/sources'
 import type {
   CalendarChoice,
   CalendarEvent,
@@ -63,7 +63,12 @@ const scopeFor = (event: CalendarEvent, kind: 'change' | 'delete' | 'reply'): Ef
 
 /** Recurring events ask "this or all"; single events ask for a plain confirmation. */
 const deleteScope = (event: CalendarEvent): Effect.Effect<EditScope, Cancelled> =>
-  event.recurring ? scopeFor(event, 'delete') : confirmed(`Delete “${event.title}”?`, 'Delete').pipe(Effect.as('this'))
+  event.recurring && event.deleteScope === undefined
+    ? scopeFor(event, 'delete')
+    : confirmed(
+        event.deleteScope === 'all' ? `Delete the whole series “${event.title}”?` : `Delete “${event.title}”?`,
+        'Delete',
+      ).pipe(Effect.as(event.deleteScope ?? 'this'))
 
 const hasGuests = (fields?: EventFields): boolean => (fields?.guests?.length ?? 0) > 0
 
@@ -75,11 +80,12 @@ const withGuestEmail = (
   sourceId: string,
   fields: EventFields,
   previous?: EventFields,
+  meeting = false,
 ): Effect.Effect<EventFields, Cancelled> =>
-  isMacSource(sourceId) || !(hasGuests(fields) || hasGuests(previous))
+  isMacSource(sourceId) || !(meeting || hasGuests(fields) || hasGuests(previous))
     ? Effect.succeed(fields)
-    : answer(async () => askEmailGuests(previous ? 'change' : 'invite')).pipe(
-        Effect.map((send) => (send ? fields : { ...fields, notifyGuests: false })),
+    : answer(async () => askEmailGuests(previous ? 'change' : 'invite', isICloudSource(sourceId))).pipe(
+        Effect.map((send) => (isICloudSource(sourceId) || !send ? { ...fields, notifyGuests: send } : fields)),
       )
 
 const update = (event: CalendarEvent, fields: EventFields, scope: EditScope): Effect.Effect<string[], RequestFailed> =>
@@ -87,6 +93,7 @@ const update = (event: CalendarEvent, fields: EventFields, scope: EditScope): Ef
     window.calendar.updateEvent({
       sourceId: event.sourceId,
       id: event.id,
+      revision: event.revision,
       previous: fieldsOf(event),
       fields,
       scope,
@@ -143,10 +150,15 @@ export function createEventActions(deps: Deps): EventActions {
 
   /** The event's own calendar plus those it can move to. Recurring events and blocks stay where they are. */
   function moveDestinations(event: CalendarEvent): CalendarChoice[] {
-    if (event.recurring || event.blockOf) return []
+    if (event.recurring || event.blockOf || (isICloudSource(event.sourceId) && event.movable !== true)) return []
     return deps
       .writableCalendars()
-      .filter((choice) => choice.sourceId === event.sourceId || canMoveBetween(event.sourceId, choice.sourceId))
+      .filter(
+        (choice) =>
+          choice.sourceId === event.sourceId ||
+          (canMoveBetween(event.sourceId, choice.sourceId) &&
+            (!isICloudSource(event.sourceId) || choice.canMove === true)),
+      )
   }
 
   function blockTargets(event: CalendarEvent): CalendarChoice[] {
@@ -158,7 +170,7 @@ export function createEventActions(deps: Deps): EventActions {
       perform(
         Effect.gen(function* () {
           const scope = yield* scopeFor(event, 'change')
-          const asked = yield* withGuestEmail(event.sourceId, fields, fieldsOf(event))
+          const asked = yield* withGuestEmail(event.sourceId, fields, fieldsOf(event), event.scheduling)
           yield* send(update(event, asked, scope))
         }).pipe(Effect.tapError(() => Effect.sync(revert))),
       ),
@@ -167,7 +179,7 @@ export function createEventActions(deps: Deps): EventActions {
       perform(
         Effect.gen(function* () {
           yield* closePopover
-          const destinations = moveDestinations(event)
+          const destinations = isICloudSource(event.sourceId) ? [] : moveDestinations(event)
           // The rule lives on the series, not on the occurrence MyCal holds. Unread, it is left as it is.
           const repeat: CurrentRepeat = event.recurring
             ? yield* request(async () =>
@@ -180,13 +192,14 @@ export function createEventActions(deps: Deps): EventActions {
               fields: fieldsOf(event),
               sourceId: event.sourceId,
               repeat,
+              canInvite: deps.writableCalendars().find((choice) => choice.sourceId === event.sourceId)?.canInvite,
               ...(destinations.length > 1 ? { calendars: destinations } : {}),
             }),
           )
           const change = repeatChange(result.fields, repeat)
           // A new rule is a change to the whole series, so there is nothing to ask.
           const scope = change.series ? 'all' : yield* scopeFor(event, 'change')
-          const asked = yield* withGuestEmail(event.sourceId, change.fields, fieldsOf(event))
+          const asked = yield* withGuestEmail(event.sourceId, change.fields, fieldsOf(event), event.scheduling)
           // After the update the event starts at the new time; EventKit finds the occurrence by it.
           const moved = request(async () =>
             window.calendar.moveEvent({ sourceId: event.sourceId, id: event.id }, result.fields.start, result.sourceId),
@@ -206,15 +219,18 @@ export function createEventActions(deps: Deps): EventActions {
           const scope = yield* deleteScope(event)
           // Only the organizer emails the guests; deleting an invitation takes it off the user's calendar only.
           const tell =
-            event.editable && !isMacSource(event.sourceId) && hasGuests(fieldsOf(event))
-              ? yield* answer(async () => askEmailGuests('delete'))
+            !isMacSource(event.sourceId) &&
+            (event.scheduling === true || (event.editable && hasGuests(fieldsOf(event))))
+              ? yield* answer(async () => askEmailGuests('delete', isICloudSource(event.sourceId)))
               : false
           deps.deleteLater({
             event,
             scope,
             send: settle(
               send(
-                request(async () => window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope, tell)),
+                request(async () =>
+                  window.calendar.deleteEvent(event.sourceId, event.id, event.start, scope, tell, event.revision),
+                ),
               ),
             ),
           })
@@ -231,7 +247,11 @@ export function createEventActions(deps: Deps): EventActions {
           Effect.andThen(
             send(
               request(async () =>
-                window.calendar.moveEvent({ sourceId: event.sourceId, id: event.id }, event.start, targetSourceId),
+                window.calendar.moveEvent(
+                  { sourceId: event.sourceId, id: event.id, revision: event.revision },
+                  event.start,
+                  targetSourceId,
+                ),
               ),
             ),
           ),
@@ -255,7 +275,12 @@ export function createEventActions(deps: Deps): EventActions {
           yield* closePopover
           yield* send(
             request(async () =>
-              window.calendar.respond({ sourceId: event.sourceId, id: event.id }, reply, scope, note),
+              window.calendar.respond(
+                { sourceId: event.sourceId, id: event.id, revision: event.revision },
+                reply,
+                scope,
+                note,
+              ),
             ),
           )
         }),
@@ -265,7 +290,11 @@ export function createEventActions(deps: Deps): EventActions {
       perform(
         Effect.gen(function* () {
           yield* closePopover
-          const copy = yield* withGuestEmail(event.sourceId, fieldsOf(event))
+          const fields = fieldsOf(event)
+          const copy = yield* withGuestEmail(
+            event.sourceId,
+            isICloudSource(event.sourceId) ? { ...fields, guests: undefined } : fields,
+          )
           yield* send(request(async () => window.calendar.createEvent(event.sourceId, copy)))
         }),
       ),

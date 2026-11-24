@@ -49,7 +49,7 @@ function start(
 ): Effect.Effect<{ service: AccountService; statuses: SyncStatus[] }, StoreFailed> {
   const accounts: AccountStore = {
     list: () => Effect.succeed(signedIn),
-    getRefreshToken: () => Effect.succeed('refresh-token'),
+    getSecret: () => Effect.succeed('refresh-token'),
     save: vi.fn<AccountStore['save']>(() => Effect.void),
     remove: vi.fn<AccountStore['remove']>(() => Effect.void),
   }

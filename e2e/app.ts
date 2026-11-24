@@ -106,6 +106,7 @@ function defaultCalendars(): FakeCalendar[] {
 
 interface Fixtures {
   google: FakeGoogle
+  icloudUrl: string | undefined
   /** False starts MyCal as a downloaded build: without a Google client ID and secret. */
   hasGoogleClient: boolean
   /** What macOS Calendar holds at the start. By default MyCal has no access to it. */
@@ -116,6 +117,7 @@ interface Fixtures {
   welcome: boolean
   /** The file the fake helper reads; writing it is a change in macOS Calendar. */
   macFile: string
+  launchApp: () => Promise<ElectronApplication>
   app: ElectronApplication
   page: Page
   /** Errors the page reported; every test fails if any are left at the end. */
@@ -157,6 +159,7 @@ export const test = base.extend<Fixtures>({
   hasGoogleClient: [true, { option: true }],
   welcome: [false, { option: true }],
   appVersion: [undefined, { option: true }],
+  icloudUrl: [undefined, { option: true }],
   macCalendar: [{ status: 'notDetermined', calendars: [], events: [], writes: [] }, { option: true }],
 
   macFile: async ({ macCalendar }, use) => {
@@ -167,23 +170,30 @@ export const test = base.extend<Fixtures>({
     await rm(folder, { recursive: true, force: true })
   },
 
-  app: async ({ google, hasGoogleClient, macFile, appVersion }, use, testInfo) => {
+  launchApp: async ({ google, hasGoogleClient, macFile, appVersion, icloudUrl }, use) => {
     const userData = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-'))
+    await use(async () =>
+      electron.launch({
+        args: [ROOT],
+        cwd: ROOT,
+        env: {
+          ...process.env,
+          MYCAL_E2E: '1',
+          MYCAL_E2E_USER_DATA: userData,
+          MYCAL_E2E_GOOGLE_URL: google.url,
+          ...(icloudUrl === undefined ? {} : { MYCAL_E2E_ICLOUD_URL: icloudUrl }),
+          MYCAL_E2E_HELPER: path.join(ROOT, 'e2e', 'fake-helper.ts'),
+          MYCAL_E2E_MAC_DATA: macFile,
+          MYCAL_E2E_GOOGLE_CLIENT: hasGoogleClient ? 'built-in' : 'none',
+          ...(appVersion === undefined ? {} : { MYCAL_E2E_VERSION: appVersion }),
+        },
+      }),
+    )
+    await rm(userData, { recursive: true, force: true })
+  },
 
-    const app = await electron.launch({
-      args: [ROOT],
-      cwd: ROOT,
-      env: {
-        ...process.env,
-        MYCAL_E2E: '1',
-        MYCAL_E2E_USER_DATA: userData,
-        MYCAL_E2E_GOOGLE_URL: google.url,
-        MYCAL_E2E_HELPER: path.join(ROOT, 'e2e', 'fake-helper.ts'),
-        MYCAL_E2E_MAC_DATA: macFile,
-        MYCAL_E2E_GOOGLE_CLIENT: hasGoogleClient ? 'built-in' : 'none',
-        ...(appVersion === undefined ? {} : { MYCAL_E2E_VERSION: appVersion }),
-      },
-    })
+  app: async ({ launchApp }, use, testInfo) => {
+    const app = await launchApp()
     // Playwright's `trace` option covers the browsers it starts, not Electron. A failure that happens only
     // in CI can then be seen step by step: CI keeps test-results/ when a test fails.
     await app.context().tracing.start({ screenshots: true, snapshots: true })
@@ -198,7 +208,6 @@ export const test = base.extend<Fixtures>({
       await app.context().tracing.stop(failed ? { path: testInfo.outputPath('trace.zip') } : {})
     }
     await app.close()
-    await rm(userData, { recursive: true, force: true })
   },
 
   page: async ({ app, pageErrors, welcome }, use) => {

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent, JSX } from 'react'
 
-import { isMacSource } from '../../../shared/sources'
+import { isICloudSource, isMacSource } from '../../../shared/sources'
 import type {
   AutoDecline,
   CalendarChoice,
@@ -36,6 +36,7 @@ export interface EditorOptions {
   fields: EventFields
   /** Calendars to pick from: any writable one when creating, or those an existing event can move to. */
   calendars?: CalendarChoice[]
+  canInvite?: boolean
   sourceId: string
   /** A new event: its type can be picked where the calendar allows it. */
   creating?: boolean
@@ -490,6 +491,11 @@ function MoreRows({ kind, values, set }: { kind: EventKind; values: FormValues; 
  * The form of an event: new or existing, and for a new one on a calendar that allows it, also out of
  * office, focus time and a working location. `close` gets the calendar and the fields to save.
  */
+const invitesAllowed = (sourceId: string, options: EditorOptions): boolean =>
+  !isMacSource(sourceId) &&
+  (!isICloudSource(sourceId) ||
+    (options.calendars?.find((choice) => choice.sourceId === sourceId)?.canInvite ?? options.canInvite) === true)
+
 export function EventForm({
   options,
   guestSuggestions,
@@ -537,9 +543,10 @@ export function EventForm({
   // Out of office and focus time always have a start and end time.
   const allDay = values.allDay && !declines
 
+  const canInvite = invitesAllowed(sourceId, options)
   const save = (): void => {
     try {
-      const invites = isMacSource(sourceId) ? { guests: [], guestDraft: '' } : {}
+      const invites = canInvite ? {} : { guests: [], guestDraft: '' }
       close({ sourceId, fields: fieldsFromForm({ ...values, ...invites, kind, allDay }) })
     } catch (err) {
       setError(err instanceof FormError ? err : new FormError('ends', (err as Error).message))
@@ -602,8 +609,7 @@ export function EventForm({
             <Row label="Location" icon={<Pin />}>
               <TextField type="text" aria-label="Location" placeholder="Add location" {...text('location')} />
             </Row>
-            {/* macOS does not let apps invite people; that is done in Calendar. */}
-            {!isMacSource(sourceId) && (
+            {canInvite && (
               <GuestFields
                 values={values}
                 set={set}

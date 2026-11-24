@@ -34,8 +34,10 @@ export function SignedOutBanner({
             </Button>
           }
         >
-          <strong>{account.email} is signed out.</strong> Its events may be out of date, and changes wait until you sign
-          in.
+          <strong>{account.email} is signed out.</strong>{' '}
+          {account.provider === 'icloud'
+            ? 'Its events may be out of date. Reconnect to make changes.'
+            : 'Its events may be out of date, and changes wait until you sign in.'}
         </Banner>
       ))}
     </>
