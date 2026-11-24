@@ -38,15 +38,18 @@ export function stackCopies(events: CalendarEvent[], { colorOf, orderOf }: Optio
     into.push(...from)
     for (const moved of from) groupOf.set(moved, into)
   }
-  const byUid = new Map<string, CalendarEvent>()
+  const byUid = Map.groupBy(
+    events.filter((event) => event.uid !== undefined),
+    (event) => `${event.uid}|${event.start}|${event.end}`,
+  )
+  for (const copies of byUid.values()) {
+    // Two occurrences can move to the same time. In that case UID and time cannot identify a copy.
+    const [first, ...rest] = copies
+    if (!first || new Set(copies.map(({ sourceId }) => sourceId)).size !== copies.length) continue
+    for (const other of rest) merge(first, other)
+  }
   const byId = new Map(events.map((event) => [drawnId(event), event]))
   for (const event of events) {
-    if (event.uid !== undefined) {
-      const key = `${event.uid}|${event.start}|${event.end}`
-      const first = byUid.get(key)
-      if (first) merge(first, event)
-      else byUid.set(key, event)
-    }
     const original = event.blockOf && byId.get(drawnId(event.blockOf))
     // A block that fell behind its original is at another time; the two then show apart.
     if (original && sameTime(original, event)) merge(original, event)

@@ -34,6 +34,14 @@ describe('stackCopies', () => {
     expect(stack([block, original])).toEqual(['1 of home,work', '0 of home,work'])
   })
 
+  it('leaves two occurrences at the same time in one calendar independently selectable', () => {
+    const sourceId = 'icloud:account/calendar'
+    const first = event(sourceId, { id: 'series.ics/2026-11-18T09:00:00.000Z', recurring: true })
+    const moved = event(sourceId, { id: 'series.ics/2026-11-25T09:00:00.000Z', recurring: true })
+    const other = event('mac:calendar')
+    expect(stack([first, moved, other])).toEqual([undefined, undefined, undefined])
+  })
+
   it('leaves alone what is not a copy: another time, another occurrence, no UID', () => {
     const later = { start: '2026-11-25T09:00:00.000Z', end: '2026-11-25T10:00:00.000Z' }
     expect(stack([event('work'), event('home', later), event('shared', { uid: undefined })])).toEqual([
