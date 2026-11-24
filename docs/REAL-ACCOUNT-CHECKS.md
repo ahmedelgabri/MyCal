@@ -1,8 +1,23 @@
 # Checks with real accounts
 
-The end-to-end tests run MyCal against a stand-in for Google and for macOS Calendar. They cannot show that real Google, real macOS prompts and real calendars behave the same. This list is what to try by hand, once, with an account where a mistake is acceptable. Each line says what to do and what should happen.
+The end-to-end tests run MyCal against stand-ins for Google, iCloud CalDAV and macOS Calendar. They cannot show that real Google, real macOS prompts and real calendars behave the same. This list is what to try by hand, once, with an account where a mistake is acceptable. Each line says what to do and what should happen.
 
 Use a throwaway calendar for anything that writes. Delete what you created when you are done.
+
+## Direct iCloud Calendar
+
+Run this section only with approved scratch accounts and, for scheduling, approved recipients. Use the [iCloud plan](icloud/icloud-caldav-rsvp.md) to record which actions the server and recipient both confirm.
+
+- [ ] **Connection:** create a MyCal app-specific password. Add the account in a signed build, verify owned and shared calendars, and confirm that an address outside `@icloud.com` works. Disconnect and confirm the local cache and credential are gone; revoke the password at Apple.
+- [ ] **Revocation and reconnect:** revoke while MyCal runs. Confirm that cached events remain, a permission refusal does not look like a revoked password, and reconnect restores the same calendar selections only for the original principal.
+- [ ] **Reads and reminders:** check an all-day event, a timed event across a clock change, rich notes, a meeting link, and a supported relative alarm. With the window closed, create an event far enough ahead to allow the background poll and check that its alert opens the right occurrence. Turn off notifications on a duplicate Mac calendar and check the result.
+- [ ] **Sync:** verify external creation, edits out of range, deletions, manual refresh, sleep/wake, and an offline restart. Compare the same dates on iCloud.com and MyCal.
+- [ ] **Ordinary edits:** create, duplicate, drag, resize, rename and delete. Confirm that renaming leaves alarms and Apple fields alone; change a resource externally while an edit form is open and confirm that MyCal refuses the old edit. Undo a delete before it is sent.
+- [ ] **Recurrence:** create a series in a named time zone before a clock change. Edit and delete an instance, move an instance into and out of the viewed range, and edit the whole series. Confirm that unrelated exceptions and unsupported rules remain intact.
+- [ ] **Imports and blocks:** import a guest-bearing file and a series with skipped dates. No guest should receive an invitation from the import. Make Busy and Details blocks in both directions between Google and direct iCloud; change and remove the originals.
+- [ ] **Organizer scheduling:** with the action enabled in a scratch build, create, rename, reschedule, add and remove guests, and cancel. Inspect the attendee copy and any messages. Verify what happens to previous replies and which actions affect recurring meetings.
+- [ ] **Attendee replies:** with the action enabled in a scratch build, answer and re-answer all three ways, from tests organized by both Google and iCloud. Inspect the organizer's copy, separate recurring replies, decline visibility, and calendar versus inbox delivery. A saved status alone is not enough.
+- [ ] **Move and calendar properties:** verify that a conditional move between two calendars preserves a guest-free event and rejects an existing destination. Check Apple calendar colors and default alarms before enabling server-side changes.
 
 ## Events
 

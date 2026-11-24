@@ -6,7 +6,7 @@
   MyCal
 </h1>
 
-A personal macOS calendar for several Google accounts and every calendar set up on the Mac. Its goal is to block time across calendars, with or without showing details. The UI is inspired by Notion Calendar.
+A personal macOS calendar for Google accounts, direct iCloud calendars and calendars set up on the Mac. Its goal is to block time across calendars, with or without showing details. The UI is inspired by Notion Calendar.
 
 <p>
   <picture>
@@ -66,6 +66,7 @@ MyCal asks where your calendars are. Pick one to start with; the others stay in 
 | --- | --- |
 | Calendars on this Mac | macOS asks for permission, then your iCloud, Exchange and other calendars show. |
 | Google | MyCal asks for a client ID and secret from a Google project of your own. [Google project](#google-project) has the steps; it takes about 10 minutes, once. |
+| iCloud | Connect directly with an Apple Account and a [MyCal app-specific password](https://support.apple.com/en-us/102654). |
 | Calendar from a link | Paste a calendar's private iCal link. It is read-only. |
 
 macOS also asks once for your login password, so MyCal can keep its key in the Keychain. Choose **Always Allow**.
@@ -112,7 +113,7 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 
 | File | What is in it | Encrypted |
 | --- | --- | --- |
-| `accounts.json` | Your account addresses and the Google refresh tokens | Tokens: yes |
+| `accounts.json` | Your account addresses, Google refresh tokens and iCloud app-specific passwords | Tokens and passwords: yes |
 | `google-client.json` | Your Google client ID and secret | Yes |
 | `events.db` | Events you looked at, yours and those of the people you added under People: titles, times, places, descriptions, guests and their answers. With guest suggestions on, also the names and mail addresses of your contacts | **No** |
 | `events.db`, calendars from links | The link of each, and the calendar's text as last fetched | Link: yes. Text: **no** |
@@ -134,6 +135,8 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 - Once a day, and at each start, MyCal fetches one public file from `raw.githubusercontent.com`: its Homebrew cask, to read the newest version. The request carries nothing about you or your calendars. "Tell me when a newer MyCal is out" in Settings turns it off.
 - MyCal has no server, no analytics, no crash reports and no telemetry.
 - Links in events open in your browser or mail app. Event descriptions come from other people, so MyCal shows them as text only and loads nothing from them.
+
+- For a direct iCloud account, MyCal sends the app-specific password and CalDAV requests only over HTTPS to Apple's approved iCloud CalDAV hosts. It keeps a local copy of normalized events for offline reading. It does not keep full CalDAV resources.
 
 ### Your Google project
 
@@ -183,7 +186,7 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 
 | To | Do this |
 | --- | --- |
-| Add calendars | **Add an account** in the sidebar takes you through it step by step: the calendars on this Mac, Google, or a calendar from a private iCal link (read-only, fetched every 15 minutes). |
+| Add calendars | **Add an account** in the sidebar takes you through it step by step: the calendars on this Mac, Google, direct iCloud, or a calendar from a private iCal link (read-only, fetched every 15 minutes). |
 | Show or hide one | Click it in the sidebar. A right-click has more: show only this one, color, notifications. |
 | Order them | Drag an account, or a calendar inside its account. Of the copies of one event, the calendar listed first is on top. |
 | See another person's calendar | Type their mail address in the field under the mini calendar. Without sharing you see only when they are busy. |
@@ -233,6 +236,8 @@ The single-key shortcuts can be changed in Settings. [docs/FEATURES.md](docs/FEA
 The "This Mac" section shows every calendar in macOS Calendar: iCloud, Exchange, CalDAV, subscribed and local calendars. Click "Connect calendars on this Mac" and allow access in the macOS prompt. If you refused, the section opens System Settings, Privacy & Security, Calendars.
 
 ## Known limits
+
+- **Direct iCloud:** MyCal can read cached calendars offline, but direct iCloud changes need a connection. Meetings are read-only in this preview. Use Apple Calendar to invite guests or reply. If a calendar appears both under iCloud and Calendars on this Mac, hide one copy and turn off its notifications in MyCal. When you disconnect, revoke MyCal's app-specific password in your Apple Account.
 
 - **Blocks only follow changes made in MyCal.** A change made in Google Calendar or macOS Calendar does not reach the block.
 - **Series edits and blocks.** For "All events", only the edited occurrence's block follows.

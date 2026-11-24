@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-24: Direct iCloud uses complete ranges and online conditional writes
+
+**Decision.** Direct iCloud accounts use a separate main-process DAV connection. An app-specific password uses the same Keychain-backed encryption as a Google refresh token. The local event store holds normalized iCloud events and resource revisions, not raw DAV bodies, scheduling inbox messages, or passwords. MyCal uses complete ranged reports rather than collection sync tokens. Calendar color overrides are local to MyCal.
+
+**Why.** An iCloud resource can hold an entire series and its exceptions. Its ETag protects the whole resource, so a MyCal write checks the revision the user saw, fetches the current resource, and sends at most one conditional mutation. A lost response can mean Apple saved the change and already sent mail.
+
+**What we accepted.** Direct iCloud requires a connection to write. Scheduling and DAV moves stay off in normal builds until their live behavior is verified. Partial reports do not replace cached events. The Apple Calendar and Google connections stay separate.
+
 ## 2026-11-23: The view is picked from one list, at every width
 
 **Decision.** The top bar has one view switch: a list that shows the view in use and opens to the others. Today stays a button at every width.
