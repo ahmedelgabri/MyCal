@@ -104,7 +104,6 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
   await reconnect.getByLabel('App-specific password').fill(PASSWORD_ICLOUD)
   await reconnect.getByRole('button', { name: 'Connect to iCloud' }).click()
   await expect(reconnect).toBeHidden()
-  await page.evaluate(async () => window.calendar.refresh())
   await expect(calendarEvents(page, 'Direct appointment')).toHaveCount(0)
 
   const invalid = await page.evaluate(async (password) => {

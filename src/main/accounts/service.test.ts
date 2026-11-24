@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from '@effect/vitest'
 import { Effect, type Scope } from 'effect'
 
+import { EMAIL_ICLOUD, PASSWORD_ICLOUD, icsEvent, startFakeICloud } from '../../../e2e/fake-icloud'
 import { ApiError, Offline, type StoreFailed } from '../../shared/errors'
 import type { Account, CalendarEvent, SyncStatus } from '../../shared/types'
 import type { Providers } from '../providers'
@@ -46,15 +47,21 @@ function start(
   providers: Providers,
   events: EventStore,
   signedIn: Account[] = [account],
+  options: Pick<Parameters<typeof createAccountService>[1], 'icloud'> = {},
 ): Effect.Effect<{ service: AccountService; statuses: SyncStatus[] }, StoreFailed> {
+  let registered = signedIn
   const accounts: AccountStore = {
-    list: () => Effect.succeed(signedIn),
+    list: () => Effect.succeed(registered),
     getSecret: () => Effect.succeed('refresh-token'),
-    save: vi.fn<AccountStore['save']>(() => Effect.void),
+    save: (saved) =>
+      Effect.sync(() => {
+        registered = [...registered.filter(({ id }) => id !== saved.id), saved]
+      }),
     remove: vi.fn<AccountStore['remove']>(() => Effect.void),
   }
   const statuses: SyncStatus[] = []
   return createAccountService(accounts, {
+    ...options,
     providers,
     openBrowser: () => Effect.void,
     events,
@@ -126,6 +133,29 @@ describe('account service without a connection', () => {
     }),
   )
 })
+
+it.effect('polls iCloud on the next sync after reconnect without waiting out the previous backoff', () =>
+  Effect.gen(function* () {
+    const fake = yield* Effect.acquireRelease(Effect.promise(startFakeICloud), (dav) => Effect.promise(dav.close))
+    const { service } = yield* start({ google: {} as ProviderAdapter }, yield* memoryStore, [], {
+      icloud: { send: fake.fetchDAV },
+    })
+    const { id } = yield* service.connectICloud(EMAIL_ICLOUD, PASSWORD_ICLOUD)
+    fake.state.mode = 'revoked'
+    yield* service.syncChanges(true)
+    expect((yield* service.list()).accounts[0]?.needsSignIn).toBe(true)
+
+    fake.state.mode = 'ok'
+    const range = { start: new Date(Date.now() - 60_000), end: new Date(Date.now() + 60_000) }
+    fake.set(
+      'external.ics',
+      icsEvent('new-uid', 'New after reconnect', range.start.toISOString(), range.end.toISOString()),
+    )
+    yield* service.connectICloud(EMAIL_ICLOUD, PASSWORD_ICLOUD, id)
+    yield* service.syncChanges()
+    expect((yield* service.storedEvents(range)).map(({ title }) => title)).toEqual(['New after reconnect'])
+  }),
+)
 
 const titles = (service: AccountService): Effect.Effect<string[], StoreFailed> =>
   service.storedEvents(week).pipe(Effect.map((events) => events.map((event) => event.title)))

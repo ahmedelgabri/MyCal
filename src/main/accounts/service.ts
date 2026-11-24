@@ -247,6 +247,9 @@ function accountService(
   const dueICloud = new Map<string, { next: number; failures: number }>()
   const polling = new Set<string>()
   const pollMs = icloud?.pollMs ?? 5 * 60_000
+  const resetICloudPoll = (accountId: string): void => {
+    for (const sourceId of dueICloud.keys()) if (sourceId.startsWith(`${accountId}/`)) dueICloud.delete(sourceId)
+  }
   // Serialize iCloud requests with cache commits and disconnect so a late reply cannot restore stale data.
   const exclusive = <A, E>(accountId: string, effect: Effect.Effect<A, E>): Effect.Effect<A, E> => {
     if (!isICloudSource(accountId)) return effect
@@ -847,6 +850,7 @@ function accountService(
             calendarLists.set(account.id, calendars)
             icloudSessions.set(account.id, client)
             signedOut.delete(account.id)
+            resetICloudPoll(account.id)
             setSync(account.id, { state: 'ok', message: '' })
             onAccountsChanged()
           }),
@@ -903,7 +907,7 @@ function accountService(
           accessTokens.delete(id)
           calendarLists.delete(id)
           icloudSessions.delete(id)
-          for (const sourceId of dueICloud.keys()) if (sourceId.startsWith(`${id}/`)) dueICloud.delete(sourceId)
+          resetICloudPoll(id)
           setSync(id, null)
           people = people.filter((person) => person.accountId !== id)
           yield* keepPeople()
