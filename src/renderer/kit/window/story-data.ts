@@ -183,6 +183,19 @@ export const STACKS: CalendarEvent[] = [
   ...[AMBER, GREEN].map((color) =>
     timed({ day: 23, from: 12, to: 13.5, title: 'Team offsite', color, more: { uid: 'offsite' } }),
   ),
+  // Short stacks, from 10 minutes to 45: the title and the time stay whole, the squares only where they fit.
+  ...[10, 15, 30, 45].flatMap((minutes, hour) =>
+    [BLUE, AMBER].map((color) =>
+      timed({
+        day: 23,
+        from: 14 + hour,
+        to: 14 + hour + minutes / 60,
+        title: `Quick sync, ${minutes} min`,
+        color,
+        more: { uid: `sync-${minutes}` },
+      }),
+    ),
+  ),
 ]
 
 /** What each column of "Events at the same time" shows, in the order of the days. */

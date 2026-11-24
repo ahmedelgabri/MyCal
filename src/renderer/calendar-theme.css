@@ -220,6 +220,26 @@
   border-radius: 2px;
 }
 
+/*
+ * The title and the time keep their height: with overflow hidden a flex item may shrink, and in a short
+ * event the time was drawn over the title. The squares give way instead: they need 44px of event with
+ * the two lines above them, so a shorter event shows none rather than a cut row.
+ */
+.nt-column-event .ev-title,
+.nt-column-event .ev-time {
+  flex-shrink: 0;
+}
+
+.nt-column-event:has(.ev-also) {
+  container-type: size;
+}
+
+@container (height < 44px) {
+  .ev-also {
+    display: none;
+  }
+}
+
 /* A title wraps while its event has room for more lines; a short event keeps one line. */
 .nt-column-title.ev-title {
   white-space: normal;
