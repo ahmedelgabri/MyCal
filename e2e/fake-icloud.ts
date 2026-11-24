@@ -1,0 +1,321 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+
+export const EMAIL_ICLOUD = 'calendar@example.test'
+export const PASSWORD_ICLOUD = 'abcd-efgh-ijkl-mnop'
+const partition = 'https://p42-caldav.icloud.com'
+const escape = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+const ok = (properties: string): string =>
+  `<d:propstat><d:prop>${properties}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>`
+const missing =
+  '<d:propstat><d:prop><a:calendar-color/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>'
+const row = (href: string, inner: string): string => `<d:response><d:href>${href}</d:href>${inner}</d:response>`
+const xml = (rows: string): string =>
+  `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/">${rows}</d:multistatus>`
+const grants = (...privileges: string[]): string =>
+  `<d:current-user-privilege-set>${privileges.map((name) => `<d:privilege><${name}/></d:privilege>`).join('')}</d:current-user-privilege-set>`
+const davDate = (instant: string): string => instant.replaceAll(/[-:]|\.\d{3}/gu, '')
+
+export const icsEvent = (uid: string, title: string, start: string, end: string, ...extra: string[]): string =>
+  [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//DAV stand-in//EN',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `SUMMARY:${title}`,
+    `DTSTART:${davDate(start)}`,
+    `DTEND:${davDate(end)}`,
+    'DTSTAMP:20261124T120000Z',
+    ...extra,
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n')
+
+interface Resource {
+  body: string
+  tag: string
+}
+interface State {
+  mode: 'ok' | 'offline' | 'revoked' | 'partial'
+  race: boolean
+  loseWrite: boolean | 'changed'
+  archive: boolean
+  principal: string
+}
+interface RecordedWrite {
+  method: string
+  name: string
+  body: string
+  condition: string | undefined
+}
+type Send = (status: number, body?: string, headers?: Record<string, string>) => void
+export interface FakeICloud {
+  url: string
+  fetchDAV: typeof fetch
+  state: State
+  resources: Map<string, Resource>
+  set: (name: string, body: string) => void
+  writes: RecordedWrite[]
+  close: () => Promise<void>
+}
+
+export async function startFakeICloud(): Promise<FakeICloud> {
+  const resources = new Map<string, Resource>()
+  let version = 0
+  const set = (name: string, body: string): void => {
+    version += 1
+    resources.set(name, { body, tag: `"${version}"` })
+  }
+  const writes: RecordedWrite[] = []
+  const state: State = {
+    mode: 'ok',
+    race: false,
+    loseWrite: false,
+    archive: false,
+    principal: '/123/',
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const send = (status: number, body = '', headers: Record<string, string> = {}): void => {
+      res.writeHead(status, headers).end(body)
+    }
+    if (state.mode === 'offline') {
+      res.destroy()
+      return
+    }
+    if (
+      state.mode === 'revoked' ||
+      req.headers.authorization !== `Basic ${Buffer.from(`${EMAIL_ICLOUD}:${PASSWORD_ICLOUD}`).toString('base64')}`
+    ) {
+      send(401)
+      return
+    }
+    const url = req.url ?? ''
+    const principal = state.principal
+    const home = `${principal}calendars/`
+    const collection = `${home}personal/`
+    const readOnly = `${home}shared/`
+    const archive = `${home}archive/`
+    if (req.method === 'PROPFIND') {
+      props(url, principal, home, collection, readOnly, archive, send)
+      return
+    }
+    if (req.method === 'OPTIONS' && url === collection) {
+      send(200, '', { DAV: '1, calendar-access, calendar-auto-schedule' })
+      return
+    }
+    if (req.method === 'REPORT') return report(req, url, collection, readOnly, archive, send)
+    if (!url.startsWith(collection) && !url.startsWith(readOnly) && !url.startsWith(archive)) {
+      send(404)
+      return
+    }
+    if (url.startsWith(readOnly)) {
+      send(403)
+      return
+    }
+    const name = url.startsWith(archive) ? `archive/${url.slice(archive.length)}` : url.slice(collection.length)
+    const event = resources.get(name)
+    if (req.method === 'GET') {
+      if (event) send(200, event.body, { ETag: event.tag, 'Content-Type': 'text/calendar' })
+      else send(404)
+      return
+    }
+    await mutate(req, res, name, archive, event, send)
+  }
+
+  async function report(
+    req: IncomingMessage,
+    url: string,
+    collection: string,
+    readOnly: string,
+    archive: string,
+    send: Send,
+  ): Promise<void> {
+    if (![collection, readOnly, archive].includes(url)) {
+      send(404)
+      return
+    }
+    const query = await read(req)
+    if (
+      !query.includes('<c:calendar-data/>') ||
+      !/<c:time-range start="\d{8}T\d{6}Z" end="\d{8}T\d{6}Z"/u.test(query)
+    ) {
+      send(400)
+      return
+    }
+    const prefix = url === archive ? 'archive/' : ''
+    const rows =
+      url === readOnly
+        ? []
+        : [...resources]
+            .filter(([name]) => name.includes('/') === !!prefix)
+            .map(([name, event]) =>
+              row(
+                `${url}${name.slice(prefix.length)}`,
+                ok(`<d:getetag>${event.tag}</d:getetag><c:calendar-data>${escape(event.body)}</c:calendar-data>`),
+              ),
+            )
+    if (state.mode === 'partial') rows.push(row(collection, '<d:status>HTTP/1.1 507 Insufficient Storage</d:status>'))
+    send(207, xml(rows.join('')))
+  }
+
+  function props(
+    url: string,
+    principal: string,
+    home: string,
+    collection: string,
+    readOnly: string,
+    archive: string,
+    send: Send,
+  ): void {
+    if (url === '/.well-known/caldav') {
+      send(307, '', { Location: `${partition}/` })
+    } else if (url === '/') {
+      send(
+        207,
+        xml(row(principal, ok(`<d:current-user-principal><d:href>${principal}</d:href></d:current-user-principal>`))),
+      )
+    } else if (url === principal) {
+      send(
+        207,
+        xml(
+          row(
+            principal,
+            ok(
+              `<c:calendar-home-set><d:href>${partition.replace('.com', '.com:443')}${home}</d:href></c:calendar-home-set><c:calendar-user-address-set><d:href>mailto:${EMAIL_ICLOUD}</d:href><d:href>mailto:alias@example.test</d:href></c:calendar-user-address-set><c:schedule-outbox-URL><d:href>${home}outbox/</d:href></c:schedule-outbox-URL>`,
+            ),
+          ),
+        ),
+      )
+    } else if (url === home) {
+      const type = '<d:resourcetype><d:collection/><c:calendar/></d:resourcetype>'
+      const events = '<c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>'
+      const extra = state.archive
+        ? row(archive, ok(`${type}<d:displayname>Archive</d:displayname>${events}${grants('d:read', 'd:bind')}`))
+        : ''
+      send(
+        207,
+        xml(
+          row(home, ok('<d:resourcetype><d:collection/></d:resourcetype>')) +
+            extra +
+            row(
+              collection,
+              ok(
+                `${type}<d:displayname>Direct Personal</d:displayname>${events}<d:owner><d:href>${principal}</d:href></d:owner>${grants('d:read', 'd:bind', 'd:unbind', 'd:write-content')}<a:calendar-color>#aa33eeff</a:calendar-color>`,
+              ),
+            ) +
+            row(
+              readOnly,
+              ok(`${type}<d:displayname>Shared View</d:displayname>${events}${grants('d:read')}`) + missing,
+            ) +
+            row(
+              `${home}tasks/`,
+              ok(
+                `${type}<c:supported-calendar-component-set><c:comp name="VTODO"/></c:supported-calendar-component-set>`,
+              ),
+            ),
+        ),
+      )
+    } else if (url === `${home}outbox/`) {
+      send(207, xml(row(url, ok(grants('c:schedule-send-invite', 'c:schedule-send-reply')))))
+    } else send(404)
+  }
+
+  async function mutate(
+    req: IncomingMessage,
+    res: ServerResponse,
+    name: string,
+    archive: string,
+    event: Resource | undefined,
+    send: Send,
+  ): Promise<void> {
+    if (req.method === 'MOVE') {
+      const destination = String(req.headers.destination)
+      writes.push({ method: 'MOVE', name, body: destination, condition: req.headers['if-match'] })
+      if (
+        destination !== `${partition}${archive}${name}` ||
+        req.headers.overwrite !== 'F' ||
+        !event ||
+        req.headers['if-match'] !== event.tag ||
+        resources.has(`archive/${name}`)
+      ) {
+        send(412)
+        return
+      }
+      set(`archive/${name}`, event.body)
+      resources.delete(name)
+      if (state.loseWrite !== false) {
+        state.loseWrite = false
+        res.destroy()
+        return
+      }
+      send(201)
+      return
+    }
+    if (req.method !== 'PUT' && req.method !== 'DELETE') {
+      send(405)
+      return
+    }
+    const body = await read(req)
+    const condition = req.headers['if-match'] ?? req.headers['if-none-match']
+    writes.push({ method: req.method, name, body, condition })
+    if (event && state.race) {
+      state.race = false
+      set(name, event.body.replace(/SUMMARY:[^\r\n]+/u, 'SUMMARY:Newer version'))
+      send(412)
+      return
+    }
+    if (event ? req.headers['if-match'] !== event.tag : req.method !== 'PUT' || req.headers['if-none-match'] !== '*') {
+      send(412)
+      return
+    }
+    if (req.method === 'DELETE') resources.delete(name)
+    else set(name, state.loseWrite === 'changed' ? body.replace(/SUMMARY:[^\r\n]+/u, 'SUMMARY:Changed') : body)
+    if (state.loseWrite !== false) {
+      state.loseWrite = false
+      res.destroy()
+      return
+    }
+    send(event ? 204 : 201)
+  }
+
+  const server = createServer((req, res) => {
+    void handle(req, res).catch(() => {
+      res.writeHead(500).end()
+    })
+  })
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  const address = server.address()
+  if (typeof address !== 'object' || address === null) throw new Error('No DAV fixture address')
+  const url = `http://127.0.0.1:${address.port}`
+  const fetchDAV: typeof fetch = async (input, init) => {
+    const target = new URL(url)
+    target.pathname = new URL(input instanceof Request ? input.url : input).pathname
+    return fetch(target, init)
+  }
+  return {
+    url,
+    fetchDAV,
+    state,
+    resources,
+    set,
+    writes,
+    close: async (): Promise<void> =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) reject(error)
+          else resolve()
+        })
+      }),
+  }
+}
+
+async function read(req: IncomingMessage): Promise<string> {
+  req.setEncoding('utf8')
+  let body = ''
+  for await (const chunk of req) body += String(chunk)
+  return body
+}

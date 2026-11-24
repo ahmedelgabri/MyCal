@@ -23,6 +23,8 @@ export interface AccountCalendar {
   color?: string
   /** False for calendars shared read-only and for subscriptions. */
   writable: boolean
+  canInvite?: boolean
+  canMove?: boolean
   /** The account's main calendar; Google only allows out of office, focus time and working locations there. */
   primary?: boolean
   /**
@@ -153,7 +155,15 @@ export const CalendarEventSchema = Schema.Struct({
   /** False when the calendar is read-only or someone else organizes the event. */
   editable: Schema.Boolean,
   /** An invitation on a calendar of the user's: it cannot be changed, but it can be taken off this calendar. */
-  deletable: Schema.optional(Schema.Literal(true)),
+  deletable: Schema.optional(Schema.Boolean),
+  /** When only one delete scope is permitted. */
+  deleteScope: Schema.optional(Schema.Literals(['this', 'all'])),
+  /** A provider-specific version of the resource the user saw. */
+  revision: Schema.optional(Schema.String),
+  /** When present, schedule replies require explicit provider permission. */
+  replyable: Schema.optional(Schema.Boolean),
+  scheduling: Schema.optional(Schema.Boolean),
+  movable: Schema.optional(Schema.Boolean),
   /**
    * Someone else organizes the event and lets guests change it. Google only takes such a change in
    * Google Calendar itself: one sent by an app stays on the guest's own copy.
@@ -237,7 +247,7 @@ export const EventFieldsSchema = Schema.Struct({
    * makes a series stop repeating. Left out, the event keeps what it has.
    */
   repeat: Schema.optional(Schema.NullOr(RepeatRuleSchema)),
-  /** Mail addresses of the people invited, without the user. Google calendars only. */
+  /** Mail addresses of the people invited, without the user. */
   guests: Schema.optional(List(Schema.String)),
   /** False keeps Google from emailing the guests about this change. */
   notifyGuests: Schema.optional(Schema.Boolean),
@@ -255,8 +265,8 @@ export const EditScopeSchema = Schema.Literals(['this', 'all'])
 export type EditScope = typeof EditScopeSchema.Type
 
 export const EventChangeSchema = Schema.Struct({
-  sourceId: Schema.String,
-  id: Schema.String,
+  ...EventKeySchema.fields,
+  revision: Schema.optional(Schema.String),
   /** The event as it was before the change; locates EventKit occurrences and shifts series. */
   previous: EventFieldsSchema,
   fields: EventFieldsSchema,
@@ -338,6 +348,8 @@ export interface CalendarChoice {
   color: string
   /** New events here can be out of office, focus time or a working location. */
   specialTypes?: boolean
+  canInvite?: boolean
+  canMove?: boolean
 }
 
 /** What the main process needs to know to show notifications, also while no window is open. */

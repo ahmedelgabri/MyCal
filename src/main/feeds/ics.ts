@@ -44,7 +44,7 @@ function guestsOf(event: ICAL.Event): Guest[] {
 }
 
 /** Alert times in minutes before the start. Alerts at a fixed time or counted from the end are left out. */
-function remindersOf(event: ICAL.Event): number[] {
+export function remindersOf(event: ICAL.Event): number[] {
   return event.component.getAllSubcomponents('valarm').flatMap((alarm) => {
     const trigger = alarm.getFirstProperty('trigger')
     const value = trigger?.getFirstValue()

@@ -37,6 +37,8 @@ export const RemoteCalendarSchema = Schema.Struct({
   title: Schema.String,
   color: Schema.optional(Schema.String),
   writable: Schema.Boolean,
+  canInvite: Schema.optional(Schema.Boolean),
+  canMove: Schema.optional(Schema.Boolean),
   primary: Schema.optional(Schema.Boolean),
   /** The calendar's own alert times, in minutes before the start, for events that use the default. */
   defaultReminders: Schema.optional(Schema.mutable(Schema.Array(Schema.Number))),
@@ -226,7 +228,7 @@ export const postJson = <T>(
     ),
   )
 
-interface FetchedEvents {
+export interface FetchedEvents {
   events: CalendarEvent[]
   /** Given to `fetchChanges` later, it returns only what changed since this fetch. */
   syncToken?: string

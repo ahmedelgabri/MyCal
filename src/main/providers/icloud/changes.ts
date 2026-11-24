@@ -1,0 +1,283 @@
+import ICAL from 'ical.js'
+
+import type { EventChange, EventFields, ImportedEvent, InviteReply } from '../../../shared/types'
+import { isCancelled } from '../../feeds/ics'
+import { localTimeZone, shiftNaive, toRRule } from '../edits'
+import { invalid } from './dav'
+import { addressKey, type Principal } from './discovery'
+import {
+  canReply,
+  eventTimes,
+  organizerOf,
+  originalTime,
+  owned,
+  scheduled,
+  unsupported,
+  type Resource,
+} from './resource'
+import { calendarZone, inZone } from './zones'
+
+const textFields = { title: 'summary', description: 'description', location: 'location' } as const
+const recurrenceProperties = ['rrule', 'rdate', 'exdate', 'exrule']
+const address = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+$/iu
+
+function inputTime(value: string, allDay: boolean): ICAL.Time {
+  if (allDay) {
+    if (/^\d{4}-\d\d-\d\d$/u.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)) {
+      return ICAL.Time.fromDateString(value)
+    }
+  } else if (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?(?:Z|[+-]\d\d:\d\d)$/u.test(value)) {
+    const date = new Date(value)
+    if (Number.isFinite(date.getTime())) return ICAL.Time.fromJSDate(date, true)
+  }
+  throw unsupported('The iCloud event has an invalid date or time.')
+}
+
+function writeTimes(item: ICAL.Event, start: ICAL.Time, end: ICAL.Time): void {
+  if (start.compare(end) >= 0) throw unsupported('The event must end after it starts.')
+  item.startDate = start
+  if (item.component.hasProperty('duration')) item.duration = end.subtractDate(start)
+  else item.endDate = end
+}
+
+function setText(item: ICAL.Event, key: string, value: string | undefined): void {
+  if (value === undefined || value === '') item.component.removeAllProperties(key)
+  else item.component.updatePropertyWithValue(key, value)
+}
+
+function writeRepeat(item: ICAL.Event, repeat: EventFields['repeat']): void {
+  for (const property of recurrenceProperties) item.component.removeAllProperties(property)
+  if (repeat)
+    item.component.addPropertyWithValue('rrule', ICAL.Recur.fromString(toRRule(repeat, item.startDate.isDate)))
+}
+
+function writeGuests(item: ICAL.Event, guests: string[], principal: Principal): void {
+  const emails = [...new Set(guests.map((email) => email.toLowerCase()))].toSorted()
+  if (emails.some((email) => !address.test(email) || principal.addresses.has(`mailto:${email}`))) {
+    throw unsupported('An iCloud guest address is invalid or belongs to the organizer.')
+  }
+  for (const attendee of item.attendees) {
+    const value = String(attendee.getFirstValue())
+    if (owned(attendee, principal)) continue
+    if (!value.toLowerCase().startsWith('mailto:')) {
+      throw unsupported('This iCloud guest list uses addresses MyCal cannot safely edit.')
+    }
+    const index = emails.indexOf(value.slice(7).toLowerCase())
+    if (index === -1) item.component.removeProperty(attendee)
+    else emails.splice(index, 1)
+  }
+  for (const email of emails) {
+    const attendee = item.component.addPropertyWithValue('attendee', `mailto:${email}`)
+    attendee.setParameter('partstat', 'NEEDS-ACTION')
+    attendee.setParameter('rsvp', 'TRUE')
+  }
+}
+
+export function addOrganizer(item: ICAL.Event, principal: Principal): void {
+  const organizer = [...principal.addresses].find((key) => key.startsWith('mailto:'))
+  if (organizer === undefined)
+    throw unsupported('iCloud did not advertise an organizer email address for this account.')
+  item.component.addPropertyWithValue('organizer', organizer)
+}
+
+export function newResource(
+  fields: EventFields,
+  uid: string,
+  principal: Principal,
+  imported?: ImportedEvent,
+): Resource {
+  if (fields.special) throw unsupported('iCloud does not support this event type.')
+  const root = new ICAL.Component('vcalendar')
+  root.addPropertyWithValue('version', '2.0')
+  root.addPropertyWithValue('prodid', '-//MyCal//MyCal Calendar//EN')
+  const master = new ICAL.Event(new ICAL.Component('vevent'))
+  root.addSubcomponent(master.component)
+  master.uid = uid
+  master.component.addPropertyWithValue('dtstamp', ICAL.Time.now().convertToZone(ICAL.Timezone.utcTimezone))
+  const zone =
+    (fields.repeat || imported?.series) && !fields.allDay
+      ? calendarZone(root, imported?.timeZone ?? localTimeZone())
+      : ICAL.Timezone.utcTimezone
+  writeTimes(
+    master,
+    inZone(inputTime(fields.start, fields.allDay), zone),
+    inZone(inputTime(fields.end, fields.allDay), zone),
+  )
+  for (const field of Object.keys(textFields) as (keyof typeof textFields)[])
+    setText(master, textFields[field], fields[field])
+  setText(master, 'transp', fields.busy ? 'OPAQUE' : 'TRANSPARENT')
+  writeRepeat(master, fields.repeat)
+  if (imported?.series) {
+    for (const line of imported.series.lines) {
+      if (!/^(?:RRULE|RDATE)[;:][^\r\n]+$/u.test(line)) throw invalid()
+      const property = ICAL.Property.fromString(line)
+      const tzid = property.getParameter('tzid')
+      if (typeof tzid === 'string') calendarZone(root, tzid)
+      master.component.addProperty(property)
+    }
+    for (const skipped of imported.series.skipped) {
+      addExdate(master, inZone(inputTime(skipped, fields.allDay), zone))
+    }
+  }
+  if ((fields.guests?.length ?? 0) > 0 && fields.guests !== undefined) {
+    addOrganizer(master, principal)
+    writeGuests(master, fields.guests, principal)
+  }
+  return { root, master, exceptions: new Map() }
+}
+
+function instance(resource: Resource, key: string): ICAL.Event {
+  const existing = resource.exceptions.get(key)
+  if (existing) return existing
+  const time = originalTime(resource, key)
+  const { startDate, endDate } = resource.master.getOccurrenceDetails(time)
+  const component = new ICAL.Component(JSON.parse(JSON.stringify(resource.master.component.toJSON())) as unknown[])
+  resource.root.addSubcomponent(component)
+  const item = new ICAL.Event(component, { exceptions: [] })
+  for (const property of recurrenceProperties) component.removeAllProperties(property)
+  item.recurrenceId = time
+  writeTimes(item, startDate, endDate)
+  return item
+}
+
+function timeInZone(value: string, original: ICAL.Time, allDay: boolean): ICAL.Time {
+  const time = inputTime(value, allDay)
+  return original.isDate ? time : inZone(time, original.zone)
+}
+
+const clockMs = (time: ICAL.Time): number =>
+  Date.parse(`${time.toString().replace(/Z$/u, '')}${time.isDate ? 'T00:00:00' : ''}Z`)
+
+function shiftSeries(base: ICAL.Time, shown: ICAL.Time, wanted: ICAL.Time): ICAL.Time {
+  const shifted = shiftNaive(base.toString(), clockMs(wanted) - clockMs(shown))
+  const result = base.isDate ? ICAL.Time.fromDateString(shifted) : ICAL.Time.fromDateTimeString(shifted)
+  result.zone = base.zone
+  return result
+}
+
+const hasExceptions = ({ master, exceptions }: Resource): boolean =>
+  exceptions.size > 0 || master.component.hasProperty('rdate') || master.component.hasProperty('exdate')
+
+const dayConstraint = (item: ICAL.Event): boolean =>
+  item.component.getAllProperties('rrule').some((rule) => /;BY(?:DAY|WEEKNO|MONTH|YEARDAY)/u.test(rule.toICALString()))
+
+function patchTimes(resource: Resource, item: ICAL.Event, fields: EventFields, seriesKey?: string): void {
+  const current = eventTimes(item)
+  let start = timeInZone(fields.start, current.start, fields.allDay)
+  let end = timeInZone(fields.end, current.end, fields.allDay)
+  if (seriesKey !== undefined) {
+    if (hasExceptions(resource) || current.start.isDate !== fields.allDay) {
+      throw unsupported('Change one occurrence at a time for this iCloud series.')
+    }
+    const observed = resource.master.getOccurrenceDetails(originalTime(resource, seriesKey))
+    if (
+      fields.repeat === undefined &&
+      dayConstraint(item) &&
+      start.toString().slice(0, 10) !== observed.startDate.toString().slice(0, 10)
+    ) {
+      throw unsupported(
+        'This iCloud repeat rule fixes which days the events fall on. Change the rule or move just this event.',
+      )
+    }
+    start = shiftSeries(current.start, observed.startDate, start)
+    end = shiftSeries(current.end, observed.endDate, end)
+  }
+  writeTimes(item, start, end)
+  if (scheduled(resource)) item.sequence += 1
+}
+
+function patchRepeat(resource: Resource, item: ICAL.Event, repeat: Required<EventFields>['repeat']): void {
+  if (hasExceptions(resource)) {
+    throw unsupported('The repeat rule cannot change while this iCloud series has extra or skipped occurrences.')
+  }
+  if (repeat !== null && !item.startDate.isDate && !resource.master.isRecurring()) {
+    const zone = calendarZone(resource.root, localTimeZone())
+    writeTimes(item, inZone(item.startDate, zone), inZone(item.endDate, zone))
+  }
+  writeRepeat(item, repeat)
+}
+
+const timingChanged = (previous: EventFields, fields: EventFields): boolean =>
+  previous.start !== fields.start || previous.end !== fields.end || previous.allDay !== fields.allDay
+const changedGuests = (previous: EventFields, fields: EventFields): boolean =>
+  fields.guests !== undefined &&
+  JSON.stringify(fields.guests.toSorted()) !== JSON.stringify((previous.guests ?? []).toSorted())
+
+export function patch(resource: Resource, change: EventChange, principal: Principal, key?: string): boolean {
+  const { previous, fields, scope } = change
+  if (fields.special) throw unsupported('iCloud does not support this event type.')
+  const timing = timingChanged(previous, fields)
+  const guests = changedGuests(previous, fields)
+  const edits = (Object.keys(textFields) as (keyof typeof textFields)[]).filter(
+    (field) => previous[field] !== fields[field],
+  )
+  if (!timing && !guests && edits.length === 0 && previous.busy === fields.busy && fields.repeat === undefined)
+    return false
+  const single = scope === 'this' && key !== undefined
+  if (single && fields.repeat !== undefined) throw unsupported('Change the repeat rule for the whole series.')
+  const item = single ? instance(resource, key) : resource.master
+  if (isCancelled(item)) throw unsupported('This occurrence was cancelled.')
+  if (timing) patchTimes(resource, item, fields, scope === 'all' ? key : undefined)
+  for (const field of edits) setText(item, textFields[field], fields[field])
+  if (previous.busy !== fields.busy) setText(item, 'transp', fields.busy ? 'OPAQUE' : 'TRANSPARENT')
+  if (fields.repeat !== undefined) patchRepeat(resource, item, fields.repeat)
+  if (guests && fields.guests !== undefined) writeGuests(item, fields.guests, principal)
+  return true
+}
+
+export function exclude(resource: Resource, key: string): void {
+  const original = originalTime(resource, key).convertToZone(resource.master.startDate.zone)
+  const existing = resource.exceptions.get(key)
+  if (existing !== undefined) resource.root.removeSubcomponent(existing.component)
+  addExdate(resource.master, original)
+}
+
+function addExdate(item: ICAL.Event, original: ICAL.Time): void {
+  const property = new ICAL.Property('exdate')
+  if (
+    !original.isDate &&
+    original.zone !== ICAL.Timezone.utcTimezone &&
+    original.zone !== ICAL.Timezone.localTimezone
+  ) {
+    property.setParameter('tzid', original.zone.tzid)
+  }
+  property.setValue(original)
+  item.component.addProperty(property)
+}
+
+const partstats: Record<InviteReply, string> = { accepted: 'ACCEPTED', maybe: 'TENTATIVE', declined: 'DECLINED' }
+
+function replyAs(resource: Resource, principal: Principal, item: ICAL.Event): ICAL.Property {
+  const masterAddress = organizerOf(resource.master)?.getFirstValue()
+  const organizer = organizerOf(item)?.getFirstValue()
+  const master = canReply(resource.master, principal)
+  const attendee = canReply(item, principal)
+  if (
+    !master ||
+    !attendee ||
+    typeof organizer !== 'string' ||
+    typeof masterAddress !== 'string' ||
+    (addressKey(masterAddress, principal.home) ?? masterAddress) !==
+      (addressKey(organizer, principal.home) ?? organizer) ||
+    String(master.getFirstValue()).toLowerCase() !== String(attendee.getFirstValue()).toLowerCase()
+  ) {
+    throw unsupported('The iCloud account cannot answer this invitation.')
+  }
+  return attendee
+}
+
+export function patchReply(resource: Resource, principal: Principal, reply: InviteReply, key?: string): boolean {
+  const current = (key === undefined ? undefined : resource.exceptions.get(key)) ?? resource.master
+  const self = replyAs(resource, principal, current)
+  const status = partstats[reply]
+  if (self.getParameter('partstat') === status) return false
+  const target =
+    key !== undefined && current === resource.master ? replyAs(resource, principal, instance(resource, key)) : self
+  target.setParameter('partstat', status)
+  return true
+}
+
+export function confirmsReply(resource: Resource, principal: Principal, reply: InviteReply, key?: string): boolean {
+  const item = key === undefined ? resource.master : resource.exceptions.get(key)
+  return !!item && replyAs(resource, principal, item).getParameter('partstat') === partstats[reply]
+}

@@ -1,0 +1,467 @@
+import { createHash, randomUUID } from 'node:crypto'
+
+import { ApiError, BadAnswer, Offline } from '../../../shared/errors'
+import type {
+  CalendarEvent,
+  CurrentRepeat,
+  EditScope,
+  EventChange,
+  EventFields,
+  ImportedEvent,
+  InviteReply,
+} from '../../../shared/types'
+import { isCancelled } from '../../feeds/ics'
+import type { FetchedEvents, RemoteCalendar, TimeRange } from '../types'
+import { addOrganizer, confirmsReply, exclude, newResource, patch, patchReply } from './changes'
+import {
+  CALDAV,
+  DAV,
+  XML_NS,
+  child,
+  children,
+  collectionPath,
+  davClient,
+  davUrl,
+  invalid,
+  memberName,
+  multistatus,
+  propfind,
+  requireStatus,
+  responseText,
+  value,
+  type Credentials,
+} from './dav'
+import { discoverCollections, discoverPrincipal, type Collection } from './discovery'
+import {
+  eventTimes,
+  inRange,
+  organizerOf,
+  originalTime,
+  owned,
+  project,
+  readResource,
+  repeatOf,
+  recurrenceKey,
+  scheduled,
+  serverAgent,
+  splitEventId,
+  strong,
+  unsupported,
+  type MeetingAccess,
+  type Resource,
+} from './resource'
+
+// The whole organizer lifecycle and CalDAV reply delivery need real-account verification first.
+const unverifiedScheduling: MeetingAccess = { organize: false, reply: false }
+const davTime = (time: Date): string => time.toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
+const resourceName = (uid: string): string => `${createHash('sha256').update(uid).digest('hex')}.ics`
+const blockMarker = 'x-mycal-block'
+const shortRange = (): TimeRange => ({ start: new Date(), end: new Date(Date.now() + 7 * 86_400_000) })
+const conflict = (): ApiError =>
+  new ApiError({ status: 412, message: 'The iCloud event changed. Refresh it and confirm the action again.' })
+const unknownWrite = (): ApiError =>
+  new ApiError({
+    status: 0,
+    message: 'iCloud may have applied this change. Refresh and check the calendar before trying again.',
+  })
+
+interface ReadResource {
+  resource: Resource
+  tag: string | null
+}
+interface WriteResource {
+  resource: Resource
+  tag: string
+  url: URL
+  key?: string
+}
+
+export interface ICloudClient {
+  principalId: string
+  list: () => Promise<RemoteCalendar[]>
+  verify: () => Promise<RemoteCalendar[]>
+  read: (calendarId: string, sourceId: string, range: TimeRange) => Promise<FetchedEvents>
+  create: (
+    calendarId: string,
+    sourceId: string,
+    fields: EventFields,
+    imported?: ImportedEvent,
+    keepUid?: boolean,
+    block?: boolean,
+  ) => Promise<CalendarEvent>
+  blockRevision: (calendarId: string, id: string) => Promise<string>
+  repeat: (calendarId: string, id: string) => Promise<CurrentRepeat>
+  update: (calendarId: string, change: EventChange) => Promise<void>
+  delete: (calendarId: string, eventId: string, scope: EditScope, notify?: boolean, revision?: string) => Promise<void>
+  move: (calendarId: string, id: string, targetId: string, revision?: string) => Promise<void>
+  respond: (
+    calendarId: string,
+    eventId: string,
+    reply: InviteReply,
+    scope: EditScope,
+    note?: string,
+    revision?: string,
+  ) => Promise<void>
+}
+
+function member(calendar: Collection, name: string): URL {
+  const url = davUrl(calendar.url.origin, `${collectionPath(calendar.url)}${name}`)
+  if (memberName(calendar.url, url) !== name) throw invalid()
+  return url
+}
+
+export async function openICloud(
+  credentials: Credentials,
+  expectedPrincipal?: string,
+  send: typeof fetch = fetch,
+  policy = unverifiedScheduling,
+): Promise<ICloudClient> {
+  const client = davClient(credentials, send)
+  const principal = await discoverPrincipal(client)
+  if (expectedPrincipal !== undefined && expectedPrincipal !== principal.id)
+    throw unsupported('Sign in to the same iCloud account to reconnect it.')
+  let collections = new Map<string, Collection>()
+
+  async function list(): Promise<RemoteCalendar[]> {
+    const found = await loadCollections()
+    return Promise.all(
+      found.map(async (item) => ({
+        ...item.calendar,
+        canInvite: (await access(item)).organize,
+        canMove: policy.move === true && item.calendar.writable,
+      })),
+    )
+  }
+
+  async function loadCollections(): Promise<Collection[]> {
+    const found = await discoverCollections(client, principal)
+    collections = new Map(found.map((item) => [item.calendar.id, item]))
+    return found
+  }
+
+  async function collection(calendarId: string, fresh = false): Promise<Collection> {
+    if (fresh || !collections.has(calendarId)) await loadCollections()
+    const found = collections.get(calendarId)
+    if (!found) throw unsupported('This iCloud calendar is no longer available.')
+    return found
+  }
+
+  async function access(calendar: Collection): Promise<MeetingAccess> {
+    if ((!policy.organize && !policy.reply) || !calendar.own || !principal.outbox) return unverifiedScheduling
+    const { response } = await client(calendar.url, { method: 'OPTIONS' })
+    const auto =
+      response.ok &&
+      (response.headers.get('DAV') ?? '').split(',').some((flag) => flag.trim() === 'calendar-auto-schedule')
+    await response.body?.cancel()
+    if (!auto) return unverifiedScheduling
+    const result = await propfind(client, principal.outbox, '<d:current-user-privilege-set/>', 0)
+    const rows = await multistatus(result.response)
+    const row = rows.find(
+      (item) => davUrl(result.url.href, item.href).href === result.url.href && item.status === undefined,
+    )
+    const set = row?.prop(DAV, 'current-user-privilege-set')
+    const privileges = set ? children(set, DAV, 'privilege') : []
+    const can = (name: string): boolean =>
+      privileges.some((el) => child(el, CALDAV, name) ?? child(el, CALDAV, 'schedule-send') ?? child(el, DAV, 'all'))
+    return {
+      organize: policy.organize && can('schedule-send-invite'),
+      reply: policy.reply && can('schedule-send-reply'),
+      recurringReply: policy.recurringReply,
+    }
+  }
+
+  async function get(url: URL): Promise<ReadResource | null> {
+    const { response } = await client(url, { method: 'GET', headers: { Accept: 'text/calendar' } })
+    if (response.status === 404) {
+      await response.body?.cancel()
+      return null
+    }
+    requireStatus(response, 200)
+    return { resource: readResource(await responseText(response, 4 * 1024 * 1024)), tag: response.headers.get('ETag') }
+  }
+
+  async function read(calendarId: string, sourceId: string, range: TimeRange): Promise<FetchedEvents> {
+    const calendar = await collection(calendarId)
+    const permissions = { ...(await access(calendar)), move: policy.move }
+    const { response } = await client(calendar.url, {
+      method: 'REPORT',
+      headers: { Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' },
+      body:
+        `<c:calendar-query ${XML_NS}><d:prop><d:getetag/><c:calendar-data/></d:prop>` +
+        '<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">' +
+        `<c:time-range start="${davTime(range.start)}" end="${davTime(range.end)}"/>` +
+        '</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>',
+    })
+    const rows = await multistatus(response)
+    const names = new Set<string>()
+    const events: CalendarEvent[] = []
+    for (const row of rows) {
+      if (row.status !== undefined || row.failed.length > 0) throw invalid()
+      const name = memberName(calendar.url, davUrl(calendar.url.href, row.href))
+      if (names.has(name)) throw invalid()
+      names.add(name)
+      const data = value(row.prop(CALDAV, 'calendar-data'))
+      const tag = value(row.prop(DAV, 'getetag')).trim()
+      if (!data || !tag) throw invalid()
+      const resource = readResource(data)
+      inRange(resource, range, (item, times, key) => {
+        events.push(project(resource, item, times, name, sourceId, calendar, principal, tag, permissions, key))
+      })
+    }
+    return { events }
+  }
+
+  async function current(calendar: Collection, id: string, revision?: string): Promise<WriteResource> {
+    if (revision === undefined || !strong(revision)) throw conflict()
+    const { name, key } = splitEventId(id)
+    const url = member(calendar, name)
+    const existing = await get(url)
+    if (!existing || existing.tag !== revision) throw conflict()
+    const { resource } = existing
+    if (isCancelled(resource.master) || resource.master.isRecurring() !== (key !== undefined)) throw conflict()
+    if (key !== undefined) originalTime(resource, key)
+    return { resource, tag: revision, url, key }
+  }
+
+  async function write(
+    url: URL,
+    method: 'PUT' | 'DELETE' | 'MOVE',
+    headers: Record<string, string>,
+    body?: string,
+  ): Promise<boolean> {
+    try {
+      const { response } = await client(url, { method, headers, body })
+      const expected = method === 'DELETE' ? [200, 204] : [200, 201, 204]
+      if (response.status >= 500 || response.status === 408 || (response.ok && !expected.includes(response.status))) {
+        await response.body?.cancel()
+        return false
+      }
+      requireStatus(response, ...expected)
+      await response.body?.cancel().catch(() => null)
+      return true
+    } catch (error) {
+      if (error instanceof Offline || error instanceof BadAnswer) return false
+      throw error
+    }
+  }
+
+  async function readBack(url: URL): Promise<ReadResource | null> {
+    try {
+      return await get(url)
+    } catch {
+      throw unknownWrite()
+    }
+  }
+
+  async function replace({ resource, url, tag }: WriteResource, confirm?: (after: Resource) => boolean): Promise<void> {
+    const body = resource.root.toString()
+    const ok = await write(url, 'PUT', { 'If-Match': tag, 'Content-Type': 'text/calendar; charset=utf-8' }, body)
+    const latest = await readBack(url)
+    if (
+      !latest ||
+      latest.resource.master.uid !== resource.master.uid ||
+      (!ok && latest.resource.root.toString() !== body) ||
+      (confirm && !confirm(latest.resource))
+    ) {
+      throw unknownWrite()
+    }
+  }
+
+  async function putNew(url: URL, resource: Resource, keepUid: boolean): Promise<ReadResource> {
+    const body = resource.root.toString()
+    let confirmed: boolean
+    try {
+      confirmed = await write(
+        url,
+        'PUT',
+        { 'If-None-Match': '*', 'Content-Type': 'text/calendar; charset=utf-8' },
+        body,
+      )
+    } catch (error) {
+      if (!(keepUid && error instanceof ApiError && error.status === 412)) throw error
+      const existing = await get(url)
+      if (!existing || existing.resource.master.uid !== resource.master.uid || scheduled(existing.resource)) throw error
+      return existing
+    }
+    const fresh = await readBack(url)
+    if (
+      !fresh ||
+      fresh.resource.master.uid !== resource.master.uid ||
+      (!confirmed && fresh.resource.root.toString() !== body)
+    ) {
+      throw unknownWrite()
+    }
+    return fresh
+  }
+
+  async function create(
+    calendarId: string,
+    sourceId: string,
+    fields: EventFields,
+    imported?: ImportedEvent,
+    keepUid = false,
+    block = false,
+  ): Promise<CalendarEvent> {
+    const calendar = await collection(calendarId, true)
+    if (!calendar.calendar.writable) throw unsupported('This iCloud calendar does not allow adding events.')
+    const permissions = await access(calendar)
+    if ((fields.guests?.length ?? 0) > 0 && (!permissions.organize || fields.notifyGuests !== true || fields.repeat)) {
+      throw unsupported('This iCloud calendar cannot send these invitations from MyCal.')
+    }
+    const uid = keepUid && imported ? imported.uid : randomUUID()
+    if (!uid || /[\r\n]/u.test(uid)) throw invalid()
+    const name = resourceName(uid)
+    const resource = newResource(fields, uid, principal, imported)
+    if (block) resource.master.component.addPropertyWithValue(blockMarker, '1')
+    const fresh = await putNew(member(calendar, name), resource, keepUid)
+    const item = fresh.resource.master
+    const key = item.isRecurring() ? recurrenceKey(item.startDate) : undefined
+    return project(
+      fresh.resource,
+      item,
+      eventTimes(item),
+      name,
+      sourceId,
+      calendar,
+      principal,
+      fresh.tag,
+      permissions,
+      key,
+    )
+  }
+
+  async function organizer(
+    calendar: Collection,
+    resource: Resource,
+    notify: boolean | undefined,
+    adding = false,
+  ): Promise<void> {
+    if (!scheduled(resource) && !adding) return
+    const permissions = await access(calendar)
+    const who = organizerOf(resource.master)
+    if (
+      !permissions.organize ||
+      notify !== true ||
+      resource.master.isRecurring() ||
+      (scheduled(resource) && (!who || !owned(who, principal) || !serverAgent(who)))
+    ) {
+      throw unsupported('This iCloud meeting cannot be changed by this account in MyCal.')
+    }
+  }
+
+  return {
+    principalId: principal.id,
+    list,
+    read,
+    create,
+    blockRevision: async (calendarId: string, id: string) => {
+      const calendar = await collection(calendarId)
+      const { name, key } = splitEventId(id)
+      const latest = await get(member(calendar, name))
+      if (
+        key !== undefined ||
+        !latest ||
+        !strong(latest.tag) ||
+        latest.resource.master.isRecurring() ||
+        scheduled(latest.resource) ||
+        latest.resource.master.component.getFirstPropertyValue(blockMarker) !== '1' ||
+        resourceName(latest.resource.master.uid) !== name
+      ) {
+        throw unsupported('This iCloud event is no longer a MyCal block.')
+      }
+      return latest.tag
+    },
+    verify: async () => {
+      const calendars = await list()
+      let failure: Error | undefined
+      for (const calendar of calendars) {
+        try {
+          // oxlint-disable-next-line no-await-in-loop -- Verify one calendar and stop; do not fetch all on setup.
+          await read(calendar.id, '', shortRange())
+          return calendars
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) throw error
+          if (error instanceof Error) failure = error
+        }
+      }
+      throw failure ?? unsupported('iCloud did not return an event calendar that MyCal could read.')
+    },
+    repeat: async (calendarId: string, id: string) => {
+      const calendar = await collection(calendarId)
+      const latest = await get(member(calendar, splitEventId(id).name))
+      if (!latest) throw conflict()
+      return repeatOf(latest.resource)
+    },
+    update: async (calendarId: string, change: EventChange) => {
+      const calendar = await collection(calendarId, true)
+      if (!calendar.edit) throw unsupported('This iCloud calendar does not allow editing events.')
+      const found = await current(calendar, change.id, change.revision)
+      const existingMeeting = scheduled(found.resource)
+      const adding = !existingMeeting && (change.fields.guests?.length ?? 0) > 0
+      if ((existingMeeting || adding) && change.fields.repeat !== null && change.fields.repeat !== undefined) {
+        throw unsupported('MyCal cannot schedule recurring iCloud meetings.')
+      }
+      await organizer(calendar, found.resource, change.fields.notifyGuests, adding)
+      if (!patch(found.resource, change, principal, found.key)) return
+      if (adding) addOrganizer(found.resource.master, principal)
+      await replace(found)
+    },
+    delete: async (calendarId: string, eventId: string, scope: EditScope, notify?: boolean, revision?: string) => {
+      const calendar = await collection(calendarId, true)
+      const found = await current(calendar, eventId, revision)
+      await organizer(calendar, found.resource, notify)
+      if (scope === 'this' && found.key !== undefined) {
+        if (!calendar.edit) throw unsupported('This iCloud calendar does not allow editing a series.')
+        exclude(found.resource, found.key)
+        return replace(found)
+      }
+      if (!calendar.remove) throw unsupported('This iCloud calendar does not allow removing events.')
+      await write(found.url, 'DELETE', { 'If-Match': found.tag })
+      if (await readBack(found.url)) throw unknownWrite()
+    },
+    move: async (calendarId: string, id: string, targetId: string, revision?: string) => {
+      if (policy.move !== true || calendarId === targetId)
+        throw unsupported('Moving this iCloud event is not supported.')
+      const source = await collection(calendarId, true)
+      const target = await collection(targetId)
+      if (!source.remove || !target.calendar.writable || target.url.origin !== source.url.origin) {
+        throw unsupported('These iCloud calendars do not allow this move.')
+      }
+      const found = await current(source, id, revision)
+      if (
+        found.key !== undefined ||
+        scheduled(found.resource) ||
+        found.resource.master.component.hasProperty(blockMarker)
+      ) {
+        throw unsupported('iCloud series, meetings, and blocks cannot move between calendars.')
+      }
+      const destination = member(target, splitEventId(id).name)
+      const body = found.resource.root.toString()
+      await write(found.url, 'MOVE', { Destination: destination.href, Overwrite: 'F', 'If-Match': found.tag })
+      const [prev, next] = await Promise.all([readBack(found.url), readBack(destination)])
+      if (prev || !next || next.resource.root.toString() !== body) throw unknownWrite()
+    },
+    respond: async (
+      calendarId: string,
+      eventId: string,
+      reply: InviteReply,
+      scope: EditScope,
+      note?: string,
+      revision?: string,
+    ) => {
+      const calendar = await collection(calendarId, true)
+      const permissions = await access(calendar)
+      if (!calendar.edit || !permissions.reply || note !== undefined) {
+        throw unsupported('This iCloud calendar cannot send this reply from MyCal.')
+      }
+      const found = await current(calendar, eventId, revision)
+      if (found.resource.master.isRecurring() && permissions.recurringReply !== true) {
+        throw unsupported('MyCal cannot answer a recurring iCloud invitation yet.')
+      }
+      const key = scope === 'this' ? found.key : undefined
+      if (patchReply(found.resource, principal, reply, key)) {
+        await replace(found, (after) => confirmsReply(after, principal, reply, key))
+      }
+    },
+  }
+}
