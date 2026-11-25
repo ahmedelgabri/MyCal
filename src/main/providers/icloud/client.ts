@@ -68,7 +68,8 @@ export const requestICloud = <A>(run: () => Promise<A>): Effect.Effect<A, Reques
 // The whole organizer lifecycle and CalDAV reply delivery need real-account verification first.
 const unverifiedScheduling: MeetingAccess = { organize: false, reply: false }
 const davTime = (time: Date): string => time.toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
-const resourceName = (uid: string): string => `${createHash('sha256').update(uid).digest('hex')}.ics`
+const fingerprint = (data: string): string => createHash('sha256').update(data).digest('hex')
+const resourceName = (uid: string): string => `${fingerprint(uid)}.ics`
 const blockMarker = 'x-mycal-block'
 const shortRange = (): TimeRange => ({ start: new Date(), end: new Date(Date.now() + 7 * 86_400_000) })
 const conflict = (): ApiError =>
@@ -90,6 +91,34 @@ interface WriteResource {
   key?: string
 }
 
+type OrdinaryMutation = { uid: string } & (
+  | { kind: 'create'; fields: EventFields }
+  | { kind: 'update'; change: EventChange }
+  | { kind: 'delete'; id: string; revision?: string }
+)
+
+function ordinaryName(mutation: OrdinaryMutation): string {
+  if (mutation.uid === '') throw conflict()
+  if (mutation.kind === 'create') return resourceName(mutation.uid)
+  const { name, key } = splitEventId(mutation.kind === 'update' ? mutation.change.id : mutation.id)
+  if (key !== undefined) throw unsupported('Repeating iCloud events need a connection to change.')
+  return name
+}
+
+function requireOrdinaryFields(mutation: OrdinaryMutation): void {
+  if (mutation.kind === 'delete') return
+  const fields = mutation.kind === 'create' ? mutation.fields : mutation.change.fields
+  if ((fields.guests?.length ?? 0) > 0 || fields.notifyGuests === true || fields.repeat || fields.special) {
+    throw unsupported('Only single events without guests can wait for a connection to iCloud.')
+  }
+}
+
+type Attempt = { digest: string | null }
+interface PreparedMutation {
+  attempt?: Attempt
+  run: () => Promise<CalendarEvent | null>
+}
+
 export interface ICloudClient {
   principalId: string
   list: () => Promise<RemoteCalendar[]>
@@ -103,6 +132,12 @@ export interface ICloudClient {
     keepUid?: boolean,
     block?: boolean,
   ) => Promise<CalendarEvent>
+  prepareOrdinary: (
+    calendarId: string,
+    sourceId: string,
+    mutation: OrdinaryMutation,
+    attempted?: Attempt,
+  ) => Promise<PreparedMutation>
   blockRevision: (calendarId: string, id: string) => Promise<string>
   repeat: (calendarId: string, id: string) => Promise<CurrentRepeat>
   update: (calendarId: string, change: EventChange) => Promise<void>
@@ -363,11 +398,75 @@ export async function openICloud(
     }
   }
 
+  async function prepareOrdinary(
+    calendarId: string,
+    sourceId: string,
+    mutation: OrdinaryMutation,
+    attempted?: Attempt,
+  ): Promise<PreparedMutation> {
+    const { kind, uid } = mutation
+    requireOrdinaryFields(mutation)
+    const name = ordinaryName(mutation)
+    const calendar = await collection(calendarId, true)
+    const url = member(calendar, name)
+    const ordinary = (resource: Resource): boolean =>
+      resource.master.uid === uid &&
+      !isCancelled(resource.master) &&
+      !resource.master.isRecurring() &&
+      !['exdate', 'exrule', blockMarker].some((property) => resource.master.component.hasProperty(property)) &&
+      !scheduled(resource)
+    const eventOf = ({ resource, tag }: ReadResource): CalendarEvent =>
+      project(resource, resource.master, eventTimes(resource.master), name, sourceId, calendar, principal, tag, {
+        ...unverifiedScheduling,
+        move: policy.move,
+      })
+    const reconcile = async ({ digest }: Attempt, acknowledged = false): Promise<CalendarEvent | null> => {
+      const after = await get(url)
+      if (digest === null && after === null) return null
+      if (
+        digest !== null &&
+        after &&
+        ordinary(after.resource) &&
+        (acknowledged || fingerprint(after.resource.root.toString()) === digest)
+      ) {
+        return eventOf(after)
+      }
+      throw unknownWrite()
+    }
+    // An attempt persisted before the request may have reached Apple. This path can only read.
+    if (attempted) return { run: async () => reconcile(attempted) }
+    const allowed = kind === 'create' ? calendar.calendar.writable : kind === 'update' ? calendar.edit : calendar.remove
+    if (!allowed) throw unsupported('This iCloud calendar no longer allows this change.')
+    const condition: Record<string, string> = {}
+    let body: string | undefined
+    if (kind === 'create') {
+      if (await get(url)) throw conflict()
+      condition['If-None-Match'] = '*'
+      body = newResource(mutation.fields, uid, principal).root.toString()
+    } else {
+      const revision = kind === 'update' ? mutation.change.revision : mutation.revision
+      const latest = await get(url)
+      if (!latest || !strong(latest.tag) || latest.tag !== revision || !ordinary(latest.resource)) throw conflict()
+      condition['If-Match'] = latest.tag
+      if (kind === 'update') {
+        if (!patch(latest.resource, mutation.change, principal)) return { run: async () => eventOf(latest) }
+        body = latest.resource.root.toString()
+      }
+    }
+    if (body !== undefined) condition['Content-Type'] = 'text/calendar; charset=utf-8'
+    const attempt = { digest: body === undefined ? null : fingerprint(body) }
+    return {
+      attempt,
+      run: async () => reconcile(attempt, await write(url, kind === 'delete' ? 'DELETE' : 'PUT', condition, body)),
+    }
+  }
+
   return {
     principalId: principal.id,
     list,
     read,
     create,
+    prepareOrdinary,
     blockRevision: async (calendarId: string, id: string) => {
       const calendar = await collection(calendarId)
       const { name, key } = splitEventId(id)

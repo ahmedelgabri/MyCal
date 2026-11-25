@@ -154,6 +154,24 @@ it('does not confirm or retry a lost create when only the UID matches on read-ba
   expect(fake.writes).toHaveLength(1)
 })
 
+it('checks a queued edit against its original identity and never resends a journaled mutation', async () => {
+  const { fake, client, own, first } = await setup()
+  fake.set('one.ics', appointment('Original'))
+  const event = await first()
+  const intent = { kind: 'update' as const, uid: 'event-uid', change: rename(event, 'Queued title') }
+  const prepared = await client.prepareOrdinary(own.id, event.sourceId, intent)
+  assert.ok(prepared.attempt)
+  fake.state.loseWrite = true
+  await expect(prepared.run()).resolves.toMatchObject({ title: 'Queued title' })
+  const restarted = await openICloud(account, client.principalId, fake.fetchDAV)
+  const check = await restarted.prepareOrdinary(own.id, event.sourceId, intent, prepared.attempt)
+  await expect(check.run()).resolves.toMatchObject({ title: 'Queued title' })
+  fake.set('one.ics', appointment('External edit', 'ORGANIZER:mailto:host@example.test'))
+  const changed = await restarted.prepareOrdinary(own.id, event.sourceId, intent, prepared.attempt)
+  await expect(changed.run()).rejects.toThrow('may have applied')
+  expect(fake.writes).toHaveLength(1)
+})
+
 it('keeps production meetings read-only and refuses to treat a meeting as a guest-free edit', async () => {
   const { fake, client, own, first } = await setup()
   fake.set(
