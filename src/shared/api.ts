@@ -64,6 +64,7 @@ export interface CalendarApi {
   createEvent(sourceId: string, fields: EventFields): Promise<CalendarEvent>
   /** Returns warnings about blocks that could not follow; the event itself was changed. */
   updateEvent(change: EventChange): Promise<string[]>
+  dismissWriteIssue(key: number): Promise<void>
   /** `start` is the occurrence's current start; EventKit needs it to find the occurrence. Returns block warnings. */
   deleteEvent(
     sourceId: string,
@@ -213,6 +214,7 @@ export const channels = {
   events: 'events:range',
   createEvent: 'events:create',
   updateEvent: 'events:update',
+  dismissWriteIssue: 'events:dismiss-write-issue',
   deleteEvent: 'events:delete',
   repeatOf: 'events:repeat-of',
   lookUpPerson: 'people:look-up',
@@ -297,6 +299,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   events: args(Text, Text),
   createEvent: args(Text, EventFieldsSchema),
   updateEvent: args(EventChangeSchema),
+  dismissWriteIssue: args(Count),
   deleteEvent: args(Text, Text, Text, EditScopeSchema, Schema.optional(Flag), Schema.optional(Text)),
   lookUpPerson: args(Text, Flag),
   removePerson: args(Text),

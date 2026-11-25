@@ -91,7 +91,7 @@ interface WriteResource {
   key?: string
 }
 
-type OrdinaryMutation = { uid: string } & (
+export type OrdinaryMutation = { uid: string } & (
   | { kind: 'create'; fields: EventFields }
   | { kind: 'update'; change: EventChange }
   | { kind: 'delete'; id: string; revision?: string }

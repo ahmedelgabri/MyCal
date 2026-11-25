@@ -127,7 +127,7 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
   expect(report).not.toContain('/123/calendars/')
 })
 
-test('keeps its calendar across an offline app restart without replaying rejected writes', async ({
+test('persists an ordinary create, edit and delete across an offline restart', async ({
   app,
   launchApp,
   page,
@@ -135,24 +135,85 @@ test('keeps its calendar across an offline app restart without replaying rejecte
   dav,
 }) => {
   dav.set('cached.ics', icsEvent('cached-uid', 'Cached appointment', today(12), today(13)))
+  dav.set('remove.ics', icsEvent('remove-uid', 'Offline removal', today(14), today(15)))
   await directSignIn(page)
   const edit = await openEditEvent(page, 'Cached appointment')
   dav.state.mode = 'offline'
   await edit.getByPlaceholder('Add title').fill('Offline rename')
   await edit.getByRole('button', { name: 'Save' }).click()
-  await expect(page.locator('#toast')).toContainText('No response from iCloud')
-  await expect(calendarEvents(page, 'Cached appointment')).toBeVisible()
+  await expect(calendarEvents(page, 'Offline rename')).toBeVisible()
+  await deleteEvent(page, 'Offline removal')
+  const form = await openNewEvent(page)
+  await pick(form, 'Calendar', 'Direct Personal')
+  await form.getByPlaceholder('Add title').fill('Offline create')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(calendarEvents(page, 'Offline create')).toBeVisible()
   await app.close()
 
   const restarted = await launchApp()
   try {
     const offline = await restarted.firstWindow()
     offline.on('pageerror', (error) => pageErrors.push(error.message))
-    await expect(calendarEvents(offline, 'Cached appointment')).toBeVisible()
+    await expect(calendarEvents(offline, 'Offline rename')).toBeVisible()
+    await expect(calendarEvents(offline, 'Offline create')).toBeVisible()
+    await expect(calendarEvents(offline, 'Offline removal')).toHaveCount(0)
+    expect(dav.writes).toHaveLength(0)
     dav.state.mode = 'ok'
     await offline.evaluate(async () => window.calendar.refresh())
-    await expect(calendarEvents(offline, 'Offline rename')).toHaveCount(0)
-    expect(dav.writes).toHaveLength(0)
+    await expect
+      .poll(() => dav.writes)
+      .toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ method: 'PUT', name: 'cached.ics', condition: '"1"' }),
+          expect.objectContaining({ method: 'DELETE', name: 'remove.ics', condition: '"2"' }),
+          expect.objectContaining({ method: 'PUT', condition: '*' }),
+        ]),
+      )
+    expect(dav.writes).toHaveLength(3)
+    expect(dav.resources.get('cached.ics')?.body).toContain('SUMMARY:Offline rename')
+    expect(dav.resources.has('remove.ics')).toBe(false)
+    await expect(calendarEvents(offline, 'Offline create')).toHaveCount(1)
+  } finally {
+    await restarted.close()
+  }
+})
+
+test('reconciles a lost create after restart and never resends an unconfirmed edit', async ({
+  app,
+  launchApp,
+  page,
+  pageErrors,
+  dav,
+}) => {
+  await directSignIn(page)
+  const form = await openNewEvent(page)
+  await pick(form, 'Calendar', 'Direct Personal')
+  await form.getByPlaceholder('Add title').fill('Lost create')
+  dav.state.loseWrite = 'offline'
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => dav.state.mode).toBe('offline')
+  await app.close()
+
+  const restarted = await launchApp()
+  try {
+    const reopened = await restarted.firstWindow()
+    reopened.on('pageerror', (error) => pageErrors.push(error.message))
+    await expect(calendarEvents(reopened, 'Lost create')).toHaveCount(1)
+    dav.state.mode = 'ok'
+    await reopened.evaluate(async () => window.calendar.refresh())
+    const event = calendarEvents(reopened, 'Lost create')
+    await expect(event).not.toHaveClass(/is-saving/u)
+    expect(dav.writes).toHaveLength(1)
+
+    const edit = await openEditEvent(reopened, 'Lost create')
+    await edit.getByPlaceholder('Add title').fill('Unconfirmed title')
+    dav.state.loseWrite = 'not-applied'
+    await edit.getByRole('button', { name: 'Save' }).click()
+    await expect(reopened.getByRole('status').filter({ hasText: 'may have applied' })).toBeVisible()
+    await reopened.evaluate(async () => window.calendar.refresh())
+    expect(dav.writes).toHaveLength(2)
+    await expect(event).toBeVisible()
+    await expect(calendarEvents(reopened, 'Unconfirmed title')).toHaveCount(0)
   } finally {
     await restarted.close()
   }
@@ -210,10 +271,19 @@ test('creates an iCloud event from the form, rejects a stale edit, and supports 
   expect(dav.writes).toMatchObject([{ method: 'PUT', condition: '*' }])
 
   const edit = await openEditEvent(page, 'Direct new event')
-  dav.set(name, body.replace('SUMMARY:Direct new event', 'SUMMARY:External rename'))
+  dav.state.mode = 'offline'
   await edit.getByPlaceholder('Add title').fill('Stale rename')
   await edit.getByRole('button', { name: 'Save' }).click()
-  await expect(page.locator('#toast')).toContainText('The iCloud event changed')
+  await expect(calendarEvents(page, 'Stale rename')).toBeVisible()
+  dav.set(name, body.replace('SUMMARY:Direct new event', 'SUMMARY:External rename'))
+  dav.state.mode = 'ok'
+  await page.evaluate(async () => window.calendar.refresh())
+  const conflict = page.getByRole('status').filter({ hasText: 'The iCloud event changed' })
+  await expect(conflict).toBeVisible()
+  await page.reload()
+  await expect(conflict).toBeVisible()
+  await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(conflict).toHaveCount(0)
   await expect(calendarEvents(page, 'External rename')).toBeVisible()
   expect(dav.writes).toHaveLength(1)
 

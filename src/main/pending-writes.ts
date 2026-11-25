@@ -1,6 +1,6 @@
 import { Cause, Effect, Fiber, Schema } from 'effect'
 
-import { ApiError, NotSupported, Offline, SignedOutError, SignInExpiredError, type StoreFailed } from '../shared/errors'
+import { ApiError, NotSupported, Offline, SignedOutError, SignInExpiredError, StoreFailed } from '../shared/errors'
 import { isICloudSource } from '../shared/sources'
 import {
   EditScopeSchema,
@@ -8,9 +8,18 @@ import {
   EventFieldsSchema,
   type CalendarEvent,
   type EventFields,
+  type SourceError,
 } from '../shared/types'
 import { SeriesMoveSchema } from './providers/types'
 import { errorMessage } from './settle'
+
+const iCloudJournal = Schema.optional(
+  Schema.Struct({
+    uid: Schema.String,
+    attempt: Schema.optional(Schema.Struct({ digest: Schema.NullOr(Schema.String) })),
+    failure: Schema.optional(Schema.String),
+  }),
+)
 
 /** A change the user made that the calendar account has not confirmed yet. */
 export const PendingWriteSchema = Schema.Union([
@@ -19,12 +28,14 @@ export const PendingWriteSchema = Schema.Union([
     sourceId: Schema.String,
     tempId: Schema.String,
     fields: EventFieldsSchema,
+    icloud: iCloudJournal,
   }),
   /** `series`: where a whole series moves to, kept on the first try. */
   Schema.Struct({
     kind: Schema.Literal('update'),
     change: EventChangeSchema,
     series: Schema.optional(SeriesMoveSchema),
+    icloud: iCloudJournal,
   }),
   Schema.Struct({
     kind: Schema.Literal('delete'),
@@ -33,6 +44,8 @@ export const PendingWriteSchema = Schema.Union([
     start: Schema.String,
     scope: EditScopeSchema,
     notifyGuests: Schema.optional(Schema.Boolean),
+    revision: Schema.optional(Schema.String),
+    icloud: iCloudJournal,
   }),
 ])
 export type PendingWrite = typeof PendingWriteSchema.Type
@@ -76,12 +89,15 @@ function fromFields(sourceId: string, id: string, fields: EventFields): Calendar
 export function withPendingWrites(events: CalendarEvent[], writes: PendingWrite[]): CalendarEvent[] {
   let result = events
   for (const write of writes) {
+    if (write.icloud?.failure !== undefined) continue
     if (write.kind === 'create') {
+      const uid = write.icloud?.uid
+      if (uid !== undefined && result.some((event) => event.sourceId === write.sourceId && event.uid === uid)) continue
       result = result.concat(fromFields(write.sourceId, write.tempId, write.fields))
     } else if (write.kind === 'update') {
       const { sourceId, id, fields } = write.change
       result = result.map((event) =>
-        event.sourceId === sourceId && event.id === id
+        event.sourceId === sourceId && event.id === id && sameBase(write, event)
           ? {
               ...event,
               title: fields.title,
@@ -96,16 +112,22 @@ export function withPendingWrites(events: CalendarEvent[], writes: PendingWrite[
           : event,
       )
     } else {
-      result = result.filter((event) => !(event.sourceId === write.sourceId && event.id === write.id))
+      result = result.filter(
+        (event) => !(event.sourceId === write.sourceId && event.id === write.id && sameBase(write, event)),
+      )
     }
   }
   return result
 }
 
-/** The account a write goes to: the part of its source ID before the first slash. */
-function accountOf(write: PendingWrite): string {
-  const sourceId = write.kind === 'update' ? write.change.sourceId : write.sourceId
-  return sourceId.slice(0, sourceId.indexOf('/'))
+const sourceOf = (write: PendingWrite): string => (write.kind === 'update' ? write.change.sourceId : write.sourceId)
+const accountOf = (write: PendingWrite): string => sourceOf(write).split('/')[0] ?? ''
+const belongsToICloud = (write: PendingWrite): boolean => isICloudSource(sourceOf(write))
+
+function sameBase(write: Exclude<PendingWrite, { kind: 'create' }>, event: CalendarEvent): boolean {
+  if (write.icloud === undefined) return true
+  const revision = write.kind === 'update' ? write.change.revision : write.revision
+  return event.uid === write.icloud.uid && event.revision === revision && event.scheduling === false && !event.recurring
 }
 
 /**
@@ -145,12 +167,14 @@ export interface WriteQueue {
   /** Tries the writes that are waiting, in order. Run it when a connection may be back. */
   drain: Effect.Effect<void, StoreFailed>
   pending: () => Effect.Effect<PendingWrite[], StoreFailed>
+  issues: () => Effect.Effect<SourceError[], StoreFailed>
+  dismissIssue: (key: number) => Effect.Effect<void, StoreFailed>
   /** Drops the writes of an account that was removed: there is nothing left to send them to. */
   forget: (accountId: string) => Effect.Effect<void, StoreFailed>
 }
 
 /** What sending a write ended with: sent or refused, it leaves the queue; the others keep it. */
-type Sent = 'settled' | 'offline' | 'waits'
+type Sent = 'settled' | 'offline' | 'waits' | 'recorded'
 
 /**
  * Sends the user's changes to the account one at a time, in the order they were made. Without a
@@ -158,7 +182,7 @@ type Sent = 'settled' | 'offline' | 'waits'
  * An account that is signed out or that Google cannot serve now keeps its writes; other accounts' go ahead.
  */
 export function createWriteQueue({ store, perform, onSettled, onRefused }: QueueDeps): WriteQueue {
-  const send = ({ key, write }: QueuedWrite): Effect.Effect<Sent> =>
+  const send = ({ key, write }: QueuedWrite): Effect.Effect<Sent, StoreFailed> =>
     // `keep` runs in the middle of a request, which goes on only once the write is stored. A store that
     // fails then ends the request, as a throw did.
     perform(write, (kept) => store.replacePendingWrite(key, kept).pipe(Effect.orDie)).pipe(
@@ -166,6 +190,18 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
       // Whatever went wrong on the way, a throw as well, decides what happens to the write.
       Effect.catchCause((cause) => {
         const error = Cause.squash(cause)
+        if (belongsToICloud(write) && write.icloud) {
+          if (error instanceof Offline || error instanceof StoreFailed || canWait(error))
+            return Effect.succeed<Sent>('waits')
+          const failure =
+            error instanceof ApiError && error.status === 0
+              ? error.message
+              : `${describeWrite(write)}: ${errorMessage(error)}`
+          return store.replacePendingWrite(key, { ...write, icloud: { ...write.icloud, failure } }).pipe(
+            Effect.tap(() => Effect.sync(onSettled)),
+            Effect.as('recorded' as const),
+          )
+        }
         // No connection: nothing can go out now.
         if (error instanceof Offline) return Effect.succeed<Sent>('offline')
         if (canWait(error)) return Effect.succeed<Sent>('waits')
@@ -180,13 +216,15 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
     // Accounts that cannot take a write now. Their writes wait, in order, and the others go ahead.
     const waiting = new Set<string>()
     for (;;) {
-      const next = (yield* store.pendingWrites()).find(({ write }) => !waiting.has(accountOf(write)))
+      const next = (yield* store.pendingWrites()).find(
+        ({ write }) => write.icloud?.failure === undefined && !waiting.has(accountOf(write)),
+      )
       if (!next) return
-      const sent = isICloudSource(accountOf(next.write)) ? 'settled' : yield* send(next)
+      const sent = belongsToICloud(next.write) && next.write.icloud === undefined ? 'settled' : yield* send(next)
       if (sent === 'offline') return
       if (sent === 'waits') {
         waiting.add(accountOf(next.write))
-      } else {
+      } else if (sent === 'settled') {
         yield* store.removePendingWrite(next.key)
         onSettled()
       }
@@ -205,15 +243,40 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
 
   return {
     add: (write) =>
-      isICloudSource(accountOf(write))
-        ? Effect.fail(new NotSupported({ message: 'iCloud writes require a connection and are not queued.' }))
-        : store.addPendingWrite(write).pipe(Effect.andThen(Effect.forkDetach(drain)), Effect.asVoid),
+      belongsToICloud(write) === (write.icloud !== undefined)
+        ? store.addPendingWrite(write).pipe(Effect.andThen(Effect.forkDetach(drain)), Effect.asVoid)
+        : Effect.fail(new NotSupported({ message: 'This change cannot be queued.' })),
     drain,
     pending: () =>
       store
         .pendingWrites()
         .pipe(
-          Effect.map((queued) => queued.map(({ write }) => write).filter((write) => !isICloudSource(accountOf(write)))),
+          Effect.map((queued) =>
+            queued
+              .map(({ write }) => write)
+              .filter((write) =>
+                belongsToICloud(write) ? write.icloud !== undefined && write.icloud.failure === undefined : true,
+              ),
+          ),
+        ),
+    issues: () =>
+      store.pendingWrites().pipe(
+        Effect.map((queued) =>
+          queued.flatMap(({ key, write }) => {
+            const message = write.icloud?.failure
+            return message === undefined ? [] : [{ sourceId: sourceOf(write), message, writeIssue: key }]
+          }),
+        ),
+      ),
+    dismissIssue: (key) =>
+      store
+        .pendingWrites()
+        .pipe(
+          Effect.flatMap((queued) =>
+            queued.some((row) => row.key === key && row.write.icloud?.failure !== undefined)
+              ? store.removePendingWrite(key).pipe(Effect.tap(() => Effect.sync(onSettled)))
+              : Effect.void,
+          ),
         ),
     forget: (accountId) =>
       store.pendingWrites().pipe(

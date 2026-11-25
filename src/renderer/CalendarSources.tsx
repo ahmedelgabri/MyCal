@@ -13,7 +13,7 @@ export { AddAccount } from './kit/window/CalendarList'
 export type CalendarSourcesProps = Omit<
   CalendarListProps,
   'isVisible' | 'colorOf' | 'onToggle' | 'isCollapsed' | 'onCollapse'
-> & { sources: Sources }
+> & { sources: Sources; onDismissWriteIssue: (key: number) => void }
 
 /** The field that shows another person's calendar. It stays above the scrolling lists. */
 export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onLookUpPerson'>): JSX.Element | null {
@@ -26,7 +26,7 @@ export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onL
 }
 
 /** The sidebar's calendar lists with what the accounts, this Mac and the links give. */
-export function CalendarSources({ sources, ...on }: CalendarSourcesProps): JSX.Element {
+export function CalendarSources({ sources, onDismissWriteIssue, ...on }: CalendarSourcesProps): JSX.Element {
   const accounts = useAtomValue(accountsAnswer)
   const mac = useAtomValue(macCalendarsAnswer) ?? NO_MAC_CALENDARS
   const feeds = useAtomValue(feedsAnswer) ?? []
@@ -37,17 +37,33 @@ export function CalendarSources({ sources, ...on }: CalendarSourcesProps): JSX.E
   const order = useAtomValue(sources.order)
   const collapsed = useAtomValue(sources.collapsed)
   return (
-    <CalendarList
-      {...on}
-      groups={sidebarGroups({ accounts: accounts?.accounts ?? [], feeds, mac: mac.calendars }, order)}
-      errors={errors}
-      mac={mac}
-      isVisible={sources.isVisible}
-      colorOf={sources.colorOf}
-      onToggle={sources.toggle}
-      isCollapsed={(key) => collapsed.has(key)}
-      onCollapse={sources.toggleCollapsed}
-      onReorder={sources.reorder}
-    />
+    <>
+      {errors.flatMap(({ message, writeIssue }) =>
+        writeIssue === undefined
+          ? []
+          : [
+              <div key={writeIssue} className="mx-2 my-1 rounded border border-(--mc-line) p-2 text-xs">
+                <p role="status" className="wrap-anywhere">
+                  {message}
+                </p>
+                <button type="button" className="mt-1 underline" onClick={() => onDismissWriteIssue(writeIssue)}>
+                  Dismiss
+                </button>
+              </div>,
+            ],
+      )}
+      <CalendarList
+        {...on}
+        groups={sidebarGroups({ accounts: accounts?.accounts ?? [], feeds, mac: mac.calendars }, order)}
+        errors={errors.filter(({ writeIssue }) => writeIssue === undefined)}
+        mac={mac}
+        isVisible={sources.isVisible}
+        colorOf={sources.colorOf}
+        onToggle={sources.toggle}
+        isCollapsed={(key) => collapsed.has(key)}
+        onCollapse={sources.toggleCollapsed}
+        onReorder={sources.reorder}
+      />
+    </>
   )
 }

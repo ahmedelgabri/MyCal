@@ -154,16 +154,18 @@ const performWith =
   (accounts: AccountService, blocks: BlockService, signals: SignalHub) =>
   (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
-      if (write.kind === 'create') {
+      if (write.icloud !== undefined) yield* accounts.sendICloudWrite(write, keep)
+      else if (write.kind === 'create') {
         yield* accounts.createEvent(write.sourceId, write.fields, eventIdOf(write.tempId))
       } else if (write.kind === 'update') {
         yield* accounts.updateEvent(write.change, {
           ...(write.series === undefined ? {} : { kept: write.series }),
           keep: (series) => keep({ ...write, series }),
         })
-        signals.emit('notice', yield* blocks.follow(write.change))
-      } else {
-        yield* accounts.deleteEvent(write.sourceId, write.id, write.scope, write.notifyGuests)
+      } else yield* accounts.deleteEvent(write.sourceId, write.id, write.scope, write.notifyGuests)
+
+      if (write.kind === 'update') signals.emit('notice', yield* blocks.follow(write.change))
+      if (write.kind === 'delete') {
         signals.emit('notice', yield* blocks.forget({ sourceId: write.sourceId, id: write.id }, write.start))
       }
     })

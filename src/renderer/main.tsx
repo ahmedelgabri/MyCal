@@ -423,6 +423,9 @@ flushSync(() => {
           onAddAccount: (provider) => {
             void addAccount(provider)
           },
+          onDismissWriteIssue: (key) => {
+            void perform(request(async () => window.calendar.dismissWriteIssue(key)))
+          },
           onRemoveAccount: (account) => {
             void removeAccount(account)
           },

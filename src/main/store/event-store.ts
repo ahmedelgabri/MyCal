@@ -21,6 +21,7 @@ type StoreEffect<A> = Effect.Effect<A, StoreFailed>
  */
 export interface EventStore {
   /** The calendar's events that touch the range and when they were fetched, or null if the range is not held in full. */
+  cachedEvent: (sourceId: string, id: string) => StoreEffect<CalendarEvent | null>
   read: (sourceId: string, range: TimeRange) => StoreEffect<{ events: CalendarEvent[]; fetchedAt: number } | null>
   /**
    * Whatever is stored for the range, also when it is not held in full, with the oldest fetch among it.
@@ -301,6 +302,14 @@ function storeOn(
     sql`DELETE FROM held WHERE source_id = ${sourceId}`
 
   return {
+    cachedEvent: (sourceId, id) =>
+      stored(
+        sql`SELECT rowid, data AS event FROM events WHERE source_id = ${sourceId} AND id = ${id}`.pipe(
+          Effect.flatMap(eventRows),
+          Effect.map((rows) => rows[0]?.event ?? null),
+        ),
+      ),
+
     read: (sourceId, range) =>
       stored(
         sql.withTransaction(

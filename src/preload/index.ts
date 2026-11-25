@@ -30,6 +30,7 @@ const api: CalendarBridge = {
   events: async (start, end) => invoke('events', start, end),
   createEvent: async (sourceId, fields) => invoke('createEvent', sourceId, fields),
   updateEvent: async (change) => invoke('updateEvent', change),
+  dismissWriteIssue: async (key) => invoke('dismissWriteIssue', key),
   deleteEvent: async (sourceId, id, start, scope, notifyGuests, revision) =>
     invoke('deleteEvent', sourceId, id, start, scope, notifyGuests, revision),
   repeatOf: async (event, start) => invoke('repeatOf', event, start),

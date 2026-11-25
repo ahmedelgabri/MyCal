@@ -276,6 +276,7 @@ export const EventChangeSchema = Schema.Struct({
 export type EventChange = typeof EventChangeSchema.Type
 
 export interface SourceError {
+  writeIssue?: number
   sourceId: string
   message: string
 }

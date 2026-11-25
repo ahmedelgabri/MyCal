@@ -34,6 +34,7 @@ import { mainLayer } from './layers'
 import { occurrenceId, type HelperError } from './macos/eventkit'
 import { help, installMenu } from './menu'
 import { withPendingWrites, type PendingWrite } from './pending-writes'
+import { strong } from './providers/icloud/resource'
 import {
   Accounts,
   AlertTimers,
@@ -108,6 +109,9 @@ const windowSent = Effect.suspend(() => {
   const [win] = BrowserWindow.getAllWindows()
   return win ? sentBy(win) : Effect.void
 })
+
+const canWaitForICloud = (fields: EventFields): boolean =>
+  (fields.guests?.length ?? 0) === 0 && fields.notifyGuests !== true && !fields.repeat && !fields.special
 
 /**
  * Builds the services, starts their timers, and answers every channel through one runtime. The runtime
@@ -284,15 +288,35 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   })
   handle('refresh', () => catchUp)
 
+  const iCloudBase = (
+    sourceId: string,
+    id: string,
+    revision: string | undefined,
+    action: 'edit' | 'delete',
+  ): Effect.Effect<{ uid: string } | null, StoreFailed> =>
+    eventStore.cachedEvent(sourceId, id).pipe(
+      Effect.map((event) => {
+        if (event === null || event.uid === undefined || !strong(revision ?? null) || event.revision !== revision)
+          return null
+        if (event.recurring || event.scheduling !== false) return null
+        if (!(action === 'edit' ? event.editable : event.deletable === true)) return null
+        return { uid: event.uid }
+      }),
+    )
+
+  handle('dismissWriteIssue', (key) => writes.dismissIssue(key))
   handle('createEvent', (sourceId: string, fields: EventFields) =>
     Effect.gen(function* () {
       if (isMacSource(sourceId)) return yield* mac.createEvent(sourceId, fields)
-      if (isICloudSource(sourceId)) return yield* accounts.createEvent(sourceId, fields)
+      const icloud = isICloudSource(sourceId)
+      if (icloud && !canWaitForICloud(fields)) return yield* accounts.createEvent(sourceId, fields)
+      const uid = randomUUID()
       const write: PendingWrite = {
         kind: 'create',
         sourceId,
-        tempId: `pending-${randomUUID().replaceAll('-', '')}`,
+        tempId: `pending-${uid.replaceAll('-', '')}`,
         fields,
+        ...(icloud ? { icloud: { uid } } : {}),
       }
       yield* writes.add(write)
       const [created] = withPendingWrites([], [write])
@@ -374,8 +398,16 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   handle('updateEvent', (change: EventChange) =>
     Effect.gen(function* () {
       if (isICloudSource(change.sourceId)) {
-        yield* accounts.updateEvent(change)
-        return yield* blocks.follow(change)
+        const base =
+          canWaitForICloud(change.fields) && canWaitForICloud(change.previous)
+            ? yield* iCloudBase(change.sourceId, change.id, change.revision, 'edit')
+            : null
+        if (base === null) {
+          yield* accounts.updateEvent(change)
+          return yield* blocks.follow(change)
+        }
+        yield* writes.add({ kind: 'update', change, icloud: base })
+        return []
       }
       if (!isMacSource(change.sourceId)) {
         yield* writes.add({ kind: 'update', change })
@@ -399,7 +431,9 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
           yield* mac.deleteEvent(id, start, scope)
           return yield* blocks.forget({ sourceId, id }, start)
         }
-        if (isICloudSource(sourceId)) {
+        const direct = isICloudSource(sourceId)
+        const icloud = direct && notifyGuests !== true ? yield* iCloudBase(sourceId, id, revision, 'delete') : null
+        if (direct && icloud === null) {
           yield* accounts.deleteEvent(sourceId, id, scope, notifyGuests, revision)
           return yield* blocks.forget({ sourceId, id }, start)
         }
@@ -410,6 +444,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
           start,
           scope,
           ...(notifyGuests === true ? { notifyGuests } : {}),
+          ...(icloud === null ? {} : { icloud, revision }),
         })
         return []
       }),
@@ -617,7 +652,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
           links,
           results.flatMap((r) => r.events),
         ),
-        errors: results.flatMap((r) => r.errors),
+        errors: [...results.flatMap((r) => r.errors), ...(yield* writes.issues())],
       }
       return shown
     }),

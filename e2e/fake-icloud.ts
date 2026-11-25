@@ -39,7 +39,7 @@ interface Resource {
 interface State {
   mode: 'ok' | 'offline' | 'revoked' | 'partial'
   race: boolean
-  loseWrite: boolean | 'changed'
+  loseWrite: boolean | 'changed' | 'offline' | 'not-applied'
   archive: boolean
   principal: string
 }
@@ -222,6 +222,20 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     } else send(404)
   }
 
+  function dropped(res: ServerResponse): boolean {
+    if (state.loseWrite === false) return false
+    if (state.loseWrite === 'offline') state.mode = 'offline'
+    state.loseWrite = false
+    res.destroy()
+    return true
+  }
+
+  function applyMutation(method: string, name: string, body: string): void {
+    if (state.loseWrite === 'not-applied') return
+    if (method === 'DELETE') resources.delete(name)
+    else set(name, state.loseWrite === 'changed' ? body.replace(/SUMMARY:[^\r\n]+/u, 'SUMMARY:Changed') : body)
+  }
+
   async function mutate(
     req: IncomingMessage,
     res: ServerResponse,
@@ -245,12 +259,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
       }
       set(`archive/${name}`, event.body)
       resources.delete(name)
-      if (state.loseWrite !== false) {
-        state.loseWrite = false
-        res.destroy()
-        return
-      }
-      send(201)
+      if (!dropped(res)) send(201)
       return
     }
     if (req.method !== 'PUT' && req.method !== 'DELETE') {
@@ -270,14 +279,8 @@ export async function startFakeICloud(): Promise<FakeICloud> {
       send(412)
       return
     }
-    if (req.method === 'DELETE') resources.delete(name)
-    else set(name, state.loseWrite === 'changed' ? body.replace(/SUMMARY:[^\r\n]+/u, 'SUMMARY:Changed') : body)
-    if (state.loseWrite !== false) {
-      state.loseWrite = false
-      res.destroy()
-      return
-    }
-    send(event ? 204 : 201)
+    applyMutation(req.method, name, body)
+    if (!dropped(res)) send(event ? 204 : 201)
   }
 
   const server = createServer((req, res) => {

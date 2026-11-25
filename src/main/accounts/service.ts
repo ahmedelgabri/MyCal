@@ -37,8 +37,9 @@ import type {
   WorkingLocationChange,
 } from '../../shared/types'
 import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSet } from '../oauth/oauth'
+import type { PendingWrite } from '../pending-writes'
 import type { Providers } from '../providers'
-import { openICloud, requestICloud, type ICloudClient } from '../providers/icloud/client'
+import { openICloud, requestICloud, type ICloudClient, type OrdinaryMutation } from '../providers/icloud/client'
 import type { MeetingAccess } from '../providers/icloud/resource'
 import type {
   FetchedEvents,
@@ -83,6 +84,10 @@ export interface AccountService {
     id?: string,
     block?: boolean,
   ) => Effect.Effect<CalendarEvent, AccountFailure>
+  sendICloudWrite: (
+    write: PendingWrite,
+    keep: (write: PendingWrite) => Effect.Effect<void>,
+  ) => Effect.Effect<void, AccountFailure>
   blockRevision: (sourceId: string, eventId: string) => Effect.Effect<string, AccountFailure>
   importEvent: (sourceId: string, event: ImportedEvent, keepUid: boolean) => Effect.Effect<void, AccountFailure>
   /** `series` keeps where a whole series moves to; see ProviderAdapter.updateEvent. */
@@ -493,15 +498,14 @@ function accountService(
    * Runs a change made in MyCal. Afterwards the stored events of those calendars are out of date, also
    * when the account refused the change half way, so the next read fetches them again.
    */
-  const changing = <A>(
+  const whileChanging = <A>(
     account: Account,
     sourceIds: string[],
-    google: (token: string) => Effect.Effect<A, RequestError>,
-    apple: (client: ICloudClient) => Promise<A>,
+    run: Effect.Effect<A, AccountError>,
   ): Effect.Effect<A, AccountError> =>
     exclusive(
       account.id,
-      useCalendar(account, google, apple).pipe(
+      run.pipe(
         Effect.tap(() => invalidate(sourceIds)),
         // Without a connection nothing changed at the account, and the stored events are all there is to show.
         Effect.tapCause((cause) => (Cause.squash(cause) instanceof Offline ? Effect.void : invalidate(sourceIds))),
@@ -515,6 +519,13 @@ function accountService(
         ),
       ),
     )
+
+  const changing = <A>(
+    account: Account,
+    sourceIds: string[],
+    google: (token: string) => Effect.Effect<A, RequestError>,
+    apple: (client: ICloudClient) => Promise<A>,
+  ): Effect.Effect<A, AccountError> => whileChanging(account, sourceIds, useCalendar(account, google, apple))
 
   /** Runs a change that adds an event to a calendar, if MyCal may write to that calendar. */
   const adding = <A>(
@@ -924,6 +935,31 @@ function accountService(
         (provider, token, calendar) => provider.createEvent(token, calendar, sourceId, fields, id),
         async (client, calendar) => client.create(calendar.id, sourceId, fields, undefined, false, block),
       ),
+
+    sendICloudWrite: (write, keep) =>
+      Effect.gen(function* () {
+        const journal = write.icloud
+        const sourceId = write.kind === 'update' ? write.change.sourceId : write.sourceId
+        const { account, calendar } = yield* locate(sourceId)
+        if (journal === undefined || journal.failure !== undefined || account.provider !== 'icloud') {
+          return yield* new NotSupported({ message: 'This change cannot be queued for iCloud.' })
+        }
+        const mutation: OrdinaryMutation = { ...write, uid: journal.uid }
+        return yield* whileChanging(
+          account,
+          [sourceId],
+          Effect.gen(function* () {
+            const prepared = yield* withICloud(account, async (client) =>
+              client.prepareOrdinary(calendar.id, sourceId, mutation, journal.attempt),
+            )
+            if (prepared.attempt !== undefined) {
+              yield* keep({ ...write, icloud: { ...journal, attempt: prepared.attempt } })
+            }
+            const fresh = yield* withICloud(account, prepared.run)
+            yield* stored.applyChanges(sourceId, fresh ? [fresh] : [], write.kind === 'delete' ? [write.id] : [])
+          }),
+        )
+      }),
 
     blockRevision: (sourceId, eventId) =>
       locate(sourceId).pipe(
