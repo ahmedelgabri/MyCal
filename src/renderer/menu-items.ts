@@ -1,5 +1,5 @@
 import { meetingLink } from '../shared/meeting'
-import { canReplyTo } from '../shared/sources'
+import { canReplyTo, isICloudSource } from '../shared/sources'
 import type { CalendarChoice, CalendarEvent, ContextMenuItem, InviteReply, WorkingLocation } from '../shared/types'
 import { canDelete } from './editing'
 
@@ -29,6 +29,7 @@ export interface EventMenuContext {
 
 /** Item IDs: join, edit, duplicate, move:<source id>, block, remove-block, copy-link, reply:<answer>, delete. */
 export function eventMenu(event: CalendarEvent, context: EventMenuContext): ContextMenuItem[] {
+  if (isICloudSource(event.sourceId) && event.pending === true) return []
   const meeting = meetingLink(event)
   const items: ContextMenuItem[] = []
   if (meeting) items.push({ id: 'join', label: `Join ${meeting.app?.name ?? 'meeting'}`, icon: 'video' }, SEPARATOR)
@@ -46,7 +47,6 @@ export function eventMenu(event: CalendarEvent, context: EventMenuContext): Cont
   if (event.blockOf) items.push({ id: 'remove-block', label: 'Remove block' })
   else if (context.blockTargets.length > 0) items.push({ id: 'block', label: 'Block on…', icon: 'calendar' })
   if (event.url !== undefined && event.url !== '') items.push({ id: 'copy-link', label: 'Copy link', icon: 'link' })
-  // macOS does not let apps answer invitations, so only Google events can be answered.
   if (canReplyTo(event)) {
     items.push(
       SEPARATOR,

@@ -45,6 +45,25 @@ describe('withPendingWrites', () => {
     expect(withPendingWrites([standup], [rename])).toMatchObject([{ id: 'standup', title: 'Daily', pending: true }])
     expect(withPendingWrites([standup], [remove])).toEqual([])
   })
+
+  it('does not offer edits or moves on an unconfirmed iCloud edit', () => {
+    const event = { ...standup, sourceId: 'icloud:account/cal', scheduling: false, uid: 'standup-uid', revision: '"1"' }
+    const rename: PendingWrite = {
+      kind: 'update',
+      icloud: { uid: event.uid },
+      change: {
+        sourceId: event.sourceId,
+        id: event.id,
+        revision: event.revision,
+        previous: fields,
+        fields,
+        scope: 'this',
+      },
+    }
+    expect(withPendingWrites([event], [rename])).toMatchObject([
+      { pending: true, editable: false, deletable: false, movable: false },
+    ])
+  })
 })
 
 /** A queue kept in memory, with `perform` deciding what the account does with each write. */

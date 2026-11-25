@@ -143,7 +143,10 @@ test('persists an ordinary create, edit and delete across an offline restart', a
   dav.state.mode = 'offline'
   await edit.getByPlaceholder('Add title').fill('Offline rename')
   await edit.getByRole('button', { name: 'Save' }).click()
-  await expect(calendarEvents(page, 'Offline rename')).toBeVisible()
+  const waiting = calendarEvents(page, 'Offline rename')
+  await expect(waiting).toHaveClass(/is-saving/u)
+  await waiting.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Edit…' })).toHaveCount(0)
   await deleteEvent(page, 'Offline removal')
   const form = await openNewEvent(page)
   await pick(form, 'Calendar', 'Direct Personal')
@@ -304,6 +307,7 @@ test('uses advertised iCloud scheduling for organizer actions without a silent o
   expect(initial.body).toContain('mailto:remove@example.test')
 
   const edit = await openEditEvent(page, 'Organized in MyCal')
+  await edit.getByPlaceholder('Add title').fill('Rescheduled in MyCal')
   await edit.getByRole('button', { name: 'Remove remove@example.test' }).click()
   await edit.getByLabel('Add a guest').fill('added@example.test')
   await edit.getByLabel('Start time').fill('00:30')
@@ -320,7 +324,7 @@ test('uses advertised iCloud scheduling for organizer actions without a silent o
   expect(updated.body).not.toContain('mailto:remove@example.test')
   expect(updated.body).toContain('mailto:keep@example.test')
 
-  await event.click()
+  await calendarEvents(page, 'Rescheduled in MyCal').click()
   await eventDetails(page).getByRole('button', { name: 'Delete', exact: true }).click()
   await eventDetails(page).getByRole('button', { name: 'Delete', exact: true }).click()
   await page

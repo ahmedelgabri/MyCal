@@ -27,5 +27,6 @@ export function useMenuPointer(): void {
 
 /** Resolves with the chosen item's ID, or null when dismissed with Escape or a click elsewhere. */
 export async function showMenu(items: ContextMenuItem[]): Promise<string | null> {
+  if (items.length === 0) return null
   return openPopup<string>((close) => <Menu items={items} at={pointer} onClose={close} />)
 }

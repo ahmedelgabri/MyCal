@@ -108,6 +108,7 @@ export function withPendingWrites(events: CalendarEvent[], writes: PendingWrite[
               location: fields.location,
               description: fields.description,
               pending: true,
+              ...(write.icloud === undefined ? {} : { editable: false, deletable: false, movable: false }),
             }
           : event,
       )
