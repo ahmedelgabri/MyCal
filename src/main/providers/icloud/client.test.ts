@@ -31,12 +31,8 @@ async function setup(scheduling = false): Promise<Setup> {
   const fake = await startFakeICloud()
   close.push(fake.close)
   fake.state.archive = true
-  const client = await openICloud(account, undefined, fake.fetchDAV, {
-    organize: scheduling,
-    reply: scheduling,
-    move: scheduling,
-    recurringReply: scheduling,
-  })
+  fake.state.scheduling = scheduling
+  const client = await openICloud(account, undefined, fake.fetchDAV)
   const calendars = await client.verify()
   const own = calendars.find(({ title }) => title === 'Direct Personal')
   const shared = calendars.find(({ title }) => title === 'Shared View')
@@ -172,7 +168,7 @@ it('checks a queued edit against its original identity and never resends a journ
   expect(fake.writes).toHaveLength(1)
 })
 
-it('keeps production meetings read-only and refuses to treat a meeting as a guest-free edit', async () => {
+it('keeps meetings read-only without server scheduling and refuses guest-free writes to them', async () => {
   const { fake, client, own, first } = await setup()
   fake.set(
     'invite.ics',
@@ -198,6 +194,13 @@ it('replies only as a discovered attendee, protects against stale intent, and do
     'X-APPLE-RETAIN:some value',
   ]
   fake.set('invite.ics', appointment('Invitation', ...extra))
+  fake.state.reply = false
+  const denied = await first()
+  expect(denied).toMatchObject({ response: 'pending', replyable: false })
+  await expect(client.respond(own.id, denied.id, 'accepted', 'this', undefined, denied.revision)).rejects.toThrow(
+    'cannot send',
+  )
+  fake.state.reply = true
   const old = await first()
   expect(old).toMatchObject({ response: 'pending', replyable: true, editable: false })
   fake.set('invite.ics', appointment('New meeting time', ...extra))
@@ -349,7 +352,12 @@ it('moves with a source precondition and no overwrite, and checks both calendars
     'archive/one.ics',
     icsEvent('other-uid', 'Existing destination', '2026-11-25T08:00:00Z', '2026-11-25T09:00:00Z'),
   )
+  fake.state.move = false
   const event = await first()
+  expect(event.movable).toBe(false)
+  await expect(client.move(own.id, event.id, archive.id, event.revision)).rejects.toThrow('do not allow')
+  expect(fake.writes).toHaveLength(0)
+  fake.state.move = true
   await expect(client.move(own.id, event.id, archive.id, event.revision)).rejects.toMatchObject({ status: 412 })
   expect(fake.resources.get('one.ics')?.body).toContain('SUMMARY:Source')
   expect(fake.resources.get('archive/one.ics')?.body).toContain('SUMMARY:Existing destination')

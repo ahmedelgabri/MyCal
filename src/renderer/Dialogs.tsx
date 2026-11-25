@@ -42,17 +42,23 @@ const EMAIL_GUESTS = {
   delete: 'Email the guests that the event is cancelled?',
 }
 
-/** For an event with guests: true to have Google email them, false to change it quietly, null to cancel. */
+const ICLOUD_SCHEDULING = {
+  change: 'Change this iCloud meeting?',
+  invite: 'Invite guests to this iCloud meeting?',
+  delete: 'Cancel this iCloud meeting?',
+}
+
+/** iCloud handles its own scheduling. Only Google offers a silent change. */
 export async function askEmailGuests(kind: keyof typeof EMAIL_GUESTS, icloud = false): Promise<boolean | null> {
   return openPopup<boolean>((close) => (
     <Question
-      title={EMAIL_GUESTS[kind]}
+      title={icloud ? ICLOUD_SCHEDULING[kind] : EMAIL_GUESTS[kind]}
       description={
         icloud ? 'iCloud may notify the guests. MyCal cannot make this change silently.' : 'Google sends the mail.'
       }
       answers={[
         ...(icloud ? [] : [{ label: 'Don’t send', value: false }]),
-        { label: 'Send', value: true, look: 'primary' },
+        { label: icloud ? 'Continue' : 'Send', value: true, look: 'primary' },
       ]}
       onAnswer={close}
     />

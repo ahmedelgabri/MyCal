@@ -7,6 +7,7 @@ import {
   accountFlow,
   AFTER_UNDO,
   calendarEvents,
+  chooseFromMenu,
   clickMenuItem,
   clickNotification,
   desktop,
@@ -252,6 +253,71 @@ test('answers the direct account copy and sends one conditional write even when 
     .toBe('accepted')
   expect(dav.writes).toHaveLength(1)
   expect(dav.writes[0]?.condition).toBe('"1"')
+})
+
+test('uses advertised iCloud scheduling for organizer actions without a silent option', async ({ page, dav }) => {
+  await directSignIn(page)
+  const form = await openNewEvent(page)
+  await pick(form, 'Calendar', 'Direct Personal')
+  await form.getByPlaceholder('Add title').fill('Organized in MyCal')
+  await form.getByLabel('Add a guest').fill('keep@example.test')
+  await form.getByLabel('Add a guest').press('Enter')
+  await form.getByLabel('Add a guest').fill('remove@example.test')
+  await form.getByRole('button', { name: 'Save' }).click()
+  const invite = page.getByRole('dialog', { name: 'Invite guests to this iCloud meeting?' })
+  await expect(invite.getByText('iCloud may notify', { exact: false })).toBeVisible()
+  await expect(invite.getByRole('button', { name: 'Don’t send' })).toHaveCount(0)
+  await invite.getByRole('button', { name: 'Continue' }).click()
+  const event = calendarEvents(page, 'Organized in MyCal')
+  await expect(event).toBeVisible()
+  const created = [...dav.resources][0]
+  assert.ok(created)
+  const [name, initial] = created
+  expect(initial.body).toContain(`ORGANIZER:mailto:${EMAIL_ICLOUD}`)
+  expect(initial.body).toContain('mailto:keep@example.test')
+  expect(initial.body).toContain('mailto:remove@example.test')
+
+  const edit = await openEditEvent(page, 'Organized in MyCal')
+  await edit.getByRole('button', { name: 'Remove remove@example.test' }).click()
+  await edit.getByLabel('Add a guest').fill('added@example.test')
+  await edit.getByLabel('Start time').fill('00:30')
+  await edit.getByLabel('End time').fill('01:30')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await page
+    .getByRole('dialog', { name: 'Change this iCloud meeting?' })
+    .getByRole('button', { name: 'Continue' })
+    .click()
+  await expect.poll(() => dav.resources.get(name)?.body).toContain('mailto:added@example.test')
+  const updated = dav.resources.get(name)
+  assert.ok(updated)
+  expect(updated.body).toContain('SEQUENCE:1')
+  expect(updated.body).not.toContain('mailto:remove@example.test')
+  expect(updated.body).toContain('mailto:keep@example.test')
+
+  await event.click()
+  await eventDetails(page).getByRole('button', { name: 'Delete', exact: true }).click()
+  await eventDetails(page).getByRole('button', { name: 'Delete', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Cancel this iCloud meeting?' })
+    .getByRole('button', { name: 'Continue' })
+    .click()
+  await expect.poll(() => dav.resources.has(name), AFTER_UNDO).toBe(false)
+  expect(dav.writes.map(({ method, condition }) => [method, condition])).toEqual([
+    ['PUT', '*'],
+    ['PUT', '"1"'],
+    ['DELETE', '"2"'],
+  ])
+})
+
+test('moves a guest-free event on an iCloud calendar that advertises MOVE', async ({ page, dav }) => {
+  dav.state.archive = true
+  dav.set('move.ics', icsEvent('move-uid', 'Move to archive', today(12), today(13)))
+  await directSignIn(page)
+  await calendarEvents(page, 'Move to archive').click({ button: 'right' })
+  await chooseFromMenu(page, ['Change calendar', `Archive · ${EMAIL_ICLOUD}`])
+  await expect.poll(() => dav.resources.has('archive/move.ics')).toBe(true)
+  expect(dav.resources.has('move.ics')).toBe(false)
+  expect(dav.writes.map(({ method, condition }) => [method, condition])).toEqual([['MOVE', '"1"']])
 })
 
 test('creates an iCloud event from the form, rejects a stale edit, and supports undo before sending a delete', async ({

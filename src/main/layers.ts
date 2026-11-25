@@ -194,7 +194,6 @@ const accountsLayer = (
                   target.pathname = new URL(input instanceof Request ? input.url : input).pathname
                   return fetch(target, init)
                 },
-                scheduling: { organize: true, reply: true, move: true, recurringReply: true },
                 pollMs: 1_000,
               },
             }),

@@ -40,7 +40,6 @@ import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSe
 import type { PendingWrite } from '../pending-writes'
 import type { Providers } from '../providers'
 import { openICloud, requestICloud, type ICloudClient, type OrdinaryMutation } from '../providers/icloud/client'
-import type { MeetingAccess } from '../providers/icloud/resource'
 import type {
   FetchedEvents,
   ProviderAdapter,
@@ -164,7 +163,7 @@ export interface AccountService {
 
 export interface AccountServiceDeps {
   providers: Providers
-  icloud?: { send: typeof fetch; scheduling?: MeetingAccess; pollMs?: number }
+  icloud?: { send: typeof fetch; pollMs?: number }
   openBrowser: (url: string) => Effect.Effect<void, DesktopFailed>
   /** Events kept on this Mac. Reads are answered from it when it holds the range; see `events`. */
   events: EventStore
@@ -379,7 +378,7 @@ function accountService(
   ): Effect.Effect<A, E | TokenFailure> => noteReach(account, withToken(account, request))
 
   const startICloud = (email: string, password: string, expected?: string): Effect.Effect<ICloudClient, RequestError> =>
-    requestICloud(async () => openICloud({ email, password }, expected, icloud?.send, icloud?.scheduling))
+    requestICloud(async () => openICloud({ email, password }, expected, icloud?.send))
 
   const withICloud = <A>(account: Account, run: (client: ICloudClient) => Promise<A>): Effect.Effect<A, AccountError> =>
     noteReach(

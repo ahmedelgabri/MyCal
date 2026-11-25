@@ -192,7 +192,10 @@ export function createEventActions(deps: Deps): EventActions {
               fields: fieldsOf(event),
               sourceId: event.sourceId,
               repeat,
-              canInvite: deps.writableCalendars().find((choice) => choice.sourceId === event.sourceId)?.canInvite,
+              canInvite:
+                event.scheduling === true && event.editable
+                  ? true
+                  : deps.writableCalendars().find((choice) => choice.sourceId === event.sourceId)?.canInvite,
               ...(destinations.length > 1 ? { calendars: destinations } : {}),
             }),
           )

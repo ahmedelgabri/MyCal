@@ -131,12 +131,22 @@ const guestList = (item: ICAL.Event, principal: Principal): Guest[] =>
     }
   })
 
-export function canReply(item: ICAL.Event, principal: Principal): ICAL.Property | undefined {
+function canReply(item: ICAL.Event, principal: Principal): ICAL.Property | undefined {
   const organizer = organizerOf(item)
   if (!organizer || owned(organizer, principal) || !serverAgent(organizer) || isCancelled(item)) return undefined
   const matches = item.attendees.filter((attendee) => owned(attendee, principal))
   const [self] = matches
   return matches.length === 1 && self && serverAgent(self) ? self : undefined
+}
+
+export function replyAttendee(resource: Resource, item: ICAL.Event, principal: Principal): ICAL.Property | undefined {
+  const address = (property: ICAL.Property | undefined): string | undefined =>
+    addressKey(String(property?.getFirstValue()), principal.home)
+  const organizer = address(organizerOf(resource.master))
+  const master = canReply(resource.master, principal)
+  const attendee = canReply(item, principal)
+  if (!master || !attendee || organizer === undefined || organizer !== address(organizerOf(item))) return undefined
+  return address(master) === address(attendee) ? attendee : undefined
 }
 
 interface Times {
@@ -156,7 +166,6 @@ export interface MeetingAccess {
   organize: boolean
   reply: boolean
   move?: boolean
-  recurringReply?: boolean
 }
 
 type Actions = Pick<CalendarEvent, 'editable' | 'deletable' | 'deleteScope' | 'replyable' | 'movable' | 'scheduling'>
@@ -183,20 +192,10 @@ function actionsFor(
   const deleteScope =
     recurring && deletable && collection.remove !== collection.edit ? (collection.remove ? 'all' : 'this') : undefined
   const replyable =
-    changeableReply(versioned, collection, access, recurring) &&
-    canReply(item, principal) !== undefined &&
-    canReply(resource.master, principal) !== undefined
+    versioned && collection.edit && access.reply && replyAttendee(resource, item, principal) !== undefined
   const movable = !meeting && !recurring && deletable && access.move === true
   return { editable, deletable, deleteScope, replyable, scheduling: meeting, movable }
 }
-const changeableReply = (
-  versioned: boolean,
-  collection: Collection,
-  access: MeetingAccess,
-  recurring: boolean,
-): boolean =>
-  versioned && access.reply && collection.edit && collection.own && (!recurring || access.recurringReply === true)
-
 function ownResponse(guests: Guest[], item: ICAL.Event, principal: Principal): InviteResponse | undefined {
   const self = guests.filter((guest) => guest.self === true)
   const organizer = organizerOf(item)

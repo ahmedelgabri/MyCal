@@ -44,6 +44,7 @@ import {
   readResource,
   repeatOf,
   recurrenceKey,
+  replyAttendee,
   scheduled,
   serverAgent,
   splitEventId,
@@ -65,8 +66,7 @@ export const requestICloud = <A>(run: () => Promise<A>): Effect.Effect<A, Reques
         : invalid(),
   })
 
-// The whole organizer lifecycle and CalDAV reply delivery need real-account verification first.
-const unverifiedScheduling: MeetingAccess = { organize: false, reply: false }
+const noScheduling: MeetingAccess = { organize: false, reply: false }
 const davTime = (time: Date): string => time.toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
 const fingerprint = (data: string): string => createHash('sha256').update(data).digest('hex')
 const resourceName = (uid: string): string => `${fingerprint(uid)}.ics`
@@ -163,7 +163,6 @@ export async function openICloud(
   credentials: Credentials,
   expectedPrincipal?: string,
   send: typeof fetch = fetch,
-  policy = unverifiedScheduling,
 ): Promise<ICloudClient> {
   const client = davClient(credentials, send)
   const principal = await discoverPrincipal(client)
@@ -174,11 +173,14 @@ export async function openICloud(
   async function list(): Promise<RemoteCalendar[]> {
     const found = await loadCollections()
     return Promise.all(
-      found.map(async (item) => ({
-        ...item.calendar,
-        canInvite: (await access(item)).organize,
-        canMove: policy.move === true && item.calendar.writable,
-      })),
+      found.map(async (item) => {
+        const permissions = await access(item)
+        return {
+          ...item.calendar,
+          canInvite: item.calendar.writable && permissions.organize,
+          canMove: item.calendar.writable,
+        }
+      }),
     )
   }
 
@@ -195,15 +197,26 @@ export async function openICloud(
     return found
   }
 
-  async function access(calendar: Collection): Promise<MeetingAccess> {
-    if ((!policy.organize && !policy.reply) || !calendar.own || !principal.outbox) return unverifiedScheduling
+  async function options(calendar: Collection): Promise<{ move: boolean; autoSchedule: boolean }> {
     const { response } = await client(calendar.url, { method: 'OPTIONS' })
-    const auto =
-      response.ok &&
-      (response.headers.get('DAV') ?? '').split(',').some((flag) => flag.trim() === 'calendar-auto-schedule')
+    if (response.status === 401) requireStatus(response, 200)
+    const has = (header: string, token: string): boolean =>
+      response.ok && (response.headers.get(header) ?? '').split(',').some((flag) => flag.trim() === token)
+    const result = { move: has('Allow', 'MOVE'), autoSchedule: has('DAV', 'calendar-auto-schedule') }
     await response.body?.cancel()
-    if (!auto) return unverifiedScheduling
+    return result
+  }
+
+  async function access(calendar: Collection): Promise<MeetingAccess> {
+    if (!calendar.own && !calendar.remove) return noScheduling
+    const { move, autoSchedule } = await options(calendar)
+    const withoutScheduling = { ...noScheduling, move }
+    if (!autoSchedule || !calendar.own || !principal.outbox) return withoutScheduling
     const result = await propfind(client, principal.outbox, '<d:current-user-privilege-set/>', 0)
+    if ([403, 404, 405, 501].includes(result.response.status)) {
+      await result.response.body?.cancel()
+      return withoutScheduling
+    }
     const rows = await multistatus(result.response)
     const row = rows.find(
       (item) => davUrl(result.url.href, item.href).href === result.url.href && item.status === undefined,
@@ -213,9 +226,10 @@ export async function openICloud(
     const can = (name: string): boolean =>
       privileges.some((el) => child(el, CALDAV, name) ?? child(el, CALDAV, 'schedule-send') ?? child(el, DAV, 'all'))
     return {
-      organize: policy.organize && can('schedule-send-invite'),
-      reply: policy.reply && can('schedule-send-reply'),
-      recurringReply: policy.recurringReply,
+      organize:
+        can('schedule-send-invite') && [...principal.addresses].some((address) => address.startsWith('mailto:')),
+      reply: can('schedule-send-reply'),
+      move,
     }
   }
 
@@ -231,7 +245,7 @@ export async function openICloud(
 
   async function read(calendarId: string, sourceId: string, range: TimeRange): Promise<FetchedEvents> {
     const calendar = await collection(calendarId)
-    const permissions = { ...(await access(calendar)), move: policy.move }
+    const permissions = await access(calendar)
     const { response } = await client(calendar.url, {
       method: 'REPORT',
       headers: { Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' },
@@ -416,10 +430,17 @@ export async function openICloud(
       !['exdate', 'exrule', blockMarker].some((property) => resource.master.component.hasProperty(property)) &&
       !scheduled(resource)
     const eventOf = ({ resource, tag }: ReadResource): CalendarEvent =>
-      project(resource, resource.master, eventTimes(resource.master), name, sourceId, calendar, principal, tag, {
-        ...unverifiedScheduling,
-        move: policy.move,
-      })
+      project(
+        resource,
+        resource.master,
+        eventTimes(resource.master),
+        name,
+        sourceId,
+        calendar,
+        principal,
+        tag,
+        noScheduling,
+      )
     const reconcile = async ({ digest }: Attempt, acknowledged = false): Promise<CalendarEvent | null> => {
       const after = await get(url)
       if (digest === null && after === null) return null
@@ -533,11 +554,15 @@ export async function openICloud(
       if (await readBack(found.url)) throw unknownWrite()
     },
     move: async (calendarId: string, id: string, targetId: string, revision?: string) => {
-      if (policy.move !== true || calendarId === targetId)
-        throw unsupported('Moving this iCloud event is not supported.')
+      if (calendarId === targetId) throw unsupported('Moving this iCloud event is not supported.')
       const source = await collection(calendarId, true)
       const target = await collection(targetId)
-      if (!source.remove || !target.calendar.writable || target.url.origin !== source.url.origin) {
+      if (
+        !source.remove ||
+        !target.calendar.writable ||
+        target.url.origin !== source.url.origin ||
+        !(await options(source)).move
+      ) {
         throw unsupported('These iCloud calendars do not allow this move.')
       }
       const found = await current(source, id, revision)
@@ -568,8 +593,9 @@ export async function openICloud(
         throw unsupported('This iCloud calendar cannot send this reply from MyCal.')
       }
       const found = await current(calendar, eventId, revision)
-      if (found.resource.master.isRecurring() && permissions.recurringReply !== true) {
-        throw unsupported('MyCal cannot answer a recurring iCloud invitation yet.')
+      const selected = found.key === undefined ? undefined : found.resource.exceptions.get(found.key)
+      if (!replyAttendee(found.resource, selected ?? found.resource.master, principal)) {
+        throw unsupported('The iCloud account cannot answer this invitation.')
       }
       const key = scope === 'this' ? found.key : undefined
       if (patchReply(found.resource, principal, reply, key)) {

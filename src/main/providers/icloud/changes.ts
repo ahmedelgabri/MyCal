@@ -4,17 +4,8 @@ import type { EventChange, EventFields, ImportedEvent, InviteReply } from '../..
 import { isCancelled } from '../../feeds/ics'
 import { localTimeZone, shiftNaive, toRRule } from '../edits'
 import { invalid } from './dav'
-import { addressKey, type Principal } from './discovery'
-import {
-  canReply,
-  eventTimes,
-  organizerOf,
-  originalTime,
-  owned,
-  scheduled,
-  unsupported,
-  type Resource,
-} from './resource'
+import type { Principal } from './discovery'
+import { replyAttendee, eventTimes, originalTime, owned, scheduled, unsupported, type Resource } from './resource'
 import { calendarZone, inZone } from './zones'
 
 const textFields = { title: 'summary', description: 'description', location: 'location' } as const
@@ -248,21 +239,8 @@ function addExdate(item: ICAL.Event, original: ICAL.Time): void {
 const partstats: Record<InviteReply, string> = { accepted: 'ACCEPTED', maybe: 'TENTATIVE', declined: 'DECLINED' }
 
 function replyAs(resource: Resource, principal: Principal, item: ICAL.Event): ICAL.Property {
-  const masterAddress = organizerOf(resource.master)?.getFirstValue()
-  const organizer = organizerOf(item)?.getFirstValue()
-  const master = canReply(resource.master, principal)
-  const attendee = canReply(item, principal)
-  if (
-    !master ||
-    !attendee ||
-    typeof organizer !== 'string' ||
-    typeof masterAddress !== 'string' ||
-    (addressKey(masterAddress, principal.home) ?? masterAddress) !==
-      (addressKey(organizer, principal.home) ?? organizer) ||
-    String(master.getFirstValue()).toLowerCase() !== String(attendee.getFirstValue()).toLowerCase()
-  ) {
-    throw unsupported('The iCloud account cannot answer this invitation.')
-  }
+  const attendee = replyAttendee(resource, item, principal)
+  if (!attendee) throw unsupported('The iCloud account cannot answer this invitation.')
   return attendee
 }
 

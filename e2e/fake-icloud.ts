@@ -41,6 +41,9 @@ interface State {
   race: boolean
   loseWrite: boolean | 'changed' | 'offline' | 'not-applied'
   archive: boolean
+  move: boolean
+  scheduling: boolean
+  reply: boolean
   principal: string
 }
 interface RecordedWrite {
@@ -73,6 +76,9 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     race: false,
     loseWrite: false,
     archive: false,
+    move: true,
+    scheduling: true,
+    reply: true,
     principal: '/123/',
   }
 
@@ -102,7 +108,10 @@ export async function startFakeICloud(): Promise<FakeICloud> {
       return
     }
     if (req.method === 'OPTIONS' && url === collection) {
-      send(200, '', { DAV: '1, calendar-access, calendar-auto-schedule' })
+      send(200, '', {
+        DAV: state.scheduling ? '1, calendar-access, calendar-auto-schedule' : '1, calendar-access',
+        ...(state.move ? { Allow: 'GET, PUT, DELETE, MOVE, REPORT, PROPFIND' } : {}),
+      })
       return
     }
     if (req.method === 'REPORT') return report(req, url, collection, readOnly, archive, send)
@@ -218,7 +227,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
         ),
       )
     } else if (url === `${home}outbox/`) {
-      send(207, xml(row(url, ok(grants('c:schedule-send-invite', 'c:schedule-send-reply')))))
+      send(207, xml(row(url, ok(grants('c:schedule-send-invite', ...(state.reply ? ['c:schedule-send-reply'] : []))))))
     } else send(404)
   }
 
