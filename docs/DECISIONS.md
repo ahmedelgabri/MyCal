@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-25: Queue only ordinary iCloud writes and use advertised CalDAV capabilities
+
+**Decision.** Queue creates, edits, and deletes of single guest-free events. Store the original UID and ETag, plus a fingerprint of the request at the point it may be sent. After that point, read back instead of sending again. Conflicts and uncertain results stay visible until dismissed. Meetings and moves need a connection and stay out of the queue.
+
+**Why.** A missing response does not show that Apple refused the write. A connected calendar can also grant permission to edit events without granting permission to invite or reply. Use owned calendars, automatic scheduling, and the relevant outbox privilege for each meeting action. Use MOVE only when the server advertises it and the source and destination permissions allow it.
+
+**Sync.** Where iCloud advertises collection sync, read a token before the ranged snapshot and commit each token with the cache it describes. Fetch and project changed resources, not individual occurrence IDs. Keep using complete ranged reads as a fallback. None of this establishes that Apple delivered a scheduling message.
+
 ## 2026-11-24: Direct iCloud uses complete ranges and online conditional writes
 
 **Decision.** Direct iCloud accounts use a separate main-process DAV connection. An app-specific password uses the same Keychain-backed encryption as a Google refresh token. The local event store holds normalized iCloud events and resource revisions, not raw DAV bodies, scheduling inbox messages, or passwords. MyCal uses complete ranged reports rather than collection sync tokens. Calendar color overrides are local to MyCal.

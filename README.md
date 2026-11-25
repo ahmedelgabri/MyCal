@@ -237,7 +237,7 @@ The "This Mac" section shows every calendar in macOS Calendar: iCloud, Exchange,
 
 ## Known limits
 
-- **Direct iCloud:** MyCal can read cached calendars offline, but direct iCloud changes need a connection. Meetings are read-only in this preview. Use Apple Calendar to invite guests or reply. If a calendar appears both under iCloud and Calendars on this Mac, hide one copy and turn off its notifications in MyCal. When you disconnect, revoke MyCal's app-specific password in your Apple Account.
+- **Direct iCloud:** MyCal keeps cached events and queues ordinary single-event changes while offline. Meetings need a connection and the appropriate iCloud calendar permissions. iCloud handles delivery. MyCal can reply to a recurring invitation, but changes by the organizer of a recurring meeting need Apple Calendar. MyCal cannot make silent meeting changes or send a reply with a note. If a calendar appears both under iCloud and Calendars on this Mac, hide one copy and turn off its notifications in MyCal. When you disconnect, revoke MyCal's app-specific password in your Apple Account.
 
 - **Blocks only follow changes made in MyCal.** A change made in Google Calendar or macOS Calendar does not reach the block.
 - **Series edits and blocks.** For "All events", only the edited occurrence's block follows.
