@@ -44,6 +44,9 @@ interface State {
   move: boolean
   scheduling: boolean
   reply: boolean
+  sync: boolean
+  expireToken: boolean
+  rangeUnavailable: boolean
   principal: string
 }
 interface RecordedWrite {
@@ -59,6 +62,8 @@ export interface FakeICloud {
   state: State
   resources: Map<string, Resource>
   set: (name: string, body: string) => void
+  remove: (name: string) => void
+  syncRequests: string[]
   writes: RecordedWrite[]
   close: () => Promise<void>
 }
@@ -66,9 +71,17 @@ export interface FakeICloud {
 export async function startFakeICloud(): Promise<FakeICloud> {
   const resources = new Map<string, Resource>()
   let version = 0
+  const changedAt = new Map<string, number>()
+  const syncRequests: string[] = []
   const set = (name: string, body: string): void => {
     version += 1
+    changedAt.set(name, version)
     resources.set(name, { body, tag: `"${version}"` })
+  }
+  const remove = (name: string): void => {
+    version += 1
+    changedAt.set(name, version)
+    resources.delete(name)
   }
   const writes: RecordedWrite[] = []
   const state: State = {
@@ -79,6 +92,9 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     move: true,
     scheduling: true,
     reply: true,
+    sync: false,
+    expireToken: false,
+    rangeUnavailable: false,
     principal: '/123/',
   }
 
@@ -146,11 +162,16 @@ export async function startFakeICloud(): Promise<FakeICloud> {
       return
     }
     const query = await read(req)
+    if (state.sync && url === collection && syncReport(query, collection, send)) return
     if (
       !query.includes('<c:calendar-data/>') ||
       !/<c:time-range start="\d{8}T\d{6}Z" end="\d{8}T\d{6}Z"/u.test(query)
     ) {
       send(400)
+      return
+    }
+    if (url === collection && state.rangeUnavailable) {
+      send(503)
       return
     }
     const prefix = url === archive ? 'archive/' : ''
@@ -167,6 +188,39 @@ export async function startFakeICloud(): Promise<FakeICloud> {
             )
     if (state.mode === 'partial') rows.push(row(collection, '<d:status>HTTP/1.1 507 Insufficient Storage</d:status>'))
     send(207, xml(rows.join('')))
+  }
+
+  function syncReport(query: string, collection: string, send: Send): boolean {
+    if (query.startsWith('<d:sync-collection')) {
+      const token = /<d:sync-token>fixture-(\d+)<\/d:sync-token>/u.exec(query)?.[1] ?? ''
+      syncRequests.push(token)
+      if (state.expireToken || token === '') {
+        state.expireToken = false
+        send(403)
+        return true
+      }
+      const rows = [...changedAt]
+        .filter(([name, at]) => !name.includes('/') && at > Number(token))
+        .map(([name]) => {
+          const resource = resources.get(name)
+          return row(
+            `${collection}${name}`,
+            resource ? ok(`<d:getetag>${resource.tag}</d:getetag>`) : '<d:status>HTTP/1.1 404 Not Found</d:status>',
+          )
+        })
+      send(207, xml(`${rows.join('')}<d:sync-token>fixture-${version}</d:sync-token>`))
+      return true
+    }
+    if (!query.startsWith('<c:calendar-multiget')) return false
+    const rows = Array.from(query.matchAll(/<d:href>([^<]+)<\/d:href>/gu)).flatMap((match) => {
+      const href = match[1] ?? ''
+      const event = resources.get(href.slice(collection.length))
+      return event
+        ? [row(href, ok(`<d:getetag>${event.tag}</d:getetag><c:calendar-data>${escape(event.body)}</c:calendar-data>`))]
+        : []
+    })
+    send(207, xml(state.mode === 'partial' ? '' : rows.join('')))
+    return true
   }
 
   function props(
@@ -200,6 +254,9 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     } else if (url === home) {
       const type = '<d:resourcetype><d:collection/><c:calendar/></d:resourcetype>'
       const events = '<c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>'
+      const sync = state.sync
+        ? '<d:supported-report-set><d:supported-report><d:report><d:sync-collection/></d:report></d:supported-report></d:supported-report-set>'
+        : ''
       const extra = state.archive
         ? row(archive, ok(`${type}<d:displayname>Archive</d:displayname>${events}${grants('d:read', 'd:bind')}`))
         : ''
@@ -211,7 +268,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
             row(
               collection,
               ok(
-                `${type}<d:displayname>Direct Personal</d:displayname>${events}<d:owner><d:href>${principal}</d:href></d:owner>${grants('d:read', 'd:bind', 'd:unbind', 'd:write-content')}<a:calendar-color>#aa33eeff</a:calendar-color>`,
+                `${type}<d:displayname>Direct Personal</d:displayname>${events}<d:owner><d:href>${principal}</d:href></d:owner>${grants('d:read', 'd:bind', 'd:unbind', 'd:write-content')}<a:calendar-color>#aa33eeff</a:calendar-color>${sync}`,
               ),
             ) +
             row(
@@ -226,6 +283,8 @@ export async function startFakeICloud(): Promise<FakeICloud> {
             ),
         ),
       )
+    } else if (state.sync && url === collection) {
+      send(207, xml(row(url, ok(`<d:sync-token>fixture-${version}</d:sync-token>`))))
     } else if (url === `${home}outbox/`) {
       send(207, xml(row(url, ok(grants('c:schedule-send-invite', ...(state.reply ? ['c:schedule-send-reply'] : []))))))
     } else send(404)
@@ -241,7 +300,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
 
   function applyMutation(method: string, name: string, body: string): void {
     if (state.loseWrite === 'not-applied') return
-    if (method === 'DELETE') resources.delete(name)
+    if (method === 'DELETE') remove(name)
     else set(name, state.loseWrite === 'changed' ? body.replace(/SUMMARY:[^\r\n]+/u, 'SUMMARY:Changed') : body)
   }
 
@@ -267,7 +326,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
         return
       }
       set(`archive/${name}`, event.body)
-      resources.delete(name)
+      remove(name)
       if (!dropped(res)) send(201)
       return
     }
@@ -314,6 +373,8 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     state,
     resources,
     set,
+    remove,
+    syncRequests,
     writes,
     close: async (): Promise<void> =>
       new Promise<void>((resolve, reject) => {

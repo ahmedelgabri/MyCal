@@ -148,6 +148,10 @@ export async function responseText(response: Response, max = 24 * 1024 * 1024): 
 const propKey = (ns: string | null, name: string | null): string => `${ns}|${name}`
 
 export async function multistatus(response: Response): Promise<DavRow[]> {
+  return (await davReport(response)).rows
+}
+
+export async function davReport(response: Response): Promise<{ rows: DavRow[]; token: string | undefined }> {
   requireStatus(response, 207)
   const xml = await responseText(response)
   if (/<!\s*(?:DOCTYPE|ENTITY)/iu.test(xml)) throw invalid()
@@ -166,7 +170,9 @@ export async function multistatus(response: Response): Promise<DavRow[]> {
     child(root, DAV, 'error')
   )
     throw invalid()
-  return children(root, DAV, 'response').map((row) => {
+  const tokens = children(root, DAV, 'sync-token')
+  if (tokens.length > 1) throw invalid()
+  const rows = children(root, DAV, 'response').map((row): DavRow => {
     const [href, ...extra] = hrefs(row)
     const status = child(row, DAV, 'status')
     const props = new Map<string, XmlElement>()
@@ -195,6 +201,7 @@ export async function multistatus(response: Response): Promise<DavRow[]> {
       prop: (ns, name) => props.get(propKey(ns, name)),
     }
   })
+  return { rows, token: value(tokens[0]).trim() || undefined }
 }
 
 export const propfind = async (client: DavClient, url: URL, properties: string, depth: 0 | 1): Promise<DavResponse> =>

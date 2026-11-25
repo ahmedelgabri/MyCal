@@ -32,6 +32,7 @@ import {
   responseText,
   value,
   type Credentials,
+  type DavRow,
 } from './dav'
 import { discoverCollections, discoverPrincipal, type Collection } from './discovery'
 import {
@@ -53,6 +54,7 @@ import {
   type MeetingAccess,
   type Resource,
 } from './resource'
+import { collectionDelta, collectionToken } from './sync'
 
 export const requestICloud = <A>(run: () => Promise<A>): Effect.Effect<A, RequestError> =>
   Effect.tryPromise({
@@ -124,6 +126,13 @@ export interface ICloudClient {
   list: () => Promise<RemoteCalendar[]>
   verify: () => Promise<RemoteCalendar[]>
   read: (calendarId: string, sourceId: string, range: TimeRange) => Promise<FetchedEvents>
+  sync: (
+    calendarId: string,
+    sourceId: string,
+    range: TimeRange,
+    since: string,
+  ) => Promise<{ token: string; names: string[]; events: CalendarEvent[] } | null>
+  syncToken: (calendarId: string) => Promise<string | null>
   create: (
     calendarId: string,
     sourceId: string,
@@ -255,7 +264,16 @@ export async function openICloud(
         `<c:time-range start="${davTime(range.start)}" end="${davTime(range.end)}"/>` +
         '</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>',
     })
-    const rows = await multistatus(response)
+    return { events: projectRows(await multistatus(response), calendar, sourceId, range, permissions) }
+  }
+
+  function projectRows(
+    rows: DavRow[],
+    calendar: Collection,
+    sourceId: string,
+    range: TimeRange,
+    permissions: MeetingAccess,
+  ): CalendarEvent[] {
     const names = new Set<string>()
     const events: CalendarEvent[] = []
     for (const row of rows) {
@@ -271,7 +289,7 @@ export async function openICloud(
         events.push(project(resource, item, times, name, sourceId, calendar, principal, tag, permissions, key))
       })
     }
-    return { events }
+    return events
   }
 
   async function current(calendar: Collection, id: string, revision?: string): Promise<WriteResource> {
@@ -486,6 +504,18 @@ export async function openICloud(
     principalId: principal.id,
     list,
     read,
+    syncToken: async (calendarId) => collectionToken(client, (await collection(calendarId)).url),
+    sync: async (calendarId, sourceId, range, since) => {
+      const calendar = await collection(calendarId)
+      const delta = await collectionDelta(client, calendar.url, since)
+      if (delta === null) return null
+      const permissions = delta.bodies.length > 0 ? await access(calendar) : noScheduling
+      return {
+        token: delta.token,
+        names: delta.names,
+        events: projectRows(delta.bodies, calendar, sourceId, range, permissions),
+      }
+    },
     create,
     prepareOrdinary,
     blockRevision: async (calendarId: string, id: string) => {

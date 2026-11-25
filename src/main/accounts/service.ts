@@ -67,6 +67,11 @@ const retainedRange = (day: Date): TimeRange => ({
   end: new Date(day.getFullYear(), day.getMonth() + FILL.monthsAhead + 1, 1),
 })
 
+const nearRange = (day: Date): TimeRange => ({
+  start: new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1),
+  end: new Date(day.getFullYear(), day.getMonth(), day.getDate() + 2),
+})
+
 const calendarSourceId = (accountId: string, calendarId: string): string => `${accountId}/${calendarId}`
 
 export interface AccountService {
@@ -601,6 +606,39 @@ function accountService(
       return applied.changed
     })
 
+  const syncICloud = (
+    account: Account,
+    calendar: RemoteCalendar,
+    today: Date,
+    force: boolean,
+  ): Effect.Effect<boolean, AccountError> => {
+    const sourceId = calendarSourceId(account.id, calendar.id)
+    const range = retainedRange(today)
+    return exclusive(
+      account.id,
+      Effect.gen(function* () {
+        const cursor = force ? null : yield* stored.syncToken(sourceId)
+        if (
+          cursor?.range.start.getTime() === range.start.getTime() &&
+          cursor.range.end.getTime() === range.end.getTime()
+        ) {
+          const delta = yield* withICloud(account, async (client) =>
+            client.sync(calendar.id, sourceId, range, cursor.token),
+          )
+          if (delta !== null) return yield* stored.applyICloudDelta(sourceId, range, delta, Date.now())
+        }
+        const snapshot = yield* withICloud(account, async (client) => {
+          // Read the token first so changes between discovery and the snapshot also arrive in the next delta.
+          const token = await client.syncToken(calendar.id)
+          const readRange = token === null && !force ? nearRange(today) : range
+          const { events } = await client.read(calendar.id, sourceId, readRange)
+          return { token, events, readRange }
+        })
+        return yield* stored.write(sourceId, snapshot.readRange, snapshot.events, Date.now(), snapshot.token)
+      }),
+    )
+  }
+
   const pollICloud = (
     account: Account,
     calendar: RemoteCalendar,
@@ -613,13 +651,12 @@ function accountService(
       if (!force && (polling.has(id) || (last !== undefined && last.next > now))) return false
       if (!force) polling.add(id)
       const today = new Date(now)
-      const range = force
-        ? retainedRange(today)
-        : {
-            start: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1),
-            end: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 2),
-          }
-      return yield* fetchInFull(account, calendar, range).pipe(
+      const range = force ? retainedRange(today) : nearRange(today)
+      const fetch =
+        calendar.syncCollection === true
+          ? syncICloud(account, calendar, today, force)
+          : fetchInFull(account, calendar, range)
+      return yield* fetch.pipe(
         Effect.tapError(() =>
           Effect.sync(() => {
             const failures = Math.min(3, (last?.failures ?? 0) + 1)

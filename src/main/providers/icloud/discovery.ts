@@ -145,11 +145,19 @@ export async function discoverCollections(client: DavClient, principal: Principa
     const owners = hrefs(row.prop(DAV, 'owner'))
     const own = owners.length === 1 && stableId(principalPath(davUrl(url.href, owners[0] ?? ''))) === principal.id
     const color = value(row.prop(APPLE, 'calendar-color')).trim()
+    const reports = row.prop(DAV, 'supported-report-set')
+    const syncCollection =
+      reports !== undefined &&
+      children(reports, DAV, 'supported-report').some((entry) => {
+        const report = child(entry, DAV, 'report')
+        return report !== undefined && child(report, DAV, 'sync-collection') !== undefined
+      })
     found.set(id, {
       calendar: {
         id,
         title: value(row.prop(DAV, 'displayname')).trim() || 'iCloud Calendar',
         writable: can('bind'),
+        syncCollection,
         color: /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/iu.test(color) ? color.slice(0, 7) : undefined,
       },
       url: target,

@@ -362,6 +362,43 @@ test('creates an iCloud event from the form, rejects a stale edit, and supports 
   expect(dav.writes[1]).toMatchObject({ method: 'DELETE', condition: '"2"' })
 })
 
+test('keeps the collection cursor on incomplete deltas and rebuilds after token expiry', async ({ page, dav }) => {
+  dav.state.sync = true
+  const seriesUid = 'changed-series'
+  const allOccurrences = (title: string, count: number): string =>
+    icsEvent(seriesUid, title, today(12), today(13), `RRULE:FREQ=DAILY;COUNT=${count}`)
+  dav.set('series.ics', allOccurrences('Original series', 2))
+  await directSignIn(page)
+  await expect.poll(() => dav.syncRequests).toContain('1')
+  const titles = async (): Promise<string[]> =>
+    page.evaluate(async (start) => {
+      const end = new Date(Date.parse(start) + 3 * 86_400_000).toISOString()
+      const result = await window.calendar.events(start, end)
+      return result.events.filter(({ uid }) => uid === 'changed-series').map(({ title }) => title)
+    }, today(0))
+  await expect.poll(titles).toEqual(['Original series', 'Original series'])
+
+  dav.state.rangeUnavailable = true
+  dav.state.mode = 'partial'
+  const before = dav.syncRequests.length
+  dav.set('series.ics', allOccurrences('Updated series', 1))
+  await expect.poll(() => dav.syncRequests.length, { timeout: 9000 }).toBeGreaterThan(before + 1)
+  expect(dav.syncRequests.slice(before)).not.toContain('2')
+  expect(await titles()).toEqual(['Original series', 'Original series'])
+  dav.state.mode = 'ok'
+  await expect.poll(titles, { timeout: 12000 }).toEqual(['Updated series'])
+  await expect.poll(() => dav.syncRequests).toContain('2')
+
+  dav.remove('series.ics')
+  await expect.poll(titles).toEqual([])
+  await expect.poll(() => dav.syncRequests).toContain('3')
+  dav.state.expireToken = true
+  dav.state.rangeUnavailable = false
+  dav.set('series.ics', allOccurrences('Rebuilt series', 1))
+  await expect.poll(titles).toEqual(['Rebuilt series'])
+  await expect.poll(() => dav.syncRequests).toContain('4')
+})
+
 test('polls with no window and opens the occurrence from its alert', async ({ app, page, dav }) => {
   await page.evaluate(
     async ({ email, password }) => {

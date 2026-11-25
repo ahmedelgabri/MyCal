@@ -29,7 +29,20 @@ export interface EventStore {
    */
   readAny: (sourceId: string, range: TimeRange) => StoreEffect<{ events: CalendarEvent[]; fetchedAt: number | null }>
   /** Replaces what is held for the range with a fresh fetch. Returns true if that changed any event. */
-  write: (sourceId: string, range: TimeRange, events: CalendarEvent[], fetchedAt: number) => StoreEffect<boolean>
+  write: (
+    sourceId: string,
+    range: TimeRange,
+    events: CalendarEvent[],
+    fetchedAt: number,
+    token?: string | null,
+  ) => StoreEffect<boolean>
+  /** Replaces every occurrence of the named resources and advances the cursor in the same transaction. */
+  applyICloudDelta: (
+    sourceId: string,
+    range: TimeRange,
+    delta: { token: string; names: string[]; events: CalendarEvent[] },
+    fetchedAt: number,
+  ) => StoreEffect<boolean>
   /**
    * Stores what a sync reported: events that changed and IDs of events that are gone. Events outside the
    * synced range are left out. `unknown` is true when a removed ID matches nothing stored, which
@@ -301,6 +314,21 @@ function storeOn(
   const deleteHeld = (sourceId: string): Effect.Effect<unknown, SqlError> =>
     sql`DELETE FROM held WHERE source_id = ${sourceId}`
 
+  const recordToken = (sourceId: string, range: TimeRange, token: string | null): Effect.Effect<unknown, SqlError> =>
+    token === null
+      ? sql`DELETE FROM sync_tokens WHERE source_id = ${sourceId}`
+      : sql`INSERT OR REPLACE INTO sync_tokens VALUES (${sourceId}, ${token}, ${range.start.getTime()}, ${range.end.getTime()})`
+  const holdRange = (sourceId: string, within: Span, fetchedAt: number): Effect.Effect<void, SqlError> =>
+    Effect.gen(function* () {
+      const held = [...withoutRange(yield* heldFor(sourceId), within), { ...within, fetchedAt }]
+      yield* deleteHeld(sourceId)
+      yield* Effect.forEach(
+        held,
+        (piece) => sql`INSERT INTO held VALUES (${sourceId}, ${piece.start}, ${piece.end}, ${piece.fetchedAt})`,
+        { discard: true },
+      )
+    })
+
   return {
     cachedEvent: (sourceId, id) =>
       stored(
@@ -348,7 +376,7 @@ function storeOn(
     saveCalendars: (accountId, calendars) =>
       stored(sql`INSERT OR REPLACE INTO calendars VALUES (${accountId}, ${JSON.stringify(calendars)})`),
 
-    write: (sourceId, range, events, fetchedAt) =>
+    write: (sourceId, range, events, fetchedAt, token) =>
       stored(
         sql.withTransaction(
           Effect.gen(function* () {
@@ -357,16 +385,36 @@ function storeOn(
             const rows = events
               .map((event) => ({ event, start: timeMs(event.start), data: JSON.stringify(event) }))
               .toSorted((a, b) => a.start - b.start || a.event.id.localeCompare(b.event.id))
-            const held = [...withoutRange(yield* heldFor(sourceId), within), { ...within, fetchedAt }]
             yield* sql`DELETE FROM events WHERE source_id = ${sourceId} AND start_ms < ${within.end} AND end_ms > ${within.start}`
             yield* Effect.forEach(rows, (row) => insertEvent(sourceId, row.event, row.data), { discard: true })
-            yield* deleteHeld(sourceId)
-            yield* Effect.forEach(
-              held,
-              (piece) => sql`INSERT INTO held VALUES (${sourceId}, ${piece.start}, ${piece.end}, ${piece.fetchedAt})`,
-              { discard: true },
-            )
+            yield* holdRange(sourceId, within, fetchedAt)
+            if (token !== undefined) yield* recordToken(sourceId, range, token)
             return before.length !== rows.length || rows.some((row, i) => row.data !== before[i])
+          }),
+        ),
+      ),
+
+    applyICloudDelta: (sourceId, range, delta, fetchedAt) =>
+      stored(
+        sql.withTransaction(
+          Effect.gen(function* () {
+            if (delta.names.length > 0) {
+              yield* Effect.forEach(
+                delta.names,
+                (name) => sql`
+            DELETE FROM events WHERE source_id = ${sourceId} AND (id = ${name} OR instr(id, ${`${name}/`}) = 1)
+          `,
+                { discard: true },
+              )
+              yield* Effect.forEach(delta.events, (event) => insertEvent(sourceId, event, JSON.stringify(event)), {
+                discard: true,
+              })
+              // Only the synced window was expanded, so the other ranges are no longer complete.
+              yield* deleteHeld(sourceId)
+            }
+            yield* holdRange(sourceId, span(range), fetchedAt)
+            yield* recordToken(sourceId, range, delta.token)
+            return delta.names.length > 0
           }),
         ),
       ),
@@ -392,13 +440,7 @@ function storeOn(
 
     syncToken: (sourceId) => stored(syncTokenOf(sourceId)),
 
-    saveSyncToken: (sourceId, range, token) =>
-      stored(
-        token === null
-          ? sql`DELETE FROM sync_tokens WHERE source_id = ${sourceId}`
-          : sql`INSERT OR REPLACE INTO sync_tokens
-                VALUES (${sourceId}, ${token}, ${range.start.getTime()}, ${range.end.getTime()})`,
-      ),
+    saveSyncToken: (sourceId, range, token) => stored(recordToken(sourceId, range, token)),
 
     applyChanges: (sourceId, changed, removed) =>
       stored(

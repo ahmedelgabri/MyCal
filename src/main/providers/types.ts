@@ -39,6 +39,7 @@ export const RemoteCalendarSchema = Schema.Struct({
   writable: Schema.Boolean,
   canInvite: Schema.optional(Schema.Boolean),
   canMove: Schema.optional(Schema.Boolean),
+  syncCollection: Schema.optional(Schema.Boolean),
   primary: Schema.optional(Schema.Boolean),
   /** The calendar's own alert times, in minutes before the start, for events that use the default. */
   defaultReminders: Schema.optional(Schema.mutable(Schema.Array(Schema.Number))),
