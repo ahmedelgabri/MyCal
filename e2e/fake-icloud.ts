@@ -47,6 +47,7 @@ interface State {
   sync: boolean
   expireToken: boolean
   rangeUnavailable: boolean
+  personalReadOnly: boolean
   principal: string
 }
 interface RecordedWrite {
@@ -95,6 +96,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     sync: false,
     expireToken: false,
     rangeUnavailable: false,
+    personalReadOnly: false,
     principal: '/123/',
   }
 
@@ -254,6 +256,9 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     } else if (url === home) {
       const type = '<d:resourcetype><d:collection/><c:calendar/></d:resourcetype>'
       const events = '<c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>'
+      const personal = state.personalReadOnly
+        ? grants('d:read')
+        : grants('d:read', 'd:bind', 'd:unbind', 'd:write-content')
       const sync = state.sync
         ? '<d:supported-report-set><d:supported-report><d:report><d:sync-collection/></d:report></d:supported-report></d:supported-report-set>'
         : ''
@@ -268,7 +273,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
             row(
               collection,
               ok(
-                `${type}<d:displayname>Direct Personal</d:displayname>${events}<d:owner><d:href>${principal}</d:href></d:owner>${grants('d:read', 'd:bind', 'd:unbind', 'd:write-content')}<a:calendar-color>#aa33eeff</a:calendar-color>${sync}`,
+                `${type}<d:displayname>Direct Personal</d:displayname>${events}<d:owner><d:href>${principal}</d:href></d:owner>${personal}<a:calendar-color>#aa33eeff</a:calendar-color>${sync}`,
               ),
             ) +
             row(

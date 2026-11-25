@@ -178,9 +178,12 @@ function Invitation({
       <p className="mt-2 ml-5 text-xs text-(--mc-text-2)">Answer this invitation in Apple Calendar.</p>
     ) : null
   }
+  const address = event.guests?.find((guest) => guest.self === true && filled(guest.email))?.email ?? account
   return (
     <div className="mt-3 flex items-center gap-2 border-t border-(--mc-line) pt-2.5">
-      <span className="flex-1 text-(--mc-text-2)">{icloud ? `Reply as ${account}` : 'Going?'}</span>
+      <span className="min-w-0 flex-1 wrap-anywhere text-(--mc-text-2)">
+        {icloud ? `Reply as ${address}` : 'Going?'}
+      </span>
       <Segmented
         label="Going?"
         value={event.response === 'pending' ? '' : event.response}

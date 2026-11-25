@@ -168,6 +168,31 @@ it('checks a queued edit against its original identity and never resends a journ
   expect(fake.writes).toHaveLength(1)
 })
 
+it('refuses queued changes after loss of permissions or a change of event kind or identity', async () => {
+  const { fake, client, own, first } = await setup(true)
+  fake.set('one.ics', appointment('Original'))
+  const event = await first()
+  assert.ok(event.revision !== undefined)
+  const intent = { kind: 'delete' as const, uid: 'event-uid', id: event.id, revision: event.revision }
+  fake.state.personalReadOnly = true
+  await expect(client.prepareOrdinary(own.id, event.sourceId, intent)).rejects.toThrow('no longer allows')
+  fake.state.personalReadOnly = false
+
+  const replacements = [
+    appointment('Organizer added', 'ORGANIZER:mailto:calendar@example.test'),
+    appointment('Attendee added', 'ATTENDEE:mailto:guest@example.test'),
+    appointment('Now a series', 'RRULE:FREQ=DAILY;COUNT=2'),
+    appointment('Different identity').replace('UID:event-uid', 'UID:different-uid'),
+  ]
+  for (const body of replacements) {
+    // Independently check identity and event type even if a server reuses an ETag.
+    fake.resources.set('one.ics', { tag: event.revision, body })
+    // oxlint-disable-next-line no-await-in-loop -- Every iteration replaces the same resource.
+    await expect(client.prepareOrdinary(own.id, event.sourceId, intent)).rejects.toMatchObject({ status: 412 })
+  }
+  expect(fake.writes).toHaveLength(0)
+})
+
 it('keeps meetings read-only without server scheduling and refuses guest-free writes to them', async () => {
   const { fake, client, own, first } = await setup()
   fake.set(

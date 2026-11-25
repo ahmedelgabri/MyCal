@@ -23,6 +23,7 @@ import {
   test as base,
   timedEvent,
   today,
+  writeMacData,
 } from './app'
 import { EMAIL_ICLOUD, PASSWORD_ICLOUD, icsEvent, startFakeICloud } from './fake-icloud'
 
@@ -223,7 +224,23 @@ test('reconciles a lost create after restart and never resends an unconfirmed ed
 test('answers the direct account copy and sends one conditional write even when its response is lost', async ({
   page,
   dav,
+  macFile,
 }) => {
+  writeMacData(macFile, {
+    ...MAC_HOME,
+    events: [
+      {
+        ...macEvent('mac-invitation', 'Direct invitation', 14, 15),
+        uid: 'direct-meeting',
+        editable: false,
+        response: 'pending',
+      },
+    ],
+  })
+  const event = calendarEvents(page, 'Direct invitation')
+  await event.click()
+  await expect(page.getByText('Answer this invitation in Apple Calendar.')).toBeVisible()
+  await page.keyboard.press('Escape')
   dav.set(
     'meeting.ics',
     icsEvent(
@@ -236,9 +253,9 @@ test('answers the direct account copy and sends one conditional write even when 
     ),
   )
   await directSignIn(page)
-  const event = calendarEvents(page, 'Direct invitation')
+  await page.getByRole('checkbox', { name: 'Home' }).click()
   await event.click()
-  await expect(page.getByText(`Reply as ${EMAIL_ICLOUD}`)).toBeVisible()
+  await expect(page.getByText('Reply as alias@example.test')).toBeVisible()
   dav.state.loseWrite = true
   await page.getByRole('radiogroup', { name: 'Going?' }).getByRole('radio', { name: 'Yes' }).click()
   await expect.poll(() => dav.resources.get('meeting.ics')?.body).toContain('PARTSTAT=ACCEPTED')
@@ -253,6 +270,15 @@ test('answers the direct account copy and sends one conditional write even when 
     .toBe('accepted')
   expect(dav.writes).toHaveLength(1)
   expect(dav.writes[0]?.condition).toBe('"1"')
+
+  await event.click()
+  dav.state.mode = 'offline'
+  await page.getByRole('radiogroup', { name: 'Going?' }).getByRole('radio', { name: 'Maybe' }).click()
+  await expect(page.locator('#toast')).toContainText('No response from iCloud')
+  dav.state.mode = 'ok'
+  await page.evaluate(async () => window.calendar.refresh())
+  expect(dav.writes).toHaveLength(1)
+  expect(dav.resources.get('meeting.ics')?.body).toContain('PARTSTAT=ACCEPTED')
 })
 
 test('uses advertised iCloud scheduling for organizer actions without a silent option', async ({ page, dav }) => {
