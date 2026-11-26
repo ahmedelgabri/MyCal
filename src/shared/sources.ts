@@ -11,6 +11,9 @@ export const isFeedSource = (sourceId: string): boolean => sourceId.startsWith('
 
 export const isICloudSource = (sourceId: string): boolean => sourceId.startsWith('icloud:')
 
+/** A calendar of a Google account; only these have rooms. */
+export const isGoogleSource = (sourceId: string): boolean => sourceId.startsWith('google:')
+
 export const PROVIDER_LABELS = { google: 'Google', icloud: 'iCloud' } satisfies Record<Provider, string>
 
 export const canReplyTo = (event: CalendarEvent): boolean =>

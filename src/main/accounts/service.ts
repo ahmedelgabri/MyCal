@@ -16,7 +16,7 @@ import {
   type StoreFailed,
 } from '../../shared/errors'
 import { NO_CALENDAR_ACCESS } from '../../shared/messages'
-import { isICloudSource } from '../../shared/sources'
+import { isGoogleSource, isICloudSource } from '../../shared/sources'
 import { hasText } from '../../shared/text'
 import type {
   Account,
@@ -32,6 +32,7 @@ import type {
   EventsResult,
   InviteReply,
   Provider,
+  RoomSuggestion,
   SourceError,
   SyncStatus,
   WorkingLocationChange,
@@ -148,6 +149,15 @@ export interface AccountService {
    * shows it with the user's own. `saved` keeps it for the next start.
    */
   lookUpPerson: (address: string, saved: boolean) => Effect.Effect<void, AccountFailure>
+  /**
+   * Rooms for an event on this Google calendar whose name has the text: the room calendars the user added
+   * in Google Calendar, each with whether it is free for the whole span. Nothing for other calendars.
+   */
+  searchRooms: (
+    sourceId: string,
+    text: string,
+    span: { start: string; end: string },
+  ) => Effect.Effect<RoomSuggestion[], AccountError | InvalidInput>
   removePerson: (sourceId: string) => Effect.Effect<void, StoreFailed>
   /** Keeps a person's calendar that was only looked up. */
   savePerson: (sourceId: string) => Effect.Effect<void, StoreFailed>
@@ -202,6 +212,8 @@ const unreadableText = (count: number): string =>
 const CONTACT_SUGGESTIONS = 'contact-suggestions'
 const CONTACTS_EVERY_MS = 24 * 60 * 60 * 1000
 export const MAX_SUGGESTIONS = 8
+/** The end of a Google room calendar's address: the rooms a Workspace books through Google Calendar. */
+const ROOM_CALENDARS = '@resource.calendar.google.com'
 
 /** Another person's calendar, read through one of the user's accounts. */
 interface Person {
@@ -1158,6 +1170,33 @@ function accountService(
           (token) => providers.google.moveEvent(token, from.calendar.id, eventId, to.calendar.id),
           async (client) => client.move(from.calendar.id, eventId, to.calendar.id, revision),
         )
+      }),
+
+    searchRooms: (sourceId, text, span) =>
+      Effect.gen(function* () {
+        if (!isGoogleSource(sourceId)) return []
+        const { account } = yield* locate(sourceId)
+        const typed = text.trim().toLowerCase()
+        const rooms = (yield* calendarsOf(account))
+          .filter((calendar) => calendar.id.endsWith(ROOM_CALENDARS) && calendar.title.toLowerCase().includes(typed))
+          .slice(0, MAX_SUGGESTIONS)
+          .map((calendar) => ({ email: calendar.id, name: calendar.title }))
+        if (rooms.length === 0) return []
+        // Without an answer about free or busy, the rooms are still worth offering.
+        const free = yield* accessTokenFor(account).pipe(
+          Effect.flatMap((token) =>
+            providers.google.freeAt(
+              token,
+              rooms.map((room) => room.email),
+              span,
+            ),
+          ),
+          Effect.orElseSucceed(() => new Map<string, boolean>()),
+        )
+        return rooms.map((room): RoomSuggestion => {
+          const isFree = free.get(room.email)
+          return isFree === undefined ? room : { ...room, free: isFree }
+        })
       }),
 
     lookUpPerson: (address, saved) =>

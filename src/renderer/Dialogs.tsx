@@ -5,7 +5,7 @@ import type { Account, BlockMode, CalendarChoice, EditScope } from '../shared/ty
 import type { BlockChange } from './block-changes'
 import { DeleteRecurring } from './kit/forms/DeleteRecurring'
 import { EventForm } from './kit/forms/EventForm'
-import type { EditorOptions, EditorResult } from './kit/forms/EventForm'
+import type { EditorOptions, EditorResult, RoomQuery } from './kit/forms/EventForm'
 import { FormDialog, Question } from './kit/forms/FormDialog'
 import type { Close } from './kit/forms/FormDialog'
 import { GoogleForm, type GoogleSetupResult } from './kit/forms/GoogleForm'
@@ -16,7 +16,7 @@ import { MacRemovalNotice, type MoveTo } from './kit/forms/MacRemovalNotice'
 import { BlockForm, TextPrompt } from './kit/forms/SmallForms'
 import { ColorPicker, ZonePicker } from './kit/Pickers'
 import { openPopup } from './popup'
-import { useContactSuggestions, usePlaceSuggestions } from './suggestions'
+import { useContactSuggestions, usePlaceSuggestions, useRoomSuggestions } from './suggestions'
 
 /** For recurring events: change only this occurrence or the whole series. */
 const SCOPE_TITLES = {
@@ -104,6 +104,7 @@ export async function openBlockDialog(
 function Editor({ options, close }: { options: EditorOptions; close: Close<EditorResult> }): JSX.Element {
   const [query, setQuery] = useState('')
   const [place, setPlace] = useState('')
+  const [room, setRoom] = useState<RoomQuery | null>(null)
   return (
     <EventForm
       options={options}
@@ -111,6 +112,8 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
       onGuestQuery={setQuery}
       placeSuggestions={usePlaceSuggestions(place)}
       onPlaceQuery={setPlace}
+      roomSuggestions={useRoomSuggestions(room)}
+      onRoomQuery={setRoom}
       close={close}
     />
   )

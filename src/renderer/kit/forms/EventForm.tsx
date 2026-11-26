@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent, JSX } from 'react'
 
-import { isICloudSource, isMacSource } from '../../../shared/sources'
+import { isGoogleSource, isICloudSource, isMacSource } from '../../../shared/sources'
 import type {
   AutoDecline,
   CalendarChoice,
@@ -9,12 +9,15 @@ import type {
   CurrentRepeat,
   EventFields,
   PlaceSuggestion,
+  RoomRef,
+  RoomSuggestion,
   WorkingLocation,
 } from '../../../shared/types'
 import { calendarOptions } from '../../calendar-options'
 import {
   fieldsFromForm,
   FormErrors,
+  formSpan,
   formValues,
   monthPlace,
   repeatFromForm,
@@ -386,6 +389,83 @@ function LocationField({
   )
 }
 
+/** What a search for rooms asks: the text, and the calendar and time it is for. */
+export interface RoomQuery {
+  sourceId: string
+  text: string
+  start: string
+  end: string
+}
+
+/** Rooms booked for the event: each a chip, and the next one found by name, with whether it is free. */
+function RoomFields({
+  rooms,
+  found,
+  onChange,
+  onQuery,
+}: {
+  rooms: RoomRef[]
+  found: RoomSuggestion[]
+  onChange: (rooms: RoomRef[]) => void
+  onQuery: (text: string) => void
+}): JSX.Element {
+  const [text, setText] = useState('')
+  const offered = found.filter((room) => !rooms.some((booked) => booked.email === room.email))
+  return (
+    <Row label="Rooms" icon={<Office />}>
+      <SearchList
+        type="text"
+        autoFocus={false}
+        floating
+        placeholder={rooms.length === 0 ? 'Add a room' : 'Add another room'}
+        inputLabel="Add a room"
+        listLabel="Suggested rooms"
+        query={text}
+        onQuery={(typed) => {
+          setText(typed)
+          onQuery(typed)
+        }}
+        results={offered}
+        keyOf={(room) => room.email}
+        onPick={(room) => {
+          onChange([...rooms, { email: room.email, name: room.name }])
+          setText('')
+        }}
+        chips={
+          rooms.length > 0 && (
+            // Its own items stand in the field's line, between the field's other parts.
+            <ul aria-label="Rooms" className="contents">
+              {rooms.map((room) => (
+                <li key={room.email} className="min-w-0">
+                  <Chip
+                    name={room.name}
+                    onRemove={() => {
+                      onChange(rooms.filter((other) => other.email !== room.email))
+                    }}
+                  >
+                    {room.name}
+                  </Chip>
+                </li>
+              ))}
+            </ul>
+          )
+        }
+      >
+        {(room) => (
+          <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
+            <span className="truncate">{room.name}</span>
+            {room.free !== undefined && (
+              <span className={room.free ? 'text-xs text-(--mc-text-2)' : 'text-xs text-(--mc-bad)'}>
+                {room.free ? 'Free' : 'Busy'}
+              </span>
+            )}
+          </span>
+        )}
+      </SearchList>
+    </Row>
+  )
+}
+
 /** The fields only Google's special event types have. */
 function SpecialFields({
   kind,
@@ -562,6 +642,8 @@ export function EventForm({
   onGuestQuery,
   placeSuggestions = [],
   onPlaceQuery,
+  roomSuggestions = [],
+  onRoomQuery,
   close,
 }: {
   options: EditorOptions
@@ -573,6 +655,10 @@ export function EventForm({
   placeSuggestions?: PlaceSuggestion[]
   /** Called with the text of the location field as it changes, to look for places. */
   onPlaceQuery?: (text: string) => void
+  /** Rooms that match what is typed in the rooms field. */
+  roomSuggestions?: RoomSuggestion[]
+  /** Called with the text of the rooms field as it changes, with the calendar and time, to look for rooms. */
+  onRoomQuery?: (query: RoomQuery) => void
   close: Close<EditorResult>
 }): JSX.Element {
   const [values, setValues] = useState<FormValues>(() => ({
@@ -687,6 +773,17 @@ export function EventForm({
                 onPlaceQuery?.(location)
               }}
             />
+            {isGoogleSource(sourceId) && (
+              <RoomFields
+                rooms={values.rooms}
+                found={roomSuggestions}
+                onChange={set('rooms')}
+                onQuery={(roomText) => {
+                  const span = formSpan({ ...values, kind, allDay })
+                  if (span) onRoomQuery?.({ sourceId, text: roomText, ...span })
+                }}
+              />
+            )}
             {canInvite && (
               <GuestFields
                 values={values}

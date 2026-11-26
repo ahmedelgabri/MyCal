@@ -24,6 +24,7 @@ import type {
   FeedPreview,
   Contact,
   PlaceSuggestion,
+  RoomSuggestion,
   CurrentRepeat,
   EditScope,
   EventChange,
@@ -113,6 +114,8 @@ export interface CalendarApi {
   openLocationPrivacySettings(): Promise<void>
   /** People whose name or address has the text, to suggest as guests. */
   searchContacts(text: string): Promise<Contact[]>
+  /** Rooms for an event on this Google calendar whose name has the text, each with whether it is free then. */
+  searchRooms(sourceId: string, text: string, start: string, end: string): Promise<RoomSuggestion[]>
   /** Places that match the text, to suggest as an event's location; with `maps`, also from Apple Maps. */
   searchPlaces(text: string, maps: boolean): Promise<PlaceSuggestion[]>
   /** Changes one day's Google working location entry, or removes it for that day with null. */
@@ -236,6 +239,7 @@ export const channels = {
   setContactSuggestions: 'contacts:set-suggestions',
   searchContacts: 'contacts:search',
   searchPlaces: 'places:search',
+  searchRooms: 'rooms:search',
   setMacContactSuggestions: 'contacts:set-mac-suggestions',
   openContactsPrivacySettings: 'contacts:open-privacy-settings',
   macPlace: 'mac:place',
@@ -325,6 +329,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   openLocationPrivacySettings: args(),
   searchContacts: args(Text),
   searchPlaces: args(Text, Flag),
+  searchRooms: args(Text, Text, Text, Text),
   setWorkingLocation: args(EventKeySchema, Schema.NullOr(WorkingLocationChangeSchema)),
   respond: args(EventIntentSchema, InviteReplySchema, EditScopeSchema, Schema.optional(Text)),
   moveEvent: args(EventIntentSchema, Text, Text),

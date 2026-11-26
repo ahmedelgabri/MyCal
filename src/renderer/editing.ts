@@ -5,6 +5,7 @@ import type {
   EventFields,
   RepeatRule,
   RepeatUnit,
+  RoomRef,
   SpecialEvent,
   WorkingLocation,
 } from '../shared/types'
@@ -40,7 +41,18 @@ export function fieldsOf(event: CalendarEvent): EventFields {
   const { title, start, end, allDay, busy, location, description } = event
   // The user is on the list too, but is no guest of their own event.
   const guests = event.guests?.filter((guest) => guest.self !== true).map((guest) => guest.email)
-  return { title, start, end, allDay, busy, location, description, ...(guests ? { guests } : {}) }
+  const rooms = event.rooms?.map(({ email, name }) => ({ email, name }))
+  return {
+    title,
+    start,
+    end,
+    allDay,
+    busy,
+    location,
+    description,
+    ...(guests ? { guests } : {}),
+    ...(rooms ? { rooms } : {}),
+  }
 }
 
 /** Fields after a drag or resize; FullCalendar gives local Dates, all-day ones at midnight. */
@@ -101,6 +113,7 @@ export interface FormValues {
   guests: string[]
   /** An address typed but not added yet; saving adds it. */
   guestDraft: string
+  rooms: RoomRef[]
 }
 
 const MAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
@@ -287,6 +300,7 @@ export function formValues(fields: EventFields, current: CurrentRepeat = null): 
     description: fields.description ?? '',
     guests: fields.guests ?? [],
     guestDraft: '',
+    rooms: fields.rooms ?? [],
     ...repeatToForm(current),
   }
   if (fields.allDay) {
@@ -323,6 +337,15 @@ function rangeFromForm(values: FormValues): Pick<EventFields, 'start' | 'end'> {
   return { start: start.toISOString(), end: end.toISOString() }
 }
 
+/** When the form's event is, as the provider takes it; null while the times make no event. */
+export function formSpan(values: FormValues): { start: string; end: string } | null {
+  try {
+    return rangeFromForm(values)
+  } catch {
+    return null
+  }
+}
+
 /** What the form says. Throws `FormErrors` with every wrong value in it. */
 export function fieldsFromForm(values: FormValues): EventFields {
   const wrong: WrongFields = {}
@@ -336,6 +359,7 @@ export function fieldsFromForm(values: FormValues): EventFields {
     ...(special ? { special } : {}),
     ...(repeat === undefined ? {} : { repeat }),
     ...(guests === undefined ? {} : { guests }),
+    ...(event ? { rooms: values.rooms } : {}),
     title: values.title.trim() || '(no title)',
     allDay: values.allDay,
     busy: values.busy,

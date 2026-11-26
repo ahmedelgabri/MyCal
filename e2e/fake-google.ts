@@ -175,7 +175,8 @@ function handlePeople(path: string, res: http.ServerResponse, google: FakeGoogle
 /** What is not a calendar's events: when people are busy, the calendar feeds this server publishes, and the People API. */
 function handleOtherServices(path: string, body: string, res: http.ServerResponse, google: FakeGoogle): boolean {
   if (path === '/calendar/v3/freeBusy') {
-    sendJson(res, 200, busyTimes(JSON.parse(body) as BusyQuery, google.people))
+    // Rooms are calendars of the account; other people's are looked up.
+    sendJson(res, 200, busyTimes(JSON.parse(body) as BusyQuery, [...google.calendars, ...google.people]))
     return true
   }
   if (path === '/homebrew/mycal.rb') {

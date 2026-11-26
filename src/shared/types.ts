@@ -115,8 +115,15 @@ export type Guest = typeof GuestSchema.Type
  * A room booked for an event. Google keeps it as a guest marked as a resource: it says yes when the room
  * is booked for that time, and no when it is taken.
  */
-const RoomSchema = Schema.Struct({ email: Schema.String, name: Schema.String, response: InviteResponseSchema })
+const RoomRefSchema = Schema.Struct({ email: Schema.String, name: Schema.String })
+export type RoomRef = typeof RoomRefSchema.Type
+const RoomSchema = Schema.Struct({ ...RoomRefSchema.fields, response: InviteResponseSchema })
 export type Room = typeof RoomSchema.Type
+
+/** A room to offer for an event, and whether it is free at the event's time; unknown when Google did not say. */
+export interface RoomSuggestion extends RoomRef {
+  free?: boolean
+}
 
 const WorkingLocationSchema = Schema.Literals(['home', 'office', 'other'])
 export type WorkingLocation = typeof WorkingLocationSchema.Type
@@ -267,6 +274,8 @@ export const EventFieldsSchema = Schema.Struct({
   repeat: Schema.optional(Schema.NullOr(RepeatRuleSchema)),
   /** Mail addresses of the people invited, without the user. */
   guests: Schema.optional(List(Schema.String)),
+  /** The rooms booked for it, on Google calendars. Left out, the event keeps the rooms it has. */
+  rooms: Schema.optional(List(RoomRefSchema)),
   /** False keeps Google from emailing the guests about this change. */
   notifyGuests: Schema.optional(Schema.Boolean),
 })

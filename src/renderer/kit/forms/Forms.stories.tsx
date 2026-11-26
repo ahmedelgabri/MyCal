@@ -266,7 +266,12 @@ export const EditEvent: Story = {
     <EventForm
       options={{
         title: 'Edit event',
-        fields: { ...FIELDS, location: 'Room 4, second floor', guests: ['maya@client.example'] },
+        fields: {
+          ...FIELDS,
+          location: 'Keizersgracht 566, Amsterdam',
+          guests: ['maya@client.example'],
+          rooms: [{ email: 'room4@resource.calendar.google.com', name: 'Room 4, second floor' }],
+        },
         calendars: CALENDARS,
         sourceId: 'google:work',
       }}

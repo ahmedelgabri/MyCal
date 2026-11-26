@@ -6,6 +6,7 @@ import {
   choose,
   clickMenuItem,
   chooseFromMenu,
+  day,
   deleteEvent,
   dragDown,
   EMAIL,
@@ -194,6 +195,50 @@ test('suggests the places of past events for the location, and picks one with En
   await expect
     .poll(() => google.calendars[0]?.events.filter((e) => e.location === 'Studio, Keizersgracht').length)
     .toBe(2)
+})
+
+test("books a room the account has, saying whether each one is free at the event's time", async ({ page, google }) => {
+  google.calendars.push(
+    {
+      id: 'room4@resource.calendar.google.com',
+      summary: 'Room 4',
+      backgroundColor: '#8e8e93',
+      accessRole: 'reader',
+      events: [],
+    },
+    {
+      id: 'attic@resource.calendar.google.com',
+      summary: 'Attic',
+      backgroundColor: '#8e8e93',
+      accessRole: 'reader',
+      events: [timedEvent('taken', 'Busy', 15, 16)],
+    },
+  )
+  await signIn(page)
+  const dialog = await openNewEvent(page)
+  await dialog.getByPlaceholder('Add title').fill('Planning')
+  // Today, when the Attic is taken; the form opens on the last day in view.
+  await dialog.getByLabel('Start date').fill(day(0))
+  await dialog.getByLabel('End date').fill(day(0))
+  await dialog.getByLabel('Start time').fill('15:00')
+  await dialog.getByLabel('End time').fill('16:00')
+  const room = dialog.getByLabel('Add a room')
+  await room.fill('attic')
+  await expect(dialog.getByRole('option', { name: /Attic/u })).toContainText('Busy')
+  await room.fill('room')
+  await expect(dialog.getByRole('option', { name: /Room 4/u })).toContainText('Free')
+  await room.press('Enter')
+  await expect(dialog.getByRole('list', { name: 'Rooms' })).toHaveText('Room 4')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect
+    .poll(() => google.calendars[0]?.events.find((e) => e.summary === 'Planning')?.['attendees'])
+    .toEqual([{ email: 'room4@resource.calendar.google.com', displayName: 'Room 4', resource: true }])
+
+  // Taken off in the form, the room is no longer booked.
+  const edit = await openEditEvent(page, 'Planning')
+  await edit.getByRole('list', { name: 'Rooms' }).getByRole('button', { name: 'Remove Room 4' }).click()
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => google.calendars[0]?.events.find((e) => e.summary === 'Planning')?.['attendees']).toEqual([])
 })
 
 test.describe('places from Apple Maps', () => {

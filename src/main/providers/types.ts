@@ -108,6 +108,15 @@ export interface ProviderAdapter {
   fetchContacts(accessToken: string): Request<Contact[]>
   /** How the event repeats, read from its series. */
   fetchRepeat(accessToken: string, calendarId: string, eventId: string): Request<CurrentRepeat>
+  /**
+   * Whether each calendar, such as a room's, is free for the whole span. A calendar the provider says
+   * nothing about, or cannot read, is left out.
+   */
+  freeAt(
+    accessToken: string,
+    calendarIds: string[],
+    span: { start: string; end: string },
+  ): Request<Map<string, boolean>>
   /** `notifyGuests` has the provider email the guests that the event is cancelled. */
   deleteEvent(
     accessToken: string,

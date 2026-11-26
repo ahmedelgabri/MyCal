@@ -390,20 +390,40 @@ export function googleEventBody(fields: EventFields, previous?: EventFields): Re
 
 type Attendees = NonNullable<GoogleEvent['attendees']>
 
-const guestsChanged = (fields: EventFields, previous?: EventFields): boolean =>
-  fields.guests !== undefined &&
-  [...fields.guests].toSorted().join('\n') !== [...(previous?.guests ?? [])].toSorted().join('\n')
+const sameList = (now: readonly string[] | undefined, before: readonly string[] | undefined): boolean =>
+  now === undefined || [...now].toSorted().join('\n') === [...(before ?? [])].toSorted().join('\n')
+
+/** Whether the guests or the rooms differ from before; either one changes Google's attendee list. */
+const attendeesChanged = (fields: EventFields, previous?: EventFields): boolean =>
+  !sameList(fields.guests, previous?.guests) ||
+  !sameList(
+    fields.rooms?.map((room) => room.email),
+    previous?.rooms?.map((room) => room.email),
+  )
 
 /**
  * The attendee list after the form's change. Entries that stay are kept as Google has them, with their
- * answers; the user's own entry and rooms are not in the form and so always stay.
+ * answers; the user's own entry is not in the form and so always stays. A room is an attendee marked as a
+ * resource; without rooms in the change, the rooms stay as they are.
  */
 function attendeesAfter(current: Attendees, fields: EventFields, previous?: EventFields): Attendees {
   const before = new Set(previous?.guests)
   const after = new Set(fields.guests)
-  const kept = current.filter((attendee) => !before.has(attendee.email ?? '') || after.has(attendee.email ?? ''))
-  const added = [...after].filter((email) => !kept.some((attendee) => attendee.email === email))
-  return [...kept, ...added.map((email) => ({ email }))]
+  const rooms = fields.rooms && new Set(fields.rooms.map((room) => room.email))
+  const stays = (attendee: Attendees[number]): boolean => {
+    const email = attendee.email ?? ''
+    if (attendee.resource === true) return rooms === undefined || rooms.has(email)
+    return !before.has(email) || after.has(email)
+  }
+  const kept = current.filter((attendee) => stays(attendee))
+  const has = (email: string): boolean => kept.some((attendee) => attendee.email === email)
+  return [
+    ...kept,
+    ...[...after].filter((email) => !has(email)).map((email) => ({ email })),
+    ...(fields.rooms ?? [])
+      .filter(({ email }) => !has(email))
+      .map(({ email, name }) => ({ email, displayName: name, resource: true })),
+  ]
 }
 
 /** Whether Google emails the guests. Without guests the question does not come up. */
@@ -583,6 +603,27 @@ export function createGoogle(
         return [...byEmail.values()]
       }),
 
+    freeAt: (accessToken, calendarIds, { start, end }) =>
+      postJson<{ calendars?: Record<string, { busy?: unknown[]; errors?: unknown[] }> }>(
+        `${api}/freeBusy`,
+        accessToken,
+        {
+          timeMin: start,
+          timeMax: end,
+          items: calendarIds.map((id) => ({ id })),
+        },
+      ).pipe(
+        Effect.map(
+          (answer) =>
+            new Map(
+              calendarIds.flatMap((id) => {
+                const found = answer.calendars?.[id]
+                return !found || (found.errors?.length ?? 0) > 0 ? [] : [[id, (found.busy?.length ?? 0) === 0] as const]
+              }),
+            ),
+        ),
+      ),
+
     listCalendars: (accessToken) =>
       collectPages((cursor) => {
         const url = new URL(`${api}/users/me/calendarList`)
@@ -597,7 +638,7 @@ export function createGoogle(
         const created = yield* postJson<GoogleEvent>(eventUrl(api, calendar.id) + sendUpdates(fields), accessToken, {
           ...(id === undefined ? {} : { id }),
           ...googleEventBody(fields),
-          ...(guestsChanged(fields) ? { attendees: attendeesAfter([], fields) } : {}),
+          ...(attendeesChanged(fields) ? { attendees: attendeesAfter([], fields) } : {}),
         }).pipe(
           Effect.catchTag('ApiError', (error) =>
             // Taken: a try before this one made it, and its answer was lost.
@@ -639,11 +680,15 @@ export function createGoogle(
       Effect.gen(function* () {
         const query = sendUpdates(fields, previous)
         const attendees = (event: GoogleEvent): { attendees?: Attendees } =>
-          guestsChanged(fields, previous) ? { attendees: attendeesAfter(event.attendees ?? [], fields, previous) } : {}
+          attendeesChanged(fields, previous)
+            ? { attendees: attendeesAfter(event.attendees ?? [], fields, previous) }
+            : {}
         if (scope === 'this') {
           const url = eventUrl(api, calendarId, id)
           // The list goes back whole, so it is read first to keep the other guests' answers.
-          const guests = guestsChanged(fields, previous) ? attendees(yield* getJson<GoogleEvent>(url, accessToken)) : {}
+          const guests = attendeesChanged(fields, previous)
+            ? attendees(yield* getJson<GoogleEvent>(url, accessToken))
+            : {}
           yield* sendJson('PATCH', url + query, accessToken, { ...googleEventBody(fields, previous), ...guests })
           return
         }

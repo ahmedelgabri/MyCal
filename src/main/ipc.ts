@@ -490,6 +490,9 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       return [...fromAccounts, ...fromMac.filter((contact) => !known.has(contact.email))].slice(0, MAX_SUGGESTIONS)
     }),
   )
+  handle('searchRooms', (sourceId: string, text: string, start: string, end: string) =>
+    accounts.searchRooms(sourceId, text, { start, end }),
+  )
   handle('searchPlaces', (text: string, maps: boolean) =>
     Effect.gen(function* () {
       const typed = text.trim()
