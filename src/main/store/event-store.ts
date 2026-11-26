@@ -600,6 +600,7 @@ function storeOn(
               sql`DELETE FROM held WHERE source_id LIKE ${ofAccount(accountId)} ESCAPE '\\'`,
               sql`DELETE FROM sync_tokens WHERE source_id LIKE ${ofAccount(accountId)} ESCAPE '\\'`,
               sql`DELETE FROM calendars WHERE account_id = ${accountId}`,
+              sql`DELETE FROM settings WHERE name LIKE ${`icloud-snapshot:${ofAccount(accountId)}`} ESCAPE '\\'`,
             ],
             { discard: true },
           ),

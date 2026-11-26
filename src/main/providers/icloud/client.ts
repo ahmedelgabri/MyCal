@@ -65,7 +65,7 @@ export const requestICloud = <A>(run: () => Promise<A>): Effect.Effect<A, Reques
       error instanceof Offline ||
       error instanceof NotSupported
         ? Effect.fail(error)
-        : Effect.die(new Error('Unexpected iCloud provider failure.')),
+        : Effect.die(new Error('Unexpected iCloud provider failure.', { cause: error })),
     ),
   )
 

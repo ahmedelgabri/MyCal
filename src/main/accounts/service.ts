@@ -1,4 +1,4 @@
-import { Cause, Deferred, Effect, Semaphore } from 'effect'
+import { Cause, Deferred, Effect, Option, Schema, Semaphore } from 'effect'
 
 import {
   ApiError,
@@ -189,6 +189,15 @@ export interface AccountServiceDeps {
 }
 
 const colorSetting = (accountId: string): string => `icloud-colors:${accountId}`
+
+/** The last read of a whole iCloud calendar: when, and how many of its events MyCal could not read. */
+const SnapshotSchema = Schema.Struct({ at: Schema.Number, unreadable: Schema.Number })
+type Snapshot = typeof SnapshotSchema.Type
+const NO_SNAPSHOT: Snapshot = { at: 0, unreadable: 0 }
+const snapshotSetting = (sourceId: string): string => `icloud-snapshot:${sourceId}`
+const readSnapshot = Schema.decodeUnknownOption(Schema.fromJsonString(SnapshotSchema))
+const unreadableText = (count: number): string =>
+  `MyCal could not read ${count === 1 ? '1 event' : `${count} events`} on this iCloud calendar. ${count === 1 ? 'It' : 'They'} may be out of date or missing.`
 const CONTACT_SUGGESTIONS = 'contact-suggestions'
 const CONTACTS_EVERY_MS = 24 * 60 * 60 * 1000
 export const MAX_SUGGESTIONS = 8
@@ -262,12 +271,30 @@ function accountService(
   const dueICloud = new Map<string, { next: number; failures: number }>()
   const polling = new Set<string>()
   const pollMs = icloud?.pollMs ?? 5 * 60_000
-  const fullSnapshots = new Map<string, number>()
-  const unreadableCounts = new Map<string, number>()
+  // When each iCloud calendar was last read in full, and how many of its events MyCal could not read then.
+  // Kept in the store, so a restart neither reads every calendar in full again nor loses the warning.
+  const snapshots = new Map<string, Snapshot>()
+  const snapshotOf = (sourceId: string): Effect.Effect<Snapshot, StoreFailed> => {
+    const known = snapshots.get(sourceId)
+    if (known) return Effect.succeed(known)
+    return stored.setting(snapshotSetting(sourceId)).pipe(
+      Effect.map((text) => {
+        const saved = Option.getOrElse(readSnapshot(text ?? ''), () => NO_SNAPSHOT)
+        snapshots.set(sourceId, saved)
+        return saved
+      }),
+    )
+  }
+  const saveSnapshot = (sourceId: string, snapshot: Snapshot): Effect.Effect<void, StoreFailed> =>
+    Effect.suspend(() => {
+      snapshots.set(sourceId, snapshot)
+      return stored.saveSetting(snapshotSetting(sourceId), JSON.stringify(snapshot))
+    })
+  // A reconnect reads in full again: what was read under the old password may be from another state.
+  const snapshotsFrom = new Map<string, number>()
   const resetICloudPoll = (accountId: string): void => {
-    for (const state of [dueICloud, fullSnapshots, unreadableCounts]) {
-      for (const sourceId of state.keys()) if (sourceId.startsWith(`${accountId}/`)) state.delete(sourceId)
-    }
+    snapshotsFrom.set(accountId, Date.now())
+    for (const sourceId of dueICloud.keys()) if (sourceId.startsWith(`${accountId}/`)) dueICloud.delete(sourceId)
   }
   // Serialize iCloud requests with cache commits and disconnect so a late reply cannot restore stale data.
   const exclusive = <A, E>(accountId: string, effect: Effect.Effect<A, E>): Effect.Effect<A, E> => {
@@ -576,15 +603,15 @@ function accountService(
     token?: string | null,
     snapshot = false,
   ): Effect.Effect<boolean, StoreFailed> =>
-    stored.write(sourceId, range, fresh.events, Date.now(), token, fresh.unreadable).pipe(
-      Effect.map((changed) => {
-        const count = fresh.unreadable?.length ?? 0
-        const old = unreadableCounts.get(sourceId) ?? 0
-        if (count > 0) unreadableCounts.set(sourceId, count)
-        else if (snapshot || token !== undefined) unreadableCounts.delete(sourceId)
-        return changed || old !== (unreadableCounts.get(sourceId) ?? 0)
-      }),
-    )
+    Effect.gen(function* () {
+      const changed = yield* stored.write(sourceId, range, fresh.events, Date.now(), token, fresh.unreadable)
+      // Only a read of the whole kept range says how many events cannot be read; a view's range is a part.
+      if (!isICloudSource(sourceId) || !(snapshot || token !== undefined)) return changed
+      const old = yield* snapshotOf(sourceId)
+      const unreadable = fresh.unreadable?.length ?? 0
+      yield* saveSnapshot(sourceId, { at: token === undefined || token === null ? old.at : Date.now(), unreadable })
+      return changed || old.unreadable !== unreadable
+    })
 
   const fetchRange = (
     account: Account,
@@ -653,7 +680,8 @@ function accountService(
     return exclusive(
       account.id,
       Effect.gen(function* () {
-        const expired = Date.now() - (fullSnapshots.get(sourceId) ?? 0) >= FILL.everyMs
+        const last = (yield* snapshotOf(sourceId)).at
+        const expired = Date.now() - last >= FILL.everyMs || last < (snapshotsFrom.get(account.id) ?? 0)
         const cursor = force || expired ? null : yield* stored.syncToken(sourceId)
         if (
           cursor?.range.start.getTime() === range.start.getTime() &&
@@ -671,9 +699,7 @@ function accountService(
           const fresh = await client.read(calendar.id, sourceId, readRange)
           return { token, fresh, readRange }
         })
-        const changed = yield* storeRange(sourceId, snapshot.readRange, snapshot.fresh, snapshot.token)
-        if (snapshot.token !== null) fullSnapshots.set(sourceId, Date.now())
-        return changed
+        return yield* storeRange(sourceId, snapshot.readRange, snapshot.fresh, snapshot.token)
       }),
     )
   }
@@ -857,13 +883,8 @@ function accountService(
         const sourceId = calendarSourceId(account.id, outcome.item.id)
         if (outcome.ok) events.push(...outcome.value)
         else errors.push({ sourceId, message: errorMessage(outcome.error) })
-        const count = unreadableCounts.get(sourceId) ?? 0
-        if (count > 0)
-          errors.push({
-            sourceId,
-            readWarning: true,
-            message: `iCloud returned ${count} unreadable calendar resource(s). Some events may be out of date or missing.`,
-          })
+        const count = account.provider === 'icloud' ? (yield* snapshotOf(sourceId)).unreadable : 0
+        if (count > 0) errors.push({ sourceId, readWarning: true, message: unreadableText(count) })
       }
       return { events, errors }
     })

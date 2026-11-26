@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-import type { Page } from '@playwright/test'
+import type { ElectronApplication, Page } from '@playwright/test'
 
 import type { CalendarApi } from '../src/shared/api'
 import {
@@ -129,8 +129,27 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
   expect(report).not.toContain('/123/calendars/')
 })
 
-test('keeps a cached event read-only when its resource cannot be parsed and updates healthy events', async ({
+/** MyCal's next start with the same profile: runs `use` in its window, then quits it. */
+async function afterRestart(
+  launchApp: () => Promise<ElectronApplication>,
+  pageErrors: string[],
+  use: (page: Page) => Promise<void>,
+): Promise<void> {
+  const restarted = await launchApp()
+  try {
+    const page = await restarted.firstWindow()
+    page.on('pageerror', (error) => pageErrors.push(error.message))
+    await use(page)
+  } finally {
+    await restarted.close()
+  }
+}
+
+test('keeps a cached event read-only when its resource cannot be parsed, and says so also after a restart', async ({
+  app,
+  launchApp,
   page,
+  pageErrors,
   dav,
 }) => {
   dav.set('bad.ics', icsEvent('saved', 'Cached copy', today(11), today(12)))
@@ -139,10 +158,19 @@ test('keeps a cached event read-only when its resource cannot be parsed and upda
   dav.set('bad.ics', icsEvent('saved', 'Unreadable', today(11), today(12)).replace('UID:saved\r\n', ''))
   dav.set('good.ics', icsEvent('new', 'New healthy event', today(13), today(14)))
   await page.evaluate(async () => window.calendar.refresh())
-  await expect(page.getByRole('status').filter({ hasText: 'unreadable calendar' })).toBeVisible()
+  const warning = 'MyCal could not read 1 event on this iCloud calendar'
+  await expect(page.getByRole('status').filter({ hasText: warning })).toBeVisible()
   await expect(calendarEvents(page, 'New healthy event')).toBeVisible()
   await calendarEvents(page, 'Cached copy').click()
   await expect(eventDetails(page).getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0)
+
+  // With no connection the next start has only what it kept: the warning is part of that.
+  dav.state.mode = 'offline'
+  await app.close()
+  await afterRestart(launchApp, pageErrors, async (reopened) => {
+    await expect(calendarEvents(reopened, 'Cached copy')).toBeVisible()
+    await expect(reopened.getByRole('status').filter({ hasText: warning })).toBeVisible()
+  })
 })
 
 test('persists an ordinary create, edit and delete across an offline restart', async ({
@@ -171,10 +199,7 @@ test('persists an ordinary create, edit and delete across an offline restart', a
   await expect(calendarEvents(page, 'Offline create')).toBeVisible()
   await app.close()
 
-  const restarted = await launchApp()
-  try {
-    const offline = await restarted.firstWindow()
-    offline.on('pageerror', (error) => pageErrors.push(error.message))
+  await afterRestart(launchApp, pageErrors, async (offline) => {
     await expect(calendarEvents(offline, 'Offline rename')).toBeVisible()
     await expect(calendarEvents(offline, 'Offline create')).toBeVisible()
     await expect(calendarEvents(offline, 'Offline removal')).toHaveCount(0)
@@ -193,9 +218,7 @@ test('persists an ordinary create, edit and delete across an offline restart', a
     expect(dav.resources.get('cached.ics')?.body).toContain('SUMMARY:Offline rename')
     expect(dav.resources.has('remove.ics')).toBe(false)
     await expect(calendarEvents(offline, 'Offline create')).toHaveCount(1)
-  } finally {
-    await restarted.close()
-  }
+  })
 })
 
 test('retries a throttled ordinary write under the original precondition', async ({ page, dav }) => {
@@ -230,10 +253,7 @@ test('reconciles a lost create, sends an edit that did not land again, and never
   await expect.poll(() => dav.state.mode).toBe('offline')
   await app.close()
 
-  const restarted = await launchApp()
-  try {
-    const reopened = await restarted.firstWindow()
-    reopened.on('pageerror', (error) => pageErrors.push(error.message))
+  await afterRestart(launchApp, pageErrors, async (reopened) => {
     await expect(calendarEvents(reopened, 'Lost create')).toHaveCount(1)
     dav.state.mode = 'ok'
     await reopened.evaluate(async () => window.calendar.refresh())
@@ -263,9 +283,7 @@ test('reconciles a lost create, sends an edit that did not land again, and never
     await reopened.evaluate(async () => window.calendar.refresh())
     expect(dav.writes).toHaveLength(4)
     await expect(calendarEvents(reopened, 'Unconfirmed title')).toHaveCount(0)
-  } finally {
-    await restarted.close()
-  }
+  })
 })
 
 test('answers the direct account copy and sends one conditional write even when its response is lost', async ({
