@@ -6,6 +6,8 @@
  */
 :root {
   --mc-k: 1;
+  /* How far a button gives way under a press. */
+  --mc-press: 0.97;
 }
 
 [data-feel='snappy'] {
@@ -40,6 +42,7 @@
     --mc-d-move: 0ms;
     --mc-rise: 0px;
     --mc-from: 1;
+    --mc-press: 1;
   }
 }
 
@@ -55,6 +58,7 @@
   --mc-d-move: 0ms;
   --mc-rise: 0px;
   --mc-from: 1;
+  --mc-press: 1;
 }
 /* jscpd:ignore-end */
 
@@ -143,4 +147,15 @@
   transition-property: inset;
   transition-duration: calc(var(--mc-d-move) * var(--mc-k) * 0.7);
   transition-timing-function: var(--mc-e-move);
+}
+
+/* A button gives way a little while it is pressed, and its color answers at once. */
+.mc-press {
+  transition-property: scale, background-color, box-shadow;
+  transition-duration: calc(var(--mc-d-move) * var(--mc-k) * 0.5);
+  transition-timing-function: var(--mc-e-move);
+}
+
+.mc-press:active:not(:disabled) {
+  scale: var(--mc-press);
 }
