@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import type { JSX } from 'react'
 
 export interface Person {
@@ -23,12 +24,15 @@ function colorOf(email: string): string {
   return COLORS[sum % COLORS.length] ?? '#3b78e7'
 }
 
-/** One person as a circle with their initials, for a line in a list of people. */
-export function Avatar({ person }: { person: Person }): JSX.Element {
+/** One person as a circle with their initials, for a line in a list of people; `small` for a chip. */
+export function Avatar({ person, small = false }: { person: Person; small?: boolean }): JSX.Element {
   return (
     <span
       aria-hidden="true"
-      className="grid size-[26px] shrink-0 place-items-center rounded-full text-[10.5px] font-semibold text-white"
+      className={cn(
+        'grid shrink-0 place-items-center rounded-full font-semibold text-white',
+        small ? 'size-5 text-[9px]' : 'size-[26px] text-[10.5px]',
+      )}
       style={{ background: colorOf(person.email) }}
     >
       {initials(person)}

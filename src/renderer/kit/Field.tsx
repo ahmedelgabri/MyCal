@@ -1,6 +1,6 @@
 import { Input } from '@base-ui/react/input'
 import { cn } from 'cn'
-import type { ComponentProps, JSX } from 'react'
+import type { ComponentProps, JSX, ReactNode } from 'react'
 
 import { useStage } from './Stage'
 
@@ -17,6 +17,33 @@ export function TextField({ className, autoFocus, ...props }: ComponentProps<'in
   const still = useStage() !== null
   return (
     <Input className={cn(FIELD, 'h-(--mc-control-h)', className)} autoFocus={autoFocus === true && !still} {...props} />
+  )
+}
+
+/**
+ * A field that holds chips, such as guests, before the text typed in it. It draws the frame; the text
+ * field in it has none of its own.
+ */
+export function ChipField({
+  chips,
+  invalid = false,
+  children,
+}: {
+  chips: ReactNode
+  invalid?: boolean
+  children: ReactNode
+}): JSX.Element {
+  return (
+    <div
+      className={cn(
+        'flex min-h-(--mc-control-h) w-full min-w-0 flex-wrap items-center gap-1 rounded-(--mc-r-m) bg-(--mc-input) p-0.5 shadow-[inset_0_0_0_1px_var(--mc-line-strong)]',
+        'has-[input:focus-visible]:shadow-[inset_0_0_0_1px_var(--mc-ring),0_0_0_2px_color-mix(in_oklab,var(--mc-ring)_30%,transparent)]',
+        invalid && 'shadow-[inset_0_0_0_1.5px_var(--mc-bad)]',
+      )}
+    >
+      {chips}
+      {children}
+    </div>
   )
 }
 

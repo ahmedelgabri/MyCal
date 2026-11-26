@@ -22,7 +22,9 @@ import {
 } from '../../editing'
 import { EVENT_KIND_LABELS } from '../../editing'
 import type { EventKind, FormField, FormValues } from '../../editing'
+import { Avatar } from '../Avatars'
 import { Button } from '../Button'
+import { Chip } from '../Chip'
 import { Segmented } from '../Choices'
 import { TextArea, TextField } from '../Field'
 import { Away, CalendarIcon, Clock, Focus, Lines, Office, People, PersonIcon, Pin, Plus, Repeat } from '../icons'
@@ -283,7 +285,7 @@ function GuestFields({
           <SearchList
             type="email"
             autoFocus={false}
-            placeholder="Add a guest by mail address"
+            placeholder={values.guests.length === 0 ? 'Add a guest by mail address' : 'Add a guest'}
             inputLabel="Add a guest"
             listLabel="Suggested guests"
             query={values.guestDraft}
@@ -298,6 +300,27 @@ function GuestFields({
               add('typed' in option ? option.typed : option.email)
             }}
             onSubmit={add}
+            invalid={error !== undefined}
+            chips={
+              values.guests.length > 0 && (
+                // Its own items stand in the field's line, between the field's other parts.
+                <ul aria-label="Guests" className="contents">
+                  {values.guests.map((guest) => (
+                    <li key={guest} className="min-w-0">
+                      <Chip
+                        name={guest}
+                        lead={<Avatar person={{ email: guest }} small />}
+                        onRemove={() => {
+                          set('guests')(values.guests.filter((other) => other !== guest))
+                        }}
+                      >
+                        {guest}
+                      </Chip>
+                    </li>
+                  ))}
+                </ul>
+              )
+            }
           >
             {(option) =>
               'typed' in option ? (
@@ -310,26 +333,6 @@ function GuestFields({
               )
             }
           </SearchList>
-          {values.guests.length > 0 && (
-            <ul className="grid grid-cols-1 gap-1" aria-label="Guests">
-              {values.guests.map((guest) => (
-                <li key={guest} className="flex items-center justify-between gap-2 text-sm">
-                  <span className="min-w-0 truncate">{guest}</span>
-                  <Button
-                    type="button"
-                    look="quiet"
-                    size="s"
-                    aria-label={`Remove ${guest}`}
-                    onClick={() => {
-                      set('guests')(values.guests.filter((other) => other !== guest))
-                    }}
-                  >
-                    Remove
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
       </Row>
     </>

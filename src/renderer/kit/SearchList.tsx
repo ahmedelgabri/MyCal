@@ -1,7 +1,7 @@
 import { cn } from 'cn'
 import { Fragment, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
 
-import { TextField } from './Field'
+import { ChipField, TextField } from './Field'
 import { useStage } from './Stage'
 
 interface Props<T> {
@@ -40,6 +40,10 @@ interface Props<T> {
   lead?: ReactNode
   /** A line under the results, such as the keys that work here. */
   footer?: ReactNode
+  /** What was added already, such as guests: drawn in the field, before the text. */
+  chips?: ReactNode
+  /** The field holds a wrong value. */
+  invalid?: boolean
 }
 
 /**
@@ -65,6 +69,8 @@ export function SearchList<T>({
   apart,
   lead,
   footer,
+  chips,
+  invalid = false,
 }: Props<T>): JSX.Element {
   const [active, setActive] = useState(0)
   const list = useRef<HTMLUListElement>(null)
@@ -79,6 +85,7 @@ export function SearchList<T>({
       type={type}
       placeholder={placeholder}
       aria-label={inputLabel}
+      aria-invalid={invalid || undefined}
       className={className}
       autoFocus={autoFocus && !still}
       value={query}
@@ -104,9 +111,18 @@ export function SearchList<T>({
 
   return (
     <>
-      {lead === undefined ? (
-        field(inputClassName)
-      ) : (
+      {chips !== undefined && (
+        <ChipField chips={chips} invalid={invalid}>
+          {field(
+            cn(
+              'h-(--mc-control-h-s) w-auto min-w-24 flex-1 bg-transparent px-1.5 shadow-none focus-visible:shadow-none aria-invalid:shadow-none',
+              inputClassName,
+            ),
+          )}
+        </ChipField>
+      )}
+      {chips === undefined && lead === undefined && field(inputClassName)}
+      {lead !== undefined && (
         <div className="flex h-13 shrink-0 items-center gap-2.5 border-b border-(--mc-line) px-4 text-(--mc-text-3) [&_svg]:size-4">
           {lead}
           {field(cn('h-full bg-transparent px-0 text-[15px] shadow-none focus-visible:shadow-none', inputClassName))}

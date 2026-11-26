@@ -1,16 +1,36 @@
+import { cn } from 'cn'
 import type { JSX, ReactNode } from 'react'
 
 import { Cross } from './icons'
 
-/** One of several things added to a field, such as a guest. `onRemove` gives it a button that takes it out. */
-export function Chip({ children, onRemove }: { children: ReactNode; onRemove?: () => void }): JSX.Element {
+/**
+ * One of several things added to a field, such as a guest, with `lead` before it, such as the person's
+ * initials. `onRemove` gives it a button that takes it out, named `Remove <name>`.
+ */
+export function Chip({
+  children,
+  name,
+  lead,
+  onRemove,
+}: {
+  children: ReactNode
+  name?: string
+  lead?: ReactNode
+  onRemove?: () => void
+}): JSX.Element {
   return (
-    <span className="inline-flex h-(--mc-control-h-s) max-w-full items-center gap-1 rounded-full bg-(--mc-field) pr-1 pl-2.5 text-(length:--mc-control-text)">
+    <span
+      className={cn(
+        'inline-flex h-(--mc-control-h-s) max-w-full items-center gap-1 rounded-full bg-(--mc-field) pr-1 text-(length:--mc-control-text)',
+        lead === undefined ? 'pl-2.5' : 'pl-0.5',
+      )}
+    >
+      {lead}
       <span className="min-w-0 truncate">{children}</span>
       {onRemove ? (
         <button
           type="button"
-          aria-label="Remove"
+          aria-label={name === undefined ? 'Remove' : `Remove ${name}`}
           onClick={onRemove}
           className="grid size-4 place-items-center rounded-full text-(--mc-text-2) outline-none hover:bg-(--mc-selected) hover:text-(--mc-text) focus-visible:ring-2 focus-visible:ring-(--mc-ring)"
         >
