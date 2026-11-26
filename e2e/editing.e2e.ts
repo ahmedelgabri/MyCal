@@ -171,6 +171,29 @@ test('keeps a block with its event when the event goes to another calendar and i
   await expect.poll(() => teamBlockStart(google), { timeout: 10_000 }).toBe(Date.parse(today(16)))
 })
 
+test('suggests the places of past events for the location, and picks one with Enter', async ({ page, google }) => {
+  google.calendars[0]?.events.push({
+    ...timedEvent('visit', 'Studio visit', 15, 16),
+    location: 'Studio, Keizersgracht',
+  })
+  await signIn(page)
+  const dialog = await openNewEvent(page)
+  const location = dialog.getByLabel('Location')
+  await location.fill('keizers')
+  await expect(dialog.getByRole('listbox', { name: 'Suggested places' }).getByRole('option')).toHaveText([
+    'Studio, Keizersgracht',
+  ])
+  await location.press('Enter')
+  await expect(location).toHaveValue('Studio, Keizersgracht')
+  await expect(dialog.getByRole('listbox', { name: 'Suggested places' })).toBeHidden()
+  // With nothing to pick, Enter saves the form as before.
+  await location.press('Enter')
+  await expect(dialog).toBeHidden()
+  await expect
+    .poll(() => google.calendars[0]?.events.filter((e) => e.location === 'Studio, Keizersgracht').length)
+    .toBe(2)
+})
+
 test('creates an out of office event with its decline options', async ({ page, google }) => {
   await signIn(page)
   const dialog = await openNewEvent(page)

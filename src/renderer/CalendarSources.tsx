@@ -2,12 +2,12 @@ import { useAtomValue } from '@effect/atom-react'
 import { useState } from 'react'
 import type { JSX } from 'react'
 
-import { useContactSuggestions } from './contact-suggestions'
 import { CalendarList, PersonSearch as PersonSearchView } from './kit/window/CalendarList'
 import type { CalendarListProps } from './kit/window/CalendarList'
 import { CalendarNotice } from './kit/window/CalendarNotice'
 import { sidebarGroups } from './sidebar-order'
 import { accountsAnswer, feedsAnswer, macCalendarsAnswer, NO_MAC_CALENDARS, type Sources } from './sources'
+import { useContactSuggestions } from './suggestions'
 
 export { AddAccount } from './kit/window/CalendarList'
 

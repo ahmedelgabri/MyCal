@@ -65,6 +65,13 @@ export interface CalendarFeed {
 }
 
 /** A person MyCal can suggest as a guest. */
+/** A place to offer for an event's location: one the user's events had before, or one a map found. */
+export interface PlaceSuggestion {
+  name: string
+  address?: string
+  from: 'past' | 'maps'
+}
+
 const ContactSchema = Schema.Struct({ email: Schema.String, name: Schema.optional(Schema.String) })
 export type Contact = typeof ContactSchema.Type
 

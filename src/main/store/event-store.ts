@@ -78,6 +78,8 @@ export interface EventStore {
   searchContacts: (text: string, limit: number) => StoreEffect<Contact[]>
   /** Forgets every contact and that MyCal may read any. */
   clearContacts: () => StoreEffect<void>
+  /** Locations of the user's events that have the text, those that start with it and are used most first. */
+  searchLocations: (text: string, limit: number) => StoreEffect<string[]>
   /** The calendars read from links. The link itself is kept encrypted. */
   feeds: () => StoreEffect<FeedRow[]>
   /** A feed's text as last fetched; empty until the first fetch, or when the feed is gone. */
@@ -238,6 +240,7 @@ const CalendarsRow = Schema.Struct({
 })
 const SyncTokenRow = Schema.Struct({ token: Schema.String, start: Schema.Number, end: Schema.Number })
 const ContactRow = Schema.Struct({ email: Schema.String, name: Schema.String })
+const LocationRow = Schema.Struct({ location: Schema.String })
 const FetchedAtRow = Schema.Struct({ fetchedAt: Schema.Number })
 const TextRow = Schema.Struct({ text: Schema.String })
 const ValueRow = Schema.Struct({ value: Schema.String })
@@ -520,6 +523,26 @@ function storeOn(
           // Grouped by address, so a row has no one rowid: an unreadable contact is only left out.
           Effect.flatMap(readEach('a contact', ContactRow)),
           Effect.map((rows) => rows.map(({ email, name }): Contact => (name === '' ? { email } : { email, name }))),
+        ),
+      )
+    },
+
+    searchLocations: (text, limit) => {
+      const has = `%${likeText(text)}%`
+      const starts = `${likeText(text)}%`
+      // A meeting link in the location is no place to go to.
+      return stored(
+        sql`SELECT location FROM (
+              SELECT TRIM(json_extract(data, '$.location')) AS location FROM events
+              WHERE json_extract(data, '$.location') LIKE ${has} ESCAPE '\\'
+            )
+            WHERE location != '' AND location NOT LIKE 'http%'
+            GROUP BY location
+            ORDER BY location LIKE ${starts} ESCAPE '\\' DESC, COUNT(*) DESC, location
+            LIMIT ${limit}`.pipe(
+          // Grouped by place, so a row has no one rowid: an unreadable one is only left out.
+          Effect.flatMap(readEach('a location', LocationRow)),
+          Effect.map((rows) => rows.map(({ location }) => location)),
         ),
       )
     },

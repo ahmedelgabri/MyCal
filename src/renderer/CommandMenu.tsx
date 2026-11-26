@@ -1,10 +1,10 @@
 import { useState, type JSX } from 'react'
 
 import { commandsFor, type Command, type CommandContext } from './commands'
-import { useContactSuggestions } from './contact-suggestions'
 import { CommandPalette } from './kit/CommandPalette'
 import type { PaletteItem } from './kit/CommandPalette'
 import { openPopup } from './popup'
+import { useContactSuggestions } from './suggestions'
 
 type Item = PaletteItem & { command: Command }
 

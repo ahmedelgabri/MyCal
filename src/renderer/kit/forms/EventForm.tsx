@@ -8,6 +8,7 @@ import type {
   Contact,
   CurrentRepeat,
   EventFields,
+  PlaceSuggestion,
   WorkingLocation,
 } from '../../../shared/types'
 import { calendarOptions } from '../../calendar-options'
@@ -340,6 +341,51 @@ function GuestFields({
   )
 }
 
+/** A place, as the location field writes it: its name, and its address after it when it has one. */
+const placeText = ({ name, address }: PlaceSuggestion): string => (address === undefined ? name : `${name}, ${address}`)
+
+/** Where the event is: type, or pick a place used before or found on the map. */
+function LocationField({
+  value,
+  found,
+  onChange,
+}: {
+  value: string
+  found: PlaceSuggestion[]
+  onChange: (location: string) => void
+}): JSX.Element {
+  // What is in the field already is no suggestion.
+  const places = found.filter((place) => placeText(place) !== value.trim())
+  return (
+    <Row label="Location" icon={<Pin />}>
+      <SearchList
+        type="text"
+        autoFocus={false}
+        floating
+        placeholder="Add location"
+        inputLabel="Location"
+        listLabel="Suggested places"
+        query={value}
+        onQuery={onChange}
+        results={places}
+        keyOf={placeText}
+        onPick={(place) => {
+          onChange(placeText(place))
+        }}
+      >
+        {(place) => (
+          <span className="grid min-w-0">
+            <span className="truncate">{place.name}</span>
+            {place.address !== undefined && (
+              <span className="truncate text-xs text-(--mc-text-2)">{place.address}</span>
+            )}
+          </span>
+        )}
+      </SearchList>
+    </Row>
+  )
+}
+
 /** The fields only Google's special event types have. */
 function SpecialFields({
   kind,
@@ -514,6 +560,8 @@ export function EventForm({
   options,
   guestSuggestions,
   onGuestQuery,
+  placeSuggestions = [],
+  onPlaceQuery,
   close,
 }: {
   options: EditorOptions
@@ -521,6 +569,10 @@ export function EventForm({
   guestSuggestions: Contact[]
   /** Called with the text of the guest field as it changes, to look for people. */
   onGuestQuery?: (text: string) => void
+  /** Places that match what is typed in the location field. */
+  placeSuggestions?: PlaceSuggestion[]
+  /** Called with the text of the location field as it changes, to look for places. */
+  onPlaceQuery?: (text: string) => void
   close: Close<EditorResult>
 }): JSX.Element {
   const [values, setValues] = useState<FormValues>(() => ({
@@ -627,9 +679,14 @@ export function EventForm({
         {kind === 'event' && <RepeatFields values={values} set={set} text={text} error={wrong('repeat')} />}
         {kind === 'event' && (
           <>
-            <Row label="Location" icon={<Pin />}>
-              <TextField type="text" aria-label="Location" placeholder="Add location" {...text('location')} />
-            </Row>
+            <LocationField
+              value={values.location}
+              found={placeSuggestions}
+              onChange={(location) => {
+                set('location')(location)
+                onPlaceQuery?.(location)
+              }}
+            />
             {canInvite && (
               <GuestFields
                 values={values}

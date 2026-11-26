@@ -23,6 +23,7 @@ import type {
   InviteReply,
   MacAccess,
   NotificationPrefs,
+  PlaceSuggestion,
   Provider,
   WorkingLocationChange,
 } from '../shared/types'
@@ -486,6 +487,13 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       const known = new Set(fromAccounts.map((contact) => contact.email))
       return [...fromAccounts, ...fromMac.filter((contact) => !known.has(contact.email))].slice(0, MAX_SUGGESTIONS)
     }),
+  )
+  handle('searchPlaces', (text: string) =>
+    text.trim() === ''
+      ? Effect.succeed<PlaceSuggestion[]>([])
+      : eventStore
+          .searchLocations(text.trim(), MAX_SUGGESTIONS)
+          .pipe(Effect.map((names) => names.map((name): PlaceSuggestion => ({ name, from: 'past' })))),
   )
   // Contacts change slowly: once at the start and then once a day is enough.
   background(accounts.refreshContacts())

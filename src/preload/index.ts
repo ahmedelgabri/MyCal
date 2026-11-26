@@ -51,6 +51,7 @@ const api: CalendarBridge = {
   setFeedRefreshMinutes: async (minutes) => invoke('setFeedRefreshMinutes', minutes),
   setContactSuggestions: async (enabled) => invoke('setContactSuggestions', enabled),
   searchContacts: async (text) => invoke('searchContacts', text),
+  searchPlaces: async (text) => invoke('searchPlaces', text),
   setMacContactSuggestions: async (enabled) => invoke('setMacContactSuggestions', enabled),
   openContactsPrivacySettings: async () => invoke('openContactsPrivacySettings'),
   macPlace: async (ask) => invoke('macPlace', ask),

@@ -3,7 +3,6 @@ import type { JSX } from 'react'
 
 import type { Account, BlockMode, CalendarChoice, EditScope } from '../shared/types'
 import type { BlockChange } from './block-changes'
-import { useContactSuggestions } from './contact-suggestions'
 import { DeleteRecurring } from './kit/forms/DeleteRecurring'
 import { EventForm } from './kit/forms/EventForm'
 import type { EditorOptions, EditorResult } from './kit/forms/EventForm'
@@ -17,6 +16,7 @@ import { MacRemovalNotice, type MoveTo } from './kit/forms/MacRemovalNotice'
 import { BlockForm, TextPrompt } from './kit/forms/SmallForms'
 import { ColorPicker, ZonePicker } from './kit/Pickers'
 import { openPopup } from './popup'
+import { useContactSuggestions, usePlaceSuggestions } from './suggestions'
 
 /** For recurring events: change only this occurrence or the whole series. */
 const SCOPE_TITLES = {
@@ -100,14 +100,17 @@ export async function openBlockDialog(
   return openPopup((close) => <BlockForm title={title} calendars={calendars} blocked={blocked} close={close} />)
 }
 
-/** The event form with guests suggested from the contacts MyCal may read. */
+/** The event form with guests suggested from the contacts MyCal may read, and places for the location. */
 function Editor({ options, close }: { options: EditorOptions; close: Close<EditorResult> }): JSX.Element {
   const [query, setQuery] = useState('')
+  const [place, setPlace] = useState('')
   return (
     <EventForm
       options={options}
       guestSuggestions={useContactSuggestions(query)}
       onGuestQuery={setQuery}
+      placeSuggestions={usePlaceSuggestions(place)}
+      onPlaceQuery={setPlace}
       close={close}
     />
   )

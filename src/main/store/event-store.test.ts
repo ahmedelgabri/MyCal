@@ -23,6 +23,10 @@ const event = (id: string, from: number, to: number, title = id): CalendarEvent 
   editable: true,
 })
 const day = { start: at(0), end: at(24) }
+const inPlace = (id: string, from: number, location: string): CalendarEvent => ({
+  ...event(id, from, from + 1),
+  location,
+})
 
 const openEventStore = (file: string): ReturnType<typeof openStore> =>
   openStore(file, { add: vi.fn<(line: string) => void>() })
@@ -111,6 +115,26 @@ describe('event store', () => {
       yield* store.write('acc/cal', { start: at(12), end: at(24) }, [event('b', 14, 15)], 200)
       expect(yield* store.read('acc/cal', day)).toMatchObject({ fetchedAt: 100 })
       expect((yield* store.read('acc/cal', day))?.events.map((e) => e.id)).toEqual(['a', 'b'])
+    }),
+  )
+
+  it.effect('suggests the places of past events, those that start with the text and are used most first', () =>
+    Effect.gen(function* () {
+      const store = yield* openEventStore(':memory:')
+      yield* store.write(
+        'acc/cal',
+        day,
+        [
+          inPlace('a', 1, 'Studio, Keizersgracht'),
+          inPlace('b', 2, 'Big studio'),
+          inPlace('c', 3, 'Big studio'),
+          inPlace('d', 4, 'https://meet.example.com/studio'),
+          inPlace('e', 5, ' Studio, Keizersgracht '),
+        ],
+        100,
+      )
+      expect(yield* store.searchLocations('studio', 5)).toEqual(['Studio, Keizersgracht', 'Big studio'])
+      expect(yield* store.searchLocations('studio', 1)).toEqual(['Studio, Keizersgracht'])
     }),
   )
 

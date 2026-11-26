@@ -18,7 +18,7 @@ interface Props<T> {
   onPick: (item: T) => void
   /** How one result looks. */
   children: (item: T) => ReactNode
-  type?: 'search' | 'email'
+  type?: 'search' | 'email' | 'text'
   autoFocus?: boolean
   /**
    * Called for Enter, or a comma, when no result is there to pick: the text itself is the answer.
@@ -196,9 +196,11 @@ export function SearchList<T>({
           const step = e.key === 'ArrowDown' ? 1 : -1
           setActive(Math.min(Math.max(active + step, 0), results.length - 1))
         } else if (e.key === 'Enter' || (e.key === ',' && onSubmit !== undefined)) {
-          // Inside a form, Enter must not save the form.
+          const picked = e.key === 'Enter' && open ? results[active] : undefined
+          // With nothing to pick and nothing to do with the text, Enter goes on to the form, which saves.
+          if (picked === undefined && onSubmit === undefined) return
+          // Otherwise, inside a form, Enter must not save the form.
           e.preventDefault()
-          const picked = e.key === 'Enter' ? results[active] : undefined
           if (picked === undefined) onSubmit?.(query)
           else onPick(picked)
         }
