@@ -217,7 +217,7 @@ export const WorkingLocation: Story = {
   ),
   ...withSteps(
     kindSteps('Working location', async (root) => {
-      await openList(root, 'Place', 'Office')
+      await click(root, '[role="radio"]', 'Office')
       await type(root, 'Place name', 'Studio, Keizersgracht')
     }),
   ),

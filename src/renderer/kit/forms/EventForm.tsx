@@ -393,14 +393,14 @@ function SpecialFields({
       )}
       {kind === 'workingLocation' && (
         <Row label="Place" icon={<Office />}>
-          <List<WorkingLocation>
+          <Segmented<WorkingLocation>
             label="Place"
-            name="placeKind"
+            className="shrink-0"
             value={values.placeKind}
             options={[
               { label: 'Home', value: 'home' },
               { label: 'Office', value: 'office' },
-              { label: 'Other location', value: 'other' },
+              { label: 'Other', value: 'other' },
             ]}
             onChange={set('placeKind')}
           />

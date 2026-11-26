@@ -203,7 +203,7 @@ test('creates a working location, and offers types only on the main calendar', a
   await pick(dialog, 'Calendar', EMAIL)
 
   await dialog.getByRole('radio', { name: 'Working location' }).click()
-  await pick(dialog, 'Place', 'Office')
+  await dialog.getByRole('radio', { name: 'Office', exact: true }).click()
   await dialog.getByPlaceholder('Name').fill('HQ')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect
