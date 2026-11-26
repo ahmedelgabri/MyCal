@@ -2,7 +2,7 @@
 
 `pnpm dist` builds the app and a DMG into `dist/`. A build made on your Mac carries the Google client from `.env.local`, if there is one; do not share such a build.
 
-**Contributing.** `main` takes changes through pull requests only. A pull request needs both CI jobs green and a review from the owner ([CODEOWNERS](../.github/CODEOWNERS)). CI checks every branch on Linux. The macOS job, which builds the app and runs the end-to-end tests, runs for `main` and for branches with an open pull request, to save macOS minutes; it publishes nothing for a pull request. A change that touches only `docs/` and Markdown files skips the macOS job, so it is not built and makes no release.
+**Contributing.** `main` takes changes through pull requests only. A pull request needs both CI jobs green and a review from the owner ([CODEOWNERS](../.github/CODEOWNERS)). CI checks every branch on Linux. The macOS job, which builds the app and runs the end-to-end tests, runs for `main` and for branches with an open pull request, to save macOS minutes; it publishes nothing for a pull request. A change that touches only docs, Markdown, Storybook, unit tests or the linters' and the editor's settings skips the macOS job, so it is not built and makes no release.
 
 **Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json`, how many commits the build has, and the commit, such as `0.2.0-412.g1a2b3c4`. The count gives releases an order.
 
