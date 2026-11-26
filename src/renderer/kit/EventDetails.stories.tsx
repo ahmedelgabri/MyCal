@@ -46,7 +46,7 @@ export const Invitation: Story = {
         location: 'Room 4, second floor',
         videoUrl: 'https://meet.google.com/abc-defg-hij',
         url: 'https://calendar.google.com/event?eid=abc',
-        description: 'Agenda\n1. The new event form\n2. Themes',
+        description: 'Agenda\n1. The new event form\n2. Themes\nNotes: https://docs.example.com/review',
         guests: [
           { email: 'maya@client.example', name: 'Maya Okafor', response: 'accepted', organizer: true },
           { email: 'lena@studio.example', name: 'Lena', response: 'pending', self: true },

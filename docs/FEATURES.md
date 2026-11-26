@@ -82,7 +82,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 
 | Feature | State | Notes |
 | --- | --- | --- |
-| Event details popover | ✅ | Title, time, calendar, location, description, badges (Declined, Free, Read-only). |
+| Event details popover | ✅ | Title, time, calendar, location, description, badges (Declined, Free, Read-only). Web and mail links in the location and the description can be clicked; they open in the browser or the mail app. |
 | Join meeting button | ✅ | For events with a video link. |
 | Meeting app icon and name | ✅ | The join button shows the app's icon and name: Google Meet, Zoom, Microsoft Teams and others. |
 | Open in Google Calendar | ✅ | From the popover. |

@@ -22,6 +22,29 @@ test('closes the details when the user scrolls the calendar', async ({ page }) =
   await expect(eventDetails(page)).toBeHidden()
 })
 
+test('makes the links in the location and the description clickable', async ({ page, google }) => {
+  google.calendars[0]?.events.push({
+    ...timedEvent('review', 'Design review', 15, 16),
+    location: 'Room 4, or https://meet.example.com/abc',
+    description:
+      'Notes: <a href="https://docs.example.com/plan">the plan</a>.<br>Also see https://wiki.example.com/page.',
+  })
+  await signIn(page)
+  await calendarEvents(page, 'Design review').click()
+  const popover = eventDetails(page)
+  await expect(popover.getByRole('link', { name: 'https://meet.example.com/abc' })).toHaveAttribute(
+    'href',
+    'https://meet.example.com/abc',
+  )
+  await expect(popover.getByRole('link', { name: 'the plan' })).toHaveAttribute('href', 'https://docs.example.com/plan')
+  // The full stop after a link ends the sentence; it is no part of the address.
+  await expect(popover.getByRole('link', { name: 'https://wiki.example.com/page' })).toHaveAttribute(
+    'href',
+    'https://wiki.example.com/page',
+  )
+  await expect(popover).toContainText('Notes: the plan.')
+})
+
 test('keeps long text inside the popover, and the popover inside the window', async ({ page, google }) => {
   google.calendars[0]?.events.push({
     id: 'call',

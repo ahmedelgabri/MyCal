@@ -7,12 +7,14 @@ import type { CalendarEvent, ContextMenuItem, InviteReply, InviteResponse } from
 import { drawable } from '../colors'
 import { formatEventTime } from '../dates'
 import { EVENT_KIND_LABELS } from '../editing'
+import { linkParts, type TextPart } from '../linked-text'
 import { Badge } from './Badge'
 import { Button, buttonClass } from './Button'
 import { Segmented } from './Choices'
 import { GuestList } from './GuestList'
 import { Bin, Camera, Dots, Lines, Pencil, Pin } from './icons'
 import { InfoLine } from './InfoLine'
+import { LinkedText } from './LinkedText'
 import { MenuButton } from './Menu'
 import { Popover } from './Popover'
 
@@ -59,14 +61,38 @@ const filled = (text: string | undefined): text is string => text !== undefined 
 const appName = (sourceId: string): string | undefined =>
   sourceId.startsWith('google:') ? 'Google Calendar' : undefined
 
+const SAFE_LINK = /^(?:https?|mailto):/iu
+
 /**
- * Google descriptions are HTML from other people. Parsing with DOMParser never
- * runs scripts or loads resources; only the text is kept.
+ * Google descriptions are HTML from other people. Parsing with DOMParser never runs scripts or loads
+ * resources. Only the text is kept, with the links: their own, if they are web or mail links, and the
+ * addresses written in the text.
  */
-function plainText(html: string): string {
+function htmlParts(html: string): TextPart[] {
   const withBreaks = html.replaceAll(/<br\s*\/?>/giu, '\n').replaceAll(/<\/(?:p|div|li)>/giu, '\n')
-  const text = new DOMParser().parseFromString(withBreaks, 'text/html').body.textContent
-  return text.replaceAll(/\n{3,}/gu, '\n\n').trim()
+  const parts: TextPart[] = []
+  const walk = (node: Node): void => {
+    for (const child of node.childNodes) {
+      const href = child instanceof HTMLAnchorElement ? child.getAttribute('href') : null
+      if (href !== null && SAFE_LINK.test(href)) {
+        const text = child.textContent?.trim() ?? ''
+        parts.push({ text: text === '' ? href : text, url: href })
+      } else if (child.nodeType === Node.TEXT_NODE) parts.push(...linkParts(child.textContent ?? ''))
+      else walk(child)
+    }
+  }
+  walk(new DOMParser().parseFromString(withBreaks, 'text/html').body)
+  return tidied(parts)
+}
+
+/** Without blank lines beyond one, and without space at the start and the end. */
+function tidied(parts: TextPart[]): TextPart[] {
+  const squeezed = parts.map((part) => (typeof part === 'string' ? part.replaceAll(/\n{3,}/gu, '\n\n') : part))
+  const [first] = squeezed
+  const last = squeezed.at(-1)
+  if (typeof first === 'string') squeezed[0] = first.trimStart()
+  if (typeof last === 'string') squeezed[squeezed.length - 1] = last.trimEnd()
+  return squeezed.filter((part) => part !== '')
 }
 
 /** Short labels under the calendar name: the event's type, the user's answer, free, read-only. */
@@ -210,8 +236,8 @@ function Facts({
   const facts = [
     filled(event.location) && (
       <InfoLine key="where" icon={<Pin />}>
-        <span className="block truncate text-(--mc-text)" title={event.location}>
-          {event.location}
+        <span className="block min-w-0 text-(--mc-text)" title={event.location}>
+          <LinkedText parts={linkParts(event.location)} oneLine />
         </span>
       </InfoLine>
     ),
@@ -219,7 +245,9 @@ function Facts({
     filled(event.description) && (
       <InfoLine key="what" icon={<Lines />}>
         <div className="max-h-40 overflow-y-auto whitespace-pre-wrap">
-          {isICloudSource(event.sourceId) ? event.description : plainText(event.description)}
+          <LinkedText
+            parts={isICloudSource(event.sourceId) ? linkParts(event.description) : htmlParts(event.description)}
+          />
         </div>
       </InfoLine>
     ),
