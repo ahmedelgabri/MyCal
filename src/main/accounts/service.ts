@@ -16,7 +16,7 @@ import {
   type StoreFailed,
 } from '../../shared/errors'
 import { NO_CALENDAR_ACCESS } from '../../shared/messages'
-import { isGoogleSource, isICloudSource } from '../../shared/sources'
+import { accountOf, isGoogleSource, isICloudSource } from '../../shared/sources'
 import { hasText } from '../../shared/text'
 import type {
   Account,
@@ -271,7 +271,7 @@ function accountService(
     providers,
     icloud,
     openBrowser,
-    events: stored,
+    events: eventStore,
     staleAfterMs,
     onEventsChanged,
     onSyncStatus,
@@ -279,6 +279,21 @@ function accountService(
   }: AccountServiceDeps,
   savedPeople: string | null,
 ): AccountService {
+  // Accounts removed while MyCal runs. A sync that was running for one goes on and may still store what
+  // it fetched; what it stores is taken away again, so nothing of the account stays.
+  const removed = new Set<string>()
+  const keptFor = <A>(accountId: string, write: Effect.Effect<A, StoreFailed>): Effect.Effect<A, StoreFailed> =>
+    write.pipe(Effect.tap(() => (removed.has(accountId) ? eventStore.forget(accountId) : Effect.void)))
+  const stored: EventStore = {
+    ...eventStore,
+    write: (sourceId, ...rest) => keptFor(accountOf(sourceId), eventStore.write(sourceId, ...rest)),
+    applyICloudDelta: (sourceId, ...rest) =>
+      keptFor(accountOf(sourceId), eventStore.applyICloudDelta(sourceId, ...rest)),
+    applyChanges: (sourceId, ...rest) => keptFor(accountOf(sourceId), eventStore.applyChanges(sourceId, ...rest)),
+    saveSyncToken: (sourceId, ...rest) => keptFor(accountOf(sourceId), eventStore.saveSyncToken(sourceId, ...rest)),
+    saveCalendars: (accountId, calendars) => keptFor(accountId, eventStore.saveCalendars(accountId, calendars)),
+    saveContacts: (accountId, ...rest) => keptFor(accountId, eventStore.saveContacts(accountId, ...rest)),
+  }
   const accessTokens = new Map<string, CachedAccessToken>()
   const icloudSessions = new Map<string, ICloudClient>()
   const icloudRequests = new Map<string, Semaphore.Semaphore>()
@@ -829,6 +844,7 @@ function accountService(
   /** Keeps a finished sign-in, and reads the account's contacts if the user allowed that. */
   const signedIn = (account: Account, tokens: TokenSet, refreshToken: string): Effect.Effect<void, AccountError> =>
     Effect.gen(function* () {
+      removed.delete(account.id)
       yield* store.save(account, refreshToken)
       accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
       if ((yield* suggestsContacts()) && providers.google.canReadContacts(tokens.scope ?? '')) {
@@ -1007,6 +1023,7 @@ function accountService(
           account.id,
           Effect.gen(function* () {
             if (prior) yield* accountWith(prior.id, 'That account is no longer in MyCal.')
+            removed.delete(account.id)
             yield* store.save(account, password)
             yield* stored.saveCalendars(account.id, calendars)
             calendarLists.set(account.id, calendars)
@@ -1074,6 +1091,7 @@ function accountService(
       exclusive(
         id,
         Effect.gen(function* () {
+          removed.add(id)
           signedOut.delete(id)
           accessTokens.delete(id)
           calendarLists.delete(id)

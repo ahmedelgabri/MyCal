@@ -21,7 +21,8 @@ export const canReplyTo = (event: CalendarEvent): boolean =>
   !isMacSource(event.sourceId) &&
   (isICloudSource(event.sourceId) ? event.replyable === true : event.replyable !== false)
 
-const accountOf = (sourceId: string): string => sourceId.slice(0, sourceId.indexOf('/'))
+/** The account a calendar of an account belongs to: its source ID up to the slash. */
+export const accountOf = (sourceId: string): string => sourceId.slice(0, sourceId.indexOf('/'))
 
 /**
  * Moves stay within one account or within calendars on this Mac. The caller must still check permissions.
