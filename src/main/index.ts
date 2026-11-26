@@ -8,7 +8,7 @@ import { showDockIcon, showMenuBarIcon } from './brand'
 import { openedLink } from './event-links'
 import { openedFile } from './import-files'
 import { registerIpc } from './ipc'
-import { installMenu } from './menu'
+import { installMenu, menuBar } from './menu'
 import { blockRemoteFetch, readTestMode } from './test-mode'
 import { fitToDisplays, loadWindowState, trackWindowState } from './window-state'
 
@@ -103,6 +103,8 @@ const newWindow = Effect.suspend(() => {
 
 /** Brings the window to the front, or opens it again after it was closed. */
 function openWindow(): void {
+  // Back from the menu bar after ⌘Q, MyCal is in the Dock again.
+  if (app.dock?.isVisible() === false) void Effect.runPromise(Effect.promise(async () => app.dock?.show()))
   const [win] = BrowserWindow.getAllWindows()
   if (!win) {
     void Effect.runPromise(newWindow)
@@ -111,6 +113,13 @@ function openWindow(): void {
   if (win.isMinimized()) win.restore()
   win.show()
   win.focus()
+}
+
+// ⌘Q closes the window and takes MyCal out of the Dock; it keeps running in the menu bar, whose menu quits it.
+menuBar.goTo = (): void => {
+  for (const win of BrowserWindow.getAllWindows()) win.close()
+  // A test run must not change the Dock.
+  if (testMode === null) app.dock?.hide()
 }
 
 // macOS can hand over a file or a link before MyCal is ready, so this listens from the first line on.

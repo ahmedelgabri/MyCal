@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-26: ⌘Q sends MyCal to the menu bar
+
+**Decision.** `⌘Q` closes the window and takes MyCal out of the Dock; it keeps running in the menu bar. The app menu calls it "Close to Menu Bar". Only "Quit MyCal" in the menu bar icon's menu ends MyCal; macOS still quits it at logout, and so does Quit from the Dock icon's menu.
+
+**Why.** MyCal sends waiting changes, keeps the stored events fresh and shows alerts while it runs. A calendar that stops at the usual quit key misses them.
+
+**What we accepted.** `⌘Q` does not do what it does in other apps. Opening MyCal again, from the menu bar icon, a notification or a link, brings the Dock icon back.
+
 ## 2026-11-26: The window asks the main process with Effects
 
 **Decision.** In the window, `calendar` (`src/renderer/calendar-api.ts`) makes each request an Effect that fails with `RequestFailed`, and each dialog (`openPopup`) is an Effect that answers its value or null. Code that asks, opens a dialog or waits is an Effect; only the edges run one: a React handler, a listener on the bridge, and the start of the window, with `run` (`src/renderer/user-action.ts`). The end-to-end tests ask through `window.e2eCalendar`, a Promise handle that only the tests install.

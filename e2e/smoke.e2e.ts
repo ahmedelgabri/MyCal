@@ -10,6 +10,8 @@ import {
   yearDots,
   boxOf,
   calendarEvents,
+  clickMenuItem,
+  DAY_NUMBER,
   EVENT,
 } from './app'
 
@@ -229,6 +231,16 @@ test('keeps the year in view when the window gets wider in the year view', async
   await expect.poll(async () => page.evaluate(() => window.innerWidth)).toBe(1750)
   await expect(page.locator(`[role="table"][data-date="${year}-01"]`)).toBeInViewport()
   await expect(page.locator('#title')).toHaveText(String(year))
+})
+
+test('closes to the menu bar on ⌘Q and keeps running there', async ({ app, page }) => {
+  await signIn(page)
+  await clickMenuItem(app, 'to-menu-bar')
+  await expect.poll(() => app.windows().length).toBe(0)
+  await app.evaluate(({ app: electron }) => {
+    electron.emit('activate')
+  })
+  await (await app.firstWindow()).locator(DAY_NUMBER).first().waitFor()
 })
 
 test('opens one window when asked for a window twice at once', async ({ app, page }) => {

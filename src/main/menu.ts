@@ -17,6 +17,13 @@ export const help = {
   },
 }
 
+/** What ⌘Q does. index.ts sets it: MyCal leaves the screen and keeps running in the menu bar. */
+export const menuBar = {
+  goTo: (): void => {
+    // Set in index.ts.
+  },
+}
+
 /** Default keys for the menu items the user can reassign in Settings, by item ID. */
 const DEFAULT_KEYS: Record<string, string> = {
   settings: 'Cmd+,',
@@ -74,7 +81,14 @@ export function installMenu(keys: Record<string, string> = {}): void {
         { role: 'hideOthers' },
         { role: 'unhide' },
         { type: 'separator' },
-        { role: 'quit' },
+        {
+          id: 'to-menu-bar',
+          label: 'Close to Menu Bar',
+          accelerator: 'Cmd+Q',
+          click: () => {
+            menuBar.goTo()
+          },
+        },
       ],
     },
     {
