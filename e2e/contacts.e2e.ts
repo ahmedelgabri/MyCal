@@ -41,6 +41,10 @@ test("suggests guests from the account's contacts once the user turns that on", 
 
   await openNewEvent(page)
   await form.getByPlaceholder('Add title').fill('Planning')
+  const showAs = form.getByRole('radiogroup', { name: 'Show as' })
+  // Measured once the form has finished growing in.
+  await form.evaluate(async (el) => Promise.all(el.getAnimations({ subtree: true }).map(async (a) => a.finished)))
+  const before = await showAs.boundingBox()
   await guest.fill('ada')
   // Names that start with the text first, then those that only have it.
   await expect(form.getByRole('option')).toHaveText([
@@ -48,6 +52,9 @@ test("suggests guests from the account's contacts once the user turns that on", 
     /adam@example\.org$/u,
     'Invite “ada” as typed',
   ])
+  // The suggestions drop down over the form; the fields under the guests stay where they were.
+  await expect(form.getByRole('listbox', { name: 'Suggested guests' })).toBeVisible()
+  expect(await showAs.boundingBox()).toEqual(before)
   await guest.press('Enter')
   await expect(form.getByRole('list', { name: 'Guests' })).toHaveText(/ada@example\.com/u)
   // Someone already invited is not suggested again.

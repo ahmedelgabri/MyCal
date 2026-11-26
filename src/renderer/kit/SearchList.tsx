@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { Fragment, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
+import { Fragment, useId, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
 
 import { ChipField, TextField } from './Field'
 import { useStage } from './Stage'
@@ -44,6 +44,84 @@ interface Props<T> {
   chips?: ReactNode
   /** The field holds a wrong value. */
   invalid?: boolean
+  /**
+   * The results float under the field while it has the focus, over what follows it, as a list that drops
+   * down; above the field where there is no room under it. Without it they take their own room.
+   */
+  floating?: boolean
+}
+
+/** The results, each group under its name, the active one marked. */
+function Results<T>({
+  results,
+  active,
+  keyOf,
+  groupOf,
+  apart,
+  onPick,
+  children,
+}: Pick<Props<T>, 'results' | 'keyOf' | 'groupOf' | 'apart' | 'onPick' | 'children'> & {
+  active: number
+}): JSX.Element {
+  return (
+    <>
+      {results.map((item, i) => (
+        <Fragment key={keyOf(item)}>
+          {groupOf && (i === 0 || groupOf(item) !== groupOf(results[i - 1] as T)) && (
+            <li role="presentation" className="px-2 pt-2 pb-1 text-[11.5px] text-(--mc-text-3)">
+              {groupOf(item)}
+            </li>
+          )}
+          {apart?.(item) === true && i > 0 && <li role="presentation" className="my-1 border-t border-(--mc-line)" />}
+          <li
+            role="option"
+            aria-selected={i === active}
+            className={cn(
+              'flex cursor-default gap-2 rounded-(--mc-r-s) px-2 hover:bg-(--mc-hover) aria-selected:bg-(--mc-selected)',
+              'items-center py-1.5',
+            )}
+            // Before the field loses the focus.
+            onMouseDown={(e) => {
+              e.preventDefault()
+              onPick(item)
+            }}
+          >
+            {children(item)}
+          </li>
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
+/** The field as it stands: plain, with chips before its text, or as a bar after `lead`. */
+function FieldFrame({
+  chips,
+  lead,
+  invalid,
+  inputClassName,
+  children: field,
+}: Pick<Props<unknown>, 'chips' | 'lead' | 'invalid' | 'inputClassName'> & {
+  children: (className: string | undefined) => JSX.Element
+}): JSX.Element {
+  if (chips !== undefined)
+    return (
+      <ChipField chips={chips} invalid={invalid}>
+        {field(
+          cn(
+            'h-(--mc-control-h-s) w-auto min-w-24 flex-1 bg-transparent px-1.5 shadow-none focus-visible:shadow-none aria-invalid:shadow-none',
+            inputClassName,
+          ),
+        )}
+      </ChipField>
+    )
+  if (lead === undefined) return field(inputClassName)
+  return (
+    <div className="flex h-13 shrink-0 items-center gap-2.5 border-b border-(--mc-line) px-4 text-(--mc-text-3) [&_svg]:size-4">
+      {lead}
+      {field(cn('h-full bg-transparent px-0 text-[15px] shadow-none focus-visible:shadow-none', inputClassName))}
+    </div>
+  )
 }
 
 /**
@@ -71,10 +149,22 @@ export function SearchList<T>({
   footer,
   chips,
   invalid = false,
+  floating = false,
 }: Props<T>): JSX.Element {
   const [active, setActive] = useState(0)
   const list = useRef<HTMLUListElement>(null)
   const still = useStage() !== null
+  const [focused, setFocused] = useState(false)
+  // A still has no focus to give, and shows the list as it is while typing. A list that drops down
+  // goes away once the field is empty, such as after a pick.
+  const open = results.length > 0 && (!floating || ((focused || still) && query.trim() !== ''))
+  const anchor = `--mc-list-${useId().replaceAll(/[^\w-]/gu, '')}`
+  // In the top layer, so nothing around the field cuts it off, such as the edge of a dialog that scrolls.
+  useLayoutEffect(() => {
+    const popover = list.current
+    if (!floating || !popover) return
+    if (open !== popover.matches(':popover-open')) popover.togglePopover(open)
+  }, [floating, open])
   useLayoutEffect(() => {
     // A still must not scroll the page to itself.
     if (!still) list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
@@ -86,7 +176,14 @@ export function SearchList<T>({
       placeholder={placeholder}
       aria-label={inputLabel}
       aria-invalid={invalid || undefined}
+      aria-expanded={floating ? open : undefined}
       className={className}
+      onFocus={() => {
+        setFocused(true)
+      }}
+      onBlur={() => {
+        setFocused(false)
+      }}
       autoFocus={autoFocus && !still}
       value={query}
       onChange={(e) => {
@@ -109,57 +206,38 @@ export function SearchList<T>({
     />
   )
 
+  const fields = (
+    <FieldFrame chips={chips} lead={lead} invalid={invalid} inputClassName={inputClassName}>
+      {field}
+    </FieldFrame>
+  )
+
   return (
     <>
-      {chips !== undefined && (
-        <ChipField chips={chips} invalid={invalid}>
-          {field(
-            cn(
-              'h-(--mc-control-h-s) w-auto min-w-24 flex-1 bg-transparent px-1.5 shadow-none focus-visible:shadow-none aria-invalid:shadow-none',
-              inputClassName,
-            ),
-          )}
-        </ChipField>
-      )}
-      {chips === undefined && lead === undefined && field(inputClassName)}
-      {lead !== undefined && (
-        <div className="flex h-13 shrink-0 items-center gap-2.5 border-b border-(--mc-line) px-4 text-(--mc-text-3) [&_svg]:size-4">
-          {lead}
-          {field(cn('h-full bg-transparent px-0 text-[15px] shadow-none focus-visible:shadow-none', inputClassName))}
+      {floating ? (
+        <div className="w-full min-w-0" style={{ anchorName: anchor }}>
+          {fields}
         </div>
+      ) : (
+        fields
       )}
       <ul
         role="listbox"
         aria-label={listLabel}
         ref={list}
-        hidden={results.length === 0}
-        className={cn(empty ? 'h-72 overflow-y-auto' : 'max-h-72 overflow-y-auto', lead !== undefined && 'p-1.5')}
+        popover={floating ? 'manual' : undefined}
+        hidden={!floating && !open}
+        style={floating ? { positionAnchor: anchor } : undefined}
+        className={cn(
+          empty ? 'h-72 overflow-y-auto' : 'max-h-72 overflow-y-auto',
+          lead !== undefined && 'p-1.5',
+          floating &&
+            'm-0 my-1 rounded-(--mc-r-l) border-0 bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) [inset:auto] [top:anchor(bottom)] [left:anchor(left)] [width:anchor-size(width)] [position-try-fallbacks:flip-block]',
+        )}
       >
-        {results.map((item, i) => (
-          <Fragment key={keyOf(item)}>
-            {groupOf && (i === 0 || groupOf(item) !== groupOf(results[i - 1] as T)) && (
-              <li role="presentation" className="px-2 pt-2 pb-1 text-[11.5px] text-(--mc-text-3)">
-                {groupOf(item)}
-              </li>
-            )}
-            {apart?.(item) === true && i > 0 && <li role="presentation" className="my-1 border-t border-(--mc-line)" />}
-            <li
-              role="option"
-              aria-selected={i === active}
-              className={cn(
-                'flex cursor-default gap-2 rounded-(--mc-r-s) px-2 hover:bg-(--mc-hover) aria-selected:bg-(--mc-selected)',
-                'items-center py-1.5',
-              )}
-              // Before the field loses the focus.
-              onMouseDown={(e) => {
-                e.preventDefault()
-                onPick(item)
-              }}
-            >
-              {children(item)}
-            </li>
-          </Fragment>
-        ))}
+        <Results results={results} active={active} keyOf={keyOf} groupOf={groupOf} apart={apart} onPick={onPick}>
+          {children}
+        </Results>
       </ul>
       {empty && results.length === 0 && (
         <p role="status" className="grid h-72 place-content-center px-6 text-center text-(--mc-text-2)">

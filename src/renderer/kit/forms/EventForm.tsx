@@ -301,6 +301,7 @@ function GuestFields({
             }}
             onSubmit={add}
             invalid={error !== undefined}
+            floating
             chips={
               values.guests.length > 0 && (
                 // Its own items stand in the field's line, between the field's other parts.
@@ -612,13 +613,15 @@ export function EventForm({
           </Row>
         )}
         {canPickType && (
-          <Segmented
-            label="Type"
-            className="justify-self-start"
-            value={kind}
-            options={EVENT_KINDS.map(([value, label]) => ({ label, value }))}
-            onChange={set('kind')}
-          />
+          // No picture of its own; the empty one keeps the switch in line with the fields.
+          <Row label="Type" icon={<span />}>
+            <Segmented
+              label="Type"
+              value={kind}
+              options={EVENT_KINDS.map(([value, label]) => ({ label, value }))}
+              onChange={set('kind')}
+            />
+          </Row>
         )}
         <TimeRows values={values} set={set} text={text} allDay={allDay} canBeAllDay={!declines} error={wrong('ends')} />
         {kind === 'event' && <RepeatFields values={values} set={set} text={text} error={wrong('repeat')} />}

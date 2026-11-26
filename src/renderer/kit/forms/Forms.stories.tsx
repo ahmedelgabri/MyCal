@@ -253,7 +253,11 @@ export const GuestWhileTyping: Story = {
       close={nothing}
     />
   ),
-  ...withSteps(async (root) => type(root, 'Add a guest', 'jo')),
+  ...withSteps(async (root) => {
+    await type(root, 'Add a guest', 'jo')
+    // The list drops down only while the field has the focus.
+    root.querySelector<HTMLInputElement>('input[aria-label="Add a guest"]')?.focus()
+  }),
 }
 
 /** An existing event with guests. Change something and press Escape to see the question. */
