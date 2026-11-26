@@ -10,7 +10,6 @@ import type { CalendarEvent } from '../../../shared/types'
 import { CalendarView } from '../../calendar-view'
 import type { CalendarHandle, ViewName } from '../../calendar-view'
 import { listenToScrolls, nextFrame, observeChanges, useScoped, narrowWindow } from '../../dom-effects'
-import { mapLink } from '../../maps'
 import { DEFAULT_SETTINGS } from '../../settings'
 import type { Settings } from '../../settings'
 import { sidebarGroups } from '../../sidebar-order'
@@ -298,7 +297,6 @@ function OpenDetails({
           use24Hour: () => true,
           actions: () => DETAILS_ACTIONS,
           onReply: nothing,
-          mapFor: (location) => mapLink('apple', location),
         }}
         onClose={nothing}
       />

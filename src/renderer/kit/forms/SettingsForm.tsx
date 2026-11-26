@@ -566,16 +566,6 @@ export function SettingsForm({
               label="Suggest places from Apple Maps"
               hint="What you type in Location goes to Apple."
             />
-            <Choice
-              {...all}
-              name="mapsApp"
-              label="Open places in"
-              hint="From an event's details."
-              choices={[
-                { label: 'Apple Maps', value: 'apple' },
-                { label: 'Google Maps', value: 'google' },
-              ]}
-            />
           </SettingGroup>
           <SettingGroup title="Calendars from links" lead="How often MyCal reads them again.">
             <Choice

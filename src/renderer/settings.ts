@@ -22,8 +22,6 @@ const ThemeNameSchema = Schema.Literals(['classic', 'daylight', 'pebble', 'dial'
 export type ThemeName = typeof ThemeNameSchema.Type
 
 /** The map a place in an event opens in. */
-const MapsAppSchema = Schema.Literals(['apple', 'google'])
-export type MapsApp = typeof MapsAppSchema.Type
 
 /** Whether things animate: as macOS says with "Reduce motion", always, or never. */
 const AnimationsSchema = Schema.Literals(['system', 'on', 'off'])
@@ -62,7 +60,6 @@ const SettingsSchema = Schema.Struct({
   suggestMacContacts: Schema.Boolean,
   /** Suggests places from Apple Maps for an event's location; what is typed there goes to Apple. */
   suggestMapPlaces: Schema.Boolean,
-  mapsApp: MapsAppSchema,
   /** Asks Google for the Workspace's list of rooms. Needs another permission, so it is off until asked for. */
   workspaceRooms: Schema.Boolean,
   /** How often, in minutes, MyCal fetches the calendars it reads from links. */
@@ -113,7 +110,6 @@ export const DEFAULT_SETTINGS: Settings = {
   checkForUpdates: true,
   suggestGuests: false,
   suggestMapPlaces: true,
-  mapsApp: 'apple',
   workspaceRooms: false,
   suggestMacContacts: false,
   feedRefreshMinutes: 15,

@@ -8,13 +8,13 @@ import { drawable } from '../colors'
 import { formatEventTime } from '../dates'
 import { EVENT_KIND_LABELS } from '../editing'
 import { linkParts, type TextPart } from '../linked-text'
+import { mapUrl } from '../maps'
 import { Badge } from './Badge'
 import { Button, buttonClass } from './Button'
 import { Segmented } from './Choices'
 import { GuestList } from './GuestList'
 import { Bin, Camera, Dots, Lines, Office, Pencil, Pin } from './icons'
 import { InfoLine } from './InfoLine'
-import { Link } from './Link'
 import { LinkedText } from './LinkedText'
 import { MenuButton } from './Menu'
 import { Popover } from './Popover'
@@ -54,8 +54,6 @@ export interface DetailsOptions {
   actions: (event: CalendarEvent) => PopoverAction[]
   /** Answers the invitation; with `askNote`, after asking for a note to the organizer. */
   onReply: (event: CalendarEvent, reply: InviteReply, askNote: boolean) => void
-  /** The map a place opens in, and its name. Without it a place opens nowhere. */
-  mapFor?: (place: string) => { name: string; url: string }
 }
 
 /** Optional text fields count only when they have content. */
@@ -98,21 +96,13 @@ function tidied(parts: TextPart[]): TextPart[] {
   return squeezed.filter((part) => part !== '')
 }
 
-/** Where the event is; a place with no link in it also opens in a map. */
-function PlaceLine({ place, mapFor }: { place: string; mapFor: DetailsOptions['mapFor'] }): JSX.Element {
+/** Where the event is. A place with no link in it opens in Google Maps; a meeting link is no place on a map. */
+function PlaceLine({ place }: { place: string }): JSX.Element {
   const parts = linkParts(place)
-  // A meeting link is no place on a map.
-  const map = parts.every((part) => typeof part === 'string') ? mapFor?.(place) : undefined
+  const plain = parts.every((part) => typeof part === 'string')
   return (
-    <span className="flex min-w-0 items-baseline gap-2 text-(--mc-text)" title={place}>
-      <span className="min-w-0 flex-1">
-        <LinkedText parts={parts} oneLine />
-      </span>
-      {map && (
-        <Link href={map.url} className="shrink-0 text-xs">
-          Open in {map.name}
-        </Link>
-      )}
+    <span className="block min-w-0 text-(--mc-text)" title={place}>
+      <LinkedText parts={plain ? [{ text: place, url: mapUrl(place) }] : parts} oneLine />
     </span>
   )
 }
@@ -278,7 +268,7 @@ function Facts({
   const facts = [
     filled(event.location) && (
       <InfoLine key="where" icon={<Pin />}>
-        <PlaceLine place={event.location} mapFor={options.mapFor} />
+        <PlaceLine place={event.location} />
       </InfoLine>
     ),
     event.rooms && event.rooms.length > 0 && <RoomLine key="rooms" rooms={event.rooms} />,

@@ -2,7 +2,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { JSX } from 'react'
 
 import type { CalendarEvent } from '../../shared/types'
-import { mapLink } from '../maps'
 import { EventDetails } from './EventDetails'
 import type { DetailsOptions } from './EventDetails'
 import { DETAILS_ACTIONS } from './window/story-window'
@@ -19,7 +18,6 @@ const OPTIONS: DetailsOptions = {
   use24Hour: () => true,
   actions: () => DETAILS_ACTIONS,
   onReply: nothing,
-  mapFor: (place) => mapLink('apple', place),
 }
 
 const EVENT: CalendarEvent = {
