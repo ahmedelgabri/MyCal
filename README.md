@@ -180,7 +180,7 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 | Answer an invitation | Click the event and choose Yes, No or Maybe. |
 | Invite people | In the form, type a mail address under Guests and press Enter (Google calendars). MyCal asks whether Google should email the guests. |
 | Block time on another calendar | Click the event, choose "Block on…", pick a calendar and Busy or Copy details. |
-| Link to an event | Right-click it and choose "Copy MyCal link". The `mycal://event?…` link opens MyCal on that event, from another app such as Raycast, or with `open '<link>'` in Terminal. |
+| Open an event from another app | A `mycal://event?source=<calendar>&id=<event>&start=<start>` link opens MyCal on that event, from another app or with `open '<link>'` in Terminal. |
 
 **Calendars**
 

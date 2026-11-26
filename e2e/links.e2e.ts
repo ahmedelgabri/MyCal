@@ -1,6 +1,9 @@
+import assert from 'node:assert/strict'
+
 import type { ElectronApplication } from '@playwright/test'
 
-import { calendarEvents, closeAllWindows, DAY_NUMBER, desktop, eventDetails, expect, signIn, test } from './app'
+import { eventLink } from '../src/shared/event-links'
+import { closeAllWindows, DAY_NUMBER, eventDetails, expect, signIn, test } from './app'
 
 /** What macOS does when another app, or `open` in a terminal, opens a mycal:// link. */
 async function openLink(app: ElectronApplication, url: string): Promise<void> {
@@ -9,12 +12,19 @@ async function openLink(app: ElectronApplication, url: string): Promise<void> {
   }, url)
 }
 
-test('opens an event from the link MyCal copies, also when no window is open', async ({ app, page }) => {
+test('opens an event from its link, also when no window is open', async ({ app, page }) => {
   await signIn(page)
-  await calendarEvents(page, 'Standup').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Copy MyCal link' }).click()
-  const link = (await desktop(app)).clipboard
-  expect(link).toMatch(/^mycal:\/\/event\?/u)
+  const standup = await page.evaluate(async () => {
+    const day = new Date()
+    day.setHours(0, 0, 0, 0)
+    const { events } = await window.calendar.events(
+      day.toISOString(),
+      new Date(day.getTime() + 86_400_000).toISOString(),
+    )
+    return events.find((event) => event.title === 'Standup')
+  })
+  assert.ok(standup, 'No Standup today')
+  const link = eventLink(standup)
 
   await openLink(app, link)
   await expect(eventDetails(page).getByRole('heading', { name: 'Standup' })).toBeVisible()

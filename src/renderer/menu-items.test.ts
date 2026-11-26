@@ -40,19 +40,14 @@ describe('eventMenu', () => {
       'Change calendar',
       '—',
       'Block on…',
-      'Copy link',
-      'Copy MyCal link',
       '—',
       'Delete',
     ])
   })
 
-  it('leaves out edits for an invitation from someone else, without stray separators', () => {
+  it('leaves nothing, not even a separator, for an invitation from someone else with nothing to do', () => {
     const invite = { ...meeting, editable: false, videoUrl: undefined }
-    expect(labels(eventMenu(invite, { moveTargets: [], blockTargets: [], canDuplicate: false }))).toEqual([
-      'Copy link',
-      'Copy MyCal link',
-    ])
+    expect(labels(eventMenu(invite, { moveTargets: [], blockTargets: [], canDuplicate: false }))).toEqual([])
   })
 
   it('offers only removal for a block', () => {
@@ -62,7 +57,6 @@ describe('eventMenu', () => {
       'Change calendar',
       '—',
       'Remove block',
-      'Copy MyCal link',
     ])
   })
 })

@@ -4,7 +4,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 ## 2026-11-26: A link to an event names its calendar, its ID and its start
 
-**Decision.** A link that opens an event in MyCal is `mycal://event?source=<source ID>&id=<event ID>&start=<start>`, with the same IDs MyCal uses inside (#213). "Copy MyCal link" in the event's menu makes one. MyCal reads the events of the start's day and opens the one with that calendar and ID; when it is gone, MyCal goes to that day and says so.
+**Decision.** A link that opens an event in MyCal is `mycal://event?source=<source ID>&id=<event ID>&start=<start>`, with the same IDs MyCal uses inside (#213)." The app has no menu item that copies one: links are for other tools, such as the coming command-line tool (#146). MyCal reads the events of the start's day and opens the one with that calendar and ID; when it is gone, MyCal goes to that day and says so.
 
 **Why.** The IDs are what MyCal already has for every event, so no table of short links has to be kept. The start picks the day to look in, and with it the occurrence of a series. Query values need no rules of their own for the `/` in a source ID. The link carries no title, so a link pasted somewhere says nothing about the event.
 

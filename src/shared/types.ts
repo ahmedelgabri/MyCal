@@ -344,7 +344,7 @@ export type ContextMenuItem =
       keys?: string
     }
 
-export type MenuIcon = 'edit' | 'duplicate' | 'calendar' | 'trash' | 'video' | 'link' | 'plus'
+export type MenuIcon = 'edit' | 'duplicate' | 'calendar' | 'trash' | 'video' | 'plus'
 
 /** The account a calendar is read through, as lists group calendars by its ID and name the group. */
 interface ChoiceAccount {

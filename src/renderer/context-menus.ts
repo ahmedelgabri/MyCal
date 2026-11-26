@@ -1,4 +1,3 @@
-import { eventLink } from '../shared/event-links'
 import { meetingLink } from '../shared/meeting'
 import { isFeedSource } from '../shared/sources'
 import type { CalendarChoice, CalendarEvent, InviteReply } from '../shared/types'
@@ -46,8 +45,6 @@ export function createContextMenus(deps: Deps): {
       else if (choice?.startsWith('move:') === true) await actions.moveTo(event, choice.slice('move:'.length))
       else if (choice === 'block') await actions.block(event)
       else if (choice === 'remove-block') await actions.removeBlock(event)
-      else if (choice === 'copy-link' && event.url !== undefined) await window.calendar.copyText(event.url)
-      else if (choice === 'copy-mycal-link') await window.calendar.copyText(eventLink(event))
       else if (choice?.startsWith('reply:') === true)
         await actions.respond(event, choice.slice('reply:'.length) as InviteReply)
       else if (choice === 'delete') await actions.remove(event)

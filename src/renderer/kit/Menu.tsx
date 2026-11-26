@@ -5,7 +5,7 @@ import type { JSX, ReactNode } from 'react'
 
 import type { ContextMenuItem, MenuIcon } from '../../shared/types'
 import { Key } from './Chip'
-import { Bin, CalendarIcon, Camera, LinkIcon, Pencil, Plus, Repeat, Tick } from './icons'
+import { Bin, CalendarIcon, Camera, Pencil, Plus, Repeat, Tick } from './icons'
 import { useLeaving } from './Leaving'
 import { STILL, useStage } from './Stage'
 
@@ -20,7 +20,6 @@ const ICONS: Record<MenuIcon, JSX.Element> = {
   calendar: <CalendarIcon />,
   trash: <Bin />,
   video: <Camera />,
-  link: <LinkIcon />,
   plus: <Plus />,
 }
 
