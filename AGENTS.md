@@ -23,5 +23,5 @@ MyCal is a personal macOS calendar app: Electron, TypeScript, React (with @effec
 ## Tests
 
 - Unit tests (`pnpm test`) cover behavior, not every line.
-- End-to-end tests (`pnpm test:e2e`, in `e2e/`) run the real built app with Playwright. **Exception for this project only:** they may fake calendar data. A local server stands in for Google's API and OAuth, and a fake EventKit helper stands in for macOS Calendar. Everything inside MyCal runs for real. This overrides the general "no mocks in end-to-end tests" rule, for MyCal only.
+- End-to-end tests (`pnpm test:e2e`, in `e2e/`) run the real built app with Playwright. **Exception for this project only:** they may fake calendar data. Local servers stand in for Google's API, Google OAuth, and iCloud CalDAV. A fake EventKit helper stands in for macOS Calendar. Everything inside MyCal runs for real. This overrides the general "no mocks in end-to-end tests" rule, for MyCal only.
 - Test output must be clean. A page error fails an end-to-end test.

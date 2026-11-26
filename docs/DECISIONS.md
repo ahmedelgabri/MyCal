@@ -4,19 +4,15 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 ## 2026-11-25: Queue only ordinary iCloud writes and use advertised CalDAV capabilities
 
-**Decision.** Queue creates, edits, and deletes of single guest-free events. Store the original UID and ETag, plus a fingerprint of the request at the point it may be sent. After that point, read back instead of sending again. Conflicts and uncertain results stay visible until dismissed. Meetings and moves need a connection and stay out of the queue.
+**Decision.** Queue creates, edits, and deletes of single guest-free events. Store the original UID and ETag, plus a fingerprint of the request at the point it may be sent. After an ambiguous response, read back rather than sending again. Only an explicit throttle response from the mutation (HTTP 429) lets the queue retry with the original precondition. An unchanged read-back alone does not prove a failed mutation. Conflicts and uncertain results stay visible until dismissed. Meetings and moves need a connection and stay out of the queue.
 
 **Why.** A missing response does not show that Apple refused the write. A connected calendar can also grant permission to edit events without granting permission to invite or reply. Use owned calendars, automatic scheduling, and the relevant outbox privilege for each meeting action. Use MOVE only when the server advertises it and the source and destination permissions allow it.
 
-**Sync.** Where iCloud advertises collection sync, read a token before the ranged snapshot and commit each token with the cache it describes. Fetch and project changed resources, not individual occurrence IDs. Keep using complete ranged reads as a fallback. None of this establishes that Apple delivered a scheduling message.
+**Sync.** Where iCloud advertises collection sync, read a token before the ranged snapshot and commit each token with the cache it describes. Replace every cached occurrence of a changed or deleted resource. Take periodic snapshots even with a valid token. A bad delta triggers a range read, but an incomplete range report cannot erase cached events. If only a resource body is unreadable, keep its cached copies read-only, update the other events, and warn that some events may be missing or out of date.
 
-## 2026-11-24: Direct iCloud uses complete ranges and online conditional writes
+**Connection and dependencies.** The main process controls redirects, host validation, per-operation permissions, and conditional requests directly rather than using a general CalDAV client. `@xmldom/xmldom` parses namespace-aware DAV XML. `timezones-ical-library` supplies `VTIMEZONE` rules when MyCal creates a named-zone series. The app-specific password uses the same Keychain-backed encryption as a Google refresh token. The event store does not hold full DAV resources, scheduling inbox messages, or passwords. Calendar color overrides are local.
 
-**Decision.** Direct iCloud accounts use a separate main-process DAV connection. An app-specific password uses the same Keychain-backed encryption as a Google refresh token. The local event store holds normalized iCloud events and resource revisions, not raw DAV bodies, scheduling inbox messages, or passwords. MyCal uses complete ranged reports rather than collection sync tokens. Calendar color overrides are local to MyCal.
-
-**Why.** An iCloud resource can hold an entire series and its exceptions. Its ETag protects the whole resource, so a MyCal write checks the revision the user saw, fetches the current resource, and sends at most one conditional mutation. A lost response can mean Apple saved the change and already sent mail.
-
-**What we accepted.** Direct iCloud requires a connection to write. Scheduling and DAV moves stay off in normal builds until their live behavior is verified. Partial reports do not replace cached events. The Apple Calendar and Google connections stay separate.
+**Invitations.** Decline changes the attendee's reply, not the event's existence. Do not offer Delete on an invitation. A Mac calendar copy cannot reply through EventKit, so it points to Apple Calendar. If the direct copy can reply, show it on top without switching which account a reply is sent from. A successful write does not prove scheduling delivery. See [the real-account checklist](REAL-ACCOUNT-CHECKS.md#direct-icloud-calendar).
 
 ## 2026-11-23: The view is picked from one list, at every width
 

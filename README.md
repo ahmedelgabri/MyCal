@@ -66,7 +66,7 @@ MyCal asks where your calendars are. Pick one to start with; the others stay in 
 | --- | --- |
 | Calendars on this Mac | macOS asks for permission, then your iCloud, Exchange and other calendars show. |
 | Google | MyCal asks for a client ID and secret from a Google project of your own. [Google project](#google-project) has the steps; it takes about 10 minutes, once. |
-| iCloud | Connect directly with an Apple Account and a [MyCal app-specific password](https://support.apple.com/en-us/102654). |
+| iCloud | Connect directly with an Apple Account and a [app-specific password](https://support.apple.com/en-us/102654) named MyCal. |
 | Calendar from a link | Paste a calendar's private iCal link. It is read-only. |
 
 macOS also asks once for your login password, so MyCal can keep its key in the Keychain. Choose **Always Allow**.
@@ -136,7 +136,7 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 - MyCal has no server, no analytics, no crash reports and no telemetry.
 - Links in events open in your browser or mail app. Event descriptions come from other people, so MyCal shows them as text only and loads nothing from them.
 
-- For a direct iCloud account, MyCal sends the app-specific password and CalDAV requests only over HTTPS to Apple's approved iCloud CalDAV hosts. It keeps a local copy of normalized events for offline reading. It does not keep full CalDAV resources.
+- For a direct iCloud account, MyCal sends the app-specific password and calendar requests only to Apple's calendar servers over HTTPS. It keeps event details for offline use, but does not store the full server files.
 
 ### Your Google project
 
@@ -241,7 +241,7 @@ The "This Mac" section shows every calendar in macOS Calendar: iCloud, Exchange,
 
 - **Blocks only follow changes made in MyCal.** A change made in Google Calendar or macOS Calendar does not reach the block.
 - **Series edits and blocks.** For "All events", only the edited occurrence's block follows.
-- **Moving events** works only within one Google account or within the calendars on this Mac. Recurring events and blocks cannot move.
+- **Moving events** works within one Google account, within the calendars on this Mac, or between permitted calendars of one iCloud account that supports moves. Recurring events and blocks cannot move. iCloud meetings cannot move.
 
 ## More
 

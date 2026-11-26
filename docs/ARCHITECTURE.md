@@ -65,7 +65,7 @@ flowchart LR
 - **The window holds no secrets.** It sees only `window.calendar` (`src/shared/api.ts`). The preload script (`src/preload/index.ts`) turns each call into `ipcRenderer.invoke` on a channel from `channels`, and each `on…` into a listener.
 - **Every request's arguments are checked.** `REQUEST_ARGS` in `src/shared/api.ts` has a `Schema` for each request's arguments, typed against `CalendarApi`, and the main process decodes them before the handler runs. The types the window sends, such as `EventFields`, are derived from those schemas in `src/shared/types.ts`. Arguments that do not fit are a bug in the window: a defect, written to `problems.log`.
 - **Typed failures reach the window.** A handler that fails answers `{ ok: false, error }` with the error's tag and fields as plain data (`sendable` in `src/shared/errors.ts`), because Electron's `contextBridge` keeps only an error's message. The preload exposes these answers as `window.calendarBridge`; `overBridge` (`src/renderer/calendar-api.ts`) makes `window.calendar` from it, which rejects with the same class, such as `ApiError` or `Offline`. A defect still rejects as a plain error and goes to `problems.log`.
-- **Events arrive from three places**, and the main process joins them: Google accounts, the calendars on this Mac, and calendars from iCal links.
+- **The main process joins events** from Google, direct iCloud, the calendars on this Mac, and iCal links.
 
 ## Main process
 
@@ -102,7 +102,8 @@ flowchart TB
 
 | Part | What it does |
 | --- | --- |
-| `accounts/service.ts` | Google accounts. Keeps access tokens in memory and asks for a new one 60 s before it expires, one request per account; tries once more after a 401. Reads events from `events.db` first. Fills the store, syncs changes with sync tokens, writes events, answers invitations, and keeps people's calendars and contact suggestions. Each account has its own sync state; the window sees the worst one. |
+| `accounts/service.ts` | Google and direct iCloud accounts. Keeps Google access tokens in memory and renews them 60 s before expiry or after a 401. Reads events from `events.db` first, fills the store, syncs changes, and routes writes and replies. Person lookup and Google contact suggestions use Google only. Each account has its own sync state; the window sees the worst one. |
+| `providers/icloud/` | Discovers and reads iCloud calendars over CalDAV. Applies ranged snapshots or collection deltas to `events.db`. Checks the original event version against a fresh read before a conditional write. |
 | `accounts/store.ts` | `accounts.json`: each account with its refresh token, encrypted. |
 | `oauth/` | Sign-in with PKCE. The browser comes back to a one-shot server on `127.0.0.1` that checks `state` and closes after one request or 5 minutes. |
 | `google-client.ts` | The Google client ID and secret: the user's own (encrypted in `google-client.json`), or one built into the app from `.env.local`. |
@@ -277,7 +278,7 @@ All files are in `~/Library/Application Support/MyCal/`.
 
 | File | What it holds | Encrypted |
 | --- | --- | --- |
-| `accounts.json` (mode 600) | Each Google account and its refresh token | The refresh token |
+| `accounts.json` (mode 600) | Google and iCloud accounts and their credentials | Refresh tokens and app-specific passwords |
 | `google-client.json` (mode 600) | The user's own Google client ID and secret | Yes |
 | `events.db` (SQLite, WAL) | Google events and the ranges held, calendar lists, sync tokens, the write queue, links' text, contacts' names and addresses, and a few main-process settings (people, contact suggestions, link refresh) | Only the links' address (`feeds.secret_url`) |
 | `blocks.json` | Which block belongs to which event | No |
