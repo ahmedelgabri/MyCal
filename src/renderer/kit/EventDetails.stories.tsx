@@ -60,6 +60,28 @@ export const Invitation: Story = {
   ),
 }
 
+export const DirectICloudInvitation: Story = {
+  render: (): JSX.Element => (
+    <EventDetails
+      event={{ ...EVENT, sourceId: 'icloud:personal/cal', editable: false, response: 'pending', replyable: true }}
+      anchor={ANCHOR}
+      options={{ ...OPTIONS, actions: () => [] }}
+      onClose={nothing}
+    />
+  ),
+}
+
+export const MacInvitation: Story = {
+  render: (): JSX.Element => (
+    <EventDetails
+      event={{ ...EVENT, sourceId: 'mac:personal', editable: false, response: 'pending' }}
+      anchor={ANCHOR}
+      options={{ ...OPTIONS, actions: () => [] }}
+      onClose={nothing}
+    />
+  ),
+}
+
 /** No text may run out of the popover, and the popover stays inside the window. */
 export const LongText: Story = {
   render: (): JSX.Element => (

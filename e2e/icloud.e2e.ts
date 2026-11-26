@@ -59,7 +59,7 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
   dav.set('personal.ics', icsEvent('personal-uid', 'Direct appointment', today(10), today(11)))
   await page.locator('#add-account').click()
   const flow = accountFlow(page)
-  await flow.getByRole('button', { name: /^iCloud, signed in from MyCal/u }).click()
+  await flow.getByRole('button', { name: /^iCloud, with an app-specific password/u }).click()
   await flow.getByLabel('Apple Account email').fill(EMAIL_ICLOUD)
   await flow.getByLabel('App-specific password').fill(PASSWORD_ICLOUD)
   await flow.getByRole('button', { name: 'Connect to iCloud' }).click()
@@ -103,7 +103,7 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
   await expect(reconnect.getByRole('alert')).toContainText('same iCloud account')
   await expect(reconnect.getByLabel('App-specific password')).toHaveValue('')
   dav.state.principal = '/123/'
-  await reconnect.getByLabel('App-specific password').fill(PASSWORD_ICLOUD)
+  await reconnect.getByLabel('App-specific password').fill(PASSWORD_ICLOUD.replaceAll('-', ''))
   await reconnect.getByRole('button', { name: 'Connect to iCloud' }).click()
   await expect(reconnect).toBeHidden()
   await expect(calendarEvents(page, 'Direct appointment')).toHaveCount(0)

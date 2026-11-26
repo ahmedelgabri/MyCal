@@ -132,7 +132,11 @@ export async function openZonePicker(anchor: DOMRect, use24Hour: boolean): Promi
 export async function openICloudSetup(reconnect: Pick<Account, 'id' | 'email'>): Promise<Account | null> {
   return openPopup<Account>((close) => (
     <FormDialog title="Reconnect iCloud" width="form" onClose={() => close(null)}>
-      <ICloudForm reconnect={reconnect} onConnected={close} />
+      <ICloudForm
+        reconnect={reconnect}
+        connect={async (email, password, id) => window.calendar.connectICloud(email, password, id)}
+        onConnected={close}
+      />
     </FormDialog>
   ))
 }

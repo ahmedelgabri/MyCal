@@ -5,6 +5,7 @@ import type { JSX } from 'react'
 import { useContactSuggestions } from './contact-suggestions'
 import { CalendarList, PersonSearch as PersonSearchView } from './kit/window/CalendarList'
 import type { CalendarListProps } from './kit/window/CalendarList'
+import { CalendarNotice } from './kit/window/CalendarNotice'
 import { sidebarGroups } from './sidebar-order'
 import { accountsAnswer, feedsAnswer, macCalendarsAnswer, NO_MAC_CALENDARS, type Sources } from './sources'
 
@@ -41,23 +42,12 @@ export function CalendarSources({ sources, onDismissWriteIssue, ...on }: Calenda
       {errors
         .filter(({ readWarning }) => readWarning === true)
         .map(({ sourceId, message }) => (
-          <p key={sourceId} role="status" className="mx-2 text-xs">
-            {message}
-          </p>
+          <CalendarNotice key={sourceId} message={message} />
         ))}
       {errors.flatMap(({ message, writeIssue }) =>
         writeIssue === undefined
           ? []
-          : [
-              <div key={writeIssue} className="mx-2 my-1 rounded border border-(--mc-line) p-2 text-xs">
-                <p role="status" className="wrap-anywhere">
-                  {message}
-                </p>
-                <button type="button" className="mt-1 underline" onClick={() => onDismissWriteIssue(writeIssue)}>
-                  Dismiss
-                </button>
-              </div>,
-            ],
+          : [<CalendarNotice key={writeIssue} message={message} onDismiss={() => onDismissWriteIssue(writeIssue)} />],
       )}
       <CalendarList
         {...on}

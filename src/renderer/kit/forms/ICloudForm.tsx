@@ -1,44 +1,49 @@
+import { Effect } from 'effect'
 import { useRef, useState, type JSX } from 'react'
 
 import type { Account } from '../../../shared/types'
 import { errorText } from '../../calendar-api'
+import { useLatestRun } from '../../dom-effects'
 import { Button } from '../Button'
 import { TextField } from '../Field'
 import { Link } from '../Link'
 
 const ICLOUD_PASSWORD_HELP = 'https://support.apple.com/en-us/102654'
 
-export function ICloudForm({
-  onConnected,
-  reconnect,
-}: {
+type FormState = { busy?: boolean; error?: string }
+
+export interface ICloudFormProps {
+  connect: (email: string, password: string, reconnectId?: string) => Promise<Account>
   onConnected: (account: Account) => void
   reconnect?: Pick<Account, 'id' | 'email'>
-}): JSX.Element {
+  initial?: FormState
+}
+
+export function ICloudForm({ connect, onConnected, reconnect, initial }: ICloudFormProps): JSX.Element {
   const email = useRef<HTMLInputElement>(null)
   const password = useRef<HTMLInputElement>(null)
-  const submitting = useRef(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
+  const [state, setState] = useState<FormState>(initial ?? {})
+  const run = useLatestRun()
+  const busy = state.busy === true
 
-  function connect(): void {
+  function submit(): void {
     const field = password.current
-    if (!field || !email.current || submitting.current) return
-    submitting.current = true
+    if (!field || !email.current || busy) return
+    const address = email.current.value
     const submitted = field.value.trim()
     field.value = ''
-    setBusy(true)
-    setError(undefined)
-    void window.calendar
-      .connectICloud(email.current.value, submitted, reconnect?.id)
-      .then(onConnected)
-      .catch((failure: unknown) => {
-        setError(errorText(failure))
-      })
-      .finally(() => {
-        submitting.current = false
-        setBusy(false)
-      })
+    setState({ busy: true })
+    run(
+      Effect.tryPromise({ try: async () => connect(address, submitted, reconnect?.id), catch: errorText }).pipe(
+        Effect.match({
+          onSuccess: (account) => {
+            setState({})
+            onConnected(account)
+          },
+          onFailure: (error) => setState({ error }),
+        }),
+      ),
+    )
   }
 
   return (
@@ -46,7 +51,7 @@ export function ICloudForm({
       className="grid gap-3"
       onSubmit={(event) => {
         event.preventDefault()
-        connect()
+        submit()
       }}
     >
       <p>
@@ -72,7 +77,7 @@ export function ICloudForm({
         disabled={busy}
         required
       />
-      {error !== undefined && <p role="alert">{error}</p>}
+      {state.error !== undefined && <p role="alert">{state.error}</p>}
       <Button look="primary" type="submit" disabled={busy}>
         {busy ? 'Checking iCloud…' : 'Connect to iCloud'}
       </Button>

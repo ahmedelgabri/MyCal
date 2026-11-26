@@ -5,11 +5,12 @@ import { Button } from '../../Button'
 import { Key } from '../../Chip'
 import { Segmented } from '../../Choices'
 import { TextField } from '../../Field'
-import { GoogleG, Lines, LinkIcon, Mac, Pencil, Plus } from '../../icons'
+import { Cloud, GoogleG, Lines, LinkIcon, Mac, Pencil, Plus } from '../../icons'
 import { SettingRow } from '../../SettingRows'
 import { Switch } from '../../Switch'
 import { ThemePicker } from '../../ThemePicker'
 import { Row } from '../FormDialog'
+import { ICloudForm, type ICloudFormProps } from '../ICloudForm'
 import {
   CalendarPick,
   greeting,
@@ -86,8 +87,8 @@ export function StartStep({
         }}
       />
       <Way
-        glyph={<Mac />}
-        name="iCloud, signed in from MyCal"
+        glyph={<Cloud />}
+        name="iCloud, with an app-specific password"
         note="Connect directly with an Apple Account and an app-specific password. If you also show the same calendars from this Mac, hide one copy."
         onPick={() => {
           onPick('icloud')
@@ -101,6 +102,20 @@ export function StartStep({
           onPick('link')
         }}
       />
+    </FlowShell>
+  )
+}
+
+export function ICloudStep({ frame, ...form }: ICloudFormProps & { frame: Frame }): JSX.Element {
+  return (
+    <FlowShell
+      {...frameOf(frame)}
+      head="iCloud Calendar"
+      sub="Direct connection"
+      title="Connect directly to iCloud"
+      lead="MyCal checks the password by reading one of your calendars before saving it."
+    >
+      <ICloudForm {...form} />
     </FlowShell>
   )
 }

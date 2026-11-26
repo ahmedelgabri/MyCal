@@ -1,11 +1,17 @@
+import { composeStories } from '@storybook/react-vite'
 import type { JSX } from 'react'
 
 import { useToolbarTheme } from '../../../.storybook/toolbar-theme'
+import * as DetailsStories from '../kit/EventDetails.stories'
+import * as NoticeStories from '../kit/window/CalendarNotice.stories'
 import { CommandMenus, Welcome } from './flow-sections'
 import { EditWithAList, EveryForm, PickersAndSetup, SettingsPicture, SmallParts } from './form-sections'
 import { Motion } from './motion-section'
-import { Note, Section } from './page'
+import { Backdrop, Note, Section } from './page'
 import { AtTheSameTime, EveryKind, Layouts, MonthView, TightPlaces, WindowWithEvent, YearView } from './window-sections'
+
+const Details = composeStories(DetailsStories)
+const Notices = composeStories(NoticeStories)
 
 /** What each theme is, as the design directions put it. Classic is the look MyCal had before them. */
 const ABOUT = {
@@ -99,9 +105,28 @@ export function Mockup(): JSX.Element {
         </Section>
         <Section
           title="Welcome: every step, on every path"
-          lead="Fourteen pictures: the first step, each of the three ways with what happens when it goes wrong, and the three steps that end the first run. The sky side keeps one job: it says in a few words where you are."
+          lead="The first step, each connection path with what happens when it goes wrong, and the three steps that end the first run. The sky side keeps one job: it says in a few words where you are."
         >
           <Welcome />
+        </Section>
+        <Section
+          title="Direct iCloud invitations and sync notices"
+          lead="The invitation shows who can reply. A sync notice stays visible when an event cannot be read or a change is refused."
+        >
+          <div className="grid grid-cols-2 gap-4">
+            <Backdrop className="min-h-64">
+              <Details.DirectICloudInvitation />
+            </Backdrop>
+            <Backdrop className="min-h-64">
+              <Details.MacInvitation />
+            </Backdrop>
+            <Backdrop>
+              <Notices.WriteConflict />
+            </Backdrop>
+            <Backdrop>
+              <Notices.ReadWarning />
+            </Backdrop>
+          </div>
         </Section>
         <Section
           title="Settings"

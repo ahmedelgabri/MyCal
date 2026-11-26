@@ -54,6 +54,7 @@ export const Keys = icon(
 export const Info = icon(`${circle(8, 8, 5.5)}M8 7.5V11M8 5.2v.01`)
 export const Looks = icon(`${circle(8, 8, 5.5)}M8 2.5v11M8 5h4.3M8 8h5.5M8 11h4.3`)
 export const ChevronRight = icon('M6 3.5 10.5 8 6 12.5')
+export const Cloud = icon('M4 12a2.8 2.8 0 0 1-.5-5.5 4.5 4.5 0 0 1 8.5.5 2.5 2.5 0 0 1 0 5Z')
 export const Mac = icon(
   'M3.5 3h9A1.5 1.5 0 0 1 14 4.5v5A1.5 1.5 0 0 1 12.5 11h-9A1.5 1.5 0 0 1 2 9.500v-5A1.500 1.500 0 0 1 3.500 3zM6 13.5h4M8 11v2.5',
 )

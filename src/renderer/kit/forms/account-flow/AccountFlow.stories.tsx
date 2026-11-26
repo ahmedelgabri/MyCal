@@ -11,6 +11,7 @@ import {
   GoogleRefusedStep,
   GoogleValuesStep,
   GoogleWaitingStep,
+  ICloudStep,
   LinkStep,
   LookStep,
   MacAskStep,
@@ -116,6 +117,31 @@ function Pick({ groups, sub, step, of }: { groups: PickGroup[]; sub: string; ste
 /** The checks work. */
 export const MacCalendars: Story = {
   render: (): JSX.Element => <Pick groups={MAC} sub="On this Mac, in 2 accounts." step={3} of={5} />,
+}
+
+const ICLOUD = { id: 'icloud:fixture', email: 'lena@example.test', provider: 'icloud' } as const
+const connectICloud = async (): Promise<typeof ICLOUD> => ICLOUD
+
+export const DirectICloud: Story = {
+  render: (): JSX.Element => <ICloudStep frame={useFrame(2, 3)} connect={connectICloud} onConnected={nothing} />,
+}
+
+export const CheckingICloud: Story = {
+  render: (): JSX.Element => (
+    <ICloudStep frame={useFrame(2, 3)} connect={connectICloud} onConnected={nothing} initial={{ busy: true }} />
+  ),
+}
+
+export const ReconnectICloud: Story = {
+  render: (): JSX.Element => (
+    <ICloudStep
+      frame={useFrame(2, 3)}
+      reconnect={ICLOUD}
+      connect={connectICloud}
+      onConnected={nothing}
+      initial={{ error: 'iCloud did not accept the app-specific password.' }}
+    />
+  ),
 }
 
 export const GoogleProject: Story = {

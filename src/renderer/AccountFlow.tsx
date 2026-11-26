@@ -8,7 +8,7 @@ import type { CalendarEvent, FeedPreview, MacCalendars } from '../shared/types'
 import { startOfDay } from './dates'
 import { openColorPicker } from './Dialogs'
 import { listen, useScoped, useLatestRun } from './dom-effects'
-import { FlowDialog, FlowShell, type PickGroup } from './kit/forms/account-flow/parts'
+import { FlowDialog, type PickGroup } from './kit/forms/account-flow/parts'
 import {
   FewSettingsStep,
   type Frame,
@@ -16,6 +16,7 @@ import {
   GoogleRefusedStep,
   GoogleValuesStep,
   GoogleWaitingStep,
+  ICloudStep,
   LinkStep,
   LookStep,
   MacAskStep,
@@ -26,7 +27,6 @@ import {
   TipsStep,
 } from './kit/forms/account-flow/steps'
 import { GUIDE_URL } from './kit/forms/GoogleForm'
-import { ICloudForm } from './kit/forms/ICloudForm'
 import { addDays, startOfWeek } from './panning'
 import { openPopup } from './popup'
 import { registry } from './registry'
@@ -387,29 +387,18 @@ function Steps({
   }
   if (step.at === 'icloud') {
     return (
-      <FlowShell
-        {...frame(toStart)}
-        back={{ label: 'Back', run: toStart }}
-        head="iCloud Calendar"
-        sub="Direct connection"
-        title="Connect directly to iCloud"
-        lead="MyCal checks the password by reading one of your calendars before saving it."
-      >
-        <ICloudForm
-          onConnected={(account) => {
-            latest(
-              request(deps.refreshAccounts).pipe(
-                Effect.tap(() =>
-                  Effect.sync(() => {
-                    pick(accountGroups(sources, account.id), `In ${account.email}.`)
-                  }),
-                ),
-                Effect.catchTag('RequestFailed', failedOn(step)),
-              ),
-            )
-          }}
-        />
-      </FlowShell>
+      <ICloudStep
+        frame={frame(toStart)}
+        connect={async (email, password) => window.calendar.connectICloud(email, password)}
+        onConnected={(account) => {
+          latest(
+            request(deps.refreshAccounts).pipe(
+              Effect.tap(() => Effect.sync(() => pick(accountGroups(sources, account.id), `In ${account.email}.`))),
+              Effect.catchTag('RequestFailed', failedOn(step)),
+            ),
+          )
+        }}
+      />
     )
   }
 

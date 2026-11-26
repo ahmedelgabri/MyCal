@@ -39,6 +39,15 @@ const PATHS: { name: string; note: string; steps: Step[] }[] = [
     ],
   },
   {
+    name: 'Direct iCloud',
+    note: 'The password is checked before the account is saved.',
+    steps: [
+      { picture: <Flow.DirectICloud /> },
+      { picture: <Flow.CheckingICloud /> },
+      { picture: <Flow.ReconnectICloud />, wrong: true },
+    ],
+  },
+  {
     name: 'A calendar from a link',
     note: 'One step, then the two steps at the end.',
     steps: [{ picture: <Flow.Link /> }, { picture: <Flow.LinkIsNoCalendar />, wrong: true }],
