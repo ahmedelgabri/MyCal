@@ -250,10 +250,6 @@ export function GoogleProjectStep({
           </Button>
         }
       />
-      <Hint>
-        With a personal Google account you can also add it in macOS and use “Calendars on this Mac”. That needs no
-        project.
-      </Hint>
     </FlowShell>
   )
 }
