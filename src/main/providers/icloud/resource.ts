@@ -1,6 +1,7 @@
+import { Effect } from 'effect'
 import ICAL from 'ical.js'
 
-import { NotSupported } from '../../../shared/errors'
+import { type BadAnswer, NotSupported } from '../../../shared/errors'
 import type { CalendarEvent, CurrentRepeat, Guest, InviteResponse } from '../../../shared/types'
 import { isCancelled, remindersOf, timeText } from '../../feeds/ics'
 import { fromRRule } from '../edits'
@@ -61,64 +62,65 @@ function exceptionKey(event: ICAL.Event): string {
   return recurrenceKey(event.recurrenceId)
 }
 
-export function readResource(body: string, forDisplay = false): Resource {
-  try {
-    const root = calendarComponent(body)
-    const events = root.getAllSubcomponents('vevent').map((component) => new ICAL.Event(component, { exceptions: [] }))
-    const masters = events.filter((event) => !event.isRecurrenceException())
-    const standalone = forDisplay && masters.length === 0 && events.length === 1
-    const master = standalone ? events[0] : masters.length === 1 ? masters[0] : undefined
-    if (master === undefined || !master.component.hasProperty('dtstart')) throw invalid()
-    const uid = master.component.getFirstPropertyValue('uid')
-    if (typeof uid !== 'string' || uid.trim() === '') throw invalid()
-    const exceptions = new Map<string, ICAL.Event>()
-    for (const event of events) {
-      if (event.uid !== uid || event.component.getAllProperties('uid').length !== 1) throw invalid()
-      checkTimes(root, event)
-      if (!event.isRecurrenceException()) continue
-      const key = exceptionKey(event)
-      if (standalone) continue
-      if (exceptions.has(key) || event.recurrenceId.isDate !== master.startDate.isDate) throw invalid()
-      exceptions.set(key, event)
-    }
-    if (exceptions.size > 0 && !master.isRecurring()) throw invalid()
-    return { root, master, exceptions }
-  } catch {
-    throw invalid()
+function resourceOf(body: string, forDisplay: boolean): Resource {
+  const root = calendarComponent(body)
+  const events = root.getAllSubcomponents('vevent').map((component) => new ICAL.Event(component, { exceptions: [] }))
+  const masters = events.filter((event) => !event.isRecurrenceException())
+  const standalone = forDisplay && masters.length === 0 && events.length === 1
+  const master = standalone ? events[0] : masters.length === 1 ? masters[0] : undefined
+  if (master === undefined || !master.component.hasProperty('dtstart')) throw invalid()
+  const uid = master.component.getFirstPropertyValue('uid')
+  if (typeof uid !== 'string' || uid.trim() === '') throw invalid()
+  const exceptions = new Map<string, ICAL.Event>()
+  for (const event of events) {
+    if (event.uid !== uid || event.component.getAllProperties('uid').length !== 1) throw invalid()
+    checkTimes(root, event)
+    if (!event.isRecurrenceException()) continue
+    const key = exceptionKey(event)
+    if (standalone) continue
+    if (exceptions.has(key) || event.recurrenceId.isDate !== master.startDate.isDate) throw invalid()
+    exceptions.set(key, event)
   }
+  if (exceptions.size > 0 && !master.isRecurring()) throw invalid()
+  return { root, master, exceptions }
+}
+
+/** The event in a resource, with its changed occurrences. What ical.js cannot read is an invalid answer too. */
+export const readResource = (body: string, forDisplay = false): Effect.Effect<Resource, BadAnswer> =>
+  Effect.try({ try: () => resourceOf(body, forDisplay), catch: invalid })
+
+function occurrencesOf(body: string): { resource: Resource; key: string }[] {
+  const root = calendarComponent(body)
+  const events = root.getAllSubcomponents('vevent').map((component) => new ICAL.Event(component, { exceptions: [] }))
+  const uid = events[0]?.uid
+  const keys = new Set<string>()
+  return events.map((event) => {
+    const key = exceptionKey(event)
+    if (
+      uid === undefined ||
+      uid === '' ||
+      event.uid !== uid ||
+      event.component.getAllProperties('uid').length !== 1 ||
+      keys.has(key)
+    ) {
+      throw invalid()
+    }
+    keys.add(key)
+    checkTimes(root, event)
+    return { resource: { root, master: event, exceptions: new Map<string, ICAL.Event>() }, key }
+  })
 }
 
 /**
  * What a resource shows. An invitation to some occurrences of someone else's series has no main event:
  * each occurrence is then an event of its own, under its original time as its key.
  */
-export function readShown(body: string): { resource: Resource; key?: string }[] {
+export function readShown(body: string): Effect.Effect<{ resource: Resource; key?: string }[], BadAnswer> {
   const count = (pattern: RegExp): number => body.match(pattern)?.length ?? 0
   const occurrences = count(/^RECURRENCE-ID[;:]/gmu)
-  if (occurrences < 2 || occurrences !== count(/^BEGIN:VEVENT\r?$/gmu)) return [{ resource: readResource(body, true) }]
-  try {
-    const root = calendarComponent(body)
-    const events = root.getAllSubcomponents('vevent').map((component) => new ICAL.Event(component, { exceptions: [] }))
-    const uid = events[0]?.uid
-    const keys = new Set<string>()
-    return events.map((event) => {
-      const key = exceptionKey(event)
-      if (
-        uid === undefined ||
-        uid === '' ||
-        event.uid !== uid ||
-        event.component.getAllProperties('uid').length !== 1 ||
-        keys.has(key)
-      ) {
-        throw invalid()
-      }
-      keys.add(key)
-      checkTimes(root, event)
-      return { resource: { root, master: event, exceptions: new Map<string, ICAL.Event>() }, key }
-    })
-  } catch {
-    throw invalid()
-  }
+  if (occurrences < 2 || occurrences !== count(/^BEGIN:VEVENT\r?$/gmu))
+    return readResource(body, true).pipe(Effect.map((resource) => [{ resource }]))
+  return Effect.try({ try: () => occurrencesOf(body), catch: invalid })
 }
 
 const textOf = (item: ICAL.Event, name: string): string | undefined => {

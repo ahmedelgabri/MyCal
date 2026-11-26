@@ -242,7 +242,7 @@ export const openICloud = (
         if (response.status === 404) return yield* release(response).pipe(Effect.as(null))
         yield* requireStatus(response, 200)
         const text = yield* responseText(response, 4 * 1024 * 1024)
-        return { resource: yield* known(() => readResource(text)), tag: response.headers.get('ETag') }
+        return { resource: yield* readResource(text), tag: response.headers.get('ETag') }
       })
 
     const read = (calendarId: string, sourceId: string, range: TimeRange): Request<FetchedEvents> =>
@@ -271,18 +271,34 @@ export const openICloud = (
       sourceId: string,
       range: TimeRange,
       permissions: MeetingAccess,
-    ): CalendarEvent[] => {
-      const projected: CalendarEvent[] = []
-      for (const { resource, key: own } of readShown(data)) {
-        inRange(resource, range, (item, times, key) => {
-          const revision = resource.master.isRecurrenceException() ? null : tag
-          projected.push(
-            project(resource, item, times, name, sourceId, calendar, principal, revision, permissions, key ?? own),
-          )
-        })
-      }
-      return projected
-    }
+    ): Request<CalendarEvent[]> =>
+      readShown(data).pipe(
+        Effect.flatMap((shown) =>
+          known(() => {
+            const projected: CalendarEvent[] = []
+            for (const { resource, key: own } of shown) {
+              inRange(resource, range, (item, times, key) => {
+                const revision = resource.master.isRecurrenceException() ? null : tag
+                projected.push(
+                  project(
+                    resource,
+                    item,
+                    times,
+                    name,
+                    sourceId,
+                    calendar,
+                    principal,
+                    revision,
+                    permissions,
+                    key ?? own,
+                  ),
+                )
+              })
+            }
+            return projected
+          }),
+        ),
+      )
 
     const projectRows = (
       rows: DavRow[],
@@ -306,7 +322,7 @@ export const openICloud = (
               return { name: found, data: text, tag: etag }
             })
             // An event MyCal cannot read is named and left out, rather than the whole calendar.
-            return yield* known(() => projectMember(data, tag, name, calendar, sourceId, range, permissions)).pipe(
+            return yield* projectMember(data, tag, name, calendar, sourceId, range, permissions).pipe(
               Effect.map((events) => ({ events })),
               Effect.catchTag('BadAnswer', () => Effect.succeed({ unreadable: name })),
             )

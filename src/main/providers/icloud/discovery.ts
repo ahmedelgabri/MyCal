@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
 
 import type { RemoteCalendar } from '../types'
 import {
@@ -59,14 +59,13 @@ export interface Collection {
   own: boolean
 }
 
+const urlOf = Option.liftThrowable(davUrl)
+
+/** The key a calendar user's address is matched by: a mail address, or the principal it points to. */
 export function addressKey(address: string, base: URL): string | undefined {
   if (/^mailto:[^\s<>@,;]+@[^\s<>@,;]+$/iu.test(address)) return address.toLowerCase()
   if (!address.startsWith('/') && !address.startsWith('https://')) return undefined
-  try {
-    return `principal:${principalPath(davUrl(base.href, address))}`
-  } catch {
-    return undefined
-  }
+  return Option.getOrUndefined(Option.map(urlOf(base.href, address), (url) => `principal:${principalPath(url)}`))
 }
 
 const rowAt = (base: URL, rows: DavRow[]): DavRow => {
