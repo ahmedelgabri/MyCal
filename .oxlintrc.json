@@ -27,6 +27,8 @@
     "eslint/no-underscore-dangle": ["error", { "allow": ["_tag"] }],
     "eslint/no-use-before-define": ["error", { "functions": false, "classes": true, "variables": false }],
     "typescript/no-confusing-void-expression": ["error", { "ignoreArrowShorthand": true }],
+    // Exports keep their types (explicit-module-boundary-types); a callback passed inline takes its type from where it goes.
+    "typescript/explicit-function-return-type": ["error", { "allowExpressions": true }],
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@fontsource-variable/*"] }],
 
     // Tests written as effects run in it.effect, or it.live on the real clock, from @effect/vitest.
@@ -64,7 +66,15 @@
     // `return yield*`, also in a generator that otherwise returns nothing.
     "typescript/consistent-return": "off",
     // A fold reads well as reduce; a loop with a variable to hold the result is no clearer.
-    "unicorn/no-array-reduce": "off"
+    "unicorn/no-array-reduce": "off",
+    // Guards against `.map(parseInt)`, which the types catch; it also flags Effect.map and Atom.map.
+    "unicorn/no-array-callback-reference": "off",
+    // Takes Effect.map and other methods named map for Array's; the types check what a callback returns.
+    "eslint/array-callback-return": "off",
+    // `void` as a type argument, such as Promise<void> or withResolvers<void>, is plain TypeScript.
+    "typescript/no-invalid-void-type": "off",
+    // Where a comment sits is formatting; oxfmt keeps the code readable either way.
+    "eslint/no-inline-comments": "off"
   },
   "overrides": [
     {
@@ -107,6 +117,11 @@
       // Unit tests set TZ to pin time zones; end-to-end tests pass test mode settings to the app.
       "files": ["**/*.test.ts", "e2e/**/*.ts"],
       "rules": { "node/no-process-env": "off" }
+    },
+    {
+      // Playwright fixtures take their dependencies by destructuring, also when they need none: `({}, use)`.
+      "files": ["e2e/**/*.ts"],
+      "rules": { "no-empty-pattern": "off" }
     }
   ]
 }

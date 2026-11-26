@@ -169,14 +169,12 @@ export function installE2eCalendar(): void {
  * helper. Nothing reaches real calendars, tokens or the Keychain.
  */
 export const test = base.extend<Fixtures>({
-  // oxlint-disable-next-line no-empty-pattern -- Playwright fixtures take their dependencies by destructuring.
   google: async ({}, use) => {
     const google = await startFakeGoogle(EMAIL, defaultCalendars())
     await use(google)
     await google.close()
   },
 
-  // oxlint-disable-next-line no-empty-pattern -- Playwright fixtures take their dependencies by destructuring.
   pageErrors: async ({}, use) => {
     const errors: string[] = []
     await use(errors)

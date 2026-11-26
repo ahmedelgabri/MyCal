@@ -31,7 +31,6 @@ import {
 import { EMAIL_ICLOUD, PASSWORD_ICLOUD, icsEvent, startFakeICloud } from './fake-icloud'
 
 const test = base.extend<{ dav: Awaited<ReturnType<typeof startFakeICloud>> }>({
-  // oxlint-disable-next-line no-empty-pattern -- Playwright fixtures take their dependencies by destructuring.
   dav: async ({}, use) => {
     const server = await startFakeICloud()
     try {
