@@ -1,4 +1,19 @@
-import { expect, signIn, test, timedEvent, today, calendarEvents, eventDetails, EVENT, GRID, boxOf, pan } from './app'
+import {
+  boxOf,
+  calendarEvents,
+  choose,
+  clickMenuItem,
+  EVENT,
+  eventDetails,
+  expect,
+  GRID,
+  pan,
+  settingsAt,
+  signIn,
+  test,
+  timedEvent,
+  today,
+} from './app'
 
 test('names the meeting app on the join button, from a link in the location', async ({ page, google }) => {
   google.calendars[0]?.events.push({
@@ -43,6 +58,30 @@ test('makes the links in the location and the description clickable', async ({ p
     'https://wiki.example.com/page',
   )
   await expect(popover).toContainText('Notes: the plan.')
+})
+
+test('opens a place in Apple Maps, or in Google Maps once Settings says so', async ({ app, page, google }) => {
+  google.calendars[0]?.events.push({
+    ...timedEvent('visit', 'Studio visit', 15, 16),
+    location: 'Keizersgracht 566, Amsterdam',
+  })
+  await signIn(page)
+  await calendarEvents(page, 'Studio visit').click()
+  await expect(eventDetails(page).getByRole('link', { name: 'Open in Apple Maps' })).toHaveAttribute(
+    'href',
+    'https://maps.apple.com/?q=Keizersgracht%20566%2C%20Amsterdam',
+  )
+  await page.keyboard.press('Escape')
+
+  await clickMenuItem(app, 'settings')
+  const settings = await settingsAt(page, 'Events')
+  await choose(settings, 'Open places in', 'Google Maps')
+  await page.keyboard.press('Escape')
+  await calendarEvents(page, 'Studio visit').click()
+  await expect(eventDetails(page).getByRole('link', { name: 'Open in Google Maps' })).toHaveAttribute(
+    'href',
+    'https://www.google.com/maps/search/?api=1&query=Keizersgracht%20566%2C%20Amsterdam',
+  )
 })
 
 test('keeps long text inside the popover, and the popover inside the window', async ({ page, google }) => {

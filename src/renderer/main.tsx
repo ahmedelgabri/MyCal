@@ -29,6 +29,7 @@ import { createEventPopover, type PopoverAction } from './EventPopover'
 import { isDayFirst } from './go-to-date'
 import { spanOf } from './import-events'
 import type { MoveTo } from './kit/forms/MacRemovalNotice'
+import { mapLink } from './maps'
 import { createMiniMonthState } from './MiniMonth'
 import { addDays } from './panning'
 import { createPendingDelete } from './pending-delete'
@@ -123,6 +124,7 @@ const REDRAWS: Record<keyof Settings, boolean> = {
   suggestGuests: false,
   suggestMacContacts: false,
   suggestMapPlaces: false,
+  mapsApp: false,
   feedRefreshMinutes: false,
   shortcuts: false,
 }
@@ -174,6 +176,7 @@ window.calendar.onOpenCommandMenu(() => {
 
 const popover = createEventPopover({
   use24Hour: () => settings.get().use24Hour,
+  mapFor: (place) => mapLink(settings.get().mapsApp, place),
   describeSource: (sourceId) => ({ ...sources.labelOf(sourceId), color: sources.colorOf(sourceId) }),
   onReply: (event, reply, askNote) => {
     void actions.respond(event, reply, askNote)

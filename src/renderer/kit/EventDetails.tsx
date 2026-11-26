@@ -14,6 +14,7 @@ import { Segmented } from './Choices'
 import { GuestList } from './GuestList'
 import { Bin, Camera, Dots, Lines, Pencil, Pin } from './icons'
 import { InfoLine } from './InfoLine'
+import { Link } from './Link'
 import { LinkedText } from './LinkedText'
 import { MenuButton } from './Menu'
 import { Popover } from './Popover'
@@ -53,6 +54,8 @@ export interface DetailsOptions {
   actions: (event: CalendarEvent) => PopoverAction[]
   /** Answers the invitation; with `askNote`, after asking for a note to the organizer. */
   onReply: (event: CalendarEvent, reply: InviteReply, askNote: boolean) => void
+  /** The map a place opens in, and its name. Without it a place opens nowhere. */
+  mapFor?: (place: string) => { name: string; url: string }
 }
 
 /** Optional text fields count only when they have content. */
@@ -93,6 +96,25 @@ function tidied(parts: TextPart[]): TextPart[] {
   if (typeof first === 'string') squeezed[0] = first.trimStart()
   if (typeof last === 'string') squeezed[squeezed.length - 1] = last.trimEnd()
   return squeezed.filter((part) => part !== '')
+}
+
+/** Where the event is; a place with no link in it also opens in a map. */
+function PlaceLine({ place, mapFor }: { place: string; mapFor: DetailsOptions['mapFor'] }): JSX.Element {
+  const parts = linkParts(place)
+  // A meeting link is no place on a map.
+  const map = parts.every((part) => typeof part === 'string') ? mapFor?.(place) : undefined
+  return (
+    <span className="flex min-w-0 items-baseline gap-2 text-(--mc-text)" title={place}>
+      <span className="min-w-0 flex-1">
+        <LinkedText parts={parts} oneLine />
+      </span>
+      {map && (
+        <Link href={map.url} className="shrink-0 text-xs">
+          Open in {map.name}
+        </Link>
+      )}
+    </span>
+  )
 }
 
 /** Short labels under the calendar name: the event's type, the user's answer, free, read-only. */
@@ -236,9 +258,7 @@ function Facts({
   const facts = [
     filled(event.location) && (
       <InfoLine key="where" icon={<Pin />}>
-        <span className="block min-w-0 text-(--mc-text)" title={event.location}>
-          <LinkedText parts={linkParts(event.location)} oneLine />
-        </span>
+        <PlaceLine place={event.location} mapFor={options.mapFor} />
       </InfoLine>
     ),
     event.guests && event.guests.length > 0 && <GuestList key="who" guests={event.guests} />,
