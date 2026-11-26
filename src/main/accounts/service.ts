@@ -1025,7 +1025,7 @@ function accountService(
         const { email, tokens, refreshToken } = yield* signInTo(account.provider, account.email)
         // The browser may be signed in to another account; its token must not land under this one.
         if (email !== account.email) {
-          yield* new SignInFailed({ message: `You signed in as ${email}. Sign in as ${account.email}.` })
+          return yield* new SignInFailed({ message: `You signed in as ${email}. Sign in as ${account.email}.` })
         }
         yield* signedIn(account, tokens, refreshToken)
         signedOut.delete(account.id)
@@ -1296,7 +1296,7 @@ function accountService(
       Effect.gen(function* () {
         const { account, calendar } = yield* locate(sourceId)
         if (account.provider === 'icloud') {
-          if (!/^#[a-f\d]{6}$/iu.test(color)) yield* new InvalidInput({ message: 'Invalid calendar color.' })
+          if (!/^#[a-f\d]{6}$/iu.test(color)) return yield* new InvalidInput({ message: 'Invalid calendar color.' })
           yield* exclusive(
             account.id,
             icloudColors(account.id).pipe(

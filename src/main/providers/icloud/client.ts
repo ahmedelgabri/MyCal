@@ -386,7 +386,7 @@ export const openICloud = (
           (!ok && latest.resource.root.toString() !== body) ||
           (confirm && !(yield* known(() => confirm(latest.resource))))
         ) {
-          yield* unknownWrite()
+          return yield* unknownWrite()
         }
       })
 
@@ -482,7 +482,7 @@ export const openICloud = (
           resource.master.isRecurring() ||
           (scheduled(resource) && (!who || !owned(who, principal) || !serverAgent(who)))
         ) {
-          yield* unsupported('This iCloud meeting cannot be changed by this account in MyCal.')
+          return yield* unsupported('This iCloud meeting cannot be changed by this account in MyCal.')
         }
       })
 
@@ -669,12 +669,12 @@ export const openICloud = (
       update: (calendarId, change) =>
         Effect.gen(function* () {
           const calendar = yield* collection(calendarId, true)
-          if (!calendar.edit) yield* unsupported('This iCloud calendar does not allow editing events.')
+          if (!calendar.edit) return yield* unsupported('This iCloud calendar does not allow editing events.')
           const found = yield* current(calendar, change.id, change.revision)
           const existingMeeting = scheduled(found.resource)
           const adding = !existingMeeting && (change.fields.guests?.length ?? 0) > 0
           if ((existingMeeting || adding) && change.fields.repeat !== null && change.fields.repeat !== undefined) {
-            yield* unsupported('MyCal cannot schedule recurring iCloud meetings.')
+            return yield* unsupported('MyCal cannot schedule recurring iCloud meetings.')
           }
           yield* organizer(calendar, found.resource, change.fields.notifyGuests, adding)
           if (!(yield* known(() => patch(found.resource, change, principal, found.key)))) return
@@ -691,7 +691,7 @@ export const openICloud = (
           const found = yield* current(calendar, eventId, revision)
           yield* organizer(calendar, found.resource, notify)
           if (scope === 'this' && found.key !== undefined) {
-            if (!calendar.edit) yield* unsupported('This iCloud calendar does not allow editing a series.')
+            if (!calendar.edit) return yield* unsupported('This iCloud calendar does not allow editing a series.')
             const { key } = found
             yield* known(() => {
               exclude(found.resource, key)
@@ -699,27 +699,27 @@ export const openICloud = (
             yield* replace(found)
             return
           }
-          if (!calendar.remove) yield* unsupported('This iCloud calendar does not allow removing events.')
+          if (!calendar.remove) return yield* unsupported('This iCloud calendar does not allow removing events.')
           yield* write(found.url, 'DELETE', { 'If-Match': found.tag })
-          if (yield* readBack(found.url)) yield* unknownWrite()
+          if (yield* readBack(found.url)) return yield* unknownWrite()
         }),
       move: (calendarId, id, targetId, revision) =>
         Effect.gen(function* () {
-          if (calendarId === targetId) yield* unsupported('Moving this iCloud event is not supported.')
+          if (calendarId === targetId) return yield* unsupported('Moving this iCloud event is not supported.')
           const source = yield* collection(calendarId, true)
           const target = yield* collection(targetId)
           const refused = unsupported('These iCloud calendars do not allow this move.')
           if (!source.remove || !target.calendar.writable || target.url.origin !== source.url.origin) {
-            yield* refused
+            return yield* refused
           }
-          if (!(yield* options(source)).move) yield* refused
+          if (!(yield* options(source)).move) return yield* refused
           const found = yield* current(source, id, revision)
           if (
             found.key !== undefined ||
             scheduled(found.resource) ||
             found.resource.master.component.hasProperty(blockMarker)
           ) {
-            yield* unsupported('iCloud series, meetings, and blocks cannot move between calendars.')
+            return yield* unsupported('iCloud series, meetings, and blocks cannot move between calendars.')
           }
           const destination = yield* known(() => member(target, splitEventId(id).name))
           const body = found.resource.root.toString()
@@ -727,19 +727,19 @@ export const openICloud = (
           const [prev, next] = yield* Effect.all([readBack(found.url), readBack(destination)], {
             concurrency: 'unbounded',
           })
-          if (prev || !next || next.resource.root.toString() !== body) yield* unknownWrite()
+          if (prev || !next || next.resource.root.toString() !== body) return yield* unknownWrite()
         }),
       respond: (calendarId, eventId, reply, scope, note, revision) =>
         Effect.gen(function* () {
           const calendar = yield* collection(calendarId, true)
           const permissions = yield* access(calendar)
           if (!calendar.edit || !permissions.reply || note !== undefined) {
-            yield* unsupported('This iCloud calendar cannot send this reply from MyCal.')
+            return yield* unsupported('This iCloud calendar cannot send this reply from MyCal.')
           }
           const found = yield* current(calendar, eventId, revision)
           const selected = found.key === undefined ? undefined : found.resource.exceptions.get(found.key)
           if (!(yield* known(() => replyAttendee(found.resource, selected ?? found.resource.master, principal)))) {
-            yield* unsupported('The iCloud account cannot answer this invitation.')
+            return yield* unsupported('The iCloud account cannot answer this invitation.')
           }
           const key = scope === 'this' ? found.key : undefined
           const changed = yield* known(() => patchReply(found.resource, principal, reply, key))

@@ -147,8 +147,8 @@ export class FormErrors extends Error {
 
 /** One part of reading the form: what the user can fix fails as a `FormError`; anything else is a fault in MyCal. */
 export const part = <A>(read: () => A): Effect.Effect<A, FormError> =>
-  Effect.try({ try: read, catch: (error) => error }).pipe(
-    Effect.catch((error) => (error instanceof FormError ? Effect.fail(error) : Effect.die(error))),
+  Effect.sync(read).pipe(
+    Effect.catchDefect((defect) => (defect instanceof FormError ? Effect.fail(defect) : Effect.die(defect))),
   )
 
 /** The guest list with one more address. Throws a message for the user when it is no mail address. */

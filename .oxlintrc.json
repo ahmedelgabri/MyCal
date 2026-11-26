@@ -59,7 +59,10 @@
     // Vitest's default timeout is enough for unit tests.
     "vitest/require-test-timeout": "off",
     // Contradicts unicorn/prefer-top-level-await, which stays on; nothing here is loaded with require().
-    "node/no-top-level-await": "off"
+    "node/no-top-level-await": "off",
+    // Contradicts Effect's missingReturnYieldStar, which stays on: an Effect that never succeeds is
+    // `return yield*`, also in a generator that otherwise returns nothing.
+    "typescript/consistent-return": "off"
   },
   "overrides": [
     {

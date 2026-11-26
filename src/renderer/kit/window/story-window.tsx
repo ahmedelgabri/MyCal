@@ -1,6 +1,6 @@
 import { useAtomSet, useAtomValue } from '@effect/atom-react'
 import { cn } from 'cn'
-import { Deferred, Effect, FiberHandle } from 'effect'
+import { Data, Deferred, Effect, FiberHandle } from 'effect'
 import { Atom } from 'effect/reactivity'
 import { useRef, useState } from 'react'
 import type { ComponentProps, CSSProperties, JSX, ReactNode, RefObject } from 'react'
@@ -29,6 +29,8 @@ import type { ShownDates } from './TopBar'
 type Listed = Parameters<typeof sidebarGroups>[0]
 
 const nothing = (): undefined => undefined
+
+class NoFirstReport extends Data.TaggedError('NoFirstReport')<{ message: string }> {}
 
 /** How long a story waits for its calendar to report the dates it shows, before it fails. */
 const FIRST_REPORT_MS = 5000
@@ -78,7 +80,10 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
     return Deferred.await(drawn).pipe(
       Effect.timeoutOrElse({
         duration: FIRST_REPORT_MS,
-        orElse: () => Effect.fail(new Error(`The calendar did not report its dates within ${FIRST_REPORT_MS} ms`)),
+        orElse: () =>
+          Effect.fail(
+            new NoFirstReport({ message: `The calendar did not report its dates within ${FIRST_REPORT_MS} ms` }),
+          ),
       }),
       // Outside React's own drawing, as a click would come; the day after the new view is laid out, since
       // the year view finds a year by where its January is drawn.

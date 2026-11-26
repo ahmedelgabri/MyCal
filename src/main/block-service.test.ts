@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 
+import { Offline } from '../shared/errors'
 import { createBlockService, type Writer } from './block-service'
 import { createLinkStore } from './blocks'
 
@@ -17,7 +18,7 @@ const writer = (deleteEvent: Writer['delete']): Writer => ({
 })
 
 const deletes = writer(() => Effect.void)
-const refuses = writer(() => Effect.fail(new Error('No connection')))
+const refuses = writer(() => Effect.fail(new Offline({ message: 'No connection' })))
 
 /** Every calendar deletes its block but "me/me", which has no connection. */
 const meRefuses = (sourceId: string): Writer => (sourceId === 'me/me' ? refuses : deletes)

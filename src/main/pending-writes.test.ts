@@ -112,10 +112,10 @@ function account(options: { refusesCreates?: boolean } = {}): {
     online: true,
     sent: [] as string[],
     perform: (write: PendingWrite): Effect.Effect<void, unknown> =>
-      Effect.suspend(() => {
+      Effect.suspend((): Effect.Effect<void, Offline | ApiError> => {
         if (!state.online) return Effect.fail(new Offline({ message: 'fetch failed' }))
         if (options.refusesCreates === true && write.kind === 'create') {
-          return Effect.fail(new Error('Google Calendar: Forbidden (error 403)'))
+          return Effect.fail(new ApiError({ status: 403, message: 'Google Calendar: Forbidden (error 403)' }))
         }
         state.sent.push(write.kind)
         return Effect.void
@@ -289,7 +289,7 @@ function settlingAccount(): {
             tempId: 'pending-1',
             fields: { ...fields, location: `try ${state.tries.length}` },
           })
-        if (!state.online) yield* Effect.fail(new Offline({ message: 'fetch failed' }))
+        if (!state.online) return yield* Effect.fail(new Offline({ message: 'fetch failed' }))
       }),
   }
   return state

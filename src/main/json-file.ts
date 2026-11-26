@@ -1,24 +1,32 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { Effect, Option, Schema, Semaphore } from 'effect'
+import { Data, Effect, Option, Schema, Semaphore } from 'effect'
 
 import { StoreFailed } from '../shared/errors'
 import { errorMessage } from './settle'
 
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT'
 
+/** There is no file yet: the caller starts from nothing. */
+class NoFile extends Data.TaggedError('NoFile') {}
+
 /**
  * A JSON file as `schema` reads it, or none when there is no file. One MyCal cannot read, or of another
  * shape, is StoreFailed.
  */
 export const readJson = <A>(file: string, schema: Schema.Decoder<A>): Effect.Effect<Option.Option<A>, StoreFailed> =>
-  Effect.tryPromise({ try: async () => fs.readFile(file, 'utf8'), catch: (error) => error }).pipe(
-    Effect.flatMap((text) => Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(text)),
-    Effect.map(Option.some),
-    Effect.catch((error) =>
-      missing(error) ? Effect.succeedNone : Effect.fail(new StoreFailed({ file, message: errorMessage(error) })),
+  Effect.tryPromise({
+    try: async () => fs.readFile(file, 'utf8'),
+    catch: (error) => (missing(error) ? new NoFile() : new StoreFailed({ file, message: errorMessage(error) })),
+  }).pipe(
+    Effect.flatMap((text) =>
+      Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(text).pipe(
+        Effect.mapError((error) => new StoreFailed({ file, message: errorMessage(error) })),
+      ),
     ),
+    Effect.map(Option.some),
+    Effect.catchTag('NoFile', () => Effect.succeedNone),
   )
 
 export interface JsonFile<T> {

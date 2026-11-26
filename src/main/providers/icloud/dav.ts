@@ -22,8 +22,8 @@ const isICloudError = (error: unknown): error is ICloudError =>
  * account allows fails the effect; anything else is a fault in MyCal.
  */
 export const known = <A>(run: () => A): Effect.Effect<A, ICloudError> =>
-  Effect.try({ try: run, catch: (error) => error }).pipe(
-    Effect.catch((error) => (isICloudError(error) ? Effect.fail(error) : Effect.die(error))),
+  Effect.sync(run).pipe(
+    Effect.catchDefect((defect) => (isICloudError(defect) ? Effect.fail(defect) : Effect.die(defect))),
   )
 
 /** Lets go of a response's body that MyCal does not read, so its connection is free again. */

@@ -814,7 +814,7 @@ export function createGoogle(
         const event = yield* getJson<GoogleEvent>(url, accessToken)
         const guests = event.attendees ?? []
         if (!guests.some((a) => a.self === true)) {
-          yield* new NotAGuest({ message: 'You are not on the guest list of this event.' })
+          return yield* new NotAGuest({ message: 'You are not on the guest list of this event.' })
         }
         const attendees = guests.map((attendee) =>
           attendee.self === true
