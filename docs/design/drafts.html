@@ -674,27 +674,6 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
 
 
 
-  <section class="shot" id="motion">
-    <h2>Motion: switches, and another week</h2>
-    <p>Two kinds of motion that MyCal does not have yet: the calendar check and the segmented switch as they change, and the calendar from week to week. The other motion is built; see the mockup.</p>
-    <div class="mo-bar">
-      <label>Animations</label><div class="seg" id="mo-mode"><button data-v="system" aria-pressed="true">Follow macOS</button><button data-v="on" aria-pressed="false">On</button><button data-v="off" aria-pressed="false">Off</button></div>
-      <label>Feel</label><div class="seg" id="mo-feel"><button data-v="natural" aria-pressed="true">Natural</button><button data-v="snappy" aria-pressed="false">Snappy</button></div>
-    </div>
-    <div class="mo-grid">
-      <figure class="mo"><div class="backdrop mo-stage">
-        <div class="mo-ctl">
-          <div data-flip><span class="toggle on"></span>All day</div>
-          <div data-flip style="--ev:var(--ev-green)"><span class="check"><svg viewBox="0 0 16 16"><use href="#i-check"/></svg></span>Team offsites</div>
-          <div class="seg mo-seg" style="--i:1;cursor:pointer"><i></i><button>Day</button><button class="cur">Week</button><button>Month</button></div>
-        </div>
-      </div><figcaption><b>Switches.</b>Click each one. The answer to a click is always the shortest motion. Today only the switch moves; the calendar check and the segmented switch change at once.</figcaption></figure>
-      <figure class="mo"><div class="backdrop mo-stage">
-        <div class="mo-nav"><b id="mo-wk-name"></b><button class="btn icon" data-step="-1"><svg class="i"><use href="#i-chev-l"/></svg></button><button class="btn icon" data-step="1"><svg class="i"><use href="#i-chev-r"/></svg></button></div>
-        <div class="mo-week"><div class="mo-strip" id="mo-strip" style="--i:1"></div></div>
-      </div><figcaption><b>Another week.</b>Use the arrows. The days travel in the direction of time. With animations off, the week is replaced in place.</figcaption></figure>
-    </div>
-  </section>
 
   <section class="shot" id="forms">
     <h2>The event form</h2>
@@ -894,57 +873,6 @@ const tightGrid = (days) => hourLabels(-9, 'alt') + hourLabels(0) +
   days.map((html, d) => `<div class="col ${d === 4 ? 'today' : ''}">${shade}${html}</div>`).join('')
 document.getElementById('tight-grid').innerHTML = tightGrid(TIGHT.map(([html]) => html))
 
-{
-  const mq = matchMedia('(prefers-reduced-motion: reduce)')
-  const state = { mode: 'system', feel: 'natural' }
-  const apply = () => {
-    const off = state.mode === 'off' || (state.mode === 'system' && mq.matches)
-    root.dataset.motion = off ? 'off' : 'on'
-    root.dataset.speed = state.feel
-    document.getElementById('mo-feel').classList.toggle('dim', off)
-  }
-  for (const [id, key] of [['mo-mode', 'mode'], ['mo-feel', 'feel']]) {
-    const group = document.getElementById(id)
-    group.addEventListener('click', (e) => {
-      const button = e.target.closest('button')
-      if (!button) return
-      for (const b of group.children) b.setAttribute('aria-pressed', String(b === button))
-      state[key] = button.dataset.v
-      apply()
-    })
-  }
-  mq.addEventListener('change', apply)
-  for (const item of document.querySelectorAll('[data-flip]'))
-    item.addEventListener('click', () => {
-      const part = item.firstElementChild
-      part.classList.toggle(part.classList.contains('toggle') ? 'on' : 'off')
-    })
-  const seg = document.querySelector('.mo-seg')
-  seg.addEventListener('click', (e) => {
-    const buttons = [...seg.querySelectorAll('button')]
-    const at = buttons.indexOf(e.target.closest('button'))
-    if (at < 0) return
-    seg.style.setProperty('--i', at)
-    buttons.forEach((b, i) => b.classList.toggle('cur', i === at))
-  })
-  const WEEKS = [['9 to 15 November', 9], ['16 to 22 November', 16], ['23 to 29 November', 23], ['30 November to 6 December', 30], ['7 to 13 December', 7]]
-  const COLORS = ['blue', 'green', 'red', 'violet']
-  const strip = document.getElementById('mo-strip')
-  strip.innerHTML = WEEKS.map(([, first], w) => `<div class="mo-wk">${[0, 1, 2, 3, 4, 5, 6].map((d) => {
-    const n = (w * 7 + d * 3) % 5
-    const day = ((first + d - 1) % 30) + 1
-    return `<div>${day}${n < 3 ? `<span style="--ev:var(--ev-${COLORS[(w + d) % 4]});top:${34 + n * 38}px;height:${30 + ((w + d) % 3) * 16}px"></span>` : ''}</div>`
-  }).join('')}</div>`).join('')
-  let week = 2
-  const show = () => {
-    strip.style.setProperty('--i', week)
-    document.getElementById('mo-wk-name').textContent = WEEKS[week][0]
-    strip.classList.remove('flash'); void strip.offsetWidth; strip.classList.add('flash')
-  }
-  for (const b of document.querySelectorAll('[data-step]'))
-    b.addEventListener('click', () => { week = Math.max(0, Math.min(WEEKS.length - 1, week + Number(b.dataset.step))); show() })
-  show(); apply()
-}
 </script>
 </body>
 </html>

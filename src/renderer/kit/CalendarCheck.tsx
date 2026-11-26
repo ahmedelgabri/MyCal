@@ -43,10 +43,11 @@ export function CalendarCheck({
       <input type="checkbox" className="sr-only" checked={checked} onChange={onChange} />
       <span
         aria-hidden
-        className="grid size-3.5 shrink-0 place-items-center rounded-(--mc-check-r) text-white"
-        style={checked ? { background: color } : { boxShadow: `inset 0 0 0 1.5px ${color}` }}
+        data-checked={checked || undefined}
+        className="mc-check grid size-3.5 shrink-0 place-items-center rounded-(--mc-check-r) text-white"
+        style={{ background: checked ? color : 'transparent', boxShadow: `inset 0 0 0 1.5px ${color}` }}
       >
-        {checked && <Tick className="size-2.5 stroke-[2.2]" />}
+        <Tick className="size-2.5 stroke-[2.2]" />
       </span>
     </>
   )

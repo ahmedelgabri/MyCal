@@ -70,17 +70,23 @@ export function Segmented<Value extends string>({
       value={value}
       onValueChange={onChange}
       className={cn(
-        'inline-flex gap-0.5 rounded-(--mc-r-m) bg-(--mc-field) p-0.5 text-(length:--mc-control-text)',
+        'mc-seg relative inline-flex gap-0.5 rounded-(--mc-r-m) bg-(--mc-field) p-0.5 text-(length:--mc-control-text)',
         small && 'text-xs',
         className,
       )}
     >
+      {options.some((option) => option.value === value) && (
+        <span
+          aria-hidden
+          className="mc-seg-thumb absolute rounded-[calc(var(--mc-r-m)-2px)] bg-(--mc-surface) shadow-[0_0_0_1px_var(--mc-line-strong)]"
+        />
+      )}
       {options.map((option) => (
         <Radio.Root
           key={option.value}
           value={option.value}
           className={cn(
-            'flex h-[calc(var(--mc-control-h)-4px)] items-center rounded-[calc(var(--mc-r-m)-2px)] px-2.5 text-(--mc-text-2) outline-none select-none focus-visible:ring-2 focus-visible:ring-(--mc-ring) data-checked:bg-(--mc-surface) data-checked:font-medium data-checked:text-(--mc-text) data-checked:shadow-[0_0_0_1px_var(--mc-line-strong)]',
+            'relative flex h-[calc(var(--mc-control-h)-4px)] items-center justify-center rounded-[calc(var(--mc-r-m)-2px)] px-2.5 whitespace-nowrap text-(--mc-text-2) outline-none select-none focus-visible:ring-2 focus-visible:ring-(--mc-ring) data-checked:font-medium data-checked:text-(--mc-text)',
             small && 'h-auto px-2 py-0.5',
           )}
         >

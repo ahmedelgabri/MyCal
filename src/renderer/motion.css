@@ -108,3 +108,39 @@
   transition-duration: calc(var(--mc-d-move) * var(--mc-k) * 0.5);
   transition-timing-function: var(--mc-e-move);
 }
+
+/* A check fills with its color as its tick grows; with no movement, the tick only fades in. */
+.mc-check {
+  transition: background-color calc(var(--mc-d-out) * var(--mc-k)) linear;
+}
+
+.mc-check > svg {
+  transition:
+    scale calc(var(--mc-d-move) * var(--mc-k)) var(--mc-e-in),
+    opacity calc(var(--mc-d-in) * var(--mc-k) * 0.6) linear;
+}
+
+.mc-check:not([data-checked]) > svg {
+  scale: 0;
+  opacity: 0;
+}
+
+/*
+ * The piece under the chosen word of a segmented switch travels to the next one. It is anchored to the
+ * chosen word, so it takes that word's place and width; the name is scoped to each switch.
+ */
+.mc-seg {
+  anchor-scope: --mc-seg-on;
+}
+
+.mc-seg > [data-checked] {
+  anchor-name: --mc-seg-on;
+}
+
+.mc-seg-thumb {
+  position-anchor: --mc-seg-on;
+  inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+  transition-property: inset;
+  transition-duration: calc(var(--mc-d-move) * var(--mc-k) * 0.7);
+  transition-timing-function: var(--mc-e-move);
+}
