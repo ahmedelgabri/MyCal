@@ -15,6 +15,14 @@ const grants = (...privileges: string[]): string =>
   `<d:current-user-privilege-set>${privileges.map((name) => `<d:privilege><${name}/></d:privilege>`).join('')}</d:current-user-privilege-set>`
 const davDate = (instant: string): string => instant.replaceAll(/[-:]|\.\d{3}/gu, '')
 
+function inTimeRange(body: string, start: string, end: string): boolean {
+  // The fixture leaves expansion to the client for series, and filters simple UTC events like a ranged report.
+  if (/^(?:RRULE|RDATE|RECURRENCE-ID)[;:]/mu.test(body)) return true
+  const from = /^DTSTART:(\d{8}T\d{6}Z)\r?$/mu.exec(body)?.[1]
+  const to = /^DTEND:(\d{8}T\d{6}Z)\r?$/mu.exec(body)?.[1]
+  return from === undefined || to === undefined || (from < end && to > start)
+}
+
 export const icsEvent = (uid: string, title: string, start: string, end: string, ...extra: string[]): string =>
   [
     'BEGIN:VCALENDAR',
@@ -167,10 +175,8 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     }
     const query = await read(req)
     if (state.sync && url === collection && syncReport(query, collection, send)) return
-    if (
-      !query.includes('<c:calendar-data/>') ||
-      !/<c:time-range start="\d{8}T\d{6}Z" end="\d{8}T\d{6}Z"/u.test(query)
-    ) {
+    const [, start, end] = /<c:time-range start="(\d{8}T\d{6}Z)" end="(\d{8}T\d{6}Z)"/u.exec(query) ?? []
+    if (!query.includes('<c:calendar-data/>') || start === undefined || end === undefined) {
       send(400)
       return
     }
@@ -183,7 +189,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
       url === readOnly
         ? []
         : [...resources]
-            .filter(([name]) => name.includes('/') === !!prefix)
+            .filter(([name, event]) => name.includes('/') === !!prefix && inTimeRange(event.body, start, end))
             .map(([name, event]) =>
               row(
                 `${url}${name.slice(prefix.length)}`,
@@ -200,7 +206,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
       syncRequests.push(token)
       if (state.expireToken || token === '') {
         state.expireToken = false
-        send(403)
+        send(403, '<d:error xmlns:d="DAV:"><d:valid-sync-token/></d:error>')
         return true
       }
       if (state.truncateDelta === true) {

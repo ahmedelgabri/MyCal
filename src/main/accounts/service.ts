@@ -262,8 +262,12 @@ function accountService(
   const dueICloud = new Map<string, { next: number; failures: number }>()
   const polling = new Set<string>()
   const pollMs = icloud?.pollMs ?? 5 * 60_000
+  const fullSnapshots = new Map<string, number>()
+  const unreadableCounts = new Map<string, number>()
   const resetICloudPoll = (accountId: string): void => {
-    for (const sourceId of dueICloud.keys()) if (sourceId.startsWith(`${accountId}/`)) dueICloud.delete(sourceId)
+    for (const state of [dueICloud, fullSnapshots, unreadableCounts]) {
+      for (const sourceId of state.keys()) if (sourceId.startsWith(`${accountId}/`)) state.delete(sourceId)
+    }
   }
   // Serialize iCloud requests with cache commits and disconnect so a late reply cannot restore stale data.
   const exclusive = <A, E>(accountId: string, effect: Effect.Effect<A, E>): Effect.Effect<A, E> => {
@@ -563,19 +567,19 @@ function accountService(
       )
     })
 
-  const unreadableCounts = new Map<string, number>()
   const storeRange = (
     sourceId: string,
     range: TimeRange,
     fresh: FetchedEvents,
     token?: string | null,
+    snapshot = false,
   ): Effect.Effect<boolean, StoreFailed> =>
     stored.write(sourceId, range, fresh.events, Date.now(), token, fresh.unreadable).pipe(
       Effect.map((changed) => {
         const count = fresh.unreadable?.length ?? 0
         const old = unreadableCounts.get(sourceId) ?? 0
         if (count > 0) unreadableCounts.set(sourceId, count)
-        else if (token !== undefined) unreadableCounts.delete(sourceId)
+        else if (snapshot || token !== undefined) unreadableCounts.delete(sourceId)
         return changed || old !== (unreadableCounts.get(sourceId) ?? 0)
       }),
     )
@@ -607,7 +611,7 @@ function accountService(
       account.id,
       fetchRange(account, calendar, sourceId, range).pipe(
         Effect.flatMap((fresh) =>
-          storeRange(sourceId, range, fresh).pipe(
+          storeRange(sourceId, range, fresh, undefined, saveToken).pipe(
             Effect.tap(() =>
               !saveToken || account.provider === 'icloud'
                 ? Effect.void
@@ -647,7 +651,8 @@ function accountService(
     return exclusive(
       account.id,
       Effect.gen(function* () {
-        const cursor = force ? null : yield* stored.syncToken(sourceId)
+        const expired = Date.now() - (fullSnapshots.get(sourceId) ?? 0) >= FILL.everyMs
+        const cursor = force || expired ? null : yield* stored.syncToken(sourceId)
         if (
           cursor?.range.start.getTime() === range.start.getTime() &&
           cursor.range.end.getTime() === range.end.getTime()
@@ -664,7 +669,9 @@ function accountService(
           const fresh = await client.read(calendar.id, sourceId, readRange)
           return { token, fresh, readRange }
         })
-        return yield* storeRange(sourceId, snapshot.readRange, snapshot.fresh, snapshot.token)
+        const changed = yield* storeRange(sourceId, snapshot.readRange, snapshot.fresh, snapshot.token)
+        if (snapshot.token !== null) fullSnapshots.set(sourceId, Date.now())
+        return changed
       }),
     )
   }

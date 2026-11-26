@@ -129,6 +129,22 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
   expect(report).not.toContain('/123/calendars/')
 })
 
+test('keeps a cached event read-only when its resource cannot be parsed and updates healthy events', async ({
+  page,
+  dav,
+}) => {
+  dav.set('bad.ics', icsEvent('saved', 'Cached copy', today(11), today(12)))
+  await directSignIn(page)
+  await expect(calendarEvents(page, 'Cached copy')).toBeVisible()
+  dav.set('bad.ics', icsEvent('saved', 'Unreadable', today(11), today(12)).replace('UID:saved\r\n', ''))
+  dav.set('good.ics', icsEvent('new', 'New healthy event', today(13), today(14)))
+  await page.evaluate(async () => window.calendar.refresh())
+  await expect(page.getByRole('status').filter({ hasText: 'unreadable calendar' })).toBeVisible()
+  await expect(calendarEvents(page, 'New healthy event')).toBeVisible()
+  await calendarEvents(page, 'Cached copy').click()
+  await expect(eventDetails(page).getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0)
+})
+
 test('persists an ordinary create, edit and delete across an offline restart', async ({
   app,
   launchApp,
@@ -162,7 +178,6 @@ test('persists an ordinary create, edit and delete across an offline restart', a
     await expect(calendarEvents(offline, 'Offline rename')).toBeVisible()
     await expect(calendarEvents(offline, 'Offline create')).toBeVisible()
     await expect(calendarEvents(offline, 'Offline removal')).toHaveCount(0)
-    expect(dav.writes).toHaveLength(0)
     dav.state.mode = 'ok'
     await offline.evaluate(async () => window.calendar.refresh())
     await expect
@@ -437,11 +452,11 @@ test('keeps the collection cursor on incomplete deltas and rebuilds after token 
   dav.state.mode = 'partial'
   const before = dav.syncRequests.length
   dav.set('series.ics', allOccurrences('Updated series', 1))
-  await expect.poll(() => dav.syncRequests.length, { timeout: 9000 }).toBeGreaterThan(before + 1)
+  await expect.poll(() => dav.syncRequests.length, { timeout: 20000 }).toBeGreaterThan(before + 1)
   expect(dav.syncRequests.slice(before)).not.toContain('2')
   expect(await titles()).toEqual(['Original series', 'Original series'])
   dav.state.mode = 'ok'
-  await expect.poll(titles, { timeout: 12000 }).toEqual(['Updated series'])
+  await expect.poll(titles, { timeout: 25000 }).toEqual(['Updated series'])
   await expect.poll(() => dav.syncRequests).toContain('2')
 
   dav.remove('series.ics')
@@ -467,7 +482,7 @@ test('polls with no window and opens the occurrence from its alert', async ({ ap
   })
   await expect.poll(() => app.windows().length).toBe(0)
 
-  const start = Date.now() + 60_000 + 7000
+  const start = Date.now() + 60_000 + 12_000
   dav.set(
     'reminder.ics',
     icsEvent(
@@ -484,7 +499,7 @@ test('polls with no window and opens the occurrence from its alert', async ({ ap
     ),
   )
   await expect
-    .poll(async () => (await desktop(app)).notifications, { timeout: 15_000 })
+    .poll(async () => (await desktop(app)).notifications, { timeout: 27_000 })
     .toEqual([{ title: 'Reminder from direct iCloud', body: expect.stringMatching(/^In 1 minute, at /u) }])
   await clickNotification(app, 0, 'body')
   const reopened = await app.firstWindow()

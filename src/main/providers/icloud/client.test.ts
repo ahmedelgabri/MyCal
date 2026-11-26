@@ -168,22 +168,46 @@ it('does not confirm or retry a lost create when only the UID matches on read-ba
   expect(fake.writes).toHaveLength(1)
 })
 
-it('checks a queued edit against its original identity and never resends a journaled mutation', async () => {
-  const { fake, client, own, first } = await setup()
-  fake.set('one.ics', appointment('Original'))
-  const event = await first()
+type RenameIntent = Extract<Parameters<ICloudClient['prepareOrdinary']>[2], { kind: 'update' }>
+
+async function prepareQueuedRename(): Promise<
+  Setup & {
+    event: CalendarEvent
+    intent: RenameIntent
+    prepared: Awaited<ReturnType<ICloudClient['prepareOrdinary']>>
+    attempt: NonNullable<Parameters<ICloudClient['prepareOrdinary']>[3]>
+  }
+> {
+  const env = await setup()
+  env.fake.set('one.ics', appointment('Original'))
+  const event = await env.first()
   const intent = { kind: 'update' as const, uid: 'event-uid', change: rename(event, 'Queued title') }
-  const prepared = await client.prepareOrdinary(own.id, event.sourceId, intent)
+  const prepared = await env.client.prepareOrdinary(env.own.id, event.sourceId, intent)
   assert.ok(prepared.attempt)
+  return { ...env, event, intent, prepared, attempt: prepared.attempt }
+}
+
+it('checks a queued edit against its original identity and never resends a journaled mutation', async () => {
+  const { fake, client, own, event, intent, prepared, attempt } = await prepareQueuedRename()
   fake.state.loseWrite = true
   await expect(prepared.run()).resolves.toMatchObject({ title: 'Queued title' })
   const restarted = await openICloud(account, client.principalId, fake.fetchDAV)
-  const check = await restarted.prepareOrdinary(own.id, event.sourceId, intent, prepared.attempt)
+  const check = await restarted.prepareOrdinary(own.id, event.sourceId, intent, attempt)
   await expect(check.run()).resolves.toMatchObject({ title: 'Queued title' })
   fake.set('one.ics', appointment('External edit', 'ORGANIZER:mailto:host@example.test'))
-  const changed = await restarted.prepareOrdinary(own.id, event.sourceId, intent, prepared.attempt)
+  const changed = await restarted.prepareOrdinary(own.id, event.sourceId, intent, attempt)
   await expect(changed.run()).rejects.toThrow('may have applied')
   expect(fake.writes).toHaveLength(1)
+})
+
+it('does not infer a safe retry from a 503 response and an unchanged resource', async () => {
+  const { fake, client, own, first, event, intent, prepared, attempt } = await prepareQueuedRename()
+  fake.state.refuseNextWrite = 503
+  await expect(prepared.run()).rejects.toThrow('may have applied')
+  const recheck = await client.prepareOrdinary(own.id, event.sourceId, intent, attempt)
+  await expect(recheck.run()).rejects.toThrow('may have applied')
+  expect(fake.writes).toHaveLength(1)
+  expect((await first()).title).toBe('Original')
 })
 
 it('does not send a mutation after the caller interrupts a request during the precondition read', async () => {

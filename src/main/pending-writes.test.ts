@@ -142,6 +142,37 @@ describe('write queue', () => {
     }),
   )
 
+  it.effect('lets other accounts drain past offline iCloud and retains a named failure until dismissed', () =>
+    Effect.gen(function* () {
+      const sourceId = 'icloud:personal/calendar'
+      const icloud: PendingWrite = { ...create, sourceId, icloud: { uid: 'dentist' } }
+      let failure = new Offline({ message: 'Offline' }) as Offline | ApiError
+      const sent: string[] = []
+      const { queue } = queueWith((write) =>
+        write.icloud === undefined
+          ? Effect.sync(() => {
+              sent.push(write.kind)
+            })
+          : Effect.fail(failure),
+      )
+      yield* queue.add(icloud)
+      yield* queue.add(remove)
+      yield* queue.drain
+      expect(sent).toEqual(['delete'])
+      expect(yield* queue.pending()).toEqual([icloud])
+      yield* queue.dismissIssue(1)
+      expect(yield* queue.pending()).toEqual([icloud])
+      failure = new ApiError({ status: 0, message: 'iCloud may have applied this change.' })
+      yield* queue.drain
+      expect(yield* queue.pending()).toEqual([])
+      expect(yield* queue.issues()).toEqual([
+        { writeIssue: 1, sourceId, message: '“Dentist”: iCloud may have applied this change.' },
+      ])
+      yield* queue.dismissIssue(1)
+      expect(yield* queue.issues()).toEqual([])
+    }),
+  )
+
   it.effect('drops a write the account refuses, says why, and goes on with the next', () =>
     Effect.gen(function* () {
       const google = account({ refusesCreates: true })
