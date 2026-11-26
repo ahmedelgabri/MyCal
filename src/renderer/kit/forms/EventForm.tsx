@@ -547,7 +547,11 @@ export function EventForm({
   const save = (): void => {
     try {
       const invites = canInvite ? {} : { guests: [], guestDraft: '' }
-      close({ sourceId, fields: fieldsFromForm({ ...values, ...invites, kind, allDay }) })
+      const fields = fieldsFromForm({ ...values, ...invites, kind, allDay })
+      if (isICloudSource(sourceId) && values.repeat !== 'none' && (fields.guests?.length ?? 0) > 0) {
+        throw new FormError('repeat', 'iCloud meetings with guests cannot repeat in MyCal.')
+      }
+      close({ sourceId, fields })
     } catch (err) {
       setError(err instanceof FormError ? err : new FormError('ends', (err as Error).message))
     }

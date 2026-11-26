@@ -1,3 +1,4 @@
+import { canReplyTo, isICloudSource } from '../shared/sources'
 import type { CalendarEvent } from '../shared/types'
 
 export interface Stacked {
@@ -25,8 +26,7 @@ interface Options {
  * when they are at the same time and either have the same iCalendar UID, as each guest's copy of an
  * invitation has, or one is a block MyCal made for the other.
  *
- * On top goes an original over its blocks, then a copy the user can edit, then the calendar listed
- * first in the sidebar.
+ * Prefer an original, then an iCloud copy that can reply, then an editable copy or sidebar order.
  */
 export function stackCopies(events: CalendarEvent[], { colorOf, orderOf }: Options): Stacked[] {
   // Each event starts as its own group; copies are merged into the group of the first one found.
@@ -57,6 +57,7 @@ export function stackCopies(events: CalendarEvent[], { colorOf, orderOf }: Optio
 
   const rank = (event: CalendarEvent): number[] => [
     event.blockOf ? 1 : 0,
+    isICloudSource(event.sourceId) && canReplyTo(event) ? 0 : 1,
     event.editable ? 0 : 1,
     orderOf(event.sourceId),
   ]

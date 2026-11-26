@@ -519,6 +519,9 @@ button.sync-status:hover {
 }
 
 .account-warning {
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
   width: 18px;
   height: 18px;
   margin-right: 2px;
@@ -958,6 +961,10 @@ a:not([class]) {
 
 .account-header .account-remove:nth-last-child(3) {
   inset-inline-end: 48px;
+}
+
+.account-header:has(.account-warning) {
+  padding-inline-end: 72px;
 }
 
 /* A folded list would look like an account with no calendars: its button stays in view and says otherwise. */

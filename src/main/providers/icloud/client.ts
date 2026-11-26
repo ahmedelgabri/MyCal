@@ -400,7 +400,10 @@ export async function openICloud(
     const calendar = await collection(calendarId, true)
     if (!calendar.calendar.writable) throw unsupported('This iCloud calendar does not allow adding events.')
     const permissions = await access(calendar)
-    if ((fields.guests?.length ?? 0) > 0 && (!permissions.organize || fields.notifyGuests !== true || fields.repeat)) {
+    if ((fields.guests?.length ?? 0) > 0 && fields.repeat) {
+      throw unsupported('iCloud meetings with guests cannot repeat in MyCal.')
+    }
+    if ((fields.guests?.length ?? 0) > 0 && (!permissions.organize || fields.notifyGuests !== true)) {
       throw unsupported('This iCloud calendar cannot send these invitations from MyCal.')
     }
     const uid = keepUid && imported ? imported.uid : randomUUID()

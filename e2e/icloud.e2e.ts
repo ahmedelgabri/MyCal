@@ -96,7 +96,7 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
   await expect(page.getByText(`${EMAIL_ICLOUD} is signed out.`)).toBeVisible()
   dav.state.mode = 'ok'
   dav.state.principal = '/345/'
-  await page.getByRole('button', { name: 'Sign in again' }).click()
+  await page.getByRole('button', { name: `Reconnect ${EMAIL_ICLOUD}` }).click()
   const reconnect = page.getByRole('dialog', { name: 'Reconnect iCloud' })
   await reconnect.getByLabel('App-specific password').fill(PASSWORD_ICLOUD)
   await reconnect.getByRole('button', { name: 'Connect to iCloud' }).click()
@@ -272,8 +272,12 @@ test('answers the direct account copy and sends one conditional write even when 
     ),
   )
   await directSignIn(page)
-  await page.getByRole('checkbox', { name: 'Home' }).click()
-  await event.click()
+  await expect(page.getByRole('checkbox', { name: 'Home' })).toBeChecked()
+  await expect(event).toHaveCount(2)
+  const box = await event.first().boundingBox()
+  assert.ok(box)
+  const clickStack = async (): Promise<void> => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await clickStack()
   await expect(page.getByText('Reply as alias@example.test')).toBeVisible()
   dav.state.loseWrite = true
   await page.getByRole('radiogroup', { name: 'Going?' }).getByRole('radio', { name: 'Yes' }).click()
@@ -290,7 +294,7 @@ test('answers the direct account copy and sends one conditional write even when 
   expect(dav.writes).toHaveLength(1)
   expect(dav.writes[0]?.condition).toBe('"1"')
 
-  await event.click()
+  await clickStack()
   dav.state.mode = 'offline'
   await page.getByRole('radiogroup', { name: 'Going?' }).getByRole('radio', { name: 'Maybe' }).click()
   await expect(page.locator('#toast')).toContainText('No response from iCloud')
@@ -308,6 +312,11 @@ test('uses advertised iCloud scheduling for organizer actions without a silent o
   await form.getByLabel('Add a guest').fill('keep@example.test')
   await form.getByLabel('Add a guest').press('Enter')
   await form.getByLabel('Add a guest').fill('remove@example.test')
+  await pick(form, 'Repeat', 'Every week')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form.getByText('iCloud meetings with guests cannot repeat in MyCal.')).toBeVisible()
+  await expect(form.getByPlaceholder('Add title')).toHaveValue('Organized in MyCal')
+  await pick(form, 'Repeat', 'Does not repeat')
   await form.getByRole('button', { name: 'Save' }).click()
   const invite = page.getByRole('dialog', { name: 'Invite guests to this iCloud meeting?' })
   await expect(invite.getByText('iCloud may notify', { exact: false })).toBeVisible()

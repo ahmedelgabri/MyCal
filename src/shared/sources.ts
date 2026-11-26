@@ -1,4 +1,4 @@
-import type { CalendarEvent } from './types'
+import type { CalendarEvent, Provider } from './types'
 
 /**
  * Source IDs are `<account id>/<calendar id>` for accounts, `mac:<calendar id>` for this Mac and
@@ -10,6 +10,8 @@ export const isMacSource = (sourceId: string): boolean => sourceId.startsWith('m
 export const isFeedSource = (sourceId: string): boolean => sourceId.startsWith('ics:')
 
 export const isICloudSource = (sourceId: string): boolean => sourceId.startsWith('icloud:')
+
+export const PROVIDER_LABELS = { google: 'Google', icloud: 'iCloud' } satisfies Record<Provider, string>
 
 export const canReplyTo = (event: CalendarEvent): boolean =>
   event.response !== undefined &&

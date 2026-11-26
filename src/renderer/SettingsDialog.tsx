@@ -3,6 +3,7 @@ import { Option } from 'effect'
 import { AsyncResult, Atom } from 'effect/reactivity'
 import { useEffect, type JSX } from 'react'
 
+import { PROVIDER_LABELS } from '../shared/sources'
 import type { GoogleClientStatus, MacPlace } from '../shared/types'
 import { askMain } from './asked-list'
 import { openGoogleSetup } from './Dialogs'
@@ -77,7 +78,7 @@ function useAccountLines({ removeAccount, removeFeed }: Removers): AccountLine[]
   return [
     ...accounts.map((account) => ({
       name: account.email,
-      detail: `Google, ${counted(account.calendars.length, 'calendar')}.${account.needsSignIn === true ? ' Signed out.' : ''}`,
+      detail: `${PROVIDER_LABELS[account.provider]}, ${counted(account.calendars.length, 'calendar')}.${account.needsSignIn === true ? ' Signed out.' : ''}`,
       action: {
         label: 'Sign out',
         run: (): void => {

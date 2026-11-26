@@ -15,7 +15,7 @@ export function useStoryListProps(): Omit<CalendarListProps, 'isVisible' | 'colo
     onCollapse: (key) => {
       setCollapsed((now) => (now.includes(key) ? now.filter((k) => k !== key) : [...now, key]))
     },
-    onAddAccount: nothing,
+    onReconnect: nothing,
     onRemoveAccount: nothing,
     onAdd: nothing,
     onRemoveFeed: nothing,

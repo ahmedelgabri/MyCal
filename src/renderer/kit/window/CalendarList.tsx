@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { CSSProperties, JSX, ReactNode } from 'react'
 
+import { PROVIDER_LABELS } from '../../../shared/sources'
 import type {
   AccountCalendar,
   AccountWithCalendars,
@@ -8,7 +9,6 @@ import type {
   Contact,
   MacCalendar,
   MacCalendars,
-  Provider,
   SourceError,
 } from '../../../shared/types'
 import { colorFor, drawable } from '../../colors'
@@ -18,8 +18,6 @@ import type { SidebarGroup } from '../../sidebar-order'
 import { macAccountName } from '../../sources'
 import { ContactLine } from '../forms/ContactLine'
 import { SearchList } from '../SearchList'
-
-const PROVIDER_LABELS: Record<Provider, string> = { google: 'Google', icloud: 'iCloud' }
 
 const belongsTo = (sourceId: string, accountId: string): boolean =>
   sourceId === accountId || sourceId.startsWith(`${accountId}/`)
@@ -34,7 +32,7 @@ export interface CalendarListProps {
   isCollapsed: (key: string) => boolean
   /** Folds an account's list of calendars away, or shows it again. The calendars stay as they are. */
   onCollapse: (key: string) => void
-  onAddAccount: (provider: Provider) => void
+  onReconnect: (account: AccountWithCalendars) => void
   onRemoveAccount: (account: AccountWithCalendars) => void
   /** Opens the steps that add calendars: from this Mac, from Google, or from a link. */
   onAdd: () => void
@@ -238,14 +236,26 @@ function AccountGroup({
       label={PROVIDER_LABELS[account.provider]}
       calendars={calendars.map((c) => ({ ...c, color: c.color ?? colorFor(index) }))}
     >
-      {own.length > 0 && (
+      {account.needsSignIn !== true && own.length > 0 && account.provider === 'icloud' && (
+        <span
+          className="account-warning"
+          role="img"
+          aria-label={own.map((e) => e.message).join('\n')}
+          title={own.map((e) => e.message).join('\n')}
+        >
+          !
+        </span>
+      )}
+      {(account.needsSignIn === true
+        ? account.provider === 'icloud'
+        : own.length > 0 && account.provider === 'google') && (
         <button
           type="button"
           className="account-warning"
-          title={`${own.map((e) => e.message).join('\n')}\n\nClick to sign in again.`}
-          aria-label="Sign in again"
+          title={own.map((e) => e.message).join('\n')}
+          aria-label={`Reconnect ${account.email}`}
           onClick={() => {
-            props.onAddAccount(account.provider)
+            props.onReconnect(account)
           }}
         >
           !

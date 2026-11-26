@@ -28,6 +28,17 @@ describe('stackCopies', () => {
     expect(stack(copies)).toEqual(['2 of home,work,shared', '0 of home,work,shared', '1 of home,work,shared'])
   })
 
+  it('puts the actionable iCloud invitation above an earlier Mac copy', () => {
+    const mac = event('mac:home', { response: 'pending' })
+    const direct = event('icloud:account/cal', { response: 'pending', replyable: true })
+    expect(
+      stackCopies([mac, direct], {
+        colorOf: (item) => item.sourceId,
+        orderOf: (id) => [mac.sourceId, direct.sourceId].indexOf(id),
+      }).map(({ stack: found }) => found?.place),
+    ).toEqual([1, 0])
+  })
+
   it('puts an original over the block MyCal made for it', () => {
     const original = event('home', { id: 'dentist', uid: 'a' })
     const block = event('work', { id: 'busy', uid: 'b', title: 'Busy', blockOf: { sourceId: 'home', id: 'dentist' } })

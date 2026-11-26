@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { JSX } from 'react'
 
-import { isMacSource } from '../../../shared/sources'
+import { isICloudSource, isMacSource, PROVIDER_LABELS } from '../../../shared/sources'
 import type { BlockMode, CalendarChoice } from '../../../shared/types'
 import { blockAction, blockChanges } from '../../block-changes'
 import type { BlockChange } from '../../block-changes'
@@ -95,7 +95,9 @@ interface BlockGroup {
 function blockGroups(calendars: CalendarChoice[]): BlockGroup[] {
   const groups: BlockGroup[] = []
   for (const option of calendarOptions(calendars)) {
-    const provider = isMacSource(option.value) ? 'This Mac' : 'Google'
+    const provider = isMacSource(option.value)
+      ? 'This Mac'
+      : PROVIDER_LABELS[isICloudSource(option.value) ? 'icloud' : 'google']
     // A calendar named without its account, such as another person's, stands under where it is from.
     const name = option.group ?? provider
     const calendar = { sourceId: option.value, name: option.label, color: option.color ?? '' }
