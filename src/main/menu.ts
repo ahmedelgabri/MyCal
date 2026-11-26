@@ -1,6 +1,7 @@
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 
 import { channels } from '../shared/api'
+import { quitCompletely } from './brand'
 
 function send(channel: string, ...args: unknown[]): void {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
@@ -89,6 +90,7 @@ export function installMenu(keys: Record<string, string> = {}): void {
             menuBar.goTo()
           },
         },
+        quitCompletely,
       ],
     },
     {

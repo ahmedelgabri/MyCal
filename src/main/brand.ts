@@ -28,6 +28,20 @@ export function setDockIcon(png: string): void {
   if (!image.isEmpty()) app.dock?.setIcon(image)
 }
 
+/** Ends MyCal, unlike ⌘Q, which sends it to the menu bar. The app menu, the menu bar icon and the Dock offer it. */
+export const quitCompletely: MenuItemConstructorOptions = {
+  id: 'quit-completely',
+  label: 'Quit MyCal Completely',
+  click: () => {
+    app.quit()
+  },
+}
+
+/** The Dock icon's menu. macOS adds its own Quit below, which ends MyCal too. */
+export function setDockMenu(): void {
+  app.dock?.setMenu(Menu.buildFromTemplate([quitCompletely]))
+}
+
 // Kept here so the icon is not removed from the menu bar when nothing else refers to it.
 let menuBarIcon: Tray | undefined
 let openApp = (): void => {
@@ -46,7 +60,7 @@ function drawMenuBarIcon(): void {
       ...(todayItems.length > 0 ? [{ type: 'separator' } as const] : []),
       { label: 'Open MyCal', click: openApp },
       { type: 'separator' },
-      { label: 'Quit MyCal', role: 'quit' },
+      quitCompletely,
     ]),
   )
 }

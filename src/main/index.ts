@@ -4,7 +4,7 @@ import path from 'node:path'
 import { Effect, Fiber } from 'effect'
 import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 
-import { showDockIcon, showMenuBarIcon } from './brand'
+import { setDockMenu, showDockIcon, showMenuBarIcon } from './brand'
 import { openedLink } from './event-links'
 import { openedFile } from './import-files'
 import { registerIpc } from './ipc'
@@ -141,6 +141,7 @@ const start = Effect.gen(function* () {
   // A test run must not change the Dock or the menu bar.
   if (testMode === null) {
     showDockIcon()
+    setDockMenu()
     showMenuBarIcon(openWindow)
   }
   // Opened by macOS at login, MyCal starts in the menu bar only.

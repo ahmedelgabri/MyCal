@@ -1,3 +1,5 @@
+import { once } from 'node:events'
+
 import {
   dragAcrossEmptyTime,
   expect,
@@ -233,7 +235,7 @@ test('keeps the year in view when the window gets wider in the year view', async
   await expect(page.locator('#title')).toHaveText(String(year))
 })
 
-test('closes to the menu bar on ⌘Q and keeps running there', async ({ app, page }) => {
+test('closes to the menu bar on ⌘Q and keeps running there, until quit completely', async ({ app, page }) => {
   await signIn(page)
   await clickMenuItem(app, 'to-menu-bar')
   await expect.poll(() => app.windows().length).toBe(0)
@@ -241,6 +243,10 @@ test('closes to the menu bar on ⌘Q and keeps running there', async ({ app, pag
     electron.emit('activate')
   })
   await (await app.firstWindow()).locator(DAY_NUMBER).first().waitFor()
+
+  const quit = once(app.process(), 'exit')
+  await clickMenuItem(app, 'quit-completely')
+  await quit
 })
 
 test('opens one window when asked for a window twice at once', async ({ app, page }) => {

@@ -157,7 +157,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Background sync | 🧪 | Every minute and at wake, MyCal asks each Google calendar what changed (sync tokens) and stores it, also while it has no window. |
 | Only what changed is drawn again | ✅ | When events change, MyCal changes those on screen and leaves the others as they are, so nothing flickers and an event does not vanish from under the pointer. |
 | Instant edits | ⬜ | Changes show at once and are written in the background; retried offline. |
-| Runs in the menu bar | 🧪 | MyCal has a menu bar icon with Open and Quit; only that Quit ends MyCal. Closing the window keeps it running there, and `⌘Q` ("Close to Menu Bar") also takes it out of the Dock, so waiting changes are sent and the stored events stay fresh. Settings has "Open at login, in the menu bar", off by default. |
+| Runs in the menu bar | 🧪 | MyCal has a menu bar icon with Open and "Quit MyCal Completely", which the app menu and the Dock icon's menu have too; it ends MyCal. Closing the window keeps it running there, and `⌘Q` ("Close to Menu Bar") also takes it out of the Dock, so waiting changes are sent and the stored events stay fresh. Settings has "Open at login, in the menu bar", off by default. |
 | Next event in the menu bar | 🧪 | By the menu bar icon: the next event of today and when it starts, such as "Standup in 12 min"; nothing when no event is left today. The icon's menu lists today's events that have not ended; picking one opens it. Declined events and working locations are left out. All-day events are in the menu when Settings, General says so (off by default). A calendar hidden in the sidebar, or with "Hide from menu bar" in its menu there, is left out. |
 
 ## Sidebar

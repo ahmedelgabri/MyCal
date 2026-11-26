@@ -12,7 +12,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 ## 2026-11-26: ⌘Q sends MyCal to the menu bar
 
-**Decision.** `⌘Q` closes the window and takes MyCal out of the Dock; it keeps running in the menu bar. The app menu calls it "Close to Menu Bar". Only "Quit MyCal" in the menu bar icon's menu ends MyCal; macOS still quits it at logout, and so does Quit from the Dock icon's menu.
+**Decision.** `⌘Q` closes the window and takes MyCal out of the Dock; it keeps running in the menu bar. The app menu calls it "Close to Menu Bar". "Quit MyCal Completely" ends MyCal: in the app menu, the menu bar icon's menu and the Dock icon's menu. macOS still quits it at logout, and so does its own Quit in the Dock icon's menu.
 
 **Why.** MyCal sends waiting changes, keeps the stored events fresh and shows alerts while it runs. A calendar that stops at the usual quit key misses them.
 

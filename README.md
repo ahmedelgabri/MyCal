@@ -215,7 +215,7 @@ MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. 
 
 Good to know:
 
-- **`⌘Q` and closing the window do not quit MyCal.** It stays in the menu bar and keeps syncing; `⌘Q` takes it out of the Dock too. Quit it from the menu bar icon.
+- **`⌘Q` and closing the window do not quit MyCal.** It stays in the menu bar and keeps syncing; `⌘Q` takes it out of the Dock too. "Quit MyCal Completely", in the app menu, the menu bar icon or the Dock icon, ends it.
 - **Without a connection** MyCal shows the events it holds and sends your changes when the connection is back.
 - **Declined invitations** are hidden unless Settings shows them.
 
