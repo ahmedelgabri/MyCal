@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomValue } from '@effect/atom-react'
-import { Option } from 'effect'
+import { Effect, Option } from 'effect'
 import { AsyncResult, Atom } from 'effect/reactivity'
 import { useEffect, type JSX } from 'react'
 
@@ -64,13 +64,16 @@ function actionsFor(store: SettingsStore): SettingsActions {
 const counted = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`
 
 /** What Settings can take away. Each asks first, as the same action in the sidebar does. */
-export interface Removers {
+/** What Settings asks the app to do with accounts. */
+export interface AccountActions {
   removeAccount: (account: { id: string; email: string }) => void
   removeFeed: (feed: { id: string; title: string }) => void
+  /** Adds a Google account, through the Google project just saved. */
+  signInToGoogle: () => void
 }
 
 /** What MyCal reads: each account, the calendars of this Mac, and each calendar from a link. */
-function useAccountLines({ removeAccount, removeFeed }: Removers): AccountLine[] {
+function useAccountLines({ removeAccount, removeFeed }: AccountActions): AccountLine[] {
   const accounts = useAtomValue(accountsAnswer)?.accounts ?? []
   const mac = useAtomValue(macCalendarsAnswer)?.calendars ?? []
   const feeds = useAtomValue(feedsAnswer) ?? []
@@ -144,11 +147,11 @@ function projectLine(status: GoogleClientStatus | undefined): GoogleProjectLine 
 
 function SettingsDialog({
   store,
-  removers,
+  accountActions,
   onClose,
 }: {
   store: SettingsStore
-  removers: Removers
+  accountActions: AccountActions
   onClose: () => void
 }): JSX.Element {
   const actions = actionsFor(store)
@@ -162,11 +165,23 @@ function SettingsDialog({
       actions={{
         ...actions,
         openGoogleSetup: () => {
-          // The row shows the client ID, so it is read again once the form closes.
-          void openGoogleSetup().then(refreshProject)
+          void Effect.runPromise(
+            Effect.promise(openGoogleSetup).pipe(
+              Effect.flatMap((result) =>
+                Effect.sync(() => {
+                  // The row shows the client ID, so it is read again once the form closes.
+                  refreshProject()
+                  if (result === 'saved') {
+                    onClose()
+                    accountActions.signInToGoogle()
+                  }
+                }),
+              ),
+            ),
+          )
         },
       }}
-      accounts={useAccountLines(removers)}
+      accounts={useAccountLines(accountActions)}
       project={projectLine(useGoogleClient())}
       version={AsyncResult.getOrElse(useAtomValue(versionAtom), () => '')}
       onClose={onClose}
@@ -176,13 +191,13 @@ function SettingsDialog({
 
 let isOpen = false
 
-export function openSettings(store: SettingsStore, removers: Removers): void {
+export function openSettings(store: SettingsStore, accountActions: AccountActions): void {
   if (isOpen) return
   isOpen = true
   void openPopup<never>((close) => (
     <SettingsDialog
       store={store}
-      removers={removers}
+      accountActions={accountActions}
       onClose={() => {
         isOpen = false
         close(null)

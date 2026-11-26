@@ -9,7 +9,7 @@ import { EventForm } from './kit/forms/EventForm'
 import type { EditorOptions, EditorResult } from './kit/forms/EventForm'
 import { FormDialog, Question } from './kit/forms/FormDialog'
 import type { Close } from './kit/forms/FormDialog'
-import { GoogleForm } from './kit/forms/GoogleForm'
+import { GoogleForm, type GoogleSetupResult } from './kit/forms/GoogleForm'
 import { ICloudForm } from './kit/forms/ICloudForm'
 import { ImportForm } from './kit/forms/ImportForm'
 import type { ImportChoice, ImportOptions } from './kit/forms/ImportForm'
@@ -152,12 +152,10 @@ export async function openMacRemovalNotice(): Promise<MoveTo | null> {
   return openPopup<MoveTo>((close) => <MacRemovalNotice onAnswer={close} />)
 }
 
-/** Asks for the Google client ID and secret. Resolves true when they were saved or removed. */
-export async function openGoogleSetup(): Promise<boolean> {
+/** Asks for the Google client ID and secret. Resolves with whether they were saved or removed, or null. */
+export async function openGoogleSetup(): Promise<GoogleSetupResult | null> {
   const status = await window.calendar.googleClient()
-  return (
-    (await openPopup<true>((close) => (
-      <GoogleForm status={status} save={async (client) => window.calendar.saveGoogleClient(client)} close={close} />
-    ))) === true
-  )
+  return openPopup<GoogleSetupResult>((close) => (
+    <GoogleForm status={status} save={async (client) => window.calendar.saveGoogleClient(client)} close={close} />
+  ))
 }

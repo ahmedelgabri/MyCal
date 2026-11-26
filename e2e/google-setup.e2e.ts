@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { accountFlow, day, EMAIL, expect, MAC_HOME, macEvent, test } from './app'
+import { accountFlow, clickMenuItem, day, EMAIL, expect, MAC_HOME, macEvent, settingsAt, test } from './app'
 
 const welcomeOf = (page: Page): Locator => page.getByRole('dialog', { name: 'Welcome to MyCal' })
 
@@ -17,6 +17,28 @@ const FEED = [
   'END:VEVENT',
   'END:VCALENDAR',
 ].join('\r\n')
+
+test.describe('a user with no Google project yet', () => {
+  test.use({ hasGoogleClient: false })
+
+  test('sets up Google from Settings in three steps, and signs in from there', async ({ app, page }) => {
+    await clickMenuItem(app, 'settings')
+    const settings = await settingsAt(page, 'Accounts')
+    await settings.getByRole('button', { name: 'Set up…' }).click()
+    const setup = page.getByRole('dialog', { name: 'Connect MyCal to Google' })
+    const paste = setup.getByRole('listitem').filter({ hasText: 'Paste what the project gave you' })
+    await expect(paste.getByRole('img', { name: 'Done' })).toHaveCount(0)
+    await setup.getByLabel('Client ID').fill('my-own-client')
+    await setup.getByLabel('Client secret').fill('my-own-secret')
+    await expect(paste.getByRole('img', { name: 'Done' })).toBeVisible()
+    await setup.getByRole('button', { name: 'Save and sign in' }).click()
+
+    const flow = accountFlow(page)
+    await flow.getByRole('button', { name: /^Show \d+ calendars?$/u }).click()
+    await expect(flow).toBeHidden()
+    await expect(page.locator('#account-list')).toContainText(EMAIL)
+  })
+})
 
 test.describe('a new user, in a build without a Google client', () => {
   test.use({ hasGoogleClient: false, welcome: true })

@@ -131,7 +131,7 @@ window.calendar.onZoom((step) => {
   settings.update({ slotHeight: zoomedSlotHeight(settings.get().slotHeight, step) })
 })
 window.calendar.onOpenSettings(() => {
-  openSettings(settings, removers)
+  openSettings(settings, accountActions)
 })
 window.calendar.onOpenCommandMenu(() => {
   const keys = resolveShortcuts(settings.get().shortcuts)
@@ -153,7 +153,7 @@ window.calendar.onOpenCommandMenu(() => {
       void actions.create(start, new Date(start.getTime() + 60 * 60 * 1000), false)
     },
     openSettings: () => {
-      openSettings(settings, removers)
+      openSettings(settings, accountActions)
     },
     toggleSidebar,
     refresh: () => {
@@ -628,12 +628,15 @@ window.calendar.onImportFile(() => {
 })
 
 /** What Settings can take away, the same way the sidebar does. */
-const removers = {
+const accountActions = {
   removeAccount: (account: { id: string; email: string }): void => {
     void removeAccount(account)
   },
   removeFeed: (feed: { id: string; title: string }): void => {
     void removeFeed(feed)
+  },
+  signInToGoogle: (): void => {
+    void accountFlow(false, 'google')
   },
 }
 
