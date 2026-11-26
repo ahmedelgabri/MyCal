@@ -748,3 +748,83 @@
 .calendar:has(.nt-now-line:hover) .nt-now-time {
   opacity: 1;
 }
+
+/*
+ * While the pointer moves an event, it lifts and tilts, and a faint ghost stays where it was. FullCalendar
+ * hides the holder of the event being moved or resized; here it shows again, faint.
+ */
+#calendar [style*='visibility: hidden']:has(> .nt-column-event) {
+  visibility: visible !important;
+  opacity: 0.38;
+}
+
+.nt-event.is-lifted.is-lifted {
+  z-index: 6;
+  overflow: visible;
+  opacity: 1;
+  box-shadow:
+    0 0 0 1.5px var(--fc-event-color),
+    0 14px 28px -8px color-mix(in srgb, var(--fc-event-color) 70%, #000);
+  rotate: -0.6deg;
+}
+
+/* A resize: a ring, and a grip at the edge that moves. */
+.nt-event.is-resizing.is-resizing {
+  z-index: 5;
+  overflow: visible;
+  opacity: 1;
+  box-shadow: 0 0 0 1.5px var(--fc-event-color);
+}
+
+.nt-event.is-resizing.is-resizing::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 11px);
+  width: 22px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fc-event-color);
+}
+
+/* A new event takes the accent, not a calendar's color, until the user picks its calendar. */
+.nt-event.is-new.is-new {
+  --fc-event-color: var(--mc-accent);
+  z-index: 5;
+  overflow: visible;
+  opacity: 1;
+  background: var(--mc-selected);
+  box-shadow: inset 0 0 0 1.5px var(--mc-accent);
+  color: var(--mc-accent);
+}
+
+.nt-event.is-new.is-new::before {
+  display: none;
+}
+
+/* The time an event will have, over it while it moves, and under it while it is resized. */
+.ev-pill {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: 0;
+  z-index: 7;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: var(--mc-text);
+  color: var(--mc-surface);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: var(--mc-numeric);
+  white-space: nowrap;
+  rotate: 0.6deg;
+}
+
+.ev-pill.is-end {
+  top: calc(100% + 4px);
+  bottom: auto;
+}
+
+.is-resizing .ev-pill,
+.is-new .ev-pill {
+  rotate: none;
+}

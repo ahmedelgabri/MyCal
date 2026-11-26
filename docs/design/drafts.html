@@ -657,19 +657,6 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
 <div class="stage">
   <p class="note">Designs drawn before they are built, in plain HTML. The design mockup, the spec for everything MyCal has, is the Storybook page <b>Design/Mockup</b>, drawn with the app's own components. Once a design here is built, it gets a story, takes its place in the mockup, and leaves this page. The styles and the script of this page are what a new draft starts from.</p>
 
-  <section class="shot" id="tight">
-    <h2>Tight places in the time grid: the pointer</h2>
-    <p>The three things you do with the pointer: move, resize and draw a new event. The time zone columns, the shaded hours and the line for now are built; see the mockup.</p>
-    <div class="panel tight">
-      <div class="heads"><div class="zone-name">SF</div><div class="zone-name">AMS</div><div class="head">Mon<b>16</b></div><div class="head">Tue<b>17</b></div><div class="head">Wed<b>18</b></div><div class="head">Thu<b>19</b></div><div class="head today">Fri<b>20</b></div></div>
-      <div class="grid" id="tight-grid"></div>
-      <div class="callouts">
-        <div><b>Move.</b> The event lifts and tilts a little; a ghost stays where it was, and a label gives the new time.</div>
-        <div><b>Resize.</b> A grip at the bottom edge, and the new end time in a label.</div>
-        <div><b>New event.</b> The selection uses the accent, not a calendar color, until you pick the calendar.</div>
-      </div>
-    </div>
-  </section>
 
 
 
@@ -717,19 +704,6 @@ choose('dir', 'dir')
 choose('theme', 'theme')
 const clockText = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
 
-// ───────── Tight places ─────────
-const hourLabels = (shift, cls = '') => `<div class="hours ${cls}">${Array.from({ length: 11 }, (_, i) => `<span style="top:calc(${i + 1} * var(--hour))">${clockText((i + 9 + shift + 24) % 24)}</span>`).join('')}</div>`
-const shade = '<div class="offhours" style="top:0;height:var(--hour)"></div><div class="offhours" style="top:calc(10 * var(--hour));bottom:0"></div>'
-const TIGHT = [
-  ['<div class="ev" style="--s:9.5;--e:10.5;--ev:var(--ev-blue)"><b>Standup</b></div><div class="ev" style="--s:17.5;--e:19;--ev:var(--ev-violet)"><b>Dinner with the team</b><small>17:30 – 19:00</small></div>'],
-  ['<div class="ev moving" style="--s:10;--e:11.5;--ev:var(--ev-green)"><b>Roadmap review</b><small>10:00 – 11:30</small></div><div class="ev lifted" style="--s:13;--e:14.5;--ev:var(--ev-green)"><b>Roadmap review</b><small>13:00 – 14:30</small></div><div class="pill" style="--at:13">13:00 – 14:30</div>'],
-  ['<div class="ev resizing" style="--s:11;--e:13.5;--ev:var(--ev-blue)"><b>Design critique</b><small>11:00 – 13:30</small></div><div class="pill" style="--at:13.5;top:calc((13.5 - 8) * var(--hour) + 4px)">Ends 13:30</div><div class="ev" style="--s:8.25;--e:9;--ev:var(--ev-red)"><b>Gym</b></div>'],
-  ['<div class="ev new" style="--s:14;--e:15.5"><b>New event</b><small>14:00 – 15:30</small></div><div class="ev" style="--s:10;--e:11;--ev:var(--ev-amber)"><b>Call the school</b></div>'],
-  ['<div class="ev" style="--s:10.5;--e:12.5;--ev:var(--ev-blue)"><b>Launch planning</b><small>10:30 – 12:30</small></div><div class="now" style="--at:11.3"></div><div class="ev" style="--s:18.5;--e:19.5;--ev:var(--ev-green)"><b>Friday drinks</b></div>'],
-]
-const tightGrid = (days) => hourLabels(-9, 'alt') + hourLabels(0) +
-  days.map((html, d) => `<div class="col ${d === 4 ? 'today' : ''}">${shade}${html}</div>`).join('')
-document.getElementById('tight-grid').innerHTML = tightGrid(TIGHT.map(([html]) => html))
 
 </script>
 </body>

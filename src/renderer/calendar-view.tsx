@@ -291,7 +291,13 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     columnEventTitleClass: ({ isShort }) => !isShort && 'nt-column-title',
     columnEventTimeClass: ({ isShort }) => !isShort && 'nt-column-time',
     // nt-event marks every event, so clicks on empty time can tell events apart.
-    eventClass: ({ isPast }) => joinClassNames('nt-event', isPast && 'is-past'),
+    eventClass: ({ event, isPast, isMirror, isResizing }) =>
+      joinClassNames(
+        'nt-event',
+        isPast && 'is-past',
+        // What the pointer draws: a drag across empty time has no event behind it, so it is the new event.
+        isMirror && (event.extendedProps['event'] === undefined ? 'is-new' : isResizing ? 'is-resizing' : 'is-lifted'),
+      ),
 
     dayHeaderContent: ({ date, isToday, view }) => (
       <>
@@ -310,7 +316,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       </>
     ),
 
-    eventContent: ({ event, isShort, isStart, timeClass, titleClass, view }) => {
+    eventContent: ({ event, isShort, isStart, isMirror, isResizing, timeClass, titleClass, view }) => {
       // The placeholder FullCalendar draws while dragging across empty time has no event behind it.
       const original = event.extendedProps['event'] as CalendarEvent | undefined
       if (original?.workingLocation) {
@@ -331,19 +337,11 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
         )
       }
       const title = (
-        <div className={`${titleClass} ev-title`}>
-          {original && onlyGuestDeclined(original) && (
-            <span role="img" aria-label="The other guest declined" title="The other guest declined">
-              <Icon path={ICONS.cross} className="ev-cross" />
-            </span>
-          )}
-          {original?.kind && (
-            <span role="img" aria-label={EVENT_KIND_LABELS[original.kind]} title={EVENT_KIND_LABELS[original.kind]}>
-              {original.kind === 'outOfOffice' ? <Away className="ev-kind" /> : <Focus className="ev-kind" />}
-            </span>
-          )}
-          {event.title}
-        </div>
+        <EventTitle
+          className={titleClass}
+          original={original}
+          title={original === undefined && isMirror ? 'New event' : event.title}
+        />
       )
       const { start } = event
       if (event.allDay || !start) return title
@@ -357,12 +355,17 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       }
       const end = event.end ?? start
       const stack = event.extendedProps['stack'] as Stacked['stack']
+      const range = `${formatTime(start, use24Hour)} – ${formatTime(end, use24Hour)}`
       return (
         <>
+          {/* While the pointer moves, resizes or draws an event, a label says the time it will have. */}
+          {isMirror && (
+            <span className={`ev-pill${isResizing ? ' is-end' : ''}`}>
+              {isResizing ? `Ends ${formatTime(end, use24Hour)}` : range}
+            </span>
+          )}
           {title}
-          <div className={`${timeClass} ev-time`}>
-            {isShort ? formatTime(start, use24Hour) : `${formatTime(start, use24Hour)} – ${formatTime(end, use24Hour)}`}
-          </div>
+          <div className={`${timeClass} ev-time`}>{isShort ? formatTime(start, use24Hour) : range}</div>
           {/* The top card of a stack of copies names the calendars the event is on, each by its color. */}
           {stack?.place === 0 && !isShort && (
             <div className="ev-also" role="img" aria-label={`On ${stack.colors.length} calendars`}>
@@ -769,6 +772,33 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     </div>
   )
 })
+
+/** An event's title, after what the event is marked with: the other guest said no, or the kind of time. */
+function EventTitle({
+  className,
+  original,
+  title,
+}: {
+  className: string
+  original: CalendarEvent | undefined
+  title: string
+}): JSX.Element {
+  return (
+    <div className={`${className} ev-title`}>
+      {original && onlyGuestDeclined(original) && (
+        <span role="img" aria-label="The other guest declined" title="The other guest declined">
+          <Icon path={ICONS.cross} className="ev-cross" />
+        </span>
+      )}
+      {original?.kind && (
+        <span role="img" aria-label={EVENT_KIND_LABELS[original.kind]} title={EVENT_KIND_LABELS[original.kind]}>
+          {original.kind === 'outOfOffice' ? <Away className="ev-kind" /> : <Focus className="ev-kind" />}
+        </span>
+      )}
+      {title}
+    </div>
+  )
+}
 
 /**
  * FullCalendar draws an event again, in a new element, whenever its day is drawn again. A rule finds the
