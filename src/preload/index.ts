@@ -78,6 +78,7 @@ const api: CalendarBridge = {
   setDockIcon: async (png) => invoke('setDockIcon', png),
   setOpenAtLogin: async (openAtLogin) => invoke('setOpenAtLogin', openAtLogin),
   setNotifications: async (prefs) => invoke('setNotifications', prefs),
+  setMenuBar: async (prefs) => invoke('setMenuBar', prefs),
   takeEventToShow: async () => invoke('takeEventToShow'),
   takeOpenedLink: async () => invoke('takeOpenedLink'),
   testNotification: async () => invoke('testNotification'),

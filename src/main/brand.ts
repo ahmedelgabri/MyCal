@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs'
 
-import { app, Menu, nativeImage, nativeTheme, Tray } from 'electron'
+import { app, Menu, nativeImage, nativeTheme, Tray, type MenuItemConstructorOptions } from 'electron'
 
 import dockDark from '../../resources/brand/dock-icon-dark.png?asset'
 import dockLight from '../../resources/brand/dock-icon-light.png?asset'
 import trayIcon from '../../resources/brand/trayTemplate.png?asset'
 import trayIcon2x from '../../resources/brand/trayTemplate@2x.png?asset'
+import type { CalendarEvent } from '../shared/types'
+import type { MenuBarView } from './desktop'
 
 /**
  * Shows MyCal's icon in the Dock until the window draws the one of the theme. The packaged app has its
@@ -28,6 +30,38 @@ export function setDockIcon(png: string): void {
 
 // Kept here so the icon is not removed from the menu bar when nothing else refers to it.
 let menuBarIcon: Tray | undefined
+let openApp = (): void => {
+  // Set with the icon.
+}
+/** Today's events, as their menu items; shown again when the icon comes after them. */
+let todayItems: MenuItemConstructorOptions[] = []
+let nextEvent = ''
+
+function drawMenuBarIcon(): void {
+  if (!menuBarIcon) return
+  menuBarIcon.setTitle(nextEvent, { fontType: 'monospacedDigit' })
+  menuBarIcon.setContextMenu(
+    Menu.buildFromTemplate([
+      ...todayItems,
+      ...(todayItems.length > 0 ? [{ type: 'separator' } as const] : []),
+      { label: 'Open MyCal', click: openApp },
+      { type: 'separator' },
+      { label: 'Quit MyCal', role: 'quit' },
+    ]),
+  )
+}
+
+/** Shows the next event by the icon, and today's events in its menu; picking one runs `open`. */
+export function showInMenuBar(view: MenuBarView, open: (event: CalendarEvent) => void): void {
+  nextEvent = view.title
+  todayItems = view.items.map(({ event, label }) => ({
+    label,
+    click: (): void => {
+      open(event)
+    },
+  }))
+  drawMenuBarIcon()
+}
 
 /**
  * Puts MyCal in the menu bar. MyCal keeps running there when its window is closed, to send waiting
@@ -40,11 +74,6 @@ export function showMenuBarIcon(openWindow: () => void): void {
   image.setTemplateImage(true)
   menuBarIcon = new Tray(image)
   menuBarIcon.setToolTip('MyCal')
-  menuBarIcon.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: 'Open MyCal', click: openWindow },
-      { type: 'separator' },
-      { label: 'Quit MyCal', role: 'quit' },
-    ]),
-  )
+  openApp = openWindow
+  drawMenuBarIcon()
 }

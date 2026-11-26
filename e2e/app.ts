@@ -499,6 +499,8 @@ interface DesktopRecord {
   notifications: (ShownNotification & { onClick: () => void; onAction: () => void })[]
   clipboard: string | null
   opened: string[]
+  menuBar: { title: string; items: { label: string }[] }
+  pickInMenuBar: (index: number) => void
 }
 
 /** Closes every window, as the user does before MyCal goes on in the menu bar. */
@@ -511,14 +513,20 @@ export async function closeAllWindows(app: ElectronApplication): Promise<void> {
 
 /**
  * What this run would have done to the Mac outside MyCal's window: the notifications it would have
- * shown, what it would have copied, and the links it would have opened. None of it happened.
+ * shown, what it would have copied, the links it would have opened, and what the menu bar icon would
+ * show. None of it happened.
  */
-export async function desktop(
-  app: ElectronApplication,
-): Promise<{ notifications: ShownNotification[]; clipboard: string; opened: string[] }> {
+export async function desktop(app: ElectronApplication): Promise<{
+  notifications: ShownNotification[]
+  clipboard: string
+  opened: string[]
+  menuBar: { title: string; items: string[] }
+}> {
   return app.evaluate(() => {
-    const { notifications, clipboard, opened } = (globalThis as unknown as { mycalE2E: DesktopRecord }).mycalE2E
+    const { notifications, clipboard, opened, menuBar } = (globalThis as unknown as { mycalE2E: DesktopRecord })
+      .mycalE2E
     return {
+      menuBar: { title: menuBar.title, items: menuBar.items.map((item) => item.label) },
       notifications: notifications.map(({ title, body, action }) => ({
         title,
         body,
@@ -528,6 +536,13 @@ export async function desktop(
       opened,
     }
   })
+}
+
+/** Picks the event at `index` in the menu bar icon's menu. */
+export async function pickInMenuBar(app: ElectronApplication, index: number): Promise<void> {
+  await app.evaluate((_electron, at) => {
+    ;(globalThis as unknown as { mycalE2E: DesktopRecord }).mycalE2E.pickInMenuBar(at)
+  }, index)
 }
 
 export async function clickNotification(

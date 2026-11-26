@@ -39,6 +39,8 @@ export interface Alerts {
   test: () => void
   /** The event of the alert the user clicked, once. */
   takeEventToShow: () => CalendarEvent | null
+  /** Brings the window up and has it show the event, as a click on its alert does. */
+  openEvent: (event: CalendarEvent) => void
 }
 
 /** The choices as saved; none, or ones MyCal cannot read, are the defaults. */
@@ -70,6 +72,10 @@ export const makeAlerts = ({
     // A click on a notification's button runs for as long as the alerts do.
     const clicked = yield* FiberSet.makeRuntime()
     let eventToShow: CalendarEvent | null = null
+    const openEvent = (event: CalendarEvent): void => {
+      eventToShow = event
+      onOpenEvent()
+    }
 
     const show = (reminder: Reminder): Effect.Effect<void> =>
       Effect.gen(function* () {
@@ -87,8 +93,7 @@ export const makeAlerts = ({
           body,
           ...(join ? { action: `Join ${meeting.app?.name ?? 'meeting'}` } : {}),
           onClick: () => {
-            eventToShow = reminder.event
-            onOpenEvent()
+            openEvent(reminder.event)
           },
           onAction: () => {
             if (join) clicked(reported(desktop.open(meeting.url)))
@@ -110,6 +115,7 @@ export const makeAlerts = ({
     yield* Effect.forkScoped(plan.pipe(Effect.repeat(Schedule.spaced(REPLAN_MS))))
 
     return {
+      openEvent,
       replan: plan,
       setPrefs: (next) =>
         Effect.gen(function* () {

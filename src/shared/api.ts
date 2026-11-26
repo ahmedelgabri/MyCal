@@ -12,6 +12,7 @@ import {
   ImportedEventSchema,
   InviteReplySchema,
   NotificationPrefsSchema,
+  MenuBarPrefsSchema,
   ProviderSchema,
   WorkingLocationChangeSchema,
 } from './types'
@@ -42,6 +43,7 @@ import type {
   MacPlace,
   MacCalendars,
   NotificationPrefs,
+  MenuBarPrefs,
   Provider,
   SyncStatus,
   Update,
@@ -157,6 +159,8 @@ export interface CalendarApi {
   setOpenAtLogin(openAtLogin: boolean): Promise<void>
   /** Whether MyCal shows notifications, and for which calendars. Kept for starts without a window. */
   setNotifications(prefs: NotificationPrefs): Promise<void>
+  /** Which events the menu bar shows: the next one's title, and today's in its menu. Kept for starts without a window. */
+  setMenuBar(prefs: MenuBarPrefs): Promise<void>
   /** The release that is newer than this MyCal, if the public cask names one. One request, to GitHub. */
   checkForUpdate(): Promise<Update | null>
   /** Shows a notification now, so the user can see whether macOS lets MyCal's through. */
@@ -266,6 +270,7 @@ export const channels = {
   setDockIcon: 'dock:set-icon',
   setOpenAtLogin: 'app:set-open-at-login',
   setNotifications: 'notifications:set',
+  setMenuBar: 'menu-bar:set',
   onShowEvent: 'notifications:show-event',
   takeEventToShow: 'notifications:take-event',
   takeOpenedLink: 'links:take',
@@ -353,6 +358,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   setDockIcon: args(Text),
   setOpenAtLogin: args(Flag),
   setNotifications: args(NotificationPrefsSchema),
+  setMenuBar: args(MenuBarPrefsSchema),
   checkForUpdate: args(),
   testNotification: args(),
   openNotificationSettings: args(),

@@ -16,6 +16,7 @@ import type { Desktop } from './desktop'
 import type { FeedService } from './feeds/service'
 import type { GoogleClientStore } from './google-client'
 import type { EventKit } from './macos/eventkit'
+import type { MenuBarEvents } from './menu-bar-events'
 import { withPendingWrites, type WriteQueue } from './pending-writes'
 import type { Providers } from './providers'
 import type { EventStore } from './store/event-store'
@@ -83,6 +84,7 @@ export class Blocks extends Context.Service<Blocks, BlockService>()('mycal/Block
 export class Writes extends Context.Service<Writes, WriteQueue>()('mycal/Writes') {}
 export class Feeds extends Context.Service<Feeds, FeedService>()('mycal/Feeds') {}
 export class AlertTimers extends Context.Service<AlertTimers, Alerts>()('mycal/AlertTimers') {}
+export class MenuBar extends Context.Service<MenuBar, MenuBarEvents>()('mycal/MenuBar') {}
 
 export type MainServices =
   | Problems
@@ -102,6 +104,7 @@ export type MainServices =
   | Writes
   | Feeds
   | AlertTimers
+  | MenuBar
 
 /**
  * Writes what no one else would see to problems.log: a defect, or a failure in a fiber nothing waits for.

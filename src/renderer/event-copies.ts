@@ -1,3 +1,4 @@
+import { copyKey } from '../shared/event-time'
 import { canReplyTo, isICloudSource } from '../shared/sources'
 import type { CalendarEvent } from '../shared/types'
 
@@ -40,7 +41,7 @@ export function stackCopies(events: CalendarEvent[], { colorOf, orderOf }: Optio
   }
   const byUid = Map.groupBy(
     events.filter((event) => event.uid !== undefined),
-    (event) => `${event.uid}|${event.start}|${event.end}`,
+    (event) => copyKey(event),
   )
   for (const copies of byUid.values()) {
     // Two occurrences can move to the same time. In that case UID and time cannot identify a copy.

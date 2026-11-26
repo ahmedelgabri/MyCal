@@ -504,6 +504,12 @@ export function SettingsForm({
               hint="Checks once a day. Nothing is installed without you."
             />
           </SettingGroup>
+          <SettingGroup
+            title="Menu bar"
+            lead="The next event of today shows by the icon, and today's events in its menu. A calendar's menu in the sidebar takes its events out."
+          >
+            <Toggle {...all} name="menuBarAllDay" label="All-day events" hint="In the menu, above the others." />
+          </SettingGroup>
         </Pane>
         <Pane name="Calendar">
           <SettingGroup title="Week and time" lead="These apply to every view.">

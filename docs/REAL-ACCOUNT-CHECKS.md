@@ -90,6 +90,7 @@ Run this section only with approved scratch accounts and recipients. Earlier sta
 - [ ] **Command menu:** `⌘K`, type "next friday", press Enter. The view goes there.
 - [ ] **Debug info:** Help > Copy Debug Info, paste it somewhere. It has no event title, calendar name or mail address.
 - [ ] **⌘Q to the menu bar:** in a signed, installed MyCal, press `⌘Q`. The window closes and the Dock icon goes; the menu bar icon stays. Open MyCal from it: the window and the Dock icon are back. "Quit MyCal" in the menu bar icon's menu ends MyCal.
+- [ ] **Next event in the menu bar:** with an event later today, the menu bar icon shows "Title in N min", one minute less each minute. Its menu lists today's events; pick one: the window opens on it. Choose "Hide from menu bar" for that calendar: the title and the menu leave it out.
 - [ ] **Open at login:** turn on "Open at login, in the menu bar", log out and in. MyCal is in the menu bar with no window.
 - [ ] **Undo a delete:** delete an event and click "Undo": it is back, and Google Calendar in the browser never lost it. Delete it again and quit MyCal within 5 seconds: the event is gone in Google Calendar.
 - [ ] **Account flow, as the first run:** in a new profile, pick "Calendars on this Mac" and click Don't Allow in the macOS prompt. MyCal says where to allow it. Allow MyCal in System Settings and come back: the step moves on by itself to the calendars found. Do the same for Google with a project in Testing and an account that is no test user: MyCal shows Google's answer and "Sign in again".

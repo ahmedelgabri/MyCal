@@ -24,6 +24,7 @@ import { makeFeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
 import { makeEventKit, type EventKit } from './macos/eventkit'
 import { fakeLocator, moduleLocator } from './macos/location'
+import { makeMenuBarEvents } from './menu-bar-events'
 import { createWriteQueue, type PendingWrite } from './pending-writes'
 import { createProviders } from './providers'
 import type { TimeRange } from './providers/types'
@@ -31,6 +32,7 @@ import {
   AccountFile,
   Accounts,
   AlertTimers,
+  MenuBar,
   asShown,
   BlockLinks,
   Blocks,
@@ -272,25 +274,33 @@ const writesLayer = Layer.effect(
   }),
 )
 
+/** The events MyCal holds for a range, from every calendar, as the window shows them, without asking the accounts. */
+const heldEventsReader = Effect.gen(function* () {
+  const accounts = yield* Accounts
+  const mac = yield* MacHelper
+  const feeds = yield* Feeds
+  const writes = yield* Writes
+  const links = yield* BlockLinks
+  return (range: TimeRange): Effect.Effect<CalendarEvent[], unknown> =>
+    Effect.gen(function* () {
+      const stored = yield* accounts.storedEvents(range)
+      const { events: onMac } = yield* mac.events(range)
+      const { events: fromFeeds } = yield* feeds.events(range)
+      return yield* asShown(writes, links, [...stored, ...onMac, ...fromFeeds])
+    })
+})
+
 const alertsLayer = Layer.effect(
   AlertTimers,
   Effect.gen(function* () {
     const accounts = yield* Accounts
     const mac = yield* MacHelper
     const feeds = yield* Feeds
-    const writes = yield* Writes
-    const links = yield* BlockLinks
     const signals = yield* Signals
     return yield* makeAlerts({
       file: inProfile('notifications.json'),
       desktop: yield* DesktopActions,
-      heldEvents: (range) =>
-        Effect.gen(function* () {
-          const stored = yield* accounts.storedEvents(range)
-          const { events: onMac } = yield* mac.events(range)
-          const { events: fromFeeds } = yield* feeds.events(range)
-          return yield* asShown(writes, links, [...stored, ...onMac, ...fromFeeds])
-        }),
+      heldEvents: yield* heldEventsReader,
       reread: (event) => {
         // A feed is fetched on its own beat; what MyCal holds of it is what there is.
         const fresh = isFeedSource(event.sourceId)
@@ -303,6 +313,19 @@ const alertsLayer = Layer.effect(
       onOpenEvent: () => {
         signals.emit('showEvent')
       },
+    })
+  }),
+)
+
+const menuBarLayer = Layer.effect(
+  MenuBar,
+  Effect.gen(function* () {
+    const alerts = yield* AlertTimers
+    return yield* makeMenuBarEvents({
+      file: inProfile('menu-bar.json'),
+      desktop: yield* DesktopActions,
+      heldEvents: yield* heldEventsReader,
+      openEvent: alerts.openEvent,
     })
   }),
 )
@@ -344,7 +367,8 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, 
     ProviderAdapters,
     GoogleClientFile.useSync((clients) => createProviders(() => clients.current(), testMode?.google)),
   )
-  return alertsLayer.pipe(
+  return menuBarLayer.pipe(
+    Layer.provideMerge(alertsLayer),
     Layer.provideMerge(writesLayer),
     Layer.provideMerge(blocksLayer),
     Layer.provideMerge(writersLayer),

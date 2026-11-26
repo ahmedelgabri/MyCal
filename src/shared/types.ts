@@ -412,6 +412,14 @@ export const NotificationPrefsSchema = Schema.Struct({
 })
 export type NotificationPrefs = typeof NotificationPrefsSchema.Type
 
+export const MenuBarPrefsSchema = Schema.Struct({
+  /** Source IDs of the calendars whose events the menu bar leaves out. */
+  hidden: Schema.Array(Schema.String),
+  allDay: Schema.Boolean,
+  use24Hour: Schema.Boolean,
+})
+export type MenuBarPrefs = typeof MenuBarPrefsSchema.Type
+
 const ImportedSeriesSchema = Schema.Struct({
   /** The RRULE and RDATE lines as the file has them. */
   lines: List(Schema.String),

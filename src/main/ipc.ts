@@ -23,6 +23,7 @@ import type {
   InviteReply,
   MacAccess,
   NotificationPrefs,
+  MenuBarPrefs,
   PlaceSuggestion,
   Provider,
   WorkingLocationChange,
@@ -40,6 +41,7 @@ import { strong } from './providers/icloud/resource'
 import {
   Accounts,
   AlertTimers,
+  MenuBar,
   asShown,
   BlockLinks,
   Blocks,
@@ -139,6 +141,7 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
     const writes = Context.get(services, Writes)
     const feeds = Context.get(services, Feeds)
     const alerts = Context.get(services, AlertTimers)
+    const menuBarEvents = Context.get(services, MenuBar)
 
     /** Runs an effect that no one waits for. What goes wrong in it goes to problems.log. */
     const background = (effect: Effect.Effect<unknown, unknown>): void => {
@@ -178,6 +181,7 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
     signals.on('eventsChanged', () => {
       send(channels.onEventsChanged)
       background(alerts.replan)
+      background(menuBarEvents.refresh)
     })
     signals.on('accountsChanged', () => {
       send(channels.onAccountsChanged)
@@ -598,6 +602,7 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
     )
 
     handle('setNotifications', (prefs: NotificationPrefs) => alerts.setPrefs(prefs))
+    handle('setMenuBar', (prefs: MenuBarPrefs) => menuBarEvents.setPrefs(prefs))
     handle('takeEventToShow', () => Effect.sync(() => alerts.takeEventToShow()))
     handle('checkForUpdate', () =>
       findUpdate({
@@ -685,8 +690,10 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
           yield* feeds.events(range),
         ]
         for (const error of results.flatMap((r) => r.errors)) problems.add(`Events: ${error.message}`)
-        // The window asks again after every change the user makes, so the alert timers follow those too.
+        // The window asks again after every change the user makes, so the alert timers and the menu bar
+        // follow those too.
         yield* Effect.forkDetach(alerts.replan)
+        yield* Effect.forkDetach(menuBarEvents.refresh)
         const shown: EventsResult = {
           events: yield* asShown(
             writes,

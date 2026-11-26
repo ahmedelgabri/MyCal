@@ -2,6 +2,8 @@ import { Effect } from 'effect'
 import { clipboard, Notification, shell } from 'electron'
 
 import { DesktopFailed } from '../shared/errors'
+import type { CalendarEvent } from '../shared/types'
+import { showInMenuBar } from './brand'
 import { errorMessage } from './settle'
 
 /** A notification as MyCal means it; macOS decides how it looks. */
@@ -14,12 +16,20 @@ interface DesktopNotice {
   onAction: () => void
 }
 
+/** What the menu bar icon shows: the next event, and today's events in its menu. An empty title shows none. */
+export interface MenuBarView {
+  title: string
+  items: { event: CalendarEvent; label: string }[]
+}
+
 /** What MyCal does to the Mac outside its own window. End-to-end tests get a stand-in, see `recordingDesktop`. */
 export interface Desktop {
   notify: (notice: DesktopNotice) => void
   copy: (text: string) => Effect.Effect<void, DesktopFailed>
   /** Opens a link in the default browser, or a settings pane. */
   open: (url: string) => Effect.Effect<void, DesktopFailed>
+  /** Shows the next event by the menu bar icon; `open` runs when the user picks one in its menu. */
+  showInMenuBar: (view: MenuBarView, open: (event: CalendarEvent) => void) => void
 }
 
 const failed = (error: unknown): DesktopFailed => new DesktopFailed({ message: errorMessage(error) })
@@ -55,6 +65,7 @@ export function realDesktop(): Desktop {
     },
     copy: (text) => Effect.tryPromise({ try: async () => clipboard.writeText(text), catch: failed }),
     open: openExternal,
+    showInMenuBar,
   }
 }
 
@@ -63,6 +74,9 @@ interface DesktopRecord {
   notifications: DesktopNotice[]
   clipboard: string | null
   opened: string[]
+  menuBar: MenuBarView
+  /** Picks an event in the menu bar icon's menu, as a click would. */
+  pickInMenuBar: (index: number) => void
 }
 
 /**
@@ -70,7 +84,15 @@ interface DesktopRecord {
  * would have happened is kept, so a test can check it and click a notification.
  */
 export function recordingDesktop(): Desktop {
-  const record: DesktopRecord = { notifications: [], clipboard: null, opened: [] }
+  const record: DesktopRecord = {
+    notifications: [],
+    clipboard: null,
+    opened: [],
+    menuBar: { title: '', items: [] },
+    pickInMenuBar: () => {
+      // Set with the first view.
+    },
+  }
   Object.assign(globalThis, { mycalE2E: record })
   return {
     notify: (notice) => {
@@ -84,5 +106,12 @@ export function recordingDesktop(): Desktop {
       Effect.sync(() => {
         record.opened.push(url)
       }),
+    showInMenuBar: (view, open) => {
+      record.menuBar = view
+      record.pickInMenuBar = (index): void => {
+        const item = view.items[index]
+        if (item) open(item.event)
+      }
+    },
   }
 }

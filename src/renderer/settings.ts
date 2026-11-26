@@ -54,6 +54,10 @@ const SettingsSchema = Schema.Struct({
   checkForUpdates: Schema.Boolean,
   /** Source IDs of calendars that show no notifications. */
   mutedCalendars: Schema.Array(Schema.String),
+  /** Source IDs of calendars whose events the menu bar leaves out. */
+  menuBarHidden: Schema.Array(Schema.String),
+  /** All-day events in the menu bar icon's menu, with today's other events. */
+  menuBarAllDay: Schema.Boolean,
   /** Suggests guests from the Google accounts' contacts. Needs extra permissions, so it is off until asked for. */
   suggestGuests: Schema.Boolean,
   /** Suggests guests from macOS Contacts. Needs the macOS permission, so it is off until asked for. */
@@ -114,6 +118,8 @@ export const DEFAULT_SETTINGS: Settings = {
   suggestMacContacts: false,
   feedRefreshMinutes: 15,
   mutedCalendars: [],
+  menuBarHidden: [],
+  menuBarAllDay: false,
   shortcuts: {},
   dayCount: 4,
   weekStart: 1,

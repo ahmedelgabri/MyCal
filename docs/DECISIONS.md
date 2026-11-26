@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-26: The next event shows in the menu bar
+
+**Decision.** The main process shows the next event of today by the menu bar icon, as "Title in 12 min", and today's events that have not ended in the icon's menu. It leaves out declined events, working locations and blocks; all-day events are in the menu only when Settings says so. A calendar's "Hide from menu bar" in the sidebar leaves its events out, as "Turn notifications off" does for alerts. The choices are kept in the profile, so they hold at a start at login without a window.
+
+**Why.** MyCal runs in the menu bar after ⌘Q, so the next event is in view without the window. Choosing the calendars where they are already managed needs no new screen.
+
+**What we accepted.** The text is updated each minute and when the held events change, so it can be up to a minute behind. Tests read it from the recording stand-in; the real menu bar is a check by hand.
+
 ## 2026-11-26: ⌘Q sends MyCal to the menu bar
 
 **Decision.** `⌘Q` closes the window and takes MyCal out of the Dock; it keeps running in the menu bar. The app menu calls it "Close to Menu Bar". Only "Quit MyCal" in the menu bar icon's menu ends MyCal; macOS still quits it at logout, and so does Quit from the Dock icon's menu.

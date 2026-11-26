@@ -7,3 +7,7 @@ export function timeMs(time: string): number {
 }
 
 export const startMs = (event: Pick<CalendarEvent, 'start'>): number => timeMs(event.start)
+
+/** Copies of one event in several calendars share it: the same UID at the same time. */
+export const copyKey = (event: Pick<CalendarEvent, 'uid' | 'start' | 'end'>): string =>
+  `${event.uid}|${event.start}|${event.end}`

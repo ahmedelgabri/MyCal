@@ -19,6 +19,8 @@ interface Deps {
   rename: (sourceId: string) => void
   isMuted: (sourceId: string) => boolean
   toggleMuted: (sourceId: string) => void
+  isInMenuBar: (sourceId: string) => boolean
+  toggleInMenuBar: (sourceId: string) => void
   /** The key that deletes the open event, as macOS writes it. */
   deleteKey: () => string
 }
@@ -85,6 +87,7 @@ export function createContextMenus(deps: Deps): {
           writable: deps.writableCalendars().some((c) => c.sourceId === sourceId),
           isDefault: deps.actions.defaultCalendar() === sourceId,
           muted: deps.isMuted(sourceId),
+          inMenuBar: deps.isInMenuBar(sourceId),
           canRename: isFeedSource(sourceId),
         })
         const choice = yield* showMenu(items)
@@ -93,6 +96,7 @@ export function createContextMenus(deps: Deps): {
         else if (choice === 'rename') deps.rename(sourceId)
         else if (choice === 'color') deps.changeColor(sourceId, anchor)
         else if (choice === 'mute') deps.toggleMuted(sourceId)
+        else if (choice === 'menu-bar') deps.toggleInMenuBar(sourceId)
         else if (choice === 'default') deps.actions.setDefaultCalendar(sourceId)
       }),
   }

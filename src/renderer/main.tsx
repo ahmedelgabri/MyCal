@@ -72,6 +72,7 @@ function applyToMainProcess(): void {
         calendar.setWorkspaceRooms(now.workspaceRooms),
         calendar.setFeedRefreshMinutes(now.feedRefreshMinutes),
         calendar.setNotifications({ enabled: now.notifications, muted: now.mutedCalendars, use24Hour: now.use24Hour }),
+        calendar.setMenuBar({ hidden: now.menuBarHidden, allDay: now.menuBarAllDay, use24Hour: now.use24Hour }),
         calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(now.shortcuts))),
       ],
       { concurrency: 'unbounded', discard: true },
@@ -122,6 +123,8 @@ const REDRAWS: Record<keyof Settings, boolean> = {
   notifications: false,
   checkForUpdates: false,
   mutedCalendars: false,
+  menuBarHidden: false,
+  menuBarAllDay: false,
   suggestGuests: false,
   suggestMacContacts: false,
   suggestMapPlaces: false,
@@ -232,6 +235,10 @@ const actions = createEventActions({
   },
 })
 
+/** The list without the calendar if it has it, and with it if not. */
+const toggled = (ids: readonly string[], sourceId: string): string[] =>
+  ids.includes(sourceId) ? ids.filter((id) => id !== sourceId) : [...ids, sourceId]
+
 const menus = createContextMenus({
   actions,
   deleteKey: () => displayKey(resolveShortcuts(settings.get().shortcuts).deleteEvent),
@@ -251,10 +258,11 @@ const menus = createContextMenus({
   },
   isMuted: (sourceId) => settings.get().mutedCalendars.includes(sourceId),
   toggleMuted: (sourceId) => {
-    const muted = settings.get().mutedCalendars
-    settings.update({
-      mutedCalendars: muted.includes(sourceId) ? muted.filter((id) => id !== sourceId) : [...muted, sourceId],
-    })
+    settings.update({ mutedCalendars: toggled(settings.get().mutedCalendars, sourceId) })
+  },
+  isInMenuBar: (sourceId) => !settings.get().menuBarHidden.includes(sourceId),
+  toggleInMenuBar: (sourceId) => {
+    settings.update({ menuBarHidden: toggled(settings.get().menuBarHidden, sourceId) })
   },
 })
 
