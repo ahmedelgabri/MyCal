@@ -84,7 +84,7 @@ export function newResource(
   const master = new ICAL.Event(new ICAL.Component('vevent'))
   root.addSubcomponent(master.component)
   master.uid = uid
-  master.component.addPropertyWithValue('dtstamp', ICAL.Time.now().convertToZone(ICAL.Timezone.utcTimezone))
+  master.component.addPropertyWithValue('dtstamp', ICAL.Time.fromJSDate(new Date(), true))
   const zone =
     (fields.repeat || imported?.series) && !fields.allDay
       ? calendarZone(root, imported?.timeZone ?? localTimeZone())
@@ -170,6 +170,13 @@ function patchTimes(resource: Resource, item: ICAL.Event, fields: EventFields, s
         'This iCloud repeat rule fixes which days the events fall on. Change the rule or move just this event.',
       )
     }
+    if (
+      fields.repeat === undefined &&
+      start.compare(observed.startDate) !== 0 &&
+      item.component.getAllProperties('rrule').some((rule) => /(?:[:;])UNTIL=/u.test(rule.toICALString()))
+    ) {
+      throw unsupported('This iCloud series has an end date. Change its repeat rule or move just this event.')
+    }
     start = shiftSeries(current.start, observed.startDate, start)
     end = shiftSeries(current.end, observed.endDate, end)
   }
@@ -181,7 +188,12 @@ function patchRepeat(resource: Resource, item: ICAL.Event, repeat: Required<Even
   if (hasExceptions(resource)) {
     throw unsupported('The repeat rule cannot change while this iCloud series has extra or skipped occurrences.')
   }
-  if (repeat !== null && !item.startDate.isDate && !resource.master.isRecurring()) {
+  if (
+    repeat !== null &&
+    !item.startDate.isDate &&
+    !resource.master.isRecurring() &&
+    item.startDate.zone === ICAL.Timezone.utcTimezone
+  ) {
     const zone = calendarZone(resource.root, localTimeZone())
     writeTimes(item, inZone(item.startDate, zone), inZone(item.endDate, zone))
   }
@@ -209,11 +221,20 @@ export function patch(resource: Resource, change: EventChange, principal: Princi
   const item = single ? instance(resource, key) : resource.master
   if (isCancelled(item)) throw unsupported('This occurrence was cancelled.')
   if (timing) patchTimes(resource, item, fields, scope === 'all' ? key : undefined)
-  for (const field of edits) setText(item, textFields[field], fields[field])
+  for (const field of edits) patchText(item, field, fields[field])
   if (previous.busy !== fields.busy) setText(item, 'transp', fields.busy ? 'OPAQUE' : 'TRANSPARENT')
   if (fields.repeat !== undefined) patchRepeat(resource, item, fields.repeat)
   if (guests && fields.guests !== undefined) writeGuests(item, fields.guests, principal)
   return true
+}
+
+function patchText(item: ICAL.Event, field: keyof typeof textFields, value: string | undefined): void {
+  setText(item, textFields[field], value)
+  if (field !== 'location') return
+  const stale = item.component
+    .getAllProperties()
+    .filter(({ name }) => name === 'x-apple-structured-location' || name.startsWith('x-apple-travel-'))
+  for (const property of stale) item.component.removeProperty(property)
 }
 
 export function exclude(resource: Resource, key: string): void {
@@ -244,15 +265,33 @@ function replyAs(resource: Resource, principal: Principal, item: ICAL.Event): IC
   return attendee
 }
 
-export function patchReply(resource: Resource, principal: Principal, reply: InviteReply, key?: string): boolean {
+export function patchReply(
+  resource: Resource,
+  principal: Principal,
+  reply: InviteReply,
+  key?: string,
+): (string | undefined)[] {
   const current = (key === undefined ? undefined : resource.exceptions.get(key)) ?? resource.master
   const self = replyAs(resource, principal, current)
   const status = partstats[reply]
-  if (self.getParameter('partstat') === status) return false
-  const target =
-    key !== undefined && current === resource.master ? replyAs(resource, principal, instance(resource, key)) : self
-  target.setParameter('partstat', status)
-  return true
+  const changed: (string | undefined)[] = []
+  if (self.getParameter('partstat') !== status) {
+    const target =
+      key !== undefined && current === resource.master ? replyAs(resource, principal, instance(resource, key)) : self
+    target.setParameter('partstat', status)
+    changed.push(key)
+  }
+  if (key === undefined) {
+    for (const [original, item] of resource.exceptions) {
+      const attendee = replyAttendee(resource, item, principal)
+      const saved = attendee?.getParameter('partstat')
+      if (attendee && (saved === null || saved === undefined || saved === 'NEEDS-ACTION')) {
+        attendee.setParameter('partstat', status)
+        changed.push(original)
+      }
+    }
+  }
+  return changed
 }
 
 export function confirmsReply(resource: Resource, principal: Principal, reply: InviteReply, key?: string): boolean {

@@ -25,6 +25,8 @@ export function inZone(time: ICAL.Time, zone: ICAL.Timezone): ICAL.Time {
   if (time.isDate || time.zone === zone) return time
   if (zone === ICAL.Timezone.localTimezone) return ICAL.Time.fromJSDate(time.toJSDate(), false)
   const converted = time.convertToZone(zone)
+  const difference = time.toUnixTime() - converted.toUnixTime()
+  if (difference !== 0) converted.adjust(0, 0, 0, difference)
   if (converted.toUnixTime() !== time.toUnixTime()) {
     throw unsupported('This iCloud time is ambiguous in its time zone. Pick another time.')
   }

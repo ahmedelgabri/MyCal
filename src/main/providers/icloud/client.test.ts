@@ -342,6 +342,61 @@ it('keeps the original recurrence key across DST and moved exceptions, and delet
   expect(fake.writes.every(({ method }) => method === 'PUT')).toBe(true)
 })
 
+it('writes the correct wall time before a clock change and refuses an UNTIL shift without a new rule', async () => {
+  const { fake, client, own, first } = await setup()
+  const fields = {
+    title: 'Pacific series',
+    start: '2027-03-14T03:00:00Z',
+    end: '2027-03-14T04:00:00Z',
+    allDay: false,
+    busy: true,
+  }
+  const created = await client.create(own.id, own.id, fields, {
+    ...fields,
+    uid: 'pacific',
+    guests: 0,
+    timeZone: 'America/Los_Angeles',
+    series: {
+      lines: ['RRULE:FREQ=WEEKLY;COUNT=2'],
+      rule: { unit: 'week', interval: 1, count: 2 },
+      moved: 0,
+      skipped: [],
+    },
+  })
+  expect(created.start).toBe('2027-03-14T03:00:00.000Z')
+  expect(fake.writes[0]?.body).toContain('DTSTART;TZID=America/Los_Angeles:20270313T190000')
+  fake.set('until.ics', appointment('Ends in November', 'RRULE:FREQ=DAILY;UNTIL=20261128T090000Z'))
+  const event = await first()
+  const change = rename(event, event.title)
+  await expect(
+    client.update(own.id, {
+      ...change,
+      scope: 'all',
+      fields: { ...change.fields, start: '2026-11-26T09:00:00.000Z', end: '2026-11-26T10:00:00.000Z' },
+    }),
+  ).rejects.toThrow('end date')
+  expect(fake.writes).toHaveLength(1)
+})
+
+it('clears Apple location metadata only when the location changes', async () => {
+  const { fake, client, own, first } = await setup()
+  fake.set(
+    'located.ics',
+    appointment(
+      'Office',
+      'LOCATION:Old place',
+      'X-APPLE-STRUCTURED-LOCATION:geo:1,2',
+      'X-APPLE-TRAVEL-DURATION:PT15M',
+      'X-KEEP:yes',
+    ),
+  )
+  const change = rename(await first(), 'Office')
+  await client.update(own.id, { ...change, fields: { ...change.fields, location: 'New place' } })
+  expect(fake.writes[0]?.body).toContain('LOCATION:New place')
+  expect(fake.writes[0]?.body).toContain('X-KEEP:yes')
+  expect(fake.writes[0]?.body).not.toContain('X-APPLE-')
+})
+
 it('requires explicit notification consent when an organizer removes the last guest', async () => {
   const { fake, client, own, first } = await setup(true)
   const fields = {
@@ -381,10 +436,27 @@ it('replies to one occurrence without changing the rest, then changes the series
   assert.ok(first)
   assert.ok(second)
   await client.respond(own.id, second.id, 'declined', 'this', undefined, second.revision)
-  const revised = (await read()).find(({ id }) => id === first.id)
-  expect(revised?.response).toBe('pending')
-  await client.respond(own.id, first.id, 'accepted', 'all', undefined, revised?.revision)
-  expect((await read()).map(({ response }) => response)).toEqual(['declined', 'accepted', 'accepted', 'accepted'])
+  const saved = fake.resources.get('series.ics')
+  assert.ok(saved)
+  const moved = [
+    'BEGIN:VEVENT',
+    'UID:event-uid',
+    'RECURRENCE-ID:20261127T090000Z',
+    'DTSTART:20261127T110000Z',
+    'DTEND:20261127T120000Z',
+    'SUMMARY:Moved invitation',
+    'ORGANIZER:mailto:host@example.test',
+    'ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:alias@example.test',
+    'END:VEVENT',
+  ].join('\r\n')
+  fake.set('series.ics', saved.body.replace('END:VCALENDAR', `${moved}\r\nEND:VCALENDAR`))
+  const revised = (await read()).find(({ title }) => title === 'Moved invitation')
+  assert.ok(revised)
+  expect(revised.response).toBe('pending')
+  await client.respond(own.id, revised.id, 'accepted', 'all', undefined, revised.revision)
+  const replies = await read()
+  expect(replies.filter(({ response }) => response === 'declined').map(({ id }) => id)).toEqual([second.id])
+  expect(replies.filter(({ response }) => response === 'accepted')).toHaveLength(3)
 })
 
 it('moves with a source precondition and no overwrite, and checks both calendars after a lost response', async () => {

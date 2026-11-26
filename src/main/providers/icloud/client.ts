@@ -641,8 +641,11 @@ export async function openICloud(
         throw unsupported('The iCloud account cannot answer this invitation.')
       }
       const key = scope === 'this' ? found.key : undefined
-      if (patchReply(found.resource, principal, reply, key)) {
-        await replace(found, (after) => confirmsReply(after, principal, reply, key))
+      const changed = patchReply(found.resource, principal, reply, key)
+      if (changed.length > 0) {
+        await replace(found, (after) =>
+          changed.every((occurrence) => confirmsReply(after, principal, reply, occurrence)),
+        )
       }
     },
   }
