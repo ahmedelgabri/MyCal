@@ -450,8 +450,8 @@ function TimeRows({
   )
 }
 
-/** What is asked for less often: whether the time is free, and a description. */
-function MoreRows({ kind, values, set }: { kind: EventKind; values: FormValues; set: Setter }): JSX.Element {
+/** Whether the time is free, and a description. */
+function ShowAsRows({ kind, values, set }: { kind: EventKind; values: FormValues; set: Setter }): JSX.Element {
   return (
     <>
       {kind === 'event' && (
@@ -516,9 +516,6 @@ export function EventForm({
   const title = useRef<HTMLInputElement>(null)
   // What the form opened with, to tell whether the user changed anything.
   const [opened] = useState(values)
-  // The type, free or busy and the description are asked for less often: they wait behind "More options",
-  // unless the event already says something there.
-  const [more, setMore] = useState(opened.description !== '' || !opened.busy)
   const dirty = sourceId !== options.sourceId || JSON.stringify(values) !== JSON.stringify(opened)
 
   const set: Setter = (name) => (value) => {
@@ -594,7 +591,7 @@ export function EventForm({
             />
           </Row>
         )}
-        {canPickType && more && (
+        {canPickType && (
           <Segmented
             label="Type"
             className="justify-self-start"
@@ -625,20 +622,8 @@ export function EventForm({
           </>
         )}
         <SpecialFields kind={kind} values={values} set={set} text={text} />
-        {more && <MoreRows kind={kind} values={values} set={set} />}
-        <SaveActions onCancel={() => close(null)}>
-          {!more && (
-            <Button
-              look="quiet"
-              className="mr-auto"
-              onClick={() => {
-                setMore(true)
-              }}
-            >
-              More options
-            </Button>
-          )}
-        </SaveActions>
+        <ShowAsRows kind={kind} values={values} set={set} />
+        <SaveActions onCancel={() => close(null)} />
       </form>
     </FormDialog>
   )

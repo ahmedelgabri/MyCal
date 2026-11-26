@@ -174,8 +174,6 @@ test('keeps a block with its event when the event goes to another calendar and i
 test('creates an out of office event with its decline options', async ({ page, google }) => {
   await signIn(page)
   const dialog = await openNewEvent(page)
-  // The type is asked for less often, so it waits behind "More options".
-  await dialog.getByRole('button', { name: 'More options' }).click()
   await dialog.getByRole('radio', { name: 'Out of office' }).click()
   await expect(dialog.getByLabel('All day')).toHaveCount(0)
   await dialog.getByPlaceholder('Add title').fill('Dentist')
@@ -200,7 +198,6 @@ test('creates an out of office event with its decline options', async ({ page, g
 test('creates a working location, and offers types only on the main calendar', async ({ page, google }) => {
   await signIn(page)
   const dialog = await openNewEvent(page)
-  await dialog.getByRole('button', { name: 'More options' }).click()
   await pick(dialog, 'Calendar', 'Team')
   await expect(dialog.getByRole('radiogroup', { name: 'Type' })).toHaveCount(0)
   await pick(dialog, 'Calendar', EMAIL)

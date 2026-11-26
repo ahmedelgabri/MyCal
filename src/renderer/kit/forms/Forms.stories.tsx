@@ -52,11 +52,10 @@ const PEOPLE = [
   { email: 'mira@home.example', name: 'Mira Johansson' },
 ]
 
-/** A new event of one of Google's special types, from "More options". */
+/** A new event of one of Google's special types, from the switch at the top. */
 const kindSteps =
   (kind: string, more?: Steps): Steps =>
   async (root) => {
-    await click(root, 'button', 'More options')
     await click(root, '[role="radio"]', kind)
     await more?.(root)
   }
@@ -134,7 +133,7 @@ export const NewEvent: Story = {
   ),
 }
 
-/** A new event with every field: "More options" shows the type, free or busy, and the description. */
+/** A new event with every field: the type, free or busy, and the description are always there. */
 export const NewEventEveryField: Story = {
   render: (): JSX.Element => (
     <EventForm
@@ -149,7 +148,6 @@ export const NewEventEveryField: Story = {
       close={nothing}
     />
   ),
-  ...withSteps(async (root) => click(root, 'button', 'More options')),
 }
 
 /** The list of calendars open: each calendar with its color, under its account. */

@@ -88,7 +88,7 @@ export function EveryForm(): JSX.Element {
           name="New event, every field"
           caption="The type is a switch at the top, shown only where the calendar allows the special types. For a calendar on this Mac the guests row is not there, because macOS does not let an app invite people."
         >
-          <Stills steps={stepsOf(Forms.NewEventEveryField)}>
+          <Stills>
             <Forms.NewEventEveryField />
           </Stills>
         </Figure>
