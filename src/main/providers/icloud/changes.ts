@@ -152,10 +152,36 @@ const hasExceptions = ({ master, exceptions }: Resource): boolean =>
 const dayConstraint = (item: ICAL.Event): boolean =>
   item.component.getAllProperties('rrule').some((rule) => /;BY(?:DAY|WEEKNO|MONTH|YEARDAY)/u.test(rule.toICALString()))
 
+const dayMs = (time: ICAL.Time): number => Date.parse(`${time.toString().slice(0, 10)}T00:00:00Z`)
+
+function shiftUntil(item: ICAL.Event, before: ICAL.Time, after: ICAL.Time): void {
+  const shift = clockMs(after) - clockMs(before)
+  if (shift === 0) return
+  for (const property of item.component.getAllProperties('rrule')) {
+    const value = property.getFirstValue()
+    if (!(value instanceof ICAL.Recur) || !value.until) continue
+    const until = value.until
+    const utc = until.zone === ICAL.Timezone.utcTimezone
+    const inSeriesZone = utc ? inZone(until, before.zone) : until
+    const delta = until.isDate ? dayMs(after) - dayMs(before) : shift
+    const moved = inSeriesZone.clone()
+    moved.adjust(0, 0, 0, delta / 1000)
+    value.until = utc ? ICAL.Time.fromJSDate(moved.toJSDate(), true) : moved
+    property.setValue(value)
+  }
+}
+
+function boundedCount(item: ICAL.Event): number {
+  const occurrences = item.iterator()
+  for (let count = 0; count < 30_000; count++) if (!occurrences.next()) return count
+  throw unsupported('This series is too long to check. Move just this event.')
+}
+
 function patchTimes(resource: Resource, item: ICAL.Event, fields: EventFields, seriesKey?: string): void {
   const current = eventTimes(item)
   let start = timeInZone(fields.start, current.start, fields.allDay)
   let end = timeInZone(fields.end, current.end, fields.allDay)
+  let originalCount: number | undefined
   if (seriesKey !== undefined) {
     if (hasExceptions(resource) || current.start.isDate !== fields.allDay) {
       throw unsupported('Change one occurrence at a time for this iCloud series.')
@@ -170,17 +196,20 @@ function patchTimes(resource: Resource, item: ICAL.Event, fields: EventFields, s
         'This iCloud repeat rule fixes which days the events fall on. Change the rule or move just this event.',
       )
     }
-    if (
-      fields.repeat === undefined &&
-      start.compare(observed.startDate) !== 0 &&
-      item.component.getAllProperties('rrule').some((rule) => /(?:[:;])UNTIL=/u.test(rule.toICALString()))
-    ) {
-      throw unsupported('This iCloud series has an end date. Change its repeat rule or move just this event.')
-    }
     start = shiftSeries(current.start, observed.startDate, start)
     end = shiftSeries(current.end, observed.endDate, end)
+    if (
+      fields.repeat === undefined &&
+      clockMs(start) !== clockMs(current.start) &&
+      item.component.getAllProperties('rrule').some((p) => /;UNTIL=/u.test(p.toICALString()))
+    ) {
+      originalCount = boundedCount(item)
+      shiftUntil(item, current.start, start)
+    }
   }
   writeTimes(item, start, end)
+  if (originalCount !== undefined && boundedCount(item) !== originalCount)
+    throw unsupported('That move changes the number of occurrences. Change the repeat rule or move just this event.')
   if (scheduled(resource)) item.sequence += 1
 }
 

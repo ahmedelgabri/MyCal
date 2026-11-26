@@ -401,8 +401,8 @@ it('keeps the original recurrence key across DST and moved exceptions, and delet
   expect(fake.writes.every(({ method }) => method === 'PUT')).toBe(true)
 })
 
-it('writes the correct wall time before a clock change and refuses an UNTIL shift without a new rule', async () => {
-  const { fake, client, own, first } = await setup()
+it('writes the correct wall time before a clock change', async () => {
+  const { fake, client, own } = await setup()
   const fields = {
     title: 'Pacific series',
     start: '2027-03-14T03:00:00Z',
@@ -424,17 +424,21 @@ it('writes the correct wall time before a clock change and refuses an UNTIL shif
   })
   expect(created.start).toBe('2027-03-14T03:00:00.000Z')
   expect(fake.writes[0]?.body).toContain('DTSTART;TZID=America/Los_Angeles:20270313T190000')
+})
+
+it.each([
+  ['same date', '2026-11-25T10:00:00Z', '2026-11-25T11:00:00Z', '20261128T100000Z', '2026-11-28T10:00:00.000Z'],
+  ['next date', '2026-11-26T09:00:00Z', '2026-11-26T10:00:00Z', '20261129T090000Z', '2026-11-29T09:00:00.000Z'],
+])('keeps the event count when moving an UNTIL series to the %s', async (_label, start, end, until, last) => {
+  const { fake, client, own, first, read } = await setup()
   fake.set('until.ics', appointment('Ends in November', 'RRULE:FREQ=DAILY;UNTIL=20261128T090000Z'))
   const event = await first()
   const change = rename(event, event.title)
-  await expect(
-    client.update(own.id, {
-      ...change,
-      scope: 'all',
-      fields: { ...change.fields, start: '2026-11-26T09:00:00.000Z', end: '2026-11-26T10:00:00.000Z' },
-    }),
-  ).rejects.toThrow('end date')
-  expect(fake.writes).toHaveLength(1)
+  await client.update(own.id, { ...change, scope: 'all', fields: { ...change.fields, start, end } })
+  const occurrences = await read()
+  expect(occurrences).toHaveLength(4)
+  expect(occurrences.at(-1)?.start).toBe(last)
+  expect(fake.writes[0]?.body).toContain(`UNTIL=${until}`)
 })
 
 it('clears Apple location metadata only when the location changes', async () => {
