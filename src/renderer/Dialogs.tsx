@@ -4,6 +4,7 @@ import type { JSX } from 'react'
 import type { Account, BlockMode, CalendarChoice, EditScope } from '../shared/types'
 import type { BlockChange } from './block-changes'
 import { useContactSuggestions } from './contact-suggestions'
+import { DeleteRecurring } from './kit/forms/DeleteRecurring'
 import { EventForm } from './kit/forms/EventForm'
 import type { EditorOptions, EditorResult } from './kit/forms/EventForm'
 import { FormDialog, Question } from './kit/forms/FormDialog'
@@ -20,7 +21,6 @@ import { openPopup } from './popup'
 /** For recurring events: change only this occurrence or the whole series. */
 const SCOPE_TITLES = {
   change: 'Change recurring event',
-  delete: 'Delete recurring event',
   reply: 'Reply to recurring event',
 }
 
@@ -29,12 +29,17 @@ export async function askScope(kind: keyof typeof SCOPE_TITLES): Promise<EditSco
     <Question
       title={SCOPE_TITLES[kind]}
       answers={[
-        { label: 'All events', value: 'all', look: kind === 'delete' ? 'danger' : 'plain' },
+        { label: 'All events', value: 'all' },
         { label: 'This event', value: 'this', look: 'primary' },
       ]}
       onAnswer={close}
     />
   ))
+}
+
+/** What to delete of a repeating event: this one, or the whole series. */
+export async function askDeleteScope(title: string): Promise<EditScope | null> {
+  return openPopup<EditScope>((close) => <DeleteRecurring title={title} onAnswer={close} />)
 }
 
 const EMAIL_GUESTS = {

@@ -110,7 +110,9 @@ async function deleteTeamSync(page: Page, scope: 'This event' | 'All events'): P
   await signIn(page)
   await calendarEvents(page, 'Team sync').click()
   await page.getByRole('button', { name: 'Delete' }).click()
-  await page.getByRole('dialog', { name: 'Delete recurring event' }).getByRole('button', { name: scope }).click()
+  const question = page.getByRole('dialog', { name: 'Delete “Team sync”?' })
+  await question.getByRole('radio', { name: scope }).click()
+  await question.getByRole('button', { name: 'Delete' }).click()
   await expect(calendarEvents(page, 'Team sync')).toHaveCount(0)
 }
 

@@ -7,6 +7,7 @@ import type { BlockMode, CalendarChoice, CalendarEvent, ImportedEvent } from '..
 import { DEFAULT_SETTINGS } from '../../settings'
 import { click, openList, type, withSteps } from '../overlay-story'
 import type { Steps } from '../overlay-story'
+import { DeleteRecurring } from './DeleteRecurring'
 import { EventForm } from './EventForm'
 import { Question } from './FormDialog'
 import type { Answer } from './FormDialog'
@@ -445,10 +446,10 @@ export const RecurringEvent = question('Change recurring event', [
   { label: 'This event', value: 'this', look: 'primary' },
 ])
 
-export const DeleteRecurringEvent = question('Delete recurring event', [
-  { label: 'All events', value: 'all', look: 'danger' },
-  { label: 'This event', value: 'this', look: 'primary' },
-])
+/** Deleting a repeating event: the question names it, and one red button deletes what is ticked. */
+export const DeleteRecurringEvent: Story = {
+  render: (): JSX.Element => <DeleteRecurring title="Design review" onAnswer={nothing} />,
+}
 
 export const EmailTheGuests = question(
   'Email the guests about this change?',

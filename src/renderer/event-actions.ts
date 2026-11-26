@@ -11,7 +11,7 @@ import type {
   WorkingLocationChange,
 } from '../shared/types'
 import type { BlockChange } from './block-changes'
-import { askEmailGuests, askScope, openBlockDialog, openEditor, promptText } from './Dialogs'
+import { askDeleteScope, askEmailGuests, askScope, openBlockDialog, openEditor, promptText } from './Dialogs'
 import { fieldsOf, movedFields, repeatChange } from './editing'
 import type { Waiting } from './pending-delete'
 import { readSetting, writeSetting } from './storage'
@@ -58,13 +58,13 @@ export interface EventActions {
 
 const DEFAULT_CALENDAR_KEY = 'default-calendar'
 
-const scopeFor = (event: CalendarEvent, kind: 'change' | 'delete' | 'reply'): Effect.Effect<EditScope, Cancelled> =>
+const scopeFor = (event: CalendarEvent, kind: 'change' | 'reply'): Effect.Effect<EditScope, Cancelled> =>
   event.recurring ? answer(async () => askScope(kind)) : Effect.succeed('this')
 
 /** Recurring events ask "this or all"; single events ask for a plain confirmation. */
 const deleteScope = (event: CalendarEvent): Effect.Effect<EditScope, Cancelled> =>
   event.recurring && event.deleteScope === undefined
-    ? scopeFor(event, 'delete')
+    ? answer(async () => askDeleteScope(event.title))
     : confirmed(
         event.deleteScope === 'all' ? `Delete the whole series “${event.title}”?` : `Delete “${event.title}”?`,
         'Delete',
