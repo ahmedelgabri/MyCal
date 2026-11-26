@@ -61,6 +61,8 @@ test('opens a place in Google Maps from the place itself', async ({ page, google
 test('lists the rooms apart from the guests, each with whether it is booked', async ({ page, google }) => {
   google.calendars[0]?.events.push({
     ...timedEvent('booked', 'Room review', 15, 16),
+    // As Google writes the location when rooms are booked.
+    location: 'Room 4, Attic',
     attendees: [
       { email: 'e2e@example.com', self: true, organizer: true, responseStatus: 'accepted' },
       { email: 'lead@example.com', responseStatus: 'accepted' },
@@ -78,6 +80,9 @@ test('lists the rooms apart from the guests, each with whether it is booked', as
   const rooms = eventDetails(page).getByRole('list', { name: 'Rooms' }).getByRole('listitem')
   await expect(rooms).toHaveText(['Room 4Booked', 'AtticDeclined'])
   await expect(eventDetails(page)).toContainText('2 guests')
+  // The rooms are no place on a map.
+  await expect(eventDetails(page).getByText('Room 4, Attic')).toBeVisible()
+  await expect(eventDetails(page).getByRole('link', { name: 'Room 4, Attic' })).toHaveCount(0)
 })
 
 test('keeps long text inside the popover, and the popover inside the window', async ({ page, google }) => {

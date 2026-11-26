@@ -8,7 +8,7 @@ import { drawable } from '../colors'
 import { formatEventTime } from '../dates'
 import { EVENT_KIND_LABELS } from '../editing'
 import { linkParts, type TextPart } from '../linked-text'
-import { mapUrl } from '../maps'
+import { mapUrl, namesRooms } from '../maps'
 import { Badge } from './Badge'
 import { Button, buttonClass } from './Button'
 import { Segmented } from './Choices'
@@ -96,10 +96,13 @@ function tidied(parts: TextPart[]): TextPart[] {
   return squeezed.filter((part) => part !== '')
 }
 
-/** Where the event is. A place with no link in it opens in Google Maps; a meeting link is no place on a map. */
-function PlaceLine({ place }: { place: string }): JSX.Element {
+/**
+ * Where the event is. A place with no link in it opens in Google Maps; a meeting link and the event's rooms
+ * are no place on a map.
+ */
+function PlaceLine({ place, rooms }: { place: string; rooms?: readonly Room[] }): JSX.Element {
   const parts = linkParts(place)
-  const plain = parts.every((part) => typeof part === 'string')
+  const plain = parts.every((part) => typeof part === 'string') && !namesRooms(place, rooms)
   return (
     <span className="block min-w-0 text-(--mc-text)" title={place}>
       <LinkedText parts={plain ? [{ text: place, url: mapUrl(place) }] : parts} oneLine />
@@ -268,7 +271,7 @@ function Facts({
   const facts = [
     filled(event.location) && (
       <InfoLine key="where" icon={<Pin />}>
-        <PlaceLine place={event.location} />
+        <PlaceLine place={event.location} rooms={event.rooms} />
       </InfoLine>
     ),
     event.rooms && event.rooms.length > 0 && <RoomLine key="rooms" rooms={event.rooms} />,

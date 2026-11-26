@@ -85,7 +85,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Location suggestions | 🧪 | While you type a location: places of your past events, most used first, then places and addresses from Apple Maps. Settings can turn Apple Maps off. |
 | Rooms in the form | 🧪 | On a Google calendar, a Rooms field apart from Guests: type a room's name, see whether it is free at the event's time, and book it. The rooms offered are the Workspace's list when Settings asks Google for it and Google gives it, which needs a Workspace admin's right; otherwise the room calendars added in Google Calendar. Rooms of past events are not offered: they can be stale. A room taken off is no longer booked. |
 | Rooms in the details | 🧪 | The rooms of a Google event show apart from the guests, each Booked, Declined or Waiting. A change to the guests leaves the rooms as they are. |
-| Open in Maps | 🧪 | In an event's details, a location that is no link is itself a link to Google Maps, which needs no key. |
+| Open in Maps | 🧪 | In an event's details, a location that is no link is itself a link to Google Maps, which needs no key. A location that only names the event's rooms, as Google writes it when rooms are booked, stays plain text. |
 | Event details popover | ✅ | Title, time, calendar, location, description, badges (Declined, Free, Read-only). Web and mail links in the location and the description can be clicked; they open in the browser or the mail app. |
 | Join meeting button | ✅ | For events with a video link. |
 | Meeting app icon and name | ✅ | The join button shows the app's icon and name: Google Meet, Zoom, Microsoft Teams and others. |
