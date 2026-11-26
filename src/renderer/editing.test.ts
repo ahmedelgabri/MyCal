@@ -42,6 +42,15 @@ describe('edit form', () => {
     expect(() => fieldsFromForm({ ...formValues(timed), endTime: '13:00' })).toThrow('end after it starts')
   })
 
+  it('says every wrong value at once, each under its part of the form', () => {
+    const wrong = { ...formValues(timed), endTime: '13:00', guestDraft: 'jonas@studio' }
+    expect(() => fieldsFromForm(wrong)).toThrow(
+      expect.objectContaining({
+        wrong: { ends: 'The event must end after it starts.', guests: '"jonas@studio" is not a mail address.' },
+      }),
+    )
+  })
+
   it('names untitled events', () => {
     expect(fieldsFromForm({ ...formValues(timed), title: '  ' }).title).toBe('(no title)')
   })

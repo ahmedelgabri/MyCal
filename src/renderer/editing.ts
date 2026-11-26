@@ -109,12 +109,35 @@ const MAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
 export type FormField = 'ends' | 'repeat' | 'guests'
 
 /** What is wrong with a value in the event form, in words for the user. */
-export class FormError extends Error {
+class FormError extends Error {
   public readonly field: FormField
 
   public constructor(field: FormField, message: string) {
     super(message)
     this.field = field
+  }
+}
+
+export type WrongFields = Partial<Record<FormField, string>>
+
+/** Every wrong value in the event form at once, each under the part of the form it is in. */
+export class FormErrors extends Error {
+  public readonly wrong: WrongFields
+
+  public constructor(wrong: WrongFields) {
+    super(Object.values(wrong).join(' '))
+    this.wrong = wrong
+  }
+}
+
+/** Runs one part of reading the form, and keeps what is wrong with it in `wrong`, so the other parts still run. */
+function checked<A>(wrong: WrongFields, part: () => A): A | undefined {
+  try {
+    return part()
+  } catch (error) {
+    if (!(error instanceof FormError)) throw error
+    wrong[error.field] ??= error.message
+    return undefined
   }
 }
 
@@ -280,27 +303,15 @@ export function formValues(fields: EventFields, current: CurrentRepeat = null): 
   }
 }
 
-/** Throws a message for the user when the range is empty or backwards. */
-export function fieldsFromForm(values: FormValues): EventFields {
-  const special = specialFromForm(values)
+/** When the event is, as the provider takes it. Throws a message for the user when the range is empty or backwards. */
+function rangeFromForm(values: FormValues): Pick<EventFields, 'start' | 'end'> {
   // Google only accepts out of office and focus time with a start and end time.
   if (values.allDay && (values.kind === 'outOfOffice' || values.kind === 'focusTime')) {
     throw new FormError('ends', 'Out of office and focus time need a start and end time.')
   }
-  const repeat = values.kind === 'event' ? repeatFromForm(values) : undefined
-  const common = {
-    ...(special ? { special } : {}),
-    ...(repeat === undefined ? {} : { repeat }),
-    ...(values.kind === 'event' ? { guests: withGuest(values.guests, values.guestDraft) } : {}),
-    title: values.title.trim() || '(no title)',
-    allDay: values.allDay,
-    busy: values.busy,
-    location: values.location.trim() || undefined,
-    description: values.description,
-  }
   if (values.allDay) {
     if (values.endDate < values.startDate) throw new FormError('ends', 'The end date is before the start date.')
-    return { ...common, start: values.startDate, end: addDays(values.endDate, 1) }
+    return { start: values.startDate, end: addDays(values.endDate, 1) }
   }
   const start = parseLocalDate(values.startDate)
   const [sh, sm] = values.startTime.split(':').map(Number) as [number, number]
@@ -309,7 +320,29 @@ export function fieldsFromForm(values: FormValues): EventFields {
   const [eh, em] = values.endTime.split(':').map(Number) as [number, number]
   end.setHours(eh, em)
   if (end <= start) throw new FormError('ends', 'The event must end after it starts.')
-  return { ...common, start: start.toISOString(), end: end.toISOString() }
+  return { start: start.toISOString(), end: end.toISOString() }
+}
+
+/** What the form says. Throws `FormErrors` with every wrong value in it. */
+export function fieldsFromForm(values: FormValues): EventFields {
+  const wrong: WrongFields = {}
+  const special = specialFromForm(values)
+  const event = values.kind === 'event'
+  const repeat = event ? checked(wrong, () => repeatFromForm(values)) : undefined
+  const guests = event ? checked(wrong, () => withGuest(values.guests, values.guestDraft)) : undefined
+  const range = checked(wrong, () => rangeFromForm(values))
+  if (range === undefined || Object.keys(wrong).length > 0) throw new FormErrors(wrong)
+  return {
+    ...(special ? { special } : {}),
+    ...(repeat === undefined ? {} : { repeat }),
+    ...(guests === undefined ? {} : { guests }),
+    title: values.title.trim() || '(no title)',
+    allDay: values.allDay,
+    busy: values.busy,
+    location: values.location.trim() || undefined,
+    description: values.description,
+    ...range,
+  }
 }
 
 // A weekday and a last day are calendar days with no time. They are made and read in UTC, so the name

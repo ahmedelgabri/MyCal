@@ -126,7 +126,7 @@ export function EveryForm(): JSX.Element {
         </Figure>
         <Figure
           name="When a field is wrong"
-          caption="The message sits under the field it is about, and the field has the red line. Today there is one message at the bottom of the form. The form stays open and keeps what you typed."
+          caption="Each wrong field has the red line and its message under it, all at the same time. The form stays open and keeps what you typed."
         >
           <Stills steps={stepsOf(Forms.FieldIsWrong)}>
             <Forms.FieldIsWrong />

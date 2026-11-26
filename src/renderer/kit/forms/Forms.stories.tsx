@@ -223,7 +223,7 @@ export const WorkingLocation: Story = {
   ),
 }
 
-/** Saved with the end before the start: the message stands under the times, and the form keeps what was typed. */
+/** Saved with the end before the start and a guest that is no address: each message under its field, both at once. */
 export const FieldIsWrong: Story = {
   render: (): JSX.Element => (
     <EventForm
@@ -237,7 +237,10 @@ export const FieldIsWrong: Story = {
       close={nothing}
     />
   ),
-  ...withSteps(async (root) => click(root, 'button', 'Save')),
+  ...withSteps(async (root) => {
+    await type(root, 'Add a guest', 'jonas@studio')
+    await click(root, 'button', 'Save')
+  }),
 }
 
 /** While a guest's name is typed: people that match, and the text itself to invite as typed. */

@@ -13,7 +13,7 @@ import type {
 import { calendarOptions } from '../../calendar-options'
 import {
   fieldsFromForm,
-  FormError,
+  FormErrors,
   formValues,
   monthPlace,
   repeatFromForm,
@@ -21,7 +21,7 @@ import {
   withGuest,
 } from '../../editing'
 import { EVENT_KIND_LABELS } from '../../editing'
-import type { EventKind, FormField, FormValues } from '../../editing'
+import type { EventKind, FormField, FormValues, WrongFields } from '../../editing'
 import { Avatar } from '../Avatars'
 import { Button } from '../Button'
 import { Chip } from '../Chip'
@@ -440,8 +440,21 @@ function TimeRows({
         {!allDay && <TextField type="time" aria-label="Start time" className="w-28 shrink-0" {...text('startTime')} />}
       </Row>
       <Row label="Ends" icon={<span />} error={error}>
-        <TextField type="date" aria-label="End date" {...text('endDate')} />
-        {!allDay && <TextField type="time" aria-label="End time" className="w-28 shrink-0" {...text('endTime')} />}
+        <TextField
+          type="date"
+          aria-label="End date"
+          aria-invalid={error !== undefined || undefined}
+          {...text('endDate')}
+        />
+        {!allDay && (
+          <TextField
+            type="time"
+            aria-label="End time"
+            aria-invalid={error !== undefined || undefined}
+            className="w-28 shrink-0"
+            {...text('endTime')}
+          />
+        )}
         {canBeAllDay && (
           <label className="flex shrink-0 items-center gap-1.5 text-(--mc-text-2)">
             <Switch name="allDay" aria-label="All day" checked={values.allDay} onCheckedChange={set('allDay')} />
@@ -514,8 +527,8 @@ export function EventForm({
     title: options.fields.title === '(no title)' ? '' : options.fields.title,
   }))
   const [sourceId, setSourceId] = useState(options.sourceId)
-  const [error, setError] = useState<FormError | null>(null)
-  const wrong = (field: FormField): string | undefined => (error?.field === field ? error.message : undefined)
+  const [errors, setErrors] = useState<WrongFields>({})
+  const wrong = (field: FormField): string | undefined => errors[field]
   const title = useRef<HTMLInputElement>(null)
   // What the form opened with, to tell whether the user changed anything.
   const [opened] = useState(values)
@@ -542,15 +555,19 @@ export function EventForm({
 
   const canInvite = invitesAllowed(sourceId, options)
   const save = (): void => {
+    const invites = canInvite ? {} : { guests: [], guestDraft: '' }
+    const asked = { ...values, ...invites, kind, allDay }
+    const meeting = asked.guests.length > 0 || asked.guestDraft.trim() !== ''
+    const icloud: WrongFields =
+      isICloudSource(sourceId) && kind === 'event' && values.repeat !== 'none' && meeting
+        ? { repeat: 'iCloud meetings with guests cannot repeat in MyCal.' }
+        : {}
     try {
-      const invites = canInvite ? {} : { guests: [], guestDraft: '' }
-      const fields = fieldsFromForm({ ...values, ...invites, kind, allDay })
-      if (isICloudSource(sourceId) && values.repeat !== 'none' && (fields.guests?.length ?? 0) > 0) {
-        throw new FormError('repeat', 'iCloud meetings with guests cannot repeat in MyCal.')
-      }
+      const fields = fieldsFromForm(asked)
+      if (icloud.repeat !== undefined) throw new FormErrors(icloud)
       close({ sourceId, fields })
     } catch (err) {
-      setError(err instanceof FormError ? err : new FormError('ends', (err as Error).message))
+      setErrors(err instanceof FormErrors ? { ...icloud, ...err.wrong } : { ends: (err as Error).message })
     }
   }
 
@@ -618,7 +635,9 @@ export function EventForm({
                 onQuery={onGuestQuery}
                 error={wrong('guests')}
                 onError={(message) => {
-                  setError(message === null ? null : new FormError('guests', message))
+                  setErrors(({ guests: _guests, ...others }) =>
+                    message === null ? others : { ...others, guests: message },
+                  )
                 }}
               />
             )}
