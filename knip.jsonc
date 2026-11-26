@@ -6,4 +6,6 @@
   "ignore": ["scripts/measure/**"],
   // From the Nix dev shell, not from npm.
   "ignoreBinaries": ["actionlint", "zizmor"],
+  // The Effect language service: @effect/tsgo provides it under the plugin name in tsconfig, and the editor runs it.
+  "ignoreDependencies": ["@effect/tsgo", "@effect/language-service"],
 }
