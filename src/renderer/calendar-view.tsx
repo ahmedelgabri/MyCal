@@ -11,6 +11,7 @@ import multiMonthPlugin from '@fullcalendar/react/multimonth'
 import formaTheme from '@fullcalendar/react/themes/forma'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
 import { Deferred, Effect } from 'effect'
+import type { Atom } from 'effect/reactivity'
 import { memo, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type JSX, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 
@@ -50,6 +51,8 @@ interface Options {
   orderOf(sourceId: string): number
   isVisible(sourceId: string): boolean
   settings(): Settings
+  /** The event whose details are open, marked wherever it is drawn. */
+  openEvent: Atom.Atom<CalendarEvent | null>
   onEventClick(event: CalendarEvent, anchor: DOMRect): void
   /** The user tried to drag an event that guests may change, which only Google Calendar can do. */
   onGuestDrag(): void
@@ -393,6 +396,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       eventEl.setAttribute('aria-roledescription', original?.workingLocation ? 'working location' : 'event')
       if (!original) return
       eventElements.set(occurrenceKey(original), eventEl)
+      eventEl.dataset['occurrence'] = occurrenceKey(original)
       const stack = event.extendedProps['stack'] as Stacked['stack']
       // In a day cell only the top copy is drawn: one stripe for each of the other calendars.
       const stripes = (stack?.colors ?? []).slice(1)
@@ -760,10 +764,26 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     >
       <style ref={dim} />
       <style ref={dots} />
+      <OpenEventMark open={options.openEvent} />
       {ready && <FullCalendar ref={calendarRef} {...steering.calendarOptions} {...steering.viewOptions(narrow)} />}
     </div>
   )
 })
+
+/**
+ * FullCalendar draws an event again, in a new element, whenever its day is drawn again. A rule finds the
+ * open event's element by its occurrence, so the mark is there on each new element too.
+ */
+function OpenEventMark({ open }: { open: Atom.Atom<CalendarEvent | null> }): JSX.Element | null {
+  const event = useAtomValue(open)
+  if (!event) return null
+  const at = `#calendar [data-occurrence="${CSS.escape(occurrenceKey(event))}"]`
+  return (
+    <style>
+      {`${at}.nt-event { box-shadow: var(--mc-open-ring); z-index: 4; } ${at}.nt-line-event { background: var(--mc-selected); }`}
+    </style>
+  )
+}
 
 function apiOf(calendar: CalendarRef | null): CalendarApi {
   if (!calendar) throw new Error('FullCalendar is not drawn yet')

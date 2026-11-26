@@ -1,4 +1,5 @@
 import { useAtomValue } from '@effect/atom-react'
+import { Atom } from 'effect/reactivity'
 import type { JSX } from 'react'
 
 import type { CalendarEvent } from '../shared/types'
@@ -16,6 +17,8 @@ export interface EventPopover {
   close: () => void
   /** The event whose popover is open, if any. */
   readonly current: CalendarEvent | undefined
+  /** The same, for what draws it; null also while the popover leaves. */
+  openEvent: Atom.Atom<CalendarEvent | null>
 }
 
 interface Shown {
@@ -61,6 +64,10 @@ export function createEventPopover(options: DetailsOptions): EventPopover {
 
   return {
     Popover,
+    openEvent: Atom.make((get) => {
+      const now = get(shown)
+      return now === null || now.leaving ? null : now.event
+    }),
     open(event, anchor) {
       registry.set(shown, { event, anchor, leaving: false })
     },

@@ -333,6 +333,7 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   orderOf: (sourceId) => sources.calendars().findIndex((calendar) => calendar.sourceId === sourceId),
   isVisible: (sourceId) => sources.isVisible(sourceId),
   settings: () => settings.get(),
+  openEvent: popover.openEvent,
   onGuestDrag: () => {
     toast('To move this event for everyone, open it in Google Calendar.')
   },

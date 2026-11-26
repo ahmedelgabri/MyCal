@@ -133,6 +133,9 @@
  */
 .nt-event.nt-event {
   border-radius: var(--mc-ev-r);
+  /* For the event whose details are open; see OpenEventMark in calendar-view.tsx. */
+  --mc-open-ring:
+    0 0 0 1.5px var(--fc-event-color), 0 6px 16px -6px color-mix(in srgb, var(--fc-event-color) 60%, transparent);
   /*
    * FullCalendar draws the bar as a border. The bar is drawn below as a part of its own, so a theme can
    * shorten and move it; the room for it is padding, so an outline goes round the whole event.

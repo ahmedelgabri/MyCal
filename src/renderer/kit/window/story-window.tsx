@@ -1,6 +1,7 @@
 import { useAtomValue } from '@effect/atom-react'
 import { cn } from 'cn'
 import { Deferred, Effect, FiberHandle } from 'effect'
+import { Atom } from 'effect/reactivity'
 import { useRef, useState } from 'react'
 import type { ComponentProps, CSSProperties, JSX, ReactNode, RefObject } from 'react'
 
@@ -54,7 +55,7 @@ interface StoryCalendar {
 }
 
 /** The real calendar grid over a story's own events, steered by the story. */
-function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[]): StoryCalendar {
+function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?: CalendarEvent): StoryCalendar {
   const handle = useRef<CalendarHandle>(null)
   const [shown, setShown] = useState<ShownDates | null>(null)
   const [settings] = useState(() => ({ ...DEFAULT_SETTINGS, ...setup.settings }))
@@ -104,6 +105,7 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[]): Stor
       orderOf: (id) => order.indexOf(id),
       isVisible: (id) => !visible.current.includes(id),
       settings: () => settings,
+      openEvent: Atom.make(open ?? null),
       onEventClick: nothing,
       onGuestDrag: nothing,
       onEventContextMenu: nothing,
@@ -317,7 +319,7 @@ export function StoryWindow({
   const look = useStoryLook()
   const narrow = useAtomValue(narrowWindow)
   const [shownHidden, setHidden] = useState(hidden)
-  const calendar = useStoryCalendar(setup, shownHidden)
+  const calendar = useStoryCalendar(setup, shownHidden, open)
   const [month, setMonth] = useState<Date | null>(null)
   const [order, setOrder] = useState<string[]>([])
   const listProps = useStoryListProps()
