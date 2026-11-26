@@ -659,7 +659,7 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
 
   <section class="shot" id="tight">
     <h2>Tight places in the time grid: the pointer</h2>
-    <p>The three things you do with the pointer: move, resize and draw a new event. The time zone columns, the shaded hours and the line for now are built, but for the paler second time zone (below); see the mockup.</p>
+    <p>The three things you do with the pointer: move, resize and draw a new event. The time zone columns, the shaded hours and the line for now are built; see the mockup.</p>
     <div class="panel tight">
       <div class="heads"><div class="zone-name">SF</div><div class="zone-name">AMS</div><div class="head">Mon<b>16</b></div><div class="head">Tue<b>17</b></div><div class="head">Wed<b>18</b></div><div class="head">Thu<b>19</b></div><div class="head today">Fri<b>20</b></div></div>
       <div class="grid" id="tight-grid"></div>
@@ -671,17 +671,6 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
     </div>
   </section>
 
-  <section class="shot" id="zones">
-    <h2>Tight places in the time grid: a second time zone</h2>
-    <p>The column of the other time zone is paler than the one of this Mac. Today MyCal draws every time zone column in the same gray.</p>
-    <div class="panel tight">
-      <div class="heads"><div class="zone-name">SF</div><div class="zone-name">AMS</div><div class="head">Mon<b>16</b></div><div class="head">Tue<b>17</b></div><div class="head">Wed<b>18</b></div><div class="head">Thu<b>19</b></div><div class="head today">Fri<b>20</b></div></div>
-      <div class="grid" id="zones-grid"></div>
-      <div class="callouts">
-        <div><b>Time zones.</b> The second column is paler, so the eye lands on your own time first.</div>
-      </div>
-    </div>
-  </section>
 
   <section class="shot" id="open">
     <h2>The open event</h2>
@@ -914,14 +903,6 @@ const TIGHT = [
 const tightGrid = (days) => hourLabels(-9, 'alt') + hourLabels(0) +
   days.map((html, d) => `<div class="col ${d === 4 ? 'today' : ''}">${shade}${html}</div>`).join('')
 document.getElementById('tight-grid').innerHTML = tightGrid(TIGHT.map(([html]) => html))
-// The same week with nothing under the pointer, so the time zone columns are the only thing to look at.
-document.getElementById('zones-grid').innerHTML = tightGrid([
-  TIGHT[0][0],
-  '<div class="ev" style="--s:10;--e:11.5;--ev:var(--ev-green)"><b>Roadmap review</b><small>10:00 – 11:30</small></div>',
-  '<div class="ev" style="--s:11;--e:13.5;--ev:var(--ev-blue)"><b>Design critique</b><small>11:00 – 13:30</small></div><div class="ev" style="--s:8.25;--e:9;--ev:var(--ev-red)"><b>Gym</b></div>',
-  '<div class="ev" style="--s:10;--e:11;--ev:var(--ev-amber)"><b>Call the school</b></div>',
-  TIGHT[4][0],
-])
 
 {
   const mq = matchMedia('(prefers-reduced-motion: reduce)')

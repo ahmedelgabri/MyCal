@@ -77,6 +77,11 @@
   font-variant-numeric: var(--mc-numeric);
 }
 
+/* Paler than this Mac's own time, so the eye finds that first. */
+.nt-zone-time.is-other-zone {
+  color: color-mix(in srgb, var(--text-3) 70%, transparent);
+}
+
 /* Zone names are buttons: click to rename or remove, drag onto another to reorder. */
 .nt-zone-name {
   padding: 2px 0;

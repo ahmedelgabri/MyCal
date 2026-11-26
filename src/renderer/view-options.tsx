@@ -89,7 +89,7 @@ function ZoneHeader({ settings, handlers, narrow }: ZoneHeaderProps): JSX.Elemen
  */
 export function settingsOptions(settings: Settings, handlers: ViewHandlers, narrow: boolean): CalendarOptions {
   const { use24Hour, zoneColumns } = settings
-  const zones = shownZones(zoneColumns, narrow).map(({ column }) => zoneOf(column))
+  const columns = shownZones(zoneColumns, narrow).map(({ column }) => column)
   return {
     slotMinHeight: settings.slotHeight,
     firstDay: settings.weekStart,
@@ -122,9 +122,9 @@ export function settingsOptions(settings: Settings, handlers: ViewHandlers, narr
       // A fragment, not an array: FullCalendar reads a plain array as its own object-content format.
       return (
         <>
-          {zones.map((zone) => (
-            <div className="nt-zone-time" key={zone}>
-              {formatHour(date, use24Hour, undefined, zone)}
+          {columns.map((column) => (
+            <div className={`nt-zone-time${column.zone === LOCAL_ZONE ? '' : ' is-other-zone'}`} key={column.zone}>
+              {formatHour(date, use24Hour, undefined, zoneOf(column))}
             </div>
           ))}
         </>
