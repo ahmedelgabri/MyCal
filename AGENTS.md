@@ -17,6 +17,7 @@ MyCal is a personal macOS calendar app: Electron, TypeScript, React (with @effec
 - Keep the repo free of personal details, such as employers or work machines.
 - Add packages as dev dependencies (`pnpm add -D`). Vite bundles everything the app imports into `out/`; electron-builder would also copy every package under `dependencies` into the app, unused.
 - In the renderer, code that touches the DOM is React: a component or a hook, with refs and effects. Plain modules are for logic with no DOM. `docs/DECISIONS.md` has the exceptions.
+- Write async work, failures and timers with Effect: no `async`/`await`, `.then`, `try`/`catch` or plain timers. A Promise stays only where a library or Electron asks for one, and `Effect.tryPromise` wraps it. Code nearby that breaks a rule is no reason to copy it: fix it, or ask.
 - No low value tests, don't write them. And if you did, delete them.
 - No low value comments, don't write them. And if you did, delete them.
 
