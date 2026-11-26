@@ -32,6 +32,7 @@ import type {
   EventsResult,
   InviteReply,
   Provider,
+  RoomRef,
   RoomSuggestion,
   SourceError,
   SyncStatus,
@@ -140,6 +141,8 @@ export interface AccountService {
    * contacts. Off, MyCal forgets the contacts it read.
    */
   setContactSuggestions: (enabled: boolean) => Effect.Effect<void, StoreFailed>
+  /** Whether MyCal asks Google for the Workspace's list of rooms; the next sign-in asks for the permission. */
+  setWorkspaceRooms: (enabled: boolean) => Effect.Effect<void, StoreFailed>
   /** Reads the contacts again for every account that allows it and was last read a day or more ago. */
   refreshContacts: () => Effect.Effect<void, StoreFailed>
   /** Contacts whose name or address has the text, for suggesting guests. Nothing while suggestions are off. */
@@ -210,6 +213,10 @@ const readSnapshot = Schema.decodeUnknownOption(Schema.fromJsonString(SnapshotSc
 const unreadableText = (count: number): string =>
   `MyCal could not read ${count === 1 ? '1 event' : `${count} events`} on this iCloud calendar. ${count === 1 ? 'It' : 'They'} may be out of date or missing.`
 const CONTACT_SUGGESTIONS = 'contact-suggestions'
+/** Whether MyCal asks Google for the Workspace's list of rooms. */
+const WORKSPACE_ROOMS = 'workspace-rooms'
+/** How long a Workspace's list of rooms is kept before it is asked for again: rooms change seldom. */
+const ROOM_LIST_MS = 60 * 60 * 1000
 const CONTACTS_EVERY_MS = 24 * 60 * 60 * 1000
 export const MAX_SUGGESTIONS = 8
 /** The end of a Google room calendar's address: the rooms a Workspace books through Google Calendar. */
@@ -760,6 +767,23 @@ function accountService(
 
   const suggestsContacts = (): Effect.Effect<boolean, StoreFailed> =>
     stored.setting(CONTACT_SUGGESTIONS).pipe(Effect.map((value) => value === 'on'))
+  const listsRooms = (): Effect.Effect<boolean, StoreFailed> =>
+    stored.setting(WORKSPACE_ROOMS).pipe(Effect.map((value) => value === 'on'))
+
+  /** Each account's Workspace rooms, or null when Google refused the list, and when it was read. */
+  const roomLists = new Map<string, { rooms: RoomRef[] | null; at: number }>()
+  const workspaceRooms = (account: Account): Effect.Effect<RoomRef[] | null> =>
+    Effect.gen(function* () {
+      const kept = roomLists.get(account.id)
+      if (kept && Date.now() - kept.at < ROOM_LIST_MS) return kept.rooms
+      const rooms = yield* accessTokenFor(account).pipe(
+        Effect.flatMap((token) => providers.google.listRooms(token)),
+        // A list that cannot be read now is no list; the rooms the user added are offered instead.
+        Effect.orElseSucceed(() => null),
+      )
+      roomLists.set(account.id, { rooms, at: Date.now() })
+      return rooms
+    })
 
   const loadContacts = (account: Account): Effect.Effect<void, AccountError> =>
     accessTokenFor(account).pipe(
@@ -782,7 +806,11 @@ function accountService(
         })
       const adapter = providers.google
       const client = yield* adapter.oauthClient()
-      const scopes = (yield* suggestsContacts()) ? [...client.scopes, ...adapter.contactScopes] : client.scopes
+      const scopes = [
+        ...client.scopes,
+        ...((yield* suggestsContacts()) ? adapter.contactScopes : []),
+        ...((yield* listsRooms()) ? adapter.roomScopes : []),
+      ]
       const tokens = yield* signIn({ ...client, scopes }, openBrowser, loginHint)
       if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
         return yield* new BadAnswer({ message: 'The provider did not return an ID token and a refresh token' })
@@ -1007,6 +1035,15 @@ function accountService(
         onAccountsChanged()
       }),
 
+    setWorkspaceRooms: (enabled) =>
+      stored.saveSetting(WORKSPACE_ROOMS, enabled ? 'on' : 'off').pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            roomLists.clear()
+          }),
+        ),
+      ),
+
     setContactSuggestions: (enabled) =>
       stored
         .saveSetting(CONTACT_SUGGESTIONS, enabled ? 'on' : 'off')
@@ -1177,10 +1214,14 @@ function accountService(
         if (!isGoogleSource(sourceId)) return []
         const { account } = yield* locate(sourceId)
         const typed = text.trim().toLowerCase()
-        const rooms = (yield* calendarsOf(account))
-          .filter((calendar) => calendar.id.endsWith(ROOM_CALENDARS) && calendar.title.toLowerCase().includes(typed))
-          .slice(0, MAX_SUGGESTIONS)
-          .map((calendar) => ({ email: calendar.id, name: calendar.title }))
+        // The Workspace's own list when Google gives it; otherwise the room calendars the user added.
+        const listed = (yield* listsRooms()) ? yield* workspaceRooms(account) : null
+        const known =
+          listed ??
+          (yield* calendarsOf(account))
+            .filter((calendar) => calendar.id.endsWith(ROOM_CALENDARS))
+            .map((calendar) => ({ email: calendar.id, name: calendar.title }))
+        const rooms = known.filter((room) => room.name.toLowerCase().includes(typed)).slice(0, MAX_SUGGESTIONS)
         if (rooms.length === 0) return []
         // Without an answer about free or busy, the rooms are still worth offering.
         const free = yield* accessTokenFor(account).pipe(

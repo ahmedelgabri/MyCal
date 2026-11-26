@@ -27,6 +27,8 @@ export interface SettingsActions {
   openNotificationSettings: () => void
   /** Explains and signs in again; resolves with what to tell the user, or null when they stepped back. */
   enableGuestSuggestions: () => Promise<string | null>
+  /** Explains and signs in again; resolves with what to tell the user, or null when they stepped back. */
+  enableWorkspaceRooms: () => Promise<string | null>
   /** Asks macOS for Contacts when turned on; resolves with whether MyCal may read them. */
   setMacContactSuggestions: (enabled: boolean) => Promise<boolean>
   openContactsPrivacySettings: () => void
@@ -212,6 +214,28 @@ function GuestSuggestionsToggle({ settings, onChange, actions }: Props): JSX.Ele
           if (checked) void actions.enableGuestSuggestions().then(setNote)
           // Off also makes MyCal forget the contacts it read.
           else onChange({ suggestGuests: false })
+        }}
+      />
+    </SettingRow>
+  )
+}
+
+/** As for guest suggestions: turning it on needs the user's say and a new sign-in. */
+function WorkspaceRoomsToggle({ settings, onChange, actions }: Props): JSX.Element {
+  const [note, setNote] = useState<string | null>(null)
+  return (
+    <SettingRow
+      name="Rooms from your Workspace's list"
+      hint={note ?? 'Without it, the room calendars you added in Google Calendar.'}
+      asLabel
+    >
+      <Switch
+        name="workspaceRooms"
+        checked={settings.workspaceRooms}
+        onCheckedChange={(checked) => {
+          setNote(null)
+          if (checked) void actions.enableWorkspaceRooms().then(setNote)
+          else onChange({ workspaceRooms: false })
         }}
       />
     </SettingRow>
@@ -505,6 +529,9 @@ export function SettingsForm({
           <SettingGroup title="Guests" lead="Where the suggestions come from while you type a name.">
             <GuestSuggestionsToggle {...all} />
             <MacContactsToggle {...all} />
+          </SettingGroup>
+          <SettingGroup title="Rooms" lead="Where the rooms come from while you type one, on a Google calendar.">
+            <WorkspaceRoomsToggle {...all} />
           </SettingGroup>
           <SettingGroup
             title="Places"

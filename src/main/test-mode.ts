@@ -59,6 +59,7 @@ export function readTestMode(
     google: {
       api: `${googleUrl}/calendar/v3`,
       people: `${googleUrl}/people/v1`,
+      admin: `${googleUrl}/admin/directory/v1`,
       authorize: `${googleUrl}/o/oauth2/v2/auth`,
       token: `${googleUrl}/token`,
     },

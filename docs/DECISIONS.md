@@ -2,6 +2,12 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-26: Rooms come from Google: the Workspace's list, else the rooms the user added
+
+**Decision.** The Rooms field in the event form offers the Workspace's list of rooms when the user turns on "Rooms from your Workspace's list" and Google gives that list. Otherwise it offers the room calendars the user added in Google Calendar (#246). Rooms of past events are not offered. Each room offered says whether it is free at the event's time.
+
+**Why.** Google gives a Workspace's room list, through the Admin SDK, only to an admin or to whom an admin lets see it; for anyone else the request is refused, so a field fed only by that list would be empty for most people. The rooms a user added in Google Calendar still come from Google and are kept up to date there. Rooms read from past events can be renamed, moved or gone, so they are left out. The list needs another permission and the Admin SDK API in the user's project, so it is asked for only when the user turns it on, as guest suggestions are.
+
 ## 2026-11-26: A link to an event names its calendar, its ID and its start
 
 **Decision.** A link that opens an event in MyCal is `mycal://event?source=<source ID>&id=<event ID>&start=<start>`, with the same IDs MyCal uses inside (#213)." The app has no menu item that copies one: links are for other tools, such as the coming command-line tool (#146). MyCal reads the events of the start's day and opens the one with that calendar and ID; when it is gone, MyCal goes to that day and says so.

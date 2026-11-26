@@ -241,6 +241,44 @@ test("books a room the account has, saying whether each one is free at the event
   await expect.poll(() => google.calendars[0]?.events.find((e) => e.summary === 'Planning')?.['attendees']).toEqual([])
 })
 
+test("offers the Workspace's rooms once Settings asks Google for them, and the added ones when Google refuses", async ({
+  app,
+  page,
+  google,
+}) => {
+  google.workspaceRooms = [
+    { resourceEmail: 'board@resource.calendar.google.com', generatedResourceName: 'HQ-1-Boardroom (12)' },
+  ]
+  google.calendars.push({
+    id: 'room4@resource.calendar.google.com',
+    summary: 'Room 4',
+    backgroundColor: '#8e8e93',
+    accessRole: 'reader',
+    events: [],
+  })
+  await signIn(page)
+  await clickMenuItem(app, 'settings')
+  const settings = await settingsAt(page, 'Events')
+  await askWorkspaceForRooms(page, settings)
+
+  let dialog = await openNewEvent(page)
+  await dialog.getByLabel('Add a room').fill('board')
+  await expect(dialog.getByRole('option')).toHaveText([/HQ-1-Boardroom \(12\)/u])
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+
+  // Not an admin: Google refuses the list, so the rooms the user added are offered. The list is kept for
+  // an hour, so the switch is turned off and on again to ask anew.
+  google.workspaceRooms = 'refused'
+  await clickMenuItem(app, 'settings')
+  await settingsAt(page, 'Events')
+  await settings.getByRole('switch', { name: "Rooms from your Workspace's list" }).click()
+  await askWorkspaceForRooms(page, settings)
+  dialog = await openNewEvent(page)
+  await dialog.getByLabel('Add a room').fill('room')
+  await expect(dialog.getByRole('option')).toHaveText([/Room 4/u])
+})
+
 test.describe('places from Apple Maps', () => {
   test.use({
     macCalendar: {
@@ -522,6 +560,17 @@ test.describe('blocks on two calendars with one name', () => {
     await expect(eventDetails(page)).toContainText('Blocked on Family, Family')
   })
 })
+
+/** Turns on "Rooms from your Workspace's list" in Settings, says yes, and closes Settings. */
+async function askWorkspaceForRooms(page: Page, settings: Locator): Promise<void> {
+  await settings.getByRole('switch', { name: "Rooms from your Workspace's list" }).click()
+  await page
+    .getByRole('dialog', { name: 'Rooms from your Workspace' })
+    .getByRole('button', { name: 'Continue' })
+    .click()
+  await expect(settings).toContainText('MyCal asks your Workspace for its rooms.')
+  await page.keyboard.press('Escape')
+}
 
 /** A second calendar of the account to block on, empty. */
 const clientsCalendar = (): FakeCalendar => ({

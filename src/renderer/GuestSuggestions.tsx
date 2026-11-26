@@ -6,6 +6,19 @@ import type { SettingsStore } from './settings'
 import { agreed, request } from './user-action'
 
 /**
+ * Signs in to each account again, so the user can allow what MyCal now asks for. Resolves with what went
+ * wrong, a line for each account that did not sign in.
+ */
+export const signInAgain = (accounts: { id: string; email: string }[]): Effect.Effect<string[]> =>
+  // One browser sign-in at a time; two at once would land on one page.
+  Effect.forEach(accounts, (account) =>
+    request(async () => window.calendar.reconnectAccount(account.id)).pipe(
+      Effect.as<string[]>([]),
+      Effect.catchTag('RequestFailed', (error) => Effect.succeed([`${account.email}: ${error.message}`])),
+    ),
+  ).pipe(Effect.map((lines) => lines.flat()))
+
+/**
  * Turns guest suggestions on: explains what MyCal will read and what the user's Google project needs,
  * then signs in again to each account so the user can allow it. Answers what to tell the user, or null
  * when the user cancels.
@@ -29,17 +42,11 @@ export const enableGuestSuggestions = async (store: SettingsStore): Promise<stri
       // The main process must know before the sign-ins, so they ask for the extra permissions.
       yield* request(async () => window.calendar.setContactSuggestions(true))
       store.update({ suggestGuests: true })
-      // One browser sign-in at a time; two at once would land on one page.
-      const failed = yield* Effect.forEach(accounts, (account) =>
-        request(async () => window.calendar.reconnectAccount(account.id)).pipe(
-          Effect.as<string[]>([]),
-          Effect.catchTag('RequestFailed', (error) => Effect.succeed([`${account.email}: ${error.message}`])),
-        ),
-      )
+      const failed = yield* signInAgain(accounts)
       const read = (yield* request(async () => window.calendar.listAccounts())).accounts.filter(
         (a) => a.contacts === true,
       ).length
-      if (failed.flat().length > 0) return `Guest suggestions: ${failed.flat().join('\n')}`
+      if (failed.length > 0) return `Guest suggestions: ${failed.join('\n')}`
       return read === accounts.length
         ? 'Guest suggestions are on.'
         : `Guest suggestions are on for ${read} of ${accounts.length} accounts. The others did not allow MyCal to read contacts.`

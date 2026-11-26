@@ -69,6 +69,7 @@ function applyToMainProcess(): void {
   void window.calendar.setAppearance(settings.get().appearance)
   void window.calendar.setOpenAtLogin(settings.get().openAtLogin)
   void window.calendar.setContactSuggestions(settings.get().suggestGuests)
+  void window.calendar.setWorkspaceRooms(settings.get().workspaceRooms)
   void window.calendar.setFeedRefreshMinutes(settings.get().feedRefreshMinutes)
   void window.calendar.setNotifications({
     enabled: settings.get().notifications,
@@ -125,6 +126,7 @@ const REDRAWS: Record<keyof Settings, boolean> = {
   suggestMacContacts: false,
   suggestMapPlaces: false,
   mapsApp: false,
+  workspaceRooms: false,
   feedRefreshMinutes: false,
   shortcuts: false,
 }

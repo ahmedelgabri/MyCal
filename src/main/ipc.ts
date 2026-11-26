@@ -460,6 +460,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       }),
   )
   handle('setContactSuggestions', (enabled: boolean) => accounts.setContactSuggestions(enabled))
+  handle('setWorkspaceRooms', (enabled: boolean) => accounts.setWorkspaceRooms(enabled))
   // A search waits for an answer from macOS that is still to come: the window asks again at each start,
   // and a guest typed meanwhile would find no one on this Mac.
   let contactsAsked: Fiber.Fiber<MacAccess, HelperError> | undefined

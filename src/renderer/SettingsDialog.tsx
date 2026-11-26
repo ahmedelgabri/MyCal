@@ -14,6 +14,7 @@ import { openPopup } from './popup'
 import { registry } from './registry'
 import type { SettingsStore } from './settings'
 import { accountsAnswer, feedsAnswer, macAccountName, macCalendarsAnswer } from './sources'
+import { enableWorkspaceRooms } from './WorkspaceRooms'
 
 /** The place macOS gave, or null when it gave none. */
 export const placeOf = ({ latitude, longitude }: MacPlace): { latitude: number; longitude: number } | null =>
@@ -28,6 +29,7 @@ function actionsFor(store: SettingsStore): SettingsActions {
       void window.calendar.openNotificationSettings()
     },
     enableGuestSuggestions: async () => enableGuestSuggestions(store),
+    enableWorkspaceRooms: async () => enableWorkspaceRooms(store),
     // A helper that fails is the same to the user as a "no": the switch goes back and says why.
     setMacContactSuggestions: async (enabled) =>
       (await window.calendar.setMacContactSuggestions(enabled).catch(() => 'denied' as const)) === 'granted',

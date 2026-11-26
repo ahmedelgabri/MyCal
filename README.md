@@ -167,6 +167,8 @@ MyCal signs in to Google through a Google Cloud project that you own. A download
 
 **Optional, for guest suggestions.** To have MyCal suggest guests while you type, also enable the **People API** for the project and add the scopes `contacts.readonly`, `contacts.other.readonly` and `directory.readonly` under **Data Access**. Then turn on "Suggest guests from Google contacts" in MyCal's Settings; your browser opens once for each account to ask for the permission. Turning it off again makes MyCal forget the contacts it read. Without this step everything else works.
 
+**Optional, for your Workspace's rooms.** Without this, the Rooms field offers the room calendars you added in Google Calendar. To have it offer the Workspace's whole list of rooms, also enable the **Admin SDK API** for the project and add the scope `admin.directory.resource.calendar.readonly` under **Data Access**. Then turn on "Rooms from your Workspace's list" in MyCal's Settings, Events; your browser opens once for each Google account. Google gives the list only to a Workspace admin, or to someone an admin let see it; for anyone else MyCal goes on offering the rooms you added.
+
 MyCal stores both on your Mac only, encrypted with a key in the macOS Keychain. Google does not treat the secret of a desktop client as confidential, but it is still yours: do not share it.
 
 ## Using MyCal

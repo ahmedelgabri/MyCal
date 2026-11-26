@@ -43,6 +43,8 @@ export interface GoogleEndpoints {
   api: string
   /** The People API, for guest suggestions. */
   people: string
+  /** The Admin SDK's directory, for a Workspace's list of rooms. */
+  admin: string
   authorize: string
   token: string
 }
@@ -50,6 +52,7 @@ export interface GoogleEndpoints {
 export const GOOGLE_ENDPOINTS: GoogleEndpoints = {
   api: 'https://www.googleapis.com/calendar/v3',
   people: 'https://people.googleapis.com/v1',
+  admin: 'https://admin.googleapis.com/admin/directory/v1',
   authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
   token: 'https://oauth2.googleapis.com/token',
 }
@@ -509,6 +512,15 @@ export function sortGoogleCalendars(entries: GoogleCalendarListEntry[]): GoogleC
   return entries.toSorted((a, b) => Number(b.primary === true) - Number(a.primary === true))
 }
 
+/** Lets MyCal read a Workspace's list of rooms; Google gives the list only to an admin, or to whom an admin lets. */
+const LIST_ROOMS = 'https://www.googleapis.com/auth/admin.directory.resource.calendar.readonly'
+
+/** A page of a Workspace's rooms and other things to book, as the Admin SDK lists them. */
+interface ResourcePage {
+  items?: { resourceEmail?: string; resourceName?: string; generatedResourceName?: string }[]
+  nextPageToken?: string
+}
+
 /** The first lets MyCal read contacts; the others add the people written to and the organization's directory. */
 const CALENDARS = 'https://www.googleapis.com/auth/calendar'
 const READ_CONTACTS = 'https://www.googleapis.com/auth/contacts.readonly'
@@ -562,6 +574,31 @@ export function createGoogle(
     canUseCalendars: (granted) => granted.split(' ').includes(CALENDARS),
     contactScopes: CONTACT_SCOPES,
     canReadContacts: (granted) => granted.split(' ').includes(READ_CONTACTS),
+    roomScopes: [LIST_ROOMS],
+
+    listRooms: (accessToken) =>
+      collectPages((cursor) => {
+        const url = new URL(`${endpoints.admin}/customer/my_customer/resources/calendars`)
+        url.searchParams.set('maxResults', '500')
+        if (cursor !== undefined) url.searchParams.set('pageToken', cursor)
+        return getJson<ResourcePage>(url.toString(), accessToken).pipe(
+          Effect.map((page) => ({ items: page.items ?? [], next: page.nextPageToken })),
+        )
+      }).pipe(
+        Effect.map((items) =>
+          items.flatMap(({ resourceEmail, resourceName, generatedResourceName }) =>
+            hasText(resourceEmail)
+              ? [{ email: resourceEmail, name: generatedResourceName ?? resourceName ?? resourceEmail }]
+              : [],
+          ),
+        ),
+        // Not an admin, no permission, or no Workspace: Google refuses the list, and MyCal offers what it has.
+        Effect.catchTag('ApiError', (error) =>
+          error.status === 400 || error.status === 403 || error.status === 404
+            ? Effect.succeed(null)
+            : Effect.fail(error),
+        ),
+      ),
 
     fetchContacts: (accessToken) =>
       Effect.gen(function* () {

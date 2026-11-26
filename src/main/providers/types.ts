@@ -21,6 +21,7 @@ import type {
   EventFields,
   ImportedEvent,
   InviteReply,
+  RoomRef,
   WorkingLocationChange,
 } from '../../shared/types'
 import type { OAuthClient } from '../oauth/oauth'
@@ -104,6 +105,10 @@ export interface ProviderAdapter {
   contactScopes: string[]
   /** Whether a sign-in that returned these scopes may read contacts. */
   canReadContacts(grantedScopes: string): boolean
+  /** The extra scopes that let MyCal read a Workspace's list of rooms. Asked for only when the user wants it. */
+  roomScopes: string[]
+  /** The rooms of the account's Workspace, or null when Google does not give the list to this user. */
+  listRooms(accessToken: string): Request<RoomRef[] | null>
   /** The people the account knows by mail address: its contacts, the people it wrote to, and its organization. */
   fetchContacts(accessToken: string): Request<Contact[]>
   /** How the event repeats, read from its series. */

@@ -6,7 +6,7 @@ import { createGoogle } from './google'
 import type { SeriesMove } from './types'
 
 const API = 'https://api.invalid'
-const google = createGoogle({ api: API, people: '', authorize: '', token: '' }, () =>
+const google = createGoogle({ api: API, people: '', admin: '', authorize: '', token: '' }, () =>
   Effect.succeed({ id: 'id', secret: 'secret' }),
 )
 

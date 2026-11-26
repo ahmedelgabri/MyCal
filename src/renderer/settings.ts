@@ -63,6 +63,8 @@ const SettingsSchema = Schema.Struct({
   /** Suggests places from Apple Maps for an event's location; what is typed there goes to Apple. */
   suggestMapPlaces: Schema.Boolean,
   mapsApp: MapsAppSchema,
+  /** Asks Google for the Workspace's list of rooms. Needs another permission, so it is off until asked for. */
+  workspaceRooms: Schema.Boolean,
   /** How often, in minutes, MyCal fetches the calendars it reads from links. */
   feedRefreshMinutes: Whole,
   /** Keys the user picked, in accelerator format; actions not listed use their default. */
@@ -112,6 +114,7 @@ export const DEFAULT_SETTINGS: Settings = {
   suggestGuests: false,
   suggestMapPlaces: true,
   mapsApp: 'apple',
+  workspaceRooms: false,
   suggestMacContacts: false,
   feedRefreshMinutes: 15,
   mutedCalendars: [],

@@ -100,6 +100,8 @@ export interface CalendarApi {
   repeatOf(event: EventKey, start: string): Promise<CurrentRepeat>
   /** Turns guest suggestions from the accounts' contacts on or off. Off also forgets the contacts MyCal read. */
   setContactSuggestions(enabled: boolean): Promise<void>
+  /** Whether MyCal asks Google for the Workspace's list of rooms; the next sign-in asks for the permission. */
+  setWorkspaceRooms(enabled: boolean): Promise<void>
   /**
    * Turns guest suggestions from macOS Contacts on or off. Turning it on asks macOS for access the first
    * time; the answer comes back, and it stays off unless that is `granted`.
@@ -237,6 +239,7 @@ export const channels = {
   onFeedsChanged: 'feeds:changed',
   setFeedRefreshMinutes: 'feeds:set-refresh',
   setContactSuggestions: 'contacts:set-suggestions',
+  setWorkspaceRooms: 'rooms:set-workspace',
   searchContacts: 'contacts:search',
   searchPlaces: 'places:search',
   searchRooms: 'rooms:search',
@@ -323,6 +326,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   setFeedRefreshMinutes: args(Count),
   repeatOf: args(EventKeySchema, Text),
   setContactSuggestions: args(Flag),
+  setWorkspaceRooms: args(Flag),
   setMacContactSuggestions: args(Flag),
   openContactsPrivacySettings: args(),
   macPlace: args(Flag),

@@ -50,6 +50,7 @@ const api: CalendarBridge = {
   },
   setFeedRefreshMinutes: async (minutes) => invoke('setFeedRefreshMinutes', minutes),
   setContactSuggestions: async (enabled) => invoke('setContactSuggestions', enabled),
+  setWorkspaceRooms: async (enabled) => invoke('setWorkspaceRooms', enabled),
   searchContacts: async (text) => invoke('searchContacts', text),
   searchPlaces: async (text, maps) => invoke('searchPlaces', text, maps),
   searchRooms: async (sourceId, text, start, end) => invoke('searchRooms', sourceId, text, start, end),

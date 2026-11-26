@@ -513,6 +513,7 @@ function Settings(): JSX.Element {
         testNotification: nothing,
         openNotificationSettings: nothing,
         enableGuestSuggestions: async () => 'Guest suggestions are on.',
+        enableWorkspaceRooms: async () => 'MyCal asks your Workspace for its rooms.',
         // As when macOS says no: the switch goes back and the form says what to do.
         setMacContactSuggestions: async () => false,
         openContactsPrivacySettings: nothing,

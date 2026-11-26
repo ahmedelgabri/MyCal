@@ -59,6 +59,11 @@ export interface FakeGoogle {
   /** False while the People API is not enabled in the user's Google project. */
   peopleApi: boolean
   /**
+   * The Workspace's rooms, as the Admin SDK lists them, or `refused` as Google answers a user who is no
+   * admin. Calendars of rooms the user added are in `calendars`, apart from this list.
+   */
+  workspaceRooms: { resourceEmail: string; generatedResourceName: string }[] | 'refused'
+  /**
    * Other people's calendars, by their address as the calendar's ID. `shared` lets the account read the
    * events; without it Google only tells when the person is busy.
    */
@@ -188,6 +193,12 @@ function handleOtherServices(path: string, body: string, res: http.ServerRespons
     const feed = google.feeds[path.slice('/feeds/'.length)]
     if (feed === undefined) sendJson(res, 404, { error: { message: 'Not found' } })
     else res.writeHead(200, { 'Content-Type': 'text/calendar' }).end(feed)
+    return true
+  }
+  if (path === '/admin/directory/v1/customer/my_customer/resources/calendars') {
+    if (google.workspaceRooms === 'refused')
+      sendJson(res, 403, { error: { message: 'Not Authorized to access this resource/api' } })
+    else sendJson(res, 200, { items: google.workspaceRooms })
     return true
   }
   if (!path.startsWith('/people/v1/')) return false
@@ -445,6 +456,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     revoked: false,
     contacts: [],
     peopleApi: true,
+    workspaceRooms: [],
     feeds: {},
     people: [],
     close: async () =>
