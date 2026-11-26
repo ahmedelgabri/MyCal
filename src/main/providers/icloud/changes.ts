@@ -173,7 +173,10 @@ function shiftUntil(item: ICAL.Event, before: ICAL.Time, after: ICAL.Time): void
 
 function boundedCount(item: ICAL.Event): number {
   const occurrences = item.iterator()
-  for (let count = 0; count < 30_000; count++) if (!occurrences.next()) return count
+  for (let count = 0; count < 30_000; count += 1) {
+    const next = occurrences.next() as ICAL.Time | null | undefined
+    if (next === null || next === undefined) return count
+  }
   throw unsupported('This series is too long to check. Move just this event.')
 }
 

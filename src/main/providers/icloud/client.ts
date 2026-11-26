@@ -116,7 +116,8 @@ function requireOrdinaryFields(mutation: OrdinaryMutation): void {
   }
 }
 
-export class ICloudWriteThrottled extends ApiError {}
+/** The write did not reach the calendar for certain, so the queue may send it again under its condition. */
+export class ICloudWriteNotApplied extends ApiError {}
 
 type Attempt = { digest: string | null }
 interface PreparedMutation {
@@ -476,9 +477,16 @@ export async function openICloud(
         tag,
         noScheduling,
       )
+    const base = kind === 'update' ? mutation.change.revision : kind === 'delete' ? mutation.revision : undefined
     const reconcile = async ({ digest }: Attempt, acknowledged = false): Promise<CalendarEvent | null> => {
       const after = await get(url)
       if (digest === null && after === null) return null
+      // Still at the revision the change was made on: an applied edit or delete would have changed or
+      // removed it, so the request did not land, and its If-Match makes a second one safe. Never for a
+      // create: a missing event may have been created and then deleted elsewhere.
+      if (!acknowledged && after && strong(after.tag) && after.tag === base) {
+        throw new ICloudWriteNotApplied({ status: 503, message: 'iCloud did not apply this change yet.' })
+      }
       if (
         digest !== null &&
         after &&
@@ -517,7 +525,7 @@ export async function openICloud(
         const acknowledged = await write(url, kind === 'delete' ? 'DELETE' : 'PUT', condition, body).catch(
           (error: unknown) => {
             if (error instanceof ApiError && error.status === 429) {
-              throw new ICloudWriteThrottled({ status: error.status, message: error.message })
+              throw new ICloudWriteNotApplied({ status: error.status, message: error.message })
             }
             throw error
           },

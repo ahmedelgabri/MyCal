@@ -200,14 +200,36 @@ it('checks a queued edit against its original identity and never resends a journ
   expect(fake.writes).toHaveLength(1)
 })
 
-it('does not infer a safe retry from a 503 response and an unchanged resource', async () => {
+it('sends an edit again under its condition when the event is still at the revision it was made on', async () => {
   const { fake, client, own, first, event, intent, prepared, attempt } = await prepareQueuedRename()
   fake.state.refuseNextWrite = 503
-  await expect(prepared.run()).rejects.toThrow('may have applied')
+  await expect(prepared.run()).rejects.toThrow('did not apply')
   const recheck = await client.prepareOrdinary(own.id, event.sourceId, intent, attempt)
+  await expect(recheck.run()).rejects.toThrow('did not apply')
+  expect(fake.writes).toHaveLength(1)
+  const again = await client.prepareOrdinary(own.id, event.sourceId, intent)
+  await expect(again.run()).resolves.toMatchObject({ title: 'Queued title' })
+  expect(fake.writes.map(({ condition }) => condition)).toEqual([event.revision, event.revision])
+  expect((await first()).title).toBe('Queued title')
+})
+
+it('never sends a create again when the event is missing: it may have been deleted elsewhere', async () => {
+  const { fake, client, own } = await setup()
+  const fields = {
+    title: 'Queued create',
+    start: '2026-11-25T09:00:00Z',
+    end: '2026-11-25T10:00:00Z',
+    allDay: false,
+    busy: true,
+  }
+  const intent = { kind: 'create' as const, uid: 'new-uid', sourceId: `icloud:me/${own.id}`, fields }
+  const prepared = await client.prepareOrdinary(own.id, intent.sourceId, intent)
+  assert.ok(prepared.attempt)
+  fake.state.refuseNextWrite = 503
+  await expect(prepared.run()).rejects.toThrow('may have applied')
+  const recheck = await client.prepareOrdinary(own.id, intent.sourceId, intent, prepared.attempt)
   await expect(recheck.run()).rejects.toThrow('may have applied')
   expect(fake.writes).toHaveLength(1)
-  expect((await first()).title).toBe('Original')
 })
 
 it('does not send a mutation after the caller interrupts a request during the precondition read', async () => {

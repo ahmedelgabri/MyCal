@@ -214,7 +214,7 @@ test('retries a throttled ordinary write under the original precondition', async
   expect(dav.writes.map(({ condition }) => condition)).toEqual(['"1"', '"1"'])
 })
 
-test('reconciles a lost create after restart and never resends an unconfirmed edit', async ({
+test('reconciles a lost create, sends an edit that did not land again, and never resends an unconfirmed one', async ({
   app,
   launchApp,
   page,
@@ -241,14 +241,27 @@ test('reconciles a lost create after restart and never resends an unconfirmed ed
     await expect(event).not.toHaveClass(/is-saving/u)
     expect(dav.writes).toHaveLength(1)
 
+    // The answer is lost and the event is still at the revision the edit was made on: it did not land,
+    // so the same conditional request goes out again.
     const edit = await openEditEvent(reopened, 'Lost create')
-    await edit.getByPlaceholder('Add title').fill('Unconfirmed title')
+    await edit.getByPlaceholder('Add title').fill('Sent again')
     dav.state.loseWrite = 'not-applied'
     await edit.getByRole('button', { name: 'Save' }).click()
+    await expect.poll(() => dav.writes.length).toBeGreaterThanOrEqual(2)
+    await reopened.evaluate(async () => window.calendar.refresh())
+    const resent = calendarEvents(reopened, 'Sent again')
+    await expect(resent).not.toHaveClass(/is-saving/u)
+    expect(dav.writes).toHaveLength(3)
+    expect(dav.writes[2]?.condition).toBe(dav.writes[1]?.condition)
+
+    // The answer is lost and the event changed to something else: MyCal cannot tell, and sends nothing more.
+    const unsure = await openEditEvent(reopened, 'Sent again')
+    await unsure.getByPlaceholder('Add title').fill('Unconfirmed title')
+    dav.state.loseWrite = 'changed'
+    await unsure.getByRole('button', { name: 'Save' }).click()
     await expect(reopened.getByRole('status').filter({ hasText: 'may have applied' })).toBeVisible()
     await reopened.evaluate(async () => window.calendar.refresh())
-    expect(dav.writes).toHaveLength(2)
-    await expect(event).toBeVisible()
+    expect(dav.writes).toHaveLength(4)
     await expect(calendarEvents(reopened, 'Unconfirmed title')).toHaveCount(0)
   } finally {
     await restarted.close()

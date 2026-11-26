@@ -40,7 +40,7 @@ import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSe
 import type { PendingWrite } from '../pending-writes'
 import type { Providers } from '../providers'
 import {
-  ICloudWriteThrottled,
+  ICloudWriteNotApplied,
   openICloud,
   requestICloud,
   type ICloudClient,
@@ -535,7 +535,9 @@ function accountService(
           Effect.tapError((error) =>
             error instanceof Offline ||
             (account.provider === 'icloud' &&
-              (error instanceof SignedOutError || (error instanceof ApiError && error.status === 429)))
+              (error instanceof SignedOutError ||
+                error instanceof ICloudWriteNotApplied ||
+                (error instanceof ApiError && error.status === 429)))
               ? Effect.void
               : changed,
           ),
@@ -1043,7 +1045,7 @@ function accountService(
               yield* keep({ ...write, icloud: { ...journal, attempt: prepared.attempt } })
             }
             const fresh = yield* withICloud(account, prepared.run).pipe(
-              Effect.tapError((error) => (error instanceof ICloudWriteThrottled ? keep(write) : Effect.void)),
+              Effect.tapError((error) => (error instanceof ICloudWriteNotApplied ? keep(write) : Effect.void)),
             )
             yield* stored.applyChanges(sourceId, fresh ? [fresh] : [], write.kind === 'delete' ? [write.id] : [])
           }),
