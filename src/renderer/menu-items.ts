@@ -25,6 +25,8 @@ export interface EventMenuContext {
   blockTargets: CalendarChoice[]
   /** The event's calendar accepts new events. */
   canDuplicate: boolean
+  /** The key that deletes the open event, as macOS writes it. */
+  deleteKey?: string
 }
 
 /** Item IDs: join, edit, duplicate, move:<source id>, block, remove-block, copy-link, reply:<answer>, delete. */
@@ -58,7 +60,13 @@ export function eventMenu(event: CalendarEvent, context: EventMenuContext): Cont
     )
   }
   if (canDelete(event) && !event.blockOf)
-    items.push(SEPARATOR, { id: 'delete', label: 'Delete', icon: 'trash', danger: true })
+    items.push(SEPARATOR, {
+      id: 'delete',
+      label: 'Delete',
+      icon: 'trash',
+      danger: true,
+      ...(context.deleteKey === undefined ? {} : { keys: context.deleteKey }),
+    })
   return tidy(items)
 }
 

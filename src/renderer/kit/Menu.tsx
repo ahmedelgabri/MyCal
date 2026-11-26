@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import type { JSX, ReactNode } from 'react'
 
 import type { ContextMenuItem, MenuIcon } from '../../shared/types'
+import { Key } from './Chip'
 import { Bin, CalendarIcon, Camera, LinkIcon, Pencil, Plus, Repeat, Tick } from './icons'
 import { useLeaving } from './Leaving'
 import { STILL, useStage } from './Stage'
@@ -78,6 +79,7 @@ function Items({ items, onChoose }: { items: ContextMenuItem[]; onChoose: (id: s
             <Mark icon={item.icon} />
             <span className="flex-1">{item.label}</span>
             {item.checked === true && <Tick className="size-3.5 stroke-2 text-(--mc-accent)" />}
+            {item.keys !== undefined && <Key>{item.keys}</Key>}
           </BaseMenu.Item>
         )
       })}

@@ -39,7 +39,7 @@ const EVENT_MENU: ContextMenuItem[] = [
   { id: 'maybe', label: 'Maybe' },
   { id: 'no', label: 'No' },
   { separator: true },
-  { id: 'delete', label: 'Delete', icon: 'trash', danger: true },
+  { id: 'delete', label: 'Delete', icon: 'trash', danger: true, keys: '⌫' },
 ]
 
 export const Question: Story = {

@@ -17,6 +17,8 @@ interface Deps {
   rename: (sourceId: string) => void
   isMuted: (sourceId: string) => boolean
   toggleMuted: (sourceId: string) => void
+  /** The key that deletes the open event, as macOS writes it. */
+  deleteKey: () => string
 }
 
 export function createContextMenus(deps: Deps): {
@@ -33,6 +35,7 @@ export function createContextMenus(deps: Deps): {
         moveTargets: actions.moveTargets(event),
         blockTargets: actions.blockTargets(event),
         canDuplicate,
+        deleteKey: deps.deleteKey(),
       })
       const choice = await showMenu(items)
       const link = meetingLink(event)

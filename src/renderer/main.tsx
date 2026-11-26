@@ -223,6 +223,7 @@ const actions = createEventActions({
 
 const menus = createContextMenus({
   actions,
+  deleteKey: () => displayKey(resolveShortcuts(settings.get().shortcuts).deleteEvent),
   writableCalendars: () => sources.writableCalendars(),
   isVisible: (sourceId) => sources.isVisible(sourceId),
   toggleVisible: (sourceId) => {

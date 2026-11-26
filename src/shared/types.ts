@@ -340,6 +340,8 @@ export type ContextMenuItem =
       danger?: true
       /** The one of a group that holds now; it gets a check mark. */
       checked?: boolean
+      /** The key that does the same, as macOS writes it, such as ⌫. */
+      keys?: string
     }
 
 export type MenuIcon = 'edit' | 'duplicate' | 'calendar' | 'trash' | 'video' | 'link' | 'plus'
