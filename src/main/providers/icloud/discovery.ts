@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 
+import { Effect } from 'effect'
+
 import type { RemoteCalendar } from '../types'
 import {
   APPLE,
@@ -12,21 +14,30 @@ import {
   davUrl,
   hrefs,
   invalid,
+  known,
   memberName,
   multistatus,
   propfind,
   value,
+  release,
   type DavClient,
   type DavRow,
+  type ICloudError,
 } from './dav'
-export async function requestPrincipal(client: DavClient): Promise<{ url: string; response: Response }> {
-  const request = async (url: URL): ReturnType<DavClient> => propfind(client, url, '<d:current-user-principal/>', 0)
-  let result = await request(new URL('.well-known/caldav', root))
-  if (result.response.status === 404 || result.response.status === 405) {
-    await result.response.body?.cancel()
-    result = await request(new URL(root))
-  }
-  return { url: result.url.href, response: result.response }
+
+/** Where the account's principal is: asked at the well-known address, or at the root when there is none. */
+export const requestPrincipal = (
+  client: DavClient,
+): Effect.Effect<{ url: string; response: Response }, ICloudError> => {
+  const request = (url: URL): ReturnType<DavClient> => propfind(client, url, '<d:current-user-principal/>', 0)
+  return Effect.gen(function* () {
+    const first = yield* request(new URL('.well-known/caldav', root))
+    const result =
+      first.response.status === 404 || first.response.status === 405
+        ? yield* release(first.response).pipe(Effect.andThen(request(new URL(root))))
+        : first
+    return { url: result.url.href, response: result.response }
+  })
 }
 
 const stableId = (path: string): string => createHash('sha256').update(path).digest('base64url')
@@ -68,41 +79,39 @@ const rowAt = (base: URL, rows: DavRow[]): DavRow => {
   return row
 }
 
-export async function discoverPrincipal(client: DavClient): Promise<Principal> {
-  const first = await requestPrincipal(client)
-  const rows = await multistatus(first.response)
+/** The one principal the first answer names. */
+function principalAt(url: string, rows: DavRow[]): URL {
   const urls = new Set(
     rows.flatMap((row) => {
       if (row.status !== undefined) throw invalid()
-      return hrefs(row.prop(DAV, 'current-user-principal')).map((href) => davUrl(first.url, href).href)
+      return hrefs(row.prop(DAV, 'current-user-principal')).map((href) => davUrl(url, href).href)
     }),
   )
   const [principal] = urls
   if (urls.size !== 1 || principal === undefined || new URL(principal).pathname === '/') throw invalid()
-  const result = await propfind(
-    client,
-    new URL(principal),
-    '<c:calendar-home-set/><c:calendar-user-address-set/><c:schedule-inbox-URL/><c:schedule-outbox-URL/>',
-    0,
-  )
-  const row = rowAt(result.url, await multistatus(result.response))
+  return new URL(principal)
+}
+
+/** The principal's calendars, mailboxes and addresses, from its own answer. */
+function principalFrom(at: URL, principal: URL, rows: DavRow[]): Principal {
+  const row = rowAt(at, rows)
   const resolve = (name: string): URL | undefined => {
     const [href, ...extra] = hrefs(row.prop(CALDAV, name))
     if (extra.length > 0) throw invalid()
-    return href === undefined ? undefined : davUrl(result.url.href, href)
+    return href === undefined ? undefined : davUrl(at.href, href)
   }
   // A shard can change. The principal path, rather than the sign-in alias, names the account.
-  if (principalPath(result.url) !== principalPath(new URL(principal))) throw invalid()
+  if (principalPath(at) !== principalPath(principal)) throw invalid()
   const home = resolve('calendar-home-set')
   if (!home) throw invalid()
   const addresses = new Set<string>()
   for (const href of hrefs(row.prop(CALDAV, 'calendar-user-address-set'))) {
-    const key = addressKey(href, result.url)
+    const key = addressKey(href, at)
     if (key !== undefined) addresses.add(key)
   }
-  addresses.add(`principal:${principalPath(result.url)}`)
+  addresses.add(`principal:${principalPath(at)}`)
   return {
-    id: stableId(principalPath(result.url)),
+    id: stableId(principalPath(at)),
     home,
     addresses,
     inbox: resolve('schedule-inbox-URL'),
@@ -110,15 +119,39 @@ export async function discoverPrincipal(client: DavClient): Promise<Principal> {
   }
 }
 
-export async function discoverCollections(client: DavClient, principal: Principal): Promise<Collection[]> {
-  const { url, response } = await propfind(
-    client,
-    principal.home,
-    '<d:resourcetype/><d:displayname/><d:owner/><d:current-user-privilege-set/><d:supported-report-set/>' +
-      '<c:supported-calendar-component-set/><a:calendar-color/>',
-    1,
-  )
-  const rows = await multistatus(response)
+export const discoverPrincipal = (client: DavClient): Effect.Effect<Principal, ICloudError> =>
+  Effect.gen(function* () {
+    const first = yield* requestPrincipal(client)
+    const rows = yield* multistatus(first.response)
+    const principal = yield* known(() => principalAt(first.url, rows))
+    const result = yield* propfind(
+      client,
+      principal,
+      '<c:calendar-home-set/><c:calendar-user-address-set/><c:schedule-inbox-URL/><c:schedule-outbox-URL/>',
+      0,
+    )
+    const found = yield* multistatus(result.response)
+    return yield* known(() => principalFrom(result.url, principal, found))
+  })
+
+export const discoverCollections = (
+  client: DavClient,
+  principal: Principal,
+): Effect.Effect<Collection[], ICloudError> =>
+  Effect.gen(function* () {
+    const { url, response } = yield* propfind(
+      client,
+      principal.home,
+      '<d:resourcetype/><d:displayname/><d:owner/><d:current-user-privilege-set/><d:supported-report-set/>' +
+        '<c:supported-calendar-component-set/><a:calendar-color/>',
+      1,
+    )
+    const rows = yield* multistatus(response)
+    return yield* known(() => collectionsFrom(url, rows, principal))
+  })
+
+/** The calendars of events in the home's answer, each with what the user may do in it. */
+function collectionsFrom(url: URL, rows: DavRow[], principal: Principal): Collection[] {
   rowAt(url, rows)
   const found = new Map<string, Collection>()
   for (const row of rows) {

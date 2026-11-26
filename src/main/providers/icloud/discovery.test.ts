@@ -1,11 +1,13 @@
+import { Effect } from 'effect'
 import { expect, it, vi } from 'vitest'
 
 import { davClient } from './dav'
 import { requestPrincipal } from './discovery'
 
+const run = Effect.runPromise
 const credentials = { email: 'scratch@example.com', password: 'test-password' }
 const discover = async (send: typeof fetch): Promise<{ url: string; response: Response }> =>
-  requestPrincipal(davClient(credentials, send))
+  run(requestPrincipal(davClient(credentials, send)))
 
 it('preserves PROPFIND and credentials on a redirect to an iCloud partition', async () => {
   const send = vi

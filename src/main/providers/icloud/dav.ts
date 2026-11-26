@@ -1,15 +1,34 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
-
 import { DOMParser } from '@xmldom/xmldom'
+import { Effect } from 'effect'
 
-import { ApiError, BadAnswer, Offline } from '../../../shared/errors'
+import { ApiError, BadAnswer, NotSupported, Offline } from '../../../shared/errors'
 
 type XmlElement = ReturnType<DOMParser['parseFromString']>['documentElement']
 interface DavResponse {
   url: URL
   response: Response
 }
-export type DavClient = (url: URL, init: RequestInit, discovery?: boolean) => Promise<DavResponse>
+export type DavClient = (url: URL, init: RequestInit, discovery?: boolean) => Effect.Effect<DavResponse, DavError>
+
+/** What can go wrong talking to iCloud: what the user or iCloud can cause, not a fault in MyCal. */
+export type ICloudError = ApiError | BadAnswer | Offline | NotSupported
+type DavError = BadAnswer | Offline
+
+const isICloudError = (error: unknown): error is ICloudError =>
+  error instanceof ApiError || error instanceof BadAnswer || error instanceof Offline || error instanceof NotSupported
+
+/**
+ * Runs code that throws on what it reads, such as a check of a URL or a parser. What iCloud sent or the
+ * account allows fails the effect; anything else is a fault in MyCal.
+ */
+export const known = <A>(run: () => A): Effect.Effect<A, ICloudError> =>
+  Effect.try({ try: run, catch: (error) => error }).pipe(
+    Effect.catch((error) => (isICloudError(error) ? Effect.fail(error) : Effect.die(error))),
+  )
+
+/** Lets go of a response's body that MyCal does not read, so its connection is free again. */
+export const release = (response: Response): Effect.Effect<void> =>
+  Effect.ignore(Effect.tryPromise(async () => response.body?.cancel()))
 
 export const DAV = 'DAV:'
 export const CALDAV = 'urn:ietf:params:xml:ns:caldav'
@@ -24,6 +43,7 @@ export interface Credentials {
 
 export const invalid = (): BadAnswer =>
   new BadAnswer({ message: 'iCloud returned an incomplete or invalid calendar response.' })
+const invalidUrl = (): BadAnswer => new BadAnswer({ message: 'Invalid iCloud CalDAV URL.' })
 
 export function davUrl(base: string, href: string): URL {
   const url = URL.parse(href, base)
@@ -40,7 +60,7 @@ export function davUrl(base: string, href: string): URL {
     url.search ||
     url.hash
   )
-    throw new BadAnswer({ message: 'Invalid iCloud CalDAV URL.' })
+    throw invalidUrl()
   return url
 }
 
@@ -56,56 +76,55 @@ export function memberName(collection: URL, member: URL): string {
 export const validName = (name: string): boolean =>
   /^(?:[\w.!~*'()+@,:;=$&-]|%[\da-f]{2})+$/iu.test(name) && name !== '.' && name !== '..'
 
-const requestSignals = new AsyncLocalStorage<AbortSignal>()
-
-export const withDavSignal = async <A>(signal: AbortSignal, run: () => Promise<A>): Promise<A> =>
-  requestSignals.run(signal, run)
+const REDIRECTS = 6
 
 export function davClient({ email, password }: Credentials, send: typeof fetch = fetch): DavClient {
   const auth = `Basic ${Buffer.from(`${email}:${password}`).toString('base64')}`
-  return async (url, init, discovery = false) => {
-    let next = url
-    const stopped = requestSignals.getStore()
-    const timeout = AbortSignal.timeout(init.method === 'REPORT' ? 60_000 : 20_000)
-    const signal = stopped ? AbortSignal.any([stopped, timeout]) : timeout
-    for (let attempt = 0; attempt < 6; attempt += 1) {
-      stopped?.throwIfAborted()
-      const target = davUrl(ROOT, next.href)
+  const request = (
+    url: URL,
+    init: RequestInit,
+    discovery: boolean,
+    redirects: number,
+  ): Effect.Effect<DavResponse, DavError> =>
+    Effect.gen(function* () {
+      if (redirects >= REDIRECTS) return yield* new BadAnswer({ message: 'Too many iCloud CalDAV redirects.' })
+      const target = yield* known(() => davUrl(ROOT, url.href)).pipe(Effect.mapError(() => invalidUrl()))
       const headers = new Headers(init.headers)
       headers.set('Authorization', auth)
-      let response: Response
-      try {
-        // oxlint-disable-next-line no-await-in-loop -- Each redirect depends on the previous response.
-        response = await send(target.href, { ...init, headers, signal, redirect: 'manual', cache: 'no-store' })
-      } catch {
-        stopped?.throwIfAborted()
-        throw new Offline({ message: 'No response from iCloud Calendar.' })
-      }
+      // Interrupting the effect aborts the request too, as does a request that takes too long.
+      const response = yield* Effect.tryPromise({
+        try: async (stopped) =>
+          send(target.href, {
+            ...init,
+            headers,
+            signal: AbortSignal.any([stopped, AbortSignal.timeout(init.method === 'REPORT' ? 60_000 : 20_000)]),
+            redirect: 'manual',
+            cache: 'no-store',
+          }),
+        catch: () => new Offline({ message: 'No response from iCloud Calendar.' }),
+      })
       if (![301, 302, 303, 307, 308].includes(response.status)) return { url: target, response }
-      // oxlint-disable-next-line no-await-in-loop -- Release the response before following its redirect.
-      await response.body?.cancel().catch(() => null)
-      if (!discovery || init.method !== 'PROPFIND')
-        throw new BadAnswer({ message: 'Unexpected iCloud CalDAV redirect.' })
-      try {
-        next = davUrl(target.href, response.headers.get('location') ?? '')
-      } catch {
-        throw new BadAnswer({ message: 'Invalid iCloud CalDAV redirect.' })
+      yield* release(response)
+      if (!discovery || init.method !== 'PROPFIND') {
+        return yield* new BadAnswer({ message: 'Unexpected iCloud CalDAV redirect.' })
       }
-    }
-    throw new BadAnswer({ message: 'Too many iCloud CalDAV redirects.' })
-  }
+      const next = yield* known(() => davUrl(target.href, response.headers.get('location') ?? '')).pipe(
+        Effect.mapError(() => new BadAnswer({ message: 'Invalid iCloud CalDAV redirect.' })),
+      )
+      return yield* request(next, init, discovery, redirects + 1)
+    })
+  return (url, init, discovery = false) => request(url, init, discovery, 0)
 }
 
-export function requireStatus(response: Response, ...expected: number[]): void {
-  if (expected.includes(response.status)) return
-  void response.body?.cancel().catch(() => null)
+export function requireStatus(response: Response, ...expected: number[]): Effect.Effect<void, ApiError> {
+  if (expected.includes(response.status)) return Effect.void
   const message =
     response.status === 401
       ? 'iCloud did not accept the app-specific password.'
       : response.status === 412
         ? 'The iCloud event changed. Refresh it and confirm the action again.'
         : `iCloud Calendar refused the request (HTTP ${response.status}).`
-  throw new ApiError({ status: response.status, message })
+  return release(response).pipe(Effect.andThen(Effect.fail(new ApiError({ status: response.status, message }))))
 }
 
 export const children = (node: XmlElement, ns: string, name: string): XmlElement[] =>
@@ -132,39 +151,50 @@ const statusOf = (node: XmlElement | undefined): number => {
 }
 const success = (status: number): boolean => status >= 200 && status < 300
 
-export async function responseText(response: Response, max = 24 * 1024 * 1024): Promise<string> {
-  if (!response.body) return ''
-  const reader = response.body.getReader()
-  let bytes = 0
-  const decoder = new TextDecoder('utf-8', { fatal: true })
-  const parts: string[] = []
-  try {
-    for (;;) {
-      // oxlint-disable-next-line no-await-in-loop -- A stream must be read in order.
-      const next = await reader.read().catch(() => {
-        throw new Offline({ message: 'The iCloud response was interrupted.' })
-      })
-      if (next.done) break
-      bytes += next.value.byteLength
-      if (bytes > max) throw invalid()
-      parts.push(decoder.decode(next.value, { stream: true }))
-    }
-    parts.push(decoder.decode())
-    return parts.join('')
-  } finally {
-    await reader.cancel().catch(() => null)
-  }
+/** A response's text, read to its end, and refused when it is longer than `max` bytes. */
+export const responseText = (response: Response, max = 24 * 1024 * 1024): Effect.Effect<string, DavError> => {
+  const { body } = response
+  if (!body) return Effect.succeed('')
+  return Effect.acquireUseRelease(
+    Effect.sync(() => body.getReader()),
+    (reader) =>
+      Effect.gen(function* () {
+        const decoder = new TextDecoder('utf-8', { fatal: true })
+        const parts: string[] = []
+        let bytes = 0
+        // A stream is read in order, one part after the other.
+        for (;;) {
+          const next = yield* Effect.tryPromise({
+            try: async () => reader.read(),
+            catch: () => new Offline({ message: 'The iCloud response was interrupted.' }),
+          })
+          if (next.done) break
+          bytes += next.value.byteLength
+          if (bytes > max) return yield* invalid()
+          parts.push(decoder.decode(next.value, { stream: true }))
+        }
+        parts.push(decoder.decode())
+        return parts.join('')
+      }),
+    (reader) => Effect.ignore(Effect.tryPromise(async () => reader.cancel())),
+  )
 }
 
 const propKey = (ns: string | null, name: string | null): string => `${ns}|${name}`
 
-export async function multistatus(response: Response): Promise<DavRow[]> {
-  return (await davReport(response)).rows
-}
+export const multistatus = (response: Response): Effect.Effect<DavRow[], ICloudError> =>
+  davReport(response).pipe(Effect.map(({ rows }) => rows))
 
-export async function davReport(response: Response): Promise<{ rows: DavRow[]; token: string | undefined }> {
-  requireStatus(response, 207)
-  const xml = await responseText(response)
+/** The rows of a multi-status answer, and its sync token when it has one. */
+export const davReport = (
+  response: Response,
+): Effect.Effect<{ rows: DavRow[]; token: string | undefined }, ICloudError> =>
+  requireStatus(response, 207).pipe(
+    Effect.andThen(responseText(response)),
+    Effect.flatMap((xml) => known(() => readReport(xml))),
+  )
+
+function readReport(xml: string): { rows: DavRow[]; token: string | undefined } {
   if (/<!\s*(?:DOCTYPE|ENTITY)/iu.test(xml)) throw invalid()
   let malformed = false
   const document = new DOMParser({
@@ -215,7 +245,12 @@ export async function davReport(response: Response): Promise<{ rows: DavRow[]; t
   return { rows, token: value(tokens[0]).trim() || undefined }
 }
 
-export const propfind = async (client: DavClient, url: URL, properties: string, depth: 0 | 1): Promise<DavResponse> =>
+export const propfind = (
+  client: DavClient,
+  url: URL,
+  properties: string,
+  depth: 0 | 1,
+): Effect.Effect<DavResponse, DavError> =>
   client(
     url,
     {

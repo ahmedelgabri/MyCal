@@ -41,13 +41,8 @@ import type {
 import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSet } from '../oauth/oauth'
 import type { PendingWrite } from '../pending-writes'
 import type { Providers } from '../providers'
-import {
-  ICloudWriteNotApplied,
-  openICloud,
-  requestICloud,
-  type ICloudClient,
-  type OrdinaryMutation,
-} from '../providers/icloud/client'
+import { ICloudWriteNotApplied, openICloud, type ICloudClient, type OrdinaryMutation } from '../providers/icloud/client'
+import type { ICloudError } from '../providers/icloud/dav'
 import type {
   FetchedEvents,
   ProviderAdapter,
@@ -234,9 +229,8 @@ interface Person {
 const PEOPLE = 'people'
 const DAY_MS = 24 * 60 * 60 * 1000
 
-const noICloudOperation = async (): Promise<never> => {
-  throw new NotSupported({ message: 'This operation is not supported on iCloud calendars.' })
-}
+const noICloudOperation = (): Effect.Effect<never, NotSupported> =>
+  Effect.fail(new NotSupported({ message: 'This operation is not supported on iCloud calendars.' }))
 
 const signInAgain = (account: Account): SignedOutError =>
   new SignedOutError({
@@ -441,10 +435,13 @@ function accountService(
     request: (token: string) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E | TokenFailure> => noteReach(account, withToken(account, request))
 
-  const startICloud = (email: string, password: string, expected?: string): Effect.Effect<ICloudClient, RequestError> =>
-    requestICloud(async () => openICloud({ email, password }, expected, icloud?.send))
+  const startICloud = (email: string, password: string, expected?: string): Effect.Effect<ICloudClient, ICloudError> =>
+    openICloud({ email, password }, expected, icloud?.send)
 
-  const withICloud = <A>(account: Account, run: (client: ICloudClient) => Promise<A>): Effect.Effect<A, AccountError> =>
+  const withICloud = <A>(
+    account: Account,
+    run: (client: ICloudClient) => Effect.Effect<A, ICloudError>,
+  ): Effect.Effect<A, AccountError> =>
     noteReach(
       account,
       Effect.gen(function* () {
@@ -455,7 +452,7 @@ function accountService(
           session = yield* startICloud(account.email, password, account.id.slice('icloud:'.length))
           icloudSessions.set(account.id, session)
         }
-        return yield* requestICloud(async () => run(session))
+        return yield* run(session)
       }).pipe(
         Effect.catchTag('ApiError', (error): Effect.Effect<never, ApiError | SignedOutError> => {
           if (error.status !== 401) return Effect.fail(error)
@@ -470,7 +467,7 @@ function accountService(
   const useCalendar = <A>(
     account: Account,
     google: (token: string) => Effect.Effect<A, RequestError>,
-    apple: (client: ICloudClient) => Promise<A>,
+    apple: (client: ICloudClient) => Effect.Effect<A, ICloudError>,
   ): Effect.Effect<A, AccountError> =>
     account.provider === 'icloud' ? withICloud(account, apple) : reach(account, google)
 
@@ -480,7 +477,7 @@ function accountService(
       useCalendar(
         account,
         (token) => providers.google.listCalendars(token),
-        async (client) => client.list(),
+        (client) => client.list,
       ).pipe(
         Effect.tap((calendars) => {
           calendarLists.set(account.id, calendars)
@@ -597,14 +594,14 @@ function accountService(
     account: Account,
     sourceIds: string[],
     google: (token: string) => Effect.Effect<A, RequestError>,
-    apple: (client: ICloudClient) => Promise<A>,
+    apple: (client: ICloudClient) => Effect.Effect<A, ICloudError>,
   ): Effect.Effect<A, AccountError> => whileChanging(account, sourceIds, useCalendar(account, google, apple))
 
   /** Runs a change that adds an event to a calendar, if MyCal may write to that calendar. */
   const adding = <A>(
     sourceId: string,
     add: (provider: ProviderAdapter, token: string, calendar: RemoteCalendar) => Effect.Effect<A, RequestError>,
-    apple: (client: ICloudClient, calendar: RemoteCalendar) => Promise<A>,
+    apple: (client: ICloudClient, calendar: RemoteCalendar) => Effect.Effect<A, ICloudError>,
   ): Effect.Effect<A, AccountFailure> =>
     Effect.gen(function* () {
       const { account, calendar } = yield* locate(sourceId)
@@ -613,7 +610,7 @@ function accountService(
         account,
         [sourceId],
         (token) => add(providers.google, token, calendar),
-        async (client) => apple(client, calendar),
+        (client) => apple(client, calendar),
       )
     })
 
@@ -643,7 +640,7 @@ function accountService(
     useCalendar(
       account,
       (token) => providers.google.fetchEvents(token, calendar, sourceId, range),
-      async (client) => client.read(calendar.id, sourceId, range),
+      (client) => client.read(calendar.id, sourceId, range),
     )
 
   /**
@@ -708,18 +705,18 @@ function accountService(
           cursor?.range.start.getTime() === range.start.getTime() &&
           cursor.range.end.getTime() === range.end.getTime()
         ) {
-          const delta = yield* withICloud(account, async (client) =>
-            client.sync(calendar.id, sourceId, range, cursor.token),
-          )
+          const delta = yield* withICloud(account, (client) => client.sync(calendar.id, sourceId, range, cursor.token))
           if (delta !== null) return yield* stored.applyICloudDelta(sourceId, range, delta, Date.now())
         }
-        const snapshot = yield* withICloud(account, async (client) => {
-          // Read the token first so changes between discovery and the snapshot also arrive in the next delta.
-          const token = await client.syncToken(calendar.id)
-          const readRange = token === null && !force ? nearRange(today) : range
-          const fresh = await client.read(calendar.id, sourceId, readRange)
-          return { token, fresh, readRange }
-        })
+        const snapshot = yield* withICloud(account, (client) =>
+          Effect.gen(function* () {
+            // Read the token first so changes between discovery and the snapshot also arrive in the next delta.
+            const token = yield* client.syncToken(calendar.id)
+            const readRange = token === null && !force ? nearRange(today) : range
+            const fresh = yield* client.read(calendar.id, sourceId, readRange)
+            return { token, fresh, readRange }
+          }),
+        )
         return yield* storeRange(sourceId, snapshot.readRange, snapshot.fresh, snapshot.token)
       }),
     )
@@ -1003,7 +1000,7 @@ function accountService(
         if (prior && prior.provider !== 'icloud')
           return yield* new SignInFailed({ message: 'This is not an iCloud account.' })
         const client = yield* startICloud(email, password, prior?.id.slice('icloud:'.length))
-        const calendars = yield* requestICloud(client.verify)
+        const calendars = yield* client.verify
         const account: Account = { id: `icloud:${client.principalId}`, provider: 'icloud', email }
         yield* exclusive(
           account.id,
@@ -1095,7 +1092,7 @@ function accountService(
       adding(
         sourceId,
         (provider, token, calendar) => provider.createEvent(token, calendar, sourceId, fields, id),
-        async (client, calendar) => client.create(calendar.id, sourceId, fields, undefined, false, block),
+        (client, calendar) => client.create(calendar.id, sourceId, fields, undefined, false, block),
       ),
 
     sendICloudWrite: (write, keep) =>
@@ -1111,13 +1108,13 @@ function accountService(
           account,
           [sourceId],
           Effect.gen(function* () {
-            const prepared = yield* withICloud(account, async (client) =>
+            const prepared = yield* withICloud(account, (client) =>
               client.prepareOrdinary(calendar.id, sourceId, mutation, journal.attempt),
             )
             if (prepared.attempt !== undefined) {
               yield* keep({ ...write, icloud: { ...journal, attempt: prepared.attempt } })
             }
-            const fresh = yield* withICloud(account, prepared.run).pipe(
+            const fresh = yield* withICloud(account, () => prepared.run).pipe(
               Effect.tapError((error) => (error instanceof ICloudWriteNotApplied ? keep(write) : Effect.void)),
             )
             yield* stored.applyChanges(sourceId, fresh ? [fresh] : [], write.kind === 'delete' ? [write.id] : [])
@@ -1131,7 +1128,7 @@ function accountService(
           useCalendar(
             account,
             () => Effect.fail(new NotSupported({ message: 'Only iCloud blocks have a revision.' })),
-            async (client) => client.blockRevision(calendar.id, eventId),
+            (client) => client.blockRevision(calendar.id, eventId),
           ),
         ),
       ),
@@ -1140,9 +1137,9 @@ function accountService(
       adding(
         sourceId,
         (provider, token, calendar) => provider.importEvent(token, calendar.id, event, keepUid),
-        async (client, calendar) => {
+        (client, calendar) => {
           const { guests: _guests, ...fields } = event
-          await client.create(calendar.id, sourceId, fields, event, keepUid)
+          return Effect.asVoid(client.create(calendar.id, sourceId, fields, event, keepUid))
         },
       ),
 
@@ -1153,7 +1150,7 @@ function accountService(
             account,
             [change.sourceId],
             (token) => providers.google.updateEvent(token, calendar.id, change, series),
-            async (client) => client.update(calendar.id, change),
+            (client) => client.update(calendar.id, change),
           ),
         ),
       ),
@@ -1164,7 +1161,7 @@ function accountService(
           useCalendar(
             account,
             (token) => providers.google.fetchRepeat(token, calendar.id, eventId),
-            async (client) => client.repeat(calendar.id, eventId),
+            (client) => client.repeat(calendar.id, eventId),
           ),
         ),
       ),
@@ -1188,7 +1185,7 @@ function accountService(
             account,
             [sourceId],
             (token) => providers.google.respond(token, calendar.id, eventId, reply, scope, note),
-            async (client) => client.respond(calendar.id, eventId, reply, scope, note, revision),
+            (client) => client.respond(calendar.id, eventId, reply, scope, note, revision),
           ),
         ),
       ),
@@ -1205,7 +1202,7 @@ function accountService(
           from.account,
           [sourceId, targetSourceId],
           (token) => providers.google.moveEvent(token, from.calendar.id, eventId, to.calendar.id),
-          async (client) => client.move(from.calendar.id, eventId, to.calendar.id, revision),
+          (client) => client.move(from.calendar.id, eventId, to.calendar.id, revision),
         )
       }),
 
@@ -1336,7 +1333,7 @@ function accountService(
             account,
             [sourceId],
             (token) => providers.google.deleteEvent(token, calendar.id, eventId, scope, notifyGuests),
-            async (client) => client.delete(calendar.id, eventId, scope, notifyGuests, revision),
+            (client) => client.delete(calendar.id, eventId, scope, notifyGuests, revision),
           ),
         ),
       ),

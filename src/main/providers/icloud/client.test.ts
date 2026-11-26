@@ -6,7 +6,10 @@ import { afterEach, expect, it } from 'vitest'
 import { EMAIL_ICLOUD, PASSWORD_ICLOUD, icsEvent, startFakeICloud, type FakeICloud } from '../../../../e2e/fake-icloud'
 import type { CalendarEvent, EventChange } from '../../../shared/types'
 import type { RemoteCalendar } from '../types'
-import { openICloud, requestICloud, type ICloudClient } from './client'
+import { openICloud, type ICloudClient } from './client'
+
+/** Runs a request to the fake iCloud, as the account service does. */
+const run = Effect.runPromise
 
 const account = { email: EMAIL_ICLOUD, password: PASSWORD_ICLOUD }
 const range = { start: new Date('2026-11-24T00:00:00Z'), end: new Date('2026-11-30T00:00:00Z') }
@@ -33,13 +36,14 @@ async function setup(scheduling = false): Promise<Setup> {
   close.push(fake.close)
   fake.state.archive = true
   fake.state.scheduling = scheduling
-  const client = await openICloud(account, undefined, fake.fetchDAV)
-  const calendars = await client.verify()
+  const client = await run(openICloud(account, undefined, fake.fetchDAV))
+  const calendars = await run(client.verify)
   const own = calendars.find(({ title }) => title === 'Direct Personal')
   const shared = calendars.find(({ title }) => title === 'Shared View')
   const archive = calendars.find(({ title }) => title === 'Archive')
   if (!own || !shared || !archive) throw new Error('Expected two writable calendars and a read-only calendar')
-  const read = async (): Promise<CalendarEvent[]> => (await client.read(own.id, `icloud:test/${own.id}`, range)).events
+  const read = async (): Promise<CalendarEvent[]> =>
+    (await run(client.read(own.id, `icloud:test/${own.id}`, range))).events
   const first = async (): Promise<CalendarEvent> => {
     const [event] = await read()
     if (!event) throw new Error('DAV fixture did not return the event')
@@ -65,16 +69,18 @@ it('discovers the principal on a shard, respects privileges and rejects an incom
   expect(own).toMatchObject({ title: 'Direct Personal', color: '#aa33ee', writable: true, canInvite: false })
   expect(shared).toMatchObject({ title: 'Shared View', writable: false })
   await expect(
-    client.create(shared.id, 'shared', {
-      title: 'No',
-      start: '2026-11-25',
-      end: '2026-11-26',
-      allDay: true,
-      busy: true,
-    }),
+    run(
+      client.create(shared.id, 'shared', {
+        title: 'No',
+        start: '2026-11-25',
+        end: '2026-11-26',
+        allDay: true,
+        busy: true,
+      }),
+    ),
   ).rejects.toThrow('does not allow adding')
   fake.state.principal = '/999/'
-  await expect(openICloud(account, client.principalId, fake.fetchDAV)).rejects.toThrow('same iCloud account')
+  await expect(run(openICloud(account, client.principalId, fake.fetchDAV))).rejects.toThrow('same iCloud account')
   fake.state.principal = '/123/'
   fake.state.mode = 'partial'
   await expect(read()).rejects.toThrow('incomplete')
@@ -96,7 +102,7 @@ it('isolates unreadable resources, shows a standalone exception read-only, and k
     ),
   )
   fake.set('valid:1,2=3%25.ics', appointment('Valid resource'))
-  const found = await client.read(own.id, own.id, range)
+  const found = await run(client.read(own.id, own.id, range))
   expect(found.unreadable).toEqual(['invalid.ics', 'unknown-zone.ics'])
   expect(
     found.events.map(({ title, editable }) => [title, editable] as const).toSorted(([a], [b]) => a.localeCompare(b)),
@@ -111,7 +117,7 @@ it('isolates unreadable resources, shows a standalone exception read-only, and k
     deletable: false,
     replyable: false,
   })
-  await expect(client.delete(own.id, 'standalone.ics', 'this', undefined, '"3"')).rejects.toThrow('invalid')
+  await expect(run(client.delete(own.id, 'standalone.ics', 'this', undefined, '"3"'))).rejects.toThrow('invalid')
   expect(fake.writes).toHaveLength(0)
 })
 
@@ -119,7 +125,7 @@ it('requests a snapshot when a collection delta is truncated', async () => {
   const { fake, client, own } = await setup()
   fake.state.sync = true
   fake.state.truncateDelta = true
-  await expect(client.sync(own.id, own.id, range, 'fixture-1')).resolves.toBeNull()
+  await expect(run(client.sync(own.id, own.id, range, 'fixture-1'))).resolves.toBeNull()
 })
 
 it('checks the displayed revision and the fresh ETag, then preserves unrelated calendar data', async () => {
@@ -136,21 +142,21 @@ it('checks the displayed revision and the fresh ETag, then preserves unrelated c
   const event = await first()
   expect(event).toMatchObject({ uid: 'event-uid', id: 'one.ics', title: 'Original', reminders: [9] })
   fake.set('one.ics', appointment('External edit', ...extended))
-  await expect(client.update(own.id, rename(event, 'Stale edit'))).rejects.toMatchObject({ status: 412 })
-  await expect(client.delete(own.id, event.id, 'this', undefined, event.revision)).rejects.toMatchObject({
+  await expect(run(client.update(own.id, rename(event, 'Stale edit')))).rejects.toMatchObject({ status: 412 })
+  await expect(run(client.delete(own.id, event.id, 'this', undefined, event.revision))).rejects.toMatchObject({
     status: 412,
   })
   expect(fake.writes).toHaveLength(0)
   fake.state.race = true
-  await expect(client.update(own.id, rename(await first(), 'Racing edit'))).rejects.toMatchObject({ status: 412 })
+  await expect(run(client.update(own.id, rename(await first(), 'Racing edit')))).rejects.toMatchObject({ status: 412 })
   expect(fake.writes).toHaveLength(1)
   expect((await first()).title).toBe('Newer version')
   const fresh = await first()
-  await client.update(own.id, rename(fresh, 'New title'))
+  await run(client.update(own.id, rename(fresh, 'New title')))
   const saved = fake.resources.get('one.ics')?.body
   expect(saved).toBe(appointment('New title', ...extended).trimEnd())
   const updated = await first()
-  await client.delete(own.id, updated.id, 'this', undefined, updated.revision)
+  await run(client.delete(own.id, updated.id, 'this', undefined, updated.revision))
   expect(fake.resources.size).toBe(0)
 })
 
@@ -158,13 +164,13 @@ it('reconciles a lost create and imports with a stable UID without copying sched
   const { fake, client, own } = await setup()
   const fields = { title: 'New event', start: '2026-11-25', end: '2026-11-26', allDay: true, busy: true }
   fake.state.loseWrite = true
-  const created = await client.create(own.id, own.id, fields)
+  const created = await run(client.create(own.id, own.id, fields))
   expect(created).toMatchObject(fields)
   expect(fake.writes).toHaveLength(1)
   expect(fake.writes[0]?.condition).toBe('*')
   const imported = { ...fields, uid: 'keep-file-uid', guests: 2, organizer: 'other@example.test' }
-  await client.create(own.id, own.id, fields, imported, true)
-  await client.create(own.id, own.id, fields, imported, true)
+  await run(client.create(own.id, own.id, fields, imported, true))
+  await run(client.create(own.id, own.id, fields, imported, true))
   expect(fake.resources.size).toBe(2)
   const bodies = [...fake.resources.values()].map(({ body }) => body).join('')
   expect(bodies).toContain('UID:keep-file-uid')
@@ -175,13 +181,15 @@ it('does not confirm or retry a lost create when only the UID matches on read-ba
   const { fake, client, own } = await setup()
   fake.state.loseWrite = 'changed'
   await expect(
-    client.create(own.id, own.id, {
-      title: 'Intended event',
-      start: '2026-11-25',
-      end: '2026-11-26',
-      allDay: true,
-      busy: true,
-    }),
+    run(
+      client.create(own.id, own.id, {
+        title: 'Intended event',
+        start: '2026-11-25',
+        end: '2026-11-26',
+        allDay: true,
+        busy: true,
+      }),
+    ),
   ).rejects.toThrow('may have applied')
   expect(fake.writes).toHaveLength(1)
 })
@@ -192,7 +200,7 @@ async function prepareQueuedRename(): Promise<
   Setup & {
     event: CalendarEvent
     intent: RenameIntent
-    prepared: Awaited<ReturnType<ICloudClient['prepareOrdinary']>>
+    prepared: Effect.Success<ReturnType<ICloudClient['prepareOrdinary']>>
     attempt: NonNullable<Parameters<ICloudClient['prepareOrdinary']>[3]>
   }
 > {
@@ -200,7 +208,7 @@ async function prepareQueuedRename(): Promise<
   env.fake.set('one.ics', appointment('Original'))
   const event = await env.first()
   const intent = { kind: 'update' as const, uid: 'event-uid', change: rename(event, 'Queued title') }
-  const prepared = await env.client.prepareOrdinary(env.own.id, event.sourceId, intent)
+  const prepared = await run(env.client.prepareOrdinary(env.own.id, event.sourceId, intent))
   assert.ok(prepared.attempt)
   return { ...env, event, intent, prepared, attempt: prepared.attempt }
 }
@@ -208,25 +216,25 @@ async function prepareQueuedRename(): Promise<
 it('checks a queued edit against its original identity and never resends a journaled mutation', async () => {
   const { fake, client, own, event, intent, prepared, attempt } = await prepareQueuedRename()
   fake.state.loseWrite = true
-  await expect(prepared.run()).resolves.toMatchObject({ title: 'Queued title' })
-  const restarted = await openICloud(account, client.principalId, fake.fetchDAV)
-  const check = await restarted.prepareOrdinary(own.id, event.sourceId, intent, attempt)
-  await expect(check.run()).resolves.toMatchObject({ title: 'Queued title' })
+  await expect(run(prepared.run)).resolves.toMatchObject({ title: 'Queued title' })
+  const restarted = await run(openICloud(account, client.principalId, fake.fetchDAV))
+  const check = await run(restarted.prepareOrdinary(own.id, event.sourceId, intent, attempt))
+  await expect(run(check.run)).resolves.toMatchObject({ title: 'Queued title' })
   fake.set('one.ics', appointment('External edit', 'ORGANIZER:mailto:host@example.test'))
-  const changed = await restarted.prepareOrdinary(own.id, event.sourceId, intent, attempt)
-  await expect(changed.run()).rejects.toThrow('may have applied')
+  const changed = await run(restarted.prepareOrdinary(own.id, event.sourceId, intent, attempt))
+  await expect(run(changed.run)).rejects.toThrow('may have applied')
   expect(fake.writes).toHaveLength(1)
 })
 
 it('sends an edit again under its condition when the event is still at the revision it was made on', async () => {
   const { fake, client, own, first, event, intent, prepared, attempt } = await prepareQueuedRename()
   fake.state.refuseNextWrite = 503
-  await expect(prepared.run()).rejects.toThrow('did not apply')
-  const recheck = await client.prepareOrdinary(own.id, event.sourceId, intent, attempt)
-  await expect(recheck.run()).rejects.toThrow('did not apply')
+  await expect(run(prepared.run)).rejects.toThrow('did not apply')
+  const recheck = await run(client.prepareOrdinary(own.id, event.sourceId, intent, attempt))
+  await expect(run(recheck.run)).rejects.toThrow('did not apply')
   expect(fake.writes).toHaveLength(1)
-  const again = await client.prepareOrdinary(own.id, event.sourceId, intent)
-  await expect(again.run()).resolves.toMatchObject({ title: 'Queued title' })
+  const again = await run(client.prepareOrdinary(own.id, event.sourceId, intent))
+  await expect(run(again.run)).resolves.toMatchObject({ title: 'Queued title' })
   expect(fake.writes.map(({ condition }) => condition)).toEqual([event.revision, event.revision])
   expect((await first()).title).toBe('Queued title')
 })
@@ -241,12 +249,12 @@ it('never sends a create again when the event is missing: it may have been delet
     busy: true,
   }
   const intent = { kind: 'create' as const, uid: 'new-uid', sourceId: `icloud:me/${own.id}`, fields }
-  const prepared = await client.prepareOrdinary(own.id, intent.sourceId, intent)
+  const prepared = await run(client.prepareOrdinary(own.id, intent.sourceId, intent))
   assert.ok(prepared.attempt)
   fake.state.refuseNextWrite = 503
-  await expect(prepared.run()).rejects.toThrow('may have applied')
-  const recheck = await client.prepareOrdinary(own.id, intent.sourceId, intent, prepared.attempt)
-  await expect(recheck.run()).rejects.toThrow('may have applied')
+  await expect(run(prepared.run)).rejects.toThrow('may have applied')
+  const recheck = await run(client.prepareOrdinary(own.id, intent.sourceId, intent, prepared.attempt))
+  await expect(run(recheck.run)).rejects.toThrow('may have applied')
   expect(fake.writes).toHaveLength(1)
 })
 
@@ -267,15 +275,15 @@ it('does not send a mutation after the caller interrupts a request during the pr
     }
     return fake.fetchDAV(url, init)
   }
-  const client = await openICloud(account, undefined, send)
+  const client = await run(openICloud(account, undefined, send))
   const action = Effect.runFork(
-    requestICloud(async () => {
-      try {
-        await client.update(own.id, rename(event, 'Cancelled'))
-      } finally {
-        exited.resolve(null)
-      }
-    }),
+    client.update(own.id, rename(event, 'Cancelled')).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          exited.resolve(null)
+        }),
+      ),
+    ),
   )
   await entered.promise
   await Effect.runPromise(Fiber.interrupt(action))
@@ -291,7 +299,7 @@ it('refuses queued changes after loss of permissions or a change of event kind o
   assert.ok(event.revision !== undefined)
   const intent = { kind: 'delete' as const, uid: 'event-uid', id: event.id, revision: event.revision }
   fake.state.personalReadOnly = true
-  await expect(client.prepareOrdinary(own.id, event.sourceId, intent)).rejects.toThrow('no longer allows')
+  await expect(run(client.prepareOrdinary(own.id, event.sourceId, intent))).rejects.toThrow('no longer allows')
   fake.state.personalReadOnly = false
 
   const replacements = [
@@ -304,7 +312,7 @@ it('refuses queued changes after loss of permissions or a change of event kind o
     // Independently check identity and event type even if a server reuses an ETag.
     fake.resources.set('one.ics', { tag: event.revision, body })
     // oxlint-disable-next-line no-await-in-loop -- Every iteration replaces the same resource.
-    await expect(client.prepareOrdinary(own.id, event.sourceId, intent)).rejects.toMatchObject({ status: 412 })
+    await expect(run(client.prepareOrdinary(own.id, event.sourceId, intent))).rejects.toMatchObject({ status: 412 })
   }
   expect(fake.writes).toHaveLength(0)
 })
@@ -317,11 +325,11 @@ it('keeps meetings read-only without server scheduling and refuses guest-free wr
   )
   const event = await first()
   expect(event).toMatchObject({ response: 'pending', replyable: false, editable: false, deletable: false })
-  await expect(client.respond(own.id, event.id, 'accepted', 'this', undefined, event.revision)).rejects.toThrow(
+  await expect(run(client.respond(own.id, event.id, 'accepted', 'this', undefined, event.revision))).rejects.toThrow(
     'cannot send',
   )
-  await expect(client.delete(own.id, event.id, 'this', true, event.revision)).rejects.toThrow('cannot be changed')
-  await expect(client.update(own.id, rename(event, 'Not mine'))).rejects.toThrow('cannot be changed')
+  await expect(run(client.delete(own.id, event.id, 'this', true, event.revision))).rejects.toThrow('cannot be changed')
+  await expect(run(client.update(own.id, rename(event, 'Not mine')))).rejects.toThrow('cannot be changed')
   expect(fake.writes).toHaveLength(0)
 })
 
@@ -338,23 +346,23 @@ it('replies only as a discovered attendee, protects against stale intent, and do
   fake.state.reply = false
   const denied = await first()
   expect(denied).toMatchObject({ response: 'pending', replyable: false })
-  await expect(client.respond(own.id, denied.id, 'accepted', 'this', undefined, denied.revision)).rejects.toThrow(
+  await expect(run(client.respond(own.id, denied.id, 'accepted', 'this', undefined, denied.revision))).rejects.toThrow(
     'cannot send',
   )
   fake.state.reply = true
   const old = await first()
   expect(old).toMatchObject({ response: 'pending', replyable: true, editable: false })
   fake.set('invite.ics', appointment('New meeting time', ...extra))
-  await expect(client.respond(own.id, old.id, 'accepted', 'this', undefined, old.revision)).rejects.toMatchObject({
+  await expect(run(client.respond(own.id, old.id, 'accepted', 'this', undefined, old.revision))).rejects.toMatchObject({
     status: 412,
   })
   expect(fake.writes).toHaveLength(0)
   fake.state.loseWrite = true
   const event = await first()
-  await client.respond(own.id, event.id, 'maybe', 'this', undefined, event.revision)
+  await run(client.respond(own.id, event.id, 'maybe', 'this', undefined, event.revision))
   expect((await first()).response).toBe('maybe')
   const updated = await first()
-  await client.respond(own.id, updated.id, 'maybe', 'this', undefined, updated.revision)
+  await run(client.respond(own.id, updated.id, 'maybe', 'this', undefined, updated.revision))
   expect(fake.writes).toHaveLength(1)
   expect(fake.writes[0]?.body).toBe(
     appointment('New meeting time', ...extra)
@@ -363,9 +371,9 @@ it('replies only as a discovered attendee, protects against stale intent, and do
   )
   fake.set('invite.ics', appointment('Ambiguous', ...extra, `ATTENDEE:mailto:${EMAIL_ICLOUD}`))
   const ambiguous = await first()
-  await expect(client.respond(own.id, ambiguous.id, 'accepted', 'this', undefined, ambiguous.revision)).rejects.toThrow(
-    'cannot answer',
-  )
+  await expect(
+    run(client.respond(own.id, ambiguous.id, 'accepted', 'this', undefined, ambiguous.revision)),
+  ).rejects.toThrow('cannot answer')
   expect(fake.writes).toHaveLength(1)
 })
 
@@ -378,18 +386,20 @@ it('keeps the original recurrence key across DST and moved exceptions, and delet
     allDay: false,
     busy: true,
   }
-  await client.create(own.id, own.id, fields, {
-    ...fields,
-    uid: 'dst-example',
-    guests: 0,
-    timeZone: 'Europe/Berlin',
-    series: {
-      lines: ['RRULE:FREQ=DAILY;COUNT=7'],
-      rule: { unit: 'day', interval: 1, count: 7 },
-      moved: 0,
-      skipped: [],
-    },
-  })
+  await run(
+    client.create(own.id, own.id, fields, {
+      ...fields,
+      uid: 'dst-example',
+      guests: 0,
+      timeZone: 'Europe/Berlin',
+      series: {
+        lines: ['RRULE:FREQ=DAILY;COUNT=7'],
+        rule: { unit: 'day', interval: 1, count: 7 },
+        moved: 0,
+        skipped: [],
+      },
+    }),
+  )
   const entry = [...fake.resources][0]
   assert.ok(entry, 'Series was not created')
   const [name, { body }] = entry
@@ -416,10 +426,12 @@ it('keeps the original recurrence key across DST and moved exceptions, and delet
   )
   const read = async (): Promise<CalendarEvent[]> =>
     (
-      await client.read(own.id, own.id, {
-        start: new Date('2027-03-26T00:00:00Z'),
-        end: new Date('2027-03-30T00:00:00Z'),
-      })
+      await run(
+        client.read(own.id, own.id, {
+          start: new Date('2027-03-26T00:00:00Z'),
+          end: new Date('2027-03-30T00:00:00Z'),
+        }),
+      )
     ).events
   const before = await read()
   expect(before.map(({ start, title }) => [start, title])).toEqual([
@@ -433,9 +445,9 @@ it('keeps the original recurrence key across DST and moved exceptions, and delet
   assert.ok(moved)
   assert.ok(normal)
   expect(moved.id).toBe(`${name}/2027-03-31T07:00:00.000Z`)
-  await client.update(own.id, rename(normal, 'Edited one'))
+  await run(client.update(own.id, rename(normal, 'Edited one')))
   const refreshed = (await read()).find(({ id }) => id === moved.id)
-  await client.delete(own.id, moved.id, 'this', undefined, refreshed?.revision)
+  await run(client.delete(own.id, moved.id, 'this', undefined, refreshed?.revision))
   expect((await read()).map(({ title }) => title)).toEqual(['Same start', 'Edited one', 'Daily in Berlin'])
   expect(fake.resources.get(name)?.body).toContain('EXDATE;TZID=Europe/Berlin:20270331T090000')
   expect(fake.writes.every(({ method }) => method === 'PUT')).toBe(true)
@@ -450,18 +462,20 @@ it('writes the correct wall time before a clock change', async () => {
     allDay: false,
     busy: true,
   }
-  const created = await client.create(own.id, own.id, fields, {
-    ...fields,
-    uid: 'pacific',
-    guests: 0,
-    timeZone: 'America/Los_Angeles',
-    series: {
-      lines: ['RRULE:FREQ=WEEKLY;COUNT=2'],
-      rule: { unit: 'week', interval: 1, count: 2 },
-      moved: 0,
-      skipped: [],
-    },
-  })
+  const created = await run(
+    client.create(own.id, own.id, fields, {
+      ...fields,
+      uid: 'pacific',
+      guests: 0,
+      timeZone: 'America/Los_Angeles',
+      series: {
+        lines: ['RRULE:FREQ=WEEKLY;COUNT=2'],
+        rule: { unit: 'week', interval: 1, count: 2 },
+        moved: 0,
+        skipped: [],
+      },
+    }),
+  )
   expect(created.start).toBe('2027-03-14T03:00:00.000Z')
   expect(fake.writes[0]?.body).toContain('DTSTART;TZID=America/Los_Angeles:20270313T190000')
 })
@@ -474,7 +488,7 @@ it.each([
   fake.set('until.ics', appointment('Ends in November', 'RRULE:FREQ=DAILY;UNTIL=20261128T090000Z'))
   const event = await first()
   const change = rename(event, event.title)
-  await client.update(own.id, { ...change, scope: 'all', fields: { ...change.fields, start, end } })
+  await run(client.update(own.id, { ...change, scope: 'all', fields: { ...change.fields, start, end } }))
   const occurrences = await read()
   expect(occurrences).toHaveLength(4)
   expect(occurrences.at(-1)?.start).toBe(last)
@@ -494,7 +508,7 @@ it('clears Apple location metadata only when the location changes', async () => 
     ),
   )
   const change = rename(await first(), 'Office')
-  await client.update(own.id, { ...change, fields: { ...change.fields, location: 'New place' } })
+  await run(client.update(own.id, { ...change, fields: { ...change.fields, location: 'New place' } }))
   expect(fake.writes[0]?.body).toContain('LOCATION:New place')
   expect(fake.writes[0]?.body).toContain('X-KEEP:yes')
   expect(fake.writes[0]?.body).not.toContain('X-APPLE-')
@@ -509,18 +523,20 @@ it('requires explicit notification consent when an organizer removes the last gu
     allDay: false,
     busy: true,
   }
-  await client.create(own.id, own.id, { ...fields, notifyGuests: true, guests: ['guest@example.test'] })
+  await run(client.create(own.id, own.id, { ...fields, notifyGuests: true, guests: ['guest@example.test'] }))
   const event = await first()
   const change = rename(event, 'Empty meeting')
   const previous = { ...change.previous, guests: ['guest@example.test'] }
   const noGuests = { ...change.fields, guests: [] }
-  await expect(client.update(own.id, { ...change, previous, fields: noGuests })).rejects.toThrow('cannot be changed')
-  await client.update(own.id, { ...change, previous, fields: { ...noGuests, notifyGuests: true } })
+  await expect(run(client.update(own.id, { ...change, previous, fields: noGuests }))).rejects.toThrow(
+    'cannot be changed',
+  )
+  await run(client.update(own.id, { ...change, previous, fields: { ...noGuests, notifyGuests: true } }))
   expect(fake.writes).toHaveLength(2)
   expect(fake.writes[1]?.body).not.toContain('ATTENDEE')
   expect(fake.writes[1]?.body).toContain(`ORGANIZER:mailto:${EMAIL_ICLOUD}`)
   const updated = await first()
-  await client.delete(own.id, updated.id, 'this', true, updated.revision)
+  await run(client.delete(own.id, updated.id, 'this', true, updated.revision))
   expect(fake.resources.size).toBe(0)
 })
 
@@ -538,7 +554,7 @@ it('replies to one occurrence without changing the rest, then changes the series
   const [first, second] = await read()
   assert.ok(first)
   assert.ok(second)
-  await client.respond(own.id, second.id, 'declined', 'this', undefined, second.revision)
+  await run(client.respond(own.id, second.id, 'declined', 'this', undefined, second.revision))
   const saved = fake.resources.get('series.ics')
   assert.ok(saved)
   const moved = [
@@ -556,7 +572,7 @@ it('replies to one occurrence without changing the rest, then changes the series
   const revised = (await read()).find(({ title }) => title === 'Moved invitation')
   assert.ok(revised)
   expect(revised.response).toBe('pending')
-  await client.respond(own.id, revised.id, 'accepted', 'all', undefined, revised.revision)
+  await run(client.respond(own.id, revised.id, 'accepted', 'all', undefined, revised.revision))
   const replies = await read()
   expect(replies.filter(({ response }) => response === 'declined').map(({ id }) => id)).toEqual([second.id])
   expect(replies.filter(({ response }) => response === 'accepted')).toHaveLength(3)
@@ -572,15 +588,15 @@ it('moves with a source precondition and no overwrite, and checks both calendars
   fake.state.move = false
   const event = await first()
   expect(event.movable).toBe(false)
-  await expect(client.move(own.id, event.id, archive.id, event.revision)).rejects.toThrow('do not allow')
+  await expect(run(client.move(own.id, event.id, archive.id, event.revision))).rejects.toThrow('do not allow')
   expect(fake.writes).toHaveLength(0)
   fake.state.move = true
-  await expect(client.move(own.id, event.id, archive.id, event.revision)).rejects.toMatchObject({ status: 412 })
+  await expect(run(client.move(own.id, event.id, archive.id, event.revision))).rejects.toMatchObject({ status: 412 })
   expect(fake.resources.get('one.ics')?.body).toContain('SUMMARY:Source')
   expect(fake.resources.get('archive/one.ics')?.body).toContain('SUMMARY:Existing destination')
   fake.resources.delete('archive/one.ics')
   fake.state.loseWrite = true
-  await client.move(own.id, event.id, archive.id, event.revision)
+  await run(client.move(own.id, event.id, archive.id, event.revision))
   expect(fake.resources.has('one.ics')).toBe(false)
   expect(fake.resources.get('archive/one.ics')?.body).toContain('SUMMARY:Source')
   expect(fake.writes.map(({ method }) => method)).toEqual(['MOVE', 'MOVE'])
