@@ -70,7 +70,7 @@ export function showInMenuBar(view: MenuBarView, open: (event: CalendarEvent) =>
   nextEvent = view.title
   todayItems = view.items.map(({ event, label }) => ({
     label,
-    click: (): void => {
+    click: () => {
       open(event)
     },
   }))

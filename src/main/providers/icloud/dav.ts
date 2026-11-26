@@ -198,7 +198,7 @@ function readReport(xml: string): { rows: DavRow[]; token: string | undefined } 
   if (/<!\s*(?:DOCTYPE|ENTITY)/iu.test(xml)) throw invalid()
   let malformed = false
   const document = new DOMParser({
-    errorHandler: (): void => {
+    errorHandler: () => {
       malformed = true
     },
   }).parseFromString(xml, 'text/xml')

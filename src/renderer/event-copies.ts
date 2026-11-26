@@ -75,7 +75,7 @@ export function stackCopies(events: CalendarEvent[], { colorOf, orderOf }: Optio
     const [top = event] = stack
     return {
       event,
-      stack: { id: drawnId(top), place: stack.indexOf(event), colors: stack.map((copy) => colorOf(copy)) },
+      stack: { id: drawnId(top), place: stack.indexOf(event), colors: stack.map(colorOf) },
     }
   })
 }

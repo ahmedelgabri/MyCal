@@ -39,7 +39,7 @@ function CommandMenu({
     <CommandPalette
       query={query}
       onQuery={setQuery}
-      items={commandsFor(query, context, people).map((command) => itemOf(command))}
+      items={commandsFor(query, context, people).map(itemOf)}
       onPick={(item) => {
         close(item.command)
       }}

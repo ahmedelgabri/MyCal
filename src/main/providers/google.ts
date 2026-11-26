@@ -668,7 +668,7 @@ export function createGoogle(
         return getJson<GoogleCalendarListPage>(url.toString(), accessToken).pipe(
           Effect.map((page) => ({ items: page.items, next: page.nextPageToken })),
         )
-      }).pipe(Effect.map((entries) => sortGoogleCalendars(entries).map((entry) => normalizeGoogleCalendar(entry)))),
+      }).pipe(Effect.map((entries) => sortGoogleCalendars(entries).map(normalizeGoogleCalendar))),
 
     createEvent: (accessToken, calendar, sourceId, fields, id) =>
       Effect.gen(function* () {

@@ -79,7 +79,7 @@ function seriesOf(master: ICAL.Event, changed: ICAL.Event[]): ImportedSeries {
   const leftOut = master.component
     .getAllProperties('exdate')
     .flatMap((days) => days.getValues() as ICAL.Time[])
-    .map((day) => timeText(day))
+    .map(timeText)
   const rule = fromRRule([...rules, ...extraDays], master.startDate.toJSDate())
   return {
     lines: [...rules, ...extraDays],

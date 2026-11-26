@@ -19,7 +19,7 @@ describe('monthGrid', () => {
     // November 2026 starts on a Sunday.
     const days = monthGrid(new Date(2026, 10, 16), 1)
       .flat()
-      .map((day) => iso(day))
+      .map(iso)
     expect(days[0]).toBe('2026-10-26')
     expect(days[6]).toBe('2026-11-01')
   })
@@ -28,7 +28,7 @@ describe('monthGrid', () => {
     // June 2026 starts on a Monday.
     const days = monthGrid(new Date(2026, 5, 10), 1)
       .flat()
-      .map((day) => iso(day))
+      .map(iso)
     expect(days[0]).toBe('2026-06-01')
   })
 
@@ -36,7 +36,7 @@ describe('monthGrid', () => {
     // November 2026 starts on a Sunday, so it is the first cell.
     const days = monthGrid(new Date(2026, 10, 16), 0)
       .flat()
-      .map((day) => iso(day))
+      .map(iso)
     expect(days[0]).toBe('2026-11-01')
   })
 
@@ -46,7 +46,7 @@ describe('monthGrid', () => {
     // Crosses the DST change in late March without skipping or repeating a day.
     const march = monthGrid(new Date(2026, 2, 1), 1)
       .flat()
-      .map((day) => iso(day))
+      .map(iso)
     expect(new Set(march).size).toBe(42)
     expect(march).toContain('2026-03-29')
     expect(march).toContain('2026-03-30')
@@ -142,10 +142,10 @@ describe('isoWeek', () => {
 
 describe('durationMs', () => {
   it('reads a CSS time in milliseconds or seconds, as the build may write either', () => {
-    expect([' 90ms', '.22s', '0s', '1.5s', '120ms '].map((value) => durationMs(value))).toEqual([90, 220, 0, 1500, 120])
+    expect([' 90ms', '.22s', '0s', '1.5s', '120ms '].map(durationMs)).toEqual([90, 220, 0, 1500, 120])
   })
 
   it('takes what is no CSS time as no time at all', () => {
-    expect(['', 'auto', 'ms'].map((value) => durationMs(value))).toEqual([0, 0, 0])
+    expect(['', 'auto', 'ms'].map(durationMs)).toEqual([0, 0, 0])
   })
 })

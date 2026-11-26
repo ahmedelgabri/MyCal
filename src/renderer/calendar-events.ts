@@ -194,7 +194,7 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
       const items = drawnOf(events)
       // FullCalendar draws only the answer to its newest fetch, the one that fills the cache.
       if (cache?.events === events) onScreen = items
-      return items.map((item) => toInput(item))
+      return items.map(toInput)
     }
     const shown = shownOf(events)
     // A day in the year view is too small for its events. FullCalendar gets none to lay out; each

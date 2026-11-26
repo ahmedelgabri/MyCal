@@ -116,7 +116,7 @@ function openWindow(): void {
 }
 
 // ⌘Q closes the window and takes MyCal out of the Dock; it keeps running in the menu bar, whose menu quits it.
-menuBar.goTo = (): void => {
+menuBar.goTo = () => {
   for (const win of BrowserWindow.getAllWindows()) win.close()
   // A test run must not change the Dock.
   if (testMode === null) app.dock?.hide()

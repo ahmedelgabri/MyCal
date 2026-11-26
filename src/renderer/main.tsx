@@ -287,7 +287,7 @@ function toast(message: string, action?: { label: string; run: () => void }, ms 
     ...(action && {
       action: {
         label: action.label,
-        run: (): void => {
+        run: () => {
           toastTimer(hideToast)
           action.run()
         },
@@ -692,7 +692,7 @@ const accountActions = {
   removeFeed: (feed: { id: string; title: string }): void => {
     run(removeFeed(feed))
   },
-  signInToGoogle: (): void => {
+  signInToGoogle: () => {
     run(accountFlow(false, 'google'))
   },
 }

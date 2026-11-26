@@ -340,7 +340,7 @@ function eventKitIn(
 
     createEvent: (sourceId, fields) =>
       write<HelperEvent>('create', { calendarId: calendarIdOf(sourceId), fields: helperFields(fields) }).pipe(
-        Effect.map((created) => normalizeMacEvent(created)),
+        Effect.map(normalizeMacEvent),
       ),
 
     updateEvent: ({ id, previous, fields, scope }) =>
@@ -408,7 +408,7 @@ function eventKitIn(
       Effect.gen(function* () {
         if ((yield* access()) !== 'granted') return { events: [], errors: [] }
         const events = yield* helper<HelperEvent[]>('events', range.start.toISOString(), range.end.toISOString())
-        return { events: events.map((event) => normalizeMacEvent(event)), errors: [] }
+        return { events: events.map(normalizeMacEvent), errors: [] }
       }).pipe(
         Effect.catch((error: HelperError) =>
           Effect.succeed({ events: [], errors: [{ sourceId: 'mac', message: error.message }] }),

@@ -661,10 +661,10 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
       )
       notice(['Debug info copied. It holds no events, calendar names or addresses.'])
     })
-    help.copyDebugInfo = (): void => {
+    help.copyDebugInfo = () => {
       background(copyDebugInfo)
     }
-    help.reportProblem = (): void => {
+    help.reportProblem = () => {
       background(desktop.open(NEW_ISSUE_URL))
     }
     handle('syncStatus', () => Effect.sync(() => accounts.syncStatus()))

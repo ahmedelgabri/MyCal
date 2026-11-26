@@ -127,7 +127,7 @@ const weekday = (day: number): { label: string; value: number } => ({
   label: new Date(2026, 10, 1 + day).toLocaleDateString(undefined, { weekday: 'long' }),
   value: day,
 })
-const WEEK_STARTS = [1, 0, 6].map((day) => weekday(day))
+const WEEK_STARTS = [1, 0, 6].map(weekday)
 /**
  * One row per action with its key. Click a key, then press the new one; Escape cancels. A key already in
  * use moves to the new action, and the action that had it is left without one.

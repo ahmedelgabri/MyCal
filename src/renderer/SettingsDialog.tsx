@@ -95,7 +95,7 @@ function useAccountLines({ removeAccount, removeFeed }: AccountActions): Account
       detail: `${PROVIDER_LABELS[account.provider]}, ${counted(account.calendars.length, 'calendar')}.${account.needsSignIn === true ? ' Signed out.' : ''}`,
       action: {
         label: 'Sign out',
-        run: (): void => {
+        run: () => {
           removeAccount(account)
         },
       },
@@ -107,7 +107,7 @@ function useAccountLines({ removeAccount, removeFeed }: AccountActions): Account
             detail: `${first}${others.length > 0 ? ` and ${counted(others.length, 'more account')}` : ''}, ${counted(mac.length, 'calendar')}.`,
             action: {
               label: 'Open macOS settings',
-              run: (): void => {
+              run: () => {
                 run(calendar.openMacPrivacySettings())
               },
             },
@@ -119,7 +119,7 @@ function useAccountLines({ removeAccount, removeFeed }: AccountActions): Account
       detail: `From a link, read-only.${feed.error === undefined ? '' : ' The last read failed.'}`,
       action: {
         label: 'Remove',
-        run: (): void => {
+        run: () => {
           removeFeed(feed)
         },
       },

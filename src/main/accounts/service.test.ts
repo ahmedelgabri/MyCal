@@ -265,11 +265,11 @@ describe('removing an account while it syncs', () => {
   it.live('keeps nothing of it that the sync fetched after the removal', () =>
     Effect.gen(function* () {
       const providers = google(true)
-      const asked = Promise.withResolvers<true>()
-      const answer = Promise.withResolvers<true>()
+      const asked = Promise.withResolvers<void>()
+      const answer = Promise.withResolvers<void>()
       providers.google.fetchEvents = (): ReturnType<ProviderAdapter['fetchEvents']> =>
         Effect.promise(async () => {
-          asked.resolve(true)
+          asked.resolve()
           await answer.promise
           return { events: [standup] }
         })
@@ -279,7 +279,7 @@ describe('removing an account while it syncs', () => {
       const syncing = yield* Effect.forkChild(Effect.ignore(service.events(week)))
       yield* Effect.promise(async () => asked.promise)
       yield* service.remove(account.id)
-      answer.resolve(true)
+      answer.resolve()
       yield* Fiber.join(syncing)
 
       expect(yield* events.readAny(standup.sourceId, week)).toEqual({ events: [], fetchedAt: null })
@@ -292,10 +292,10 @@ describe('removing an account while its token is renewed', () => {
   it.live('stays removed when the new token comes after the removal', () =>
     Effect.gen(function* () {
       const providers = google(true)
-      const asked = Promise.withResolvers<true>()
+      const asked = Promise.withResolvers<void>()
       const token = Promise.withResolvers<Response>()
       vi.stubGlobal('fetch', async () => {
-        asked.resolve(true)
+        asked.resolve()
         return token.promise
       })
       const { service } = yield* start(providers, yield* memoryStore)

@@ -90,7 +90,7 @@ export const makeNotifier = <E>({
       ).filter((reminder) => startMs(reminder.event) > now - LATE_MS)
       plannedTo = now
 
-      const keys = new Set(due.map((reminder) => keyOf(reminder)))
+      const keys = new Set(due.map(keyOf))
       const dropped: Fiber.Fiber<void>[] = []
       for (const [key, { at, timer }] of waiting) {
         // Its event changed, went away or was muted. One whose time has come is already on its way out.

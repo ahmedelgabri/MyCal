@@ -176,7 +176,7 @@ export function useLatestRun(): (effect: Effect.Effect<void>) => void {
     }
   })
   useEffect(
-    () => (): void => {
+    () => () => {
       run(Effect.void)
     },
     [run],

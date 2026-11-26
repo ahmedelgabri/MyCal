@@ -526,7 +526,7 @@ function accountService(
     })
   /** The people looked up through an account, as calendars after the account's own. */
   const peopleOf = (account: Account): RemoteCalendar[] =>
-    people.filter((person) => person.accountId === account.id).map((person) => personCalendar(person))
+    people.filter((person) => person.accountId === account.id).map(personCalendar)
 
   /** The account's calendars as fetched since MyCal started, else as last stored. */
   const knownCalendars = (account: Account): Effect.Effect<RemoteCalendar[] | null, StoreFailed> =>
