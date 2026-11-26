@@ -234,8 +234,17 @@ function WorkspaceRoomsToggle({ settings, onChange, actions }: Props): JSX.Eleme
         checked={settings.workspaceRooms}
         onCheckedChange={(checked) => {
           setNote(null)
-          if (checked) void actions.enableWorkspaceRooms().then(setNote)
-          else onChange({ workspaceRooms: false })
+          if (checked) {
+            void Effect.runPromise(
+              Effect.promise(actions.enableWorkspaceRooms).pipe(
+                Effect.flatMap((said) =>
+                  Effect.sync(() => {
+                    setNote(said)
+                  }),
+                ),
+              ),
+            )
+          } else onChange({ workspaceRooms: false })
         }}
       />
     </SettingRow>

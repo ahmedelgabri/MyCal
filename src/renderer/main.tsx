@@ -520,39 +520,41 @@ window.calendar.onMacCalendarsChanged(() => {
 })
 
 /** Shows an event: its day and hour, with its details next to it. */
-async function showEvent(event: CalendarEvent): Promise<void> {
+const showEvent = (event: CalendarEvent): Effect.Effect<void> =>
   // An event of a hidden calendar is not drawn; its details still open, at the top of the calendar.
-  popover.open(event, await view.showEvent(event))
-}
+  Effect.promise(async () => view.showEvent(event)).pipe(
+    Effect.flatMap((anchor) =>
+      Effect.sync(() => {
+        popover.open(event, anchor)
+      }),
+    ),
+  )
 
 /** Shows the event a mycal:// link from another app points to, or says why it cannot. */
-async function showLinkedEvent(url: string): Promise<void> {
-  const link = readEventLink(url)
-  if (!link) {
-    toast('This link does not point to an event in MyCal.')
-    return
-  }
-  // An all-day event starts on a date with no time, which is a day here, not in UTC.
-  const day = startOfDay(new Date(link.start.length === 10 ? `${link.start}T00:00` : link.start))
-  const { events } = await window.calendar.events(day.toISOString(), addDays(day, 1).toISOString())
-  const event = events.find((found) => found.sourceId === link.sourceId && found.id === link.id)
-  if (event) {
-    await showEvent(event)
-    return
-  }
-  view.gotoDate(day)
-  toast('MyCal could not find the event of this link.')
-}
+const showLinkedEvent = (url: string): Effect.Effect<void, RequestFailed> =>
+  Effect.gen(function* () {
+    const link = readEventLink(url)
+    if (!link) return yield* told('This link does not point to an event in MyCal.')
+    // An all-day event starts on a date with no time, which is a day here, not in UTC.
+    const day = startOfDay(new Date(link.start.length === 10 ? `${link.start}T00:00` : link.start))
+    const { events } = yield* request(async () =>
+      window.calendar.events(day.toISOString(), addDays(day, 1).toISOString()),
+    )
+    const event = events.find((found) => found.sourceId === link.sourceId && found.id === link.id)
+    if (event) return yield* showEvent(event)
+    view.gotoDate(day)
+    return yield* told('MyCal could not find the event of this link.')
+  })
 
 /** Shows the event of a notification the user clicked, or of a link opened in another app. */
-async function showAskedEvent(): Promise<void> {
-  const event = await window.calendar.takeEventToShow()
-  if (event) await showEvent(event)
-  const link = await window.calendar.takeOpenedLink()
-  if (link !== null) await showLinkedEvent(link)
-}
+const showAskedEvent: Effect.Effect<void, RequestFailed> = Effect.gen(function* () {
+  const event = yield* request(async () => window.calendar.takeEventToShow())
+  if (event) yield* showEvent(event)
+  const link = yield* request(async () => window.calendar.takeOpenedLink())
+  if (link !== null) yield* showLinkedEvent(link)
+})
 window.calendar.onShowEvent(() => {
-  void showAskedEvent()
+  void perform(showAskedEvent)
 })
 
 // The sidebar's order decides which copy of an event is on top of its stack.
@@ -782,7 +784,7 @@ void importing(async () => window.calendar.takeImportFile())
 registry.set(syncStatus, await window.calendar.syncStatus())
 
 // A window opened by a click on a notification, or by a link, starts on that event.
-await showAskedEvent()
+await perform(showAskedEvent)
 
 // The Mac may have moved since the last start, or the permission may be gone. Not asked again here: the
 // switch in Settings does that. Without a permission the switch goes off, also when macOS was never asked,

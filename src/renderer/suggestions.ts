@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { Effect } from 'effect'
+import { useState } from 'react'
 
 import type { Contact, PlaceSuggestion, RoomSuggestion } from '../shared/types'
+import { useScoped } from './dom-effects'
 import type { RoomQuery } from './kit/forms/EventForm'
 import { savedSettings } from './settings'
 
@@ -10,18 +12,20 @@ const searchContacts = async (text: string): Promise<Contact[]> => window.calend
 /** What `search` answers for the query, kept up to date as the query changes. */
 function useSearch<Q, T>(search: (query: Q) => Promise<T[]>, query: Q): T[] {
   const [found, setFound] = useState<T[]>([])
-  useEffect(() => {
-    let current = true
-    const ask = async (): Promise<void> => {
-      const answer = await search(query)
-      // An answer for a query that was typed over since is dropped.
-      if (current) setFound(answer)
-    }
-    void ask()
-    return (): void => {
-      current = false
-    }
-  }, [search, query])
+  // A newer query ends the search for the older one, so a late answer for text typed over is never shown.
+  useScoped(
+    () =>
+      Effect.tryPromise(async () => search(query)).pipe(
+        Effect.flatMap((answer) =>
+          Effect.sync(() => {
+            setFound(answer)
+          }),
+        ),
+        // A search that fails suggests nothing; the field works without suggestions.
+        Effect.ignore,
+      ),
+    [search, query],
+  )
   return found
 }
 

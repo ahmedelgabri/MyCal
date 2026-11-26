@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { useRef, useState } from 'react'
 import type { ChangeEvent, JSX } from 'react'
 
@@ -15,10 +16,10 @@ import type {
 } from '../../../shared/types'
 import { calendarOptions } from '../../calendar-options'
 import {
-  fieldsFromForm,
   FormErrors,
   formSpan,
   formValues,
+  readForm,
   monthPlace,
   repeatFromForm,
   repeatSentence,
@@ -701,13 +702,22 @@ export function EventForm({
       isICloudSource(sourceId) && kind === 'event' && values.repeat !== 'none' && meeting
         ? { repeat: 'iCloud meetings with guests cannot repeat in MyCal.' }
         : {}
-    try {
-      const fields = fieldsFromForm(asked)
-      if (icloud.repeat !== undefined) throw new FormErrors(icloud)
-      close({ sourceId, fields })
-    } catch (err) {
-      setErrors(err instanceof FormErrors ? { ...icloud, ...err.wrong } : { ends: (err as Error).message })
-    }
+    Effect.runSync(
+      readForm(asked).pipe(
+        Effect.filterOrFail(
+          () => icloud.repeat === undefined,
+          () => new FormErrors(icloud),
+        ),
+        Effect.match({
+          onFailure: (failed) => {
+            setErrors({ ...icloud, ...failed.wrong })
+          },
+          onSuccess: (fields) => {
+            close({ sourceId, fields })
+          },
+        }),
+      ),
+    )
   }
 
   return (

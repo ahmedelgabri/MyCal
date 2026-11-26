@@ -1,3 +1,5 @@
+import { Effect, Result } from 'effect'
+
 import type {
   AutoDecline,
   CalendarEvent,
@@ -143,16 +145,11 @@ export class FormErrors extends Error {
   }
 }
 
-/** Runs one part of reading the form, and keeps what is wrong with it in `wrong`, so the other parts still run. */
-function checked<A>(wrong: WrongFields, part: () => A): A | undefined {
-  try {
-    return part()
-  } catch (error) {
-    if (!(error instanceof FormError)) throw error
-    wrong[error.field] ??= error.message
-    return undefined
-  }
-}
+/** One part of reading the form: what the user can fix fails as a `FormError`; anything else is a fault in MyCal. */
+const part = <A>(read: () => A): Effect.Effect<A, FormError> =>
+  Effect.try({ try: read, catch: (error) => error }).pipe(
+    Effect.catch((error) => (error instanceof FormError ? Effect.fail(error) : Effect.die(error))),
+  )
 
 /** The guest list with one more address. Throws a message for the user when it is no mail address. */
 export function withGuest(guests: string[], typed: string): string[] {
@@ -338,35 +335,49 @@ function rangeFromForm(values: FormValues): Pick<EventFields, 'start' | 'end'> {
 }
 
 /** When the form's event is, as the provider takes it; null while the times make no event. */
-export function formSpan(values: FormValues): { start: string; end: string } | null {
-  try {
-    return rangeFromForm(values)
-  } catch {
-    return null
-  }
-}
+export const formSpan = (values: FormValues): { start: string; end: string } | null =>
+  Effect.runSync(part(() => rangeFromForm(values)).pipe(Effect.orElseSucceed(() => null)))
 
-/** What the form says. Throws `FormErrors` with every wrong value in it. */
+/** What the form says, or every wrong value in it at once, each under the part of the form it is in. */
+export const readForm = (values: FormValues): Effect.Effect<EventFields, FormErrors> =>
+  Effect.gen(function* () {
+    const event = values.kind === 'event'
+    // Every part is read, also after one is wrong, so the form can say what is wrong with each.
+    const read = yield* Effect.all(
+      {
+        repeat: event ? part(() => repeatFromForm(values)) : Effect.void,
+        guests: event ? part(() => withGuest(values.guests, values.guestDraft)) : Effect.void,
+        range: part(() => rangeFromForm(values)),
+      },
+      { mode: 'result' },
+    )
+    const failures: Result.Result<unknown, FormError>[] = Object.values(read)
+    const wrong: WrongFields = Object.fromEntries(
+      failures.flatMap((result) => (Result.isFailure(result) ? [[result.failure.field, result.failure.message]] : [])),
+    )
+    if (Result.isFailure(read.range) || Object.keys(wrong).length > 0) return yield* Effect.fail(new FormErrors(wrong))
+    const special = specialFromForm(values)
+    const repeat = Result.getOrUndefined(read.repeat)
+    const guests = Result.getOrUndefined(read.guests)
+    return {
+      ...(special ? { special } : {}),
+      ...(repeat === undefined ? {} : { repeat }),
+      ...(guests === undefined ? {} : { guests }),
+      ...(event ? { rooms: values.rooms } : {}),
+      title: values.title.trim() || '(no title)',
+      allDay: values.allDay,
+      busy: values.busy,
+      location: values.location.trim() || undefined,
+      description: values.description,
+      ...read.range.success,
+    }
+  })
+
+/** `readForm` for a caller outside Effect: throws `FormErrors` with every wrong value in it. */
 export function fieldsFromForm(values: FormValues): EventFields {
-  const wrong: WrongFields = {}
-  const special = specialFromForm(values)
-  const event = values.kind === 'event'
-  const repeat = event ? checked(wrong, () => repeatFromForm(values)) : undefined
-  const guests = event ? checked(wrong, () => withGuest(values.guests, values.guestDraft)) : undefined
-  const range = checked(wrong, () => rangeFromForm(values))
-  if (range === undefined || Object.keys(wrong).length > 0) throw new FormErrors(wrong)
-  return {
-    ...(special ? { special } : {}),
-    ...(repeat === undefined ? {} : { repeat }),
-    ...(guests === undefined ? {} : { guests }),
-    ...(event ? { rooms: values.rooms } : {}),
-    title: values.title.trim() || '(no title)',
-    allDay: values.allDay,
-    busy: values.busy,
-    location: values.location.trim() || undefined,
-    description: values.description,
-    ...range,
-  }
+  const read = Effect.runSync(Effect.result(readForm(values)))
+  if (Result.isFailure(read)) throw read.failure
+  return read.success
 }
 
 // A weekday and a last day are calendar days with no time. They are made and read in UTC, so the name
