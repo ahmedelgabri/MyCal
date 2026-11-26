@@ -127,6 +127,25 @@ describe('event store', () => {
     }),
   )
 
+  it.effect('preserves unreadable members and replaces healthy members, including all occurrences in a delta', () =>
+    Effect.gen(function* () {
+      const store = yield* openEventStore(':memory:')
+      const source = 'acc/cal'
+      yield* store.write(source, day, [event('bad.ics', 1, 2), event('gone.ics', 3, 4)], 1, 'one')
+      const first = event('series.ics/first', 5, 6)
+      const second = event('series.ics/second', 7, 8)
+      yield* store.write(source, day, [first, second], 2, 'two', ['bad.ics'])
+      expect((yield* store.read(source, day))?.events).toMatchObject([
+        { id: 'bad.ics', editable: false, replyable: false },
+        { id: first.id },
+        { id: second.id },
+      ])
+      yield* store.applyICloudDelta(source, day, { token: 'three', names: ['series.ics'], events: [second] }, 3)
+      expect((yield* store.read(source, day))?.events.map(({ id }) => id)).toEqual(['bad.ics', second.id])
+      expect(yield* store.syncToken(source)).toEqual({ token: 'three', range: day })
+    }),
+  )
+
   it.effect('keeps what it held when a write fails part way', () =>
     Effect.gen(function* () {
       const store = yield* openEventStore(':memory:')

@@ -277,6 +277,7 @@ export type EventChange = typeof EventChangeSchema.Type
 
 export interface SourceError {
   writeIssue?: number
+  readWarning?: true
   sourceId: string
   message: string
 }

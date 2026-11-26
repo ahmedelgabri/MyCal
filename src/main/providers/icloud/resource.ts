@@ -54,13 +54,21 @@ function calendarComponent(body: string): ICAL.Component {
   return root
 }
 
-export function readResource(body: string): Resource {
+function exceptionKey(event: ICAL.Event): string {
+  const recurrenceRange = event.component.getFirstProperty('recurrence-id')?.getParameter('range')
+  if (recurrenceRange !== null && recurrenceRange !== undefined) throw invalid()
+  if (!isCancelled(event) && !event.component.hasProperty('dtstart')) throw invalid()
+  return recurrenceKey(event.recurrenceId)
+}
+
+export function readResource(body: string, forDisplay = false): Resource {
   try {
     const root = calendarComponent(body)
     const events = root.getAllSubcomponents('vevent').map((component) => new ICAL.Event(component, { exceptions: [] }))
     const masters = events.filter((event) => !event.isRecurrenceException())
-    const master = masters[0]
-    if (master === undefined || masters.length !== 1 || !master.component.hasProperty('dtstart')) throw invalid()
+    const standalone = forDisplay && masters.length === 0 && events.length === 1
+    const master = standalone ? events[0] : masters.length === 1 ? masters[0] : undefined
+    if (master === undefined || !master.component.hasProperty('dtstart')) throw invalid()
     const uid = master.component.getFirstPropertyValue('uid')
     if (typeof uid !== 'string' || uid.trim() === '') throw invalid()
     const exceptions = new Map<string, ICAL.Event>()
@@ -68,11 +76,8 @@ export function readResource(body: string): Resource {
       if (event.uid !== uid || event.component.getAllProperties('uid').length !== 1) throw invalid()
       checkTimes(root, event)
       if (!event.isRecurrenceException()) continue
-      const recurrenceRange = event.component.getFirstProperty('recurrence-id')?.getParameter('range')
-      if (recurrenceRange !== null && recurrenceRange !== undefined) throw invalid()
-      if (event.component.getFirstPropertyValue('status') !== 'CANCELLED' && !event.component.hasProperty('dtstart'))
-        throw invalid()
-      const key = recurrenceKey(event.recurrenceId)
+      const key = exceptionKey(event)
+      if (standalone) continue
       if (exceptions.has(key) || event.recurrenceId.isDate !== master.startDate.isDate) throw invalid()
       exceptions.set(key, event)
     }

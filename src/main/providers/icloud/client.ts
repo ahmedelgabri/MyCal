@@ -131,7 +131,7 @@ export interface ICloudClient {
     sourceId: string,
     range: TimeRange,
     since: string,
-  ) => Promise<{ token: string; names: string[]; events: CalendarEvent[] } | null>
+  ) => Promise<({ token: string; names: string[] } & FetchedEvents) | null>
   syncToken: (calendarId: string) => Promise<string | null>
   create: (
     calendarId: string,
@@ -264,7 +264,7 @@ export async function openICloud(
         `<c:time-range start="${davTime(range.start)}" end="${davTime(range.end)}"/>` +
         '</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>',
     })
-    return { events: projectRows(await multistatus(response), calendar, sourceId, range, permissions) }
+    return projectRows(await multistatus(response), calendar, sourceId, range, permissions)
   }
 
   function projectRows(
@@ -273,7 +273,8 @@ export async function openICloud(
     sourceId: string,
     range: TimeRange,
     permissions: MeetingAccess,
-  ): CalendarEvent[] {
+  ): FetchedEvents {
+    const unreadable: string[] = []
     const names = new Set<string>()
     const events: CalendarEvent[] = []
     for (const row of rows) {
@@ -284,12 +285,22 @@ export async function openICloud(
       const data = value(row.prop(CALDAV, 'calendar-data'))
       const tag = value(row.prop(DAV, 'getetag')).trim()
       if (!data || !tag) throw invalid()
-      const resource = readResource(data)
-      inRange(resource, range, (item, times, key) => {
-        events.push(project(resource, item, times, name, sourceId, calendar, principal, tag, permissions, key))
-      })
+      try {
+        const resource = readResource(data, true)
+        const projected: CalendarEvent[] = []
+        inRange(resource, range, (item, times, key) => {
+          const revision = resource.master.isRecurrenceException() ? null : tag
+          projected.push(
+            project(resource, item, times, name, sourceId, calendar, principal, revision, permissions, key),
+          )
+        })
+        events.push(...projected)
+      } catch (error) {
+        if (!(error instanceof BadAnswer)) throw error
+        unreadable.push(name)
+      }
     }
-    return events
+    return { events, ...(unreadable.length > 0 ? { unreadable } : {}) }
   }
 
   async function current(calendar: Collection, id: string, revision?: string): Promise<WriteResource> {
@@ -510,10 +521,12 @@ export async function openICloud(
       const delta = await collectionDelta(client, calendar.url, since)
       if (delta === null) return null
       const permissions = delta.bodies.length > 0 ? await access(calendar) : noScheduling
-      return {
-        token: delta.token,
-        names: delta.names,
-        events: projectRows(delta.bodies, calendar, sourceId, range, permissions),
+      try {
+        const fresh = projectRows(delta.bodies, calendar, sourceId, range, permissions)
+        return fresh.unreadable === undefined ? { token: delta.token, names: delta.names, ...fresh } : null
+      } catch (error) {
+        if (error instanceof BadAnswer) return null
+        throw error
       }
     },
     create,

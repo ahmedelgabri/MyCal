@@ -35,6 +35,7 @@ export interface EventStore {
     events: CalendarEvent[],
     fetchedAt: number,
     token?: string | null,
+    unreadable?: string[],
   ) => StoreEffect<boolean>
   /** Replaces every occurrence of the named resources and advances the cursor in the same transaction. */
   applyICloudDelta: (
@@ -376,13 +377,27 @@ function storeOn(
     saveCalendars: (accountId, calendars) =>
       stored(sql`INSERT OR REPLACE INTO calendars VALUES (${accountId}, ${JSON.stringify(calendars)})`),
 
-    write: (sourceId, range, events, fetchedAt, token) =>
+    write: (sourceId, range, events, fetchedAt, token, unreadable = []) =>
       stored(
         sql.withTransaction(
           Effect.gen(function* () {
             const within = span(range)
             const before = yield* storedText(sourceId, within)
-            const rows = events
+            const skipped = new Set(unreadable)
+            const kept =
+              skipped.size === 0
+                ? []
+                : (yield* eventsIn(sourceId, within))
+                    .filter(({ id }) => skipped.has(id.split('/')[0] ?? ''))
+                    .map((event) => ({
+                      ...event,
+                      editable: false,
+                      deletable: false,
+                      replyable: false,
+                      movable: false,
+                      revision: undefined,
+                    }))
+            const rows = [...events, ...kept]
               .map((event) => ({ event, start: timeMs(event.start), data: JSON.stringify(event) }))
               .toSorted((a, b) => a.start - b.start || a.event.id.localeCompare(b.event.id))
             yield* sql`DELETE FROM events WHERE source_id = ${sourceId} AND start_ms < ${within.end} AND end_ms > ${within.start}`

@@ -46,6 +46,7 @@ interface State {
   reply: boolean
   sync: boolean
   expireToken: boolean
+  truncateDelta?: boolean
   rangeUnavailable: boolean
   personalReadOnly: boolean
   principal: string
@@ -199,6 +200,10 @@ export async function startFakeICloud(): Promise<FakeICloud> {
       if (state.expireToken || token === '') {
         state.expireToken = false
         send(403)
+        return true
+      }
+      if (state.truncateDelta === true) {
+        send(207, xml(row(collection, '<d:status>HTTP/1.1 507 Insufficient Storage</d:status>')))
         return true
       }
       const rows = [...changedAt]

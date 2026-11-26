@@ -28,7 +28,7 @@ export function davUrl(base: string, href: string): URL {
   if (
     !href ||
     // oxlint-disable-next-line no-control-regex -- URL parsing can strip these before validation.
-    /[\\\u0000-\u0020]|%(?:2f|5c|00|25)/iu.test(href) ||
+    /[\\\u0000-\u0020]|%(?:25)*(?:2f|5c|00)/iu.test(href) ||
     !url ||
     url.protocol !== 'https:' ||
     !/^(?:p\d+-)?caldav\.icloud\.com$/u.test(url.hostname) ||
@@ -52,7 +52,7 @@ export function memberName(collection: URL, member: URL): string {
 }
 
 export const validName = (name: string): boolean =>
-  /^(?:[\w.!~*'()+@-]|%[\da-f]{2})+$/iu.test(name) && name !== '.' && name !== '..'
+  /^(?:[\w.!~*'()+@,:;=$&-]|%[\da-f]{2})+$/iu.test(name) && name !== '.' && name !== '..'
 
 export function davClient({ email, password }: Credentials, send: typeof fetch = fetch): DavClient {
   const auth = `Basic ${Buffer.from(`${email}:${password}`).toString('base64')}`

@@ -80,10 +80,27 @@ it('discovers the principal on a shard, respects privileges and rejects an incom
   expect(fake.writes).toHaveLength(0)
 })
 
-it('rejects a ranged result with a missing event UID instead of treating it as complete', async () => {
-  const { fake, read } = await setup()
+it('isolates unreadable resources, shows a standalone exception read-only, and keeps writes strict', async () => {
+  const { fake, client, own } = await setup()
   fake.set('invalid.ics', appointment('No UID').replace('UID:event-uid\r\n', ''))
-  await expect(read()).rejects.toThrow('incomplete')
+  fake.set('unknown-zone.ics', appointment('No zone').replace('DTSTART:', 'DTSTART;TZID=Unknown:'))
+  fake.set('standalone.ics', appointment('One instance', 'RECURRENCE-ID:20261125T090000Z'))
+  fake.set('valid:1,2=3%25.ics', appointment('Valid resource'))
+  const found = await client.read(own.id, own.id, range)
+  expect(found.unreadable).toEqual(['invalid.ics', 'unknown-zone.ics'])
+  expect(found.events).toMatchObject([
+    { title: 'One instance', editable: false, deletable: false, replyable: false },
+    { title: 'Valid resource', editable: true },
+  ])
+  await expect(client.delete(own.id, 'standalone.ics', 'this', undefined, '"3"')).rejects.toThrow('invalid')
+  expect(fake.writes).toHaveLength(0)
+})
+
+it('requests a snapshot when a collection delta is truncated', async () => {
+  const { fake, client, own } = await setup()
+  fake.state.sync = true
+  fake.state.truncateDelta = true
+  await expect(client.sync(own.id, own.id, range, 'fixture-1')).resolves.toBeNull()
 })
 
 it('checks the displayed revision and the fresh ETag, then preserves unrelated calendar data', async () => {

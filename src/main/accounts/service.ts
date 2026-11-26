@@ -548,6 +548,23 @@ function accountService(
       )
     })
 
+  const unreadableCounts = new Map<string, number>()
+  const storeRange = (
+    sourceId: string,
+    range: TimeRange,
+    fresh: FetchedEvents,
+    token?: string | null,
+  ): Effect.Effect<boolean, StoreFailed> =>
+    stored.write(sourceId, range, fresh.events, Date.now(), token, fresh.unreadable).pipe(
+      Effect.map((changed) => {
+        const count = fresh.unreadable?.length ?? 0
+        const old = unreadableCounts.get(sourceId) ?? 0
+        if (count > 0) unreadableCounts.set(sourceId, count)
+        else if (token !== undefined) unreadableCounts.delete(sourceId)
+        return changed || old !== (unreadableCounts.get(sourceId) ?? 0)
+      }),
+    )
+
   const fetchRange = (
     account: Account,
     calendar: RemoteCalendar,
@@ -575,15 +592,13 @@ function accountService(
       account.id,
       fetchRange(account, calendar, sourceId, range).pipe(
         Effect.flatMap((fresh) =>
-          stored
-            .write(sourceId, range, fresh.events, Date.now())
-            .pipe(
-              Effect.tap(() =>
-                !saveToken || account.provider === 'icloud'
-                  ? Effect.void
-                  : stored.saveSyncToken(sourceId, range, fresh.syncToken ?? null),
-              ),
+          storeRange(sourceId, range, fresh).pipe(
+            Effect.tap(() =>
+              !saveToken || account.provider === 'icloud'
+                ? Effect.void
+                : stored.saveSyncToken(sourceId, range, fresh.syncToken ?? null),
             ),
+          ),
         ),
       ),
     )
@@ -631,10 +646,10 @@ function accountService(
           // Read the token first so changes between discovery and the snapshot also arrive in the next delta.
           const token = await client.syncToken(calendar.id)
           const readRange = token === null && !force ? nearRange(today) : range
-          const { events } = await client.read(calendar.id, sourceId, readRange)
-          return { token, events, readRange }
+          const fresh = await client.read(calendar.id, sourceId, readRange)
+          return { token, fresh, readRange }
         })
-        return yield* stored.write(sourceId, snapshot.readRange, snapshot.events, Date.now(), snapshot.token)
+        return yield* storeRange(sourceId, snapshot.readRange, snapshot.fresh, snapshot.token)
       }),
     )
   }
@@ -773,8 +788,12 @@ function accountService(
     const fetch = exclusive(
       account.id,
       fetchRange(account, calendar, sourceId, range).pipe(
-        Effect.tap(({ events }) => stored.write(sourceId, range, events, Date.now())),
-        Effect.map(({ events }) => events),
+        Effect.flatMap((fresh) =>
+          storeRange(sourceId, range, fresh).pipe(
+            Effect.andThen(stored.read(sourceId, range)),
+            Effect.map((held) => held?.events ?? fresh.events),
+          ),
+        ),
       ),
     )
     return stored.read(sourceId, range).pipe(
@@ -809,9 +828,16 @@ function accountService(
       const events: CalendarEvent[] = []
       const errors: SourceError[] = []
       for (const outcome of outcomes) {
+        const sourceId = calendarSourceId(account.id, outcome.item.id)
         if (outcome.ok) events.push(...outcome.value)
-        else
-          errors.push({ sourceId: calendarSourceId(account.id, outcome.item.id), message: errorMessage(outcome.error) })
+        else errors.push({ sourceId, message: errorMessage(outcome.error) })
+        const count = unreadableCounts.get(sourceId) ?? 0
+        if (count > 0)
+          errors.push({
+            sourceId,
+            readWarning: true,
+            message: `iCloud returned ${count} unreadable calendar resource(s). Some events may be out of date or missing.`,
+          })
       }
       return { events, errors }
     })
@@ -1201,9 +1227,7 @@ function accountService(
         return yield* exclusive(
           account.id,
           fetchRange(account, calendar, sourceId, range).pipe(
-            Effect.tap(({ events }) =>
-              stored.write(sourceId, range, events, Date.now()).pipe(Effect.flatMap(tellIfChanged)),
-            ),
+            Effect.tap((fresh) => storeRange(sourceId, range, fresh).pipe(Effect.flatMap(tellIfChanged))),
             Effect.map(({ events }) => events),
           ),
         )

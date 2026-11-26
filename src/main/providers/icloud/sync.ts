@@ -1,3 +1,4 @@
+import { BadAnswer } from '../../../shared/errors'
 import {
   DAV,
   XML_NS,
@@ -13,7 +14,7 @@ import {
 } from './dav'
 
 const xmlText = (text: string): string => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-const unavailable = (status: number): boolean => [403, 405, 409, 501].includes(status)
+const unavailable = (status: number): boolean => [400, 403, 404, 405, 409, 410, 501, 507].includes(status)
 
 export async function collectionToken(client: DavClient, calendar: URL): Promise<string | null> {
   const { response, url } = await propfind(client, calendar, '<d:sync-token/>', 0)
@@ -39,6 +40,15 @@ interface Delta {
 }
 
 export async function collectionDelta(client: DavClient, calendar: URL, since: string): Promise<Delta | null> {
+  try {
+    return await readDelta(client, calendar, since)
+  } catch (error) {
+    if (error instanceof BadAnswer) return null
+    throw error
+  }
+}
+
+async function readDelta(client: DavClient, calendar: URL, since: string): Promise<Delta | null> {
   const report = async (body: string): Promise<Response> => {
     const { response } = await client(calendar, {
       method: 'REPORT',
@@ -81,6 +91,7 @@ export async function collectionDelta(client: DavClient, calendar: URL, since: s
           ),
         )
   for (const row of bodies) {
+    if (row.status !== undefined || row.failed.length > 0) return null
     const name = memberName(calendar, davUrl(calendar.href, row.href))
     if (!changed.delete(name)) throw invalid()
   }

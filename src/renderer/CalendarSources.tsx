@@ -38,6 +38,13 @@ export function CalendarSources({ sources, onDismissWriteIssue, ...on }: Calenda
   const collapsed = useAtomValue(sources.collapsed)
   return (
     <>
+      {errors
+        .filter(({ readWarning }) => readWarning === true)
+        .map(({ sourceId, message }) => (
+          <p key={sourceId} role="status" className="mx-2 text-xs">
+            {message}
+          </p>
+        ))}
       {errors.flatMap(({ message, writeIssue }) =>
         writeIssue === undefined
           ? []
@@ -55,7 +62,7 @@ export function CalendarSources({ sources, onDismissWriteIssue, ...on }: Calenda
       <CalendarList
         {...on}
         groups={sidebarGroups({ accounts: accounts?.accounts ?? [], feeds, mac: mac.calendars }, order)}
-        errors={errors.filter(({ writeIssue }) => writeIssue === undefined)}
+        errors={errors.filter(({ writeIssue, readWarning }) => writeIssue === undefined && readWarning !== true)}
         mac={mac}
         isVisible={sources.isVisible}
         colorOf={sources.colorOf}
