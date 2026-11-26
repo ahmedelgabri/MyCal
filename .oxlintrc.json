@@ -62,7 +62,9 @@
     "node/no-top-level-await": "off",
     // Contradicts Effect's missingReturnYieldStar, which stays on: an Effect that never succeeds is
     // `return yield*`, also in a generator that otherwise returns nothing.
-    "typescript/consistent-return": "off"
+    "typescript/consistent-return": "off",
+    // A fold reads well as reduce; a loop with a variable to hold the result is no clearer.
+    "unicorn/no-array-reduce": "off"
   },
   "overrides": [
     {

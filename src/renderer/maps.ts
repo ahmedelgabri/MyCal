@@ -8,7 +8,6 @@ export const mapUrl = (place: string): string =>
  */
 export function namesRooms(place: string, rooms: readonly { name: string }[] = []): boolean {
   const names = rooms.map((room) => room.name.trim()).filter((name) => name !== '')
-  let rest = place
-  for (const name of names) rest = rest.replaceAll(name, '')
+  const rest = names.reduce((left, name) => left.replaceAll(name, ''), place)
   return names.length > 0 && rest !== place && /^[\s,;]*$/u.test(rest)
 }
