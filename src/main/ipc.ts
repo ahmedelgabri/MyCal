@@ -29,7 +29,8 @@ import type {
 import { MAX_SUGGESTIONS } from './accounts/service'
 import { setDockIcon } from './brand'
 import { debugReport } from './debug-info'
-import { importOf, onFileOpened, readImportFile, takeOpenedFile } from './import-files'
+import { openedLink } from './event-links'
+import { importOf, openedFile, readImportFile, takeOpenedFile } from './import-files'
 import { mainLayer } from './layers'
 import { occurrenceId, type HelperError } from './macos/eventkit'
 import { help, installMenu } from './menu'
@@ -341,9 +342,15 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   )
   handle('readImport', (name: string, text: string) => importOf(name, text))
   handle('takeImportFile', () => takeOpenedFile)
-  onFileOpened(() => {
+  openedFile.onGiven(() => {
     openWindow()
     send(channels.onImportFile)
+  })
+  handle('takeOpenedLink', () => Effect.sync(() => openedLink.take() ?? null))
+  openedLink.onGiven(() => {
+    openWindow()
+    // As for a notification: an open window asks for the link now, one that just opened when it has loaded.
+    send(channels.onShowEvent)
   })
   const importToMac = (sourceId: string, event: ImportedEvent): Effect.Effect<void, NotSupported | HelperError> =>
     Effect.gen(function* () {

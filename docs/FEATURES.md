@@ -87,7 +87,8 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Meeting app icon and name | ✅ | The join button shows the app's icon and name: Google Meet, Zoom, Microsoft Teams and others. |
 | Open in Google Calendar | ✅ | From the popover. |
 | Create an event | ✅ | Drag on the grid, then fill in the form. Remembers the last calendar used. Double-click or drag; a single click on an empty slot does nothing. |
-| Right-click an event | ✅ | Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Join meeting. |
+| Right-click an event | ✅ | Edit, Duplicate, Delete, Block on…, Change calendar, Copy link, Copy MyCal link, Join meeting. |
+| Links to an event | 🧪 | A `mycal://event?source=…&id=…&start=…` link opens MyCal on that event and its details: with the window open, with no window, and when MyCal was not running. An event that is gone: MyCal goes to its day and says so. |
 | Right-click empty time | ✅ | New event… at that time, or that day in the all-day row and the month view. |
 | Collapse the all-day row | ✅ | The chevron in its corner: one line per day, or every all-day event. |
 | Stack copies of the same event | ⬜ | MyCal blocks, and the same invite on several calendars (matched by iCalendar UID), show as overlapping cards instead of side by side. Each card keeps its calendar's border color. |

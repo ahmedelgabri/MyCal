@@ -10,6 +10,7 @@ import { createRef, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
+import { readEventLink } from '../shared/event-links'
 import { runLatest } from '../shared/run-latest'
 import { isFeedSource, isICloudSource } from '../shared/sources'
 import type { CalendarEvent, ImportFile, SyncStatus } from '../shared/types'
@@ -19,6 +20,7 @@ import { overBridge } from './calendar-api'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
+import { startOfDay } from './dates'
 import { openColorPicker, promptText, openImportDialog, openICloudSetup, openMacRemovalNotice } from './Dialogs'
 import { listen } from './dom-effects'
 import { canDelete } from './editing'
@@ -28,6 +30,7 @@ import { isDayFirst } from './go-to-date'
 import { spanOf } from './import-events'
 import type { MoveTo } from './kit/forms/MacRemovalNotice'
 import { createMiniMonthState } from './MiniMonth'
+import { addDays } from './panning'
 import { createPendingDelete } from './pending-delete'
 import { keptAtom, registry } from './registry'
 import { createSettingsStore, zoomedSlotHeight, type Settings } from './settings'
@@ -510,15 +513,40 @@ window.calendar.onMacCalendarsChanged(() => {
   void loadMacCalendars()
 })
 
-/** Shows the event of a notification the user clicked: its day and hour, with its details next to it. */
-async function showNotifiedEvent(): Promise<void> {
-  const event = await window.calendar.takeEventToShow()
-  if (!event) return
+/** Shows an event: its day and hour, with its details next to it. */
+async function showEvent(event: CalendarEvent): Promise<void> {
   // An event of a hidden calendar is not drawn; its details still open, at the top of the calendar.
   popover.open(event, await view.showEvent(event))
 }
+
+/** Shows the event a mycal:// link from another app points to, or says why it cannot. */
+async function showLinkedEvent(url: string): Promise<void> {
+  const link = readEventLink(url)
+  if (!link) {
+    toast('This link does not point to an event in MyCal.')
+    return
+  }
+  // An all-day event starts on a date with no time, which is a day here, not in UTC.
+  const day = startOfDay(new Date(link.start.length === 10 ? `${link.start}T00:00` : link.start))
+  const { events } = await window.calendar.events(day.toISOString(), addDays(day, 1).toISOString())
+  const event = events.find((found) => found.sourceId === link.sourceId && found.id === link.id)
+  if (event) {
+    await showEvent(event)
+    return
+  }
+  view.gotoDate(day)
+  toast('MyCal could not find the event of this link.')
+}
+
+/** Shows the event of a notification the user clicked, or of a link opened in another app. */
+async function showAskedEvent(): Promise<void> {
+  const event = await window.calendar.takeEventToShow()
+  if (event) await showEvent(event)
+  const link = await window.calendar.takeOpenedLink()
+  if (link !== null) await showLinkedEvent(link)
+}
 window.calendar.onShowEvent(() => {
-  void showNotifiedEvent()
+  void showAskedEvent()
 })
 
 // The sidebar's order decides which copy of an event is on top of its stack.
@@ -747,8 +775,8 @@ void importing(async () => window.calendar.takeImportFile())
 // After a reload of the window, the main process already knows whether the accounts answer.
 registry.set(syncStatus, await window.calendar.syncStatus())
 
-// A window opened by a click on a notification starts on that event.
-await showNotifiedEvent()
+// A window opened by a click on a notification, or by a link, starts on that event.
+await showAskedEvent()
 
 // The Mac may have moved since the last start, or the permission may be gone. Not asked again here: the
 // switch in Settings does that. Without a permission the switch goes off, also when macOS was never asked,

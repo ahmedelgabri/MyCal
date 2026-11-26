@@ -10,6 +10,7 @@ import {
   chooseFromMenu,
   clickMenuItem,
   clickNotification,
+  closeAllWindows,
   desktop,
   DAY_NUMBER,
   deleteEvent,
@@ -515,10 +516,7 @@ test('polls with no window and opens the occurrence from its alert', async ({ ap
     },
     { email: EMAIL_ICLOUD, password: PASSWORD_ICLOUD },
   )
-  await app.evaluate(({ BrowserWindow }) => {
-    for (const win of BrowserWindow.getAllWindows()) win.close()
-  })
-  await expect.poll(() => app.windows().length).toBe(0)
+  await closeAllWindows(app)
 
   const start = Date.now() + 60_000 + 12_000
   dav.set(

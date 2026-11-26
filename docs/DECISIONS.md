@@ -2,6 +2,12 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-26: A link to an event names its calendar, its ID and its start
+
+**Decision.** A link that opens an event in MyCal is `mycal://event?source=<source ID>&id=<event ID>&start=<start>`, with the same IDs MyCal uses inside (#213). "Copy MyCal link" in the event's menu makes one. MyCal reads the events of the start's day and opens the one with that calendar and ID; when it is gone, MyCal goes to that day and says so.
+
+**Why.** The IDs are what MyCal already has for every event, so no table of short links has to be kept. The start picks the day to look in, and with it the occurrence of a series. Query values need no rules of their own for the `/` in a source ID. The link carries no title, so a link pasted somewhere says nothing about the event.
+
 ## 2026-11-26: Calendars on this Mac go away on 1 January 2027
 
 **Decision.** MyCal stops reading macOS Calendar through EventKit on 1 January 2027 (#233). Until then the option in "Add an account" is dimmed and only shows a notice, and a user who shows Mac calendars gets the same notice once a day at the start, with Add Google and Add iCloud. Google comes first in the account flow, with no "Advanced" label. Guest suggestions from macOS Contacts stay.

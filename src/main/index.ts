@@ -5,7 +5,8 @@ import { Effect } from 'effect'
 import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 
 import { showDockIcon, showMenuBarIcon } from './brand'
-import { fileOpened } from './import-files'
+import { openedLink } from './event-links'
+import { openedFile } from './import-files'
 import { registerIpc } from './ipc'
 import { installMenu } from './menu'
 import { blockRemoteFetch, readTestMode } from './test-mode'
@@ -106,10 +107,14 @@ function openWindow(): void {
   win.focus()
 }
 
-// macOS can hand over a file before MyCal is ready, so this listens from the first line on.
+// macOS can hand over a file or a link before MyCal is ready, so this listens from the first line on.
 app.on('open-file', (event, file) => {
   event.preventDefault()
-  fileOpened(file)
+  openedFile.give(file)
+})
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  openedLink.give(url)
 })
 
 async function start(): Promise<void> {

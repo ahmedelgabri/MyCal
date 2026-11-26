@@ -154,10 +154,12 @@ export interface CalendarApi {
   /** Shows a notification now, so the user can see whether macOS lets MyCal's through. */
   testNotification(): Promise<void>
   openNotificationSettings(): Promise<void>
-  /** The user clicked a notification; ask for its event with `takeEventToShow`. */
+  /** The user clicked a notification or opened a mycal:// link; ask with `takeEventToShow` and `takeOpenedLink`. */
   onShowEvent(listener: () => void): void
   /** The event of the notification the user clicked, once; null when there is none. */
   takeEventToShow(): Promise<CalendarEvent | null>
+  /** The mycal:// link opened in another app, once, as it came; null when there is none. */
+  takeOpenedLink(): Promise<string | null>
   /** View > Command Menu… (⌘K). */
   onOpenCommandMenu(listener: () => void): void
   /** Called when the user picks MyCal > Settings… or presses ⌘,. */
@@ -255,6 +257,7 @@ export const channels = {
   setNotifications: 'notifications:set',
   onShowEvent: 'notifications:show-event',
   takeEventToShow: 'notifications:take-event',
+  takeOpenedLink: 'links:take',
   testNotification: 'notifications:test',
   checkForUpdate: 'updates:check',
   openNotificationSettings: 'notifications:open-settings',
@@ -340,6 +343,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   testNotification: args(),
   openNotificationSettings: args(),
   takeEventToShow: args(),
+  takeOpenedLink: args(),
   takeImportFile: args(),
   chooseImportFile: args(),
   readImport: args(Text, Text),

@@ -23,6 +23,11 @@ mac:
       name: Calendar file
       role: Viewer
       rank: Alternate
+  # Other apps, such as Raycast or a menu bar tool, open one event in MyCal with a mycal:// link.
+  protocols:
+    - name: MyCal event
+      schemes:
+        - mycal
   minimumSystemVersion: '14.0'
   target:
     - target: dmg

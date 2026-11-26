@@ -76,6 +76,7 @@ const api: CalendarBridge = {
   setOpenAtLogin: async (openAtLogin) => invoke('setOpenAtLogin', openAtLogin),
   setNotifications: async (prefs) => invoke('setNotifications', prefs),
   takeEventToShow: async () => invoke('takeEventToShow'),
+  takeOpenedLink: async () => invoke('takeOpenedLink'),
   testNotification: async () => invoke('testNotification'),
   checkForUpdate: async () => invoke('checkForUpdate'),
   openNotificationSettings: async () => invoke('openNotificationSettings'),

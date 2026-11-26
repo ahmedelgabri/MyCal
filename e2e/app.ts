@@ -472,6 +472,14 @@ interface DesktopRecord {
   opened: string[]
 }
 
+/** Closes every window, as the user does before MyCal goes on in the menu bar. */
+export async function closeAllWindows(app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ BrowserWindow }) => {
+    for (const win of BrowserWindow.getAllWindows()) win.close()
+  })
+  await expect.poll(() => app.windows().length).toBe(0)
+}
+
 /**
  * What this run would have done to the Mac outside MyCal's window: the notifications it would have
  * shown, what it would have copied, and the links it would have opened. None of it happened.

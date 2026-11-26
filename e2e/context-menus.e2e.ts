@@ -4,7 +4,7 @@ test('duplicates an event from its right-click menu', async ({ page, google }) =
   await signIn(page)
   await calendarEvents(page, 'Standup').click({ button: 'right' })
   const labels = await chooseFromMenu(page, ['Duplicate'])
-  expect(labels).toEqual(['Edit…', 'Duplicate', 'Change calendar', '—', 'Block on…', '—', 'Delete⌫'])
+  expect(labels).toEqual(['Edit…', 'Duplicate', 'Change calendar', '—', 'Block on…', 'Copy MyCal link', '—', 'Delete⌫'])
   await expect.poll(() => google.calendars[0]?.events.filter((e) => e.summary === 'Standup').length).toBe(2)
   await expect(calendarEvents(page, 'Standup')).toHaveCount(2)
 })

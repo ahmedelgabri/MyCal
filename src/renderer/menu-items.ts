@@ -29,7 +29,10 @@ export interface EventMenuContext {
   deleteKey?: string
 }
 
-/** Item IDs: join, edit, duplicate, move:<source id>, block, remove-block, copy-link, reply:<answer>, delete. */
+/**
+ * Item IDs: join, edit, duplicate, move:<source id>, block, remove-block, copy-link, copy-mycal-link,
+ * reply:<answer>, delete.
+ */
 export function eventMenu(event: CalendarEvent, context: EventMenuContext): ContextMenuItem[] {
   if (isICloudSource(event.sourceId) && event.pending === true) return []
   const meeting = meetingLink(event)
@@ -52,6 +55,7 @@ export function eventMenu(event: CalendarEvent, context: EventMenuContext): Cont
   if (event.blockOf) items.push({ id: 'remove-block', label: 'Remove block' })
   else if (context.blockTargets.length > 0) items.push({ id: 'block', label: 'Block on…', icon: 'calendar' })
   if (event.url !== undefined && event.url !== '') items.push({ id: 'copy-link', label: 'Copy link', icon: 'link' })
+  items.push({ id: 'copy-mycal-link', label: 'Copy MyCal link', icon: 'link' })
   if (canReplyTo(event)) {
     items.push(
       SEPARATOR,
