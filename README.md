@@ -64,10 +64,10 @@ MyCal asks where your calendars are. Pick one to start with; the others stay in 
 
 | Choice | What happens |
 | --- | --- |
-| Calendars on this Mac | macOS asks for permission, then your iCloud, Exchange and other calendars show. |
 | Google | MyCal asks for a client ID and secret from a Google project of your own. [Google project](#google-project) has the steps; it takes about 10 minutes, once. |
-| iCloud | Connect directly with an Apple Account and a [app-specific password](https://support.apple.com/en-us/102654) named MyCal. |
+| iCloud | Connect directly with an Apple Account and an app-specific password named MyCal, made in your [Apple Account](https://account.apple.com/account/manage) ([how](https://support.apple.com/en-us/102654)). |
 | Calendar from a link | Paste a calendar's private iCal link. It is read-only. |
+| Calendars on this Mac | Going away on 1 January 2027; see [Calendars on this Mac](#calendars-on-this-mac). |
 
 macOS also asks once for your login password, so MyCal can keep its key in the Keychain. Choose **Always Allow**.
 
@@ -83,7 +83,6 @@ HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew upgrade --cask ahmedelgabri/ta
 
 - **Coming from a release before 0.2.0?** Replace the app in Applications. To macOS the signed MyCal is a new app, so it asks once more for your login password and for the calendar, contacts and notification permissions. Your accounts and settings stay.
 - **A Mac with device management** may block the app or calendar access.
-- **An account that does not allow third-party apps:** add it to macOS Calendar; MyCal then reads it through [Calendars on this Mac](#calendars-on-this-mac).
 
 ## Security and privacy
 
@@ -232,6 +231,8 @@ Good to know:
 The single-key shortcuts can be changed in Settings. [docs/FEATURES.md](docs/FEATURES.md) lists everything MyCal does.
 
 ## Calendars on this Mac
+
+**Going away on 1 January 2027.** MyCal stops showing calendars from macOS Calendar then. Add your Google or iCloud account instead. Nothing moves over automatically: after you add an account, hide its calendars under "Calendars on this Mac", so events do not show twice. Until then a notice says so once a day, and the option in "Add an account" is dimmed.
 
 The "This Mac" section shows every calendar in macOS Calendar: iCloud, Exchange, CalDAV, subscribed and local calendars. Click "Connect calendars on this Mac" and allow access in the macOS prompt. If you refused, the section opens System Settings, Privacy & Security, Calendars.
 

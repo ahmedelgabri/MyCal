@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-26: Calendars on this Mac go away on 1 January 2027
+
+**Decision.** MyCal stops reading macOS Calendar through EventKit on 1 January 2027 (#233). Until then the option in "Add an account" is dimmed and only shows a notice, and a user who shows Mac calendars gets the same notice once a day at the start, with Add Google and Add iCloud. Google comes first in the account flow, with no "Advanced" label. Guest suggestions from macOS Contacts stay.
+
+**Why.** Direct Google and iCloud do what the Mac copies cannot, such as answering invitations, and keeping both doubles every event and alert. Two ways to the same calendars also doubled the code and the tests.
+
+**What we gave up.** Exchange, local, subscribed and other CalDAV calendars, which only came in through macOS. The Mac calendars cannot be moved over automatically: their hidden state, order, muted alerts and blocks stay with the Mac copies.
+
 ## 2026-11-25: Queue only ordinary iCloud writes and use advertised CalDAV capabilities
 
 **Decision.** Queue creates, edits, and deletes of single guest-free events. Store the original UID and ETag, plus a fingerprint of the request at the point it may be sent. After an ambiguous response, read back rather than sending again. The queue sends a write again, with its original precondition, in two cases only: the request got an explicit throttle response (HTTP 429), or an edit or delete reads back at the exact revision (ETag) it was made on. An applied edit or delete changes or removes that revision, so the request did not land, and a second arrival cannot pass `If-Match`. A create is never sent again: a missing event may have been created and then deleted on another device, and a second create would bring it back. Conflicts and uncertain results stay visible until dismissed. Meetings and moves need a connection and stay out of the queue.

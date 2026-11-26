@@ -13,6 +13,7 @@ import type { Answer } from './FormDialog'
 import { GoogleForm } from './GoogleForm'
 import { GuestSuggestionsSetup } from './GuestSuggestionsSetup'
 import { ImportForm } from './ImportForm'
+import { MacRemovalNotice } from './MacRemovalNotice'
 import { SettingsForm } from './SettingsForm'
 import { BlockForm, TextPrompt } from './SmallForms'
 
@@ -418,6 +419,11 @@ export const ImportOneEvent: Story = {
       close={nothing}
     />
   ),
+}
+
+/** Once a day at start, and from the account flow, for a user who shows calendars from this Mac. */
+export const MacCalendarsGoingAway: Story = {
+  render: (): JSX.Element => <MacRemovalNotice onAnswer={nothing} />,
 }
 
 /** A question as the app asks it, with Cancel before the answers. */

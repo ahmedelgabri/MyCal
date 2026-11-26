@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { accountFlow, day, desktop, EMAIL, expect, MAC_HOME, macEvent, test, calendarEvents } from './app'
+import { accountFlow, day, EMAIL, expect, MAC_HOME, macEvent, test } from './app'
 
 const welcomeOf = (page: Page): Locator => page.getByRole('dialog', { name: 'Welcome to MyCal' })
 
@@ -99,69 +99,54 @@ test.describe('a new user, in a build without a Google client', () => {
   })
 })
 
-test.describe('only calendars on this Mac, in a build without a Google client', () => {
+test.describe('calendars on this Mac, which are going away', () => {
   test.use({
     hasGoogleClient: false,
     welcome: true,
     macCalendar: { ...MAC_HOME, status: 'notDetermined', events: [macEvent('dentist', 'Dentist', 15, 16)] },
   })
 
-  test('picks the calendars on this Mac: macOS is asked, the calendars show, and the last step counts them', async ({
-    page,
-  }) => {
+  test('the way is dimmed, and a click only says why and offers Google or iCloud', async ({ page }) => {
     const welcome = welcomeOf(page)
-    await welcome.getByRole('button', { name: 'Use these' }).click()
-    await expect(welcome).toContainText('Let MyCal read your calendars')
-    await welcome.getByRole('button', { name: 'Ask macOS' }).click()
+    const way = welcome.getByRole('button', { name: /^Calendars on this Mac/u })
+    await expect(way).toHaveAttribute('aria-disabled', 'true')
+    // Dimmed, and still a button a person can use. Playwright clicks only enabled ones, so: the keyboard.
+    const pick = async (): Promise<void> => {
+      await way.focus()
+      await page.keyboard.press('Enter')
+    }
+    await pick()
+    const notice = page.getByRole('dialog', { name: 'Calendars on this Mac are going away' })
+    await expect(notice).toContainText('1 January 2027')
+    await expect(notice).toContainText('cannot move your calendars over automatically')
+    await notice.getByRole('button', { name: 'Later' }).click()
+    await expect(notice).toBeHidden()
+    await expect(welcome).toContainText('Where are your calendars?')
 
-    await expect(welcome).toContainText('1 calendar found')
-    await expect(welcome.getByRole('group', { name: 'iCloud' }).getByRole('checkbox', { name: 'Home' })).toBeChecked()
-    await welcome.getByRole('button', { name: 'Show 1 calendar' }).click()
-    await welcome.getByRole('button', { name: 'Continue' }).click()
-    await welcome.getByRole('button', { name: 'Continue' }).click()
-    await expect(welcome).toContainText('1 calendar, 1 event this week.')
-    await welcome.getByRole('button', { name: 'Open my calendar' }).click()
-
-    await expect(page.locator('#account-list')).toContainText('Home')
-    await expect(calendarEvents(page, 'Dentist')).toBeVisible()
+    await pick()
+    await notice.getByRole('button', { name: 'Add iCloud' }).click()
+    await expect(welcome).toContainText('Connect directly to iCloud')
+    await expect(welcome.getByRole('link', { name: 'Apple Account' })).toHaveAttribute(
+      'href',
+      'https://account.apple.com/account/manage',
+    )
   })
 })
 
-test.describe('calendars on this Mac that macOS does not give', () => {
-  test.use({
-    hasGoogleClient: false,
-    welcome: true,
-    macCalendar: { status: 'notDetermined', refuses: true, calendars: [], events: [], writes: [] },
-  })
+test.describe('a user who shows calendars on this Mac', () => {
+  test.use({ hasGoogleClient: false, macNotice: true, macCalendar: MAC_HOME })
 
-  test('says where to allow MyCal, opens that place, and offers another way', async ({ app, page }) => {
-    const welcome = welcomeOf(page)
-    await welcome.getByRole('button', { name: 'Use these' }).click()
-    await welcome.getByRole('button', { name: 'Ask macOS' }).click()
-    await expect(welcome).toContainText('MyCal cannot see your calendars')
-    await welcome.getByRole('button', { name: 'Open System Settings' }).click()
-    await expect
-      .poll(async () => (await desktop(app)).opened)
-      .toEqual(['x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars'])
-    await welcome.getByRole('button', { name: 'Use another way' }).click()
-    await expect(welcome).toContainText('Where are your calendars?')
-  })
-})
+  test('hears once a day at the start that they go away, and can go straight to Google', async ({ page }) => {
+    const notice = page.getByRole('dialog', { name: 'Calendars on this Mac are going away' })
+    await expect(notice).toBeVisible()
+    await notice.getByRole('button', { name: 'Add Google' }).click()
+    const flow = accountFlow(page)
+    await expect(flow).toContainText('First, a Google Cloud project')
+    await page.keyboard.press('Escape')
+    await expect(flow).toBeHidden()
 
-test.describe('calendars on this Mac when the helper fails', () => {
-  test.use({
-    hasGoogleClient: false,
-    welcome: true,
-    macCalendar: { status: 'notDetermined', fails: ['request-access'], calendars: [], events: [], writes: [] },
-  })
-
-  test('says what went wrong on the step, and not on the next one', async ({ page }) => {
-    const welcome = welcomeOf(page)
-    await welcome.getByRole('button', { name: 'Use these' }).click()
-    await welcome.getByRole('button', { name: 'Ask macOS' }).click()
-    await expect(welcome.getByRole('alert')).toContainText('EventKit did not answer')
-    await welcome.getByRole('button', { name: 'Back' }).click()
-    await expect(welcome).toContainText('Where are your calendars?')
-    await expect(welcome.getByRole('alert')).toBeHidden()
+    await page.reload()
+    await expect(page.locator('[data-day-number]').first()).toBeVisible()
+    await expect(notice).toHaveCount(0)
   })
 })

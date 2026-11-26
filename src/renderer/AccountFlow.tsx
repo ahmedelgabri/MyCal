@@ -6,7 +6,7 @@ import { startMs } from '../shared/event-time'
 import { NO_CALENDAR_ACCESS } from '../shared/messages'
 import type { CalendarEvent, FeedPreview, MacCalendars } from '../shared/types'
 import { startOfDay } from './dates'
-import { openColorPicker } from './Dialogs'
+import { openColorPicker, openMacRemovalNotice } from './Dialogs'
 import { listen, useScoped, useLatestRun } from './dom-effects'
 import { FlowDialog, type PickGroup } from './kit/forms/account-flow/parts'
 import {
@@ -27,6 +27,7 @@ import {
   TipsStep,
 } from './kit/forms/account-flow/steps'
 import { GUIDE_URL } from './kit/forms/GoogleForm'
+import type { MoveTo } from './kit/forms/MacRemovalNotice'
 import { addDays, startOfWeek } from './panning'
 import { openPopup } from './popup'
 import { registry } from './registry'
@@ -123,10 +124,12 @@ const idsOf = (groups: PickGroup[]): string[] => groups.flatMap((group) => group
 function Steps({
   deps,
   firstRun,
+  start,
   close,
 }: {
   deps: AccountFlowDeps
   firstRun: boolean
+  start?: MoveTo
   close: () => void
 }): JSX.Element {
   const { settings, sources } = deps
@@ -134,7 +137,7 @@ function Steps({
   const [known, setKnown] = useState({ mac: macAccess() === 'granted', client: false })
   const all = useAtomValue(settings.state)
   const [source, setSource] = useState<Source>('mac')
-  const [step, setStep] = useState<Step>({ at: 'start' })
+  const [step, setStep] = useState<Step>(start === 'icloud' ? { at: 'icloud' } : { at: 'start' })
   // Kept with the step it happened on, so it goes away with that step.
   const [failure, setFailure] = useState<{ on: Step; text: string }>()
   // Only the newest step's work may move the steps: a sign-in or a read the user left behind is interrupted.
@@ -235,6 +238,18 @@ function Steps({
     )
   }
 
+  // Opened from the notice about calendars on this Mac with "Add Google": straight to Google's steps.
+  useScoped(
+    () =>
+      start === 'google'
+        ? Effect.sync(() => {
+            startGoogle()
+          })
+        : Effect.void,
+    // Once, when the flow opens: `start` does not change while it shows.
+    [],
+  )
+
   function saveValues(id: string, secret: string): void {
     if (id.trim() === '' || secret.trim() === '') {
       setStep({ at: 'google-values', id, secret, error: 'Enter both the client ID and the secret.' })
@@ -331,12 +346,21 @@ function Steps({
         firstRun={firstRun}
         onPick={(picked) => {
           if (picked === 'google') startGoogle()
-          else {
+          else if (picked === 'mac') {
+            // Going away (#233): the notice says why, and offers the ways that stay.
+            latest(
+              Effect.promise(openMacRemovalNotice).pipe(
+                Effect.flatMap((to) =>
+                  Effect.sync(() => {
+                    if (to === 'google') startGoogle()
+                    else if (to === 'icloud') setStep({ at: 'icloud' })
+                  }),
+                ),
+              ),
+            )
+          } else {
             setSource(picked)
-            // macOS gave the calendars before: there is nothing to ask, only which ones to show.
-            if (picked === 'mac' && known.mac) askMac(false)
-            else if (picked === 'icloud') setStep({ at: 'icloud' })
-            else setStep(picked === 'mac' ? { at: 'mac-ask' } : { at: 'link', link: '', reading: false })
+            setStep(picked === 'icloud' ? { at: 'icloud' } : { at: 'link', link: '', reading: false })
           }
         }}
       />
@@ -536,7 +560,7 @@ function Steps({
  * Opens the account flow: for a new user as the first run, later from "Add an account" in the sidebar.
  * Resolves when they reach the end or leave it.
  */
-export const openAccountFlow = async (deps: AccountFlowDeps, firstRun: boolean): Promise<void> => {
+export const openAccountFlow = async (deps: AccountFlowDeps, firstRun: boolean, start?: MoveTo): Promise<void> => {
   await openPopup<true>((close) => {
     const leave = (): void => {
       close(null)
@@ -544,7 +568,7 @@ export const openAccountFlow = async (deps: AccountFlowDeps, firstRun: boolean):
     // One dialog for the whole flow: the steps change in it, and it closes once.
     return (
       <FlowDialog name={firstRun ? 'Welcome to MyCal' : 'Add an account'} onClose={leave}>
-        <Steps deps={deps} firstRun={firstRun} close={leave} />
+        <Steps deps={deps} firstRun={firstRun} start={start} close={leave} />
       </FlowDialog>
     )
   })

@@ -19,13 +19,14 @@ import { overBridge } from './calendar-api'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
-import { openColorPicker, promptText, openImportDialog, openICloudSetup } from './Dialogs'
+import { openColorPicker, promptText, openImportDialog, openICloudSetup, openMacRemovalNotice } from './Dialogs'
 import { listen } from './dom-effects'
 import { canDelete } from './editing'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
 import { isDayFirst } from './go-to-date'
 import { spanOf } from './import-events'
+import type { MoveTo } from './kit/forms/MacRemovalNotice'
 import { createMiniMonthState } from './MiniMonth'
 import { createPendingDelete } from './pending-delete'
 import { keptAtom, registry } from './registry'
@@ -51,6 +52,8 @@ function byId<T extends HTMLElement>(id: string, type: new () => T): T {
 
 const VIEW_KEY = 'view'
 const WELCOME_SEEN_KEY = 'welcome-seen'
+/** The day the notice about calendars on this Mac last showed. */
+const MAC_NOTICE_KEY = 'mac-notice-shown'
 const VIEWS = new Set<string>(['timeGridDay', 'timeGridDays', 'timeGridWeek', 'dayGridMonth', 'multiMonthYear'])
 
 const sources = createSources()
@@ -748,7 +751,7 @@ if (settings.get().realSun) {
 await askedForMacContacts
 
 /** Adds calendars step by step: for a new user as the first run, later from "Add an account". */
-async function accountFlow(firstRun: boolean): Promise<void> {
+async function accountFlow(firstRun: boolean, start?: MoveTo): Promise<void> {
   await openAccountFlow(
     {
       settings,
@@ -760,6 +763,7 @@ async function accountFlow(firstRun: boolean): Promise<void> {
       },
     },
     firstRun,
+    start,
   )
 }
 
@@ -769,4 +773,12 @@ if (readSetting(WELCOME_SEEN_KEY) === null) {
   writeSetting(WELCOME_SEEN_KEY, 'yes')
   const macAccess = registry.get(macCalendarsAnswer)?.access
   if (sources.calendars().length === 0 && macAccess === 'notDetermined') await accountFlow(true)
+}
+
+// Calendars on this Mac go away (#233). A user who shows them hears it once a day, at the start.
+const today = new Date().toLocaleDateString('sv')
+if ((registry.get(macCalendarsAnswer)?.calendars.length ?? 0) > 0 && readSetting(MAC_NOTICE_KEY) !== today) {
+  writeSetting(MAC_NOTICE_KEY, today)
+  const to = await openMacRemovalNotice()
+  if (to) await accountFlow(false, to)
 }

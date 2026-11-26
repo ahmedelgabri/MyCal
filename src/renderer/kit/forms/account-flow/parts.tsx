@@ -149,11 +149,14 @@ export function Way({
   note,
   action,
   onPick,
+  retired = false,
 }: {
   glyph: ReactNode
   name: string
   tag?: ReactNode
   note: string
+  /** A way that is going away: dimmed, and a click only says why. */
+  retired?: boolean
   /** A button of its own at the right. With it the card stands out as the way most people take. */
   action?: ReactNode
   /** Without `action`: a click anywhere on the card. */
@@ -186,9 +189,11 @@ export function Way({
     <button
       type="button"
       onClick={onPick}
+      aria-disabled={retired || undefined}
       className={cn(
         WAY,
         'py-3 shadow-[inset_0_0_0_1px_var(--mc-line)] outline-none hover:bg-(--mc-hover) focus-visible:ring-2 focus-visible:ring-(--mc-ring)',
+        retired && 'opacity-55',
       )}
     >
       {inside}
@@ -196,17 +201,10 @@ export function Way({
   )
 }
 
-/** A word on a way: "Easiest" stands out, the others are quiet. */
-export function WayTag({ good = false, children }: { good?: boolean; children: ReactNode }): JSX.Element {
+/** A word on a way, such as "Going away". */
+export function WayTag({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <span
-      className={cn(
-        'rounded-[9px] px-[7px] py-px text-[11px] font-medium',
-        good
-          ? 'bg-(--mc-accent) text-(--mc-on-accent)'
-          : 'bg-(--mc-field) text-(--mc-text-2) shadow-[inset_0_0_0_1px_var(--mc-line)]',
-      )}
-    >
+    <span className="rounded-[9px] bg-(--mc-field) px-[7px] py-px text-[11px] font-medium text-(--mc-text-2) shadow-[inset_0_0_0_1px_var(--mc-line)]">
       {children}
     </span>
   )

@@ -11,6 +11,7 @@ import { Switch } from '../../Switch'
 import { ThemePicker } from '../../ThemePicker'
 import { Row } from '../FormDialog'
 import { ICloudForm, type ICloudFormProps } from '../ICloudForm'
+import { MAC_REMOVAL_DAY } from '../MacRemovalNotice'
 import {
   CalendarPick,
   greeting,
@@ -57,30 +58,13 @@ export function StartStep({
     <FlowShell
       {...frameOf(frame, firstRun ? 'Not now' : 'Cancel')}
       head={firstRun ? greeting(frame.hour) : 'Add an account'}
-      sub={firstRun ? 'All your calendars in one quiet window.' : 'From this Mac, Google, iCloud, or a link.'}
+      sub={firstRun ? 'All your calendars in one quiet window.' : 'From Google, iCloud, or a link.'}
       title="Where are your calendars?"
       lead={firstRun ? 'Pick one to start. You can add the others later.' : 'Pick where the calendars are.'}
     >
       <Way
-        glyph={<Mac />}
-        name="Calendars on this Mac"
-        tag={<WayTag good>Easiest</WayTag>}
-        note="iCloud, Exchange, and Google accounts you added in macOS. One click, then macOS asks for permission."
-        action={
-          <Button
-            look="primary"
-            onClick={() => {
-              onPick('mac')
-            }}
-          >
-            Use these
-          </Button>
-        }
-      />
-      <Way
         glyph={<GoogleG />}
         name="Google, signed in from MyCal"
-        tag={<WayTag>Advanced</WayTag>}
         note="Needs a Google Cloud project of your own. The setup takes about 10 minutes."
         onPick={() => {
           onPick('google')
@@ -100,6 +84,16 @@ export function StartStep({
         note="An iCal or webcal link that someone publishes. Read-only."
         onPick={() => {
           onPick('link')
+        }}
+      />
+      <Way
+        glyph={<Mac />}
+        name="Calendars on this Mac"
+        tag={<WayTag>Going away</WayTag>}
+        note={`MyCal stops showing calendars from macOS Calendar on ${MAC_REMOVAL_DAY}. Add Google or iCloud instead.`}
+        retired
+        onPick={() => {
+          onPick('mac')
         }}
       />
     </FlowShell>

@@ -12,6 +12,7 @@ import { GoogleForm } from './kit/forms/GoogleForm'
 import { ICloudForm } from './kit/forms/ICloudForm'
 import { ImportForm } from './kit/forms/ImportForm'
 import type { ImportChoice, ImportOptions } from './kit/forms/ImportForm'
+import { MacRemovalNotice, type MoveTo } from './kit/forms/MacRemovalNotice'
 import { BlockForm, TextPrompt } from './kit/forms/SmallForms'
 import { ColorPicker, ZonePicker } from './kit/Pickers'
 import { openPopup } from './popup'
@@ -139,6 +140,11 @@ export async function openICloudSetup(reconnect: Pick<Account, 'id' | 'email'>):
       />
     </FormDialog>
   ))
+}
+
+/** Says that calendars on this Mac go away. Resolves with the account to add instead, or null for later. */
+export async function openMacRemovalNotice(): Promise<MoveTo | null> {
+  return openPopup<MoveTo>((close) => <MacRemovalNotice onAnswer={close} />)
 }
 
 /** Asks for the Google client ID and secret. Resolves true when they were saved or removed. */

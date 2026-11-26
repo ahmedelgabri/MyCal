@@ -115,6 +115,8 @@ interface Fixtures {
   appVersion: string | undefined
   /** True starts MyCal as a new user sees it: with the welcome. By default the welcome was seen before. */
   welcome: boolean
+  /** True shows the notice about calendars on this Mac going away. By default it was seen today. */
+  macNotice: boolean
   /** The file the fake helper reads; writing it is a change in macOS Calendar. */
   macFile: string
   launchApp: () => Promise<ElectronApplication>
@@ -158,6 +160,7 @@ export const test = base.extend<Fixtures>({
 
   hasGoogleClient: [true, { option: true }],
   welcome: [false, { option: true }],
+  macNotice: [false, { option: true }],
   appVersion: [undefined, { option: true }],
   icloudUrl: [undefined, { option: true }],
   macCalendar: [{ status: 'notDetermined', calendars: [], events: [], writes: [] }, { option: true }],
@@ -210,7 +213,7 @@ export const test = base.extend<Fixtures>({
     await app.close()
   },
 
-  page: async ({ app, pageErrors, welcome }, use) => {
+  page: async ({ app, pageErrors, welcome, macNotice }, use) => {
     // Some browser errors, like ResizeObserver loops, arrive only as `error` events, not as exceptions.
     await app.context().addInitScript(() => {
       const errors: string[] = []
@@ -224,11 +227,16 @@ export const test = base.extend<Fixtures>({
     })
     // At both loads of the start below, not after: a test that reloads the page is at MyCal's next start.
     // Set at the first load only, it was undone when MyCal marked the welcome as seen before the reload.
-    await app.context().addInitScript((seen) => {
-      if (sessionStorage.getItem('e2e-started') !== null) return
-      if (seen) localStorage.setItem('welcome-seen', 'yes')
-      else localStorage.removeItem('welcome-seen')
-    }, !welcome)
+    await app.context().addInitScript(
+      ({ seen, noticed }) => {
+        if (sessionStorage.getItem('e2e-started') !== null) return
+        if (seen) localStorage.setItem('welcome-seen', 'yes')
+        else localStorage.removeItem('welcome-seen')
+        if (noticed) localStorage.setItem('mac-notice-shown', new Date().toLocaleDateString('sv'))
+        else localStorage.removeItem('mac-notice-shown')
+      },
+      { seen: !welcome, noticed: !macNotice },
+    )
     const page = await app.firstWindow()
     // The same on every machine: things animate, whatever this Mac's "Reduce motion" says.
     await page.emulateMedia({ reducedMotion: 'no-preference' })

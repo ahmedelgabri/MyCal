@@ -8,6 +8,7 @@ import { Button } from '../Button'
 import { TextField } from '../Field'
 import { Link } from '../Link'
 
+const APPLE_ACCOUNT = 'https://account.apple.com/account/manage'
 const ICLOUD_PASSWORD_HELP = 'https://support.apple.com/en-us/102654'
 
 type FormState = { busy?: boolean; error?: string }
@@ -55,8 +56,9 @@ export function ICloudForm({ connect, onConnected, reconnect, initial }: ICloudF
       }}
     >
       <p>
-        Create an <Link href={ICLOUD_PASSWORD_HELP}>app-specific password</Link> named MyCal in your Apple Account. Do
-        not enter your regular Apple Account password.
+        In your <Link href={APPLE_ACCOUNT}>Apple Account</Link>, open Sign-In and Security, then App-Specific Passwords,
+        and create one named MyCal (<Link href={ICLOUD_PASSWORD_HELP}>how</Link>). Do not enter your regular Apple
+        Account password.
       </p>
       <TextField
         ref={email}
