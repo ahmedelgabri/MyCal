@@ -86,13 +86,29 @@ it('isolates unreadable resources, shows a standalone exception read-only, and k
   fake.set('invalid.ics', appointment('No UID').replace('UID:event-uid\r\n', ''))
   fake.set('unknown-zone.ics', appointment('No zone').replace('DTSTART:', 'DTSTART;TZID=Unknown:'))
   fake.set('standalone.ics', appointment('One instance', 'RECURRENCE-ID:20261125T090000Z'))
+  // An invitation to two occurrences of someone else's series: two events with no main event.
+  const second = appointment('Second instance', 'RECURRENCE-ID:20261126T090000Z')
+  fake.set(
+    'two.ics',
+    appointment('First instance', 'RECURRENCE-ID:20261125T090000Z').replace(
+      'END:VEVENT',
+      `END:VEVENT\r\n${second.slice(second.indexOf('BEGIN:VEVENT'), second.indexOf('END:VCALENDAR')).trimEnd()}`,
+    ),
+  )
   fake.set('valid:1,2=3%25.ics', appointment('Valid resource'))
   const found = await client.read(own.id, own.id, range)
   expect(found.unreadable).toEqual(['invalid.ics', 'unknown-zone.ics'])
-  expect(found.events).toMatchObject([
-    { title: 'One instance', editable: false, deletable: false, replyable: false },
-    { title: 'Valid resource', editable: true },
+  expect(found.events.map(({ title, editable }) => [title, editable]).toSorted()).toEqual([
+    ['First instance', false],
+    ['One instance', false],
+    ['Second instance', false],
+    ['Valid resource', true],
   ])
+  expect(new Set(found.events.map(({ id }) => id)).size).toBe(4)
+  expect(found.events.find(({ title }) => title === 'One instance')).toMatchObject({
+    deletable: false,
+    replyable: false,
+  })
   await expect(client.delete(own.id, 'standalone.ics', 'this', undefined, '"3"')).rejects.toThrow('invalid')
   expect(fake.writes).toHaveLength(0)
 })

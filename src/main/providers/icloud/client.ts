@@ -44,6 +44,7 @@ import {
   owned,
   project,
   readResource,
+  readShown,
   repeatOf,
   recurrenceKey,
   replyAttendee,
@@ -290,14 +291,15 @@ export async function openICloud(
       const tag = value(row.prop(DAV, 'getetag')).trim()
       if (!data || !tag) throw invalid()
       try {
-        const resource = readResource(data, true)
         const projected: CalendarEvent[] = []
-        inRange(resource, range, (item, times, key) => {
-          const revision = resource.master.isRecurrenceException() ? null : tag
-          projected.push(
-            project(resource, item, times, name, sourceId, calendar, principal, revision, permissions, key),
-          )
-        })
+        for (const { resource, key: own } of readShown(data)) {
+          inRange(resource, range, (item, times, key) => {
+            const revision = resource.master.isRecurrenceException() ? null : tag
+            projected.push(
+              project(resource, item, times, name, sourceId, calendar, principal, revision, permissions, key ?? own),
+            )
+          })
+        }
         events.push(...projected)
       } catch (error) {
         if (!(error instanceof BadAnswer)) throw error

@@ -88,6 +88,33 @@ export function readResource(body: string, forDisplay = false): Resource {
   }
 }
 
+/**
+ * What a resource shows. An invitation to some occurrences of someone else's series has no main event:
+ * each occurrence is then an event of its own, under its original time as its key.
+ */
+export function readShown(body: string): { resource: Resource; key?: string }[] {
+  const count = (pattern: RegExp): number => body.match(pattern)?.length ?? 0
+  const occurrences = count(/^RECURRENCE-ID[;:]/gmu)
+  if (occurrences < 2 || occurrences !== count(/^BEGIN:VEVENT\r?$/gmu)) return [{ resource: readResource(body, true) }]
+  try {
+    const root = calendarComponent(body)
+    const events = root.getAllSubcomponents('vevent').map((component) => new ICAL.Event(component, { exceptions: [] }))
+    const uid = events[0]?.uid
+    const keys = new Set<string>()
+    return events.map((event) => {
+      const key = exceptionKey(event)
+      if (!uid || event.uid !== uid || event.component.getAllProperties('uid').length !== 1 || keys.has(key)) {
+        throw invalid()
+      }
+      keys.add(key)
+      checkTimes(root, event)
+      return { resource: { root, master: event, exceptions: new Map<string, ICAL.Event>() }, key }
+    })
+  } catch {
+    throw invalid()
+  }
+}
+
 const textOf = (item: ICAL.Event, name: string): string | undefined => {
   const value = item.component.getFirstPropertyValue(name)
   return typeof value === 'string' && value !== '' ? value : undefined
