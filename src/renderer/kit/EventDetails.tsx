@@ -39,6 +39,7 @@ interface SourceLabel {
 
 /** A button in the popover's footer, such as Edit. */
 export interface PopoverAction {
+  id: 'edit' | 'delete' | 'block' | 'remove-block'
   label: string
   run: () => Promise<void>
 }
@@ -82,24 +83,24 @@ function badgesOf(event: CalendarEvent): string[] {
 /** What stays under "More": the actions that have no button of their own. */
 const WITH_A_NOTE = 'reply-with-note'
 const OPEN_IN = 'open-in'
-const OWN_BUTTON = new Set(['Edit', 'Delete'])
+const OWN_BUTTON = new Set<PopoverAction['id']>(['edit', 'delete'])
 
 function Details({ event, options }: { event: CalendarEvent; options: DetailsOptions }): JSX.Element {
   const source = options.describeSource(event.sourceId)
   const badges = badgesOf(event)
-  const blockedOn = [...new Set((event.blocks ?? []).map((b) => options.describeSource(b.sourceId).calendar))]
+  const blockedOn = [...new Set((event.blocks ?? []).map((b) => b.sourceId))].map(
+    (sourceId) => options.describeSource(sourceId).calendar,
+  )
   const meeting = meetingLink(event)
   const actions = options.actions(event)
   const openIn = filled(event.url) ? appName(event.sourceId) : undefined
   const more: ContextMenuItem[] = [
-    ...actions
-      .filter((action) => !OWN_BUTTON.has(action.label))
-      .map((action) => ({ id: action.label, label: action.label })),
+    ...actions.filter((action) => !OWN_BUTTON.has(action.id)).map(({ id, label }) => ({ id, label })),
     ...(canReplyTo(event) && !isICloudSource(event.sourceId) ? [{ id: WITH_A_NOTE, label: 'No, with a note…' }] : []),
     ...(openIn === undefined ? [] : [{ id: OPEN_IN, label: `Open in ${openIn}` }]),
   ]
-  const run = (label: string): void => {
-    void actions.find((action) => action.label === label)?.run()
+  const run = (id: string): void => {
+    void actions.find((action) => action.id === id)?.run()
   }
   const choose = (id: string): void => {
     if (id === WITH_A_NOTE) options.onReply(event, 'declined', true)
@@ -116,13 +117,13 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
           {event.title}
         </h2>
         <div className="-mt-1 -mr-2 flex shrink-0">
-          {actions.some((action) => action.label === 'Edit') && (
-            <Button look="quiet" size="icon" aria-label="Edit" title="Edit" onClick={() => run('Edit')}>
+          {actions.some((action) => action.id === 'edit') && (
+            <Button look="quiet" size="icon" aria-label="Edit" title="Edit" onClick={() => run('edit')}>
               <Pencil />
             </Button>
           )}
-          {actions.some((action) => action.label === 'Delete') && (
-            <Button look="quiet" size="icon" aria-label="Delete" title="Delete" onClick={() => run('Delete')}>
+          {actions.some((action) => action.id === 'delete') && (
+            <Button look="quiet" size="icon" aria-label="Delete" title="Delete" onClick={() => run('delete')}>
               <Bin />
             </Button>
           )}

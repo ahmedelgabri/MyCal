@@ -177,14 +177,18 @@ const popover = createEventPopover({
   actions: (event) => {
     // Until the account has it, an event cannot be changed again.
     if (event.pending === true) return []
-    const unblock: PopoverAction = { label: 'Remove block', run: async () => actions.removeBlock(event) }
+    const unblock: PopoverAction = {
+      id: 'remove-block',
+      label: 'Remove block',
+      run: async () => actions.removeBlock(event),
+    }
     if (event.blockOf) return [unblock]
     const buttons: PopoverAction[] = [
-      ...(event.editable ? [{ label: 'Edit', run: async () => actions.edit(event) }] : []),
-      ...(canDelete(event) ? [{ label: 'Delete', run: async () => actions.remove(event) }] : []),
+      ...(event.editable ? [{ id: 'edit' as const, label: 'Edit', run: async () => actions.edit(event) }] : []),
+      ...(canDelete(event) ? [{ id: 'delete' as const, label: 'Delete', run: async () => actions.remove(event) }] : []),
     ]
     if (actions.blockTargets(event).length > 0) {
-      buttons.push({ label: 'Block on…', run: async () => actions.block(event) })
+      buttons.push({ id: 'block', label: 'Block on…', run: async () => actions.block(event) })
     }
     return buttons
   },

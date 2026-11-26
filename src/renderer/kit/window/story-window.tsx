@@ -13,6 +13,7 @@ import { DEFAULT_SETTINGS } from '../../settings'
 import type { Settings } from '../../settings'
 import { sidebarGroups } from '../../sidebar-order'
 import { EventDetails } from '../EventDetails'
+import type { PopoverAction } from '../EventDetails'
 import { Still } from '../Stage'
 import { useStoryListProps } from './calendar-list-story'
 import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
@@ -233,10 +234,10 @@ function useDrawnBox(root: RefObject<HTMLElement | null>, title: string | undefi
 }
 
 /** The buttons of an event's details, which do nothing in a story. */
-export const DETAILS_ACTIONS = [
-  { label: 'Edit', run: later },
-  { label: 'Delete', run: later },
-  { label: 'Block on…', run: later },
+export const DETAILS_ACTIONS: PopoverAction[] = [
+  { id: 'edit', label: 'Edit', run: later },
+  { id: 'delete', label: 'Delete', run: later },
+  { id: 'block', label: 'Block on…', run: later },
 ]
 
 const DETAILS_GAP_PX = 6

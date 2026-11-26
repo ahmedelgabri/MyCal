@@ -408,6 +408,24 @@ test.describe('a block on a Mac calendar that fails', () => {
   })
 })
 
+test.describe('blocks on two calendars with one name', () => {
+  test.use({ macCalendar: { ...MAC_HOME, calendars: [FAMILY] } })
+
+  test('names each calendar in the details', async ({ page, google }) => {
+    google.calendars.push({ ...clientsCalendar(), id: 'family', summary: 'Family' })
+    await signIn(page)
+    const dialog = await openBlockOn(page, 'Lunch')
+    await calendarLine(dialog, 'Family').first().click()
+    await calendarLine(dialog, 'Family').last().click()
+    await dialog.getByRole('button', { name: 'Block on 2 calendars' }).click()
+    await expect(dialog).toBeHidden()
+    await calendarEvents(page, 'Lunch')
+      .filter({ has: page.getByRole('img', { name: 'On 3 calendars' }) })
+      .click()
+    await expect(eventDetails(page)).toContainText('Blocked on Family, Family')
+  })
+})
+
 /** A second calendar of the account to block on, empty. */
 const clientsCalendar = (): FakeCalendar => ({
   id: 'clients',
