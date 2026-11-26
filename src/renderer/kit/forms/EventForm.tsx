@@ -10,6 +10,7 @@ import type {
   EventFields,
   WorkingLocation,
 } from '../../../shared/types'
+import { calendarOptions } from '../../calendar-options'
 import {
   fieldsFromForm,
   FormError,
@@ -28,7 +29,7 @@ import { List } from '../List'
 import { SearchList } from '../SearchList'
 import { Switch } from '../Switch'
 import { ContactLine } from './ContactLine'
-import { calendarOptions, FormDialog, Row, SaveActions } from './FormDialog'
+import { FormDialog, Row, SaveActions } from './FormDialog'
 import type { Close } from './FormDialog'
 
 export interface EditorOptions {

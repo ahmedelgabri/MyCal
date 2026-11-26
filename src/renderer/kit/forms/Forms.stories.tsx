@@ -24,11 +24,18 @@ type Story = StoryObj<typeof meta>
 const nothing = (): undefined => undefined
 const later = async (): Promise<void> => undefined
 
+const LENA = { id: 'google:lena', name: 'lena@studio.example', from: 'Google' }
+/** The same address as on Google: lists keep the two accounts apart. */
+const LENA_ICLOUD = { id: 'icloud:lena', name: 'lena@studio.example', from: 'iCloud' }
+const MIRA = { id: 'google:mira', name: 'mira@home.example', from: 'Google' }
+const MAC_ICLOUD = { id: 'mac:iCloud', name: 'iCloud', from: 'This Mac' }
+const ON_MY_MAC = { id: 'mac:', name: 'On My Mac', from: 'This Mac' }
+
 const CALENDARS: CalendarChoice[] = [
-  { sourceId: 'google:work', label: 'Work · lena@studio.example', color: '#3b78e7', specialTypes: true },
-  { sourceId: 'google:offsites', label: 'Team offsites · lena@studio.example', color: '#1e8e5a' },
-  { sourceId: 'mac:home', label: 'Home · iCloud', color: '#e0523d' },
-  { sourceId: 'mac:family', label: 'Family · iCloud', color: '#8a5cd6' },
+  { sourceId: 'google:work', title: 'Work', account: LENA, color: '#3b78e7', specialTypes: true },
+  { sourceId: 'google:offsites', title: 'Team offsites', account: LENA, color: '#1e8e5a' },
+  { sourceId: 'mac:home', title: 'Home', account: MAC_ICLOUD, color: '#e0523d' },
+  { sourceId: 'mac:family', title: 'Family', account: MAC_ICLOUD, color: '#8a5cd6' },
 ]
 
 const FIELDS = {
@@ -276,23 +283,24 @@ export const EventOnThisMac: Story = {
 
 /** Where "Design review", on Work, can be blocked: as in the mockup. */
 const BLOCK_ON: CalendarChoice[] = [
-  { sourceId: 'google:offsites', label: 'Team offsites · lena@studio.example', color: '#1e8e5a' },
-  { sourceId: 'google:clients', label: 'Clients · lena@studio.example', color: '#d9822b' },
-  { sourceId: 'mac:home', label: 'Home · iCloud', color: '#e0523d' },
-  { sourceId: 'mac:family', label: 'Family · iCloud', color: '#8e5bd0' },
+  { sourceId: 'google:offsites', title: 'Team offsites', account: LENA, color: '#1e8e5a' },
+  { sourceId: 'google:clients', title: 'Clients', account: LENA, color: '#d9822b' },
+  { sourceId: 'mac:home', title: 'Home', account: MAC_ICLOUD, color: '#e0523d' },
+  { sourceId: 'mac:family', title: 'Family', account: MAC_ICLOUD, color: '#8e5bd0' },
 ]
 
 const BLOCK_ON_MANY: CalendarChoice[] = [
   ...BLOCK_ON,
-  { sourceId: 'google:launch', label: 'Launch · lena@studio.example', color: '#3b78e7' },
-  { sourceId: 'google:hiring', label: 'Hiring · lena@studio.example', color: '#c2569a' },
-  { sourceId: 'google:mira', label: 'Mira · mira@home.example', color: '#0f9d9a' },
-  { sourceId: 'google:trips', label: 'Trips · mira@home.example', color: '#b08a00' },
-  { sourceId: 'google:school', label: 'School · mira@home.example', color: '#5b6ee1' },
-  { sourceId: 'mac:gym', label: 'Gym · iCloud', color: '#34a853' },
-  { sourceId: 'mac:books', label: 'Book club · iCloud', color: '#a0522d' },
-  { sourceId: 'mac:local', label: 'Errands · On My Mac', color: '#8e8e93' },
-  { sourceId: 'mac:garden', label: 'Garden · On My Mac', color: '#6b8e23' },
+  { sourceId: 'google:launch', title: 'Launch', account: LENA, color: '#3b78e7' },
+  { sourceId: 'google:hiring', title: 'Hiring', account: LENA, color: '#c2569a' },
+  { sourceId: 'google:mira', title: 'Mira', account: MIRA, color: '#0f9d9a' },
+  { sourceId: 'google:trips', title: 'Trips', account: MIRA, color: '#b08a00' },
+  { sourceId: 'google:school', title: 'School', account: MIRA, color: '#5b6ee1' },
+  { sourceId: 'icloud:lena/studio', title: 'Studio', account: LENA_ICLOUD, color: '#d14b8f' },
+  { sourceId: 'mac:gym', title: 'Gym', account: MAC_ICLOUD, color: '#34a853' },
+  { sourceId: 'mac:books', title: 'Book club', account: MAC_ICLOUD, color: '#a0522d' },
+  { sourceId: 'mac:local', title: 'Errands', account: ON_MY_MAC, color: '#8e8e93' },
+  { sourceId: 'mac:garden', title: 'Garden', account: ON_MY_MAC, color: '#6b8e23' },
 ]
 
 const modes = (entries: [string, BlockMode][]): ReadonlyMap<string, BlockMode> => new Map(entries)

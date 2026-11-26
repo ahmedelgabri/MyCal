@@ -23,7 +23,12 @@ const meeting: CalendarEvent = {
   videoUrl: 'https://meet.google.com/abc-defg-hij',
 }
 
-const team = { sourceId: 'google:me@x.com/team', label: 'Team · me@x.com', color: '#0b8043' }
+const team = {
+  sourceId: 'google:me@x.com/team',
+  title: 'Team',
+  account: { id: 'google:me', name: 'me@x.com', from: 'Google' },
+  color: '#0b8043',
+}
 
 describe('eventMenu', () => {
   it('offers everything for an event the user owns', () => {

@@ -40,7 +40,10 @@ export function eventMenu(event: CalendarEvent, context: EventMenuContext): Cont
       id: 'move',
       label: 'Change calendar',
       icon: 'calendar',
-      submenu: context.moveTargets.map((c) => ({ id: `move:${c.sourceId}`, label: c.label })),
+      submenu: context.moveTargets.map((c) => ({
+        id: `move:${c.sourceId}`,
+        label: c.account ? `${c.title} · ${c.account.name}` : c.title,
+      })),
     })
   }
   items.push(SEPARATOR)

@@ -123,8 +123,7 @@ const changeBlock = (event: CalendarEvent, change: BlockChange, calendars: Calen
     return []
   }).pipe(
     Effect.catchTag('RequestFailed', (error) => {
-      const label = calendars.find((choice) => choice.sourceId === change.sourceId)?.label ?? change.sourceId
-      const [name] = label.split(' · ')
+      const name = calendars.find((choice) => choice.sourceId === change.sourceId)?.title ?? change.sourceId
       return Effect.succeed([`${failedTo(change)} ${name}: ${error.message}`])
     }),
   )

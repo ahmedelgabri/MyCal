@@ -1,7 +1,9 @@
 import { Option, Schema } from 'effect'
 import type { Atom } from 'effect/reactivity'
 
+import { PROVIDER_LABELS } from '../shared/sources'
 import type {
+  Account,
   AccountCalendar,
   AccountsResult,
   CalendarChoice,
@@ -52,7 +54,7 @@ const feeds = (): (CalendarFeed & { color: string })[] =>
   }))
 
 // Account calendars without a provider color take the palette by account order.
-const accountCalendars = (): (AccountCalendar & { email: string; color: string })[] => {
+const accountCalendars = (): (AccountCalendar & { account: Account; color: string })[] => {
   // Each person looked up takes the next palette color after the accounts, so they tell apart from the
   // account they are read through.
   let person = accounts().length
@@ -60,7 +62,7 @@ const accountCalendars = (): (AccountCalendar & { email: string; color: string }
     account.calendars.map((c) => {
       const fallback = c.person ? colorFor(person) : colorFor(i)
       if (c.person) person += 1
-      return { ...c, email: account.email, color: c.color ?? fallback }
+      return { ...c, account, color: c.color ?? fallback }
     }),
   )
 }
@@ -68,8 +70,11 @@ const accountCalendars = (): (AccountCalendar & { email: string; color: string }
 const unordered = (): (CalendarChoice & { writable: boolean })[] => [
   ...accountCalendars().map((c) => ({
     sourceId: c.id,
+    title: c.title,
     // Another person's calendar is named by its address; the account it is read through adds nothing.
-    label: c.person ? c.title : `${c.title} · ${c.email}`,
+    ...(c.person
+      ? {}
+      : { account: { id: c.account.id, name: c.account.email, from: PROVIDER_LABELS[c.account.provider] } }),
     color: c.color,
     writable: c.writable,
     ...(c.primary === true ? { specialTypes: true } : {}),
@@ -78,13 +83,16 @@ const unordered = (): (CalendarChoice & { writable: boolean })[] => [
   })),
   ...mac().calendars.map((c) => ({
     sourceId: c.id,
-    label: macAccountOf(c) === '' ? c.title : `${c.title} · ${macAccountOf(c)}`,
+    title: c.title,
+    // macOS Calendar gives MyCal an account's name, not its ID.
+    ...(macAccountOf(c) === '' ? {} : { account: { id: `mac:${c.account}`, name: macAccountOf(c), from: 'This Mac' } }),
     color: c.color,
     writable: c.writable,
   })),
   ...feeds().map((feed) => ({
     sourceId: feed.id,
-    label: `${feed.title} · ${feed.host}`,
+    title: feed.title,
+    account: { id: feed.id, name: feed.host, from: 'From a link' },
     color: feed.color,
     writable: false,
   })),
@@ -170,7 +178,8 @@ export function createSources(): Sources {
       FALLBACK_COLOR,
     labelOf(sourceId) {
       const fromAccount = accountCalendars().find((c) => c.id === sourceId)
-      if (fromAccount) return { calendar: fromAccount.title, account: fromAccount.person ? '' : fromAccount.email }
+      if (fromAccount)
+        return { calendar: fromAccount.title, account: fromAccount.person ? '' : fromAccount.account.email }
       const feed = feeds().find((f) => f.id === sourceId)
       if (feed) return { calendar: feed.title, account: feed.host }
       const fromMac = mac().calendars.find((c) => c.id === sourceId)

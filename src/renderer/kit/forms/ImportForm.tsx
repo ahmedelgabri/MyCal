@@ -1,13 +1,14 @@
 import { useState, type JSX } from 'react'
 
 import type { CalendarChoice, CalendarEvent, ImportedEvent, ImportedSeries, ImportFile } from '../../../shared/types'
+import { calendarOptions } from '../../calendar-options'
 import { formatEventTime, formatTime } from '../../dates'
 import { alreadyOn, canTake, repeatText } from '../../import-events'
 import { Button } from '../Button'
 import { Choices } from '../Choices'
 import { DialogActions } from '../Dialog'
 import { List } from '../List'
-import { calendarOptions, FormDialog, Row } from './FormDialog'
+import { FormDialog, Row } from './FormDialog'
 import type { Close } from './FormDialog'
 
 /** What the user chose to import: the events, where to, and which of them get a second copy. */

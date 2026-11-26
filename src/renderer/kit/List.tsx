@@ -4,21 +4,11 @@ import { useState } from 'react'
 import type { JSX } from 'react'
 
 import { Tick, UpDown } from './icons'
+import type { ListGroup, ListOption } from './list-option'
 import { useStage } from './Stage'
 
-export interface ListOption<Value extends string> {
-  value: Value
-  label: string
-  /** Fainter text after the label, such as the account of a calendar. */
-  hint?: string
-  /** A calendar's color, shown as a dot. */
-  color?: string
-  /** Options that follow each other with the same group are shown under its name. */
-  group?: string
-}
-
 interface Group<Value extends string> {
-  name: string | undefined
+  group: ListGroup | undefined
   options: ListOption<Value>[]
 }
 
@@ -26,8 +16,8 @@ function groupsOf<Value extends string>(options: ListOption<Value>[]): Group<Val
   const groups: Group<Value>[] = []
   for (const option of options) {
     const last = groups.at(-1)
-    if (last && last.name === option.group) last.options.push(option)
-    else groups.push({ name: option.group, options: [option] })
+    if (last && last.group?.id === option.group?.id) last.options.push(option)
+    else groups.push({ group: option.group, options: [option] })
   }
   return groups
 }
@@ -106,12 +96,17 @@ export function List<Value extends string>({
             finalFocus={stage === null}
             className="mc-appear max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none"
           >
-            {groupsOf(options).map((group, at) => (
-              <Select.Group key={group.name ?? at} className={cn(at > 0 && 'mt-1 border-t border-(--mc-line) pt-1')}>
-                {group.name !== undefined && (
-                  <Select.GroupLabel className="px-2 py-1 text-(--mc-text-2)">{group.name}</Select.GroupLabel>
+            {groupsOf(options).map(({ group, options: inGroup }, at) => (
+              <Select.Group key={group?.id ?? at} className={cn(at > 0 && 'mt-1 border-t border-(--mc-line) pt-1')}>
+                {group !== undefined && (
+                  <Select.GroupLabel className="flex items-baseline justify-between gap-3 px-2 py-1 text-(--mc-text-2)">
+                    {group.name}
+                    {group.detail !== undefined && (
+                      <small className="text-[11px] text-(--mc-text-3)">{group.detail}</small>
+                    )}
+                  </Select.GroupLabel>
                 )}
-                {group.options.map((option) => (
+                {inGroup.map((option) => (
                   <Select.Item
                     key={option.value}
                     value={option.value}

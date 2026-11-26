@@ -344,10 +344,22 @@ export type ContextMenuItem =
 
 export type MenuIcon = 'edit' | 'duplicate' | 'calendar' | 'trash' | 'video' | 'link' | 'plus'
 
+/** The account a calendar is read through, as lists group calendars by its ID and name the group. */
+interface ChoiceAccount {
+  id: string
+  /** Its address, or the name macOS Calendar gives it. */
+  name: string
+  /** Where it is from, such as "Google": two accounts can have one address. */
+  from: string
+}
+
 /** A calendar offered in a picker, such as where to create, move or block an event. */
 export interface CalendarChoice {
   sourceId: string
-  label: string
+  /** The calendar's own name. */
+  title: string
+  /** None for a calendar that is named alone, such as another person's. */
+  account?: ChoiceAccount
   color: string
   /** New events here can be out of office, focus time or a working location. */
   specialTypes?: boolean

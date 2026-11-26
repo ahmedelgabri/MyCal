@@ -5,13 +5,14 @@ import { isICloudSource, isMacSource, PROVIDER_LABELS } from '../../../shared/so
 import type { BlockMode, CalendarChoice } from '../../../shared/types'
 import { blockAction, blockChanges } from '../../block-changes'
 import type { BlockChange } from '../../block-changes'
+import { calendarOptions } from '../../calendar-options'
 import { Button } from '../Button'
 import { CalendarCheck, CalendarGroup } from '../CalendarCheck'
 import { Segmented } from '../Choices'
 import type { Choice } from '../Choices'
 import { DialogActions } from '../Dialog'
 import { TextArea, TextField } from '../Field'
-import { calendarOptions, FormDialog, SaveActions } from './FormDialog'
+import { FormDialog, SaveActions } from './FormDialog'
 import type { Close } from './FormDialog'
 
 /** One line of text, such as a name. `close` gets the trimmed text. */
@@ -86,6 +87,7 @@ const BLOCK_MODES: Choice<BlockMode>[] = [
 ]
 
 interface BlockGroup {
+  id: string
   name: string
   detail: string
   calendars: { sourceId: string; name: string; color: string }[]
@@ -99,11 +101,11 @@ function blockGroups(calendars: CalendarChoice[]): BlockGroup[] {
       ? 'This Mac'
       : PROVIDER_LABELS[isICloudSource(option.value) ? 'icloud' : 'google']
     // A calendar named without its account, such as another person's, stands under where it is from.
-    const name = option.group ?? provider
+    const group = option.group ?? { id: `from:${provider}`, name: provider }
     const calendar = { sourceId: option.value, name: option.label, color: option.color ?? '' }
     const last = groups.at(-1)
-    if (last?.name === name) last.calendars.push(calendar)
-    else groups.push({ name, detail: option.group === undefined ? '' : provider, calendars: [calendar] })
+    if (last?.id === group.id) last.calendars.push(calendar)
+    else groups.push({ id: group.id, name: group.name, detail: group.detail ?? '', calendars: [calendar] })
   }
   return groups
 }
@@ -170,7 +172,7 @@ export function BlockForm({
     >
       <div className="grid max-h-[260px] gap-px overflow-y-auto">
         {blockGroups(calendars).map((group) => (
-          <CalendarGroup key={`${group.name} ${group.detail}`} name={group.name} detail={group.detail}>
+          <CalendarGroup key={group.id} name={group.name} detail={group.detail}>
             {group.calendars.map(({ sourceId, name, color }) => {
               const had = blocked.get(sourceId)
               const mode = picks.get(sourceId)

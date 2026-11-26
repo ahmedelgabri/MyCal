@@ -2,12 +2,9 @@ import { cn } from 'cn'
 import { useState } from 'react'
 import type { JSX, ReactNode, RefObject } from 'react'
 
-import type { CalendarChoice } from '../../../shared/types'
-import { drawable } from '../../colors'
 import { Button } from '../Button'
 import type { Style } from '../Button'
 import { Dialog, DialogActions } from '../Dialog'
-import type { ListOption } from '../List'
 
 /** What a dialog gives back: a value, or null when the user left it. */
 export type Close<T> = (value: T | null) => void
@@ -182,18 +179,4 @@ export function Row({
       )}
     </div>
   )
-}
-
-/**
- * Calendars as a list shows them: the calendar's name with its color, and the account it belongs to as
- * the name of its group. A choice's label is "Calendar · Account", or the calendar alone.
- */
-export function calendarOptions(calendars: CalendarChoice[]): ListOption<string>[] {
-  const options = calendars.map((calendar) => {
-    const [name = calendar.label, account] = calendar.label.split(' · ')
-    return { value: calendar.sourceId, label: name, color: drawable(calendar.color), hint: account, group: account }
-  })
-  // The calendars of one account stand together, the accounts in the order they first come.
-  const accounts = [...new Set(options.map((option) => option.group))]
-  return options.toSorted((a, b) => accounts.indexOf(a.group) - accounts.indexOf(b.group))
 }
