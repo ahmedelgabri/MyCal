@@ -14,7 +14,7 @@ export interface ShortcutDeps {
   keys: () => Record<ShortcutAction, string>
   /** The event whose popover is open, if any. */
   selectedEvent: () => CalendarEvent | undefined
-  remove: (event: CalendarEvent) => Promise<void>
+  remove: (event: CalendarEvent) => void
 }
 
 /** Wraps an action that always applies, so the key press is consumed. */
@@ -51,7 +51,7 @@ function onKeyDown({
     deleteEvent: () => {
       const selected = selectedEvent()
       if (!selected || !canDelete(selected)) return false
-      void remove(selected)
+      remove(selected)
       return true
     },
   }

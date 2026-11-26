@@ -5,6 +5,7 @@ import { useEffect, type ComponentProps, type JSX, useLayoutEffect } from 'react
 
 import type { AccountWithCalendars, SyncStatus } from '../shared/types'
 import { drawDockIcon, ICONS } from './app-icon'
+import { calendar } from './calendar-api'
 import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
 import { listen, useScoped, mediaMatches, clock, narrowWindow } from './dom-effects'
@@ -22,6 +23,7 @@ import { sunTimes } from './sky'
 import { SyncStatusLine } from './SyncStatusLine'
 import { TopBar, type TopBarProps } from './TopBar'
 import { UpdateBanner } from './UpdateBanner'
+import { run } from './user-action'
 
 export interface ToastState {
   message: string
@@ -182,7 +184,7 @@ function useDockIcon({ theme, appIcon }: Settings): void {
     const pen = canvas.getContext('2d')
     if (!pen) return
     drawDockIcon(pen, DOCK_PX, ICONS[picked][dark ? 'dark' : 'light'])
-    void window.calendar.setDockIcon(canvas.toDataURL('image/png'))
+    run(calendar.setDockIcon(canvas.toDataURL('image/png')))
   }, [picked, dark])
 }
 

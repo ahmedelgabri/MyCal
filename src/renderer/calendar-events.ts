@@ -2,6 +2,7 @@ import { joinClassNames, type CalendarApi, type EventInput, type EventSourceFunc
 import { Data, Effect } from 'effect'
 
 import type { CalendarEvent, EventsResult, SourceError } from '../shared/types'
+import type { RequestFailed } from './calendar-api'
 import { drawable } from './colors'
 import { stackCopies, type Stacked, drawnId, eventChanges } from './event-copies'
 import { placeEvent } from './event-placement'
@@ -19,7 +20,7 @@ type Drawn = Stacked & { color: string }
 
 interface Deps {
   options: {
-    loadEvents: (start: string, end: string) => Promise<EventsResult>
+    loadEvents: (start: string, end: string) => Effect.Effect<EventsResult, RequestFailed>
     colorOf: (sourceId: string) => string
     orderOf: (sourceId: string) => number
     isVisible: (sourceId: string) => boolean
@@ -59,10 +60,8 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     Effect.suspend(() => {
       newestFetch += 1
       const fetchId = newestFetch
-      return Effect.tryPromise({
-        try: async () => options.loadEvents(start.toISOString(), end.toISOString()),
-        catch: (cause) => new LoadFailed({ cause }),
-      }).pipe(
+      return options.loadEvents(start.toISOString(), end.toISOString()).pipe(
+        Effect.mapError((cause) => new LoadFailed({ cause })),
         Effect.tap((result) =>
           Effect.sync(() => {
             if (fetchId !== newestFetch) return

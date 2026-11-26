@@ -18,6 +18,7 @@ import { flushSync } from 'react-dom'
 import { startMs } from '../shared/event-time'
 import type { CalendarEvent, EventFields, EventsResult, SourceError } from '../shared/types'
 import { useAllDayFit } from './all-day-row'
+import type { RequestFailed } from './calendar-api'
 import { createEventFeed } from './calendar-events'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { listen, nextFrame, useScoped, narrowWindow } from './dom-effects'
@@ -45,7 +46,7 @@ const COPY_STRIPE_PX = 3
 
 interface Options {
   /** The events between two instants, from every account, with what went wrong for an account. */
-  loadEvents(start: string, end: string): Promise<EventsResult>
+  loadEvents(start: string, end: string): Effect.Effect<EventsResult, RequestFailed>
   colorOf(sourceId: string): string
   /** A calendar's place in the sidebar, for which copy of an event goes on top. */
   orderOf(sourceId: string): number

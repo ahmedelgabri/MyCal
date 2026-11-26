@@ -5,7 +5,7 @@ import '@fontsource-variable/hanken-grotesk'
 import '@fontsource-variable/newsreader'
 import './app.css'
 import { RegistryContext } from '@effect/atom-react'
-import { Effect, Scope } from 'effect'
+import { Effect, Fiber, Scope } from 'effect'
 import { createRef, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -16,7 +16,7 @@ import { isFeedSource, isICloudSource } from '../shared/sources'
 import type { CalendarEvent, ImportFile, SyncStatus } from '../shared/types'
 import { openAccountFlow } from './AccountFlow'
 import { App, type ToastState } from './App'
-import { overBridge } from './calendar-api'
+import { calendar, type RequestFailed } from './calendar-api'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
@@ -41,11 +41,8 @@ import type { ShortcutDeps } from './shortcuts'
 import { createSources, macCalendarsAnswer } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
-import { answer, Cancelled, confirmed, request, settled, type RequestFailed } from './user-action'
+import { answer, Cancelled, confirmed, run, settled } from './user-action'
 import { zoneHandlers } from './zone-actions'
-
-// Before anything asks the main process. The modules above ask only when they are used.
-window.calendar = overBridge(window.calendarBridge)
 
 /** Looks up an element by id and checks its type, so a renamed id fails loudly. */
 function byId<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -66,17 +63,21 @@ const settings = createSettingsStore()
 
 /** Settings the main process acts on: the appearance, notifications and the app menu's keys. */
 function applyToMainProcess(): void {
-  void window.calendar.setAppearance(settings.get().appearance)
-  void window.calendar.setOpenAtLogin(settings.get().openAtLogin)
-  void window.calendar.setContactSuggestions(settings.get().suggestGuests)
-  void window.calendar.setWorkspaceRooms(settings.get().workspaceRooms)
-  void window.calendar.setFeedRefreshMinutes(settings.get().feedRefreshMinutes)
-  void window.calendar.setNotifications({
-    enabled: settings.get().notifications,
-    muted: settings.get().mutedCalendars,
-    use24Hour: settings.get().use24Hour,
-  })
-  void window.calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(settings.get().shortcuts)))
+  const now = settings.get()
+  run(
+    Effect.all(
+      [
+        calendar.setAppearance(now.appearance),
+        calendar.setOpenAtLogin(now.openAtLogin),
+        calendar.setContactSuggestions(now.suggestGuests),
+        calendar.setWorkspaceRooms(now.workspaceRooms),
+        calendar.setFeedRefreshMinutes(now.feedRefreshMinutes),
+        calendar.setNotifications({ enabled: now.notifications, muted: now.mutedCalendars, use24Hour: now.use24Hour }),
+        calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(now.shortcuts))),
+      ],
+      { concurrency: 'unbounded', discard: true },
+    ),
+  )
 }
 applyToMainProcess()
 
@@ -86,7 +87,7 @@ const sidebarPeeking = keptAtom(false)
 function toggleSidebar(): void {
   settings.update({ sidebarHidden: !settings.get().sidebarHidden })
 }
-window.calendar.onToggleSidebar(toggleSidebar)
+calendar.onToggleSidebar(toggleSidebar)
 
 /**
  * Whether the calendar draws again when a setting changes. A redraw is a full FullCalendar render, a forced
@@ -135,45 +136,47 @@ settings.onChange((_next, changed) => {
   registry.set(sidebarPeeking, false)
   if ((Object.keys(changed) as (keyof Settings)[]).some((name) => REDRAWS[name])) view.applySettings()
 })
-window.calendar.onZoom((step) => {
+calendar.onZoom((step) => {
   settings.update({ slotHeight: zoomedSlotHeight(settings.get().slotHeight, step) })
 })
-window.calendar.onOpenSettings(() => {
+calendar.onOpenSettings(() => {
   openSettings(settings, accountActions)
 })
-window.calendar.onOpenCommandMenu(() => {
+calendar.onOpenCommandMenu(() => {
   const keys = resolveShortcuts(settings.get().shortcuts)
   const now = new Date()
-  void openCommandMenu({
-    now,
-    dayFirst: isDayFirst(),
-    dayCount: settings.get().dayCount,
-    keyFor: (action) => displayKey(keys[action]),
-    goTo: (date) => {
-      view.gotoDate(date)
-    },
-    showView: (name) => {
-      view.changeView(name)
-    },
-    newEvent: () => {
-      // The next full hour, for one hour.
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1)
-      void actions.create(start, new Date(start.getTime() + 60 * 60 * 1000), false)
-    },
-    openSettings: () => {
-      openSettings(settings, accountActions)
-    },
-    toggleSidebar,
-    refresh: () => {
-      void refresh()
-    },
-    importFile: () => {
-      void chooseAndImport()
-    },
-    showPerson: (address) => {
-      void lookUpPerson(address, false)
-    },
-  })
+  run(
+    openCommandMenu({
+      now,
+      dayFirst: isDayFirst(),
+      dayCount: settings.get().dayCount,
+      keyFor: (action) => displayKey(keys[action]),
+      goTo: (date) => {
+        view.gotoDate(date)
+      },
+      showView: (name) => {
+        view.changeView(name)
+      },
+      newEvent: () => {
+        // The next full hour, for one hour.
+        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1)
+        run(actions.create(start, new Date(start.getTime() + 60 * 60 * 1000), false))
+      },
+      openSettings: () => {
+        openSettings(settings, accountActions)
+      },
+      toggleSidebar,
+      refresh: () => {
+        run(refresh)
+      },
+      importFile: () => {
+        run(chooseAndImport())
+      },
+      showPerson: (address) => {
+        run(lookUpPerson(address, false))
+      },
+    }),
+  )
 })
 
 const popover = createEventPopover({
@@ -181,7 +184,7 @@ const popover = createEventPopover({
   mapFor: (place) => mapLink(settings.get().mapsApp, place),
   describeSource: (sourceId) => ({ ...sources.labelOf(sourceId), color: sources.colorOf(sourceId) }),
   onReply: (event, reply, askNote) => {
-    void actions.respond(event, reply, askNote)
+    run(actions.respond(event, reply, askNote))
   },
   actions: (event) => {
     // Until the account has it, an event cannot be changed again.
@@ -189,15 +192,17 @@ const popover = createEventPopover({
     const unblock: PopoverAction = {
       id: 'remove-block',
       label: 'Remove block',
-      run: async () => actions.removeBlock(event),
+      run: () => {
+        run(actions.removeBlock(event))
+      },
     }
     if (event.blockOf) return [unblock]
     const buttons: PopoverAction[] = [
-      ...(event.editable ? [{ id: 'edit' as const, label: 'Edit', run: async () => actions.edit(event) }] : []),
-      ...(canDelete(event) ? [{ id: 'delete' as const, label: 'Delete', run: async () => actions.remove(event) }] : []),
+      ...(event.editable ? [{ id: 'edit' as const, label: 'Edit', run: () => run(actions.edit(event)) }] : []),
+      ...(canDelete(event) ? [{ id: 'delete' as const, label: 'Delete', run: () => run(actions.remove(event)) }] : []),
     ]
     if (actions.blockTargets(event).length > 0) {
-      buttons.push({ id: 'block', label: 'Block on…', run: async () => actions.block(event) })
+      buttons.push({ id: 'block', label: 'Block on…', run: () => run(actions.block(event)) })
     }
     return buttons
   },
@@ -242,10 +247,10 @@ const menus = createContextMenus({
     sources.showOnly(sourceId)
   },
   changeColor: (sourceId, anchor) => {
-    void changeColor(sourceId, anchor)
+    run(changeColor(sourceId, anchor))
   },
   rename: (sourceId) => {
-    void renameFeed(sourceId)
+    run(renameFeed(sourceId))
   },
   isMuted: (sourceId) => settings.get().mutedCalendars.includes(sourceId),
   toggleMuted: (sourceId) => {
@@ -286,28 +291,40 @@ const pendingDelete = createPendingDelete(UNDO_MS)
 // A window that closes or loads again takes its timers along: the delete must not be lost with them.
 // The window's life is the scope: it is never closed.
 Effect.runSync(
-  listen(window, 'pagehide', () =>
-    Effect.sync(() => {
-      void pendingDelete.flush()
-    }),
-  ).pipe(Scope.provide(Scope.makeUnsafe())),
+  listen(window, 'pagehide', () => Effect.sync(() => Effect.runFork(pendingDelete.flush))).pipe(
+    Scope.provide(Scope.makeUnsafe()),
+  ),
 )
-window.calendar.onQuit(pendingDelete.flush)
+calendar.onQuit(async () => Effect.runPromise(pendingDelete.flush))
 
 const mini = createMiniMonthState()
 
 // Whether the accounts can be reached. The main process knows from its requests; the browser knows at once
 // when the Mac loses its connection.
 const syncStatus = keptAtom<SyncStatus>({ state: 'ok', lastSuccess: null, message: '' })
-window.calendar.onSyncStatus((status) => {
+calendar.onSyncStatus((status) => {
   registry.set(syncStatus, status)
 })
+/**
+ * Reads a list of calendars again, then draws what changed. A calendar's color or name can change with
+ * no event changing, and the colors arrive after the first render. Only what changed is drawn: macOS
+ * reports many changes while an account syncs, and drawing everything each time makes the grid jump.
+ */
+const reloadAfter = (load: Effect.Effect<void, RequestFailed>): Effect.Effect<void, RequestFailed> =>
+  load.pipe(Effect.andThen(Effect.sync(() => view.reload())))
+const refreshAccounts = reloadAfter(sources.loadAccounts)
+const loadMacCalendars = reloadAfter(sources.loadMacCalendars)
+const loadFeeds = reloadAfter(sources.loadFeeds)
+
 /** Asks the accounts again; stored events stay on screen until they answer. */
 function syncNow(): void {
-  void refreshAccounts()
+  run(refreshAccounts)
 }
 /** The lists of calendars, from every place they come from. */
-const loadCalendars = async (): Promise<unknown> => Promise.all([loadMacCalendars(), refreshAccounts(), loadFeeds()])
+const loadCalendars = Effect.all([loadMacCalendars, refreshAccounts, loadFeeds], {
+  concurrency: 'unbounded',
+  discard: true,
+})
 // Shorter than this, the turning icon would not be seen.
 const REFRESH_SHOWN_MS = 600
 const refreshing = keptAtom(false)
@@ -315,32 +332,29 @@ const refreshing = keptAtom(false)
 const refreshAll = Effect.sync(() => registry.set(refreshing, true)).pipe(
   Effect.andThen(
     Effect.all(
-      [
-        Effect.tryPromise(async () => window.calendar.refresh()).pipe(Effect.ignore),
-        Effect.tryPromise(loadCalendars).pipe(Effect.ignore),
-        Effect.sleep(REFRESH_SHOWN_MS),
-      ],
+      [calendar.refresh().pipe(Effect.ignore), loadCalendars.pipe(Effect.ignore), Effect.sleep(REFRESH_SHOWN_MS)],
       { concurrency: 'unbounded', discard: true },
     ),
   ),
   Effect.ensuring(Effect.sync(() => registry.set(refreshing, false))),
 )
 /** A refresh while one runs adds nothing. */
-const refresh = async (): Promise<void> =>
-  Effect.runPromise(Effect.suspend(() => (registry.get(refreshing) ? Effect.void : refreshAll)))
-window.calendar.onRefresh(() => {
-  void refresh()
+const refresh = Effect.suspend(() => (registry.get(refreshing) ? Effect.void : refreshAll))
+calendar.onRefresh(() => {
+  run(refresh)
 })
 const shownDates = keptAtom<ShownDates | null>(null)
 
 const viewRef = createRef<CalendarHandle>()
 const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
-  loadEvents: async (start, end) => {
-    const loaded = await window.calendar.events(start, end)
-    return { ...loaded, events: loaded.events.filter((event) => !pendingDelete.hides(event)) }
-  },
+  loadEvents: (start, end) =>
+    calendar
+      .events(start, end)
+      .pipe(
+        Effect.map((loaded) => ({ ...loaded, events: loaded.events.filter((event) => !pendingDelete.hides(event)) })),
+      ),
   colorOf: (sourceId) => sources.colorOf(sourceId),
-  orderOf: (sourceId) => sources.calendars().findIndex((calendar) => calendar.sourceId === sourceId),
+  orderOf: (sourceId) => sources.calendars().findIndex((shown) => shown.sourceId === sourceId),
   isVisible: (sourceId) => sources.isVisible(sourceId),
   settings: () => settings.get(),
   openEvent: popover.openEvent,
@@ -349,12 +363,12 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   },
   onEventClick: (event, anchor) => {
     // A working location is changed from a short menu rather than read in a popover.
-    if (event.workingLocation) void menus.forWorkingLocation(event)
+    if (event.workingLocation) run(menus.forWorkingLocation(event))
     else popover.open(event, anchor)
   },
   onEventContextMenu: (event) => {
     popover.close()
-    void menus.forEvent(event)
+    run(menus.forEvent(event))
   },
   handlers: {
     toggleAllDay: () => {
@@ -364,13 +378,13 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   },
   onEmptyContextMenu: (start, allDay) => {
     popover.close()
-    void menus.forEmptyTime(start, allDay)
+    run(menus.forEmptyTime(start, allDay))
   },
   onEventMove: (event, fields, revert) => {
-    void actions.move(event, fields, revert)
+    run(actions.move(event, fields, revert))
   },
   onSelect: (start, end, allDay) => {
-    void actions.create(start, end, allDay)
+    run(actions.create(start, end, allDay))
   },
   onErrors: (errors) => {
     registry.set(sources.eventErrors, errors)
@@ -396,7 +410,9 @@ const shortcuts: ShortcutDeps = {
   },
   keys: () => resolveShortcuts(settings.get().shortcuts),
   selectedEvent: () => popover.current,
-  remove: async (event) => actions.remove(event),
+  remove: (event) => {
+    run(actions.remove(event))
+  },
 }
 const connection: ComponentProps<typeof App>['connection'] = {
   onOffline: () => {
@@ -429,54 +445,54 @@ flushSync(() => {
           view.gotoDate(date)
         }}
         onCalendarMenu={(sourceId, anchor) => {
-          void menus.forCalendar(sourceId, anchor)
+          run(menus.forCalendar(sourceId, anchor))
         }}
         sync={syncStatus}
         refreshing={refreshing}
         onDropFile={importDropped}
         onRetrySync={() => {
-          void refresh()
+          run(refresh)
         }}
         onSignInAgain={(account) => {
-          void signInAgain(account)
+          run(signInAgain(account))
         }}
         sources={{
           sources,
           onReconnect: (account) => {
-            void signInAgain(account)
+            run(signInAgain(account))
           },
           onDismissWriteIssue: (key) => {
-            void perform(request(async () => window.calendar.dismissWriteIssue(key)))
+            run(settle(calendar.dismissWriteIssue(key)))
           },
           onRemoveAccount: (account) => {
-            void removeAccount(account)
+            run(removeAccount(account))
           },
           onAdd: () => {
-            void accountFlow(false)
+            run(accountFlow(false))
           },
           onLookUpPerson: (address) => {
-            void lookUpPerson(address, true)
+            run(lookUpPerson(address, true))
           },
           onRemovePerson: (sourceId) => {
-            void changePeople(async () => window.calendar.removePerson(sourceId))
+            run(changePeople(calendar.removePerson(sourceId)))
           },
           onSavePerson: (sourceId) => {
-            void changePeople(async () => window.calendar.savePerson(sourceId))
+            run(changePeople(calendar.savePerson(sourceId)))
           },
           onRemoveFeed: (feed) => {
-            void removeFeed(feed)
+            run(removeFeed(feed))
           },
           onColor: (sourceId, anchor) => {
-            void changeColor(sourceId, anchor)
+            run(changeColor(sourceId, anchor))
           },
           onImport: (sourceId) => {
-            void chooseAndImport(sourceId)
+            run(chooseAndImport(sourceId))
           },
           onRequestMacAccess: () => {
-            void requestMacAccess()
+            run(requestMacAccess)
           },
           onOpenMacSettings: () => {
-            void window.calendar.openMacPrivacySettings()
+            run(calendar.openMacPrivacySettings())
           },
         }}
         topBar={{
@@ -506,17 +522,17 @@ function startedView(): CalendarHandle {
 }
 const view = startedView()
 
-window.calendar.onEventsChanged(() => {
+calendar.onEventsChanged(() => {
   view.reload()
 })
-window.calendar.onNotice((message) => {
+calendar.onNotice((message) => {
   toast(message)
 })
-window.calendar.onFeedsChanged(() => {
-  void loadFeeds()
+calendar.onFeedsChanged(() => {
+  run(loadFeeds)
 })
-window.calendar.onMacCalendarsChanged(() => {
-  void loadMacCalendars()
+calendar.onMacCalendarsChanged(() => {
+  run(loadMacCalendars)
 })
 
 /** Shows an event: its day and hour, with its details next to it. */
@@ -537,9 +553,7 @@ const showLinkedEvent = (url: string): Effect.Effect<void, RequestFailed> =>
     if (!link) return yield* told('This link does not point to an event in MyCal.')
     // An all-day event starts on a date with no time, which is a day here, not in UTC.
     const day = startOfDay(new Date(link.start.length === 10 ? `${link.start}T00:00` : link.start))
-    const { events } = yield* request(async () =>
-      window.calendar.events(day.toISOString(), addDays(day, 1).toISOString()),
-    )
+    const { events } = yield* calendar.events(day.toISOString(), addDays(day, 1).toISOString())
     const event = events.find((found) => found.sourceId === link.sourceId && found.id === link.id)
     if (event) return yield* showEvent(event)
     view.gotoDate(day)
@@ -548,13 +562,13 @@ const showLinkedEvent = (url: string): Effect.Effect<void, RequestFailed> =>
 
 /** Shows the event of a notification the user clicked, or of a link opened in another app. */
 const showAskedEvent: Effect.Effect<void, RequestFailed> = Effect.gen(function* () {
-  const event = yield* request(async () => window.calendar.takeEventToShow())
+  const event = yield* calendar.takeEventToShow()
   if (event) yield* showEvent(event)
-  const link = yield* request(async () => window.calendar.takeOpenedLink())
+  const link = yield* calendar.takeOpenedLink()
   if (link !== null) yield* showLinkedEvent(link)
 })
-window.calendar.onShowEvent(() => {
-  void perform(showAskedEvent)
+calendar.onShowEvent(() => {
+  run(settle(showAskedEvent))
 })
 
 // The sidebar's order decides which copy of an event is on top of its stack.
@@ -566,37 +580,35 @@ registry.subscribe(sources.hidden, () => {
   view.redraw()
 })
 
-/** Runs an action of the window to its end: a cancel stops it quietly, and a failure shows in the toast. */
-const perform = async (action: Effect.Effect<void, Cancelled | RequestFailed>): Promise<void> =>
-  Effect.runPromise(settled(toast)(action))
+/** An action of the window to its end: a cancel stops it quietly, and a failure shows in the toast. */
+const settle = settled(toast)
 const told = (message: string): Effect.Effect<void> => Effect.sync(() => toast(message))
 
-const signInAgain = async (account: { id: string; email: string }): Promise<void> =>
-  perform(
+const signInAgain = (account: { id: string; email: string }): Effect.Effect<void> =>
+  settle(
     Effect.gen(function* () {
-      if (isICloudSource(account.id)) yield* answer(async () => openICloudSetup(account))
-      else yield* request(async () => window.calendar.reconnectAccount(account.id))
+      if (isICloudSource(account.id)) yield* answer(openICloudSetup(account))
+      else yield* calendar.reconnectAccount(account.id)
       yield* told(`Signed in to ${account.email} again`)
     }),
   )
 // Found signed out while MyCal ran, or signed in again: the sidebar and the banner follow.
-window.calendar.onAccountsChanged(() => {
-  void refreshAccounts()
+calendar.onAccountsChanged(() => {
+  run(refreshAccounts)
 })
 
+const changePeople = (change: Effect.Effect<void, RequestFailed>): Effect.Effect<void> =>
+  settle(change.pipe(Effect.andThen(refreshAccounts)))
+
 /** Shows another person's calendar. Kept in the sidebar when `saved`, otherwise until MyCal quits. */
-async function lookUpPerson(address: string, saved: boolean): Promise<void> {
-  await changePeople(async () => window.calendar.lookUpPerson(address, saved))
-}
+const lookUpPerson = (address: string, saved: boolean): Effect.Effect<void> =>
+  changePeople(calendar.lookUpPerson(address, saved))
 
-const changePeople = async (change: () => Promise<void>): Promise<void> =>
-  perform(request(change).pipe(Effect.andThen(request(refreshAccounts))))
-
-const removeFeed = async (feed: { id: string; title: string }): Promise<void> =>
-  perform(
+const removeFeed = (feed: { id: string; title: string }): Effect.Effect<void> =>
+  settle(
     confirmed(`Remove ${feed.title} from this computer?`, 'Remove', 'The calendar itself does not change.').pipe(
-      Effect.andThen(request(async () => window.calendar.removeFeed(feed.id))),
-      Effect.andThen(request(loadFeeds)),
+      Effect.andThen(calendar.removeFeed(feed.id)),
+      Effect.andThen(loadFeeds),
     ),
   )
 
@@ -614,13 +626,11 @@ function importFile(file: ImportFile, sourceId?: string): Effect.Effect<void, Ca
   return Effect.gen(function* () {
     const span = spanOf(file.events)
     // What MyCal holds says which events a calendar has already; without it every event counts as new.
-    const known = yield* request(async () =>
-      window.calendar.events(span.start.toISOString(), span.end.toISOString()),
-    ).pipe(
+    const known = yield* calendar.events(span.start.toISOString(), span.end.toISOString()).pipe(
       Effect.map((result) => result.events),
       Effect.orElseSucceed((): CalendarEvent[] => []),
     )
-    const choice = yield* answer(async () =>
+    const choice = yield* answer(
       openImportDialog({
         file,
         calendars,
@@ -630,9 +640,7 @@ function importFile(file: ImportFile, sourceId?: string): Effect.Effect<void, Ca
       }),
     )
     yield* told(`Importing ${count(choice.events.length)}…`)
-    const result = yield* request(async () =>
-      window.calendar.importEvents(choice.sourceId, choice.events, choice.again),
-    )
+    const result = yield* calendar.importEvents(choice.sourceId, choice.events, choice.again)
     const [failure] = result.failed
     yield* told(
       failure
@@ -649,108 +657,80 @@ function importFile(file: ImportFile, sourceId?: string): Effect.Effect<void, Ca
  * the file, such as text that is no calendar. `sourceId` is the calendar picked at first; without it, the
  * first one that can be written to. No file, as when the user picks none, does nothing.
  */
-const importing = async (file: () => Promise<ImportFile | null>, sourceId?: string): Promise<void> =>
-  perform(
-    request(file).pipe(
-      Effect.flatMap((picked) => (picked === null ? Effect.fail(new Cancelled()) : importFile(picked, sourceId))),
-    ),
-  )
-const chooseAndImport = async (sourceId?: string): Promise<void> =>
-  importing(async () => window.calendar.chooseImportFile(), sourceId)
+const importing = (file: Effect.Effect<ImportFile | null, RequestFailed>, sourceId?: string): Effect.Effect<void> =>
+  settle(answer(file).pipe(Effect.flatMap((picked) => importFile(picked, sourceId))))
+const chooseAndImport = (sourceId?: string): Effect.Effect<void> => importing(calendar.chooseImportFile(), sourceId)
 function importDropped(name: string, text: string): void {
-  void importing(async () => window.calendar.readImport(name, text))
+  run(importing(calendar.readImport(name, text)))
 }
-window.calendar.onImport(() => {
-  void chooseAndImport()
+calendar.onImport(() => {
+  run(chooseAndImport())
 })
-window.calendar.onImportFile(() => {
-  void importing(async () => window.calendar.takeImportFile())
+calendar.onImportFile(() => {
+  run(importing(calendar.takeImportFile()))
 })
 
 /** What Settings can take away, the same way the sidebar does. */
 const accountActions = {
   removeAccount: (account: { id: string; email: string }): void => {
-    void removeAccount(account)
+    run(removeAccount(account))
   },
   removeFeed: (feed: { id: string; title: string }): void => {
-    void removeFeed(feed)
+    run(removeFeed(feed))
   },
   signInToGoogle: (): void => {
-    void accountFlow(false, 'google')
+    run(accountFlow(false, 'google'))
   },
 }
 
-const removeAccount = async (account: { id: string; email: string }): Promise<void> =>
-  perform(
+const removeAccount = (account: { id: string; email: string }): Effect.Effect<void> =>
+  settle(
     confirmed(
       `Remove ${account.email} from this computer?`,
       'Remove',
       isICloudSource(account.id)
         ? 'Its events stay in iCloud. Revoke the MyCal app-specific password in your Apple Account.'
         : 'Its events stay at Google.',
-    ).pipe(
-      Effect.andThen(request(async () => window.calendar.removeAccount(account.id))),
-      Effect.andThen(request(refreshAccounts)),
-    ),
+    ).pipe(Effect.andThen(calendar.removeAccount(account.id)), Effect.andThen(refreshAccounts)),
   )
 
-const requestMacAccess = async (): Promise<void> =>
-  perform(
-    request(async () => window.calendar.requestMacAccess()).pipe(
-      Effect.flatMap((calendars) =>
-        Effect.sync(() => {
-          sources.setMacCalendars(calendars)
-          view.reload()
-        }),
-      ),
+const requestMacAccess: Effect.Effect<void> = settle(
+  calendar.requestMacAccess().pipe(
+    Effect.flatMap((calendars) =>
+      Effect.sync(() => {
+        sources.setMacCalendars(calendars)
+        view.reload()
+      }),
     ),
-  )
+  ),
+)
 
 /** A calendar from a link has no name of its own that MyCal could change, so the name is kept here. */
-const renameFeed = async (sourceId: string): Promise<void> =>
-  perform(
-    answer(async () => promptText('Rename calendar', 'Name', sources.labelOf(sourceId).calendar)).pipe(
+const renameFeed = (sourceId: string): Effect.Effect<void> =>
+  settle(
+    answer(promptText('Rename calendar', 'Name', sources.labelOf(sourceId).calendar)).pipe(
       Effect.filterOrFail(
         (name) => name !== '',
         () => new Cancelled(),
       ),
-      Effect.flatMap((name) => request(async () => window.calendar.renameFeed(sourceId, name))),
-      Effect.andThen(request(loadFeeds)),
+      Effect.flatMap((name) => calendar.renameFeed(sourceId, name)),
+      Effect.andThen(loadFeeds),
     ),
   )
 
 /** The list a calendar is in, read again after a change to it. */
-function listOf(sourceId: string): () => Promise<void> {
+function listOf(sourceId: string): Effect.Effect<void, RequestFailed> {
   if (isFeedSource(sourceId)) return loadFeeds
   return sourceId.startsWith('mac:') ? loadMacCalendars : refreshAccounts
 }
 
-const changeColor = async (sourceId: string, anchor: DOMRect): Promise<void> =>
-  perform(
-    answer(async () => openColorPicker(anchor, sources.colorOf(sourceId))).pipe(
-      Effect.flatMap((color) => request(async () => window.calendar.setCalendarColor(sourceId, color))),
-      Effect.andThen(request(listOf(sourceId))),
+const changeColor = (sourceId: string, anchor: DOMRect): Effect.Effect<void> =>
+  settle(
+    answer(openColorPicker(anchor, sources.colorOf(sourceId))).pipe(
+      Effect.flatMap((color) => calendar.setCalendarColor(sourceId, color)),
+      Effect.andThen(listOf(sourceId)),
     ),
   )
-
-/**
- * Reads a list of calendars again, then draws what changed. A calendar's color or name can change with
- * no event changing, and the colors arrive after the first render. Only what changed is drawn: macOS
- * reports many changes while an account syncs, and drawing everything each time makes the grid jump.
- */
-async function reloadAfter(load: () => Promise<void>): Promise<void> {
-  await load()
-  view.reload()
-}
-async function refreshAccounts(): Promise<void> {
-  await reloadAfter(async () => sources.loadAccounts())
-}
-async function loadMacCalendars(): Promise<void> {
-  await reloadAfter(async () => sources.loadMacCalendars())
-}
-async function loadFeeds(): Promise<void> {
-  await reloadAfter(async () => sources.loadFeeds())
-}
 
 /**
  * The switch for Contacts on this Mac can be on while macOS has no answer for this app: after an update
@@ -758,50 +738,40 @@ async function loadFeeds(): Promise<void> {
  * on does, and let the switch show what macOS said. First thing at a start: a guest typed before the
  * answer found no one on this Mac.
  */
-const askForMacContactsAgain = async (): Promise<void> =>
-  Effect.runPromise(
-    request(async () => window.calendar.setMacContactSuggestions(true)).pipe(
-      Effect.orElseSucceed(() => 'denied' as const),
-      Effect.flatMap((access) =>
-        Effect.sync(() => {
-          if (access !== 'granted') settings.update({ suggestMacContacts: false })
-        }),
-      ),
-      Effect.when(Effect.sync(() => settings.get().suggestMacContacts)),
-      Effect.asVoid,
-    ),
-  )
-// Waited for at the end of the start: macOS may show its question, and the calendar loads meanwhile.
-// oxlint-disable-next-line unicorn/prefer-top-level-await -- awaited below, after the calendar has loaded.
-const askedForMacContacts = askForMacContactsAgain()
+const askForMacContactsAgain = calendar.setMacContactSuggestions(true).pipe(
+  Effect.orElseSucceed(() => 'denied' as const),
+  Effect.flatMap((access) =>
+    Effect.sync(() => {
+      if (access !== 'granted') settings.update({ suggestMacContacts: false })
+    }),
+  ),
+  Effect.when(Effect.sync(() => settings.get().suggestMacContacts)),
+  Effect.asVoid,
+)
 
-const savedView = readSetting(VIEW_KEY)
-if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
-await loadCalendars()
-// MyCal was opened with a file: the calendars it can go to are known now.
-void importing(async () => window.calendar.takeImportFile())
-// After a reload of the window, the main process already knows whether the accounts answer.
-registry.set(syncStatus, await window.calendar.syncStatus())
-
-// A window opened by a click on a notification, or by a link, starts on that event.
-await perform(showAskedEvent)
-
-// The Mac may have moved since the last start, or the permission may be gone. Not asked again here: the
-// switch in Settings does that. Without a permission the switch goes off, also when macOS was never asked,
-// as after the move from the helper to MyCal itself (#227). A place not found this time, or a request that
-// fails, keeps the place from the last start.
-if (settings.get().realSun) {
-  const found = await window.calendar.macPlace(false).catch(() => null)
-  const sunPlace = found && placeOf(found)
-  if (found?.access === 'denied' || found?.access === 'notDetermined')
-    settings.update({ realSun: false, sunPlace: null })
-  else if (sunPlace) settings.update({ sunPlace })
-}
-await askedForMacContacts
+/**
+ * The Mac may have moved since the last start, or the permission may be gone. Not asked again here: the
+ * switch in Settings does that. Without a permission the switch goes off, also when macOS was never asked,
+ * as after the move from the helper to MyCal itself (#227). A place not found this time, or a request that
+ * fails, keeps the place from the last start.
+ */
+const checkSunPlace = calendar.macPlace(false).pipe(
+  Effect.orElseSucceed(() => null),
+  Effect.flatMap((found) =>
+    Effect.sync(() => {
+      const sunPlace = found && placeOf(found)
+      if (found?.access === 'denied' || found?.access === 'notDetermined')
+        settings.update({ realSun: false, sunPlace: null })
+      else if (sunPlace) settings.update({ sunPlace })
+    }),
+  ),
+  Effect.when(Effect.sync(() => settings.get().realSun)),
+  Effect.asVoid,
+)
 
 /** Adds calendars step by step: for a new user as the first run, later from "Add an account". */
-async function accountFlow(firstRun: boolean, start?: MoveTo): Promise<void> {
-  await openAccountFlow(
+const accountFlow = (firstRun: boolean, start?: MoveTo): Effect.Effect<void> =>
+  openAccountFlow(
     {
       settings,
       sources,
@@ -814,20 +784,38 @@ async function accountFlow(firstRun: boolean, start?: MoveTo): Promise<void> {
     firstRun,
     start,
   )
-}
 
-// The first start welcomes a new user, once. Kept before the answer: closing MyCal with the welcome open
-// is also a "not now". Someone who has calendars here already, or answered macOS before, is not new.
-if (readSetting(WELCOME_SEEN_KEY) === null) {
-  writeSetting(WELCOME_SEEN_KEY, 'yes')
-  const macAccess = registry.get(macCalendarsAnswer)?.access
-  if (sources.calendars().length === 0 && macAccess === 'notDetermined') await accountFlow(true)
-}
-
-// Calendars on this Mac go away (#233). A user who shows them hears it once a day, at the start.
-const today = new Date().toLocaleDateString('sv')
-if ((registry.get(macCalendarsAnswer)?.calendars.length ?? 0) > 0 && readSetting(MAC_NOTICE_KEY) !== today) {
+/** Calendars on this Mac go away (#233). A user who shows them hears it once a day, at the start. */
+const noticeMacRemoval = Effect.gen(function* () {
+  const today = new Date().toLocaleDateString('sv')
+  if ((registry.get(macCalendarsAnswer)?.calendars.length ?? 0) === 0 || readSetting(MAC_NOTICE_KEY) === today) return
   writeSetting(MAC_NOTICE_KEY, today)
-  const to = await openMacRemovalNotice()
-  if (to) await accountFlow(false, to)
-}
+  const to = yield* openMacRemovalNotice()
+  if (to) yield* accountFlow(false, to)
+})
+
+run(
+  Effect.gen(function* () {
+    // Waited for at the end of the start: macOS may show its question, and the calendar loads meanwhile.
+    const askedForMacContacts = yield* Effect.forkChild(askForMacContactsAgain)
+    const savedView = readSetting(VIEW_KEY)
+    if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
+    yield* loadCalendars
+    // MyCal was opened with a file: the calendars it can go to are known now.
+    yield* Effect.forkDetach(importing(calendar.takeImportFile()))
+    // After a reload of the window, the main process already knows whether the accounts answer.
+    registry.set(syncStatus, yield* calendar.syncStatus())
+    // A window opened by a click on a notification, or by a link, starts on that event.
+    yield* settle(showAskedEvent)
+    yield* checkSunPlace
+    yield* Fiber.join(askedForMacContacts)
+    // The first start welcomes a new user, once. Kept before the answer: closing MyCal with the welcome open
+    // is also a "not now". Someone who has calendars here already, or answered macOS before, is not new.
+    if (readSetting(WELCOME_SEEN_KEY) === null) {
+      writeSetting(WELCOME_SEEN_KEY, 'yes')
+      const macAccess = registry.get(macCalendarsAnswer)?.access
+      if (sources.calendars().length === 0 && macAccess === 'notDetermined') yield* accountFlow(true)
+    }
+    yield* noticeMacRemoval
+  }),
+)

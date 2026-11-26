@@ -46,7 +46,7 @@ describe('a delete that can be taken back', () => {
     pending.hold({ event: event('a'), scope: 'this', send: Effect.sync(first) })
     pending.hold({ event: event('b'), scope: 'this', send: Effect.sync(second) })
     expect(first).toHaveBeenCalledTimes(1)
-    await pending.flush()
+    await Effect.runPromise(pending.flush)
     expect(second).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(10_000)
     expect(second).toHaveBeenCalledTimes(1)

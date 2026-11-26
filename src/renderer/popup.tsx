@@ -24,25 +24,24 @@ const remove = (id: number): void => {
 }
 
 /**
- * Shows a popup and resolves with the value it closes with, or null when dismissed.
- * The popup gets `close`, which it calls with its result. The caller goes on at once; the popup stays on
- * the page for the moment it takes to leave.
+ * Shows a popup; the effect ends with the value it closes with, or null when dismissed. The popup gets
+ * `close`, which it calls with its result. The caller goes on at once; the popup stays on the page for the
+ * moment it takes to leave.
  */
-export async function openPopup<T>(build: (close: (value: T | null) => void) => JSX.Element): Promise<T | null> {
-  const { promise, resolve } = Promise.withResolvers<T | null>()
-  lastId += 1
-  const id = lastId
-  const close = (value: T | null): void => {
-    registry.update(open, (now) => now.map((popup) => (popup.id === id ? { ...popup, leaving: true } : popup)))
-    Effect.runFork(Effect.sleep(GONE_AT_LATEST_MS).pipe(Effect.andThen(Effect.sync(() => remove(id)))))
-    resolve(value)
-  }
-  // Drawn at once, so the caller's next line can already find the popup.
-  flushSync(() => {
-    registry.update(open, (now) => [...now, { id, element: build(close), leaving: false }])
+export const openPopup = <T,>(build: (close: (value: T | null) => void) => JSX.Element): Effect.Effect<T | null> =>
+  Effect.callback<T | null>((resume) => {
+    lastId += 1
+    const id = lastId
+    const close = (value: T | null): void => {
+      registry.update(open, (now) => now.map((popup) => (popup.id === id ? { ...popup, leaving: true } : popup)))
+      Effect.runFork(Effect.sleep(GONE_AT_LATEST_MS).pipe(Effect.andThen(Effect.sync(() => remove(id)))))
+      resume(Effect.succeed(value))
+    }
+    // Drawn at once, so the caller's next line can already find the popup.
+    flushSync(() => {
+      registry.update(open, (now) => [...now, { id, element: build(close), leaving: false }])
+    })
   })
-  return promise
-}
 
 /** Draws the popups that are open. The app has one of these. */
 export function Popups(): JSX.Element {

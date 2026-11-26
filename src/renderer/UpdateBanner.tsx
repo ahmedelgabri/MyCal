@@ -3,12 +3,14 @@ import { Effect, Schedule, Stream } from 'effect'
 import { AsyncResult, Atom } from 'effect/reactivity'
 import { useState, type JSX } from 'react'
 
+import { calendar } from './calendar-api'
 import { Button, buttonClass } from './kit/Button'
 import { Cross } from './kit/icons'
 import { Banner } from './kit/Notice'
 import type { SettingsStore } from './settings'
 import { versionAtom } from './SettingsDialog'
 import { readSetting, writeSetting } from './storage'
+import { run } from './user-action'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** The version the user said "Later" to; a release after it is told again. */
@@ -16,10 +18,7 @@ const DISMISSED_KEY = 'update-dismissed'
 
 /** The newer release, looked for at once and then once a day, for as long as a banner reads it. */
 const newerRelease = Atom.make(
-  Stream.fromEffectSchedule(
-    Effect.tryPromise(async () => window.calendar.checkForUpdate()).pipe(Effect.orElseSucceed(() => null)),
-    Schedule.spaced(DAY_MS),
-  ),
+  Stream.fromEffectSchedule(calendar.checkForUpdate().pipe(Effect.orElseSucceed(() => null)), Schedule.spaced(DAY_MS)),
 )
 
 /** One line above the calendar when a newer MyCal is out: where to get it, and how with Homebrew. */
@@ -46,7 +45,7 @@ function NewerRelease(): JSX.Element | null {
               size="s"
               title={command}
               onClick={() => {
-                void window.calendar.copyText(command)
+                run(calendar.copyText(command))
               }}
             >
               Copy Homebrew command

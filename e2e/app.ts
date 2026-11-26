@@ -137,6 +137,34 @@ export function writeMacData(file: string, data: MacData): void {
 }
 
 /**
+ * The tests' own handle on the main process, as `window.e2eCalendar`: the app's requests are Effects,
+ * which a test page cannot run. Each request answers its value, or throws with the main process's message.
+ */
+export function installE2eCalendar(): void {
+  Object.assign(window, {
+    e2eCalendar: new Proxy(
+      {},
+      {
+        get:
+          (_target, name: string) =>
+          async (...args: unknown[]): Promise<unknown> => {
+            const send = (window.calendarBridge as unknown as Record<string, (...sent: unknown[]) => Promise<unknown>>)[
+              name
+            ]
+            const answer = (await send?.(...args)) as {
+              ok: boolean
+              value?: unknown
+              error?: { fields: { message?: string } }
+            }
+            if (answer.ok) return answer.value
+            throw new Error(answer.error?.fields.message ?? 'The request failed')
+          },
+      },
+    ),
+  })
+}
+
+/**
  * Starts the built app in test mode: a throwaway profile, the fake Google server and the fake EventKit
  * helper. Nothing reaches real calendars, tokens or the Keychain.
  */
@@ -214,6 +242,7 @@ export const test = base.extend<Fixtures>({
   },
 
   page: async ({ app, pageErrors, welcome, macNotice }, use) => {
+    await app.context().addInitScript(installE2eCalendar)
     // Some browser errors, like ResizeObserver loops, arrive only as `error` events, not as exceptions.
     await app.context().addInitScript(() => {
       const errors: string[] = []

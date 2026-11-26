@@ -4,6 +4,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 
 import type { CalendarApi } from '../src/shared/api'
 import {
+  installE2eCalendar,
   accountFlow,
   AFTER_UNDO,
   calendarEvents,
@@ -47,7 +48,7 @@ const test = base.extend<{ dav: Awaited<ReturnType<typeof startFakeICloud>> }>({
 test.use({ macCalendar: { ...MAC_HOME, events: [macEvent('dentist', 'Dentist', 8, 9)] } })
 
 const directSignIn = async (page: Page): ReturnType<CalendarApi['connectICloud']> =>
-  page.evaluate(async ({ email, password }) => window.calendar.connectICloud(email, password), {
+  page.evaluate(async ({ email, password }) => window.e2eCalendar.connectICloud(email, password), {
     email: EMAIL_ICLOUD,
     password: PASSWORD_ICLOUD,
   })
@@ -90,11 +91,11 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
 
   dav.resources.clear()
   dav.state.mode = 'partial'
-  await page.evaluate(async () => window.calendar.refresh())
+  await page.evaluate(async () => window.e2eCalendar.refresh())
   await expect(calendarEvents(page, 'Direct appointment')).toBeVisible()
 
   dav.state.mode = 'revoked'
-  await page.evaluate(async () => window.calendar.listAccounts())
+  await page.evaluate(async () => window.e2eCalendar.listAccounts())
   await expect(page.getByText(`${EMAIL_ICLOUD} is signed out.`)).toBeVisible()
   dav.state.mode = 'ok'
   dav.state.principal = '/345/'
@@ -112,7 +113,7 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
 
   const invalid = await page.evaluate(async (password) => {
     try {
-      await window.calendar.connectICloud({ nested: password } as unknown as string, password)
+      await window.e2eCalendar.connectICloud({ nested: password } as unknown as string, password)
       return ''
     } catch (error) {
       return String(error)
@@ -139,7 +140,11 @@ async function afterRestart(
 ): Promise<void> {
   const restarted = await launchApp()
   try {
+    await restarted.context().addInitScript(installE2eCalendar)
     const page = await restarted.firstWindow()
+    // A window that loaded before the script was in place gets the handle here.
+    await page.waitForLoadState()
+    await page.evaluate(installE2eCalendar)
     page.on('pageerror', (error) => pageErrors.push(error.message))
     await use(page)
   } finally {
@@ -159,7 +164,7 @@ test('keeps a cached event read-only when its resource cannot be parsed, and say
   await expect(calendarEvents(page, 'Cached copy')).toBeVisible()
   dav.set('bad.ics', icsEvent('saved', 'Unreadable', today(11), today(12)).replace('UID:saved\r\n', ''))
   dav.set('good.ics', icsEvent('new', 'New healthy event', today(13), today(14)))
-  await page.evaluate(async () => window.calendar.refresh())
+  await page.evaluate(async () => window.e2eCalendar.refresh())
   const warning = 'MyCal could not read 1 event on this iCloud calendar'
   await expect(page.getByRole('status').filter({ hasText: warning })).toBeVisible()
   await expect(calendarEvents(page, 'New healthy event')).toBeVisible()
@@ -206,7 +211,7 @@ test('persists an ordinary create, edit and delete across an offline restart', a
     await expect(calendarEvents(offline, 'Offline create')).toBeVisible()
     await expect(calendarEvents(offline, 'Offline removal')).toHaveCount(0)
     dav.state.mode = 'ok'
-    await offline.evaluate(async () => window.calendar.refresh())
+    await offline.evaluate(async () => window.e2eCalendar.refresh())
     await expect
       .poll(() => dav.writes)
       .toEqual(
@@ -231,7 +236,7 @@ test('retries a throttled ordinary write under the original precondition', async
   await edit.getByPlaceholder('Add title').fill('Renamed after throttle')
   await edit.getByRole('button', { name: 'Save' }).click()
   await expect.poll(() => dav.writes.length).toBeGreaterThanOrEqual(1)
-  await page.evaluate(async () => window.calendar.refresh())
+  await page.evaluate(async () => window.e2eCalendar.refresh())
   const saved = calendarEvents(page, 'Renamed after throttle')
   await expect(saved).toBeVisible()
   await expect(saved).not.toHaveClass(/is-saving/u)
@@ -258,7 +263,7 @@ test('reconciles a lost create, sends an edit that did not land again, and never
   await afterRestart(launchApp, pageErrors, async (reopened) => {
     await expect(calendarEvents(reopened, 'Lost create')).toHaveCount(1)
     dav.state.mode = 'ok'
-    await reopened.evaluate(async () => window.calendar.refresh())
+    await reopened.evaluate(async () => window.e2eCalendar.refresh())
     const event = calendarEvents(reopened, 'Lost create')
     await expect(event).not.toHaveClass(/is-saving/u)
     expect(dav.writes).toHaveLength(1)
@@ -270,7 +275,7 @@ test('reconciles a lost create, sends an edit that did not land again, and never
     dav.state.loseWrite = 'not-applied'
     await edit.getByRole('button', { name: 'Save' }).click()
     await expect.poll(() => dav.writes.length).toBeGreaterThanOrEqual(2)
-    await reopened.evaluate(async () => window.calendar.refresh())
+    await reopened.evaluate(async () => window.e2eCalendar.refresh())
     const resent = calendarEvents(reopened, 'Sent again')
     await expect(resent).not.toHaveClass(/is-saving/u)
     expect(dav.writes).toHaveLength(3)
@@ -282,7 +287,7 @@ test('reconciles a lost create, sends an edit that did not land again, and never
     dav.state.loseWrite = 'changed'
     await unsure.getByRole('button', { name: 'Save' }).click()
     await expect(reopened.getByRole('status').filter({ hasText: 'may have applied' })).toBeVisible()
-    await reopened.evaluate(async () => window.calendar.refresh())
+    await reopened.evaluate(async () => window.e2eCalendar.refresh())
     expect(dav.writes).toHaveLength(4)
     await expect(calendarEvents(reopened, 'Unconfirmed title')).toHaveCount(0)
   })
@@ -334,7 +339,7 @@ test('answers the direct account copy and sends one conditional write even when 
     .poll(async () =>
       page.evaluate(async (start) => {
         const end = new Date(Date.parse(start) + 86_400_000).toISOString()
-        const { events } = await window.calendar.events(start, end)
+        const { events } = await window.e2eCalendar.events(start, end)
         return events.find((item) => item.id === 'meeting.ics')?.response
       }, today(0)),
     )
@@ -347,7 +352,7 @@ test('answers the direct account copy and sends one conditional write even when 
   await page.getByRole('radiogroup', { name: 'Going?' }).getByRole('radio', { name: 'Maybe' }).click()
   await expect(page.locator('#toast')).toContainText('No response from iCloud')
   dav.state.mode = 'ok'
-  await page.evaluate(async () => window.calendar.refresh())
+  await page.evaluate(async () => window.e2eCalendar.refresh())
   expect(dav.writes).toHaveLength(1)
   expect(dav.resources.get('meeting.ics')?.body).toContain('PARTSTAT=ACCEPTED')
 })
@@ -446,7 +451,7 @@ test('creates an iCloud event from the form, rejects a stale edit, and supports 
   await expect(calendarEvents(page, 'Stale rename')).toBeVisible()
   dav.set(name, body.replace('SUMMARY:Direct new event', 'SUMMARY:External rename'))
   dav.state.mode = 'ok'
-  await page.evaluate(async () => window.calendar.refresh())
+  await page.evaluate(async () => window.e2eCalendar.refresh())
   const conflict = page.getByRole('status').filter({ hasText: 'The iCloud event changed' })
   await expect(conflict).toBeVisible()
   await page.reload()
@@ -482,7 +487,7 @@ test('keeps the collection cursor on incomplete deltas and rebuilds after token 
   const titles = async (): Promise<string[]> =>
     page.evaluate(async (start) => {
       const end = new Date(Date.parse(start) + 3 * 86_400_000).toISOString()
-      const result = await window.calendar.events(start, end)
+      const result = await window.e2eCalendar.events(start, end)
       return result.events.filter(({ uid }) => uid === 'changed-series').map(({ title }) => title)
     }, today(0))
   await expect.poll(titles).toEqual(['Original series', 'Original series'])
@@ -511,8 +516,8 @@ test('keeps the collection cursor on incomplete deltas and rebuilds after token 
 test('polls with no window and opens the occurrence from its alert', async ({ app, page, dav }) => {
   await page.evaluate(
     async ({ email, password }) => {
-      await window.calendar.connectICloud(email, password)
-      await window.calendar.setNotifications({ enabled: true, use24Hour: false, muted: [] })
+      await window.e2eCalendar.connectICloud(email, password)
+      await window.e2eCalendar.setNotifications({ enabled: true, use24Hour: false, muted: [] })
     },
     { email: EMAIL_ICLOUD, password: PASSWORD_ICLOUD },
   )
@@ -548,18 +553,18 @@ test('follows a Google event on a direct iCloud block and leaves a changed block
   await signIn(page)
   const setup = await page.evaluate(
     async ({ email, password, start, end }) => {
-      await window.calendar.connectICloud(email, password)
-      const { accounts } = await window.calendar.listAccounts()
+      await window.e2eCalendar.connectICloud(email, password)
+      const { accounts } = await window.e2eCalendar.listAccounts()
       const target = accounts
         .find((account) => account.provider === 'icloud')
         ?.calendars.find((calendar) => calendar.writable)
-      const { events } = await window.calendar.events(start, end)
+      const { events } = await window.e2eCalendar.events(start, end)
       const original = events.find((event) => event.title === 'Standup')
       // oxlint-disable-next-line vitest/no-conditional-in-test -- Fixture assertion inside a page callback.
       if (!target || !original) throw new Error('Missing fixture calendars')
       const { id, sourceId, title, busy, allDay, start: from, end: until } = original
       const previous = { title, busy, allDay, start: from, end: until }
-      await window.calendar.blockEvent({ sourceId, id }, previous, target.id, 'details')
+      await window.e2eCalendar.blockEvent({ sourceId, id }, previous, target.id, 'details')
       return { sourceId, id, previous }
     },
     { email: EMAIL_ICLOUD, password: PASSWORD_ICLOUD, start: today(0), end: today(23) },
@@ -570,7 +575,7 @@ test('follows a Google event on a direct iCloud block and leaves a changed block
   const update = async (nextTitle: string, before = setup.previous): ReturnType<CalendarApi['updateEvent']> =>
     page.evaluate(
       async ({ id, sourceId, previous, title }) =>
-        window.calendar.updateEvent({ id, sourceId, previous, fields: { ...previous, title }, scope: 'this' }),
+        window.e2eCalendar.updateEvent({ id, sourceId, previous, fields: { ...previous, title }, scope: 'this' }),
       { ...setup, previous: before, title: nextTitle },
     )
   await update('Moved standup')

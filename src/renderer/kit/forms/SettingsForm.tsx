@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import { useState, type ComponentType, type JSX, type ReactNode } from 'react'
 
 import { listen } from '../../dom-effects'
-import { useLayoutScoped } from '../../dom-effects'
+import { useLatestRun, useLayoutScoped } from '../../dom-effects'
 import { DAY_COUNTS } from '../../panning'
 import type { Settings } from '../../settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from '../../shortcut-keys'
@@ -25,20 +25,20 @@ type BooleanSetting = { [K in keyof Settings]: Settings[K] extends boolean ? K :
 export interface SettingsActions {
   testNotification: () => void
   openNotificationSettings: () => void
-  /** Explains and signs in again; resolves with what to tell the user, or null when they stepped back. */
-  enableGuestSuggestions: () => Promise<string | null>
-  /** Explains and signs in again; resolves with what to tell the user, or null when they stepped back. */
-  enableWorkspaceRooms: () => Promise<string | null>
-  /** Asks macOS for Contacts when turned on; resolves with whether MyCal may read them. */
-  setMacContactSuggestions: (enabled: boolean) => Promise<boolean>
+  /** Explains and signs in again; answers what to tell the user, or null when they stepped back. */
+  enableGuestSuggestions: Effect.Effect<string | null>
+  /** Explains and signs in again; answers what to tell the user, or null when they stepped back. */
+  enableWorkspaceRooms: Effect.Effect<string | null>
+  /** Asks macOS for Contacts when turned on; answers whether MyCal may read them. */
+  setMacContactSuggestions: (enabled: boolean) => Effect.Effect<boolean>
   openContactsPrivacySettings: () => void
-  /** Asks macOS where this Mac is when turned on, and keeps the place; resolves with whether MyCal may know it. */
-  setRealSun: (enabled: boolean) => Promise<boolean>
+  /** Asks macOS where this Mac is when turned on, and keeps the place; answers whether MyCal may know it. */
+  setRealSun: (enabled: boolean) => Effect.Effect<boolean>
   openLocationPrivacySettings: () => void
   openGoogleSetup: () => void
   copyDebugInfo: () => void
-  /** Looks for a newer MyCal now; resolves with what to tell the user. */
-  checkForUpdate: () => Promise<string>
+  /** Looks for a newer MyCal now; answers what to tell the user. */
+  checkForUpdate: Effect.Effect<string>
 }
 
 interface Props {
@@ -200,6 +200,7 @@ function Shortcuts({ settings, onChange }: Props): JSX.Element {
 function GuestSuggestionsToggle({ settings, onChange, actions }: Props): JSX.Element {
   const { suggestGuests } = settings
   const [note, setNote] = useState<string | null>(null)
+  const run = useLatestRun()
   return (
     <SettingRow
       name="Suggest guests from Google contacts"
@@ -211,7 +212,7 @@ function GuestSuggestionsToggle({ settings, onChange, actions }: Props): JSX.Ele
         checked={suggestGuests}
         onCheckedChange={(checked) => {
           setNote(null)
-          if (checked) void actions.enableGuestSuggestions().then(setNote)
+          if (checked) run(actions.enableGuestSuggestions.pipe(Effect.map(setNote)))
           // Off also makes MyCal forget the contacts it read.
           else onChange({ suggestGuests: false })
         }}
@@ -223,6 +224,7 @@ function GuestSuggestionsToggle({ settings, onChange, actions }: Props): JSX.Ele
 /** As for guest suggestions: turning it on needs the user's say and a new sign-in. */
 function WorkspaceRoomsToggle({ settings, onChange, actions }: Props): JSX.Element {
   const [note, setNote] = useState<string | null>(null)
+  const run = useLatestRun()
   return (
     <SettingRow
       name="Rooms from your Workspace's list"
@@ -234,17 +236,8 @@ function WorkspaceRoomsToggle({ settings, onChange, actions }: Props): JSX.Eleme
         checked={settings.workspaceRooms}
         onCheckedChange={(checked) => {
           setNote(null)
-          if (checked) {
-            void Effect.runPromise(
-              Effect.promise(actions.enableWorkspaceRooms).pipe(
-                Effect.flatMap((said) =>
-                  Effect.sync(() => {
-                    setNote(said)
-                  }),
-                ),
-              ),
-            )
-          } else onChange({ workspaceRooms: false })
+          if (checked) run(actions.enableWorkspaceRooms.pipe(Effect.map(setNote)))
+          else onChange({ workspaceRooms: false })
         }}
       />
     </SettingRow>
@@ -281,10 +274,18 @@ function NotificationCheck({ actions }: Pick<Props, 'actions'>): JSX.Element {
 function MacContactsToggle({ settings, onChange, actions }: Props): JSX.Element {
   const { suggestMacContacts } = settings
   const [refused, setRefused] = useState(false)
-  const set = async (enabled: boolean): Promise<void> => {
-    const granted = await actions.setMacContactSuggestions(enabled)
-    onChange({ suggestMacContacts: enabled && granted })
-    setRefused(enabled && !granted)
+  const run = useLatestRun()
+  const set = (enabled: boolean): void => {
+    run(
+      actions.setMacContactSuggestions(enabled).pipe(
+        Effect.flatMap((granted) =>
+          Effect.sync(() => {
+            onChange({ suggestMacContacts: enabled && granted })
+            setRefused(enabled && !granted)
+          }),
+        ),
+      ),
+    )
   }
   return (
     <SettingRow
@@ -315,7 +316,7 @@ function MacContactsToggle({ settings, onChange, actions }: Props): JSX.Element 
         aria-label="Suggest guests from Contacts on this Mac"
         checked={suggestMacContacts}
         onCheckedChange={(checked) => {
-          void set(checked)
+          set(checked)
         }}
       />
     </SettingRow>
@@ -325,9 +326,17 @@ function MacContactsToggle({ settings, onChange, actions }: Props): JSX.Element 
 /** The sky by the real sunrise and sunset. It needs to know where the Mac is; without that it stays off and says why. */
 function RealSunToggle({ settings, actions }: Props): JSX.Element {
   const [refused, setRefused] = useState(false)
-  const set = async (enabled: boolean): Promise<void> => {
-    const allowed = await actions.setRealSun(enabled)
-    setRefused(enabled && !allowed)
+  const run = useLatestRun()
+  const set = (enabled: boolean): void => {
+    run(
+      actions.setRealSun(enabled).pipe(
+        Effect.flatMap((allowed) =>
+          Effect.sync(() => {
+            setRefused(enabled && !allowed)
+          }),
+        ),
+      ),
+    )
   }
   return (
     <SettingRow
@@ -358,7 +367,7 @@ function RealSunToggle({ settings, actions }: Props): JSX.Element {
         aria-label="Real sunrise and sunset"
         checked={settings.realSun}
         onCheckedChange={(checked) => {
-          void set(checked)
+          set(checked)
         }}
       />
     </SettingRow>
@@ -406,6 +415,7 @@ function Pane({ name, children }: { name: (typeof SECTIONS)[number]['name']; chi
 function VersionRow({ version, actions }: Pick<Props, 'actions'> & { version: string }): JSX.Element {
   const [found, setFound] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
+  const run = useLatestRun()
   return (
     <SettingRow name={`Version ${version}`} hint={found ?? undefined}>
       <Button
@@ -413,12 +423,16 @@ function VersionRow({ version, actions }: Pick<Props, 'actions'> & { version: st
         disabled={checking}
         onClick={() => {
           setChecking(true)
-          void actions
-            .checkForUpdate()
-            .then(setFound)
-            .finally(() => {
-              setChecking(false)
-            })
+          run(
+            actions.checkForUpdate.pipe(
+              Effect.map(setFound),
+              Effect.ensuring(
+                Effect.sync(() => {
+                  setChecking(false)
+                }),
+              ),
+            ),
+          )
         }}
       >
         Check now

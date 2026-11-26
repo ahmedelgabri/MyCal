@@ -1,3 +1,4 @@
+import type { EventFields } from '../src/shared/types'
 import { createEvent, expect, signIn, test, calendarEvents } from './app'
 import type { FakeGoogle } from './fake-google'
 
@@ -60,8 +61,8 @@ test('sends a new event once, also when the answer to it was lost', async ({ pag
 test('refuses a request whose arguments do not fit, before it reaches the account', async ({ page }) => {
   await signIn(page)
   const answer = await page.evaluate(async () => {
-    const { calendar } = window as unknown as { calendar: { createEvent: (...args: unknown[]) => Promise<unknown> } }
-    return calendar.createEvent('google:someone/calendar', { title: 42, start: 'soon' }).then(() => 'created', String)
+    const fields = { title: 42, start: 'soon' } as unknown as EventFields
+    return window.e2eCalendar.createEvent('google:someone/calendar', fields).then(() => 'created', String)
   })
   // The arguments' check names what does not fit; an unknown account would have been the next failure.
   expect(answer).toContain('["title"]')

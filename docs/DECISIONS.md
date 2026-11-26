@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-26: The window asks the main process with Effects
+
+**Decision.** In the window, `calendar` (`src/renderer/calendar-api.ts`) makes each request an Effect that fails with `RequestFailed`, and each dialog (`openPopup`) is an Effect that answers its value or null. Code that asks, opens a dialog or waits is an Effect; only the edges run one: a React handler, a listener on the bridge, and the start of the window, with `run` (`src/renderer/user-action.ts`). The end-to-end tests ask through `window.e2eCalendar`, a Promise handle that only the tests install.
+
+**Why.** With a Promise API every request needed a wrapper to enter an Effect, and code next to it copied the Promise style, which mixed `await`, `.then` and `void` with Effects. With Effects from the bridge and the dialogs there is one style, failures are typed, and an action the user leaves is interrupted.
+
+**What we accepted.** A test page cannot run an Effect, so the tests have their own handle. The window no longer sets `window.calendar`.
+
 ## 2026-11-26: Rooms come from Google: the Workspace's list, else the rooms the user added
 
 **Decision.** The Rooms field in the event form offers the Workspace's list of rooms when the user turns on "Rooms from your Workspace's list" and Google gives that list. Otherwise it offers the room calendars the user added in Google Calendar (#246). Rooms of past events are not offered. Each room offered says whether it is free at the event's time.

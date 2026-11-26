@@ -1,6 +1,6 @@
 # Architecture
 
-MyCal is an Electron app with two processes. The **main process** owns every account, token, file and network call. The **window** (the renderer) draws the calendar and asks the main process for everything through one typed API, `window.calendar`. A small **Swift helper** talks to macOS Calendar and Contacts for the main process, and a small native module asks macOS where the Mac is.
+MyCal is an Electron app with two processes. The **main process** owns every account, token, file and network call. The **window** (the renderer) draws the calendar and asks the main process for everything through one typed API, `calendar` in `src/renderer/calendar-api.ts`. A small **Swift helper** talks to macOS Calendar and Contacts for the main process, and a small native module asks macOS where the Mac is.
 
 - [The parts](#the-parts)
 - [Main process](#main-process)
@@ -22,7 +22,7 @@ flowchart LR
     feed["Event feed<br>one range cached, diffed"]
   end
 
-  preload["Preload<br>window.calendar"]
+  preload["Preload<br>window.calendarBridge"]
 
   subgraph main["Main process"]
     ipc["ipc.ts<br>wires every service"]
@@ -62,9 +62,9 @@ flowchart LR
 ```
 
 - **One window.** MyCal keeps running in the menu bar when the window closes. Opened at login, it starts with no window.
-- **The window holds no secrets.** It sees only `window.calendar` (`src/shared/api.ts`). The preload script (`src/preload/index.ts`) turns each call into `ipcRenderer.invoke` on a channel from `channels`, and each `on…` into a listener.
+- **The window holds no secrets.** It sees only `window.calendarBridge` (`src/shared/api.ts`). The preload script (`src/preload/index.ts`) turns each call into `ipcRenderer.invoke` on a channel from `channels`, and each `on…` into a listener.
 - **Every request's arguments are checked.** `REQUEST_ARGS` in `src/shared/api.ts` has a `Schema` for each request's arguments, typed against `CalendarApi`, and the main process decodes them before the handler runs. The types the window sends, such as `EventFields`, are derived from those schemas in `src/shared/types.ts`. Arguments that do not fit are a bug in the window: a defect, written to `problems.log`.
-- **Typed failures reach the window.** A handler that fails answers `{ ok: false, error }` with the error's tag and fields as plain data (`sendable` in `src/shared/errors.ts`), because Electron's `contextBridge` keeps only an error's message. The preload exposes these answers as `window.calendarBridge`; `overBridge` (`src/renderer/calendar-api.ts`) makes `window.calendar` from it, which rejects with the same class, such as `ApiError` or `Offline`. A defect still rejects as a plain error and goes to `problems.log`.
+- **Typed failures reach the window.** A handler that fails answers `{ ok: false, error }` with the error's tag and fields as plain data (`sendable` in `src/shared/errors.ts`), because Electron's `contextBridge` keeps only an error's message. The preload exposes these answers as `window.calendarBridge`. The window asks through `calendar` (`src/renderer/calendar-api.ts`): each request is an Effect that fails with `RequestFailed`, whose message is the one the main process's error gave, such as `ApiError` or `Offline`. A defect fails it the same way and goes to `problems.log`.
 - **The main process joins events** from Google, direct iCloud, the calendars on this Mac, and iCal links.
 
 ## Main process
@@ -339,7 +339,7 @@ flowchart LR
 | Folder | What is in it |
 | --- | --- |
 | `src/main` | Main process: accounts and sign-in, Google, the event store, the write queue, links, the helper, blocks, notifications, the menu and icons |
-| `src/preload` | The bridge that exposes `window.calendar` |
+| `src/preload` | The bridge that exposes `window.calendarBridge` |
 | `src/renderer` | The window: the calendar, its panning and layout, dialogs, settings |
 | `src/renderer/kit` | MyCal's components, each with a Storybook story |
 | `src/shared` | The API, the channels and the types both sides use |

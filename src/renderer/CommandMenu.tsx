@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { useState, type JSX } from 'react'
 
 import { commandsFor, type Command, type CommandContext } from './commands'
@@ -52,10 +53,16 @@ function CommandMenu({
 let isOpen = false
 
 /** Opens the menu and runs the command the user picks, after the menu has closed. */
-export async function openCommandMenu(context: CommandContext): Promise<void> {
-  if (isOpen) return
-  isOpen = true
-  const picked = await openPopup<Command>((close) => <CommandMenu context={context} close={close} />)
-  isOpen = false
-  picked?.run()
-}
+export const openCommandMenu = (context: CommandContext): Effect.Effect<void> =>
+  Effect.suspend(() => {
+    if (isOpen) return Effect.void
+    isOpen = true
+    return openPopup<Command>((close) => <CommandMenu context={context} close={close} />).pipe(
+      Effect.flatMap((picked) =>
+        Effect.sync(() => {
+          isOpen = false
+          picked?.run()
+        }),
+      ),
+    )
+  })

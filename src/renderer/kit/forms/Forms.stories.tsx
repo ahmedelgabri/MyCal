@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { Effect } from 'effect'
 import { useState } from 'react'
 import type { JSX } from 'react'
 
@@ -23,7 +24,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const nothing = (): undefined => undefined
-const later = async (): Promise<void> => undefined
+const saved = (): Effect.Effect<void> => Effect.void
 
 const LENA = { id: 'google:lena', name: 'lena@studio.example', from: 'Google' }
 /** The same address as on Google: lists keep the two accounts apart. */
@@ -478,7 +479,7 @@ export const Remove = question(
 )
 
 export const ConnectToGoogle: Story = {
-  render: (): JSX.Element => <GoogleForm status={{ source: 'none', clientId: '' }} save={later} close={nothing} />,
+  render: (): JSX.Element => <GoogleForm status={{ source: 'none', clientId: '' }} save={saved} close={nothing} />,
 }
 
 /** With a client saved before, the form can also remove it. */
@@ -486,7 +487,7 @@ export const ConnectToGoogleAgain: Story = {
   render: (): JSX.Element => (
     <GoogleForm
       status={{ source: 'saved', clientId: '4821-abc.apps.googleusercontent.com' }}
-      save={later}
+      save={saved}
       close={nothing}
     />
   ),
@@ -512,17 +513,17 @@ function Settings(): JSX.Element {
       actions={{
         testNotification: nothing,
         openNotificationSettings: nothing,
-        enableGuestSuggestions: async () => 'Guest suggestions are on.',
-        enableWorkspaceRooms: async () => 'MyCal asks your Workspace for its rooms.',
+        enableGuestSuggestions: Effect.succeed('Guest suggestions are on.'),
+        enableWorkspaceRooms: Effect.succeed('MyCal asks your Workspace for its rooms.'),
         // As when macOS says no: the switch goes back and the form says what to do.
-        setMacContactSuggestions: async () => false,
+        setMacContactSuggestions: () => Effect.succeed(false),
         openContactsPrivacySettings: nothing,
         // As when macOS says no.
-        setRealSun: async () => false,
+        setRealSun: () => Effect.succeed(false),
         openLocationPrivacySettings: nothing,
         openGoogleSetup: nothing,
         copyDebugInfo: nothing,
-        checkForUpdate: async () => 'Up to date.',
+        checkForUpdate: Effect.succeed('Up to date.'),
       }}
       accounts={[
         { name: 'lena@studio.example', detail: 'Google, 3 calendars.', action: { label: 'Sign out', run: nothing } },

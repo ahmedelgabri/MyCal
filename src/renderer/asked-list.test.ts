@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { AtomRegistry } from 'effect/reactivity'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -11,12 +12,12 @@ describe('askAgain', () => {
     ask.mockReturnValueOnce(before.promise)
     ask.mockResolvedValueOnce(['a'])
     const registry = AtomRegistry.make()
-    const list = askedList(ask)
-    await askAgain(registry, list)
+    const list = askedList(Effect.promise(ask))
+    await Effect.runPromise(askAgain(registry, list))
 
     // A refresh starts; b is removed while it runs, and the list is asked for again.
-    const running = askAgain(registry, list)
-    const afterRemoval = askAgain(registry, list)
+    const running = Effect.runPromise(askAgain(registry, list))
+    const afterRemoval = Effect.runPromise(askAgain(registry, list))
     before.resolve(['a', 'b'])
     await Promise.all([running, afterRemoval])
 

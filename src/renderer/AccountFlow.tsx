@@ -5,6 +5,7 @@ import { useState, type JSX } from 'react'
 import { startMs } from '../shared/event-time'
 import { NO_CALENDAR_ACCESS } from '../shared/messages'
 import type { CalendarEvent, FeedPreview, MacCalendars } from '../shared/types'
+import { calendar, type RequestFailed } from './calendar-api'
 import { startOfDay } from './dates'
 import { openColorPicker, openMacRemovalNotice } from './Dialogs'
 import { listen, useScoped, useLatestRun } from './dom-effects'
@@ -33,14 +34,14 @@ import { openPopup } from './popup'
 import { registry } from './registry'
 import type { SettingsStore } from './settings'
 import { accountsAnswer, macAccountName, macCalendarsAnswer, type Sources } from './sources'
-import { request, type RequestFailed } from './user-action'
+import { run } from './user-action'
 
 export interface AccountFlowDeps {
   settings: SettingsStore
   sources: Sources
   /** Reads the accounts or the links again and draws what changed. */
-  refreshAccounts: () => Promise<void>
-  loadFeeds: () => Promise<void>
+  refreshAccounts: Effect.Effect<void, RequestFailed>
+  loadFeeds: Effect.Effect<void, RequestFailed>
   /** Draws the calendar again after the calendars on this Mac changed. */
   redraw: () => void
 }
@@ -95,8 +96,8 @@ const macAccess = (): MacCalendars['access'] | undefined => registry.get(macCale
 
 const macGroups = (): PickGroup[] => {
   const calendars = registry.get(macCalendarsAnswer)?.calendars ?? []
-  return [...new Set(calendars.map((calendar) => calendar.account))].map((account) => {
-    const own = calendars.filter((calendar) => calendar.account === account)
+  return [...new Set(calendars.map((entry) => entry.account))].map((account) => {
+    const own = calendars.filter((entry) => entry.account === account)
     return {
       name: macAccountName(account),
       detail: counted(own.length, 'calendar'),
@@ -178,7 +179,7 @@ function Steps({
 
   function askMac(ask: boolean): void {
     latest(
-      request(async () => (ask ? window.calendar.requestMacAccess() : window.calendar.macCalendars())).pipe(
+      (ask ? calendar.requestMacAccess() : calendar.macCalendars()).pipe(
         Effect.flatMap((mac) =>
           Effect.sync(() => {
             sources.setMacCalendars(mac)
@@ -214,8 +215,8 @@ function Steps({
     yield* Effect.sync(() => {
       setStep({ at: 'google-waiting' })
     })
-    const account = yield* request(async () => window.calendar.addAccount('google'))
-    yield* request(deps.refreshAccounts)
+    const account = yield* calendar.addAccount('google')
+    yield* deps.refreshAccounts
     pick(accountGroups(sources, account.id), `In ${account.email}.`)
   }).pipe(
     Effect.catchTag('RequestFailed', (error) =>
@@ -229,7 +230,7 @@ function Steps({
     latest(
       Effect.gen(function* () {
         // A build with its own Google project, or a project saved before, has nothing to ask for.
-        const client = (yield* request(async () => window.calendar.googleClient())).source !== 'none'
+        const client = (yield* calendar.googleClient()).source !== 'none'
         setKnown((before) => ({ ...before, client }))
         setSource('google')
         if (client) yield* signIn
@@ -256,7 +257,7 @@ function Steps({
       return
     }
     latest(
-      request(async () => window.calendar.saveGoogleClient({ id: id.trim(), secret: secret.trim() })).pipe(
+      calendar.saveGoogleClient({ id: id.trim(), secret: secret.trim() }).pipe(
         Effect.matchEffect({
           onFailure: (error) =>
             Effect.sync(() => {
@@ -274,7 +275,7 @@ function Steps({
   function read(link: string): void {
     setStep({ at: 'link', link, reading: true })
     latest(
-      request(async () => window.calendar.previewFeed(link)).pipe(
+      calendar.previewFeed(link).pipe(
         Effect.match({
           onFailure: (error) => {
             setStep({ at: 'link', link, reading: false, wrong: error.message })
@@ -301,9 +302,9 @@ function Steps({
     latest(
       Effect.gen(function* () {
         // An empty name takes the calendar's own.
-        const feed = yield* request(async () => window.calendar.addFeed(link, name ?? ''))
-        if (color !== undefined) yield* request(async () => window.calendar.setCalendarColor(feed.id, color))
-        yield* request(deps.loadFeeds)
+        const feed = yield* calendar.addFeed(link, name ?? '')
+        if (color !== undefined) yield* calendar.setCalendarColor(feed.id, color)
+        yield* deps.loadFeeds
         added()
       }).pipe(
         Effect.catchTag('RequestFailed', (error) =>
@@ -315,15 +316,19 @@ function Steps({
     )
   }
 
-  async function pickColor(anchor: DOMRect, current: string): Promise<void> {
-    const color = await openColorPicker(anchor, current)
-    if (color !== null) setStep((shown) => (shown.at === 'link' ? { ...shown, color } : shown))
-  }
+  const pickColor = (anchor: DOMRect, current: string): Effect.Effect<void> =>
+    openColorPicker(anchor, current).pipe(
+      Effect.flatMap((color) =>
+        Effect.sync(() => {
+          if (color !== null) setStep((shown) => (shown.at === 'link' ? { ...shown, color } : shown))
+        }),
+      ),
+    )
 
   function finish(): void {
     const week = startOfWeek(startOfDay(new Date()), settings.get().weekStart)
     latest(
-      request(async () => window.calendar.events(week.toISOString(), addDays(week, 7).toISOString())).pipe(
+      calendar.events(week.toISOString(), addDays(week, 7).toISOString()).pipe(
         Effect.map((result) => result.events),
         Effect.orElseSucceed((): CalendarEvent[] => []),
         Effect.flatMap((events) =>
@@ -349,7 +354,7 @@ function Steps({
           else if (picked === 'mac') {
             // Going away (#233): the notice says why, and offers the ways that stay.
             latest(
-              Effect.promise(openMacRemovalNotice).pipe(
+              openMacRemovalNotice().pipe(
                 Effect.flatMap((to) =>
                   Effect.sync(() => {
                     if (to === 'google') startGoogle()
@@ -381,7 +386,7 @@ function Steps({
       <MacRefusedStep
         frame={frame(toStart)}
         onOpenSettings={() => {
-          void window.calendar.openMacPrivacySettings()
+          run(calendar.openMacPrivacySettings())
         }}
         onCheck={() => {
           askMac(false)
@@ -413,10 +418,10 @@ function Steps({
     return (
       <ICloudStep
         frame={frame(toStart)}
-        connect={async (email, password) => window.calendar.connectICloud(email, password)}
+        connect={(email, password) => calendar.connectICloud(email, password)}
         onConnected={(account) => {
           latest(
-            request(deps.refreshAccounts).pipe(
+            deps.refreshAccounts.pipe(
               Effect.tap(() => Effect.sync(() => pick(accountGroups(sources, account.id), `In ${account.email}.`))),
               Effect.catchTag('RequestFailed', failedOn(step)),
             ),
@@ -462,7 +467,7 @@ function Steps({
       <GoogleWaitingStep
         frame={frame(toStart)}
         onOpenAgain={() => {
-          void window.calendar.reopenSignIn()
+          run(calendar.reopenSignIn())
         }}
       />
     )
@@ -504,7 +509,7 @@ function Steps({
           setStep({ ...step, name })
         }}
         onColor={(anchor) => {
-          void pickColor(anchor, step.color ?? FEED_COLOR)
+          run(pickColor(anchor, step.color ?? FEED_COLOR))
         }}
         onAdd={() => {
           addLink(step.link, step.found, step.name, step.color)
@@ -558,10 +563,10 @@ function Steps({
 
 /**
  * Opens the account flow: for a new user as the first run, later from "Add an account" in the sidebar.
- * Resolves when they reach the end or leave it.
+ * Ends when they reach the end or leave it.
  */
-export const openAccountFlow = async (deps: AccountFlowDeps, firstRun: boolean, start?: MoveTo): Promise<void> => {
-  await openPopup<true>((close) => {
+export const openAccountFlow = (deps: AccountFlowDeps, firstRun: boolean, start?: MoveTo): Effect.Effect<void> =>
+  openPopup<true>((close) => {
     const leave = (): void => {
       close(null)
     }
@@ -571,5 +576,4 @@ export const openAccountFlow = async (deps: AccountFlowDeps, firstRun: boolean, 
         <Steps deps={deps} firstRun={firstRun} start={start} close={leave} />
       </FlowDialog>
     )
-  })
-}
+  }).pipe(Effect.asVoid)

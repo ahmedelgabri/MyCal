@@ -2,7 +2,6 @@ import { Effect } from 'effect'
 import { useRef, useState, type JSX } from 'react'
 
 import type { Account } from '../../../shared/types'
-import { errorText } from '../../calendar-api'
 import { useLatestRun } from '../../dom-effects'
 import { Button } from '../Button'
 import { TextField } from '../Field'
@@ -14,7 +13,7 @@ const ICLOUD_PASSWORD_HELP = 'https://support.apple.com/en-us/102654'
 type FormState = { busy?: boolean; error?: string }
 
 export interface ICloudFormProps {
-  connect: (email: string, password: string, reconnectId?: string) => Promise<Account>
+  connect: (email: string, password: string, reconnectId?: string) => Effect.Effect<Account, { message: string }>
   onConnected: (account: Account) => void
   reconnect?: Pick<Account, 'id' | 'email'>
   initial?: FormState
@@ -35,13 +34,15 @@ export function ICloudForm({ connect, onConnected, reconnect, initial }: ICloudF
     field.value = ''
     setState({ busy: true })
     run(
-      Effect.tryPromise({ try: async () => connect(address, submitted, reconnect?.id), catch: errorText }).pipe(
+      connect(address, submitted, reconnect?.id).pipe(
         Effect.match({
           onSuccess: (account) => {
             setState({})
             onConnected(account)
           },
-          onFailure: (error) => setState({ error }),
+          onFailure: (error) => {
+            setState({ error: error.message })
+          },
         }),
       ),
     )

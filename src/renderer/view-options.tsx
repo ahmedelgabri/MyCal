@@ -1,9 +1,11 @@
 import type { CalendarOptions } from '@fullcalendar/react'
+import type { Effect } from 'effect'
 import type { JSX } from 'react'
 
 import { formatHour, timeZoneLabel } from './dates'
 import { Icon, ICONS } from './icons'
 import { LOCAL_ZONE, MAX_ZONE_COLUMNS, zoneOf, type Settings, type ZoneColumn } from './settings'
+import { run } from './user-action'
 
 const WEEKDAYS = [1, 2, 3, 4, 5]
 const ZONE_DRAG_TYPE = 'application/x-mycal-zone'
@@ -11,9 +13,9 @@ const ZONE_DRAG_TYPE = 'application/x-mycal-zone'
 /** What the time grid's own controls do; the app supplies these. */
 export interface ViewHandlers {
   toggleAllDay: () => void
-  addZone: (anchor: DOMRect) => Promise<void>
+  addZone: (anchor: DOMRect) => Effect.Effect<void>
   /** Rename or remove a zone column. */
-  zoneMenu: (index: number) => Promise<void>
+  zoneMenu: (index: number) => Effect.Effect<void>
   moveZone: (from: number, to: number) => void
 }
 
@@ -45,7 +47,7 @@ function ZoneHeader({ settings, handlers, narrow }: ZoneHeaderProps): JSX.Elemen
           className="nt-zone-add"
           aria-label="Add time zone"
           onClick={(e) => {
-            void handlers.addZone(e.currentTarget.getBoundingClientRect())
+            run(handlers.addZone(e.currentTarget.getBoundingClientRect()))
           }}
         >
           +
@@ -61,7 +63,7 @@ function ZoneHeader({ settings, handlers, narrow }: ZoneHeaderProps): JSX.Elemen
             draggable
             title={`${zone.replaceAll('_', ' ')}. Drag to reorder, click to rename or remove.`}
             onClick={() => {
-              void handlers.zoneMenu(i)
+              run(handlers.zoneMenu(i))
             }}
             onDragStart={(e) => {
               e.dataTransfer?.setData(ZONE_DRAG_TYPE, String(i))

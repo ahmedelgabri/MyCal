@@ -1,4 +1,4 @@
-import { Option, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import type { Atom } from 'effect/reactivity'
 
 import { PROVIDER_LABELS } from '../shared/sources'
@@ -13,6 +13,7 @@ import type {
   SourceError,
 } from '../shared/types'
 import { answerOf, askAgain, askedList } from './asked-list'
+import { calendar, type RequestFailed } from './calendar-api'
 import { colorFor } from './colors'
 import { keptAtom, registry } from './registry'
 import { sidebarGroups, standsAlone } from './sidebar-order'
@@ -33,9 +34,9 @@ export const macAccountName = (account: string): string => (account === '' ? 'On
  * The lists the sidebar shows, from the main process. Asked for again on purpose after a sign-in, a removal
  * or a color change, never in the background.
  */
-const accountsList = askedList(async (): Promise<AccountsResult> => window.calendar.listAccounts())
-const feedsList = askedList(async (): Promise<CalendarFeed[]> => window.calendar.listFeeds())
-const macCalendarsList = askedList(async (): Promise<MacCalendars> => window.calendar.macCalendars())
+const accountsList = askedList(calendar.listAccounts())
+const feedsList = askedList(calendar.listFeeds())
+const macCalendarsList = askedList(calendar.macCalendars())
 export const accountsAnswer = answerOf(accountsList)
 export const feedsAnswer = answerOf(feedsList)
 export const macCalendarsAnswer = answerOf(macCalendarsList)
@@ -44,8 +45,8 @@ const accounts = (): AccountsResult['accounts'] => registry.get(accountsAnswer)?
 const mac = (): MacCalendars => registry.get(macCalendarsAnswer) ?? NO_MAC_CALENDARS
 
 /** The account a Mac calendar is named with: none when macOS made the account for that calendar alone. */
-const macAccountOf = (calendar: MacCalendar): string =>
-  standsAlone(calendar, mac().calendars) ? '' : macAccountName(calendar.account)
+const macAccountOf = (macCalendar: MacCalendar): string =>
+  standsAlone(macCalendar, mac().calendars) ? '' : macAccountName(macCalendar.account)
 // A calendar read from a link without a color of its own takes the palette, after the accounts.
 const feeds = (): (CalendarFeed & { color: string })[] =>
   (registry.get(feedsAnswer) ?? []).map((feed, i) => ({
@@ -119,9 +120,10 @@ export interface Sources {
   /** Every calendar in the sidebar, in its order. */
   calendars: () => CalendarChoice[]
   writableCalendars: () => CalendarChoice[]
-  loadAccounts: () => Promise<void>
-  loadMacCalendars: () => Promise<void>
-  loadFeeds: () => Promise<void>
+  /** Asks the main process for each list again, and ends when it is there. */
+  loadAccounts: Effect.Effect<void, RequestFailed>
+  loadMacCalendars: Effect.Effect<void, RequestFailed>
+  loadFeeds: Effect.Effect<void, RequestFailed>
   setMacCalendars: (next: MacCalendars) => void
 }
 
@@ -192,9 +194,9 @@ export function createSources(): Sources {
       choices()
         .filter((choice) => choice.writable)
         .map(({ writable: _writable, ...choice }) => choice),
-    loadAccounts: async () => askAgain(registry, accountsList),
-    loadMacCalendars: async () => askAgain(registry, macCalendarsList),
-    loadFeeds: async () => askAgain(registry, feedsList),
+    loadAccounts: askAgain(registry, accountsList),
+    loadMacCalendars: askAgain(registry, macCalendarsList),
+    loadFeeds: askAgain(registry, feedsList),
     setMacCalendars(next) {
       registry.set(macCalendarsList, Option.some(next))
     },

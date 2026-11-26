@@ -29,7 +29,6 @@ import type { ShownDates } from './TopBar'
 type Listed = Parameters<typeof sidebarGroups>[0]
 
 const nothing = (): undefined => undefined
-const later = async (): Promise<void> => undefined
 
 /** How long a story waits for its calendar to report the dates it shows, before it fails. */
 const FIRST_REPORT_MS = 5000
@@ -107,7 +106,7 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
   const [options] = useState(() => {
     const order = Object.keys(setup.colors)
     const made: ComponentProps<typeof CalendarView>['options'] = {
-      loadEvents: async () => ({ events: setup.events, errors: [] }),
+      loadEvents: () => Effect.succeed({ events: setup.events, errors: [] }),
       colorOf: (id) => setup.colors[id] ?? '#7b8494',
       orderOf: (id) => order.indexOf(id),
       isVisible: (id) => !visible.current.includes(id),
@@ -117,7 +116,7 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
       onGuestDrag: nothing,
       onEventContextMenu: nothing,
       onEmptyContextMenu: nothing,
-      handlers: { toggleAllDay: nothing, addZone: later, zoneMenu: later, moveZone: nothing },
+      handlers: { toggleAllDay: nothing, addZone: () => Effect.void, zoneMenu: () => Effect.void, moveZone: nothing },
       onEventMove: nothing,
       onSelect: nothing,
       onErrors: nothing,
@@ -247,9 +246,9 @@ function useDrawnBox(root: RefObject<HTMLElement | null>, title: string | undefi
 
 /** The buttons of an event's details, which do nothing in a story. */
 export const DETAILS_ACTIONS: PopoverAction[] = [
-  { id: 'edit', label: 'Edit', run: later },
-  { id: 'delete', label: 'Delete', run: later },
-  { id: 'block', label: 'Block on…', run: later },
+  { id: 'edit', label: 'Edit', run: nothing },
+  { id: 'delete', label: 'Delete', run: nothing },
+  { id: 'block', label: 'Block on…', run: nothing },
 ]
 
 const DETAILS_GAP_PX = 6

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { Effect } from 'effect'
 import { useState, type JSX } from 'react'
 
 import { useStoryLook } from '../../../../../.storybook/look'
@@ -120,7 +121,7 @@ export const MacCalendars: Story = {
 }
 
 const ICLOUD = { id: 'icloud:fixture', email: 'lena@example.test', provider: 'icloud' } as const
-const connectICloud = async (): Promise<typeof ICLOUD> => ICLOUD
+const connectICloud = (): Effect.Effect<typeof ICLOUD> => Effect.succeed(ICLOUD)
 
 export const DirectICloud: Story = {
   render: (): JSX.Element => <ICloudStep frame={useFrame(2, 3)} connect={connectICloud} onConnected={nothing} />,

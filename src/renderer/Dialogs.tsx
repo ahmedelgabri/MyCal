@@ -1,8 +1,10 @@
+import { Effect } from 'effect'
 import { useState } from 'react'
 import type { JSX } from 'react'
 
 import type { Account, BlockMode, CalendarChoice, EditScope } from '../shared/types'
 import type { BlockChange } from './block-changes'
+import { calendar, type RequestFailed } from './calendar-api'
 import { DeleteRecurring } from './kit/forms/DeleteRecurring'
 import { EventForm } from './kit/forms/EventForm'
 import type { EditorOptions, EditorResult, RoomQuery } from './kit/forms/EventForm'
@@ -24,7 +26,7 @@ const SCOPE_TITLES = {
   reply: 'Reply to recurring event',
 }
 
-export async function askScope(kind: keyof typeof SCOPE_TITLES): Promise<EditScope | null> {
+export function askScope(kind: keyof typeof SCOPE_TITLES): Effect.Effect<EditScope | null> {
   return openPopup<EditScope>((close) => (
     <Question
       title={SCOPE_TITLES[kind]}
@@ -38,7 +40,7 @@ export async function askScope(kind: keyof typeof SCOPE_TITLES): Promise<EditSco
 }
 
 /** What to delete of a repeating event: this one, or the whole series. */
-export async function askDeleteScope(title: string): Promise<EditScope | null> {
+export function askDeleteScope(title: string): Effect.Effect<EditScope | null> {
   return openPopup<EditScope>((close) => <DeleteRecurring title={title} onAnswer={close} />)
 }
 
@@ -55,7 +57,7 @@ const ICLOUD_SCHEDULING = {
 }
 
 /** iCloud handles its own scheduling. Only Google offers a silent change. */
-export async function askEmailGuests(kind: keyof typeof EMAIL_GUESTS, icloud = false): Promise<boolean | null> {
+export function askEmailGuests(kind: keyof typeof EMAIL_GUESTS, icloud = false): Effect.Effect<boolean | null> {
   return openPopup<boolean>((close) => (
     <Question
       title={icloud ? ICLOUD_SCHEDULING[kind] : EMAIL_GUESTS[kind]}
@@ -71,9 +73,9 @@ export async function askEmailGuests(kind: keyof typeof EMAIL_GUESTS, icloud = f
   ))
 }
 
-/** Asks before a destructive action, with `note` under the question; resolves true only when confirmed. */
-export async function confirmAction(question: string, action: string, note?: string): Promise<boolean> {
-  const result = await openPopup<true>((close) => (
+/** Asks before a destructive action, with `note` under the question; answers true only when confirmed. */
+export function confirmAction(question: string, action: string, note?: string): Effect.Effect<true | null> {
+  return openPopup<true>((close) => (
     <Question
       title={question}
       description={note}
@@ -81,22 +83,21 @@ export async function confirmAction(question: string, action: string, note?: str
       onAnswer={close}
     />
   ))
-  return result === true
 }
 
 /** Asks for a line of text, or with `several` for a few. Resolves with the trimmed text, or null when cancelled. */
-export async function promptText(title: string, label: string, value: string, several = false): Promise<string | null> {
+export function promptText(title: string, label: string, value: string, several = false): Effect.Effect<string | null> {
   return openPopup<string>((close) => (
     <TextPrompt title={title} label={label} initial={value} several={several} close={close} />
   ))
 }
 
 /** Where to block an event, and what each block shows. Resolves with what changes, or null when cancelled. */
-export async function openBlockDialog(
+export function openBlockDialog(
   title: string,
   calendars: CalendarChoice[],
   blocked: ReadonlyMap<string, BlockMode>,
-): Promise<BlockChange[] | null> {
+): Effect.Effect<BlockChange[] | null> {
   return openPopup((close) => <BlockForm title={title} calendars={calendars} blocked={blocked} close={close} />)
 }
 
@@ -119,17 +120,17 @@ function Editor({ options, close }: { options: EditorOptions; close: Close<Edito
   )
 }
 
-export async function openEditor(options: EditorOptions): Promise<EditorResult | null> {
+export function openEditor(options: EditorOptions): Effect.Effect<EditorResult | null> {
   return openPopup<EditorResult>((close) => <Editor options={options} close={close} />)
 }
 
 /** A small palette beside the anchor. Resolves with the picked color, or null when dismissed. */
-export async function openColorPicker(anchor: DOMRect, current: string): Promise<string | null> {
+export function openColorPicker(anchor: DOMRect, current: string): Effect.Effect<string | null> {
   return openPopup<string>((close) => <ColorPicker anchor={anchor} current={current} close={close} />)
 }
 
 /** Shows what is in a file and asks where it goes. Resolves with null when the user cancels. */
-export async function openImportDialog(options: ImportOptions): Promise<ImportChoice | null> {
+export function openImportDialog(options: ImportOptions): Effect.Effect<ImportChoice | null> {
   return openPopup((close) => <ImportForm {...options} close={close} />)
 }
 
@@ -137,16 +138,16 @@ export async function openImportDialog(options: ImportOptions): Promise<ImportCh
  * A search box with zones listed as "Los Angeles · America" with their offset and current time.
  * Resolves with the picked zone ID, or null when dismissed.
  */
-export async function openZonePicker(anchor: DOMRect, use24Hour: boolean): Promise<string | null> {
+export function openZonePicker(anchor: DOMRect, use24Hour: boolean): Effect.Effect<string | null> {
   return openPopup<string>((close) => <ZonePicker anchor={anchor} use24Hour={use24Hour} close={close} />)
 }
 
-export async function openICloudSetup(reconnect: Pick<Account, 'id' | 'email'>): Promise<Account | null> {
+export function openICloudSetup(reconnect: Pick<Account, 'id' | 'email'>): Effect.Effect<Account | null> {
   return openPopup<Account>((close) => (
     <FormDialog title="Reconnect iCloud" width="form" onClose={() => close(null)}>
       <ICloudForm
         reconnect={reconnect}
-        connect={async (email, password, id) => window.calendar.connectICloud(email, password, id)}
+        connect={(email, password, id) => calendar.connectICloud(email, password, id)}
         onConnected={close}
       />
     </FormDialog>
@@ -154,14 +155,18 @@ export async function openICloudSetup(reconnect: Pick<Account, 'id' | 'email'>):
 }
 
 /** Says that calendars on this Mac go away. Resolves with the account to add instead, or null for later. */
-export async function openMacRemovalNotice(): Promise<MoveTo | null> {
+export function openMacRemovalNotice(): Effect.Effect<MoveTo | null> {
   return openPopup<MoveTo>((close) => <MacRemovalNotice onAnswer={close} />)
 }
 
 /** Asks for the Google client ID and secret. Resolves with whether they were saved or removed, or null. */
-export async function openGoogleSetup(): Promise<GoogleSetupResult | null> {
-  const status = await window.calendar.googleClient()
-  return openPopup<GoogleSetupResult>((close) => (
-    <GoogleForm status={status} save={async (client) => window.calendar.saveGoogleClient(client)} close={close} />
-  ))
-}
+export const openGoogleSetup = (): Effect.Effect<GoogleSetupResult | null, RequestFailed> =>
+  calendar
+    .googleClient()
+    .pipe(
+      Effect.flatMap((status) =>
+        openPopup<GoogleSetupResult>((close) => (
+          <GoogleForm status={status} save={(client) => calendar.saveGoogleClient(client)} close={close} />
+        )),
+      ),
+    )

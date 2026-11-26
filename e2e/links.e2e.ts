@@ -17,7 +17,7 @@ test('opens an event from its link, also when no window is open', async ({ app, 
   const standup = await page.evaluate(async () => {
     const day = new Date()
     day.setHours(0, 0, 0, 0)
-    const { events } = await window.calendar.events(
+    const { events } = await window.e2eCalendar.events(
       day.toISOString(),
       new Date(day.getTime() + 86_400_000).toISOString(),
     )

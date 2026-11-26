@@ -16,7 +16,7 @@ export interface PendingDelete {
   /** Takes the waiting delete back. False when there was none. */
   undo: () => boolean
   /** Sends the waiting delete now, such as when the window closes. */
-  flush: () => Promise<void>
+  flush: Effect.Effect<void>
   /** Whether an event waits to be deleted. It is not drawn, as if it were gone. */
   hides: (event: CalendarEvent) => boolean
 }
@@ -35,11 +35,11 @@ export function createPendingDelete(delayMs: number): PendingDelete {
     taken?.timer.interruptUnsafe()
     return taken?.waiting ?? null
   }
-  const flush = async (): Promise<void> => Effect.runPromise(take()?.send ?? Effect.void)
+  const flush = Effect.suspend(() => take()?.send ?? Effect.void)
 
   return {
     hold(next) {
-      void flush()
+      Effect.runFork(flush)
       // Once the time is up the delete is no longer held, so nothing can take it back while it is sent.
       const timer = Effect.runFork(
         Effect.sleep(delayMs).pipe(

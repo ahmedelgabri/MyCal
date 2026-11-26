@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 
 import type { GoogleClientStatus } from '../../../shared/types'
-import { errorText } from '../../calendar-api'
+import { useLatestRun } from '../../dom-effects'
 import { Button } from '../Button'
 import { DialogActions } from '../Dialog'
 import { TextField } from '../Field'
@@ -60,7 +60,7 @@ export function GoogleForm({
   close,
 }: {
   status: GoogleClientStatus
-  save: (client: { id: string; secret: string } | null) => Promise<void>
+  save: (client: { id: string; secret: string } | null) => Effect.Effect<void, { message: string }>
   close: Close<GoogleSetupResult>
 }): JSX.Element {
   const [id, setId] = useState(status.clientId)
@@ -68,12 +68,13 @@ export function GoogleForm({
   const [error, setError] = useState<string | null>(null)
 
   /** Saves the client, or removes it with null, and closes; a failure stays in the form. */
-  const save = async (client: { id: string; secret: string } | null): Promise<void> =>
-    Effect.runPromise(
-      Effect.tryPromise(async () => store(client)).pipe(
+  const run = useLatestRun()
+  const save = (client: { id: string; secret: string } | null): void => {
+    run(
+      store(client).pipe(
         Effect.match({
           onFailure: (failure) => {
-            setError(errorText(failure.cause))
+            setError(failure.message)
           },
           onSuccess: () => {
             close(client === null ? 'removed' : 'saved')
@@ -81,6 +82,7 @@ export function GoogleForm({
         }),
       ),
     )
+  }
 
   const pasted = id.trim() !== '' && secret !== ''
   return (
@@ -97,7 +99,7 @@ export function GoogleForm({
         className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault()
-          void save({ id, secret })
+          save({ id, secret })
         }}
       >
         <ol className="m-0 grid list-none gap-3 p-0">
@@ -145,7 +147,7 @@ export function GoogleForm({
               look="quiet"
               className="mr-auto"
               onClick={() => {
-                void save(null)
+                save(null)
               }}
             >
               Remove

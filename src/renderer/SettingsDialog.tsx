@@ -6,6 +6,7 @@ import { useEffect, type JSX } from 'react'
 import { PROVIDER_LABELS } from '../shared/sources'
 import type { GoogleClientStatus, MacPlace } from '../shared/types'
 import { askMain } from './asked-list'
+import { calendar } from './calendar-api'
 import { openGoogleSetup } from './Dialogs'
 import { enableGuestSuggestions } from './GuestSuggestions'
 import { SettingsForm } from './kit/forms/SettingsForm'
@@ -14,6 +15,7 @@ import { openPopup } from './popup'
 import { registry } from './registry'
 import type { SettingsStore } from './settings'
 import { accountsAnswer, feedsAnswer, macAccountName, macCalendarsAnswer } from './sources'
+import { run } from './user-action'
 import { enableWorkspaceRooms } from './WorkspaceRooms'
 
 /** The place macOS gave, or null when it gave none. */
@@ -23,43 +25,50 @@ export const placeOf = ({ latitude, longitude }: MacPlace): { latitude: number; 
 function actionsFor(store: SettingsStore): SettingsActions {
   return {
     testNotification: () => {
-      void window.calendar.testNotification()
+      run(calendar.testNotification())
     },
     openNotificationSettings: () => {
-      void window.calendar.openNotificationSettings()
+      run(calendar.openNotificationSettings())
     },
-    enableGuestSuggestions: async () => enableGuestSuggestions(store),
-    enableWorkspaceRooms: async () => enableWorkspaceRooms(store),
+    enableGuestSuggestions: enableGuestSuggestions(store),
+    enableWorkspaceRooms: enableWorkspaceRooms(store),
     // A helper that fails is the same to the user as a "no": the switch goes back and says why.
-    setMacContactSuggestions: async (enabled) =>
-      (await window.calendar.setMacContactSuggestions(enabled).catch(() => 'denied' as const)) === 'granted',
+    setMacContactSuggestions: (enabled) =>
+      calendar.setMacContactSuggestions(enabled).pipe(
+        Effect.map((access) => access === 'granted'),
+        Effect.orElseSucceed(() => false),
+      ),
     openContactsPrivacySettings: () => {
-      void window.calendar.openContactsPrivacySettings()
+      run(calendar.openContactsPrivacySettings())
     },
-    setRealSun: async (enabled) => {
-      if (!enabled) {
-        // Off also forgets the place.
-        store.update({ realSun: false, sunPlace: null })
-        return true
-      }
-      const sunPlace = placeOf(await window.calendar.macPlace(true).catch(() => ({ access: 'denied' as const })))
-      store.update({ realSun: sunPlace !== null, sunPlace })
-      return sunPlace !== null
-    },
+    // Off also forgets the place.
+    setRealSun: (enabled) =>
+      enabled
+        ? calendar.macPlace(true).pipe(
+            Effect.map(placeOf),
+            Effect.orElseSucceed(() => null),
+            Effect.map((sunPlace) => {
+              store.update({ realSun: sunPlace !== null, sunPlace })
+              return sunPlace !== null
+            }),
+          )
+        : Effect.sync(() => {
+            store.update({ realSun: false, sunPlace: null })
+            return true
+          }),
     openLocationPrivacySettings: () => {
-      void window.calendar.openLocationPrivacySettings()
+      run(calendar.openLocationPrivacySettings())
     },
     openGoogleSetup: () => {
-      void openGoogleSetup()
+      run(openGoogleSetup())
     },
     copyDebugInfo: () => {
-      void window.calendar.copyDebugInfo()
+      run(calendar.copyDebugInfo())
     },
-    checkForUpdate: async () =>
-      window.calendar.checkForUpdate().then(
-        (update) => (update ? `MyCal ${update.version} is out.` : 'Up to date.'),
-        () => 'MyCal could not look. Try again later.',
-      ),
+    checkForUpdate: calendar.checkForUpdate().pipe(
+      Effect.map((update) => (update ? `MyCal ${update.version} is out.` : 'Up to date.')),
+      Effect.orElseSucceed(() => 'MyCal could not look. Try again later.'),
+    ),
   }
 }
 
@@ -79,7 +88,7 @@ function useAccountLines({ removeAccount, removeFeed }: AccountActions): Account
   const accounts = useAtomValue(accountsAnswer)?.accounts ?? []
   const mac = useAtomValue(macCalendarsAnswer)?.calendars ?? []
   const feeds = useAtomValue(feedsAnswer) ?? []
-  const [first = '', ...others] = [...new Set(mac.map((calendar) => macAccountName(calendar.account)))]
+  const [first = '', ...others] = [...new Set(mac.map(({ account }) => macAccountName(account)))]
   return [
     ...accounts.map((account) => ({
       name: account.email,
@@ -99,7 +108,7 @@ function useAccountLines({ removeAccount, removeFeed }: AccountActions): Account
             action: {
               label: 'Open macOS settings',
               run: (): void => {
-                void window.calendar.openMacPrivacySettings()
+                run(calendar.openMacPrivacySettings())
               },
             },
           },
@@ -119,9 +128,9 @@ function useAccountLines({ removeAccount, removeFeed }: AccountActions): Account
 }
 
 /** MyCal's Google project. It can change outside Settings too, from "Add an account". */
-const googleClientAtom = Atom.keepAlive(Atom.make(askMain(async () => window.calendar.googleClient())))
+const googleClientAtom = Atom.keepAlive(Atom.make(askMain(calendar.googleClient())))
 /** The MyCal that runs, asked once: Settings and the update banner show it. */
-export const versionAtom = Atom.keepAlive(Atom.make(askMain(async () => window.calendar.appVersion())))
+export const versionAtom = Atom.keepAlive(Atom.make(askMain(calendar.appVersion())))
 // Asked again while Settings shows, when the window comes back into view.
 const shownGoogleClient = Atom.refreshOnWindowFocus(googleClientAtom)
 
@@ -167,8 +176,8 @@ function SettingsDialog({
       actions={{
         ...actions,
         openGoogleSetup: () => {
-          void Effect.runPromise(
-            Effect.promise(openGoogleSetup).pipe(
+          run(
+            openGoogleSetup().pipe(
               Effect.flatMap((result) =>
                 Effect.sync(() => {
                   // The row shows the client ID, so it is read again once the form closes.
@@ -196,14 +205,16 @@ let isOpen = false
 export function openSettings(store: SettingsStore, accountActions: AccountActions): void {
   if (isOpen) return
   isOpen = true
-  void openPopup<never>((close) => (
-    <SettingsDialog
-      store={store}
-      accountActions={accountActions}
-      onClose={() => {
-        isOpen = false
-        close(null)
-      }}
-    />
-  ))
+  run(
+    openPopup<never>((close) => (
+      <SettingsDialog
+        store={store}
+        accountActions={accountActions}
+        onClose={() => {
+          isOpen = false
+          close(null)
+        }}
+      />
+    )),
+  )
 }

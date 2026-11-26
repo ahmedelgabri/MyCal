@@ -44,7 +44,7 @@ interface SourceLabel {
 export interface PopoverAction {
   id: 'edit' | 'delete' | 'block' | 'remove-block'
   label: string
-  run: () => Promise<void>
+  run: () => void
 }
 
 /** What the details need from the app: names and colors of calendars, and what the buttons do. */
@@ -168,7 +168,7 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
     ...(openIn === undefined ? [] : [{ id: OPEN_IN, label: `Open in ${openIn}` }]),
   ]
   const run = (id: string): void => {
-    void actions.find((action) => action.id === id)?.run()
+    actions.find((action) => action.id === id)?.run()
   }
   const choose = (id: string): void => {
     if (id === WITH_A_NOTE) options.onReply(event, 'declined', true)
