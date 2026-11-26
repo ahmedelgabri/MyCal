@@ -1,6 +1,6 @@
 import { desktop, eventDetails, expect, pickInMenuBar, signIn, test } from './app'
 
-test('shows the next event in the menu bar, opens one from its menu, and leaves out a calendar', async ({
+test('shows the next event in the menu bar, opens one from its menu, and leaves out hidden calendars', async ({
   app,
   page,
   google,
@@ -22,7 +22,13 @@ test('shows the next event in the menu bar, opens one from its menu, and leaves 
   await expect(eventDetails(page).getByRole('heading', { name: 'Review' })).toBeVisible()
   await page.keyboard.press('Escape')
 
-  await page.locator('[data-source-id$="/e2e@example.com"]').click({ button: 'right' })
+  const own = page.locator('[data-source-id$="/e2e@example.com"]')
+  await own.getByRole('checkbox').click()
+  await expect.poll(async () => (await desktop(app)).menuBar.title).toBe('')
+  await own.getByRole('checkbox').click()
+  await expect.poll(async () => (await desktop(app)).menuBar.title).toMatch(/^Review in/u)
+
+  await own.click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Hide from menu bar' }).click()
   await expect.poll(async () => (await desktop(app)).menuBar).toEqual({ title: '', items: [] })
 })

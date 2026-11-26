@@ -4,7 +4,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 ## 2026-11-26: The next event shows in the menu bar
 
-**Decision.** The main process shows the next event of today by the menu bar icon, as "Title in 12 min", and today's events that have not ended in the icon's menu. It leaves out declined events, working locations and blocks; all-day events are in the menu only when Settings says so. A calendar's "Hide from menu bar" in the sidebar leaves its events out, as "Turn notifications off" does for alerts. The choices are kept in the profile, so they hold at a start at login without a window.
+**Decision.** The main process shows the next event of today by the menu bar icon, as "Title in 12 min", and today's events that have not ended in the icon's menu. It leaves out declined events, working locations and blocks; all-day events are in the menu only when Settings says so. A calendar hidden in the sidebar is left out, and so is one with "Hide from menu bar" in its sidebar menu, as "Turn notifications off" does for alerts. The choices are kept in the profile, so they hold at a start at login without a window.
 
 **Why.** MyCal runs in the menu bar after ⌘Q, so the next event is in view without the window. Choosing the calendars where they are already managed needs no new screen.
 

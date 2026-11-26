@@ -13,7 +13,7 @@ import { createRoot } from 'react-dom/client'
 import { readEventLink } from '../shared/event-links'
 import { runLatest } from '../shared/run-latest'
 import { isFeedSource, isICloudSource } from '../shared/sources'
-import type { CalendarEvent, ImportFile, SyncStatus } from '../shared/types'
+import type { CalendarEvent, ImportFile, MenuBarPrefs, SyncStatus } from '../shared/types'
 import { openAccountFlow } from './AccountFlow'
 import { App, type ToastState } from './App'
 import { calendar, type RequestFailed } from './calendar-api'
@@ -60,6 +60,13 @@ const sources = createSources()
 
 const settings = createSettingsStore()
 
+/** The menu bar leaves out the calendars hidden in the sidebar, and those taken out of the menu bar. */
+const menuBarPrefs = (now: Settings): MenuBarPrefs => ({
+  hidden: [...new Set([...now.menuBarHidden, ...registry.get(sources.hidden)])],
+  allDay: now.menuBarAllDay,
+  use24Hour: now.use24Hour,
+})
+
 /** Settings the main process acts on: the appearance, notifications and the app menu's keys. */
 function applyToMainProcess(): void {
   const now = settings.get()
@@ -72,7 +79,7 @@ function applyToMainProcess(): void {
         calendar.setWorkspaceRooms(now.workspaceRooms),
         calendar.setFeedRefreshMinutes(now.feedRefreshMinutes),
         calendar.setNotifications({ enabled: now.notifications, muted: now.mutedCalendars, use24Hour: now.use24Hour }),
-        calendar.setMenuBar({ hidden: now.menuBarHidden, allDay: now.menuBarAllDay, use24Hour: now.use24Hour }),
+        calendar.setMenuBar(menuBarPrefs(now)),
         calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(now.shortcuts))),
       ],
       { concurrency: 'unbounded', discard: true },
@@ -580,9 +587,11 @@ calendar.onShowEvent(() => {
 registry.subscribe(sources.order, () => {
   view.redraw()
 })
-// Showing or hiding a calendar draws the calendar again from the events it already has.
+// Showing or hiding a calendar draws the calendar again from the events it already has, and the menu bar
+// follows.
 registry.subscribe(sources.hidden, () => {
   view.redraw()
+  run(calendar.setMenuBar(menuBarPrefs(settings.get())))
 })
 
 /** An action of the window to its end: a cancel stops it quietly, and a failure shows in the toast. */
