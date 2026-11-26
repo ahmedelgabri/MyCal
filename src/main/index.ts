@@ -1,7 +1,7 @@
 import os from 'node:os'
 import path from 'node:path'
 
-import { Effect } from 'effect'
+import { Effect, Fiber } from 'effect'
 import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
 
 import { showDockIcon, showMenuBarIcon } from './brand'
@@ -24,17 +24,17 @@ if (testMode) {
 }
 
 /** Links leave the app through the default browser, except in tests, where nothing may open outside. */
-async function openExternal(url: string): Promise<void> {
-  if (testMode === null) await shell.openExternal(url)
+function openExternal(url: string): void {
+  if (testMode === null) void Effect.runPromise(Effect.promise(async () => shell.openExternal(url)))
 }
 
 function isSafeExternalUrl(url: string): boolean {
   return URL.canParse(url) && SAFE_PROTOCOLS.has(new URL(url).protocol)
 }
 
-async function createWindow(): Promise<void> {
+const createWindow = Effect.gen(function* () {
   const stateFile = path.join(app.getPath('userData'), 'window-state.json')
-  const saved = await Effect.runPromise(loadWindowState(stateFile))
+  const saved = yield* loadWindowState(stateFile)
   const bounds = saved
     ? fitToDisplays(
         saved.bounds,
@@ -64,13 +64,13 @@ async function createWindow(): Promise<void> {
   // Event details come from other people's invitations, so their links are untrusted.
   // Only web and mail links leave the app, and only through the default browser or mail app.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isSafeExternalUrl(url)) void openExternal(url)
+    if (isSafeExternalUrl(url)) openExternal(url)
     return { action: 'deny' }
   })
   // A plain link click would otherwise replace the app's own page.
   win.webContents.on('will-navigate', (event, url) => {
     event.preventDefault()
-    if (isSafeExternalUrl(url)) void openExternal(url)
+    if (isSafeExternalUrl(url)) openExternal(url)
   })
 
   // MyCal always opens maximized; the remembered bounds are where the window goes when un-maximized.
@@ -84,22 +84,28 @@ async function createWindow(): Promise<void> {
   } else {
     void win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'))
   }
-}
+})
 
 // The window is made after its saved size is read. A second ask in that moment waits for the same window.
-let creating: Promise<void> | undefined
-async function newWindow(): Promise<void> {
-  creating ??= createWindow().finally(() => {
-    creating = undefined
-  })
-  return creating
-}
+let creating: Fiber.Fiber<void> | undefined
+const newWindow = Effect.suspend(() => {
+  creating ??= Effect.runFork(
+    createWindow.pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          creating = undefined
+        }),
+      ),
+    ),
+  )
+  return Fiber.join(creating)
+})
 
 /** Brings the window to the front, or opens it again after it was closed. */
 function openWindow(): void {
   const [win] = BrowserWindow.getAllWindows()
   if (!win) {
-    void newWindow()
+    void Effect.runPromise(newWindow)
     return
   }
   if (win.isMinimized()) win.restore()
@@ -117,9 +123,9 @@ app.on('open-url', (event, url) => {
   openedLink.give(url)
 })
 
-async function start(): Promise<void> {
-  await app.whenReady()
-  await registerIpc(testMode, openWindow)
+const start = Effect.gen(function* () {
+  yield* Effect.promise(async () => app.whenReady())
+  yield* registerIpc(testMode, openWindow)
   installMenu()
   // "About MyCal" shows MyCal's version; under `pnpm dev` it would show Electron's.
   app.setAboutPanelOptions({ applicationName: 'MyCal', applicationVersion: app.getVersion() })
@@ -130,12 +136,12 @@ async function start(): Promise<void> {
   }
   // Opened by macOS at login, MyCal starts in the menu bar only.
   const atLogin = testMode === null && app.getLoginItemSettings().wasOpenedAtLogin
-  if (!atLogin) await newWindow()
+  if (!atLogin) yield* newWindow
   app.on('activate', openWindow)
-}
+})
 
-// oxlint-disable-next-line unicorn/prefer-top-level-await -- Electron fires `ready` only after the entry module finishes evaluating, so awaiting it at the top level hangs.
-void start()
+// Not awaited: Electron fires `ready` only after the entry module finishes evaluating.
+void Effect.runPromise(start)
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

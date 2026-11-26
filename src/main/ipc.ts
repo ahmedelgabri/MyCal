@@ -121,575 +121,581 @@ const canWaitForICloud = (fields: EventFields): boolean =>
  * Builds the services, starts their timers, and answers every channel through one runtime. The runtime
  * ends when MyCal quits, after what waits was sent, and ends the timers and the helper's watcher with it.
  */
-export async function registerIpc(testMode: TestMode | null, openWindow: () => void): Promise<void> {
-  const runtime = ManagedRuntime.make(mainLayer(testMode))
-  const services = await runtime.context()
-  const problems = Context.get(services, Problems)
-  const signals = Context.get(services, Signals)
-  const eventStore = Context.get(services, EventDb)
-  const googleClient = Context.get(services, GoogleClientFile)
-  const desktop = Context.get(services, DesktopActions)
-  const signIn = Context.get(services, SignIn)
-  const links = Context.get(services, BlockLinks)
-  const mac = Context.get(services, MacHelper)
-  const accounts = Context.get(services, Accounts)
-  const writerFor = Context.get(services, Writers)
-  const blocks = Context.get(services, Blocks)
-  const writes = Context.get(services, Writes)
-  const feeds = Context.get(services, Feeds)
-  const alerts = Context.get(services, AlertTimers)
+export const registerIpc = (testMode: TestMode | null, openWindow: () => void): Effect.Effect<void, StoreFailed> =>
+  Effect.gen(function* () {
+    const runtime = ManagedRuntime.make(mainLayer(testMode))
+    const services = yield* runtime.contextEffect
+    const problems = Context.get(services, Problems)
+    const signals = Context.get(services, Signals)
+    const eventStore = Context.get(services, EventDb)
+    const googleClient = Context.get(services, GoogleClientFile)
+    const desktop = Context.get(services, DesktopActions)
+    const signIn = Context.get(services, SignIn)
+    const links = Context.get(services, BlockLinks)
+    const mac = Context.get(services, MacHelper)
+    const accounts = Context.get(services, Accounts)
+    const writerFor = Context.get(services, Writers)
+    const blocks = Context.get(services, Blocks)
+    const writes = Context.get(services, Writes)
+    const feeds = Context.get(services, Feeds)
+    const alerts = Context.get(services, AlertTimers)
 
-  /** Runs an effect that no one waits for. What goes wrong in it goes to problems.log. */
-  const background = (effect: Effect.Effect<unknown, unknown>): void => {
-    runtime.runFork(reported(effect))
-  }
-  /**
-   * Answers a request from the window. Its arguments are checked first: ones that do not fit are a bug in
-   * the window, a defect that goes to problems.log.
-   */
-  const handle = <K extends Request, A, E>(
-    name: K,
-    answer: (...args: Parameters<CalendarApi[K]>) => Effect.Effect<A, E>,
-  ): void => {
-    const checked = Schema.decodeUnknownEffect(REQUEST_ARGS[name])
-    ipcMain.handle(channels[name], async (_event, ...args: unknown[]) =>
-      runtime.runPromise(
-        checked(args).pipe(
-          (decoded) =>
-            name === 'connectICloud'
-              ? decoded.pipe(Effect.mapError(() => new InvalidInput({ message: 'Invalid iCloud sign-in details.' })))
-              : decoded.pipe(Effect.orDie),
-          Effect.flatMap((given) => answer(...given)),
-          // A file MyCal cannot read or write is for the problem report, as it was when it threw.
-          Effect.tapError((error) =>
-            error instanceof StoreFailed ? Effect.sync(() => problems.add(`Store: ${error.message}`)) : Effect.void,
+    /** Runs an effect that no one waits for. What goes wrong in it goes to problems.log. */
+    const background = (effect: Effect.Effect<unknown, unknown>): void => {
+      runtime.runFork(reported(effect))
+    }
+    /**
+     * Answers a request from the window. Its arguments are checked first: ones that do not fit are a bug in
+     * the window, a defect that goes to problems.log.
+     */
+    const handle = <K extends Request, A, E>(
+      name: K,
+      answer: (...args: Parameters<CalendarApi[K]>) => Effect.Effect<A, E>,
+    ): void => {
+      const checked = Schema.decodeUnknownEffect(REQUEST_ARGS[name])
+      ipcMain.handle(channels[name], async (_event, ...args: unknown[]) =>
+        runtime.runPromise(
+          checked(args).pipe(
+            (decoded) =>
+              name === 'connectICloud'
+                ? decoded.pipe(Effect.mapError(() => new InvalidInput({ message: 'Invalid iCloud sign-in details.' })))
+                : decoded.pipe(Effect.orDie),
+            Effect.flatMap((given) => answer(...given)),
+            // A file MyCal cannot read or write is for the problem report, as it was when it threw.
+            Effect.tapError((error) =>
+              error instanceof StoreFailed ? Effect.sync(() => problems.add(`Store: ${error.message}`)) : Effect.void,
+            ),
+            Effect.map((value): Answer<A> => ({ ok: true, value })),
+            // A defect still rejects, and goes to problems.log.
+            Effect.catch((error) => Effect.succeed<Answer<A>>({ ok: false, error: sendable(error) })),
+            Effect.withErrorReporting({ defectsOnly: true }),
           ),
-          Effect.map((value): Answer<A> => ({ ok: true, value })),
-          // A defect still rejects, and goes to problems.log.
-          Effect.catch((error) => Effect.succeed<Answer<A>>({ ok: false, error: sendable(error) })),
-          Effect.withErrorReporting({ defectsOnly: true }),
         ),
-      ),
-    )
-  }
+      )
+    }
 
-  // The events MyCal holds changed: the window draws them again, and the alert timers follow.
-  signals.on('eventsChanged', () => {
-    send(channels.onEventsChanged)
-    background(alerts.replan)
-  })
-  signals.on('accountsChanged', () => {
-    send(channels.onAccountsChanged)
-  })
-  signals.on('syncStatus', (status) => {
-    send(channels.onSyncStatus, status)
-    if (status.state !== 'ok') problems.add(`Sync ${status.state}: ${status.message}`)
-    // An account answered again: send what the user changed in the meantime.
-    if (status.state === 'ok') background(writes.drain)
-  })
-  signals.on('feedsChanged', () => {
-    send(channels.onFeedsChanged)
-  })
-  signals.on('notice', notice)
-  signals.on('showEvent', () => {
-    openWindow()
-    // A window that is open asks for the event now; one that just opened asks when it has loaded.
-    send(channels.onShowEvent)
-  })
-
-  // The runtime fails when the event store cannot be opened.
-  let feedBeat: Fiber.Fiber<void, StoreFailed> | undefined
-  const fetchFeedsEvery = (minutes: number): void => {
-    feedBeat?.interruptUnsafe()
-    feedBeat = runtime.runFork(every(testMode ? TEST_SYNC_MS : minutes * 60_000, feeds.refresh()))
-  }
-  fetchFeedsEvery(Number((await runtime.runPromise(eventStore.setting(FEED_MINUTES))) ?? DEFAULT_FEED_MINUTES))
-  background(feeds.refresh())
-
-  // One fill at a time. It skips what is fresh, so it is asked for often: whenever the window lists the
-  // accounts, and on a timer, which keeps the store current while MyCal runs without a window.
-  const filling = Semaphore.makeUnsafe(1)
-  const fill = Semaphore.withPermitsIfAvailable(filling, 1, accounts.fillStore())
-  const fillStore = (): void => {
-    background(fill)
-  }
-  runtime.runFork(every(FILL_CHECK_MS, fill))
-  // Between fills, each calendar is asked only for what changed. That keeps events made elsewhere, and
-  // their alerts, current while MyCal has no window.
-  runtime.runFork(every(testMode ? TEST_SYNC_MS : SYNC_MS, accounts.syncChanges()))
-  handle('listAccounts', () => accounts.list().pipe(Effect.tap(() => Effect.sync(fillStore))))
-  handle('addAccount', (provider: Provider) => accounts.add(provider))
-  const afterReconnect = (): void => {
-    background(writes.drain)
-    fillStore()
-    background(accounts.syncChanges())
-  }
-  handle('connectICloud', (email, password, reconnectId) =>
-    accounts
-      .connectICloud(email, password, reconnectId)
-      .pipe(Effect.tap(() => Effect.sync(reconnectId === undefined ? fillStore : afterReconnect))),
-  )
-  handle('removeAccount', (id: string) =>
-    Effect.gen(function* () {
-      yield* accounts.remove(id)
-      yield* writes.forget(id)
-      yield* links.removeAccount(id)
-    }),
-  )
-  handle('reconnectAccount', (id: string) => accounts.reconnect(id).pipe(Effect.tap(() => Effect.sync(afterReconnect))))
-  handle('macCalendars', () => mac.calendars())
-  // A change made in macOS Calendar, or by a sync of one of its accounts, shows in the window at once.
-  const watchMac = mac.watch(() => {
-    // The change can be a calendar as well as an event, so the window reads both again.
-    send(channels.onMacCalendarsChanged)
-    signals.emit('eventsChanged')
-  })
-  background(watchMac)
-  handle('requestMacAccess', () => mac.requestAccess().pipe(Effect.tap(() => watchMac)))
-  handle('openMacPrivacySettings', () => desktop.open(MAC_PRIVACY_SETTINGS))
-
-  // Writes left from the last run, and a retry for those that wait for a connection.
-  background(writes.drain)
-
-  // A delete that waits for "Undo", and the changes in the queue, go out before MyCal quits. A slow or
-  // missing connection holds the quit for a few seconds at most; what is left goes out at the next start.
-  // Then the runtime ends, and with it the timers, the alerts and the helper's watcher.
-  let quitting = false
-  app.on('before-quit', (event) => {
-    if (quitting) return
-    quitting = true
-    event.preventDefault()
-    const sendWhatWaits = windowSent.pipe(Effect.andThen(writes.drain), Effect.timeout(QUIT_WAIT_MS), Effect.ignore)
-    const end = Effect.promise(async () => runtime.dispose()).pipe(Effect.timeout(DISPOSE_WAIT_MS), Effect.ignore)
-    void runtime
-      .runPromise(sendWhatWaits)
-      .then(async () => Effect.runPromise(end))
-      .finally(() => {
-        app.quit()
-      })
-  })
-  runtime.runFork(every(RETRY_WRITES_MS, writes.drain))
-
-  // Timers stand still while the Mac sleeps. At wake, send what waits, fill the store if it is due and
-  // have the window look for changes, instead of leaving each to its next turn.
-  // A refresh by hand does the same. The window shows that it runs, so this ends when the accounts and
-  // the links have answered. A failure there is for the next turn; a defect goes to problems.log.
-  const catchUp = Effect.gen(function* () {
-    fillStore()
-    signals.emit('eventsChanged')
-    yield* Effect.all(
-      [
-        // A store failure in the queue is for problems.log, as when the drain ran beside the refresh.
-        reported(writes.drain),
-        reported(accounts.syncChanges(true), { defectsOnly: true }),
-        reported(feeds.refresh(), { defectsOnly: true }),
-      ],
-      { concurrency: 'unbounded', discard: true },
-    )
-  })
-  powerMonitor.on('resume', () => {
-    background(catchUp)
-  })
-  handle('refresh', () => catchUp)
-
-  const iCloudBase = (
-    sourceId: string,
-    id: string,
-    revision: string | undefined,
-    action: 'edit' | 'delete',
-  ): Effect.Effect<{ uid: string; title: string } | null, StoreFailed> =>
-    eventStore.cachedEvent(sourceId, id).pipe(
-      Effect.map((event) => {
-        if (event === null || event.uid === undefined || !strong(revision ?? null) || event.revision !== revision)
-          return null
-        if (event.recurring || event.scheduling !== false) return null
-        if (!(action === 'edit' ? event.editable : event.deletable === true)) return null
-        return { uid: event.uid, title: event.title }
-      }),
-    )
-
-  handle('dismissWriteIssue', (key) => writes.dismissIssue(key))
-  handle('createEvent', (sourceId: string, fields: EventFields) =>
-    Effect.gen(function* () {
-      if (isMacSource(sourceId)) return yield* mac.createEvent(sourceId, fields)
-      const icloud = isICloudSource(sourceId)
-      if (icloud && !canWaitForICloud(fields)) return yield* accounts.createEvent(sourceId, fields)
-      const uid = randomUUID()
-      const write: PendingWrite = {
-        kind: 'create',
-        sourceId,
-        tempId: `pending-${uid.replaceAll('-', '')}`,
-        fields,
-        ...(icloud ? { icloud: { uid } } : {}),
-      }
-      yield* writes.add(write)
-      const [created] = withPendingWrites([], [write])
-      if (!created) return yield* Effect.die(new Error('The event could not be queued.'))
-      return created
-    }),
-  )
-  handle('chooseImportFile', () =>
-    Effect.gen(function* () {
-      const [win] = BrowserWindow.getAllWindows()
-      const options: OpenDialogOptions = {
-        properties: ['openFile'],
-        filters: [{ name: 'Calendar files', extensions: ['ics'] }],
-      }
-      const { filePaths } = yield* Effect.tryPromise({
-        try: async () => (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options)),
-        catch: (error) => new DesktopFailed({ message: errorMessage(error) }),
-      })
-      const [file] = filePaths
-      return file === undefined ? null : yield* readImportFile(file)
-    }),
-  )
-  handle('readImport', (name: string, text: string) => importOf(name, text))
-  handle('takeImportFile', () => takeOpenedFile)
-  openedFile.onGiven(() => {
-    openWindow()
-    send(channels.onImportFile)
-  })
-  handle('takeOpenedLink', () => Effect.sync(() => openedLink.take() ?? null))
-  openedLink.onGiven(() => {
-    openWindow()
-    // As for a notification: an open window asks for the link now, one that just opened when it has loaded.
-    send(channels.onShowEvent)
-  })
-  const importToMac = (sourceId: string, event: ImportedEvent): Effect.Effect<void, NotSupported | HelperError> =>
-    Effect.gen(function* () {
-      const { series } = event
-      if (series && !series.rule) {
-        return yield* new NotSupported({
-          message: 'It repeats in a way that MyCal cannot write to a calendar on this Mac.',
-        })
-      }
-      const created = yield* mac.createEvent(sourceId, {
-        title: event.title,
-        start: event.start,
-        end: event.end,
-        allDay: event.allDay,
-        busy: event.busy,
-        ...(event.location === undefined ? {} : { location: event.location }),
-        ...(event.description === undefined ? {} : { description: event.description }),
-        ...(series?.rule ? { repeat: series.rule } : {}),
-      })
-      // EventKit takes a rule, not the days a series leaves out; those are taken out one by one.
-      return yield* Effect.forEach(series?.skipped ?? [], (start) => mac.deleteEvent(created.id, start, 'this'), {
-        discard: true,
-      })
+    // The events MyCal holds changed: the window draws them again, and the alert timers follow.
+    signals.on('eventsChanged', () => {
+      send(channels.onEventsChanged)
+      background(alerts.replan)
     })
-  handle('importEvents', (sourceId: string, events: ImportedEvent[], again: string[]) =>
-    Effect.gen(function* () {
-      const result: ImportResult = { imported: 0, failed: [] }
-      // One at a time: an account limits how fast it takes writes.
-      yield* Effect.forEach(
-        events,
-        (event) =>
-          Effect.suspend((): Effect.Effect<void, unknown> =>
-            isMacSource(sourceId)
-              ? importToMac(sourceId, event)
-              : accounts.importEvent(sourceId, event, !again.includes(event.uid)),
-          ).pipe(
-            Effect.matchCause({
-              onSuccess: () => {
-                result.imported += 1
-              },
-              onFailure: (cause) => {
-                result.failed.push({ title: event.title, message: errorMessage(Cause.squash(cause)) })
-              },
-            }),
-          ),
-        { discard: true },
-      )
-      signals.emit('eventsChanged')
-      return result
-    }),
-  )
-  handle('updateEvent', (change: EventChange) =>
-    Effect.gen(function* () {
-      if (isICloudSource(change.sourceId)) {
-        const base =
-          canWaitForICloud(change.fields) && canWaitForICloud(change.previous)
-            ? yield* iCloudBase(change.sourceId, change.id, change.revision, 'edit')
-            : null
-        if (base === null) {
-          yield* accounts.updateEvent(change)
-          return yield* blocks.follow(change)
-        }
-        yield* writes.add({ kind: 'update', change, icloud: base })
-        return []
-      }
-      if (!isMacSource(change.sourceId)) {
-        yield* writes.add({ kind: 'update', change })
-        return []
-      }
-      const id = yield* mac.updateEvent(change)
-      const warnings = yield* blocks.follow(change)
-      // The ID of a Mac occurrence ends in its start, so a move gives it a new one, and its blocks must stay
-      // linked to it. For a series the helper answers with the series' first event: the moved occurrence's
-      // new ID is its own identifier and its new start.
-      const moved = change.scope === 'this' ? id : occurrenceId(change.id, change.fields.start)
-      if (moved !== change.id) yield* links.renameSource(change, { sourceId: change.sourceId, id: moved })
-      return warnings
-    }),
-  )
-  handle(
-    'deleteEvent',
-    (sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean, revision?: string) =>
+    signals.on('accountsChanged', () => {
+      send(channels.onAccountsChanged)
+    })
+    signals.on('syncStatus', (status) => {
+      send(channels.onSyncStatus, status)
+      if (status.state !== 'ok') problems.add(`Sync ${status.state}: ${status.message}`)
+      // An account answered again: send what the user changed in the meantime.
+      if (status.state === 'ok') background(writes.drain)
+    })
+    signals.on('feedsChanged', () => {
+      send(channels.onFeedsChanged)
+    })
+    signals.on('notice', notice)
+    signals.on('showEvent', () => {
+      openWindow()
+      // A window that is open asks for the event now; one that just opened asks when it has loaded.
+      send(channels.onShowEvent)
+    })
+
+    // The runtime fails when the event store cannot be opened.
+    let feedBeat: Fiber.Fiber<void, StoreFailed> | undefined
+    const fetchFeedsEvery = (minutes: number): void => {
+      feedBeat?.interruptUnsafe()
+      feedBeat = runtime.runFork(every(testMode ? TEST_SYNC_MS : minutes * 60_000, feeds.refresh()))
+    }
+    fetchFeedsEvery(Number((yield* eventStore.setting(FEED_MINUTES)) ?? DEFAULT_FEED_MINUTES))
+    background(feeds.refresh())
+
+    // One fill at a time. It skips what is fresh, so it is asked for often: whenever the window lists the
+    // accounts, and on a timer, which keeps the store current while MyCal runs without a window.
+    const filling = Semaphore.makeUnsafe(1)
+    const fill = Semaphore.withPermitsIfAvailable(filling, 1, accounts.fillStore())
+    const fillStore = (): void => {
+      background(fill)
+    }
+    runtime.runFork(every(FILL_CHECK_MS, fill))
+    // Between fills, each calendar is asked only for what changed. That keeps events made elsewhere, and
+    // their alerts, current while MyCal has no window.
+    runtime.runFork(every(testMode ? TEST_SYNC_MS : SYNC_MS, accounts.syncChanges()))
+    handle('listAccounts', () => accounts.list().pipe(Effect.tap(() => Effect.sync(fillStore))))
+    handle('addAccount', (provider: Provider) => accounts.add(provider))
+    const afterReconnect = (): void => {
+      background(writes.drain)
+      fillStore()
+      background(accounts.syncChanges())
+    }
+    handle('connectICloud', (email, password, reconnectId) =>
+      accounts
+        .connectICloud(email, password, reconnectId)
+        .pipe(Effect.tap(() => Effect.sync(reconnectId === undefined ? fillStore : afterReconnect))),
+    )
+    handle('removeAccount', (id: string) =>
       Effect.gen(function* () {
-        if (isMacSource(sourceId)) {
-          yield* mac.deleteEvent(id, start, scope)
-          return yield* blocks.forget({ sourceId, id }, start)
-        }
-        const direct = isICloudSource(sourceId)
-        const icloud = direct && notifyGuests !== true ? yield* iCloudBase(sourceId, id, revision, 'delete') : null
-        if (direct && icloud === null) {
-          yield* accounts.deleteEvent(sourceId, id, scope, notifyGuests, revision)
-          return yield* blocks.forget({ sourceId, id }, start)
-        }
-        yield* writes.add({
-          kind: 'delete',
-          sourceId,
-          id,
-          start,
-          scope,
-          ...(notifyGuests === true ? { notifyGuests } : {}),
-          ...(icloud === null ? {} : { icloud, revision }),
-        })
-        return []
+        yield* accounts.remove(id)
+        yield* writes.forget(id)
+        yield* links.removeAccount(id)
       }),
-  )
-  handle('setContactSuggestions', (enabled: boolean) => accounts.setContactSuggestions(enabled))
-  handle('setWorkspaceRooms', (enabled: boolean) => accounts.setWorkspaceRooms(enabled))
-  // A search waits for an answer from macOS that is still to come: the window asks again at each start,
-  // and a guest typed meanwhile would find no one on this Mac.
-  let contactsAsked: Fiber.Fiber<MacAccess, HelperError> | undefined
-  handle('setMacContactSuggestions', (enabled: boolean) =>
-    Effect.gen(function* () {
-      const asking = yield* Effect.forkDetach(mac.contactsAccess(enabled))
-      contactsAsked = asking
-      const access = yield* Fiber.join(asking)
-      yield* eventStore.saveSetting(MAC_CONTACTS, enabled && access === 'granted' ? 'on' : 'off')
-      return access
-    }),
-  )
-  handle('openContactsPrivacySettings', () => desktop.open(MAC_CONTACTS_SETTINGS))
-  // Read when asked for and never stored by the main process: the window keeps it with the sky's setting.
-  handle('macPlace', (shouldAsk: boolean) => mac.place(shouldAsk))
-  handle('openLocationPrivacySettings', () => desktop.open(MAC_LOCATION_SETTINGS))
-  handle('searchContacts', (text: string) =>
-    Effect.gen(function* () {
-      if (contactsAsked) yield* Fiber.await(contactsAsked)
-      const fromAccounts = yield* accounts.searchContacts(text)
-      if ((yield* eventStore.setting(MAC_CONTACTS)) !== 'on' || text.trim() === '') return fromAccounts
-      // Contacts on this Mac are read when asked for and never stored by MyCal.
-      const fromMac = yield* mac.searchContacts(text.trim(), MAX_SUGGESTIONS).pipe(
-        Effect.withErrorReporting({ defectsOnly: true }),
-        Effect.catchCause(() => Effect.succeed<Contact[]>([])),
+    )
+    handle('reconnectAccount', (id: string) =>
+      accounts.reconnect(id).pipe(Effect.tap(() => Effect.sync(afterReconnect))),
+    )
+    handle('macCalendars', () => mac.calendars())
+    // A change made in macOS Calendar, or by a sync of one of its accounts, shows in the window at once.
+    const watchMac = mac.watch(() => {
+      // The change can be a calendar as well as an event, so the window reads both again.
+      send(channels.onMacCalendarsChanged)
+      signals.emit('eventsChanged')
+    })
+    background(watchMac)
+    handle('requestMacAccess', () => mac.requestAccess().pipe(Effect.tap(() => watchMac)))
+    handle('openMacPrivacySettings', () => desktop.open(MAC_PRIVACY_SETTINGS))
+
+    // Writes left from the last run, and a retry for those that wait for a connection.
+    background(writes.drain)
+
+    // A delete that waits for "Undo", and the changes in the queue, go out before MyCal quits. A slow or
+    // missing connection holds the quit for a few seconds at most; what is left goes out at the next start.
+    // Then the runtime ends, and with it the timers, the alerts and the helper's watcher.
+    let quitting = false
+    app.on('before-quit', (event) => {
+      if (quitting) return
+      quitting = true
+      event.preventDefault()
+      const sendWhatWaits = windowSent.pipe(Effect.andThen(writes.drain), Effect.timeout(QUIT_WAIT_MS), Effect.ignore)
+      void Effect.runPromise(
+        Effect.promise(async () => runtime.runPromise(sendWhatWaits)).pipe(
+          Effect.andThen(runtime.disposeEffect.pipe(Effect.timeout(DISPOSE_WAIT_MS), Effect.ignore)),
+          Effect.ensuring(Effect.sync(() => app.quit())),
+        ),
       )
-      const known = new Set(fromAccounts.map((contact) => contact.email))
-      return [...fromAccounts, ...fromMac.filter((contact) => !known.has(contact.email))].slice(0, MAX_SUGGESTIONS)
-    }),
-  )
-  handle('searchRooms', (sourceId: string, text: string, start: string, end: string) =>
-    accounts.searchRooms(sourceId, text, { start, end }),
-  )
-  handle('searchPlaces', (text: string, maps: boolean) =>
-    Effect.gen(function* () {
-      const typed = text.trim()
-      if (typed === '') return []
-      const [past, found] = yield* Effect.all(
+    })
+    runtime.runFork(every(RETRY_WRITES_MS, writes.drain))
+
+    // Timers stand still while the Mac sleeps. At wake, send what waits, fill the store if it is due and
+    // have the window look for changes, instead of leaving each to its next turn.
+    // A refresh by hand does the same. The window shows that it runs, so this ends when the accounts and
+    // the links have answered. A failure there is for the next turn; a defect goes to problems.log.
+    const catchUp = Effect.gen(function* () {
+      fillStore()
+      signals.emit('eventsChanged')
+      yield* Effect.all(
         [
-          eventStore.searchLocations(typed, MAX_SUGGESTIONS),
-          // A word or two is too little to search a map with, and each search goes to Apple.
-          maps && typed.length >= MAP_SEARCH_FROM ? mac.searchMapPlaces(typed) : Effect.succeed([]),
+          // A store failure in the queue is for problems.log, as when the drain ran beside the refresh.
+          reported(writes.drain),
+          reported(accounts.syncChanges(true), { defectsOnly: true }),
+          reported(feeds.refresh(), { defectsOnly: true }),
         ],
+        { concurrency: 'unbounded', discard: true },
+      )
+    })
+    powerMonitor.on('resume', () => {
+      background(catchUp)
+    })
+    handle('refresh', () => catchUp)
+
+    const iCloudBase = (
+      sourceId: string,
+      id: string,
+      revision: string | undefined,
+      action: 'edit' | 'delete',
+    ): Effect.Effect<{ uid: string; title: string } | null, StoreFailed> =>
+      eventStore.cachedEvent(sourceId, id).pipe(
+        Effect.map((event) => {
+          if (event === null || event.uid === undefined || !strong(revision ?? null) || event.revision !== revision)
+            return null
+          if (event.recurring || event.scheduling !== false) return null
+          if (!(action === 'edit' ? event.editable : event.deletable === true)) return null
+          return { uid: event.uid, title: event.title }
+        }),
+      )
+
+    handle('dismissWriteIssue', (key) => writes.dismissIssue(key))
+    handle('createEvent', (sourceId: string, fields: EventFields) =>
+      Effect.gen(function* () {
+        if (isMacSource(sourceId)) return yield* mac.createEvent(sourceId, fields)
+        const icloud = isICloudSource(sourceId)
+        if (icloud && !canWaitForICloud(fields)) return yield* accounts.createEvent(sourceId, fields)
+        const uid = randomUUID()
+        const write: PendingWrite = {
+          kind: 'create',
+          sourceId,
+          tempId: `pending-${uid.replaceAll('-', '')}`,
+          fields,
+          ...(icloud ? { icloud: { uid } } : {}),
+        }
+        yield* writes.add(write)
+        const [created] = withPendingWrites([], [write])
+        if (!created) return yield* Effect.die(new Error('The event could not be queued.'))
+        return created
+      }),
+    )
+    handle('chooseImportFile', () =>
+      Effect.gen(function* () {
+        const [win] = BrowserWindow.getAllWindows()
+        const options: OpenDialogOptions = {
+          properties: ['openFile'],
+          filters: [{ name: 'Calendar files', extensions: ['ics'] }],
+        }
+        const { filePaths } = yield* Effect.tryPromise({
+          try: async () => (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options)),
+          catch: (error) => new DesktopFailed({ message: errorMessage(error) }),
+        })
+        const [file] = filePaths
+        return file === undefined ? null : yield* readImportFile(file)
+      }),
+    )
+    handle('readImport', (name: string, text: string) => importOf(name, text))
+    handle('takeImportFile', () => takeOpenedFile)
+    openedFile.onGiven(() => {
+      openWindow()
+      send(channels.onImportFile)
+    })
+    handle('takeOpenedLink', () => Effect.sync(() => openedLink.take() ?? null))
+    openedLink.onGiven(() => {
+      openWindow()
+      // As for a notification: an open window asks for the link now, one that just opened when it has loaded.
+      send(channels.onShowEvent)
+    })
+    const importToMac = (sourceId: string, event: ImportedEvent): Effect.Effect<void, NotSupported | HelperError> =>
+      Effect.gen(function* () {
+        const { series } = event
+        if (series && !series.rule) {
+          return yield* new NotSupported({
+            message: 'It repeats in a way that MyCal cannot write to a calendar on this Mac.',
+          })
+        }
+        const created = yield* mac.createEvent(sourceId, {
+          title: event.title,
+          start: event.start,
+          end: event.end,
+          allDay: event.allDay,
+          busy: event.busy,
+          ...(event.location === undefined ? {} : { location: event.location }),
+          ...(event.description === undefined ? {} : { description: event.description }),
+          ...(series?.rule ? { repeat: series.rule } : {}),
+        })
+        // EventKit takes a rule, not the days a series leaves out; those are taken out one by one.
+        return yield* Effect.forEach(series?.skipped ?? [], (start) => mac.deleteEvent(created.id, start, 'this'), {
+          discard: true,
+        })
+      })
+    handle('importEvents', (sourceId: string, events: ImportedEvent[], again: string[]) =>
+      Effect.gen(function* () {
+        const result: ImportResult = { imported: 0, failed: [] }
+        // One at a time: an account limits how fast it takes writes.
+        yield* Effect.forEach(
+          events,
+          (event) =>
+            Effect.suspend((): Effect.Effect<void, unknown> =>
+              isMacSource(sourceId)
+                ? importToMac(sourceId, event)
+                : accounts.importEvent(sourceId, event, !again.includes(event.uid)),
+            ).pipe(
+              Effect.matchCause({
+                onSuccess: () => {
+                  result.imported += 1
+                },
+                onFailure: (cause) => {
+                  result.failed.push({ title: event.title, message: errorMessage(Cause.squash(cause)) })
+                },
+              }),
+            ),
+          { discard: true },
+        )
+        signals.emit('eventsChanged')
+        return result
+      }),
+    )
+    handle('updateEvent', (change: EventChange) =>
+      Effect.gen(function* () {
+        if (isICloudSource(change.sourceId)) {
+          const base =
+            canWaitForICloud(change.fields) && canWaitForICloud(change.previous)
+              ? yield* iCloudBase(change.sourceId, change.id, change.revision, 'edit')
+              : null
+          if (base === null) {
+            yield* accounts.updateEvent(change)
+            return yield* blocks.follow(change)
+          }
+          yield* writes.add({ kind: 'update', change, icloud: base })
+          return []
+        }
+        if (!isMacSource(change.sourceId)) {
+          yield* writes.add({ kind: 'update', change })
+          return []
+        }
+        const id = yield* mac.updateEvent(change)
+        const warnings = yield* blocks.follow(change)
+        // The ID of a Mac occurrence ends in its start, so a move gives it a new one, and its blocks must stay
+        // linked to it. For a series the helper answers with the series' first event: the moved occurrence's
+        // new ID is its own identifier and its new start.
+        const moved = change.scope === 'this' ? id : occurrenceId(change.id, change.fields.start)
+        if (moved !== change.id) yield* links.renameSource(change, { sourceId: change.sourceId, id: moved })
+        return warnings
+      }),
+    )
+    handle(
+      'deleteEvent',
+      (sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean, revision?: string) =>
+        Effect.gen(function* () {
+          if (isMacSource(sourceId)) {
+            yield* mac.deleteEvent(id, start, scope)
+            return yield* blocks.forget({ sourceId, id }, start)
+          }
+          const direct = isICloudSource(sourceId)
+          const icloud = direct && notifyGuests !== true ? yield* iCloudBase(sourceId, id, revision, 'delete') : null
+          if (direct && icloud === null) {
+            yield* accounts.deleteEvent(sourceId, id, scope, notifyGuests, revision)
+            return yield* blocks.forget({ sourceId, id }, start)
+          }
+          yield* writes.add({
+            kind: 'delete',
+            sourceId,
+            id,
+            start,
+            scope,
+            ...(notifyGuests === true ? { notifyGuests } : {}),
+            ...(icloud === null ? {} : { icloud, revision }),
+          })
+          return []
+        }),
+    )
+    handle('setContactSuggestions', (enabled: boolean) => accounts.setContactSuggestions(enabled))
+    handle('setWorkspaceRooms', (enabled: boolean) => accounts.setWorkspaceRooms(enabled))
+    // A search waits for an answer from macOS that is still to come: the window asks again at each start,
+    // and a guest typed meanwhile would find no one on this Mac.
+    let contactsAsked: Fiber.Fiber<MacAccess, HelperError> | undefined
+    handle('setMacContactSuggestions', (enabled: boolean) =>
+      Effect.gen(function* () {
+        const asking = yield* Effect.forkDetach(mac.contactsAccess(enabled))
+        contactsAsked = asking
+        const access = yield* Fiber.join(asking)
+        yield* eventStore.saveSetting(MAC_CONTACTS, enabled && access === 'granted' ? 'on' : 'off')
+        return access
+      }),
+    )
+    handle('openContactsPrivacySettings', () => desktop.open(MAC_CONTACTS_SETTINGS))
+    // Read when asked for and never stored by the main process: the window keeps it with the sky's setting.
+    handle('macPlace', (shouldAsk: boolean) => mac.place(shouldAsk))
+    handle('openLocationPrivacySettings', () => desktop.open(MAC_LOCATION_SETTINGS))
+    handle('searchContacts', (text: string) =>
+      Effect.gen(function* () {
+        if (contactsAsked) yield* Fiber.await(contactsAsked)
+        const fromAccounts = yield* accounts.searchContacts(text)
+        if ((yield* eventStore.setting(MAC_CONTACTS)) !== 'on' || text.trim() === '') return fromAccounts
+        // Contacts on this Mac are read when asked for and never stored by MyCal.
+        const fromMac = yield* mac.searchContacts(text.trim(), MAX_SUGGESTIONS).pipe(
+          Effect.withErrorReporting({ defectsOnly: true }),
+          Effect.catchCause(() => Effect.succeed<Contact[]>([])),
+        )
+        const known = new Set(fromAccounts.map((contact) => contact.email))
+        return [...fromAccounts, ...fromMac.filter((contact) => !known.has(contact.email))].slice(0, MAX_SUGGESTIONS)
+      }),
+    )
+    handle('searchRooms', (sourceId: string, text: string, start: string, end: string) =>
+      accounts.searchRooms(sourceId, text, { start, end }),
+    )
+    handle('searchPlaces', (text: string, maps: boolean) =>
+      Effect.gen(function* () {
+        const typed = text.trim()
+        if (typed === '') return []
+        const [past, found] = yield* Effect.all(
+          [
+            eventStore.searchLocations(typed, MAX_SUGGESTIONS),
+            // A word or two is too little to search a map with, and each search goes to Apple.
+            maps && typed.length >= MAP_SEARCH_FROM ? mac.searchMapPlaces(typed) : Effect.succeed([]),
+          ],
+          { concurrency: 'unbounded' },
+        )
+        const places: PlaceSuggestion[] = [
+          ...past.map((name): PlaceSuggestion => ({ name, from: 'past' })),
+          ...found.map(({ title, subtitle }): PlaceSuggestion =>
+            subtitle === '' ? { name: title, from: 'maps' } : { name: title, address: subtitle, from: 'maps' },
+          ),
+        ]
+        return places.slice(0, MAX_SUGGESTIONS)
+      }),
+    )
+    // Contacts change slowly: once at the start and then once a day is enough.
+    background(accounts.refreshContacts())
+    runtime.runFork(every(CONTACTS_CHECK_MS, accounts.refreshContacts()))
+    handle('lookUpPerson', (address: string, saved: boolean) => accounts.lookUpPerson(address, saved))
+    handle('removePerson', (sourceId: string) => accounts.removePerson(sourceId))
+    handle('savePerson', (sourceId: string) => accounts.savePerson(sourceId))
+    handle('listFeeds', () => feeds.list())
+    handle('reopenSignIn', () => signIn.reopen)
+    handle('addFeed', (link: string, title: string) => feeds.add(link, title))
+    handle('previewFeed', (link: string) => feeds.preview(link))
+    handle('renameFeed', (sourceId: string, title: string) => feeds.rename(sourceId, title))
+    handle('removeFeed', (sourceId: string) => feeds.remove(sourceId))
+    handle('setFeedRefreshMinutes', (minutes: number) =>
+      Effect.gen(function* () {
+        // Only when it changes: the window sends its settings at every start, and that must not restart the wait.
+        if ((yield* eventStore.setting(FEED_MINUTES)) === String(minutes)) return
+        yield* eventStore.saveSetting(FEED_MINUTES, String(minutes))
+        fetchFeedsEvery(minutes)
+      }),
+    )
+    handle('repeatOf', (event: EventKey, start: string): Effect.Effect<CurrentRepeat, unknown> =>
+      isMacSource(event.sourceId) ? mac.repeatOf(event.id, start) : accounts.repeatOf(event.sourceId, event.id),
+    )
+    // The changes below go to the account directly. Queued writes go first, so the account gets every
+    // change in the order the user made it.
+    handle('setWorkingLocation', (event: EventKey, change: WorkingLocationChange | null) =>
+      writes.drain.pipe(Effect.andThen(accounts.setWorkingLocation(event.sourceId, event.id, change))),
+    )
+    handle('respond', (event: EventIntent, reply: InviteReply, scope: EditScope, note?: string) => {
+      if (isMacSource(event.sourceId))
+        return Effect.fail(
+          new NotSupported({ message: 'macOS does not let apps answer invitations. Answer in Calendar.' }),
+        )
+      const replyNow = accounts.respond(event.sourceId, event.id, reply, scope, note, event.revision)
+      return isICloudSource(event.sourceId) ? replyNow : writes.drain.pipe(Effect.andThen(replyNow))
+    })
+    handle('moveEvent', (event: EventIntent, start: string, targetSourceId: string) =>
+      Effect.gen(function* () {
+        if (!canMoveBetween(event.sourceId, targetSourceId)) {
+          return yield* new NotSupported({
+            message: 'Events can only move between calendars of one account, or between calendars on this Mac.',
+          })
+        }
+        if (!isICloudSource(event.sourceId)) yield* writes.drain
+        const id = yield* writerFor(event.sourceId).move(event, start, targetSourceId)
+        // The editor changes the time first, and that gave a Mac event a new ID, the one its blocks are linked by.
+        const current = isMacSource(event.sourceId) ? { ...event, id: occurrenceId(event.id, start) } : event
+        return yield* links.renameSource(current, { sourceId: targetSourceId, id })
+      }),
+    )
+    handle('blockEvent', (source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>
+      writes.drain.pipe(Effect.andThen(blocks.create(source, fields, targetSourceId, mode))),
+    )
+    handle('removeBlock', (block: EventKey, start: string) =>
+      writes.drain.pipe(Effect.andThen(blocks.remove(block, start))),
+    )
+
+    handle('setMenuShortcuts', (keys: Record<string, string>) =>
+      Effect.sync(() => {
+        installMenu(keys)
+      }),
+    )
+    handle('setAppearance', (appearance: 'system' | 'light' | 'dark') =>
+      Effect.sync(() => {
+        nativeTheme.themeSource = appearance
+      }),
+    )
+    handle('setDockIcon', (png: string) =>
+      Effect.sync(() => {
+        // A test run must not change the Dock.
+        if (testMode === null) setDockIcon(png)
+      }),
+    )
+    handle('setOpenAtLogin', (openAtLogin: boolean) =>
+      Effect.sync(() => {
+        // Under `pnpm dev` this would register Electron itself as a login item.
+        if (app.isPackaged) app.setLoginItemSettings({ openAtLogin })
+      }),
+    )
+
+    handle('setNotifications', (prefs: NotificationPrefs) => alerts.setPrefs(prefs))
+    handle('takeEventToShow', () => Effect.sync(() => alerts.takeEventToShow()))
+    handle('checkForUpdate', () =>
+      findUpdate({
+        current: testMode?.updates.version ?? app.getVersion(),
+        cask: fetchCask(testMode?.updates.caskUrl ?? CASK_URL),
+        // Homebrew on Apple Silicon keeps what it installed here.
+        viaHomebrew: existsSync('/opt/homebrew/Caskroom/mycal'),
+      }),
+    )
+    handle('testNotification', () =>
+      Effect.sync(() => {
+        alerts.test()
+      }),
+    )
+    handle('openNotificationSettings', () => desktop.open(MAC_NOTIFICATION_SETTINGS))
+    const copyDebugInfo = Effect.gen(function* () {
+      const [listed, macCalendars, client] = yield* Effect.all(
+        [accounts.list(), mac.calendars(), googleClient.status()],
         { concurrency: 'unbounded' },
       )
-      const places: PlaceSuggestion[] = [
-        ...past.map((name): PlaceSuggestion => ({ name, from: 'past' })),
-        ...found.map(({ title, subtitle }): PlaceSuggestion =>
-          subtitle === '' ? { name: title, from: 'maps' } : { name: title, address: subtitle, from: 'maps' },
+      const sync = accounts.syncStatus()
+      const waiting = yield* writes.pending()
+      const byProvider = Map.groupBy(listed.accounts, ({ provider }) => provider)
+      const counts = (provider: Provider): { accounts: number; calendars: number } => {
+        const group = byProvider.get(provider) ?? []
+        return {
+          accounts: group.length,
+          calendars: group.reduce((count, { calendars }) => count + calendars.length, 0),
+        }
+      }
+      const google = counts('google')
+      const icloud = counts('icloud')
+      yield* desktop.copy(
+        debugReport(
+          {
+            MyCal: app.getVersion(),
+            Packaged: app.isPackaged,
+            Electron: process.versions.electron,
+            macOS: process.getSystemVersion(),
+            Chip: process.arch,
+            'Google client': client.source,
+            'Google accounts': google.accounts,
+            'Google calendars': google.calendars,
+            'iCloud accounts': icloud.accounts,
+            'iCloud calendars': icloud.calendars,
+            'Mac calendar access': macCalendars.access,
+            'Mac calendars': macCalendars.calendars.length,
+            Sync: sync.state,
+            'Last answer from an account':
+              sync.lastSuccess === null ? 'none' : new Date(sync.lastSuccess).toISOString(),
+            'Changes waiting to be sent': waiting.length,
+            'Opened at login': app.getLoginItemSettings().openAtLogin,
+          },
+          problems.recent(),
         ),
-      ]
-      return places.slice(0, MAX_SUGGESTIONS)
-    }),
-  )
-  // Contacts change slowly: once at the start and then once a day is enough.
-  background(accounts.refreshContacts())
-  runtime.runFork(every(CONTACTS_CHECK_MS, accounts.refreshContacts()))
-  handle('lookUpPerson', (address: string, saved: boolean) => accounts.lookUpPerson(address, saved))
-  handle('removePerson', (sourceId: string) => accounts.removePerson(sourceId))
-  handle('savePerson', (sourceId: string) => accounts.savePerson(sourceId))
-  handle('listFeeds', () => feeds.list())
-  handle('reopenSignIn', () => signIn.reopen)
-  handle('addFeed', (link: string, title: string) => feeds.add(link, title))
-  handle('previewFeed', (link: string) => feeds.preview(link))
-  handle('renameFeed', (sourceId: string, title: string) => feeds.rename(sourceId, title))
-  handle('removeFeed', (sourceId: string) => feeds.remove(sourceId))
-  handle('setFeedRefreshMinutes', (minutes: number) =>
-    Effect.gen(function* () {
-      // Only when it changes: the window sends its settings at every start, and that must not restart the wait.
-      if ((yield* eventStore.setting(FEED_MINUTES)) === String(minutes)) return
-      yield* eventStore.saveSetting(FEED_MINUTES, String(minutes))
-      fetchFeedsEvery(minutes)
-    }),
-  )
-  handle('repeatOf', (event: EventKey, start: string): Effect.Effect<CurrentRepeat, unknown> =>
-    isMacSource(event.sourceId) ? mac.repeatOf(event.id, start) : accounts.repeatOf(event.sourceId, event.id),
-  )
-  // The changes below go to the account directly. Queued writes go first, so the account gets every
-  // change in the order the user made it.
-  handle('setWorkingLocation', (event: EventKey, change: WorkingLocationChange | null) =>
-    writes.drain.pipe(Effect.andThen(accounts.setWorkingLocation(event.sourceId, event.id, change))),
-  )
-  handle('respond', (event: EventIntent, reply: InviteReply, scope: EditScope, note?: string) => {
-    if (isMacSource(event.sourceId))
-      return Effect.fail(
-        new NotSupported({ message: 'macOS does not let apps answer invitations. Answer in Calendar.' }),
       )
-    const replyNow = accounts.respond(event.sourceId, event.id, reply, scope, note, event.revision)
-    return isICloudSource(event.sourceId) ? replyNow : writes.drain.pipe(Effect.andThen(replyNow))
-  })
-  handle('moveEvent', (event: EventIntent, start: string, targetSourceId: string) =>
-    Effect.gen(function* () {
-      if (!canMoveBetween(event.sourceId, targetSourceId)) {
-        return yield* new NotSupported({
-          message: 'Events can only move between calendars of one account, or between calendars on this Mac.',
-        })
-      }
-      if (!isICloudSource(event.sourceId)) yield* writes.drain
-      const id = yield* writerFor(event.sourceId).move(event, start, targetSourceId)
-      // The editor changes the time first, and that gave a Mac event a new ID, the one its blocks are linked by.
-      const current = isMacSource(event.sourceId) ? { ...event, id: occurrenceId(event.id, start) } : event
-      return yield* links.renameSource(current, { sourceId: targetSourceId, id })
-    }),
-  )
-  handle('blockEvent', (source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>
-    writes.drain.pipe(Effect.andThen(blocks.create(source, fields, targetSourceId, mode))),
-  )
-  handle('removeBlock', (block: EventKey, start: string) =>
-    writes.drain.pipe(Effect.andThen(blocks.remove(block, start))),
-  )
-
-  handle('setMenuShortcuts', (keys: Record<string, string>) =>
-    Effect.sync(() => {
-      installMenu(keys)
-    }),
-  )
-  handle('setAppearance', (appearance: 'system' | 'light' | 'dark') =>
-    Effect.sync(() => {
-      nativeTheme.themeSource = appearance
-    }),
-  )
-  handle('setDockIcon', (png: string) =>
-    Effect.sync(() => {
-      // A test run must not change the Dock.
-      if (testMode === null) setDockIcon(png)
-    }),
-  )
-  handle('setOpenAtLogin', (openAtLogin: boolean) =>
-    Effect.sync(() => {
-      // Under `pnpm dev` this would register Electron itself as a login item.
-      if (app.isPackaged) app.setLoginItemSettings({ openAtLogin })
-    }),
-  )
-
-  handle('setNotifications', (prefs: NotificationPrefs) => alerts.setPrefs(prefs))
-  handle('takeEventToShow', () => Effect.sync(() => alerts.takeEventToShow()))
-  handle('checkForUpdate', () =>
-    findUpdate({
-      current: testMode?.updates.version ?? app.getVersion(),
-      cask: fetchCask(testMode?.updates.caskUrl ?? CASK_URL),
-      // Homebrew on Apple Silicon keeps what it installed here.
-      viaHomebrew: existsSync('/opt/homebrew/Caskroom/mycal'),
-    }),
-  )
-  handle('testNotification', () =>
-    Effect.sync(() => {
-      alerts.test()
-    }),
-  )
-  handle('openNotificationSettings', () => desktop.open(MAC_NOTIFICATION_SETTINGS))
-  const copyDebugInfo = Effect.gen(function* () {
-    const [listed, macCalendars, client] = yield* Effect.all(
-      [accounts.list(), mac.calendars(), googleClient.status()],
-      { concurrency: 'unbounded' },
-    )
-    const sync = accounts.syncStatus()
-    const waiting = yield* writes.pending()
-    const byProvider = Map.groupBy(listed.accounts, ({ provider }) => provider)
-    const counts = (provider: Provider): { accounts: number; calendars: number } => {
-      const group = byProvider.get(provider) ?? []
-      return { accounts: group.length, calendars: group.reduce((count, { calendars }) => count + calendars.length, 0) }
+      notice(['Debug info copied. It holds no events, calendar names or addresses.'])
+    })
+    help.copyDebugInfo = (): void => {
+      background(copyDebugInfo)
     }
-    const google = counts('google')
-    const icloud = counts('icloud')
-    yield* desktop.copy(
-      debugReport(
-        {
-          MyCal: app.getVersion(),
-          Packaged: app.isPackaged,
-          Electron: process.versions.electron,
-          macOS: process.getSystemVersion(),
-          Chip: process.arch,
-          'Google client': client.source,
-          'Google accounts': google.accounts,
-          'Google calendars': google.calendars,
-          'iCloud accounts': icloud.accounts,
-          'iCloud calendars': icloud.calendars,
-          'Mac calendar access': macCalendars.access,
-          'Mac calendars': macCalendars.calendars.length,
-          Sync: sync.state,
-          'Last answer from an account': sync.lastSuccess === null ? 'none' : new Date(sync.lastSuccess).toISOString(),
-          'Changes waiting to be sent': waiting.length,
-          'Opened at login': app.getLoginItemSettings().openAtLogin,
-        },
-        problems.recent(),
-      ),
+    help.reportProblem = (): void => {
+      background(desktop.open(NEW_ISSUE_URL))
+    }
+    handle('syncStatus', () => Effect.sync(() => accounts.syncStatus()))
+    handle('googleClient', () => googleClient.status())
+    handle('saveGoogleClient', (client: GoogleClient | null) => googleClient.save(client))
+    handle('copyText', (text: string) => desktop.copy(text))
+    handle('appVersion', () => Effect.sync(() => testMode?.updates.version ?? app.getVersion()))
+    handle('copyDebugInfo', () => copyDebugInfo)
+
+    handle('setCalendarColor', (sourceId: string, color: string): Effect.Effect<void, unknown> =>
+      isFeedSource(sourceId)
+        ? feeds.setColor(sourceId, color)
+        : isMacSource(sourceId)
+          ? mac.setCalendarColor(sourceId, color)
+          : accounts.setCalendarColor(sourceId, color),
     )
-    notice(['Debug info copied. It holds no events, calendar names or addresses.'])
+
+    handle('events', (start: string, end: string) =>
+      Effect.gen(function* () {
+        const range = { start: new Date(start), end: new Date(end) }
+        const results = [
+          ...(yield* Effect.all([accounts.events(range), mac.events(range)], { concurrency: 'unbounded' })),
+          yield* feeds.events(range),
+        ]
+        for (const error of results.flatMap((r) => r.errors)) problems.add(`Events: ${error.message}`)
+        // The window asks again after every change the user makes, so the alert timers follow those too.
+        yield* Effect.forkDetach(alerts.replan)
+        const shown: EventsResult = {
+          events: yield* asShown(
+            writes,
+            links,
+            results.flatMap((r) => r.events),
+          ),
+          errors: [...results.flatMap((r) => r.errors), ...(yield* writes.issues())],
+        }
+        return shown
+      }),
+    )
   })
-  help.copyDebugInfo = (): void => {
-    background(copyDebugInfo)
-  }
-  help.reportProblem = (): void => {
-    background(desktop.open(NEW_ISSUE_URL))
-  }
-  handle('syncStatus', () => Effect.sync(() => accounts.syncStatus()))
-  handle('googleClient', () => googleClient.status())
-  handle('saveGoogleClient', (client: GoogleClient | null) => googleClient.save(client))
-  handle('copyText', (text: string) => desktop.copy(text))
-  handle('appVersion', () => Effect.sync(() => testMode?.updates.version ?? app.getVersion()))
-  handle('copyDebugInfo', () => copyDebugInfo)
-
-  handle('setCalendarColor', (sourceId: string, color: string): Effect.Effect<void, unknown> =>
-    isFeedSource(sourceId)
-      ? feeds.setColor(sourceId, color)
-      : isMacSource(sourceId)
-        ? mac.setCalendarColor(sourceId, color)
-        : accounts.setCalendarColor(sourceId, color),
-  )
-
-  handle('events', (start: string, end: string) =>
-    Effect.gen(function* () {
-      const range = { start: new Date(start), end: new Date(end) }
-      const results = [
-        ...(yield* Effect.all([accounts.events(range), mac.events(range)], { concurrency: 'unbounded' })),
-        yield* feeds.events(range),
-      ]
-      for (const error of results.flatMap((r) => r.errors)) problems.add(`Events: ${error.message}`)
-      // The window asks again after every change the user makes, so the alert timers follow those too.
-      yield* Effect.forkDetach(alerts.replan)
-      const shown: EventsResult = {
-        events: yield* asShown(
-          writes,
-          links,
-          results.flatMap((r) => r.events),
-        ),
-        errors: [...results.flatMap((r) => r.errors), ...(yield* writes.issues())],
-      }
-      return shown
-    }),
-  )
-}
