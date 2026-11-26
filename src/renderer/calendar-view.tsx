@@ -67,6 +67,11 @@ interface Options {
   onSelect(start: Date, end: Date, allDay: boolean): void
   onErrors(errors: SourceError[]): void
   onDatesChange(view: { type: ViewName; start: Date; end: Date; current: Date }): void
+  /**
+   * The user scrolled the calendar with a wheel or a trackpad. Not called when MyCal scrolls it, such as
+   * to show an event, so what opens after that stays open.
+   */
+  onUserScroll(): void
 }
 
 export interface CalendarHandle {
@@ -763,6 +768,9 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
       }}
       onDoubleClick={(e) => {
         steering.onEmptyDoubleClick(e.nativeEvent)
+      }}
+      onWheel={() => {
+        options.onUserScroll()
       }}
     >
       <style ref={dim} />

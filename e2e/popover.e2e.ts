@@ -1,4 +1,4 @@
-import { expect, signIn, test, timedEvent, today, calendarEvents, eventDetails, EVENT, GRID, boxOf } from './app'
+import { expect, signIn, test, timedEvent, today, calendarEvents, eventDetails, EVENT, GRID, boxOf, pan } from './app'
 
 test('names the meeting app on the join button, from a link in the location', async ({ page, google }) => {
   google.calendars[0]?.events.push({
@@ -12,6 +12,14 @@ test('names the meeting app on the join button, from a link in the location', as
   await calendarEvents(page, 'Vendor sync').click()
   const join = page.getByRole('link', { name: 'Join Zoom' })
   await expect(join).toHaveAttribute('href', 'https://acme.zoom.us/j/987654321')
+})
+
+test('closes the details when the user scrolls the calendar', async ({ page }) => {
+  await signIn(page)
+  await calendarEvents(page, 'Standup').click()
+  await expect(eventDetails(page)).toBeVisible()
+  await pan(page, 0, 120)
+  await expect(eventDetails(page)).toBeHidden()
 })
 
 test('keeps long text inside the popover, and the popover inside the window', async ({ page, google }) => {

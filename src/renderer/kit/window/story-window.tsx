@@ -1,4 +1,4 @@
-import { useAtomValue } from '@effect/atom-react'
+import { useAtomSet, useAtomValue } from '@effect/atom-react'
 import { cn } from 'cn'
 import { Deferred, Effect, FiberHandle } from 'effect'
 import { Atom } from 'effect/reactivity'
@@ -55,7 +55,13 @@ interface StoryCalendar {
 }
 
 /** The real calendar grid over a story's own events, steered by the story. */
-function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?: CalendarEvent): StoryCalendar {
+/** The event whose details are open in a story window, and how a scroll of its calendar closes them, as in the app. */
+interface OpenEvent {
+  event: Atom.Atom<CalendarEvent | null>
+  close: () => void
+}
+
+function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?: OpenEvent): StoryCalendar {
   const handle = useRef<CalendarHandle>(null)
   const [shown, setShown] = useState<ShownDates | null>(null)
   const [settings] = useState(() => ({ ...DEFAULT_SETTINGS, ...setup.settings }))
@@ -105,7 +111,7 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
       orderOf: (id) => order.indexOf(id),
       isVisible: (id) => !visible.current.includes(id),
       settings: () => settings,
-      openEvent: Atom.make(open ?? null),
+      openEvent: open?.event ?? Atom.make(null),
       onEventClick: nothing,
       onGuestDrag: nothing,
       onEventContextMenu: nothing,
@@ -114,6 +120,9 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
       onEventMove: nothing,
       onSelect: nothing,
       onErrors: nothing,
+      onUserScroll: () => {
+        open?.close()
+      },
       onDatesChange: (dates) => {
         setShown(dates)
         Effect.runSync(Deferred.succeed(drawn, dates))
@@ -319,7 +328,15 @@ export function StoryWindow({
   const look = useStoryLook()
   const narrow = useAtomValue(narrowWindow)
   const [shownHidden, setHidden] = useState(hidden)
-  const calendar = useStoryCalendar(setup, shownHidden, open)
+  const [openEvent] = useState(() => Atom.make<CalendarEvent | null>(open ?? null))
+  const shownOpen = useAtomValue(openEvent)
+  const setOpen = useAtomSet(openEvent)
+  const calendar = useStoryCalendar(setup, shownHidden, {
+    event: openEvent,
+    close: () => {
+      setOpen(null)
+    },
+  })
   const [month, setMonth] = useState<Date | null>(null)
   const [order, setOrder] = useState<string[]>([])
   const listProps = useStoryListProps()
@@ -391,7 +408,7 @@ export function StoryWindow({
         </header>
         {calendar.view}
       </main>
-      {open && <OpenDetails root={root} event={open} listed={listed} colors={setup.colors} />}
+      {shownOpen && <OpenDetails root={root} event={shownOpen} listed={listed} colors={setup.colors} />}
     </div>
   )
 }
