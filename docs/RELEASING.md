@@ -2,7 +2,7 @@
 
 `pnpm dist` builds the app and a DMG into `dist/`. A build made on your Mac carries the Google client from `.env.local`, if there is one; do not share such a build.
 
-**Contributing.** `main` takes changes through pull requests only. A pull request needs both CI jobs green and a review from the owner ([CODEOWNERS](../.github/CODEOWNERS)). CI checks and builds every branch that is pushed here, which covers a pull request's branch; it publishes nothing for them. A change that touches only `docs/` and Markdown files skips the macOS job, so it is not built and makes no release. It does not run on the `pull_request` event, so a pull request from a fork gets no run.
+**Contributing.** `main` takes changes through pull requests only. A pull request needs both CI jobs green and a review from the owner ([CODEOWNERS](../.github/CODEOWNERS)). CI checks every branch on Linux. The macOS job, which builds the app and runs the end-to-end tests, runs for `main` and for branches with an open pull request, to save macOS minutes; it publishes nothing for a pull request. A change that touches only `docs/` and Markdown files skips the macOS job, so it is not built and makes no release.
 
 **Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json`, how many commits the build has, and the commit, such as `0.2.0-412.g1a2b3c4`. The count gives releases an order.
 
@@ -10,7 +10,7 @@
 
 While this repository is private, the cask downloads the DMG through the GitHub API with the token of the person who installs it: `HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew install --cask ahmedelgabri/tap/mycal`. When the repository is public, the cask can point at the release's download address and needs no token.
 
-**Signing.** A release is signed with an Apple **Developer ID Application** certificate and notarized by Apple. CI does both for every push to `main`, with the five secrets below, after the end-to-end tests pass. Every other branch is packaged with `pnpm package:unsigned`, the packaging step of `pnpm dist:unsigned`, and signed ad hoc: such a build shows the "unverified developer" warning on any Mac but the one that built it.
+**Signing.** A release is signed with an Apple **Developer ID Application** certificate and notarized by Apple. CI does both for every push to `main`, with the five secrets below, after the end-to-end tests pass. A pull request is packaged with `pnpm package:unsigned`, the packaging step of `pnpm dist:unsigned`, and signed ad hoc: such a build shows the "unverified developer" warning on any Mac but the one that built it.
 
 - `pnpm dist` signs with the Developer ID certificate in your keychain. It also notarizes when `APPLE_API_KEY` (the path of the `.p8` file), `APPLE_API_KEY_ID` and `APPLE_API_ISSUER` are set. Without a certificate it makes an app that does not start; use `pnpm dist:unsigned` then.
 - The app and the EventKit helper inside it are signed with the hardened runtime and [build/entitlements.mac.plist](../build/entitlements.mac.plist): JIT for Electron, and calendars and contacts, without which macOS would never show its permission question.
