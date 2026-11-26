@@ -113,8 +113,8 @@ export interface CalendarApi {
   openLocationPrivacySettings(): Promise<void>
   /** People whose name or address has the text, to suggest as guests. */
   searchContacts(text: string): Promise<Contact[]>
-  /** Places that match the text, to suggest as an event's location. */
-  searchPlaces(text: string): Promise<PlaceSuggestion[]>
+  /** Places that match the text, to suggest as an event's location; with `maps`, also from Apple Maps. */
+  searchPlaces(text: string, maps: boolean): Promise<PlaceSuggestion[]>
   /** Changes one day's Google working location entry, or removes it for that day with null. */
   setWorkingLocation(event: EventKey, change: WorkingLocationChange | null): Promise<void>
   /** Answers an invitation on a Google calendar, for one occurrence or the series, with an optional note. */
@@ -324,7 +324,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   macPlace: args(Flag),
   openLocationPrivacySettings: args(),
   searchContacts: args(Text),
-  searchPlaces: args(Text),
+  searchPlaces: args(Text, Flag),
   setWorkingLocation: args(EventKeySchema, Schema.NullOr(WorkingLocationChangeSchema)),
   respond: args(EventIntentSchema, InviteReplySchema, EditScopeSchema, Schema.optional(Text)),
   moveEvent: args(EventIntentSchema, Text, Text),

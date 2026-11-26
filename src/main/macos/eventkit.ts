@@ -144,6 +144,14 @@ export interface Locator {
   status: Effect.Effect<MacAccess, HelperError>
   /** The place when MyCal may know it. With `ask`, macOS shows its question the first time; without, it never does. */
   locate: (ask: boolean) => Effect.Effect<MacPlace, HelperError>
+  /** Places and addresses Apple Maps has for the text. The text goes to Apple. */
+  places: (text: string) => Effect.Effect<MapPlace[], HelperError>
+}
+
+/** A place Apple Maps found: its name, and where it is, such as its street and town. */
+export interface MapPlace {
+  title: string
+  subtitle: string
 }
 
 export interface EventKit {
@@ -156,6 +164,8 @@ export interface EventKit {
   place: (ask: boolean) => Effect.Effect<MacPlace, HelperError>
   /** People in macOS Contacts whose name or mail address has the text. Nothing without access. */
   searchContacts: (text: string, limit: number) => Effect.Effect<Contact[], HelperError>
+  /** Places Apple Maps has for the text, each once. Nothing when it does not answer in time. */
+  searchMapPlaces: (text: string) => Effect.Effect<MapPlace[]>
   /** How an event repeats, read from its series. */
   repeatOf: (id: string, occurrenceStart: string) => Effect.Effect<CurrentRepeat, HelperError>
   /**
@@ -370,6 +380,18 @@ function eventKitIn(
         if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
         return yield* locator.locate(shouldAsk).pipe(within('location', placeTimeoutMs))
       }),
+
+    searchMapPlaces: (text) =>
+      supported
+        ? locator.places(text).pipe(
+            within('places', placeTimeoutMs),
+            Effect.map((found) => [
+              ...new Map(found.map((place) => [`${place.title}\n${place.subtitle}`, place])).values(),
+            ]),
+            // No suggestions is all that a search that fails or takes too long costs.
+            Effect.orElseSucceed((): MapPlace[] => []),
+          )
+        : Effect.succeed([]),
 
     // The text goes in through stdin, like event text, so it is not in the process list.
     searchContacts: (text, limit) => (supported ? write<Contact[]>('contacts', { text, limit }) : Effect.succeed([])),

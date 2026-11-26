@@ -56,6 +56,8 @@ const SettingsSchema = Schema.Struct({
   suggestGuests: Schema.Boolean,
   /** Suggests guests from macOS Contacts. Needs the macOS permission, so it is off until asked for. */
   suggestMacContacts: Schema.Boolean,
+  /** Suggests places from Apple Maps for an event's location; what is typed there goes to Apple. */
+  suggestMapPlaces: Schema.Boolean,
   /** How often, in minutes, MyCal fetches the calendars it reads from links. */
   feedRefreshMinutes: Whole,
   /** Keys the user picked, in accelerator format; actions not listed use their default. */
@@ -103,6 +105,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifications: true,
   checkForUpdates: true,
   suggestGuests: false,
+  suggestMapPlaces: true,
   suggestMacContacts: false,
   feedRefreshMinutes: 15,
   mutedCalendars: [],
@@ -162,8 +165,11 @@ export interface SettingsStore {
   onChange: (listener: (settings: Settings, changed: Partial<Settings>) => void) => void
 }
 
+/** The settings as saved last: for a part of the window that opens on its own, such as the event form. */
+export const savedSettings = (): Settings => storedSettings(readJsonSetting(STORAGE_KEY, Schema.Unknown, {}))
+
 export function createSettingsStore(): SettingsStore {
-  const state = keptAtom<Settings>(storedSettings(readJsonSetting(STORAGE_KEY, Schema.Unknown, {})))
+  const state = keptAtom<Settings>(savedSettings())
   const listeners: ((settings: Settings, changed: Partial<Settings>) => void)[] = []
   return {
     state,

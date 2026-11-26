@@ -29,7 +29,7 @@ if [[ ! -f "$out" || "$src" -nt "$out" ]]; then
     -target arm64-apple-macos14.0 \
     -bundle -undefined dynamic_lookup \
     -I "$headers" \
-    -framework Foundation -framework CoreLocation \
+    -framework Foundation -framework CoreLocation -framework MapKit \
     -o "$out" \
     "$src"
   echo "Built $out"

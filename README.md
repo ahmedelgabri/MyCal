@@ -132,6 +132,7 @@ Everything is in `~/Library/Application Support/MyCal/`. Nothing is stored anywh
 - For a calendar you added by its link, MyCal fetches that link, and nothing else, from the server it points to.
 - MyCal itself sends requests to Google: `accounts.google.com` and `oauth2.googleapis.com` to sign in, and `www.googleapis.com` for calendars. Sign-in happens in your browser, not inside MyCal.
 - Once a day, and at each start, MyCal fetches one public file from `raw.githubusercontent.com`: its Homebrew cask, to read the newest version. The request carries nothing about you or your calendars. "Tell me when a newer MyCal is out" in Settings turns it off.
+- While you type an event's location, macOS sends the text to Apple Maps to suggest places, from three letters on. "Suggest places from Apple Maps" in Settings turns it off; places of your past events are suggested from your Mac alone.
 - MyCal has no server, no analytics, no crash reports and no telemetry.
 - Links in events open in your browser or mail app. Event descriptions come from other people, so MyCal shows them as text only and loads nothing from them.
 

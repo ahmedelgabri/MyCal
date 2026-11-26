@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import { HelperFailed } from '../../shared/errors'
 import type { MacAccess, MacPlace } from '../../shared/types'
 import { errorMessage } from '../settle'
-import { helperJson, type Locator } from './eventkit'
+import { helperJson, type Locator, type MapPlace } from './eventkit'
 
 interface Answer {
   status: MacAccess
@@ -22,6 +22,7 @@ interface LocationModule {
   status: (done: (answer: Answer) => void) => void
   read: (done: (answer: Answer) => void) => void
   locate: (done: (answer: Answer) => void) => void
+  places: (text: string, done: (found: MapPlace[]) => void) => void
 }
 
 /**
@@ -41,7 +42,7 @@ export function moduleLocator(file: string): Locator {
     },
     catch: (error) => new HelperFailed({ command: 'location', message: errorMessage(error) }),
   })
-  const answer = (command: keyof LocationModule): Effect.Effect<Answer, HelperFailed> =>
+  const answer = (command: 'status' | 'read' | 'locate'): Effect.Effect<Answer, HelperFailed> =>
     Effect.flatMap(open, (module) =>
       Effect.callback<Answer>((resume) => {
         module[command]((found) => {
@@ -52,6 +53,14 @@ export function moduleLocator(file: string): Locator {
   return {
     status: Effect.map(answer('status'), (found) => found.status),
     locate: (ask) => Effect.map(answer(ask ? 'locate' : 'read'), placeOf),
+    places: (text) =>
+      Effect.flatMap(open, (module) =>
+        Effect.callback<MapPlace[]>((resume) => {
+          module.places(text, (found) => {
+            resume(Effect.succeed(found))
+          })
+        }),
+      ),
   }
 }
 
@@ -59,4 +68,5 @@ export function moduleLocator(file: string): Locator {
 export const fakeLocator = (helperPath: string): Locator => ({
   status: Effect.map(helperJson<Answer>(helperPath, ['location-status']), (found) => found.status),
   locate: (ask) => Effect.map(helperJson<Answer>(helperPath, ['location', ask ? 'ask' : 'read']), placeOf),
+  places: (text) => helperJson<MapPlace[]>(helperPath, ['places', text]),
 })

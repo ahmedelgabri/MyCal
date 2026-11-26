@@ -65,6 +65,8 @@ const MAC_LOCATION_SETTINGS = 'x-apple.systempreferences:com.apple.preference.se
 const MAC_CONTACTS_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts'
 /** The name under which the event store keeps whether macOS Contacts may be searched for guests. */
 const MAC_CONTACTS = 'mac-contact-suggestions'
+/** How many letters Location needs before MyCal asks Apple Maps. */
+const MAP_SEARCH_FROM = 3
 /** The name under which the event store keeps how often feeds are fetched. */
 const FEED_MINUTES = 'feed-refresh-minutes'
 const DEFAULT_FEED_MINUTES = 15
@@ -488,12 +490,26 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       return [...fromAccounts, ...fromMac.filter((contact) => !known.has(contact.email))].slice(0, MAX_SUGGESTIONS)
     }),
   )
-  handle('searchPlaces', (text: string) =>
-    text.trim() === ''
-      ? Effect.succeed<PlaceSuggestion[]>([])
-      : eventStore
-          .searchLocations(text.trim(), MAX_SUGGESTIONS)
-          .pipe(Effect.map((names) => names.map((name): PlaceSuggestion => ({ name, from: 'past' })))),
+  handle('searchPlaces', (text: string, maps: boolean) =>
+    Effect.gen(function* () {
+      const typed = text.trim()
+      if (typed === '') return []
+      const [past, found] = yield* Effect.all(
+        [
+          eventStore.searchLocations(typed, MAX_SUGGESTIONS),
+          // A word or two is too little to search a map with, and each search goes to Apple.
+          maps && typed.length >= MAP_SEARCH_FROM ? mac.searchMapPlaces(typed) : Effect.succeed([]),
+        ],
+        { concurrency: 'unbounded' },
+      )
+      const places: PlaceSuggestion[] = [
+        ...past.map((name): PlaceSuggestion => ({ name, from: 'past' })),
+        ...found.map(({ title, subtitle }): PlaceSuggestion =>
+          subtitle === '' ? { name: title, from: 'maps' } : { name: title, address: subtitle, from: 'maps' },
+        ),
+      ]
+      return places.slice(0, MAX_SUGGESTIONS)
+    }),
   )
   // Contacts change slowly: once at the start and then once a day is enough.
   background(accounts.refreshContacts())

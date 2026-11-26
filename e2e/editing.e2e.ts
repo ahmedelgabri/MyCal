@@ -4,6 +4,7 @@ import {
   AFTER_UNDO,
   boxOf,
   choose,
+  clickMenuItem,
   chooseFromMenu,
   deleteEvent,
   dragDown,
@@ -18,6 +19,7 @@ import {
   openEditEvent,
   openNewEvent,
   pick,
+  settingsAt,
   signIn,
   test,
   timedEvent,
@@ -192,6 +194,35 @@ test('suggests the places of past events for the location, and picks one with En
   await expect
     .poll(() => google.calendars[0]?.events.filter((e) => e.location === 'Studio, Keizersgracht').length)
     .toBe(2)
+})
+
+test.describe('places from Apple Maps', () => {
+  test.use({
+    macCalendar: {
+      ...MAC_HOME,
+      mapPlaces: [{ title: 'Keizersgrachtkerk', subtitle: 'Keizersgracht 566, Amsterdam' }],
+    },
+  })
+
+  test('suggests them with their address, and not once Settings turns them off', async ({ app, page }) => {
+    await signIn(page)
+    let dialog = await openNewEvent(page)
+    await dialog.getByLabel('Location').fill('keizers')
+    const place = dialog.getByRole('option', { name: /Keizersgrachtkerk/u })
+    await expect(place).toContainText('Keizersgracht 566, Amsterdam')
+    await place.click()
+    await expect(dialog.getByLabel('Location')).toHaveValue('Keizersgrachtkerk, Keizersgracht 566, Amsterdam')
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+
+    await clickMenuItem(app, 'settings')
+    const settings = await settingsAt(page, 'Events')
+    await settings.getByRole('switch', { name: 'Suggest places from Apple Maps' }).click()
+    await page.keyboard.press('Escape')
+    dialog = await openNewEvent(page)
+    await dialog.getByLabel('Location').fill('keizers')
+    await expect(dialog.getByRole('listbox', { name: 'Suggested places' })).toBeHidden()
+  })
 })
 
 test('creates an out of office event with its decline options', async ({ page, google }) => {

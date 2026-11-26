@@ -5,9 +5,12 @@
 //   status(done)    calls done({ status }) once: "granted", "notDetermined" or "denied"; never asks.
 //   read(done)      calls done({ status, latitude?, longitude? }) once; a place only when allowed, never asks.
 //   locate(done)    the same, but asks the first time.
+//   places(text, done)  calls done([{ title, subtitle }]) once: places and addresses Apple Maps has for the
+//                   text, as Apple Calendar suggests them for an event's location. Needs no permission.
 
 #define NAPI_VERSION 8
 #import <CoreLocation/CoreLocation.h>
+#import <MapKit/MapKit.h>
 #include <node_api.h>
 
 static NSString *StatusName(CLAuthorizationStatus status) {
@@ -135,6 +138,94 @@ static napi_value Start(napi_env env, napi_callback_info info, Mode mode) {
   return NULL;
 }
 
+// Enough for a list under a field; Apple Maps can have many more.
+static const NSUInteger MostPlaces = 6;
+
+@interface MCPlaceSearch : NSObject <MKLocalSearchCompleterDelegate>
+@property(nonatomic, strong) MKLocalSearchCompleter *completer;
+@property(nonatomic) napi_threadsafe_function done;
+@end
+
+@implementation MCPlaceSearch
+
+- (void)search:(NSString *)text {
+  self.completer = [[MKLocalSearchCompleter alloc] init];
+  self.completer.delegate = self;
+  self.completer.resultTypes =
+      MKLocalSearchCompleterResultTypeAddress | MKLocalSearchCompleterResultTypePointOfInterest;
+  self.completer.queryFragment = text;
+}
+
+- (void)finish:(NSArray<MKLocalSearchCompletion *> *)results {
+  if (self.done == NULL) return;
+  NSMutableArray<NSArray<NSString *> *> *found = [NSMutableArray array];
+  for (MKLocalSearchCompletion *result in results) {
+    if (found.count >= MostPlaces) break;
+    [found addObject:@[ result.title, result.subtitle ]];
+  }
+  napi_call_threadsafe_function(self.done, (void *)CFBridgingRetain(found), napi_tsfn_nonblocking);
+  napi_release_threadsafe_function(self.done, napi_tsfn_release);
+  self.done = NULL;
+  [self.completer cancel];
+  self.completer.delegate = nil;
+  [running removeObject:self];
+}
+
+// The completer can answer again as it learns more; the first answer is the one MyCal shows.
+- (void)completerDidUpdateResults:(MKLocalSearchCompleter *)completer {
+  [self finish:completer.results];
+}
+
+- (void)completer:(MKLocalSearchCompleter *)completer didFailWithError:(NSError *)error {
+  [self finish:@[]];
+}
+
+@end
+
+static void SetText(napi_env env, napi_value object, const char *key, NSString *text) {
+  napi_value value;
+  napi_create_string_utf8(env, text.UTF8String, NAPI_AUTO_LENGTH, &value);
+  napi_set_named_property(env, object, key, value);
+}
+
+static void CallPlaces(napi_env env, napi_value done, void *context, void *data) {
+  NSArray<NSArray<NSString *> *> *found = CFBridgingRelease(data);
+  if (env == NULL) return;
+  napi_value list, global;
+  napi_create_array_with_length(env, found.count, &list);
+  for (NSUInteger at = 0; at < found.count; at++) {
+    napi_value place;
+    napi_create_object(env, &place);
+    SetText(env, place, "title", found[at][0]);
+    SetText(env, place, "subtitle", found[at][1]);
+    napi_set_element(env, list, (uint32_t)at, place);
+  }
+  napi_get_global(env, &global);
+  napi_call_function(env, global, done, 1, &list, NULL);
+}
+
+static napi_value Places(napi_env env, napi_callback_info info) {
+  size_t count = 2;
+  napi_value args[2], name;
+  napi_get_cb_info(env, info, &count, args, NULL, NULL);
+  size_t length = 0;
+  napi_get_value_string_utf8(env, args[0], NULL, 0, &length);
+  char *text = malloc(length + 1);
+  napi_get_value_string_utf8(env, args[0], text, length + 1, &length);
+  NSString *query = [[NSString alloc] initWithBytes:text length:length encoding:NSUTF8StringEncoding];
+  free(text);
+  napi_create_string_utf8(env, "places", NAPI_AUTO_LENGTH, &name);
+  MCPlaceSearch *search = [[MCPlaceSearch alloc] init];
+  napi_threadsafe_function call;
+  napi_create_threadsafe_function(env, args[1], NULL, name, 0, 1, NULL, NULL, NULL, CallPlaces, &call);
+  search.done = call;
+  // As for a place: the completer answers on Electron's main run loop, and the set keeps it alive until then.
+  if (running == nil) running = [NSMutableSet set];
+  [running addObject:search];
+  [search search:query];
+  return NULL;
+}
+
 static napi_value Status(napi_env env, napi_callback_info info) { return Start(env, info, ModeStatus); }
 
 static napi_value Read(napi_env env, napi_callback_info info) { return Start(env, info, ModeRead); }
@@ -149,5 +240,7 @@ NAPI_MODULE_INIT() {
   napi_set_named_property(env, exports, "read", fn);
   napi_create_function(env, "locate", NAPI_AUTO_LENGTH, Locate, NULL, &fn);
   napi_set_named_property(env, exports, "locate", fn);
+  napi_create_function(env, "places", NAPI_AUTO_LENGTH, Places, NULL, &fn);
+  napi_set_named_property(env, exports, "places", fn);
   return exports;
 }

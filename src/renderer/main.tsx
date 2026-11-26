@@ -122,6 +122,7 @@ const REDRAWS: Record<keyof Settings, boolean> = {
   mutedCalendars: false,
   suggestGuests: false,
   suggestMacContacts: false,
+  suggestMapPlaces: false,
   feedRefreshMinutes: false,
   shortcuts: false,
 }

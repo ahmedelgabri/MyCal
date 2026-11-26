@@ -21,6 +21,8 @@ export interface MacData {
   locationStatus?: string
   place?: { latitude: number; longitude: number }
   contacts?: { name?: string; email: string }[]
+  /** What Apple Maps has, as a search answers: each place whose name or address has the text. */
+  mapPlaces?: { title: string; subtitle: string }[]
 }
 
 const file = process.env['MYCAL_E2E_MAC_DATA'] ?? ''
@@ -178,4 +180,9 @@ function result(): unknown {
 
 if (data.fails?.includes(command) === true) throw new Error('EventKit did not answer')
 if (command === 'watch') watchData()
-else process.stdout.write(JSON.stringify(command.startsWith('location') ? place() : result()))
+else if (command === 'places') {
+  const text = (args[0] ?? '').toLowerCase()
+  process.stdout.write(
+    JSON.stringify((data.mapPlaces ?? []).filter((p) => `${p.title} ${p.subtitle}`.toLowerCase().includes(text))),
+  )
+} else process.stdout.write(JSON.stringify(command.startsWith('location') ? place() : result()))

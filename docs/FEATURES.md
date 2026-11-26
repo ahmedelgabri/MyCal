@@ -82,6 +82,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 
 | Feature | State | Notes |
 | --- | --- | --- |
+| Location suggestions | 🧪 | While you type a location: places of your past events, most used first, then places and addresses from Apple Maps. Settings can turn Apple Maps off. |
 | Event details popover | ✅ | Title, time, calendar, location, description, badges (Declined, Free, Read-only). Web and mail links in the location and the description can be clicked; they open in the browser or the mail app. |
 | Join meeting button | ✅ | For events with a video link. |
 | Meeting app icon and name | ✅ | The join button shows the app's icon and name: Google Meet, Zoom, Microsoft Teams and others. |

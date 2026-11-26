@@ -90,7 +90,11 @@ describe('helper fields', () => {
 })
 
 /** A Mac whose place MyCal may not know. */
-const NO_PLACE: Locator = { status: Effect.succeed('denied'), locate: () => Effect.die('not asked') }
+const NO_PLACE: Locator = {
+  status: Effect.succeed('denied'),
+  locate: () => Effect.die('not asked'),
+  places: () => Effect.succeed([]),
+}
 
 /** Runs `use` with a helper made from `helper`, which lives as long as `use` runs. Its limits are short, for tests. */
 const withKit = async <A, E>(
@@ -149,10 +153,21 @@ esac
   it.runIf(process.platform === 'darwin')(
     'stops waiting for the place when macOS does not answer, as with MyCal off in Location Services',
     async () => {
-      const silent: Locator = { status: Effect.succeed('notDetermined'), locate: () => Effect.never }
+      const silent: Locator = {
+        status: Effect.succeed('notDetermined'),
+        locate: () => Effect.never,
+        places: () => Effect.never,
+      }
       const place = withKit('/usr/bin/true', (kit) => kit.place(true), { placeTimeoutMs: 300, locator: silent })
 
       await expect(place).rejects.toThrow(/location/u)
+      // A map search that takes too long only costs its suggestions.
+      await expect(
+        withKit('/usr/bin/true', (kit) => kit.searchMapPlaces('Keizersgracht'), {
+          placeTimeoutMs: 300,
+          locator: silent,
+        }),
+      ).resolves.toEqual([])
     },
   )
 })

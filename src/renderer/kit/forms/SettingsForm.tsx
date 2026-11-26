@@ -506,6 +506,17 @@ export function SettingsForm({
             <GuestSuggestionsToggle {...all} />
             <MacContactsToggle {...all} />
           </SettingGroup>
+          <SettingGroup
+            title="Places"
+            lead="Where the suggestions come from while you type a location. Places of your past events always are."
+          >
+            <Toggle
+              {...all}
+              name="suggestMapPlaces"
+              label="Suggest places from Apple Maps"
+              hint="What you type in Location goes to Apple."
+            />
+          </SettingGroup>
           <SettingGroup title="Calendars from links" lead="How often MyCal reads them again.">
             <Choice
               {...all}
