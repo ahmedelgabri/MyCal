@@ -111,6 +111,13 @@ const GuestSchema = Schema.Struct({
 })
 export type Guest = typeof GuestSchema.Type
 
+/**
+ * A room booked for an event. Google keeps it as a guest marked as a resource: it says yes when the room
+ * is booked for that time, and no when it is taken.
+ */
+const RoomSchema = Schema.Struct({ email: Schema.String, name: Schema.String, response: InviteResponseSchema })
+export type Room = typeof RoomSchema.Type
+
 const WorkingLocationSchema = Schema.Literals(['home', 'office', 'other'])
 export type WorkingLocation = typeof WorkingLocationSchema.Type
 
@@ -155,6 +162,8 @@ export const CalendarEventSchema = Schema.Struct({
   response: Schema.optional(InviteResponseSchema),
   /** The people invited, the user included. Unset for an event without guests. */
   guests: Schema.optional(List(GuestSchema)),
+  /** The rooms booked for it, apart from the guests. Unset for an event without rooms. */
+  rooms: Schema.optional(List(RoomSchema)),
   /** An occurrence of a recurring series. */
   recurring: Schema.Boolean,
   /** When to alert before the start, in minutes, as set at the account. Unset for no alert. */

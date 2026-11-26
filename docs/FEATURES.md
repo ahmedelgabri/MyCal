@@ -83,6 +83,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Feature | State | Notes |
 | --- | --- | --- |
 | Location suggestions | 🧪 | While you type a location: places of your past events, most used first, then places and addresses from Apple Maps. Settings can turn Apple Maps off. |
+| Rooms in the details | 🧪 | The rooms of a Google event show apart from the guests, each Booked, Declined or Waiting. A change to the guests leaves the rooms as they are. |
 | Open in Maps | 🧪 | A location that is no link opens in Apple Maps or, if Settings says so, Google Maps, from the event's details. Neither needs a key. |
 | Event details popover | ✅ | Title, time, calendar, location, description, badges (Declined, Free, Read-only). Web and mail links in the location and the description can be clicked; they open in the browser or the mail app. |
 | Join meeting button | ✅ | For events with a video link. |

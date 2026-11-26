@@ -84,6 +84,28 @@ test('opens a place in Apple Maps, or in Google Maps once Settings says so', asy
   )
 })
 
+test('lists the rooms apart from the guests, each with whether it is booked', async ({ page, google }) => {
+  google.calendars[0]?.events.push({
+    ...timedEvent('booked', 'Room review', 15, 16),
+    attendees: [
+      { email: 'e2e@example.com', self: true, organizer: true, responseStatus: 'accepted' },
+      { email: 'lead@example.com', responseStatus: 'accepted' },
+      {
+        email: 'room4@resource.calendar.google.com',
+        displayName: 'Room 4',
+        resource: true,
+        responseStatus: 'accepted',
+      },
+      { email: 'attic@resource.calendar.google.com', displayName: 'Attic', resource: true, responseStatus: 'declined' },
+    ],
+  })
+  await signIn(page)
+  await calendarEvents(page, 'Room review').click()
+  const rooms = eventDetails(page).getByRole('list', { name: 'Rooms' }).getByRole('listitem')
+  await expect(rooms).toHaveText(['Room 4Booked', 'AtticDeclined'])
+  await expect(eventDetails(page)).toContainText('2 guests')
+})
+
 test('keeps long text inside the popover, and the popover inside the window', async ({ page, google }) => {
   google.calendars[0]?.events.push({
     id: 'call',

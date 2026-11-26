@@ -18,6 +18,7 @@ import type {
   Guest,
   InviteReply,
   InviteResponse,
+  Room,
   SpecialEvent,
   WorkingLocation,
   WorkingLocationChange,
@@ -254,15 +255,27 @@ function guestsOf(event: GoogleEvent): Guest[] {
     }))
 }
 
-/** The fields only some events have: a special type, guests and the user's answer, and an own color. */
-function optionalParts(event: GoogleEvent): Pick<CalendarEvent, 'kind' | 'response' | 'color' | 'guests'> {
+function roomsOf(event: GoogleEvent): Room[] {
+  return (event.attendees ?? [])
+    .filter((attendee) => attendee.resource === true)
+    .map((room) => ({
+      email: room.email ?? '',
+      name: room.displayName ?? room.email ?? '',
+      response: RESPONSES[room.responseStatus ?? ''] ?? 'pending',
+    }))
+}
+
+/** The fields only some events have: a special type, guests, rooms and the user's answer, and an own color. */
+function optionalParts(event: GoogleEvent): Pick<CalendarEvent, 'kind' | 'response' | 'color' | 'guests' | 'rooms'> {
   const guests = guestsOf(event)
+  const rooms = roomsOf(event)
   const color = EVENT_COLORS[event.colorId ?? '']
   const response = RESPONSES[event.attendees?.find((a) => a.self === true)?.responseStatus ?? '']
   return {
     ...(event.eventType === 'outOfOffice' || event.eventType === 'focusTime' ? { kind: event.eventType } : {}),
     ...(response === undefined ? {} : { response }),
     ...(guests.length === 0 ? {} : { guests }),
+    ...(rooms.length === 0 ? {} : { rooms }),
     ...(color === undefined ? {} : { color }),
   }
 }

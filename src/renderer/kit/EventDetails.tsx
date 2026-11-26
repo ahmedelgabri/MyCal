@@ -3,7 +3,7 @@ import type { CSSProperties, JSX } from 'react'
 
 import { meetingLink } from '../../shared/meeting'
 import { canReplyTo, isICloudSource, isMacSource } from '../../shared/sources'
-import type { CalendarEvent, ContextMenuItem, InviteReply, InviteResponse } from '../../shared/types'
+import type { CalendarEvent, ContextMenuItem, InviteReply, InviteResponse, Room } from '../../shared/types'
 import { drawable } from '../colors'
 import { formatEventTime } from '../dates'
 import { EVENT_KIND_LABELS } from '../editing'
@@ -12,7 +12,7 @@ import { Badge } from './Badge'
 import { Button, buttonClass } from './Button'
 import { Segmented } from './Choices'
 import { GuestList } from './GuestList'
-import { Bin, Camera, Dots, Lines, Pencil, Pin } from './icons'
+import { Bin, Camera, Dots, Lines, Office, Pencil, Pin } from './icons'
 import { InfoLine } from './InfoLine'
 import { Link } from './Link'
 import { LinkedText } from './LinkedText'
@@ -114,6 +114,26 @@ function PlaceLine({ place, mapFor }: { place: string; mapFor: DetailsOptions['m
         </Link>
       )}
     </span>
+  )
+}
+
+const ROOM_STATES = { accepted: 'Booked', declined: 'Declined', maybe: 'Not sure yet', pending: 'Waiting' }
+
+/** The rooms booked for the event, each with whether the room said yes. */
+function RoomLine({ rooms }: { rooms: Room[] }): JSX.Element {
+  return (
+    <InfoLine icon={<Office />}>
+      <ul aria-label="Rooms" className="grid gap-0.5">
+        {rooms.map((room) => (
+          <li key={room.email} className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate text-(--mc-text)">{room.name}</span>
+            <span className={room.response === 'declined' ? 'text-(--mc-bad)' : 'text-(--mc-text-3)'}>
+              {ROOM_STATES[room.response]}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </InfoLine>
   )
 }
 
@@ -261,6 +281,7 @@ function Facts({
         <PlaceLine place={event.location} mapFor={options.mapFor} />
       </InfoLine>
     ),
+    event.rooms && event.rooms.length > 0 && <RoomLine key="rooms" rooms={event.rooms} />,
     event.guests && event.guests.length > 0 && <GuestList key="who" guests={event.guests} />,
     filled(event.description) && (
       <InfoLine key="what" icon={<Lines />}>

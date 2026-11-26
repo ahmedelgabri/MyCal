@@ -45,7 +45,8 @@ export const Invitation: Story = {
       event={{
         ...EVENT,
         response: 'pending',
-        location: 'Room 4, second floor',
+        location: 'Keizersgracht 566, Amsterdam',
+        rooms: [{ email: 'room4@resource.calendar.google.com', name: 'Room 4, second floor', response: 'accepted' }],
         videoUrl: 'https://meet.google.com/abc-defg-hij',
         url: 'https://calendar.google.com/event?eid=abc',
         description: 'Agenda\n1. The new event form\n2. Themes\nNotes: https://docs.example.com/review',
