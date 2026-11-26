@@ -294,17 +294,27 @@
   filter: saturate(0.35);
 }
 
-/* In front of a title: the only other guest said no. */
-.ev-cross {
+/* In front of a title: the only other guest said no, or the kind of time it is. */
+.ev-cross,
+.ev-kind {
   display: inline-block;
   width: 11px;
   height: 11px;
   margin-right: 4px;
   vertical-align: -1px;
   fill: none;
+  stroke-linecap: round;
+}
+
+.ev-cross {
   stroke: var(--today);
   stroke-width: 2.2;
-  stroke-linecap: round;
+}
+
+.ev-kind {
+  stroke: currentcolor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
 }
 
 /* Invitations, drawn like Google Calendar: not answered is an outline, maybe is striped. */

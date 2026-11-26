@@ -91,7 +91,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Right-click empty time | ✅ | New event… at that time, or that day in the all-day row and the month view. |
 | Collapse the all-day row | ✅ | The chevron in its corner: one line per day, or every all-day event. |
 | Stack copies of the same event | ⬜ | MyCal blocks, and the same invite on several calendars (matched by iCalendar UID), show as overlapping cards instead of side by side. Each card keeps its calendar's border color. |
-| Event types | 🧪 | New events on a Google account's main calendar can be an event, out of office, focus time or a working location. Out of office and focus time can decline meetings, with a message; focus time can set chat to do not disturb. |
+| Event types | 🧪 | New events on a Google account's main calendar can be an event, out of office, focus time or a working location. Out of office and focus time can decline meetings, with a message; focus time can set chat to do not disturb. In the calendar, out of office and focus time have an icon before the title. |
 | Edit an event | ✅ | Title, time, all day, busy or free, location, description. |
 | Drag and resize | ✅ | Changes the time directly. |
 | Delete an event | ✅ | Asks for confirmation. The event leaves the screen at once, and the message at the bottom has "Undo" for 5 seconds; the account gets the delete after that, when another delete starts, when the window closes, or when MyCal quits. |

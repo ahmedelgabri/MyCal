@@ -6,6 +6,7 @@ import { canReplyTo, isICloudSource, isMacSource } from '../../shared/sources'
 import type { CalendarEvent, ContextMenuItem, InviteReply, InviteResponse } from '../../shared/types'
 import { drawable } from '../colors'
 import { formatEventTime } from '../dates'
+import { EVENT_KIND_LABELS } from '../editing'
 import { Badge } from './Badge'
 import { Button, buttonClass } from './Button'
 import { Segmented } from './Choices'
@@ -29,7 +30,6 @@ const REPLIES: { value: InviteReply; label: string }[] = [
 ]
 
 const GUEST_CHANGE_NOTE = 'Guests can change this event, but only in Google Calendar.'
-const KIND_LABELS = { outOfOffice: 'Out of office', focusTime: 'Focus time' }
 
 interface SourceLabel {
   calendar: string
@@ -72,7 +72,7 @@ function plainText(html: string): string {
 /** Short labels under the calendar name: the event's type, the user's answer, free, read-only. */
 function badgesOf(event: CalendarEvent): string[] {
   return [
-    event.kind && KIND_LABELS[event.kind],
+    event.kind && EVENT_KIND_LABELS[event.kind],
     event.response && RESPONSE_LABELS[event.response],
     event.pending === true && 'Not saved yet',
     !event.busy && 'Free',

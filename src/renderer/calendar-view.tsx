@@ -20,10 +20,11 @@ import { useAllDayFit } from './all-day-row'
 import { createEventFeed } from './calendar-events'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { listen, nextFrame, useScoped, narrowWindow } from './dom-effects'
-import { fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
+import { EVENT_KIND_LABELS, fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import type { Stacked } from './event-copies'
 import { onlyGuestDeclined } from './event-placement'
 import { Icon, ICONS, WORKING_LOCATION_ICONS } from './icons'
+import { Away, Focus } from './kit/icons'
 import { MONTH_VIEW, useMonthScroll, type MonthScroll } from './month-scroll'
 import { useOverlapLayout, type OverlapLayout } from './overlap-layout'
 import { addDays, daysShown, isPanView, monthRange, PAN_VIEWS, visibleColumns, type PanViewName } from './panning'
@@ -331,6 +332,11 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
           {original && onlyGuestDeclined(original) && (
             <span role="img" aria-label="The other guest declined" title="The other guest declined">
               <Icon path={ICONS.cross} className="ev-cross" />
+            </span>
+          )}
+          {original?.kind && (
+            <span role="img" aria-label={EVENT_KIND_LABELS[original.kind]} title={EVENT_KIND_LABELS[original.kind]}>
+              {original.kind === 'outOfOffice' ? <Away className="ev-kind" /> : <Focus className="ev-kind" />}
             </span>
           )}
           {event.title}

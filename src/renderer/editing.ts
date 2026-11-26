@@ -128,6 +128,13 @@ export function withGuest(guests: string[], typed: string): string[] {
 
 export type EventKind = 'event' | SpecialEvent['kind']
 
+export const EVENT_KIND_LABELS: Record<EventKind, string> = {
+  event: 'Event',
+  outOfOffice: 'Out of office',
+  focusTime: 'Focus time',
+  workingLocation: 'Working location',
+}
+
 const SPECIAL_DEFAULTS = {
   kind: 'event',
   autoDecline: 'new',

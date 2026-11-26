@@ -192,6 +192,7 @@ test('creates an out of office event with its decline options', async ({ page, g
       eventType: 'outOfOffice',
       outOfOfficeProperties: { autoDeclineMode: 'declineAllConflictingInvitations', declineMessage: 'Back at 3' },
     })
+  await expect(calendarEvents(page, 'Dentist').getByRole('img', { name: 'Out of office' })).toBeVisible()
   await calendarEvents(page, 'Dentist').click()
   await expect(eventDetails(page).getByText('Out of office', { exact: true })).toBeVisible()
 })

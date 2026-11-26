@@ -20,6 +20,7 @@ import {
   repeatSentence,
   withGuest,
 } from '../../editing'
+import { EVENT_KIND_LABELS } from '../../editing'
 import type { EventKind, FormField, FormValues } from '../../editing'
 import { Button } from '../Button'
 import { Segmented } from '../Choices'
@@ -66,12 +67,7 @@ const SHOWN_AS: { value: 'busy' | 'free'; label: string }[] = [
   { value: 'free', label: 'Free' },
 ]
 
-const EVENT_KINDS: { kind: EventKind; label: string }[] = [
-  { kind: 'event', label: 'Event' },
-  { kind: 'outOfOffice', label: 'Out of office' },
-  { kind: 'focusTime', label: 'Focus time' },
-  { kind: 'workingLocation', label: 'Working location' },
-]
+const EVENT_KINDS = Object.entries(EVENT_KIND_LABELS) as [EventKind, string][]
 
 type Setter = <K extends keyof FormValues>(name: K) => (value: FormValues[K]) => void
 type TextProps = (name: TextName) => {
@@ -603,7 +599,7 @@ export function EventForm({
             label="Type"
             className="justify-self-start"
             value={kind}
-            options={EVENT_KINDS.map((k) => ({ label: k.label, value: k.kind }))}
+            options={EVENT_KINDS.map(([value, label]) => ({ label, value }))}
             onChange={set('kind')}
           />
         )}
