@@ -17,6 +17,8 @@ export interface PaletteItem {
   note?: string
   /** What kind of thing it is, drawn before its name. */
   icon?: keyof typeof ICONS
+  /** An event's calendar color: a dot where other lines have an icon. */
+  color?: string
 }
 
 const ICONS = {
@@ -108,7 +110,11 @@ export function CommandPalette<Item extends PaletteItem>({
         {(item) => (
           <>
             <span className="grid size-4 shrink-0 place-items-center text-(--mc-text-3) [&_svg]:size-4">
-              {item.icon !== undefined && ICONS[item.icon]}
+              {item.color === undefined ? (
+                item.icon !== undefined && ICONS[item.icon]
+              ) : (
+                <span className="size-2.5 rounded-(--mc-check-r)" style={{ background: item.color }} />
+              )}
             </span>
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
             {item.keys !== undefined && (

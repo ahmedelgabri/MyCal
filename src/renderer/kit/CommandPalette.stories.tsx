@@ -46,7 +46,7 @@ export const WithResults: Story = { render: (): JSX.Element => <Menu first="" />
 const NEXT_FRIDAY: PaletteItem[] = [
   { icon: 'calendar', id: 'date', label: 'Go to Friday, 27 November 2026', group: 'Go to' },
   { icon: 'calendar', id: 'later', label: 'Go to Friday, 4 December 2026', group: 'Go to' },
-  { icon: 'calendar', id: 'demo', label: 'Friday demo', group: 'Events', note: 'Fri 27 Nov, 16:00' },
+  { color: '#1e8e5a', id: 'demo', label: 'Friday demo', group: 'Events', note: 'Fri 27 Nov, 16:00' },
   { icon: 'plus', id: 'new', label: 'New event', group: 'Commands' },
   { icon: 'refresh', id: 'refresh', label: 'Refresh', group: 'Commands', keys: '⌘R' },
 ]
