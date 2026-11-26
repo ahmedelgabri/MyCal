@@ -40,7 +40,7 @@ export interface EventFeed {
   /** What FullCalendar calls for the events of the dates it draws. */
   source: (info: EventSourceFuncInfo) => Promise<EventInput[]>
   /** Fetches the dates on screen again and changes only what changed. */
-  follow: () => Promise<void>
+  follow: Effect.Effect<void>
   /** Draws the events it holds again, for a calendar that was hidden, moved or recolored. Changes only what changed. */
   redraw: () => void
   /** The pointer is up: catches up with what was held back while it was down. */
@@ -161,7 +161,6 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
       Effect.catchTag('LoadFailed', () => fetchAnew),
     )
   })
-  const follow = async (): Promise<void> => Effect.runPromise(followChanges)
 
   const toInput = ({ event, stack, color }: Drawn): EventInput => {
     const placement = placeEvent(event)
@@ -212,8 +211,8 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     heldBack = false
     // Fetched again, not drawn from what was held back: a drop changes events too, and the main process
     // has that change now.
-    void follow()
+    Effect.runFork(followChanges)
   }
 
-  return { source, follow, redraw, released }
+  return { source, follow: followChanges, redraw, released }
 }

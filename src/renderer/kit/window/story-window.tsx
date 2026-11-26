@@ -90,9 +90,10 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
       ),
       Effect.andThen(nextFrame),
       Effect.andThen(
-        Effect.sync(() => {
-          if (show !== undefined) void handle.current?.showEvent(show)
-          else if (date !== undefined) handle.current?.gotoDate(date)
+        Effect.suspend(() => {
+          if (show !== undefined) return handle.current?.showEvent(show) ?? Effect.void
+          if (date !== undefined) handle.current?.gotoDate(date)
+          return Effect.void
         }),
       ),
       Effect.catch((error) =>

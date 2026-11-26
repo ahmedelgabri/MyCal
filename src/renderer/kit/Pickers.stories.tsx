@@ -23,5 +23,5 @@ export const TimeZone: Story = {
 /** "san" typed: the zones whose city starts so, each with its offset and the time there now. */
 export const TimeZoneFound: Story = {
   render: (): JSX.Element => <ZonePicker anchor={ANCHOR} use24Hour close={nothing} />,
-  ...withSteps(async (root) => type(root, 'Search time zones', 'san')),
+  ...withSteps((root) => type(root, 'Search time zones', 'san')),
 }

@@ -57,10 +57,8 @@ const PEOPLE = [
 /** A new event of one of Google's special types, from the switch at the top. */
 const kindSteps =
   (kind: string, more?: Steps): Steps =>
-  async (root) => {
-    await click(root, '[role="radio"]', kind)
-    await more?.(root)
-  }
+  (root) =>
+    click(root, '[role="radio"]', kind).pipe(Effect.andThen(more?.(root) ?? Effect.void))
 
 const MOCKUP_EVENT = { ...FIELDS, guests: ['maya@client.example', 'jonas@studio.example'] }
 
@@ -161,7 +159,7 @@ export const EditEventWithAListOpen: Story = {
       close={nothing}
     />
   ),
-  ...withSteps(async (root) => openList(root, 'Calendar')),
+  ...withSteps((root) => openList(root, 'Calendar')),
 }
 
 /** A repeat of its own: every 2 weeks on Monday and Wednesday, until a date. */
@@ -202,7 +200,7 @@ export const FocusTime: Story = {
       close={nothing}
     />
   ),
-  ...withSteps(kindSteps('Focus time', async (root) => openList(root, 'Decline', 'Nothing'))),
+  ...withSteps(kindSteps('Focus time', (root) => openList(root, 'Decline', 'Nothing'))),
 }
 
 /** No title and no description: the event is named after its place. */
@@ -218,10 +216,9 @@ export const WorkingLocation: Story = {
     />
   ),
   ...withSteps(
-    kindSteps('Working location', async (root) => {
-      await click(root, '[role="radio"]', 'Office')
-      await type(root, 'Place name', 'Studio, Keizersgracht')
-    }),
+    kindSteps('Working location', (root) =>
+      click(root, '[role="radio"]', 'Office').pipe(Effect.andThen(type(root, 'Place name', 'Studio, Keizersgracht'))),
+    ),
   ),
 }
 
@@ -239,10 +236,7 @@ export const FieldIsWrong: Story = {
       close={nothing}
     />
   ),
-  ...withSteps(async (root) => {
-    await type(root, 'Add a guest', 'jonas@studio')
-    await click(root, 'button', 'Save')
-  }),
+  ...withSteps((root) => type(root, 'Add a guest', 'jonas@studio').pipe(Effect.andThen(click(root, 'button', 'Save')))),
 }
 
 /** While a guest's name is typed: people that match, and the text itself to invite as typed. */
@@ -254,11 +248,16 @@ export const GuestWhileTyping: Story = {
       close={nothing}
     />
   ),
-  ...withSteps(async (root) => {
-    await type(root, 'Add a guest', 'jo')
-    // The list drops down only while the field has the focus.
-    root.querySelector<HTMLInputElement>('input[aria-label="Add a guest"]')?.focus()
-  }),
+  ...withSteps((root) =>
+    type(root, 'Add a guest', 'jo').pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          // The list drops down only while the field has the focus.
+          root.querySelector<HTMLInputElement>('input[aria-label="Add a guest"]')?.focus()
+        }),
+      ),
+    ),
+  ),
 }
 
 /** An existing event with guests. Change something and press Escape to see the question. */

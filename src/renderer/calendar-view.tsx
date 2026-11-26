@@ -94,10 +94,10 @@ export interface CalendarHandle {
    */
   holdChanges: () => () => void
   /**
-   * Goes to an event's day and hour. Resolves to where the event is drawn, or to the top of the calendar
+   * Goes to an event's day and hour. Answers where the event is drawn, or to the top of the calendar
    * when it is not on screen a few seconds later, as for a hidden calendar.
    */
-  showEvent: (event: CalendarEvent) => Promise<DOMRect>
+  showEvent: (event: CalendarEvent) => Effect.Effect<DOMRect>
 }
 
 const SHOW_EVENT_WAIT_MS = 3000
@@ -620,36 +620,35 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       )
     },
     reload: () => {
-      void feed.follow()
+      Effect.runFork(feed.follow)
     },
-    showEvent: async (event) => {
-      const start = new Date(startMs(event))
-      Effect.runSync(goTo(start))
-      if (!event.allDay && isPanView(calendar().view.type)) {
-        // An hour above the event, so it does not sit at the very top edge.
-        const sinceMidnight = start.getTime() - startOfDay(start).getTime()
-        calendar().scrollToTime({ milliseconds: Math.max(sinceMidnight - HOUR_MS, 0) })
-      }
-      const area = el()?.getBoundingClientRect() ?? new DOMRect()
-      const drawnAt = (): DOMRect | null => {
-        const box = eventElements.get(occurrenceKey(event))
-        const rect = box?.isConnected === true ? box.getBoundingClientRect() : null
-        const middle = rect ? rect.left + rect.width / 2 : Number.NaN
-        return rect && rect.height > 0 && middle > area.left && middle < area.right ? rect : null
-      }
-      // The events of a day not looked at before are drawn a moment after the day itself: look again at
-      // each frame, and give up on one that is not drawn, as for a hidden calendar.
-      return Effect.runPromise(
-        Effect.sync(drawnAt).pipe(
+    showEvent: (event) =>
+      Effect.suspend(() => {
+        const start = new Date(startMs(event))
+        Effect.runSync(goTo(start))
+        if (!event.allDay && isPanView(calendar().view.type)) {
+          // An hour above the event, so it does not sit at the very top edge.
+          const sinceMidnight = start.getTime() - startOfDay(start).getTime()
+          calendar().scrollToTime({ milliseconds: Math.max(sinceMidnight - HOUR_MS, 0) })
+        }
+        const area = el()?.getBoundingClientRect() ?? new DOMRect()
+        const drawnAt = (): DOMRect | null => {
+          const box = eventElements.get(occurrenceKey(event))
+          const rect = box?.isConnected === true ? box.getBoundingClientRect() : null
+          const middle = rect ? rect.left + rect.width / 2 : Number.NaN
+          return rect && rect.height > 0 && middle > area.left && middle < area.right ? rect : null
+        }
+        // The events of a day not looked at before are drawn a moment after the day itself: look again at
+        // each frame, and give up on one that is not drawn, as for a hidden calendar.
+        return Effect.sync(drawnAt).pipe(
           Effect.flatMap((rect) => (rect ? Effect.succeed(rect) : nextFrame.pipe(Effect.andThen(Effect.fail(rect))))),
           Effect.eventually,
           Effect.timeoutOrElse({
             duration: SHOW_EVENT_WAIT_MS,
             orElse: () => Effect.succeed(new DOMRect(area.x + area.width / 2, area.y, 0, 0)),
           }),
-        ),
-      )
-    },
+        )
+      }),
   }
 
   return {

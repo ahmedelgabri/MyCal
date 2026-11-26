@@ -538,7 +538,7 @@ calendar.onMacCalendarsChanged(() => {
 /** Shows an event: its day and hour, with its details next to it. */
 const showEvent = (event: CalendarEvent): Effect.Effect<void> =>
   // An event of a hidden calendar is not drawn; its details still open, at the top of the calendar.
-  Effect.promise(async () => view.showEvent(event)).pipe(
+  view.showEvent(event).pipe(
     Effect.flatMap((anchor) =>
       Effect.sync(() => {
         popover.open(event, anchor)

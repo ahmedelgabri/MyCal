@@ -21,6 +21,7 @@ import {
   formValues,
   readForm,
   monthPlace,
+  part,
   repeatFromForm,
   repeatSentence,
   withGuest,
@@ -127,14 +128,13 @@ const REPEAT_DAYS = [1, 2, 3, 4, 5, 6, 0].map((day) => ({
 
 /** How the event repeats. The plain choices need no more; "Custom…" shows the interval, the days and the end. */
 /** The custom rule as a sentence, or nothing while its fields do not make a rule. */
-function sentenceOf(values: FormValues): string | null {
-  try {
-    const rule = repeatFromForm(values)
-    return rule ? repeatSentence(rule) : null
-  } catch {
-    return null
-  }
-}
+const sentenceOf = (values: FormValues): string | null =>
+  Effect.runSync(
+    part(() => repeatFromForm(values)).pipe(
+      Effect.map((rule) => (rule ? repeatSentence(rule) : null)),
+      Effect.orElseSucceed(() => null),
+    ),
+  )
 
 function RepeatFields({
   values,
@@ -275,13 +275,20 @@ function GuestFields({
     suggestions.length > 0 && typed !== '' ? [...suggestions, { typed }] : suggestions
 
   const add = (address: string): void => {
-    try {
-      set('guests')(withGuest(values.guests, address))
-      set('guestDraft')('')
-      onError(null)
-    } catch (err) {
-      onError((err as Error).message)
-    }
+    Effect.runSync(
+      part(() => withGuest(values.guests, address)).pipe(
+        Effect.match({
+          onSuccess: (guests) => {
+            set('guests')(guests)
+            set('guestDraft')('')
+            onError(null)
+          },
+          onFailure: (wrong) => {
+            onError(wrong.message)
+          },
+        }),
+      ),
+    )
   }
   return (
     <>
