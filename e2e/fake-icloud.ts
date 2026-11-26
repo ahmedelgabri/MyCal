@@ -49,6 +49,7 @@ interface State {
   truncateDelta?: boolean
   rangeUnavailable: boolean
   personalReadOnly: boolean
+  refuseNextWrite?: 429 | 503
   principal: string
 }
 interface RecordedWrite {
@@ -347,6 +348,12 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     const body = await read(req)
     const condition = req.headers['if-match'] ?? req.headers['if-none-match']
     writes.push({ method: req.method, name, body, condition })
+    if (state.refuseNextWrite !== undefined) {
+      const status = state.refuseNextWrite
+      delete state.refuseNextWrite
+      send(status)
+      return
+    }
     if (event && state.race) {
       state.race = false
       set(name, event.body.replace(/SUMMARY:[^\r\n]+/u, 'SUMMARY:Newer version'))

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 
+import { Effect, Fiber } from 'effect'
 import { afterEach, expect, it } from 'vitest'
 
 import { EMAIL_ICLOUD, PASSWORD_ICLOUD, icsEvent, startFakeICloud, type FakeICloud } from '../../../../e2e/fake-icloud'
 import type { CalendarEvent, EventChange } from '../../../shared/types'
 import type { RemoteCalendar } from '../types'
-import { openICloud, type ICloudClient } from './client'
+import { openICloud, requestICloud, type ICloudClient } from './client'
 
 const account = { email: EMAIL_ICLOUD, password: PASSWORD_ICLOUD }
 const range = { start: new Date('2026-11-24T00:00:00Z'), end: new Date('2026-11-30T00:00:00Z') }
@@ -183,6 +184,40 @@ it('checks a queued edit against its original identity and never resends a journ
   const changed = await restarted.prepareOrdinary(own.id, event.sourceId, intent, prepared.attempt)
   await expect(changed.run()).rejects.toThrow('may have applied')
   expect(fake.writes).toHaveLength(1)
+})
+
+it('does not send a mutation after the caller interrupts a request during the precondition read', async () => {
+  const { fake, own, first } = await setup()
+  fake.set('one.ics', appointment('Original'))
+  const event = await first()
+  const entered = Promise.withResolvers<null>()
+  const release = Promise.withResolvers<null>()
+  const exited = Promise.withResolvers<null>()
+  const send: typeof fetch = async (url, init) => {
+    // oxlint-disable-next-line vitest/no-conditional-in-test -- Hold only the precondition read.
+    if (init?.method === 'GET') {
+      const answer = await fake.fetchDAV(url, { ...init, signal: null })
+      entered.resolve(null)
+      await release.promise
+      return answer
+    }
+    return fake.fetchDAV(url, init)
+  }
+  const client = await openICloud(account, undefined, send)
+  const action = Effect.runFork(
+    requestICloud(async () => {
+      try {
+        await client.update(own.id, rename(event, 'Cancelled'))
+      } finally {
+        exited.resolve(null)
+      }
+    }),
+  )
+  await entered.promise
+  await Effect.runPromise(Fiber.interrupt(action))
+  release.resolve(null)
+  await exited.promise
+  expect(fake.writes).toHaveLength(0)
 })
 
 it('refuses queued changes after loss of permissions or a change of event kind or identity', async () => {

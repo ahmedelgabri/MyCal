@@ -31,6 +31,7 @@ import {
   requireStatus,
   responseText,
   value,
+  withDavSignal,
   type Credentials,
   type DavRow,
 } from './dav'
@@ -57,16 +58,16 @@ import {
 import { collectionDelta, collectionToken } from './sync'
 
 export const requestICloud = <A>(run: () => Promise<A>): Effect.Effect<A, RequestError> =>
-  Effect.tryPromise({
-    try: run,
-    catch: (error) =>
+  Effect.tryPromise({ try: async (signal) => withDavSignal(signal, run), catch: (error) => error }).pipe(
+    Effect.catch((error) =>
       error instanceof ApiError ||
       error instanceof BadAnswer ||
       error instanceof Offline ||
       error instanceof NotSupported
-        ? error
-        : invalid(),
-  })
+        ? Effect.fail(error)
+        : Effect.die(new Error('Unexpected iCloud provider failure.')),
+    ),
+  )
 
 const noScheduling: MeetingAccess = { organize: false, reply: false }
 const davTime = (time: Date): string => time.toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
@@ -114,6 +115,8 @@ function requireOrdinaryFields(mutation: OrdinaryMutation): void {
     throw unsupported('Only single events without guests can wait for a connection to iCloud.')
   }
 }
+
+export class ICloudWriteThrottled extends ApiError {}
 
 type Attempt = { digest: string | null }
 interface PreparedMutation {
@@ -507,7 +510,17 @@ export async function openICloud(
     const attempt = { digest: body === undefined ? null : fingerprint(body) }
     return {
       attempt,
-      run: async () => reconcile(attempt, await write(url, kind === 'delete' ? 'DELETE' : 'PUT', condition, body)),
+      run: async () => {
+        const acknowledged = await write(url, kind === 'delete' ? 'DELETE' : 'PUT', condition, body).catch(
+          (error: unknown) => {
+            if (error instanceof ApiError && error.status === 429) {
+              throw new ICloudWriteThrottled({ status: error.status, message: error.message })
+            }
+            throw error
+          },
+        )
+        return reconcile(attempt, acknowledged)
+      },
     }
   }
 

@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+
 import { DOMParser } from '@xmldom/xmldom'
 
 import { ApiError, BadAnswer, Offline } from '../../../shared/errors'
@@ -54,12 +56,20 @@ export function memberName(collection: URL, member: URL): string {
 export const validName = (name: string): boolean =>
   /^(?:[\w.!~*'()+@,:;=$&-]|%[\da-f]{2})+$/iu.test(name) && name !== '.' && name !== '..'
 
+const requestSignals = new AsyncLocalStorage<AbortSignal>()
+
+export const withDavSignal = async <A>(signal: AbortSignal, run: () => Promise<A>): Promise<A> =>
+  requestSignals.run(signal, run)
+
 export function davClient({ email, password }: Credentials, send: typeof fetch = fetch): DavClient {
   const auth = `Basic ${Buffer.from(`${email}:${password}`).toString('base64')}`
   return async (url, init, discovery = false) => {
     let next = url
-    const signal = AbortSignal.timeout(20_000)
+    const stopped = requestSignals.getStore()
+    const timeout = AbortSignal.timeout(init.method === 'REPORT' ? 60_000 : 20_000)
+    const signal = stopped ? AbortSignal.any([stopped, timeout]) : timeout
     for (let attempt = 0; attempt < 6; attempt += 1) {
+      stopped?.throwIfAborted()
       const target = davUrl(ROOT, next.href)
       const headers = new Headers(init.headers)
       headers.set('Authorization', auth)
@@ -68,6 +78,7 @@ export function davClient({ email, password }: Credentials, send: typeof fetch =
         // oxlint-disable-next-line no-await-in-loop -- Each redirect depends on the previous response.
         response = await send(target.href, { ...init, headers, signal, redirect: 'manual', cache: 'no-store' })
       } catch {
+        stopped?.throwIfAborted()
         throw new Offline({ message: 'No response from iCloud Calendar.' })
       }
       if (![301, 302, 303, 307, 308].includes(response.status)) return { url: target, response }

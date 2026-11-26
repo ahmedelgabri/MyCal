@@ -39,7 +39,13 @@ import type {
 import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSet } from '../oauth/oauth'
 import type { PendingWrite } from '../pending-writes'
 import type { Providers } from '../providers'
-import { openICloud, requestICloud, type ICloudClient, type OrdinaryMutation } from '../providers/icloud/client'
+import {
+  ICloudWriteThrottled,
+  openICloud,
+  requestICloud,
+  type ICloudClient,
+  type OrdinaryMutation,
+} from '../providers/icloud/client'
 import type {
   FetchedEvents,
   ProviderAdapter,
@@ -366,6 +372,7 @@ function accountService(
       Effect.tapCause((cause) =>
         Effect.sync(() => {
           const error = Cause.squash(cause)
+          if (account.provider === 'icloud' && error instanceof UnknownAccount) return
           const offline = error instanceof Offline
           setSync(account.id, {
             state: offline ? 'offline' : 'error',
@@ -509,19 +516,27 @@ function accountService(
   ): Effect.Effect<A, AccountError> =>
     exclusive(
       account.id,
-      run.pipe(
-        Effect.tap(() => invalidate(sourceIds)),
-        // Without a connection nothing changed at the account, and the stored events are all there is to show.
-        Effect.tapCause((cause) => (Cause.squash(cause) instanceof Offline ? Effect.void : invalidate(sourceIds))),
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (account.provider === 'icloud') {
+      Effect.suspend(() => {
+        const changed = invalidate(sourceIds).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              if (account.provider !== 'icloud') return
               for (const id of sourceIds) dueICloud.delete(id)
               onEventsChanged()
-            }
-          }),
-        ),
-      ),
+            }),
+          ),
+        )
+        return run.pipe(
+          Effect.tap(() => changed),
+          Effect.tapError((error) =>
+            error instanceof Offline ||
+            (account.provider === 'icloud' &&
+              (error instanceof SignedOutError || (error instanceof ApiError && error.status === 429)))
+              ? Effect.void
+              : changed,
+          ),
+        )
+      }),
     )
 
   const changing = <A>(
@@ -672,10 +687,12 @@ function accountService(
           ? syncICloud(account, calendar, today, force)
           : fetchInFull(account, calendar, range)
       return yield* fetch.pipe(
-        Effect.tapError(() =>
+        Effect.tapError((error) =>
           Effect.sync(() => {
-            const failures = Math.min(3, (last?.failures ?? 0) + 1)
-            dueICloud.set(id, { next: Date.now() + pollMs * 2 ** failures, failures })
+            const disconnected = error instanceof Offline || error instanceof SignedOutError
+            const failures = disconnected ? 0 : Math.min(3, (last?.failures ?? 0) + 1)
+            const next = Date.now() + (disconnected ? Math.min(pollMs, 60_000) : pollMs * 2 ** failures)
+            dueICloud.set(id, { next, failures })
           }),
         ),
         Effect.tap(() =>
@@ -895,9 +912,10 @@ function accountService(
         return account
       }),
 
-    connectICloud: (value, password, reconnectId) =>
+    connectICloud: (value, submittedPassword, reconnectId) =>
       Effect.gen(function* () {
         const email = value.trim()
+        const password = submittedPassword.trim().replace(/^([a-z]{4})([a-z]{4})([a-z]{4})([a-z]{4})$/iu, '$1-$2-$3-$4')
         if (
           email.length > 254 ||
           !/^[^\s:@]+@[^\s:@]+$/u.test(email) ||
@@ -1017,7 +1035,9 @@ function accountService(
             if (prepared.attempt !== undefined) {
               yield* keep({ ...write, icloud: { ...journal, attempt: prepared.attempt } })
             }
-            const fresh = yield* withICloud(account, prepared.run)
+            const fresh = yield* withICloud(account, prepared.run).pipe(
+              Effect.tapError((error) => (error instanceof ICloudWriteThrottled ? keep(write) : Effect.void)),
+            )
             yield* stored.applyChanges(sourceId, fresh ? [fresh] : [], write.kind === 'delete' ? [write.id] : [])
           }),
         )

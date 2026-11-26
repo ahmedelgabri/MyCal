@@ -183,6 +183,22 @@ test('persists an ordinary create, edit and delete across an offline restart', a
   }
 })
 
+test('retries a throttled ordinary write under the original precondition', async ({ page, dav }) => {
+  dav.set('retry.ics', icsEvent('retry-uid', 'Retry appointment', today(12), today(13)))
+  await directSignIn(page)
+  const edit = await openEditEvent(page, 'Retry appointment')
+  dav.state.refuseNextWrite = 429
+  await edit.getByPlaceholder('Add title').fill('Renamed after throttle')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => dav.writes.length).toBeGreaterThanOrEqual(1)
+  await page.evaluate(async () => window.calendar.refresh())
+  const saved = calendarEvents(page, 'Renamed after throttle')
+  await expect(saved).toBeVisible()
+  await expect(saved).not.toHaveClass(/is-saving/u)
+  expect(dav.resources.get('retry.ics')?.body).toContain('SUMMARY:Renamed after throttle')
+  expect(dav.writes.map(({ condition }) => condition)).toEqual(['"1"', '"1"'])
+})
+
 test('reconciles a lost create after restart and never resends an unconfirmed edit', async ({
   app,
   launchApp,

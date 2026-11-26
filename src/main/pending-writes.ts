@@ -16,6 +16,7 @@ import { errorMessage } from './settle'
 const iCloudJournal = Schema.optional(
   Schema.Struct({
     uid: Schema.String,
+    title: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.Struct({ digest: Schema.NullOr(Schema.String) })),
     failure: Schema.optional(Schema.String),
   }),
@@ -60,7 +61,13 @@ export interface QueuedWrite {
 function describeWrite(write: PendingWrite): string {
   if (write.kind === 'create') return `“${write.fields.title}” was not created`
   if (write.kind === 'update') return `The change to “${write.change.fields.title}” was not saved`
-  return 'The event was not deleted'
+  return write.icloud?.title === undefined ? 'The event was not deleted' : `“${write.icloud.title}” was not deleted`
+}
+
+function titleOf(write: PendingWrite): string {
+  if (write.kind === 'create') return write.fields.title
+  if (write.kind === 'update') return write.change.fields.title
+  return write.icloud?.title ?? 'Delete event'
 }
 
 function fromFields(sourceId: string, id: string, fields: EventFields): CalendarEvent {
@@ -196,7 +203,7 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
             return Effect.succeed<Sent>('waits')
           const failure =
             error instanceof ApiError && error.status === 0
-              ? error.message
+              ? `“${titleOf(write)}”: ${error.message}`
               : `${describeWrite(write)}: ${errorMessage(error)}`
           return store.replacePendingWrite(key, { ...write, icloud: { ...write.icloud, failure } }).pipe(
             Effect.tap(() => Effect.sync(onSettled)),

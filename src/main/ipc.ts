@@ -215,8 +215,15 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   runtime.runFork(every(testMode ? TEST_SYNC_MS : SYNC_MS, accounts.syncChanges()))
   handle('listAccounts', () => accounts.list().pipe(Effect.tap(() => Effect.sync(fillStore))))
   handle('addAccount', (provider: Provider) => accounts.add(provider))
+  const afterReconnect = (): void => {
+    background(writes.drain)
+    fillStore()
+    background(accounts.syncChanges())
+  }
   handle('connectICloud', (email, password, reconnectId) =>
-    accounts.connectICloud(email, password, reconnectId).pipe(Effect.tap(() => Effect.sync(fillStore))),
+    accounts
+      .connectICloud(email, password, reconnectId)
+      .pipe(Effect.tap(() => Effect.sync(reconnectId === undefined ? fillStore : afterReconnect))),
   )
   handle('removeAccount', (id: string) =>
     Effect.gen(function* () {
@@ -225,18 +232,7 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
       yield* links.removeAccount(id)
     }),
   )
-  handle('reconnectAccount', (id: string) =>
-    accounts.reconnect(id).pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          // Back in: send what waited and catch up on what changed meanwhile.
-          background(writes.drain)
-          fillStore()
-          background(accounts.syncChanges())
-        }),
-      ),
-    ),
-  )
+  handle('reconnectAccount', (id: string) => accounts.reconnect(id).pipe(Effect.tap(() => Effect.sync(afterReconnect))))
   handle('macCalendars', () => mac.calendars())
   // A change made in macOS Calendar, or by a sync of one of its accounts, shows in the window at once.
   const watchMac = mac.watch(() => {
@@ -275,11 +271,14 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
   // A refresh by hand does the same. The window shows that it runs, so this ends when the accounts and
   // the links have answered. A failure there is for the next turn; a defect goes to problems.log.
   const catchUp = Effect.gen(function* () {
-    background(writes.drain)
     fillStore()
     signals.emit('eventsChanged')
     yield* Effect.all(
-      [reported(accounts.syncChanges(true), { defectsOnly: true }), reported(feeds.refresh(), { defectsOnly: true })],
+      [
+        writes.drain,
+        reported(accounts.syncChanges(true), { defectsOnly: true }),
+        reported(feeds.refresh(), { defectsOnly: true }),
+      ],
       { concurrency: 'unbounded', discard: true },
     )
   })
@@ -293,14 +292,14 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     id: string,
     revision: string | undefined,
     action: 'edit' | 'delete',
-  ): Effect.Effect<{ uid: string } | null, StoreFailed> =>
+  ): Effect.Effect<{ uid: string; title: string } | null, StoreFailed> =>
     eventStore.cachedEvent(sourceId, id).pipe(
       Effect.map((event) => {
         if (event === null || event.uid === undefined || !strong(revision ?? null) || event.revision !== revision)
           return null
         if (event.recurring || event.scheduling !== false) return null
         if (!(action === 'edit' ? event.editable : event.deletable === true)) return null
-        return { uid: event.uid }
+        return { uid: event.uid, title: event.title }
       }),
     )
 
