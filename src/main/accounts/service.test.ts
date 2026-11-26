@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from '@effect/vitest'
-import { Effect, type Scope } from 'effect'
+import { Effect, Fiber, type Scope } from 'effect'
 
 import { EMAIL_ICLOUD, PASSWORD_ICLOUD, icsEvent, startFakeICloud } from '../../../e2e/fake-icloud'
 import { ApiError, Offline, type StoreFailed } from '../../shared/errors'
@@ -57,7 +57,12 @@ function start(
       Effect.sync(() => {
         registered = [...registered.filter(({ id }) => id !== saved.id), saved]
       }),
-    remove: vi.fn<AccountStore['remove']>(() => Effect.void),
+    keepSecret: () => Effect.void,
+    remove: vi.fn<AccountStore['remove']>((id) =>
+      Effect.sync(() => {
+        registered = registered.filter((stored) => stored.id !== id)
+      }),
+    ),
   }
   const statuses: SyncStatus[] = []
   return createAccountService(accounts, {
@@ -252,6 +257,30 @@ describe('removing an account', () => {
       expect(yield* events.setting('people')).toBe(
         JSON.stringify([{ accountId: 'google:other@example.com', email: 'bob@example.com' }]),
       )
+    }),
+  )
+})
+
+describe('removing an account while its token is renewed', () => {
+  it.live('stays removed when the new token comes after the removal', () =>
+    Effect.gen(function* () {
+      const providers = google(true)
+      const asked = Promise.withResolvers<true>()
+      const token = Promise.withResolvers<Response>()
+      vi.stubGlobal('fetch', async () => {
+        asked.resolve(true)
+        return token.promise
+      })
+      const { service } = yield* start(providers, yield* memoryStore)
+
+      // A sync needs a token; Google answers it only after the account is gone.
+      const syncing = yield* Effect.forkChild(Effect.ignore(service.events(week)))
+      yield* Effect.promise(async () => asked.promise)
+      yield* service.remove(account.id)
+      token.resolve(Response.json({ access_token: 'token', refresh_token: 'newer', expires_in: 3600 }))
+      yield* Fiber.join(syncing)
+
+      expect((yield* service.list()).accounts).toEqual([])
     }),
   )
 })

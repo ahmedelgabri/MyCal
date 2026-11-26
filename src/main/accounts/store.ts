@@ -24,7 +24,10 @@ const StoredAccounts = Schema.mutable(
 export interface AccountStore {
   list: () => Effect.Effect<Account[], StoreFailed>
   getSecret: (id: string) => Effect.Effect<string, StoreFailed | KeychainFailed | UnknownAccount>
+  /** Adds the account, or replaces it and its secret, as a sign-in does. */
   save: (account: Account, plain: string) => Effect.Effect<void, StoreFailed | KeychainFailed>
+  /** A newer secret for an account that is kept; one removed meanwhile stays removed. */
+  keepSecret: (id: string, plain: string) => Effect.Effect<void, StoreFailed | KeychainFailed>
   remove: (id: string) => Effect.Effect<void, StoreFailed>
 }
 
@@ -38,6 +41,11 @@ export function createAccountStore(file: string, { encrypt, decrypt }: Codec): A
       ),
     )
 
+  const keepSecret = (id: string, plain: string): Effect.Effect<void, StoreFailed | KeychainFailed> =>
+    encrypt(plain).pipe(
+      Effect.flatMap((secret) => accounts.update((list) => list.map((a) => (a.id === id ? { ...a, secret } : a)))),
+    )
+
   return {
     list: () => accounts.read.pipe(Effect.map((list) => list.map(({ secret: _secret, ...account }) => account))),
 
@@ -46,14 +54,12 @@ export function createAccountStore(file: string, { encrypt, decrypt }: Codec): A
         const stored = (yield* accounts.read).find((a) => a.id === id)
         if (!stored) return yield* new UnknownAccount({ id, message: `Unknown account: ${id}` })
         const { plain, stale } = yield* decrypt(stored.secret)
-        if (stale) {
-          const { secret: _secret, ...account } = stored
-          yield* save(account, plain)
-        }
+        if (stale) yield* keepSecret(id, plain)
         return plain
       }),
 
     save,
+    keepSecret,
 
     remove: (id) => accounts.update((list) => list.filter((a) => a.id !== id)),
   }

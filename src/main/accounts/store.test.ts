@@ -49,6 +49,19 @@ describe('account store', () => {
     }),
   )
 
+  it.effect('keeps a newer secret only for an account that is still there', () =>
+    Effect.gen(function* () {
+      const store = createAccountStore(file, reversingCodec)
+      yield* store.save(work, 'old')
+      yield* store.keepSecret(work.id, 'new')
+      expect(yield* store.getSecret(work.id)).toBe('new')
+
+      yield* store.remove(work.id)
+      yield* store.keepSecret(work.id, 'newer')
+      expect(yield* store.list()).toEqual([])
+    }),
+  )
+
   it.effect('persists accounts across instances and never writes tokens in plain text', () =>
     Effect.gen(function* () {
       yield* createAccountStore(file, reversingCodec).save(personal, 'refresh-123')

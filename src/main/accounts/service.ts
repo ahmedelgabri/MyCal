@@ -363,8 +363,9 @@ function accountService(
           }),
         ),
       )
-      // Google may send a new refresh token with an access token; keep the newest one.
-      if (hasText(tokens.refreshToken)) yield* store.save(account, tokens.refreshToken)
+      // Google may send a new refresh token with an access token; keep the newest one. The account may have
+      // been removed while Google answered: it stays removed.
+      if (hasText(tokens.refreshToken)) yield* store.keepSecret(account.id, tokens.refreshToken)
 
       accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
       return tokens.accessToken
