@@ -275,7 +275,8 @@ export async function registerIpc(testMode: TestMode | null, openWindow: () => v
     signals.emit('eventsChanged')
     yield* Effect.all(
       [
-        writes.drain,
+        // A store failure in the queue is for problems.log, as when the drain ran beside the refresh.
+        reported(writes.drain),
         reported(accounts.syncChanges(true), { defectsOnly: true }),
         reported(feeds.refresh(), { defectsOnly: true }),
       ],

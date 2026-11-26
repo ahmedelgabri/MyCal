@@ -174,7 +174,8 @@ export interface AccountService {
 
 export interface AccountServiceDeps {
   providers: Providers
-  icloud?: { send: typeof fetch; pollMs?: number }
+  /** For tests: the stand-in to ask, how often, and the longest wait after failed polls. */
+  icloud?: { send: typeof fetch; pollMs?: number; maxBackoffMs?: number }
   openBrowser: (url: string) => Effect.Effect<void, DesktopFailed>
   /** Events kept on this Mac. Reads are answered from it when it holds the range; see `events`. */
   events: EventStore
@@ -271,6 +272,7 @@ function accountService(
   const dueICloud = new Map<string, { next: number; failures: number }>()
   const polling = new Set<string>()
   const pollMs = icloud?.pollMs ?? 5 * 60_000
+  const maxBackoffMs = icloud?.maxBackoffMs ?? Number.POSITIVE_INFINITY
   // When each iCloud calendar was last read in full, and how many of its events MyCal could not read then.
   // Kept in the store, so a restart neither reads every calendar in full again nor loses the warning.
   const snapshots = new Map<string, Snapshot>()
@@ -726,7 +728,8 @@ function accountService(
           Effect.sync(() => {
             const disconnected = error instanceof Offline || error instanceof SignedOutError
             const failures = disconnected ? 0 : Math.min(3, (last?.failures ?? 0) + 1)
-            const next = Date.now() + (disconnected ? Math.min(pollMs, 60_000) : pollMs * 2 ** failures)
+            const next =
+              Date.now() + (disconnected ? Math.min(pollMs, 60_000) : Math.min(pollMs * 2 ** failures, maxBackoffMs))
             dueICloud.set(id, { next, failures })
           }),
         ),

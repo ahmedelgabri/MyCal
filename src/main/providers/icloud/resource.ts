@@ -103,7 +103,13 @@ export function readShown(body: string): { resource: Resource; key?: string }[] 
     const keys = new Set<string>()
     return events.map((event) => {
       const key = exceptionKey(event)
-      if (!uid || event.uid !== uid || event.component.getAllProperties('uid').length !== 1 || keys.has(key)) {
+      if (
+        uid === undefined ||
+        uid === '' ||
+        event.uid !== uid ||
+        event.component.getAllProperties('uid').length !== 1 ||
+        keys.has(key)
+      ) {
         throw invalid()
       }
       keys.add(key)

@@ -98,7 +98,9 @@ it('isolates unreadable resources, shows a standalone exception read-only, and k
   fake.set('valid:1,2=3%25.ics', appointment('Valid resource'))
   const found = await client.read(own.id, own.id, range)
   expect(found.unreadable).toEqual(['invalid.ics', 'unknown-zone.ics'])
-  expect(found.events.map(({ title, editable }) => [title, editable]).toSorted()).toEqual([
+  expect(
+    found.events.map(({ title, editable }) => [title, editable] as const).toSorted(([a], [b]) => a.localeCompare(b)),
+  ).toEqual([
     ['First instance', false],
     ['One instance', false],
     ['Second instance', false],

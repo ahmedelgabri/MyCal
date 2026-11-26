@@ -11,6 +11,7 @@ import {
   clickMenuItem,
   clickNotification,
   desktop,
+  DAY_NUMBER,
   deleteEvent,
   eventDetails,
   expect,
@@ -463,6 +464,12 @@ test('creates an iCloud event from the form, rejects a stale edit, and supports 
   expect(dav.writes[1]).toMatchObject({ method: 'DELETE', condition: '"2"' })
 })
 
+/**
+ * MyCal asks iCloud what changed on a timer, once a second in tests, and a test can only wait for that
+ * request to arrive. On a busy machine a few polls take longer than the usual five seconds.
+ */
+const NEXT_POLL = { timeout: 20_000 }
+
 test('keeps the collection cursor on incomplete deltas and rebuilds after token expiry', async ({ page, dav }) => {
   dav.state.sync = true
   const seriesUid = 'changed-series'
@@ -470,7 +477,7 @@ test('keeps the collection cursor on incomplete deltas and rebuilds after token 
     icsEvent(seriesUid, title, today(12), today(13), `RRULE:FREQ=DAILY;COUNT=${count}`)
   dav.set('series.ics', allOccurrences('Original series', 2))
   await directSignIn(page)
-  await expect.poll(() => dav.syncRequests).toContain('1')
+  await expect.poll(() => dav.syncRequests, NEXT_POLL).toContain('1')
   const titles = async (): Promise<string[]> =>
     page.evaluate(async (start) => {
       const end = new Date(Date.parse(start) + 3 * 86_400_000).toISOString()
@@ -483,21 +490,21 @@ test('keeps the collection cursor on incomplete deltas and rebuilds after token 
   dav.state.mode = 'partial'
   const before = dav.syncRequests.length
   dav.set('series.ics', allOccurrences('Updated series', 1))
-  await expect.poll(() => dav.syncRequests.length, { timeout: 20000 }).toBeGreaterThan(before + 1)
+  await expect.poll(() => dav.syncRequests.length, NEXT_POLL).toBeGreaterThan(before + 1)
   expect(dav.syncRequests.slice(before)).not.toContain('2')
   expect(await titles()).toEqual(['Original series', 'Original series'])
   dav.state.mode = 'ok'
-  await expect.poll(titles, { timeout: 25000 }).toEqual(['Updated series'])
-  await expect.poll(() => dav.syncRequests).toContain('2')
+  await expect.poll(() => dav.syncRequests, NEXT_POLL).toContain('2')
+  await expect.poll(titles).toEqual(['Updated series'])
 
   dav.remove('series.ics')
+  await expect.poll(() => dav.syncRequests, NEXT_POLL).toContain('3')
   await expect.poll(titles).toEqual([])
-  await expect.poll(() => dav.syncRequests).toContain('3')
   dav.state.expireToken = true
   dav.state.rangeUnavailable = false
   dav.set('series.ics', allOccurrences('Rebuilt series', 1))
+  await expect.poll(() => dav.syncRequests, NEXT_POLL).toContain('4')
   await expect.poll(titles).toEqual(['Rebuilt series'])
-  await expect.poll(() => dav.syncRequests).toContain('4')
 })
 
 test('polls with no window and opens the occurrence from its alert', async ({ app, page, dav }) => {
@@ -534,6 +541,8 @@ test('polls with no window and opens the occurrence from its alert', async ({ ap
     .toEqual([{ title: 'Reminder from direct iCloud', body: expect.stringMatching(/^In 1 minute, at /u) }])
   await clickNotification(app, 0, 'body')
   const reopened = await app.firstWindow()
+  // A window that opens from nothing takes its time on a slow machine: the calendar first, then the event.
+  await reopened.locator(DAY_NUMBER).first().waitFor()
   await expect(eventDetails(reopened).getByRole('heading', { name: 'Reminder from direct iCloud' })).toBeVisible()
 })
 

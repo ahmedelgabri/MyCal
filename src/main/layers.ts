@@ -195,6 +195,8 @@ const accountsLayer = (
                   return fetch(target, init)
                 },
                 pollMs: 1_000,
+                // A test waits for the next poll after a failed one; the real wait doubles up to 40 minutes.
+                maxBackoffMs: 1_000,
               },
             }),
         openBrowser: (yield* SignIn).open,
