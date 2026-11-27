@@ -94,6 +94,12 @@ export function CommandMenus(): JSX.Element {
       <Backdrop className="px-4 py-9">
         <Palette.NothingFound />
       </Backdrop>
+      <Backdrop className="px-4 py-9">
+        <Palette.Settings />
+      </Backdrop>
+      <Backdrop className="px-4 py-9">
+        <Palette.SettingValuesStep />
+      </Backdrop>
     </div>
   )
 }

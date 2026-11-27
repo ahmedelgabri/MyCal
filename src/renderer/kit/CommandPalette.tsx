@@ -2,7 +2,7 @@ import type { JSX } from 'react'
 
 import { Key } from './Chip'
 import { Dialog } from './Dialog'
-import { CalendarIcon, Gear, Glass, PersonIcon, Plus, Refresh, Return } from './icons'
+import { CalendarIcon, Gear, Glass, PersonIcon, Plus, Refresh, Return, Tick } from './icons'
 import { SearchList } from './SearchList'
 
 /** One line of the palette: something MyCal can do or go to. */
@@ -19,6 +19,8 @@ export interface PaletteItem {
   icon?: keyof typeof ICONS
   /** An event's calendar color: a dot where other lines have an icon. */
   color?: string
+  /** The value a setting has now, among its values: a tick at the end. */
+  checked?: boolean
 }
 
 const ICONS = {
@@ -40,7 +42,8 @@ function Hint({ label, keys }: { label: string; keys: JSX.Element }): JSX.Elemen
 
 /**
  * The command menu: a bar to type in, the matches under it in groups, and the keys that work here at the
- * bottom. It keeps one size and one place, full or empty.
+ * bottom. It keeps one size and one place, full or empty. With `step`, it lists the values of one setting,
+ * named before the field, and Backspace in the empty field goes back.
  */
 export function CommandPalette<Item extends PaletteItem>({
   query,
@@ -48,6 +51,8 @@ export function CommandPalette<Item extends PaletteItem>({
   items,
   onPick,
   onClose,
+  step,
+  onBack,
 }: {
   query: string
   onQuery: (query: string) => void
@@ -55,6 +60,9 @@ export function CommandPalette<Item extends PaletteItem>({
   items: Item[]
   onPick: (item: Item) => void
   onClose: () => void
+  /** The setting whose values the items are. */
+  step?: string | undefined
+  onBack?: () => void
 }): JSX.Element {
   return (
     <Dialog
@@ -66,20 +74,35 @@ export function CommandPalette<Item extends PaletteItem>({
       onClose={onClose}
     >
       <SearchList
-        placeholder="Go to a date, find a person, or search for a command"
+        // A step starts again: its own field, and the value it has now marked.
+        key={step ?? ''}
+        placeholder={step === undefined ? 'Go to a date, find a person, or search for a command' : 'Pick a value'}
         inputLabel="Command"
-        listLabel="Commands"
-        lead={<Glass />}
+        listLabel={step ?? 'Commands'}
+        lead={
+          <>
+            <Glass />
+            {step !== undefined && (
+              <span className="shrink-0 rounded-(--mc-r-s) bg-(--mc-selected) px-2 py-0.5 text-[13px] font-semibold text-(--mc-accent)">
+                {step}
+              </span>
+            )}
+          </>
+        }
         query={query}
         onQuery={onQuery}
         results={items}
         keyOf={(item) => item.id}
-        groupOf={(item) => item.group}
+        {...(step === undefined ? { groupOf: (item: Item) => item.group } : { onBack })}
+        activeAtStart={Math.max(
+          0,
+          items.findIndex((item) => item.checked === true),
+        )}
         onPick={onPick}
         empty={(typed) => (
           <>
             <strong className="block font-medium text-(--mc-text)">Nothing matches “{typed}”.</strong>
-            Try a date such as “next friday”, a view, or a person’s mail address.
+            {step === undefined && 'Try a date such as “next friday”, a view, or a person’s mail address.'}
           </>
         )}
         footer={
@@ -94,13 +117,14 @@ export function CommandPalette<Item extends PaletteItem>({
               }
             />
             <Hint
-              label="Run"
+              label={step === undefined ? 'Run' : 'Pick'}
               keys={
                 <Key>
                   <Return />
                 </Key>
               }
             />
+            {step !== undefined && <Hint label="Back" keys={<Key>⌫</Key>} />}
             <span className="ml-auto">
               <Hint label="Close" keys={<Key>esc</Key>} />
             </span>
@@ -109,14 +133,17 @@ export function CommandPalette<Item extends PaletteItem>({
       >
         {(item) => (
           <>
-            <span className="grid size-4 shrink-0 place-items-center text-(--mc-text-3) [&_svg]:size-4">
-              {item.color === undefined ? (
-                item.icon !== undefined && ICONS[item.icon]
-              ) : (
-                <span className="size-2.5 rounded-(--mc-check-r)" style={{ background: item.color }} />
-              )}
-            </span>
+            {(item.icon !== undefined || item.color !== undefined) && (
+              <span className="grid size-4 shrink-0 place-items-center text-(--mc-text-3) [&_svg]:size-4">
+                {item.color === undefined ? (
+                  item.icon !== undefined && ICONS[item.icon]
+                ) : (
+                  <span className="size-2.5 rounded-(--mc-check-r)" style={{ background: item.color }} />
+                )}
+              </span>
+            )}
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            {item.checked === true && <Tick className="size-4 shrink-0 text-(--mc-accent)" />}
             {item.keys !== undefined && (
               <span className="flex gap-1">
                 {Array.from(item.keys, (key, at) => (

@@ -60,3 +60,43 @@ function Found(): JSX.Element {
 export const NextFriday: Story = { render: (): JSX.Element => <Found /> }
 /** The same size and place as with results. */
 export const NothingFound: Story = { render: (): JSX.Element => <Menu first="standpu" /> }
+
+/** What "week" finds: settings under their own group, each with its value, before the commands. */
+const WEEK: PaletteItem[] = [
+  { icon: 'gear', id: 'weekStart', label: 'Week starts on', group: 'Settings', note: 'Monday' },
+  { icon: 'gear', id: 'showWeekends', label: 'Show weekends', group: 'Settings', note: 'On' },
+  { icon: 'gear', id: 'showWeekNumbers', label: 'Show week numbers', group: 'Settings', note: 'Off' },
+  { icon: 'gear', id: 'workStart', label: 'Working hours start', group: 'Settings', note: '09:00 · In Settings' },
+  { icon: 'calendar', id: 'week', label: 'Week view', group: 'Commands', keys: 'W' },
+]
+
+function SettingsFound(): JSX.Element {
+  const [query, setQuery] = useState('week')
+  return <CommandPalette query={query} onQuery={setQuery} items={WEEK} onPick={nothing} onClose={nothing} />
+}
+
+export const Settings: Story = { render: (): JSX.Element => <SettingsFound /> }
+
+const WEEK_STARTS: PaletteItem[] = [
+  { id: 'saturday', label: 'Saturday', group: 'Week starts on' },
+  { id: 'sunday', label: 'Sunday', group: 'Week starts on' },
+  { id: 'monday', label: 'Monday', group: 'Week starts on', checked: true },
+]
+
+function SettingValues(): JSX.Element {
+  const [query, setQuery] = useState('')
+  return (
+    <CommandPalette
+      query={query}
+      onQuery={setQuery}
+      items={WEEK_STARTS}
+      onPick={nothing}
+      onClose={nothing}
+      step="Week starts on"
+      onBack={nothing}
+    />
+  )
+}
+
+/** A setting with values, picked: its values, the one it has now ticked and marked. */
+export const SettingValuesStep: Story = { name: 'A setting’s values', render: (): JSX.Element => <SettingValues /> }

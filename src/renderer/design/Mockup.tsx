@@ -135,8 +135,8 @@ export function Mockup(): JSX.Element {
           <SettingsPicture />
         </Section>
         <Section
-          title="Command menu: results, and nothing found"
-          lead="The box has one size and one place, a fixed distance from the top of the window. With no match it keeps its height and says what to try, so nothing moves while you type."
+          title="Command menu: results, nothing found, and settings"
+          lead="The box has one size and one place, a fixed distance from the top of the window. With no match it keeps its height and says what to try, so nothing moves while you type. Typing also finds every setting, with its value: a switch changes when picked, a choice lists its values in a second step, and a typed value opens Settings at its row."
         >
           <CommandMenus />
         </Section>

@@ -49,6 +49,10 @@ interface Props<T> {
    * down; above the field where there is no room under it. Without it they take their own room.
    */
   floating?: boolean
+  /** The result marked when the list opens, such as the value a setting has now; the first by default. */
+  activeAtStart?: number
+  /** Backspace in the empty field: a step back, where there is one to go back to. */
+  onBack?: () => void
 }
 
 /** The results, each group under its name, the active one marked. */
@@ -150,8 +154,10 @@ export function SearchList<T>({
   chips,
   invalid = false,
   floating = false,
+  activeAtStart = 0,
+  onBack,
 }: Props<T>): JSX.Element {
-  const [active, setActive] = useState(0)
+  const [active, setActive] = useState(activeAtStart)
   const list = useRef<HTMLUListElement>(null)
   const still = useStage() !== null
   const [focused, setFocused] = useState(false)
@@ -191,7 +197,10 @@ export function SearchList<T>({
         setActive(0)
       }}
       onKeyDown={(e) => {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (e.key === 'Backspace' && query === '' && onBack !== undefined) {
+          e.preventDefault()
+          onBack()
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault()
           const step = e.key === 'ArrowDown' ? 1 : -1
           setActive(Math.min(Math.max(active + step, 0), results.length - 1))
