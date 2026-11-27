@@ -24,8 +24,11 @@ interface Deps {
 
 export interface MenuBarEvents {
   setPrefs: (prefs: MenuBarPrefs) => Effect.Effect<void>
-  /** What the menu bar shows now: the next event of today and its title; none when no event is left. */
-  view: Effect.Effect<MenuBarView, unknown>
+  /**
+   * What the menu bar shows now: the next event of today and its title; none when no event is left. With
+   * `only`, the events of those calendars, in place of the ones the menu bar shows.
+   */
+  view: (only?: ReadonlySet<string>) => Effect.Effect<MenuBarView, unknown>
   /** The held events may have changed: show them again. */
   refresh: Effect.Effect<void>
 }
@@ -100,15 +103,27 @@ export const makeMenuBarEvents = ({
     const saved = makeJsonFile(file, MenuBarPrefsSchema, DEFAULT_PREFS)
     let prefs = yield* saved.read.pipe(Effect.orElseSucceed(() => DEFAULT_PREFS))
 
-    const view = Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis
-      const events = yield* heldEvents(dayOf(now))
-      const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: !prefs.use24Hour })
-      return menuBarView(events, now, prefs, (ms) => time.format(ms))
-    })
+    const view = (only?: ReadonlySet<string>): Effect.Effect<MenuBarView, unknown> =>
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis
+        const held = yield* heldEvents(dayOf(now))
+        const time = new Intl.DateTimeFormat(undefined, {
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: !prefs.use24Hour,
+        })
+        const format = (ms: number): string => time.format(ms)
+        if (only === undefined) return menuBarView(held, now, prefs, format)
+        return menuBarView(
+          held.filter((event) => only.has(event.sourceId)),
+          now,
+          { ...prefs, hidden: [] },
+          format,
+        )
+      })
     // The held events could not be read; what shows stays until the next minute.
     const refresh = reported(
-      view.pipe(Effect.flatMap((shown) => Effect.sync(() => desktop.showInMenuBar(shown, openEvent)))),
+      view().pipe(Effect.flatMap((shown) => Effect.sync(() => desktop.showInMenuBar(shown, openEvent)))),
       { defectsOnly: true },
     )
     const untilNextMinute = Clock.currentTimeMillis.pipe(

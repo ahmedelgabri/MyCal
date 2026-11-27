@@ -32,8 +32,8 @@ interface Deps {
   calendarsFile: string
   /** The events MyCal holds for a range, as the window shows them, without asking the accounts. */
   heldEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], unknown>
-  /** What the menu bar shows now. */
-  menuBar: Effect.Effect<MenuBarView, unknown>
+  /** What the menu bar shows now, or would show for only these calendars. */
+  menuBar: (only?: ReadonlySet<string>) => Effect.Effect<MenuBarView, unknown>
   /** Asks the accounts and the links for changes, as a refresh by hand does. */
   refresh: Effect.Effect<void>
   /** Opens MyCal on the event of a mycal:// link, as when another app opens one. */
@@ -112,24 +112,40 @@ export const serveCommands = (deps: Deps): Effect.Effect<CommandServer, never, S
     const saved = makeJsonFile(deps.calendarsFile, Schema.Array(CommandCalendarSchema), [])
     let calendars = new Map((yield* saved.read.pipe(Effect.orElseSucceed(() => []))).map((c) => [c.sourceId, c]))
 
-    const eventsIn = (range: TimeRange): Effect.Effect<CommandEvent[], unknown> =>
-      deps.heldEvents(range).pipe(Effect.map((events) => listed(events).map((event) => commandEvent(event, calendars))))
+    const eventsIn = (range: TimeRange, only?: ReadonlySet<string>): Effect.Effect<CommandEvent[], unknown> =>
+      deps
+        .heldEvents(range)
+        .pipe(
+          Effect.map((events) =>
+            listed(only === undefined ? events : events.filter((event) => only.has(event.sourceId))).map((event) =>
+              commandEvent(event, calendars),
+            ),
+          ),
+        )
+    /** The calendars a request names, or what is wrong with them. */
+    const onlyOf = (ids: readonly string[] | undefined): ReadonlySet<string> | string | undefined => {
+      if (ids === undefined || ids.length === 0) return undefined
+      const unknown = ids.find((id) => !calendars.has(id))
+      return unknown === undefined ? new Set(ids) : `No calendar has the ID ${unknown}. \`mycal calendars\` lists them.`
+    }
 
     const fresh = (refresh: boolean): Effect.Effect<void> => (refresh ? deps.refresh : Effect.void)
     const answer = (request: CommandRequest): Effect.Effect<CommandAnswer, unknown> => {
+      const only = 'calendars' in request ? onlyOf(request.calendars) : undefined
+      if (typeof only === 'string') return Effect.succeed(failed(only))
       switch (request._tag) {
         case 'events': {
           const range = { start: new Date(request.from), end: new Date(request.to) }
           if (Number.isNaN(range.start.getTime()) || Number.isNaN(range.end.getTime()) || range.end <= range.start)
             return Effect.succeed(failed('The range is not two times, the first before the second.'))
           return fresh(request.refresh).pipe(
-            Effect.andThen(eventsIn(range)),
+            Effect.andThen(eventsIn(range, only)),
             Effect.map((events): CommandAnswer => ({ ok: true, events })),
           )
         }
         case 'next':
           return fresh(request.refresh).pipe(
-            Effect.andThen(deps.menuBar),
+            Effect.andThen(deps.menuBar(only)),
             Effect.map((view): CommandAnswer => ({
               ok: true,
               next: view.next ? commandEvent(view.next, calendars) : null,

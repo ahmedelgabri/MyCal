@@ -1,12 +1,20 @@
 import { Schema } from 'effect'
 
+/** Source IDs of the calendars to answer from; without it, every calendar, or the menu bar's for `next`. */
+const OnlyCalendars = Schema.optional(Schema.Array(Schema.String))
+
 /**
  * What the `mycal` command asks the running MyCal: one request per connection, as one line of JSON, and
  * one line of JSON back. `from` and `to` are instants; `refresh` asks the accounts before answering.
  */
 export const CommandRequestSchema = Schema.Union([
-  Schema.TaggedStruct('events', { from: Schema.String, to: Schema.String, refresh: Schema.Boolean }),
-  Schema.TaggedStruct('next', { refresh: Schema.Boolean }),
+  Schema.TaggedStruct('events', {
+    from: Schema.String,
+    to: Schema.String,
+    refresh: Schema.Boolean,
+    calendars: OnlyCalendars,
+  }),
+  Schema.TaggedStruct('next', { refresh: Schema.Boolean, calendars: OnlyCalendars }),
   Schema.TaggedStruct('calendars', {}),
   Schema.TaggedStruct('open', { link: Schema.String }),
 ])

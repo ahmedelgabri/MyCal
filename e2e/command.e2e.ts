@@ -57,6 +57,18 @@ test('lists the events for scripts and people, names the next one, and opens an 
     /^\d\d:\d\d–\d\d:\d\d {2}Review of the quarterly roadmap {2}\(e2e@example\.com\)$/mu,
   )
 
+  // Only the calendars a script names: Team has no events, and an unknown calendar is an error.
+  const listedCalendars = JSON.parse((await mycal(socket, 'calendars', '--json')).stdout) as {
+    calendars: { sourceId: string; title: string }[]
+  }
+  const team = String(listedCalendars.calendars.find((calendar) => calendar.title === 'Team')?.sourceId)
+  expect(JSON.parse((await mycal(socket, 'events', '--json', '--calendar', team)).stdout)).toMatchObject({ events: [] })
+  expect((await mycal(socket, 'next', '--calendar', team)).stdout).toBe('')
+  expect(await mycal(socket, 'next', '--calendar', 'none')).toMatchObject({
+    code: 1,
+    stderr: expect.stringContaining('No calendar has the ID none'),
+  })
+
   await expect.poll(async () => (await mycal(socket, 'open', String(review?.['link']))).code).toBe(0)
   await expect(eventDetails(page).getByRole('heading', { name: 'Review of the quarterly roadmap' })).toBeVisible()
 })

@@ -23,6 +23,7 @@ const USAGE = `Usage: mycal <command> [options]
   calendars [--json]                              The calendars, with their source IDs and colors
   open <mycal://event link>                       Opens MyCal on that event
 
+  --calendar ID  Only the events of this calendar; give it again for more. \`calendars\` lists the IDs
   --json         Prints JSON, and only JSON
   --refresh      Asks the accounts for changes first
   --timeout S    How long to wait for MyCal, in seconds (10)
@@ -161,6 +162,7 @@ interface Options {
   days: string
   from?: string | undefined
   to?: string | undefined
+  calendar?: string[] | undefined
 }
 type Answer = (request: CommandRequest) => Effect.Effect<CommandAnswer, UsageError | Unreachable>
 /** One command: from its argument and options, what it prints. */
@@ -175,11 +177,15 @@ const eventsIn = (
   answer: Answer,
   from: Date,
   to: Date,
-  refresh: boolean,
+  options: Options,
 ): Effect.Effect<CommandEvent[], UsageError | Unreachable> =>
-  answer({ _tag: 'events', from: from.toISOString(), to: to.toISOString(), refresh }).pipe(
-    Effect.map((reply) => ('events' in reply ? reply.events : [])),
-  )
+  answer({
+    _tag: 'events',
+    from: from.toISOString(),
+    to: to.toISOString(),
+    refresh: options.refresh,
+    calendars: options.calendar,
+  }).pipe(Effect.map((reply) => ('events' in reply ? reply.events : [])))
 
 const agendaCommand: Command = (argument, options, answer, now) =>
   Effect.gen(function* () {
@@ -187,7 +193,7 @@ const agendaCommand: Command = (argument, options, answer, now) =>
     if (!Number.isInteger(days) || days < 1) return yield* usage('--days takes a whole number from 1.')
     const day = dayStart(argument ?? 'today', now)
     if (!day) return yield* usage(`Not a day: ${argument}`)
-    const events = yield* eventsIn(answer, day, plusDays(day, days), options.refresh)
+    const events = yield* eventsIn(answer, day, plusDays(day, days), options)
     return options.json ? json({ events }) : agenda(events, day, days)
   })
 
@@ -196,13 +202,13 @@ const eventsCommand: Command = (_argument, options, answer, now) =>
     const from = instant(options.from ?? 'today', now, false)
     const to = instant(options.to ?? options.from ?? 'today', now, true)
     if (!from || !to) return yield* usage('--from and --to take a date, YYYY-MM-DD, or a time.')
-    const events = yield* eventsIn(answer, from, to, options.refresh)
+    const events = yield* eventsIn(answer, from, to, options)
     const days = Math.max(1, Math.round((to.getTime() - from.getTime()) / DAY_MS))
     return options.json ? json({ events }) : agenda(events, from, days)
   })
 
 const nextCommand: Command = (_argument, options, answer, now) =>
-  answer({ _tag: 'next', refresh: options.refresh }).pipe(
+  answer({ _tag: 'next', refresh: options.refresh, calendars: options.calendar }).pipe(
     Effect.map((reply) => {
       const next = 'next' in reply ? reply.next : null
       if (options.json) return json({ next })
@@ -249,6 +255,7 @@ const program = (argv: string[], now: Date): Effect.Effect<string, UsageError | 
             days: { type: 'string', default: '1' },
             from: { type: 'string' },
             to: { type: 'string' },
+            calendar: { type: 'string', multiple: true },
             timeout: { type: 'string', default: '10' },
             help: { type: 'boolean', short: 'h', default: false },
           },
