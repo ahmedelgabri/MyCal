@@ -43,7 +43,7 @@ export function Dialog({
   /** A cross in the corner, for a dialog with no button that closes it. */
   closeButton?: boolean
   /** The field to start in; the first control by default. */
-  initialFocus?: RefObject<HTMLElement | null>
+  initialFocus?: RefObject<HTMLElement | null> | (() => HTMLElement | null)
   onClose: () => void
   className?: string
   children?: ReactNode

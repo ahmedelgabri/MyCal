@@ -15,6 +15,19 @@ export const SETTINGS_SECTIONS = [
 ] as const
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
+/** A row of Settings that can say how an action went. */
+export type NoteRow = 'suggestGuests' | 'workspaceRooms' | 'suggestMacContacts' | 'realSun' | 'commandLine' | 'version'
+
+/**
+ * Where Settings opens: a section, the control to focus by its name, and what a row says, such as why an
+ * action started elsewhere failed.
+ */
+export interface SettingsStart {
+  section: SettingsSection
+  focus?: string
+  note?: { row: NoteRow; text: string }
+}
+
 export type BooleanSetting = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
 
 /** A setting as Settings shows it, and where. */

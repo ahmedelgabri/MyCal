@@ -13,6 +13,7 @@ import { SettingsForm } from './kit/forms/SettingsForm'
 import type { AccountLine, GoogleProjectLine, SettingsActions } from './kit/forms/SettingsForm'
 import { openPopup } from './popup'
 import { registry } from './registry'
+import type { SettingsStart } from './setting-list'
 import type { SettingsStore } from './settings'
 import { accountsAnswer, feedsAnswer, macAccountName, macCalendarsAnswer } from './sources'
 import { run } from './user-action'
@@ -37,6 +38,10 @@ function actionsFor(store: SettingsStore): SettingsActions {
       calendar.setMacContactSuggestions(enabled).pipe(
         Effect.map((access) => access === 'granted'),
         Effect.orElseSucceed(() => false),
+        Effect.map((granted) => {
+          store.update({ suggestMacContacts: enabled && granted })
+          return enabled && !granted
+        }),
       ),
     openContactsPrivacySettings: () => {
       run(calendar.openContactsPrivacySettings())
@@ -49,12 +54,12 @@ function actionsFor(store: SettingsStore): SettingsActions {
             Effect.orElseSucceed(() => null),
             Effect.map((sunPlace) => {
               store.update({ realSun: sunPlace !== null, sunPlace })
-              return sunPlace !== null
+              return sunPlace === null
             }),
           )
         : Effect.sync(() => {
             store.update({ realSun: false, sunPlace: null })
-            return true
+            return false
           }),
     openLocationPrivacySettings: () => {
       run(calendar.openLocationPrivacySettings())
@@ -164,10 +169,12 @@ function projectLine(status: GoogleClientStatus | undefined): GoogleProjectLine 
 function SettingsDialog({
   store,
   accountActions,
+  start,
   onClose,
 }: {
   store: SettingsStore
   accountActions: AccountActions
+  start?: SettingsStart | undefined
   onClose: () => void
 }): JSX.Element {
   const actions = actionsFor(store)
@@ -201,6 +208,7 @@ function SettingsDialog({
       project={projectLine(useGoogleClient())}
       version={AsyncResult.getOrElse(useAtomValue(versionAtom), () => '')}
       commandLine={Option.getOrUndefined(AsyncResult.value(useAtomValue(commandLineAtom)))}
+      {...(start === undefined ? {} : { start })}
       onClose={onClose}
     />
   )
@@ -208,7 +216,8 @@ function SettingsDialog({
 
 let isOpen = false
 
-export function openSettings(store: SettingsStore, accountActions: AccountActions): void {
+/** Opens Settings, at the top of General or where `start` says. */
+export function openSettings(store: SettingsStore, accountActions: AccountActions, start?: SettingsStart): void {
   if (isOpen) return
   isOpen = true
   run(
@@ -216,6 +225,7 @@ export function openSettings(store: SettingsStore, accountActions: AccountAction
       <SettingsDialog
         store={store}
         accountActions={accountActions}
+        start={start}
         onClose={() => {
           isOpen = false
           close(null)

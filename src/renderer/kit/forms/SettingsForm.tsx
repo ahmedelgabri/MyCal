@@ -10,6 +10,8 @@ import {
   SETTINGS_SECTIONS,
   TOGGLES,
   type AnyChoiceSpec,
+  type NoteRow,
+  type SettingsStart,
   type ChoiceSetting,
   type SettingSpec,
   type SettingsSection,
@@ -37,10 +39,10 @@ export interface SettingsActions {
   enableGuestSuggestions: Effect.Effect<string | null>
   /** Explains and signs in again; answers what to tell the user, or null when they stepped back. */
   enableWorkspaceRooms: Effect.Effect<string | null>
-  /** Asks macOS for Contacts when turned on; answers whether MyCal may read them. */
+  /** Asks macOS for Contacts when turned on, and saves what comes of it; answers whether macOS refused. */
   setMacContactSuggestions: (enabled: boolean) => Effect.Effect<boolean>
   openContactsPrivacySettings: () => void
-  /** Asks macOS where this Mac is when turned on, and keeps the place; answers whether MyCal may know it. */
+  /** Asks macOS where this Mac is when turned on, and keeps the place; answers whether macOS refused. */
   setRealSun: (enabled: boolean) => Effect.Effect<boolean>
   openLocationPrivacySettings: () => void
   openGoogleSetup: () => void
@@ -159,6 +161,7 @@ function Shortcuts({ settings, onChange }: Props): JSX.Element {
               look={recording === action ? 'primary' : 'plain'}
               size="s"
               className="min-w-16"
+              name={`shortcut-${action}`}
               aria-label={`Shortcut for ${label}`}
               onClick={() => {
                 setRecording(action)
@@ -184,9 +187,12 @@ function Shortcuts({ settings, onChange }: Props): JSX.Element {
 }
 
 /** Turning it on needs the user's say and a new sign-in, so it is no plain switch. */
-function GuestSuggestionsToggle({ settings, onChange, actions }: Props): JSX.Element {
+/** What a row says at first, when Settings opens to tell how an action went. */
+type FirstNote = { note?: string | undefined }
+
+function GuestSuggestionsToggle({ settings, onChange, actions, note: first }: Props & FirstNote): JSX.Element {
   const { suggestGuests } = settings
-  const [note, setNote] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(first ?? null)
   const run = useLatestRun()
   return (
     <SettingRow name={TOGGLES.suggestGuests.label} hint={note ?? TOGGLES.suggestGuests.hint} asLabel>
@@ -205,8 +211,8 @@ function GuestSuggestionsToggle({ settings, onChange, actions }: Props): JSX.Ele
 }
 
 /** As for guest suggestions: turning it on needs the user's say and a new sign-in. */
-function WorkspaceRoomsToggle({ settings, onChange, actions }: Props): JSX.Element {
-  const [note, setNote] = useState<string | null>(null)
+function WorkspaceRoomsToggle({ settings, onChange, actions, note: first }: Props & FirstNote): JSX.Element {
+  const [note, setNote] = useState<string | null>(first ?? null)
   const run = useLatestRun()
   return (
     <SettingRow name={TOGGLES.workspaceRooms.label} hint={note ?? TOGGLES.workspaceRooms.hint} asLabel>
@@ -250,21 +256,12 @@ function NotificationCheck({ actions }: Pick<Props, 'actions'>): JSX.Element {
 }
 
 /** Turning it on needs the macOS permission; without it the switch goes back to off and says why. */
-function MacContactsToggle({ settings, onChange, actions }: Props): JSX.Element {
+function MacContactsToggle({ settings, actions, note }: Props & FirstNote): JSX.Element {
   const { suggestMacContacts } = settings
-  const [refused, setRefused] = useState(false)
+  const [refused, setRefused] = useState(note !== undefined)
   const run = useLatestRun()
   const set = (enabled: boolean): void => {
-    run(
-      actions.setMacContactSuggestions(enabled).pipe(
-        Effect.flatMap((granted) =>
-          Effect.sync(() => {
-            onChange({ suggestMacContacts: enabled && granted })
-            setRefused(enabled && !granted)
-          }),
-        ),
-      ),
-    )
+    run(actions.setMacContactSuggestions(enabled).pipe(Effect.map(setRefused)))
   }
   return (
     <SettingRow
@@ -303,19 +300,11 @@ function MacContactsToggle({ settings, onChange, actions }: Props): JSX.Element 
 }
 
 /** The sky by the real sunrise and sunset. It needs to know where the Mac is; without that it stays off and says why. */
-function RealSunToggle({ settings, actions }: Props): JSX.Element {
-  const [refused, setRefused] = useState(false)
+function RealSunToggle({ settings, actions, note }: Props & FirstNote): JSX.Element {
+  const [refused, setRefused] = useState(note !== undefined)
   const run = useLatestRun()
   const set = (enabled: boolean): void => {
-    run(
-      actions.setRealSun(enabled).pipe(
-        Effect.flatMap((allowed) =>
-          Effect.sync(() => {
-            setRefused(enabled && !allowed)
-          }),
-        ),
-      ),
-    )
+    run(actions.setRealSun(enabled).pipe(Effect.map(setRefused)))
   }
   return (
     <SettingRow
@@ -415,9 +404,10 @@ const COMMAND_HINTS: Record<CommandLineStatus['state'], (dir: string) => ReactNo
 function CommandLineRow({
   status: given,
   actions,
-}: Pick<Props, 'actions'> & { status: CommandLineStatus }): JSX.Element {
+  note,
+}: Pick<Props, 'actions'> & FirstNote & { status: CommandLineStatus }): JSX.Element {
   const [status, setStatus] = useState(given)
-  const [failure, setFailure] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(note ?? null)
   const [busy, setBusy] = useState(false)
   const run = useLatestRun()
   const change = (action: Effect.Effect<CommandLineStatus, { message: string }>): void => {
@@ -459,6 +449,7 @@ function CommandLineRow({
       {button && (
         <Button
           size="s"
+          name="commandLine"
           disabled={busy}
           onClick={() => {
             change(button.action)
@@ -472,14 +463,15 @@ function CommandLineRow({
 }
 
 /** The version that runs, and a look for a newer one when the user asks. */
-function VersionRow({ version, actions }: Pick<Props, 'actions'> & { version: string }): JSX.Element {
-  const [found, setFound] = useState<string | null>(null)
+function VersionRow({ version, actions, note }: Pick<Props, 'actions'> & FirstNote & { version: string }): JSX.Element {
+  const [found, setFound] = useState<string | null>(note ?? null)
   const [checking, setChecking] = useState(false)
   const run = useLatestRun()
   return (
     <SettingRow name={`Version ${version}`} hint={found ?? undefined}>
       <Button
         size="s"
+        name="checkForUpdate"
         disabled={checking}
         onClick={() => {
           setChecking(true)
@@ -511,8 +503,11 @@ export function SettingsForm({
   project,
   version,
   commandLine,
+  start = { section: 'General' },
   ...all
 }: Props & {
+  /** Where it opens; at the top of General by default. */
+  start?: SettingsStart
   accounts: AccountLine[]
   project: GoogleProjectLine
   /** Whether the `mycal` command is on PATH; the row waits until MyCal has said. */
@@ -521,18 +516,25 @@ export function SettingsForm({
   version: string
   onClose: () => void
 }): JSX.Element {
+  const noteFor = (row: NoteRow): FirstNote => (start.note?.row === row ? { note: start.note.text } : {})
+  const { focus } = start
   return (
     <Dialog
       title="Settings"
       hideTitle
       width="settings"
+      initialFocus={
+        focus === undefined
+          ? undefined
+          : () => document.querySelector<HTMLElement>(`[name="${focus}"]:is(button, input:not([type="hidden"]))`)
+      }
       className="h-[580px] grid-cols-[208px_1fr] grid-rows-1 gap-0 overflow-hidden p-0"
       closeButton
       onClose={() => {
         onClose()
       }}
     >
-      <Tabs.Root defaultValue="General" orientation="vertical" className="contents">
+      <Tabs.Root defaultValue={start.section} orientation="vertical" className="contents">
         <Tabs.List className="flex flex-col gap-0.5 border-r border-(--mc-line) bg-(--mc-side) px-2.5 py-4">
           <span
             aria-hidden
@@ -569,7 +571,7 @@ export function SettingsForm({
           </SettingGroup>
           {commandLine && (
             <SettingGroup title="Command line" lead="Your events in Terminal and in scripts.">
-              <CommandLineRow status={commandLine} actions={all.actions} />
+              <CommandLineRow status={commandLine} actions={all.actions} {...noteFor('commandLine')} />
             </SettingGroup>
           )}
         </Pane>
@@ -598,11 +600,11 @@ export function SettingsForm({
             <Toggle {...all} name="showWorkingLocation" />
           </SettingGroup>
           <SettingGroup title="Guests" lead="Where the suggestions come from while you type a name.">
-            <GuestSuggestionsToggle {...all} />
-            <MacContactsToggle {...all} />
+            <GuestSuggestionsToggle {...all} {...noteFor('suggestGuests')} />
+            <MacContactsToggle {...all} {...noteFor('suggestMacContacts')} />
           </SettingGroup>
           <SettingGroup title="Rooms" lead="Where the rooms come from while you type one, on a Google calendar.">
-            <WorkspaceRoomsToggle {...all} />
+            <WorkspaceRoomsToggle {...all} {...noteFor('workspaceRooms')} />
           </SettingGroup>
           <SettingGroup
             title="Places"
@@ -642,7 +644,7 @@ export function SettingsForm({
           </SettingGroup>
           <SettingGroup title="Sky" lead="At the top left of the window.">
             <Toggle {...all} name="sky" />
-            {all.settings.sky && <RealSunToggle {...all} />}
+            {all.settings.sky && <RealSunToggle {...all} {...noteFor('realSun')} />}
           </SettingGroup>
           <SettingGroup title="Motion" lead="How things open, close and move.">
             <Choice {...all} name="animations" />
@@ -686,6 +688,7 @@ export function SettingsForm({
             <SettingRow name="Client ID" hint={project.detail}>
               <Button
                 size="s"
+                name="googleProject"
                 onClick={() => {
                   all.actions.openGoogleSetup()
                 }}
@@ -700,7 +703,7 @@ export function SettingsForm({
         </Pane>
         <Pane name="About">
           <SettingGroup title="About MyCal" lead="A personal calendar for macOS.">
-            <VersionRow version={version} actions={all.actions} />
+            <VersionRow version={version} actions={all.actions} {...noteFor('version')} />
             <SettingRow name="What is new" hint="The notes of each release.">
               <a
                 href="https://github.com/ahmedelgabri/MyCal/releases"

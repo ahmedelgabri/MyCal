@@ -515,10 +515,10 @@ function Settings(): JSX.Element {
         enableGuestSuggestions: Effect.succeed('Guest suggestions are on.'),
         enableWorkspaceRooms: Effect.succeed('MyCal asks your Workspace for its rooms.'),
         // As when macOS says no: the switch goes back and the form says what to do.
-        setMacContactSuggestions: () => Effect.succeed(false),
+        setMacContactSuggestions: (enabled) => Effect.succeed(enabled),
         openContactsPrivacySettings: nothing,
         // As when macOS says no.
-        setRealSun: () => Effect.succeed(false),
+        setRealSun: (enabled) => Effect.succeed(enabled),
         openLocationPrivacySettings: nothing,
         openGoogleSetup: nothing,
         copyDebugInfo: nothing,
