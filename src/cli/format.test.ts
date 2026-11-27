@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { CommandEvent } from '../shared/commands'
-import { eventTable } from './format'
+import { calendarTable, eventTable } from './format'
 
 const event = (
   title: string,
@@ -59,5 +59,14 @@ describe('eventTable', () => {
 
   it('says when a day has no events', () => {
     expect(eventTable([], friday, 1, false)).toBe('No events\n')
+  })
+
+  it('lists the calendars as a table: name on its color, account and ID', () => {
+    const work = { sourceId: 'google:me@example.com/work', title: 'Work', account: 'me@example.com', color: '#3b78e7' }
+    const family = { sourceId: 'ics:family', title: 'Family', color: '#f6bf26' }
+    expect(calendarTable([work, family], false)).toBe(
+      'Work    me@example.com  google:me@example.com/work\nFamily                  ics:family\n',
+    )
+    expect(calendarTable([work], true)).toContain('\u001B[48;2;59;120;231;97m Work \u001B[0m')
   })
 })

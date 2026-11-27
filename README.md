@@ -241,8 +241,8 @@ Homebrew puts `mycal` on your PATH; without Homebrew, Settings, General has **In
 | Command | What it prints |
 | --- | --- |
 | `mycal events [--from DATE] [--to DATE] [--json]` | The events from one day to another, today by default, as a table: calendar, time, title and location. In a terminal the calendar's name is on its color. DATE is `today`, `tomorrow`, `YYYY-MM-DD` or a time |
-| `mycal next [--json]` | The next event of today, as the menu bar shows it, with its whole title |
-| `mycal calendars [--json]` | The calendars, with their source IDs and colors |
+| `mycal next [--json]` | The next event of today, as the menu bar shows it: a row of the same table, with how long until it starts |
+| `mycal calendars [--json]` | The calendars as a table: name on its color, account and ID |
 | `mycal open <link>` | Opens MyCal on the event of a `mycal://` link |
 
 `events` and `next` take `--calendar ID`, once for each calendar, to show only those calendars. `mycal calendars` lists the IDs. For `next`, the calendars you name replace the ones the menu bar shows.

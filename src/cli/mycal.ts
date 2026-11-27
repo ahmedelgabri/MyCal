@@ -14,7 +14,7 @@ import {
   type CommandRequest,
 } from '../shared/commands'
 import { startsIn } from '../shared/event-time'
-import { dot, eventTable, plusDays } from './format'
+import { calendarTable, eventTable, nextRow, plusDays } from './format'
 
 const USAGE = `Usage: mycal <command> [options]
 
@@ -171,9 +171,7 @@ const nextCommand: Command = (_argument, options, answer, now) =>
       const next = 'next' in reply ? reply.next : null
       if (options.json) return json({ next })
       // The whole title: the menu bar cuts a long one, a terminal has room for it.
-      return next
-        ? `${dot(next.color, colored)}${next.title} ${startsIn(Date.parse(next.start) - now.getTime())}\n`
-        : ''
+      return next ? nextRow(next, startsIn(Date.parse(next.start) - now.getTime()), colored) : ''
     }),
   )
 
@@ -181,13 +179,7 @@ const calendarsCommand: Command = (_argument, options, answer) =>
   answer({ _tag: 'calendars' }).pipe(
     Effect.map((reply) => {
       const calendars: readonly CommandCalendar[] = 'calendars' in reply ? reply.calendars : []
-      if (options.json) return json({ calendars })
-      return calendars
-        .map(
-          (c) =>
-            `${dot(c.color, colored)}${c.title}${c.account === undefined ? '' : `  (${c.account})`}  ${c.sourceId}\n`,
-        )
-        .join('')
+      return options.json ? json({ calendars }) : calendarTable(calendars, colored)
     }),
   )
 

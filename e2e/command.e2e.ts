@@ -39,7 +39,7 @@ test('lists the events for scripts and people, names the next one, and opens an 
 
   await expect
     .poll(async () => (await mycal(socket, 'next')).stdout)
-    .toMatch(/^Review of the quarterly roadmap in [12] min\n$/u)
+    .toMatch(/^e2e@example\.com {2}\d\d:\d\d–\d\d:\d\d {2}in [12] min {2}Review of the quarterly roadmap {2}Room 4\n$/u)
   const { stdout } = await mycal(socket, 'events', '--json')
   const { version, events } = JSON.parse(stdout) as { version: number; events: Record<string, unknown>[] }
   expect(version).toBe(1)
@@ -61,6 +61,9 @@ test('lists the events for scripts and people, names the next one, and opens an 
   const listedCalendars = JSON.parse((await mycal(socket, 'calendars', '--json')).stdout) as {
     calendars: { sourceId: string; title: string }[]
   }
+  expect((await mycal(socket, 'calendars')).stdout.split('\n')).toContainEqual(
+    expect.stringMatching(/^Team +e2e@example\.com +\S+$/u),
+  )
   const team = String(listedCalendars.calendars.find((calendar) => calendar.title === 'Team')?.sourceId)
   expect(JSON.parse((await mycal(socket, 'events', '--json', '--calendar', team)).stdout)).toMatchObject({ events: [] })
   expect((await mycal(socket, 'next', '--calendar', team)).stdout).toBe('')
