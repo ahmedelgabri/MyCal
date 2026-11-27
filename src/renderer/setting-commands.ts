@@ -23,6 +23,8 @@ export interface SettingCommandsContext {
   change: (change: Partial<Settings>) => void
   actions: SettingsActions
   openSettings: (start: SettingsStart) => void
+  /** Whether a Google account is connected: what works only with one is left out without it. */
+  google: boolean
   /** Whether the `mycal` command is installed; unknown until MyCal has said. */
   commandLine: CommandLineStatus | undefined
   accounts: AccountLine[]
@@ -73,6 +75,7 @@ function flip(name: ToggleSetting, context: SettingCommandsContext): () => void 
 function toggleCommands(context: SettingCommandsContext): Command[] {
   return (Object.keys(TOGGLES) as ToggleSetting[])
     .filter((name) => name !== 'realSun' || context.settings.sky)
+    .filter((name) => context.google || (TOGGLES[name] as SettingSpec).google !== true)
     .map((name) => {
       const spec: SettingSpec = TOGGLES[name]
       return setting(name, spec.command ?? spec.label, wordsOf(spec), {

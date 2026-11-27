@@ -7,6 +7,7 @@ function context(): CommandContext {
     now: new Date(2026, 10, 18, 15),
     dayFirst: true,
     dayCount: 4,
+    people: true,
     keyFor: (action) => (action === 'weekView' ? 'W' : ''),
     goTo: vi.fn<(date: Date) => void>(),
     showView: vi.fn<CommandContext['showView']>(),

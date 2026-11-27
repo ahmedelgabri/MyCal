@@ -37,7 +37,7 @@ import { createSettingsStore, zoomedSlotHeight, type Settings } from './settings
 import { openSettings, placeOf } from './SettingsDialog'
 import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import type { ShortcutDeps } from './shortcuts'
-import { accountsAnswer, createSources, feedsAnswer, macCalendarsAnswer } from './sources'
+import { accountsAnswer, createSources, feedsAnswer, hasGoogle, macCalendarsAnswer } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
 import { answer, Cancelled, confirmed, run, settled } from './user-action'
@@ -161,6 +161,7 @@ calendar.onOpenCommandMenu(() => {
         now,
         dayFirst: isDayFirst(),
         dayCount: settings.get().dayCount,
+        people: registry.get(hasGoogle),
         keyFor: (action) => displayKey(keys[action]),
         goTo: (date) => {
           view.gotoDate(date)

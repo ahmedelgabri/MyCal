@@ -468,8 +468,11 @@ export function SettingsForm({
   version,
   commandLine,
   start = { section: 'General' },
+  google,
   ...all
 }: Props & {
+  /** Whether a Google account is connected: settings that work only with one are hidden without it. */
+  google: boolean
   /** Where it opens; at the top of General by default. */
   start?: SettingsStart
   accounts: AccountLine[]
@@ -564,12 +567,14 @@ export function SettingsForm({
             <Toggle {...all} name="showWorkingLocation" />
           </SettingGroup>
           <SettingGroup title="Guests" lead="Where the suggestions come from while you type a name.">
-            <GuestSuggestionsToggle {...all} {...noteFor('suggestGuests')} />
+            {google && <GuestSuggestionsToggle {...all} {...noteFor('suggestGuests')} />}
             <MacContactsToggle {...all} {...noteFor('suggestMacContacts')} />
           </SettingGroup>
-          <SettingGroup title="Rooms" lead="Where the rooms come from while you type one, on a Google calendar.">
-            <WorkspaceRoomsToggle {...all} {...noteFor('workspaceRooms')} />
-          </SettingGroup>
+          {google && (
+            <SettingGroup title="Rooms" lead="Where the rooms come from while you type one, on a Google calendar.">
+              <WorkspaceRoomsToggle {...all} {...noteFor('workspaceRooms')} />
+            </SettingGroup>
+          )}
           <SettingGroup
             title="Places"
             lead="Where the suggestions come from while you type a location. Places of your past events always are."

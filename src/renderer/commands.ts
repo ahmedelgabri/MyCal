@@ -29,6 +29,8 @@ export interface CommandContext {
   /** Whether this Mac writes dates day first, as in 18/11. */
   dayFirst: boolean
   dayCount: number
+  /** Whether another person's calendar can be shown: that needs a Google account. */
+  people: boolean
   /** The key for an action, as shown to the user; empty when it has none. */
   keyFor: (
     action: 'today' | 'dayView' | 'weekView' | 'monthView' | 'yearView' | 'settings' | 'toggleSidebar' | 'refresh',
@@ -105,11 +107,11 @@ export function commandsFor(
   const matching = [
     ...allCommands(context).filter((command) => matches(words, command)),
     ...(words.length === 0 ? [] : settings.filter((command) => matches(words, command))),
-    ...people.map((person) => showPerson(context, person.email, person.name)),
+    ...(context.people ? people.map((person) => showPerson(context, person.email, person.name)) : []),
   ]
   const address = query.trim()
   // A mail address by itself: whose calendar it is, is the only thing it can ask for.
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(address)) {
+  if (context.people && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(address)) {
     const typed = showPerson(context, address)
     return [typed, ...matching.filter((command) => command.id !== typed.id)]
   }

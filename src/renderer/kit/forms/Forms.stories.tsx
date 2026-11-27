@@ -526,6 +526,7 @@ function Settings(): JSX.Element {
         installCommandLine: Effect.succeed({ state: 'installed', dir: '/usr/local/bin' }),
         removeCommandLine: Effect.succeed({ state: 'none', dir: '/usr/local/bin' }),
       }}
+      google
       commandLine={{ state: 'none', dir: '/usr/local/bin' }}
       accounts={[
         {

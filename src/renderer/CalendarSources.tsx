@@ -6,7 +6,7 @@ import { CalendarList, PersonSearch as PersonSearchView } from './kit/window/Cal
 import type { CalendarListProps } from './kit/window/CalendarList'
 import { CalendarNotice } from './kit/window/CalendarNotice'
 import { sidebarGroups } from './sidebar-order'
-import { accountsAnswer, feedsAnswer, macCalendarsAnswer, NO_MAC_CALENDARS, type Sources } from './sources'
+import { accountsAnswer, feedsAnswer, hasGoogle, macCalendarsAnswer, NO_MAC_CALENDARS, type Sources } from './sources'
 import { usePeopleSuggestions } from './suggestions'
 
 export { AddAccount } from './kit/window/CalendarList'
@@ -18,11 +18,11 @@ export type CalendarSourcesProps = Omit<
 
 /** The field that shows another person's calendar. It stays above the scrolling lists. */
 export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onLookUpPerson'>): JSX.Element | null {
-  const accounts = useAtomValue(accountsAnswer)?.accounts ?? []
+  const google = useAtomValue(hasGoogle)
   const [query, setQuery] = useState('')
   const suggestions = usePeopleSuggestions(query)
-  // A person's calendar is read through an account, so without one there is nobody to look up.
-  if (!accounts.some((account) => account.provider === 'google')) return null
+  // A person's calendar is read through a Google account, so without one there is nobody to look up.
+  if (!google) return null
   return <PersonSearchView suggestions={suggestions} onQuery={setQuery} onLookUpPerson={onLookUpPerson} />
 }
 

@@ -1,5 +1,5 @@
 import { Effect, Option, Schema } from 'effect'
-import type { Atom } from 'effect/reactivity'
+import { Atom } from 'effect/reactivity'
 
 import { FALLBACK_COLOR, PROVIDER_LABELS } from '../shared/sources'
 import type {
@@ -39,6 +39,10 @@ const macCalendarsList = askedList(calendar.macCalendars())
 export const accountsAnswer = answerOf(accountsList)
 export const feedsAnswer = answerOf(feedsList)
 export const macCalendarsAnswer = answerOf(macCalendarsList)
+/** Whether a Google account is connected: other people's calendars, and some settings, work only with one. */
+export const hasGoogle = Atom.keepAlive(
+  Atom.make((get) => (get(accountsAnswer)?.accounts ?? []).some((account) => account.provider === 'google')),
+)
 
 const accounts = (): AccountsResult['accounts'] => registry.get(accountsAnswer)?.accounts ?? []
 const mac = (): MacCalendars => registry.get(macCalendarsAnswer) ?? NO_MAC_CALENDARS

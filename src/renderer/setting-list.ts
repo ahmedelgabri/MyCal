@@ -86,6 +86,8 @@ export interface SettingSpec {
   group: string
   /** Its name in the command menu, where the group is not there to explain the label. */
   command?: string
+  /** It works only with a Google account, and is hidden without one. */
+  google?: true
 }
 
 export interface ChoiceSpec<K extends keyof Settings> extends SettingSpec {
@@ -140,6 +142,7 @@ export const TOGGLES = {
     hint: 'Asks Google for one more permission.',
     section: 'Events',
     group: 'Guests',
+    google: true,
   },
   suggestMacContacts: {
     label: 'Suggest guests from Contacts on this Mac',
@@ -152,6 +155,7 @@ export const TOGGLES = {
     hint: 'Without it, the room calendars you added in Google Calendar.',
     section: 'Events',
     group: 'Rooms',
+    google: true,
   },
   suggestMapPlaces: {
     label: 'Suggest places from Apple Maps',

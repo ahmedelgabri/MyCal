@@ -71,6 +71,7 @@ function CommandMenu({
         step === null ? commandsFor(query, context, people, settingCommands).map(itemOf) : valuesOf(step.command, query)
       }
       step={step?.command.label}
+      people={context.people}
       onBack={() => {
         setQuery(step?.typed ?? '')
         setStep(null)

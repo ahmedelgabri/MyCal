@@ -53,6 +53,7 @@ export function CommandPalette<Item extends PaletteItem>({
   onClose,
   step,
   onBack,
+  people = true,
 }: {
   query: string
   onQuery: (query: string) => void
@@ -63,6 +64,8 @@ export function CommandPalette<Item extends PaletteItem>({
   /** The setting whose values the items are. */
   step?: string | undefined
   onBack?: () => void
+  /** Whether people can be found here; without a Google account they cannot, and the menu says nothing of them. */
+  people?: boolean
 }): JSX.Element {
   return (
     <Dialog
@@ -76,7 +79,13 @@ export function CommandPalette<Item extends PaletteItem>({
       <SearchList
         // A step starts again: its own field, and the value it has now marked.
         key={step ?? ''}
-        placeholder={step === undefined ? 'Go to a date, find a person, or search for a command' : 'Pick a value'}
+        placeholder={
+          step === undefined
+            ? people
+              ? 'Go to a date, find a person, or search for a command'
+              : 'Go to a date or search for a command'
+            : 'Pick a value'
+        }
         inputLabel="Command"
         listLabel={step ?? 'Commands'}
         lead={
@@ -102,7 +111,10 @@ export function CommandPalette<Item extends PaletteItem>({
         empty={(typed) => (
           <>
             <strong className="block font-medium text-(--mc-text)">Nothing matches “{typed}”.</strong>
-            {step === undefined && 'Try a date such as “next friday”, a view, or a person’s mail address.'}
+            {step === undefined &&
+              (people
+                ? 'Try a date such as “next friday”, a view, or a person’s mail address.'
+                : 'Try a date such as “next friday”, or a view.')}
           </>
         )}
         footer={

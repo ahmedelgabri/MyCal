@@ -3,6 +3,7 @@ import {
   calendarEvents,
   clickMenuItem,
   expect,
+  settingsAt,
   signIn,
   suggestFromGoogleContacts,
   test,
@@ -131,4 +132,28 @@ test('suggests only people whose calendar MyCal can show', async ({ app, page, g
   const menu = page.getByRole('dialog', { name: 'Command menu' })
   await menu.getByRole('searchbox', { name: 'Command' }).fill('ada')
   await expect(menu.getByRole('option', { name: /^Show the calendar of/u })).toHaveText([/Ada Lovelace/u])
+})
+
+test('hides what needs a Google account until one is added', async ({ app, page }) => {
+  await clickMenuItem(app, 'settings')
+  const settings = await settingsAt(page, 'Events')
+  await expect(settings.getByRole('switch', { name: 'Suggest guests from Contacts on this Mac' })).toBeVisible()
+  await expect(settings.getByText('Suggest guests from Google contacts')).toHaveCount(0)
+  await expect(settings.getByText("Rooms from your Workspace's list")).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  await clickMenuItem(app, 'command-menu')
+  const menu = page.getByRole('dialog', { name: 'Command menu' })
+  const command = menu.getByRole('searchbox', { name: 'Command' })
+  await expect(command).toHaveAttribute('placeholder', 'Go to a date or search for a command')
+  await command.fill('ada@example.com')
+  await expect(menu.getByRole('option', { name: /^Show the calendar of/u })).toHaveCount(0)
+  await command.fill('google contacts')
+  await expect(menu.getByText('Nothing matches “google contacts”.')).toBeVisible()
+  await command.press('Escape')
+
+  await signIn(page)
+  await clickMenuItem(app, 'command-menu')
+  await command.fill('ada@example.com')
+  await expect(menu.getByRole('option', { name: 'Show the calendar of ada@example.com' })).toBeVisible()
 })

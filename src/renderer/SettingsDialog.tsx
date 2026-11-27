@@ -16,7 +16,7 @@ import { registry } from './registry'
 import { settingCommands } from './setting-commands'
 import type { AccountLine, GoogleProjectLine, SettingsActions, SettingsStart } from './setting-list'
 import type { SettingsStore } from './settings'
-import { accountsAnswer, feedsAnswer, macAccountName, macCalendarsAnswer } from './sources'
+import { accountsAnswer, feedsAnswer, hasGoogle, macAccountName, macCalendarsAnswer } from './sources'
 import { run } from './user-action'
 import { enableWorkspaceRooms } from './WorkspaceRooms'
 
@@ -209,6 +209,7 @@ function SettingsDialog({
         },
       }}
       accounts={useAccountLines(accountActions)}
+      google={useAtomValue(hasGoogle)}
       project={projectLine(useGoogleClient())}
       version={AsyncResult.getOrElse(useAtomValue(versionAtom), () => '')}
       commandLine={Option.getOrUndefined(AsyncResult.value(useAtomValue(commandLineAtom)))}
@@ -231,6 +232,7 @@ export function useSettingCommands(store: SettingsStore, accountActions: Account
     openSettings: (start) => {
       openSettings(store, accountActions, start)
     },
+    google: useAtomValue(hasGoogle),
     commandLine: Option.getOrUndefined(AsyncResult.value(useAtomValue(commandLineAtom))),
     accounts: useAccountLines(accountActions),
     openLink: (url) => {
