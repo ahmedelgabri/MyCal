@@ -1,0 +1,128 @@
+import { Effect } from 'effect'
+import { describe, expect, it, vi } from 'vitest'
+
+import type { CommandLineStatus } from '../shared/commands'
+import { commandsFor, type Command, type CommandContext } from './commands'
+import { settingCommands, type SettingCommandsContext } from './setting-commands'
+import type { SettingsActions } from './setting-list'
+import { DEFAULT_SETTINGS } from './settings'
+
+const nothing = (): void => undefined
+
+function using(commandLine?: CommandLineStatus): SettingCommandsContext {
+  const actions: SettingsActions = {
+    testNotification: nothing,
+    openNotificationSettings: nothing,
+    enableGuestSuggestions: Effect.succeed(null),
+    enableWorkspaceRooms: Effect.succeed(null),
+    setMacContactSuggestions: (enabled) => Effect.succeed(enabled),
+    openContactsPrivacySettings: nothing,
+    setRealSun: () => Effect.succeed(false),
+    openLocationPrivacySettings: nothing,
+    openGoogleSetup: nothing,
+    copyDebugInfo: nothing,
+    checkForUpdate: Effect.succeed('Up to date.'),
+    installCommandLine: Effect.fail({ message: 'The password was cancelled.' }),
+    removeCommandLine: Effect.succeed({ state: 'none', dir: '/usr/local/bin' }),
+  }
+  return {
+    settings: { ...DEFAULT_SETTINGS, weekStart: 1, showWeekends: true },
+    change: vi.fn<SettingCommandsContext['change']>(),
+    actions,
+    openSettings: vi.fn<SettingCommandsContext['openSettings']>(),
+    commandLine,
+    accounts: [],
+    openLink: vi.fn<(url: string) => void>(),
+    run: (effect) => {
+      void Effect.runPromise(effect)
+    },
+  }
+}
+
+const find = (commands: Command[], label: string): Command => {
+  const found = commands.find((command) => command.label === label)
+  if (!found) throw new Error(`No command "${label}"`)
+  return found
+}
+
+describe('settingCommands', () => {
+  it('turns a switch over and says its value', () => {
+    const context = using()
+    const weekends = find(settingCommands(context), 'Show weekends')
+    expect(weekends.hint).toBe('On')
+    weekends.run()
+    expect(context.change).toHaveBeenCalledWith({ showWeekends: false })
+  })
+
+  it('lists the values of a choice, the one it has now marked, and sets the one picked', () => {
+    const context = using()
+    const weekStart = find(settingCommands(context), 'Week starts on')
+    expect(weekStart.values?.map((value) => value.current)).toEqual([true, false, false])
+    weekStart.values?.[1]?.run()
+    expect(context.change).toHaveBeenCalledWith({ weekStart: 0 })
+  })
+
+  it('opens Settings at the field of a setting that is typed', () => {
+    const context = using()
+    const start = find(settingCommands(context), 'Working hours start')
+    expect(start.hint).toMatch(/· In Settings$/u)
+    start.run()
+    expect(context.openSettings).toHaveBeenCalledWith({ section: 'Calendar', focus: 'workStart' })
+  })
+
+  it('names the mycal command after its state, and opens Settings at it to say why it failed', async () => {
+    expect(settingCommands(using()).some((command) => command.id === 'setting:commandLine')).toBe(false)
+    expect(settingCommands(using({ state: 'installed', dir: '/usr/local/bin' })).map((c) => c.label)).toContain(
+      'Remove the mycal command…',
+    )
+    const context = using({ state: 'none', dir: '/usr/local/bin' })
+    find(settingCommands(context), 'Install the mycal command…').run()
+    await vi.waitFor(() => {
+      expect(context.openSettings).toHaveBeenCalledWith({
+        section: 'General',
+        focus: 'commandLine',
+        note: { row: 'commandLine', text: 'The password was cancelled.' },
+      })
+    })
+  })
+
+  it('opens Settings at a permission macOS refused', async () => {
+    const context = using()
+    find(settingCommands(context), 'Suggest guests from Contacts on this Mac').run()
+    await vi.waitFor(() => {
+      expect(context.openSettings).toHaveBeenCalledWith({
+        section: 'Events',
+        note: { row: 'suggestMacContacts', text: '' },
+      })
+    })
+  })
+})
+
+describe('commandsFor, with settings', () => {
+  const menu = {
+    now: new Date(2026, 10, 18, 15),
+    dayFirst: true,
+    dayCount: 4,
+    keyFor: () => '',
+    goTo: nothing,
+    showView: nothing,
+    newEvent: nothing,
+    openSettings: nothing,
+    toggleSidebar: nothing,
+    refresh: nothing,
+    importFile: nothing,
+    showPerson: nothing,
+  } satisfies CommandContext
+  const settings = settingCommands(using())
+
+  it('lists settings only once something is typed, after the commands, found by their group too', () => {
+    expect(commandsFor('', menu, [], settings).some((command) => command.setting === true)).toBe(false)
+    const week = commandsFor('week', menu, [], settings).map((command) => command.label)
+    expect(week[0]).toBe('Week view')
+    expect(week.slice(1, 4).toSorted()).toEqual(['Show week numbers', 'Show weekends', 'Week starts on'])
+    expect(commandsFor('menu bar', menu, [], settings).map((command) => command.label)).toEqual([
+      'All-day events in the menu bar',
+      "Days in the menu bar's menu",
+    ])
+  })
+})

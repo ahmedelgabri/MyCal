@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-27: Every setting in the command menu, from one list
+
+**Decision.** The command menu finds every setting of Settings once something is typed (#253). A switch turns over when picked; a choice lists its values in a second step; a time, a key or text opens Settings at that field; an action, such as installing the `mycal` command, runs, and opens Settings at its row only to say how it went. The label, hint, choices and place of each setting are in one list, `setting-list.ts`, which the Settings form and the command menu both read.
+
+**Why.** A setting is named the same in both places and is added in one. Settings stays the one place that shows a note or a refusal from macOS, with its links, so the command menu does not have a second way to say it.
+
+**What we accepted.** Settings come after the commands, unlike the first drawing: with settings first, typing a command's name, such as "day view", found a setting first and Enter changed it. A field typed in Settings is not typed in the command menu.
+
 ## 2026-11-27: The `mycal` command asks the running app
 
 **Decision.** `mycal` is a thin client (#146). It sends one line of JSON to a socket in the profile folder, which only the user can open, and prints the answer. MyCal answers from the events it holds, through the same reader as the menu bar; it starts in the menu bar, with no window, when `mycal` finds it not running. The window sends the main process its list of calendars, with the names and colors the sidebar shows, and the main process keeps it for a start with no window. The command is one bundled file, run by MyCal's own Node (`ELECTRON_RUN_AS_NODE`) through a small script in `Contents/Resources/bin`, which Homebrew links.

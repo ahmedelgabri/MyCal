@@ -61,13 +61,13 @@ export const NextFriday: Story = { render: (): JSX.Element => <Found /> }
 /** The same size and place as with results. */
 export const NothingFound: Story = { render: (): JSX.Element => <Menu first="standpu" /> }
 
-/** What "week" finds: settings under their own group, each with its value, before the commands. */
+/** What "week" finds: the commands, then settings under their own group, each with its value. */
 const WEEK: PaletteItem[] = [
+  { icon: 'calendar', id: 'week', label: 'Week view', group: 'Commands', keys: 'W' },
   { icon: 'gear', id: 'weekStart', label: 'Week starts on', group: 'Settings', note: 'Monday' },
   { icon: 'gear', id: 'showWeekends', label: 'Show weekends', group: 'Settings', note: 'On' },
   { icon: 'gear', id: 'showWeekNumbers', label: 'Show week numbers', group: 'Settings', note: 'Off' },
-  { icon: 'gear', id: 'workStart', label: 'Working hours start', group: 'Settings', note: '09:00 · In Settings' },
-  { icon: 'calendar', id: 'week', label: 'Week view', group: 'Commands', keys: 'W' },
+  { icon: 'gear', id: 'shortcut', label: 'Shortcut for Week view', group: 'Settings', note: 'W · In Settings' },
 ]
 
 function SettingsFound(): JSX.Element {

@@ -3,15 +3,7 @@ import { RadioGroup } from '@base-ui/react/radio-group'
 import { cn } from 'cn'
 import type { JSX } from 'react'
 
-import type { ThemeName } from '../settings'
-
-/** The themes, with a line on what each is like. */
-export const THEMES: { name: ThemeName; label: string; note: string }[] = [
-  { name: 'classic', label: 'Classic', note: 'Plain and quiet.' },
-  { name: 'daylight', label: 'Daylight', note: 'Cool paper, a warm sun.' },
-  { name: 'pebble', label: 'Pebble', note: 'Soft, round, one violet.' },
-  { name: 'dial', label: 'Dial', note: 'Hairlines and a serif.' },
-]
+import { THEMES, type ThemeName } from '../settings'
 
 /**
  * A small picture of the window in one theme. It carries the theme's mark, so everything in it takes

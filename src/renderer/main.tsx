@@ -156,36 +156,39 @@ calendar.onOpenCommandMenu(() => {
   const keys = resolveShortcuts(settings.get().shortcuts)
   const now = new Date()
   run(
-    openCommandMenu({
-      now,
-      dayFirst: isDayFirst(),
-      dayCount: settings.get().dayCount,
-      keyFor: (action) => displayKey(keys[action]),
-      goTo: (date) => {
-        view.gotoDate(date)
+    openCommandMenu(
+      {
+        now,
+        dayFirst: isDayFirst(),
+        dayCount: settings.get().dayCount,
+        keyFor: (action) => displayKey(keys[action]),
+        goTo: (date) => {
+          view.gotoDate(date)
+        },
+        showView: (name) => {
+          view.changeView(name)
+        },
+        newEvent: () => {
+          // The next full hour, for one hour.
+          const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1)
+          run(actions.create(start, new Date(start.getTime() + 60 * 60 * 1000), false))
+        },
+        openSettings: () => {
+          openSettings(settings, accountActions)
+        },
+        toggleSidebar,
+        refresh: () => {
+          run(refresh)
+        },
+        importFile: () => {
+          run(chooseAndImport())
+        },
+        showPerson: (address) => {
+          run(lookUpPerson(address, false))
+        },
       },
-      showView: (name) => {
-        view.changeView(name)
-      },
-      newEvent: () => {
-        // The next full hour, for one hour.
-        const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1)
-        run(actions.create(start, new Date(start.getTime() + 60 * 60 * 1000), false))
-      },
-      openSettings: () => {
-        openSettings(settings, accountActions)
-      },
-      toggleSidebar,
-      refresh: () => {
-        run(refresh)
-      },
-      importFile: () => {
-        run(chooseAndImport())
-      },
-      showPerson: (address) => {
-        run(lookUpPerson(address, false))
-      },
-    }),
+      { store: settings, accountActions },
+    ),
   )
 })
 

@@ -22,6 +22,14 @@ const AppearanceSchema = Schema.Literals(['system', 'light', 'dark'])
 const ThemeNameSchema = Schema.Literals(['classic', 'daylight', 'pebble', 'dial'])
 export type ThemeName = typeof ThemeNameSchema.Type
 
+/** The themes, with a line on what each is like. */
+export const THEMES: { name: ThemeName; label: string; note: string }[] = [
+  { name: 'classic', label: 'Classic', note: 'Plain and quiet.' },
+  { name: 'daylight', label: 'Daylight', note: 'Cool paper, a warm sun.' },
+  { name: 'pebble', label: 'Pebble', note: 'Soft, round, one violet.' },
+  { name: 'dial', label: 'Dial', note: 'Hairlines and a serif.' },
+]
+
 /** The map a place in an event opens in. */
 
 /** Whether things animate: as macOS says with "Reduce motion", always, or never. */

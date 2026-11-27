@@ -56,7 +56,7 @@ Legend: ✅ works · 🧪 built, not tested with real calendars yet · ⬜ not b
 | Narrow window | 🧪 | Under 720 points wide the sidebar hides by itself, and the title shows the month in short with no week. Only this Mac's hours show, so the extra time zone columns give their room to the days; they come back when the window is wider. With the sidebar hidden, the mark and the sky sit in the corner of the top bar; in Pebble the sky stays across the window. |
 | Mini month highlights | ✅ | Highlight the visible range. The mini month stays fixed; the calendar list below it scrolls. |
 | Week start and time format | ✅ | Settings. Default: Monday and 24 hour time. |
-| Command menu | ⬜ | `⌘K`: views, go to date, people's calendars, new event. |
+| Command menu | ⬜ | `⌘K`: views, go to date, people's calendars, new event. Once something is typed, every setting too, with its value: a switch turns over, a choice lists its values, a time, key or text opens Settings at its field, and Settings' actions run, such as installing the `mycal` command. |
 
 ## Keyboard shortcuts
 

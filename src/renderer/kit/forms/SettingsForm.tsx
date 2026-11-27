@@ -9,6 +9,7 @@ import {
   CHOICES,
   SETTINGS_SECTIONS,
   TOGGLES,
+  RELEASES_URL,
   type AnyChoiceSpec,
   type NoteRow,
   type SettingsStart,
@@ -16,6 +17,9 @@ import {
   type SettingSpec,
   type SettingsSection,
   type ToggleSetting,
+  type AccountLine,
+  type GoogleProjectLine,
+  type SettingsActions,
 } from '../../setting-list'
 import type { Settings } from '../../settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from '../../shortcut-keys'
@@ -30,29 +34,6 @@ import { List } from '../List'
 import { SettingGroup, SettingRow } from '../SettingRows'
 import { Switch } from '../Switch'
 import { ThemePicker } from '../ThemePicker'
-
-/** What Settings can do besides changing a setting. Each is the app's to carry out. */
-export interface SettingsActions {
-  testNotification: () => void
-  openNotificationSettings: () => void
-  /** Explains and signs in again; answers what to tell the user, or null when they stepped back. */
-  enableGuestSuggestions: Effect.Effect<string | null>
-  /** Explains and signs in again; answers what to tell the user, or null when they stepped back. */
-  enableWorkspaceRooms: Effect.Effect<string | null>
-  /** Asks macOS for Contacts when turned on, and saves what comes of it; answers whether macOS refused. */
-  setMacContactSuggestions: (enabled: boolean) => Effect.Effect<boolean>
-  openContactsPrivacySettings: () => void
-  /** Asks macOS where this Mac is when turned on, and keeps the place; answers whether macOS refused. */
-  setRealSun: (enabled: boolean) => Effect.Effect<boolean>
-  openLocationPrivacySettings: () => void
-  openGoogleSetup: () => void
-  copyDebugInfo: () => void
-  /** Looks for a newer MyCal now; answers what to tell the user. */
-  checkForUpdate: Effect.Effect<string>
-  /** Puts the `mycal` command in /usr/local/bin, or takes it away; macOS asks for the password. */
-  installCommandLine: Effect.Effect<CommandLineStatus, { message: string }>
-  removeCommandLine: Effect.Effect<CommandLineStatus, { message: string }>
-}
 
 interface Props {
   settings: Settings
@@ -340,23 +321,6 @@ function RealSunToggle({ settings, actions, note }: Props & FirstNote): JSX.Elem
       />
     </SettingRow>
   )
-}
-
-/** A person's account or the calendars of this Mac, as Settings lists them. */
-export interface AccountLine {
-  name: string
-  /** Where it is from and how many calendars it has, such as "Google, 3 calendars". */
-  detail: string
-  /** What can be done about it here, such as "Sign out". */
-  action?: { label: string; run: () => void }
-}
-
-/** The Google project MyCal signs in with, as Settings shows it. */
-export interface GoogleProjectLine {
-  /** The client ID, or why there is none to show. */
-  detail: string
-  /** "Change…", or "Set up…" when MyCal has no project yet. */
-  action: string
 }
 
 const SECTION_ICONS: Record<SettingsSection, ComponentType<{ className?: string }>> = {
@@ -705,12 +669,7 @@ export function SettingsForm({
           <SettingGroup title="About MyCal" lead="A personal calendar for macOS.">
             <VersionRow version={version} actions={all.actions} {...noteFor('version')} />
             <SettingRow name="What is new" hint="The notes of each release.">
-              <a
-                href="https://github.com/ahmedelgabri/MyCal/releases"
-                target="_blank"
-                rel="noreferrer"
-                className={buttonClass({ size: 's' })}
-              >
+              <a href={RELEASES_URL} target="_blank" rel="noreferrer" className={buttonClass({ size: 's' })}>
                 Open
               </a>
             </SettingRow>

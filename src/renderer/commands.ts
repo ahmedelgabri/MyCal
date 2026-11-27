@@ -4,8 +4,23 @@ import { parseDate } from './go-to-date'
 export interface Command {
   id: string
   label: string
-  /** Shown at the end of the line: the key that does the same, or what the command acts on. */
+  /** Shown at the end of the line: the key that does the same, what the command acts on, or a setting's value. */
   hint?: string
+  run: () => void
+  /** A setting, or an action of Settings: listed under Settings, and only once something is typed. */
+  setting?: boolean
+  /** More words that find it, such as the group it is in. */
+  keywords?: string
+  /** The values to pick from in a second step; picking the command itself then runs nothing. */
+  values?: CommandValue[]
+}
+
+/** One value of a setting, in the command menu's second step. */
+interface CommandValue {
+  id: string
+  label: string
+  /** The value the setting has now. */
+  current: boolean
   run: () => void
 }
 
@@ -68,15 +83,28 @@ const showPerson = (context: CommandContext, address: string, name?: string): Co
   run: () => context.showPerson(address),
 })
 
+/** Whether every typed word is in the command's name or its other words. */
+const matches = (words: string[], command: Command): boolean => {
+  const text = `${command.label} ${command.keywords ?? ''}`.toLowerCase()
+  return words.every((word) => text.includes(word))
+}
+
 /**
  * The commands that match what is typed: every word must be in the command's name. Text that reads as a
- * date, such as "tomorrow", "18 nov" or "week 47", gives "Go to" that date first. `people` are the
- * contacts that match the text; each gives a command that shows that person's calendar.
+ * date, such as "tomorrow", "18 nov" or "week 47", gives "Go to" that date first. `settings` show only
+ * once something is typed, after the other commands, so a command's name still finds it first. `people` are the contacts that match the text;
+ * each gives a command that shows that person's calendar.
  */
-export function commandsFor(query: string, context: CommandContext, people: Contact[] = []): Command[] {
+export function commandsFor(
+  query: string,
+  context: CommandContext,
+  people: Contact[] = [],
+  settings: Command[] = [],
+): Command[] {
   const words = query.toLowerCase().split(/\s+/u).filter(Boolean)
   const matching = [
-    ...allCommands(context).filter((command) => words.every((word) => command.label.toLowerCase().includes(word))),
+    ...allCommands(context).filter((command) => matches(words, command)),
+    ...(words.length === 0 ? [] : settings.filter((command) => matches(words, command))),
     ...people.map((person) => showPerson(context, person.email, person.name)),
   ]
   const address = query.trim()

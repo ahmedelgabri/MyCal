@@ -81,7 +81,7 @@ export function CommandPalette<Item extends PaletteItem>({
         listLabel={step ?? 'Commands'}
         lead={
           <>
-            <Glass />
+            <Glass className="shrink-0" />
             {step !== undefined && (
               <span className="shrink-0 rounded-(--mc-r-s) bg-(--mc-selected) px-2 py-0.5 text-[13px] font-semibold text-(--mc-accent)">
                 {step}

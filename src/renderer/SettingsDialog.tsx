@@ -7,13 +7,14 @@ import { PROVIDER_LABELS } from '../shared/sources'
 import type { GoogleClientStatus, MacPlace } from '../shared/types'
 import { askMain } from './asked-list'
 import { calendar } from './calendar-api'
+import type { Command } from './commands'
 import { openGoogleSetup } from './Dialogs'
 import { enableGuestSuggestions } from './GuestSuggestions'
 import { SettingsForm } from './kit/forms/SettingsForm'
-import type { AccountLine, GoogleProjectLine, SettingsActions } from './kit/forms/SettingsForm'
 import { openPopup } from './popup'
 import { registry } from './registry'
-import type { SettingsStart } from './setting-list'
+import { settingCommands } from './setting-commands'
+import type { AccountLine, GoogleProjectLine, SettingsActions, SettingsStart } from './setting-list'
 import type { SettingsStore } from './settings'
 import { accountsAnswer, feedsAnswer, macAccountName, macCalendarsAnswer } from './sources'
 import { run } from './user-action'
@@ -215,6 +216,27 @@ function SettingsDialog({
 }
 
 let isOpen = false
+
+/** Everything Settings has, as commands for the command menu, with the values and accounts of now. */
+export function useSettingCommands(store: SettingsStore, accountActions: AccountActions): Command[] {
+  return settingCommands({
+    settings: useAtomValue(store.state),
+    change: (change) => {
+      store.update(change)
+    },
+    actions: actionsFor(store),
+    openSettings: (start) => {
+      openSettings(store, accountActions, start)
+    },
+    commandLine: Option.getOrUndefined(AsyncResult.value(useAtomValue(commandLineAtom))),
+    accounts: useAccountLines(accountActions),
+    openLink: (url) => {
+      // MyCal's window hands a new window's link to the browser.
+      window.open(url, '_blank')
+    },
+    run,
+  })
+}
 
 /** Opens Settings, at the top of General or where `start` says. */
 export function openSettings(store: SettingsStore, accountActions: AccountActions, start?: SettingsStart): void {

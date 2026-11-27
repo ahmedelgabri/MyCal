@@ -4,7 +4,7 @@ import type { JSX } from 'react'
 
 import { forThePage, HORIZON, ICON_SIZE, ICONS, LINES, SUN, TILE, type IconColors } from '../app-icon'
 import type { ThemeName } from '../settings'
-import { THEMES } from './ThemePicker'
+import { THEMES } from '../settings'
 
 /** MyCal's icon in one set of colors: the tile with the sun on its horizon. */
 export function AppIcon({ colors, size }: { colors: IconColors; size: number }): JSX.Element {

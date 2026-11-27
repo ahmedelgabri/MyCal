@@ -600,10 +600,6 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
 .mo-wk span { position: absolute; left: 2px; right: 2px; border-radius: 3px; background: color-mix(in oklab, var(--ev) 30%, var(--surface)); border-left: 2px solid var(--ev); }
 @keyframes mo-fade { from { opacity: 0; } }
 [data-motion="off"] .mo-strip.flash { animation: mo-fade 90ms linear; }
-/* Settings in the command menu. */
-.frames h2 { margin: 0; font: var(--display-weight) 20px var(--display); }
-.cmd-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-s); background: var(--selected); color: var(--accent); font-size: 13px; font-weight: 600; }
-.cmd-item .keys.value { font-size: 12.5px; }
 </style>
 </head>
 <body>
@@ -660,61 +656,6 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
 
 <div class="stage">
   <p class="note">Designs drawn before they are built, in plain HTML. The design mockup, the spec for everything MyCal has, is the Storybook page <b>Design/Mockup</b>, drawn with the app's own components. Once a design here is built, it gets a story, takes its place in the mockup, and leaves this page. The styles and the script of this page are what a new draft starts from.</p>
-
-  <section class="frames">
-    <h2>Settings in the command menu</h2>
-    <figure>
-    <div class="cmd pop">
-      <div class="cmd-in"><svg class="i"><use href="#i-search"/></svg>week<span class="caret"></span></div>
-      <div class="cmd-list">
-        <div class="label">Settings</div>
-        <div class="cmd-item active"><svg class="i"><use href="#i-gear"/></svg>Week starts on<span class="keys value">Monday</span></div>
-        <div class="cmd-item"><svg class="i"><use href="#i-gear"/></svg>Show weekends<span class="keys value">On</span></div>
-        <div class="cmd-item"><svg class="i"><use href="#i-gear"/></svg>Show week numbers<span class="keys value">Off</span></div>
-        <div class="label">Commands</div>
-        <div class="cmd-item"><svg class="i"><use href="#i-cal"/></svg>Week view<span class="keys"><kbd>W</kbd></span></div>
-      </div>
-      <div class="cmd-foot"><span><kbd>↑</kbd><kbd>↓</kbd> Move</span><span><kbd><svg class="i"><use href="#i-return"/></svg></kbd> Change</span><span style="margin-left:auto"><kbd>esc</kbd> Close</span></div>
-    </div>
-      <figcaption><b>Typing finds settings.</b> Each setting is a line under Settings, by its name in Settings, with its value at the end. Settings show only when something is typed, so the list with nothing typed stays as it is. A toggle, such as Show weekends, switches when it is picked, and the menu closes, as after a command. A toggle that asks macOS first, such as Contacts, asks the same way as in Settings.</figcaption>
-    </figure>
-    <figure>
-    <div class="cmd pop">
-      <div class="cmd-in"><svg class="i"><use href="#i-search"/></svg><span class="cmd-chip">Week starts on</span><span class="caret" style="margin-left:0"></span></div>
-      <div class="cmd-list">
-        <div class="cmd-item">Saturday</div>
-        <div class="cmd-item">Sunday</div>
-        <div class="cmd-item active">Monday<span class="keys" style="color:var(--accent)"><svg class="i"><use href="#i-check"/></svg></span></div>
-      </div>
-      <div class="cmd-foot"><span><kbd>↑</kbd><kbd>↓</kbd> Move</span><span><kbd><svg class="i"><use href="#i-return"/></svg></kbd> Pick</span><span><kbd>⌫</kbd> Back</span><span style="margin-left:auto"><kbd>esc</kbd> Close</span></div>
-    </div>
-      <figcaption><b>A choice is a second step.</b> Picking "Week starts on" lists its values in the same menu, the current one ticked and selected. Typing filters them; Backspace in the empty field goes back to the first step. Picking a value sets it and closes the menu. Theme, sidebar position, animations, how often links are fetched and the other choices work the same.</figcaption>
-    </figure>
-    <figure>
-    <div class="cmd pop">
-      <div class="cmd-in"><svg class="i"><use href="#i-search"/></svg>mycal<span class="caret"></span></div>
-      <div class="cmd-list">
-        <div class="label">Settings</div>
-        <div class="cmd-item active"><svg class="i"><use href="#i-gear"/></svg>Install the mycal command…<span class="keys value">Asks for your password</span></div>
-      </div>
-      <div class="cmd-foot"><span><kbd>↑</kbd><kbd>↓</kbd> Move</span><span><kbd><svg class="i"><use href="#i-return"/></svg></kbd> Run</span><span style="margin-left:auto"><kbd>esc</kbd> Close</span></div>
-    </div>
-      <figcaption><b>Actions.</b> What a button in Settings does is a command: install or remove the mycal command, send a test notification, open the macOS privacy settings, copy debug info. Its name follows the state, as the button's does: "Remove the mycal command…" once it is installed. A failure shows in Settings, which opens at that row.</figcaption>
-    </figure>
-    <figure>
-    <div class="cmd pop">
-      <div class="cmd-in"><svg class="i"><use href="#i-search"/></svg>hours<span class="caret"></span></div>
-      <div class="cmd-list">
-        <div class="label">Settings</div>
-        <div class="cmd-item active"><svg class="i"><use href="#i-gear"/></svg>Shade time outside working hours<span class="keys value">On</span></div>
-        <div class="cmd-item"><svg class="i"><use href="#i-gear"/></svg>Working hours start<span class="keys value">09:00 · In Settings</span></div>
-        <div class="cmd-item"><svg class="i"><use href="#i-gear"/></svg>Working hours end<span class="keys value">17:30 · In Settings</span></div>
-      </div>
-      <div class="cmd-foot"><span><kbd>↑</kbd><kbd>↓</kbd> Move</span><span><kbd><svg class="i"><use href="#i-return"/></svg></kbd> Change</span><span style="margin-left:auto"><kbd>esc</kbd> Close</span></div>
-    </div>
-      <figcaption><b>Typed values open Settings.</b> A setting that takes a time, a number, a key or text (working hours, days in the days view, keyboard shortcuts, the Google client ID and secret) opens Settings at its row, with the row's field focused. "In Settings" after the value says so before it is picked.</figcaption>
-    </figure>
-  </section>
 
 
 

@@ -1,7 +1,52 @@
+import type { Effect } from 'effect'
+
+import type { CommandLineStatus } from '../shared/commands'
 import { MENU_BAR_MAX_DAYS } from '../shared/types'
-import { THEMES } from './kit/ThemePicker'
 import { DAY_COUNTS } from './panning'
-import type { Settings } from './settings'
+import { THEMES, type Settings } from './settings'
+
+/** What Settings can do besides changing a setting. Each is the app's to carry out. */
+export interface SettingsActions {
+  testNotification: () => void
+  openNotificationSettings: () => void
+  /** Explains and signs in again; answers what to tell the user, or null when they stepped back. */
+  enableGuestSuggestions: Effect.Effect<string | null>
+  /** Explains and signs in again; answers what to tell the user, or null when they stepped back. */
+  enableWorkspaceRooms: Effect.Effect<string | null>
+  /** Asks macOS for Contacts when turned on, and saves what comes of it; answers whether macOS refused. */
+  setMacContactSuggestions: (enabled: boolean) => Effect.Effect<boolean>
+  openContactsPrivacySettings: () => void
+  /** Asks macOS where this Mac is when turned on, and keeps the place; answers whether macOS refused. */
+  setRealSun: (enabled: boolean) => Effect.Effect<boolean>
+  openLocationPrivacySettings: () => void
+  openGoogleSetup: () => void
+  copyDebugInfo: () => void
+  /** Looks for a newer MyCal now; answers what to tell the user. */
+  checkForUpdate: Effect.Effect<string>
+  /** Puts the `mycal` command in /usr/local/bin, or takes it away; macOS asks for the password. */
+  installCommandLine: Effect.Effect<CommandLineStatus, { message: string }>
+  removeCommandLine: Effect.Effect<CommandLineStatus, { message: string }>
+}
+
+/** A person's account or the calendars of this Mac, as Settings lists them. */
+export interface AccountLine {
+  name: string
+  /** Where it is from and how many calendars it has, such as "Google, 3 calendars". */
+  detail: string
+  /** What can be done about it here, such as "Sign out". */
+  action?: { label: string; run: () => void }
+}
+
+/** The Google project MyCal signs in with, as Settings shows it. */
+export interface GoogleProjectLine {
+  /** The client ID, or why there is none to show. */
+  detail: string
+  /** "Change…", or "Set up…" when MyCal has no project yet. */
+  action: string
+}
+
+/** The notes of each release. */
+export const RELEASES_URL = 'https://github.com/ahmedelgabri/MyCal/releases'
 
 export const SETTINGS_SECTIONS = [
   'General',

@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState, type JSX } from 'react'
 
 import { ICONS } from '../app-icon'
+import { THEMES } from '../settings'
 import { AppIcon, IconPicker, Mark, type IconChoice } from './AppIcon'
-import { THEMES } from './ThemePicker'
 
 const meta = { title: 'Brand/App icon' } satisfies Meta
 export default meta
