@@ -1,6 +1,6 @@
 import { Schema } from 'effect'
 
-import { CommandCalendarSchema, type CommandCalendar } from './commands'
+import { CommandCalendarSchema, type CommandCalendar, type CommandLineStatus } from './commands'
 import type { SentError } from './errors'
 import {
   BlockModeSchema,
@@ -164,6 +164,12 @@ export interface CalendarApi {
   setMenuBar(prefs: MenuBarPrefs): Promise<void>
   /** The calendars as the sidebar lists them, with names and colors, for the `mycal` command. Kept for starts without a window. */
   setCalendarList(calendars: readonly CommandCalendar[]): Promise<void>
+  /** Whether the `mycal` command is on PATH, and how. */
+  commandLine(): Promise<CommandLineStatus>
+  /** Links `mycal` into /usr/local/bin; macOS asks for the user's password. */
+  installCommandLine(): Promise<CommandLineStatus>
+  /** Takes away the link that installCommandLine made. */
+  removeCommandLine(): Promise<CommandLineStatus>
   /** The release that is newer than this MyCal, if the public cask names one. One request, to GitHub. */
   checkForUpdate(): Promise<Update | null>
   /** Shows a notification now, so the user can see whether macOS lets MyCal's through. */
@@ -275,6 +281,9 @@ export const channels = {
   setNotifications: 'notifications:set',
   setMenuBar: 'menu-bar:set',
   setCalendarList: 'commands:set-calendars',
+  commandLine: 'commands:status',
+  installCommandLine: 'commands:install',
+  removeCommandLine: 'commands:remove',
   onShowEvent: 'notifications:show-event',
   takeEventToShow: 'notifications:take-event',
   takeOpenedLink: 'links:take',
@@ -364,6 +373,9 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   setNotifications: args(NotificationPrefsSchema),
   setMenuBar: args(MenuBarPrefsSchema),
   setCalendarList: args(Schema.Array(CommandCalendarSchema)),
+  commandLine: args(),
+  installCommandLine: args(),
+  removeCommandLine: args(),
   checkForUpdate: args(),
   testNotification: args(),
   openNotificationSettings: args(),

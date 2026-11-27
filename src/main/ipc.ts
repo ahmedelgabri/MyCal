@@ -32,6 +32,7 @@ import type {
 } from '../shared/types'
 import { MAX_SUGGESTIONS } from './accounts/service'
 import { setDockIcon } from './brand'
+import { makeCommandLine } from './command-line'
 import { serveCommands } from './command-server'
 import { debugReport } from './debug-info'
 import { openedLink } from './event-links'
@@ -316,6 +317,23 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
       },
     }).pipe(Scope.provide(commandsScope))
     handle('setCalendarList', (calendars: readonly CommandCalendar[]) => commands.setCalendars(calendars))
+
+    // Settings puts `mycal` in /usr/local/bin. A test run uses folders of its own, and a development
+    // build has no command to link.
+    const profile = app.getPath('userData')
+    const commandLine = makeCommandLine({
+      command: testMode
+        ? path.join(app.getAppPath(), 'resources', 'cli', 'mycal')
+        : app.isPackaged
+          ? path.join(process.resourcesPath, 'bin', 'mycal')
+          : null,
+      dir: testMode ? path.join(profile, 'usr-local-bin') : '/usr/local/bin',
+      homebrewDir: testMode ? path.join(profile, 'homebrew-bin') : '/opt/homebrew/bin',
+      runAsAdmin: desktop.runAsAdmin,
+    })
+    handle('commandLine', () => commandLine.status)
+    handle('installCommandLine', () => commandLine.install)
+    handle('removeCommandLine', () => commandLine.remove)
 
     const iCloudBase = (
       sourceId: string,

@@ -48,6 +48,15 @@ export const CommandCalendarSchema = Schema.Struct({
 })
 export type CommandCalendar = typeof CommandCalendarSchema.Type
 
+/**
+ * Whether the `mycal` command is on PATH: linked from Settings into `dir`, linked by Homebrew, not
+ * installed, or not in this build (a development build has none).
+ */
+export interface CommandLineStatus {
+  state: 'none' | 'installed' | 'homebrew' | 'unavailable'
+  dir: string
+}
+
 export type CommandAnswer =
   | { ok: true; events: CommandEvent[] }
   | { ok: true; next: CommandEvent | null; title: string }

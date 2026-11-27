@@ -523,7 +523,10 @@ function Settings(): JSX.Element {
         openGoogleSetup: nothing,
         copyDebugInfo: nothing,
         checkForUpdate: Effect.succeed('Up to date.'),
+        installCommandLine: Effect.succeed({ state: 'installed', dir: '/usr/local/bin' }),
+        removeCommandLine: Effect.succeed({ state: 'none', dir: '/usr/local/bin' }),
       }}
+      commandLine={{ state: 'none', dir: '/usr/local/bin' }}
       accounts={[
         { name: 'lena@studio.example', detail: 'Google, 3 calendars.', action: { label: 'Sign out', run: nothing } },
         {

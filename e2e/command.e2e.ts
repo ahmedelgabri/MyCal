@@ -1,15 +1,20 @@
 import { execFile } from 'node:child_process'
+import { lstat, mkdir, readlink, symlink } from 'node:fs/promises'
 import path from 'node:path'
 
 import type { ElectronApplication } from '@playwright/test'
 
-import { eventDetails, eventSoon, expect, signIn, test } from './app'
+import { clickMenuItem, eventDetails, eventSoon, expect, settingsAt, signIn, test } from './app'
 
 const COMMAND = path.join(import.meta.dirname, '..', 'out', 'cli', 'mycal.mjs')
+/** The script that Settings links; a test run links the repository's own, in folders of its profile. */
+const SCRIPT = path.join(import.meta.dirname, '..', 'resources', 'cli', 'mycal')
+
+const profileOf = async (app: ElectronApplication): Promise<string> =>
+  app.evaluate(({ app: electron }) => electron.getPath('userData'))
 
 /** The socket of this run's MyCal, in its own profile. */
-const socketOf = async (app: ElectronApplication): Promise<string> =>
-  path.join(await app.evaluate(({ app: electron }) => electron.getPath('userData')), 'mycal.sock')
+const socketOf = async (app: ElectronApplication): Promise<string> => path.join(await profileOf(app), 'mycal.sock')
 
 /** Runs `mycal` as a shell would, against this run's MyCal; what it printed and its exit code. */
 async function mycal(socket: string, ...args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
@@ -64,4 +69,29 @@ test('says what is wrong, with an exit code a script can read', async ({ app }) 
   })
   await app.close()
   expect(await mycal(socket, 'next')).toMatchObject({ code: 2, stderr: expect.stringContaining('not running') })
+})
+
+test('installs the command from Settings and removes it again, after the password', async ({ app, page }) => {
+  const link = path.join(await profileOf(app), 'usr-local-bin', 'mycal')
+  await clickMenuItem(app, 'settings')
+  const settings = await settingsAt(page, 'General')
+  await expect(settings).toContainText('macOS asks for your password to put it in')
+
+  await settings.getByRole('button', { name: 'Install…' }).click()
+  await expect(settings).toContainText(`Installed in ${path.dirname(link)}.`)
+  expect(await readlink(link)).toBe(SCRIPT)
+
+  await settings.getByRole('button', { name: 'Remove…' }).click()
+  await expect(settings.getByRole('button', { name: 'Install…' })).toBeVisible()
+  await expect(lstat(link)).rejects.toThrow()
+})
+
+test('says when Homebrew installed the command, and offers no button', async ({ app, page }) => {
+  const brew = path.join(await profileOf(app), 'homebrew-bin')
+  await mkdir(brew, { recursive: true })
+  await symlink(SCRIPT, path.join(brew, 'mycal'))
+  await clickMenuItem(app, 'settings')
+  const settings = await settingsAt(page, 'General')
+  await expect(settings).toContainText('Homebrew installed it with MyCal.')
+  await expect(settings.getByRole('button', { name: /^(?:Install|Remove)…$/u })).toHaveCount(0)
 })

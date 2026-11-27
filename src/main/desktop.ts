@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process'
+
 import { Effect } from 'effect'
 import { clipboard, Notification, shell } from 'electron'
 
@@ -30,11 +32,28 @@ export interface Desktop {
   copy: (text: string) => Effect.Effect<void, DesktopFailed>
   /** Opens a link in the default browser, or a settings pane. */
   open: (url: string) => Effect.Effect<void, DesktopFailed>
+  /** Runs a shell script as an administrator; macOS asks for the user's password first. */
+  runAsAdmin: (script: string) => Effect.Effect<void, DesktopFailed>
   /** Shows the next event by the menu bar icon; `open` runs when the user picks one in its menu. */
   showInMenuBar: (view: MenuBarView, open: (event: CalendarEvent) => void) => void
 }
 
 const failed = (error: unknown): DesktopFailed => new DesktopFailed({ message: errorMessage(error) })
+
+/** Runs a program; fails with what it wrote to stderr, or `refused` when it is the user's cancel. */
+const run = (program: string, args: string[]): Effect.Effect<void, DesktopFailed> =>
+  Effect.callback<void, DesktopFailed>((resume) => {
+    execFile(program, args, (error, _stdout, stderr) => {
+      if (!error) resume(Effect.void)
+      // osascript answers a cancelled password prompt with AppleScript's error -128.
+      else if (stderr.includes('(-128)'))
+        resume(Effect.fail(new DesktopFailed({ message: 'The password was cancelled.' })))
+      else resume(Effect.fail(new DesktopFailed({ message: stderr.trim() || error.message })))
+    })
+  })
+
+/** A text as an AppleScript string. */
+const appleScriptText = (text: string): string => `"${text.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
 
 /** Opens a link in the default browser, or a settings pane. */
 export const openExternal = (url: string): Effect.Effect<void, DesktopFailed> =>
@@ -67,6 +86,8 @@ export function realDesktop(): Desktop {
     },
     copy: (text) => Effect.tryPromise({ try: async () => clipboard.writeText(text), catch: failed }),
     open: openExternal,
+    runAsAdmin: (script) =>
+      run('osascript', ['-e', `do shell script ${appleScriptText(script)} with administrator privileges`]),
     showInMenuBar,
   }
 }
@@ -76,6 +97,8 @@ interface DesktopRecord {
   notifications: DesktopNotice[]
   clipboard: string | null
   opened: string[]
+  /** Shell scripts run as an administrator; a test run runs them as the user, in its own folders. */
+  asAdmin: string[]
   menuBar: MenuBarView
   /** Picks an event in the menu bar icon's menu, as a click would. */
   pickInMenuBar: (index: number) => void
@@ -90,6 +113,7 @@ export function recordingDesktop(): Desktop {
     notifications: [],
     clipboard: null,
     opened: [],
+    asAdmin: [],
     menuBar: { title: '', items: [] },
     pickInMenuBar: () => {
       // Set with the first view.
@@ -108,6 +132,8 @@ export function recordingDesktop(): Desktop {
       Effect.sync(() => {
         record.opened.push(url)
       }),
+    runAsAdmin: (script) =>
+      Effect.sync(() => record.asAdmin.push(script)).pipe(Effect.andThen(run('/bin/sh', ['-c', script]))),
     showInMenuBar: (view, open) => {
       record.menuBar = view
       record.pickInMenuBar = (index): void => {

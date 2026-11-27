@@ -236,7 +236,7 @@ The single-key shortcuts can be changed in Settings. [docs/FEATURES.md](docs/FEA
 
 ### Command line
 
-Homebrew puts `mycal` on your PATH. It asks the MyCal that runs, and starts it in the menu bar when it does not run. It reads the events MyCal holds; `--refresh` asks the accounts first.
+Homebrew puts `mycal` on your PATH; without Homebrew, Settings, General has **Install…**, which puts it in /usr/local/bin after your password. It asks the MyCal that runs, and starts it in the menu bar when it does not run. It reads the events MyCal holds; `--refresh` asks the accounts first.
 
 | Command | What it prints |
 | --- | --- |

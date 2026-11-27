@@ -600,10 +600,6 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
 .mo-wk span { position: absolute; left: 2px; right: 2px; border-radius: 3px; background: color-mix(in oklab, var(--ev) 30%, var(--surface)); border-left: 2px solid var(--ev); }
 @keyframes mo-fade { from { opacity: 0; } }
 [data-motion="off"] .mo-strip.flash { animation: mo-fade 90ms linear; }
-/* The mycal command in Settings: the General pane, short. */
-.frames h2 { margin: 0; font: var(--display-weight) 20px var(--display); }
-.setup .settings { height: 360px; }
-.set code { font-size: 12px; background: var(--field); padding: 1px 4px; border-radius: 4px; }
 </style>
 </head>
 <body>
@@ -665,79 +661,6 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
 
 
 
-
-  <section class="frames setup">
-    <h2>The mycal command in Settings, General (#146)</h2>
-    <figure>
-    <div class="settings pop">
-      <nav class="nav"><h3>Settings</h3>
-        <a class="on"><svg class="i"><use href="#i-gear"/></svg>General</a>
-        <a><svg class="i"><use href="#i-cal"/></svg>Calendar</a>
-        <a><svg class="i"><use href="#i-text"/></svg>Events</a>
-        <a><svg class="i"><use href="#i-sun"/></svg>Appearance</a>
-        <a><svg class="i"><use href="#i-bell"/></svg>Notifications</a>
-        <a><svg class="i"><use href="#i-user"/></svg>Accounts</a>
-        <a><svg class="i"><use href="#i-keys"/></svg>Shortcuts</a>
-        <a><svg class="i"><use href="#i-info"/></svg>About</a>
-        <span class="ver">MyCal 0.3.0</span>
-      </nav>
-      <div class="pane">
-        <h4>Command line</h4>
-        <p>Your events in Terminal and in scripts.</p>
-        <div class="set-group">
-          <div class="set"><div>The <code>mycal</code> command<small>Lists your events, names the next one and opens one from its link. macOS asks for your password to put it in /usr/local/bin.</small></div><button class="btn">Install…</button></div>
-        </div>
-      </div>
-    </div>
-      <figcaption><b>Not installed.</b> A group at the end of General. "Install…" links /usr/local/bin/mycal to the command inside MyCal.app; macOS asks for the user's password once, as other apps' command-line tools do. A failure, or a cancelled password, shows under the row.</figcaption>
-    </figure>
-    <figure>
-    <div class="settings pop">
-      <nav class="nav"><h3>Settings</h3>
-        <a class="on"><svg class="i"><use href="#i-gear"/></svg>General</a>
-        <a><svg class="i"><use href="#i-cal"/></svg>Calendar</a>
-        <a><svg class="i"><use href="#i-text"/></svg>Events</a>
-        <a><svg class="i"><use href="#i-sun"/></svg>Appearance</a>
-        <a><svg class="i"><use href="#i-bell"/></svg>Notifications</a>
-        <a><svg class="i"><use href="#i-user"/></svg>Accounts</a>
-        <a><svg class="i"><use href="#i-keys"/></svg>Shortcuts</a>
-        <a><svg class="i"><use href="#i-info"/></svg>About</a>
-        <span class="ver">MyCal 0.3.0</span>
-      </nav>
-      <div class="pane">
-        <h4>Command line</h4>
-        <p>Your events in Terminal and in scripts.</p>
-        <div class="set-group">
-          <div class="set"><div>The <code>mycal</code> command<small>Installed in /usr/local/bin. Try <code>mycal agenda</code> in Terminal.</small></div><button class="btn">Remove…</button></div>
-        </div>
-      </div>
-    </div>
-      <figcaption><b>Installed from Settings.</b> "Remove…" takes the link away, again after the password. The link follows MyCal.app, so an update needs nothing.</figcaption>
-    </figure>
-    <figure>
-    <div class="settings pop">
-      <nav class="nav"><h3>Settings</h3>
-        <a class="on"><svg class="i"><use href="#i-gear"/></svg>General</a>
-        <a><svg class="i"><use href="#i-cal"/></svg>Calendar</a>
-        <a><svg class="i"><use href="#i-text"/></svg>Events</a>
-        <a><svg class="i"><use href="#i-sun"/></svg>Appearance</a>
-        <a><svg class="i"><use href="#i-bell"/></svg>Notifications</a>
-        <a><svg class="i"><use href="#i-user"/></svg>Accounts</a>
-        <a><svg class="i"><use href="#i-keys"/></svg>Shortcuts</a>
-        <a><svg class="i"><use href="#i-info"/></svg>About</a>
-        <span class="ver">MyCal 0.3.0</span>
-      </nav>
-      <div class="pane">
-        <h4>Command line</h4>
-        <p>Your events in Terminal and in scripts.</p>
-        <div class="set-group">
-          <div class="set"><div>The <code>mycal</code> command<small>Homebrew installed it with MyCal. Try <code>mycal agenda</code> in Terminal.</small></div></div>
-        </div>
-      </div>
-    </div>
-      <figcaption><b>Installed by Homebrew.</b> The cask links it, and removes it with MyCal, so Settings has no button.</figcaption>
-    </figure>
-  </section>
 
 </div>
 

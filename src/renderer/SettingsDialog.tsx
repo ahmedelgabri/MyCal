@@ -65,6 +65,8 @@ function actionsFor(store: SettingsStore): SettingsActions {
     copyDebugInfo: () => {
       run(calendar.copyDebugInfo())
     },
+    installCommandLine: calendar.installCommandLine(),
+    removeCommandLine: calendar.removeCommandLine(),
     checkForUpdate: calendar.checkForUpdate().pipe(
       Effect.map((update) => (update ? `MyCal ${update.version} is out.` : 'Up to date.')),
       Effect.orElseSucceed(() => 'MyCal could not look. Try again later.'),
@@ -134,6 +136,9 @@ export const versionAtom = Atom.keepAlive(Atom.make(askMain(calendar.appVersion(
 // Asked again while Settings shows, when the window comes back into view.
 const shownGoogleClient = Atom.refreshOnWindowFocus(googleClientAtom)
 
+/** Whether the `mycal` command is on PATH, asked again each time Settings opens. */
+const commandLineAtom = Atom.make(askMain(calendar.commandLine()))
+
 /** Asks for the Google project again each time Settings opens; the one known shows meanwhile. */
 function useGoogleClient(): GoogleClientStatus | undefined {
   const refresh = useAtomRefresh(googleClientAtom)
@@ -195,6 +200,7 @@ function SettingsDialog({
       accounts={useAccountLines(accountActions)}
       project={projectLine(useGoogleClient())}
       version={AsyncResult.getOrElse(useAtomValue(versionAtom), () => '')}
+      commandLine={Option.getOrUndefined(AsyncResult.value(useAtomValue(commandLineAtom)))}
       onClose={onClose}
     />
   )

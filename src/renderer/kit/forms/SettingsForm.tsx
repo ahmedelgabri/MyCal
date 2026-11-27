@@ -2,6 +2,7 @@ import { Tabs } from '@base-ui/react/tabs'
 import { Effect } from 'effect'
 import { useState, type ComponentType, type JSX, type ReactNode } from 'react'
 
+import type { CommandLineStatus } from '../../../shared/commands'
 import { listen } from '../../dom-effects'
 import { useLatestRun, useLayoutScoped } from '../../dom-effects'
 import { DAY_COUNTS } from '../../panning'
@@ -39,6 +40,9 @@ export interface SettingsActions {
   copyDebugInfo: () => void
   /** Looks for a newer MyCal now; answers what to tell the user. */
   checkForUpdate: Effect.Effect<string>
+  /** Puts the `mycal` command in /usr/local/bin, or takes it away; macOS asks for the password. */
+  installCommandLine: Effect.Effect<CommandLineStatus, { message: string }>
+  removeCommandLine: Effect.Effect<CommandLineStatus, { message: string }>
 }
 
 interface Props {
@@ -411,6 +415,87 @@ function Pane({ name, children }: { name: (typeof SECTIONS)[number]['name']; chi
   )
 }
 
+/** A command as it is typed in Terminal. */
+const Code = ({ children }: { children: ReactNode }): JSX.Element => (
+  <code className="rounded-[4px] bg-(--mc-field) px-1">{children}</code>
+)
+
+const COMMAND_HINTS: Record<CommandLineStatus['state'], (dir: string) => ReactNode> = {
+  none: (dir) =>
+    `Lists your events, names the next one and opens one from its link. macOS asks for your password to put it in ${dir}.`,
+  installed: (dir) => (
+    <>
+      Installed in {dir}. Try <Code>mycal agenda</Code> in Terminal.
+    </>
+  ),
+  homebrew: () => (
+    <>
+      Homebrew installed it with MyCal. Try <Code>mycal agenda</Code> in Terminal.
+    </>
+  ),
+  unavailable: () => 'It comes with MyCal as installed; this build has none.',
+}
+
+/** The `mycal` command: installed from here into /usr/local/bin, or by Homebrew with MyCal. */
+function CommandLineRow({
+  status: given,
+  actions,
+}: Pick<Props, 'actions'> & { status: CommandLineStatus }): JSX.Element {
+  const [status, setStatus] = useState(given)
+  const [failure, setFailure] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const run = useLatestRun()
+  const change = (action: Effect.Effect<CommandLineStatus, { message: string }>): void => {
+    setBusy(true)
+    setFailure(null)
+    run(
+      action.pipe(
+        Effect.match({
+          onSuccess: setStatus,
+          onFailure: (error) => {
+            setFailure(error.message)
+          },
+        }),
+        Effect.ensuring(
+          Effect.sync(() => {
+            setBusy(false)
+          }),
+        ),
+      ),
+    )
+  }
+  const button =
+    status.state === 'none'
+      ? { label: 'Install…', action: actions.installCommandLine }
+      : status.state === 'installed'
+        ? { label: 'Remove…', action: actions.removeCommandLine }
+        : null
+  return (
+    <SettingRow
+      name={
+        <>
+          The <Code>mycal</Code> command
+        </>
+      }
+      hint={
+        failure === null ? COMMAND_HINTS[status.state](status.dir) : <span className="text-(--mc-bad)">{failure}</span>
+      }
+    >
+      {button && (
+        <Button
+          size="s"
+          disabled={busy}
+          onClick={() => {
+            change(button.action)
+          }}
+        >
+          {button.label}
+        </Button>
+      )}
+    </SettingRow>
+  )
+}
+
 /** The version that runs, and a look for a newer one when the user asks. */
 function VersionRow({ version, actions }: Pick<Props, 'actions'> & { version: string }): JSX.Element {
   const [found, setFound] = useState<string | null>(null)
@@ -450,10 +535,13 @@ export function SettingsForm({
   accounts,
   project,
   version,
+  commandLine,
   ...all
 }: Props & {
   accounts: AccountLine[]
   project: GoogleProjectLine
+  /** Whether the `mycal` command is on PATH; the row waits until MyCal has said. */
+  commandLine?: CommandLineStatus
   /** The MyCal that runs, such as "0.2.0-260". */
   version: string
   onClose: () => void
@@ -510,6 +598,11 @@ export function SettingsForm({
           >
             <Toggle {...all} name="menuBarAllDay" label="All-day events" hint="In the menu, above the others." />
           </SettingGroup>
+          {commandLine && (
+            <SettingGroup title="Command line" lead="Your events in Terminal and in scripts.">
+              <CommandLineRow status={commandLine} actions={all.actions} />
+            </SettingGroup>
+          )}
         </Pane>
         <Pane name="Calendar">
           <SettingGroup title="Week and time" lead="These apply to every view.">
