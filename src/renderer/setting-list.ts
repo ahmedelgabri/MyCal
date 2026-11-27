@@ -30,6 +30,8 @@ export interface SettingsActions {
 
 /** A person's account or the calendars of this Mac, as Settings lists them. */
 export interface AccountLine {
+  /** Two accounts can have one address, as a Google and an iCloud one. */
+  id: string
   name: string
   /** Where it is from and how many calendars it has, such as "Google, 3 calendars". */
   detail: string

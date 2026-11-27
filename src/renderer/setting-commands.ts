@@ -191,10 +191,10 @@ function actionCommands(context: SettingCommandsContext): Command[] {
       },
     }),
     setting('debugInfo', 'Copy debug info', 'About report a problem', { run: actions.copyDebugInfo }),
-    ...context.accounts.flatMap(({ name, action }) =>
+    ...context.accounts.flatMap(({ id, name, action }) =>
       action === undefined
         ? []
-        : [setting(`account:${name}`, `${action.label}: ${name}`, 'Accounts', { run: action.run })],
+        : [setting(`account:${id}`, `${action.label}: ${name}`, 'Accounts', { run: action.run })],
     ),
   ]
 }

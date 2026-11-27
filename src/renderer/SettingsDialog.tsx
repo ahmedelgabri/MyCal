@@ -99,6 +99,7 @@ function useAccountLines({ removeAccount, removeFeed }: AccountActions): Account
   const [first = '', ...others] = [...new Set(mac.map(({ account }) => macAccountName(account)))]
   return [
     ...accounts.map((account) => ({
+      id: account.id,
       name: account.email,
       detail: `${PROVIDER_LABELS[account.provider]}, ${counted(account.calendars.length, 'calendar')}.${account.needsSignIn === true ? ' Signed out.' : ''}`,
       action: {
@@ -111,6 +112,7 @@ function useAccountLines({ removeAccount, removeFeed }: AccountActions): Account
     ...(mac.length > 0
       ? [
           {
+            id: 'mac',
             name: 'Calendars on this Mac',
             detail: `${first}${others.length > 0 ? ` and ${counted(others.length, 'more account')}` : ''}, ${counted(mac.length, 'calendar')}.`,
             action: {
@@ -123,6 +125,7 @@ function useAccountLines({ removeAccount, removeFeed }: AccountActions): Account
         ]
       : []),
     ...feeds.map((feed) => ({
+      id: feed.id,
       name: feed.title,
       detail: `From a link, read-only.${feed.error === undefined ? '' : ' The last read failed.'}`,
       action: {

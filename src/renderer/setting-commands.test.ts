@@ -33,8 +33,9 @@ function using(commandLine?: CommandLineStatus): SettingCommandsContext {
     commandLine,
     accounts: [],
     openLink: vi.fn<(url: string) => void>(),
+    // The actions here answer at once.
     run: (effect) => {
-      void Effect.runPromise(effect)
+      Effect.runSync(effect)
     },
   }
 }
@@ -70,31 +71,40 @@ describe('settingCommands', () => {
     expect(context.openSettings).toHaveBeenCalledWith({ section: 'Calendar', focus: 'workStart' })
   })
 
-  it('names the mycal command after its state, and opens Settings at it to say why it failed', async () => {
+  it('names the mycal command after its state, and opens Settings at it to say why it failed', () => {
     expect(settingCommands(using()).some((command) => command.id === 'setting:commandLine')).toBe(false)
     expect(settingCommands(using({ state: 'installed', dir: '/usr/local/bin' })).map((c) => c.label)).toContain(
       'Remove the mycal command…',
     )
     const context = using({ state: 'none', dir: '/usr/local/bin' })
     find(settingCommands(context), 'Install the mycal command…').run()
-    await vi.waitFor(() => {
-      expect(context.openSettings).toHaveBeenCalledWith({
-        section: 'General',
-        focus: 'commandLine',
-        note: { row: 'commandLine', text: 'The password was cancelled.' },
-      })
+    expect(context.openSettings).toHaveBeenCalledWith({
+      section: 'General',
+      focus: 'commandLine',
+      note: { row: 'commandLine', text: 'The password was cancelled.' },
     })
   })
 
-  it('opens Settings at a permission macOS refused', async () => {
+  it('opens Settings at a permission macOS refused', () => {
     const context = using()
     find(settingCommands(context), 'Suggest guests from Contacts on this Mac').run()
-    await vi.waitFor(() => {
-      expect(context.openSettings).toHaveBeenCalledWith({
-        section: 'Events',
-        note: { row: 'suggestMacContacts', text: '' },
-      })
+    expect(context.openSettings).toHaveBeenCalledWith({
+      section: 'Events',
+      note: { row: 'suggestMacContacts', text: '' },
     })
+  })
+
+  it('tells apart two accounts with one address, as a Google and an iCloud one', () => {
+    const signOut = { label: 'Sign out', run: nothing }
+    const context = {
+      ...using(),
+      accounts: [
+        { id: 'google:me', name: 'me@example.com', detail: 'Google, 3 calendars.', action: signOut },
+        { id: 'icloud:me', name: 'me@example.com', detail: 'iCloud, 2 calendars.', action: signOut },
+      ],
+    }
+    const ids = settingCommands(context).map((command) => command.id)
+    expect(new Set(ids).size).toBe(ids.length)
   })
 })
 

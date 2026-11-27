@@ -528,13 +528,24 @@ function Settings(): JSX.Element {
       }}
       commandLine={{ state: 'none', dir: '/usr/local/bin' }}
       accounts={[
-        { name: 'lena@studio.example', detail: 'Google, 3 calendars.', action: { label: 'Sign out', run: nothing } },
         {
+          id: 'google:lena',
+          name: 'lena@studio.example',
+          detail: 'Google, 3 calendars.',
+          action: { label: 'Sign out', run: nothing },
+        },
+        {
+          id: 'mac',
           name: 'Calendars on this Mac',
           detail: 'iCloud and 1 more account, 5 calendars.',
           action: { label: 'Open macOS settings', run: nothing },
         },
-        { name: 'Dutch holidays', detail: 'From a link, read-only.', action: { label: 'Remove', run: nothing } },
+        {
+          id: 'ics:dutch',
+          name: 'Dutch holidays',
+          detail: 'From a link, read-only.',
+          action: { label: 'Remove', run: nothing },
+        },
       ]}
       project={{ detail: '4821…apps.googleusercontent.com', action: 'Change…' }}
       version="0.2.0-260"

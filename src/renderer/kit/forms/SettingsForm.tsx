@@ -638,8 +638,8 @@ export function SettingsForm({
         <Pane name="Accounts">
           <SettingGroup title="Accounts" lead="Add and remove accounts in the sidebar. This list is for a quick look.">
             {accounts.length === 0 && <SettingRow name="No account yet." />}
-            {accounts.map(({ name, detail, action }) => (
-              <SettingRow name={name} hint={detail} key={name}>
+            {accounts.map(({ id, name, detail, action }) => (
+              <SettingRow name={name} hint={detail} key={id}>
                 {action && (
                   <Button size="s" aria-label={`${action.label}: ${name}`} onClick={action.run}>
                     {action.label}
