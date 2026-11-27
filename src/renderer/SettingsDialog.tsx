@@ -71,8 +71,8 @@ function actionsFor(store: SettingsStore): SettingsActions {
     copyDebugInfo: () => {
       run(calendar.copyDebugInfo())
     },
-    installCommandLine: calendar.installCommandLine(),
-    removeCommandLine: calendar.removeCommandLine(),
+    installCommandLine: calendar.installCommandLine().pipe(Effect.tap(askCommandLineAgain)),
+    removeCommandLine: calendar.removeCommandLine().pipe(Effect.tap(askCommandLineAgain)),
     checkForUpdate: calendar.checkForUpdate().pipe(
       Effect.map((update) => (update ? `MyCal ${update.version} is out.` : 'Up to date.')),
       Effect.orElseSucceed(() => 'MyCal could not look. Try again later.'),
@@ -147,6 +147,13 @@ const shownGoogleClient = Atom.refreshOnWindowFocus(googleClientAtom)
 
 /** Whether the `mycal` command is on PATH, asked again each time Settings opens. */
 const commandLineAtom = Atom.make(askMain(calendar.commandLine()))
+/**
+ * After an install or a removal. A menu that is closing still reads the atom until its animation ends, so
+ * one opened meanwhile would otherwise show the old state.
+ */
+const askCommandLineAgain = Effect.sync(() => {
+  registry.refresh(commandLineAtom)
+})
 
 /** Asks for the Google project again each time Settings opens; the one known shows meanwhile. */
 function useGoogleClient(): GoogleClientStatus | undefined {
