@@ -3,10 +3,18 @@ import { Effect } from 'effect'
 import { useState, type ComponentType, type JSX, type ReactNode } from 'react'
 
 import type { CommandLineStatus } from '../../../shared/commands'
-import { MENU_BAR_MAX_DAYS } from '../../../shared/types'
 import { listen } from '../../dom-effects'
 import { useLatestRun, useLayoutScoped } from '../../dom-effects'
-import { DAY_COUNTS } from '../../panning'
+import {
+  CHOICES,
+  SETTINGS_SECTIONS,
+  TOGGLES,
+  type AnyChoiceSpec,
+  type ChoiceSetting,
+  type SettingSpec,
+  type SettingsSection,
+  type ToggleSetting,
+} from '../../setting-list'
 import type { Settings } from '../../settings'
 import { displayKey, keyFromEvent, resolveShortcuts, SHORTCUTS, type ShortcutAction } from '../../shortcut-keys'
 import { IconPicker } from '../AppIcon'
@@ -20,8 +28,6 @@ import { List } from '../List'
 import { SettingGroup, SettingRow } from '../SettingRows'
 import { Switch } from '../Switch'
 import { ThemePicker } from '../ThemePicker'
-
-type BooleanSetting = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
 
 /** What Settings can do besides changing a setting. Each is the app's to carry out. */
 export interface SettingsActions {
@@ -53,13 +59,8 @@ interface Props {
   actions: SettingsActions
 }
 
-function Toggle({
-  settings,
-  onChange,
-  name,
-  label,
-  hint,
-}: Props & { name: BooleanSetting; label: string; hint?: string }): JSX.Element {
+function Toggle({ settings, onChange, name }: Props & { name: ToggleSetting }): JSX.Element {
+  const { label, hint } = TOGGLES[name] as SettingSpec
   return (
     <SettingRow name={label} hint={hint} asLabel>
       <Switch
@@ -74,21 +75,8 @@ function Toggle({
 }
 
 /** One of a few values: all in view when they are two or three short words, in a list when they are more. */
-function Choice<K extends keyof Settings>({
-  settings,
-  onChange,
-  name,
-  label,
-  hint,
-  choices,
-  inList = false,
-}: Props & {
-  name: K
-  label: string
-  hint?: string
-  choices: { label: string; value: Settings[K] }[]
-  inList?: boolean
-}): JSX.Element {
+function Choice({ settings, onChange, name }: Props & { name: ChoiceSetting }): JSX.Element {
+  const { label, hint, choices, inList = false }: AnyChoiceSpec = CHOICES[name]
   // The controls work with text values; a setting can be a number or a boolean, so each choice goes by its place.
   const Control = inList ? List : Segmented
   return (
@@ -127,16 +115,6 @@ function TimeInput({
   )
 }
 
-// November 1, 2026 is a Sunday, so day i of that week has getDay() === i.
-const weekday = (day: number): { label: string; value: number } => ({
-  label: new Date(2026, 10, 1 + day).toLocaleDateString(undefined, { weekday: 'long' }),
-  value: day,
-})
-const WEEK_STARTS = [1, 0, 6].map(weekday)
-const MENU_BAR_DAYS = Array.from({ length: MENU_BAR_MAX_DAYS }, (_, at) => ({
-  label: at === 0 ? 'Today' : `${at + 1} days`,
-  value: at + 1,
-}))
 /**
  * One row per action with its key. Click a key, then press the new one; Escape cancels. A key already in
  * use moves to the new action, and the action that had it is left without one.
@@ -211,11 +189,7 @@ function GuestSuggestionsToggle({ settings, onChange, actions }: Props): JSX.Ele
   const [note, setNote] = useState<string | null>(null)
   const run = useLatestRun()
   return (
-    <SettingRow
-      name="Suggest guests from Google contacts"
-      hint={note ?? 'Asks Google for one more permission.'}
-      asLabel
-    >
+    <SettingRow name={TOGGLES.suggestGuests.label} hint={note ?? TOGGLES.suggestGuests.hint} asLabel>
       <Switch
         name="suggestGuests"
         checked={suggestGuests}
@@ -235,11 +209,7 @@ function WorkspaceRoomsToggle({ settings, onChange, actions }: Props): JSX.Eleme
   const [note, setNote] = useState<string | null>(null)
   const run = useLatestRun()
   return (
-    <SettingRow
-      name="Rooms from your Workspace's list"
-      hint={note ?? 'Without it, the room calendars you added in Google Calendar.'}
-      asLabel
-    >
+    <SettingRow name={TOGGLES.workspaceRooms.label} hint={note ?? TOGGLES.workspaceRooms.hint} asLabel>
       <Switch
         name="workspaceRooms"
         checked={settings.workspaceRooms}
@@ -298,7 +268,7 @@ function MacContactsToggle({ settings, onChange, actions }: Props): JSX.Element 
   }
   return (
     <SettingRow
-      name="Suggest guests from Contacts on this Mac"
+      name={TOGGLES.suggestMacContacts.label}
       hint={
         refused ? (
           <>
@@ -315,14 +285,14 @@ function MacContactsToggle({ settings, onChange, actions }: Props): JSX.Element 
             and turn MyCal on under Contacts, then try again.
           </>
         ) : (
-          'macOS asks for permission the first time.'
+          TOGGLES.suggestMacContacts.hint
         )
       }
     >
       {/* The hint can hold a button, and a label would give its click to that button. */}
       <Switch
         name="suggestMacContacts"
-        aria-label="Suggest guests from Contacts on this Mac"
+        aria-label={TOGGLES.suggestMacContacts.label}
         checked={suggestMacContacts}
         onCheckedChange={(checked) => {
           set(checked)
@@ -349,7 +319,7 @@ function RealSunToggle({ settings, actions }: Props): JSX.Element {
   }
   return (
     <SettingRow
-      name="Real sunrise and sunset"
+      name={TOGGLES.realSun.label}
       hint={
         refused ? (
           <>
@@ -366,14 +336,14 @@ function RealSunToggle({ settings, actions }: Props): JSX.Element {
             and turn MyCal on under Location Services, then try again.
           </>
         ) : (
-          'Uses where this Mac is. When off: 6:00 to 19:30.'
+          TOGGLES.realSun.hint
         )
       }
     >
       {/* The hint can hold a button, and a label would give its click to that button. */}
       <Switch
         name="realSun"
-        aria-label="Real sunrise and sunset"
+        aria-label={TOGGLES.realSun.label}
         checked={settings.realSun}
         onCheckedChange={(checked) => {
           set(checked)
@@ -400,19 +370,19 @@ export interface GoogleProjectLine {
   action: string
 }
 
-const SECTIONS = [
-  { name: 'General', Icon: Gear },
-  { name: 'Calendar', Icon: CalendarIcon },
-  { name: 'Events', Icon: Lines },
-  { name: 'Appearance', Icon: Looks },
-  { name: 'Notifications', Icon: Bell },
-  { name: 'Accounts', Icon: PersonIcon },
-  { name: 'Shortcuts', Icon: Keys },
-  { name: 'About', Icon: Info },
-] as const satisfies readonly { name: string; Icon: ComponentType<{ className?: string }> }[]
+const SECTION_ICONS: Record<SettingsSection, ComponentType<{ className?: string }>> = {
+  General: Gear,
+  Calendar: CalendarIcon,
+  Events: Lines,
+  Appearance: Looks,
+  Notifications: Bell,
+  Accounts: PersonIcon,
+  Shortcuts: Keys,
+  About: Info,
+}
 
 /** One section of Settings: its groups, each with its own heading. */
-function Pane({ name, children }: { name: (typeof SECTIONS)[number]['name']; children: ReactNode }): JSX.Element {
+function Pane({ name, children }: { name: SettingsSection; children: ReactNode }): JSX.Element {
   return (
     <Tabs.Panel value={name} className="flex min-w-0 flex-col overflow-y-auto px-7 py-5 outline-none">
       {children}
@@ -570,46 +540,32 @@ export function SettingsForm({
           >
             Settings
           </span>
-          {SECTIONS.map(({ name, Icon }) => (
-            <Tabs.Tab
-              key={name}
-              value={name}
-              className="flex items-center gap-[9px] rounded-(--mc-r-s) px-[9px] py-[7px] text-left text-(--mc-text-2) outline-none select-none hover:bg-(--mc-hover) focus-visible:ring-2 focus-visible:ring-(--mc-ring) aria-selected:bg-(--mc-surface) aria-selected:font-semibold aria-selected:text-(--mc-text) aria-selected:shadow-[0_0_0_1px_var(--mc-line),0_1px_2px_#0000000f]"
-            >
-              <Icon className="size-4 shrink-0" />
-              {name}
-            </Tabs.Tab>
-          ))}
+          {SETTINGS_SECTIONS.map((name) => {
+            const Icon = SECTION_ICONS[name]
+            return (
+              <Tabs.Tab
+                key={name}
+                value={name}
+                className="flex items-center gap-[9px] rounded-(--mc-r-s) px-[9px] py-[7px] text-left text-(--mc-text-2) outline-none select-none hover:bg-(--mc-hover) focus-visible:ring-2 focus-visible:ring-(--mc-ring) aria-selected:bg-(--mc-surface) aria-selected:font-semibold aria-selected:text-(--mc-text) aria-selected:shadow-[0_0_0_1px_var(--mc-line),0_1px_2px_#0000000f]"
+              >
+                <Icon className="size-4 shrink-0" />
+                {name}
+              </Tabs.Tab>
+            )
+          })}
           <span className="mt-auto px-[9px] text-[11.5px] text-(--mc-text-3) select-text">MyCal {version}</span>
         </Tabs.List>
         <Pane name="General">
           <SettingGroup title="General" lead="How MyCal starts and keeps itself up to date.">
-            <Toggle
-              {...all}
-              name="openAtLogin"
-              label="Open at login"
-              hint="MyCal starts in the menu bar, without a window."
-            />
-            <Toggle
-              {...all}
-              name="checkForUpdates"
-              label="Tell me about new versions"
-              hint="Checks once a day. Nothing is installed without you."
-            />
+            <Toggle {...all} name="openAtLogin" />
+            <Toggle {...all} name="checkForUpdates" />
           </SettingGroup>
           <SettingGroup
             title="Menu bar"
             lead="The next event of today shows by the icon, and the events of the days you pick in its menu. A calendar's menu in the sidebar takes its events out."
           >
-            <Choice
-              {...all}
-              name="menuBarDays"
-              label="Days in the menu"
-              hint="Today, and the days after it."
-              choices={MENU_BAR_DAYS}
-              inList
-            />
-            <Toggle {...all} name="menuBarAllDay" label="All-day events" hint="In the menu, above the others." />
+            <Choice {...all} name="menuBarDays" />
+            <Toggle {...all} name="menuBarAllDay" />
           </SettingGroup>
           {commandLine && (
             <SettingGroup title="Command line" lead="Your events in Terminal and in scripts.">
@@ -619,29 +575,14 @@ export function SettingsForm({
         </Pane>
         <Pane name="Calendar">
           <SettingGroup title="Week and time" lead="These apply to every view.">
-            <Choice {...all} name="weekStart" label="Week starts on" choices={WEEK_STARTS} />
-            <Choice
-              {...all}
-              name="use24Hour"
-              label="Time format"
-              choices={[
-                { label: '13:00', value: true },
-                { label: '1:00 PM', value: false },
-              ]}
-            />
-            <Choice
-              {...all}
-              name="dayCount"
-              label="Days in the days view"
-              hint="Keys 2 to 6 change it while you look at the calendar."
-              choices={DAY_COUNTS.map((count) => ({ label: `${count} days`, value: count }))}
-              inList
-            />
-            <Toggle {...all} name="showWeekends" label="Show weekends" />
-            <Toggle {...all} name="showWeekNumbers" label="Show week numbers" />
+            <Choice {...all} name="weekStart" />
+            <Choice {...all} name="use24Hour" />
+            <Choice {...all} name="dayCount" />
+            <Toggle {...all} name="showWeekends" />
+            <Toggle {...all} name="showWeekNumbers" />
           </SettingGroup>
           <SettingGroup title="Working hours" lead="Time outside them is shaded in the day and week views.">
-            <Toggle {...all} name="shadeWorkingHours" label="Shade time outside working hours" />
+            <Toggle {...all} name="shadeWorkingHours" />
             <SettingRow name="Working hours">
               <span className="flex items-center gap-1.5">
                 <TimeInput {...all} name="workStart" label="Working hours start" />
@@ -653,13 +594,8 @@ export function SettingsForm({
         </Pane>
         <Pane name="Events">
           <SettingGroup title="What is shown" lead="Events that some people want out of the way.">
-            <Toggle {...all} name="showDeclined" label="Show declined events" hint="Dashed and struck through." />
-            <Toggle
-              {...all}
-              name="showWorkingLocation"
-              label="Show working location"
-              hint="Home or an office, as a label above the day."
-            />
+            <Toggle {...all} name="showDeclined" />
+            <Toggle {...all} name="showWorkingLocation" />
           </SettingGroup>
           <SettingGroup title="Guests" lead="Where the suggestions come from while you type a name.">
             <GuestSuggestionsToggle {...all} />
@@ -672,39 +608,16 @@ export function SettingsForm({
             title="Places"
             lead="Where the suggestions come from while you type a location. Places of your past events always are."
           >
-            <Toggle
-              {...all}
-              name="suggestMapPlaces"
-              label="Suggest places from Apple Maps"
-              hint="What you type in Location goes to Apple."
-            />
+            <Toggle {...all} name="suggestMapPlaces" />
           </SettingGroup>
           <SettingGroup title="Calendars from links" lead="How often MyCal reads them again.">
-            <Choice
-              {...all}
-              name="feedRefreshMinutes"
-              label="Fetch every"
-              choices={[1, 5, 10, 15, 30].map((minutes) => ({
-                label: minutes === 1 ? '1 minute' : `${minutes} minutes`,
-                value: minutes,
-              }))}
-              inList
-            />
+            <Choice {...all} name="feedRefreshMinutes" />
           </SettingGroup>
         </Pane>
         <Pane name="Appearance">
           <SettingGroup title="Theme" lead="MyCal follows macOS unless you say otherwise.">
             {/* First: it changes how the pictures below look. */}
-            <Choice
-              {...all}
-              name="appearance"
-              label="Light or dark"
-              choices={[
-                { label: 'System', value: 'system' },
-                { label: 'Light', value: 'light' },
-                { label: 'Dark', value: 'dark' },
-              ]}
-            />
+            <Choice {...all} name="appearance" />
             {/* The themes as pictures, as the first run shows them: a name says little to someone who has not tried one. */}
             <div className="p-3.5">
               <ThemePicker
@@ -728,43 +641,16 @@ export function SettingsForm({
             </div>
           </SettingGroup>
           <SettingGroup title="Sky" lead="At the top left of the window.">
-            <Toggle {...all} name="sky" label="Sky behind the logo" hint="Follows the time of day." />
+            <Toggle {...all} name="sky" />
             {all.settings.sky && <RealSunToggle {...all} />}
           </SettingGroup>
           <SettingGroup title="Motion" lead="How things open, close and move.">
-            <Choice
-              {...all}
-              name="animations"
-              label="Animations"
-              hint="Follow macOS obeys “Reduce motion” in the macOS settings."
-              choices={[
-                { label: 'Follow macOS', value: 'system' },
-                { label: 'On', value: 'on' },
-                { label: 'Off', value: 'off' },
-              ]}
-            />
-            <Choice
-              {...all}
-              name="animationFeel"
-              label="Feel"
-              hint="Natural takes its time. Snappy is about twice as fast and moves half as far. Has an effect only when animations run."
-              choices={[
-                { label: 'Natural', value: 'natural' },
-                { label: 'Snappy', value: 'snappy' },
-              ]}
-            />
+            <Choice {...all} name="animations" />
+            <Choice {...all} name="animationFeel" />
           </SettingGroup>
           <SettingGroup title="Sidebar" lead="The list of calendars and the small month.">
-            <Choice
-              {...all}
-              name="sidebarSide"
-              label="Position"
-              choices={[
-                { label: 'Left', value: 'left' },
-                { label: 'Right', value: 'right' },
-              ]}
-            />
-            <SettingRow name="Hide sidebar" asLabel>
+            <Choice {...all} name="sidebarSide" />
+            <SettingRow name={TOGGLES.sidebarHidden.label} asLabel>
               <Key>{displayKey(resolveShortcuts(all.settings.shortcuts).toggleSidebar)}</Key>
               <Switch
                 name="sidebarHidden"
@@ -774,22 +660,12 @@ export function SettingsForm({
                 }}
               />
             </SettingRow>
-            <Toggle
-              {...all}
-              name="revealSidebarAtEdge"
-              label="When hidden, show it at the window edge"
-              hint="Move the pointer to the edge to see it."
-            />
+            <Toggle {...all} name="revealSidebarAtEdge" />
           </SettingGroup>
         </Pane>
         <Pane name="Notifications">
           <SettingGroup title="Notifications" lead="A message from macOS before an event starts.">
-            <Toggle
-              {...all}
-              name="notifications"
-              label="Notify me before events"
-              hint="At the alert times that each event has."
-            />
+            <Toggle {...all} name="notifications" />
             <NotificationCheck actions={all.actions} />
           </SettingGroup>
         </Pane>
