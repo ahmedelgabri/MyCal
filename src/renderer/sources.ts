@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from 'effect'
 import type { Atom } from 'effect/reactivity'
 
-import { PROVIDER_LABELS } from '../shared/sources'
+import { FALLBACK_COLOR, PROVIDER_LABELS } from '../shared/sources'
 import type {
   Account,
   AccountCalendar,
@@ -23,7 +23,6 @@ const HIDDEN_KEY = 'hidden-accounts'
 const COLLAPSED_KEY = 'collapsed-groups'
 const ORDER_KEY = 'sidebar-order'
 /** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
-const FALLBACK_COLOR = '#8e8e93'
 
 export const NO_MAC_CALENDARS: MacCalendars = { access: 'unsupported', calendars: [] }
 

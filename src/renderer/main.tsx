@@ -37,7 +37,7 @@ import { createSettingsStore, zoomedSlotHeight, type Settings } from './settings
 import { openSettings, placeOf } from './SettingsDialog'
 import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import type { ShortcutDeps } from './shortcuts'
-import { createSources, macCalendarsAnswer } from './sources'
+import { accountsAnswer, createSources, feedsAnswer, macCalendarsAnswer } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
 import { answer, Cancelled, confirmed, run, settled } from './user-action'
@@ -587,6 +587,24 @@ calendar.onShowEvent(() => {
 registry.subscribe(sources.order, () => {
   view.redraw()
 })
+// The `mycal` command names and colors calendars as the sidebar does; the main process keeps the list.
+const sendCalendarList = (): void => {
+  run(
+    calendar.setCalendarList(
+      sources.calendars().map(({ sourceId, title, account, color }) => ({
+        sourceId,
+        title,
+        ...(account ? { account: account.name } : {}),
+        color,
+      })),
+    ),
+  )
+}
+registry.subscribe(accountsAnswer, sendCalendarList)
+registry.subscribe(macCalendarsAnswer, sendCalendarList)
+registry.subscribe(feedsAnswer, sendCalendarList)
+registry.subscribe(sources.order, sendCalendarList)
+
 // Showing or hiding a calendar draws the calendar again from the events it already has, and the menu bar
 // follows.
 registry.subscribe(sources.hidden, () => {

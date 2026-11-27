@@ -19,6 +19,7 @@ import type { EventKit } from './macos/eventkit'
 import type { MenuBarEvents } from './menu-bar-events'
 import { withPendingWrites, type WriteQueue } from './pending-writes'
 import type { Providers } from './providers'
+import type { TimeRange } from './providers/types'
 import type { EventStore } from './store/event-store'
 
 /** What the services tell the window, through `ipc.ts`, without depending on it or on each other. */
@@ -85,6 +86,11 @@ export class Writes extends Context.Service<Writes, WriteQueue>()('mycal/Writes'
 export class Feeds extends Context.Service<Feeds, FeedService>()('mycal/Feeds') {}
 export class AlertTimers extends Context.Service<AlertTimers, Alerts>()('mycal/AlertTimers') {}
 export class MenuBar extends Context.Service<MenuBar, MenuBarEvents>()('mycal/MenuBar') {}
+/** The events MyCal holds for a range, from every calendar, as the window shows them, without asking the accounts. */
+export class HeldEvents extends Context.Service<
+  HeldEvents,
+  (range: TimeRange) => Effect.Effect<CalendarEvent[], unknown>
+>()('mycal/HeldEvents') {}
 
 export type MainServices =
   | Problems
@@ -105,6 +111,7 @@ export type MainServices =
   | Feeds
   | AlertTimers
   | MenuBar
+  | HeldEvents
 
 /**
  * Writes what no one else would see to problems.log: a defect, or a failure in a fiber nothing waits for.

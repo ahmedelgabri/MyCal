@@ -1,5 +1,6 @@
 import { Schema } from 'effect'
 
+import { CommandCalendarSchema, type CommandCalendar } from './commands'
 import type { SentError } from './errors'
 import {
   BlockModeSchema,
@@ -161,6 +162,8 @@ export interface CalendarApi {
   setNotifications(prefs: NotificationPrefs): Promise<void>
   /** Which events the menu bar shows: the next one's title, and today's in its menu. Kept for starts without a window. */
   setMenuBar(prefs: MenuBarPrefs): Promise<void>
+  /** The calendars as the sidebar lists them, with names and colors, for the `mycal` command. Kept for starts without a window. */
+  setCalendarList(calendars: readonly CommandCalendar[]): Promise<void>
   /** The release that is newer than this MyCal, if the public cask names one. One request, to GitHub. */
   checkForUpdate(): Promise<Update | null>
   /** Shows a notification now, so the user can see whether macOS lets MyCal's through. */
@@ -271,6 +274,7 @@ export const channels = {
   setOpenAtLogin: 'app:set-open-at-login',
   setNotifications: 'notifications:set',
   setMenuBar: 'menu-bar:set',
+  setCalendarList: 'commands:set-calendars',
   onShowEvent: 'notifications:show-event',
   takeEventToShow: 'notifications:take-event',
   takeOpenedLink: 'links:take',
@@ -359,6 +363,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   setOpenAtLogin: args(Flag),
   setNotifications: args(NotificationPrefsSchema),
   setMenuBar: args(MenuBarPrefsSchema),
+  setCalendarList: args(Schema.Array(CommandCalendarSchema)),
   checkForUpdate: args(),
   testNotification: args(),
   openNotificationSettings: args(),

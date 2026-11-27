@@ -144,9 +144,9 @@ const start = Effect.gen(function* () {
     setDockMenu()
     showMenuBarIcon(openWindow)
   }
-  // Opened by macOS at login, MyCal starts in the menu bar only.
+  // Opened by macOS at login, or by the `mycal` command, MyCal starts in the menu bar only.
   const atLogin = testMode === null && app.getLoginItemSettings().wasOpenedAtLogin
-  if (!atLogin) yield* newWindow
+  if (!atLogin && !process.argv.includes('--background')) yield* newWindow
   app.on('activate', openWindow)
 })
 

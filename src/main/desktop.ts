@@ -19,6 +19,8 @@ interface DesktopNotice {
 /** What the menu bar icon shows: the next event, and today's events in its menu. An empty title shows none. */
 export interface MenuBarView {
   title: string
+  /** The event the title is about. */
+  next?: CalendarEvent
   items: { event: CalendarEvent; label: string }[]
 }
 

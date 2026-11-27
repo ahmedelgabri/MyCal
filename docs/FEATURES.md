@@ -92,6 +92,7 @@ Every shortcut can be changed in Settings > Keyboard shortcuts. The number keys 
 | Open in Google Calendar | ✅ | From the popover. |
 | Create an event | ✅ | Drag on the grid, then fill in the form. Remembers the last calendar used. Double-click or drag; a single click on an empty slot does nothing. |
 | Right-click an event | ✅ | Edit, Duplicate, Delete, Block on…, Change calendar, Join meeting. |
+| Command line | 🧪 | `mycal` lists events for people and scripts (`agenda`, `events --json`), names the next one (`next`), lists the calendars and opens an event from its link. It asks the running MyCal over a socket only the user can open, and starts it in the menu bar when it does not run. Each event comes with its calendar's name and color and a `mycal://` link. Homebrew links it; a button in Settings is planned. Read-only. |
 | Links to an event | 🧪 | A `mycal://event?source=…&id=…&start=…` link opens MyCal on that event and its details: with the window open, with no window, and when MyCal was not running. An event that is gone: MyCal goes to its day and says so. |
 | Right-click empty time | ✅ | New event… at that time, or that day in the all-day row and the month view. |
 | Collapse the all-day row | ✅ | The chevron in its corner: one line per day, or every all-day event. |

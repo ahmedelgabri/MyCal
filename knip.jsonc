@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  // Run by scripts/draw-icon-files.sh, in Electron.
-  "entry": ["scripts/draw-icon-files.mjs"],
+  // Run by scripts/draw-icon-files.sh, in Electron; and the `mycal` command, built on its own (vite.cli.config.ts).
+  "entry": ["scripts/draw-icon-files.mjs", "src/cli/mycal.ts"],
   // Copied into e2e/ to run, by hand; see docs/EFFECT.md.
   "ignore": ["scripts/measure/**"],
   // From the Nix dev shell, not from npm.

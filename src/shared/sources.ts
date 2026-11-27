@@ -14,6 +14,9 @@ export const isICloudSource = (sourceId: string): boolean => sourceId.startsWith
 /** A calendar of a Google account; only these have rooms. */
 export const isGoogleSource = (sourceId: string): boolean => sourceId.startsWith('google:')
 
+/** The color of a calendar that has none of its own and none from MyCal's palette. */
+export const FALLBACK_COLOR = '#8e8e93'
+
 export const PROVIDER_LABELS = { google: 'Google', icloud: 'iCloud' } satisfies Record<Provider, string>
 
 export const canReplyTo = (event: CalendarEvent): boolean =>

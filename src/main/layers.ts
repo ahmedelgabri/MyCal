@@ -33,6 +33,7 @@ import {
   Accounts,
   AlertTimers,
   MenuBar,
+  HeldEvents,
   asShown,
   BlockLinks,
   Blocks,
@@ -300,7 +301,7 @@ const alertsLayer = Layer.effect(
     return yield* makeAlerts({
       file: inProfile('notifications.json'),
       desktop: yield* DesktopActions,
-      heldEvents: yield* heldEventsReader,
+      heldEvents: yield* HeldEvents,
       reread: (event) => {
         // A feed is fetched on its own beat; what MyCal holds of it is what there is.
         const fresh = isFeedSource(event.sourceId)
@@ -324,7 +325,7 @@ const menuBarLayer = Layer.effect(
     return yield* makeMenuBarEvents({
       file: inProfile('menu-bar.json'),
       desktop: yield* DesktopActions,
-      heldEvents: yield* heldEventsReader,
+      heldEvents: yield* HeldEvents,
       openEvent: alerts.openEvent,
     })
   }),
@@ -369,6 +370,7 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, 
   )
   return menuBarLayer.pipe(
     Layer.provideMerge(alertsLayer),
+    Layer.provideMerge(Layer.effect(HeldEvents, heldEventsReader)),
     Layer.provideMerge(writesLayer),
     Layer.provideMerge(blocksLayer),
     Layer.provideMerge(writersLayer),

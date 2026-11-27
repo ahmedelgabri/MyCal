@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import path from 'node:path'
 
-import { Cause, Context, Effect, Fiber, ManagedRuntime, Schema, Semaphore } from 'effect'
+import { Cause, Context, Effect, Exit, Fiber, ManagedRuntime, Schema, Scope, Semaphore } from 'effect'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, type OpenDialogOptions } from 'electron'
 
 import { channels, REQUEST_ARGS, type Answer, type CalendarApi, type Request } from '../shared/api'
+import type { CommandCalendar } from '../shared/commands'
 import { DesktopFailed, InvalidInput, NotSupported, sendable, StoreFailed } from '../shared/errors'
 import { canMoveBetween, isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
 import type {
@@ -30,6 +32,7 @@ import type {
 } from '../shared/types'
 import { MAX_SUGGESTIONS } from './accounts/service'
 import { setDockIcon } from './brand'
+import { serveCommands } from './command-server'
 import { debugReport } from './debug-info'
 import { openedLink } from './event-links'
 import { importOf, openedFile, readImportFile, takeOpenedFile } from './import-files'
@@ -41,6 +44,7 @@ import { strong } from './providers/icloud/resource'
 import {
   Accounts,
   AlertTimers,
+  HeldEvents,
   MenuBar,
   asShown,
   BlockLinks,
@@ -269,6 +273,7 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
       const sendWhatWaits = windowSent.pipe(Effect.andThen(writes.drain), Effect.timeout(QUIT_WAIT_MS), Effect.ignore)
       void Effect.runPromise(
         Effect.promise(async () => runtime.runPromise(sendWhatWaits)).pipe(
+          Effect.andThen(Scope.close(commandsScope, Exit.void)),
           Effect.andThen(runtime.disposeEffect.pipe(Effect.timeout(DISPOSE_WAIT_MS), Effect.ignore)),
           Effect.ensuring(Effect.sync(() => app.quit())),
         ),
@@ -297,6 +302,20 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
       background(catchUp)
     })
     handle('refresh', () => catchUp)
+
+    // The `mycal` command asks over a socket in the profile folder. It closes at quit, before the runtime ends.
+    const commandsScope = Scope.makeUnsafe()
+    const commands = yield* serveCommands({
+      socket: path.join(app.getPath('userData'), 'mycal.sock'),
+      calendarsFile: path.join(app.getPath('userData'), 'calendars.json'),
+      heldEvents: Context.get(services, HeldEvents),
+      menuBar: menuBarEvents.view,
+      refresh: catchUp,
+      open: (link) => {
+        openedLink.give(link)
+      },
+    }).pipe(Scope.provide(commandsScope))
+    handle('setCalendarList', (calendars: readonly CommandCalendar[]) => commands.setCalendars(calendars))
 
     const iCloudBase = (
       sourceId: string,

@@ -30,6 +30,7 @@ export function cask({ version, sha256, assetUrl }) {
   depends_on macos: :sonoma
 
   app "MyCal.app"
+  binary "#{appdir}/MyCal.app/Contents/Resources/bin/mycal"
 
   zap trash: [
     "~/Library/Application Support/MyCal",

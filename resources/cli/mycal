@@ -1,0 +1,10 @@
+#!/bin/sh
+# The `mycal` command. MyCal's own Node runs it, so it needs nothing else installed. Homebrew and the
+# Settings button link it into a folder on PATH; the link is followed to find the app it belongs to.
+set -eu
+self=$(readlink -f "$0")
+resources=$(dirname "$(dirname "$self")")
+app=$(dirname "$(dirname "$resources")")
+export MYCAL_APP="$app"
+export ELECTRON_RUN_AS_NODE=1
+exec "$app/Contents/MacOS/MyCal" "$resources/cli/mycal.mjs" "$@"

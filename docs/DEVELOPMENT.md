@@ -26,6 +26,7 @@ MAIN_VITE_GOOGLE_CLIENT_SECRET=
 | `pnpm dev`             | Run the app with hot reload                                                      |
 | `pnpm start`           | Build and run the production bundle                                              |
 | `pnpm dist`            | Build `dist/MyCal-<version>-arm64.dmg`                                           |
+| `pnpm mycal -- <args>` | Run the `mycal` command from the last build, against the MyCal that runs         |
 | `pnpm test`            | Run unit tests                                                                   |
 | `pnpm test:e2e`        | Build, then run end-to-end tests against fake calendar data                      |
 | `pnpm test:packaged`   | Start the app from `dist/` and check that its window opens                       |

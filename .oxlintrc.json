@@ -91,6 +91,7 @@
       "files": [
         "src/main/**/*.ts",
         "src/preload/**/*.ts",
+        "src/cli/**/*.ts",
         "electron.vite.config.ts",
         "playwright.config.ts",
         "e2e/**/*.ts",
@@ -99,8 +100,13 @@
       "env": { "node": true }
     },
     {
-      // electron-vite and Playwright read their config from a default export.
-      "files": ["electron.vite.config.ts", "playwright.config.ts", "playwright.packaged.config.ts"],
+      // Vite, electron-vite and Playwright read their config from a default export.
+      "files": [
+        "electron.vite.config.ts",
+        "vite.cli.config.ts",
+        "playwright.config.ts",
+        "playwright.packaged.config.ts"
+      ],
       "rules": { "import/no-default-export": "off" }
     },
     {
@@ -112,6 +118,11 @@
       // Build scripts read their settings from the environment, and electron-builder wants a default export.
       "files": ["scripts/*.mjs"],
       "rules": { "node/no-process-env": "off", "import/no-default-export": "off" }
+    },
+    {
+      // The `mycal` command finds MyCal through its environment (MYCAL_SOCKET, MYCAL_APP) and obeys NO_COLOR.
+      "files": ["src/cli/**/*.ts"],
+      "rules": { "node/no-process-env": "off" }
     },
     {
       // Unit tests set TZ to pin time zones; end-to-end tests pass test mode settings to the app.

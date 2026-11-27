@@ -12,6 +12,11 @@ extraResources:
     to: bin/eventkit-helper
   - from: resources/bin/location.node
     to: bin/location.node
+  # The `mycal` command: a script that runs the command with MyCal's own Node, and the command itself.
+  - from: resources/cli/mycal
+    to: bin/mycal
+  - from: out/cli/mycal.mjs
+    to: cli/mycal.mjs
 mac:
   # A layered Icon Composer file: macOS 26 and later draw the light, dark, clear and tinted icon styles
   # from it. Building it needs Xcode 26 or later. build/icon.icns is still packed for older macOS.

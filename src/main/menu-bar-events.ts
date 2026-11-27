@@ -24,6 +24,8 @@ interface Deps {
 
 export interface MenuBarEvents {
   setPrefs: (prefs: MenuBarPrefs) => Effect.Effect<void>
+  /** What the menu bar shows now: the next event of today and its title; none when no event is left. */
+  view: Effect.Effect<MenuBarView, unknown>
   /** The held events may have changed: show them again. */
   refresh: Effect.Effect<void>
 }
@@ -47,15 +49,23 @@ function dayOf(now: number): TimeRange {
   return { start, end: new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) }
 }
 
-const isShown =
-  (prefs: MenuBarPrefs) =>
-  (event: CalendarEvent): boolean =>
-    !prefs.hidden.includes(event.sourceId) &&
-    event.response !== 'declined' &&
-    event.workingLocation === undefined &&
-    // A block stands for an event that is there by itself.
-    event.blockOf === undefined &&
-    (prefs.allDay || !event.allDay)
+/**
+ * The events a list outside the window shows, all-day ones first, then by start: no declined event, no
+ * working location and no block, which stands for an event that is there by itself. A meeting in several
+ * calendars is there once.
+ */
+export function listed(events: CalendarEvent[]): CalendarEvent[] {
+  const kept = events
+    .filter(
+      (event) => event.response !== 'declined' && event.workingLocation === undefined && event.blockOf === undefined,
+    )
+    .toSorted((a, b) => Number(b.allDay) - Number(a.allDay) || startMs(a) - startMs(b))
+  return [
+    ...new Map(
+      kept.map((event) => [event.uid === undefined ? `${event.sourceId}/${event.id}` : copyKey(event), event]),
+    ).values(),
+  ]
+}
 
 /**
  * What the menu bar shows at `now`: the title and start of the next event of today, and in its menu the
@@ -68,18 +78,19 @@ export function menuBarView(
   time: (ms: number) => string,
 ): MenuBarView {
   const today = dayOf(now)
-  const left = events
-    .filter(isShown(prefs))
-    .filter((event) => timeMs(event.end) > now && startMs(event) < today.end.getTime())
-    .toSorted((a, b) => Number(b.allDay) - Number(a.allDay) || startMs(a) - startMs(b))
-  const once = [
-    ...new Map(
-      left.map((event) => [event.uid === undefined ? `${event.sourceId}/${event.id}` : copyKey(event), event]),
-    ).values(),
-  ]
+  const once = listed(
+    events.filter(
+      (event) =>
+        !prefs.hidden.includes(event.sourceId) &&
+        (prefs.allDay || !event.allDay) &&
+        timeMs(event.end) > now &&
+        startMs(event) < today.end.getTime(),
+    ),
+  )
   const next = once.find((event) => !event.allDay && startMs(event) > now)
   return {
     title: next ? `${shortTitle(next.title)} ${startsIn(startMs(next) - now)}` : '',
+    ...(next ? { next } : {}),
     items: once.map((event) => ({
       event,
       label: event.allDay ? event.title : `${time(startMs(event))} ${event.title}`,
@@ -98,21 +109,15 @@ export const makeMenuBarEvents = ({
     const saved = makeJsonFile(file, MenuBarPrefsSchema, DEFAULT_PREFS)
     let prefs = yield* saved.read.pipe(Effect.orElseSucceed(() => DEFAULT_PREFS))
 
+    const view = Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis
+      const events = yield* heldEvents(dayOf(now))
+      const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: !prefs.use24Hour })
+      return menuBarView(events, now, prefs, (ms) => time.format(ms))
+    })
     // The held events could not be read; what shows stays until the next minute.
     const refresh = reported(
-      Effect.gen(function* () {
-        const now = yield* Clock.currentTimeMillis
-        const events = yield* heldEvents(dayOf(now))
-        const time = new Intl.DateTimeFormat(undefined, {
-          hour: 'numeric',
-          minute: '2-digit',
-          hour12: !prefs.use24Hour,
-        })
-        desktop.showInMenuBar(
-          menuBarView(events, now, prefs, (ms) => time.format(ms)),
-          openEvent,
-        )
-      }),
+      view.pipe(Effect.flatMap((shown) => Effect.sync(() => desktop.showInMenuBar(shown, openEvent)))),
       { defectsOnly: true },
     )
     const untilNextMinute = Clock.currentTimeMillis.pipe(
@@ -121,6 +126,7 @@ export const makeMenuBarEvents = ({
     yield* Effect.forkScoped(refresh.pipe(Effect.andThen(untilNextMinute), Effect.forever))
 
     return {
+      view,
       refresh,
       setPrefs: (next) =>
         Effect.gen(function* () {

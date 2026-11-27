@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-27: The `mycal` command asks the running app
+
+**Decision.** `mycal` is a thin client (#146). It sends one line of JSON to a socket in the profile folder, which only the user can open, and prints the answer. MyCal answers from the events it holds, through the same reader as the menu bar; it starts in the menu bar, with no window, when `mycal` finds it not running. The window sends the main process its list of calendars, with the names and colors the sidebar shows, and the main process keeps it for a start with no window. The command is one bundled file, run by MyCal's own Node (`ELECTRON_RUN_AS_NODE`) through a small script in `Contents/Resources/bin`, which Homebrew links.
+
+**Why.** The tokens, the sync and the merge of all calendars stay in one place, and `mycal` needs nothing else installed. Only the window knows the colors MyCal gives calendars that have none; the sidebar's names and colors are what the user recognizes.
+
+**What we accepted.** Each run starts MyCal's Node, about a tenth of a second. Without a login session MyCal cannot run, so neither can `mycal`. The command reads only, for now; writes come later, behind a setting.
+
 ## 2026-11-26: The next event shows in the menu bar
 
 **Decision.** The main process shows the next event of today by the menu bar icon, as "Title in 12 min", and today's events that have not ended in the icon's menu. It leaves out declined events, working locations and blocks; all-day events are in the menu only when Settings says so. A calendar hidden in the sidebar is left out, and so is one with "Hide from menu bar" in its sidebar menu, as "Turn notifications off" does for alerts. The choices are kept in the profile, so they hold at a start at login without a window.

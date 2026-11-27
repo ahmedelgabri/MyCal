@@ -234,6 +234,25 @@ Good to know:
 
 The single-key shortcuts can be changed in Settings. [docs/FEATURES.md](docs/FEATURES.md) lists everything MyCal does.
 
+### Command line
+
+Homebrew puts `mycal` on your PATH. It asks the MyCal that runs, and starts it in the menu bar when it does not run. It reads the events MyCal holds; `--refresh` asks the accounts first.
+
+| Command | What it prints |
+| --- | --- |
+| `mycal agenda [today\|tomorrow\|YYYY-MM-DD] [--days N]` | `● 09:00–09:30  Standup  (Work)`, the dot in the calendar's color |
+| `mycal events [--from DATE] [--to DATE] [--json]` | The events from one date to another; today by default |
+| `mycal next [--json]` | The next event of today, as the menu bar shows it |
+| `mycal calendars [--json]` | The calendars, with their source IDs and colors |
+| `mycal open <link>` | Opens MyCal on the event of a `mycal://` link |
+
+For scripts: `--json` prints only JSON, with a `version` field; each event has `title`, `start`, `end`, `allDay`, `calendar`, `color`, `location`, `meeting`, `link`, `sourceId` and `id`. Times have your Mac's offset; all-day events are dates. Messages go to stderr. The exit code is 0 when it worked, also with no events; 1 for wrong arguments or a request MyCal refused; 2 when MyCal could not be reached or started, as when no one is logged in. Outside a terminal, or with `NO_COLOR`, nothing is colored.
+
+```sh
+mycal events --json | jq -r '.events[] | "\(.start) \(.title)"'
+mycal next --json | jq -r '.next.link // empty' | xargs open
+```
+
 ## Calendars on this Mac
 
 **Going away on 1 January 2027.** MyCal stops showing calendars from macOS Calendar then. Add your Google or iCloud account instead. Nothing moves over automatically: after you add an account, hide its calendars under "Calendars on this Mac", so events do not show twice. Until then a notice says so once a day, and the option in "Add an account" is dimmed.
