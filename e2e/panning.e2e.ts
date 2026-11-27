@@ -236,11 +236,12 @@ test('shows as many days as the number key pressed, steps by that many and remem
 })
 
 test('slides the days in when it steps to the next week', async ({ page }) => {
-  await page.locator('#next').click()
-  // The slide is a Web Animation (made with element.animate), not one of the CSS animations or transitions.
-  const sliding = await page.evaluate(
-    () => document.getAnimations().filter((animation) => animation.constructor === Animation).length,
-  )
+  // Click and read in one task: on a loaded machine the slide can finish before a round trip.
+  const sliding = await page.evaluate(() => {
+    document.querySelector<HTMLElement>('#next')?.click()
+    // The slide is a Web Animation (made with element.animate), not one of the CSS animations or transitions.
+    return document.getAnimations().filter((animation) => animation.constructor === Animation).length
+  })
   expect(sliding).toBeGreaterThan(0)
 })
 
