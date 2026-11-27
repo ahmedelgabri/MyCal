@@ -42,6 +42,22 @@ export const timedEvent = (id: string, summary: string, from: number, to: number
   end: { dateTime: today(to) },
 })
 
+/**
+ * Half an hour that starts `minutes` from now: sooner than the events every test has, so it is the next
+ * one. A test it would put into tomorrow is skipped.
+ */
+export function eventSoon(id: string, summary: string, minutes: number, more: Partial<FakeEvent> = {}): FakeEvent {
+  const start = Date.now() + minutes * 60_000
+  test.skip(new Date(start).getDate() !== new Date().getDate(), 'The event would start tomorrow')
+  return {
+    id,
+    summary,
+    start: { dateTime: new Date(start).toISOString() },
+    end: { dateTime: new Date(start + 30 * 60_000).toISOString() },
+    ...more,
+  }
+}
+
 export const HOME: MacData['calendars'][number] = {
   id: 'home',
   title: 'Home',
