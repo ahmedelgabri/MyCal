@@ -68,6 +68,7 @@ export function commandEvent(event: CalendarEvent, calendars: ReadonlyMap<string
     allDay: event.allDay,
     calendar: calendar?.title ?? '',
     color: event.color ?? calendar?.color ?? FALLBACK_COLOR,
+    calendarColor: calendar?.color ?? FALLBACK_COLOR,
     ...(event.location === undefined || event.location === '' ? {} : { location: event.location }),
     ...(meeting === undefined ? {} : { meeting }),
     link: eventLink(event),

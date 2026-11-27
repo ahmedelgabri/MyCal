@@ -52,9 +52,9 @@ test('lists the events for scripts and people, names the next one, and opens an 
     link: expect.stringMatching(/^mycal:\/\/event\?/u),
     start: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/u),
   })
-  // Printed for a script, the agenda has no colors.
-  expect((await mycal(socket, 'agenda')).stdout).toMatch(
-    /^\d\d:\d\d–\d\d:\d\d {2}Review of the quarterly roadmap {2}\(e2e@example\.com\)$/mu,
+  // Printed for a script, the table has no colors.
+  expect((await mycal(socket, 'events')).stdout).toMatch(
+    /^e2e@example\.com {2}\d\d:\d\d–\d\d:\d\d {2}Review of the quarterly roadmap {2}Room 4$/mu,
   )
 
   // Only the calendars a script names: Team has no events, and an unknown calendar is an error.
@@ -75,9 +75,9 @@ test('lists the events for scripts and people, names the next one, and opens an 
 
 test('says what is wrong, with an exit code a script can read', async ({ app }) => {
   const socket = await socketOf(app)
-  expect(await mycal(socket, 'agenda', 'someday')).toMatchObject({
+  expect(await mycal(socket, 'events', '--from', 'someday')).toMatchObject({
     code: 1,
-    stderr: expect.stringContaining('Not a day'),
+    stderr: expect.stringContaining('--from and --to take a date'),
   })
   expect(await mycal(socket, 'open', 'https://example.com')).toMatchObject({
     code: 1,

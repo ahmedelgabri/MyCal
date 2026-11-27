@@ -425,12 +425,12 @@ const COMMAND_HINTS: Record<CommandLineStatus['state'], (dir: string) => ReactNo
     `Lists your events, names the next one and opens one from its link. macOS asks for your password to put it in ${dir}.`,
   installed: (dir) => (
     <>
-      Installed in {dir}. Try <Code>mycal agenda</Code> in Terminal.
+      Installed in {dir}. Try <Code>mycal events</Code> in Terminal.
     </>
   ),
   homebrew: () => (
     <>
-      Homebrew installed it with MyCal. Try <Code>mycal agenda</Code> in Terminal.
+      Homebrew installed it with MyCal. Try <Code>mycal events</Code> in Terminal.
     </>
   ),
   unavailable: () => 'It comes with MyCal as installed; this build has none.',

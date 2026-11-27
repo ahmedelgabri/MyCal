@@ -14,14 +14,16 @@ import {
   type CommandRequest,
 } from '../shared/commands'
 import { startsIn } from '../shared/event-time'
+import { dot, eventTable, plusDays } from './format'
 
 const USAGE = `Usage: mycal <command> [options]
 
-  agenda [today|tomorrow|YYYY-MM-DD] [--days N]   Events of a day, or of N days from it
-  events [--from DATE] [--to DATE] [--json]       Events from one date to another (today by default)
-  next [--json]                                   The next event of today, as the menu bar shows it
-  calendars [--json]                              The calendars, with their source IDs and colors
-  open <mycal://event link>                       Opens MyCal on that event
+  events [--from DATE] [--to DATE] [--json]   Events from one day to another; today by default
+  next [--json]                               The next event of today, as the menu bar shows it
+  calendars [--json]                          The calendars, with their IDs and colors
+  open <mycal://event link>                   Opens MyCal on that event
+
+  DATE is today, tomorrow, YYYY-MM-DD or a time such as 2026-11-28T14:00.
 
   --calendar ID  Only the events of this calendar; give it again for more. \`calendars\` lists the IDs
   --json         Prints JSON, and only JSON
@@ -99,19 +101,15 @@ const ask = (request: CommandRequest, timeout: Duration.Duration): Effect.Effect
   )
 
 const DAY_MS = 24 * 60 * 60 * 1000
-const pad = (n: number): string => String(n).padStart(2, '0')
-const dateText = (day: Date): string => `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
 
 /** The start of a day in this Mac's time zone: today, tomorrow or YYYY-MM-DD. */
 function dayStart(text: string, now: Date): Date | null {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
   if (text === 'today') return today
-  if (text === 'tomorrow') return new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+  if (text === 'tomorrow') return plusDays(today, 1)
   const parts = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(text)
   return parts ? new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])) : null
 }
-
-const plusDays = (day: Date, days: number): Date => new Date(day.getFullYear(), day.getMonth(), day.getDate() + days)
 
 /** A date counts as its whole day; another time is taken as it is written. */
 function instant(text: string, now: Date, endOfDay: boolean): Date | null {
@@ -121,36 +119,7 @@ function instant(text: string, now: Date, endOfDay: boolean): Date | null {
   return Number.isNaN(at.getTime()) ? null : at
 }
 
-const useColor = process.stdout.isTTY && process.env['NO_COLOR'] === undefined
-
-/** A dot in the calendar's color, in a terminal that shows colors; nothing when printed for a script. */
-function dot(color: string): string {
-  const rgb = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/iu.exec(color)
-  if (!useColor || !rgb) return ''
-  const [r, g, b] = rgb.slice(1).map((hex) => Number.parseInt(hex, 16))
-  return `\u001B[38;2;${r};${g};${b}m●\u001B[0m `
-}
-
-const clock = (iso: string): string => iso.slice(11, 16)
-const line = (event: CommandEvent): string => {
-  const when = event.allDay ? 'All day    ' : `${clock(event.start)}–${clock(event.end)}`
-  return `${dot(event.color)}${when}  ${event.title}${event.calendar === '' ? '' : `  (${event.calendar})`}`
-}
-
-/** Events under a heading for each day, as `agenda` prints them. */
-function agenda(events: CommandEvent[], from: Date, days: number): string {
-  const blocks = Array.from({ length: days }, (_, at) => {
-    const day = plusDays(from, at)
-    const key = dateText(day)
-    const own = events.filter((event) =>
-      event.allDay ? event.start <= key && event.end > key : event.start.slice(0, 10) === key,
-    )
-    const heading = day.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
-    const body = own.length === 0 ? 'No events' : own.map(line).join('\n')
-    return days === 1 ? body : `${heading}\n${body}`
-  })
-  return `${blocks.join('\n\n')}\n`
-}
+const colored = process.stdout.isTTY && process.env['NO_COLOR'] === undefined
 
 const json = (value: object): string => `${JSON.stringify({ version: COMMAND_VERSION, ...value }, null, 2)}\n`
 
@@ -159,7 +128,6 @@ const usage = (message: string): UsageError => new UsageError({ message: `${mess
 interface Options {
   json: boolean
   refresh: boolean
-  days: string
   from?: string | undefined
   to?: string | undefined
   calendar?: string[] | undefined
@@ -187,16 +155,6 @@ const eventsIn = (
     calendars: options.calendar,
   }).pipe(Effect.map((reply) => ('events' in reply ? reply.events : [])))
 
-const agendaCommand: Command = (argument, options, answer, now) =>
-  Effect.gen(function* () {
-    const days = Number(options.days)
-    if (!Number.isInteger(days) || days < 1) return yield* usage('--days takes a whole number from 1.')
-    const day = dayStart(argument ?? 'today', now)
-    if (!day) return yield* usage(`Not a day: ${argument}`)
-    const events = yield* eventsIn(answer, day, plusDays(day, days), options)
-    return options.json ? json({ events }) : agenda(events, day, days)
-  })
-
 const eventsCommand: Command = (_argument, options, answer, now) =>
   Effect.gen(function* () {
     const from = instant(options.from ?? 'today', now, false)
@@ -204,7 +162,7 @@ const eventsCommand: Command = (_argument, options, answer, now) =>
     if (!from || !to) return yield* usage('--from and --to take a date, YYYY-MM-DD, or a time.')
     const events = yield* eventsIn(answer, from, to, options)
     const days = Math.max(1, Math.round((to.getTime() - from.getTime()) / DAY_MS))
-    return options.json ? json({ events }) : agenda(events, from, days)
+    return options.json ? json({ events }) : eventTable(events, from, days, colored)
   })
 
 const nextCommand: Command = (_argument, options, answer, now) =>
@@ -213,7 +171,9 @@ const nextCommand: Command = (_argument, options, answer, now) =>
       const next = 'next' in reply ? reply.next : null
       if (options.json) return json({ next })
       // The whole title: the menu bar cuts a long one, a terminal has room for it.
-      return next ? `${dot(next.color)}${next.title} ${startsIn(Date.parse(next.start) - now.getTime())}\n` : ''
+      return next
+        ? `${dot(next.color, colored)}${next.title} ${startsIn(Date.parse(next.start) - now.getTime())}\n`
+        : ''
     }),
   )
 
@@ -223,7 +183,10 @@ const calendarsCommand: Command = (_argument, options, answer) =>
       const calendars: readonly CommandCalendar[] = 'calendars' in reply ? reply.calendars : []
       if (options.json) return json({ calendars })
       return calendars
-        .map((c) => `${dot(c.color)}${c.title}${c.account === undefined ? '' : `  (${c.account})`}  ${c.sourceId}\n`)
+        .map(
+          (c) =>
+            `${dot(c.color, colored)}${c.title}${c.account === undefined ? '' : `  (${c.account})`}  ${c.sourceId}\n`,
+        )
         .join('')
     }),
   )
@@ -234,7 +197,6 @@ const openCommand: Command = (argument, _options, answer) =>
     : answer({ _tag: 'open', link: argument }).pipe(Effect.as(''))
 
 const COMMANDS: Record<string, Command> = {
-  agenda: agendaCommand,
   events: eventsCommand,
   next: nextCommand,
   calendars: calendarsCommand,
@@ -252,7 +214,6 @@ const program = (argv: string[], now: Date): Effect.Effect<string, UsageError | 
           options: {
             json: { type: 'boolean', default: false },
             refresh: { type: 'boolean', default: false },
-            days: { type: 'string', default: '1' },
             from: { type: 'string' },
             to: { type: 'string' },
             calendar: { type: 'string', multiple: true },

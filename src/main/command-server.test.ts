@@ -32,6 +32,7 @@ describe('commandEvent', () => {
       allDay: false,
       calendar: 'Work',
       color: '#3b78e7',
+      calendarColor: '#3b78e7',
       meeting: 'https://meet.google.com/abc-defg-hij',
       link: 'mycal://event?source=google%3Ame%40example.com%2Fwork&id=standup&start=2026-11-18T09%3A00%3A00.000Z',
       sourceId: event.sourceId,

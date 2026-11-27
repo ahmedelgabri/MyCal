@@ -34,6 +34,8 @@ export interface CommandEvent {
   calendar: string
   /** The color MyCal shows the event in, such as #3b78e7. */
   color: string
+  /** The color of its calendar, which an event's own color can differ from. */
+  calendarColor: string
   location?: string
   /** The link to join the event's call. */
   meeting?: string
