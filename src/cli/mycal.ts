@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -29,6 +30,7 @@ const USAGE = `Usage: mycal <command> [options]
   --json         Prints JSON, and only JSON
   --refresh      Asks the accounts for changes first
   --timeout S    How long to wait for MyCal, in seconds (10)
+  --version      Prints the version of MyCal
 `
 
 /** Wrong arguments, or a request MyCal refused. */
@@ -40,6 +42,21 @@ class Unreachable extends Data.TaggedError('Unreachable')<{ message: string }> {
 const SOCKET = process.env['MYCAL_SOCKET'] ?? path.join(os.homedir(), 'Library/Application Support/MyCal/mycal.sock')
 // Set by the command inside MyCal.app, which can start the app; without it MyCal must already run.
 const APP = process.env['MYCAL_APP']
+
+const PLIST_VERSION = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]+)<\/string>/u
+
+/**
+ * The version of the MyCal.app this command is in, from its Info.plist: the release's own, which is
+ * set after the command is built. A command outside MyCal.app, as in development, has none.
+ */
+const versionText: Effect.Effect<string> = (
+  APP === undefined
+    ? Effect.succeed(null)
+    : Effect.tryPromise(async () => readFile(path.join(APP, 'Contents', 'Info.plist'), 'utf8')).pipe(
+        Effect.map((plist) => PLIST_VERSION.exec(plist)?.[1] ?? null),
+        Effect.orElseSucceed(() => null),
+      )
+).pipe(Effect.map((version) => `mycal ${version ?? '(development build)'}\n`))
 
 /** Sends one request and reads the one line that answers it. */
 const send = (request: CommandRequest): Effect.Effect<CommandAnswer, Unreachable> =>
@@ -211,11 +228,13 @@ const program = (argv: string[], now: Date): Effect.Effect<string, UsageError | 
             calendar: { type: 'string', multiple: true },
             timeout: { type: 'string', default: '10' },
             help: { type: 'boolean', short: 'h', default: false },
+            version: { type: 'boolean', short: 'v', default: false },
           },
         }),
       catch: (error) => usage(error instanceof Error ? error.message : String(error)),
     })
     const [name, argument] = positionals
+    if (values.version) return yield* versionText
     if (values.help || name === undefined) return USAGE
     const command = COMMANDS[name]
     if (!command) return yield* usage(`Unknown command: ${name}`)

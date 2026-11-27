@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { lstat, mkdir, readlink, symlink } from 'node:fs/promises'
+import { lstat, mkdir, readlink, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import type { ElectronApplication } from '@playwright/test'
@@ -16,17 +16,28 @@ const profileOf = async (app: ElectronApplication): Promise<string> =>
 /** The socket of this run's MyCal, in its own profile. */
 const socketOf = async (app: ElectronApplication): Promise<string> => path.join(await profileOf(app), 'mycal.sock')
 
-/** Runs `mycal` as a shell would, against this run's MyCal; what it printed and its exit code. */
-async function mycal(socket: string, ...args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
-  const env: NodeJS.ProcessEnv = { ...process.env, MYCAL_SOCKET: socket }
-  // This run's MyCal is started by the test, never by the command.
-  delete env['MYCAL_APP']
+interface Printed {
+  stdout: string
+  stderr: string
+  code: number
+}
+
+/**
+ * Runs `mycal` as a shell would, against this run's MyCal; what it printed and its exit code. `app` is
+ * the MyCal.app the command is in; without it, the command can start no MyCal.
+ */
+async function mycalIn(app: string | undefined, socket: string, ...args: string[]): Promise<Printed> {
+  const env: NodeJS.ProcessEnv = { ...process.env, MYCAL_SOCKET: socket, MYCAL_APP: app }
+  if (app === undefined) delete env['MYCAL_APP']
   return new Promise((resolve) => {
     execFile(process.execPath, [COMMAND, ...args], { env }, (error, stdout, stderr) => {
       resolve({ stdout, stderr, code: error ? Number(error.code ?? 1) : 0 })
     })
   })
 }
+
+// This run's MyCal is started by the test, never by the command.
+const mycal = async (socket: string, ...args: string[]): Promise<Printed> => mycalIn(undefined, socket, ...args)
 
 test('lists the events for scripts and people, names the next one, and opens an event', async ({
   app,
@@ -76,8 +87,15 @@ test('lists the events for scripts and people, names the next one, and opens an 
   await expect(eventDetails(page).getByRole('heading', { name: 'Review of the quarterly roadmap' })).toBeVisible()
 })
 
-test('says what is wrong, with an exit code a script can read', async ({ app }) => {
+test('says what is wrong, with an exit code a script can read, and its version', async ({ app }) => {
   const socket = await socketOf(app)
+  const bundle = test.info().outputPath('MyCal.app')
+  await mkdir(path.join(bundle, 'Contents'), { recursive: true })
+  await writeFile(
+    path.join(bundle, 'Contents', 'Info.plist'),
+    '<plist><dict><key>CFBundleShortVersionString</key>\n<string>0.3.0-412.g1a2b3c4</string></dict></plist>',
+  )
+  expect((await mycalIn(bundle, socket, '--version')).stdout).toBe('mycal 0.3.0-412.g1a2b3c4\n')
   expect(await mycal(socket, 'events', '--from', 'someday')).toMatchObject({
     code: 1,
     stderr: expect.stringContaining('--from and --to take a date'),
