@@ -1,5 +1,5 @@
 import type { CalendarApi } from '@fullcalendar/react'
-import { Effect, type Scope } from 'effect'
+import { Duration, Effect, Fiber, type Scope } from 'effect'
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 
@@ -86,19 +86,25 @@ function createPanning(
   let flick = false
   // True while a pan snaps itself into place; the scroll events of that are not the user's.
   let settling = false
-  let restTimer: number | undefined
-  let edgeTimer: number | undefined
+  let restFiber: Fiber.Fiber<void> | undefined
+  let edgeFiber: Fiber.Fiber<void> | undefined
+  let restToken = 0
+  let edgeToken = 0
   // True while a pan that reached the edge draws a new range, so `place` leaves the pending snap alone.
   let extending = false
 
   function stopRest(): void {
-    if (restTimer !== undefined) window.clearTimeout(restTimer)
-    restTimer = undefined
+    restToken += 1
+    const fiber = restFiber
+    restFiber = undefined
+    if (fiber !== undefined) Effect.runFork(Fiber.interrupt(fiber))
   }
 
   function stopEdge(): void {
-    if (edgeTimer !== undefined) window.clearTimeout(edgeTimer)
-    edgeTimer = undefined
+    edgeToken += 1
+    const fiber = edgeFiber
+    edgeFiber = undefined
+    if (fiber !== undefined) Effect.runFork(Fiber.interrupt(fiber))
   }
 
   /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
@@ -257,6 +263,21 @@ function createPanning(
       }
     })
 
+  function scheduleRest(flicked: boolean, direction: number): void {
+    stopRest()
+    const token = restToken
+    restFiber = Effect.runFork(
+      Effect.sleep(Duration.millis(REST_MS)).pipe(
+        Effect.andThen(rest(flicked, direction)),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (restToken === token) restFiber = undefined
+          }),
+        ),
+      ),
+    )
+  }
+
   /**
    * A long pan can reach the end of the days drawn for it before the user is done. If it is still
    * moving outward, draw the next range now; waiting for the pan to rest leaves the view stuck at the
@@ -273,26 +294,37 @@ function createPanning(
     focus = day
     focusOffset = 0
     extending = true
-    try {
+    yield* Effect.sync(() => {
       flushSync(() => {
         calendar().gotoDate(addDays(day, -buffer))
       })
-      yield* place
-    } finally {
-      extending = false
-    }
+    })
+    yield* place
     // The pan goes on in a new drawn range; its start moves with it.
     startLeft = grid.scrollLeft
     startIndex = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
-  })
+  }).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        extending = false
+      }),
+    ),
+  )
 
   function stretch(index: number, count: number, shown: number): void {
     const outward = wheelDirection > 0 ? index >= count - shown : wheelDirection < 0 && index <= 0
-    if (!outward || edgeTimer !== undefined) return
-    edgeTimer = window.setTimeout(() => {
-      edgeTimer = undefined
-      Effect.runSync(extend)
-    }, EDGE_MS)
+    if (!outward || edgeFiber !== undefined) return
+    const token = edgeToken
+    edgeFiber = Effect.runFork(
+      Effect.sleep(Duration.millis(EDGE_MS)).pipe(
+        Effect.andThen(extend),
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (edgeToken === token) edgeFiber = undefined
+          }),
+        ),
+      ),
+    )
   }
 
   function handleWheel(e: WheelEvent): void {
@@ -349,11 +381,7 @@ function createPanning(
       const direction = wheelDirection
       // The direction stays until a new pan starts, so a range drawn at the edge can still use it.
       wheelAt = 0
-      stopRest()
-      restTimer = window.setTimeout(() => {
-        restTimer = undefined
-        Effect.runSync(rest(flicked, direction))
-      }, REST_MS)
+      scheduleRest(flicked, direction)
     })
 
   const listenToPan: Effect.Effect<void, never, Scope.Scope> = Effect.gen(function* () {

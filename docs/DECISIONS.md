@@ -92,6 +92,7 @@ Choices that shape MyCal, with the reasons. Newest first.
 
 - One more native file to build and sign, next to the helper.
 - Macs that used an older MyCal keep its location entries, which nothing can change. One of them can take over MyCal's row in System Settings so its switch does not stick; deleting MyCal and installing it again clears them.
+
 ## 2026-11-23: A flick pans a week, and a long pan keeps its edge moving
 
 **Decision.** In the week view, a fast sideways pan snaps to the start of the week it reached; a slow scroll stops on the nearest day. While a pan is still moving at either end of the days drawn for it, MyCal draws the next range after 60 milliseconds and shifts the scroll position with it, so a long scroll does not sit at the edge until it rests. The day and N-day views snap to the nearest day; the month view keeps its CSS scroll snap.
