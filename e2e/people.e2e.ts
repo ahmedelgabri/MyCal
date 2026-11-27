@@ -1,4 +1,13 @@
-import { clickMenuItem, expect, signIn, suggestFromGoogleContacts, test, timedEvent, calendarEvents } from './app'
+import {
+  boxOf,
+  calendarEvents,
+  clickMenuItem,
+  expect,
+  signIn,
+  suggestFromGoogleContacts,
+  test,
+  timedEvent,
+} from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 
 type Person = FakeGoogle['people'][number]
@@ -84,4 +93,20 @@ test('says so when there is no calendar for an address', async ({ page }) => {
   await page.getByLabel("Person's mail address").press('Enter')
   await expect(page.locator('#toast')).toContainText('MyCal found no calendar for nobody@example.com.')
   await expect(people).toHaveCount(0)
+})
+
+test('suggests people in a list over the sidebar, which does not move', async ({ app, page, google }) => {
+  google.contacts = [{ name: 'Ada Lovelace', email: 'ada@example.com' }]
+  google.people.push(ada())
+  await signIn(page)
+  await suggestFromGoogleContacts(app, page)
+  await page.keyboard.press('Escape')
+
+  const below = page.locator('#person-search').locator('xpath=following::*[self::button or self::h2 or self::h3][1]')
+  const before = await boxOf(below)
+  await page.getByLabel("Person's mail address").fill('lovelace')
+  await expect(page.getByRole('listbox', { name: 'Suggested people' }).getByRole('option')).toHaveText([
+    /Ada Lovelace/u,
+  ])
+  expect(await boxOf(below)).toEqual(before)
 })

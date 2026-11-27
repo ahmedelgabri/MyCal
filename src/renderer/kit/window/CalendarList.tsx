@@ -333,6 +333,8 @@ export function PersonSearch({
           lookUp(contact.email)
         }}
         onSubmit={lookUp}
+        // Over the lists below, as a list that drops down: they stay where they are.
+        floating
       >
         {(contact) => <ContactLine contact={contact} typed={address} />}
       </SearchList>
