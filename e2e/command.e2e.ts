@@ -54,7 +54,7 @@ test('lists the events for scripts and people, names the next one, and opens an 
   const { stdout } = await mycal(socket, 'events', '--json')
   const { version, events } = JSON.parse(stdout) as { version: number; events: Record<string, unknown>[] }
   expect(version).toBe(1)
-  const review = events.find((event) => event['title'] === 'Review of the quarterly roadmap')
+  const review = events.find((event) => event['id'] === 'review')
   expect(review).toMatchObject({
     allDay: false,
     calendar: 'e2e@example.com',
@@ -70,12 +70,12 @@ test('lists the events for scripts and people, names the next one, and opens an 
 
   // Only the calendars a script names: Team has no events, and an unknown calendar is an error.
   const listedCalendars = JSON.parse((await mycal(socket, 'calendars', '--json')).stdout) as {
-    calendars: { sourceId: string; title: string }[]
+    calendars: { sourceId: string }[]
   }
   expect((await mycal(socket, 'calendars')).stdout.split('\n')).toContainEqual(
     expect.stringMatching(/^Team +e2e@example\.com +\S+$/u),
   )
-  const team = String(listedCalendars.calendars.find((calendar) => calendar.title === 'Team')?.sourceId)
+  const team = String(listedCalendars.calendars.find((calendar) => calendar.sourceId.endsWith('/team'))?.sourceId)
   expect(JSON.parse((await mycal(socket, 'events', '--json', '--calendar', team)).stdout)).toMatchObject({ events: [] })
   expect((await mycal(socket, 'next', '--calendar', team)).stdout).toBe('')
   expect(await mycal(socket, 'next', '--calendar', 'none')).toMatchObject({

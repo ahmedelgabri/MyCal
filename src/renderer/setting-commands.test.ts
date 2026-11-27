@@ -40,16 +40,16 @@ function using(commandLine?: CommandLineStatus): SettingCommandsContext {
   }
 }
 
-const find = (commands: Command[], label: string): Command => {
-  const found = commands.find((command) => command.label === label)
-  if (!found) throw new Error(`No command "${label}"`)
+const find = (commands: Command[], id: string): Command => {
+  const found = commands.find((command) => command.id === `setting:${id}`)
+  if (!found) throw new Error(`No command "${id}"`)
   return found
 }
 
 describe('settingCommands', () => {
   it('turns a switch over and says its value', () => {
     const context = using()
-    const weekends = find(settingCommands(context), 'Show weekends')
+    const weekends = find(settingCommands(context), 'showWeekends')
     expect(weekends.hint).toBe('On')
     weekends.run()
     expect(context.change).toHaveBeenCalledWith({ showWeekends: false })
@@ -57,7 +57,7 @@ describe('settingCommands', () => {
 
   it('lists the values of a choice, the one it has now marked, and sets the one picked', () => {
     const context = using()
-    const weekStart = find(settingCommands(context), 'Week starts on')
+    const weekStart = find(settingCommands(context), 'weekStart')
     expect(weekStart.values?.map((value) => value.current)).toEqual([true, false, false])
     weekStart.values?.[1]?.run()
     expect(context.change).toHaveBeenCalledWith({ weekStart: 0 })
@@ -65,7 +65,7 @@ describe('settingCommands', () => {
 
   it('opens Settings at the field of a setting that is typed', () => {
     const context = using()
-    const start = find(settingCommands(context), 'Working hours start')
+    const start = find(settingCommands(context), 'workStart')
     expect(start.hint).toMatch(/· In Settings$/u)
     start.run()
     expect(context.openSettings).toHaveBeenCalledWith({ section: 'Calendar', focus: 'workStart' })
@@ -77,7 +77,7 @@ describe('settingCommands', () => {
       'Remove the mycal command…',
     )
     const context = using({ state: 'none', dir: '/usr/local/bin' })
-    find(settingCommands(context), 'Install the mycal command…').run()
+    find(settingCommands(context), 'commandLine').run()
     expect(context.openSettings).toHaveBeenCalledWith({
       section: 'General',
       focus: 'commandLine',
@@ -87,7 +87,7 @@ describe('settingCommands', () => {
 
   it('opens Settings at a permission macOS refused', () => {
     const context = using()
-    find(settingCommands(context), 'Suggest guests from Contacts on this Mac').run()
+    find(settingCommands(context), 'suggestMacContacts').run()
     expect(context.openSettings).toHaveBeenCalledWith({
       section: 'Events',
       note: { row: 'suggestMacContacts', text: '' },
@@ -127,12 +127,17 @@ describe('commandsFor, with settings', () => {
 
   it('lists settings only once something is typed, after the commands, found by their group too', () => {
     expect(commandsFor('', menu, [], settings).some((command) => command.setting === true)).toBe(false)
-    const week = commandsFor('week', menu, [], settings).map((command) => command.label)
-    expect(week[0]).toBe('Week view')
-    expect(week.slice(1, 4).toSorted()).toEqual(['Show week numbers', 'Show weekends', 'Week starts on'])
-    expect(commandsFor('menu bar', menu, [], settings).map((command) => command.label)).toEqual([
-      'All-day events in the menu bar',
-      "Days in the menu bar's menu",
+    const week = commandsFor('week', menu, [], settings).map((command) => command.id)
+    expect(week[0]).toBe('week')
+    expect(week.slice(1, 4).toSorted()).toEqual([
+      'setting:showWeekNumbers',
+      'setting:showWeekends',
+      'setting:weekStart',
+    ])
+    // By the group, Menu bar, for one of them.
+    expect(commandsFor('menu bar', menu, [], settings).map((command) => command.id)).toEqual([
+      'setting:menuBarAllDay',
+      'setting:menuBarDays',
     ])
   })
 })

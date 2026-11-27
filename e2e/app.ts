@@ -514,7 +514,7 @@ interface DesktopRecord {
   clipboard: string | null
   opened: string[]
   menuBar: { title: string; days: { heading?: string; items: { label: string }[] }[] }
-  pickInMenuBar: (index: number) => void
+  pickInMenuBar: (id: string) => void
 }
 
 /** Closes every window, as the user does before MyCal goes on in the menu bar. */
@@ -559,11 +559,11 @@ export async function desktop(app: ElectronApplication): Promise<{
   })
 }
 
-/** Picks the event at `index` in the menu bar icon's menu. */
-export async function pickInMenuBar(app: ElectronApplication, index: number): Promise<void> {
-  await app.evaluate((_electron, at) => {
-    ;(globalThis as unknown as { mycalE2E: DesktopRecord }).mycalE2E.pickInMenuBar(at)
-  }, index)
+/** Picks the event with this ID in the menu bar icon's menu. */
+export async function pickInMenuBar(app: ElectronApplication, id: string): Promise<void> {
+  await app.evaluate((_electron, eventId) => {
+    ;(globalThis as unknown as { mycalE2E: DesktopRecord }).mycalE2E.pickInMenuBar(eventId)
+  }, id)
 }
 
 export async function clickNotification(

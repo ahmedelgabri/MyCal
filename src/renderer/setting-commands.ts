@@ -92,8 +92,8 @@ function choiceCommands({ settings, change, openSettings }: SettingCommandsConte
       run: () => {
         openSettings({ section: spec.section })
       },
-      values: spec.choices.map((choice, at) => ({
-        id: String(at),
+      values: spec.choices.map((choice) => ({
+        id: String(choice.value),
         label: choice.label,
         current: choice === now,
         run: () => {

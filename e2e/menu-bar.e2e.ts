@@ -13,10 +13,7 @@ test('shows the next event in the menu bar, opens one from its menu, and leaves 
   const { items } = (await desktop(app)).menuBar
   expect(items).toContainEqual(expect.stringMatching(/^\d{1,2}:\d\d Review$/u))
 
-  await pickInMenuBar(
-    app,
-    items.findIndex((label) => label.endsWith(' Review')),
-  )
+  await pickInMenuBar(app, 'review')
   await expect(eventDetails(page).getByRole('heading', { name: 'Review' })).toBeVisible()
   await page.keyboard.press('Escape')
 

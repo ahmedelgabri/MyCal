@@ -108,8 +108,8 @@ interface DesktopRecord {
   /** Shell scripts run as an administrator; a test run runs them as the user, in its own folders. */
   asAdmin: string[]
   menuBar: MenuBarView
-  /** Picks an event in the menu bar icon's menu, as a click would. */
-  pickInMenuBar: (index: number) => void
+  /** Picks an event in the menu bar icon's menu by its ID, as a click would. */
+  pickInMenuBar: (id: string) => void
 }
 
 /**
@@ -144,8 +144,8 @@ export function recordingDesktop(): Desktop {
       Effect.sync(() => record.asAdmin.push(script)).pipe(Effect.andThen(run('/bin/sh', ['-c', script]))),
     showInMenuBar: (view, open) => {
       record.menuBar = view
-      record.pickInMenuBar = (index): void => {
-        const item = view.days.flatMap((day) => day.items)[index]
+      record.pickInMenuBar = (id): void => {
+        const item = view.days.flatMap((day) => day.items).find(({ event }) => event.id === id)
         if (item) open(item.event)
       }
     },
