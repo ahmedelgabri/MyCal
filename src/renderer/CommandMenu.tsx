@@ -7,7 +7,7 @@ import type { PaletteItem } from './kit/CommandPalette'
 import { openPopup } from './popup'
 import type { SettingsStore } from './settings'
 import { useSettingCommands, type AccountActions } from './SettingsDialog'
-import { useContactSuggestions } from './suggestions'
+import { usePeopleSuggestions } from './suggestions'
 
 type Item = PaletteItem & { command: Command }
 
@@ -61,7 +61,7 @@ function CommandMenu({
   const [query, setQuery] = useState('')
   // The setting whose values are listed, and what was typed to find it, for the way back.
   const [step, setStep] = useState<{ command: Command; typed: string } | null>(null)
-  const people = useContactSuggestions(step === null ? query : '')
+  const people = usePeopleSuggestions(step === null ? query : '')
   const settingCommands = useSettingCommands(settings.store, settings.accountActions)
   return (
     <CommandPalette

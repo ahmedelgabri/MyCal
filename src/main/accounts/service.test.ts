@@ -379,3 +379,32 @@ describe('an account that refuses', () => {
     }),
   )
 })
+
+describe('people whose calendar an account may see', () => {
+  it.effect('asks Google about each address once, never about the own, and keeps no answer it did not get', () =>
+    Effect.gen(function* () {
+      const providers = google(true)
+      const asked: string[][] = []
+      let reachable = false
+      providers.google.freeAt = (_token, ids) =>
+        Effect.suspend(() => {
+          asked.push([...ids])
+          return reachable
+            ? Effect.succeed(new Map(ids.filter((id) => id === 'ada@example.com').map((id) => [id, true] as const)))
+            : Effect.fail(new Offline({ message: 'fetch failed' }))
+        })
+      const { service } = yield* start(providers, yield* memoryStore)
+      const people = ['Ada@example.com', 'bob@example.com', 'me@example.com']
+
+      // Not asked: nobody is kept as one whose calendar cannot be seen.
+      expect([...(yield* service.seeablePeople(people))]).toEqual([])
+      reachable = true
+      expect([...(yield* service.seeablePeople(people))]).toEqual(['ada@example.com'])
+      expect([...(yield* service.seeablePeople(people))]).toEqual(['ada@example.com'])
+      expect(asked).toEqual([
+        ['ada@example.com', 'bob@example.com'],
+        ['ada@example.com', 'bob@example.com'],
+      ])
+    }),
+  )
+})

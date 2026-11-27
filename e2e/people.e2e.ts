@@ -110,3 +110,25 @@ test('suggests people in a list over the sidebar, which does not move', async ({
   ])
   expect(await boxOf(below)).toEqual(before)
 })
+
+test('suggests only people whose calendar MyCal can show', async ({ app, page, google }) => {
+  google.contacts = [
+    { name: 'Ada Lovelace', email: 'ada@example.com' },
+    // Google has no calendar of Ada Byron that the account may see.
+    { name: 'Ada Byron', email: 'byron@example.com' },
+  ]
+  google.people.push(ada())
+  await signIn(page)
+  await suggestFromGoogleContacts(app, page)
+  await page.keyboard.press('Escape')
+
+  await page.getByLabel("Person's mail address").fill('ada')
+  await expect(page.getByRole('listbox', { name: 'Suggested people' }).getByRole('option')).toHaveText([
+    /Ada Lovelace/u,
+  ])
+
+  await clickMenuItem(app, 'command-menu')
+  const menu = page.getByRole('dialog', { name: 'Command menu' })
+  await menu.getByRole('searchbox', { name: 'Command' }).fill('ada')
+  await expect(menu.getByRole('option', { name: /^Show the calendar of/u })).toHaveText([/Ada Lovelace/u])
+})

@@ -52,6 +52,7 @@ const api: CalendarBridge = {
   setContactSuggestions: async (enabled) => invoke('setContactSuggestions', enabled),
   setWorkspaceRooms: async (enabled) => invoke('setWorkspaceRooms', enabled),
   searchContacts: async (text) => invoke('searchContacts', text),
+  searchPeople: async (text) => invoke('searchPeople', text),
   searchPlaces: async (text, maps) => invoke('searchPlaces', text, maps),
   searchRooms: async (sourceId, text, start, end) => invoke('searchRooms', sourceId, text, start, end),
   setMacContactSuggestions: async (enabled) => invoke('setMacContactSuggestions', enabled),

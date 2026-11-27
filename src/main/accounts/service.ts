@@ -140,8 +140,16 @@ export interface AccountService {
   setWorkspaceRooms: (enabled: boolean) => Effect.Effect<void, StoreFailed>
   /** Reads the contacts again for every account that allows it and was last read a day or more ago. */
   refreshContacts: () => Effect.Effect<void, StoreFailed>
-  /** Contacts whose name or address has the text, for suggesting guests. Nothing while suggestions are off. */
-  searchContacts: (text: string) => Effect.Effect<Contact[], StoreFailed>
+  /**
+   * Contacts whose name or address has the text, for suggesting guests, at most `limit`. Nothing while
+   * suggestions are off.
+   */
+  searchContacts: (text: string, limit?: number) => Effect.Effect<Contact[], StoreFailed>
+  /**
+   * Of these addresses, the ones whose calendar a Google account may see, at least when they are busy, as
+   * `lookUpPerson` would find; never the user's own. Each answer is kept until MyCal quits.
+   */
+  seeablePeople: (emails: readonly string[]) => Effect.Effect<ReadonlySet<string>, StoreFailed>
   /**
    * Looks up another person's calendar by its address, through the first account that may see it, and
    * shows it with the user's own. `saved` keeps it for the next start.
@@ -227,7 +235,8 @@ interface Person {
 
 /** The name under which the event store keeps the people whose calendars the user saved. */
 const PEOPLE = 'people'
-const DAY_MS = 24 * 60 * 60 * 1000
+const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
 
 const noICloudOperation = (): Effect.Effect<never, NotSupported> =>
   Effect.fail(new NotSupported({ message: 'This operation is not supported on iCloud calendars.' }))
@@ -344,6 +353,8 @@ function accountService(
 
   // Accounts whose sign-in the provider no longer accepts. Asking again would only be refused again.
   const signedOut = new Set<string>()
+  /** Whether an account may see a person's calendar, by address, as Google answered until MyCal quits. */
+  const seeable = new Map<string, boolean>()
 
   // The calendars of an account load at once; when the token has run out, they share one request for a new one.
   const tokenRequests = new Map<string, Deferred.Deferred<string, TokenFailure>>()
@@ -1078,14 +1089,39 @@ function accountService(
         yield* settleEach(due, loadContacts)
       }),
 
-    searchContacts: (text) =>
+    searchContacts: (text, limit = MAX_SUGGESTIONS) =>
       suggestsContacts().pipe(
         Effect.flatMap((suggests) =>
-          suggests && text.trim() !== ''
-            ? stored.searchContacts(text.trim(), MAX_SUGGESTIONS)
-            : Effect.succeed<Contact[]>([]),
+          suggests && text.trim() !== '' ? stored.searchContacts(text.trim(), limit) : Effect.succeed<Contact[]>([]),
         ),
       ),
+
+    seeablePeople: (emails) =>
+      Effect.gen(function* () {
+        const asked = [...new Set(emails.map((email) => email.toLowerCase()))]
+        const accounts = (yield* store.list()).filter((account) => account.provider === 'google')
+        const own = new Set(accounts.map((account) => account.email.toLowerCase()))
+        let unknown = asked.filter((email) => !own.has(email) && !seeable.has(email))
+        // Free or busy in the next hour: Google answers with an error for a calendar the account may not see.
+        const now = Date.now()
+        const span = { start: new Date(now).toISOString(), end: new Date(now + HOUR_MS).toISOString() }
+        let everyAccountAnswered = true
+        for (const account of accounts) {
+          if (unknown.length === 0) break
+          const asking = unknown
+          const seen = yield* accessTokenFor(account).pipe(
+            Effect.flatMap((token) => providers.google.freeAt(token, asking, span)),
+            Effect.map((free) => new Set(free.keys())),
+            // Not asked, as when offline: no answer to keep for anyone.
+            Effect.orElseSucceed(() => null),
+          )
+          if (seen === null) everyAccountAnswered = false
+          for (const email of seen ?? []) seeable.set(email, true)
+          unknown = unknown.filter((email) => seen?.has(email) !== true)
+        }
+        if (everyAccountAnswered) for (const email of unknown) seeable.set(email, false)
+        return new Set(asked.filter((email) => !own.has(email) && seeable.get(email) === true))
+      }),
 
     remove: (id) =>
       exclusive(

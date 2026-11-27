@@ -7,7 +7,7 @@ import type { CalendarListProps } from './kit/window/CalendarList'
 import { CalendarNotice } from './kit/window/CalendarNotice'
 import { sidebarGroups } from './sidebar-order'
 import { accountsAnswer, feedsAnswer, macCalendarsAnswer, NO_MAC_CALENDARS, type Sources } from './sources'
-import { useContactSuggestions } from './suggestions'
+import { usePeopleSuggestions } from './suggestions'
 
 export { AddAccount } from './kit/window/CalendarList'
 
@@ -20,7 +20,7 @@ export type CalendarSourcesProps = Omit<
 export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onLookUpPerson'>): JSX.Element | null {
   const accounts = useAtomValue(accountsAnswer)?.accounts ?? []
   const [query, setQuery] = useState('')
-  const suggestions = useContactSuggestions(query)
+  const suggestions = usePeopleSuggestions(query)
   // A person's calendar is read through an account, so without one there is nobody to look up.
   if (!accounts.some((account) => account.provider === 'google')) return null
   return <PersonSearchView suggestions={suggestions} onQuery={setQuery} onLookUpPerson={onLookUpPerson} />

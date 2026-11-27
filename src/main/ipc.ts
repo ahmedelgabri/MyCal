@@ -72,6 +72,8 @@ const MAC_LOCATION_SETTINGS = 'x-apple.systempreferences:com.apple.preference.se
 const MAC_CONTACTS_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts'
 /** The name under which the event store keeps whether macOS Contacts may be searched for guests. */
 const MAC_CONTACTS = 'mac-contact-suggestions'
+/** How many matching contacts Google is asked about for a person's calendar: as many as one free/busy request takes. */
+const PEOPLE_ASKED = 50
 /** How many letters Location needs before MyCal asks Apple Maps. */
 const MAP_SEARCH_FROM = 3
 /** The name under which the event store keeps how often feeds are fetched. */
@@ -532,6 +534,16 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
         )
         const known = new Set(fromAccounts.map((contact) => contact.email))
         return [...fromAccounts, ...fromMac.filter((contact) => !known.has(contact.email))].slice(0, MAX_SUGGESTIONS)
+      }),
+    )
+    // Only the accounts' contacts, which Google has already: Google is asked about each, and the contacts on
+    // this Mac never leave it. More are asked about than shown, as many may have no calendar to see.
+    handle('searchPeople', (text: string) =>
+      Effect.gen(function* () {
+        if (contactsAsked) yield* Fiber.await(contactsAsked)
+        const found = yield* accounts.searchContacts(text, PEOPLE_ASKED)
+        const seeable = yield* accounts.seeablePeople(found.map((contact) => contact.email))
+        return found.filter((contact) => seeable.has(contact.email.toLowerCase())).slice(0, MAX_SUGGESTIONS)
       }),
     )
     handle('searchRooms', (sourceId: string, text: string, start: string, end: string) =>

@@ -36,6 +36,11 @@ function useSearch<Q, T, E>(search: (query: Q) => Effect.Effect<T[], E>, query: 
  */
 export const useContactSuggestions = (text: string): Contact[] => useSearch(searchContacts, text)
 
+const searchPeople = (text: string): Effect.Effect<Contact[], RequestFailed> => calendar.searchPeople(text)
+
+/** People that match the text whose calendar MyCal can show: suggestions to look up another person. */
+export const usePeopleSuggestions = (text: string): Contact[] => useSearch(searchPeople, text)
+
 const searchPlaces = (text: string): Effect.Effect<PlaceSuggestion[], RequestFailed> =>
   calendar.searchPlaces(text, savedSettings().suggestMapPlaces)
 
