@@ -11,3 +11,14 @@ export const startMs = (event: Pick<CalendarEvent, 'start'>): number => timeMs(e
 /** Copies of one event in several calendars share it: the same UID at the same time. */
 export const copyKey = (event: Pick<CalendarEvent, 'uid' | 'start' | 'end'>): string =>
   `${event.uid}|${event.start}|${event.end}`
+
+const MINUTE_MS = 60_000
+
+/** How long until a start, as the menu bar says it: "in 5 min", "in 1 h", "in 2 h 15 min". */
+export function startsIn(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / MINUTE_MS))
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (hours === 0) return `in ${rest} min`
+  return rest === 0 ? `in ${hours} h` : `in ${hours} h ${rest} min`
+}

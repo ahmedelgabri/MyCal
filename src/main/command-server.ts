@@ -133,7 +133,6 @@ export const serveCommands = (deps: Deps): Effect.Effect<CommandServer, never, S
             Effect.map((view): CommandAnswer => ({
               ok: true,
               next: view.next ? commandEvent(view.next, calendars) : null,
-              title: view.title,
             })),
           )
         case 'calendars':

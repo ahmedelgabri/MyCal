@@ -1,6 +1,6 @@
 import { Clock, Effect, type Scope } from 'effect'
 
-import { copyKey, startMs, timeMs } from '../shared/event-time'
+import { copyKey, startMs, startsIn, timeMs } from '../shared/event-time'
 import { MenuBarPrefsSchema, type CalendarEvent, type MenuBarPrefs } from '../shared/types'
 import type { Desktop, MenuBarView } from './desktop'
 import { makeJsonFile } from './json-file'
@@ -28,15 +28,6 @@ export interface MenuBarEvents {
   view: Effect.Effect<MenuBarView, unknown>
   /** The held events may have changed: show them again. */
   refresh: Effect.Effect<void>
-}
-
-/** "in 5 min", "in 1 h", "in 2 h 15 min". */
-function startsIn(ms: number): string {
-  const minutes = Math.max(1, Math.ceil(ms / MINUTE_MS))
-  const hours = Math.floor(minutes / 60)
-  const rest = minutes % 60
-  if (hours === 0) return `in ${rest} min`
-  return rest === 0 ? `in ${hours} h` : `in ${hours} h ${rest} min`
 }
 
 const shortTitle = (title: string): string =>

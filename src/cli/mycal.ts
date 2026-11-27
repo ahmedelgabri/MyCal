@@ -13,6 +13,7 @@ import {
   type CommandEvent,
   type CommandRequest,
 } from '../shared/commands'
+import { startsIn } from '../shared/event-time'
 
 const USAGE = `Usage: mycal <command> [options]
 
@@ -200,12 +201,13 @@ const eventsCommand: Command = (_argument, options, answer, now) =>
     return options.json ? json({ events }) : agenda(events, from, days)
   })
 
-const nextCommand: Command = (_argument, options, answer) =>
+const nextCommand: Command = (_argument, options, answer, now) =>
   answer({ _tag: 'next', refresh: options.refresh }).pipe(
     Effect.map((reply) => {
-      if (!('next' in reply)) return ''
-      if (options.json) return json({ next: reply.next })
-      return reply.title === '' ? '' : `${dot(reply.next?.color ?? '')}${reply.title}\n`
+      const next = 'next' in reply ? reply.next : null
+      if (options.json) return json({ next })
+      // The whole title: the menu bar cuts a long one, a terminal has room for it.
+      return next ? `${dot(next.color)}${next.title} ${startsIn(Date.parse(next.start) - now.getTime())}\n` : ''
     }),
   )
 

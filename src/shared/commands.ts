@@ -59,7 +59,7 @@ export interface CommandLineStatus {
 
 export type CommandAnswer =
   | { ok: true; events: CommandEvent[] }
-  | { ok: true; next: CommandEvent | null; title: string }
+  | { ok: true; next: CommandEvent | null }
   | { ok: true; calendars: CommandCalendar[] }
   | { ok: true; opened: true }
   | { ok: false; error: string }

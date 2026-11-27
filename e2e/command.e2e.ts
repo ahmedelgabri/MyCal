@@ -33,15 +33,17 @@ test('lists the events for scripts and people, names the next one, and opens an 
   page,
   google,
 }) => {
-  google.calendars[0]?.events.push(eventSoon('review', 'Review', 2, { location: 'Room 4' }))
+  google.calendars[0]?.events.push(eventSoon('review', 'Review of the quarterly roadmap', 2, { location: 'Room 4' }))
   await signIn(page)
   const socket = await socketOf(app)
 
-  await expect.poll(async () => (await mycal(socket, 'next')).stdout).toMatch(/^Review in [12] min\n$/u)
+  await expect
+    .poll(async () => (await mycal(socket, 'next')).stdout)
+    .toMatch(/^Review of the quarterly roadmap in [12] min\n$/u)
   const { stdout } = await mycal(socket, 'events', '--json')
   const { version, events } = JSON.parse(stdout) as { version: number; events: Record<string, unknown>[] }
   expect(version).toBe(1)
-  const review = events.find((event) => event['title'] === 'Review')
+  const review = events.find((event) => event['title'] === 'Review of the quarterly roadmap')
   expect(review).toMatchObject({
     allDay: false,
     calendar: 'e2e@example.com',
@@ -51,10 +53,12 @@ test('lists the events for scripts and people, names the next one, and opens an 
     start: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/u),
   })
   // Printed for a script, the agenda has no colors.
-  expect((await mycal(socket, 'agenda')).stdout).toMatch(/^\d\d:\d\d–\d\d:\d\d {2}Review {2}\(e2e@example\.com\)$/mu)
+  expect((await mycal(socket, 'agenda')).stdout).toMatch(
+    /^\d\d:\d\d–\d\d:\d\d {2}Review of the quarterly roadmap {2}\(e2e@example\.com\)$/mu,
+  )
 
   await expect.poll(async () => (await mycal(socket, 'open', String(review?.['link']))).code).toBe(0)
-  await expect(eventDetails(page).getByRole('heading', { name: 'Review' })).toBeVisible()
+  await expect(eventDetails(page).getByRole('heading', { name: 'Review of the quarterly roadmap' })).toBeVisible()
 })
 
 test('says what is wrong, with an exit code a script can read', async ({ app }) => {
