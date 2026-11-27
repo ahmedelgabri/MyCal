@@ -19,11 +19,19 @@ interface DesktopNotice {
 }
 
 /** What the menu bar icon shows: the next event, and today's events in its menu. An empty title shows none. */
+/** A day in the menu bar icon's menu, and its events. */
+export interface MenuBarDay {
+  /** Today, Tomorrow or the date; none when the menu lists only today. */
+  heading?: string
+  items: { event: CalendarEvent; label: string }[]
+}
+
 export interface MenuBarView {
   title: string
   /** The event the title is about. */
   next?: CalendarEvent
-  items: { event: CalendarEvent; label: string }[]
+  /** The days that have events. */
+  days: MenuBarDay[]
 }
 
 /** What MyCal does to the Mac outside its own window. End-to-end tests get a stand-in, see `recordingDesktop`. */
@@ -114,7 +122,7 @@ export function recordingDesktop(): Desktop {
     clipboard: null,
     opened: [],
     asAdmin: [],
-    menuBar: { title: '', items: [] },
+    menuBar: { title: '', days: [] },
     pickInMenuBar: () => {
       // Set with the first view.
     },
@@ -137,7 +145,7 @@ export function recordingDesktop(): Desktop {
     showInMenuBar: (view, open) => {
       record.menuBar = view
       record.pickInMenuBar = (index): void => {
-        const item = view.items[index]
+        const item = view.days.flatMap((day) => day.items)[index]
         if (item) open(item.event)
       }
     },

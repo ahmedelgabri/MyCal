@@ -2,12 +2,12 @@ import { Clock, Effect, type Scope } from 'effect'
 
 import { copyKey, startMs, startsIn, timeMs } from '../shared/event-time'
 import { MenuBarPrefsSchema, type CalendarEvent, type MenuBarPrefs } from '../shared/types'
-import type { Desktop, MenuBarView } from './desktop'
+import type { Desktop, MenuBarDay, MenuBarView } from './desktop'
 import { makeJsonFile } from './json-file'
 import type { TimeRange } from './providers/types'
 import { reported } from './services'
 
-const DEFAULT_PREFS: MenuBarPrefs = { hidden: [], allDay: false, use24Hour: true }
+const DEFAULT_PREFS: MenuBarPrefs = { hidden: [], allDay: false, use24Hour: true, days: 1 }
 /** The menu bar is shared with other apps: a long title is cut. */
 const TITLE_CHARS = 24
 const MINUTE_MS = 60_000
@@ -36,12 +36,16 @@ export interface MenuBarEvents {
 const shortTitle = (title: string): string =>
   title.length > TITLE_CHARS ? `${title.slice(0, TITLE_CHARS - 1).trimEnd()}…` : title
 
-/** Today, in this Mac's time zone, around `now`. */
-function dayOf(now: number): TimeRange {
-  const start = new Date(now)
-  start.setHours(0, 0, 0, 0)
-  return { start, end: new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1) }
+/** The day `at` days after the one around `now`, in this Mac's time zone. */
+function dayAfter(now: number, at: number): TimeRange {
+  const today = new Date(now)
+  const midnight = (days: number): Date => new Date(today.getFullYear(), today.getMonth(), today.getDate() + days)
+  return { start: midnight(at), end: midnight(at + 1) }
 }
+
+const DAY_FORMAT: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' }
+const headingOf = (at: number, day: Date): string =>
+  at === 0 ? 'Today' : at === 1 ? 'Tomorrow' : day.toLocaleDateString(undefined, DAY_FORMAT)
 
 /**
  * The events a list outside the window shows, all-day ones first, then by start: no declined event, no
@@ -63,7 +67,9 @@ export function listed(events: CalendarEvent[]): CalendarEvent[] {
 
 /**
  * What the menu bar shows at `now`: the title and start of the next event of today, and in its menu the
- * events of today that have not ended, all-day ones first. A meeting in several calendars is there once.
+ * events of the days `prefs` asks for, all-day ones first, each day under a heading when there are
+ * several. Today has the events that have not ended; a later day those that start in it, and the all-day
+ * ones that last into it. A meeting in several calendars is there once.
  */
 export function menuBarView(
   events: CalendarEvent[],
@@ -71,24 +77,29 @@ export function menuBarView(
   prefs: MenuBarPrefs,
   time: (ms: number) => string,
 ): MenuBarView {
-  const today = dayOf(now)
   const once = listed(
     events.filter(
-      (event) =>
-        !prefs.hidden.includes(event.sourceId) &&
-        (prefs.allDay || !event.allDay) &&
-        timeMs(event.end) > now &&
-        startMs(event) < today.end.getTime(),
+      (event) => !prefs.hidden.includes(event.sourceId) && (prefs.allDay || !event.allDay) && timeMs(event.end) > now,
     ),
   )
-  const next = once.find((event) => !event.allDay && startMs(event) > now)
+  const days = Array.from({ length: prefs.days }, (_, at): MenuBarDay => {
+    const { start, end } = dayAfter(now, at)
+    const from = at === 0 ? now : start.getTime()
+    const items = once
+      .filter((event) =>
+        event.allDay || at === 0
+          ? startMs(event) < end.getTime() && timeMs(event.end) > from
+          : startMs(event) >= from && startMs(event) < end.getTime(),
+      )
+      .map((event) => ({ event, label: event.allDay ? event.title : `${time(startMs(event))} ${event.title}` }))
+    return { ...(prefs.days > 1 ? { heading: headingOf(at, start) } : {}), items }
+  })
+  const today = dayAfter(now, 0)
+  const next = once.find((event) => !event.allDay && startMs(event) > now && startMs(event) < today.end.getTime())
   return {
     title: next ? `${shortTitle(next.title)} ${startsIn(startMs(next) - now)}` : '',
     ...(next ? { next } : {}),
-    items: once.map((event) => ({
-      event,
-      label: event.allDay ? event.title : `${time(startMs(event))} ${event.title}`,
-    })),
+    days: days.filter((day) => day.items.length > 0),
   }
 }
 
@@ -106,7 +117,7 @@ export const makeMenuBarEvents = ({
     const view = (only?: ReadonlySet<string>): Effect.Effect<MenuBarView, unknown> =>
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis
-        const held = yield* heldEvents(dayOf(now))
+        const held = yield* heldEvents({ start: dayAfter(now, 0).start, end: dayAfter(now, prefs.days - 1).end })
         const time = new Intl.DateTimeFormat(undefined, {
           hour: 'numeric',
           minute: '2-digit',

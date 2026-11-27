@@ -3,6 +3,7 @@ import { Effect } from 'effect'
 import { useState, type ComponentType, type JSX, type ReactNode } from 'react'
 
 import type { CommandLineStatus } from '../../../shared/commands'
+import { MENU_BAR_MAX_DAYS } from '../../../shared/types'
 import { listen } from '../../dom-effects'
 import { useLatestRun, useLayoutScoped } from '../../dom-effects'
 import { DAY_COUNTS } from '../../panning'
@@ -132,6 +133,10 @@ const weekday = (day: number): { label: string; value: number } => ({
   value: day,
 })
 const WEEK_STARTS = [1, 0, 6].map(weekday)
+const MENU_BAR_DAYS = Array.from({ length: MENU_BAR_MAX_DAYS }, (_, at) => ({
+  label: at === 0 ? 'Today' : `${at + 1} days`,
+  value: at + 1,
+}))
 /**
  * One row per action with its key. Click a key, then press the new one; Escape cancels. A key already in
  * use moves to the new action, and the action that had it is left without one.
@@ -594,8 +599,16 @@ export function SettingsForm({
           </SettingGroup>
           <SettingGroup
             title="Menu bar"
-            lead="The next event of today shows by the icon, and today's events in its menu. A calendar's menu in the sidebar takes its events out."
+            lead="The next event of today shows by the icon, and the events of the days you pick in its menu. A calendar's menu in the sidebar takes its events out."
           >
+            <Choice
+              {...all}
+              name="menuBarDays"
+              label="Days in the menu"
+              hint="Today, and the days after it."
+              choices={MENU_BAR_DAYS}
+              inList
+            />
             <Toggle {...all} name="menuBarAllDay" label="All-day events" hint="In the menu, above the others." />
           </SettingGroup>
           {commandLine && (

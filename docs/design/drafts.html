@@ -600,15 +600,8 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
 .mo-wk span { position: absolute; left: 2px; right: 2px; border-radius: 3px; background: color-mix(in oklab, var(--ev) 30%, var(--surface)); border-left: 2px solid var(--ev); }
 @keyframes mo-fade { from { opacity: 0; } }
 [data-motion="off"] .mo-strip.flash { animation: mo-fade 90ms linear; }
-/* The menu bar's days, and Settings in the command menu. */
+/* Settings in the command menu. */
 .frames h2 { margin: 0; font: var(--display-weight) 20px var(--display); }
-.short .settings { height: 300px; }
-.row2 { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; }
-.mbar { width: 340px; display: flex; justify-content: flex-end; align-items: center; gap: 8px; height: 26px; padding: 0 12px; border-radius: var(--r-s) var(--r-s) 0 0; background: color-mix(in srgb, var(--side) 80%, var(--text) 8%); font-size: 13px; font-variant-numeric: tabular-nums; }
-.mbar .on { background: var(--hover); border-radius: 4px; padding: 1px 6px; min-width: 20px; }
-.menu.native { width: 340px; margin-top: 2px; }
-.menu.native .opt { padding: 4px 9px; }
-.menu.native .opt .t { width: 42px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .cmd-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-s); background: var(--selected); color: var(--accent); font-size: 13px; font-weight: 600; }
 .cmd-item .keys.value { font-size: 12.5px; }
 </style>
@@ -667,69 +660,6 @@ html[data-theme="dark"] [data-look="dial"] { --ps: #101110; --pc: #161715; --pl:
 
 <div class="stage">
   <p class="note">Designs drawn before they are built, in plain HTML. The design mockup, the spec for everything MyCal has, is the Storybook page <b>Design/Mockup</b>, drawn with the app's own components. Once a design here is built, it gets a story, takes its place in the mockup, and leaves this page. The styles and the script of this page are what a new draft starts from.</p>
-
-  <section class="frames short">
-    <h2>Days in the menu bar's menu</h2>
-    <figure>
-    <div class="settings pop">
-      <nav class="nav"><h3>Settings</h3>
-        <a class="on"><svg class="i"><use href="#i-gear"/></svg>General</a>
-        <a><svg class="i"><use href="#i-cal"/></svg>Calendar</a>
-        <a><svg class="i"><use href="#i-text"/></svg>Events</a>
-        <a><svg class="i"><use href="#i-sun"/></svg>Appearance</a>
-        <a><svg class="i"><use href="#i-bell"/></svg>Notifications</a>
-        <a><svg class="i"><use href="#i-user"/></svg>Accounts</a>
-        <a><svg class="i"><use href="#i-keys"/></svg>Shortcuts</a>
-        <a><svg class="i"><use href="#i-info"/></svg>About</a>
-        <span class="ver">MyCal 0.3.0</span>
-      </nav>
-      <div class="pane">
-        <h4>Menu bar</h4>
-        <p>The next event of today shows by the icon, and the events of the days you pick in its menu. A calendar's menu in the sidebar takes its events out.</p>
-        <div class="set-group">
-          <div class="set"><div>Days in the menu<small>Today, and the days after it.</small></div><button class="field" style="width:auto;min-width:150px"><span class="grow">3 days</span><svg class="i faint"><use href="#i-updown"/></svg></button></div>
-          <div class="set"><div>All-day events<small>In the menu, above the others.</small></div><span class="toggle"></span></div>
-        </div>
-      </div>
-    </div>
-      <figcaption><b>The setting.</b> A new first row of the Menu bar group: Today (the default), 2 days, and so on up to 7 days. The lead says the menu follows it.</figcaption>
-    </figure>
-    <figure>
-    <div class="row2">
-      <div>
-        <div class="mbar"><span class="on">Standup in 12 min</span></div>
-        <div class="menu native pop">
-          <div class="label">Today</div>
-          <div class="opt"><span class="t">09:30</span>Standup</div>
-          <div class="opt"><span class="t">14:00</span>Review of the quarterly roadmap</div>
-          <div class="label">Tomorrow</div>
-          <div class="opt"><span class="t">10:00</span>Swim</div>
-          <div class="label">Monday 30 November</div>
-          <div class="opt"><span class="t">09:30</span>Standup</div>
-          <div class="opt"><span class="t">12:00</span>Lunch</div>
-          <hr>
-          <div class="opt">Open MyCal</div>
-          <hr>
-          <div class="opt">Quit MyCal Completely</div>
-        </div>
-      </div>
-      <div>
-        <div class="mbar"><span class="on"></span></div>
-        <div class="menu native pop">
-          <div class="label">Tomorrow</div>
-          <div class="opt"><span class="t">10:00</span>Swim</div>
-          <div class="label">Monday 30 November</div>
-          <div class="opt"><span class="t">09:30</span>Standup</div>
-          <hr>
-          <div class="opt">Open MyCal</div>
-          <hr>
-          <div class="opt">Quit MyCal Completely</div>
-        </div>
-      </div>
-    </div>
-      <figcaption><b>The menu with 3 days, on a Saturday.</b> A heading for each day, as macOS draws section headings; a day with no events is left out, here Sunday. Today lists the events that have not ended. The title by the icon stays the next event of today; at the right, today is over, so the title is empty and the menu starts with tomorrow. With Today picked, the menu has no heading, as now.</figcaption>
-    </figure>
-  </section>
 
   <section class="frames">
     <h2>Settings in the command menu</h2>

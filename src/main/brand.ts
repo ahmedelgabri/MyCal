@@ -47,8 +47,8 @@ let menuBarIcon: Tray | undefined
 let openApp = (): void => {
   // Set with the icon.
 }
-/** Today's events, as their menu items; shown again when the icon comes after them. */
-let todayItems: MenuItemConstructorOptions[] = []
+/** The events of the days the menu lists, as its items; shown again when the icon comes after them. */
+let eventItems: MenuItemConstructorOptions[] = []
 let nextEvent = ''
 
 function drawMenuBarIcon(): void {
@@ -56,8 +56,8 @@ function drawMenuBarIcon(): void {
   menuBarIcon.setTitle(nextEvent, { fontType: 'monospacedDigit' })
   menuBarIcon.setContextMenu(
     Menu.buildFromTemplate([
-      ...todayItems,
-      ...(todayItems.length > 0 ? [{ type: 'separator' } as const] : []),
+      ...eventItems,
+      ...(eventItems.length > 0 ? [{ type: 'separator' } as const] : []),
       { label: 'Open MyCal', click: openApp },
       { type: 'separator' },
       quitCompletely,
@@ -68,12 +68,15 @@ function drawMenuBarIcon(): void {
 /** Shows the next event by the icon, and today's events in its menu; picking one runs `open`. */
 export function showInMenuBar(view: MenuBarView, open: (event: CalendarEvent) => void): void {
   nextEvent = view.title
-  todayItems = view.items.map(({ event, label }) => ({
-    label,
-    click: () => {
-      open(event)
-    },
-  }))
+  eventItems = view.days.flatMap((day): MenuItemConstructorOptions[] => [
+    ...(day.heading === undefined ? [] : [{ type: 'header' as const, label: day.heading }]),
+    ...day.items.map(({ event, label }) => ({
+      label,
+      click: () => {
+        open(event)
+      },
+    })),
+  ])
   drawMenuBarIcon()
 }
 

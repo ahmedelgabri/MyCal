@@ -513,7 +513,7 @@ interface DesktopRecord {
   notifications: (ShownNotification & { onClick: () => void; onAction: () => void })[]
   clipboard: string | null
   opened: string[]
-  menuBar: { title: string; items: { label: string }[] }
+  menuBar: { title: string; days: { heading?: string; items: { label: string }[] }[] }
   pickInMenuBar: (index: number) => void
 }
 
@@ -534,13 +534,20 @@ export async function desktop(app: ElectronApplication): Promise<{
   notifications: ShownNotification[]
   clipboard: string
   opened: string[]
+  /** The menu's lines: a day's heading as `# Today`, an event by its label. */
   menuBar: { title: string; items: string[] }
 }> {
   return app.evaluate(() => {
     const { notifications, clipboard, opened, menuBar } = (globalThis as unknown as { mycalE2E: DesktopRecord })
       .mycalE2E
     return {
-      menuBar: { title: menuBar.title, items: menuBar.items.map((item) => item.label) },
+      menuBar: {
+        title: menuBar.title,
+        items: menuBar.days.flatMap((listed) => [
+          ...(listed.heading === undefined ? [] : [`# ${listed.heading}`]),
+          ...listed.items.map((item) => item.label),
+        ]),
+      },
       notifications: notifications.map(({ title, body, action }) => ({
         title,
         body,

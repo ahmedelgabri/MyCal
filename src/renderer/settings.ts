@@ -1,6 +1,7 @@
 import { Option, Schema } from 'effect'
 import type { Atom } from 'effect/reactivity'
 
+import { MenuBarDaysSchema } from '../shared/types'
 import { keptAtom, registry } from './registry'
 import { SHORTCUT_ACTIONS } from './shortcut-keys'
 import { readJsonSetting, writeSetting } from './storage'
@@ -58,6 +59,8 @@ const SettingsSchema = Schema.Struct({
   menuBarHidden: Schema.Array(Schema.String),
   /** All-day events in the menu bar icon's menu, with today's other events. */
   menuBarAllDay: Schema.Boolean,
+  /** How many days the menu bar icon's menu lists, from today. */
+  menuBarDays: MenuBarDaysSchema,
   /** Suggests guests from the Google accounts' contacts. Needs extra permissions, so it is off until asked for. */
   suggestGuests: Schema.Boolean,
   /** Suggests guests from macOS Contacts. Needs the macOS permission, so it is off until asked for. */
@@ -120,6 +123,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mutedCalendars: [],
   menuBarHidden: [],
   menuBarAllDay: false,
+  menuBarDays: 1,
   shortcuts: {},
   dayCount: 4,
   weekStart: 1,

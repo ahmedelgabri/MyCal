@@ -64,6 +64,7 @@ const settings = createSettingsStore()
 const menuBarPrefs = (now: Settings): MenuBarPrefs => ({
   hidden: [...new Set([...now.menuBarHidden, ...registry.get(sources.hidden)])],
   allDay: now.menuBarAllDay,
+  days: now.menuBarDays,
   use24Hour: now.use24Hour,
 })
 
@@ -132,6 +133,7 @@ const REDRAWS: Record<keyof Settings, boolean> = {
   mutedCalendars: false,
   menuBarHidden: false,
   menuBarAllDay: false,
+  menuBarDays: false,
   suggestGuests: false,
   suggestMacContacts: false,
   suggestMapPlaces: false,

@@ -412,11 +412,18 @@ export const NotificationPrefsSchema = Schema.Struct({
 })
 export type NotificationPrefs = typeof NotificationPrefsSchema.Type
 
+/** The most days the menu bar icon's menu lists, from today: a week. */
+export const MENU_BAR_MAX_DAYS = 7
+export const MenuBarDaysSchema = Schema.Number.check(Schema.isInt()).check(
+  Schema.isBetween({ minimum: 1, maximum: MENU_BAR_MAX_DAYS }),
+)
+
 export const MenuBarPrefsSchema = Schema.Struct({
   /** Source IDs of the calendars whose events the menu bar leaves out. */
   hidden: Schema.Array(Schema.String),
   allDay: Schema.Boolean,
   use24Hour: Schema.Boolean,
+  days: MenuBarDaysSchema,
 })
 export type MenuBarPrefs = typeof MenuBarPrefsSchema.Type
 
