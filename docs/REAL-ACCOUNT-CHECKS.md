@@ -68,6 +68,38 @@ Run this section only with approved scratch accounts and recipients. Earlier sta
 - [ ] **Without a connection:** turn Wi-Fi off, move an event, turn Wi-Fi on. The event is marked as not saved, then saved; Google Calendar shows the new time.
 - [ ] **Signed out:** remove MyCal's access at [myaccount.google.com/connections](https://myaccount.google.com/connections). Within a minute or two MyCal shows "MyCal is signed out of …" above the calendar. "Sign in again" brings the account back.
 
+## Blocks that follow their event
+
+Do these before the engine runs against calendars that matter. They decide which answers count as "deleted" or "cancelled" in `src/main/engine/reads.ts`. Where an answer differs from what is written here, change the classification there and the test that records the answer, and treat the answer as unknown until then. Use scratch calendars and a scratch second account.
+
+**Google**
+
+- [ ] **Cancelled and deleted:** `GET` an occurrence that was cancelled, an event that was deleted, and an event whose organizer (the second account) cancelled it. Expected: `200` with `"status": "cancelled"`, or `410`. Note which, and whether a cancelled occurrence still carries `originalStartTime` and `iCalUID`.
+- [ ] **Lost access:** share a calendar from the second account, read an event on it, then stop sharing. `GET` the event again. Expected: `404`, which MyCal treats as unknown, never as deleted. Make an event private and check what the other account sees.
+- [ ] **Moved:** move an event to another calendar in Google Calendar. Check that it keeps its ID, and what `GET` on the old calendar returns. MyCal does not relink such a move: the block should be deleted only if the old calendar says cancelled.
+- [ ] **A series moves:** block one occurrence of a weekly series, then move the whole series half an hour in Google Calendar. `GET` the old occurrence's ID. It must not read as cancelled (`200` with `"status": "cancelled"`) while the meetings go on; if it does, MyCal would delete the block, and `googleOriginalFacts` needs a fix first.
+- [ ] **Versions:** `PATCH` and `DELETE` with an `If-Match` of an old `etag`. Expected: `412`.
+- [ ] **Delete from MyCal:** delete a blocked event in MyCal: the event and its blocks go. Decline a whole series of which you accepted one occurrence separately, with blocks on both: only the declined occurrence's block goes.
+- [ ] **Untag:** `PATCH` a block with its private extended properties set to `null`. Expected: the `mycal-*` keys are gone and the other keys stay. "Keep them" relies on this.
+- [ ] **Who sees the tag:** on a calendar shared with the second account, check what the second account sees of the block's private extended properties, in Google Calendar and through the API. The tag holds no address, only hashes and IDs.
+
+**iCloud**
+
+- [ ] **Tag kept:** edit a block's title in Apple Calendar on the Mac and on iCloud.com. Check that every `X-MYCAL-*` property is still on the event. If one is gone, MyCal should treat the block as unmanaged and leave it alone.
+- [ ] **Organizer cancels:** have the second account cancel a meeting the scratch account is invited to. Check what the attendee's resource looks like after the cancel (gone, or `STATUS:CANCELLED`).
+- [ ] **Lost access:** stop sharing a calendar with the scratch account. Check whether `GET` on an event there gives a plain `404` while the calendar is still listed. If it does not, a `404` on a listed calendar means "deleted", and `originalFacts` in `providers/icloud/client.ts` can say so again (today it says unknown, so blocks of iCloud events deleted outside MyCal stay).
+- [ ] **Who sees the tag:** share the block's calendar, and export it as `.ics`. Note whether the sharee and the export show the `X-MYCAL-*` properties.
+- [ ] **No overwrite:** `PUT` with `If-None-Match: *` to a resource name that exists. Expected: `412`.
+
+**MyCal**
+
+- [ ] **Follow:** block a Google event on an iCloud calendar and an iCloud event on a Google calendar, both as Busy. Move each original in the provider's own app. Within about 5 minutes (iCloud) or 1 minute (Google), the block moves.
+- [ ] **Cancel and decline:** have the organizer cancel a meeting that has a block. The block goes. Decline another; its block goes, and accepting again does not bring it back.
+- [ ] **Two laptops:** make a Details block on one laptop and close it. Move the original on the other; the block follows from there.
+- [ ] **Edit the block:** change a block's title in the provider's app. MyCal puts it back at the next check.
+- [ ] **Guard:** block 12 events on a scratch calendar, then delete all 12 originals at once in the provider's app. MyCal asks before it deletes. "Keep them" leaves 12 plain events.
+- [ ] **Remove an account:** remove an account that has a block of one of its events. MyCal asks, with Keep as the default.
+
 ## Suggestions and other calendars
 
 - [ ] **Google contacts:** after the steps in the README (People API and three scopes), turn on "Suggest guests from Google contacts". The browser opens once per account. Typing a few letters of a contact's name in the guest field suggests them.

@@ -2,6 +2,40 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-11-28: Blocks follow changes made anywhere, through a lean local engine
+
+**Decision.** A block carries a tag on the event itself, and an engine in the main process makes each block follow its original, whatever app or person changed the original. It covers Google and direct iCloud calendars, as originals and as the calendars blocks are on. Blocks that involve a calendar on this Mac, or of an event from an iCal link, keep the old `blocks.json` code: they follow only changes made in MyCal.
+
+| Question | Decision |
+| --- | --- |
+| Someone edits a block in Google or iCloud | The original wins: the engine puts the block back, with no notice |
+| Blocks made before the engine | Each link in `blocks.json` is tagged once, then retired. One whose event cannot be identified stays as it was |
+| The user declines the original | The block is deleted. Accepting again later does not bring it back |
+| The user removes an account | MyCal asks "Delete the blocks made from this account's events?"; the default is Keep |
+| A block is deleted because its original is gone | No notice |
+| Many deletes at once | A guard holds them and asks the user |
+| Which Mac may write a block | Any Mac that has the original's account, Busy and Details alike |
+| The user moves an original to another calendar in MyCal | Its blocks follow, when the event at the new place has the same UID |
+
+**How it decides.** The engine writes only on fresh evidence. After each sync and each change the user makes, it reads the blocks whose stored copies changed, or that are due, and then each one's original, by ID. A block that is not a plain single event without guests, or whose tag is not valid, is left alone. An original that cannot be read, or whose UID or occurrence does not match the tag, is "unknown", and unknown never leads to a write. A delete needs a read that says "cancelled" or "declined" for that exact occurrence. Every write sends the block's version (`If-Match`), and a refused write is planned again from new reads, never sent again with a newer version. A create is never sent again. A pure function, `decide`, maps the two reads to an action and is tested for every case.
+
+**The tag.** Google: private extended properties, which are private to the calendar's copy, not to MyCal. iCloud: `X-MYCAL-*` properties next to `X-MYCAL-BLOCK:1`. It holds a hash of the original's calendar ID and of its UID, the original's event ID, its occurrence and series, the mode and the original's version. Hashes keep addresses off shared calendars, but someone who guesses an address can test the guess.
+
+**Trust.** Any Mac follows any valid tag. Someone who can edit a shared calendar could point a Details block at another of the user's events and have its details copied there. Neither Google nor iCloud can protect one event from the calendar's editors, and the user's shared calendars are edited by the user alone in practice. A rule that let only the Mac that made a Details block write it was tried and dropped: with two laptops, a block made on one did not follow while that one was closed.
+
+**The mass-delete guard.** When one check would delete more than 10 blocks, or 3 or more that are over a quarter of the blocks MyCal follows, or more than 10 in 24 hours (deletes that wait for an answer count), MyCal holds the deletes and asks "Delete them" or "Keep them". The quarter counts only from 3 deletes, so a user with few blocks is not asked about each cancel. The answer applies to the blocks the question named, each read again first. Updates are never held. "Keep them" is kept on this Mac for each block and its original, so that delete is never proposed again; MyCal also takes the tag off, so no other Mac proposes it, and if that fails the other Mac may ask once more. A delete the user makes in MyCal, once the account confirms it for that very event, removes its blocks at once, outside the guard. A "no" does not: its blocks are checked like any other, each from its own occurrence, and count toward the guard.
+
+**Why lean.** A first version had a saved pass that counted unanswered checks as possible deletes, a journal for moves, a per-Mac right to write details, and links to iCal events. Two reviews found that those parts caused most of the problems, for cases the user rarely meets: one user, two laptops, originals that move or are cancelled, blocks almost never deleted by hand.
+
+**What we accepted.**
+
+- The engine runs on each Mac. Changes made while no Mac runs MyCal wait until one does; the server (#94) would close that gap.
+- The guard is per Mac, and counts one check at a time: deletes found across several checks can each stay under the limits.
+- Every Mac must run a MyCal with the engine. An older MyCal still runs its own follow and delete code.
+- Races remain. The original can come back between its last read and the delete (the read is at most 30 s old when the delete is sent, in normal operation). Two Macs can update one block from different reads; the loser gets a refusal and catches up. A wrong delete is not repaired.
+- Moves and series splits made outside MyCal do not relink: when the old place reads as cancelled, the block is deleted.
+- What a response means (deleted, lost access, cancelled) is decided by [the real-account checks](REAL-ACCOUNT-CHECKS.md#blocks-that-follow-their-event), not by the HTTP status alone. Until the iCloud "Lost access" check is done, an iCloud event that is not there reads as unknown: its block stays when the event is deleted outside MyCal. A cancel by the organizer (`STATUS:CANCELLED`), a decline, and a delete made in MyCal still remove the block; a block that cannot be reached at the moment of a delete made in MyCal stays.
+
 ## 2026-11-27: Every setting in the command menu, from one list
 
 **Decision.** The command menu finds every setting of Settings once something is typed (#253). A switch turns over when picked; a choice lists its values in a second step; a time, a key or text opens Settings at that field; an action, such as installing the `mycal` command, runs, and opens Settings at its row only to say how it went. The label, hint, choices and place of each setting are in one list, `setting-list.ts`, which the Settings form and the command menu both read.
