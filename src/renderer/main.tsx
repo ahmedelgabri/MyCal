@@ -10,6 +10,7 @@ import { createRef, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 
+import type { AskedBlocks } from '../shared/api'
 import { readEventLink } from '../shared/event-links'
 import { runLatest } from '../shared/run-latest'
 import { isFeedSource, isICloudSource } from '../shared/sources'
@@ -21,9 +22,16 @@ import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
 import { startOfDay } from './dates'
-import { openColorPicker, promptText, openImportDialog, openICloudSetup, openMacRemovalNotice } from './Dialogs'
+import {
+  askAboutBlocks,
+  openColorPicker,
+  promptText,
+  openImportDialog,
+  openICloudSetup,
+  openMacRemovalNotice,
+} from './Dialogs'
 import { listen } from './dom-effects'
-import { canDelete } from './editing'
+import { canDelete, isChangedBlock } from './editing'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
 import { isDayFirst } from './go-to-date'
@@ -209,7 +217,11 @@ const popover = createEventPopover({
         run(actions.removeBlock(event))
       },
     }
-    if (event.blockOf) return [unblock]
+    // A block that was changed elsewhere is no longer MyCal's to remove: it goes as any event does.
+    if (event.blockOf && !isChangedBlock(event)) return [unblock]
+    if (event.blockOf) {
+      return canDelete(event) ? [{ id: 'delete', label: 'Delete', run: () => run(actions.remove(event)) }] : []
+    }
     const buttons: PopoverAction[] = [
       ...(event.editable ? [{ id: 'edit' as const, label: 'Edit', run: () => run(actions.edit(event)) }] : []),
       ...(canDelete(event) ? [{ id: 'delete' as const, label: 'Delete', run: () => run(actions.remove(event)) }] : []),
@@ -546,6 +558,9 @@ calendar.onEventsChanged(() => {
 calendar.onNotice((message) => {
   toast(message)
 })
+calendar.onHeldBlocks((held) => {
+  run(askAboutHeldBlocks(held))
+})
 calendar.onFeedsChanged(() => {
   run(loadFeeds)
 })
@@ -723,13 +738,47 @@ const accountActions = {
 
 const removeAccount = (account: { id: string; email: string }): Effect.Effect<void> =>
   settle(
-    confirmed(
-      `Remove ${account.email} from this computer?`,
-      'Remove',
-      isICloudSource(account.id)
-        ? 'Its events stay in iCloud. Revoke the MyCal app-specific password in your Apple Account.'
-        : 'Its events stay at Google.',
-    ).pipe(Effect.andThen(calendar.removeAccount(account.id)), Effect.andThen(refreshAccounts)),
+    Effect.gen(function* () {
+      yield* confirmed(
+        `Remove ${account.email} from this computer?`,
+        'Remove',
+        isICloudSource(account.id)
+          ? 'Its events stay in iCloud. Revoke the MyCal app-specific password in your Apple Account.'
+          : 'Its events stay at Google.',
+      )
+      const blocks = yield* calendar.blocksFromAccount(account.id)
+      const many = blocks.count === 1 ? '1 block' : `${blocks.count} blocks`
+      const choice =
+        blocks.count === 0
+          ? 'keep'
+          : yield* answer(
+              askAboutBlocks(
+                'Delete the blocks made from this account’s events?',
+                `At least ${many} on other calendars ${blocks.count === 1 ? 'was' : 'were'} made from events of ${account.email}. Kept blocks stay on their calendars.`,
+              ),
+            )
+      yield* calendar.removeAccount(account.id, choice === 'delete' ? blocks.batch : undefined)
+      yield* refreshAccounts
+    }),
+  )
+
+/** Asks about block deletes that wait for the user. Cancel leaves them waiting, until the next start. */
+const askAboutHeldBlocks = (held: AskedBlocks): Effect.Effect<void> =>
+  settle(
+    Effect.gen(function* () {
+      if (held.count === 0) return
+      const choice = yield* askAboutBlocks(
+        `MyCal wants to delete ${held.count === 1 ? '1 block' : `${held.count} blocks`}`,
+        'Their events were cancelled or declined. Kept blocks become plain events and no longer follow anything.',
+      )
+      if (choice === null) return
+      const left = yield* calendar.answerHeldBlocks(choice, held.batch)
+      if (left > 0) {
+        toast(
+          `MyCal could not check ${left === 1 ? '1 block' : `${left} blocks`}, so ${left === 1 ? 'it stays' : 'they stay'}. It asks again when MyCal starts.`,
+        )
+      }
+    }),
   )
 
 const requestMacAccess: Effect.Effect<void> = settle(
@@ -855,5 +904,6 @@ run(
       if (sources.calendars().length === 0 && macAccess === 'notDetermined') yield* accountFlow(true)
     }
     yield* noticeMacRemoval
+    yield* askAboutHeldBlocks(yield* calendar.heldBlocks())
   }),
 )

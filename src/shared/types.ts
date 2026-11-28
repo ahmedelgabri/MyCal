@@ -145,8 +145,18 @@ export type EventKey = typeof EventKeySchema.Type
 export const BlockModeSchema = Schema.Literals(['busy', 'details'])
 export type BlockMode = typeof BlockModeSchema.Type
 
+/**
+ * Why MyCal does not update a block now. `changed`: it was changed so that MyCal leaves it alone, such as
+ * by a guest added to it. `failing`: MyCal tried several times and could not.
+ */
+const BlockStopSchema = Schema.Literals(['changed', 'failing'])
+export type BlockStop = typeof BlockStopSchema.Type
 /** A block MyCal made of an event on another calendar, and what it shows. */
-const BlockRefSchema = Schema.Struct({ ...EventKeySchema.fields, mode: BlockModeSchema })
+const BlockRefSchema = Schema.Struct({
+  ...EventKeySchema.fields,
+  mode: BlockModeSchema,
+  stopped: Schema.optional(BlockStopSchema),
+})
 export type BlockRef = typeof BlockRefSchema.Type
 
 export const CalendarEventSchema = Schema.Struct({
@@ -181,6 +191,8 @@ export const CalendarEventSchema = Schema.Struct({
   editable: Schema.Boolean,
   /** An invitation on a calendar of the user's: it cannot be changed, but it can be taken off this calendar. */
   deletable: Schema.optional(Schema.Boolean),
+  /** On a block changed elsewhere: the user organizes it, so deleting it can email its guests. */
+  blockOrganizer: Schema.optional(Schema.Literal(true)),
   /** When only one delete scope is permitted. */
   deleteScope: Schema.optional(Schema.Literals(['this', 'all'])),
   /** A provider-specific version of the resource the user saw. */
@@ -205,8 +217,15 @@ export const CalendarEventSchema = Schema.Struct({
   kind: Schema.optional(Schema.Literals(['outOfOffice', 'focusTime'])),
   /** Set on Google working location entries ("Home", an office). Shown as a label, not as an event. */
   workingLocation: Schema.optional(WorkingLocationSchema),
+  /**
+   * The MyCal tag stored on the event, by field (`v`, `kind`, `cal`, …), as the provider keeps it. The
+   * main process reads it to know blocks made on any Mac; see `src/main/engine/tag.ts`.
+   */
+  tag: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   /** Set when MyCal created this event as a block for another event. */
   blockOf: Schema.optional(EventKeySchema),
+  /** Set on a block MyCal does not update now. */
+  blockStopped: Schema.optional(BlockStopSchema),
   /** Blocks MyCal created for this event on other calendars. */
   blocks: Schema.optional(List(BlockRefSchema)),
 })
@@ -322,6 +341,8 @@ export interface SyncStatus {
   lastSuccess: number | null
   /** What went wrong, in words for the user. Empty when `state` is `ok`. */
   message: string
+  /** How many blocks MyCal could not update for a while: a refused change, or three failed checks in a row. */
+  blocks?: number
 }
 
 /** Where this Mac is, to about 11 km, when macOS lets MyCal know. Used only for the sky's sunrise and sunset. */

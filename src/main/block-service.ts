@@ -10,7 +10,8 @@ import type {
   EventIntent,
   EventKey,
 } from '../shared/types'
-import { blockFields, type LinkStore } from './blocks'
+import { blockFields, type BlockLink, type LinkStore } from './blocks'
+import { isOldLink } from './engine/migrate'
 import { errorMessage, settleEach } from './settle'
 
 /**
@@ -44,7 +45,13 @@ export interface BlockService {
   remove: (block: EventKey, start: string) => Effect.Effect<void, unknown>
 }
 
+/**
+ * The old code, for the links `isOldLink` keeps: the engine (`engine/`) follows every other block by its
+ * tag. Those other links wait in `blocks.json` until the migration tags their blocks.
+ */
 export function createBlockService(links: LinkStore, writerFor: (sourceId: string) => Writer): BlockService {
+  const linksOf = (source: EventKey): Effect.Effect<BlockLink[], StoreFailed> =>
+    links.forSource(source).pipe(Effect.map((found) => found.filter(isOldLink)))
   return {
     create: (source, fields, targetSourceId, mode) =>
       writerFor(targetSourceId)
@@ -58,7 +65,7 @@ export function createBlockService(links: LinkStore, writerFor: (sourceId: strin
     follow: (change) =>
       Effect.gen(function* () {
         // Each block lives on its own calendar, so they can move in parallel.
-        const outcomes = yield* settleEach(yield* links.forSource(change), (link) =>
+        const outcomes = yield* settleEach(yield* linksOf(change), (link) =>
           writerFor(link.target.sourceId).update({
             ...link.target,
             previous: blockFields(change.previous, link.mode),
@@ -80,11 +87,13 @@ export function createBlockService(links: LinkStore, writerFor: (sourceId: strin
 
     forget: (event, start) =>
       Effect.gen(function* () {
-        const outcomes = yield* settleEach(yield* links.forSource(event), ({ target }) =>
+        const outcomes = yield* settleEach(yield* linksOf(event), ({ target }) =>
           writerFor(target.sourceId).delete(target.sourceId, target.id, start, 'this'),
         )
         // A block that is still there stays linked: it is still shown as a block, and "Remove block" deletes it.
-        const left = outcomes.filter((outcome) => !outcome.ok).map((outcome) => outcome.item.target)
+        // So do the links still to be migrated: the migration tags their blocks.
+        const waiting = (yield* links.forSource(event)).filter((link) => !isOldLink(link)).map((link) => link.target)
+        const left = [...outcomes.filter((outcome) => !outcome.ok).map((outcome) => outcome.item.target), ...waiting]
         yield* links.removeEvent(event, left)
         return outcomes.flatMap((outcome) =>
           outcome.ok ? [] : [`A block on another calendar could not be deleted: ${errorMessage(outcome.error)}`],

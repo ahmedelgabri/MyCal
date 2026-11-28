@@ -1,7 +1,7 @@
 import { meetingLink } from '../shared/meeting'
 import { canReplyTo, isICloudSource } from '../shared/sources'
 import type { CalendarChoice, CalendarEvent, ContextMenuItem, InviteReply, WorkingLocation } from '../shared/types'
-import { canDelete } from './editing'
+import { canDelete, isChangedBlock } from './editing'
 
 const SEPARATOR: ContextMenuItem = { separator: true }
 
@@ -49,8 +49,10 @@ export function eventMenu(event: CalendarEvent, context: EventMenuContext): Cont
     })
   }
   items.push(SEPARATOR)
-  if (event.blockOf) items.push({ id: 'remove-block', label: 'Remove block' })
-  else if (context.blockTargets.length > 0) items.push({ id: 'block', label: 'Block on…', icon: 'calendar' })
+  if (event.blockOf) {
+    // A block changed elsewhere is deleted as an event, below.
+    if (!isChangedBlock(event)) items.push({ id: 'remove-block', label: 'Remove block' })
+  } else if (context.blockTargets.length > 0) items.push({ id: 'block', label: 'Block on…', icon: 'calendar' })
   if (canReplyTo(event)) {
     items.push(
       SEPARATOR,
@@ -58,7 +60,7 @@ export function eventMenu(event: CalendarEvent, context: EventMenuContext): Cont
       ...REPLIES.map(({ reply, label }) => ({ id: `reply:${reply}`, label, checked: event.response === reply })),
     )
   }
-  if (canDelete(event) && !event.blockOf)
+  if (canDelete(event) && (!event.blockOf || isChangedBlock(event)))
     items.push(SEPARATOR, {
       id: 'delete',
       label: 'Delete',

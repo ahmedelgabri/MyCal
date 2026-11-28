@@ -64,6 +64,9 @@ export class DesktopFailed extends Data.TaggedError('DesktopFailed')<{ message: 
 /** A file to import could not be read as a calendar; `file` is its name, without the folders. */
 export class ImportFailed extends Data.TaggedError('ImportFailed')<{ file: string; message: string }> {}
 
+/** A block could not be made or removed; the message says why and what is left on the calendar. */
+export class BlockFailed extends Data.TaggedError('BlockFailed')<{ message: string }> {}
+
 /** Every typed failure the window can be sent, by its tag. */
 const SENT_KINDS = {
   HelperFailed,
@@ -85,6 +88,7 @@ const SENT_KINDS = {
   NotAGuest,
   ImportFailed,
   DesktopFailed,
+  BlockFailed,
 }
 
 /**

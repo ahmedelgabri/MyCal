@@ -13,20 +13,23 @@ import { startMs } from '../shared/event-time'
 import { isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
 import { hasText } from '../shared/text'
 import type { CalendarEvent, GoogleClient } from '../shared/types'
-import { createAccountService, type AccountService } from './accounts/service'
+import { createAccountService, googleBlockId, type AccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
 import { makeAlerts } from './alerts'
 import { createBlockService, type BlockService, type Writer } from './block-service'
 import { createLinkStore } from './blocks'
 import { createProblemLog } from './debug-info'
 import { openExternal, realDesktop, recordingDesktop } from './desktop'
-import { makeFeedService } from './feeds/service'
+import { keyText, makeBlockEngine, type BlockEngine } from './engine/engine'
+import type { BlockIO } from './engine/io'
+import { makeFeedService, type FeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
 import { makeEventKit, type EventKit } from './macos/eventkit'
 import { fakeLocator, moduleLocator } from './macos/location'
 import { makeMenuBarEvents } from './menu-bar-events'
-import { createWriteQueue, type PendingWrite } from './pending-writes'
+import { createWriteQueue, type PendingWrite, type QueuedWrite } from './pending-writes'
 import { createProviders } from './providers'
+import { icloudBlockId } from './providers/icloud/client'
 import type { TimeRange } from './providers/types'
 import {
   AccountFile,
@@ -38,6 +41,7 @@ import {
   BlockLinks,
   Blocks,
   DesktopActions,
+  Engine,
   EventDb,
   Feeds,
   GoogleClientFile,
@@ -126,7 +130,7 @@ function writersFor(mac: EventKit, accounts: AccountService): (sourceId: string)
     create: (sourceId, fields) => accounts.createEvent(sourceId, fields),
     // Google keeps an event's ID when it moves.
     update: (change) => accounts.updateEvent(change).pipe(Effect.as(change.id)),
-    delete: (sourceId, id, _start, scope) => accounts.deleteEvent(sourceId, id, scope),
+    delete: (sourceId, id, _start, scope) => Effect.asVoid(accounts.deleteEvent(sourceId, id, scope)),
     // Google keeps an event's ID when it moves to another calendar.
     move: (event, _start, targetSourceId) =>
       accounts.moveEvent(event.sourceId, event.id, targetSourceId, event.revision).pipe(Effect.as(event.id)),
@@ -139,9 +143,10 @@ function writersFor(mac: EventKit, accounts: AccountService): (sourceId: string)
         .blockRevision(change.sourceId, change.id)
         .pipe(Effect.flatMap((revision) => accountWriter.update({ ...change, revision }))),
     delete: (sourceId, id, _start, scope) =>
-      accounts
-        .blockRevision(sourceId, id)
-        .pipe(Effect.flatMap((revision) => accounts.deleteEvent(sourceId, id, scope, undefined, revision))),
+      accounts.blockRevision(sourceId, id).pipe(
+        Effect.flatMap((revision) => accounts.deleteEvent(sourceId, id, scope, undefined, revision)),
+        Effect.asVoid,
+      ),
   }
   return (sourceId) => (isMacSource(sourceId) ? macWriter : isICloudSource(sourceId) ? icloudWriter : accountWriter)
 }
@@ -152,24 +157,50 @@ function writersFor(mac: EventKit, accounts: AccountService): (sourceId: string)
  */
 const eventIdOf = (tempId: string): string => tempId.replace(/^pending-/u, '').replaceAll('-', '')
 
-/** Sends one queued write to its account. Blocks follow once the account has the change. */
+/**
+ * Sends one queued write to its account. Once the account has the change, the engine checks the event's
+ * blocks; the old code still moves the blocks on calendars of this Mac.
+ */
 const performWith =
-  (accounts: AccountService, blocks: BlockService, signals: SignalHub) =>
+  (accounts: AccountService, blocks: BlockService, engine: BlockEngine, signals: SignalHub) =>
   (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
-      if (write.icloud !== undefined) yield* accounts.sendICloudWrite(write, keep)
-      else if (write.kind === 'create') {
+      // Whether the account itself confirmed a delete held to the event MyCal means; only then do its blocks
+      // go with it. One whose result was only read back, as after a restart, leaves them to the normal check.
+      let held = false
+      // A queued iCloud write goes only to the UID and revision in its journal.
+      if (write.icloud !== undefined) {
+        held = yield* accounts.sendICloudWrite(write, keep)
+      } else if (write.kind === 'create') {
         yield* accounts.createEvent(write.sourceId, write.fields, eventIdOf(write.tempId))
       } else if (write.kind === 'update') {
         yield* accounts.updateEvent(write.change, {
           ...(write.series === undefined ? {} : { kept: write.series }),
           keep: (series) => keep({ ...write, series }),
         })
-      } else yield* accounts.deleteEvent(write.sourceId, write.id, write.scope, write.notifyGuests)
+      } else {
+        held = yield* accounts.deleteEvent(
+          write.sourceId,
+          write.id,
+          write.scope,
+          write.notifyGuests,
+          undefined,
+          write.uid,
+        )
+      }
 
-      if (write.kind === 'update') signals.emit('notice', yield* blocks.follow(write.change))
+      if (write.kind === 'update') {
+        signals.emit('notice', yield* blocks.follow(write.change))
+        yield* engine.originalChanged({ sourceId: write.change.sourceId, id: write.change.id }, 'changed')
+      }
       if (write.kind === 'delete') {
         signals.emit('notice', yield* blocks.forget({ sourceId: write.sourceId, id: write.id }, write.start))
+        // The UID the write itself was held to: for iCloud, the journal's.
+        const uid = write.icloud?.uid ?? write.uid
+        yield* engine.originalChanged({ sourceId: write.sourceId, id: write.id }, 'deleted', {
+          scope: write.scope,
+          ...(held && uid !== undefined ? { uid } : {}),
+        })
       }
     })
 
@@ -247,6 +278,63 @@ const writersLayer = Layer.effect(
   }),
 )
 
+const followed = (sourceId: string): boolean => !isMacSource(sourceId) && !isFeedSource(sourceId)
+
+/** What the engine asks of the calendars: those of Google and iCloud accounts. */
+function blockIO(accounts: AccountService, feeds: FeedService): BlockIO {
+  // Calendars on this Mac and from links keep the old way; the engine never reads them.
+  const elsewhere = { kind: 'unknown', reason: 'not a Google or iCloud calendar' } as const
+  return {
+    readBlock: (key) => (followed(key.sourceId) ? accounts.blockFacts(key) : Effect.succeed(elsewhere)),
+    readOriginal: (key) => (followed(key.sourceId) ? accounts.originalFacts(key) : Effect.succeed(elsewhere)),
+    write: (key, write, etag) => accounts.writeBlock(key, write, etag),
+    create: (sourceId, uid, fields, tag) => accounts.createBlock(sourceId, uid, fields, tag),
+    blockId: (sourceId, uid) => (isICloudSource(sourceId) ? icloudBlockId(uid) : googleBlockId(uid)),
+    sourceIds: () =>
+      Effect.all([accounts.sourceIds(), feeds.list().pipe(Effect.map((listed) => listed.map((feed) => feed.id)))]).pipe(
+        Effect.map(([own, linked]) => [...own, ...linked]),
+        Effect.orElseSucceed(() => []),
+      ),
+  }
+}
+
+/** The event a queued write changes. A failed iCloud write waits for the user to dismiss it, not to be sent. */
+function waitingEvent({ write }: QueuedWrite): string[] {
+  if (write.icloud?.failure !== undefined) return []
+  if (write.kind === 'update') return [keyText(write.change)]
+  return write.kind === 'delete' ? [keyText(write)] : []
+}
+
+const engineLayer = Layer.effect(
+  Engine,
+  Effect.gen(function* () {
+    const store = yield* EventDb
+    const signals = yield* Signals
+    return makeBlockEngine({
+      io: blockIO(yield* Accounts, yield* Feeds),
+      store: store.blocks,
+      links: yield* BlockLinks,
+      events: store,
+      // Read from the store, not the queue, which needs the engine itself.
+      queued: () =>
+        store.pendingWrites().pipe(
+          Effect.map((queued) => new Set(queued.flatMap(waitingEvent))),
+          Effect.orElseSucceed(() => new Set<string>()),
+        ),
+      problems: yield* Problems,
+      onHeld: (held) => {
+        signals.emit('blocksHeld', held)
+      },
+      onFailing: (count) => {
+        signals.emit('blocksFailing', count)
+      },
+      onStopped: () => {
+        signals.emit('eventsChanged')
+      },
+    })
+  }),
+)
+
 const blocksLayer = Layer.effect(
   Blocks,
   Effect.gen(function* () {
@@ -263,9 +351,11 @@ const writesLayer = Layer.effect(
     const problems = yield* Problems
     return createWriteQueue({
       store: yield* EventDb,
-      perform: performWith(yield* Accounts, yield* Blocks, signals),
+      perform: performWith(yield* Accounts, yield* Blocks, yield* Engine, signals),
+      // The queue hands the event to the engine only once its own row is gone, so the engine does not wait for it.
       onSettled: () => {
         signals.emit('eventsChanged')
+        signals.emit('blocksDue')
       },
       onRefused: (message) => {
         problems.add(`Change refused: ${message}`)
@@ -282,12 +372,13 @@ const heldEventsReader = Effect.gen(function* () {
   const feeds = yield* Feeds
   const writes = yield* Writes
   const links = yield* BlockLinks
+  const engine = yield* Engine
   return (range: TimeRange): Effect.Effect<CalendarEvent[], unknown> =>
     Effect.gen(function* () {
       const stored = yield* accounts.storedEvents(range)
       const { events: onMac } = yield* mac.events(range)
       const { events: fromFeeds } = yield* feeds.events(range)
-      return yield* asShown(writes, links, [...stored, ...onMac, ...fromFeeds])
+      return yield* asShown(writes, links, engine, [...stored, ...onMac, ...fromFeeds])
     })
 })
 
@@ -372,7 +463,7 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, 
     Layer.provideMerge(alertsLayer),
     Layer.provideMerge(Layer.effect(HeldEvents, heldEventsReader)),
     Layer.provideMerge(writesLayer),
-    Layer.provideMerge(blocksLayer),
+    Layer.provideMerge(Layer.mergeAll(blocksLayer, engineLayer)),
     Layer.provideMerge(writersLayer),
     Layer.provideMerge(Layer.mergeAll(accountsLayer(testMode), feedsLayer(testMode))),
     Layer.provideMerge(providers),

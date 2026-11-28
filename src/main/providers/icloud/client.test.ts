@@ -447,7 +447,9 @@ it('keeps the original recurrence key across DST and moved exceptions, and delet
   expect(moved.id).toBe(`${name}/2027-03-31T07:00:00.000Z`)
   await run(client.update(own.id, rename(normal, 'Edited one')))
   const refreshed = (await read()).find(({ id }) => id === moved.id)
-  await run(client.delete(own.id, moved.id, 'this', undefined, refreshed?.revision))
+  // The answer is lost: the read-back shows the exclusion, but iCloud did not acknowledge the write.
+  fake.state.loseWrite = true
+  expect(await run(client.delete(own.id, moved.id, 'this', undefined, refreshed?.revision))).toBe(false)
   expect((await read()).map(({ title }) => title)).toEqual(['Same start', 'Edited one', 'Daily in Berlin'])
   expect(fake.resources.get(name)?.body).toContain('EXDATE;TZID=Europe/Berlin:20270331T090000')
   expect(fake.writes.every(({ method }) => method === 'PUT')).toBe(true)
@@ -600,4 +602,30 @@ it('moves with a source precondition and no overwrite, and checks both calendars
   expect(fake.resources.has('one.ics')).toBe(false)
   expect(fake.resources.get('archive/one.ics')?.body).toContain('SUMMARY:Source')
   expect(fake.writes.map(({ method }) => method)).toEqual(['MOVE', 'MOVE'])
+})
+
+/** A weekly series of four, from 25 November at 09:00. */
+const weekly = (...extra: string[]): string =>
+  icsEvent(
+    'weekly-uid',
+    'Weekly',
+    '2026-11-25T09:00:00Z',
+    '2026-11-25T10:00:00Z',
+    'RRULE:FREQ=WEEKLY;COUNT=4',
+    ...extra,
+  )
+
+it('reads an occurrence the series skips as cancelled, and one it no longer makes for another reason as unknown', async () => {
+  const { fake, client, own } = await setup()
+  const slot = '2026-12-02T09:00:00.000Z'
+  const read = async (): Promise<string> => (await run(client.originalFacts(own.id, own.id, `weekly.ics/${slot}`))).kind
+  fake.set('weekly.ics', weekly())
+  expect(await read()).toBe('found')
+  fake.set('weekly.ics', weekly('EXDATE:20261202T090000Z'))
+  expect(await read()).toBe('cancelled')
+  // The whole series moved half an hour: that occurrence is not made any more, but nobody cancelled it.
+  fake.set('weekly.ics', weekly().replace('DTSTART:20261125T090000Z', 'DTSTART:20261125T093000Z'))
+  expect(await read()).toBe('unknown')
+  // Not there at all: deleted, or no longer shared; until the real-account checks tell them apart, unknown.
+  expect((await run(client.originalFacts(own.id, own.id, 'gone.ics'))).kind).toBe('unknown')
 })

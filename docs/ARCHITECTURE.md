@@ -6,6 +6,7 @@ MyCal is an Electron app with two processes. The **main process** owns every acc
 - [Main process](#main-process)
 - [Window](#window)
 - [How the main flows work](#how-the-main-flows-work)
+- [Blocks that follow their event](#blocks-that-follow-their-event)
 - [What is stored where](#what-is-stored-where)
 - [Security](#security)
 - [Test mode](#test-mode)
@@ -29,7 +30,8 @@ flowchart LR
     accounts["Accounts<br>tokens, sync, people, contacts"]
     queue["Write queue"]
     feeds["Calendars from links"]
-    blocks["Blocks"]
+    engine["Block engine<br>tags, checks, guard"]
+    blocks["Old block links<br>Mac calendars, iCal links"]
     alerts["Notifications"]
     store[("events.db<br>SQLite")]
     files[("JSON files<br>accounts, blocks, prefs")]
@@ -46,8 +48,10 @@ flowchart LR
   ui --> preload
   grid --> feed --> preload
   preload <--> ipc
-  ipc --> accounts & queue & feeds & blocks & alerts
-  queue --> accounts
+  ipc --> accounts & queue & feeds & engine & blocks & alerts
+  queue --> accounts & engine
+  engine --> accounts
+  engine <--> store
   accounts <--> store
   feeds <--> store
   queue <--> store
@@ -87,14 +91,16 @@ flowchart TB
   queue["pending-writes.ts<br>write queue"]
   feeds["feeds/<br>service.ts, ics.ts, import.ts"]
   eventkit["macos/eventkit.ts<br>runs the helper"]
+  engine["engine/<br>tags, reads, decide,<br>guard, migration"]
   blocks["blocks.ts, block-service.ts"]
   alerts["alerts.ts, notifier.ts,<br>reminders.ts"]
   other["menu.ts, brand.ts, updates.ts,<br>import-files.ts, debug-info.ts,<br>desktop.ts, google-client.ts"]
 
-  ipc --> service & queue & feeds & eventkit & blocks & alerts & other
+  ipc --> service & queue & feeds & eventkit & engine & blocks & alerts & other
+  engine --> service & eventstore & blocks
   service --> accstore & oauth & google & eventstore
   oauth --> loop
-  queue --> service & eventstore
+  queue --> service & eventstore & engine
   feeds --> eventstore
   blocks --> service & eventkit
   alerts --> service & eventkit & feeds
@@ -113,7 +119,8 @@ flowchart TB
 | `feeds/` | Calendars from iCal links: fetch (https only, 30 s, 25 MB), parse with ical.js, keep the text, refresh on a timer. `import.ts` reads `.ics` files for File > Import. |
 | `macos/eventkit.ts` | Runs the Swift helper (`native/eventkit-helper`) for each command: JSON in on stdin or argv, JSON out on stdout. A long-lived `watch` child reports changes in macOS Calendar. Mac events are never stored. |
 | `macos/location.ts` | Loads the location module (`native/location`) and asks it for the status and the place. Test mode asks the fake helper instead. |
-| `blocks.ts`, `block-service.ts` | A block is a copy of an event on another calendar that holds the time, as "Busy" or with the details. The links between event and block are in `blocks.json`; the block follows its event when MyCal moves or deletes it. |
+| `engine/` | Makes each block follow its original, whatever app changed it. A block is a copy of an event on another calendar that holds the time, as "Busy" or with the details, and carries a tag that names its original. See [Blocks that follow their event](#blocks-that-follow-their-event). |
+| `blocks.ts`, `block-service.ts` | The old way: links between event and block in `blocks.json`, followed only when MyCal changes the event. Still used for blocks that involve a calendar on this Mac, until those go (#233), and for blocks of events from iCal links. `annotateBlocks` marks blocks for the window, from the tags and from these links. |
 | `alerts.ts`, `notifier.ts`, `reminders.ts` | Notifications: plans a timer for each alert in the next minutes, reads the event again just before it, and shows a macOS notification with a Join button for a meeting link. |
 | `menu.ts`, `brand.ts` | The app menu with keys the user can change; the Dock icon and the menu bar icon. |
 | `updates.ts` | Compares the version with the cask in the Homebrew tap. Installs nothing. |
@@ -240,14 +247,14 @@ sequenceDiagram
 
 - **When the queue tries again:** every 30 s, when an account answers again, after sign-in, when the Mac wakes, at ⌘R, before MyCal quits (at most 5 s), and at the next start.
 - **Calendars on this Mac** do not use the queue: the helper writes the change at once.
-- **Blocks follow.** After an edit or a delete, `block-service.ts` moves or deletes the event's blocks.
+- **Blocks follow.** Once the queue has removed a sent write, the engine checks that event's blocks at once. A delete the user made is not counted by the mass-delete guard.
 
 ### Staying in sync
 
 | Timer (main process) | Every | What it does |
 | --- | --- | --- |
 | Fill the store | 30 min | Google events from 3 months back to 12 months ahead, when the last fill is 6 h old or more |
-| Sync changes | 60 s | Only what changed, with each calendar's sync token |
+| Sync changes | 60 s, and when the window gets the focus (unless a sync ran with the window in front in the last 30 s) | Only what changed, with each calendar's sync token; then a pass of the block engine. An iCloud calendar is asked every 5 min, and every 60 s while the window has the focus; after a failed poll it waits longer in both cases |
 | Send waiting writes | 30 s | The write queue |
 | Calendars from links | 15 min, or as set | Fetch each link again |
 | Plan alerts | 60 s | The notification timers |
@@ -272,6 +279,72 @@ The window also reloads every minute while it can be seen, and when the Mac come
 2. Each alert due in the next 10 minutes gets a timer. 20 s before it, the event is read again; at the time, MyCal checks that it is still due and shows the notification.
 3. A click opens the window on the event. The plan is made again every minute, after every change to events, and when Settings change.
 
+## Blocks that follow their event
+
+A block follows its original whatever app or person changed the original: Google Calendar, iCloud, another Mac, the organizer. `docs/DECISIONS.md` (2026-11-28) has the rules and what was accepted; `src/main/engine/` has the code. It covers Google and direct iCloud calendars; blocks that involve a calendar on this Mac, or of an event from an iCal link, keep the links of `blocks.json`.
+
+### The tag
+
+Each block carries a tag on the event itself: Google keeps it in the event's private extended properties (`mycal-v`, `mycal-cal`, …), iCloud as `X-MYCAL-*` properties next to `X-MYCAL-BLOCK:1`. `engine/tag.ts` reads and writes it. Any Mac that sees the tag knows and follows the block.
+
+| Field            | What it holds                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| `cal`            | A hash of the original's calendar (its source ID), so a shared calendar shows no address   |
+| `id`             | The original's event ID                                                                    |
+| `uidh`           | A hash of the original's iCalendar UID: a reused ID with another event is not the original |
+| `slot`, `series` | Which occurrence of which series; empty for a single event                                 |
+| `mode`           | `busy` or `details`                                                                        |
+| `src`            | The original's version the block was written from                                          |
+
+### What `events.db` keeps
+
+| Table | What it holds |
+| --- | --- |
+| `block_seen` | What MyCal last saw of each block, and when to check it next. It also lists the blocks MyCal knows, apart from the stored events, so a block or original out of the kept range is still checked |
+| `block_deletes` | Deletes that wait for the user, that may have gone (read back at the next check), and those sent in the last day, for the guard |
+| `block_records` | The tag a link of `blocks.json` is getting, so a restart knows its own tag |
+
+### A check
+
+```mermaid
+sequenceDiagram
+  participant T as Timer or queue
+  participant E as Engine
+  participant S as events.db
+  participant B as Block's calendar
+  participant O as Original's calendar
+  T->>E: pass (after a sync, or a change the user made)
+  E->>S: new tagged events; blocks due or whose stored copies changed
+  loop each, least recently checked first, within a budget of reads
+    E->>B: read the block
+    E->>O: read the original by its ID
+    E->>E: decide (pure)
+    alt update
+      E->>B: write with If-Match
+    else delete
+      E->>E: keep for the guard
+    end
+  end
+  E->>E: guard: hold many deletes, or send them
+  E->>B: delete with If-Match
+```
+
+- **Reads.** `engine/reads.ts` judges what a provider answered. A block that is not a plain single event without guests, or whose tag is not valid, is unmanaged. An original that cannot be read, or whose UID or occurrence does not match the tag, is unknown, and unknown never leads to a write. Each provider decides which answers mean "deleted" (`googleBlockFacts` and `googleOriginalFacts` in `providers/google.ts`, `blockFacts` and `originalFacts` in `providers/icloud/client.ts`).
+- **`decide`** (`engine/decide.ts`) maps the two reads to an action: nothing, wait, update, delete, or only note what was seen. It is pure and tested for every case.
+- **Writes.** Every write sends the block's version from the read (`If-Match`). A refusal or an unclear answer is planned again from new reads, never sent again with a newer version.
+- **The user's own deletes.** The window sends the UID of the event it showed, and the delete is held to it: on Google MyCal reads the event first, refuses when it has another UID, and deletes only that version; iCloud deletes only that UID at the revision shown. A delete without that UID is refused, also one queued by a version that did not keep it. When the account itself confirms such a delete (a result only read back, as after a restart or a lost answer, does not count, nor does a Google answer other than 204), MyCal deletes that event's blocks at once, as part of the user's act and outside the guard: each is read afresh and deleted only while its tag names that event, by UID (for a whole series, any of its occurrences), and the user did not choose to keep it. Nothing is remembered for later; a block that cannot be reached then stays. An answer to an invitation removes nothing by itself: the blocks are checked first at the next pass, each from its own occurrence, as one of a series can have its own answer.
+- **The guard** (`engine/guard.ts`). Too many deletes in one check, or in a day, are held, and the window asks "Delete them" or "Keep them". The answer carries a fingerprint of the blocks it was asked about, so it never applies to others. "Keep them" is recorded on this Mac for each block and its original: MyCal never proposes that delete again, whether or not it could take the tag off. "Delete them" reads each block again; one it cannot read stays held, the window says so, and the question comes back at the next start, not at once.
+- **Fair.** A block whose calendar does not answer is asked again later and goes to the back, so it holds back no other.
+- **One at a time.** One lock covers checks, "Block on…", "Remove block", moves, the answers to a hold and removing an account.
+
+### Operations outside a check
+
+- **"Remove block"** names the original the window showed; nothing is deleted when the block is bound to another one now.
+- **"Block on…"** reads the original, makes the block under a chosen ID without overwriting, and reads it back: only the exact tag there makes it a block. A create is never sent again; when MyCal cannot confirm it, it says so. The list of an event's blocks comes from the engine's own record, so a block outside the dates on screen is in it and is not made twice.
+- **A move made in MyCal** to another calendar of the account runs under the lock: once the account confirms it, each block follows when the event at the new place has the same UID. This is tried once. A block whose write is refused then stays bound to the old place, and is deleted at a later check if the old place answers "cancelled"; the user makes it again with "Block on…".
+- **The migration** (`engine/migrate.ts`) tags each block of `blocks.json` once, at the start of a check, and retires its link. A link whose event cannot be identified stays as it was: shown as a block, removable, not followed.
+- **Removing an account** asks about the blocks made from its events. When the user chooses to delete them, the fingerprint must match, and each is read again and deleted only while it is still bound to that account.
+
 ## What is stored where
 
 All files are in `~/Library/Application Support/MyCal/`.
@@ -280,8 +353,8 @@ All files are in `~/Library/Application Support/MyCal/`.
 | --- | --- | --- |
 | `accounts.json` (mode 600) | Google and iCloud accounts and their credentials | Refresh tokens and app-specific passwords |
 | `google-client.json` (mode 600) | The user's own Google client ID and secret | Yes |
-| `events.db` (SQLite, WAL) | Google events and the ranges held, calendar lists, sync tokens, the write queue, links' text, contacts' names and addresses, and a few main-process settings (people, contact suggestions, link refresh) | Only the links' address (`feeds.secret_url`) |
-| `blocks.json` | Which block belongs to which event | No |
+| `events.db` (SQLite, WAL) | Google and iCloud events and the ranges held, calendar lists, sync tokens, the write queue, links' text, contacts' names and addresses, what the block engine knows (below), and a few main-process settings (people, contact suggestions, link refresh) | Only the links' address (`feeds.secret_url`) |
+| `blocks.json` | Old links between a block and its event: those that involve a calendar on this Mac or an event from an iCal link, and those whose block has no tag yet | No |
 | `notifications.json` | Notifications on or off, muted calendars | No |
 | `problems.log` | The last 50 problems, with no mail addresses | No |
 | `window-state.json` | The window's size and place | No |

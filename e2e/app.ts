@@ -17,6 +17,11 @@ import type { MacData } from './fake-helper'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 
+interface EventKey {
+  sourceId: string
+  id: string
+}
+
 /** Today at a local time, as an ISO instant, so fixtures land in the week the app opens on. */
 export function today(hours: number, minutes = 0): string {
   const d = new Date()
@@ -135,6 +140,8 @@ interface Fixtures {
   macNotice: boolean
   /** The file the fake helper reads; writing it is a change in macOS Calendar. */
   macFile: string
+  /** `blocks.json` as an older MyCal left it: which event each block was made from. */
+  blockLinks: { source: EventKey; target: EventKey; mode: 'busy' | 'details' }[]
   launchApp: () => Promise<ElectronApplication>
   app: ElectronApplication
   page: Page
@@ -206,6 +213,7 @@ export const test = base.extend<Fixtures>({
   appVersion: [undefined, { option: true }],
   icloudUrl: [undefined, { option: true }],
   macCalendar: [{ status: 'notDetermined', calendars: [], events: [], writes: [] }, { option: true }],
+  blockLinks: [[], { option: true }],
 
   macFile: async ({ macCalendar }, use) => {
     const folder = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-mac-'))
@@ -215,8 +223,9 @@ export const test = base.extend<Fixtures>({
     await rm(folder, { recursive: true, force: true })
   },
 
-  launchApp: async ({ google, hasGoogleClient, macFile, appVersion, icloudUrl }, use) => {
+  launchApp: async ({ google, hasGoogleClient, macFile, appVersion, icloudUrl, blockLinks }, use) => {
     const userData = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-'))
+    if (blockLinks.length > 0) writeFileSync(path.join(userData, 'blocks.json'), JSON.stringify(blockLinks))
     await use(async () =>
       electron.launch({
         args: [ROOT],

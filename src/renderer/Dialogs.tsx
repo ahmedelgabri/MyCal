@@ -85,6 +85,21 @@ export function confirmAction(question: string, action: string, note?: string): 
   ))
 }
 
+/** Asks whether to delete blocks or keep them as plain events. Keep is the main answer: it loses nothing. */
+export function askAboutBlocks(question: string, note: string): Effect.Effect<'delete' | 'keep' | null> {
+  return openPopup<'delete' | 'keep'>((close) => (
+    <Question
+      title={question}
+      description={note}
+      answers={[
+        { label: 'Delete them', value: 'delete', look: 'danger' },
+        { label: 'Keep them', value: 'keep', look: 'primary' },
+      ]}
+      onAnswer={close}
+    />
+  ))
+}
+
 /** Asks for a line of text, or with `several` for a few. Resolves with the trimmed text, or null when cancelled. */
 export function promptText(title: string, label: string, value: string, several = false): Effect.Effect<string | null> {
   return openPopup<string>((close) => (

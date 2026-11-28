@@ -139,12 +139,18 @@ describe('account service without a connection', () => {
   )
 })
 
+/** A service whose only account kind is iCloud, with the stand-in it asks. */
+const withICloud = Effect.gen(function* () {
+  const fake = yield* Effect.acquireRelease(Effect.promise(startFakeICloud), (dav) => Effect.promise(dav.close))
+  const { service } = yield* start({ google: {} as ProviderAdapter }, yield* memoryStore, [], {
+    icloud: { send: fake.fetchDAV },
+  })
+  return { fake, service }
+})
+
 it.effect('polls iCloud on the next sync after reconnect without waiting out the previous backoff', () =>
   Effect.gen(function* () {
-    const fake = yield* Effect.acquireRelease(Effect.promise(startFakeICloud), (dav) => Effect.promise(dav.close))
-    const { service } = yield* start({ google: {} as ProviderAdapter }, yield* memoryStore, [], {
-      icloud: { send: fake.fetchDAV },
-    })
+    const { fake, service } = yield* withICloud
     const { id } = yield* service.connectICloud(EMAIL_ICLOUD, PASSWORD_ICLOUD)
     fake.state.mode = 'revoked'
     yield* service.syncChanges(true)
@@ -159,6 +165,26 @@ it.effect('polls iCloud on the next sync after reconnect without waiting out the
     yield* service.connectICloud(EMAIL_ICLOUD, PASSWORD_ICLOUD, id)
     yield* service.syncChanges()
     expect((yield* service.storedEvents(range)).map(({ title }) => title)).toEqual(['New after reconnect'])
+  }),
+)
+
+it.effect('asks iCloud again after a minute while the window is watched, and after five when it is not', () =>
+  Effect.gen(function* () {
+    const { fake, service } = yield* withICloud
+    yield* service.connectICloud(EMAIL_ICLOUD, PASSWORD_ICLOUD)
+    yield* service.syncChanges()
+    const range = { start: new Date(Date.now() - 60_000), end: new Date(Date.now() + 60_000) }
+    fake.set('external.ics', icsEvent('new-uid', 'Made elsewhere', range.start.toISOString(), range.end.toISOString()))
+    const held = service.storedEvents(range).pipe(Effect.map((events) => events.map(({ title }) => title)))
+
+    yield* Effect.acquireRelease(
+      Effect.sync(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61_000 })),
+      () => Effect.sync(() => vi.useRealTimers()),
+    )
+    yield* service.syncChanges()
+    expect(yield* held).toEqual([])
+    yield* service.syncChanges(false, true)
+    expect(yield* held).toEqual(['Made elsewhere'])
   }),
 )
 

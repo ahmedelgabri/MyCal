@@ -56,6 +56,12 @@ export const SyncLines: Story = {
       <SyncLine status={{ state: 'ok', lastSuccess: AT, message: '' }} refreshing={false} use24Hour onRetry={nothing} />
       <SyncLine status={{ state: 'ok', lastSuccess: AT, message: '' }} refreshing use24Hour onRetry={nothing} />
       <SyncLine
+        status={{ state: 'ok', lastSuccess: AT, message: '', blocks: 2 }}
+        refreshing={false}
+        use24Hour
+        onRetry={nothing}
+      />
+      <SyncLine
         status={{ state: 'offline', lastSuccess: AT, message: 'No connection' }}
         refreshing={false}
         use24Hour

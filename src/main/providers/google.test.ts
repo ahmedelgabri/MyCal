@@ -82,3 +82,31 @@ describe('moving a whole series', () => {
     }),
   )
 })
+
+/** A Google that holds one event and answers its DELETE with `status`. */
+function answering(status: number): void {
+  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) =>
+    init?.method === 'DELETE'
+      ? new Response(status === 204 ? null : '{}', { status })
+      : Response.json({ id: 'standup', iCalUID: 'standup-uid', etag: '"1"' }),
+  )
+}
+
+describe('deleting an event', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const remove = google.deleteEvent('token', 'primary', 'standup', 'this', undefined, 'standup-uid')
+
+  it.effect('counts as done only when Google says the delete is finished', () =>
+    Effect.gen(function* () {
+      answering(204)
+      expect(yield* remove).toBe(true)
+      answering(202)
+      expect(yield* remove).toBe(false)
+      const block = google.deleteIfUnchanged('token', 'primary', 'standup', '"1"')
+      expect((yield* Effect.flip(block))._tag).toBe('BadAnswer')
+    }),
+  )
+})

@@ -28,6 +28,7 @@ import type {
   EditScope,
   EventChange,
   EventFields,
+  EventKey,
   ImportedEvent,
   EventsResult,
   InviteReply,
@@ -38,10 +39,26 @@ import type {
   SyncStatus,
   WorkingLocationChange,
 } from '../../shared/types'
+import { answerOf, type BlockWrite, type WriteAnswer } from '../engine/io'
+import type { BlockFacts, OriginalFacts, Unknown } from '../engine/reads'
+import { googleUntag, type BlockTag } from '../engine/tag'
 import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSet } from '../oauth/oauth'
 import type { PendingWrite } from '../pending-writes'
 import type { Providers } from '../providers'
-import { ICloudWriteNotApplied, openICloud, type ICloudClient, type OrdinaryMutation } from '../providers/icloud/client'
+import {
+  googleBlockBody,
+  googleBlockFacts,
+  googleOriginalFacts,
+  normalizeGoogleEvent,
+  type GoogleEvent,
+} from '../providers/google'
+import {
+  ICloudWriteNotApplied,
+  openICloud,
+  type ICloudClient,
+  type OrdinaryMutation,
+  type Written,
+} from '../providers/icloud/client'
 import type { ICloudError } from '../providers/icloud/dav'
 import type {
   FetchedEvents,
@@ -70,6 +87,9 @@ const retainedRange = (day: Date): TimeRange => ({
   end: new Date(day.getFullYear(), day.getMonth() + FILL.monthsAhead + 1, 1),
 })
 
+/** How often an iCloud calendar is asked for changes while the window has the focus. */
+const WATCHED_POLL_MS = 60_000
+
 const nearRange = (day: Date): TimeRange => ({
   start: new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1),
   end: new Date(day.getFullYear(), day.getMonth(), day.getDate() + 2),
@@ -91,11 +111,20 @@ export interface AccountService {
     id?: string,
     block?: boolean,
   ) => Effect.Effect<CalendarEvent, AccountFailure>
+  /** True when iCloud itself answered that it applied the write; false when only a read showed its result. */
   sendICloudWrite: (
     write: PendingWrite,
     keep: (write: PendingWrite) => Effect.Effect<void>,
-  ) => Effect.Effect<void, AccountFailure>
+  ) => Effect.Effect<boolean, AccountFailure>
   blockRevision: (sourceId: string, eventId: string) => Effect.Effect<string, AccountFailure>
+  /** Every calendar of every account, as source IDs, as last fetched or stored. */
+  sourceIds: () => Effect.Effect<string[], StoreFailed>
+  /** For the block engine (`engine/io.ts`). None of these fail: what cannot be read is unknown. */
+  blockFacts: (key: EventKey) => Effect.Effect<BlockFacts>
+  originalFacts: (key: EventKey) => Effect.Effect<OriginalFacts>
+  writeBlock: (key: EventKey, write: BlockWrite, etag: string) => Effect.Effect<WriteAnswer>
+  /** Makes a block with the ID `blockId` gives; never overwrites one that is there. */
+  createBlock: (sourceId: string, uid: string, fields: EventFields, tag: BlockTag) => Effect.Effect<WriteAnswer>
   importEvent: (sourceId: string, event: ImportedEvent, keepUid: boolean) => Effect.Effect<void, AccountFailure>
   /** `series` keeps where a whole series moves to; see ProviderAdapter.updateEvent. */
   updateEvent: (
@@ -103,13 +132,18 @@ export interface AccountService {
     series?: { kept?: SeriesMove; keep: (move: SeriesMove) => Effect.Effect<void> },
   ) => Effect.Effect<void, AccountFailure>
   setCalendarColor: (sourceId: string, color: string) => Effect.Effect<void, AccountFailure>
+  /**
+   * True when the account itself confirmed a delete held to the event with `uid`: see
+   * ProviderAdapter.deleteEvent and ICloudClient.delete.
+   */
   deleteEvent: (
     sourceId: string,
     eventId: string,
     scope: EditScope,
     notifyGuests?: boolean,
     revision?: string,
-  ) => Effect.Effect<void, AccountFailure>
+    uid?: string,
+  ) => Effect.Effect<boolean, AccountFailure>
   moveEvent: (
     sourceId: string,
     eventId: string,
@@ -175,7 +209,7 @@ export interface AccountService {
    * Asks every calendar that was filled what changed since, and stores it. One small request per
    * calendar, so it can run every minute.
    */
-  syncChanges: (force?: boolean) => Effect.Effect<void, StoreFailed>
+  syncChanges: (force?: boolean, watched?: boolean) => Effect.Effect<void, StoreFailed>
   /** The events the store holds for a range, without asking the accounts. */
   storedEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], StoreFailed>
   /** Fetches one calendar's events for a range now, stores them and returns them. */
@@ -267,6 +301,38 @@ type AccountFailure = AccountError | InvalidInput
 /** What a sign-in in the browser can fail with. */
 type SignInError = AccountError | TokenError | SignInFailed
 
+/**
+ * How a failed read reads to the engine: unknown, never "deleted" (see `googleRead` for Google's 410).
+ * Only "not now" is transient.
+ */
+const engineMiss = (error: unknown): Unknown => {
+  // Only "not now" is transient. An account that stays signed out, or any other failure, gets a result and
+  // backs off: it shows in the sync line and does not hold the pass's deletes.
+  const transient =
+    error instanceof Offline ||
+    (error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status >= 500))
+  return { kind: 'unknown', reason: errorMessage(error), ...(transient ? { transient } : {}) }
+}
+
+/** A block Google answered with, as written and as the stored events keep it. */
+function googleWritten(event: GoogleEvent, calendar: RemoteCalendar, sourceId: string): Written {
+  const fresh = normalizeGoogleEvent(event, sourceId, calendar.writable, calendar.defaultReminders)
+  return {
+    answer: { kind: 'done', ...(event.etag === undefined ? {} : { etag: event.etag }) },
+    ...(fresh === null ? {} : { fresh }),
+  }
+}
+
+/** A write's answer MyCal cannot read is unclear: the engine reads the block back, and sends nothing again. */
+const written = (event: GoogleEvent, calendar: RemoteCalendar, sourceId: string): Effect.Effect<Written, BadAnswer> =>
+  Effect.try({
+    try: () => googleWritten(event, calendar, sourceId),
+    catch: (error) => new BadAnswer({ message: errorMessage(error) }),
+  })
+
+/** The ID a block made from `uid` gets at Google: 32 hex digits, which Google's ID alphabet (0-9, a-v) takes. */
+export const googleBlockId = (uid: string): string => uid.replaceAll('-', '')
+
 /** Starts with the people whose calendars the user saved. */
 export const createAccountService = (
   store: AccountStore,
@@ -306,7 +372,7 @@ function accountService(
   const accessTokens = new Map<string, CachedAccessToken>()
   const icloudSessions = new Map<string, ICloudClient>()
   const icloudRequests = new Map<string, Semaphore.Semaphore>()
-  const dueICloud = new Map<string, { next: number; failures: number }>()
+  const dueICloud = new Map<string, { next: number; failures: number; at?: number }>()
   const polling = new Set<string>()
   const pollMs = icloud?.pollMs ?? 5 * 60_000
   const maxBackoffMs = icloud?.maxBackoffMs ?? Number.POSITIVE_INFINITY
@@ -753,12 +819,16 @@ function accountService(
     account: Account,
     calendar: RemoteCalendar,
     force = false,
+    watched = false,
   ): Effect.Effect<boolean, AccountError> =>
     Effect.gen(function* () {
       const id = calendarSourceId(account.id, calendar.id)
       const last = dueICloud.get(id)
       const now = Date.now()
-      if (!force && (polling.has(id) || (last !== undefined && last.next > now))) return false
+      // While the user looks at the window, a calendar that answered last time is asked sooner. The longer
+      // wait after a failure stays.
+      const due = watched && last?.at !== undefined ? Math.min(last.next, last.at + WATCHED_POLL_MS) : last?.next
+      if (!force && (polling.has(id) || (due !== undefined && due > now))) return false
       if (!force) polling.add(id)
       const today = new Date(now)
       const range = force ? retainedRange(today) : nearRange(today)
@@ -778,7 +848,7 @@ function accountService(
         ),
         Effect.tap(() =>
           Effect.sync(() => {
-            dueICloud.set(id, { next: Date.now() + pollMs, failures: 0 })
+            dueICloud.set(id, { next: Date.now() + pollMs, failures: 0, at: Date.now() })
           }),
         ),
         Effect.ensuring(
@@ -863,6 +933,28 @@ function accountService(
         yield* loadContacts(account)
       }
     })
+
+  /**
+   * One event read for the block engine. Only this read's own 410 says the event was deleted, not one from
+   * finding the calendar or signing in. An answer MyCal cannot read is unknown, for this event only.
+   */
+  const googleRead = <A extends BlockFacts | OriginalFacts>(
+    account: Account,
+    calendarId: string,
+    id: string,
+    judge: (event: GoogleEvent) => A,
+  ): Effect.Effect<A | { kind: 'missing' }, AccountError> =>
+    withToken(account, (token) =>
+      providers.google.getEvent(token, calendarId, id).pipe(
+        Effect.flatMap((event) =>
+          Effect.try({ try: () => judge(event), catch: (error) => new BadAnswer({ message: errorMessage(error) }) }),
+        ),
+        Effect.catchIf(
+          (error) => error instanceof ApiError && error.status === 410,
+          () => Effect.succeed({ kind: 'missing' as const }),
+        ),
+      ),
+    )
 
   const tellIfChanged = (changed: boolean): Effect.Effect<void> =>
     Effect.sync(() => {
@@ -1173,6 +1265,7 @@ function accountService(
               Effect.tapError((error) => (error instanceof ICloudWriteNotApplied ? keep(write) : Effect.void)),
             )
             yield* stored.applyChanges(sourceId, fresh ? [fresh] : [], write.kind === 'delete' ? [write.id] : [])
+            return prepared.sent.acknowledged
           }),
         )
       }),
@@ -1186,6 +1279,105 @@ function accountService(
             (client) => client.blockRevision(calendar.id, eventId),
           ),
         ),
+      ),
+
+    sourceIds: () =>
+      store.list().pipe(
+        Effect.flatMap((accounts) =>
+          Effect.forEach(accounts, (account) =>
+            knownCalendars(account).pipe(
+              // With the people's calendars looked up through it: an event there can be blocked, so it is followed.
+              Effect.map((calendars) =>
+                [...(calendars ?? []), ...peopleOf(account)].map((calendar) =>
+                  calendarSourceId(account.id, calendar.id),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Effect.map((lists) => lists.flat()),
+      ),
+
+    blockFacts: ({ sourceId, id }) =>
+      locate(sourceId).pipe(
+        Effect.flatMap(({ account, calendar }): Effect.Effect<BlockFacts, AccountError> =>
+          account.provider === 'icloud'
+            ? withICloud(account, (client) => client.blockFacts(calendar.id, sourceId, id))
+            : googleRead(account, calendar.id, id, (event) => googleBlockFacts(event, calendar, sourceId)),
+        ),
+        Effect.catch((error) => Effect.succeed(engineMiss(error))),
+      ),
+
+    originalFacts: ({ sourceId, id }) =>
+      locate(sourceId).pipe(
+        Effect.flatMap(({ account, calendar }): Effect.Effect<OriginalFacts, AccountError> =>
+          account.provider === 'icloud'
+            ? withICloud(account, (client) => client.originalFacts(calendar.id, sourceId, id))
+            : googleRead(account, calendar.id, id, (event) => googleOriginalFacts(event, sourceId)),
+        ),
+        Effect.catch((error) => Effect.succeed(engineMiss(error))),
+      ),
+
+    writeBlock: ({ sourceId, id }, write, etag) =>
+      locate(sourceId).pipe(
+        Effect.flatMap(({ account, calendar }) =>
+          exclusive(
+            account.id,
+            account.provider === 'icloud'
+              ? withICloud(account, (client) => client.writeBlock(calendar.id, sourceId, id, write, etag))
+              : withToken(account, (token): Effect.Effect<Written, RequestError> => {
+                  const google = providers.google
+                  if (write.kind === 'delete') {
+                    return google
+                      .deleteIfUnchanged(token, calendar.id, id, etag)
+                      .pipe(Effect.as<Written>({ answer: { kind: 'done' } }))
+                  }
+                  const body =
+                    write.kind === 'update'
+                      ? googleBlockBody(write.fields, write.tag)
+                      : { extendedProperties: { private: googleUntag() } }
+                  return google
+                    .patchIfUnchanged(token, calendar.id, id, body, etag)
+                    .pipe(Effect.flatMap((event) => written(event, calendar, sourceId)))
+                }),
+          ).pipe(
+            Effect.tap(({ answer, fresh }) =>
+              answer.kind === 'done'
+                ? stored
+                    .applyChanges(sourceId, fresh ? [fresh] : [], write.kind === 'delete' ? [id] : [])
+                    .pipe(Effect.flatMap(({ changed }) => tellIfChanged(changed)))
+                : Effect.void,
+            ),
+          ),
+        ),
+        Effect.map(({ answer }) => answer),
+        Effect.catch((error) => Effect.succeed(answerOf(error))),
+      ),
+
+    createBlock: (sourceId, uid, fields, tag) =>
+      locate(sourceId).pipe(
+        Effect.flatMap(({ account, calendar }) =>
+          exclusive(
+            account.id,
+            account.provider === 'icloud'
+              ? withICloud(account, (client) => client.createBlock(calendar.id, sourceId, uid, fields, tag))
+              : withToken(account, (token) =>
+                  providers.google
+                    .insertEvent(token, calendar.id, { id: googleBlockId(uid), ...googleBlockBody(fields, tag) })
+                    .pipe(Effect.flatMap((event) => written(event, calendar, sourceId))),
+                ),
+          ).pipe(
+            Effect.tap(({ fresh }) =>
+              fresh === undefined
+                ? Effect.void
+                : stored
+                    .applyChanges(sourceId, [fresh], [])
+                    .pipe(Effect.flatMap(({ changed }) => tellIfChanged(changed))),
+            ),
+          ),
+        ),
+        Effect.map(({ answer }) => answer),
+        Effect.catch((error) => Effect.succeed(answerOf(error))),
       ),
 
     importEvent: (sourceId, event, keepUid) =>
@@ -1381,14 +1573,14 @@ function accountService(
         )
       }),
 
-    deleteEvent: (sourceId, eventId, scope, notifyGuests, revision) =>
+    deleteEvent: (sourceId, eventId, scope, notifyGuests, revision, uid) =>
       locate(sourceId).pipe(
         Effect.flatMap(({ account, calendar }) =>
           changing(
             account,
             [sourceId],
-            (token) => providers.google.deleteEvent(token, calendar.id, eventId, scope, notifyGuests),
-            (client) => client.delete(calendar.id, eventId, scope, notifyGuests, revision),
+            (token) => providers.google.deleteEvent(token, calendar.id, eventId, scope, notifyGuests, uid),
+            (client) => client.delete(calendar.id, eventId, scope, notifyGuests, revision, uid),
           ),
         ),
       ),
@@ -1434,11 +1626,12 @@ function accountService(
         )
       }),
 
-    syncChanges: (force) =>
+    syncChanges: (force, watched) =>
       everyCalendar((account, calendar) =>
-        (account.provider === 'icloud' ? pollICloud(account, calendar, force) : syncCalendar(account, calendar)).pipe(
-          Effect.catchCause(() => Effect.succeed(false)),
-        ),
+        (account.provider === 'icloud'
+          ? pollICloud(account, calendar, force, watched)
+          : syncCalendar(account, calendar)
+        ).pipe(Effect.catchCause(() => Effect.succeed(false))),
       ),
 
     events: (range) =>

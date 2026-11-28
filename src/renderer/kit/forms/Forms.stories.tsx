@@ -455,6 +455,26 @@ export const RecurringEvent = question('Change recurring event', [
   { label: 'This event', value: 'this', look: 'primary' },
 ])
 
+/** Many blocks would be deleted at once: nothing is deleted until the user answers. Keep is the main answer. */
+export const ManyBlockDeletes = question(
+  'MyCal wants to delete 12 blocks',
+  [
+    { label: 'Delete them', value: 'delete', look: 'danger' },
+    { label: 'Keep them', value: 'keep', look: 'primary' },
+  ],
+  'Their events were cancelled or declined. Kept blocks become plain events and no longer follow anything.',
+)
+
+/** Removing an account that has blocks made from its events, on other calendars. */
+export const BlocksOfARemovedAccount = question(
+  'Delete the blocks made from this account’s events?',
+  [
+    { label: 'Delete them', value: 'delete', look: 'danger' },
+    { label: 'Keep them', value: 'keep', look: 'primary' },
+  ],
+  'At least 3 blocks on other calendars were made from events of lena@studio.example. Kept blocks stay on their calendars.',
+)
+
 /** Deleting a repeating event: the question names it, and one red button deletes what is ticked. */
 export const DeleteRecurringEvent: Story = {
   render: (): JSX.Element => <DeleteRecurring title="Design review" onAnswer={nothing} />,

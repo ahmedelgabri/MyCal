@@ -32,6 +32,13 @@ const REPLIES: { value: InviteReply; label: string }[] = [
   { value: 'declined', label: 'No' },
 ]
 
+/** What a block's details say about following its event. */
+const BLOCK_NOTE = {
+  followed: 'It moves with that event.',
+  changed: 'MyCal does not update it now: it has guests or was changed in another app.',
+  failing: 'MyCal could not update it, and tries again.',
+} as const
+
 const GUEST_CHANGE_NOTE = 'Guests can change this event, but only in Google Calendar.'
 
 interface SourceLabel {
@@ -152,6 +159,9 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
   const blockedOn = [...new Set((event.blocks ?? []).map((b) => b.sourceId))].map(
     (sourceId) => options.describeSource(sourceId).calendar,
   )
+  const stoppedOn = [...new Set((event.blocks ?? []).filter((b) => b.stopped).map((b) => b.sourceId))].map(
+    (sourceId) => options.describeSource(sourceId).calendar,
+  )
   const meeting = meetingLink(event)
   const actions = options.actions(event)
   const openIn = filled(event.url) ? appName(event.sourceId) : undefined
@@ -218,7 +228,7 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
           Join {meeting.app?.name ?? 'meeting'}
         </a>
       )}
-      <Facts event={event} blockedOn={blockedOn} options={options} />
+      <Facts event={event} blockedOn={blockedOn} stoppedOn={stoppedOn} options={options} />
       <Invitation event={event} account={source.account} options={options} />
     </>
   )
@@ -262,10 +272,12 @@ function Invitation({
 function Facts({
   event,
   blockedOn,
+  stoppedOn,
   options,
 }: {
   event: CalendarEvent
   blockedOn: string[]
+  stoppedOn: string[]
   options: DetailsOptions
 }): JSX.Element | null {
   const facts = [
@@ -287,12 +299,14 @@ function Facts({
     ),
     event.blockOf && (
       <InfoLine key="block" icon={<Lines />}>
-        Blocks time for an event on {options.describeSource(event.blockOf.sourceId).calendar}. It moves with that event.
+        Blocks time for an event on {options.describeSource(event.blockOf.sourceId).calendar}.{' '}
+        {BLOCK_NOTE[event.blockStopped ?? 'followed']}
       </InfoLine>
     ),
     !event.blockOf && blockedOn.length > 0 && (
       <InfoLine key="blocked" icon={<Lines />}>
         Blocked on {blockedOn.join(', ')}
+        {stoppedOn.length > 0 && `. MyCal does not update the block on ${stoppedOn.join(', ')} now.`}
       </InfoLine>
     ),
     event.guestsCanModify === true && (

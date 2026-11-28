@@ -8,6 +8,7 @@ import { StoreFailed } from '../../shared/errors'
 import { timeMs } from '../../shared/event-time'
 import { CalendarEventSchema, type CalendarEvent, type Contact } from '../../shared/types'
 import type { ProblemLog } from '../debug-info'
+import { blockStoreOn, blockTables, type BlockStore } from '../engine/store'
 import { PendingWriteSchema, type PendingWrite, type QueuedWrite } from '../pending-writes'
 import { RemoteCalendarSchema, type RemoteCalendar, type TimeRange } from '../providers/types'
 import { errorMessage } from '../settle'
@@ -92,8 +93,10 @@ export interface EventStore {
   setting: (name: string) => StoreEffect<string | null>
   saveSetting: (name: string, value: string) => StoreEffect<void>
   forgetCalendar: (sourceId: string) => StoreEffect<void>
-  /** Removes everything for the calendars of an account. */
+  /** Removes everything for the calendars of an account, blocks on them included. */
   forget: (accountId: string) => StoreEffect<void>
+  /** What the block engine keeps; see `engine/store.ts`. */
+  blocks: BlockStore
 }
 
 const FeedRowSchema = Schema.Struct({
@@ -222,9 +225,9 @@ export const openEventStore = (
   const failed = (error: unknown): StoreFailed => new StoreFailed({ file, message: sqliteText(error) })
   return Effect.gen(function* () {
     const sql = yield* SqliteClient.make({ filename: file })
-    yield* SqliteMigrator.run({ loader: SqliteMigrator.fromRecord({ '1_tables': tables(sql) }) }).pipe(
-      Effect.provideService(SqlClient.SqlClient, sql),
-    )
+    yield* SqliteMigrator.run({
+      loader: SqliteMigrator.fromRecord({ '1_tables': tables(sql), '2_blocks': blockTables(sql) }),
+    }).pipe(Effect.provideService(SqlClient.SqlClient, sql))
     return storeOn(sql, problems, failed)
   }).pipe(Effect.provide(Reactivity.layer), Effect.mapError(failed))
 }
@@ -334,6 +337,7 @@ function storeOn(
     })
 
   return {
+    blocks: blockStoreOn(sql, problems, stored),
     cachedEvent: (sourceId, id) =>
       stored(
         sql`SELECT rowid, data AS event FROM events WHERE source_id = ${sourceId} AND id = ${id}`.pipe(
@@ -624,6 +628,9 @@ function storeOn(
               sql`DELETE FROM sync_tokens WHERE source_id LIKE ${ofAccount(accountId)} ESCAPE '\\'`,
               sql`DELETE FROM calendars WHERE account_id = ${accountId}`,
               sql`DELETE FROM settings WHERE name LIKE ${`icloud-snapshot:${ofAccount(accountId)}`} ESCAPE '\\'`,
+              ...['block_seen', 'block_deletes'].map(
+                (table) => sql`DELETE FROM ${sql(table)} WHERE source_id LIKE ${ofAccount(accountId)} ESCAPE '\\'`,
+              ),
             ],
             { discard: true },
           ),

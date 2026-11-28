@@ -98,7 +98,8 @@ button.sync-status:hover {
   background: #33b679;
 }
 
-[data-state='offline'] .sync-dot {
+[data-state='offline'] .sync-dot,
+[data-blocks] .sync-dot {
   background: #f6bf26;
 }
 

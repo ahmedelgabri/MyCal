@@ -49,6 +49,8 @@ export interface LinkStore {
   forSource: (source: EventKey) => Effect.Effect<BlockLink[], StoreFailed>
   /** Drops every link that has this event as original or as block, except the links to the blocks in `keep`. */
   removeEvent: (key: EventKey, keep?: EventKey[]) => Effect.Effect<void, StoreFailed>
+  /** Drops this one link, once its block carries a tag. */
+  retire: (link: BlockLink) => Effect.Effect<void, StoreFailed>
   /** Drops the links to and from the calendars of an account that was removed. */
   removeAccount: (accountId: string) => Effect.Effect<void, StoreFailed>
   /** After the original moved to another calendar, its blocks stay linked to it. */
@@ -68,6 +70,8 @@ export function createLinkStore(file: string): LinkStore {
       const kept = (l: BlockLink): boolean => keep.some((target) => sameKey(l.target, target))
       return update((links) => links.filter((l) => kept(l) || (!sameKey(l.source, key) && !sameKey(l.target, key))))
     },
+    retire: (link) =>
+      update((links) => links.filter((l) => !(sameKey(l.source, link.source) && sameKey(l.target, link.target)))),
     removeAccount: (accountId) => {
       const of = (key: EventKey): boolean => key.sourceId.startsWith(`${accountId}/`)
       return update((links) => links.filter((l) => !of(l.source) && !of(l.target)))

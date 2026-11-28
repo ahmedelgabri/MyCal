@@ -270,6 +270,22 @@
   );
 }
 
+/* A block MyCal does not update now, or the event it is of: the amber dot of the sync line, in the corner. */
+.is-stopped.is-stopped .ev-title {
+  padding-inline-end: 12px;
+}
+
+.is-stopped.is-stopped::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f6bf26;
+}
+
 /* Working location ("Home", an office): a quiet label at the top of the day, not an event card. */
 .is-working-location.is-working-location {
   min-height: 0;

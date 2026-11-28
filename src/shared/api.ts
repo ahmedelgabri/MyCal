@@ -52,12 +52,42 @@ import type {
 } from './types'
 
 /** What the window asks the main process for, as `window.calendar`. A failure rejects with its typed error. */
+/** Blocks the user is asked about: how many, and a fingerprint the answer carries, so it applies to those only. */
+export interface AskedBlocks {
+  count: number
+  batch: string
+}
+
+/**
+ * The original a block was shown for, when the user removes the block: its key, and its UID (from the
+ * original) or the UID's hash (from the block's tag), so a block bound to another event since is left alone.
+ */
+const BlockOriginSchema = Schema.Struct({
+  ...EventKeySchema.fields,
+  uid: Schema.optional(Schema.String),
+  uidh: Schema.optional(Schema.String),
+})
+export type BlockOrigin = typeof BlockOriginSchema.Type
+
 export interface CalendarApi {
   /** Accounts with their calendars. Fetches each account's calendar list from its provider. */
   listAccounts(): Promise<AccountsResult>
   addAccount(provider: Provider): Promise<Account>
   connectICloud(email: string, password: string, reconnectId?: string): Promise<Account>
-  removeAccount(id: string): Promise<void>
+  /**
+   * Removes an account from this Mac. With `deleteBlocks`, the `batch` of `blocksFromAccount` the user
+   * answered, first deletes those blocks; a notice says how many could not be deleted.
+   */
+  removeAccount(id: string, deleteBlocks?: string): Promise<void>
+  /** The blocks made from the account's events that MyCal knows (there may be more), to ask about. */
+  blocksFromAccount(id: string): Promise<AskedBlocks>
+  /** The block deletes that wait for the user's answer. */
+  heldBlocks(): Promise<AskedBlocks>
+  /** The user's answer to "MyCal wants to delete N blocks", for the `batch` that question named. */
+  /** Answers how many blocks MyCal could not check, and so left waiting. */
+  answerHeldBlocks(choice: 'delete' | 'keep', batch: string): Promise<number>
+  /** Block deletes wait for the user's answer. */
+  onHeldBlocks(listener: (held: AskedBlocks) => void): void
   /** Signs in again to an account that is signed out. Opens the browser; resolves when the sign-in is done. */
   reconnectAccount(id: string): Promise<void>
   /** Opens the page of the sign-in that waits in the browser once more, for the user who lost it. */
@@ -78,6 +108,8 @@ export interface CalendarApi {
     scope: EditScope,
     notifyGuests?: boolean,
     revision?: string,
+    /** The UID of the event as the window showed it: the delete goes only to that event. */
+    uid?: string,
   ): Promise<string[]>
   /**
    * Shows another person's calendar next to the user's, by its mail address. Without sharing, Google
@@ -133,7 +165,8 @@ export interface CalendarApi {
   moveEvent(event: EventIntent, start: string, targetSourceId: string): Promise<void>
   /** Creates a linked block for `source` on another calendar. */
   blockEvent(source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode): Promise<void>
-  removeBlock(block: EventKey, start: string): Promise<void>
+  /** `of`: the original the window showed the block for; nothing is deleted when it is bound to another now. */
+  removeBlock(block: EventKey, start: string, of?: BlockOrigin): Promise<void>
   macCalendars(): Promise<MacCalendars>
   /** Shows the macOS permission prompt the first time; later calls only report the status. */
   requestMacAccess(): Promise<MacCalendars>
@@ -234,6 +267,10 @@ export const channels = {
   addAccount: 'accounts:add',
   connectICloud: 'accounts:connect-icloud',
   removeAccount: 'accounts:remove',
+  blocksFromAccount: 'accounts:blocks-from',
+  heldBlocks: 'blocks:held',
+  answerHeldBlocks: 'blocks:answer-held',
+  onHeldBlocks: 'blocks:held-changed',
   reconnectAccount: 'accounts:reconnect',
   onAccountsChanged: 'accounts:changed',
   events: 'events:range',
@@ -328,14 +365,25 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   listAccounts: args(),
   addAccount: args(ProviderSchema),
   connectICloud: args(Text, Text, Schema.optional(Text)),
-  removeAccount: args(Text),
+  removeAccount: args(Text, Schema.optional(Text)),
+  blocksFromAccount: args(Text),
+  heldBlocks: args(),
+  answerHeldBlocks: args(Schema.Literals(['delete', 'keep']), Text),
   reconnectAccount: args(Text),
   reopenSignIn: args(),
   events: args(Text, Text),
   createEvent: args(Text, EventFieldsSchema),
   updateEvent: args(EventChangeSchema),
   dismissWriteIssue: args(Count),
-  deleteEvent: args(Text, Text, Text, EditScopeSchema, Schema.optional(Flag), Schema.optional(Text)),
+  deleteEvent: args(
+    Text,
+    Text,
+    Text,
+    EditScopeSchema,
+    Schema.optional(Flag),
+    Schema.optional(Text),
+    Schema.optional(Text),
+  ),
   lookUpPerson: args(Text, Flag),
   removePerson: args(Text),
   savePerson: args(Text),
@@ -360,7 +408,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   respond: args(EventIntentSchema, InviteReplySchema, EditScopeSchema, Schema.optional(Text)),
   moveEvent: args(EventIntentSchema, Text, Text),
   blockEvent: args(EventKeySchema, EventFieldsSchema, Text, BlockModeSchema),
-  removeBlock: args(EventKeySchema, Text),
+  removeBlock: args(EventKeySchema, Text, Schema.optional(BlockOriginSchema)),
   macCalendars: args(),
   requestMacAccess: args(),
   openMacPrivacySettings: args(),

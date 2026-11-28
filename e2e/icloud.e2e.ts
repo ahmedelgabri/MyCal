@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { ElectronApplication, Page } from '@playwright/test'
 
 import type { CalendarApi } from '../src/shared/api'
+import type { EventFields } from '../src/shared/types'
 import {
   installE2eCalendar,
   accountFlow,
@@ -15,6 +16,7 @@ import {
   desktop,
   DAY_NUMBER,
   deleteEvent,
+  EMAIL,
   eventDetails,
   expect,
   MAC_HOME,
@@ -22,6 +24,7 @@ import {
   openEditEvent,
   openNewEvent,
   pick,
+  settingsAt,
   signIn,
   test as base,
   timedEvent,
@@ -548,26 +551,35 @@ test('polls with no window and opens the occurrence from its alert', async ({ ap
   await expect(eventDetails(reopened).getByRole('heading', { name: 'Reminder from direct iCloud' })).toBeVisible()
 })
 
-test('follows a Google event on a direct iCloud block and leaves a changed block untouched', async ({ page, dav }) => {
-  await signIn(page)
-  const setup = await page.evaluate(
-    async ({ email, password, start, end }) => {
+/** Connects the iCloud account and blocks Google's "Standup" on its first writable calendar. */
+const blockStandupOnICloud = async (
+  page: Page,
+  mode: 'busy' | 'details',
+): Promise<{ sourceId: string; id: string; previous: EventFields }> =>
+  page.evaluate(
+    async ({ email, password, start, end, as }) => {
       await window.e2eCalendar.connectICloud(email, password)
       const { accounts } = await window.e2eCalendar.listAccounts()
       const target = accounts
         .find((account) => account.provider === 'icloud')
         ?.calendars.find((calendar) => calendar.writable)
       const { events } = await window.e2eCalendar.events(start, end)
-      const original = events.find((event) => event.title === 'Standup')
-      // oxlint-disable-next-line vitest/no-conditional-in-test -- Fixture assertion inside a page callback.
+      const original = events.find((event) => event.id === 'standup')
       if (!target || !original) throw new Error('Missing fixture calendars')
       const { id, sourceId, title, busy, allDay, start: from, end: until } = original
       const previous = { title, busy, allDay, start: from, end: until }
-      await window.e2eCalendar.blockEvent({ sourceId, id }, previous, target.id, 'details')
+      await window.e2eCalendar.blockEvent({ sourceId, id }, previous, target.id, as)
       return { sourceId, id, previous }
     },
-    { email: EMAIL_ICLOUD, password: PASSWORD_ICLOUD, start: today(0), end: today(23) },
+    { email: EMAIL_ICLOUD, password: PASSWORD_ICLOUD, start: today(0), end: today(23), as: mode },
   )
+
+test('follows a Google event on a direct iCloud block, and leaves the block alone once it is a meeting', async ({
+  page,
+  dav,
+}) => {
+  await signIn(page)
+  const setup = await blockStandupOnICloud(page, 'details')
   const block = [...dav.resources][0]
   assert.ok(block, 'No block was created')
   const [name] = block
@@ -591,7 +603,31 @@ test('follows a Google event on a direct iCloud block and leaves a changed block
     ),
   )
   await update('Renamed meeting', { ...setup.previous, title: 'Moved standup' })
-  await expect(page.locator('#toast')).toContainText('could not follow')
+  // Sync and the engine run each second in a test: a few turns, and the block is still as it was.
+  await page.waitForTimeout(3000)
   expect(dav.writes).toHaveLength(2)
   expect(dav.resources.get(name)?.body).toContain('SUMMARY:Moved standup')
+})
+
+test('asks about the blocks made from an account’s events when the account is removed, and deletes them', async ({
+  app,
+  page,
+  dav,
+}) => {
+  await signIn(page)
+  await blockStandupOnICloud(page, 'busy')
+  await expect.poll(() => dav.resources.size).toBe(1)
+
+  await clickMenuItem(app, 'settings')
+  const settings = await settingsAt(page, 'Accounts')
+  await settings.getByRole('button', { name: `Sign out: ${EMAIL}` }).click()
+  await page
+    .getByRole('dialog', { name: `Remove ${EMAIL} from this computer?` })
+    .getByRole('button', { name: 'Remove' })
+    .click()
+  const question = page.getByRole('dialog', { name: 'Delete the blocks made from this account’s events?' })
+  await expect(question).toContainText(`At least 1 block on other calendars was made from events of ${EMAIL}.`)
+  await question.getByRole('button', { name: 'Delete them' }).click()
+  await expect.poll(() => dav.resources.size).toBe(0)
+  await expect(settings).not.toContainText(`Sign out: ${EMAIL}`)
 })

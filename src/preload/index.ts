@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
-import { channels, type CalendarApi, type CalendarBridge } from '../shared/api'
+import { channels, type AskedBlocks, type CalendarApi, type CalendarBridge } from '../shared/api'
 import type { SyncStatus } from '../shared/types'
 
 type Method = keyof CalendarApi
@@ -20,7 +20,15 @@ const api: CalendarBridge = {
   listAccounts: async () => invoke('listAccounts'),
   addAccount: async (provider) => invoke('addAccount', provider),
   connectICloud: async (email, password, reconnectId) => invoke('connectICloud', email, password, reconnectId),
-  removeAccount: async (id) => invoke('removeAccount', id),
+  removeAccount: async (id, deleteBlocks) => invoke('removeAccount', id, deleteBlocks),
+  blocksFromAccount: async (id) => invoke('blocksFromAccount', id),
+  heldBlocks: async () => invoke('heldBlocks'),
+  answerHeldBlocks: async (choice, batch) => invoke('answerHeldBlocks', choice, batch),
+  onHeldBlocks: (listener) => {
+    ipcRenderer.on(channels.onHeldBlocks, (_event, held: AskedBlocks) => {
+      listener(held)
+    })
+  },
   reconnectAccount: async (id) => invoke('reconnectAccount', id),
   onAccountsChanged: (listener) => {
     ipcRenderer.on(channels.onAccountsChanged, () => {
@@ -31,8 +39,8 @@ const api: CalendarBridge = {
   createEvent: async (sourceId, fields) => invoke('createEvent', sourceId, fields),
   updateEvent: async (change) => invoke('updateEvent', change),
   dismissWriteIssue: async (key) => invoke('dismissWriteIssue', key),
-  deleteEvent: async (sourceId, id, start, scope, notifyGuests, revision) =>
-    invoke('deleteEvent', sourceId, id, start, scope, notifyGuests, revision),
+  deleteEvent: async (sourceId, id, start, scope, notifyGuests, revision, uid) =>
+    invoke('deleteEvent', sourceId, id, start, scope, notifyGuests, revision, uid),
   repeatOf: async (event, start) => invoke('repeatOf', event, start),
   lookUpPerson: async (address, saved) => invoke('lookUpPerson', address, saved),
   removePerson: async (sourceId) => invoke('removePerson', sourceId),
@@ -64,7 +72,7 @@ const api: CalendarBridge = {
   respond: async (event, reply, scope, note) => invoke('respond', event, reply, scope, note),
   blockEvent: async (source, fields, targetSourceId, mode) =>
     invoke('blockEvent', source, fields, targetSourceId, mode),
-  removeBlock: async (block, start) => invoke('removeBlock', block, start),
+  removeBlock: async (block, start, of) => invoke('removeBlock', block, start, of),
   macCalendars: async () => invoke('macCalendars'),
   requestMacAccess: async () => invoke('requestMacAccess'),
   openMacPrivacySettings: async () => invoke('openMacPrivacySettings'),

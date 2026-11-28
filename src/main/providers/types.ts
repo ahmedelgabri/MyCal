@@ -26,6 +26,7 @@ import type {
 } from '../../shared/types'
 import type { OAuthClient } from '../oauth/oauth'
 import { errorMessage } from '../settle'
+import type { GoogleEvent } from './google'
 
 export interface TimeRange {
   start: Date
@@ -122,14 +123,19 @@ export interface ProviderAdapter {
     calendarIds: string[],
     span: { start: string; end: string },
   ): Request<Map<string, boolean>>
-  /** `notifyGuests` has the provider email the guests that the event is cancelled. */
+  /**
+   * `notifyGuests` has the provider email the guests that the event is cancelled. With `uid`, the event
+   * (for a series, its first event) is read first: it must still be the one with that UID, and the delete
+   * goes only if it has not changed since that read. True when the delete was held to that UID.
+   */
   deleteEvent(
     accessToken: string,
     calendarId: string,
     eventId: string,
     scope: EditScope,
     notifyGuests?: boolean,
-  ): Request<void>
+    uid?: string,
+  ): Request<boolean>
   setCalendarColor(accessToken: string, calendarId: string, color: string): Request<void>
   setWorkingLocation(
     accessToken: string,
@@ -147,6 +153,19 @@ export interface ProviderAdapter {
   ): Request<void>
   /** Moves an event to another calendar of the same account; it keeps its ID. */
   moveEvent(accessToken: string, calendarId: string, eventId: string, targetCalendarId: string): Request<void>
+  /** One event as Google keeps it, cancelled ones included, for the block engine. */
+  getEvent(accessToken: string, calendarId: string, eventId: string): Request<GoogleEvent>
+  /** Changes an event only if it is still at `etag`; Google answers 412 otherwise. */
+  patchIfUnchanged(
+    accessToken: string,
+    calendarId: string,
+    eventId: string,
+    body: Record<string, unknown>,
+    etag: string,
+  ): Request<GoogleEvent>
+  deleteIfUnchanged(accessToken: string, calendarId: string, eventId: string, etag: string): Request<void>
+  /** Makes an event with the ID in `body`; Google answers 409 when the ID is taken. */
+  insertEvent(accessToken: string, calendarId: string, body: Record<string, unknown>): Request<GoogleEvent>
 }
 
 /**

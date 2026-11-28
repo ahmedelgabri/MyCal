@@ -46,6 +46,8 @@ export const PendingWriteSchema = Schema.Union([
     scope: EditScopeSchema,
     notifyGuests: Schema.optional(Schema.Boolean),
     revision: Schema.optional(Schema.String),
+    /** The event's UID as MyCal held it, so its blocks know which event the user deleted. */
+    uid: Schema.optional(Schema.String),
     icloud: iCloudJournal,
   }),
 ])
@@ -138,6 +140,10 @@ function sameBase(write: Exclude<PendingWrite, { kind: 'create' }>, event: Calen
   return event.uid === write.icloud.uid && event.revision === revision && event.scheduling === false && !event.recurring
 }
 
+/** A delete that does not say which event the window showed is refused: the ID may hold another event by now. */
+export const unidentified = (): ApiError =>
+  new ApiError({ status: 412, message: 'MyCal cannot tell which event this was. Open it and delete it again.' })
+
 /**
  * Whether a failed write can succeed later as it is: the account is signed out, its token was refused,
  * or Google is busy or failing for a while. Anything else is a refusal, and the change is undone.
@@ -193,7 +199,11 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
   const send = ({ key, write }: QueuedWrite): Effect.Effect<Sent, StoreFailed> =>
     // `keep` runs in the middle of a request, which goes on only once the write is stored. A store that
     // fails then ends the request, as a throw did.
-    perform(write, (kept) => store.replacePendingWrite(key, kept).pipe(Effect.orDie)).pipe(
+    (write.kind === 'delete' && (write.uid === undefined || (write.icloud ?? write).uid !== write.uid)
+      ? // Queued by a version that did not keep the UID, or that queued a journal for another event.
+        Effect.fail(unidentified())
+      : perform(write, (kept) => store.replacePendingWrite(key, kept).pipe(Effect.orDie))
+    ).pipe(
       Effect.as<Sent>('settled'),
       // Whatever went wrong on the way, a throw as well, decides what happens to the write.
       Effect.catchCause((cause) => {

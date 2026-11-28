@@ -11,7 +11,8 @@ const LABELS: Record<SyncStatus['state'], string> = {
 
 /**
  * The line at the bottom of the sidebar that says whether MyCal reaches the accounts. Without a
- * connection it says so and from when the events on screen are. A click asks the accounts again.
+ * connection it says so and from when the events on screen are; with blocks that keep failing, how many.
+ * A click asks the accounts again.
  */
 export function SyncLine({
   status,
@@ -27,16 +28,32 @@ export function SyncLine({
 }): JSX.Element {
   const { state, lastSuccess, message } = status
   const since = lastSuccess === null ? null : formatTime(new Date(lastSuccess), use24Hour)
+  // A problem with an account comes first: blocks cannot be updated without it anyway.
+  const blocks = state === 'ok' ? (status.blocks ?? 0) : 0
+  const blocksText = blocks === 1 ? '1 block' : `${blocks} blocks`
   const detail =
-    state === 'ok' ? since !== null && `Updated ${since}` : since === null ? 'Saved events' : `Events as of ${since}`
+    blocks > 0
+      ? `${blocksText} not updated`
+      : state === 'ok'
+        ? since !== null && `Updated ${since}`
+        : since === null
+          ? 'Saved events'
+          : `Events as of ${since}`
+  const title =
+    blocks > 0
+      ? `MyCal could not update ${blocksText}. Click to try again.`
+      : state === 'ok'
+        ? 'Refresh'
+        : `${message}. Click to try again.`
   return (
     <button
       type="button"
       className="sync-status"
       id="sync-status"
       data-state={state}
+      data-blocks={blocks > 0 ? '' : undefined}
       aria-busy={refreshing}
-      title={state === 'ok' ? 'Refresh' : `${message}. Click to try again.`}
+      title={title}
       onClick={onRetry}
     >
       <span className="sync-dot" />

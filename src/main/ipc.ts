@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Cause, Context, Effect, Exit, Fiber, ManagedRuntime, Schema, Scope, Semaphore } from 'effect'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, type OpenDialogOptions } from 'electron'
 
-import { channels, REQUEST_ARGS, type Answer, type CalendarApi, type Request } from '../shared/api'
+import { channels, REQUEST_ARGS, type Answer, type BlockOrigin, type CalendarApi, type Request } from '../shared/api'
 import type { CommandCalendar } from '../shared/commands'
 import { DesktopFailed, InvalidInput, NotSupported, sendable, StoreFailed } from '../shared/errors'
 import { canMoveBetween, isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
@@ -28,6 +28,7 @@ import type {
   MenuBarPrefs,
   PlaceSuggestion,
   Provider,
+  SyncStatus,
   WorkingLocationChange,
 } from '../shared/types'
 import { MAX_SUGGESTIONS } from './accounts/service'
@@ -35,12 +36,14 @@ import { setDockIcon } from './brand'
 import { makeCommandLine } from './command-line'
 import { serveCommands } from './command-server'
 import { debugReport } from './debug-info'
+import { isOldLink } from './engine/migrate'
+import { hashOf } from './engine/tag'
 import { openedLink } from './event-links'
 import { importOf, openedFile, readImportFile, takeOpenedFile } from './import-files'
 import { mainLayer } from './layers'
 import { occurrenceId, type HelperError } from './macos/eventkit'
 import { help, installMenu } from './menu'
-import { withPendingWrites, type PendingWrite } from './pending-writes'
+import { unidentified, withPendingWrites, type PendingWrite } from './pending-writes'
 import { strong } from './providers/icloud/resource'
 import {
   Accounts,
@@ -51,6 +54,7 @@ import {
   BlockLinks,
   Blocks,
   DesktopActions,
+  Engine,
   EventDb,
   every,
   Feeds,
@@ -85,6 +89,8 @@ const MAC_PRIVACY_SETTINGS = 'x-apple.systempreferences:com.apple.preference.sec
 const FILL_CHECK_MS = 30 * 60 * 1000
 /** How often MyCal asks the accounts what changed. */
 const SYNC_MS = 60_000
+/** A window that gets the focus asks at once, unless MyCal asked with the window in front less than this ago. */
+const FOCUS_SYNC_FLOOR_MS = 30_000
 /** Tests change the fake Google server and expect MyCal to follow within the time a test waits. */
 const TEST_SYNC_MS = 1000
 const CONTACTS_CHECK_MS = 60 * 60 * 1000
@@ -145,6 +151,7 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
     const accounts = Context.get(services, Accounts)
     const writerFor = Context.get(services, Writers)
     const blocks = Context.get(services, Blocks)
+    const engine = Context.get(services, Engine)
     const writes = Context.get(services, Writes)
     const feeds = Context.get(services, Feeds)
     const alerts = Context.get(services, AlertTimers)
@@ -193,8 +200,17 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
     signals.on('accountsChanged', () => {
       send(channels.onAccountsChanged)
     })
+    // The sync line says when blocks keep failing, as long as the accounts answer.
+    let failingBlocks = 0
+    const withBlocks = (status: SyncStatus): SyncStatus =>
+      failingBlocks === 0 ? status : { ...status, blocks: failingBlocks }
+    signals.on('blocksFailing', (count) => {
+      if (count === failingBlocks) return
+      failingBlocks = count
+      send(channels.onSyncStatus, withBlocks(accounts.syncStatus()))
+    })
     signals.on('syncStatus', (status) => {
-      send(channels.onSyncStatus, status)
+      send(channels.onSyncStatus, withBlocks(status))
       if (status.state !== 'ok') problems.add(`Sync ${status.state}: ${status.message}`)
       // An account answered again: send what the user changed in the meantime.
       if (status.state === 'ok') background(writes.drain)
@@ -203,6 +219,14 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
       send(channels.onFeedsChanged)
     })
     signals.on('notice', notice)
+    // Blocks follow after every sync, change sent or link fetched; a pass that has nothing to do reads nothing.
+    const followBlocks = (): void => {
+      background(engine.pass)
+    }
+    signals.on('blocksDue', followBlocks)
+    signals.on('blocksHeld', (count) => {
+      send(channels.onHeldBlocks, count)
+    })
     signals.on('showEvent', () => {
       openWindow()
       // A window that is open asks for the event now; one that just opened asks when it has loaded.
@@ -228,7 +252,18 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
     runtime.runFork(every(FILL_CHECK_MS, fill))
     // Between fills, each calendar is asked only for what changed. That keeps events made elsewhere, and
     // their alerts, current while MyCal has no window.
-    runtime.runFork(every(testMode ? TEST_SYNC_MS : SYNC_MS, accounts.syncChanges()))
+    // Counted from the last sync made with the window in front: one made in the background leaves iCloud out.
+    let watchedAt = 0
+    // With the window in front, iCloud is asked as often as Google: the user is looking.
+    const syncAccounts = Effect.suspend(() => {
+      const watched = BrowserWindow.getFocusedWindow() !== null
+      if (watched) watchedAt = Date.now()
+      return accounts.syncChanges(false, watched).pipe(Effect.andThen(engine.pass))
+    })
+    runtime.runFork(every(testMode ? TEST_SYNC_MS : SYNC_MS, syncAccounts))
+    app.on('browser-window-focus', () => {
+      if (Date.now() - watchedAt >= FOCUS_SYNC_FLOOR_MS) background(syncAccounts)
+    })
     handle('listAccounts', () => accounts.list().pipe(Effect.tap(() => Effect.sync(fillStore))))
     handle('addAccount', (provider: Provider) => accounts.add(provider))
     const afterReconnect = (): void => {
@@ -241,13 +276,23 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
         .connectICloud(email, password, reconnectId)
         .pipe(Effect.tap(() => Effect.sync(reconnectId === undefined ? fillStore : afterReconnect))),
     )
-    handle('removeAccount', (id: string) =>
+    handle('blocksFromAccount', (id: string) => engine.blocksFrom(id))
+    handle('removeAccount', (id: string, deleteBlocks?: string) =>
       Effect.gen(function* () {
-        yield* accounts.remove(id)
-        yield* writes.forget(id)
-        yield* links.removeAccount(id)
+        // What waits for the account goes first, so no block is deleted from an event that is about to change.
+        yield* writes.drain
+        // No block is written while the account goes: a check that runs is waited for, and none starts.
+        const left = yield* engine.removeAccount(
+          id,
+          deleteBlocks === undefined ? null : { batch: deleteBlocks },
+          Effect.all([accounts.remove(id), writes.forget(id), links.removeAccount(id)], { discard: true }),
+        )
+        if (left > 0)
+          notice([`${left === 1 ? '1 block' : `${left} blocks`} could not be deleted and stay on their calendars.`])
       }),
     )
+    handle('heldBlocks', () => engine.held)
+    handle('answerHeldBlocks', (choice: 'delete' | 'keep', batch: string) => engine.answerHold(choice, batch))
     handle('reconnectAccount', (id: string) =>
       accounts.reconnect(id).pipe(Effect.tap(() => Effect.sync(afterReconnect))),
     )
@@ -262,8 +307,8 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
     handle('requestMacAccess', () => mac.requestAccess().pipe(Effect.tap(() => watchMac)))
     handle('openMacPrivacySettings', () => desktop.open(MAC_PRIVACY_SETTINGS))
 
-    // Writes left from the last run, and a retry for those that wait for a connection.
-    background(writes.drain)
+    // Writes left from the last run, and a retry for those that wait for a connection; then the blocks follow.
+    background(writes.drain.pipe(Effect.andThen(engine.pass)))
 
     // A delete that waits for "Undo", and the changes in the queue, go out before MyCal quits. A slow or
     // missing connection holds the quit for a few seconds at most; what is left goes out at the next start.
@@ -300,6 +345,8 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
         ],
         { concurrency: 'unbounded', discard: true },
       )
+      // Asked for by hand, or after a sleep: the blocks that failed do not wait out their time.
+      background(engine.retry)
     })
     powerMonitor.on('resume', () => {
       background(catchUp)
@@ -352,6 +399,29 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
           return { uid: event.uid, title: event.title }
         }),
       )
+
+    /**
+     * A change the user made directly, not through the queue, that the account has: the old code moves
+     * blocks on this Mac's calendars, and the engine checks the others now.
+     */
+    const changedHere = (
+      event: EventKey,
+      how: 'changed' | 'deleted',
+      legacy: Effect.Effect<string[], StoreFailed>,
+      of?: { scope?: EditScope; uid?: string },
+    ): Effect.Effect<string[], StoreFailed> =>
+      Effect.gen(function* () {
+        const warnings = yield* legacy
+        yield* engine.originalChanged({ sourceId: event.sourceId, id: event.id }, how, of)
+        followBlocks()
+        return warnings
+      })
+
+    /** The UID of an event as MyCal holds it, for telling its blocks which event the user acted on. */
+    const heldUid = (sourceId: string, id: string): Effect.Effect<{ uid?: string }, StoreFailed> =>
+      eventStore
+        .cachedEvent(sourceId, id)
+        .pipe(Effect.map((event) => (event?.uid === undefined ? {} : { uid: event.uid })))
 
     handle('dismissWriteIssue', (key) => writes.dismissIssue(key))
     handle('createEvent', (sourceId: string, fields: EventFields) =>
@@ -459,7 +529,7 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
               : null
           if (base === null) {
             yield* accounts.updateEvent(change)
-            return yield* blocks.follow(change)
+            return yield* changedHere(change, 'changed', blocks.follow(change))
           }
           yield* writes.add({ kind: 'update', change, icloud: base })
           return []
@@ -480,17 +550,33 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
     )
     handle(
       'deleteEvent',
-      (sourceId: string, id: string, start: string, scope: EditScope, notifyGuests?: boolean, revision?: string) =>
+      (
+        sourceId: string,
+        id: string,
+        start: string,
+        scope: EditScope,
+        notifyGuests?: boolean,
+        revision?: string,
+        shownUid?: string,
+      ) =>
         Effect.gen(function* () {
           if (isMacSource(sourceId)) {
             yield* mac.deleteEvent(id, start, scope)
             return yield* blocks.forget({ sourceId, id }, start)
           }
+          if (shownUid === undefined) return yield* unidentified()
           const direct = isICloudSource(sourceId)
-          const icloud = direct && notifyGuests !== true ? yield* iCloudBase(sourceId, id, revision, 'delete') : null
+          // The UID of the event the window showed: the delete is held to it, and so are its blocks.
+          const uid = { uid: shownUid }
+          const base = direct && notifyGuests !== true ? yield* iCloudBase(sourceId, id, revision, 'delete') : null
+          // What MyCal holds is another event than the one shown: not queued; the account decides.
+          const icloud = base?.uid === shownUid ? base : null
           if (direct && icloud === null) {
-            yield* accounts.deleteEvent(sourceId, id, scope, notifyGuests, revision)
-            return yield* blocks.forget({ sourceId, id }, start)
+            const held = yield* accounts.deleteEvent(sourceId, id, scope, notifyGuests, revision, shownUid)
+            return yield* changedHere({ sourceId, id }, 'deleted', blocks.forget({ sourceId, id }, start), {
+              scope,
+              ...(held ? uid : {}),
+            })
           }
           yield* writes.add({
             kind: 'delete',
@@ -500,6 +586,7 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
             scope,
             ...(notifyGuests === true ? { notifyGuests } : {}),
             ...(icloud === null ? {} : { icloud, revision }),
+            ...uid,
           })
           return []
         }),
@@ -603,7 +690,16 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
         return Effect.fail(
           new NotSupported({ message: 'macOS does not let apps answer invitations. Answer in Calendar.' }),
         )
-      const replyNow = accounts.respond(event.sourceId, event.id, reply, scope, note, event.revision)
+      const replyNow = heldUid(event.sourceId, event.id).pipe(
+        Effect.flatMap((uid) =>
+          // An answer never removes blocks by itself: each block's own occurrence is read, since one of a
+          // series can have its own answer. The UID only says which blocks to check first.
+          accounts
+            .respond(event.sourceId, event.id, reply, scope, note, event.revision)
+            .pipe(Effect.andThen(changedHere(event, 'changed', Effect.succeed([]), { scope, ...uid }))),
+        ),
+        Effect.asVoid,
+      )
       return isICloudSource(event.sourceId) ? replyNow : writes.drain.pipe(Effect.andThen(replyNow))
     })
     handle('moveEvent', (event: EventIntent, start: string, targetSourceId: string) =>
@@ -614,17 +710,47 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
           })
         }
         if (!isICloudSource(event.sourceId)) yield* writes.drain
-        const id = yield* writerFor(event.sourceId).move(event, start, targetSourceId)
-        // The editor changes the time first, and that gave a Mac event a new ID, the one its blocks are linked by.
-        const current = isMacSource(event.sourceId) ? { ...event, id: occurrenceId(event.id, start) } : event
-        return yield* links.renameSource(current, { sourceId: targetSourceId, id })
+        if (isMacSource(event.sourceId)) {
+          const id = yield* writerFor(event.sourceId).move(event, start, targetSourceId)
+          // The editor changes the time first, and that gave a Mac event a new ID, the one its blocks are linked by.
+          const current = { ...event, id: occurrenceId(event.id, start) }
+          return yield* links.renameSource(current, { sourceId: targetSourceId, id })
+        }
+        // Google and iCloud keep the event's ID when it moves. Blocks on this Mac's calendars keep their link.
+        const to = { sourceId: targetSourceId, id: event.id }
+        yield* engine.move(event, to, writerFor(event.sourceId).move(event, start, targetSourceId))
+        yield* links.renameSource(event, to)
       }),
     )
+    // A block that involves a calendar on this Mac, or of an event from a link, is linked in `blocks.json`
+    // and follows only what MyCal changes; any other is tagged and follows changes made anywhere.
     handle('blockEvent', (source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>
-      writes.drain.pipe(Effect.andThen(blocks.create(source, fields, targetSourceId, mode))),
+      writes.drain.pipe(
+        Effect.andThen(
+          isOldLink({ source, target: { sourceId: targetSourceId, id: '' }, mode })
+            ? blocks.create(source, fields, targetSourceId, mode)
+            : engine.create(source, targetSourceId, mode),
+        ),
+      ),
     )
-    handle('removeBlock', (block: EventKey, start: string) =>
-      writes.drain.pipe(Effect.andThen(blocks.remove(block, start))),
+    handle('removeBlock', (block: EventKey, start: string, of?: BlockOrigin) =>
+      Effect.gen(function* () {
+        yield* writes.drain
+        const link = (yield* links.list()).find(
+          ({ target }) => target.sourceId === block.sourceId && target.id === block.id,
+        )
+        if (link === undefined) {
+          const uidh = of?.uidh ?? (of?.uid === undefined ? undefined : hashOf('uid', of.uid))
+          return yield* engine.remove(
+            block,
+            of && { sourceId: of.sourceId, id: of.id, ...(uidh === undefined ? {} : { uidh }) },
+          )
+        }
+        if (isOldLink(link)) return yield* blocks.remove(block, start)
+        // A link not tagged yet: deleted only while it is still an untagged plain event.
+        yield* engine.removeUntagged(block)
+        yield* links.removeEvent(block)
+      }),
     )
 
     handle('setMenuShortcuts', (keys: Record<string, string>) =>
@@ -716,7 +842,7 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
     help.reportProblem = () => {
       background(desktop.open(NEW_ISSUE_URL))
     }
-    handle('syncStatus', () => Effect.sync(() => accounts.syncStatus()))
+    handle('syncStatus', () => Effect.sync(() => withBlocks(accounts.syncStatus())))
     handle('googleClient', () => googleClient.status())
     handle('saveGoogleClient', (client: GoogleClient | null) => googleClient.save(client))
     handle('copyText', (text: string) => desktop.copy(text))
@@ -747,6 +873,7 @@ export const registerIpc = (testMode: TestMode | null, openWindow: () => void): 
           events: yield* asShown(
             writes,
             links,
+            engine,
             results.flatMap((r) => r.events),
           ),
           errors: [...results.flatMap((r) => r.errors), ...(yield* writes.issues())],

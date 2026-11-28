@@ -2,6 +2,14 @@
 
 Choices that shape MyCal, with the reasons. Newest first.
 
+## 2026-12-03: A move made in MyCal rebinds its blocks once, with no retry
+
+**Decision.** When the user moves an event to another calendar in MyCal, each block is bound to the new place one time, right after the move. If that write is refused, MyCal does not remember the move and does not try again. The block stays bound to the old place; if the account answers "cancelled" there at a later check, the block is deleted, and the user makes it again with "Block on…".
+
+**Why.** A remembered destination was built and taken out again. It is state on one Mac about a move that every Mac acts on: a review found that it could overwrite a newer binding, lose a second move, and let the picker make a second block, and the other Mac still deleted the block. Closing those needs the block bound before the event moves, which lets a block's calendar refuse an ordinary move. A move between calendars is rare, and the loss is one block that takes one click to make again.
+
+**Revisit when.** Moves between calendars become common, or a block lost this way is reported.
+
 ## 2026-11-28: Blocks follow changes made anywhere, through a lean local engine
 
 **Decision.** A block carries a tag on the event itself, and an engine in the main process makes each block follow its original, whatever app or person changed the original. It covers Google and direct iCloud calendars, as originals and as the calendars blocks are on. Blocks that involve a calendar on this Mac, or of an event from an iCal link, keep the old `blocks.json` code: they follow only changes made in MyCal.
@@ -24,6 +32,8 @@ Choices that shape MyCal, with the reasons. Newest first.
 **Trust.** Any Mac follows any valid tag. Someone who can edit a shared calendar could point a Details block at another of the user's events and have its details copied there. Neither Google nor iCloud can protect one event from the calendar's editors, and the user's shared calendars are edited by the user alone in practice. A rule that let only the Mac that made a Details block write it was tried and dropped: with two laptops, a block made on one did not follow while that one was closed.
 
 **The mass-delete guard.** When one check would delete more than 10 blocks, or 3 or more that are over a quarter of the blocks MyCal follows, or more than 10 in 24 hours (deletes that wait for an answer count), MyCal holds the deletes and asks "Delete them" or "Keep them". The quarter counts only from 3 deletes, so a user with few blocks is not asked about each cancel. The answer applies to the blocks the question named, each read again first. Updates are never held. "Keep them" is kept on this Mac for each block and its original, so that delete is never proposed again; MyCal also takes the tag off, so no other Mac proposes it, and if that fails the other Mac may ask once more. A delete the user makes in MyCal, once the account confirms it for that very event, removes its blocks at once, outside the guard. A "no" does not: its blocks are checked like any other, each from its own occurrence, and count toward the guard.
+
+**Failures.** A block that MyCal could not update three times in a row shows in the sync line, as long as the accounts answer.
 
 **Why lean.** A first version had a saved pass that counted unanswered checks as possible deletes, a journal for moves, a per-Mac right to write details, and links to iCal events. Two reviews found that those parts caused most of the problems, for cases the user rarely meets: one user, two laptops, originals that move or are cancelled, blocks almost never deleted by hand.
 

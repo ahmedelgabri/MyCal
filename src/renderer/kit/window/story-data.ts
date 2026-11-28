@@ -289,6 +289,18 @@ export const KINDS: Kind[] = [
     }),
   ),
   kind(
+    'Block not updated',
+    'A block MyCal does not move with its event now: an amber dot, as in the sync line.',
+    timed({
+      day: 24,
+      from: 14,
+      to: 15,
+      title: 'Busy',
+      color: GREY,
+      more: { blockOf: { sourceId: HOME, id: 'dentist' }, blockStopped: 'changed' },
+    }),
+  ),
+  kind(
     'Being saved',
     'A change the account has not confirmed yet: washed out.',
     timed({ day: 22, from: 14, to: 15, title: 'Dentist', color: RED, more: { pending: true } }),

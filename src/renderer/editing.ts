@@ -405,6 +405,9 @@ export function repeatSentence(rule: RepeatRule): string {
   return `${everyText(rule)}${days}${place}${until}${times}.`
 }
 
+/** A block someone changed so that MyCal leaves it alone, such as by a guest: the user deletes it as an event. */
+export const isChangedBlock = (event: Pick<CalendarEvent, 'blockStopped'>): boolean => event.blockStopped === 'changed'
+
 /** Whether the user can take the event off its calendar: one they may change, or an invitation to them. */
 export const canDelete = (event: Pick<CalendarEvent, 'editable' | 'deletable'>): boolean =>
   event.deletable ?? event.editable

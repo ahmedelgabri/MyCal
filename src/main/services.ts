@@ -13,6 +13,7 @@ import type { BlockService, Writer } from './block-service'
 import { annotateBlocks, type LinkStore } from './blocks'
 import type { ProblemLog } from './debug-info'
 import type { Desktop } from './desktop'
+import { keyText, type Asked, type BlockEngine } from './engine/engine'
 import type { FeedService } from './feeds/service'
 import type { GoogleClientStore } from './google-client'
 import type { EventKit } from './macos/eventkit'
@@ -35,6 +36,12 @@ interface SignalArgs {
   notice: [string[]]
   /** The user clicked an alert. */
   showEvent: []
+  /** The write queue settled a write: the blocks of its event are checked now. */
+  blocksDue: []
+  /** How many block deletes wait for the user's answer. */
+  blocksHeld: [Asked]
+  /** How many blocks MyCal could not update for a while. */
+  blocksFailing: [number]
 }
 
 type Listener<K extends keyof SignalArgs> = (...args: SignalArgs[K]) => void
@@ -82,6 +89,8 @@ export class Accounts extends Context.Service<Accounts, AccountService>()('mycal
 /** The writer for a calendar: the helper for one on this Mac, the account for the others. */
 export class Writers extends Context.Service<Writers, (sourceId: string) => Writer>()('mycal/Writers') {}
 export class Blocks extends Context.Service<Blocks, BlockService>()('mycal/Blocks') {}
+/** The engine that makes blocks follow their originals; see `engine/engine.ts`. */
+export class Engine extends Context.Service<Engine, BlockEngine>()('mycal/Engine') {}
 export class Writes extends Context.Service<Writes, WriteQueue>()('mycal/Writes') {}
 export class Feeds extends Context.Service<Feeds, FeedService>()('mycal/Feeds') {}
 export class AlertTimers extends Context.Service<AlertTimers, Alerts>()('mycal/AlertTimers') {}
@@ -107,6 +116,7 @@ export type MainServices =
   | Accounts
   | Writers
   | Blocks
+  | Engine
   | Writes
   | Feeds
   | AlertTimers
@@ -139,12 +149,46 @@ export const reported = <A, E, R>(
 export const every = <E, R>(ms: number, tick: Effect.Effect<unknown, E, R>): Effect.Effect<void, never, R> =>
   Effect.schedule(Effect.forkDetach(reported(tick)), Schedule.spaced(ms)).pipe(Effect.asVoid)
 
-/** Events as the window shows them: with the changes that wait to be sent, and with blocks marked. */
+/**
+ * Events as the window shows them: with the changes that wait to be sent, and with blocks marked, by
+ * their tags and by the links still in `blocks.json`.
+ */
 export const asShown = (
   writes: WriteQueue,
   links: LinkStore,
+  engine: BlockEngine,
   events: CalendarEvent[],
 ): Effect.Effect<CalendarEvent[], StoreFailed> =>
-  Effect.all([links.list(), writes.pending()]).pipe(
-    Effect.map(([linked, pending]) => annotateBlocks(withPendingWrites(events, pending), linked)),
+  Effect.all([links.list(), writes.pending(), engine.sourceIds, engine.stopped, engine.known]).pipe(
+    Effect.map(([linked, pending, sourceIds, stopped, known]) => {
+      const shown = withPendingWrites(events, pending)
+      // A tag on an event in view is newer than what the engine last noted. The engine also knows blocks
+      // outside these dates, so an event's list of blocks is whole and none is made twice.
+      const tagged = new Map(known.map((link) => [keyText(link.target), link]))
+      for (const event of shown) {
+        const link = engine.linkOf(event, sourceIds)
+        if (link) tagged.set(keyText(link.target), link)
+        else if (event.tag === undefined) tagged.delete(keyText(event))
+      }
+      const marked = annotateBlocks(shown, [...linked, ...tagged.values()])
+      if (stopped.size === 0) return marked
+      const byKey = new Map(shown.map((event) => [keyText(event), event]))
+      return marked.map((event) => {
+        const blockStopped = event.blockOf && stopped.get(keyText(event))
+        // A block changed elsewhere is deleted as an event, with what the user could do to it before it was marked.
+        const organizer = blockStopped === 'changed' && byKey.get(keyText(event))?.editable === true
+        const deletable = blockStopped === 'changed' ? (event.deletable ?? organizer) : undefined
+        const blocks = event.blocks?.map((ref) => {
+          const why = stopped.get(keyText(ref))
+          return why ? { ...ref, stopped: why } : ref
+        })
+        return {
+          ...event,
+          ...(blockStopped ? { blockStopped } : {}),
+          ...(deletable === undefined ? {} : { deletable }),
+          ...(organizer ? { blockOrganizer: true as const } : {}),
+          ...(blocks ? { blocks } : {}),
+        }
+      })
+    }),
   )

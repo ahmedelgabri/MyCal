@@ -30,6 +30,7 @@ export function placeEvent(event: CalendarEvent): EventPlacement {
     event.pending === true && 'is-saving',
     event.response && `is-${event.response}`,
     event.blockOf && 'is-block',
+    (event.blockStopped ?? event.blocks?.find((ref) => ref.stopped)?.stopped) && 'is-stopped',
     event.workingLocation && 'is-working-location',
   ].filter((name): name is string => typeof name === 'string')
 

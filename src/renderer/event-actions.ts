@@ -115,7 +115,13 @@ const changeBlock = (event: CalendarEvent, change: BlockChange, calendars: Calen
     const { to } = change
     if (to !== null)
       yield* calendar.blockEvent({ sourceId: event.sourceId, id: event.id }, fieldsOf(event), change.sourceId, to)
-    if (old) yield* calendar.removeBlock({ sourceId: old.sourceId, id: old.id }, event.start)
+    if (old) {
+      yield* calendar.removeBlock({ sourceId: old.sourceId, id: old.id }, event.start, {
+        sourceId: event.sourceId,
+        id: event.id,
+        ...(event.uid === undefined ? {} : { uid: event.uid }),
+      })
+    }
     return []
   }).pipe(
     Effect.catchTag('RequestFailed', (error) => {
@@ -218,14 +224,15 @@ export function createEventActions(deps: Deps): EventActions {
           // Only the organizer emails the guests; deleting an invitation takes it off the user's calendar only.
           const tell =
             !isMacSource(event.sourceId) &&
-            (event.scheduling === true || (event.editable && hasGuests(fieldsOf(event))))
+            (event.scheduling === true ||
+              ((event.editable || event.blockOrganizer === true) && hasGuests(fieldsOf(event))))
               ? yield* answer(askEmailGuests('delete', isICloudSource(event.sourceId)))
               : false
           deps.deleteLater({
             event,
             scope,
             send: settle(
-              send(calendar.deleteEvent(event.sourceId, event.id, event.start, scope, tell, event.revision)),
+              send(calendar.deleteEvent(event.sourceId, event.id, event.start, scope, tell, event.revision, event.uid)),
             ),
           })
         }),
@@ -304,7 +311,18 @@ export function createEventActions(deps: Deps): EventActions {
     removeBlock: (event) =>
       settle(
         closePopover.pipe(
-          Effect.andThen(send(calendar.removeBlock({ sourceId: event.sourceId, id: event.id }, event.start))),
+          Effect.andThen(
+            send(
+              calendar.removeBlock(
+                { sourceId: event.sourceId, id: event.id },
+                event.start,
+                event.blockOf && {
+                  ...event.blockOf,
+                  ...(event.tag?.['uidh'] === undefined ? {} : { uidh: event.tag['uidh'] }),
+                },
+              ),
+            ),
+          ),
         ),
       ),
 

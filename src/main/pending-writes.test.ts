@@ -24,7 +24,14 @@ const standup: CalendarEvent = {
   editable: true,
 }
 const create: PendingWrite = { kind: 'create', sourceId: 'acc/cal', tempId: 'pending-1', fields }
-const remove: PendingWrite = { kind: 'delete', sourceId: 'acc/cal', id: 'standup', start: standup.start, scope: 'this' }
+const remove: PendingWrite = {
+  kind: 'delete',
+  sourceId: 'acc/cal',
+  id: 'standup',
+  start: standup.start,
+  scope: 'this',
+  uid: 'standup-uid',
+}
 
 describe('withPendingWrites', () => {
   it('shows a created event, a changed one with its new values, and hides a deleted one', () => {
@@ -139,6 +146,26 @@ describe('write queue', () => {
       yield* queue.drain
       expect(google.sent).toEqual(['create', 'delete'])
       expect(yield* queue.pending()).toEqual([])
+    }),
+  )
+
+  it.effect('does not send a delete that does not say which event it means', () =>
+    Effect.gen(function* () {
+      const { uid: _uid, ...old } = remove
+      const sourceId = 'icloud:personal/calendar'
+      const google = account()
+      const { queue, refused } = queueWith(google.perform)
+      yield* queue.add(old)
+      yield* queue.add({ ...old, sourceId, icloud: { uid: 'standup-uid' } })
+      yield* queue.add({ ...remove, sourceId, icloud: { uid: 'another-uid' } })
+      yield* queue.drain
+      expect(google.sent).toEqual([])
+      expect(refused).toHaveLength(1)
+      expect(yield* queue.pending()).toEqual([])
+      expect(yield* queue.issues()).toMatchObject([
+        { sourceId, writeIssue: 2 },
+        { sourceId, writeIssue: 3 },
+      ])
     }),
   )
 

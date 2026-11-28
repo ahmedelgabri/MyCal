@@ -1,6 +1,7 @@
 import { Effect, Result } from 'effect'
 
 import {
+  ApiError,
   BadAnswer,
   MissingClient,
   NotAGuest,
@@ -23,6 +24,8 @@ import type {
   WorkingLocation,
   WorkingLocationChange,
 } from '../../shared/types'
+import { firstReason, shownFields, type BlockFacts, type OriginalFacts } from '../engine/reads'
+import { fromGoogle, toGoogle, type BlockTag } from '../engine/tag'
 import { errorMessage } from '../settle'
 import { fromRRule, localTimeZone, shiftNaive, toRRule, wallClockShift } from './edits'
 import {
@@ -68,6 +71,8 @@ interface GoogleTime {
 
 export interface GoogleEvent {
   id: string
+  /** Changes whenever the event changes; sent as `If-Match` so a write cannot undo a change it did not see. */
+  etag?: string
   status?: 'confirmed' | 'tentative' | 'cancelled'
   summary?: string
   start: GoogleTime
@@ -100,6 +105,11 @@ export interface GoogleEvent {
   eventType?: string
   colorId?: string
   workingLocationProperties?: { type?: 'homeOffice' | 'officeLocation' | 'customLocation' }
+  /**
+   * Holds MyCal's tag on a block; see `engine/tag.ts`. "Private" means kept on this calendar's copy only:
+   * anyone who can read the calendar through the API can read them.
+   */
+  extendedProperties?: { private?: Record<string, string> }
 }
 
 /**
@@ -269,8 +279,11 @@ function roomsOf(event: GoogleEvent): Room[] {
 }
 
 /** The fields only some events have: a special type, guests, rooms and the user's answer, and an own color. */
-function optionalParts(event: GoogleEvent): Pick<CalendarEvent, 'kind' | 'response' | 'color' | 'guests' | 'rooms'> {
+function optionalParts(
+  event: GoogleEvent,
+): Pick<CalendarEvent, 'kind' | 'response' | 'color' | 'guests' | 'rooms' | 'revision' | 'tag'> {
   const guests = guestsOf(event)
+  const tag = fromGoogle(event.extendedProperties?.private)
   const rooms = roomsOf(event)
   const color = EVENT_COLORS[event.colorId ?? '']
   const response = RESPONSES[event.attendees?.find((a) => a.self === true)?.responseStatus ?? '']
@@ -280,6 +293,8 @@ function optionalParts(event: GoogleEvent): Pick<CalendarEvent, 'kind' | 'respon
     ...(guests.length === 0 ? {} : { guests }),
     ...(rooms.length === 0 ? {} : { rooms }),
     ...(color === undefined ? {} : { color }),
+    ...(hasText(event.etag) ? { revision: event.etag } : {}),
+    ...(tag === undefined ? {} : { tag }),
   }
 }
 
@@ -330,6 +345,55 @@ export function normalizeGoogleEvent(
     ...(workingLocation === undefined ? {} : { workingLocation }),
   }
 }
+
+/** A Google event as a block, for the engine (`engine/reads.ts`). A cancelled event is a deleted one. */
+export function googleBlockFacts(event: GoogleEvent, calendar: RemoteCalendar, sourceId: string): BlockFacts {
+  if (event.status === 'cancelled') return { kind: 'missing' }
+  const shown = normalizeGoogleEvent(event, sourceId, calendar.writable)
+  if (shown === null || !hasText(event.etag)) return { kind: 'unknown', reason: 'Google gave no version' }
+  const why = firstReason([
+    [event.recurringEventId !== undefined || (event.recurrence?.length ?? 0) > 0, 'repeats'],
+    [(event.attendees?.length ?? 0) > 0, 'has guests'],
+    [event.organizer !== undefined && event.organizer.self !== true, 'someone else organizes it'],
+    [event.eventType !== undefined && event.eventType !== 'default', 'a special event'],
+    [!calendar.writable, 'on a read-only calendar'],
+  ])
+  return {
+    kind: 'found',
+    etag: event.etag,
+    ...(shown.tag === undefined ? {} : { stored: shown.tag }),
+    ordinary: why === undefined,
+    ...(why === undefined ? {} : { why }),
+    fields: shownFields(shown),
+  }
+}
+
+/** A Google event as an original, for the engine. A cancelled occurrence keeps its ID and its original start. */
+export function googleOriginalFacts(event: GoogleEvent, sourceId: string): OriginalFacts {
+  const slot = event.originalStartTime === undefined ? '' : timeText(event.originalStartTime)
+  const identity = {
+    ...(hasText(event.iCalUID) ? { uid: event.iCalUID } : {}),
+    slot,
+    series: event.recurringEventId ?? '',
+  }
+  const shown = event.status === 'cancelled' ? null : normalizeGoogleEvent(event, sourceId, false)
+  if (shown === null) return { kind: 'cancelled', ...identity }
+  if (!hasText(event.etag)) return { kind: 'unknown', reason: 'Google gave no version' }
+  return {
+    kind: 'found',
+    ...identity,
+    tagged: shown.tag !== undefined,
+    ...(shown.response === undefined ? {} : { selfAnswer: shown.response }),
+    fields: shownFields(shown),
+    version: event.etag,
+  }
+}
+
+/** A block's body: what it shows and its tag. It never has guests, so no one is told about it. */
+export const googleBlockBody = (fields: EventFields, tag: BlockTag): Record<string, unknown> => ({
+  ...googleEventBody(fields),
+  extendedProperties: { private: toGoogle(tag) },
+})
 
 const AUTO_DECLINE_MODES: Record<AutoDecline, string> = {
   none: 'declineNone',
@@ -541,6 +605,18 @@ interface PeoplePage {
   otherContacts?: Person[]
   people?: Person[]
   nextPageToken?: string
+}
+
+/**
+ * The condition that holds a write to the event MyCal means: the event at that ID must still have the
+ * UID MyCal holds for it, and the write goes only if the event did not change since this read. An ID
+ * that holds another event now is refused, as an event that changed is.
+ */
+const heldTo = (event: GoogleEvent, uid: string | undefined): Effect.Effect<Record<string, string>, ApiError> => {
+  if (uid === undefined) return Effect.succeed({})
+  return event.iCalUID === uid && hasText(event.etag)
+    ? Effect.succeed({ 'If-Match': event.etag })
+    : Effect.fail(new ApiError({ status: 412, message: 'The event changed at Google. Refresh and try again.' }))
 }
 
 export function createGoogle(
@@ -829,11 +905,39 @@ export function createGoogle(
       return Effect.asVoid(sendJson('POST', url, accessToken))
     },
 
-    deleteEvent: (accessToken, calendarId, eventId, scope, notifyGuests) =>
+    getEvent: (accessToken, calendarId, eventId) =>
+      getJson<GoogleEvent>(eventUrl(api, calendarId, eventId), accessToken),
+
+    patchIfUnchanged: (accessToken, calendarId, eventId, body, etag) =>
+      sendJson<GoogleEvent>('PATCH', eventUrl(api, calendarId, eventId), accessToken, body, { 'If-Match': etag }).pipe(
+        Effect.flatMap((event) =>
+          event === undefined
+            ? Effect.fail(new BadAnswer({ message: 'Google returned no event' }))
+            : Effect.succeed(event),
+        ),
+      ),
+
+    deleteIfUnchanged: (accessToken, calendarId, eventId, etag) =>
+      sendJson('DELETE', eventUrl(api, calendarId, eventId), accessToken, undefined, { 'If-Match': etag }).pipe(
+        // Google answers a finished delete with 204 and no body; any other success leaves it unclear.
+        Effect.flatMap((answer) =>
+          answer === undefined
+            ? Effect.void
+            : Effect.fail(new BadAnswer({ message: 'Google did not say the delete is finished' })),
+        ),
+      ),
+
+    insertEvent: (accessToken, calendarId, body) => postJson<GoogleEvent>(eventUrl(api, calendarId), accessToken, body),
+
+    deleteEvent: (accessToken, calendarId, eventId, scope, notifyGuests, uid) =>
       Effect.gen(function* () {
         const target = scope === 'all' ? yield* seriesId(api, accessToken, calendarId, eventId) : eventId
         const query = notifyGuests === true ? '?sendUpdates=all' : ''
-        yield* sendJson('DELETE', eventUrl(api, calendarId, target) + query, accessToken)
+        const url = eventUrl(api, calendarId, target)
+        const held = uid === undefined ? {} : yield* heldTo(yield* getJson<GoogleEvent>(url, accessToken), uid)
+        const answer = yield* sendJson('DELETE', url + query, accessToken, undefined, held)
+        // Google answers a finished delete with 204 and no body; any other success is not taken as one.
+        return uid !== undefined && answer === undefined
       }),
 
     fetchEvents: (accessToken, calendar, sourceId, range) =>

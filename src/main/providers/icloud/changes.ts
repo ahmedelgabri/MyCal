@@ -1,6 +1,7 @@
 import ICAL from 'ical.js'
 
 import type { EventChange, EventFields, ImportedEvent, InviteReply } from '../../../shared/types'
+import { ICLOUD_TAG_PROPERTIES, toICloud, type BlockTag } from '../../engine/tag'
 import { isCancelled } from '../../feeds/ics'
 import { localTimeZone, shiftNaive, toRRule } from '../edits'
 import { invalid } from './dav'
@@ -8,6 +9,8 @@ import type { Principal } from './discovery'
 import { replyAttendee, eventTimes, originalTime, owned, scheduled, unsupported, type Resource } from './resource'
 import { calendarZone, inZone } from './zones'
 
+/** Marks an iCloud event MyCal made as a block, from before blocks had a tag. */
+export const BLOCK_MARKER = 'x-mycal-block'
 const textFields = { title: 'summary', description: 'description', location: 'location' } as const
 const recurrenceProperties = ['rrule', 'rdate', 'exdate', 'exrule']
 const address = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+$/iu
@@ -267,6 +270,14 @@ function patchText(item: ICAL.Event, field: keyof typeof textFields, value: stri
     .getAllProperties()
     .filter(({ name }) => name === 'x-apple-structured-location' || name.startsWith('x-apple-travel-'))
   for (const property of stale) item.component.removeProperty(property)
+}
+
+/** Puts MyCal's tag on a block, with the old marker that keeps other code from treating it as a plain event; null takes both off. */
+export function writeTag(item: ICAL.Event, tag: BlockTag | null): void {
+  for (const property of [...ICLOUD_TAG_PROPERTIES, BLOCK_MARKER]) item.component.removeAllProperties(property)
+  if (tag === null) return
+  item.component.addPropertyWithValue(BLOCK_MARKER, '1')
+  for (const [name, value] of toICloud(tag)) item.component.addPropertyWithValue(name, value)
 }
 
 export function exclude(resource: Resource, key: string): void {

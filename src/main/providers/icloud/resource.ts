@@ -3,6 +3,7 @@ import ICAL from 'ical.js'
 
 import { type BadAnswer, NotSupported } from '../../../shared/errors'
 import type { CalendarEvent, CurrentRepeat, Guest, InviteResponse } from '../../../shared/types'
+import { fromICloud } from '../../engine/tag'
 import { isCancelled, remindersOf, timeText } from '../../feeds/ics'
 import { fromRRule } from '../edits'
 import type { TimeRange } from '../types'
@@ -258,9 +259,15 @@ export function project(
   const guests = guestList(item, principal)
   const reminders = remindersOf(item)
   const recurring = key !== undefined
+  // An empty value counts: a single event's slot and series are empty.
+  const stored = fromICloud((property) => {
+    const value = item.component.getFirstPropertyValue(property)
+    return typeof value === 'string' ? value : undefined
+  })
   return {
     id: eventId(name, key),
     uid: item.uid,
+    ...(stored === undefined ? {} : { tag: stored }),
     sourceId,
     revision: strong(tag) ? tag : undefined,
     title: textOf(item, 'summary') ?? '(no title)',

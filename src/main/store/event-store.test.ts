@@ -217,6 +217,7 @@ describe('event store', () => {
       const db = new DatabaseSync(file, { readOnly: true })
       expect(db.prepare('SELECT migration_id, name FROM effect_sql_migrations').all()).toEqual([
         { migration_id: 1, name: 'tables' },
+        { migration_id: 2, name: 'blocks' },
       ])
       db.close()
     }),

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -47,6 +48,11 @@ export interface FakeGoogle {
   writeDelayMs: number
   /** How long the list of calendars takes to come, in milliseconds: events from the store are drawn first. */
   calendarListDelayMs: number
+  /**
+   * IDs that hold another event than the lists say: read by its ID, such an event has another UID. As when
+   * an event was replaced and MyCal has not synced yet.
+   */
+  replaced: Set<string>
   /** While true, every change to an event is refused, as for a calendar the user may not change. */
   refuseWrites: boolean
   /**
@@ -86,6 +92,38 @@ async function readBody(req: http.IncomingMessage): Promise<string> {
 
 const startOf = (event: FakeEvent): number => Date.parse(event.start.dateTime ?? `${event.start.date}T00:00:00`)
 const endOf = (event: FakeEvent): number => Date.parse(event.end.dateTime ?? `${event.end.date}T00:00:00`)
+
+/** Google's version of an event: it changes with any change, also one a test makes in place. */
+function etagOf(event: FakeEvent): string {
+  const { etag: _etag, ...content } = event
+  return `"${createHash('sha256').update(JSON.stringify(content)).digest('hex').slice(0, 16)}"`
+}
+
+/** As Google gives every event: its version, and a UID. */
+const stamped = (event: FakeEvent): FakeEvent => ({
+  iCalUID: `${event.recurringEventId ?? event.id}@google.com`,
+  ...event,
+  etag: etagOf(event),
+})
+
+/**
+ * A PATCH as Google applies it: fields replace, and private extended properties merge key by key, a
+ * null taking a key away. `raw` is the body with its nulls.
+ */
+function patchEvent(
+  event: FakeEvent,
+  body: object,
+  raw: { extendedProperties?: { private?: Record<string, string | null> } },
+): void {
+  const before = (event.extendedProperties as { private?: Record<string, string> } | undefined)?.private ?? {}
+  Object.assign(event, body)
+  const changes = raw.extendedProperties?.private
+  if (changes === undefined) return
+  const merged = Object.entries({ ...before, ...changes }).filter(
+    (entry): entry is [string, string] => entry[1] !== null,
+  )
+  event.extendedProperties = { private: Object.fromEntries(merged) }
+}
 
 function sendJson(res: http.ServerResponse, status: number, body?: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' }).end(body === undefined ? '' : JSON.stringify(body))
@@ -206,11 +244,26 @@ function handleOtherServices(path: string, body: string, res: http.ServerRespons
   return true
 }
 
+/**
+ * A request's JSON body. Google drops null fields when it stores an event (MyCal sends `date: null` for
+ * timed events), but a null in private extended properties takes a key away, so the body as sent is kept.
+ */
+function bodyOf(text: string): { body: unknown; raw: unknown } {
+  if (text === '') return { body: undefined, raw: undefined }
+  return {
+    body: JSON.parse(text, (_key, value: unknown) => value ?? undefined) as unknown,
+    raw: JSON.parse(text) as unknown,
+  }
+}
+
 interface ApiRequest {
   method: string
   path: string
   query: URLSearchParams
   body: unknown
+  /** The body as sent, with its nulls. */
+  raw: unknown
+  headers: http.IncomingHttpHeaders
 }
 
 async function handleCalendarList(
@@ -275,7 +328,17 @@ function listEvents(
         ...[...since.events.keys()].filter((id) => !now.has(id)).map((id) => ({ id, status: 'cancelled' })),
       ]
     : current
-  sendJson(res, 200, { items, nextSyncToken })
+  sendJson(res, 200, { items: items.map((item) => ('summary' in item ? stamped(item) : item)), nextSyncToken })
+}
+
+/** One event read by its ID: with another UID when another event took over the ID. */
+const readById = (event: FakeEvent, replaced: Set<string>): FakeEvent =>
+  replaced.has(event.id) ? { ...stamped(event), iCalUID: 'replaced@google.com' } : stamped(event)
+
+/** A write with `If-Match` for a version the event is no longer at. */
+function changedSince(request: ApiRequest, event: FakeEvent): boolean {
+  const ifMatch = request.headers['if-match']
+  return ifMatch !== undefined && ifMatch !== etagOf(event)
 }
 
 function handleEvents(
@@ -285,8 +348,14 @@ function handleEvents(
   eventId: string | undefined,
   newId: () => string,
   syncPoints: Map<string, SyncPoint>,
+  deleted: Set<string>,
+  replaced: Set<string>,
 ): void {
   const event = calendar.events.find((e) => e.id === eventId)
+  if (event && changedSince(request, event)) {
+    sendJson(res, 412, { error: { message: 'Precondition Failed' } })
+    return
+  }
   if (request.method === 'GET' && eventId === undefined) {
     listEvents(request, res, calendar, syncPoints)
   } else if (request.method === 'POST') {
@@ -298,7 +367,10 @@ function handleEvents(
     }
     const created = { ...(request.body as object), id: asked ?? newId() } as FakeEvent
     calendar.events.push(created)
-    sendJson(res, 200, created)
+    sendJson(res, 200, stamped(created))
+  } else if (!event && request.method === 'GET' && eventId !== undefined && deleted.has(`${calendar.id}/${eventId}`)) {
+    // As Google keeps a deleted event for a while: its ID, as cancelled.
+    sendJson(res, 200, { id: eventId, status: 'cancelled' })
   } else if (!event) {
     sendJson(res, 404, { error: { message: `No event ${eventId}` } })
   } else if (
@@ -313,14 +385,16 @@ function handleEvents(
       },
     })
   } else if (request.method === 'PATCH') {
-    Object.assign(event, request.body)
-    sendJson(res, 200, event)
+    patchEvent(event, request.body as object, request.raw as object)
+    sendJson(res, 200, stamped(event))
   } else if (request.method === 'DELETE') {
     // A series goes with its occurrences.
-    calendar.events = calendar.events.filter((e) => e !== event && e.recurringEventId !== event.id)
+    const gone = calendar.events.filter((e) => e === event || e.recurringEventId === event.id)
+    calendar.events = calendar.events.filter((e) => !gone.includes(e))
+    for (const e of gone) deleted.add(`${calendar.id}/${e.id}`)
     sendJson(res, 204)
   } else {
-    sendJson(res, 200, event)
+    sendJson(res, 200, readById(event, replaced))
   }
 }
 
@@ -372,6 +446,7 @@ function moveEvent(
 export async function startFakeGoogle(email: string, calendars: FakeCalendar[]): Promise<FakeGoogle> {
   const writes: RecordedRequest[] = []
   const syncPoints = new Map<string, SyncPoint>()
+  const deleted = new Set<string>()
   const asked = { scope: '' }
   let created = 0
   const newId = (): string => {
@@ -401,8 +476,8 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       method: req.method ?? 'GET',
       path: url.pathname.replace(/^\/calendar\/v3/u, ''),
       query: url.searchParams,
-      // Google drops null fields when it stores an event; MyCal sends `date: null` for timed events.
-      body: text === '' ? undefined : (JSON.parse(text, (_key, value: unknown) => value ?? undefined) as unknown),
+      ...bodyOf(text),
+      headers: req.headers,
     }
     if (request.method !== 'GET') {
       writes.push({
@@ -429,7 +504,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     }
     if (request.method !== 'GET' && answeredWrite(google, res)) return
     const eventId = match[2] === undefined ? undefined : decodeURIComponent(match[2])
-    handleEvents(request, res, calendar, eventId, newId, syncPoints)
+    handleEvents(request, res, calendar, eventId, newId, syncPoints, deleted, google.replaced)
   }
 
   const server = http.createServer((req, res) => {
@@ -452,6 +527,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     offline: false,
     writeDelayMs: 0,
     calendarListDelayMs: 0,
+    replaced: new Set(),
     refuseWrites: false,
     revoked: false,
     contacts: [],

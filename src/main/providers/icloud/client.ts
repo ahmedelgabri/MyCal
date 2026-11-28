@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 
 import { Effect } from 'effect'
+import ICAL from 'ical.js'
 
 import { ApiError } from '../../../shared/errors'
 import type {
@@ -12,9 +13,12 @@ import type {
   ImportedEvent,
   InviteReply,
 } from '../../../shared/types'
+import type { BlockWrite, WriteAnswer } from '../../engine/io'
+import { firstReason, shownFields, type BlockFacts, type OriginalFacts } from '../../engine/reads'
+import type { BlockTag } from '../../engine/tag'
 import { isCancelled } from '../../feeds/ics'
 import type { FetchedEvents, RemoteCalendar, TimeRange } from '../types'
-import { addOrganizer, confirmsReply, exclude, newResource, patch, patchReply } from './changes'
+import { addOrganizer, BLOCK_MARKER, confirmsReply, exclude, newResource, patch, patchReply, writeTag } from './changes'
 import {
   CALDAV,
   DAV,
@@ -64,7 +68,6 @@ const noScheduling: MeetingAccess = { organize: false, reply: false }
 const davTime = (time: Date): string => time.toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
 const fingerprint = (data: string): string => createHash('sha256').update(data).digest('hex')
 const resourceName = (uid: string): string => `${fingerprint(uid)}.ics`
-const blockMarker = 'x-mycal-block'
 const shortRange = (): TimeRange => ({ start: new Date(), end: new Date(Date.now() + 7 * 86_400_000) })
 const conflict = (): ApiError =>
   new ApiError({ status: 412, message: 'The iCloud event changed. Refresh it and confirm the action again.' })
@@ -107,6 +110,15 @@ function requireOrdinaryFields(mutation: OrdinaryMutation): void {
   }
 }
 
+/** A block write's answer, with the block as iCloud has it after the write, for the stored events. */
+export interface Written {
+  answer: WriteAnswer
+  fresh?: CalendarEvent
+}
+
+/** The resource name of a block made from this UID: the same rule as every event MyCal makes on iCloud. */
+export const icloudBlockId = (uid: string): string => resourceName(uid)
+
 /** The write did not reach the calendar for certain, so the queue may send it again under its condition. */
 export class ICloudWriteNotApplied extends ApiError {}
 
@@ -114,6 +126,8 @@ type Attempt = { digest: string | null }
 interface PreparedMutation {
   attempt?: Attempt
   run: Request<CalendarEvent | null>
+  /** Set by `run`: whether iCloud itself answered that it applied the request. A result only read back, as after a restart, is not that. */
+  sent: { acknowledged: boolean }
 }
 
 /** A request to iCloud, as an effect: interrupting it stops what it sends. */
@@ -147,9 +161,30 @@ export interface ICloudClient {
     attempted?: Attempt,
   ) => Request<PreparedMutation>
   blockRevision: (calendarId: string, id: string) => Request<string>
+  blockFacts: (calendarId: string, sourceId: string, id: string) => Request<BlockFacts>
+  originalFacts: (calendarId: string, sourceId: string, id: string) => Request<OriginalFacts>
+  writeBlock: (calendarId: string, sourceId: string, id: string, write: BlockWrite, etag: string) => Request<Written>
+  createBlock: (
+    calendarId: string,
+    sourceId: string,
+    uid: string,
+    fields: EventFields,
+    tag: BlockTag,
+  ) => Request<Written>
   repeat: (calendarId: string, id: string) => Request<CurrentRepeat>
   update: (calendarId: string, change: EventChange) => Request<void>
-  delete: (calendarId: string, eventId: string, scope: EditScope, notify?: boolean, revision?: string) => Request<void>
+  /**
+   * With `uid`, only the event that has it. True when iCloud itself answered that it applied the delete;
+   * false when only a read afterwards showed the event gone.
+   */
+  delete: (
+    calendarId: string,
+    eventId: string,
+    scope: EditScope,
+    notify?: boolean,
+    revision?: string,
+    uid?: string,
+  ) => Request<boolean>
   move: (calendarId: string, id: string, targetId: string, revision?: string) => Request<void>
   respond: (
     calendarId: string,
@@ -375,7 +410,8 @@ export const openICloud = (
     const readBack = (url: URL): Request<ReadResource | null> =>
       get(url).pipe(Effect.catch(() => Effect.fail(unknownWrite())))
 
-    const replace = ({ resource, url, tag }: WriteResource, confirm?: (after: Resource) => boolean): Request<void> =>
+    /** True when iCloud itself acknowledged the write; false when only the read-back shows it. */
+    const replace = ({ resource, url, tag }: WriteResource, confirm?: (after: Resource) => boolean): Request<boolean> =>
       Effect.gen(function* () {
         const body = resource.root.toString()
         const ok = yield* write(url, 'PUT', { 'If-Match': tag, 'Content-Type': 'text/calendar; charset=utf-8' }, body)
@@ -388,6 +424,7 @@ export const openICloud = (
         ) {
           return yield* unknownWrite()
         }
+        return ok
       })
 
     const putNew = (url: URL, resource: Resource, keepUid: boolean): Request<ReadResource> =>
@@ -447,7 +484,7 @@ export const openICloud = (
         if (!uid || /[\r\n]/u.test(uid)) return yield* invalid()
         const name = resourceName(uid)
         const resource = yield* known(() => newResource(fields, uid, principal, imported))
-        if (block) resource.master.component.addPropertyWithValue(blockMarker, '1')
+        if (block) resource.master.component.addPropertyWithValue(BLOCK_MARKER, '1')
         const fresh = yield* putNew(yield* known(() => member(calendar, name)), resource, keepUid)
         const item = fresh.resource.master
         return yield* known(() =>
@@ -504,7 +541,7 @@ export const openICloud = (
           resource.master.uid === uid &&
           !isCancelled(resource.master) &&
           !resource.master.isRecurring() &&
-          !['exdate', 'exrule', blockMarker].some((property) => resource.master.component.hasProperty(property)) &&
+          !['exdate', 'exrule', BLOCK_MARKER].some((property) => resource.master.component.hasProperty(property)) &&
           !scheduled(resource)
         const eventOf = ({ resource, tag }: ReadResource): Request<CalendarEvent> =>
           known(() =>
@@ -542,7 +579,8 @@ export const openICloud = (
             return yield* unknownWrite()
           })
         // An attempt persisted before the request may have reached Apple. This path can only read.
-        if (attempted) return { run: reconcile(attempted) }
+        const sent = { acknowledged: false }
+        if (attempted) return { run: reconcile(attempted), sent }
         const allowed =
           kind === 'create' ? calendar.calendar.writable : kind === 'update' ? calendar.edit : calendar.remove
         if (!allowed) return yield* unsupported('This iCloud calendar no longer allows this change.')
@@ -561,7 +599,7 @@ export const openICloud = (
           condition['If-Match'] = latest.tag
           if (kind === 'update') {
             if (!(yield* known(() => patch(latest.resource, mutation.change, principal)))) {
-              return { run: eventOf(latest) }
+              return { run: eventOf(latest), sent }
             }
             body = latest.resource.root.toString()
           }
@@ -570,6 +608,7 @@ export const openICloud = (
         const attempt = { digest: body === undefined ? null : fingerprint(body) }
         return {
           attempt,
+          sent,
           run: write(url, kind === 'delete' ? 'DELETE' : 'PUT', condition, body).pipe(
             // Too many requests: iCloud applied nothing, and the same request may go again later.
             Effect.catch((error) =>
@@ -579,8 +618,203 @@ export const openICloud = (
                   : error,
               ),
             ),
+            Effect.tap((acknowledged) =>
+              Effect.sync(() => {
+                sent.acknowledged = acknowledged
+              }),
+            ),
             Effect.flatMap((acknowledged) => reconcile(attempt, acknowledged)),
           ),
+        }
+      })
+
+    /** Whether the account can still read the calendar, asked of iCloud now: a 404 means "deleted" only then. */
+    const stillListed = (calendarId: string): Request<boolean> =>
+      collection(calendarId, true).pipe(
+        Effect.as(true),
+        Effect.catchTag('NotSupported', () => Effect.succeed(false)),
+      )
+
+    const notThere = (calendarId: string, missing: BlockFacts | OriginalFacts): Request<BlockFacts | OriginalFacts> =>
+      stillListed(calendarId).pipe(
+        Effect.map((listed) => (listed ? missing : { kind: 'unknown', reason: 'the calendar is no longer shared' })),
+      )
+
+    const blockFacts = (calendarId: string, sourceId: string, id: string): Request<BlockFacts> =>
+      Effect.gen(function* () {
+        const { name, key } = yield* known(() => splitEventId(id))
+        if (key !== undefined) return { kind: 'unknown', reason: 'an occurrence of a series' }
+        const calendar = yield* collection(calendarId)
+        const found = yield* get(yield* known(() => member(calendar, name)))
+        if (!found) return (yield* notThere(calendarId, { kind: 'missing' })) as BlockFacts
+        if (!strong(found.tag)) return { kind: 'unknown', reason: 'iCloud gave no version' }
+        const { resource, tag } = found
+        const { master } = resource
+        const why = firstReason([
+          [isCancelled(master), 'cancelled'],
+          [master.isRecurring(), 'repeats'],
+          [scheduled(resource), 'has guests'],
+          [resourceName(master.uid) !== name, 'not an event MyCal made'],
+          [!calendar.edit || !calendar.remove, 'on a read-only calendar'],
+        ])
+        const event = yield* known(() =>
+          project(resource, master, eventTimes(master), name, sourceId, calendar, principal, tag, noScheduling),
+        )
+        return {
+          kind: 'found',
+          etag: tag,
+          ...(event.tag === undefined ? {} : { stored: event.tag }),
+          ordinary: why === undefined,
+          ...(why === undefined ? {} : { why }),
+          fields: shownFields(event),
+        }
+      })
+
+    const originalFacts = (calendarId: string, sourceId: string, id: string): Request<OriginalFacts> =>
+      Effect.gen(function* () {
+        const { name, key } = yield* known(() => splitEventId(id))
+        const calendar = yield* collection(calendarId)
+        const found = yield* get(yield* known(() => member(calendar, name)))
+        // A 404 is "deleted" only once the real-account checks show that a calendar no longer shared
+        // answers otherwise (docs/REAL-ACCOUNT-CHECKS.md). Until then a block of it waits.
+        if (!found) return { kind: 'unknown', reason: 'iCloud does not have the event there' }
+        if (!strong(found.tag)) return { kind: 'unknown', reason: 'iCloud gave no version' }
+        const { resource, tag } = found
+        const { master } = resource
+        const identity = { uid: master.uid, slot: key ?? '', series: key === undefined ? '' : name }
+        if (isCancelled(master)) return { kind: 'cancelled', ...identity }
+        if (master.isRecurring() !== (key !== undefined))
+          return { kind: 'unknown', reason: 'it repeats now, or no longer' }
+        let item = master
+        let times = eventTimes(master)
+        if (key !== undefined) {
+          const changed = resource.exceptions.get(key)
+          if (changed && isCancelled(changed)) return { kind: 'cancelled', ...identity }
+          if (changed) {
+            item = changed
+            times = eventTimes(changed)
+          } else {
+            // iCloud deletes one occurrence with an EXDATE. An occurrence the rule no longer makes for
+            // another reason, such as the whole series moved or split, is no cancel.
+            const time = yield* known(() => originalTime(resource, key)).pipe(
+              Effect.catchTag('NotSupported', () => Effect.succeed(null)),
+            )
+            if (time === null) {
+              const skipped = master.component
+                .getAllProperties('exdate')
+                .some((property) =>
+                  property.getValues().some((day) => day instanceof ICAL.Time && recurrenceKey(day) === key),
+                )
+              return skipped
+                ? { kind: 'cancelled', ...identity }
+                : { kind: 'unknown', reason: 'the series no longer has that occurrence' }
+            }
+            const details = master.getOccurrenceDetails(time)
+            times = { start: details.startDate, end: details.endDate }
+          }
+        }
+        const occurrence = item
+        const event = yield* known(() =>
+          project(resource, occurrence, times, name, sourceId, calendar, principal, tag, noScheduling, key),
+        )
+        return {
+          kind: 'found',
+          ...identity,
+          tagged: event.tag !== undefined || master.component.hasProperty(BLOCK_MARKER),
+          ...(event.response === undefined ? {} : { selfAnswer: event.response }),
+          fields: shownFields(event),
+          version: tag,
+        }
+      })
+
+    const freshEvent = (
+      found: ReadResource,
+      name: string,
+      sourceId: string,
+      calendar: Collection,
+    ): Request<CalendarEvent> =>
+      known(() =>
+        project(
+          found.resource,
+          found.resource.master,
+          eventTimes(found.resource.master),
+          name,
+          sourceId,
+          calendar,
+          principal,
+          found.tag,
+          noScheduling,
+        ),
+      )
+
+    const writeBlock = (
+      calendarId: string,
+      sourceId: string,
+      id: string,
+      change: BlockWrite,
+      etag: string,
+    ): Request<Written> =>
+      Effect.gen(function* () {
+        const { name, key } = yield* known(() => splitEventId(id))
+        if (key !== undefined) return { answer: { kind: 'refused', reason: 'an occurrence of a series' } }
+        const calendar = yield* collection(calendarId)
+        const url = yield* known(() => member(calendar, name))
+        const found = yield* get(url)
+        if (!found) return { answer: { kind: 'missing' } }
+        // Changed since the engine read it: the same answer as a 412, without sending anything.
+        if (found.tag !== etag) return { answer: { kind: 'conflict' } }
+        if (change.kind === 'delete') {
+          yield* write(url, 'DELETE', { 'If-Match': etag })
+          const after = yield* get(url)
+          return after === null
+            ? { answer: { kind: 'done' } }
+            : { answer: { kind: 'unclear', reason: 'the block is still there' } }
+        }
+        const { resource } = found
+        if (change.kind === 'update') {
+          const now = shownFields(yield* freshEvent(found, name, sourceId, calendar))
+          yield* known(() =>
+            patch(resource, { sourceId, id, previous: now, fields: change.fields, scope: 'this' }, principal),
+          )
+        }
+        yield* known(() => {
+          writeTag(resource.master, change.kind === 'update' ? change.tag : null)
+        })
+        const body = resource.root.toString()
+        const confirmed = yield* write(
+          url,
+          'PUT',
+          { 'If-Match': etag, 'Content-Type': 'text/calendar; charset=utf-8' },
+          body,
+        )
+        const after = yield* get(url)
+        if (!after) return { answer: { kind: 'unclear', reason: 'the block is gone after the write' } }
+        if (!confirmed && after.resource.root.toString() !== body) {
+          return { answer: { kind: 'unclear', reason: 'iCloud may not have applied the change' } }
+        }
+        const fresh = yield* freshEvent(after, name, sourceId, calendar)
+        return { answer: { kind: 'done', ...(strong(after.tag) ? { etag: after.tag } : {}) }, fresh }
+      })
+
+    const createBlock = (
+      calendarId: string,
+      sourceId: string,
+      uid: string,
+      fields: EventFields,
+      tag: BlockTag,
+    ): Request<Written> =>
+      Effect.gen(function* () {
+        const calendar = yield* collection(calendarId, true)
+        if (!calendar.calendar.writable) return { answer: { kind: 'refused', reason: 'a read-only calendar' } }
+        const name = resourceName(uid)
+        const resource = yield* known(() => newResource(fields, uid, principal))
+        yield* known(() => {
+          writeTag(resource.master, tag)
+        })
+        const fresh = yield* putNew(yield* known(() => member(calendar, name)), resource, false)
+        return {
+          answer: { kind: 'done', ...(strong(fresh.tag) ? { etag: fresh.tag } : {}) },
+          fresh: yield* freshEvent(fresh, name, sourceId, calendar),
         }
       })
 
@@ -640,6 +874,10 @@ export const openICloud = (
         }),
       create,
       prepareOrdinary,
+      blockFacts,
+      originalFacts,
+      writeBlock,
+      createBlock,
       blockRevision: (calendarId, id) =>
         Effect.gen(function* () {
           const calendar = yield* collection(calendarId)
@@ -651,7 +889,7 @@ export const openICloud = (
             !strong(latest.tag) ||
             latest.resource.master.isRecurring() ||
             scheduled(latest.resource) ||
-            latest.resource.master.component.getFirstPropertyValue(blockMarker) !== '1' ||
+            latest.resource.master.component.getFirstPropertyValue(BLOCK_MARKER) !== '1' ||
             resourceName(latest.resource.master.uid) !== name
           ) {
             return yield* unsupported('This iCloud event is no longer a MyCal block.')
@@ -685,10 +923,11 @@ export const openICloud = (
           }
           yield* replace(found)
         }),
-      delete: (calendarId, eventId, scope, notify, revision) =>
+      delete: (calendarId, eventId, scope, notify, revision, uid) =>
         Effect.gen(function* () {
           const calendar = yield* collection(calendarId, true)
           const found = yield* current(calendar, eventId, revision)
+          if (uid !== undefined && found.resource.master.uid !== uid) return yield* conflict()
           yield* organizer(calendar, found.resource, notify)
           if (scope === 'this' && found.key !== undefined) {
             if (!calendar.edit) return yield* unsupported('This iCloud calendar does not allow editing a series.')
@@ -696,12 +935,12 @@ export const openICloud = (
             yield* known(() => {
               exclude(found.resource, key)
             })
-            yield* replace(found)
-            return
+            return yield* replace(found)
           }
           if (!calendar.remove) return yield* unsupported('This iCloud calendar does not allow removing events.')
-          yield* write(found.url, 'DELETE', { 'If-Match': found.tag })
+          const acknowledged = yield* write(found.url, 'DELETE', { 'If-Match': found.tag })
           if (yield* readBack(found.url)) return yield* unknownWrite()
+          return acknowledged
         }),
       move: (calendarId, id, targetId, revision) =>
         Effect.gen(function* () {
@@ -717,7 +956,7 @@ export const openICloud = (
           if (
             found.key !== undefined ||
             scheduled(found.resource) ||
-            found.resource.master.component.hasProperty(blockMarker)
+            found.resource.master.component.hasProperty(BLOCK_MARKER)
           ) {
             return yield* unsupported('iCloud series, meetings, and blocks cannot move between calendars.')
           }
