@@ -170,7 +170,6 @@
      that much smaller, and the two curves keep the same distance. */
   --mc-main-r: calc(16px - var(--mc-main-inset));
   --mc-main-shadow: 0 0 0 1px var(--mc-line), 0 12px 32px -18px light-dark(#3a2a6e59, #000000cc);
-  --mc-today-wash: color-mix(in oklab, var(--mc-accent) 5%, transparent);
 }
 
 /* The exactness of a watch face: hairlines, tight corners, and a serif for the month and the days. */

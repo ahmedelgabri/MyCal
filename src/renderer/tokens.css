@@ -110,8 +110,8 @@
   --mc-week-line: var(--mc-line);
   --mc-week-weight: 500;
   --mc-week-lift: 2px;
-  /* A wash of color over the column of today, so a day is easy to scan. */
-  --mc-today-wash: color-mix(in oklab, var(--mc-now) 5%, transparent);
+  /* A grey wash over the column of today, so a day is easy to scan. The color of today stays for its date. */
+  --mc-today-wash: color-mix(in oklab, var(--mc-text) 4%, transparent);
   /* How wide the sky behind the logo is: the sidebar, or the whole window behind a calendar that is a card. */
   --mc-sky-width: var(--sidebar-width);
   /* With the sidebar hidden: whether the sky stays across the window, or sits in the top bar's corner. */
