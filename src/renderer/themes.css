@@ -75,7 +75,6 @@
   --mc-ev-r: 7px;
   --mc-ev-boost-dark: 6%;
   --mc-ev-ink: 100%;
-  --mc-today-wash: color-mix(in oklab, var(--mc-now) 5%, transparent);
   --mc-ev-bar-left: 3px;
   --mc-ev-bar-gap: 4px;
   --mc-ev-bar-r: 2px;

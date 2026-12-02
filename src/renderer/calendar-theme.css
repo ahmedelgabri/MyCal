@@ -656,7 +656,7 @@
   background-color: color-mix(in srgb, var(--mc-now) 4%, transparent);
 }
 
-/* The column of today can have a wash of color, where a theme gives one. */
+/* The column of today has a wash of color. */
 [data-pan-x] [role='cell'][aria-current='date'] {
   background-color: var(--mc-today-wash);
 }
