@@ -69,7 +69,7 @@ const DeleteSchema = Schema.Struct({
   at: Schema.Number,
   exempt: Schema.optional(Schema.Boolean),
 })
-type DeleteState = typeof DeleteSchema.Type
+export type DeleteState = typeof DeleteSchema.Type
 
 interface KeyedRows<A> {
   get: (key: EventKey) => Effect.Effect<A | null, StoreFailed>

@@ -461,8 +461,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       // The first draw reports its dates before the calendar's API is here; `start` below places it.
       if (!started) return
       if (isPanView(view.type)) Effect.runSync(panning.place)
-      else if (view.type === YEAR_VIEW) Effect.runSync(year.place)
-      else Effect.runSync(month.place)
+      else Effect.runSync(view.type === YEAR_VIEW ? year.place : month.place)
     },
   }
 

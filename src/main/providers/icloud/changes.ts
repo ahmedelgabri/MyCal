@@ -15,16 +15,21 @@ const textFields = { title: 'summary', description: 'description', location: 'lo
 const recurrenceProperties = ['rrule', 'rdate', 'exdate', 'exrule']
 const address = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+$/iu
 
+const inputDay = (value: string): ICAL.Time | undefined =>
+  /^\d{4}-\d\d-\d\d$/u.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
+    ? ICAL.Time.fromDateString(value)
+    : undefined
+
+function inputInstant(value: string): ICAL.Time | undefined {
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?(?:Z|[+-]\d\d:\d\d)$/u.test(value)) return undefined
+  const date = new Date(value)
+  return Number.isFinite(date.getTime()) ? ICAL.Time.fromJSDate(date, true) : undefined
+}
+
 function inputTime(value: string, allDay: boolean): ICAL.Time {
-  if (allDay) {
-    if (/^\d{4}-\d\d-\d\d$/u.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)) {
-      return ICAL.Time.fromDateString(value)
-    }
-  } else if (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?(?:Z|[+-]\d\d:\d\d)$/u.test(value)) {
-    const date = new Date(value)
-    if (Number.isFinite(date.getTime())) return ICAL.Time.fromJSDate(date, true)
-  }
-  throw unsupported('The iCloud event has an invalid date or time.')
+  const time = allDay ? inputDay(value) : inputInstant(value)
+  if (time === undefined) throw unsupported('The iCloud event has an invalid date or time.')
+  return time
 }
 
 function writeTimes(item: ICAL.Event, start: ICAL.Time, end: ICAL.Time): void {
@@ -101,23 +106,31 @@ export function newResource(
     setText(master, textFields[field], fields[field])
   setText(master, 'transp', fields.busy ? 'OPAQUE' : 'TRANSPARENT')
   writeRepeat(master, fields.repeat)
-  if (imported?.series) {
-    for (const line of imported.series.lines) {
-      if (!/^(?:RRULE|RDATE)[;:][^\r\n]+$/u.test(line)) throw invalid()
-      const property = ICAL.Property.fromString(line)
-      const tzid = property.getParameter('tzid')
-      if (typeof tzid === 'string') calendarZone(root, tzid)
-      master.component.addProperty(property)
-    }
-    for (const skipped of imported.series.skipped) {
-      addExdate(master, inZone(inputTime(skipped, fields.allDay), zone))
-    }
-  }
+  if (imported?.series) writeImportedSeries(root, master, imported.series, fields.allDay, zone)
   if ((fields.guests?.length ?? 0) > 0 && fields.guests !== undefined) {
     addOrganizer(master, principal)
     writeGuests(master, fields.guests, principal)
   }
   return { root, master, exceptions: new Map() }
+}
+
+function writeImportedSeries(
+  root: ICAL.Component,
+  master: ICAL.Event,
+  series: NonNullable<ImportedEvent['series']>,
+  allDay: boolean,
+  zone: ICAL.Timezone,
+): void {
+  for (const line of series.lines) {
+    if (!/^(?:RRULE|RDATE)[;:][^\r\n]+$/u.test(line)) throw invalid()
+    const property = ICAL.Property.fromString(line)
+    const tzid = property.getParameter('tzid')
+    if (typeof tzid === 'string') calendarZone(root, tzid)
+    master.component.addProperty(property)
+  }
+  for (const skipped of series.skipped) {
+    addExdate(master, inZone(inputTime(skipped, allDay), zone))
+  }
 }
 
 function instance(resource: Resource, key: string): ICAL.Event {
@@ -302,6 +315,20 @@ function addExdate(item: ICAL.Event, original: ICAL.Time): void {
 
 const partstats: Record<InviteReply, string> = { accepted: 'ACCEPTED', maybe: 'TENTATIVE', declined: 'DECLINED' }
 
+/** Gives the answer to the changed occurrences that have none of their own yet; returns their keys. */
+function answerOpen(resource: Resource, principal: Principal, status: string): string[] {
+  const answered: string[] = []
+  for (const [original, item] of resource.exceptions) {
+    const attendee = replyAttendee(resource, item, principal)
+    const saved = attendee?.getParameter('partstat')
+    if (attendee && (saved === null || saved === undefined || saved === 'NEEDS-ACTION')) {
+      attendee.setParameter('partstat', status)
+      answered.push(original)
+    }
+  }
+  return answered
+}
+
 function replyAs(resource: Resource, principal: Principal, item: ICAL.Event): ICAL.Property {
   const attendee = replyAttendee(resource, item, principal)
   if (!attendee) throw unsupported('The iCloud account cannot answer this invitation.')
@@ -324,16 +351,7 @@ export function patchReply(
     target.setParameter('partstat', status)
     changed.push(key)
   }
-  if (key === undefined) {
-    for (const [original, item] of resource.exceptions) {
-      const attendee = replyAttendee(resource, item, principal)
-      const saved = attendee?.getParameter('partstat')
-      if (attendee && (saved === null || saved === undefined || saved === 'NEEDS-ACTION')) {
-        attendee.setParameter('partstat', status)
-        changed.push(original)
-      }
-    }
-  }
+  if (key === undefined) changed.push(...answerOpen(resource, principal, status))
   return changed
 }
 

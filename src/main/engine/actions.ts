@@ -117,6 +117,23 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
       )
     })
 
+  /** Deletes the blocks the user was asked about, and returns how many it could not delete. */
+  const deleteAccountBlocks = (accountId: string, batch: string): Effect.Effect<number, BlockFailed | StoreFailed> =>
+    Effect.gen(function* () {
+      const found = yield* accountBlocks(accountId)
+      if (askedOf(found).batch !== batch) {
+        return yield* new BlockFailed({ message: 'The blocks of this account changed meanwhile. Try again.' })
+      }
+      let left = 0
+      for (const { key, cals } of found) {
+        // Each block is read again: still a block made from this account's events.
+        const gone = yield* deleteIfStill(key, (block) => block.kind === 'managed' && cals.has(block.tag.cal))
+        if (gone) yield* observe(key, 'removed')
+        else left += 1
+      }
+      return left
+    })
+
   return {
     move: (from, to, send) =>
       locked(
@@ -239,19 +256,7 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
     removeAccount: (accountId, deleteBlocks, remove) =>
       locked(
         Effect.gen(function* () {
-          let left = 0
-          if (deleteBlocks !== null) {
-            const found = yield* accountBlocks(accountId)
-            if (askedOf(found).batch !== deleteBlocks.batch) {
-              return yield* new BlockFailed({ message: 'The blocks of this account changed meanwhile. Try again.' })
-            }
-            for (const { key, cals } of found) {
-              // Each block is read again: still a block made from this account's events.
-              const gone = yield* deleteIfStill(key, (block) => block.kind === 'managed' && cals.has(block.tag.cal))
-              if (gone) yield* observe(key, 'removed')
-              else left += 1
-            }
-          }
+          const left = deleteBlocks === null ? 0 : yield* deleteAccountBlocks(accountId, deleteBlocks.batch)
           yield* remove
           return left
         }),

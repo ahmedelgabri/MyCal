@@ -28,10 +28,10 @@ export function placeOverlaps(spans: Span[], togetherMs: number): Placement[] {
 
   const placements: Placement[] = spans.map(() => ({ depth: 0, column: 0, columns: 1 }))
   const placed: number[] = []
-  for (const i of order) {
+  const place = (i: number): void => {
     const span = spans[i]
     const placement = placements[i]
-    if (!span || !placement) continue
+    if (!span || !placement) return
     const under = placed.filter((j) => {
       const other = spans[j]
       return other !== undefined && overlaps(span, other) && span.start - other.start >= togetherMs
@@ -52,5 +52,6 @@ export function placeOverlaps(spans: Span[], togetherMs: number): Placement[] {
     }
     placed.push(i)
   }
+  for (const i of order) place(i)
   return placements
 }

@@ -151,6 +151,16 @@ const statusOf = (node: XmlElement | undefined): number => {
 }
 const success = (status: number): boolean => status >= 200 && status < 300
 
+function addProps(props: Map<string, XmlElement>, prop: XmlElement): void {
+  for (const element of Array.from(prop.childNodes)) {
+    if (element.nodeType !== 1) continue
+    const property = element as XmlElement
+    const key = propKey(property.namespaceURI, property.localName)
+    if (props.has(key)) throw invalid()
+    props.set(key, property)
+  }
+}
+
 /** A response's text, read to its end, and refused when it is longer than `max` bytes. */
 export const responseText = (response: Response, max = 24 * 1024 * 1024): Effect.Effect<string, DavError> => {
   const { body } = response
@@ -227,13 +237,7 @@ function readReport(xml: string): { rows: DavRow[]; token: string | undefined } 
         failed.push(code)
         continue
       }
-      for (const element of Array.from(prop.childNodes)) {
-        if (element.nodeType !== 1) continue
-        const property = element as XmlElement
-        const key = propKey(property.namespaceURI, property.localName)
-        if (props.has(key)) throw invalid()
-        props.set(key, property)
-      }
+      addProps(props, prop)
     }
     return {
       href,

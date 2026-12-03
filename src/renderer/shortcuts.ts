@@ -82,9 +82,10 @@ function onKeyDown({
       if (DAY_COUNTS.includes(Number(pressed))) {
         showDays(Number(pressed))
         e.preventDefault()
-      } else if (pressed === '7') {
-        view().changeView('timeGridWeek')
-        e.preventDefault()
+        return
       }
+      if (pressed !== '7') return
+      view().changeView('timeGridWeek')
+      e.preventDefault()
     })
 }

@@ -1,8 +1,6 @@
 import { Effect } from 'effect'
 
-import { ApiError } from '../../shared/errors'
 import type { EventFields, EventKey } from '../../shared/types'
-import { errorMessage } from '../settle'
 import type { BlockFacts, OriginalFacts } from './reads'
 import type { BlockTag } from './tag'
 
@@ -38,23 +36,4 @@ export interface BlockIO {
   blockId: (sourceId: string, uid: string) => string
   /** The calendars this Mac knows, to find which one a tag's `cal` hash names. */
   sourceIds: () => Effect.Effect<string[]>
-}
-
-/** How a refused or failed request reads to the engine. */
-export function answerOf(error: unknown): WriteAnswer {
-  if (!(error instanceof ApiError)) {
-    const tag = (error as { _tag?: unknown } | null)?._tag
-    const reason = errorMessage(error)
-    // The request may have gone out before the connection dropped, or its answer could not be read.
-    if (tag === 'Offline' || tag === 'BadAnswer') return { kind: 'unclear', reason }
-    // Nothing was sent: no account, no sign-in, no store.
-    if (tag === 'NotSupported' || tag === 'InvalidInput') return { kind: 'refused', reason }
-    return { kind: 'later', reason }
-  }
-  if (error.status === 404 || error.status === 410) return { kind: 'missing' }
-  if (error.status === 409 || error.status === 412) return { kind: 'conflict' }
-  if (error.status === 429) return { kind: 'later', reason: error.message }
-  if (error.status === 0 || error.status === 408 || error.status >= 500)
-    return { kind: 'unclear', reason: error.message }
-  return { kind: 'refused', reason: error.message }
 }

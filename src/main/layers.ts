@@ -5,7 +5,7 @@
  */
 import path from 'node:path'
 
-import { Effect, Layer } from 'effect'
+import { Effect, Layer, Match } from 'effect'
 import { app, safeStorage } from 'electron'
 
 import { KeychainFailed, type DesktopFailed, type StoreFailed } from '../shared/errors'
@@ -159,6 +159,35 @@ function writersFor(mac: EventKit, accounts: AccountService): (sourceId: string)
 const eventIdOf = (tempId: string): string => tempId.replace(/^pending-/u, '').replaceAll('-', '')
 
 /**
+ * Sends one queued write to its account. Whether the account itself confirmed a delete held to the event
+ * MyCal means.
+ */
+const sendWrite = (
+  accounts: AccountService,
+  write: PendingWrite,
+  keep: (write: PendingWrite) => Effect.Effect<void>,
+): Effect.Effect<boolean, unknown> => {
+  // A queued iCloud write goes only to the UID and revision in its journal.
+  if (write.icloud !== undefined) return accounts.sendICloudWrite(write, keep)
+  return Match.value(write).pipe(
+    Match.withReturnType<Effect.Effect<boolean, unknown>>(),
+    Match.discriminatorsExhaustive('kind')({
+      create: ({ sourceId, fields, tempId }) =>
+        accounts.createEvent(sourceId, fields, eventIdOf(tempId)).pipe(Effect.as(false)),
+      update: (update) =>
+        accounts
+          .updateEvent(update.change, {
+            ...(update.series === undefined ? {} : { kept: update.series }),
+            keep: (series) => keep({ ...update, series }),
+          })
+          .pipe(Effect.as(false)),
+      delete: ({ sourceId, id, scope, notifyGuests, uid }) =>
+        accounts.deleteEvent(sourceId, id, scope, notifyGuests, undefined, uid),
+    }),
+  )
+}
+
+/**
  * Sends one queued write to its account. Once the account has the change, the engine checks the event's
  * blocks; the old code still moves the blocks on calendars of this Mac.
  */
@@ -168,27 +197,7 @@ const performWith =
     Effect.gen(function* () {
       // Whether the account itself confirmed a delete held to the event MyCal means; only then do its blocks
       // go with it. One whose result was only read back, as after a restart, leaves them to the normal check.
-      let held = false
-      // A queued iCloud write goes only to the UID and revision in its journal.
-      if (write.icloud !== undefined) {
-        held = yield* accounts.sendICloudWrite(write, keep)
-      } else if (write.kind === 'create') {
-        yield* accounts.createEvent(write.sourceId, write.fields, eventIdOf(write.tempId))
-      } else if (write.kind === 'update') {
-        yield* accounts.updateEvent(write.change, {
-          ...(write.series === undefined ? {} : { kept: write.series }),
-          keep: (series) => keep({ ...write, series }),
-        })
-      } else {
-        held = yield* accounts.deleteEvent(
-          write.sourceId,
-          write.id,
-          write.scope,
-          write.notifyGuests,
-          undefined,
-          write.uid,
-        )
-      }
+      const held = yield* sendWrite(accounts, write, keep)
 
       if (write.kind === 'update') {
         signals.emit('notice', yield* blocks.follow(write.change))

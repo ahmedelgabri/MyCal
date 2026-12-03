@@ -1,4 +1,4 @@
-import { Cause, Effect, Fiber, Schema } from 'effect'
+import { Cause, Effect, Fiber, Match, Schema } from 'effect'
 
 import { ApiError, NotSupported, Offline, SignedOutError, SignInExpiredError, StoreFailed } from '../shared/errors'
 import { isICloudSource } from '../shared/sources'
@@ -61,15 +61,24 @@ export interface QueuedWrite {
 
 /** The event a write is about, as the user knows it: its title, or what happened to it. */
 function describeWrite(write: PendingWrite): string {
-  if (write.kind === 'create') return `“${write.fields.title}” was not created`
-  if (write.kind === 'update') return `The change to “${write.change.fields.title}” was not saved`
-  return write.icloud?.title === undefined ? 'The event was not deleted' : `“${write.icloud.title}” was not deleted`
+  return Match.value(write).pipe(
+    Match.discriminatorsExhaustive('kind')({
+      create: ({ fields }) => `“${fields.title}” was not created`,
+      update: ({ change }) => `The change to “${change.fields.title}” was not saved`,
+      delete: ({ icloud }) =>
+        icloud?.title === undefined ? 'The event was not deleted' : `“${icloud.title}” was not deleted`,
+    }),
+  )
 }
 
 function titleOf(write: PendingWrite): string {
-  if (write.kind === 'create') return write.fields.title
-  if (write.kind === 'update') return write.change.fields.title
-  return write.icloud?.title ?? 'Delete event'
+  return Match.value(write).pipe(
+    Match.discriminatorsExhaustive('kind')({
+      create: ({ fields }) => fields.title,
+      update: ({ change }) => change.fields.title,
+      delete: ({ icloud }) => icloud?.title ?? 'Delete event',
+    }),
+  )
 }
 
 function fromFields(sourceId: string, id: string, fields: EventFields): CalendarEvent {
@@ -90,6 +99,43 @@ function fromFields(sourceId: string, id: string, fields: EventFields): Calendar
   }
 }
 
+/** One pending write, applied to the events; see `withPendingWrites`. */
+function withPendingWrite(events: CalendarEvent[], write: PendingWrite): CalendarEvent[] {
+  if (write.icloud?.failure !== undefined) return events
+  return Match.value(write).pipe(
+    Match.discriminatorsExhaustive('kind')({
+      create: ({ sourceId, tempId, fields, icloud }) => {
+        const uid = icloud?.uid
+        if (uid !== undefined && events.some((event) => event.sourceId === sourceId && event.uid === uid)) return events
+        return events.concat(fromFields(sourceId, tempId, fields))
+      },
+      update: (update) => {
+        const { sourceId, id, fields } = update.change
+        return events.map((event) =>
+          event.sourceId === sourceId && event.id === id && sameBase(update, event)
+            ? {
+                ...event,
+                title: fields.title,
+                start: fields.start,
+                end: fields.end,
+                allDay: fields.allDay,
+                busy: fields.busy,
+                location: fields.location,
+                description: fields.description,
+                pending: true,
+                ...(update.icloud === undefined ? {} : { editable: false, deletable: false, movable: false }),
+              }
+            : event,
+        )
+      },
+      delete: (deleted) =>
+        events.filter(
+          (event) => !(event.sourceId === deleted.sourceId && event.id === deleted.id && sameBase(deleted, event)),
+        ),
+    }),
+  )
+}
+
 /**
  * The events as they will be once the pending writes are done: created events are there, changed ones
  * have their new values, deleted ones are gone. This is what the user sees while a write is on its way,
@@ -97,36 +143,7 @@ function fromFields(sourceId: string, id: string, fields: EventFields): Calendar
  */
 export function withPendingWrites(events: CalendarEvent[], writes: PendingWrite[]): CalendarEvent[] {
   let result = events
-  for (const write of writes) {
-    if (write.icloud?.failure !== undefined) continue
-    if (write.kind === 'create') {
-      const uid = write.icloud?.uid
-      if (uid !== undefined && result.some((event) => event.sourceId === write.sourceId && event.uid === uid)) continue
-      result = result.concat(fromFields(write.sourceId, write.tempId, write.fields))
-    } else if (write.kind === 'update') {
-      const { sourceId, id, fields } = write.change
-      result = result.map((event) =>
-        event.sourceId === sourceId && event.id === id && sameBase(write, event)
-          ? {
-              ...event,
-              title: fields.title,
-              start: fields.start,
-              end: fields.end,
-              allDay: fields.allDay,
-              busy: fields.busy,
-              location: fields.location,
-              description: fields.description,
-              pending: true,
-              ...(write.icloud === undefined ? {} : { editable: false, deletable: false, movable: false }),
-            }
-          : event,
-      )
-    } else {
-      result = result.filter(
-        (event) => !(event.sourceId === write.sourceId && event.id === write.id && sameBase(write, event)),
-      )
-    }
-  }
+  for (const write of writes) result = withPendingWrite(result, write)
   return result
 }
 
@@ -240,9 +257,8 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
       if (!next) return
       const sent = belongsToICloud(next.write) && next.write.icloud === undefined ? 'settled' : yield* send(next)
       if (sent === 'offline') return
-      if (sent === 'waits') {
-        waiting.add(accountOf(next.write))
-      } else if (sent === 'settled') {
+      if (sent === 'waits') waiting.add(accountOf(next.write))
+      if (sent === 'settled') {
         yield* store.removePendingWrite(next.key)
         onSettled()
       }

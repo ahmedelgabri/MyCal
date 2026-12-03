@@ -597,12 +597,10 @@ export const openICloud = (
             return yield* conflict()
           }
           condition['If-Match'] = latest.tag
-          if (kind === 'update') {
-            if (!(yield* known(() => patch(latest.resource, mutation.change, principal)))) {
-              return { run: eventOf(latest), sent }
-            }
-            body = latest.resource.root.toString()
-          }
+          const unchanged =
+            kind === 'update' && !(yield* known(() => patch(latest.resource, mutation.change, principal)))
+          if (unchanged) return { run: eventOf(latest), sent }
+          if (kind === 'update') body = latest.resource.root.toString()
         }
         if (body !== undefined) condition['Content-Type'] = 'text/calendar; charset=utf-8'
         const attempt = { digest: body === undefined ? null : fingerprint(body) }
@@ -687,31 +685,30 @@ export const openICloud = (
           return { kind: 'unknown', reason: 'it repeats now, or no longer' }
         let item = master
         let times = eventTimes(master)
-        if (key !== undefined) {
-          const changed = resource.exceptions.get(key)
-          if (changed && isCancelled(changed)) return { kind: 'cancelled', ...identity }
-          if (changed) {
-            item = changed
-            times = eventTimes(changed)
-          } else {
-            // iCloud deletes one occurrence with an EXDATE. An occurrence the rule no longer makes for
-            // another reason, such as the whole series moved or split, is no cancel.
-            const time = yield* known(() => originalTime(resource, key)).pipe(
-              Effect.catchTag('NotSupported', () => Effect.succeed(null)),
-            )
-            if (time === null) {
-              const skipped = master.component
-                .getAllProperties('exdate')
-                .some((property) =>
-                  property.getValues().some((day) => day instanceof ICAL.Time && recurrenceKey(day) === key),
-                )
-              return skipped
-                ? { kind: 'cancelled', ...identity }
-                : { kind: 'unknown', reason: 'the series no longer has that occurrence' }
-            }
-            const details = master.getOccurrenceDetails(time)
-            times = { start: details.startDate, end: details.endDate }
+        const changed = key === undefined ? undefined : resource.exceptions.get(key)
+        if (changed && isCancelled(changed)) return { kind: 'cancelled', ...identity }
+        if (changed) {
+          item = changed
+          times = eventTimes(changed)
+        }
+        if (key !== undefined && !changed) {
+          // iCloud deletes one occurrence with an EXDATE. An occurrence the rule no longer makes for
+          // another reason, such as the whole series moved or split, is no cancel.
+          const time = yield* known(() => originalTime(resource, key)).pipe(
+            Effect.catchTag('NotSupported', () => Effect.succeed(null)),
+          )
+          if (time === null) {
+            const skipped = master.component
+              .getAllProperties('exdate')
+              .some((property) =>
+                property.getValues().some((day) => day instanceof ICAL.Time && recurrenceKey(day) === key),
+              )
+            return skipped
+              ? { kind: 'cancelled', ...identity }
+              : { kind: 'unknown', reason: 'the series no longer has that occurrence' }
           }
+          const details = master.getOccurrenceDetails(time)
+          times = { start: details.startDate, end: details.endDate }
         }
         const occurrence = item
         const event = yield* known(() =>

@@ -1,4 +1,5 @@
-import { Effect } from 'effect'
+import { Effect, Match } from 'effect'
+import { constVoid } from 'effect/Function'
 
 import { meetingLink } from '../shared/meeting'
 import { isFeedSource } from '../shared/sources'
@@ -25,6 +26,11 @@ interface Deps {
   deleteKey: () => string
 }
 
+const startsWith =
+  (prefix: string) =>
+  (id: string): boolean =>
+    id.startsWith(prefix)
+
 export function createContextMenus(deps: Deps): {
   forEvent: (event: CalendarEvent) => Effect.Effect<void>
   forCalendar: (sourceId: string, anchor: DOMRect) => Effect.Effect<void>
@@ -43,16 +49,24 @@ export function createContextMenus(deps: Deps): {
           deleteKey: deps.deleteKey(),
         })
         const choice = yield* showMenu(items)
+        if (choice === null) return
         const link = meetingLink(event)
-        if (choice === 'join' && link) window.open(link.url)
-        else if (choice === 'edit') yield* actions.edit(event)
-        else if (choice === 'duplicate') yield* actions.duplicate(event)
-        else if (choice?.startsWith('move:') === true) yield* actions.moveTo(event, choice.slice('move:'.length))
-        else if (choice === 'block') yield* actions.block(event)
-        else if (choice === 'remove-block') yield* actions.removeBlock(event)
-        else if (choice?.startsWith('reply:') === true)
-          yield* actions.respond(event, choice.slice('reply:'.length) as InviteReply)
-        else if (choice === 'delete') yield* actions.remove(event)
+        yield* Match.value(choice).pipe(
+          Match.withReturnType<Effect.Effect<void>>(),
+          Match.when('join', () =>
+            Effect.sync(() => {
+              if (link) window.open(link.url)
+            }),
+          ),
+          Match.when('edit', () => actions.edit(event)),
+          Match.when('duplicate', () => actions.duplicate(event)),
+          Match.when(startsWith('move:'), (id) => actions.moveTo(event, id.slice('move:'.length))),
+          Match.when('block', () => actions.block(event)),
+          Match.when('remove-block', () => actions.removeBlock(event)),
+          Match.when(startsWith('reply:'), (id) => actions.respond(event, id.slice('reply:'.length) as InviteReply)),
+          Match.when('delete', () => actions.remove(event)),
+          Match.orElse(() => Effect.void),
+        )
       }),
 
     forWorkingLocation: (event) =>
@@ -91,13 +105,17 @@ export function createContextMenus(deps: Deps): {
           canRename: isFeedSource(sourceId),
         })
         const choice = yield* showMenu(items)
-        if (choice === 'only') deps.showOnly(sourceId)
-        else if (choice === 'toggle') deps.toggleVisible(sourceId)
-        else if (choice === 'rename') deps.rename(sourceId)
-        else if (choice === 'color') deps.changeColor(sourceId, anchor)
-        else if (choice === 'mute') deps.toggleMuted(sourceId)
-        else if (choice === 'menu-bar') deps.toggleInMenuBar(sourceId)
-        else if (choice === 'default') deps.actions.setDefaultCalendar(sourceId)
+        const run = Match.type<string | null>().pipe(
+          Match.when('only', () => deps.showOnly(sourceId)),
+          Match.when('toggle', () => deps.toggleVisible(sourceId)),
+          Match.when('rename', () => deps.rename(sourceId)),
+          Match.when('color', () => deps.changeColor(sourceId, anchor)),
+          Match.when('mute', () => deps.toggleMuted(sourceId)),
+          Match.when('menu-bar', () => deps.toggleInMenuBar(sourceId)),
+          Match.when('default', () => deps.actions.setDefaultCalendar(sourceId)),
+          Match.orElse(constVoid),
+        )
+        run(choice)
       }),
   }
 }

@@ -49,10 +49,10 @@ export function eventMenu(event: CalendarEvent, context: EventMenuContext): Cont
     })
   }
   items.push(SEPARATOR)
-  if (event.blockOf) {
-    // A block changed elsewhere is deleted as an event, below.
-    if (!isChangedBlock(event)) items.push({ id: 'remove-block', label: 'Remove block' })
-  } else if (context.blockTargets.length > 0) items.push({ id: 'block', label: 'Block on…', icon: 'calendar' })
+  // A block changed elsewhere is deleted as an event, below.
+  if (event.blockOf && !isChangedBlock(event)) items.push({ id: 'remove-block', label: 'Remove block' })
+  if (!event.blockOf && context.blockTargets.length > 0)
+    items.push({ id: 'block', label: 'Block on…', icon: 'calendar' })
   if (canReplyTo(event)) {
     items.push(
       SEPARATOR,

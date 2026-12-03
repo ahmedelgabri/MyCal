@@ -599,6 +599,15 @@ interface Person {
   emailAddresses?: { value?: string }[]
 }
 
+function addContacts(byEmail: Map<string, Contact>, person: Person): void {
+  const name = person.names?.[0]?.displayName
+  for (const { value } of person.emailAddresses ?? []) {
+    const email = value?.toLowerCase()
+    // The first list a person is in wins: own contacts carry the name the user gave them.
+    if (hasText(email) && !byEmail.has(email)) byEmail.set(email, { email, ...(hasText(name) ? { name } : {}) })
+  }
+}
+
 /** A page of any of the People API's three lists; each puts its people under its own name. */
 interface PeoplePage {
   connections?: Person[]
@@ -706,12 +715,7 @@ export function createGoogle(
         if (failed && outcomes.every((outcome) => Result.isFailure(outcome))) return yield* Effect.fail(failed.failure)
         const byEmail = new Map<string, Contact>()
         for (const person of outcomes.flatMap((outcome) => (Result.isSuccess(outcome) ? outcome.success : []))) {
-          const name = person.names?.[0]?.displayName
-          for (const { value } of person.emailAddresses ?? []) {
-            const email = value?.toLowerCase()
-            // The first list a person is in wins: own contacts carry the name the user gave them.
-            if (hasText(email) && !byEmail.has(email)) byEmail.set(email, { email, ...(hasText(name) ? { name } : {}) })
-          }
+          addContacts(byEmail, person)
         }
         return [...byEmail.values()]
       }),

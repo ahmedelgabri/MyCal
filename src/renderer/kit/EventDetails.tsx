@@ -79,15 +79,18 @@ const SAFE_LINK = /^(?:https?|mailto):/iu
 function htmlParts(html: string): TextPart[] {
   const withBreaks = html.replaceAll(/<br\s*\/?>/giu, '\n').replaceAll(/<\/(?:p|div|li)>/giu, '\n')
   const parts: TextPart[] = []
-  const walk = (node: Node): void => {
-    for (const child of node.childNodes) {
-      const href = child instanceof HTMLAnchorElement ? child.getAttribute('href') : null
-      if (href !== null && SAFE_LINK.test(href)) {
-        const text = child.textContent?.trim() ?? ''
-        parts.push({ text: text === '' ? href : text, url: href })
-      } else if (child.nodeType === Node.TEXT_NODE) parts.push(...linkParts(child.textContent ?? ''))
-      else walk(child)
+  const take = (child: Node): void => {
+    const href = child instanceof HTMLAnchorElement ? child.getAttribute('href') : null
+    if (href !== null && SAFE_LINK.test(href)) {
+      const text = child.textContent?.trim() ?? ''
+      parts.push({ text: text === '' ? href : text, url: href })
+      return
     }
+    if (child.nodeType === Node.TEXT_NODE) parts.push(...linkParts(child.textContent ?? ''))
+    else walk(child)
+  }
+  const walk = (node: Node): void => {
+    for (const child of node.childNodes) take(child)
   }
   walk(new DOMParser().parseFromString(withBreaks, 'text/html').body)
   return tidied(parts)
@@ -174,8 +177,11 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
     actions.find((action) => action.id === id)?.run()
   }
   const choose = (id: string): void => {
-    if (id === WITH_A_NOTE) options.onReply(event, 'declined', true)
-    else if (id === OPEN_IN) window.open(event.url, '_blank', 'noreferrer')
+    if (id === WITH_A_NOTE) {
+      options.onReply(event, 'declined', true)
+      return
+    }
+    if (id === OPEN_IN) window.open(event.url, '_blank', 'noreferrer')
     else run(id)
   }
   const tool = buttonClass({ look: 'quiet', size: 'icon' })

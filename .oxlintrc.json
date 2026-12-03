@@ -6,6 +6,8 @@
   // Rules below are only switched off when they contradict another rule or the runtime
   // (Electron 45), or cannot work with the libraries in use, each with the reason.
   "plugins": ["eslint", "typescript", "unicorn", "oxc", "import", "promise", "node", "vitest"],
+  // MyCal's own rules. oxlint's JS plugins are alpha: if an upgrade breaks this, the rule is one AST check.
+  "jsPlugins": ["./scripts/lint-rules.mjs"],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -30,6 +32,10 @@
     // Exports keep their types (explicit-module-boundary-types); a callback passed inline takes its type from where it goes.
     "typescript/explicit-function-return-type": ["error", { "allowExpressions": true }],
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@fontsource-variable/*"] }],
+    // Flat branching: a guard with an early return, a Match table for a kind, a function for one item of a
+    // loop. oxlint has no rule against `else if`, so `scripts/lint-rules.mjs` has one.
+    "eslint/max-depth": ["error", 2],
+    "mycal/no-else-if": "error",
 
     // Tests written as effects run in it.effect, or it.live on the real clock, from @effect/vitest.
     "vitest/no-standalone-expect": ["error", { "additionalTestBlockFunctions": ["it.effect", "it.live"] }],

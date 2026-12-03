@@ -52,11 +52,13 @@ const failed = (error: unknown): DesktopFailed => new DesktopFailed({ message: e
 const run = (program: string, args: string[]): Effect.Effect<void, DesktopFailed> =>
   Effect.callback<void, DesktopFailed>((resume) => {
     execFile(program, args, (error, _stdout, stderr) => {
-      if (!error) resume(Effect.void)
+      if (!error) {
+        resume(Effect.void)
+        return
+      }
       // osascript answers a cancelled password prompt with AppleScript's error -128.
-      else if (stderr.includes('(-128)'))
-        resume(Effect.fail(new DesktopFailed({ message: 'The password was cancelled.' })))
-      else resume(Effect.fail(new DesktopFailed({ message: stderr.trim() || error.message })))
+      const message = stderr.includes('(-128)') ? 'The password was cancelled.' : stderr.trim() || error.message
+      resume(Effect.fail(new DesktopFailed({ message })))
     })
   })
 

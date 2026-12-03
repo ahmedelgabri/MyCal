@@ -9,14 +9,12 @@ export function calendarZone(root: ICAL.Component, tzid: string): ICAL.Timezone 
   if (tzid === 'UTC' || tzid === 'Etc/UTC') return ICAL.Timezone.utcTimezone
   const data = tzlib_get_ical_block(tzid)
   const text = Array.isArray(data) ? data[0] : undefined
-  if (text !== undefined && text !== '') {
-    const zone = new ICAL.Component(ICAL.parse(text) as unknown[])
-    if (zone.name === 'vtimezone') {
-      zone.updatePropertyWithValue('tzid', tzid)
-      root.addSubcomponent(zone)
-      const saved = root.getTimeZoneByID(tzid)
-      if (saved !== null && saved !== undefined) return saved
-    }
+  const zone = text === undefined || text === '' ? undefined : new ICAL.Component(ICAL.parse(text) as unknown[])
+  if (zone?.name === 'vtimezone') {
+    zone.updatePropertyWithValue('tzid', tzid)
+    root.addSubcomponent(zone)
+    const saved = root.getTimeZoneByID(tzid)
+    if (saved !== null && saved !== undefined) return saved
   }
   throw unsupported('MyCal does not have the time zone rules for this iCloud series.')
 }

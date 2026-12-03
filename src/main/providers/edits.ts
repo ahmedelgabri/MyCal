@@ -63,13 +63,17 @@ export function toRRule(rule: RepeatRule, allDay: boolean): string {
     parts.push(`BYDAY=${rule.weekdays.map((day) => BYDAY[day]).join(',')}`)
   }
   if (rule.unit === 'month' && rule.monthly) parts.push(`BYDAY=${rule.monthly.week}${BYDAY[rule.monthly.weekday]}`)
-  if (rule.count !== undefined) parts.push(`COUNT=${rule.count}`)
-  else if (rule.until !== undefined) {
-    const [y, m, d] = rule.until.split('-').map(Number) as [number, number, number]
-    const lastMoment = new Date(y, m - 1, d, 23, 59, 59).toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
-    parts.push(`UNTIL=${allDay ? rule.until.replaceAll('-', '') : lastMoment}`)
-  }
+  parts.push(...endOf(rule, allDay))
   return parts.join(';')
+}
+
+/** How a series ends, as a rule part: after a count, or on a day. A count goes before a day. */
+function endOf(rule: RepeatRule, allDay: boolean): string[] {
+  if (rule.count !== undefined) return [`COUNT=${rule.count}`]
+  if (rule.until === undefined) return []
+  const [y, m, d] = rule.until.split('-').map(Number) as [number, number, number]
+  const lastMoment = new Date(y, m - 1, d, 23, 59, 59).toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
+  return [`UNTIL=${allDay ? rule.until.replaceAll('-', '') : lastMoment}`]
 }
 
 const UNITS: Record<string, RepeatUnit> = { DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month', YEARLY: 'year' }

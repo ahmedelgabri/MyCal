@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { Effect } from 'effect'
+import { Effect, Match } from 'effect'
 
 import type { StoreFailed } from '../../shared/errors'
 import type { EventKey } from '../../shared/types'
@@ -171,43 +171,55 @@ export function makeRecord({ io, store, events, problems, now }: RecordDeps): Bl
       yield* store.seen.put(key, { status, revision, adopted: seen?.adopted, kept: seen?.kept })
     })
 
+  /** What a valid tag on a stored event means for the block it is on. */
+  const adopt = (key: EventKey, tag: BlockTag): Change =>
+    Effect.gen(function* () {
+      const seen = yield* store.seen.get(key)
+      const adopted = bindingText(tag)
+      if (seen === null) {
+        return yield* store.seen.put(key, { tag, status: 'managed', adopted, due: now(), failures: 0 })
+      }
+      // What MyCal wrote itself, now in the stored events: nothing new.
+      if (seen.adopted === undefined && isFollowed(seen) && bindingText(seen.tag) === adopted) {
+        return yield* store.seen.put(key, { ...seen, adopted })
+      }
+      if (seen.adopted === adopted) return
+      // A stored tag not seen before: one that became valid, names another original, or is on a block
+      // that was gone and is back. It only says where to look: the block is read afresh, and that read
+      // decides. The same stored tag again never replaces what a fresh read found since.
+      const before = isFollowed(seen) ? seen : { kept: seen.kept, failures: 0 }
+      yield* store.seen.put(key, { ...before, tag, adopted, status: 'unmanaged-now', due: now() })
+    })
+
+  /**
+   * A removed or untagged block that left the stored events, or shows there in a new version: its tag
+   * counts as new, so one that was restored is read afresh.
+   */
+  const noticeReturn = (key: EventKey, gone: Gone, version: string | undefined): Change => {
+    const back = version === undefined || (gone.revision !== undefined && gone.revision !== version)
+    if (back) {
+      return gone.adopted === undefined
+        ? Effect.void
+        : store.seen.put(key, { ...gone, adopted: undefined, revision: undefined })
+    }
+    return gone.revision === undefined ? store.seen.put(key, { ...gone, revision: version }) : Effect.void
+  }
+
   /** What the stored events show that the engine has not seen yet: blocks made on another Mac, and changed tags. */
   const takeInventory = Effect.gen(function* () {
     const stored = yield* store.tagged()
     for (const { key, tag: fields } of stored) {
       const tag = storedTagOf(key, fields)
-      const seen = yield* store.seen.get(key)
-      const adopted = tag === undefined ? '' : bindingText(tag)
-      if (seen === null) {
-        if (tag !== undefined) yield* store.seen.put(key, { tag, status: 'managed', adopted, due: now(), failures: 0 })
-      } else if (
-        tag !== undefined &&
-        seen.adopted === undefined &&
-        isFollowed(seen) &&
-        bindingText(seen.tag) === adopted
-      ) {
-        // What MyCal wrote itself, now in the stored events: nothing new.
-        yield* store.seen.put(key, { ...seen, adopted })
-      } else if (tag !== undefined && seen.adopted !== adopted) {
-        // A stored tag not seen before: one that became valid, names another original, or is on a block
-        // that was gone and is back. It only says where to look: the block is read afresh, and that read
-        // decides. The same stored tag again never replaces what a fresh read found since.
-        const before = isFollowed(seen) ? seen : { kept: seen.kept, failures: 0 }
-        yield* store.seen.put(key, { ...before, tag, adopted, status: 'unmanaged-now', due: now() })
-      }
+      if (tag !== undefined) yield* adopt(key, tag)
     }
-    // A removed or untagged block that left the stored events, or shows there in a new version: its tag
-    // counts as new, so one that was restored is read afresh.
     const versions = new Map(stored.map(({ key, revision }) => [keyText(key), revision ?? '']))
     for (const { key, value } of yield* store.seen.all()) {
-      if (isFollowed(value)) continue
-      const version = versions.get(keyText(key))
-      if (version === undefined || (value.revision !== undefined && value.revision !== version)) {
-        if (value.adopted !== undefined)
-          yield* store.seen.put(key, { ...value, adopted: undefined, revision: undefined })
-      } else if (value.revision === undefined) yield* store.seen.put(key, { ...value, revision: version })
+      if (!isFollowed(value)) yield* noticeReturn(key, value, versions.get(keyText(key)))
     }
   })
+
+  /** No answer, or a refusal: read again soon. Again and again, and it shows in the sync line. */
+  const failed = (key: EventKey): Change => later(key, true)
 
   /** What MyCal does after a write's answer, judged as a read is. */
   const settle = (
@@ -215,16 +227,24 @@ export function makeRecord({ io, store, events, problems, now }: RecordDeps): Bl
     answer: WriteAnswer,
     tag: BlockTag | undefined,
     sourceIds: ReadonlySet<string>,
-  ): Effect.Effect<void, StoreFailed> =>
-    Effect.gen(function* () {
-      if (answer.kind === 'done') return yield* checked(key, tag, sourceIds, answer.etag)
-      // Changed since the read: planned again from new reads, never sent again with a newer version.
-      if (answer.kind === 'conflict') return yield* dueAgain(key)
-      if (answer.kind === 'missing' && (yield* readBlock(key)).kind === 'gone') return yield* observe(key, 'removed')
-      if (answer.kind === 'refused') problems.add(`Blocks: a block could not be changed: ${answer.reason}`)
-      // No answer: read again soon. Again and again, and it shows in the sync line.
-      return yield* later(key, true)
-    })
+  ): Change =>
+    Match.value(answer).pipe(
+      Match.discriminatorsExhaustive('kind')({
+        done: ({ etag }) => checked(key, tag, sourceIds, etag),
+        // Changed since the read: planned again from new reads, never sent again with a newer version.
+        conflict: () => dueAgain(key),
+        missing: () =>
+          readBlock(key).pipe(
+            Effect.flatMap((block) => (block.kind === 'gone' ? observe(key, 'removed') : failed(key))),
+          ),
+        refused: ({ reason }) => {
+          problems.add(`Blocks: a block could not be changed: ${reason}`)
+          return failed(key)
+        },
+        unclear: () => failed(key),
+        later: () => failed(key),
+      }),
+    )
 
   const deleteIfStill = (key: EventKey, still: (block: BlockRead) => boolean): Effect.Effect<boolean, StoreFailed> =>
     Effect.gen(function* () {

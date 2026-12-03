@@ -1,4 +1,4 @@
-import { Cause, Deferred, Effect, Option, Schema, Semaphore } from 'effect'
+import { Cause, Deferred, Effect, Match, Option, Schema, Semaphore } from 'effect'
 
 import {
   ApiError,
@@ -39,7 +39,7 @@ import type {
   SyncStatus,
   WorkingLocationChange,
 } from '../../shared/types'
-import { answerOf, type BlockWrite, type WriteAnswer } from '../engine/io'
+import type { BlockWrite, WriteAnswer } from '../engine/io'
 import type { BlockFacts, OriginalFacts, Unknown } from '../engine/reads'
 import { googleUntag, type BlockTag } from '../engine/tag'
 import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSet } from '../oauth/oauth'
@@ -305,7 +305,43 @@ type SignInError = AccountError | TokenError | SignInFailed
  * How a failed read reads to the engine: unknown, never "deleted" (see `googleRead` for Google's 410).
  * Only "not now" is transient.
  */
-const engineMiss = (error: unknown): Unknown => {
+/** How a request Google or iCloud answered with an error reads to the engine, by its status. */
+const apiAnswer = ({ status, message }: ApiError): WriteAnswer => {
+  if (status === 404 || status === 410) return { kind: 'missing' }
+  if (status === 409 || status === 412) return { kind: 'conflict' }
+  if (status === 429) return { kind: 'later', reason: message }
+  if (status === 0 || status === 408 || status >= 500) return { kind: 'unclear', reason: message }
+  return { kind: 'refused', reason: message }
+}
+
+/** The request may have gone out before the connection dropped, or its answer could not be read. */
+const unclear = ({ message }: { message: string }): WriteAnswer => ({ kind: 'unclear', reason: message })
+/** Nothing was sent, and the same request would be refused again. */
+const refused = ({ message }: { message: string }): WriteAnswer => ({ kind: 'refused', reason: message })
+/** Nothing was sent: no account, no sign-in, no store. */
+const notNow = ({ message }: { message: string }): WriteAnswer => ({ kind: 'later', reason: message })
+
+/** How a refused or failed request reads to the engine. Each kind of failure is named, so a new one must be placed. */
+const answerOf = (error: AccountFailure): WriteAnswer =>
+  Match.value(error).pipe(
+    Match.withReturnType<WriteAnswer>(),
+    Match.tagsExhaustive({
+      ApiError: apiAnswer,
+      Offline: unclear,
+      BadAnswer: unclear,
+      NotSupported: refused,
+      InvalidInput: refused,
+      NotFound: notNow,
+      NotAGuest: notNow,
+      SignedOutError: notNow,
+      MissingClient: notNow,
+      StoreFailed: notNow,
+      KeychainFailed: notNow,
+      UnknownAccount: notNow,
+    }),
+  )
+
+const engineMiss = (error: AccountFailure): Unknown => {
   // Only "not now" is transient. An account that stays signed out, or any other failure, gets a result and
   // backs off: it shows in the sync line and does not hold the pass's deletes.
   const transient =
@@ -1060,7 +1096,7 @@ function accountService(
       let changed = false
       for (const account of yield* store.list()) {
         const calendars = yield* calendarsOf(account).pipe(Effect.catchCause(() => Effect.succeed([])))
-        for (const calendar of calendars) if (yield* run(account, calendar)) changed = true
+        for (const calendar of calendars) changed = (yield* run(account, calendar)) || changed
       }
       if (changed) onEventsChanged()
     })

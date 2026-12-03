@@ -847,9 +847,11 @@ const checkSunPlace = calendar.macPlace(false).pipe(
   Effect.flatMap((found) =>
     Effect.sync(() => {
       const sunPlace = found && placeOf(found)
-      if (found?.access === 'denied' || found?.access === 'notDetermined')
+      if (found?.access === 'denied' || found?.access === 'notDetermined') {
         settings.update({ realSun: false, sunPlace: null })
-      else if (sunPlace) settings.update({ sunPlace })
+        return
+      }
+      if (sunPlace) settings.update({ sunPlace })
     }),
   ),
   Effect.when(Effect.sync(() => settings.get().realSun)),

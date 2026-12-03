@@ -78,8 +78,11 @@ export function createBlockService(links: LinkStore, writerFor: (sourceId: strin
         const renames: { from: EventKey; to: EventKey }[] = []
         for (const outcome of outcomes) {
           const { target } = outcome.item
-          if (!outcome.ok) warnings.push(`A block on another calendar could not follow: ${errorMessage(outcome.error)}`)
-          else if (outcome.value !== target.id) renames.push({ from: target, to: { ...target, id: outcome.value } })
+          if (!outcome.ok) {
+            warnings.push(`A block on another calendar could not follow: ${errorMessage(outcome.error)}`)
+            continue
+          }
+          if (outcome.value !== target.id) renames.push({ from: target, to: { ...target, id: outcome.value } })
         }
         yield* links.renameTargets(renames)
         return warnings

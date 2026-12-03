@@ -248,12 +248,16 @@ export async function startFakeICloud(): Promise<FakeICloud> {
   ): void {
     if (url === '/.well-known/caldav') {
       send(307, '', { Location: `${partition}/` })
-    } else if (url === '/') {
+      return
+    }
+    if (url === '/') {
       send(
         207,
         xml(row(principal, ok(`<d:current-user-principal><d:href>${principal}</d:href></d:current-user-principal>`))),
       )
-    } else if (url === principal) {
+      return
+    }
+    if (url === principal) {
       send(
         207,
         xml(
@@ -265,7 +269,9 @@ export async function startFakeICloud(): Promise<FakeICloud> {
           ),
         ),
       )
-    } else if (url === home) {
+      return
+    }
+    if (url === home) {
       const type = '<d:resourcetype><d:collection/><c:calendar/></d:resourcetype>'
       const events = '<c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>'
       const personal = state.personalReadOnly
@@ -300,11 +306,17 @@ export async function startFakeICloud(): Promise<FakeICloud> {
             ),
         ),
       )
-    } else if (state.sync && url === collection) {
+      return
+    }
+    if (state.sync && url === collection) {
       send(207, xml(row(url, ok(`<d:sync-token>fixture-${version}</d:sync-token>`))))
-    } else if (url === `${home}outbox/`) {
+      return
+    }
+    if (url === `${home}outbox/`) {
       send(207, xml(row(url, ok(grants('c:schedule-send-invite', ...(state.reply ? ['c:schedule-send-reply'] : []))))))
-    } else send(404)
+      return
+    }
+    send(404)
   }
 
   function dropped(res: ServerResponse): boolean {

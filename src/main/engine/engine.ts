@@ -1,4 +1,4 @@
-import { Effect, Semaphore } from 'effect'
+import { Effect, Match, Semaphore } from 'effect'
 
 import type { StoreFailed } from '../../shared/errors'
 import type { BlockStop, CalendarEvent, EditScope, EventKey } from '../../shared/types'
@@ -12,7 +12,7 @@ import type { BlockIO } from './io'
 import { migrateLinks } from './migrate'
 import { classifyOriginal, type BlockRead, type OriginalRead } from './reads'
 import { bindingText, isFollowed, keyOf, keyText, makeRecord, originalKey, storedTagOf } from './record'
-import type { BlockStore } from './store'
+import type { BlockStore, DeleteState } from './store'
 import { hashOf, sameTagBinding, type BlockTag } from './tag'
 
 /** How many reads one pass may make: one that needs more goes on at the next pass, with the blocks it left. */
@@ -186,24 +186,27 @@ export function makeBlockEngine({
     observedAt: number,
     held: boolean,
   ): Effect.Effect<Delete | null, StoreFailed> =>
-    Effect.gen(function* () {
-      if (action.kind === 'delete') {
-        const kept = (yield* store.seen.get(key))?.kept?.includes(bindingText(action.tag)) === true
-        if (!held && !kept) return { key, tag: action.tag, reason: action.reason, etag: action.etag, observedAt }
-        // Held for the user, or kept by the user: not read again until something changes, never deleted.
-        yield* checked(key, undefined, sourceIds)
-        return null
-      }
-      if (action.kind === 'none') yield* checked(key, undefined, sourceIds)
-      else if (action.kind === 'defer') yield* later(key, true)
-      else if (action.kind === 'observe') yield* observe(key, action.status)
-      else if (action.kind === 'replan') yield* dueAgain(key, action.tag)
-      else {
-        const answer = yield* io.write(key, { kind: 'update', fields: action.fields, tag: action.tag }, action.etag)
-        yield* settle(key, answer, action.tag, sourceIds)
-      }
-      return null
-    })
+    Match.value(action).pipe(
+      Match.discriminatorsExhaustive('kind')({
+        none: () => Effect.as(checked(key, undefined, sourceIds), null),
+        defer: () => Effect.as(later(key, true), null),
+        observe: ({ status }) => Effect.as(observe(key, status), null),
+        replan: ({ tag }) => Effect.as(dueAgain(key, tag), null),
+        update: ({ fields, tag, etag }) =>
+          io.write(key, { kind: 'update', fields, tag }, etag).pipe(
+            Effect.flatMap((answer) => settle(key, answer, tag, sourceIds)),
+            Effect.as(null),
+          ),
+        delete: ({ tag, reason, etag }) =>
+          Effect.gen(function* () {
+            const kept = (yield* store.seen.get(key))?.kept?.includes(bindingText(tag)) === true
+            if (!held && !kept) return { key, tag, reason, etag, observedAt }
+            // Held for the user, or kept by the user: not read again until something changes, never deleted.
+            yield* checked(key, undefined, sourceIds)
+            return null
+          }),
+      }),
+    )
 
   /** Sends one delete. `maybe-sent` is kept until a read shows whether it went. */
   const sendDelete = (found: Delete, exempt: boolean): Effect.Effect<void, StoreFailed> =>
@@ -232,19 +235,22 @@ export function makeBlockEngine({
       return again !== null && again.reason === found.reason && sameTagBinding(again.tag, found.tag) ? again : null
     })
 
-  /** Each delete that may have gone is read back, and confirmed ones older than a day are forgotten. */
-  const recover = Effect.gen(function* () {
-    for (const { key, value } of yield* store.deletes.all()) {
-      if (value.state === 'maybe-sent') {
-        yield* began(key)
-        const block = yield* readBlock(key)
-        if (block.kind === 'gone') {
-          yield* store.deletes.put(key, { ...value, state: 'confirmed' })
-          yield* observe(key, 'removed')
-        } else if (block.kind !== 'unknown') yield* store.deletes.drop(key)
-      } else if (value.state === 'confirmed' && now() - value.at > DAY_MS) yield* store.deletes.drop(key)
-    }
-  })
+  /** A delete that may have gone is read back, and a confirmed one older than a day is forgotten. */
+  const recoverOne = (key: EventKey, value: DeleteState): Effect.Effect<void, StoreFailed> =>
+    Effect.gen(function* () {
+      if (value.state === 'confirmed' && now() - value.at > DAY_MS) return yield* store.deletes.drop(key)
+      if (value.state !== 'maybe-sent') return
+      yield* began(key)
+      const block = yield* readBlock(key)
+      if (block.kind === 'unknown') return
+      if (block.kind !== 'gone') return yield* store.deletes.drop(key)
+      yield* store.deletes.put(key, { ...value, state: 'confirmed' })
+      yield* observe(key, 'removed')
+    })
+
+  const recover = store.deletes
+    .all()
+    .pipe(Effect.flatMap(Effect.forEach(({ key, value }) => recoverOne(key, value), { discard: true })))
 
   const heldRows = store.deletes.all().pipe(Effect.map((rows) => rows.filter(({ value }) => value.state === 'held')))
   const held = heldRows.pipe(
@@ -327,43 +333,74 @@ export function makeBlockEngine({
     record.forgetStarts()
   })
 
-  /** The answer to a hold, for the blocks it named: each is read again, and acted on only if nothing changed. */
+  /**
+   * "Keep them" for one block. Kept, whatever happens next: this Mac never proposes to delete this block
+   * for this original again. Taking the tag off, so that no other Mac does either, is tried once and may fail.
+   */
+  const keepHeld = (key: EventKey, tag: BlockTag): Effect.Effect<void, StoreFailed> =>
+    Effect.gen(function* () {
+      yield* keep(key, tag)
+      yield* store.deletes.drop(key)
+      const block = yield* readBlock(key)
+      if (block.kind !== 'managed' || !sameTagBinding(block.tag, tag)) return
+      yield* io.write(key, { kind: 'untag' }, block.etag)
+      const after = yield* io.readBlock(key)
+      if (after.kind === 'found' && after.stored === undefined) yield* observe(key, 'detached')
+    })
+
+  /** "Delete them" for one block: it is read again, and deleted only if nothing changed. */
+  const deleteHeld = (
+    key: EventKey,
+    hold: DeleteState,
+    sourceIds: ReadonlySet<string>,
+  ): Effect.Effect<void, StoreFailed> =>
+    Effect.gen(function* () {
+      const block = yield* readBlock(key)
+      // A read that is unknown leaves the block held.
+      if (block.kind === 'unknown') return
+      const original = block.kind === 'managed' ? originalKey(block.tag, sourceIds) : undefined
+      if (block.kind === 'managed' && original === undefined) return
+      const read =
+        block.kind === 'managed' && original !== undefined
+          ? yield* readOriginal(original.sourceId, block.tag)
+          : undefined
+      if (read?.kind === 'unknown') return
+      if (block.kind !== 'managed' || !sameTagBinding(block.tag, hold.tag) || read?.kind !== hold.reason) {
+        // The original came back, or the binding or the reason changed: no write.
+        yield* store.deletes.drop(key)
+        return yield* updateFollowed(key, (seen) => ({ ...seen, due: now() }))
+      }
+      yield* sendDelete({ key, tag: block.tag, reason: hold.reason, etag: block.etag, observedAt: now() }, false)
+    })
+
+  /** The answer to a hold, for the blocks it named. */
   const carryOut = (choice: 'delete' | 'keep'): Effect.Effect<void, StoreFailed> =>
     Effect.gen(function* () {
       const sourceIds = yield* sources
       for (const { key, value } of yield* heldRows) {
         yield* began(key)
-        if (choice === 'keep') {
-          // Kept, whatever happens next: this Mac never proposes to delete this block for this original
-          // again. Taking the tag off, so that no other Mac does either, is tried once and may fail.
-          yield* keep(key, value.tag)
-          yield* store.deletes.drop(key)
-          const block = yield* readBlock(key)
-          if (block.kind !== 'managed' || !sameTagBinding(block.tag, value.tag)) continue
-          yield* io.write(key, { kind: 'untag' }, block.etag)
-          const after = yield* io.readBlock(key)
-          if (after.kind === 'found' && after.stored === undefined) yield* observe(key, 'detached')
-          continue
-        }
-        const block = yield* readBlock(key)
-        // A read that is unknown leaves the block held.
-        if (block.kind === 'unknown') continue
-        const original = block.kind === 'managed' ? originalKey(block.tag, sourceIds) : undefined
-        if (block.kind === 'managed' && original === undefined) continue
-        const read =
-          block.kind === 'managed' && original !== undefined
-            ? yield* readOriginal(original.sourceId, block.tag)
-            : undefined
-        if (read?.kind === 'unknown') continue
-        if (block.kind !== 'managed' || !sameTagBinding(block.tag, value.tag) || read?.kind !== value.reason) {
-          // The original came back, or the binding or the reason changed: no write.
-          yield* store.deletes.drop(key)
-          yield* updateFollowed(key, (seen) => ({ ...seen, due: now() }))
-          continue
-        }
-        yield* sendDelete({ key, tag: block.tag, reason: value.reason, etag: block.etag, observedAt: now() }, false)
+        yield* choice === 'keep' ? keepHeld(key, value.tag) : deleteHeld(key, value, sourceIds)
       }
       record.forgetStarts()
+    })
+
+  /**
+   * The user's own delete of an original, which the account confirmed: the block goes with it, now, as
+   * part of that act and outside the guard. Only while a fresh read passes `still`; nothing is kept for
+   * later. One that cannot be reached now is checked at the next pass.
+   */
+  const goWithOriginal = (block: EventKey, still: (fresh: BlockRead) => boolean): Effect.Effect<void, StoreFailed> =>
+    Effect.gen(function* () {
+      yield* began(block)
+      if (!(yield* deleteIfStill(block, still))) {
+        triggered.add(keyText(block))
+        return
+      }
+      yield* observe(block, 'removed')
+      // A question about this block is answered by its being gone.
+      if ((yield* store.deletes.get(block))?.state !== 'held') return
+      yield* store.deletes.drop(block)
+      onHeld(yield* held)
     })
 
   const pass = Effect.gen(function* () {
@@ -410,28 +447,17 @@ export function makeBlockEngine({
               triggered.add(keyText(block))
               continue
             }
-            // The user's own delete, which the account confirmed: the block goes with it, now, as
-            // part of that act and outside the guard. Only while a fresh read shows it bound to that very
-            // event (any occurrence, for a whole series); nothing is kept for later. One that cannot be
-            // reached now stays, and so does one the user chose to keep.
+            // Bound to that very event (any occurrence, for a whole series), and not one the user chose to keep.
             if (value.kept?.includes(bindingText(value.tag)) === true) continue
-            const still = (fresh: BlockRead): boolean =>
-              fresh.kind === 'managed' &&
-              fresh.tag.cal === cal &&
-              fresh.tag.uidh === uidh &&
-              (scope === 'all' || fresh.tag.id === key.id) &&
-              value.kept?.includes(bindingText(fresh.tag)) !== true
-            yield* began(block)
-            if (!(yield* deleteIfStill(block, still))) {
-              triggered.add(keyText(block))
-              continue
-            }
-            yield* observe(block, 'removed')
-            // A question about this block is answered by its being gone.
-            if ((yield* store.deletes.get(block))?.state === 'held') {
-              yield* store.deletes.drop(block)
-              onHeld(yield* held)
-            }
+            yield* goWithOriginal(
+              block,
+              (fresh) =>
+                fresh.kind === 'managed' &&
+                fresh.tag.cal === cal &&
+                fresh.tag.uidh === uidh &&
+                (scope === 'all' || fresh.tag.id === key.id) &&
+                value.kept?.includes(bindingText(fresh.tag)) !== true,
+            )
           }
         }),
       ),

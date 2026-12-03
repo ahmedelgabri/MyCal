@@ -18,6 +18,34 @@ const page = (message: string): string =>
 
 const failed = (message: string): SignInFailed => new SignInFailed({ message })
 
+/** What a redirect brought: the text for the browser tab, and the code or why there is none. */
+function redirectOutcome(
+  params: URLSearchParams,
+  expectedState: string,
+): { text: string; code: Effect.Effect<string, SignInFailed> } {
+  const error = params.get('error')
+  const received = params.get('code')
+  if (params.get('state') !== expectedState) {
+    return {
+      text: 'Sign-in failed: the response did not match this request.',
+      code: Effect.fail(failed('OAuth state mismatch')),
+    }
+  }
+  if (error !== null) {
+    return {
+      text: 'Sign-in was cancelled or failed. You can close this tab.',
+      code: Effect.fail(failed(`OAuth error: ${params.get('error_description') ?? error}`)),
+    }
+  }
+  if (received === null) {
+    return {
+      text: 'Sign-in failed: no code in the response.',
+      code: Effect.fail(failed('OAuth redirect had no code')),
+    }
+  }
+  return { text: 'Signed in. You can close this tab.', code: Effect.succeed(received) }
+}
+
 /**
  * Listens on 127.0.0.1 only, so other machines on the network cannot deliver a code. The port is picked
  * by the OS. The server takes one redirect, and is closed when the scope ends.
@@ -35,24 +63,10 @@ export const loopbackReceiver = (expectedState: string): Effect.Effect<LoopbackR
             return
           }
 
-          const params = url.searchParams
-          const error = params.get('error')
-          const received = params.get('code')
+          const outcome = redirectOutcome(url.searchParams, expectedState)
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-
-          if (params.get('state') !== expectedState) {
-            res.end(page('Sign-in failed: the response did not match this request.'))
-            Deferred.doneUnsafe(code, Effect.fail(failed('OAuth state mismatch')))
-          } else if (error !== null) {
-            res.end(page('Sign-in was cancelled or failed. You can close this tab.'))
-            Deferred.doneUnsafe(code, Effect.fail(failed(`OAuth error: ${params.get('error_description') ?? error}`)))
-          } else if (received === null) {
-            res.end(page('Sign-in failed: no code in the response.'))
-            Deferred.doneUnsafe(code, Effect.fail(failed('OAuth redirect had no code')))
-          } else {
-            res.end(page('Signed in. You can close this tab.'))
-            Deferred.doneUnsafe(code, Effect.succeed(received))
-          }
+          res.end(page(outcome.text))
+          Deferred.doneUnsafe(code, outcome.code)
           listening.close()
         })
         listening.listen(0, '127.0.0.1', () => {

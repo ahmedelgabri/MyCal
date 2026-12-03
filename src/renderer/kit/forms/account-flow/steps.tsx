@@ -454,7 +454,7 @@ export function LinkStep({
   let state: ReactNode = null
   if (reading)
     state = <StateLine mark={<Ring />} name="Reading the link…" note="This takes a moment for a large calendar." />
-  else if (found) {
+  if (found && !reading) {
     state = (
       <StateLine
         mark={<span aria-hidden className="size-3.5 shrink-0 rounded-full" style={{ background: found.color }} />}

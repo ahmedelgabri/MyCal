@@ -1,3 +1,5 @@
+import { Match } from 'effect'
+
 import type { EventFields } from '../../shared/types'
 import { blockFields } from '../blocks'
 import type { BlockRead, OriginalRead } from './reads'
@@ -34,21 +36,39 @@ const shows = (block: EventFields, want: EventFields): boolean =>
   text(block.location) === text(want.location) &&
   text(block.description) === text(want.description)
 
+/** For a block that carries the tag the pass planned for: what its original asks of it. */
+const follow = (block: BlockRead & { kind: 'managed' }, original: OriginalRead | undefined): Action => {
+  const { tag, etag } = block
+  if (original === undefined) return { kind: 'defer', reason: 'the original was not read' }
+  return Match.value(original).pipe(
+    Match.withReturnType<Action>(),
+    Match.discriminatorsExhaustive('kind')({
+      unknown: ({ reason }) => ({ kind: 'defer', reason }),
+      tagged: () => ({ kind: 'observe', status: 'unmanaged-now' }),
+      cancelled: () => ({ kind: 'delete', reason: 'cancelled', tag, etag }),
+      declined: () => ({ kind: 'delete', reason: 'declined', tag, etag }),
+      live: ({ fields, version }) => {
+        const want = blockFields(fields, tag.mode)
+        return shows(block.fields, want) && tag.src === version
+          ? { kind: 'none' }
+          : { kind: 'update', fields: want, tag: { ...tag, src: version }, etag }
+      },
+    }),
+  )
+}
+
 /**
  * Ordinary following: from a fresh read of the block and of its original, what to do. Creating,
  * migrating, relinking, holds and removing an account are not decided here.
  */
-export function decide(plan: Plan, block: BlockRead, original?: OriginalRead): Action {
-  if (block.kind === 'gone') return { kind: 'observe', status: 'removed' }
-  if (block.kind === 'unmanaged') return { kind: 'observe', status: 'unmanaged-now' }
-  if (block.kind === 'unknown') return { kind: 'defer', reason: block.reason }
-  const { tag, etag } = block
-  if (!sameTagBinding(tag, plan.tag)) return { kind: 'replan', tag }
-  if (original === undefined) return { kind: 'defer', reason: 'the original was not read' }
-  if (original.kind === 'unknown') return { kind: 'defer', reason: original.reason }
-  if (original.kind === 'tagged') return { kind: 'observe', status: 'unmanaged-now' }
-  if (original.kind !== 'live') return { kind: 'delete', reason: original.kind, tag, etag }
-  const want = blockFields(original.fields, tag.mode)
-  if (shows(block.fields, want) && tag.src === original.version) return { kind: 'none' }
-  return { kind: 'update', fields: want, tag: { ...tag, src: original.version }, etag }
-}
+export const decide = (plan: Plan, block: BlockRead, original?: OriginalRead): Action =>
+  Match.value(block).pipe(
+    Match.withReturnType<Action>(),
+    Match.discriminatorsExhaustive('kind')({
+      gone: () => ({ kind: 'observe', status: 'removed' }),
+      unmanaged: () => ({ kind: 'observe', status: 'unmanaged-now' }),
+      unknown: ({ reason }) => ({ kind: 'defer', reason }),
+      managed: (managed) =>
+        sameTagBinding(managed.tag, plan.tag) ? follow(managed, original) : { kind: 'replan', tag: managed.tag },
+    }),
+  )

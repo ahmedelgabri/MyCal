@@ -210,9 +210,17 @@ function handlePeople(path: string, res: http.ServerResponse, google: FakeGoogle
   }))
   if (!google.peopleApi) {
     sendJson(res, 403, { error: { message: 'People API has not been used in this project before or it is disabled.' } })
-  } else if (path === '/people/me/connections') sendJson(res, 200, { connections: people })
-  else if (path === '/otherContacts') sendJson(res, 200, { otherContacts: [] })
-  else sendJson(res, 403, { error: { message: 'Must be a G Suite domain user.' } })
+    return
+  }
+  if (path === '/people/me/connections') {
+    sendJson(res, 200, { connections: people })
+    return
+  }
+  if (path === '/otherContacts') {
+    sendJson(res, 200, { otherContacts: [] })
+    return
+  }
+  sendJson(res, 403, { error: { message: 'Must be a G Suite domain user.' } })
 }
 
 /** What is not a calendar's events: when people are busy, the calendar feeds this server publishes, and the People API. */
@@ -341,6 +349,32 @@ function changedSince(request: ApiRequest, event: FakeEvent): boolean {
   return ifMatch !== undefined && ifMatch !== etagOf(event)
 }
 
+function createEvent(request: ApiRequest, res: http.ServerResponse, calendar: FakeCalendar, newId: () => string): void {
+  // As Google: the client can choose the ID, and an ID that is taken is refused.
+  const asked = (request.body as { id?: string }).id
+  if (asked !== undefined && calendar.events.some((e) => e.id === asked)) {
+    sendJson(res, 409, { error: { message: 'The requested identifier already exists.' } })
+    return
+  }
+  const created = { ...(request.body as object), id: asked ?? newId() } as FakeEvent
+  calendar.events.push(created)
+  sendJson(res, 200, stamped(created))
+}
+
+function changeEvent(request: ApiRequest, res: http.ServerResponse, event: FakeEvent): void {
+  if (event.eventType === 'workingLocation' && event.recurringEventId !== undefined) {
+    // As real Google does: one occurrence of a repeating working location cannot change.
+    sendJson(res, 400, {
+      error: {
+        message: 'Attempt made to modify a working location event in a way that is not valid for this event type.',
+      },
+    })
+    return
+  }
+  patchEvent(event, request.body as object, request.raw as object)
+  sendJson(res, 200, stamped(event))
+}
+
 function handleEvents(
   request: ApiRequest,
   res: http.ServerResponse,
@@ -358,44 +392,34 @@ function handleEvents(
   }
   if (request.method === 'GET' && eventId === undefined) {
     listEvents(request, res, calendar, syncPoints)
-  } else if (request.method === 'POST') {
-    // As Google: the client can choose the ID, and an ID that is taken is refused.
-    const asked = (request.body as { id?: string }).id
-    if (asked !== undefined && calendar.events.some((e) => e.id === asked)) {
-      sendJson(res, 409, { error: { message: 'The requested identifier already exists.' } })
-      return
-    }
-    const created = { ...(request.body as object), id: asked ?? newId() } as FakeEvent
-    calendar.events.push(created)
-    sendJson(res, 200, stamped(created))
-  } else if (!event && request.method === 'GET' && eventId !== undefined && deleted.has(`${calendar.id}/${eventId}`)) {
+    return
+  }
+  if (request.method === 'POST') {
+    createEvent(request, res, calendar, newId)
+    return
+  }
+  if (!event && request.method === 'GET' && eventId !== undefined && deleted.has(`${calendar.id}/${eventId}`)) {
     // As Google keeps a deleted event for a while: its ID, as cancelled.
     sendJson(res, 200, { id: eventId, status: 'cancelled' })
-  } else if (!event) {
+    return
+  }
+  if (!event) {
     sendJson(res, 404, { error: { message: `No event ${eventId}` } })
-  } else if (
-    request.method === 'PATCH' &&
-    event.eventType === 'workingLocation' &&
-    event.recurringEventId !== undefined
-  ) {
-    // As real Google does: one occurrence of a repeating working location cannot change.
-    sendJson(res, 400, {
-      error: {
-        message: 'Attempt made to modify a working location event in a way that is not valid for this event type.',
-      },
-    })
-  } else if (request.method === 'PATCH') {
-    patchEvent(event, request.body as object, request.raw as object)
-    sendJson(res, 200, stamped(event))
-  } else if (request.method === 'DELETE') {
+    return
+  }
+  if (request.method === 'PATCH') {
+    changeEvent(request, res, event)
+    return
+  }
+  if (request.method === 'DELETE') {
     // A series goes with its occurrences.
     const gone = calendar.events.filter((e) => e === event || e.recurringEventId === event.id)
     calendar.events = calendar.events.filter((e) => !gone.includes(e))
     for (const e of gone) deleted.add(`${calendar.id}/${e.id}`)
     sendJson(res, 204)
-  } else {
-    sendJson(res, 200, readById(event, replaced))
+    return
   }
+  sendJson(res, 200, readById(event, replaced))
 }
 
 interface BusyQuery {

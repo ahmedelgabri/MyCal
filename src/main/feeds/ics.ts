@@ -138,6 +138,17 @@ export function readCalendar(text: string): ReadCalendar {
   return { name: typeof name === 'string' && name !== '' ? name : undefined, singles, series }
 }
 
+function addOccurrences(events: CalendarEvent[], master: ICAL.Event, sourceId: string, range: TimeRange): void {
+  const occurrences = master.iterator()
+  for (let count = 0; count < MAX_OCCURRENCES; count += 1) {
+    const next = occurrences.next() as ICAL.Time | null
+    if (!next || next.toJSDate() >= range.end) break
+    const { item, startDate, endDate } = master.getOccurrenceDetails(next)
+    const times = { start: startDate, end: endDate }
+    if (!isCancelled(item) && overlaps(times, range)) events.push(toEvent(item, times, sourceId, true))
+  }
+}
+
 /** A calendar feed, read once; see `ParsedFeed`. */
 export function parseFeed(text: string): ParsedFeed {
   const { name, singles, series } = readCalendar(text)
@@ -147,16 +158,7 @@ export function parseFeed(text: string): ParsedFeed {
       const events = singles
         .filter((event) => !isCancelled(event) && overlaps({ start: event.startDate, end: event.endDate }, range))
         .map((event) => toEvent(event, { start: event.startDate, end: event.endDate }, sourceId, false))
-      for (const master of series) {
-        const occurrences = master.iterator()
-        for (let count = 0; count < MAX_OCCURRENCES; count += 1) {
-          const next = occurrences.next() as ICAL.Time | null
-          if (!next || next.toJSDate() >= range.end) break
-          const { item, startDate, endDate } = master.getOccurrenceDetails(next)
-          const times = { start: startDate, end: endDate }
-          if (!isCancelled(item) && overlaps(times, range)) events.push(toEvent(item, times, sourceId, true))
-        }
-      }
+      for (const master of series) addOccurrences(events, master, sourceId, range)
       return events
     },
   }

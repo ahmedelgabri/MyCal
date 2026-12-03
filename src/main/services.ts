@@ -169,8 +169,11 @@ export const asShown = (
       const tagged = new Map(known.map((link) => [keyText(link.target), link]))
       for (const event of shown) {
         const link = engine.linkOf(event, sourceIds)
-        if (link) tagged.set(keyText(link.target), link)
-        else if (event.tag === undefined) tagged.delete(keyText(event))
+        if (link) {
+          tagged.set(keyText(link.target), link)
+          continue
+        }
+        if (event.tag === undefined) tagged.delete(keyText(event))
       }
       const marked = annotateBlocks(shown, [...linked, ...tagged.values()])
       if (stopped.size === 0) return marked

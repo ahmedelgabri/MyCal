@@ -91,8 +91,11 @@ const firstLine = (socket: net.Socket): Effect.Effect<string, string> =>
     socket.on('data', (chunk: string) => {
       text += chunk
       const end = text.indexOf('\n')
-      if (end !== -1) done(text.slice(0, end))
-      else if (text.length > MAX_REQUEST_BYTES) resume(Effect.fail('The request is too long.'))
+      if (end !== -1) {
+        done(text.slice(0, end))
+        return
+      }
+      if (text.length > MAX_REQUEST_BYTES) resume(Effect.fail('The request is too long.'))
     })
     socket.once('end', () => {
       done(text)

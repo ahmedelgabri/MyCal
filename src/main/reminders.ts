@@ -62,14 +62,16 @@ export function reminderText(
   const { event } = reminder
   const start = startMs(event)
   const minutesLeft = Math.round((start - now) / 60_000)
-  let when = `Starts at ${formatTime(new Date(start))}`
-  if (event.allDay) when = 'All day'
-  else if (minutesLeft <= 0) when = 'Starts now'
-  else if (minutesLeft < 60)
-    when = `In ${minutesLeft} ${minutesLeft === 1 ? 'minute' : 'minutes'}, at ${formatTime(new Date(start))}`
+  const when = (): string => {
+    if (event.allDay) return 'All day'
+    if (minutesLeft <= 0) return 'Starts now'
+    const time = formatTime(new Date(start))
+    if (minutesLeft >= 60) return `Starts at ${time}`
+    return `In ${minutesLeft} ${minutesLeft === 1 ? 'minute' : 'minutes'}, at ${time}`
+  }
   const meeting = meetingLink(event)
   // A meeting link as the place says nothing; the Join button covers it.
   const place =
     event.location !== undefined && event.location !== '' && !URL.canParse(event.location) ? event.location : ''
-  return { title: event.title, body: [when, place].filter(Boolean).join(' · '), meeting }
+  return { title: event.title, body: [when(), place].filter(Boolean).join(' · '), meeting }
 }

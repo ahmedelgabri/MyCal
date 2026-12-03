@@ -63,12 +63,17 @@ function flip(name: ToggleSetting, context: SettingCommandsContext): () => void 
     if (said === null || said === false) return
     openSettings({ section, note: { row, text: said === true ? '' : said } })
   }
+  const asked = (): Effect.Effect<void> | undefined => {
+    if (name === 'suggestGuests' && on) return actions.enableGuestSuggestions.pipe(Effect.map(tellIn(name)))
+    if (name === 'workspaceRooms' && on) return actions.enableWorkspaceRooms.pipe(Effect.map(tellIn(name)))
+    if (name === 'suggestMacContacts') return actions.setMacContactSuggestions(on).pipe(Effect.map(tellIn(name)))
+    if (name === 'realSun') return actions.setRealSun(on).pipe(Effect.map(tellIn(name)))
+    return undefined
+  }
   return () => {
-    if (name === 'suggestGuests' && on) run(actions.enableGuestSuggestions.pipe(Effect.map(tellIn(name))))
-    else if (name === 'workspaceRooms' && on) run(actions.enableWorkspaceRooms.pipe(Effect.map(tellIn(name))))
-    else if (name === 'suggestMacContacts') run(actions.setMacContactSuggestions(on).pipe(Effect.map(tellIn(name))))
-    else if (name === 'realSun') run(actions.setRealSun(on).pipe(Effect.map(tellIn(name))))
-    else change({ [name]: on })
+    const ask = asked()
+    if (ask === undefined) change({ [name]: on })
+    else run(ask)
   }
 }
 

@@ -1,5 +1,5 @@
 import { useAtomValue } from '@effect/atom-react'
-import { Effect } from 'effect'
+import { Effect, Match } from 'effect'
 import { useState, type JSX } from 'react'
 
 import { startMs } from '../shared/event-time'
@@ -349,25 +349,27 @@ function Steps({
       <StartStep
         frame={frame(close)}
         firstRun={firstRun}
-        onPick={(picked) => {
-          if (picked === 'google') startGoogle()
-          else if (picked === 'mac') {
+        onPick={Match.type<Source>().pipe(
+          Match.when('google', startGoogle),
+          Match.when('mac', () => {
             // Going away (#233): the notice says why, and offers the ways that stay.
             latest(
               openMacRemovalNotice().pipe(
                 Effect.flatMap((to) =>
                   Effect.sync(() => {
                     if (to === 'google') startGoogle()
-                    else if (to === 'icloud') setStep({ at: 'icloud' })
+                    if (to === 'icloud') setStep({ at: 'icloud' })
                   }),
                 ),
               ),
             )
-          } else {
-            setSource(picked)
-            setStep(picked === 'icloud' ? { at: 'icloud' } : { at: 'link', link: '', reading: false })
-          }
-        }}
+          }),
+          Match.whenOr('icloud', 'link', (other) => {
+            setSource(other)
+            setStep(other === 'icloud' ? { at: 'icloud' } : { at: 'link', link: '', reading: false })
+          }),
+          Match.exhaustive,
+        )}
       />
     )
   }

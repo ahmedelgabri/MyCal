@@ -120,6 +120,11 @@ function place(): unknown {
   return { status: data.locationStatus, ...(data.locationStatus === 'granted' ? data.place : {}) }
 }
 
+function mapPlaces(): unknown {
+  const text = (args[0] ?? '').toLowerCase()
+  return (data.mapPlaces ?? []).filter((p) => `${p.title} ${p.subtitle}`.toLowerCase().includes(text))
+}
+
 /** The commands about macOS Contacts. */
 function contactsResult(): unknown {
   switch (command) {
@@ -164,6 +169,8 @@ function result(): unknown {
       const [start = '', end = ''] = args
       return data.events.filter((e) => e.start < end && e.end > start)
     }
+    case 'places':
+      return mapPlaces()
     case 'create':
       return create()
     case 'update':
@@ -180,9 +187,4 @@ function result(): unknown {
 
 if (data.fails?.includes(command) === true) throw new Error('EventKit did not answer')
 if (command === 'watch') watchData()
-else if (command === 'places') {
-  const text = (args[0] ?? '').toLowerCase()
-  process.stdout.write(
-    JSON.stringify((data.mapPlaces ?? []).filter((p) => `${p.title} ${p.subtitle}`.toLowerCase().includes(text))),
-  )
-} else process.stdout.write(JSON.stringify(command.startsWith('location') ? place() : result()))
+else process.stdout.write(JSON.stringify(command.startsWith('location') ? place() : result()))

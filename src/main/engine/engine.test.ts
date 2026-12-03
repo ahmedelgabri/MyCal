@@ -156,8 +156,8 @@ function worldIO(world: World): BlockIO {
         if (`"${event.etag}"` !== etag) return { kind: 'conflict' }
         world.writes.push(`${write.kind} ${key.id}`)
         if (write.kind === 'delete') world.remove(key)
-        else if (write.kind === 'untag') world.change(key, { tag: undefined })
-        else world.change(key, { fields: write.fields, tag: storedTag(write.tag) })
+        if (write.kind === 'untag') world.change(key, { tag: undefined })
+        if (write.kind === 'update') world.change(key, { fields: write.fields, tag: storedTag(write.tag) })
         if (world.loseAnswers > 0) {
           world.loseAnswers -= 1
           return { kind: 'unclear', reason: 'no answer' }

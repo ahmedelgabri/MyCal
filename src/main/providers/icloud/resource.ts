@@ -33,14 +33,16 @@ export interface Resource {
   exceptions: Map<string, ICAL.Event>
 }
 
+function checkZone(root: ICAL.Component, property: ICAL.Property): void {
+  const tzid = property.getParameter('tzid')
+  if (typeof tzid !== 'string') return
+  const zone = root.getTimeZoneByID(tzid)
+  if (zone === null || zone === undefined) throw invalid()
+}
+
 function checkTimes(root: ICAL.Component, event: ICAL.Event): void {
   for (const name of ['dtstart', 'dtend', 'recurrence-id', 'rdate', 'exdate']) {
-    for (const property of event.component.getAllProperties(name)) {
-      const tzid = property.getParameter('tzid')
-      if (typeof tzid !== 'string') continue
-      const zone = root.getTimeZoneByID(tzid)
-      if (zone === null || zone === undefined) throw invalid()
-    }
+    for (const property of event.component.getAllProperties(name)) checkZone(root, property)
   }
 }
 
