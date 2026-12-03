@@ -43,7 +43,7 @@ describe('the block tables', () => {
           [block, { ...block, id: 'plain', tag: undefined }],
           1,
         )
-        yield* store.blocks.seen.put(key, { status: 'managed', due: 5, failures: 0 })
+        yield* store.blocks.seen.put(key, { tag: tagOf(binding, '"7"'), status: 'managed', due: 5, failures: 0 })
 
         expect(yield* store.blocks.tagged()).toEqual([{ key, tag: block.tag }])
 

@@ -12,7 +12,7 @@ import { DAY_MS, holds } from './guard'
 import type { BlockIO, WriteAnswer } from './io'
 import { migrateLinks } from './migrate'
 import { classifyBlock, classifyOriginal, type BlockRead, type OriginalRead } from './reads'
-import type { BlockStore, Seen } from './store'
+import type { BlockStore, Followed, Gone, Seen } from './store'
 import { bindsTo, hashOf, resolveCal, sameTagBinding, tagOf, type BlockTag, type Binding } from './tag'
 
 /** How many reads one pass may make: one that needs more goes on at the next pass, with the blocks it left. */
@@ -135,9 +135,8 @@ export interface BlockEngine {
   stopped: Effect.Effect<ReadonlyMap<string, BlockStop>, StoreFailed>
 }
 
-/** Followed by the engine: tagged, and not removed or untagged. */
-const isFollowed = (seen: Seen): seen is Seen & { tag: BlockTag } =>
-  seen.tag !== undefined && (seen.status === 'managed' || seen.status === 'unmanaged-now')
+const isFollowed = (seen: Seen | null): seen is Followed =>
+  seen?.status === 'managed' || seen?.status === 'unmanaged-now'
 
 /** The original a tag names, among the calendars this Mac knows. */
 const originalKey = (tag: BlockTag, sourceIds: ReadonlySet<string>): EventKey | undefined => {
@@ -199,12 +198,11 @@ export function makeBlockEngine({
       original === undefined ? Effect.succeed(null) : events.cachedEvent(original.sourceId, original.id),
     ]).pipe(Effect.map((copies) => createHash('sha256').update(JSON.stringify(copies)).digest('hex').slice(0, 32)))
 
-  const updateSeen = (key: EventKey, change: (seen: Seen) => Seen): Effect.Effect<void, StoreFailed> =>
+  /** Changes what MyCal knows of a block it follows. A block it does not follow stays as it is. */
+  const updateFollowed = (key: EventKey, change: (seen: Followed) => Followed): Effect.Effect<void, StoreFailed> =>
     store.seen
       .get(key)
-      .pipe(
-        Effect.flatMap((seen) => store.seen.put(key, change(seen ?? { status: 'managed', due: now(), failures: 0 }))),
-      )
+      .pipe(Effect.flatMap((seen) => (isFollowed(seen) ? store.seen.put(key, change(seen)) : Effect.void)))
 
   /** A check found the block as it should be, or made it so. `tag` and `etag`: as written, when it wrote. */
   const checked = (
@@ -217,24 +215,37 @@ export function makeBlockEngine({
       // A check keeps the fingerprint of the copies it set out from (see `check`), so a change that came in
       // meanwhile is checked again. Outside a check, the copies as they are now.
       const seen = yield* store.seen.get(key)
-      const current = tag ?? seen?.tag
-      const prints =
-        seen?.prints ?? (yield* printOf(key, current === undefined ? undefined : originalKey(current, sourceIds)))
-      yield* updateSeen(key, (before) => ({
-        ...before,
-        ...(current === undefined ? {} : { tag: current }),
+      const before = isFollowed(seen) ? seen : undefined
+      const current = tag ?? before?.tag
+      if (current === undefined) return
+      const prints = before?.prints ?? (yield* printOf(key, originalKey(current, sourceIds)))
+      yield* store.seen.put(key, {
+        ...(before ?? { adopted: seen?.adopted, kept: seen?.kept }),
         ...(etag === undefined ? {} : { etag }),
+        tag: current,
         status: 'managed',
         checkedAt: now(),
         due: now() + CHECK_MS,
         failures: 0,
         prints,
-      }))
+      })
     })
+
+  /** The user keeps the block for this binding, in whatever state the block is. */
+  const keep = (key: EventKey, tag: BlockTag): Effect.Effect<void, StoreFailed> =>
+    store.seen
+      .get(key)
+      .pipe(
+        Effect.flatMap((seen) =>
+          seen === null
+            ? Effect.void
+            : store.seen.put(key, { ...seen, kept: [...new Set([...(seen.kept ?? []), bindingText(tag)])] }),
+        ),
+      )
 
   /** Asks again later, sooner after one failure than after many. `failed` counts toward the sync line. */
   const later = (key: EventKey, failed: boolean): Effect.Effect<void, StoreFailed> =>
-    updateSeen(key, (seen) => {
+    updateFollowed(key, (seen) => {
       const failures = failed ? seen.failures + 1 : seen.failures
       return {
         ...seen,
@@ -246,22 +257,17 @@ export function makeBlockEngine({
 
   /** Due again at once, from new reads, but behind the blocks not read yet. */
   const dueAgain = (key: EventKey, tag?: BlockTag): Effect.Effect<void, StoreFailed> =>
-    updateSeen(key, (seen) => ({ ...seen, ...(tag === undefined ? {} : { tag }), checkedAt: now(), due: now() }))
+    updateFollowed(key, (seen) => ({ ...seen, ...(tag === undefined ? {} : { tag }), checkedAt: now(), due: now() }))
 
   /** `removed` and `detached` keep the version of the stored copy then: a newer one means the block is back. */
-  const observe = (key: EventKey, status: Seen['status']): Effect.Effect<void, StoreFailed> =>
+  const observe = (key: EventKey, status: 'unmanaged-now' | Gone['status']): Effect.Effect<void, StoreFailed> =>
     Effect.gen(function* () {
-      const gone = status === 'removed' || status === 'detached'
-      const revision = gone
-        ? (startedAt.get(keyText(key)) ?? (yield* events.cachedEvent(key.sourceId, key.id))?.revision ?? '')
-        : undefined
-      yield* updateSeen(key, (seen) => ({
-        ...seen,
-        status,
-        checkedAt: now(),
-        due: now() + CHECK_MS,
-        ...(revision === undefined ? {} : { revision }),
-      }))
+      if (status === 'unmanaged-now') {
+        return yield* updateFollowed(key, (seen) => ({ ...seen, status, checkedAt: now(), due: now() + CHECK_MS }))
+      }
+      const revision = startedAt.get(keyText(key)) ?? (yield* events.cachedEvent(key.sourceId, key.id))?.revision ?? ''
+      const seen = yield* store.seen.get(key)
+      yield* store.seen.put(key, { status, revision, adopted: seen?.adopted, kept: seen?.kept })
     })
 
   /** What the stored events show that the engine has not seen yet: blocks made on another Mac, and changed tags. */
@@ -272,13 +278,7 @@ export function makeBlockEngine({
       const seen = yield* store.seen.get(key)
       const adopted = tag === undefined ? '' : bindingText(tag)
       if (seen === null) {
-        yield* store.seen.put(key, {
-          ...(tag ? { tag } : {}),
-          status: tag ? 'managed' : 'unmanaged-now',
-          adopted,
-          due: now(),
-          failures: 0,
-        })
+        if (tag !== undefined) yield* store.seen.put(key, { tag, status: 'managed', adopted, due: now(), failures: 0 })
       } else if (
         tag !== undefined &&
         seen.adopted === undefined &&
@@ -291,14 +291,15 @@ export function makeBlockEngine({
         // A stored tag not seen before: one that became valid, names another original, or is on a block
         // that was gone and is back. It only says where to look: the block is read afresh, and that read
         // decides. The same stored tag again never replaces what a fresh read found since.
-        yield* store.seen.put(key, { ...seen, tag, adopted, status: 'unmanaged-now', due: now() })
+        const before = isFollowed(seen) ? seen : { kept: seen.kept, failures: 0 }
+        yield* store.seen.put(key, { ...before, tag, adopted, status: 'unmanaged-now', due: now() })
       }
     }
     // A removed or untagged block that left the stored events, or shows there in a new version: its tag
     // counts as new, so one that was restored is read afresh.
     const versions = new Map(stored.map(({ key, revision }) => [keyText(key), revision ?? '']))
     for (const { key, value } of yield* store.seen.all()) {
-      if (value.status !== 'removed' && value.status !== 'detached') continue
+      if (isFollowed(value)) continue
       const version = versions.get(keyText(key))
       if (version === undefined || (value.revision !== undefined && value.revision !== version)) {
         if (value.adopted !== undefined)
@@ -509,8 +510,7 @@ export function makeBlockEngine({
         ({ value }) => value.exempt !== true && (value.state === 'held' || now() - value.at < DAY_MS),
       )
       const followed = (yield* store.seen.all()).filter(
-        ({ value }) =>
-          value.status === 'managed' && isFollowed(value) && originalKey(value.tag, sourceIds) !== undefined,
+        ({ value }) => value.status === 'managed' && originalKey(value.tag, sourceIds) !== undefined,
       ).length
       const holding = holds({
         deletes: new Set(deletes.map(({ key }) => keyText(key))),
@@ -538,7 +538,8 @@ export function makeBlockEngine({
       if (budget <= 0) break
       const key = keyOf(text)
       const hold = yield* store.deletes.get(key)
-      const planned = hold?.state === 'held' ? hold.tag : (yield* store.seen.get(key))?.tag
+      const seen = yield* store.seen.get(key)
+      const planned = hold?.state === 'held' ? hold.tag : isFollowed(seen) ? seen.tag : undefined
       const original = planned === undefined ? undefined : originalKey(planned, sourceIds)
       // The user's own change to the original is on its way: checked once it is sent, at no cost now.
       if (original !== undefined && busy.has(keyText(original))) continue
@@ -549,7 +550,7 @@ export function makeBlockEngine({
       // until the check ends, so one cut short by a quit runs again.
       const prints = yield* printOf(key, original)
       yield* began(key)
-      yield* updateSeen(key, (seen) => ({ ...seen, prints, due: now() }))
+      yield* updateFollowed(key, (before) => ({ ...before, prints, due: now() }))
       const found = yield* verify(key, planned, sourceIds)
       if (found !== null) deletes.push(found)
     }
@@ -566,10 +567,7 @@ export function makeBlockEngine({
         if (choice === 'keep') {
           // Kept, whatever happens next: this Mac never proposes to delete this block for this original
           // again. Taking the tag off, so that no other Mac does either, is tried once and may fail.
-          yield* updateSeen(key, (seen) => ({
-            ...seen,
-            kept: [...new Set([...(seen.kept ?? []), bindingText(value.tag)])],
-          }))
+          yield* keep(key, value.tag)
           yield* store.deletes.drop(key)
           const block = yield* readBlock(key)
           if (block.kind !== 'managed' || !sameTagBinding(block.tag, value.tag)) continue
@@ -591,7 +589,7 @@ export function makeBlockEngine({
         if (block.kind !== 'managed' || !sameTagBinding(block.tag, value.tag) || read?.kind !== value.reason) {
           // The original came back, or the binding or the reason changed: no write.
           yield* store.deletes.drop(key)
-          yield* updateSeen(key, (seen) => ({ ...seen, due: now() }))
+          yield* updateFollowed(key, (seen) => ({ ...seen, due: now() }))
           continue
         }
         yield* sendDelete({ key, tag: block.tag, reason: value.reason, etag: block.etag, observedAt: now() }, false)
@@ -629,9 +627,7 @@ export function makeBlockEngine({
       const ids = [...(yield* sources)].filter((sourceId) => sourceId.startsWith(`${accountId}/`))
       const cals = new Set(ids.map((sourceId) => hashOf('cal', sourceId)))
       return (yield* store.seen.all()).flatMap(({ key, value }) =>
-        value.status === 'managed' && isFollowed(value) && cals.has(value.tag.cal)
-          ? [{ key, tag: value.tag, cals }]
-          : [],
+        value.status === 'managed' && cals.has(value.tag.cal) ? [{ key, tag: value.tag, cals }] : [],
       )
     })
 
@@ -657,7 +653,7 @@ export function makeBlockEngine({
     retry: locked(
       Effect.gen(function* () {
         for (const { key, value } of yield* store.seen.all()) {
-          if (isFollowed(value) && value.failures > 0) yield* updateSeen(key, (seen) => ({ ...seen, due: now() }))
+          if (isFollowed(value) && value.failures > 0) yield* updateFollowed(key, (seen) => ({ ...seen, due: now() }))
         }
         yield* pass
       }),

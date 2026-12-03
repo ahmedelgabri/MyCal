@@ -17,28 +17,44 @@ export const TagSchema = Schema.Struct({
   src: Schema.String,
 })
 
-/**
- * What this Mac last saw of a block, and when to check it next. It is also the list of blocks MyCal
- * knows, kept apart from the stored events, so a block or original out of the kept range is checked too.
- * `unmanaged-now`: its tag is gone or broken, or it has guests or became read-only; it may come back.
- * `removed`: confirmed gone. `detached`: untagged by "Keep them".
- */
-const SeenSchema = Schema.Struct({
-  tag: Schema.optional(TagSchema),
-  status: Schema.Literals(['managed', 'unmanaged-now', 'removed', 'detached']),
-  etag: Schema.optional(Schema.String),
-  checkedAt: Schema.optional(Schema.Number),
-  /** The stored copies of the block and its original at the last check: when they change, it is checked again. */
-  prints: Schema.optional(Schema.String),
+const known = {
   /** The stored tag last taken as a lead: the same one again does not replace what a fresh read found. */
   adopted: Schema.optional(Schema.String),
   /** The bindings the user chose to keep this block for ("Keep them"): never deleted for any of them again. */
   kept: Schema.optional(Schema.Array(Schema.String)),
-  /** For a removed or untagged block: the version its stored copy had then. A new one means it is back. */
-  revision: Schema.optional(Schema.String),
+}
+
+/**
+ * A block the engine checks: what this Mac last saw of it, and when to check it next.
+ * `unmanaged-now`: its tag is gone or broken, or it has guests or became read-only; it may come back.
+ */
+const FollowedSchema = Schema.Struct({
+  ...known,
+  status: Schema.Literals(['managed', 'unmanaged-now']),
+  tag: TagSchema,
+  etag: Schema.optional(Schema.String),
+  checkedAt: Schema.optional(Schema.Number),
+  /** The stored copies of the block and its original at the last check: when they change, it is checked again. */
+  prints: Schema.optional(Schema.String),
   due: Schema.Number,
   failures: Schema.Number,
 })
+export type Followed = typeof FollowedSchema.Type
+
+/** A block the engine leaves alone. `removed`: confirmed gone. `detached`: untagged by "Keep them". */
+const GoneSchema = Schema.Struct({
+  ...known,
+  status: Schema.Literals(['removed', 'detached']),
+  /** The version its stored copy had then. A new one means it is back. */
+  revision: Schema.optional(Schema.String),
+})
+export type Gone = typeof GoneSchema.Type
+
+/**
+ * The blocks MyCal knows, kept apart from the stored events, so a block or original out of the kept
+ * range is checked too. A block is in one of two states, and each holds only what that state needs.
+ */
+const SeenSchema = Schema.Union([FollowedSchema, GoneSchema])
 export type Seen = typeof SeenSchema.Type
 
 /**

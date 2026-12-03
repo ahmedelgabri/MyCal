@@ -300,7 +300,7 @@ Each block carries a tag on the event itself: Google keeps it in the event's pri
 
 | Table | What it holds |
 | --- | --- |
-| `block_seen` | What MyCal last saw of each block, and when to check it next. It also lists the blocks MyCal knows, apart from the stored events, so a block or original out of the kept range is still checked |
+| `block_seen` | The blocks MyCal knows, apart from the stored events, so a block or original out of the kept range is still checked. A row is in one of two states. Followed: its tag, what MyCal last saw, and when to check it next. Gone (removed, or untagged by "Keep them"): only what is needed to notice that it is back |
 | `block_deletes` | Deletes that wait for the user, that may have gone (read back at the next check), and those sent in the last day, for the guard |
 | `block_records` | The tag a link of `blocks.json` is getting, so a restart knows its own tag |
 
