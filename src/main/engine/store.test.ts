@@ -2,7 +2,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-import { describe, expect, it, vi } from '@effect/vitest'
+import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 
 import type { CalendarEvent } from '../../shared/types'
@@ -35,7 +35,7 @@ describe('the block tables', () => {
     Effect.scoped(
       Effect.gen(function* () {
         const dir = yield* Effect.promise(async () => mkdtemp(path.join(tmpdir(), 'mycal-blocks-')))
-        const store = yield* openEventStore(path.join(dir, 'events.db'), { add: vi.fn<(line: string) => void>() })
+        const store = yield* openEventStore(path.join(dir, 'events.db'))
         const key = { sourceId: block.sourceId, id: block.id }
         yield* store.write(
           block.sourceId,

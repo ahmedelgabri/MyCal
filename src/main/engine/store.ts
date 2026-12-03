@@ -4,7 +4,6 @@ import type { SqlError } from 'effect/sql/SqlError'
 
 import type { StoreFailed } from '../../shared/errors'
 import { BlockModeSchema, type EventKey } from '../../shared/types'
-import type { ProblemLog } from '../debug-info'
 
 /** A block's tag, as `tag.ts` reads it. */
 export const TagSchema = Schema.Struct({
@@ -126,19 +125,18 @@ const named = (
 
 const likeText = (text: string): string => text.replaceAll(/[\\%_]/gu, String.raw`\$&`)
 
+/** A row MyCal cannot read is left out and noted; the engine then treats that block as unknown. */
+const decoded = <A>(what: string, schema: Schema.Codec<A, unknown>, data: string): Effect.Effect<A | null> => {
+  const value = Schema.decodeUnknownOption(Schema.fromJsonString(schema))(data)
+  return Option.isSome(value)
+    ? Effect.succeed(value.value)
+    : Effect.as(Effect.logWarning(`Store: kept ${what} that MyCal cannot read`), null)
+}
+
 export function blockStoreOn(
   sql: SqlClient.SqlClient,
-  problems: Pick<ProblemLog, 'add'>,
   stored: <A>(effect: Effect.Effect<A, SqlError>) => Effect.Effect<A, StoreFailed>,
 ): BlockStore {
-  /** A row MyCal cannot read is left out and noted; the engine then treats that block as unknown. */
-  const decoded = <A>(what: string, schema: Schema.Codec<A, unknown>, data: string): A | null => {
-    const value = Schema.decodeUnknownOption(Schema.fromJsonString(schema))(data)
-    if (Option.isSome(value)) return value.value
-    problems.add(`Store: kept ${what} that MyCal cannot read`)
-    return null
-  }
-
   const keyed = <A>(table: string, what: string, schema: Schema.Codec<A, unknown>): KeyedRows<A> => {
     const encode = Schema.encodeSync(Schema.fromJsonString(schema))
     const rows = (
@@ -147,12 +145,14 @@ export function blockStoreOn(
       effect.pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(DataRow))),
         Effect.orDie,
-        Effect.map((found) =>
-          found.flatMap(({ sourceId, id, data }) => {
-            const value = decoded(what, schema, data)
-            return value === null ? [] : [{ key: { sourceId, id }, value }]
-          }),
+        Effect.flatMap(
+          Effect.forEach(({ sourceId, id, data }) =>
+            Effect.map(decoded(what, schema, data), (value) =>
+              value === null ? [] : [{ key: { sourceId, id }, value }],
+            ),
+          ),
         ),
+        Effect.map((found) => found.flat()),
       )
     return {
       get: ({ sourceId, id }) =>
@@ -175,7 +175,7 @@ export function blockStoreOn(
       get: (name, schema) =>
         stored(
           named(sql`SELECT name, data FROM block_records WHERE name = ${name}`).pipe(
-            Effect.map(([row]) => (row === undefined ? null : decoded(name, schema, row.data))),
+            Effect.flatMap(([row]) => (row === undefined ? Effect.succeed(null) : decoded(name, schema, row.data))),
           ),
         ),
       withPrefix: (prefix, schema) =>
@@ -183,12 +183,12 @@ export function blockStoreOn(
           named(
             sql`SELECT name, data FROM block_records WHERE name LIKE ${`${likeText(prefix)}%`} ESCAPE '\\' ORDER BY rowid`,
           ).pipe(
-            Effect.map((rows) =>
-              rows.flatMap(({ name, data }) => {
-                const value = decoded(name, schema, data)
-                return value === null ? [] : [{ name, value }]
-              }),
+            Effect.flatMap(
+              Effect.forEach(({ name, data }) =>
+                Effect.map(decoded(name, schema, data), (value) => (value === null ? [] : [{ name, value }])),
+              ),
             ),
+            Effect.map((found) => found.flat()),
           ),
         ),
       put: (name, schema, value) =>

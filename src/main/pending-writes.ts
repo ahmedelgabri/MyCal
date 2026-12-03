@@ -240,10 +240,13 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
         // No connection: nothing can go out now.
         if (error instanceof Offline) return Effect.succeed<Sent>('offline')
         if (canWait(error)) return Effect.succeed<Sent>('waits')
-        return Effect.sync((): Sent => {
-          onRefused(`${describeWrite(write)}: ${errorMessage(error)}`)
-          return 'settled'
-        })
+        const refusal = `${describeWrite(write)}: ${errorMessage(error)}`
+        return Effect.logWarning(`Change refused: ${refusal}`).pipe(
+          Effect.map((): Sent => {
+            onRefused(refusal)
+            return 'settled'
+          }),
+        )
       }),
     )
 

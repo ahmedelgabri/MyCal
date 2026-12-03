@@ -80,7 +80,7 @@ function start(
   }).pipe(Effect.map((service) => ({ service, statuses })))
 }
 
-const memoryStore = openEventStore(':memory:', { add: vi.fn<(line: string) => void>() })
+const memoryStore = openEventStore(':memory:')
 
 afterEach(() => {
   vi.unstubAllGlobals()

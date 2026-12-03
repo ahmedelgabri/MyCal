@@ -4,7 +4,6 @@ import { Clock, Effect, Match } from 'effect'
 
 import type { StoreFailed } from '../../shared/errors'
 import type { EventKey } from '../../shared/types'
-import type { ProblemLog } from '../debug-info'
 import type { EventStore } from '../store/event-store'
 import type { BlockIO, WriteAnswer } from './io'
 import { classifyBlock, type BlockRead } from './reads'
@@ -46,7 +45,6 @@ interface RecordDeps {
   io: BlockIO
   store: BlockStore
   events: Pick<EventStore, 'cachedEvent'>
-  problems: Pick<ProblemLog, 'add'>
 }
 
 type Change = Effect.Effect<void, StoreFailed>
@@ -74,7 +72,7 @@ export interface BlockRecord {
   deleteIfStill: (key: EventKey, still: (block: BlockRead) => boolean) => Effect.Effect<boolean, StoreFailed>
 }
 
-export function makeRecord({ io, store, events, problems }: RecordDeps): BlockRecord {
+export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
   /** The version of each block's stored copy when its check began: what "removed" is measured against. */
   const startedAt = new Map<string, string>()
 
@@ -250,10 +248,8 @@ export function makeRecord({ io, store, events, problems }: RecordDeps): BlockRe
           readBlock(key).pipe(
             Effect.flatMap((block) => (block.kind === 'gone' ? observe(key, 'removed') : failed(key))),
           ),
-        refused: ({ reason }) => {
-          problems.add(`Blocks: a block could not be changed: ${reason}`)
-          return failed(key)
-        },
+        refused: ({ reason }) =>
+          Effect.andThen(Effect.logWarning(`Blocks: a block could not be changed: ${reason}`), failed(key)),
         unclear: () => failed(key),
         later: () => failed(key),
       }),

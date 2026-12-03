@@ -7,7 +7,7 @@ import type { Codec } from '../accounts/store'
 import { openEventStore, type EventStore } from '../store/event-store'
 import { makeFeedService, fetchFeed } from './service'
 
-const memoryStore = openEventStore(':memory:', { add: vi.fn<(line: string) => void>() })
+const memoryStore = openEventStore(':memory:')
 
 const plain: Codec = {
   encrypt: (text) => Effect.succeed(text),

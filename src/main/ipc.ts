@@ -182,7 +182,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
           Effect.flatMap((given) => answer(...given).pipe(Effect.withSpan(`ipc.${name}`))),
           // A file MyCal cannot read or write is for the problem report, as it was when it threw.
           Effect.tapError((error) =>
-            error instanceof StoreFailed ? Effect.sync(() => problems.add(`Store: ${error.message}`)) : Effect.void,
+            error instanceof StoreFailed ? Effect.logWarning(`Store: ${error.message}`) : Effect.void,
           ),
           Effect.map((value): Answer<A> => ({ ok: true, value })),
           // A defect still rejects, and goes to problems.log.
@@ -213,7 +213,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   })
   signals.on('syncStatus', (status) => {
     send(channels.onSyncStatus, withBlocks(status))
-    if (status.state !== 'ok') problems.add(`Sync ${status.state}: ${status.message}`)
+    if (status.state !== 'ok') background(Effect.logWarning(`Sync ${status.state}: ${status.message}`))
     // An account answered again: send what the user changed in the meantime.
     if (status.state === 'ok') background(writes.drain)
   })
@@ -869,7 +869,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
         ...(yield* Effect.all([accounts.events(range), mac.events(range)], { concurrency: 'unbounded' })),
         yield* feeds.events(range),
       ]
-      for (const error of results.flatMap((r) => r.errors)) problems.add(`Events: ${error.message}`)
+      for (const error of results.flatMap((r) => r.errors)) yield* Effect.logWarning(`Events: ${error.message}`)
       // The window asks again after every change the user makes, so the alert timers and the menu bar
       // follow those too.
       yield* Effect.forkDetach(alerts.replan)

@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
-import { describe, expect, it, vi } from '@effect/vitest'
-import { Effect } from 'effect'
+import { describe, expect, it } from '@effect/vitest'
+import { Effect, Logger } from 'effect'
 
 import { StoreFailed } from '../../shared/errors'
 import type { CalendarEvent } from '../../shared/types'
-import { oldestFetch, openEventStore as openStore, withoutRange } from './event-store'
+import { oldestFetch, openEventStore, withoutRange } from './event-store'
 
 const at = (hour: number): Date => new Date(Date.UTC(2026, 10, 18, hour))
 const event = (id: string, from: number, to: number, title = id): CalendarEvent => ({
@@ -27,9 +27,6 @@ const inPlace = (id: string, from: number, location: string): CalendarEvent => (
   ...event(id, from, from + 1),
   location,
 })
-
-const openEventStore = (file: string): ReturnType<typeof openStore> =>
-  openStore(file, { add: vi.fn<(line: string) => void>() })
 
 /** The tables as MyCal made them before it had migrations, with what such a store holds. */
 const EARLIER_TABLES = `
@@ -223,8 +220,14 @@ describe('event store', () => {
     }),
   )
 
-  it.effect('deletes a cached row it cannot read, and keeps a change waiting to be sent that it cannot read', () =>
-    Effect.gen(function* () {
+  it.effect('deletes a cached row it cannot read, and keeps a change waiting to be sent that it cannot read', () => {
+    const problems: string[] = []
+    const noted = Logger.layer([
+      Logger.make(({ message }) => {
+        problems.push(String(message))
+      }),
+    ])
+    return Effect.gen(function* () {
       const file = yield* earlierStore([
         { id: 'a', data: JSON.stringify(event('a', 9, 10)) },
         { id: 'b', data: JSON.stringify({ ...event('b', 9, 10), title: 7 }) },
@@ -234,12 +237,7 @@ describe('event store', () => {
         db.prepare('INSERT INTO pending_writes (data) VALUES (?)').run('{"kind":7}')
         db.close()
       })
-      const problems: string[] = []
-      const store = yield* openStore(file, {
-        add: (line) => {
-          problems.push(line)
-        },
-      })
+      const store = yield* openEventStore(file)
       expect(yield* store.read('acc/cal', day)).toEqual({ events: [event('a', 9, 10)], fetchedAt: 100 })
       expect(yield* store.pendingWrites()).toEqual([])
       const left = yield* Effect.sync(() => {
@@ -259,8 +257,8 @@ describe('event store', () => {
         'Store: deleted an event that MyCal cannot read; the next fetch brings it back',
         'Store: kept a change waiting to be sent that MyCal cannot read',
       ])
-    }),
-  )
+    }).pipe(Effect.provide(noted))
+  })
 })
 
 describe('held ranges', () => {

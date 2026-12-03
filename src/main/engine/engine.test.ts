@@ -216,7 +216,7 @@ const harness = (world = new World()): Effect.Effect<Harness, StoreFailed, Scope
   Effect.gen(function* () {
     yield* TestClock.setTime(Date.UTC(2026, 10, 30))
     const dir = yield* Effect.promise(async () => mkdtemp(path.join(tmpdir(), 'mycal-engine-')))
-    const store = yield* openEventStore(path.join(dir, 'events.db'), { add: vi.fn<(line: string) => void>() })
+    const store = yield* openEventStore(path.join(dir, 'events.db'))
     const held: Asked[] = []
     const links = createLinkStore(path.join(dir, 'blocks.json'))
     const make = (): BlockEngine =>
@@ -226,7 +226,6 @@ const harness = (world = new World()): Effect.Effect<Harness, StoreFailed, Scope
         links,
         events: store,
         queued: () => Effect.sync(() => world.queued),
-        problems: { add: vi.fn<(line: string) => void>() },
         onHeld: (asked) => {
           held.push(asked)
         },

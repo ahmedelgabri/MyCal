@@ -7,7 +7,6 @@ import type { SqlError } from 'effect/sql/SqlError'
 import { StoreFailed } from '../../shared/errors'
 import { timeMs } from '../../shared/event-time'
 import { CalendarEventSchema, type CalendarEvent, type Contact } from '../../shared/types'
-import type { ProblemLog } from '../debug-info'
 import { blockStoreOn, blockTables, type BlockStore } from '../engine/store'
 import { PendingWriteSchema, type PendingWrite, type QueuedWrite } from '../pending-writes'
 import { RemoteCalendarSchema, type RemoteCalendar, type TimeRange } from '../providers/types'
@@ -216,19 +215,16 @@ const sqliteText = (error: unknown): string =>
 
 /**
  * Opens the store in `file` for the scope, and brings its tables up to date. A stored row MyCal cannot
- * read is left out of what the store gives, and `problems` gets a line about it.
+ * read is left out of what the store gives, and a warning is logged about it.
  */
-export const openEventStore = (
-  file: string,
-  problems: Pick<ProblemLog, 'add'>,
-): Effect.Effect<EventStore, StoreFailed, Scope.Scope> => {
+export const openEventStore = (file: string): Effect.Effect<EventStore, StoreFailed, Scope.Scope> => {
   const failed = (error: unknown): StoreFailed => new StoreFailed({ file, message: sqliteText(error) })
   return Effect.gen(function* () {
     const sql = yield* SqliteClient.make({ filename: file })
     yield* SqliteMigrator.run({
       loader: SqliteMigrator.fromRecord({ '1_tables': tables(sql), '2_blocks': blockTables(sql) }),
     }).pipe(Effect.provideService(SqlClient.SqlClient, sql))
-    return storeOn(sql, problems, failed)
+    return storeOn(sql, failed)
   }).pipe(Effect.provide(Reactivity.layer), Effect.mapError(failed), Effect.withSpan('eventstore.open'))
 }
 
@@ -248,11 +244,7 @@ const FetchedAtRow = Schema.Struct({ fetchedAt: Schema.Number })
 const TextRow = Schema.Struct({ text: Schema.String })
 const ValueRow = Schema.Struct({ value: Schema.String })
 
-function storeOn(
-  sql: SqlClient.SqlClient,
-  problems: Pick<ProblemLog, 'add'>,
-  failed: (error: unknown) => StoreFailed,
-): EventStore {
+function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFailed): EventStore {
   const stored = <A>(effect: Effect.Effect<A, SqlError>): StoreEffect<A> => Effect.mapError(effect, failed)
 
   /**
@@ -269,13 +261,12 @@ function storeOn(
       const unread = read.filter(({ value }) => Option.isNone(value))
       const kept = read.flatMap(({ value }) => Option.toArray(value))
       if (unread.length === 0) return Effect.succeed(kept)
-      if (cached === undefined) {
-        problems.add(`Store: kept ${what} that MyCal cannot read`)
-        return Effect.succeed(kept)
-      }
-      problems.add(`Store: deleted ${what} that MyCal cannot read; the next fetch brings it back`)
+      if (cached === undefined) return Effect.as(Effect.logWarning(`Store: kept ${what} that MyCal cannot read`), kept)
       const rowids = unread.map(({ row }) => Number((row as { rowid?: unknown }).rowid))
-      return sql`DELETE FROM ${sql(cached)} WHERE rowid IN ${sql.in(rowids)}`.pipe(Effect.as(kept))
+      return Effect.logWarning(`Store: deleted ${what} that MyCal cannot read; the next fetch brings it back`).pipe(
+        Effect.andThen(sql`DELETE FROM ${sql(cached)} WHERE rowid IN ${sql.in(rowids)}`),
+        Effect.as(kept),
+      )
     }
   const readOne =
     <A>(what: string, schema: Schema.Decoder<A>, cached?: CachedTable) =>
@@ -340,7 +331,7 @@ function storeOn(
   })
 
   return {
-    blocks: blockStoreOn(sql, problems, stored),
+    blocks: blockStoreOn(sql, stored),
     cachedEvent: (sourceId, id) =>
       stored(
         sql`SELECT rowid, data AS event FROM events WHERE source_id = ${sourceId} AND id = ${id}`.pipe(

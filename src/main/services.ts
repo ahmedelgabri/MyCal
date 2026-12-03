@@ -2,7 +2,7 @@
  * The main process's services, each under its own key, and what they share: the signals that tell the
  * window, problems.log for what goes wrong where no one waits, and timers. `layers.ts` builds them.
  */
-import { Context, Effect, ErrorReporter, Schedule, type Layer } from 'effect'
+import { Context, Effect, ErrorReporter, Logger, LogLevel, Schedule, type Layer } from 'effect'
 
 import type { DesktopFailed, StoreFailed } from '../shared/errors'
 import type { CalendarEvent, SyncStatus } from '../shared/types'
@@ -143,6 +143,19 @@ export const reportProblems: Layer.Layer<never, never, Problems> = ErrorReporter
   Problems.useSync((problems) =>
     ErrorReporter.make(({ error }) => {
       problems.add(`Unexpected: ${String(error)}${pathOf(error)}`)
+    }),
+  ),
+])
+
+/**
+ * Writes each warning and error an effect logs to problems.log, and nothing else: `Effect.logWarning` is
+ * how the main process notes a problem for the debug report.
+ */
+export const logProblems: Layer.Layer<never, never, Problems> = Logger.layer([
+  Problems.useSync((problems) =>
+    Logger.make(({ logLevel, message }) => {
+      if (!LogLevel.isGreaterThanOrEqualTo(logLevel, 'Warn')) return
+      problems.add((Array.isArray(message) ? message : [message]).map(String).join(' '))
     }),
   ),
 ])

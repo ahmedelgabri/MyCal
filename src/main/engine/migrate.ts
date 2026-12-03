@@ -3,7 +3,6 @@ import { Clock, Effect } from 'effect'
 import type { StoreFailed } from '../../shared/errors'
 import { isFeedSource, isMacSource } from '../../shared/sources'
 import type { BlockLink, LinkStore } from '../blocks'
-import type { ProblemLog } from '../debug-info'
 import type { BlockIO } from './io'
 import { TagSchema, type BlockStore } from './store'
 import { hashOf, readTag, sameTagBinding, tagOf, UNREAD, type BlockTag } from './tag'
@@ -22,7 +21,6 @@ interface MigrateDeps {
   io: BlockIO
   store: BlockStore
   links: LinkStore
-  problems: Pick<ProblemLog, 'add'>
   /** Links with an answer that leaves them as they are, so they are not read again until MyCal starts again. */
   settled: Set<string>
 }
@@ -33,13 +31,7 @@ interface MigrateDeps {
  * A link whose original cannot be identified, or whose block carries another tag, stays as it is: shown
  * as a block, removable, never followed.
  */
-export const migrateLinks = ({
-  io,
-  store,
-  links,
-  problems,
-  settled,
-}: MigrateDeps): Effect.Effect<void, StoreFailed> => {
+export const migrateLinks = ({ io, store, links, settled }: MigrateDeps): Effect.Effect<void, StoreFailed> => {
   /** Ends one link, and only that one: an event can have several. */
   const retire = Effect.fn('migrate.retire')(function* (
     link: BlockLink,
@@ -52,9 +44,9 @@ export const migrateLinks = ({
   })
 
   const leave = (link: BlockLink, why: string): Effect.Effect<void> =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       settled.add(linkName(link))
-      problems.add(`Blocks: an old block stays as it was: ${why}`)
+      return Effect.logWarning(`Blocks: an old block stays as it was: ${why}`)
     })
 
   const migrateOne = Effect.fn('migrate.migrateOne')(function* (link: BlockLink): Effect.fn.Return<void, StoreFailed> {

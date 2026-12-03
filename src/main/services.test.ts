@@ -3,7 +3,7 @@ import { Effect, Layer } from 'effect'
 import { TestClock } from 'effect/testing'
 
 import type { ProblemLog } from './debug-info'
-import { every, Problems, reported, reportProblems } from './services'
+import { every, logProblems, Problems, reported, reportProblems } from './services'
 
 function memoryLog(): ProblemLog & { lines: string[] } {
   const lines: string[] = []
@@ -53,5 +53,16 @@ describe('a failure nobody waits for', () => {
       yield* reported(refresh)
       expect(log.lines).toEqual(['Unexpected: TypeError: no text, in feeds.read < feeds.refresh'])
     }).pipe(Effect.provide(reportProblems.pipe(Layer.provide(Layer.succeed(Problems, log)))))
+  })
+})
+
+describe('a warning an effect logs', () => {
+  it.effect('is written to problems.log; what is only for information is not', () => {
+    const log = memoryLog()
+    return Effect.gen(function* () {
+      yield* Effect.logInfo('Synced 3 calendars')
+      yield* Effect.logWarning('Blocks: a block could not be changed: read-only')
+      expect(log.lines).toEqual(['Blocks: a block could not be changed: read-only'])
+    }).pipe(Effect.provide(logProblems.pipe(Layer.provide(Layer.succeed(Problems, log)))))
   })
 })

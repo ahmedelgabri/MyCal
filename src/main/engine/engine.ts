@@ -3,7 +3,6 @@ import { Clock, Effect, Match, Semaphore } from 'effect'
 import type { StoreFailed } from '../../shared/errors'
 import type { BlockStop, CalendarEvent, EditScope, EventKey } from '../../shared/types'
 import type { BlockLink, LinkStore } from '../blocks'
-import type { ProblemLog } from '../debug-info'
 import type { EventStore } from '../store/event-store'
 import { askedOf, makeActions, type Asked, type BlockActions } from './actions'
 import { decide, type Action } from './decide'
@@ -30,7 +29,6 @@ export interface EngineDeps {
   events: Pick<EventStore, 'cachedEvent'>
   /** The originals with a change in the write queue: their blocks wait until it is sent. */
   queued: () => Effect.Effect<ReadonlySet<string>>
-  problems: Pick<ProblemLog, 'add'>
   /** The deletes that wait for the user, whenever that changes. */
   onHeld: (held: Asked) => void
   /** How many blocks MyCal could not update for a while, after each pass. */
@@ -77,7 +75,6 @@ export function makeBlockEngine({
   links,
   events,
   queued,
-  problems,
   onHeld,
   onFailing,
   onStopped,
@@ -87,7 +84,7 @@ export function makeBlockEngine({
   /** Blocks of originals the user just changed in MyCal: checked first. */
   const triggered = new Set<string>()
   const settledLinks = new Set<string>()
-  const record = makeRecord({ io, store, events, problems })
+  const record = makeRecord({ io, store, events })
   const {
     readBlock,
     sources,
@@ -228,7 +225,7 @@ export function makeBlockEngine({
     // No answer and no read: it may have gone. It stays counted, and the next pass reads it back.
     if (after?.kind === 'unknown') return
     yield* store.deletes.drop(key)
-    if (answer.kind === 'refused') problems.add(`Blocks: a block could not be deleted: ${answer.reason}`)
+    if (answer.kind === 'refused') yield* Effect.logWarning(`Blocks: a block could not be deleted: ${answer.reason}`)
     yield* later(key, answer.kind !== 'conflict')
   })
 
@@ -421,7 +418,7 @@ export function makeBlockEngine({
   })
 
   const pass = Effect.gen(function* () {
-    yield* migrateLinks({ io, store, links, problems, settled: settledLinks })
+    yield* migrateLinks({ io, store, links, settled: settledLinks })
     yield* recover
     yield* takeInventory
     yield* check

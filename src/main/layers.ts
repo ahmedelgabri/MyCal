@@ -51,6 +51,7 @@ import {
   Problems,
   ProviderAdapters,
   reportProblems,
+  logProblems,
   Secrets,
   SignIn,
   Signals,
@@ -331,7 +332,6 @@ const engineLayer = Layer.effect(
           Effect.map((queued) => new Set(queued.flatMap(waitingEvent))),
           Effect.orElseSucceed(() => new Set<string>()),
         ),
-      problems: yield* Problems,
       onHeld: (held) => {
         signals.emit('blocksHeld', held)
       },
@@ -358,7 +358,6 @@ const writesLayer = Layer.effect(
   Writes,
   Effect.gen(function* () {
     const signals = yield* Signals
-    const problems = yield* Problems
     return createWriteQueue({
       store: yield* EventDb,
       perform: performWith(yield* Accounts, yield* Blocks, yield* Engine, signals),
@@ -368,7 +367,6 @@ const writesLayer = Layer.effect(
         signals.emit('blocksDue')
       },
       onRefused: (message) => {
-        problems.add(`Change refused: ${message}`)
         signals.emit('notice', [message])
       },
     })
@@ -440,10 +438,7 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, 
     Layer.succeed(Secrets, testMode ? plainCodec : keychainCodec),
     Layer.sync(Signals, makeSignals),
     // Closed when MyCal quits, after every service that uses it has ended.
-    Layer.effect(
-      EventDb,
-      Problems.use((problems) => openEventStore(inProfile('events.db'), problems)),
-    ),
+    Layer.effect(EventDb, openEventStore(inProfile('events.db'))),
     Layer.sync(BlockLinks, () => createLinkStore(inProfile('blocks.json'))),
     Layer.effect(
       MacHelper,
@@ -481,6 +476,7 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, 
     Layer.provideMerge(base),
     // Every service is built with it, so fibers they start report to problems.log too.
     Layer.provideMerge(reportProblems),
+    Layer.provideMerge(logProblems),
     Layer.provideMerge(Layer.sync(Problems, () => createProblemLog(inProfile('problems.log')))),
   )
 }
