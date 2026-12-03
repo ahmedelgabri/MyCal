@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 
-import { Effect } from 'effect'
+import { Clock, Effect } from 'effect'
 import ICAL from 'ical.js'
 
 import { ApiError } from '../../../shared/errors'
@@ -68,7 +68,7 @@ const noScheduling: MeetingAccess = { organize: false, reply: false }
 const davTime = (time: Date): string => time.toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
 const fingerprint = (data: string): string => createHash('sha256').update(data).digest('hex')
 const resourceName = (uid: string): string => `${fingerprint(uid)}.ics`
-const shortRange = (): TimeRange => ({ start: new Date(), end: new Date(Date.now() + 7 * 86_400_000) })
+const shortRange = (now: number): TimeRange => ({ start: new Date(now), end: new Date(now + 7 * 86_400_000) })
 const conflict = (): ApiError =>
   new ApiError({ status: 412, message: 'The iCloud event changed. Refresh it and confirm the action again.' })
 const unknownWrite = (): ApiError =>
@@ -841,7 +841,8 @@ export const openICloud = (
       const [first, ...others] = rest
       if (!first)
         return Effect.fail(failure ?? unsupported('iCloud did not return an event calendar that MyCal could read.'))
-      return read(first.id, '', shortRange()).pipe(
+      return Clock.currentTimeMillis.pipe(
+        Effect.flatMap((now) => read(first.id, '', shortRange(now))),
         Effect.as(calendars),
         Effect.catch((error) =>
           error instanceof ApiError && error.status === 401 ? Effect.fail(error) : readOne(calendars, others, error),

@@ -1,4 +1,4 @@
-import { Effect, Match, Semaphore } from 'effect'
+import { Clock, Effect, Match, Semaphore } from 'effect'
 
 import type { StoreFailed } from '../../shared/errors'
 import type { BlockStop, CalendarEvent, EditScope, EventKey } from '../../shared/types'
@@ -37,7 +37,6 @@ export interface EngineDeps {
   onFailing: (count: number) => void
   /** The blocks MyCal shows as not updated changed: the window draws its events again. */
   onStopped: () => void
-  now?: () => number
 }
 
 export interface BlockEngine extends BlockActions {
@@ -82,14 +81,13 @@ export function makeBlockEngine({
   onHeld,
   onFailing,
   onStopped,
-  now = Date.now,
 }: EngineDeps): BlockEngine {
   const lock = Semaphore.makeUnsafe(1)
   const locked = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E> => Semaphore.withPermits(lock, 1, effect)
   /** Blocks of originals the user just changed in MyCal: checked first. */
   const triggered = new Set<string>()
   const settledLinks = new Set<string>()
-  const record = makeRecord({ io, store, events, problems, now })
+  const record = makeRecord({ io, store, events, problems })
   const {
     readBlock,
     sources,
@@ -106,7 +104,13 @@ export function makeBlockEngine({
     deleteIfStill,
   } = record
   const readOriginal = (sourceId: string, tag: BlockTag): Effect.Effect<OriginalRead> =>
-    io.readOriginal({ sourceId, id: tag.id }, tag.slot).pipe(Effect.map((facts) => classifyOriginal(tag, facts, now())))
+    Effect.zipWith(io.readOriginal({ sourceId, id: tag.id }, tag.slot), Clock.currentTimeMillis, (facts, now) =>
+      classifyOriginal(tag, facts, now),
+    )
+
+  /** Due at the next check, in its turn. */
+  const dueNow = (key: EventKey): Effect.Effect<void, StoreFailed> =>
+    Clock.currentTimeMillis.pipe(Effect.flatMap((due) => updateFollowed(key, (seen) => ({ ...seen, due }))))
 
   /**
    * The blocks to read, the least recently checked first: due ones, and those whose stored copies changed
@@ -114,12 +118,13 @@ export function makeBlockEngine({
    */
   const plan = Effect.gen(function* () {
     const sourceIds = yield* sources
+    const now = yield* Clock.currentTimeMillis
     const candidates: { text: string; at: number }[] = []
     for (const { key, value: seen } of yield* store.seen.all()) {
       if (!isFollowed(seen)) continue
       const original = originalKey(seen.tag, sourceIds)
       if (original === undefined) continue
-      const due = seen.due <= now()
+      const due = seen.due <= now
       const changed = !due && (yield* printOf(key, original)) !== seen.prints
       if (due || changed) candidates.push({ text: keyText(key), at: seen.checkedAt ?? 0 })
     }
@@ -176,7 +181,7 @@ export function makeBlockEngine({
       }
       const action = decide({ tag: planned }, block, originalRead)
       const held = yield* stillHeld(key, action)
-      return yield* act(key, action, sourceIds, originalRead?.observedAt ?? now(), held)
+      return yield* act(key, action, sourceIds, originalRead?.observedAt ?? (yield* Clock.currentTimeMillis), held)
     })
 
   const act = (
@@ -212,7 +217,7 @@ export function makeBlockEngine({
   const sendDelete = (found: Delete, exempt: boolean): Effect.Effect<void, StoreFailed> =>
     Effect.gen(function* () {
       const { key, tag, reason, etag } = found
-      const row = { tag, reason, at: now(), ...(exempt ? { exempt } : {}) }
+      const row = { tag, reason, at: yield* Clock.currentTimeMillis, ...(exempt ? { exempt } : {}) }
       yield* store.deletes.put(key, { ...row, state: 'maybe-sent' })
       const answer = yield* io.write(key, { kind: 'delete' }, etag)
       const after = answer.kind === 'done' || answer.kind === 'conflict' ? null : yield* readBlock(key)
@@ -230,7 +235,7 @@ export function makeBlockEngine({
   /** A delete whose original was read too long ago is read again, both ends, before it goes. */
   const freshDelete = (found: Delete, sourceIds: ReadonlySet<string>): Effect.Effect<Delete | null, StoreFailed> =>
     Effect.gen(function* () {
-      if (now() - found.observedAt <= FRESH_MS) return found
+      if ((yield* Clock.currentTimeMillis) - found.observedAt <= FRESH_MS) return found
       const again = yield* verify(found.key, found.tag, sourceIds)
       return again !== null && again.reason === found.reason && sameTagBinding(again.tag, found.tag) ? again : null
     })
@@ -238,7 +243,8 @@ export function makeBlockEngine({
   /** A delete that may have gone is read back, and a confirmed one older than a day is forgotten. */
   const recoverOne = (key: EventKey, value: DeleteState): Effect.Effect<void, StoreFailed> =>
     Effect.gen(function* () {
-      if (value.state === 'confirmed' && now() - value.at > DAY_MS) return yield* store.deletes.drop(key)
+      const now = yield* Clock.currentTimeMillis
+      if (value.state === 'confirmed' && now - value.at > DAY_MS) return yield* store.deletes.drop(key)
       if (value.state !== 'maybe-sent') return
       yield* began(key)
       const block = yield* readBlock(key)
@@ -280,9 +286,10 @@ export function makeBlockEngine({
   const guard = (deletes: Delete[], sourceIds: ReadonlySet<string>): Effect.Effect<void, StoreFailed> =>
     Effect.gen(function* () {
       if (deletes.length === 0) return
+      const now = yield* Clock.currentTimeMillis
       // Deletes that wait for the user count too: while one waits, the next joins it.
       const recent = (yield* store.deletes.all()).filter(
-        ({ value }) => value.exempt !== true && (value.state === 'held' || now() - value.at < DAY_MS),
+        ({ value }) => value.exempt !== true && (value.state === 'held' || now - value.at < DAY_MS),
       )
       const followed = (yield* store.seen.all()).filter(
         ({ value }) => value.status === 'managed' && originalKey(value.tag, sourceIds) !== undefined,
@@ -294,7 +301,7 @@ export function makeBlockEngine({
       })
       for (const found of deletes) {
         if (holding) {
-          yield* store.deletes.put(found.key, { state: 'held', tag: found.tag, reason: found.reason, at: now() })
+          yield* store.deletes.put(found.key, { state: 'held', tag: found.tag, reason: found.reason, at: now })
           continue
         }
         const fresh = yield* freshDelete(found, sourceIds)
@@ -325,7 +332,8 @@ export function makeBlockEngine({
       // until the check ends, so one cut short by a quit runs again.
       const prints = yield* printOf(key, original)
       yield* began(key)
-      yield* updateFollowed(key, (before) => ({ ...before, prints, due: now() }))
+      const now = yield* Clock.currentTimeMillis
+      yield* updateFollowed(key, (before) => ({ ...before, prints, due: now }))
       const found = yield* verify(key, planned, sourceIds)
       if (found !== null) deletes.push(found)
     }
@@ -368,9 +376,10 @@ export function makeBlockEngine({
       if (block.kind !== 'managed' || !sameTagBinding(block.tag, hold.tag) || read?.kind !== hold.reason) {
         // The original came back, or the binding or the reason changed: no write.
         yield* store.deletes.drop(key)
-        return yield* updateFollowed(key, (seen) => ({ ...seen, due: now() }))
+        return yield* dueNow(key)
       }
-      yield* sendDelete({ key, tag: block.tag, reason: hold.reason, etag: block.etag, observedAt: now() }, false)
+      const observedAt = yield* Clock.currentTimeMillis
+      yield* sendDelete({ key, tag: block.tag, reason: hold.reason, etag: block.etag, observedAt }, false)
     })
 
   /** The answer to a hold, for the blocks it named. */
@@ -404,7 +413,7 @@ export function makeBlockEngine({
     })
 
   const pass = Effect.gen(function* () {
-    yield* migrateLinks({ io, store, links, problems, settled: settledLinks, now })
+    yield* migrateLinks({ io, store, links, problems, settled: settledLinks })
     yield* recover
     yield* takeInventory
     yield* check
@@ -425,7 +434,7 @@ export function makeBlockEngine({
     retry: locked(
       Effect.gen(function* () {
         for (const { key, value } of yield* store.seen.all()) {
-          if (isFollowed(value) && value.failures > 0) yield* updateFollowed(key, (seen) => ({ ...seen, due: now() }))
+          if (isFollowed(value) && value.failures > 0) yield* dueNow(key)
         }
         yield* pass
       }),

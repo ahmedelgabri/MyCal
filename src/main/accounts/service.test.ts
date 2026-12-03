@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from '@effect/vitest'
 import { Effect, Fiber, type Scope } from 'effect'
+import { TestClock } from 'effect/testing'
 
 import { EMAIL_ICLOUD, PASSWORD_ICLOUD, icsEvent, startFakeICloud } from '../../../e2e/fake-icloud'
 import { ApiError, Offline, type StoreFailed } from '../../shared/errors'
@@ -141,6 +142,8 @@ describe('account service without a connection', () => {
 
 /** A service whose only account kind is iCloud, with the stand-in it asks. */
 const withICloud = Effect.gen(function* () {
+  // The events of these tests are around the real time, so the service's clock starts there too.
+  yield* TestClock.setTime(Date.now())
   const fake = yield* Effect.acquireRelease(Effect.promise(startFakeICloud), (dav) => Effect.promise(dav.close))
   const { service } = yield* start({ google: {} as ProviderAdapter }, yield* memoryStore, [], {
     icloud: { send: fake.fetchDAV },
@@ -177,10 +180,7 @@ it.effect('asks iCloud again after a minute while the window is watched, and aft
     fake.set('external.ics', icsEvent('new-uid', 'Made elsewhere', range.start.toISOString(), range.end.toISOString()))
     const held = service.storedEvents(range).pipe(Effect.map((events) => events.map(({ title }) => title)))
 
-    yield* Effect.acquireRelease(
-      Effect.sync(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61_000 })),
-      () => Effect.sync(() => vi.useRealTimers()),
-    )
+    yield* TestClock.adjust(61_000)
     yield* service.syncChanges()
     expect(yield* held).toEqual([])
     yield* service.syncChanges(false, true)

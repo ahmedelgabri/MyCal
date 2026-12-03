@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 
-import { Effect, Option } from 'effect'
+import { Clock, Effect, Option } from 'effect'
 
 import {
   ApiError,
@@ -122,7 +122,7 @@ const requestToken = (client: OAuthClient, params: Record<string, string>): Effe
       accessToken: json.access_token,
       refreshToken: json.refresh_token,
       idToken: json.id_token,
-      expiresAt: Date.now() + json.expires_in * 1000,
+      expiresAt: (yield* Clock.currentTimeMillis) + json.expires_in * 1000,
       ...(json.scope === undefined ? {} : { scope: json.scope }),
     }
   })

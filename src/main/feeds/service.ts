@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-import { Cause, Effect, Fiber, type Scope } from 'effect'
+import { Cause, Clock, Effect, Fiber, type Scope } from 'effect'
 
 import {
   ApiError,
@@ -169,7 +169,7 @@ export const makeFeedService = ({
         errors.delete(feed.sourceId)
         if (text === (yield* store.feedText(feed.sourceId))) return false
         // Only the text: the user may have renamed or removed the calendar while it was fetched.
-        return yield* store.updateFeed(feed.sourceId, { text, fetchedAt: Date.now() })
+        return yield* store.updateFeed(feed.sourceId, { text, fetchedAt: yield* Clock.currentTimeMillis })
       }).pipe(
         Effect.catchCause((cause) => {
           const error = Cause.squash(cause)
@@ -215,7 +215,7 @@ export const makeFeedService = ({
             color: null,
             secretUrl: yield* codec.encrypt(url.toString()),
             text,
-            fetchedAt: Date.now(),
+            fetchedAt: yield* Clock.currentTimeMillis,
           }
           yield* store.saveFeed(feed)
           yield* relist
@@ -226,7 +226,7 @@ export const makeFeedService = ({
         Effect.gen(function* () {
           const url = yield* feedUrl(link, allowsUrl)
           const feed = yield* readFeed(yield* fetchFeed(url))
-          const now = new Date()
+          const now = new Date(yield* Clock.currentTimeMillis)
           const coming = feed
             .eventsIn('ics:preview', { start: now, end: new Date(now.getTime() + YEAR_MS) })
             .toSorted((a, b) => startMs(a) - startMs(b))

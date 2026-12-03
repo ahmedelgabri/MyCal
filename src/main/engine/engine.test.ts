@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 
 import { describe, expect, it, vi } from '@effect/vitest'
-import { Effect, type Scope } from 'effect'
+import { Clock, Effect, type Scope } from 'effect'
+import { TestClock } from 'effect/testing'
 
 import type { StoreFailed } from '../../shared/errors'
 import type { BlockMode, CalendarEvent, EventFields, EventKey } from '../../shared/types'
@@ -74,7 +75,6 @@ class World {
   /** Answer an absent original as iCloud does now: unknown, not deleted. */
   public absentUnknown = false
   public queued = new Set<string>()
-  public now = Date.UTC(2026, 10, 30)
 
   public add(sourceId: string, id: string, event: Omit<Ev, 'etag'>): void {
     this.cals.get(sourceId)?.set(id, { uid: `${id}@example.com`, slot: '', series: '', ...event, etag: 1 })
@@ -214,6 +214,7 @@ interface Harness {
 
 const harness = (world = new World()): Effect.Effect<Harness, StoreFailed, Scope.Scope> =>
   Effect.gen(function* () {
+    yield* TestClock.setTime(Date.UTC(2026, 10, 30))
     const dir = yield* Effect.promise(async () => mkdtemp(path.join(tmpdir(), 'mycal-engine-')))
     const store = yield* openEventStore(path.join(dir, 'events.db'), { add: vi.fn<(line: string) => void>() })
     const held: Asked[] = []
@@ -231,7 +232,6 @@ const harness = (world = new World()): Effect.Effect<Harness, StoreFailed, Scope
         },
         onFailing: vi.fn<(count: number) => void>(),
         onStopped: vi.fn<() => void>(),
-        now: () => world.now,
       })
     const harnessed: Harness = {
       world,
@@ -239,16 +239,20 @@ const harness = (world = new World()): Effect.Effect<Harness, StoreFailed, Scope
       engine: make(),
       store,
       held,
-      sync: Effect.forEach(
-        [...world.cals],
-        ([sourceId, events]) =>
-          store.write(
-            sourceId,
-            { start: new Date(Date.UTC(2026, 10, 1)), end: new Date(Date.UTC(2027, 1, 1)) },
-            [...events].map(([id, event]) => asStored(sourceId, id, event)),
-            world.now,
+      sync: Clock.currentTimeMillis.pipe(
+        Effect.flatMap((now) =>
+          Effect.forEach(
+            [...world.cals],
+            ([sourceId, events]) =>
+              store.write(
+                sourceId,
+                { start: new Date(Date.UTC(2026, 10, 1)), end: new Date(Date.UTC(2027, 1, 1)) },
+                [...events].map(([id, event]) => asStored(sourceId, id, event)),
+                now,
+              ),
+            { discard: true },
           ),
-        { discard: true },
+        ),
       ),
       settle: Effect.suspend(() =>
         harnessed.sync.pipe(
@@ -365,7 +369,7 @@ describe('blocks follow their originals', () => {
         h.world.lost.delete(WORK)
         // The ID now holds another event: a new UID.
         h.world.change({ sourceId: WORK, id: 'b' }, { uid: 'someone-else@example.com', cancelled: true })
-        h.world.now += 7 * HOUR
+        yield* TestClock.adjust(7 * HOUR)
         yield* h.settle
         expect(h.world.event(lost)).toBeDefined()
         expect(h.world.event(reused)).toBeDefined()
@@ -417,7 +421,7 @@ describe('blocks follow their originals', () => {
         expect([...(yield* h.engine.stopped)]).toEqual([[keyText(block), 'changed']])
 
         h.world.change(block, { guests: false })
-        h.world.now += 7 * HOUR
+        yield* TestClock.adjust(7 * HOUR)
         yield* h.settle
         expect(h.world.writes).toEqual([`update ${block.id}`])
         expect([...(yield* h.engine.stopped)]).toEqual([])
@@ -675,7 +679,7 @@ describe('fixes from the review', () => {
         const block = yield* blockA(h)
         h.world.absentUnknown = true
         h.world.remove({ sourceId: WORK, id: 'a' })
-        h.world.now += 7 * HOUR
+        yield* TestClock.adjust(7 * HOUR)
         yield* h.settle
         expect(h.world.event(block)).toBeDefined()
         yield* h.engine.originalChanged({ sourceId: WORK, id: 'a' }, 'deleted', { uid: 'a@example.com' })
@@ -693,7 +697,7 @@ describe('fixes from the review', () => {
         // The ID holds another event now; the user deletes that one in MyCal.
         h.world.absentUnknown = true
         h.world.change({ sourceId: WORK, id: 'a' }, { uid: 'someone-else@example.com' })
-        h.world.now += 7 * HOUR
+        yield* TestClock.adjust(7 * HOUR)
         yield* h.settle
         h.world.remove({ sourceId: WORK, id: 'a' })
         yield* h.engine.originalChanged({ sourceId: WORK, id: 'a' }, 'deleted', { uid: 'someone-else@example.com' })
@@ -743,7 +747,7 @@ describe('fixes from the review', () => {
         const restored = h.world.event(block)
         yield* h.settle
         h.world.remove(block)
-        h.world.now += 7 * HOUR
+        yield* TestClock.adjust(7 * HOUR)
         yield* h.settle
         if (restored) h.world.cals.get(HOME)?.set(block.id, restored)
         h.world.change({ sourceId: WORK, id: 'a' }, { fields: meeting('A', 15) })
@@ -791,10 +795,10 @@ describe('fixes from the review', () => {
         h.world.refusing.clear()
         h.world.guestAfterWrite = ''
         h.world.change(first ?? { sourceId: '', id: '' }, { guests: false })
-        h.world.now += 7 * HOUR
+        yield* TestClock.adjust(7 * HOUR)
         yield* h.settle
         h.restart()
-        h.world.now += 7 * HOUR
+        yield* TestClock.adjust(7 * HOUR)
         yield* h.settle
         expect(h.world.event(first ?? { sourceId: '', id: '' })?.tag).toBeDefined()
         expect(h.world.writes.filter((line) => line.startsWith('delete'))).toEqual([])
@@ -983,7 +987,7 @@ describe('the links of blocks.json', () => {
         h.world.writes.length = 0
         h.world.change({ sourceId: WORK, id: 'lunch' }, { fields: meeting('Lunch', 15) })
         h.world.change({ sourceId: WORK, id: 'weekly_1' }, { cancelled: true })
-        h.world.now += 7 * HOUR
+        yield* TestClock.adjust(7 * HOUR)
         yield* h.settle
         expect(h.world.writes).toEqual(['update old-block'])
       }),

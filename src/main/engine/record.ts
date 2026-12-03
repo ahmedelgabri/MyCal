@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { Effect, Match } from 'effect'
+import { Clock, Effect, Match } from 'effect'
 
 import type { StoreFailed } from '../../shared/errors'
 import type { EventKey } from '../../shared/types'
@@ -47,7 +47,6 @@ interface RecordDeps {
   store: BlockStore
   events: Pick<EventStore, 'cachedEvent'>
   problems: Pick<ProblemLog, 'add'>
-  now: () => number
 }
 
 type Change = Effect.Effect<void, StoreFailed>
@@ -75,7 +74,7 @@ export interface BlockRecord {
   deleteIfStill: (key: EventKey, still: (block: BlockRead) => boolean) => Effect.Effect<boolean, StoreFailed>
 }
 
-export function makeRecord({ io, store, events, problems, now }: RecordDeps): BlockRecord {
+export function makeRecord({ io, store, events, problems }: RecordDeps): BlockRecord {
   /** The version of each block's stored copy when its check began: what "removed" is measured against. */
   const startedAt = new Map<string, string>()
 
@@ -120,13 +119,14 @@ export function makeRecord({ io, store, events, problems, now }: RecordDeps): Bl
       const current = tag ?? before?.tag
       if (current === undefined) return
       const prints = before?.prints ?? (yield* printOf(key, originalKey(current, sourceIds)))
+      const now = yield* Clock.currentTimeMillis
       yield* store.seen.put(key, {
         ...(before ?? { adopted: seen?.adopted, kept: seen?.kept }),
         ...(etag === undefined ? {} : { etag }),
         tag: current,
         status: 'managed',
-        checkedAt: now(),
-        due: now() + CHECK_MS,
+        checkedAt: now,
+        due: now + CHECK_MS,
         failures: 0,
         prints,
       })
@@ -145,26 +145,35 @@ export function makeRecord({ io, store, events, problems, now }: RecordDeps): Bl
       )
 
   /** Asks again later, sooner after one failure than after many. `failed` counts toward the sync line. */
-  const later = (key: EventKey, failed: boolean): Effect.Effect<void, StoreFailed> =>
-    updateFollowed(key, (seen) => {
-      const failures = failed ? seen.failures + 1 : seen.failures
-      return {
-        ...seen,
-        failures,
-        checkedAt: now(),
-        due: now() + Math.min(BACKOFF_MS * 2 ** failures, MAX_BACKOFF_MS),
-      }
-    })
+  const later = (key: EventKey, failed: boolean): Change =>
+    Clock.currentTimeMillis.pipe(
+      Effect.flatMap((now) =>
+        updateFollowed(key, (seen) => {
+          const failures = failed ? seen.failures + 1 : seen.failures
+          return {
+            ...seen,
+            failures,
+            checkedAt: now,
+            due: now + Math.min(BACKOFF_MS * 2 ** failures, MAX_BACKOFF_MS),
+          }
+        }),
+      ),
+    )
 
   /** Due again at once, from new reads, but behind the blocks not read yet. */
-  const dueAgain = (key: EventKey, tag?: BlockTag): Effect.Effect<void, StoreFailed> =>
-    updateFollowed(key, (seen) => ({ ...seen, ...(tag === undefined ? {} : { tag }), checkedAt: now(), due: now() }))
+  const dueAgain = (key: EventKey, tag?: BlockTag): Change =>
+    Clock.currentTimeMillis.pipe(
+      Effect.flatMap((now) =>
+        updateFollowed(key, (seen) => ({ ...seen, ...(tag === undefined ? {} : { tag }), checkedAt: now, due: now })),
+      ),
+    )
 
   /** `removed` and `detached` keep the version of the stored copy then: a newer one means the block is back. */
   const observe = (key: EventKey, status: 'unmanaged-now' | Gone['status']): Effect.Effect<void, StoreFailed> =>
     Effect.gen(function* () {
       if (status === 'unmanaged-now') {
-        return yield* updateFollowed(key, (seen) => ({ ...seen, status, checkedAt: now(), due: now() + CHECK_MS }))
+        const now = yield* Clock.currentTimeMillis
+        return yield* updateFollowed(key, (seen) => ({ ...seen, status, checkedAt: now, due: now + CHECK_MS }))
       }
       const revision = startedAt.get(keyText(key)) ?? (yield* events.cachedEvent(key.sourceId, key.id))?.revision ?? ''
       const seen = yield* store.seen.get(key)
@@ -176,8 +185,9 @@ export function makeRecord({ io, store, events, problems, now }: RecordDeps): Bl
     Effect.gen(function* () {
       const seen = yield* store.seen.get(key)
       const adopted = bindingText(tag)
+      const now = yield* Clock.currentTimeMillis
       if (seen === null) {
-        return yield* store.seen.put(key, { tag, status: 'managed', adopted, due: now(), failures: 0 })
+        return yield* store.seen.put(key, { tag, status: 'managed', adopted, due: now, failures: 0 })
       }
       // What MyCal wrote itself, now in the stored events: nothing new.
       if (seen.adopted === undefined && isFollowed(seen) && bindingText(seen.tag) === adopted) {
@@ -188,7 +198,7 @@ export function makeRecord({ io, store, events, problems, now }: RecordDeps): Bl
       // that was gone and is back. It only says where to look: the block is read afresh, and that read
       // decides. The same stored tag again never replaces what a fresh read found since.
       const before = isFollowed(seen) ? seen : { kept: seen.kept, failures: 0 }
-      yield* store.seen.put(key, { ...before, tag, adopted, status: 'unmanaged-now', due: now() })
+      yield* store.seen.put(key, { ...before, tag, adopted, status: 'unmanaged-now', due: now })
     })
 
   /**

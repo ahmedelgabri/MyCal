@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Clock, Effect } from 'effect'
 
 import type { StoreFailed } from '../../shared/errors'
 import { isFeedSource, isMacSource } from '../../shared/sources'
@@ -25,7 +25,6 @@ interface MigrateDeps {
   problems: Pick<ProblemLog, 'add'>
   /** Links with an answer that leaves them as they are, so they are not read again until MyCal starts again. */
   settled: Set<string>
-  now: () => number
 }
 
 /**
@@ -40,12 +39,12 @@ export const migrateLinks = ({
   links,
   problems,
   settled,
-  now,
 }: MigrateDeps): Effect.Effect<void, StoreFailed> => {
   /** Ends one link, and only that one: an event can have several. */
   const retire = (link: BlockLink, tag?: BlockTag): Effect.Effect<void, StoreFailed> =>
     Effect.gen(function* () {
-      if (tag !== undefined) yield* store.seen.put(link.target, { tag, status: 'managed', due: now(), failures: 0 })
+      const due = yield* Clock.currentTimeMillis
+      if (tag !== undefined) yield* store.seen.put(link.target, { tag, status: 'managed', due, failures: 0 })
       yield* links.retire(link)
       yield* store.records.drop(linkName(link))
     })

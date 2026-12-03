@@ -1,4 +1,4 @@
-import { Cause, Deferred, Effect, Match, Option, Schema, Semaphore } from 'effect'
+import { Cause, Clock, Deferred, Effect, Match, Option, Schema, Semaphore } from 'effect'
 
 import {
   ApiError,
@@ -433,10 +433,13 @@ function accountService(
     })
   // A reconnect reads in full again: what was read under the old password may be from another state.
   const snapshotsFrom = new Map<string, number>()
-  const resetICloudPoll = (accountId: string): void => {
-    snapshotsFrom.set(accountId, Date.now())
-    for (const sourceId of dueICloud.keys()) if (sourceId.startsWith(`${accountId}/`)) dueICloud.delete(sourceId)
-  }
+  const resetICloudPoll = (accountId: string): Effect.Effect<void> =>
+    Clock.currentTimeMillis.pipe(
+      Effect.map((now) => {
+        snapshotsFrom.set(accountId, now)
+        for (const sourceId of dueICloud.keys()) if (sourceId.startsWith(`${accountId}/`)) dueICloud.delete(sourceId)
+      }),
+    )
   // Serialize iCloud requests with cache commits and disconnect so a late reply cannot restore stale data.
   const exclusive = <A, E>(accountId: string, effect: Effect.Effect<A, E>): Effect.Effect<A, E> => {
     if (!isICloudSource(accountId)) return effect
@@ -462,9 +465,11 @@ function accountService(
   const tokenRequests = new Map<string, Deferred.Deferred<string, TokenFailure>>()
 
   const accessTokenFor = (account: Account): Effect.Effect<string, TokenFailure> =>
-    Effect.suspend(() => {
+    Effect.clockWith((clock) => {
       const cached = accessTokens.get(account.id)
-      if (cached && cached.expiresAt - EXPIRY_MARGIN_MS > Date.now()) return Effect.succeed(cached.token)
+      if (cached && cached.expiresAt - EXPIRY_MARGIN_MS > clock.currentTimeMillisUnsafe()) {
+        return Effect.succeed(cached.token)
+      }
       if (signedOut.has(account.id)) return Effect.fail(signInAgain(account))
 
       const running = tokenRequests.get(account.id)
@@ -503,17 +508,20 @@ function accountService(
   // not hide another that fails.
   const answers = new Map<string, Omit<SyncStatus, 'lastSuccess'>>()
   let sync: SyncStatus = { state: 'ok', lastSuccess: null, message: '' }
-  function setSync(accountId: string, answer: Omit<SyncStatus, 'lastSuccess'> | null): void {
-    if (answer === null) answers.delete(accountId)
-    else answers.set(accountId, answer)
-    const all = [...answers.values()]
-    const worst = all.find(({ state }) => state === 'error') ??
-      all.find(({ state }) => state === 'offline') ?? { state: 'ok', message: '' }
-    const lastSuccess = answer?.state === 'ok' ? Date.now() : sync.lastSuccess
-    const changed = worst.state !== sync.state || worst.message !== sync.message
-    sync = { ...worst, lastSuccess }
-    if (changed) onSyncStatus(sync)
-  }
+  const setSync = (accountId: string, answer: Omit<SyncStatus, 'lastSuccess'> | null): Effect.Effect<void> =>
+    Clock.currentTimeMillis.pipe(
+      Effect.map((now) => {
+        if (answer === null) answers.delete(accountId)
+        else answers.set(accountId, answer)
+        const all = [...answers.values()]
+        const worst = all.find(({ state }) => state === 'error') ??
+          all.find(({ state }) => state === 'offline') ?? { state: 'ok', message: '' }
+        const lastSuccess = answer?.state === 'ok' ? now : sync.lastSuccess
+        const changed = worst.state !== sync.state || worst.message !== sync.message
+        sync = { ...worst, lastSuccess }
+        if (changed) onSyncStatus(sync)
+      }),
+    )
 
   /**
    * Runs a request with the account's access token. A 401 means the provider took that token back: the
@@ -539,24 +547,18 @@ function accountService(
    */
   const noteReach = <A, E>(account: Account, request: Effect.Effect<A, E>): Effect.Effect<A, E> =>
     request.pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          setSync(account.id, { state: 'ok', message: '' })
-        }),
-      ),
-      Effect.tapCause((cause) =>
-        Effect.sync(() => {
-          const error = Cause.squash(cause)
-          if (account.provider === 'icloud' && error instanceof UnknownAccount) return
-          const offline = error instanceof Offline
-          setSync(account.id, {
-            state: offline ? 'offline' : 'error',
-            message: offline
-              ? `No connection to ${account.provider === 'icloud' ? 'iCloud' : 'Google'}`
-              : errorMessage(error),
-          })
-        }),
-      ),
+      Effect.tap(() => setSync(account.id, { state: 'ok', message: '' })),
+      Effect.tapCause((cause) => {
+        const error = Cause.squash(cause)
+        if (account.provider === 'icloud' && error instanceof UnknownAccount) return Effect.void
+        const offline = error instanceof Offline
+        return setSync(account.id, {
+          state: offline ? 'offline' : 'error',
+          message: offline
+            ? `No connection to ${account.provider === 'icloud' ? 'iCloud' : 'Google'}`
+            : errorMessage(error),
+        })
+      }),
     )
 
   const reach = <A, E>(
@@ -751,12 +753,13 @@ function accountService(
     snapshot = false,
   ): Effect.Effect<boolean, StoreFailed> =>
     Effect.gen(function* () {
-      const changed = yield* stored.write(sourceId, range, fresh.events, Date.now(), token, fresh.unreadable)
+      const now = yield* Clock.currentTimeMillis
+      const changed = yield* stored.write(sourceId, range, fresh.events, now, token, fresh.unreadable)
       // Only a read of the whole kept range says how many events cannot be read; a view's range is a part.
       if (!isICloudSource(sourceId) || !(snapshot || token !== undefined)) return changed
       const old = yield* snapshotOf(sourceId)
       const unreadable = fresh.unreadable?.length ?? 0
-      yield* saveSnapshot(sourceId, { at: token === undefined || token === null ? old.at : Date.now(), unreadable })
+      yield* saveSnapshot(sourceId, { at: token === undefined || token === null ? old.at : now, unreadable })
       return changed || old.unreadable !== unreadable
     })
 
@@ -828,14 +831,17 @@ function accountService(
       account.id,
       Effect.gen(function* () {
         const last = (yield* snapshotOf(sourceId)).at
-        const expired = Date.now() - last >= FILL.everyMs || last < (snapshotsFrom.get(account.id) ?? 0)
+        const expired =
+          (yield* Clock.currentTimeMillis) - last >= FILL.everyMs || last < (snapshotsFrom.get(account.id) ?? 0)
         const cursor = force || expired ? null : yield* stored.syncToken(sourceId)
         if (
           cursor?.range.start.getTime() === range.start.getTime() &&
           cursor.range.end.getTime() === range.end.getTime()
         ) {
           const delta = yield* withICloud(account, (client) => client.sync(calendar.id, sourceId, range, cursor.token))
-          if (delta !== null) return yield* stored.applyICloudDelta(sourceId, range, delta, Date.now())
+          if (delta !== null) {
+            return yield* stored.applyICloudDelta(sourceId, range, delta, yield* Clock.currentTimeMillis)
+          }
         }
         const snapshot = yield* withICloud(account, (client) =>
           Effect.gen(function* () {
@@ -860,7 +866,7 @@ function accountService(
     Effect.gen(function* () {
       const id = calendarSourceId(account.id, calendar.id)
       const last = dueICloud.get(id)
-      const now = Date.now()
+      const now = yield* Clock.currentTimeMillis
       // While the user looks at the window, a calendar that answered last time is asked sooner. The longer
       // wait after a failure stays.
       const due = watched && last?.at !== undefined ? Math.min(last.next, last.at + WATCHED_POLL_MS) : last?.next
@@ -874,18 +880,21 @@ function accountService(
           : fetchInFull(account, calendar, range)
       return yield* fetch.pipe(
         Effect.tapError((error) =>
-          Effect.sync(() => {
-            const disconnected = error instanceof Offline || error instanceof SignedOutError
-            const failures = disconnected ? 0 : Math.min(3, (last?.failures ?? 0) + 1)
-            const next =
-              Date.now() + (disconnected ? Math.min(pollMs, 60_000) : Math.min(pollMs * 2 ** failures, maxBackoffMs))
-            dueICloud.set(id, { next, failures })
-          }),
+          Clock.currentTimeMillis.pipe(
+            Effect.map((at) => {
+              const disconnected = error instanceof Offline || error instanceof SignedOutError
+              const failures = disconnected ? 0 : Math.min(3, (last?.failures ?? 0) + 1)
+              const wait = disconnected ? Math.min(pollMs, 60_000) : Math.min(pollMs * 2 ** failures, maxBackoffMs)
+              dueICloud.set(id, { next: at + wait, failures })
+            }),
+          ),
         ),
         Effect.tap(() =>
-          Effect.sync(() => {
-            dueICloud.set(id, { next: Date.now() + pollMs, failures: 0, at: Date.now() })
-          }),
+          Clock.currentTimeMillis.pipe(
+            Effect.map((at) => {
+              dueICloud.set(id, { next: at + pollMs, failures: 0, at })
+            }),
+          ),
         ),
         Effect.ensuring(
           Effect.sync(() => {
@@ -905,20 +914,21 @@ function accountService(
   const workspaceRooms = (account: Account): Effect.Effect<RoomRef[] | null> =>
     Effect.gen(function* () {
       const kept = roomLists.get(account.id)
-      if (kept && Date.now() - kept.at < ROOM_LIST_MS) return kept.rooms
+      if (kept && (yield* Clock.currentTimeMillis) - kept.at < ROOM_LIST_MS) return kept.rooms
       const rooms = yield* accessTokenFor(account).pipe(
         Effect.flatMap((token) => providers.google.listRooms(token)),
         // A list that cannot be read now is no list; the rooms the user added are offered instead.
         Effect.orElseSucceed(() => null),
       )
-      roomLists.set(account.id, { rooms, at: Date.now() })
+      roomLists.set(account.id, { rooms, at: yield* Clock.currentTimeMillis })
       return rooms
     })
 
   const loadContacts = (account: Account): Effect.Effect<void, AccountError> =>
     accessTokenFor(account).pipe(
       Effect.flatMap((token) => providers.google.fetchContacts(token)),
-      Effect.flatMap((contacts) => stored.saveContacts(account.id, contacts, Date.now())),
+      Effect.zip(Clock.currentTimeMillis),
+      Effect.flatMap(([contacts, now]) => stored.saveContacts(account.id, contacts, now)),
     )
 
   /** Runs the sign-in in the browser. With guest suggestions on, it also asks to read contacts. */
@@ -1045,9 +1055,10 @@ function accountService(
       ),
     )
     return stored.read(sourceId, range).pipe(
-      Effect.flatMap((held) => {
+      Effect.zip(Clock.currentTimeMillis),
+      Effect.flatMap(([held, now]) => {
         if (held !== null) {
-          const stale = Date.now() - held.fetchedAt >= staleAfterMs
+          const stale = now - held.fetchedAt >= staleAfterMs
           return (
             stale ? refreshInBackground(sourceId, range, fetchInFull(account, calendar, range, false)) : Effect.void
           ).pipe(Effect.as(held.events))
@@ -1168,8 +1179,8 @@ function accountService(
             calendarLists.set(account.id, calendars)
             icloudSessions.set(account.id, client)
             signedOut.delete(account.id)
-            resetICloudPoll(account.id)
-            setSync(account.id, { state: 'ok', message: '' })
+            yield* resetICloudPoll(account.id)
+            yield* setSync(account.id, { state: 'ok', message: '' })
             onAccountsChanged()
           }),
         )
@@ -1211,7 +1222,12 @@ function accountService(
           (account) =>
             stored
               .contactsFetchedAt(account.id)
-              .pipe(Effect.map((fetchedAt) => fetchedAt !== null && Date.now() - fetchedAt >= CONTACTS_EVERY_MS)),
+              .pipe(
+                Effect.zipWith(
+                  Clock.currentTimeMillis,
+                  (fetchedAt, now) => fetchedAt !== null && now - fetchedAt >= CONTACTS_EVERY_MS,
+                ),
+              ),
         )
         // A failure leaves the contacts read before; the next day tries again.
         yield* settleEach(due, loadContacts)
@@ -1231,7 +1247,7 @@ function accountService(
         const own = new Set(accounts.map((account) => account.email.toLowerCase()))
         let unknown = asked.filter((email) => !own.has(email) && !seeable.has(email))
         // Free or busy in the next hour: Google answers with an error for a calendar the account may not see.
-        const now = Date.now()
+        const now = yield* Clock.currentTimeMillis
         const span = { start: new Date(now).toISOString(), end: new Date(now + HOUR_MS).toISOString() }
         let everyAccountAnswered = true
         for (const account of accounts) {
@@ -1260,8 +1276,8 @@ function accountService(
           accessTokens.delete(id)
           calendarLists.delete(id)
           icloudSessions.delete(id)
-          resetICloudPoll(id)
-          setSync(id, null)
+          yield* resetICloudPoll(id)
+          yield* setSync(id, null)
           people = people.filter((person) => person.accountId !== id)
           yield* keepPeople()
           yield* store.remove(id)
@@ -1532,7 +1548,7 @@ function accountService(
           known.saved ||= saved
           return yield* keepPeople()
         }
-        const now = Date.now()
+        const now = yield* Clock.currentTimeMillis
         const today = { start: new Date(now), end: new Date(now + DAY_MS) }
         // The first account that can see the calendar is the one to use.
         for (const account of yield* store.list()) {
@@ -1648,8 +1664,8 @@ function accountService(
 
     // Today is read when the fill runs: a timer runs the same effect again and again.
     fillStore: (at) =>
-      Effect.suspend(() => {
-        const now = at ?? new Date()
+      Effect.clockWith((clock) => {
+        const now = at ?? new Date(clock.currentTimeMillisUnsafe())
         const range = retainedRange(now)
         return everyCalendar((account, calendar) =>
           stored.read(calendarSourceId(account.id, calendar.id), range).pipe(
