@@ -85,7 +85,7 @@ export const signIn = (
         code_verifier: verifier,
       })
     }),
-  )
+  ).pipe(Effect.withSpan('oauth.signIn'))
 
 export const refreshTokens = (client: OAuthClient, refreshToken: string): Effect.Effect<TokenSet, TokenError> =>
   requestToken(client, {
@@ -98,34 +98,36 @@ const parseJson = Option.liftThrowable((text: string): unknown => JSON.parse(tex
 /** The value of a JSON text, or null when it is none, such as an error page from a proxy. */
 const readJson = (text: string): unknown => Option.getOrNull(parseJson(text))
 
-const requestToken = (client: OAuthClient, params: Record<string, string>): Effect.Effect<TokenSet, TokenError> =>
-  Effect.gen(function* () {
-    const body = new URLSearchParams({ client_id: client.clientId, ...params })
-    if (client.clientSecret !== undefined) body.set('client_secret', client.clientSecret)
+const requestToken = Effect.fn('oauth.requestToken')(function* (
+  client: OAuthClient,
+  params: Record<string, string>,
+): Effect.fn.Return<TokenSet, TokenError> {
+  const body = new URLSearchParams({ client_id: client.clientId, ...params })
+  if (client.clientSecret !== undefined) body.set('client_secret', client.clientSecret)
 
-    const res = yield* fetchAnswer(client.tokenUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body,
-    })
-    const json = readJson(yield* textOf(res)) as (TokenResponse & { error?: string; error_description?: string }) | null
-    if (!res.ok) {
-      const message = `Token request failed: ${json?.error_description ?? json?.error ?? res.status}`
-      // With its status, so a write that waits for a token can tell a passing failure from a refusal.
-      return yield* json?.error === 'invalid_grant'
-        ? new SignInExpiredError({ message })
-        : new ApiError({ status: res.status, message })
-    }
-    if (!json) return yield* new BadAnswer({ message: 'Token request failed: the answer was not JSON' })
-
-    return {
-      accessToken: json.access_token,
-      refreshToken: json.refresh_token,
-      idToken: json.id_token,
-      expiresAt: (yield* Clock.currentTimeMillis) + json.expires_in * 1000,
-      ...(json.scope === undefined ? {} : { scope: json.scope }),
-    }
+  const res = yield* fetchAnswer(client.tokenUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
   })
+  const json = readJson(yield* textOf(res)) as (TokenResponse & { error?: string; error_description?: string }) | null
+  if (!res.ok) {
+    const message = `Token request failed: ${json?.error_description ?? json?.error ?? res.status}`
+    // With its status, so a write that waits for a token can tell a passing failure from a refusal.
+    return yield* json?.error === 'invalid_grant'
+      ? new SignInExpiredError({ message })
+      : new ApiError({ status: res.status, message })
+  }
+  if (!json) return yield* new BadAnswer({ message: 'Token request failed: the answer was not JSON' })
+
+  return {
+    accessToken: json.access_token,
+    refreshToken: json.refresh_token,
+    idToken: json.id_token,
+    expiresAt: (yield* Clock.currentTimeMillis) + json.expires_in * 1000,
+    ...(json.scope === undefined ? {} : { scope: json.scope }),
+  }
+})
 
 /**
  * Reads the claims without verifying the signature. This is safe only for

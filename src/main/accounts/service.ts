@@ -484,25 +484,26 @@ function accountService(
       )
     })
 
-  const newAccessToken = (account: Account): Effect.Effect<string, TokenFailure> =>
-    Effect.gen(function* () {
-      const client = yield* providers.google.oauthClient()
-      const tokens = yield* refreshTokens(client, yield* store.getSecret(account.id)).pipe(
-        Effect.catchTag('SignInExpiredError', () =>
-          Effect.suspend(() => {
-            signedOut.add(account.id)
-            onAccountsChanged()
-            return Effect.fail(signInAgain(account))
-          }),
-        ),
-      )
-      // Google may send a new refresh token with an access token; keep the newest one. The account may have
-      // been removed while Google answered: it stays removed.
-      if (hasText(tokens.refreshToken)) yield* store.keepSecret(account.id, tokens.refreshToken)
+  const newAccessToken = Effect.fn('accounts.newAccessToken')(function* (
+    account: Account,
+  ): Effect.fn.Return<string, TokenFailure> {
+    const client = yield* providers.google.oauthClient()
+    const tokens = yield* refreshTokens(client, yield* store.getSecret(account.id)).pipe(
+      Effect.catchTag('SignInExpiredError', () =>
+        Effect.suspend(() => {
+          signedOut.add(account.id)
+          onAccountsChanged()
+          return Effect.fail(signInAgain(account))
+        }),
+      ),
+    )
+    // Google may send a new refresh token with an access token; keep the newest one. The account may have
+    // been removed while Google answered: it stays removed.
+    if (hasText(tokens.refreshToken)) yield* store.keepSecret(account.id, tokens.refreshToken)
 
-      accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
-      return tokens.accessToken
-    })
+    accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
+    return tokens.accessToken
+  })
 
   // Each account's last answer. What MyCal shows is the worst of them, so one account that answers does
   // not hide another that fails.
@@ -593,7 +594,7 @@ function accountService(
           return Effect.fail(signInAgain(account))
         }),
       ),
-    )
+    ).pipe(Effect.withSpan('accounts.withICloud'))
 
   const useCalendar = <A>(
     account: Account,
@@ -666,21 +667,20 @@ function accountService(
     )
 
   /** Source IDs are `<account id>/<calendar id>`; account IDs never contain a slash. */
-  const locate = (
+  const locate = Effect.fn('accounts.locate')(function* (
     sourceId: string,
-  ): Effect.Effect<{ account: Account; calendar: RemoteCalendar }, AccountError | InvalidInput> =>
-    Effect.gen(function* () {
-      const slash = sourceId.indexOf('/')
-      const accountId = sourceId.slice(0, slash)
-      const calendarId = sourceId.slice(slash + 1)
-      const account = yield* accountWith(accountId, `Unknown account: ${accountId}`)
-      const calendars = yield* calendarsOf(account)
-      const calendar = calendars.find((c) => c.id === calendarId)
-      if (!calendar) {
-        return yield* new InvalidInput({ message: 'This calendar is no longer in the account. Reload and try again.' })
-      }
-      return { account, calendar }
-    })
+  ): Effect.fn.Return<{ account: Account; calendar: RemoteCalendar }, AccountError | InvalidInput> {
+    const slash = sourceId.indexOf('/')
+    const accountId = sourceId.slice(0, slash)
+    const calendarId = sourceId.slice(slash + 1)
+    const account = yield* accountWith(accountId, `Unknown account: ${accountId}`)
+    const calendars = yield* calendarsOf(account)
+    const calendar = calendars.find((c) => c.id === calendarId)
+    if (!calendar) {
+      return yield* new InvalidInput({ message: 'This calendar is no longer in the account. Reload and try again.' })
+    }
+    return { account, calendar }
+  })
 
   const invalidate = (sourceIds: string[]): Effect.Effect<void, StoreFailed> =>
     Effect.forEach(sourceIds, (sourceId) => stored.invalidate(sourceId, isICloudSource(sourceId)), { discard: true })
@@ -729,39 +729,37 @@ function accountService(
   ): Effect.Effect<A, AccountError> => whileChanging(account, sourceIds, useCalendar(account, google, apple))
 
   /** Runs a change that adds an event to a calendar, if MyCal may write to that calendar. */
-  const adding = <A>(
+  const adding = Effect.fn('accounts.adding')(function* <A>(
     sourceId: string,
     add: (provider: ProviderAdapter, token: string, calendar: RemoteCalendar) => Effect.Effect<A, RequestError>,
     apple: (client: ICloudClient, calendar: RemoteCalendar) => Effect.Effect<A, ICloudError>,
-  ): Effect.Effect<A, AccountFailure> =>
-    Effect.gen(function* () {
-      const { account, calendar } = yield* locate(sourceId)
-      if (!calendar.writable) return yield* readOnly(calendar)
-      return yield* changing(
-        account,
-        [sourceId],
-        (token) => add(providers.google, token, calendar),
-        (client) => apple(client, calendar),
-      )
-    })
+  ): Effect.fn.Return<A, AccountFailure> {
+    const { account, calendar } = yield* locate(sourceId)
+    if (!calendar.writable) return yield* readOnly(calendar)
+    return yield* changing(
+      account,
+      [sourceId],
+      (token) => add(providers.google, token, calendar),
+      (client) => apple(client, calendar),
+    )
+  })
 
-  const storeRange = (
+  const storeRange = Effect.fn('accounts.storeRange')(function* (
     sourceId: string,
     range: TimeRange,
     fresh: FetchedEvents,
     token?: string | null,
-    snapshot = false,
-  ): Effect.Effect<boolean, StoreFailed> =>
-    Effect.gen(function* () {
-      const now = yield* Clock.currentTimeMillis
-      const changed = yield* stored.write(sourceId, range, fresh.events, now, token, fresh.unreadable)
-      // Only a read of the whole kept range says how many events cannot be read; a view's range is a part.
-      if (!isICloudSource(sourceId) || !(snapshot || token !== undefined)) return changed
-      const old = yield* snapshotOf(sourceId)
-      const unreadable = fresh.unreadable?.length ?? 0
-      yield* saveSnapshot(sourceId, { at: token === undefined || token === null ? old.at : now, unreadable })
-      return changed || old.unreadable !== unreadable
-    })
+    snapshot: boolean = false,
+  ): Effect.fn.Return<boolean, StoreFailed> {
+    const now = yield* Clock.currentTimeMillis
+    const changed = yield* stored.write(sourceId, range, fresh.events, now, token, fresh.unreadable)
+    // Only a read of the whole kept range says how many events cannot be read; a view's range is a part.
+    if (!isICloudSource(sourceId) || !(snapshot || token !== undefined)) return changed
+    const old = yield* snapshotOf(sourceId)
+    const unreadable = fresh.unreadable?.length ?? 0
+    yield* saveSnapshot(sourceId, { at: token === undefined || token === null ? old.at : now, unreadable })
+    return changed || old.unreadable !== unreadable
+  })
 
   const fetchRange = (
     account: Account,
@@ -803,21 +801,23 @@ function accountService(
   }
 
   /** Stores what changed on one calendar since its last sync. Returns true if any stored event changed. */
-  const syncCalendar = (account: Account, calendar: RemoteCalendar): Effect.Effect<boolean, AccountError> =>
-    Effect.gen(function* () {
-      const sourceId = calendarSourceId(account.id, calendar.id)
-      const last = yield* stored.syncToken(sourceId)
-      // No token yet: the fill gets the first one.
-      if (!last) return false
-      const changes = yield* reach(account, (token) =>
-        providers.google.fetchChanges(token, calendar, sourceId, last.token),
-      )
-      const applied = changes ? yield* stored.applyChanges(sourceId, changes.changed, changes.removed) : null
-      // The token is too old, or something went that MyCal cannot find: start over.
-      if (!changes || !applied || applied.unknown) return yield* fetchInFull(account, calendar, last.range)
-      yield* stored.saveSyncToken(sourceId, last.range, changes.syncToken)
-      return applied.changed
-    })
+  const syncCalendar = Effect.fn('accounts.syncCalendar')(function* (
+    account: Account,
+    calendar: RemoteCalendar,
+  ): Effect.fn.Return<boolean, AccountError> {
+    const sourceId = calendarSourceId(account.id, calendar.id)
+    const last = yield* stored.syncToken(sourceId)
+    // No token yet: the fill gets the first one.
+    if (!last) return false
+    const changes = yield* reach(account, (token) =>
+      providers.google.fetchChanges(token, calendar, sourceId, last.token),
+    )
+    const applied = changes ? yield* stored.applyChanges(sourceId, changes.changed, changes.removed) : null
+    // The token is too old, or something went that MyCal cannot find: start over.
+    if (!changes || !applied || applied.unknown) return yield* fetchInFull(account, calendar, last.range)
+    yield* stored.saveSyncToken(sourceId, last.range, changes.syncToken)
+    return applied.changed
+  })
 
   const syncICloud = (
     account: Account,
@@ -854,55 +854,54 @@ function accountService(
         )
         return yield* storeRange(sourceId, snapshot.readRange, snapshot.fresh, snapshot.token)
       }),
-    )
+    ).pipe(Effect.withSpan('accounts.syncICloud'))
   }
 
-  const pollICloud = (
+  const pollICloud = Effect.fn('accounts.pollICloud')(function* (
     account: Account,
     calendar: RemoteCalendar,
-    force = false,
-    watched = false,
-  ): Effect.Effect<boolean, AccountError> =>
-    Effect.gen(function* () {
-      const id = calendarSourceId(account.id, calendar.id)
-      const last = dueICloud.get(id)
-      const now = yield* Clock.currentTimeMillis
-      // While the user looks at the window, a calendar that answered last time is asked sooner. The longer
-      // wait after a failure stays.
-      const due = watched && last?.at !== undefined ? Math.min(last.next, last.at + WATCHED_POLL_MS) : last?.next
-      if (!force && (polling.has(id) || (due !== undefined && due > now))) return false
-      if (!force) polling.add(id)
-      const today = new Date(now)
-      const range = force ? retainedRange(today) : nearRange(today)
-      const fetch =
-        calendar.syncCollection === true
-          ? syncICloud(account, calendar, today, force)
-          : fetchInFull(account, calendar, range)
-      return yield* fetch.pipe(
-        Effect.tapError((error) =>
-          Clock.currentTimeMillis.pipe(
-            Effect.map((at) => {
-              const disconnected = error instanceof Offline || error instanceof SignedOutError
-              const failures = disconnected ? 0 : Math.min(3, (last?.failures ?? 0) + 1)
-              const wait = disconnected ? Math.min(pollMs, 60_000) : Math.min(pollMs * 2 ** failures, maxBackoffMs)
-              dueICloud.set(id, { next: at + wait, failures })
-            }),
-          ),
-        ),
-        Effect.tap(() =>
-          Clock.currentTimeMillis.pipe(
-            Effect.map((at) => {
-              dueICloud.set(id, { next: at + pollMs, failures: 0, at })
-            }),
-          ),
-        ),
-        Effect.ensuring(
-          Effect.sync(() => {
-            if (!force) polling.delete(id)
+    force: boolean = false,
+    watched: boolean = false,
+  ): Effect.fn.Return<boolean, AccountError> {
+    const id = calendarSourceId(account.id, calendar.id)
+    const last = dueICloud.get(id)
+    const now = yield* Clock.currentTimeMillis
+    // While the user looks at the window, a calendar that answered last time is asked sooner. The longer
+    // wait after a failure stays.
+    const due = watched && last?.at !== undefined ? Math.min(last.next, last.at + WATCHED_POLL_MS) : last?.next
+    if (!force && (polling.has(id) || (due !== undefined && due > now))) return false
+    if (!force) polling.add(id)
+    const today = new Date(now)
+    const range = force ? retainedRange(today) : nearRange(today)
+    const fetch =
+      calendar.syncCollection === true
+        ? syncICloud(account, calendar, today, force)
+        : fetchInFull(account, calendar, range)
+    return yield* fetch.pipe(
+      Effect.tapError((error) =>
+        Clock.currentTimeMillis.pipe(
+          Effect.map((at) => {
+            const disconnected = error instanceof Offline || error instanceof SignedOutError
+            const failures = disconnected ? 0 : Math.min(3, (last?.failures ?? 0) + 1)
+            const wait = disconnected ? Math.min(pollMs, 60_000) : Math.min(pollMs * 2 ** failures, maxBackoffMs)
+            dueICloud.set(id, { next: at + wait, failures })
           }),
         ),
-      )
-    })
+      ),
+      Effect.tap(() =>
+        Clock.currentTimeMillis.pipe(
+          Effect.map((at) => {
+            dueICloud.set(id, { next: at + pollMs, failures: 0, at })
+          }),
+        ),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (!force) polling.delete(id)
+        }),
+      ),
+    )
+  })
 
   const suggestsContacts = (): Effect.Effect<boolean, StoreFailed> =>
     stored.setting(CONTACT_SUGGESTIONS).pipe(Effect.map((value) => value === 'on'))
@@ -911,18 +910,19 @@ function accountService(
 
   /** Each account's Workspace rooms, or null when Google refused the list, and when it was read. */
   const roomLists = new Map<string, { rooms: RoomRef[] | null; at: number }>()
-  const workspaceRooms = (account: Account): Effect.Effect<RoomRef[] | null> =>
-    Effect.gen(function* () {
-      const kept = roomLists.get(account.id)
-      if (kept && (yield* Clock.currentTimeMillis) - kept.at < ROOM_LIST_MS) return kept.rooms
-      const rooms = yield* accessTokenFor(account).pipe(
-        Effect.flatMap((token) => providers.google.listRooms(token)),
-        // A list that cannot be read now is no list; the rooms the user added are offered instead.
-        Effect.orElseSucceed(() => null),
-      )
-      roomLists.set(account.id, { rooms, at: yield* Clock.currentTimeMillis })
-      return rooms
-    })
+  const workspaceRooms = Effect.fn('accounts.workspaceRooms')(function* (
+    account: Account,
+  ): Effect.fn.Return<RoomRef[] | null> {
+    const kept = roomLists.get(account.id)
+    if (kept && (yield* Clock.currentTimeMillis) - kept.at < ROOM_LIST_MS) return kept.rooms
+    const rooms = yield* accessTokenFor(account).pipe(
+      Effect.flatMap((token) => providers.google.listRooms(token)),
+      // A list that cannot be read now is no list; the rooms the user added are offered instead.
+      Effect.orElseSucceed(() => null),
+    )
+    roomLists.set(account.id, { rooms, at: yield* Clock.currentTimeMillis })
+    return rooms
+  })
 
   const loadContacts = (account: Account): Effect.Effect<void, AccountError> =>
     accessTokenFor(account).pipe(
@@ -932,53 +932,55 @@ function accountService(
     )
 
   /** Runs the sign-in in the browser. With guest suggestions on, it also asks to read contacts. */
-  const signInTo = (
+  const signInTo = Effect.fn('accounts.signInTo')(function* (
     provider: Provider,
     loginHint?: string,
-  ): Effect.Effect<
+  ): Effect.fn.Return<
     { email: string; tokens: TokenSet; refreshToken: string },
     AccountError | TokenError | SignInFailed
-  > =>
-    Effect.gen(function* () {
-      if (provider !== 'google')
-        return yield* new SignInFailed({
-          message: 'Use an Apple Account and an app-specific password to connect to iCloud.',
-        })
-      const adapter = providers.google
-      const client = yield* adapter.oauthClient()
-      const scopes = [
-        ...client.scopes,
-        ...((yield* suggestsContacts()) ? adapter.contactScopes : []),
-        ...((yield* listsRooms()) ? adapter.roomScopes : []),
-      ]
-      const tokens = yield* signIn({ ...client, scopes }, openBrowser, loginHint)
-      if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
-        return yield* new BadAnswer({ message: 'The provider did not return an ID token and a refresh token' })
-      }
-      // A sign-in can end without the calendars: every request would then fail with a 403 that says nothing
-      // useful. A provider that does not list what it allowed is taken at its word.
-      if (tokens.scope !== undefined && !adapter.canUseCalendars(tokens.scope)) {
-        return yield* new SignInFailed({ message: NO_CALENDAR_ACCESS })
-      }
-      const { idToken, refreshToken } = tokens
-      const claims = yield* Effect.try({
-        try: () => readIdTokenClaims(idToken),
-        catch: (error) => new BadAnswer({ message: errorMessage(error) }),
+  > {
+    if (provider !== 'google')
+      return yield* new SignInFailed({
+        message: 'Use an Apple Account and an app-specific password to connect to iCloud.',
       })
-      return { email: adapter.emailFromClaims(claims), tokens, refreshToken }
+    const adapter = providers.google
+    const client = yield* adapter.oauthClient()
+    const scopes = [
+      ...client.scopes,
+      ...((yield* suggestsContacts()) ? adapter.contactScopes : []),
+      ...((yield* listsRooms()) ? adapter.roomScopes : []),
+    ]
+    const tokens = yield* signIn({ ...client, scopes }, openBrowser, loginHint)
+    if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
+      return yield* new BadAnswer({ message: 'The provider did not return an ID token and a refresh token' })
+    }
+    // A sign-in can end without the calendars: every request would then fail with a 403 that says nothing
+    // useful. A provider that does not list what it allowed is taken at its word.
+    if (tokens.scope !== undefined && !adapter.canUseCalendars(tokens.scope)) {
+      return yield* new SignInFailed({ message: NO_CALENDAR_ACCESS })
+    }
+    const { idToken, refreshToken } = tokens
+    const claims = yield* Effect.try({
+      try: () => readIdTokenClaims(idToken),
+      catch: (error) => new BadAnswer({ message: errorMessage(error) }),
     })
+    return { email: adapter.emailFromClaims(claims), tokens, refreshToken }
+  })
 
   /** Keeps a finished sign-in, and reads the account's contacts if the user allowed that. */
-  const signedIn = (account: Account, tokens: TokenSet, refreshToken: string): Effect.Effect<void, AccountError> =>
-    Effect.gen(function* () {
-      removed.delete(account.id)
-      yield* store.save(account, refreshToken)
-      accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
-      if ((yield* suggestsContacts()) && providers.google.canReadContacts(tokens.scope ?? '')) {
-        // The first read says at once if something is missing, such as the People API in the user's project.
-        yield* loadContacts(account)
-      }
-    })
+  const signedIn = Effect.fn('accounts.signedIn')(function* (
+    account: Account,
+    tokens: TokenSet,
+    refreshToken: string,
+  ): Effect.fn.Return<void, AccountError> {
+    removed.delete(account.id)
+    yield* store.save(account, refreshToken)
+    accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
+    if ((yield* suggestsContacts()) && providers.google.canReadContacts(tokens.scope ?? '')) {
+      // The first read says at once if something is missing, such as the People API in the user's project.
+      yield* loadContacts(account)
+    }
+  })
 
   /**
    * One event read for the block engine. Only this read's own 410 says the event was deleted, not one from
@@ -1079,126 +1081,119 @@ function accountService(
     )
   }
 
-  const accountEvents = (account: Account, range: TimeRange): Effect.Effect<EventsResult, AccountError> =>
-    Effect.gen(function* () {
-      const calendars = yield* calendarsOf(account)
-      const outcomes = yield* settleEach(calendars, (calendar) => calendarEvents(account, calendar, range))
+  const accountEvents = Effect.fn('accounts.accountEvents')(function* (
+    account: Account,
+    range: TimeRange,
+  ): Effect.fn.Return<EventsResult, AccountError> {
+    const calendars = yield* calendarsOf(account)
+    const outcomes = yield* settleEach(calendars, (calendar) => calendarEvents(account, calendar, range))
 
-      const events: CalendarEvent[] = []
-      const errors: SourceError[] = []
-      for (const outcome of outcomes) {
-        const sourceId = calendarSourceId(account.id, outcome.item.id)
-        if (outcome.ok) events.push(...outcome.value)
-        else errors.push({ sourceId, message: errorMessage(outcome.error) })
-        const count = account.provider === 'icloud' ? (yield* snapshotOf(sourceId)).unreadable : 0
-        if (count > 0) errors.push({ sourceId, readWarning: true, message: unreadableText(count) })
-      }
-      return { events, errors }
-    })
+    const events: CalendarEvent[] = []
+    const errors: SourceError[] = []
+    for (const outcome of outcomes) {
+      const sourceId = calendarSourceId(account.id, outcome.item.id)
+      if (outcome.ok) events.push(...outcome.value)
+      else errors.push({ sourceId, message: errorMessage(outcome.error) })
+      const count = account.provider === 'icloud' ? (yield* snapshotOf(sourceId)).unreadable : 0
+      if (count > 0) errors.push({ sourceId, readWarning: true, message: unreadableText(count) })
+    }
+    return { events, errors }
+  })
 
   /**
    * Runs `run` for every calendar, and tells the window if any stored event changed. One calendar after the
    * other: this runs behind the user's own requests and need not be fast.
    */
-  const everyCalendar = (
+  const everyCalendar = Effect.fn('accounts.everyCalendar')(function* (
     run: (account: Account, calendar: RemoteCalendar) => Effect.Effect<boolean, StoreFailed>,
-  ): Effect.Effect<void, StoreFailed> =>
-    Effect.gen(function* () {
-      let changed = false
-      for (const account of yield* store.list()) {
-        const calendars = yield* calendarsOf(account).pipe(Effect.catchCause(() => Effect.succeed([])))
-        for (const calendar of calendars) changed = (yield* run(account, calendar)) || changed
-      }
-      if (changed) onEventsChanged()
-    })
+  ): Effect.fn.Return<void, StoreFailed> {
+    let changed = false
+    for (const account of yield* store.list()) {
+      const calendars = yield* calendarsOf(account).pipe(Effect.catchCause(() => Effect.succeed([])))
+      for (const calendar of calendars) changed = (yield* run(account, calendar)) || changed
+    }
+    if (changed) onEventsChanged()
+  })
 
   return {
     /** Refetches every calendar list. A failing account still appears, with its last known calendars. */
-    list: () =>
-      Effect.gen(function* () {
-        const outcomes = yield* settleEach(yield* store.list(), fetchCalendarList)
+    list: Effect.fn('accounts.list')(function* () {
+      const outcomes = yield* settleEach(yield* store.list(), fetchCalendarList)
 
-        const withCalendars: AccountWithCalendars[] = []
-        const errors: SourceError[] = []
-        for (const outcome of outcomes) {
-          const account = outcome.item
-          const needsSignIn = signedOut.has(account.id)
-          // A signed-out account gets its own banner with a button; an error line would say it twice.
-          if (!outcome.ok && !needsSignIn) errors.push({ sourceId: account.id, message: errorMessage(outcome.error) })
-          const own = outcome.ok ? outcome.value : ((yield* knownCalendars(account)) ?? [])
-          const colors = account.provider === 'icloud' ? yield* icloudColors(account.id) : {}
-          const calendars = [...own, ...peopleOf(account)].map((calendar) => ({
-            ...calendar,
-            color: colors[calendar.id] ?? calendar.color,
-          }))
-          withCalendars.push({
-            ...account,
-            calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
-            ...(needsSignIn ? { needsSignIn } : {}),
-            ...((yield* stored.contactsFetchedAt(account.id)) === null ? {} : { contacts: true as const }),
-          })
-        }
-        return { accounts: withCalendars, errors }
-      }),
+      const withCalendars: AccountWithCalendars[] = []
+      const errors: SourceError[] = []
+      for (const outcome of outcomes) {
+        const account = outcome.item
+        const needsSignIn = signedOut.has(account.id)
+        // A signed-out account gets its own banner with a button; an error line would say it twice.
+        if (!outcome.ok && !needsSignIn) errors.push({ sourceId: account.id, message: errorMessage(outcome.error) })
+        const own = outcome.ok ? outcome.value : ((yield* knownCalendars(account)) ?? [])
+        const colors = account.provider === 'icloud' ? yield* icloudColors(account.id) : {}
+        const calendars = [...own, ...peopleOf(account)].map((calendar) => ({
+          ...calendar,
+          color: colors[calendar.id] ?? calendar.color,
+        }))
+        withCalendars.push({
+          ...account,
+          calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
+          ...(needsSignIn ? { needsSignIn } : {}),
+          ...((yield* stored.contactsFetchedAt(account.id)) === null ? {} : { contacts: true as const }),
+        })
+      }
+      return { accounts: withCalendars, errors }
+    }),
 
-    add: (provider) =>
-      Effect.gen(function* () {
-        const { email, tokens, refreshToken } = yield* signInTo(provider)
-        const account: Account = { id: `${provider}:${email}`, provider, email }
-        yield* signedIn(account, tokens, refreshToken)
-        return account
-      }),
+    add: Effect.fn('accounts.add')(function* (provider) {
+      const { email, tokens, refreshToken } = yield* signInTo(provider)
+      const account: Account = { id: `${provider}:${email}`, provider, email }
+      yield* signedIn(account, tokens, refreshToken)
+      return account
+    }),
 
-    connectICloud: (value, submittedPassword, reconnectId) =>
-      Effect.gen(function* () {
-        const email = value.trim()
-        const password = submittedPassword.trim().replace(/^([a-z]{4})([a-z]{4})([a-z]{4})([a-z]{4})$/iu, '$1-$2-$3-$4')
-        if (
-          email.length > 254 ||
-          !/^[^\s:@]+@[^\s:@]+$/u.test(email) ||
-          !/^[a-z]{4}(?:-[a-z]{4}){3}$/iu.test(password)
-        ) {
-          return yield* new SignInFailed({
-            message: 'Enter the Apple Account email and a MyCal app-specific password.',
-          })
-        }
-        const prior =
-          reconnectId === undefined ? undefined : yield* accountWith(reconnectId, 'That account is no longer in MyCal.')
-        if (prior && prior.provider !== 'icloud')
-          return yield* new SignInFailed({ message: 'This is not an iCloud account.' })
-        const client = yield* startICloud(email, password, prior?.id.slice('icloud:'.length))
-        const calendars = yield* client.verify
-        const account: Account = { id: `icloud:${client.principalId}`, provider: 'icloud', email }
-        yield* exclusive(
-          account.id,
-          Effect.gen(function* () {
-            if (prior) yield* accountWith(prior.id, 'That account is no longer in MyCal.')
-            removed.delete(account.id)
-            yield* store.save(account, password)
-            yield* stored.saveCalendars(account.id, calendars)
-            calendarLists.set(account.id, calendars)
-            icloudSessions.set(account.id, client)
-            signedOut.delete(account.id)
-            yield* resetICloudPoll(account.id)
-            yield* setSync(account.id, { state: 'ok', message: '' })
-            onAccountsChanged()
-          }),
-        )
-        return account
-      }),
+    connectICloud: Effect.fn('accounts.connectICloud')(function* (value, submittedPassword, reconnectId) {
+      const email = value.trim()
+      const password = submittedPassword.trim().replace(/^([a-z]{4})([a-z]{4})([a-z]{4})([a-z]{4})$/iu, '$1-$2-$3-$4')
+      if (email.length > 254 || !/^[^\s:@]+@[^\s:@]+$/u.test(email) || !/^[a-z]{4}(?:-[a-z]{4}){3}$/iu.test(password)) {
+        return yield* new SignInFailed({
+          message: 'Enter the Apple Account email and a MyCal app-specific password.',
+        })
+      }
+      const prior =
+        reconnectId === undefined ? undefined : yield* accountWith(reconnectId, 'That account is no longer in MyCal.')
+      if (prior && prior.provider !== 'icloud')
+        return yield* new SignInFailed({ message: 'This is not an iCloud account.' })
+      const client = yield* startICloud(email, password, prior?.id.slice('icloud:'.length))
+      const calendars = yield* client.verify
+      const account: Account = { id: `icloud:${client.principalId}`, provider: 'icloud', email }
+      yield* exclusive(
+        account.id,
+        Effect.gen(function* () {
+          if (prior) yield* accountWith(prior.id, 'That account is no longer in MyCal.')
+          removed.delete(account.id)
+          yield* store.save(account, password)
+          yield* stored.saveCalendars(account.id, calendars)
+          calendarLists.set(account.id, calendars)
+          icloudSessions.set(account.id, client)
+          signedOut.delete(account.id)
+          yield* resetICloudPoll(account.id)
+          yield* setSync(account.id, { state: 'ok', message: '' })
+          onAccountsChanged()
+        }),
+      )
+      return account
+    }),
 
-    reconnect: (id) =>
-      Effect.gen(function* () {
-        const account = yield* accountWith(id, 'That account is no longer in MyCal.')
-        const { email, tokens, refreshToken } = yield* signInTo(account.provider, account.email)
-        // The browser may be signed in to another account; its token must not land under this one.
-        if (email !== account.email) {
-          return yield* new SignInFailed({ message: `You signed in as ${email}. Sign in as ${account.email}.` })
-        }
-        yield* signedIn(account, tokens, refreshToken)
-        signedOut.delete(account.id)
-        onAccountsChanged()
-      }),
+    reconnect: Effect.fn('accounts.reconnect')(function* (id) {
+      const account = yield* accountWith(id, 'That account is no longer in MyCal.')
+      const { email, tokens, refreshToken } = yield* signInTo(account.provider, account.email)
+      // The browser may be signed in to another account; its token must not land under this one.
+      if (email !== account.email) {
+        return yield* new SignInFailed({ message: `You signed in as ${email}. Sign in as ${account.email}.` })
+      }
+      yield* signedIn(account, tokens, refreshToken)
+      signedOut.delete(account.id)
+      onAccountsChanged()
+    }),
 
     setWorkspaceRooms: (enabled) =>
       stored.saveSetting(WORKSPACE_ROOMS, enabled ? 'on' : 'off').pipe(
@@ -1214,24 +1209,23 @@ function accountService(
         .saveSetting(CONTACT_SUGGESTIONS, enabled ? 'on' : 'off')
         .pipe(Effect.andThen(enabled ? Effect.void : stored.clearContacts())),
 
-    refreshContacts: () =>
-      Effect.gen(function* () {
-        if (!(yield* suggestsContacts())) return
-        const due = yield* Effect.filter(
-          (yield* store.list()).filter((account) => account.provider === 'google'),
-          (account) =>
-            stored
-              .contactsFetchedAt(account.id)
-              .pipe(
-                Effect.zipWith(
-                  Clock.currentTimeMillis,
-                  (fetchedAt, now) => fetchedAt !== null && now - fetchedAt >= CONTACTS_EVERY_MS,
-                ),
+    refreshContacts: Effect.fn('accounts.refreshContacts')(function* () {
+      if (!(yield* suggestsContacts())) return
+      const due = yield* Effect.filter(
+        (yield* store.list()).filter((account) => account.provider === 'google'),
+        (account) =>
+          stored
+            .contactsFetchedAt(account.id)
+            .pipe(
+              Effect.zipWith(
+                Clock.currentTimeMillis,
+                (fetchedAt, now) => fetchedAt !== null && now - fetchedAt >= CONTACTS_EVERY_MS,
               ),
-        )
-        // A failure leaves the contacts read before; the next day tries again.
-        yield* settleEach(due, loadContacts)
-      }),
+            ),
+      )
+      // A failure leaves the contacts read before; the next day tries again.
+      yield* settleEach(due, loadContacts)
+    }),
 
     searchContacts: (text, limit = MAX_SUGGESTIONS) =>
       suggestsContacts().pipe(
@@ -1240,32 +1234,31 @@ function accountService(
         ),
       ),
 
-    seeablePeople: (emails) =>
-      Effect.gen(function* () {
-        const asked = [...new Set(emails.map((email) => email.toLowerCase()))]
-        const accounts = (yield* store.list()).filter((account) => account.provider === 'google')
-        const own = new Set(accounts.map((account) => account.email.toLowerCase()))
-        let unknown = asked.filter((email) => !own.has(email) && !seeable.has(email))
-        // Free or busy in the next hour: Google answers with an error for a calendar the account may not see.
-        const now = yield* Clock.currentTimeMillis
-        const span = { start: new Date(now).toISOString(), end: new Date(now + HOUR_MS).toISOString() }
-        let everyAccountAnswered = true
-        for (const account of accounts) {
-          if (unknown.length === 0) break
-          const asking = unknown
-          const seen = yield* accessTokenFor(account).pipe(
-            Effect.flatMap((token) => providers.google.freeAt(token, asking, span)),
-            Effect.map((free) => new Set(free.keys())),
-            // Not asked, as when offline: no answer to keep for anyone.
-            Effect.orElseSucceed(() => null),
-          )
-          if (seen === null) everyAccountAnswered = false
-          for (const email of seen ?? []) seeable.set(email, true)
-          unknown = unknown.filter((email) => seen?.has(email) !== true)
-        }
-        if (everyAccountAnswered) for (const email of unknown) seeable.set(email, false)
-        return new Set(asked.filter((email) => !own.has(email) && seeable.get(email) === true))
-      }),
+    seeablePeople: Effect.fn('accounts.seeablePeople')(function* (emails) {
+      const asked = [...new Set(emails.map((email) => email.toLowerCase()))]
+      const accounts = (yield* store.list()).filter((account) => account.provider === 'google')
+      const own = new Set(accounts.map((account) => account.email.toLowerCase()))
+      let unknown = asked.filter((email) => !own.has(email) && !seeable.has(email))
+      // Free or busy in the next hour: Google answers with an error for a calendar the account may not see.
+      const now = yield* Clock.currentTimeMillis
+      const span = { start: new Date(now).toISOString(), end: new Date(now + HOUR_MS).toISOString() }
+      let everyAccountAnswered = true
+      for (const account of accounts) {
+        if (unknown.length === 0) break
+        const asking = unknown
+        const seen = yield* accessTokenFor(account).pipe(
+          Effect.flatMap((token) => providers.google.freeAt(token, asking, span)),
+          Effect.map((free) => new Set(free.keys())),
+          // Not asked, as when offline: no answer to keep for anyone.
+          Effect.orElseSucceed(() => null),
+        )
+        if (seen === null) everyAccountAnswered = false
+        for (const email of seen ?? []) seeable.set(email, true)
+        unknown = unknown.filter((email) => seen?.has(email) !== true)
+      }
+      if (everyAccountAnswered) for (const email of unknown) seeable.set(email, false)
+      return new Set(asked.filter((email) => !own.has(email) && seeable.get(email) === true))
+    }),
 
     remove: (id) =>
       exclusive(
@@ -1285,7 +1278,7 @@ function accountService(
           if (isICloudSource(id)) yield* stored.saveSetting(colorSetting(id), '{}')
           onEventsChanged()
         }),
-      ),
+      ).pipe(Effect.withSpan('accounts.remove')),
 
     createEvent: (sourceId, fields, id, block) =>
       adding(
@@ -1294,33 +1287,32 @@ function accountService(
         (client, calendar) => client.create(calendar.id, sourceId, fields, undefined, false, block),
       ),
 
-    sendICloudWrite: (write, keep) =>
-      Effect.gen(function* () {
-        const journal = write.icloud
-        const sourceId = write.kind === 'update' ? write.change.sourceId : write.sourceId
-        const { account, calendar } = yield* locate(sourceId)
-        if (journal === undefined || journal.failure !== undefined || account.provider !== 'icloud') {
-          return yield* new NotSupported({ message: 'This change cannot be queued for iCloud.' })
-        }
-        const mutation: OrdinaryMutation = { ...write, uid: journal.uid }
-        return yield* whileChanging(
-          account,
-          [sourceId],
-          Effect.gen(function* () {
-            const prepared = yield* withICloud(account, (client) =>
-              client.prepareOrdinary(calendar.id, sourceId, mutation, journal.attempt),
-            )
-            if (prepared.attempt !== undefined) {
-              yield* keep({ ...write, icloud: { ...journal, attempt: prepared.attempt } })
-            }
-            const fresh = yield* withICloud(account, () => prepared.run).pipe(
-              Effect.tapError((error) => (error instanceof ICloudWriteNotApplied ? keep(write) : Effect.void)),
-            )
-            yield* stored.applyChanges(sourceId, fresh ? [fresh] : [], write.kind === 'delete' ? [write.id] : [])
-            return prepared.sent.acknowledged
-          }),
-        )
-      }),
+    sendICloudWrite: Effect.fn('accounts.sendICloudWrite')(function* (write, keep) {
+      const journal = write.icloud
+      const sourceId = write.kind === 'update' ? write.change.sourceId : write.sourceId
+      const { account, calendar } = yield* locate(sourceId)
+      if (journal === undefined || journal.failure !== undefined || account.provider !== 'icloud') {
+        return yield* new NotSupported({ message: 'This change cannot be queued for iCloud.' })
+      }
+      const mutation: OrdinaryMutation = { ...write, uid: journal.uid }
+      return yield* whileChanging(
+        account,
+        [sourceId],
+        Effect.gen(function* () {
+          const prepared = yield* withICloud(account, (client) =>
+            client.prepareOrdinary(calendar.id, sourceId, mutation, journal.attempt),
+          )
+          if (prepared.attempt !== undefined) {
+            yield* keep({ ...write, icloud: { ...journal, attempt: prepared.attempt } })
+          }
+          const fresh = yield* withICloud(account, () => prepared.run).pipe(
+            Effect.tapError((error) => (error instanceof ICloudWriteNotApplied ? keep(write) : Effect.void)),
+          )
+          yield* stored.applyChanges(sourceId, fresh ? [fresh] : [], write.kind === 'delete' ? [write.id] : [])
+          return prepared.sent.acknowledged
+        }),
+      )
+    }),
 
     blockRevision: (sourceId, eventId) =>
       locate(sourceId).pipe(
@@ -1489,93 +1481,90 @@ function accountService(
         ),
       ),
 
-    moveEvent: (sourceId, eventId, targetSourceId, revision) =>
-      Effect.gen(function* () {
-        const from = yield* locate(sourceId)
-        const to = yield* locate(targetSourceId)
-        if (from.account.id !== to.account.id) {
-          return yield* new InvalidInput({ message: 'Events can only move between calendars of one account.' })
-        }
-        if (!to.calendar.writable) return yield* readOnly(to.calendar)
-        return yield* changing(
-          from.account,
-          [sourceId, targetSourceId],
-          (token) => providers.google.moveEvent(token, from.calendar.id, eventId, to.calendar.id),
-          (client) => client.move(from.calendar.id, eventId, to.calendar.id, revision),
-        )
-      }),
+    moveEvent: Effect.fn('accounts.moveEvent')(function* (sourceId, eventId, targetSourceId, revision) {
+      const from = yield* locate(sourceId)
+      const to = yield* locate(targetSourceId)
+      if (from.account.id !== to.account.id) {
+        return yield* new InvalidInput({ message: 'Events can only move between calendars of one account.' })
+      }
+      if (!to.calendar.writable) return yield* readOnly(to.calendar)
+      return yield* changing(
+        from.account,
+        [sourceId, targetSourceId],
+        (token) => providers.google.moveEvent(token, from.calendar.id, eventId, to.calendar.id),
+        (client) => client.move(from.calendar.id, eventId, to.calendar.id, revision),
+      )
+    }),
 
-    searchRooms: (sourceId, text, span) =>
-      Effect.gen(function* () {
-        if (!isGoogleSource(sourceId)) return []
-        const { account } = yield* locate(sourceId)
-        const typed = text.trim().toLowerCase()
-        // The Workspace's own list when Google gives it; otherwise the room calendars the user added.
-        const listed = (yield* listsRooms()) ? yield* workspaceRooms(account) : null
-        const known =
-          listed ??
-          (yield* calendarsOf(account))
-            .filter((calendar) => calendar.id.endsWith(ROOM_CALENDARS))
-            .map((calendar) => ({ email: calendar.id, name: calendar.title }))
-        const rooms = known.filter((room) => room.name.toLowerCase().includes(typed)).slice(0, MAX_SUGGESTIONS)
-        if (rooms.length === 0) return []
-        // Without an answer about free or busy, the rooms are still worth offering.
-        const free = yield* accessTokenFor(account).pipe(
-          Effect.flatMap((token) =>
-            providers.google.freeAt(
-              token,
-              rooms.map((room) => room.email),
-              span,
-            ),
+    searchRooms: Effect.fn('accounts.searchRooms')(function* (sourceId, text, span) {
+      if (!isGoogleSource(sourceId)) return []
+      const { account } = yield* locate(sourceId)
+      const typed = text.trim().toLowerCase()
+      // The Workspace's own list when Google gives it; otherwise the room calendars the user added.
+      const listed = (yield* listsRooms()) ? yield* workspaceRooms(account) : null
+      const known =
+        listed ??
+        (yield* calendarsOf(account))
+          .filter((calendar) => calendar.id.endsWith(ROOM_CALENDARS))
+          .map((calendar) => ({ email: calendar.id, name: calendar.title }))
+      const rooms = known.filter((room) => room.name.toLowerCase().includes(typed)).slice(0, MAX_SUGGESTIONS)
+      if (rooms.length === 0) return []
+      // Without an answer about free or busy, the rooms are still worth offering.
+      const free = yield* accessTokenFor(account).pipe(
+        Effect.flatMap((token) =>
+          providers.google.freeAt(
+            token,
+            rooms.map((room) => room.email),
+            span,
           ),
-          Effect.orElseSucceed(() => new Map<string, boolean>()),
-        )
-        return rooms.map((room): RoomSuggestion => {
-          const isFree = free.get(room.email)
-          return isFree === undefined ? room : { ...room, free: isFree }
-        })
-      }),
+        ),
+        Effect.orElseSucceed(() => new Map<string, boolean>()),
+      )
+      return rooms.map((room): RoomSuggestion => {
+        const isFree = free.get(room.email)
+        return isFree === undefined ? room : { ...room, free: isFree }
+      })
+    }),
 
-    lookUpPerson: (address, saved) =>
-      Effect.gen(function* () {
-        const email = address.trim().toLowerCase()
-        if (!/^[^\s@]+@[^\s@]+$/u.test(email)) {
-          return yield* new InvalidInput({ message: `"${address.trim()}" is not a mail address.` })
+    lookUpPerson: Effect.fn('accounts.lookUpPerson')(function* (address, saved) {
+      const email = address.trim().toLowerCase()
+      if (!/^[^\s@]+@[^\s@]+$/u.test(email)) {
+        return yield* new InvalidInput({ message: `"${address.trim()}" is not a mail address.` })
+      }
+      const known = people.find((person) => person.email === email)
+      if (known) {
+        // Looked up before; saving it now is all that can change.
+        known.saved ||= saved
+        return yield* keepPeople()
+      }
+      const now = yield* Clock.currentTimeMillis
+      const today = { start: new Date(now), end: new Date(now + DAY_MS) }
+      // The first account that can see the calendar is the one to use.
+      for (const account of yield* store.list()) {
+        if (account.provider !== 'google') continue
+        const person: Person = { accountId: account.id, email, saved }
+        const own = yield* calendarsOf(account)
+        if (account.email === email || own.some((calendar) => calendar.id === email)) {
+          return yield* new InvalidInput({ message: `${email} is one of your own calendars.` })
         }
-        const known = people.find((person) => person.email === email)
-        if (known) {
-          // Looked up before; saving it now is all that can change.
-          known.saved ||= saved
-          return yield* keepPeople()
-        }
-        const now = yield* Clock.currentTimeMillis
-        const today = { start: new Date(now), end: new Date(now + DAY_MS) }
-        // The first account that can see the calendar is the one to use.
-        for (const account of yield* store.list()) {
-          if (account.provider !== 'google') continue
-          const person: Person = { accountId: account.id, email, saved }
-          const own = yield* calendarsOf(account)
-          if (account.email === email || own.some((calendar) => calendar.id === email)) {
-            return yield* new InvalidInput({ message: `${email} is one of your own calendars.` })
-          }
-          const visible = yield* accessTokenFor(account).pipe(
-            Effect.flatMap((token) =>
-              providers.google.fetchEvents(token, personCalendar(person), calendarSourceId(account.id, email), today),
-            ),
-            Effect.as(true),
-            // Not visible through this account; another one may be in the same organization.
-            Effect.catchTags({
-              ApiError: (error) =>
-                error.status === 403 || error.status === 404 ? Effect.succeed(false) : Effect.fail(error),
-              NotFound: () => Effect.succeed(false),
-            }),
-          )
-          if (visible) return yield* addPerson(person)
-        }
-        return yield* new InvalidInput({
-          message: `MyCal found no calendar for ${email}. It does not exist, or none of your accounts may see when that person is busy.`,
-        })
-      }),
+        const visible = yield* accessTokenFor(account).pipe(
+          Effect.flatMap((token) =>
+            providers.google.fetchEvents(token, personCalendar(person), calendarSourceId(account.id, email), today),
+          ),
+          Effect.as(true),
+          // Not visible through this account; another one may be in the same organization.
+          Effect.catchTags({
+            ApiError: (error) =>
+              error.status === 403 || error.status === 404 ? Effect.succeed(false) : Effect.fail(error),
+            NotFound: () => Effect.succeed(false),
+          }),
+        )
+        if (visible) return yield* addPerson(person)
+      }
+      return yield* new InvalidInput({
+        message: `MyCal found no calendar for ${email}. It does not exist, or none of your accounts may see when that person is busy.`,
+      })
+    }),
 
     removePerson: (sourceId) =>
       Effect.suspend(() => {
@@ -1591,39 +1580,38 @@ function accountService(
         return keepPeople()
       }),
 
-    setCalendarColor: (sourceId, color) =>
-      Effect.gen(function* () {
-        const { account, calendar } = yield* locate(sourceId)
-        if (account.provider === 'icloud') {
-          if (!/^#[a-f\d]{6}$/iu.test(color)) return yield* new InvalidInput({ message: 'Invalid calendar color.' })
-          yield* exclusive(
-            account.id,
-            icloudColors(account.id).pipe(
-              Effect.flatMap((colors) =>
-                stored.saveSetting(colorSetting(account.id), JSON.stringify({ ...colors, [calendar.id]: color })),
-              ),
-            ),
-          )
-          return
-        }
-        if (calendar.person) {
-          // Another person's calendar is not in the account's list at Google; its color lives here.
-          people = people.map((person) =>
-            person.accountId === account.id && person.email === calendar.id ? { ...person, color } : person,
-          )
-          yield* keepPeople()
-          return
-        }
-        yield* useCalendar(
-          account,
-          (token) => providers.google.setCalendarColor(token, calendar.id, color),
-          noICloudOperation,
-        )
-        calendarLists.set(
+    setCalendarColor: Effect.fn('accounts.setCalendarColor')(function* (sourceId, color) {
+      const { account, calendar } = yield* locate(sourceId)
+      if (account.provider === 'icloud') {
+        if (!/^#[a-f\d]{6}$/iu.test(color)) return yield* new InvalidInput({ message: 'Invalid calendar color.' })
+        yield* exclusive(
           account.id,
-          (calendarLists.get(account.id) ?? []).map((c) => (c.id === calendar.id ? { ...c, color } : c)),
+          icloudColors(account.id).pipe(
+            Effect.flatMap((colors) =>
+              stored.saveSetting(colorSetting(account.id), JSON.stringify({ ...colors, [calendar.id]: color })),
+            ),
+          ),
         )
-      }),
+        return
+      }
+      if (calendar.person) {
+        // Another person's calendar is not in the account's list at Google; its color lives here.
+        people = people.map((person) =>
+          person.accountId === account.id && person.email === calendar.id ? { ...person, color } : person,
+        )
+        yield* keepPeople()
+        return
+      }
+      yield* useCalendar(
+        account,
+        (token) => providers.google.setCalendarColor(token, calendar.id, color),
+        noICloudOperation,
+      )
+      calendarLists.set(
+        account.id,
+        (calendarLists.get(account.id) ?? []).map((c) => (c.id === calendar.id ? { ...c, color } : c)),
+      )
+    }),
 
     deleteEvent: (sourceId, eventId, scope, notifyGuests, revision, uid) =>
       locate(sourceId).pipe(
@@ -1639,28 +1627,26 @@ function accountService(
 
     syncStatus: () => sync,
 
-    storedEvents: (range) =>
-      Effect.gen(function* () {
-        const events: CalendarEvent[] = []
-        for (const account of yield* store.list()) {
-          for (const calendar of (yield* knownCalendars(account)) ?? []) {
-            events.push(...(yield* stored.readAny(calendarSourceId(account.id, calendar.id), range)).events)
-          }
+    storedEvents: Effect.fn('accounts.storedEvents')(function* (range) {
+      const events: CalendarEvent[] = []
+      for (const account of yield* store.list()) {
+        for (const calendar of (yield* knownCalendars(account)) ?? []) {
+          events.push(...(yield* stored.readAny(calendarSourceId(account.id, calendar.id), range)).events)
         }
-        return events
-      }),
+      }
+      return events
+    }),
 
-    refreshEvents: (sourceId, range) =>
-      Effect.gen(function* () {
-        const { account, calendar } = yield* locate(sourceId)
-        return yield* exclusive(
-          account.id,
-          fetchRange(account, calendar, sourceId, range).pipe(
-            Effect.tap((fresh) => storeRange(sourceId, range, fresh).pipe(Effect.flatMap(tellIfChanged))),
-            Effect.map(({ events }) => events),
-          ),
-        )
-      }),
+    refreshEvents: Effect.fn('accounts.refreshEvents')(function* (sourceId, range) {
+      const { account, calendar } = yield* locate(sourceId)
+      return yield* exclusive(
+        account.id,
+        fetchRange(account, calendar, sourceId, range).pipe(
+          Effect.tap((fresh) => storeRange(sourceId, range, fresh).pipe(Effect.flatMap(tellIfChanged))),
+          Effect.map(({ events }) => events),
+        ),
+      )
+    }),
 
     // Today is read when the fill runs: a timer runs the same effect again and again.
     fillStore: (at) =>
@@ -1686,20 +1672,19 @@ function accountService(
         ).pipe(Effect.catchCause(() => Effect.succeed(false))),
       ),
 
-    events: (range) =>
-      Effect.gen(function* () {
-        const outcomes = yield* settleEach(yield* store.list(), (account) => accountEvents(account, range))
+    events: Effect.fn('accounts.events')(function* (range) {
+      const outcomes = yield* settleEach(yield* store.list(), (account) => accountEvents(account, range))
 
-        const all: EventsResult = { events: [], errors: [] }
-        for (const outcome of outcomes) {
-          if (outcome.ok) {
-            all.events.push(...outcome.value.events)
-            all.errors.push(...outcome.value.errors)
-          } else {
-            all.errors.push({ sourceId: outcome.item.id, message: errorMessage(outcome.error) })
-          }
+      const all: EventsResult = { events: [], errors: [] }
+      for (const outcome of outcomes) {
+        if (outcome.ok) {
+          all.events.push(...outcome.value.events)
+          all.errors.push(...outcome.value.errors)
+        } else {
+          all.errors.push({ sourceId: outcome.item.id, message: errorMessage(outcome.error) })
         }
-        return all
-      }),
+      }
+      return all
+    }),
   }
 }

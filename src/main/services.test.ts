@@ -3,7 +3,7 @@ import { Effect, Layer } from 'effect'
 import { TestClock } from 'effect/testing'
 
 import type { ProblemLog } from './debug-info'
-import { every, Problems, reportProblems } from './services'
+import { every, Problems, reported, reportProblems } from './services'
 
 function memoryLog(): ProblemLog & { lines: string[] } {
   const lines: string[] = []
@@ -37,6 +37,21 @@ describe('a timer', () => {
       yield* TestClock.adjust('2 seconds')
       expect(log.lines).toEqual(['Unexpected: TypeError: plan is not a function'])
       expect(timer.runs()).toBe(2)
+    }).pipe(Effect.provide(reportProblems.pipe(Layer.provide(Layer.succeed(Problems, log)))))
+  })
+})
+
+describe('a failure nobody waits for', () => {
+  it.effect('is written with the named functions it came through, the nearest first', () => {
+    const log = memoryLog()
+    const read = Effect.fn('feeds.read')(function* () {
+      yield* Effect.void
+      throw new TypeError('no text')
+    })
+    const refresh = read().pipe(Effect.withSpan('feeds.refresh'))
+    return Effect.gen(function* () {
+      yield* reported(refresh)
+      expect(log.lines).toEqual(['Unexpected: TypeError: no text, in feeds.read < feeds.refresh'])
     }).pipe(Effect.provide(reportProblems.pipe(Layer.provide(Layer.succeed(Problems, log)))))
   })
 })

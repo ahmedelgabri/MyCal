@@ -84,7 +84,7 @@ const createWindow = Effect.gen(function* () {
   } else {
     void win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'))
   }
-})
+}).pipe(Effect.withSpan('main.createWindow'))
 
 // The window is made after its saved size is read. A second ask in that moment waits for the same window.
 let creating: Fiber.Fiber<void> | undefined
@@ -148,7 +148,7 @@ const start = Effect.gen(function* () {
   const atLogin = testMode === null && app.getLoginItemSettings().wasOpenedAtLogin
   if (!atLogin && !process.argv.includes('--background')) yield* newWindow
   app.on('activate', openWindow)
-})
+}).pipe(Effect.withSpan('main.start'))
 
 // Not awaited: Electron fires `ready` only after the entry module finishes evaluating.
 void Effect.runPromise(start)

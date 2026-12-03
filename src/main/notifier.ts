@@ -42,81 +42,79 @@ const keyOf = ({ event, minutes }: Reminder): string => [event.sourceId, event.i
  * stays quiet. The alert never waits for that answer: when the time comes without one, it goes by what
  * MyCal holds. The timers end with the scope the notifier is made in.
  */
-export const makeNotifier = <E>({
+export const makeNotifier = Effect.fn('notifier.makeNotifier')(function* <E>({
   upcoming,
   reread,
   enabled,
   callMinutes,
   show,
-}: Deps<E>): Effect.Effect<Notifier<E>, never, Scope.Scope> =>
-  Effect.gen(function* () {
-    const scope = yield* Effect.scope
-    let plannedTo = yield* Clock.currentTimeMillis
-    const waiting = new Map<string, { at: number; timer: Fiber.Fiber<void> }>()
-    const shown = new Map<string, number>()
+}: Deps<E>): Effect.fn.Return<Notifier<E>, never, Scope.Scope> {
+  const scope = yield* Effect.scope
+  let plannedTo = yield* Clock.currentTimeMillis
+  const waiting = new Map<string, { at: number; timer: Fiber.Fiber<void> }>()
+  const shown = new Map<string, number>()
 
-    const alertAt = (reminder: Reminder, key: string): Effect.Effect<void> =>
-      Effect.gen(function* () {
-        const delay = reminder.at - (yield* Clock.currentTimeMillis)
-        let answer: { event: CalendarEvent | undefined } | undefined
-        // A child of the timer: it ends with it, as the alert no longer needs its answer.
-        yield* reread(reminder.event).pipe(
-          Effect.flatMap((event) =>
-            Effect.sync(() => {
-              answer = { event }
-            }),
-          ),
-          // Not reachable: the held event decides.
-          Effect.ignoreCause,
-          Effect.delay(Math.max(delay - LEAD_MS, 0)),
-          Effect.forkChild({ startImmediately: true }),
-        )
-        yield* Effect.sleep(delay > 0 ? delay : LATE_GRACE_MS)
-        waiting.delete(key)
-        shown.set(key, reminder.at)
-        const event = answer ? answer.event : reminder.event
-        if (stillDue(reminder, event)) yield* show({ ...reminder, event })
-      })
-
-    const planOnce = Effect.gen(function* () {
-      const from = plannedTo
-      const now = yield* Clock.currentTimeMillis
-      const events = yield* upcoming({ start: new Date(from), end: new Date(now + HORIZON_MS + LOOK_AHEAD_MS) })
-      const due = remindersDue(
-        events.filter((event) => enabled(event.sourceId)),
-        from,
-        now + HORIZON_MS,
-        callMinutes,
-      ).filter((reminder) => startMs(reminder.event) > now - LATE_MS)
-      plannedTo = now
-
-      const keys = new Set(due.map(keyOf))
-      const dropped: Fiber.Fiber<void>[] = []
-      for (const [key, { at, timer }] of waiting) {
-        // Its event changed, went away or was muted. One whose time has come is already on its way out.
-        if (!keys.has(key) && at > now) {
-          waiting.delete(key)
-          dropped.push(timer)
-        }
-      }
-      yield* Fiber.interruptAll(dropped)
-      for (const reminder of due) {
-        const key = keyOf(reminder)
-        if (!waiting.has(key) && !shown.has(key))
-          waiting.set(key, {
-            at: reminder.at,
-            // Nothing waits for a timer, so a timer that dies says so in problems.log.
-            timer: yield* Effect.forkIn(alertAt(reminder, key).pipe(Effect.withErrorReporting), scope, {
-              startImmediately: true,
-            }),
-          })
-      }
-      for (const [key, at] of shown) {
-        if (at < now - FORGET_AFTER_MS) shown.delete(key)
-      }
-    })
-
-    // One plan at a time: an older plan that ends last would cancel the timers a newer one set.
-    const lock = Semaphore.makeUnsafe(1)
-    return { plan: lock.withPermit(planOnce) }
+  const alertAt = Effect.fn('notifier.alertAt')(function* (reminder: Reminder, key: string): Effect.fn.Return<void> {
+    const delay = reminder.at - (yield* Clock.currentTimeMillis)
+    let answer: { event: CalendarEvent | undefined } | undefined
+    // A child of the timer: it ends with it, as the alert no longer needs its answer.
+    yield* reread(reminder.event).pipe(
+      Effect.flatMap((event) =>
+        Effect.sync(() => {
+          answer = { event }
+        }),
+      ),
+      // Not reachable: the held event decides.
+      Effect.ignoreCause,
+      Effect.delay(Math.max(delay - LEAD_MS, 0)),
+      Effect.forkChild({ startImmediately: true }),
+    )
+    yield* Effect.sleep(delay > 0 ? delay : LATE_GRACE_MS)
+    waiting.delete(key)
+    shown.set(key, reminder.at)
+    const event = answer ? answer.event : reminder.event
+    if (stillDue(reminder, event)) yield* show({ ...reminder, event })
   })
+
+  const planOnce = Effect.gen(function* () {
+    const from = plannedTo
+    const now = yield* Clock.currentTimeMillis
+    const events = yield* upcoming({ start: new Date(from), end: new Date(now + HORIZON_MS + LOOK_AHEAD_MS) })
+    const due = remindersDue(
+      events.filter((event) => enabled(event.sourceId)),
+      from,
+      now + HORIZON_MS,
+      callMinutes,
+    ).filter((reminder) => startMs(reminder.event) > now - LATE_MS)
+    plannedTo = now
+
+    const keys = new Set(due.map(keyOf))
+    const dropped: Fiber.Fiber<void>[] = []
+    for (const [key, { at, timer }] of waiting) {
+      // Its event changed, went away or was muted. One whose time has come is already on its way out.
+      if (!keys.has(key) && at > now) {
+        waiting.delete(key)
+        dropped.push(timer)
+      }
+    }
+    yield* Fiber.interruptAll(dropped)
+    for (const reminder of due) {
+      const key = keyOf(reminder)
+      if (!waiting.has(key) && !shown.has(key))
+        waiting.set(key, {
+          at: reminder.at,
+          // Nothing waits for a timer, so a timer that dies says so in problems.log.
+          timer: yield* Effect.forkIn(alertAt(reminder, key).pipe(Effect.withErrorReporting), scope, {
+            startImmediately: true,
+          }),
+        })
+    }
+    for (const [key, at] of shown) {
+      if (at < now - FORGET_AFTER_MS) shown.delete(key)
+    }
+  }).pipe(Effect.withSpan('notifier.planOnce'))
+
+  // One plan at a time: an older plan that ends last would cancel the timers a newer one set.
+  const lock = Semaphore.makeUnsafe(1)
+  return { plan: lock.withPermit(planOnce) }
+})

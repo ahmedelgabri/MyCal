@@ -229,7 +229,7 @@ export const openEventStore = (
       loader: SqliteMigrator.fromRecord({ '1_tables': tables(sql), '2_blocks': blockTables(sql) }),
     }).pipe(Effect.provideService(SqlClient.SqlClient, sql))
     return storeOn(sql, problems, failed)
-  }).pipe(Effect.provide(Reactivity.layer), Effect.mapError(failed))
+  }).pipe(Effect.provide(Reactivity.layer), Effect.mapError(failed), Effect.withSpan('eventstore.open'))
 }
 
 /** The tables that hold copies of what an account or macOS has, fetched again when they are gone. */
@@ -325,16 +325,19 @@ function storeOn(
     token === null
       ? sql`DELETE FROM sync_tokens WHERE source_id = ${sourceId}`
       : sql`INSERT OR REPLACE INTO sync_tokens VALUES (${sourceId}, ${token}, ${range.start.getTime()}, ${range.end.getTime()})`
-  const holdRange = (sourceId: string, within: Span, fetchedAt: number): Effect.Effect<void, SqlError> =>
-    Effect.gen(function* () {
-      const held = [...withoutRange(yield* heldFor(sourceId), within), { ...within, fetchedAt }]
-      yield* deleteHeld(sourceId)
-      yield* Effect.forEach(
-        held,
-        (piece) => sql`INSERT INTO held VALUES (${sourceId}, ${piece.start}, ${piece.end}, ${piece.fetchedAt})`,
-        { discard: true },
-      )
-    })
+  const holdRange = Effect.fn('eventstore.holdRange')(function* (
+    sourceId: string,
+    within: Span,
+    fetchedAt: number,
+  ): Effect.fn.Return<void, SqlError> {
+    const held = [...withoutRange(yield* heldFor(sourceId), within), { ...within, fetchedAt }]
+    yield* deleteHeld(sourceId)
+    yield* Effect.forEach(
+      held,
+      (piece) => sql`INSERT INTO held VALUES (${sourceId}, ${piece.start}, ${piece.end}, ${piece.fetchedAt})`,
+      { discard: true },
+    )
+  })
 
   return {
     blocks: blockStoreOn(sql, problems, stored),
@@ -355,7 +358,7 @@ function storeOn(
             return { events: yield* eventsIn(sourceId, span(range)), fetchedAt }
           }),
         ),
-      ),
+      ).pipe(Effect.withSpan('eventstore.read')),
 
     readAny: (sourceId, range) =>
       stored(
@@ -371,7 +374,7 @@ function storeOn(
             }
           }),
         ),
-      ),
+      ).pipe(Effect.withSpan('eventstore.readAny')),
 
     calendars: (accountId) =>
       stored(
@@ -414,7 +417,7 @@ function storeOn(
             return before.length !== rows.length || rows.some((row, i) => row.data !== before[i])
           }),
         ),
-      ),
+      ).pipe(Effect.withSpan('eventstore.write')),
 
     applyICloudDelta: (sourceId, range, delta, fetchedAt) =>
       stored(
@@ -439,7 +442,7 @@ function storeOn(
             return delta.names.length > 0
           }),
         ),
-      ),
+      ).pipe(Effect.withSpan('eventstore.applyICloudDelta')),
 
     pendingWrites: () =>
       stored(
@@ -487,7 +490,7 @@ function storeOn(
             return { changed: [...found, ...updated].includes(true), unknown: found.includes(false) }
           }),
         ),
-      ),
+      ).pipe(Effect.withSpan('eventstore.applyChanges')),
 
     saveContacts: (accountId, contacts, fetchedAt) =>
       stored(
@@ -503,7 +506,7 @@ function storeOn(
             yield* sql`INSERT OR REPLACE INTO contact_access VALUES (${accountId}, ${fetchedAt})`
           }),
         ),
-      ),
+      ).pipe(Effect.withSpan('eventstore.saveContacts')),
 
     contactsFetchedAt: (accountId) =>
       stored(

@@ -268,22 +268,21 @@ function eventKitIn(
       ? helper<{ status: MacAccess }>('status').pipe(Effect.map(({ status }) => status))
       : Effect.succeed('unsupported')
 
-  const calendars = (): Effect.Effect<MacCalendars, HelperError> =>
-    Effect.gen(function* () {
-      const current = yield* access()
-      if (current !== 'granted') return { access: current, calendars: [] }
-      const list = yield* helper<HelperCalendar[]>('calendars')
-      return {
-        access: current,
-        calendars: list.map((c) => ({
-          id: macSourceId(c.id),
-          title: c.title,
-          account: c.source,
-          color: c.color,
-          writable: c.writable,
-        })),
-      }
-    })
+  const calendars = Effect.fn('eventkit.calendars')(function* (): Effect.fn.Return<MacCalendars, HelperError> {
+    const current = yield* access()
+    if (current !== 'granted') return { access: current, calendars: [] }
+    const list = yield* helper<HelperCalendar[]>('calendars')
+    return {
+      access: current,
+      calendars: list.map((c) => ({
+        id: macSourceId(c.id),
+        title: c.title,
+        account: c.source,
+        color: c.color,
+        writable: c.writable,
+      })),
+    }
+  })
 
   /** One run of the watcher: calls `onChange` after each burst of changes, and ends with how long it ran. */
   const watchOnce = (onChange: () => void): Effect.Effect<number> =>
@@ -305,7 +304,7 @@ function eventKitIn(
         child.on('exit', stopped)
         child.on('error', stopped)
       })
-    }).pipe(Effect.scoped)
+    }).pipe(Effect.scoped, Effect.withSpan('eventkit.watchOnce'))
   let watching = false
 
   return {
@@ -329,11 +328,10 @@ function eventKitIn(
         )
       }),
 
-    requestAccess: () =>
-      Effect.gen(function* () {
-        if (supported) yield* ask('request-access')
-        return yield* calendars()
-      }),
+    requestAccess: Effect.fn('eventkit.requestAccess')(function* () {
+      if (supported) yield* ask('request-access')
+      return yield* calendars()
+    }),
 
     setCalendarColor: (sourceId, color) =>
       write('set-color', { calendarId: calendarIdOf(sourceId), color }).pipe(Effect.asVoid),
@@ -373,13 +371,12 @@ function eventKitIn(
       return answer.pipe(Effect.map(({ status }) => status))
     },
 
-    place: (shouldAsk) =>
-      Effect.gen(function* () {
-        if (!supported) return { access: 'unsupported' as const }
-        const status = yield* locator.status.pipe(within('location-status', timeoutMs))
-        if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
-        return yield* locator.locate(shouldAsk).pipe(within('location', placeTimeoutMs))
-      }),
+    place: Effect.fn('eventkit.place')(function* (shouldAsk) {
+      if (!supported) return { access: 'unsupported' as const }
+      const status = yield* locator.status.pipe(within('location-status', timeoutMs))
+      if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
+      return yield* locator.locate(shouldAsk).pipe(within('location', placeTimeoutMs))
+    }),
 
     searchMapPlaces: (text) =>
       supported
@@ -413,6 +410,7 @@ function eventKitIn(
         Effect.catch((error: HelperError) =>
           Effect.succeed({ events: [], errors: [{ sourceId: 'mac', message: error.message }] }),
         ),
+        Effect.withSpan('eventkit.events'),
       ),
   }
 }

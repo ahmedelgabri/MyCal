@@ -37,7 +37,7 @@ export function createGoogleClientStore(
     return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(GoogleClientSchema))(plain).pipe(
       Effect.mapError((error) => failed(error)),
     )
-  })
+  }).pipe(Effect.withSpan('googleclient.saved'))
 
   return {
     current: () => saved.pipe(Effect.map((own) => own ?? builtIn)),
@@ -50,20 +50,19 @@ export function createGoogleClientStore(
         }),
       ),
 
-    save: (client) =>
-      Effect.gen(function* () {
-        if (client === null)
-          return yield* Effect.tryPromise({ try: async () => fs.rm(file, { force: true }), catch: failed })
-        if (!hasText(client.id) || !hasText(client.secret))
-          return yield* new InvalidInput({ message: 'Enter both the client ID and the secret.' })
-        const secret = yield* encrypt(JSON.stringify({ id: client.id.trim(), secret: client.secret.trim() }))
-        return yield* Effect.tryPromise({
-          try: async () => {
-            await fs.mkdir(path.dirname(file), { recursive: true })
-            await fs.writeFile(file, JSON.stringify({ secret }), { mode: 0o600 })
-          },
-          catch: failed,
-        })
-      }),
+    save: Effect.fn('googleclient.save')(function* (client) {
+      if (client === null)
+        return yield* Effect.tryPromise({ try: async () => fs.rm(file, { force: true }), catch: failed })
+      if (!hasText(client.id) || !hasText(client.secret))
+        return yield* new InvalidInput({ message: 'Enter both the client ID and the secret.' })
+      const secret = yield* encrypt(JSON.stringify({ id: client.id.trim(), secret: client.secret.trim() }))
+      return yield* Effect.tryPromise({
+        try: async () => {
+          await fs.mkdir(path.dirname(file), { recursive: true })
+          await fs.writeFile(file, JSON.stringify({ secret }), { mode: 0o600 })
+        },
+        catch: failed,
+      })
+    }),
   }
 }

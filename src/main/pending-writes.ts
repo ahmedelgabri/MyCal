@@ -263,7 +263,7 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
         onSettled()
       }
     }
-  })
+  }).pipe(Effect.withSpan('pendingwrites.drainOnce'))
 
   // One drain at a time. It reads the queue again after each write, so a drain asked for while one runs
   // waits for that one. Started at once, so a write the user just made goes out without a delay.
@@ -273,7 +273,7 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
       draining = yield* Effect.forkDetach(drainOnce, { startImmediately: true })
     }
     return yield* Fiber.join(draining)
-  })
+  }).pipe(Effect.withSpan('pendingwrites.drain'))
 
   return {
     add: (write) =>

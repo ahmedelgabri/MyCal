@@ -49,14 +49,13 @@ export function createAccountStore(file: string, { encrypt, decrypt }: Codec): A
   return {
     list: () => accounts.read.pipe(Effect.map((list) => list.map(({ secret: _secret, ...account }) => account))),
 
-    getSecret: (id) =>
-      Effect.gen(function* () {
-        const stored = (yield* accounts.read).find((a) => a.id === id)
-        if (!stored) return yield* new UnknownAccount({ id, message: `Unknown account: ${id}` })
-        const { plain, stale } = yield* decrypt(stored.secret)
-        if (stale) yield* keepSecret(id, plain)
-        return plain
-      }),
+    getSecret: Effect.fn('accountstore.getSecret')(function* (id) {
+      const stored = (yield* accounts.read).find((a) => a.id === id)
+      if (!stored) return yield* new UnknownAccount({ id, message: `Unknown account: ${id}` })
+      const { plain, stale } = yield* decrypt(stored.secret)
+      if (stale) yield* keepSecret(id, plain)
+      return plain
+    }),
 
     save,
     keepSecret,

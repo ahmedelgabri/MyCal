@@ -230,22 +230,21 @@ export const jsonOf = <T>(res: Response): Effect.Effect<T, BadAnswer | Offline> 
   })
 
 /** Sends a JSON request; returns the parsed body, or undefined for 204 No Content. */
-export const sendJson = <T>(
+export const sendJson = Effect.fn('types.sendJson')(function* <T>(
   method: 'POST' | 'PATCH' | 'DELETE',
   url: string,
   accessToken: string,
   body?: unknown,
   headers: Record<string, string> = {},
-): Effect.Effect<T | undefined, RequestError> =>
-  Effect.gen(function* () {
-    const res = yield* fetchAnswer(url, {
-      method,
-      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-    if (!res.ok) return yield* refusal(res)
-    return res.status === 204 ? undefined : yield* jsonOf<T>(res)
+): Effect.fn.Return<T | undefined, RequestError> {
+  const res = yield* fetchAnswer(url, {
+    method,
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
   })
+  if (!res.ok) return yield* refusal(res)
+  return res.status === 204 ? undefined : yield* jsonOf<T>(res)
+})
 
 /** Like sendJson for requests that must answer with a body, such as creating an event. */
 export const postJson = <T>(
@@ -295,13 +294,12 @@ export const collectPages = <T, E>(
     ),
   )
 
-export const getJson = <T>(
+export const getJson = Effect.fn('types.getJson')(function* <T>(
   url: string,
   accessToken: string,
   headers: Record<string, string> = {},
-): Effect.Effect<T, RequestError> =>
-  Effect.gen(function* () {
-    const res = yield* fetchAnswer(url, { headers: { Authorization: `Bearer ${accessToken}`, ...headers } })
-    if (!res.ok) return yield* refusal(res)
-    return yield* jsonOf<T>(res)
-  })
+): Effect.fn.Return<T, RequestError> {
+  const res = yield* fetchAnswer(url, { headers: { Authorization: `Bearer ${accessToken}`, ...headers } })
+  if (!res.ok) return yield* refusal(res)
+  return yield* jsonOf<T>(res)
+})

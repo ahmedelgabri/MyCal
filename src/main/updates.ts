@@ -16,13 +16,14 @@ export const caskVersion = (cask: string): string | null =>
   /^\s*version "(?<version>[^"]+)"/mu.exec(cask)?.groups?.['version'] ?? null
 
 /** Reads a cask file as text. */
-export const fetchCask = (url: string): Effect.Effect<string, ApiError | Offline> =>
-  Effect.gen(function* () {
-    const answer = yield* fetchAnswer(url, {})
-    if (!answer.ok)
-      return yield* new ApiError({ status: answer.status, message: `The cask could not be read (${answer.status})` })
-    return yield* textOf(answer)
-  })
+export const fetchCask = Effect.fn('updates.fetchCask')(function* (
+  url: string,
+): Effect.fn.Return<string, ApiError | Offline> {
+  const answer = yield* fetchAnswer(url, {})
+  if (!answer.ok)
+    return yield* new ApiError({ status: answer.status, message: `The cask could not be read (${answer.status})` })
+  return yield* textOf(answer)
+})
 
 interface Deps {
   /** The version of the MyCal that runs. */

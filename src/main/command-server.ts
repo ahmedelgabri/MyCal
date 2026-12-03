@@ -111,99 +111,99 @@ const decodeRequest = Schema.decodeUnknownEffect(Schema.fromJsonString(CommandRe
  * Answers the `mycal` command on a socket only this user can open, one request per connection. The
  * socket closes with `Scope`; a file left by a MyCal that did not close it is replaced.
  */
-export const serveCommands = (deps: Deps): Effect.Effect<CommandServer, never, Scope.Scope> =>
-  Effect.gen(function* () {
-    const saved = makeJsonFile(deps.calendarsFile, Schema.Array(CommandCalendarSchema), [])
-    let calendars = new Map((yield* saved.read.pipe(Effect.orElseSucceed(() => []))).map((c) => [c.sourceId, c]))
+export const serveCommands = Effect.fn('commandserver.serveCommands')(function* (
+  deps: Deps,
+): Effect.fn.Return<CommandServer, never, Scope.Scope> {
+  const saved = makeJsonFile(deps.calendarsFile, Schema.Array(CommandCalendarSchema), [])
+  let calendars = new Map((yield* saved.read.pipe(Effect.orElseSucceed(() => []))).map((c) => [c.sourceId, c]))
 
-    const eventsIn = (range: TimeRange, only?: ReadonlySet<string>): Effect.Effect<CommandEvent[], unknown> =>
-      deps
-        .heldEvents(range)
-        .pipe(
-          Effect.map((events) =>
-            listed(only === undefined ? events : events.filter((event) => only.has(event.sourceId))).map((event) =>
-              commandEvent(event, calendars),
-            ),
+  const eventsIn = (range: TimeRange, only?: ReadonlySet<string>): Effect.Effect<CommandEvent[], unknown> =>
+    deps
+      .heldEvents(range)
+      .pipe(
+        Effect.map((events) =>
+          listed(only === undefined ? events : events.filter((event) => only.has(event.sourceId))).map((event) =>
+            commandEvent(event, calendars),
           ),
-        )
-    /** The calendars a request names, or what is wrong with them. */
-    const onlyOf = (ids: readonly string[] | undefined): ReadonlySet<string> | string | undefined => {
-      if (ids === undefined || ids.length === 0) return undefined
-      const unknown = ids.find((id) => !calendars.has(id))
-      return unknown === undefined ? new Set(ids) : `No calendar has the ID ${unknown}. \`mycal calendars\` lists them.`
-    }
-
-    const fresh = (refresh: boolean): Effect.Effect<void> => (refresh ? deps.refresh : Effect.void)
-    const answer = (request: CommandRequest): Effect.Effect<CommandAnswer, unknown> => {
-      const only = 'calendars' in request ? onlyOf(request.calendars) : undefined
-      if (typeof only === 'string') return Effect.succeed(failed(only))
-      switch (request._tag) {
-        case 'events': {
-          const range = { start: new Date(request.from), end: new Date(request.to) }
-          if (Number.isNaN(range.start.getTime()) || Number.isNaN(range.end.getTime()) || range.end <= range.start)
-            return Effect.succeed(failed('The range is not two times, the first before the second.'))
-          return fresh(request.refresh).pipe(
-            Effect.andThen(eventsIn(range, only)),
-            Effect.map((events): CommandAnswer => ({ ok: true, events })),
-          )
-        }
-        case 'next':
-          return fresh(request.refresh).pipe(
-            Effect.andThen(deps.menuBar(only)),
-            Effect.map((view): CommandAnswer => ({
-              ok: true,
-              next: view.next ? commandEvent(view.next, calendars) : null,
-            })),
-          )
-        case 'calendars':
-          return Effect.succeed({ ok: true, calendars: [...calendars.values()] })
-        case 'open':
-          if (!readEventLink(request.link)) return Effect.succeed(failed('This is no link to an event in MyCal.'))
-          return Effect.sync((): CommandAnswer => {
-            deps.open(request.link)
-            return { ok: true, opened: true }
-          })
-        default:
-          return Effect.succeed(failed('MyCal does not know this request.'))
-      }
-    }
-
-    const serve = (socket: net.Socket): Effect.Effect<void> =>
-      firstLine(socket).pipe(
-        Effect.flatMap((line) => decodeRequest(line).pipe(Effect.mapError(() => 'MyCal does not know this request.'))),
-        Effect.flatMap(answer),
-        Effect.catch((error) => Effect.succeed(failed(typeof error === 'string' ? error : errorMessage(error)))),
-        Effect.flatMap((reply) => Effect.sync(() => socket.end(`${JSON.stringify(reply)}\n`))),
+        ),
       )
+  /** The calendars a request names, or what is wrong with them. */
+  const onlyOf = (ids: readonly string[] | undefined): ReadonlySet<string> | string | undefined => {
+    if (ids === undefined || ids.length === 0) return undefined
+    const unknown = ids.find((id) => !calendars.has(id))
+    return unknown === undefined ? new Set(ids) : `No calendar has the ID ${unknown}. \`mycal calendars\` lists them.`
+  }
 
-    const run = yield* FiberSet.makeRuntime()
-    const open = Effect.gen(function* () {
-      yield* Effect.tryPromise(async () => fs.rm(deps.socket, { force: true }))
-      const server = net.createServer((socket) => {
-        run(serve(socket))
-      })
-      yield* Effect.callback<void, Error>((resume) => {
-        server.once('error', (error) => {
-          resume(Effect.fail(error))
+  const fresh = (refresh: boolean): Effect.Effect<void> => (refresh ? deps.refresh : Effect.void)
+  const answer = (request: CommandRequest): Effect.Effect<CommandAnswer, unknown> => {
+    const only = 'calendars' in request ? onlyOf(request.calendars) : undefined
+    if (typeof only === 'string') return Effect.succeed(failed(only))
+    switch (request._tag) {
+      case 'events': {
+        const range = { start: new Date(request.from), end: new Date(request.to) }
+        if (Number.isNaN(range.start.getTime()) || Number.isNaN(range.end.getTime()) || range.end <= range.start)
+          return Effect.succeed(failed('The range is not two times, the first before the second.'))
+        return fresh(request.refresh).pipe(
+          Effect.andThen(eventsIn(range, only)),
+          Effect.map((events): CommandAnswer => ({ ok: true, events })),
+        )
+      }
+      case 'next':
+        return fresh(request.refresh).pipe(
+          Effect.andThen(deps.menuBar(only)),
+          Effect.map((view): CommandAnswer => ({
+            ok: true,
+            next: view.next ? commandEvent(view.next, calendars) : null,
+          })),
+        )
+      case 'calendars':
+        return Effect.succeed({ ok: true, calendars: [...calendars.values()] })
+      case 'open':
+        if (!readEventLink(request.link)) return Effect.succeed(failed('This is no link to an event in MyCal.'))
+        return Effect.sync((): CommandAnswer => {
+          deps.open(request.link)
+          return { ok: true, opened: true }
         })
-        server.listen(deps.socket, () => {
-          resume(Effect.void)
-        })
-      })
-      // Only this user may ask; macOS already keeps the profile folder to the user.
-      yield* Effect.tryPromise(async () => fs.chmod(deps.socket, 0o600))
-      return server
-    })
-    // Without the socket the command cannot reach MyCal, and MyCal itself works as before.
-    yield* Effect.acquireRelease(open, (server) => Effect.sync(() => server.close())).pipe(
-      Effect.orElseSucceed(() => null),
+      default:
+        return Effect.succeed(failed('MyCal does not know this request.'))
+    }
+  }
+
+  const serve = (socket: net.Socket): Effect.Effect<void> =>
+    firstLine(socket).pipe(
+      Effect.flatMap((line) => decodeRequest(line).pipe(Effect.mapError(() => 'MyCal does not know this request.'))),
+      Effect.flatMap(answer),
+      Effect.catch((error) => Effect.succeed(failed(typeof error === 'string' ? error : errorMessage(error)))),
+      Effect.flatMap((reply) => Effect.sync(() => socket.end(`${JSON.stringify(reply)}\n`))),
     )
 
-    return {
-      setCalendars: (next) =>
-        Effect.gen(function* () {
-          calendars = new Map(next.map((c) => [c.sourceId, c]))
-          yield* Effect.ignore(saved.update(() => [...next]))
-        }),
-    }
-  })
+  const run = yield* FiberSet.makeRuntime()
+  const open = Effect.gen(function* () {
+    yield* Effect.tryPromise(async () => fs.rm(deps.socket, { force: true }))
+    const server = net.createServer((socket) => {
+      run(serve(socket))
+    })
+    yield* Effect.callback<void, Error>((resume) => {
+      server.once('error', (error) => {
+        resume(Effect.fail(error))
+      })
+      server.listen(deps.socket, () => {
+        resume(Effect.void)
+      })
+    })
+    // Only this user may ask; macOS already keeps the profile folder to the user.
+    yield* Effect.tryPromise(async () => fs.chmod(deps.socket, 0o600))
+    return server
+  }).pipe(Effect.withSpan('commandserver.open'))
+  // Without the socket the command cannot reach MyCal, and MyCal itself works as before.
+  yield* Effect.acquireRelease(open, (server) => Effect.sync(() => server.close())).pipe(
+    Effect.orElseSucceed(() => null),
+  )
+
+  return {
+    setCalendars: Effect.fn('commandserver.setCalendars')(function* (next) {
+      calendars = new Map(next.map((c) => [c.sourceId, c]))
+      yield* Effect.ignore(saved.update(() => [...next]))
+    }),
+  }
+})

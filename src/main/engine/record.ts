@@ -105,32 +105,31 @@ export function makeRecord({ io, store, events, problems }: RecordDeps): BlockRe
       .pipe(Effect.flatMap((seen) => (isFollowed(seen) ? store.seen.put(key, change(seen)) : Effect.void)))
 
   /** A check found the block as it should be, or made it so. `tag` and `etag`: as written, when it wrote. */
-  const checked = (
+  const checked = Effect.fn('record.checked')(function* (
     key: EventKey,
     tag: BlockTag | undefined,
     sourceIds: ReadonlySet<string>,
     etag?: string,
-  ): Effect.Effect<void, StoreFailed> =>
-    Effect.gen(function* () {
-      // A check keeps the fingerprint of the copies it set out from (see `check`), so a change that came in
-      // meanwhile is checked again. Outside a check, the copies as they are now.
-      const seen = yield* store.seen.get(key)
-      const before = isFollowed(seen) ? seen : undefined
-      const current = tag ?? before?.tag
-      if (current === undefined) return
-      const prints = before?.prints ?? (yield* printOf(key, originalKey(current, sourceIds)))
-      const now = yield* Clock.currentTimeMillis
-      yield* store.seen.put(key, {
-        ...(before ?? { adopted: seen?.adopted, kept: seen?.kept }),
-        ...(etag === undefined ? {} : { etag }),
-        tag: current,
-        status: 'managed',
-        checkedAt: now,
-        due: now + CHECK_MS,
-        failures: 0,
-        prints,
-      })
+  ): Effect.fn.Return<void, StoreFailed> {
+    // A check keeps the fingerprint of the copies it set out from (see `check`), so a change that came in
+    // meanwhile is checked again. Outside a check, the copies as they are now.
+    const seen = yield* store.seen.get(key)
+    const before = isFollowed(seen) ? seen : undefined
+    const current = tag ?? before?.tag
+    if (current === undefined) return
+    const prints = before?.prints ?? (yield* printOf(key, originalKey(current, sourceIds)))
+    const now = yield* Clock.currentTimeMillis
+    yield* store.seen.put(key, {
+      ...(before ?? { adopted: seen?.adopted, kept: seen?.kept }),
+      ...(etag === undefined ? {} : { etag }),
+      tag: current,
+      status: 'managed',
+      checkedAt: now,
+      due: now + CHECK_MS,
+      failures: 0,
+      prints,
     })
+  })
 
   /** The user keeps the block for this binding, in whatever state the block is. */
   const keep = (key: EventKey, tag: BlockTag): Effect.Effect<void, StoreFailed> =>
@@ -169,37 +168,41 @@ export function makeRecord({ io, store, events, problems }: RecordDeps): BlockRe
     )
 
   /** `removed` and `detached` keep the version of the stored copy then: a newer one means the block is back. */
-  const observe = (key: EventKey, status: 'unmanaged-now' | Gone['status']): Effect.Effect<void, StoreFailed> =>
-    Effect.gen(function* () {
-      if (status === 'unmanaged-now') {
-        const now = yield* Clock.currentTimeMillis
-        return yield* updateFollowed(key, (seen) => ({ ...seen, status, checkedAt: now, due: now + CHECK_MS }))
-      }
-      const revision = startedAt.get(keyText(key)) ?? (yield* events.cachedEvent(key.sourceId, key.id))?.revision ?? ''
-      const seen = yield* store.seen.get(key)
-      yield* store.seen.put(key, { status, revision, adopted: seen?.adopted, kept: seen?.kept })
-    })
+  const observe = Effect.fn('record.observe')(function* (
+    key: EventKey,
+    status: 'unmanaged-now' | Gone['status'],
+  ): Effect.fn.Return<void, StoreFailed> {
+    if (status === 'unmanaged-now') {
+      const now = yield* Clock.currentTimeMillis
+      return yield* updateFollowed(key, (seen) => ({ ...seen, status, checkedAt: now, due: now + CHECK_MS }))
+    }
+    const revision = startedAt.get(keyText(key)) ?? (yield* events.cachedEvent(key.sourceId, key.id))?.revision ?? ''
+    const seen = yield* store.seen.get(key)
+    yield* store.seen.put(key, { status, revision, adopted: seen?.adopted, kept: seen?.kept })
+  })
 
   /** What a valid tag on a stored event means for the block it is on. */
-  const adopt = (key: EventKey, tag: BlockTag): Change =>
-    Effect.gen(function* () {
-      const seen = yield* store.seen.get(key)
-      const adopted = bindingText(tag)
-      const now = yield* Clock.currentTimeMillis
-      if (seen === null) {
-        return yield* store.seen.put(key, { tag, status: 'managed', adopted, due: now, failures: 0 })
-      }
-      // What MyCal wrote itself, now in the stored events: nothing new.
-      if (seen.adopted === undefined && isFollowed(seen) && bindingText(seen.tag) === adopted) {
-        return yield* store.seen.put(key, { ...seen, adopted })
-      }
-      if (seen.adopted === adopted) return
-      // A stored tag not seen before: one that became valid, names another original, or is on a block
-      // that was gone and is back. It only says where to look: the block is read afresh, and that read
-      // decides. The same stored tag again never replaces what a fresh read found since.
-      const before = isFollowed(seen) ? seen : { kept: seen.kept, failures: 0 }
-      yield* store.seen.put(key, { ...before, tag, adopted, status: 'unmanaged-now', due: now })
-    })
+  const adopt = Effect.fn('record.adopt')(function* (
+    key: EventKey,
+    tag: BlockTag,
+  ): Effect.fn.Return<void, StoreFailed> {
+    const seen = yield* store.seen.get(key)
+    const adopted = bindingText(tag)
+    const now = yield* Clock.currentTimeMillis
+    if (seen === null) {
+      return yield* store.seen.put(key, { tag, status: 'managed', adopted, due: now, failures: 0 })
+    }
+    // What MyCal wrote itself, now in the stored events: nothing new.
+    if (seen.adopted === undefined && isFollowed(seen) && bindingText(seen.tag) === adopted) {
+      return yield* store.seen.put(key, { ...seen, adopted })
+    }
+    if (seen.adopted === adopted) return
+    // A stored tag not seen before: one that became valid, names another original, or is on a block
+    // that was gone and is back. It only says where to look: the block is read afresh, and that read
+    // decides. The same stored tag again never replaces what a fresh read found since.
+    const before = isFollowed(seen) ? seen : { kept: seen.kept, failures: 0 }
+    yield* store.seen.put(key, { ...before, tag, adopted, status: 'unmanaged-now', due: now })
+  })
 
   /**
    * A removed or untagged block that left the stored events, or shows there in a new version: its tag
@@ -226,7 +229,7 @@ export function makeRecord({ io, store, events, problems }: RecordDeps): BlockRe
     for (const { key, value } of yield* store.seen.all()) {
       if (!isFollowed(value)) yield* noticeReturn(key, value, versions.get(keyText(key)))
     }
-  })
+  }).pipe(Effect.withSpan('record.takeInventory'))
 
   /** No answer, or a refusal: read again soon. Again and again, and it shows in the sync line. */
   const failed = (key: EventKey): Change => later(key, true)
@@ -256,14 +259,16 @@ export function makeRecord({ io, store, events, problems }: RecordDeps): BlockRe
       }),
     )
 
-  const deleteIfStill = (key: EventKey, still: (block: BlockRead) => boolean): Effect.Effect<boolean, StoreFailed> =>
-    Effect.gen(function* () {
-      const block = yield* readBlock(key)
-      if (block.kind === 'gone') return true
-      if (block.kind === 'unknown' || !still(block)) return false
-      const answer = yield* io.write(key, { kind: 'delete' }, block.etag)
-      return answer.kind === 'done' || (yield* readBlock(key)).kind === 'gone'
-    })
+  const deleteIfStill = Effect.fn('record.deleteIfStill')(function* (
+    key: EventKey,
+    still: (block: BlockRead) => boolean,
+  ): Effect.fn.Return<boolean, StoreFailed> {
+    const block = yield* readBlock(key)
+    if (block.kind === 'gone') return true
+    if (block.kind === 'unknown' || !still(block)) return false
+    const answer = yield* io.write(key, { kind: 'delete' }, block.etag)
+    return answer.kind === 'done' || (yield* readBlock(key)).kind === 'gone'
+  })
 
   return {
     readBlock,

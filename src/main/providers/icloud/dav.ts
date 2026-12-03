@@ -80,39 +80,38 @@ const REDIRECTS = 6
 
 export function davClient({ email, password }: Credentials, send: typeof fetch = fetch): DavClient {
   const auth = `Basic ${Buffer.from(`${email}:${password}`).toString('base64')}`
-  const request = (
+  const request = Effect.fn('dav.request')(function* (
     url: URL,
     init: RequestInit,
     discovery: boolean,
     redirects: number,
-  ): Effect.Effect<DavResponse, DavError> =>
-    Effect.gen(function* () {
-      if (redirects >= REDIRECTS) return yield* new BadAnswer({ message: 'Too many iCloud CalDAV redirects.' })
-      const target = yield* known(() => davUrl(ROOT, url.href)).pipe(Effect.mapError(() => invalidUrl()))
-      const headers = new Headers(init.headers)
-      headers.set('Authorization', auth)
-      // Interrupting the effect aborts the request too, as does a request that takes too long.
-      const response = yield* Effect.tryPromise({
-        try: async (stopped) =>
-          send(target.href, {
-            ...init,
-            headers,
-            signal: AbortSignal.any([stopped, AbortSignal.timeout(init.method === 'REPORT' ? 60_000 : 20_000)]),
-            redirect: 'manual',
-            cache: 'no-store',
-          }),
-        catch: () => new Offline({ message: 'No response from iCloud Calendar.' }),
-      })
-      if (![301, 302, 303, 307, 308].includes(response.status)) return { url: target, response }
-      yield* release(response)
-      if (!discovery || init.method !== 'PROPFIND') {
-        return yield* new BadAnswer({ message: 'Unexpected iCloud CalDAV redirect.' })
-      }
-      const next = yield* known(() => davUrl(target.href, response.headers.get('location') ?? '')).pipe(
-        Effect.mapError(() => new BadAnswer({ message: 'Invalid iCloud CalDAV redirect.' })),
-      )
-      return yield* request(next, init, discovery, redirects + 1)
+  ): Effect.fn.Return<DavResponse, DavError> {
+    if (redirects >= REDIRECTS) return yield* new BadAnswer({ message: 'Too many iCloud CalDAV redirects.' })
+    const target = yield* known(() => davUrl(ROOT, url.href)).pipe(Effect.mapError(() => invalidUrl()))
+    const headers = new Headers(init.headers)
+    headers.set('Authorization', auth)
+    // Interrupting the effect aborts the request too, as does a request that takes too long.
+    const response = yield* Effect.tryPromise({
+      try: async (stopped) =>
+        send(target.href, {
+          ...init,
+          headers,
+          signal: AbortSignal.any([stopped, AbortSignal.timeout(init.method === 'REPORT' ? 60_000 : 20_000)]),
+          redirect: 'manual',
+          cache: 'no-store',
+        }),
+      catch: () => new Offline({ message: 'No response from iCloud Calendar.' }),
     })
+    if (![301, 302, 303, 307, 308].includes(response.status)) return { url: target, response }
+    yield* release(response)
+    if (!discovery || init.method !== 'PROPFIND') {
+      return yield* new BadAnswer({ message: 'Unexpected iCloud CalDAV redirect.' })
+    }
+    const next = yield* known(() => davUrl(target.href, response.headers.get('location') ?? '')).pipe(
+      Effect.mapError(() => new BadAnswer({ message: 'Invalid iCloud CalDAV redirect.' })),
+    )
+    return yield* request(next, init, discovery, redirects + 1)
+  })
   return (url, init, discovery = false) => request(url, init, discovery, 0)
 }
 
@@ -187,7 +186,7 @@ export const responseText = (response: Response, max = 24 * 1024 * 1024): Effect
         return parts.join('')
       }),
     (reader) => Effect.ignore(Effect.tryPromise(async () => reader.cancel())),
-  )
+  ).pipe(Effect.withSpan('dav.responseText'))
 }
 
 const propKey = (ns: string | null, name: string | null): string => `${ns}|${name}`

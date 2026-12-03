@@ -212,7 +212,7 @@ const performWith =
           ...(held && uid !== undefined ? { uid } : {}),
         })
       }
-    })
+    }).pipe(Effect.withSpan('layers.performWith'))
 
 /** The minute an event starts in: enough to read that one event again. */
 function startOf(event: CalendarEvent): TimeRange {
@@ -257,7 +257,7 @@ const accountsLayer = (
           signals.emit('syncStatus', status)
         },
       })
-    }),
+    }).pipe(Effect.withSpan('layers.accounts')),
   )
 
 const feedsLayer = (testMode: TestMode | null): Layer.Layer<Feeds, never, Signals | EventDb | Secrets> =>
@@ -278,14 +278,14 @@ const feedsLayer = (testMode: TestMode | null): Layer.Layer<Feeds, never, Signal
           signals.emit('feedsChanged')
         },
       })
-    }),
+    }).pipe(Effect.withSpan('layers.feeds')),
   )
 
 const writersLayer = Layer.effect(
   Writers,
   Effect.gen(function* () {
     return writersFor(yield* MacHelper, yield* Accounts)
-  }),
+  }).pipe(Effect.withSpan('layers.writers')),
 )
 
 const followed = (sourceId: string): boolean => !isMacSource(sourceId) && !isFeedSource(sourceId)
@@ -342,14 +342,14 @@ const engineLayer = Layer.effect(
         signals.emit('eventsChanged')
       },
     })
-  }),
+  }).pipe(Effect.withSpan('layers.engine')),
 )
 
 const blocksLayer = Layer.effect(
   Blocks,
   Effect.gen(function* () {
     return createBlockService(yield* BlockLinks, yield* Writers)
-  }),
+  }).pipe(Effect.withSpan('layers.blocks')),
 )
 
 // Changes to account calendars are shown at once and sent from a queue, so they also work without a
@@ -372,7 +372,7 @@ const writesLayer = Layer.effect(
         signals.emit('notice', [message])
       },
     })
-  }),
+  }).pipe(Effect.withSpan('layers.writes')),
 )
 
 /** The events MyCal holds for a range, from every calendar, as the window shows them, without asking the accounts. */
@@ -390,7 +390,7 @@ const heldEventsReader = Effect.gen(function* () {
       const { events: fromFeeds } = yield* feeds.events(range)
       return yield* asShown(writes, links, engine, [...stored, ...onMac, ...fromFeeds])
     })
-})
+}).pipe(Effect.withSpan('layers.heldEventsReader'))
 
 const alertsLayer = Layer.effect(
   AlertTimers,
@@ -416,7 +416,7 @@ const alertsLayer = Layer.effect(
         signals.emit('showEvent')
       },
     })
-  }),
+  }).pipe(Effect.withSpan('layers.alerts')),
 )
 
 const menuBarLayer = Layer.effect(
@@ -429,7 +429,7 @@ const menuBarLayer = Layer.effect(
       heldEvents: yield* HeldEvents,
       openEvent: alerts.openEvent,
     })
-  }),
+  }).pipe(Effect.withSpan('layers.menuBar')),
 )
 
 /** Every service of the main process, each built once, with what it needs. Scoped ones end with the layer. */

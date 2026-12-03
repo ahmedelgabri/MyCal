@@ -18,6 +18,7 @@ MyCal is a personal macOS calendar app: Electron, TypeScript, React (with @effec
 - Add packages as dev dependencies (`pnpm add -D`). Vite bundles everything the app imports into `out/`; electron-builder would also copy every package under `dependencies` into the app, unused.
 - In the renderer, code that touches the DOM is React: a component or a hook, with refs and effects. Plain modules are for logic with no DOM. `docs/DECISIONS.md` has the exceptions.
 - Write async work, failures and timers with Effect: no `async`/`await`, `.then`, `try`/`catch` or plain timers. A Promise stays only where a library or Electron asks for one, and `Effect.tryPromise` wraps it. Code nearby that breaks a rule is no reason to copy it: fix it, or ask.
+- In the main process, give an effect a name, as `area.name`: `Effect.fn('engine.verify')(function* (…) {…})` for a function, `.pipe(Effect.withSpan('engine.pass'))` for a value. A failure in `problems.log` then says which effects it came through. Read the time with `Clock`, not `Date.now()`.
 - Branch flat. A precondition is a guard with an early return. A branch on a kind (`kind`, `_tag`, a closed set of strings) is a table with Effect's `Match`, exhaustive where the set is closed. A loop body with branches is a named function for one item. The linter fails on `else if` and on blocks nested deeper than two.
 - No low value tests, don't write them. And if you did, delete them.
 - No low value comments, don't write them. And if you did, delete them.

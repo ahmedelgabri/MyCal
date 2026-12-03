@@ -41,13 +41,15 @@ export const migrateLinks = ({
   settled,
 }: MigrateDeps): Effect.Effect<void, StoreFailed> => {
   /** Ends one link, and only that one: an event can have several. */
-  const retire = (link: BlockLink, tag?: BlockTag): Effect.Effect<void, StoreFailed> =>
-    Effect.gen(function* () {
-      const due = yield* Clock.currentTimeMillis
-      if (tag !== undefined) yield* store.seen.put(link.target, { tag, status: 'managed', due, failures: 0 })
-      yield* links.retire(link)
-      yield* store.records.drop(linkName(link))
-    })
+  const retire = Effect.fn('migrate.retire')(function* (
+    link: BlockLink,
+    tag?: BlockTag,
+  ): Effect.fn.Return<void, StoreFailed> {
+    const due = yield* Clock.currentTimeMillis
+    if (tag !== undefined) yield* store.seen.put(link.target, { tag, status: 'managed', due, failures: 0 })
+    yield* links.retire(link)
+    yield* store.records.drop(linkName(link))
+  })
 
   const leave = (link: BlockLink, why: string): Effect.Effect<void> =>
     Effect.sync(() => {
@@ -55,40 +57,39 @@ export const migrateLinks = ({
       problems.add(`Blocks: an old block stays as it was: ${why}`)
     })
 
-  const migrateOne = (link: BlockLink): Effect.Effect<void, StoreFailed> =>
-    Effect.gen(function* () {
-      const facts = yield* io.readBlock(link.target)
-      if (facts.kind === 'missing') return yield* retire(link)
-      // No answer to judge, such as an account not signed in yet: the next pass asks again.
-      if (facts.kind === 'unknown') return
-      if (!facts.ordinary) return yield* leave(link, facts.why ?? 'not a plain event')
-      const found = readTag(facts.stored)
-      const expected = yield* store.records.get(linkName(link), TagSchema)
-      if (found.kind === 'tag' && expected !== null && sameTagBinding(found.tag, expected)) {
-        // Its own tag, from a write whose answer was lost.
-        return yield* retire(link, found.tag)
-      }
-      if (found.kind !== 'none') return yield* leave(link, 'it carries another tag')
-      const original = yield* io.readOriginal(link.source)
-      if (original.kind === 'unknown') return
-      if (original.kind === 'missing' || original.uid === undefined) {
-        return yield* leave(link, 'its event could not be identified')
-      }
-      const binding = {
-        ...link.source,
-        uidh: hashOf('uid', original.uid),
-        slot: original.slot,
-        series: original.series,
-        mode: link.mode,
-      }
-      // A cancelled original gets a tag too: the next check deletes the block, through the guard.
-      const tag = tagOf(binding, original.kind === 'found' ? original.version : UNREAD)
-      yield* store.records.put(linkName(link), TagSchema, tag)
-      yield* io.write(link.target, { kind: 'update', fields: facts.fields, tag }, facts.etag)
-      const back = yield* io.readBlock(link.target)
-      const landed = back.kind === 'found' ? readTag(back.stored) : null
-      if (landed?.kind === 'tag' && sameTagBinding(landed.tag, tag)) yield* retire(link, landed.tag)
-    })
+  const migrateOne = Effect.fn('migrate.migrateOne')(function* (link: BlockLink): Effect.fn.Return<void, StoreFailed> {
+    const facts = yield* io.readBlock(link.target)
+    if (facts.kind === 'missing') return yield* retire(link)
+    // No answer to judge, such as an account not signed in yet: the next pass asks again.
+    if (facts.kind === 'unknown') return
+    if (!facts.ordinary) return yield* leave(link, facts.why ?? 'not a plain event')
+    const found = readTag(facts.stored)
+    const expected = yield* store.records.get(linkName(link), TagSchema)
+    if (found.kind === 'tag' && expected !== null && sameTagBinding(found.tag, expected)) {
+      // Its own tag, from a write whose answer was lost.
+      return yield* retire(link, found.tag)
+    }
+    if (found.kind !== 'none') return yield* leave(link, 'it carries another tag')
+    const original = yield* io.readOriginal(link.source)
+    if (original.kind === 'unknown') return
+    if (original.kind === 'missing' || original.uid === undefined) {
+      return yield* leave(link, 'its event could not be identified')
+    }
+    const binding = {
+      ...link.source,
+      uidh: hashOf('uid', original.uid),
+      slot: original.slot,
+      series: original.series,
+      mode: link.mode,
+    }
+    // A cancelled original gets a tag too: the next check deletes the block, through the guard.
+    const tag = tagOf(binding, original.kind === 'found' ? original.version : UNREAD)
+    yield* store.records.put(linkName(link), TagSchema, tag)
+    yield* io.write(link.target, { kind: 'update', fields: facts.fields, tag }, facts.etag)
+    const back = yield* io.readBlock(link.target)
+    const landed = back.kind === 'found' ? readTag(back.stored) : null
+    if (landed?.kind === 'tag' && sameTagBinding(landed.tag, tag)) yield* retire(link, landed.tag)
+  })
 
   return links.list().pipe(
     Effect.flatMap((all) =>

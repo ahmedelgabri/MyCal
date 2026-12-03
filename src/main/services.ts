@@ -126,13 +126,23 @@ export type MainServices =
   | HeldEvents
 
 /**
- * Writes what no one else would see to problems.log: a defect, or a failure in a fiber nothing waits for.
- * The log leaves out mail addresses.
+ * The named effects a failure came through, the nearest first. Effect adds a frame to the error's stack
+ * for each `Effect.fn` and each `Effect.withSpan`; MyCal names them `area.name`.
+ */
+const pathOf = (error: Error): string => {
+  const frames = (error.stack ?? '').matchAll(/^\s+at (?<name>[a-z][A-Za-z]*\.[A-Za-z]+) \(/gmu)
+  const names = [...new Set([...frames].map((frame) => frame.groups?.name ?? ''))]
+  return names.length === 0 ? '' : `, in ${names.join(' < ')}`
+}
+
+/**
+ * Writes what no one else would see to problems.log: a defect, or a failure in a fiber nothing waits for,
+ * with the named functions it came through. The log leaves out mail addresses.
  */
 export const reportProblems: Layer.Layer<never, never, Problems> = ErrorReporter.layer([
   Problems.useSync((problems) =>
     ErrorReporter.make(({ error }) => {
-      problems.add(`Unexpected: ${String(error)}`)
+      problems.add(`Unexpected: ${String(error)}${pathOf(error)}`)
     }),
   ),
 ])

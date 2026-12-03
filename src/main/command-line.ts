@@ -49,7 +49,7 @@ export function makeCommandLine({ command, dir, homebrewDir, runAsAdmin }: Deps)
       target(file).pipe(Effect.map((found) => found !== null && found === own))
     if (yield* isOwn(path.join(homebrewDir, 'mycal'))) return { state: 'homebrew', dir } satisfies CommandLineStatus
     return { state: (yield* isOwn(link)) ? 'installed' : 'none', dir } satisfies CommandLineStatus
-  })
+  }).pipe(Effect.withSpan('commandline.status'))
 
   return {
     status,
@@ -60,12 +60,12 @@ export function makeCommandLine({ command, dir, homebrewDir, runAsAdmin }: Deps)
         return yield* new DesktopFailed({ message: `Another mycal is in ${dir}; MyCal leaves it as it is.` })
       yield* runAsAdmin(`mkdir -p ${shellWord(dir)} && ln -s ${shellWord(command)} ${shellWord(link)}`)
       return yield* status
-    }),
+    }).pipe(Effect.withSpan('commandline.install')),
     remove: Effect.gen(function* () {
       const now = yield* status
       if (now.state !== 'installed') return now
       yield* runAsAdmin(`rm -f ${shellWord(link)}`)
       return yield* status
-    }),
+    }).pipe(Effect.withSpan('commandline.remove')),
   }
 }

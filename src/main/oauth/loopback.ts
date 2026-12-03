@@ -50,40 +50,41 @@ function redirectOutcome(
  * Listens on 127.0.0.1 only, so other machines on the network cannot deliver a code. The port is picked
  * by the OS. The server takes one redirect, and is closed when the scope ends.
  */
-export const loopbackReceiver = (expectedState: string): Effect.Effect<LoopbackReceiver, never, Scope.Scope> =>
-  Effect.gen(function* () {
-    const code = yield* Deferred.make<string, SignInFailed>()
-    const server = yield* Effect.acquireRelease(
-      Effect.callback<http.Server>((resume) => {
-        const listening = http.createServer((req, res) => {
-          const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-          // Browsers also ask for /favicon.ico; only the root path is the redirect.
-          if (url.pathname !== '/') {
-            res.writeHead(404).end()
-            return
-          }
+export const loopbackReceiver = Effect.fn('loopback.loopbackReceiver')(function* (
+  expectedState: string,
+): Effect.fn.Return<LoopbackReceiver, never, Scope.Scope> {
+  const code = yield* Deferred.make<string, SignInFailed>()
+  const server = yield* Effect.acquireRelease(
+    Effect.callback<http.Server>((resume) => {
+      const listening = http.createServer((req, res) => {
+        const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+        // Browsers also ask for /favicon.ico; only the root path is the redirect.
+        if (url.pathname !== '/') {
+          res.writeHead(404).end()
+          return
+        }
 
-          const outcome = redirectOutcome(url.searchParams, expectedState)
-          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-          res.end(page(outcome.text))
-          Deferred.doneUnsafe(code, outcome.code)
-          listening.close()
-        })
-        listening.listen(0, '127.0.0.1', () => {
-          resume(Effect.succeed(listening))
-        })
+        const outcome = redirectOutcome(url.searchParams, expectedState)
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(page(outcome.text))
+        Deferred.doneUnsafe(code, outcome.code)
+        listening.close()
+      })
+      listening.listen(0, '127.0.0.1', () => {
+        resume(Effect.succeed(listening))
+      })
+    }),
+    (listening) =>
+      Effect.sync(() => {
+        listening.close()
       }),
-      (listening) =>
-        Effect.sync(() => {
-          listening.close()
-        }),
-    )
-    const { port } = server.address() as AddressInfo
+  )
+  const { port } = server.address() as AddressInfo
 
-    return {
-      port,
-      code: Deferred.await(code).pipe(
-        Effect.timeoutOrElse({ duration: TIMEOUT_MS, orElse: () => Effect.fail(failed('Sign-in timed out')) }),
-      ),
-    }
-  })
+  return {
+    port,
+    code: Deferred.await(code).pipe(
+      Effect.timeoutOrElse({ duration: TIMEOUT_MS, orElse: () => Effect.fail(failed('Sign-in timed out')) }),
+    ),
+  }
+})

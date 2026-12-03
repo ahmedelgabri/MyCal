@@ -60,84 +60,81 @@ const writePrefs = (file: string, prefs: NotificationPrefs): Effect.Effect<void,
  * Shows a macOS notification at each alert time of the events MyCal holds, from every calendar. The
  * timers, and the plan made again on a beat, end with `Scope`.
  */
-export const makeAlerts = ({
+export const makeAlerts = Effect.fn('alerts.makeAlerts')(function* ({
   file,
   desktop,
   heldEvents,
   reread,
   onOpenEvent,
-}: Deps): Effect.Effect<Alerts, never, Scope.Scope> =>
-  Effect.gen(function* () {
-    let prefs = yield* readPrefs(file)
-    // A click on a notification's button runs for as long as the alerts do.
-    const clicked = yield* FiberSet.makeRuntime()
-    let eventToShow: CalendarEvent | null = null
-    const openEvent = (event: CalendarEvent): void => {
-      eventToShow = event
-      onOpenEvent()
-    }
+}: Deps): Effect.fn.Return<Alerts, never, Scope.Scope> {
+  let prefs = yield* readPrefs(file)
+  // A click on a notification's button runs for as long as the alerts do.
+  const clicked = yield* FiberSet.makeRuntime()
+  let eventToShow: CalendarEvent | null = null
+  const openEvent = (event: CalendarEvent): void => {
+    eventToShow = event
+    onOpenEvent()
+  }
 
-    const show = (reminder: Reminder): Effect.Effect<void> =>
-      Effect.gen(function* () {
-        const now = yield* Clock.currentTimeMillis
-        const time = new Intl.DateTimeFormat(undefined, {
-          hour: 'numeric',
-          minute: '2-digit',
-          hour12: !prefs.use24Hour,
-        })
-        const { title, body, meeting } = reminderText(reminder, now, (date) => time.format(date))
-        // The link comes from the event, which other people can write.
-        const join = meeting !== undefined && URL.canParse(meeting.url) && new URL(meeting.url).protocol === 'https:'
-        desktop.notify({
-          title,
-          body,
-          ...(join ? { action: `Join ${meeting.app?.name ?? 'meeting'}` } : {}),
-          onClick: () => {
-            openEvent(reminder.event)
-          },
-          onAction: () => {
-            if (join) clicked(reported(desktop.open(meeting.url)))
-          },
-        })
-      })
-
-    const notifier = yield* makeNotifier({
-      upcoming: heldEvents,
-      reread,
-      enabled: (sourceId) => prefs.enabled && !prefs.muted.includes(sourceId),
-      callMinutes: CALL_MINUTES,
-      show,
+  const show = Effect.fn('alerts.show')(function* (reminder: Reminder): Effect.fn.Return<void> {
+    const now = yield* Clock.currentTimeMillis
+    const time = new Intl.DateTimeFormat(undefined, {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: !prefs.use24Hour,
     })
-    // The held events could not be read; the timers set before stay, and the next plan tries again. A defect
-    // was not expected, so it goes to problems.log.
-    const plan = reported(notifier.plan, { defectsOnly: true })
-
-    yield* Effect.forkScoped(plan.pipe(Effect.repeat(Schedule.spaced(REPLAN_MS))))
-
-    return {
-      openEvent,
-      replan: plan,
-      setPrefs: (next) =>
-        Effect.gen(function* () {
-          prefs = next
-          yield* Effect.forkDetach(plan)
-          // The choices still hold until MyCal quits; the window sends them again at its next start.
-          yield* Effect.forkDetach(Effect.ignore(writePrefs(file, next)))
-        }),
-      test() {
-        desktop.notify({
-          title: 'MyCal',
-          body: 'Notifications work.',
-          onClick: onOpenEvent,
-          onAction: () => {
-            // It has no button.
-          },
-        })
+    const { title, body, meeting } = reminderText(reminder, now, (date) => time.format(date))
+    // The link comes from the event, which other people can write.
+    const join = meeting !== undefined && URL.canParse(meeting.url) && new URL(meeting.url).protocol === 'https:'
+    desktop.notify({
+      title,
+      body,
+      ...(join ? { action: `Join ${meeting.app?.name ?? 'meeting'}` } : {}),
+      onClick: () => {
+        openEvent(reminder.event)
       },
-      takeEventToShow() {
-        const event = eventToShow
-        eventToShow = null
-        return event
+      onAction: () => {
+        if (join) clicked(reported(desktop.open(meeting.url)))
       },
-    }
+    })
   })
+
+  const notifier = yield* makeNotifier({
+    upcoming: heldEvents,
+    reread,
+    enabled: (sourceId) => prefs.enabled && !prefs.muted.includes(sourceId),
+    callMinutes: CALL_MINUTES,
+    show,
+  })
+  // The held events could not be read; the timers set before stay, and the next plan tries again. A defect
+  // was not expected, so it goes to problems.log.
+  const plan = reported(notifier.plan, { defectsOnly: true })
+
+  yield* Effect.forkScoped(plan.pipe(Effect.repeat(Schedule.spaced(REPLAN_MS))))
+
+  return {
+    openEvent,
+    replan: plan,
+    setPrefs: Effect.fn('alerts.setPrefs')(function* (next) {
+      prefs = next
+      yield* Effect.forkDetach(plan)
+      // The choices still hold until MyCal quits; the window sends them again at its next start.
+      yield* Effect.forkDetach(Effect.ignore(writePrefs(file, next)))
+    }),
+    test() {
+      desktop.notify({
+        title: 'MyCal',
+        body: 'Notifications work.',
+        onClick: onOpenEvent,
+        onAction: () => {
+          // It has no button.
+        },
+      })
+    },
+    takeEventToShow() {
+      const event = eventToShow
+      eventToShow = null
+      return event
+    },
+  }
+})

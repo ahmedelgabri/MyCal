@@ -104,53 +104,52 @@ export function menuBarView(
 }
 
 /** Shows the next event in the menu bar, and today's in its menu, again at each minute. Ends with `Scope`. */
-export const makeMenuBarEvents = ({
+export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(function* ({
   file,
   desktop,
   heldEvents,
   openEvent,
-}: Deps): Effect.Effect<MenuBarEvents, never, Scope.Scope> =>
-  Effect.gen(function* () {
-    const saved = makeJsonFile(file, MenuBarPrefsSchema, DEFAULT_PREFS)
-    let prefs = yield* saved.read.pipe(Effect.orElseSucceed(() => DEFAULT_PREFS))
+}: Deps): Effect.fn.Return<MenuBarEvents, never, Scope.Scope> {
+  const saved = makeJsonFile(file, MenuBarPrefsSchema, DEFAULT_PREFS)
+  let prefs = yield* saved.read.pipe(Effect.orElseSucceed(() => DEFAULT_PREFS))
 
-    const view = (only?: ReadonlySet<string>): Effect.Effect<MenuBarView, unknown> =>
-      Effect.gen(function* () {
-        const now = yield* Clock.currentTimeMillis
-        const held = yield* heldEvents({ start: dayAfter(now, 0).start, end: dayAfter(now, prefs.days - 1).end })
-        const time = new Intl.DateTimeFormat(undefined, {
-          hour: 'numeric',
-          minute: '2-digit',
-          hour12: !prefs.use24Hour,
-        })
-        const format = (ms: number): string => time.format(ms)
-        if (only === undefined) return menuBarView(held, now, prefs, format)
-        return menuBarView(
-          held.filter((event) => only.has(event.sourceId)),
-          now,
-          { ...prefs, hidden: [] },
-          format,
-        )
-      })
-    // The held events could not be read; what shows stays until the next minute.
-    const refresh = reported(
-      view().pipe(Effect.flatMap((shown) => Effect.sync(() => desktop.showInMenuBar(shown, openEvent)))),
-      { defectsOnly: true },
+  const view = Effect.fn('menubarevents.view')(function* (
+    only?: ReadonlySet<string>,
+  ): Effect.fn.Return<MenuBarView, unknown> {
+    const now = yield* Clock.currentTimeMillis
+    const held = yield* heldEvents({ start: dayAfter(now, 0).start, end: dayAfter(now, prefs.days - 1).end })
+    const time = new Intl.DateTimeFormat(undefined, {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: !prefs.use24Hour,
+    })
+    const format = (ms: number): string => time.format(ms)
+    if (only === undefined) return menuBarView(held, now, prefs, format)
+    return menuBarView(
+      held.filter((event) => only.has(event.sourceId)),
+      now,
+      { ...prefs, hidden: [] },
+      format,
     )
-    const untilNextMinute = Clock.currentTimeMillis.pipe(
-      Effect.flatMap((now) => Effect.sleep(MINUTE_MS - (now % MINUTE_MS))),
-    )
-    yield* Effect.forkScoped(refresh.pipe(Effect.andThen(untilNextMinute), Effect.forever))
-
-    return {
-      view,
-      refresh,
-      setPrefs: (next) =>
-        Effect.gen(function* () {
-          prefs = next
-          yield* Effect.forkDetach(refresh)
-          // The choices still hold until MyCal quits; the window sends them again at its next start.
-          yield* Effect.forkDetach(Effect.ignore(saved.update(() => next)))
-        }),
-    }
   })
+  // The held events could not be read; what shows stays until the next minute.
+  const refresh = reported(
+    view().pipe(Effect.flatMap((shown) => Effect.sync(() => desktop.showInMenuBar(shown, openEvent)))),
+    { defectsOnly: true },
+  )
+  const untilNextMinute = Clock.currentTimeMillis.pipe(
+    Effect.flatMap((now) => Effect.sleep(MINUTE_MS - (now % MINUTE_MS))),
+  )
+  yield* Effect.forkScoped(refresh.pipe(Effect.andThen(untilNextMinute), Effect.forever))
+
+  return {
+    view,
+    refresh,
+    setPrefs: Effect.fn('menubarevents.setPrefs')(function* (next) {
+      prefs = next
+      yield* Effect.forkDetach(refresh)
+      // The choices still hold until MyCal quits; the window sends them again at its next start.
+      yield* Effect.forkDetach(Effect.ignore(saved.update(() => next)))
+    }),
+  }
+})

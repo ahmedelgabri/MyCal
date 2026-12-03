@@ -93,46 +93,49 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
       )
 
   /** Reads back a block just made: only the exact tag there makes it one of MyCal's. */
-  const confirmCreate = (key: EventKey, binding: Binding): Effect.Effect<void, BlockFailed | StoreFailed> =>
-    Effect.gen(function* () {
-      const back = yield* readBlock(key)
-      if (back.kind === 'managed' && bindsTo(back.tag, binding))
-        return yield* checked(key, back.tag, yield* sources, back.etag)
-      return yield* new BlockFailed({
-        message:
-          back.kind === 'unknown'
-            ? 'MyCal could not confirm the block yet. Check the calendar before you try again.'
-            : 'MyCal could not confirm the block. Check the calendar.',
-      })
+  const confirmCreate = Effect.fn('actions.confirmCreate')(function* (
+    key: EventKey,
+    binding: Binding,
+  ): Effect.fn.Return<void, BlockFailed | StoreFailed> {
+    const back = yield* readBlock(key)
+    if (back.kind === 'managed' && bindsTo(back.tag, binding))
+      return yield* checked(key, back.tag, yield* sources, back.etag)
+    return yield* new BlockFailed({
+      message:
+        back.kind === 'unknown'
+          ? 'MyCal could not confirm the block yet. Check the calendar before you try again.'
+          : 'MyCal could not confirm the block. Check the calendar.',
     })
+  })
 
-  const accountBlocks = (
+  const accountBlocks = Effect.fn('actions.accountBlocks')(function* (
     accountId: string,
-  ): Effect.Effect<{ key: EventKey; tag: BlockTag; cals: ReadonlySet<string> }[], StoreFailed> =>
-    Effect.gen(function* () {
-      const ids = [...(yield* sources)].filter((sourceId) => sourceId.startsWith(`${accountId}/`))
-      const cals = new Set(ids.map((sourceId) => hashOf('cal', sourceId)))
-      return (yield* store.seen.all()).flatMap(({ key, value }) =>
-        value.status === 'managed' && cals.has(value.tag.cal) ? [{ key, tag: value.tag, cals }] : [],
-      )
-    })
+  ): Effect.fn.Return<{ key: EventKey; tag: BlockTag; cals: ReadonlySet<string> }[], StoreFailed> {
+    const ids = [...(yield* sources)].filter((sourceId) => sourceId.startsWith(`${accountId}/`))
+    const cals = new Set(ids.map((sourceId) => hashOf('cal', sourceId)))
+    return (yield* store.seen.all()).flatMap(({ key, value }) =>
+      value.status === 'managed' && cals.has(value.tag.cal) ? [{ key, tag: value.tag, cals }] : [],
+    )
+  })
 
   /** Deletes the blocks the user was asked about, and returns how many it could not delete. */
-  const deleteAccountBlocks = (accountId: string, batch: string): Effect.Effect<number, BlockFailed | StoreFailed> =>
-    Effect.gen(function* () {
-      const found = yield* accountBlocks(accountId)
-      if (askedOf(found).batch !== batch) {
-        return yield* new BlockFailed({ message: 'The blocks of this account changed meanwhile. Try again.' })
-      }
-      let left = 0
-      for (const { key, cals } of found) {
-        // Each block is read again: still a block made from this account's events.
-        const gone = yield* deleteIfStill(key, (block) => block.kind === 'managed' && cals.has(block.tag.cal))
-        if (gone) yield* observe(key, 'removed')
-        else left += 1
-      }
-      return left
-    })
+  const deleteAccountBlocks = Effect.fn('actions.deleteAccountBlocks')(function* (
+    accountId: string,
+    batch: string,
+  ): Effect.fn.Return<number, BlockFailed | StoreFailed> {
+    const found = yield* accountBlocks(accountId)
+    if (askedOf(found).batch !== batch) {
+      return yield* new BlockFailed({ message: 'The blocks of this account changed meanwhile. Try again.' })
+    }
+    let left = 0
+    for (const { key, cals } of found) {
+      // Each block is read again: still a block made from this account's events.
+      const gone = yield* deleteIfStill(key, (block) => block.kind === 'managed' && cals.has(block.tag.cal))
+      if (gone) yield* observe(key, 'removed')
+      else left += 1
+    }
+    return left
+  })
 
   return {
     move: (from, to, send) =>
@@ -165,7 +168,7 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
             yield* settle(key, answer, tag, sourceIds)
           }
         }),
-      ),
+      ).pipe(Effect.withSpan('actions.move')),
 
     create: (source, targetSourceId, mode) =>
       locked(
@@ -198,7 +201,7 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
           // Never sent again: a lost answer is read back, and a block not there may have been made and deleted.
           yield* confirmCreate({ sourceId: targetSourceId, id: io.blockId(targetSourceId, uid) }, binding)
         }),
-      ),
+      ).pipe(Effect.withSpan('actions.create')),
 
     remove: (key, of) =>
       locked(
@@ -229,7 +232,7 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
           }
           yield* observe(key, 'removed')
         }),
-      ),
+      ).pipe(Effect.withSpan('actions.remove')),
 
     removeUntagged: (key) =>
       locked(
@@ -249,7 +252,7 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
             return yield* new BlockFailed({ message: 'The block could not be deleted. Try again.' })
           }
         }),
-      ),
+      ).pipe(Effect.withSpan('actions.removeUntagged')),
 
     blocksFrom: (accountId) => accountBlocks(accountId).pipe(Effect.map((found) => askedOf(found))),
 
@@ -260,6 +263,6 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
           yield* remove
           return left
         }),
-      ),
+      ).pipe(Effect.withSpan('actions.removeAccount')),
   }
 }

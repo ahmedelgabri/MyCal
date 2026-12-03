@@ -37,7 +37,7 @@ export const requestPrincipal = (
         ? yield* release(first.response).pipe(Effect.andThen(request(new URL(root))))
         : first
     return { url: result.url.href, response: result.response }
-  })
+  }).pipe(Effect.withSpan('discovery.requestPrincipal'))
 }
 
 const stableId = (path: string): string => createHash('sha256').update(path).digest('base64url')
@@ -118,36 +118,36 @@ function principalFrom(at: URL, principal: URL, rows: DavRow[]): Principal {
   }
 }
 
-export const discoverPrincipal = (client: DavClient): Effect.Effect<Principal, ICloudError> =>
-  Effect.gen(function* () {
-    const first = yield* requestPrincipal(client)
-    const rows = yield* multistatus(first.response)
-    const principal = yield* known(() => principalAt(first.url, rows))
-    const result = yield* propfind(
-      client,
-      principal,
-      '<c:calendar-home-set/><c:calendar-user-address-set/><c:schedule-inbox-URL/><c:schedule-outbox-URL/>',
-      0,
-    )
-    const found = yield* multistatus(result.response)
-    return yield* known(() => principalFrom(result.url, principal, found))
-  })
+export const discoverPrincipal = Effect.fn('discovery.discoverPrincipal')(function* (
+  client: DavClient,
+): Effect.fn.Return<Principal, ICloudError> {
+  const first = yield* requestPrincipal(client)
+  const rows = yield* multistatus(first.response)
+  const principal = yield* known(() => principalAt(first.url, rows))
+  const result = yield* propfind(
+    client,
+    principal,
+    '<c:calendar-home-set/><c:calendar-user-address-set/><c:schedule-inbox-URL/><c:schedule-outbox-URL/>',
+    0,
+  )
+  const found = yield* multistatus(result.response)
+  return yield* known(() => principalFrom(result.url, principal, found))
+})
 
-export const discoverCollections = (
+export const discoverCollections = Effect.fn('discovery.discoverCollections')(function* (
   client: DavClient,
   principal: Principal,
-): Effect.Effect<Collection[], ICloudError> =>
-  Effect.gen(function* () {
-    const { url, response } = yield* propfind(
-      client,
-      principal.home,
-      '<d:resourcetype/><d:displayname/><d:owner/><d:current-user-privilege-set/><d:supported-report-set/>' +
-        '<c:supported-calendar-component-set/><a:calendar-color/>',
-      1,
-    )
-    const rows = yield* multistatus(response)
-    return yield* known(() => collectionsFrom(url, rows, principal))
-  })
+): Effect.fn.Return<Collection[], ICloudError> {
+  const { url, response } = yield* propfind(
+    client,
+    principal.home,
+    '<d:resourcetype/><d:displayname/><d:owner/><d:current-user-privilege-set/><d:supported-report-set/>' +
+      '<c:supported-calendar-component-set/><a:calendar-color/>',
+    1,
+  )
+  const rows = yield* multistatus(response)
+  return yield* known(() => collectionsFrom(url, rows, principal))
+})
 
 /** The calendars of events in the home's answer, each with what the user may do in it. */
 function collectionsFrom(url: URL, rows: DavRow[], principal: Principal): Collection[] {

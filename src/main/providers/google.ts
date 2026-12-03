@@ -219,31 +219,30 @@ interface GoogleEventsPage {
  * Every page of an events list, as single occurrences, with the sync token of the last page. Null when
  * Google answers 410 Gone: the sync token in `query` is too old.
  */
-const listEvents = (
+const listEvents = Effect.fn('google.listEvents')(function* (
   api: string,
   accessToken: string,
   calendarId: string,
   query: Record<string, string>,
   pageToken?: string,
-): Effect.Effect<{ items: GoogleEvent[]; syncToken?: string } | null, RequestError> =>
-  Effect.gen(function* () {
-    const url = new URL(eventUrl(api, calendarId))
-    url.search = new URLSearchParams({
-      ...query,
-      singleEvents: 'true',
-      maxResults: '2500',
-      ...(pageToken === undefined ? {} : { pageToken }),
-    }).toString()
-    const res = yield* fetchAnswer(url, { headers: { Authorization: `Bearer ${accessToken}` } })
-    if (res.status === 410) return null
-    if (!res.ok) return yield* refusal(res)
-    const page = yield* jsonOf<GoogleEventsPage>(res)
-    if (!hasText(page.nextPageToken)) {
-      return { items: page.items, ...(page.nextSyncToken === undefined ? {} : { syncToken: page.nextSyncToken }) }
-    }
-    const rest = yield* listEvents(api, accessToken, calendarId, query, page.nextPageToken)
-    return rest && { ...rest, items: [...page.items, ...rest.items] }
-  })
+): Effect.fn.Return<{ items: GoogleEvent[]; syncToken?: string } | null, RequestError> {
+  const url = new URL(eventUrl(api, calendarId))
+  url.search = new URLSearchParams({
+    ...query,
+    singleEvents: 'true',
+    maxResults: '2500',
+    ...(pageToken === undefined ? {} : { pageToken }),
+  }).toString()
+  const res = yield* fetchAnswer(url, { headers: { Authorization: `Bearer ${accessToken}` } })
+  if (res.status === 410) return null
+  if (!res.ok) return yield* refusal(res)
+  const page = yield* jsonOf<GoogleEventsPage>(res)
+  if (!hasText(page.nextPageToken)) {
+    return { items: page.items, ...(page.nextSyncToken === undefined ? {} : { syncToken: page.nextSyncToken }) }
+  }
+  const rest = yield* listEvents(api, accessToken, calendarId, query, page.nextPageToken)
+  return rest && { ...rest, items: [...page.items, ...rest.items] }
+})
 
 /** Reads Google's answer with a pure helper that throws when the answer lacks what it needs, such as a start. */
 const readAnswer = <A>(read: () => A): Effect.Effect<A, BadAnswer> =>
@@ -511,35 +510,34 @@ function seriesRecurrence(master: GoogleEvent, fields: EventFields): { recurrenc
 }
 
 /** When a person is busy, as events without any detail. For a calendar the user cannot read. */
-const busyTimes = (
+const busyTimes = Effect.fn('google.busyTimes')(function* (
   api: string,
   accessToken: string,
   calendarId: string,
   sourceId: string,
   span: { timeMin: string; timeMax: string },
-): Effect.Effect<CalendarEvent[], RequestError> =>
-  Effect.gen(function* () {
-    const answer = yield* postJson<{
-      calendars?: Record<string, { busy?: { start: string; end: string }[]; errors?: { reason: string }[] }>
-    }>(`${api}/freeBusy`, accessToken, { ...span, items: [{ id: calendarId }] })
-    const found = answer.calendars?.[calendarId]
-    if (!found || (found.errors?.length ?? 0) > 0) {
-      return yield* new NotFound({ message: `There is no calendar for ${calendarId}.` })
-    }
-    return yield* readAnswer(() =>
-      (found.busy ?? []).map(({ start, end }) => ({
-        id: `busy-${start}`,
-        sourceId,
-        title: 'Busy',
-        start: new Date(start).toISOString(),
-        end: new Date(end).toISOString(),
-        allDay: false,
-        busy: true,
-        recurring: false,
-        editable: false,
-      })),
-    )
-  })
+): Effect.fn.Return<CalendarEvent[], RequestError> {
+  const answer = yield* postJson<{
+    calendars?: Record<string, { busy?: { start: string; end: string }[]; errors?: { reason: string }[] }>
+  }>(`${api}/freeBusy`, accessToken, { ...span, items: [{ id: calendarId }] })
+  const found = answer.calendars?.[calendarId]
+  if (!found || (found.errors?.length ?? 0) > 0) {
+    return yield* new NotFound({ message: `There is no calendar for ${calendarId}.` })
+  }
+  return yield* readAnswer(() =>
+    (found.busy ?? []).map(({ start, end }) => ({
+      id: `busy-${start}`,
+      sourceId,
+      title: 'Busy',
+      start: new Date(start).toISOString(),
+      end: new Date(end).toISOString(),
+      allDay: false,
+      busy: true,
+      recurring: false,
+      editable: false,
+    })),
+  )
+})
 
 /** Moves a series start or end by a wall-clock delta, in the series' own time zone. */
 function shiftGoogleTime(time: GoogleTime, deltaMs: number): GoogleTime {
@@ -635,24 +633,23 @@ export function createGoogle(
 ): ProviderAdapter {
   const { api } = endpoints
   return {
-    oauthClient: () =>
-      Effect.gen(function* () {
-        const own = yield* client()
-        if (!own) {
-          return yield* new MissingClient({
-            message: 'MyCal needs a Google client ID and secret first. Add them in Settings.',
-          })
-        }
-        return {
-          authorizeUrl: endpoints.authorize,
-          tokenUrl: endpoints.token,
-          clientId: own.id,
-          clientSecret: own.secret,
-          scopes: ['openid', 'email', CALENDARS],
-          // `consent` makes Google return a refresh token again when an account signs in a second time.
-          extraAuthorizeParams: { access_type: 'offline', prompt: 'select_account consent' },
-        }
-      }),
+    oauthClient: Effect.fn('google.oauthClient')(function* () {
+      const own = yield* client()
+      if (!own) {
+        return yield* new MissingClient({
+          message: 'MyCal needs a Google client ID and secret first. Add them in Settings.',
+        })
+      }
+      return {
+        authorizeUrl: endpoints.authorize,
+        tokenUrl: endpoints.token,
+        clientId: own.id,
+        clientSecret: own.secret,
+        scopes: ['openid', 'email', CALENDARS],
+        // `consent` makes Google return a refresh token again when an account signs in a second time.
+        extraAuthorizeParams: { access_type: 'offline', prompt: 'select_account consent' },
+      }
+    }),
 
     emailFromClaims: (claims) => String(claims['email']),
 
@@ -685,40 +682,39 @@ export function createGoogle(
         ),
       ),
 
-    fetchContacts: (accessToken) =>
-      Effect.gen(function* () {
-        const { people } = endpoints
-        const lists = [
-          { url: `${people}/people/me/connections?personFields=names,emailAddresses`, key: 'connections' },
-          { url: `${people}/otherContacts?readMask=names,emailAddresses`, key: 'otherContacts' },
-          {
-            url: `${people}/people:listDirectoryPeople?readMask=names,emailAddresses&sources=DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE&sources=DIRECTORY_SOURCE_TYPE_DOMAIN_CONTACT`,
-            key: 'people',
-          },
-        ] as const
-        const outcomes = yield* Effect.forEach(
-          lists,
-          ({ url, key }) =>
-            Effect.result(
-              collectPages((cursor) =>
-                getJson<PeoplePage>(
-                  `${url}&pageSize=1000${cursor === undefined ? '' : `&pageToken=${encodeURIComponent(cursor)}`}`,
-                  accessToken,
-                ).pipe(Effect.map((page) => ({ items: page[key] ?? [], next: page.nextPageToken }))),
-              ),
+    fetchContacts: Effect.fn('google.fetchContacts')(function* (accessToken) {
+      const { people } = endpoints
+      const lists = [
+        { url: `${people}/people/me/connections?personFields=names,emailAddresses`, key: 'connections' },
+        { url: `${people}/otherContacts?readMask=names,emailAddresses`, key: 'otherContacts' },
+        {
+          url: `${people}/people:listDirectoryPeople?readMask=names,emailAddresses&sources=DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE&sources=DIRECTORY_SOURCE_TYPE_DOMAIN_CONTACT`,
+          key: 'people',
+        },
+      ] as const
+      const outcomes = yield* Effect.forEach(
+        lists,
+        ({ url, key }) =>
+          Effect.result(
+            collectPages((cursor) =>
+              getJson<PeoplePage>(
+                `${url}&pageSize=1000${cursor === undefined ? '' : `&pageToken=${encodeURIComponent(cursor)}`}`,
+                accessToken,
+              ).pipe(Effect.map((page) => ({ items: page[key] ?? [], next: page.nextPageToken }))),
             ),
-          { concurrency: 'unbounded' },
-        )
-        // An account outside an organization has no directory, and a user may allow only part: one list
-        // that answers is enough. With none, the first refusal says why, such as the API not being enabled.
-        const failed = outcomes.find((outcome) => Result.isFailure(outcome))
-        if (failed && outcomes.every((outcome) => Result.isFailure(outcome))) return yield* Effect.fail(failed.failure)
-        const byEmail = new Map<string, Contact>()
-        for (const person of outcomes.flatMap((outcome) => (Result.isSuccess(outcome) ? outcome.success : []))) {
-          addContacts(byEmail, person)
-        }
-        return [...byEmail.values()]
-      }),
+          ),
+        { concurrency: 'unbounded' },
+      )
+      // An account outside an organization has no directory, and a user may allow only part: one list
+      // that answers is enough. With none, the first refusal says why, such as the API not being enabled.
+      const failed = outcomes.find((outcome) => Result.isFailure(outcome))
+      if (failed && outcomes.every((outcome) => Result.isFailure(outcome))) return yield* Effect.fail(failed.failure)
+      const byEmail = new Map<string, Contact>()
+      for (const person of outcomes.flatMap((outcome) => (Result.isSuccess(outcome) ? outcome.success : []))) {
+        addContacts(byEmail, person)
+      }
+      return [...byEmail.values()]
+    }),
 
     freeAt: (accessToken, calendarIds, { start, end }) =>
       postJson<{ calendars?: Record<string, { busy?: unknown[]; errors?: unknown[] }> }>(
@@ -750,101 +746,99 @@ export function createGoogle(
         )
       }).pipe(Effect.map((entries) => sortGoogleCalendars(entries).map(normalizeGoogleCalendar))),
 
-    createEvent: (accessToken, calendar, sourceId, fields, id) =>
-      Effect.gen(function* () {
-        const created = yield* postJson<GoogleEvent>(eventUrl(api, calendar.id) + sendUpdates(fields), accessToken, {
-          ...(id === undefined ? {} : { id }),
-          ...googleEventBody(fields),
-          ...(attendeesChanged(fields) ? { attendees: attendeesAfter([], fields) } : {}),
-        }).pipe(
-          Effect.catchTag('ApiError', (error) =>
-            // Taken: a try before this one made it, and its answer was lost.
-            id !== undefined && error.status === 409
-              ? getJson<GoogleEvent>(eventUrl(api, calendar.id, id), accessToken)
-              : Effect.fail(error),
-          ),
-        )
-        const event = yield* readAnswer(() => normalizeGoogleEvent(created, sourceId, calendar.writable))
-        if (event === null) return yield* new BadAnswer({ message: 'Google returned the new event as cancelled' })
-        return event
-      }),
+    createEvent: Effect.fn('google.createEvent')(function* (accessToken, calendar, sourceId, fields, id) {
+      const created = yield* postJson<GoogleEvent>(eventUrl(api, calendar.id) + sendUpdates(fields), accessToken, {
+        ...(id === undefined ? {} : { id }),
+        ...googleEventBody(fields),
+        ...(attendeesChanged(fields) ? { attendees: attendeesAfter([], fields) } : {}),
+      }).pipe(
+        Effect.catchTag('ApiError', (error) =>
+          // Taken: a try before this one made it, and its answer was lost.
+          id !== undefined && error.status === 409
+            ? getJson<GoogleEvent>(eventUrl(api, calendar.id, id), accessToken)
+            : Effect.fail(error),
+        ),
+      )
+      const event = yield* readAnswer(() => normalizeGoogleEvent(created, sourceId, calendar.writable))
+      if (event === null) return yield* new BadAnswer({ message: 'Google returned the new event as cancelled' })
+      return event
+    }),
 
-    importEvent: (accessToken, calendarId, event, keepUid) =>
-      Effect.gen(function* () {
-        // A series keeps its hour across a clock change only with the zone it was made in.
-        const zone = event.timeZone ?? localTimeZone()
-        const time = (value: string): GoogleTime =>
-          event.allDay ? { date: value } : { dateTime: value, timeZone: zone }
-        const body = {
-          summary: event.title,
-          location: event.location ?? '',
-          description: event.description ?? '',
-          transparency: event.busy ? 'opaque' : 'transparent',
-          start: time(event.start),
-          end: time(event.end),
-          ...(event.series
-            ? { recurrence: [...event.series.lines, ...event.series.skipped.map((start) => exdateFor(time(start)))] }
-            : {}),
-        }
-        // Google's import is made for this: a private copy that keeps the UID. A second copy of an event
-        // the calendar has cannot keep it, so that one is a plain new event.
-        yield* keepUid
-          ? postJson(eventUrl(api, calendarId, 'import'), accessToken, { ...body, iCalUID: event.uid })
-          : postJson(eventUrl(api, calendarId), accessToken, body)
-      }),
+    importEvent: Effect.fn('google.importEvent')(function* (accessToken, calendarId, event, keepUid) {
+      // A series keeps its hour across a clock change only with the zone it was made in.
+      const zone = event.timeZone ?? localTimeZone()
+      const time = (value: string): GoogleTime => (event.allDay ? { date: value } : { dateTime: value, timeZone: zone })
+      const body = {
+        summary: event.title,
+        location: event.location ?? '',
+        description: event.description ?? '',
+        transparency: event.busy ? 'opaque' : 'transparent',
+        start: time(event.start),
+        end: time(event.end),
+        ...(event.series
+          ? { recurrence: [...event.series.lines, ...event.series.skipped.map((start) => exdateFor(time(start)))] }
+          : {}),
+      }
+      // Google's import is made for this: a private copy that keeps the UID. A second copy of an event
+      // the calendar has cannot keep it, so that one is a plain new event.
+      yield* keepUid
+        ? postJson(eventUrl(api, calendarId, 'import'), accessToken, { ...body, iCalUID: event.uid })
+        : postJson(eventUrl(api, calendarId), accessToken, body)
+    }),
 
-    updateEvent: (accessToken, calendarId, { id, previous, fields, scope }, series) =>
-      Effect.gen(function* () {
-        const query = sendUpdates(fields, previous)
-        const attendees = (event: GoogleEvent): { attendees?: Attendees } =>
-          attendeesChanged(fields, previous)
-            ? { attendees: attendeesAfter(event.attendees ?? [], fields, previous) }
-            : {}
-        if (scope === 'this') {
-          const url = eventUrl(api, calendarId, id)
-          // The list goes back whole, so it is read first to keep the other guests' answers.
-          const guests = attendeesChanged(fields, previous)
-            ? attendees(yield* getJson<GoogleEvent>(url, accessToken))
-            : {}
-          yield* sendJson('PATCH', url + query, accessToken, { ...googleEventBody(fields, previous), ...guests })
-          return
-        }
-        const masterId = series?.kept?.masterId ?? (yield* seriesId(api, accessToken, calendarId, id))
-        const master = yield* getJson<GoogleEvent>(eventUrl(api, calendarId, masterId), accessToken)
-        // The shift is worked out once, from the series as it was, and kept before it is sent. A second try
-        // sends the same place, also when the first one moved the series and its answer was lost.
-        let move = series?.kept
-        if (move === undefined) {
-          const shift = yield* wallClockShift(previous, fields)
-          move = yield* readAnswer(() => ({
-            masterId,
-            start: { ...shiftGoogleTime(master.start, shift.start) },
-            end: { ...shiftGoogleTime(master.end, shift.end) },
-          }))
-          if (series !== undefined) yield* series.keep(move)
-        }
-        const { start: _start, end: _end, recurrence: _recurrence, ...rest } = googleEventBody(fields, previous)
-        yield* sendJson('PATCH', eventUrl(api, calendarId, masterId) + query, accessToken, {
-          ...rest,
-          ...seriesRecurrence(master, fields),
-          ...attendees(master),
-          start: move.start,
-          end: move.end,
-        })
-      }),
+    updateEvent: Effect.fn('google.updateEvent')(function* (
+      accessToken,
+      calendarId,
+      { id, previous, fields, scope },
+      series,
+    ) {
+      const query = sendUpdates(fields, previous)
+      const attendees = (event: GoogleEvent): { attendees?: Attendees } =>
+        attendeesChanged(fields, previous) ? { attendees: attendeesAfter(event.attendees ?? [], fields, previous) } : {}
+      if (scope === 'this') {
+        const url = eventUrl(api, calendarId, id)
+        // The list goes back whole, so it is read first to keep the other guests' answers.
+        const guests = attendeesChanged(fields, previous)
+          ? attendees(yield* getJson<GoogleEvent>(url, accessToken))
+          : {}
+        yield* sendJson('PATCH', url + query, accessToken, { ...googleEventBody(fields, previous), ...guests })
+        return
+      }
+      const masterId = series?.kept?.masterId ?? (yield* seriesId(api, accessToken, calendarId, id))
+      const master = yield* getJson<GoogleEvent>(eventUrl(api, calendarId, masterId), accessToken)
+      // The shift is worked out once, from the series as it was, and kept before it is sent. A second try
+      // sends the same place, also when the first one moved the series and its answer was lost.
+      let move = series?.kept
+      if (move === undefined) {
+        const shift = yield* wallClockShift(previous, fields)
+        move = yield* readAnswer(() => ({
+          masterId,
+          start: { ...shiftGoogleTime(master.start, shift.start) },
+          end: { ...shiftGoogleTime(master.end, shift.end) },
+        }))
+        if (series !== undefined) yield* series.keep(move)
+      }
+      const { start: _start, end: _end, recurrence: _recurrence, ...rest } = googleEventBody(fields, previous)
+      yield* sendJson('PATCH', eventUrl(api, calendarId, masterId) + query, accessToken, {
+        ...rest,
+        ...seriesRecurrence(master, fields),
+        ...attendees(master),
+        start: move.start,
+        end: move.end,
+      })
+    }),
 
-    fetchRepeat: (accessToken, calendarId, eventId) =>
-      Effect.gen(function* () {
-        const event = yield* getJson<GoogleEvent>(eventUrl(api, calendarId, eventId), accessToken)
-        const master =
-          event.recurringEventId === undefined
-            ? event
-            : yield* getJson<GoogleEvent>(eventUrl(api, calendarId, event.recurringEventId), accessToken)
-        if (master.recurrence === undefined || master.recurrence.length === 0) return null
-        const start = master.start.dateTime ?? `${master.start.date}T00:00:00`
-        const { recurrence } = master
-        return yield* readAnswer(() => fromRRule(recurrence, new Date(start)))
-      }),
+    fetchRepeat: Effect.fn('google.fetchRepeat')(function* (accessToken, calendarId, eventId) {
+      const event = yield* getJson<GoogleEvent>(eventUrl(api, calendarId, eventId), accessToken)
+      const master =
+        event.recurringEventId === undefined
+          ? event
+          : yield* getJson<GoogleEvent>(eventUrl(api, calendarId, event.recurringEventId), accessToken)
+      if (master.recurrence === undefined || master.recurrence.length === 0) return null
+      const start = master.start.dateTime ?? `${master.start.date}T00:00:00`
+      const { recurrence } = master
+      return yield* readAnswer(() => fromRRule(recurrence, new Date(start)))
+    }),
 
     setCalendarColor: (accessToken, calendarId, color) => {
       // colorRgbFormat lets the calendar list take any hex color instead of a palette index.
@@ -858,51 +852,49 @@ export function createGoogle(
      * day changes the way Google Calendar does it: a separate entry for the day, and the day left out of
      * the series. The entry comes first, so a failure in between leaves two labels for the day, never none.
      */
-    setWorkingLocation: (accessToken, calendarId, eventId, change) =>
-      Effect.gen(function* () {
-        const event = yield* getJson<GoogleEvent>(eventUrl(api, calendarId, eventId), accessToken)
-        if (event.recurringEventId === undefined) {
-          if (change === null) yield* sendJson('DELETE', eventUrl(api, calendarId, eventId), accessToken)
-          else yield* sendJson('PATCH', eventUrl(api, calendarId, eventId), accessToken, workingLocationBody(change))
-          return
-        }
-        if (change !== null) {
-          yield* postJson<GoogleEvent>(eventUrl(api, calendarId), accessToken, {
-            ...workingLocationBody(change, { forNewEntry: true }),
-            eventType: 'workingLocation',
-            start: event.start,
-            end: event.end,
-            visibility: 'public',
-            transparency: 'transparent',
-          })
-        }
-        const seriesUrl = eventUrl(api, calendarId, event.recurringEventId)
-        const series = yield* getJson<GoogleEvent>(seriesUrl, accessToken)
-        const skipped = yield* readAnswer(() => exdateFor(event.originalStartTime ?? event.start))
-        yield* sendJson('PATCH', seriesUrl, accessToken, { recurrence: [...(series.recurrence ?? []), skipped] })
-      }),
+    setWorkingLocation: Effect.fn('google.setWorkingLocation')(function* (accessToken, calendarId, eventId, change) {
+      const event = yield* getJson<GoogleEvent>(eventUrl(api, calendarId, eventId), accessToken)
+      if (event.recurringEventId === undefined) {
+        if (change === null) yield* sendJson('DELETE', eventUrl(api, calendarId, eventId), accessToken)
+        else yield* sendJson('PATCH', eventUrl(api, calendarId, eventId), accessToken, workingLocationBody(change))
+        return
+      }
+      if (change !== null) {
+        yield* postJson<GoogleEvent>(eventUrl(api, calendarId), accessToken, {
+          ...workingLocationBody(change, { forNewEntry: true }),
+          eventType: 'workingLocation',
+          start: event.start,
+          end: event.end,
+          visibility: 'public',
+          transparency: 'transparent',
+        })
+      }
+      const seriesUrl = eventUrl(api, calendarId, event.recurringEventId)
+      const series = yield* getJson<GoogleEvent>(seriesUrl, accessToken)
+      const skipped = yield* readAnswer(() => exdateFor(event.originalStartTime ?? event.start))
+      yield* sendJson('PATCH', seriesUrl, accessToken, { recurrence: [...(series.recurrence ?? []), skipped] })
+    }),
 
     /**
      * Answers an invitation. Google keeps the answer on the user's own entry in the guest list, and a
      * change to that list replaces it, so the whole list is sent back with only that entry changed.
      * `sendUpdates=all` tells the organizer, as answering in Google Calendar does.
      */
-    respond: (accessToken, calendarId, eventId, reply, scope, note) =>
-      Effect.gen(function* () {
-        const target = scope === 'all' ? yield* seriesId(api, accessToken, calendarId, eventId) : eventId
-        const url = eventUrl(api, calendarId, target)
-        const event = yield* getJson<GoogleEvent>(url, accessToken)
-        const guests = event.attendees ?? []
-        if (!guests.some((a) => a.self === true)) {
-          return yield* new NotAGuest({ message: 'You are not on the guest list of this event.' })
-        }
-        const attendees = guests.map((attendee) =>
-          attendee.self === true
-            ? { ...attendee, responseStatus: REPLY_STATUS[reply], ...(note === undefined ? {} : { comment: note }) }
-            : attendee,
-        )
-        yield* sendJson('PATCH', `${url}?sendUpdates=all`, accessToken, { attendees })
-      }),
+    respond: Effect.fn('google.respond')(function* (accessToken, calendarId, eventId, reply, scope, note) {
+      const target = scope === 'all' ? yield* seriesId(api, accessToken, calendarId, eventId) : eventId
+      const url = eventUrl(api, calendarId, target)
+      const event = yield* getJson<GoogleEvent>(url, accessToken)
+      const guests = event.attendees ?? []
+      if (!guests.some((a) => a.self === true)) {
+        return yield* new NotAGuest({ message: 'You are not on the guest list of this event.' })
+      }
+      const attendees = guests.map((attendee) =>
+        attendee.self === true
+          ? { ...attendee, responseStatus: REPLY_STATUS[reply], ...(note === undefined ? {} : { comment: note }) }
+          : attendee,
+      )
+      yield* sendJson('PATCH', `${url}?sendUpdates=all`, accessToken, { attendees })
+    }),
 
     moveEvent: (accessToken, calendarId, eventId, targetCalendarId) => {
       const url = `${eventUrl(api, calendarId, eventId)}/move?destination=${encodeURIComponent(targetCalendarId)}`
@@ -933,8 +925,8 @@ export function createGoogle(
 
     insertEvent: (accessToken, calendarId, body) => postJson<GoogleEvent>(eventUrl(api, calendarId), accessToken, body),
 
-    deleteEvent: (accessToken, calendarId, eventId, scope, notifyGuests, uid) =>
-      Effect.gen(function* () {
+    deleteEvent: Effect.fn('google.deleteEvent')(
+      function* (accessToken, calendarId, eventId, scope, notifyGuests, uid) {
         const target = scope === 'all' ? yield* seriesId(api, accessToken, calendarId, eventId) : eventId
         const query = notifyGuests === true ? '?sendUpdates=all' : ''
         const url = eventUrl(api, calendarId, target)
@@ -942,46 +934,45 @@ export function createGoogle(
         const answer = yield* sendJson('DELETE', url + query, accessToken, undefined, held)
         // Google answers a finished delete with 204 and no body; any other success is not taken as one.
         return uid !== undefined && answer === undefined
-      }),
+      },
+    ),
 
-    fetchEvents: (accessToken, calendar, sourceId, range) =>
-      Effect.gen(function* () {
-        const span = { timeMin: range.start.toISOString(), timeMax: range.end.toISOString() }
-        const listed = yield* listEvents(api, accessToken, calendar.id, span).pipe(
-          Effect.catchTag('ApiError', (error) =>
-            // Another person's calendar that is not shared with the user: Google still says when they are busy.
-            calendar.person && (error.status === 403 || error.status === 404)
-              ? Effect.succeed('not shared' as const)
-              : Effect.fail(error),
-          ),
-        )
-        if (listed === 'not shared') return { events: yield* busyTimes(api, accessToken, calendar.id, sourceId, span) }
-        if (listed === null) return yield* new BadAnswer({ message: 'Google refused to list the events' })
-        const events = yield* readAnswer(() =>
-          listed.items.flatMap((item) => {
-            const event = normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders)
-            // A calendar shared as "free and busy only" gives its events without their titles.
-            return event ? [calendar.person && !hasText(item.summary) ? { ...event, title: 'Busy' } : event] : []
-          }),
-        )
-        return { events, ...(listed.syncToken === undefined ? {} : { syncToken: listed.syncToken }) }
-      }),
+    fetchEvents: Effect.fn('google.fetchEvents')(function* (accessToken, calendar, sourceId, range) {
+      const span = { timeMin: range.start.toISOString(), timeMax: range.end.toISOString() }
+      const listed = yield* listEvents(api, accessToken, calendar.id, span).pipe(
+        Effect.catchTag('ApiError', (error) =>
+          // Another person's calendar that is not shared with the user: Google still says when they are busy.
+          calendar.person && (error.status === 403 || error.status === 404)
+            ? Effect.succeed('not shared' as const)
+            : Effect.fail(error),
+        ),
+      )
+      if (listed === 'not shared') return { events: yield* busyTimes(api, accessToken, calendar.id, sourceId, span) }
+      if (listed === null) return yield* new BadAnswer({ message: 'Google refused to list the events' })
+      const events = yield* readAnswer(() =>
+        listed.items.flatMap((item) => {
+          const event = normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders)
+          // A calendar shared as "free and busy only" gives its events without their titles.
+          return event ? [calendar.person && !hasText(item.summary) ? { ...event, title: 'Busy' } : event] : []
+        }),
+      )
+      return { events, ...(listed.syncToken === undefined ? {} : { syncToken: listed.syncToken }) }
+    }),
 
-    fetchChanges: (accessToken, calendar, sourceId, syncToken) =>
-      Effect.gen(function* () {
-        // Google keeps the time span of the list the token came from; it refuses one given again.
-        const listed = yield* listEvents(api, accessToken, calendar.id, { syncToken })
-        if (listed?.syncToken === undefined) return null
-        const changed = yield* readAnswer(() =>
-          listed.items.flatMap(
-            (item) => normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders) ?? [],
-          ),
-        )
-        return {
-          changed,
-          removed: listed.items.filter((item) => item.status === 'cancelled').map((item) => item.id),
-          syncToken: listed.syncToken,
-        }
-      }),
+    fetchChanges: Effect.fn('google.fetchChanges')(function* (accessToken, calendar, sourceId, syncToken) {
+      // Google keeps the time span of the list the token came from; it refuses one given again.
+      const listed = yield* listEvents(api, accessToken, calendar.id, { syncToken })
+      if (listed?.syncToken === undefined) return null
+      const changed = yield* readAnswer(() =>
+        listed.items.flatMap(
+          (item) => normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders) ?? [],
+        ),
+      )
+      return {
+        changed,
+        removed: listed.items.filter((item) => item.status === 'cancelled').map((item) => item.id),
+        syncToken: listed.syncToken,
+      }
+    }),
   }
 }

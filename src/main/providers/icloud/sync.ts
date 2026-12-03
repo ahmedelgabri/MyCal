@@ -21,23 +21,25 @@ const xmlText = (text: string): string => text.replaceAll('&', '&amp;').replaceA
 const unavailable = (status: number): boolean => [400, 403, 404, 405, 409, 410, 501, 507].includes(status)
 
 /** The calendar's sync token, or null when iCloud does not keep one for it. */
-export const collectionToken = (client: DavClient, calendar: URL): Effect.Effect<string | null, ICloudError> =>
-  Effect.gen(function* () {
-    const { response, url } = yield* propfind(client, calendar, '<d:sync-token/>', 0)
-    if (unavailable(response.status)) return yield* release(response).pipe(Effect.as(null))
-    const rows = yield* multistatus(response)
-    return yield* known(() => {
-      const [row, ...extra] = rows
-      if (
-        !row ||
-        extra.length > 0 ||
-        row.status !== undefined ||
-        davUrl(url.href, row.href).href.replace(/\/$/u, '') !== calendar.href.replace(/\/$/u, '')
-      )
-        throw invalid()
-      return value(row.prop(DAV, 'sync-token')).trim() || null
-    })
+export const collectionToken = Effect.fn('sync.collectionToken')(function* (
+  client: DavClient,
+  calendar: URL,
+): Effect.fn.Return<string | null, ICloudError> {
+  const { response, url } = yield* propfind(client, calendar, '<d:sync-token/>', 0)
+  if (unavailable(response.status)) return yield* release(response).pipe(Effect.as(null))
+  const rows = yield* multistatus(response)
+  return yield* known(() => {
+    const [row, ...extra] = rows
+    if (
+      !row ||
+      extra.length > 0 ||
+      row.status !== undefined ||
+      davUrl(url.href, row.href).href.replace(/\/$/u, '') !== calendar.href.replace(/\/$/u, '')
+    )
+      throw invalid()
+    return value(row.prop(DAV, 'sync-token')).trim() || null
   })
+})
 
 interface Delta {
   token: string
@@ -114,5 +116,5 @@ const readDelta = (client: DavClient, calendar: URL, since: string): Effect.Effe
           ).pipe(Effect.flatMap(multistatus))
     if (!(yield* known(() => bodiesMatch(calendar, bodies, delta.changed)))) return null
     return { token: delta.token, names: delta.names, bodies }
-  })
+  }).pipe(Effect.withSpan('sync.readDelta'))
 }
