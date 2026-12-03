@@ -9,9 +9,11 @@ import type { StoreFailed } from '../../shared/errors'
 import type { BlockMode, CalendarEvent, EventFields, EventKey } from '../../shared/types'
 import { createLinkStore, type LinkStore } from '../blocks'
 import { openEventStore, type EventStore } from '../store/event-store'
-import { keyText, makeBlockEngine, type Asked, type BlockEngine } from './engine'
+import type { Asked } from './actions'
+import { makeBlockEngine, type BlockEngine } from './engine'
 import type { BlockIO, WriteAnswer } from './io'
 import type { Unknown } from './reads'
+import { keyText } from './record'
 import { hashOf, readTag, storedTag, tagOf, type StoredTag } from './tag'
 
 /** An event in the in-memory calendars. `etag` goes up with each change. */

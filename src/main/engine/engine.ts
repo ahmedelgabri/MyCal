@@ -1,62 +1,26 @@
-import { createHash, randomUUID } from 'node:crypto'
-
 import { Effect, Semaphore } from 'effect'
 
-import { BlockFailed, type StoreFailed } from '../../shared/errors'
-import type { BlockMode, BlockStop, CalendarEvent, EditScope, EventKey } from '../../shared/types'
-import { blockFields, type BlockLink, type LinkStore } from '../blocks'
+import type { StoreFailed } from '../../shared/errors'
+import type { BlockStop, CalendarEvent, EditScope, EventKey } from '../../shared/types'
+import type { BlockLink, LinkStore } from '../blocks'
 import type { ProblemLog } from '../debug-info'
 import type { EventStore } from '../store/event-store'
+import { askedOf, makeActions, type Asked, type BlockActions } from './actions'
 import { decide, type Action } from './decide'
 import { DAY_MS, holds } from './guard'
-import type { BlockIO, WriteAnswer } from './io'
+import type { BlockIO } from './io'
 import { migrateLinks } from './migrate'
-import { classifyBlock, classifyOriginal, type BlockRead, type OriginalRead } from './reads'
-import type { BlockStore, Followed, Gone, Seen } from './store'
-import { bindsTo, hashOf, resolveCal, sameTagBinding, tagOf, type BlockTag, type Binding } from './tag'
+import { classifyOriginal, type BlockRead, type OriginalRead } from './reads'
+import { bindingText, isFollowed, keyOf, keyText, makeRecord, originalKey, storedTagOf } from './record'
+import type { BlockStore } from './store'
+import { hashOf, sameTagBinding, type BlockTag } from './tag'
 
 /** How many reads one pass may make: one that needs more goes on at the next pass, with the blocks it left. */
 const BUDGET = 40
 /** How old an original's read may be when its block is deleted. */
 const FRESH_MS = 30_000
-/** How often a block is checked when nothing MyCal holds says it changed. */
-const CHECK_MS = 6 * 60 * 60 * 1000
-const BACKOFF_MS = 60_000
-const MAX_BACKOFF_MS = 6 * 60 * 60 * 1000
 /** A block that failed this many times in a row shows in the sync line. */
 const FAILING = 3
-
-export const keyText = ({ sourceId, id }: EventKey): string => `${sourceId}\n${id}`
-const keyOf = (text: string): EventKey => {
-  const cut = text.indexOf('\n')
-  return { sourceId: text.slice(0, cut), id: text.slice(cut + 1) }
-}
-
-/**
- * A set of blocks the user is asked about, and a fingerprint of it. The user's answer carries the
- * fingerprint, so it applies to the blocks the question named and to no others.
- */
-export interface Asked {
-  count: number
-  batch: string
-}
-
-/** The fingerprint names each block, what it is bound to and why it is asked about, but not its version. */
-const askedOf = (rows: { key: EventKey; tag: BlockTag; reason?: string }[]): Asked => ({
-  count: rows.length,
-  batch: createHash('sha256')
-    .update(
-      JSON.stringify(
-        rows
-          .map(({ key, tag: { cal, id, uidh, slot, series, mode }, reason }) =>
-            [keyText(key), cal, id, uidh, slot, series, mode, reason ?? ''].join('\n'),
-          )
-          .toSorted((a, b) => a.localeCompare(b)),
-      ),
-    )
-    .digest('hex')
-    .slice(0, 32),
-})
 
 export interface EngineDeps {
   io: BlockIO
@@ -76,7 +40,7 @@ export interface EngineDeps {
   now?: () => number
 }
 
-export interface BlockEngine {
+export interface BlockEngine extends BlockActions {
   /** Tags the blocks of links still in `blocks.json`, then checks the blocks that are due or changed. One at a time. */
   pass: Effect.Effect<void, StoreFailed>
   /** A pass the user asked for: the blocks that failed are checked now, not after their wait. */
@@ -92,39 +56,12 @@ export interface BlockEngine {
     how: 'changed' | 'deleted',
     of?: { scope?: EditScope; uid?: string },
   ) => Effect.Effect<void, StoreFailed>
-  /**
-   * Moves an original to another calendar with `send`, while no check runs. Once the account confirms it,
-   * its blocks follow it there, each only while it is still bound to the old place and the event there is the same
-   * one (same UID). One that cannot follow now reads the old place as gone at its next check.
-   */
-  move: <E>(from: EventKey, to: EventKey, send: Effect.Effect<unknown, E>) => Effect.Effect<void, E | StoreFailed>
-  /** "Block on…": makes the block from a fresh read of the original. */
-  create: (source: EventKey, targetSourceId: string, mode: BlockMode) => Effect.Effect<void, BlockFailed | StoreFailed>
-  /**
-   * "Remove block" for a tagged block: deletes it only while it is still a block, and, with `of`, only
-   * while it is still a block of that original, as the window showed it.
-   */
-  remove: (block: EventKey, of?: EventKey & { uidh?: string }) => Effect.Effect<void, BlockFailed | StoreFailed>
-  /** "Remove block" for a block of an old link that was never tagged: deletes it only while it has no tag. */
-  removeUntagged: (block: EventKey) => Effect.Effect<void, BlockFailed | StoreFailed>
   held: Effect.Effect<Asked, StoreFailed>
   /**
    * The user's answer to "MyCal wants to delete N blocks", for the blocks that question named. Returns how
    * many it could not check, and so left waiting.
    */
   answerHold: (choice: 'delete' | 'keep', batch: string) => Effect.Effect<number, StoreFailed>
-  /** The blocks made from an account's events that MyCal knows; there may be more. */
-  blocksFrom: (accountId: string) => Effect.Effect<Asked, StoreFailed>
-  /**
-   * Removes an account with `remove`, while no block is written. With `deleteBlocks`, first deletes the
-   * blocks of `blocksFrom` whose fingerprint the user answered, each only while it is still a block of
-   * that account. Returns the blocks it could not delete.
-   */
-  removeAccount: <E>(
-    accountId: string,
-    deleteBlocks: { batch: string } | null,
-    remove: Effect.Effect<void, E>,
-  ) => Effect.Effect<number, E | BlockFailed | StoreFailed>
   /** The calendars this Mac knows, to tell which one a tag names. */
   sourceIds: Effect.Effect<ReadonlySet<string>>
   /** A tagged event as a link to its original, by the calendars this Mac knows; for showing it as a block. */
@@ -133,26 +70,6 @@ export interface BlockEngine {
   known: Effect.Effect<BlockLink[], StoreFailed>
   /** Blocks MyCal does not update now, by `keyText`: see `BlockStop`. */
   stopped: Effect.Effect<ReadonlyMap<string, BlockStop>, StoreFailed>
-}
-
-const isFollowed = (seen: Seen | null): seen is Followed =>
-  seen?.status === 'managed' || seen?.status === 'unmanaged-now'
-
-/** The original a tag names, among the calendars this Mac knows. */
-const originalKey = (tag: BlockTag, sourceIds: ReadonlySet<string>): EventKey | undefined => {
-  const sourceId = resolveCal(tag, sourceIds)
-  return sourceId === undefined ? undefined : { sourceId, id: tag.id }
-}
-
-const bindingText = ({ cal, id, uidh, slot, series, mode }: BlockTag): string =>
-  [cal, id, uidh, slot, series, mode].join('\n')
-
-const EMPTY = { title: '', start: '', end: '', allDay: false, busy: true }
-
-/** The tag a stored event carries, when it is a valid one. */
-const storedTagOf = (key: EventKey, stored: Record<string, string>): BlockTag | undefined => {
-  const read = classifyBlock(key, { kind: 'found', etag: '', stored, ordinary: true, fields: EMPTY })
-  return read.kind === 'managed' ? read.tag : undefined
 }
 
 export function makeBlockEngine({
@@ -172,141 +89,24 @@ export function makeBlockEngine({
   /** Blocks of originals the user just changed in MyCal: checked first. */
   const triggered = new Set<string>()
   const settledLinks = new Set<string>()
-  /** The version of each block's stored copy when its check began: what "removed" is measured against. */
-  const startedAt = new Map<string, string>()
-
-  const readBlock = (key: EventKey): Effect.Effect<BlockRead> =>
-    io.readBlock(key).pipe(Effect.map((facts) => classifyBlock(key, facts)))
-
+  const record = makeRecord({ io, store, events, problems, now })
+  const {
+    readBlock,
+    sources,
+    began,
+    printOf,
+    updateFollowed,
+    checked,
+    keep,
+    later,
+    dueAgain,
+    observe,
+    settle,
+    takeInventory,
+    deleteIfStill,
+  } = record
   const readOriginal = (sourceId: string, tag: BlockTag): Effect.Effect<OriginalRead> =>
     io.readOriginal({ sourceId, id: tag.id }, tag.slot).pipe(Effect.map((facts) => classifyOriginal(tag, facts, now())))
-
-  const sources = io.sourceIds().pipe(Effect.map((ids) => new Set(ids)))
-
-  /** Notes the stored copy's version before a block is read, for `observe`. */
-  const began = (key: EventKey): Effect.Effect<void, StoreFailed> =>
-    events.cachedEvent(key.sourceId, key.id).pipe(
-      Effect.map((event) => {
-        startedAt.set(keyText(key), event?.revision ?? '')
-      }),
-    )
-
-  /** A fingerprint of the stored copies of a block and its original: a change in either makes it due. */
-  const printOf = (key: EventKey, original: EventKey | undefined): Effect.Effect<string, StoreFailed> =>
-    Effect.all([
-      events.cachedEvent(key.sourceId, key.id),
-      original === undefined ? Effect.succeed(null) : events.cachedEvent(original.sourceId, original.id),
-    ]).pipe(Effect.map((copies) => createHash('sha256').update(JSON.stringify(copies)).digest('hex').slice(0, 32)))
-
-  /** Changes what MyCal knows of a block it follows. A block it does not follow stays as it is. */
-  const updateFollowed = (key: EventKey, change: (seen: Followed) => Followed): Effect.Effect<void, StoreFailed> =>
-    store.seen
-      .get(key)
-      .pipe(Effect.flatMap((seen) => (isFollowed(seen) ? store.seen.put(key, change(seen)) : Effect.void)))
-
-  /** A check found the block as it should be, or made it so. `tag` and `etag`: as written, when it wrote. */
-  const checked = (
-    key: EventKey,
-    tag: BlockTag | undefined,
-    sourceIds: ReadonlySet<string>,
-    etag?: string,
-  ): Effect.Effect<void, StoreFailed> =>
-    Effect.gen(function* () {
-      // A check keeps the fingerprint of the copies it set out from (see `check`), so a change that came in
-      // meanwhile is checked again. Outside a check, the copies as they are now.
-      const seen = yield* store.seen.get(key)
-      const before = isFollowed(seen) ? seen : undefined
-      const current = tag ?? before?.tag
-      if (current === undefined) return
-      const prints = before?.prints ?? (yield* printOf(key, originalKey(current, sourceIds)))
-      yield* store.seen.put(key, {
-        ...(before ?? { adopted: seen?.adopted, kept: seen?.kept }),
-        ...(etag === undefined ? {} : { etag }),
-        tag: current,
-        status: 'managed',
-        checkedAt: now(),
-        due: now() + CHECK_MS,
-        failures: 0,
-        prints,
-      })
-    })
-
-  /** The user keeps the block for this binding, in whatever state the block is. */
-  const keep = (key: EventKey, tag: BlockTag): Effect.Effect<void, StoreFailed> =>
-    store.seen
-      .get(key)
-      .pipe(
-        Effect.flatMap((seen) =>
-          seen === null
-            ? Effect.void
-            : store.seen.put(key, { ...seen, kept: [...new Set([...(seen.kept ?? []), bindingText(tag)])] }),
-        ),
-      )
-
-  /** Asks again later, sooner after one failure than after many. `failed` counts toward the sync line. */
-  const later = (key: EventKey, failed: boolean): Effect.Effect<void, StoreFailed> =>
-    updateFollowed(key, (seen) => {
-      const failures = failed ? seen.failures + 1 : seen.failures
-      return {
-        ...seen,
-        failures,
-        checkedAt: now(),
-        due: now() + Math.min(BACKOFF_MS * 2 ** failures, MAX_BACKOFF_MS),
-      }
-    })
-
-  /** Due again at once, from new reads, but behind the blocks not read yet. */
-  const dueAgain = (key: EventKey, tag?: BlockTag): Effect.Effect<void, StoreFailed> =>
-    updateFollowed(key, (seen) => ({ ...seen, ...(tag === undefined ? {} : { tag }), checkedAt: now(), due: now() }))
-
-  /** `removed` and `detached` keep the version of the stored copy then: a newer one means the block is back. */
-  const observe = (key: EventKey, status: 'unmanaged-now' | Gone['status']): Effect.Effect<void, StoreFailed> =>
-    Effect.gen(function* () {
-      if (status === 'unmanaged-now') {
-        return yield* updateFollowed(key, (seen) => ({ ...seen, status, checkedAt: now(), due: now() + CHECK_MS }))
-      }
-      const revision = startedAt.get(keyText(key)) ?? (yield* events.cachedEvent(key.sourceId, key.id))?.revision ?? ''
-      const seen = yield* store.seen.get(key)
-      yield* store.seen.put(key, { status, revision, adopted: seen?.adopted, kept: seen?.kept })
-    })
-
-  /** What the stored events show that the engine has not seen yet: blocks made on another Mac, and changed tags. */
-  const takeInventory = Effect.gen(function* () {
-    const stored = yield* store.tagged()
-    for (const { key, tag: fields } of stored) {
-      const tag = storedTagOf(key, fields)
-      const seen = yield* store.seen.get(key)
-      const adopted = tag === undefined ? '' : bindingText(tag)
-      if (seen === null) {
-        if (tag !== undefined) yield* store.seen.put(key, { tag, status: 'managed', adopted, due: now(), failures: 0 })
-      } else if (
-        tag !== undefined &&
-        seen.adopted === undefined &&
-        isFollowed(seen) &&
-        bindingText(seen.tag) === adopted
-      ) {
-        // What MyCal wrote itself, now in the stored events: nothing new.
-        yield* store.seen.put(key, { ...seen, adopted })
-      } else if (tag !== undefined && seen.adopted !== adopted) {
-        // A stored tag not seen before: one that became valid, names another original, or is on a block
-        // that was gone and is back. It only says where to look: the block is read afresh, and that read
-        // decides. The same stored tag again never replaces what a fresh read found since.
-        const before = isFollowed(seen) ? seen : { kept: seen.kept, failures: 0 }
-        yield* store.seen.put(key, { ...before, tag, adopted, status: 'unmanaged-now', due: now() })
-      }
-    }
-    // A removed or untagged block that left the stored events, or shows there in a new version: its tag
-    // counts as new, so one that was restored is read afresh.
-    const versions = new Map(stored.map(({ key, revision }) => [keyText(key), revision ?? '']))
-    for (const { key, value } of yield* store.seen.all()) {
-      if (isFollowed(value)) continue
-      const version = versions.get(keyText(key))
-      if (version === undefined || (value.revision !== undefined && value.revision !== version)) {
-        if (value.adopted !== undefined)
-          yield* store.seen.put(key, { ...value, adopted: undefined, revision: undefined })
-      } else if (value.revision === undefined) yield* store.seen.put(key, { ...value, revision: version })
-    }
-  })
 
   /**
    * The blocks to read, the least recently checked first: due ones, and those whose stored copies changed
@@ -325,20 +125,6 @@ export function makeBlockEngine({
     }
     return candidates.toSorted((a, b) => a.at - b.at).map(({ text }) => text)
   })
-
-  const blocksOf = (original: EventKey): Effect.Effect<string[], StoreFailed> =>
-    store.seen
-      .all()
-      .pipe(
-        Effect.map((rows) =>
-          rows
-            .filter(
-              ({ value }) =>
-                isFollowed(value) && value.tag.cal === hashOf('cal', original.sourceId) && value.tag.id === original.id,
-            )
-            .map(({ key }) => keyText(key)),
-        ),
-      )
 
   interface Delete {
     key: EventKey
@@ -417,23 +203,6 @@ export function makeBlockEngine({
         yield* settle(key, answer, action.tag, sourceIds)
       }
       return null
-    })
-
-  /** What MyCal does after a write's answer, judged as a read is. */
-  const settle = (
-    key: EventKey,
-    answer: WriteAnswer,
-    tag: BlockTag | undefined,
-    sourceIds: ReadonlySet<string>,
-  ): Effect.Effect<void, StoreFailed> =>
-    Effect.gen(function* () {
-      if (answer.kind === 'done') return yield* checked(key, tag, sourceIds, answer.etag)
-      // Changed since the read: planned again from new reads, never sent again with a newer version.
-      if (answer.kind === 'conflict') return yield* dueAgain(key)
-      if (answer.kind === 'missing' && (yield* readBlock(key)).kind === 'gone') return yield* observe(key, 'removed')
-      if (answer.kind === 'refused') problems.add(`Blocks: a block could not be changed: ${answer.reason}`)
-      // No answer: read again soon. Again and again, and it shows in the sync line.
-      return yield* later(key, true)
     })
 
   /** Sends one delete. `maybe-sent` is kept until a read shows whether it went. */
@@ -555,7 +324,7 @@ export function makeBlockEngine({
       if (found !== null) deletes.push(found)
     }
     yield* guard(deletes, sourceIds)
-    startedAt.clear()
+    record.forgetStarts()
   })
 
   /** The answer to a hold, for the blocks it named: each is read again, and acted on only if nothing changed. */
@@ -594,41 +363,7 @@ export function makeBlockEngine({
         }
         yield* sendDelete({ key, tag: block.tag, reason: value.reason, etag: block.etag, observedAt: now() }, false)
       }
-      startedAt.clear()
-    })
-
-  /** Reads back a block just made: only the exact tag there makes it one of MyCal's. */
-  const confirmCreate = (key: EventKey, binding: Binding): Effect.Effect<void, BlockFailed | StoreFailed> =>
-    Effect.gen(function* () {
-      const back = yield* readBlock(key)
-      if (back.kind === 'managed' && bindsTo(back.tag, binding))
-        return yield* checked(key, back.tag, yield* sources, back.etag)
-      return yield* new BlockFailed({
-        message:
-          back.kind === 'unknown'
-            ? 'MyCal could not confirm the block yet. Check the calendar before you try again.'
-            : 'MyCal could not confirm the block. Check the calendar.',
-      })
-    })
-
-  const deleteIfStill = (key: EventKey, still: (block: BlockRead) => boolean): Effect.Effect<boolean, StoreFailed> =>
-    Effect.gen(function* () {
-      const block = yield* readBlock(key)
-      if (block.kind === 'gone') return true
-      if (block.kind === 'unknown' || !still(block)) return false
-      const answer = yield* io.write(key, { kind: 'delete' }, block.etag)
-      return answer.kind === 'done' || (yield* readBlock(key)).kind === 'gone'
-    })
-
-  const accountBlocks = (
-    accountId: string,
-  ): Effect.Effect<{ key: EventKey; tag: BlockTag; cals: ReadonlySet<string> }[], StoreFailed> =>
-    Effect.gen(function* () {
-      const ids = [...(yield* sources)].filter((sourceId) => sourceId.startsWith(`${accountId}/`))
-      const cals = new Set(ids.map((sourceId) => hashOf('cal', sourceId)))
-      return (yield* store.seen.all()).flatMap(({ key, value }) =>
-        value.status === 'managed' && cals.has(value.tag.cal) ? [{ key, tag: value.tag, cals }] : [],
-      )
+      record.forgetStarts()
     })
 
   const pass = Effect.gen(function* () {
@@ -701,121 +436,7 @@ export function makeBlockEngine({
         }),
       ),
 
-    move: (from, to, send) =>
-      locked(
-        Effect.gen(function* () {
-          yield* send
-          const blocks = yield* blocksOf(from)
-          if (blocks.length === 0) return
-          const sourceIds = yield* sources
-          const there = yield* io.readOriginal(to)
-          if (there.kind !== 'found' || there.uid === undefined || there.tagged) return
-          for (const text of blocks) {
-            const key = keyOf(text)
-            const block = yield* readBlock(key)
-            if (
-              block.kind !== 'managed' ||
-              block.tag.cal !== hashOf('cal', from.sourceId) ||
-              block.tag.id !== from.id ||
-              block.tag.uidh !== hashOf('uid', there.uid)
-            ) {
-              continue
-            }
-            const { uidh, mode } = block.tag
-            const tag = tagOf({ ...to, uidh, slot: there.slot, series: there.series, mode }, there.version)
-            const answer = yield* io.write(
-              key,
-              { kind: 'update', fields: blockFields(there.fields, mode), tag },
-              block.etag,
-            )
-            yield* settle(key, answer, tag, sourceIds)
-          }
-        }),
-      ),
-
-    create: (source, targetSourceId, mode) =>
-      locked(
-        Effect.gen(function* () {
-          if (source.sourceId === targetSourceId) {
-            return yield* new BlockFailed({ message: 'A block goes on another calendar than its event.' })
-          }
-          const facts = yield* io.readOriginal(source)
-          if (facts.kind !== 'found' || facts.uid === undefined) {
-            return yield* new BlockFailed({ message: 'MyCal could not read the event to block. Try again.' })
-          }
-          if (facts.tagged) return yield* new BlockFailed({ message: 'This event is a block itself.' })
-          const binding: Binding = {
-            ...source,
-            uidh: hashOf('uid', facts.uid),
-            slot: facts.slot,
-            series: facts.series,
-            mode,
-          }
-          const uid = randomUUID()
-          const answer = yield* io.create(
-            targetSourceId,
-            uid,
-            blockFields(facts.fields, mode),
-            tagOf(binding, facts.version),
-          )
-          if (answer.kind === 'later' || answer.kind === 'refused') {
-            return yield* new BlockFailed({ message: `The block was not made: ${answer.reason}` })
-          }
-          // Never sent again: a lost answer is read back, and a block not there may have been made and deleted.
-          yield* confirmCreate({ sourceId: targetSourceId, id: io.blockId(targetSourceId, uid) }, binding)
-        }),
-      ),
-
-    remove: (key, of) =>
-      locked(
-        Effect.gen(function* () {
-          const block = yield* readBlock(key)
-          if (
-            block.kind === 'managed' &&
-            of !== undefined &&
-            (block.tag.cal !== hashOf('cal', of.sourceId) ||
-              block.tag.id !== of.id ||
-              (of.uidh !== undefined && block.tag.uidh !== of.uidh))
-          ) {
-            return yield* new BlockFailed({ message: 'This block belongs to another event now. Nothing was deleted.' })
-          }
-          if (block.kind === 'unknown') {
-            return yield* new BlockFailed({ message: 'MyCal could not read the block. Try again.' })
-          }
-          if (block.kind === 'unmanaged') {
-            return yield* new BlockFailed({
-              message: `This event is no longer a block (${block.reason}). Delete it as an event if you mean to.`,
-            })
-          }
-          const tag = block.kind === 'managed' ? block.tag : undefined
-          const still = (again: BlockRead): boolean =>
-            again.kind === 'managed' && tag !== undefined && sameTagBinding(again.tag, tag)
-          if (!(yield* deleteIfStill(key, still))) {
-            return yield* new BlockFailed({ message: 'The block could not be deleted. Try again.' })
-          }
-          yield* observe(key, 'removed')
-        }),
-      ),
-
-    removeUntagged: (key) =>
-      locked(
-        Effect.gen(function* () {
-          const facts = yield* io.readBlock(key)
-          if (facts.kind === 'unknown') {
-            return yield* new BlockFailed({ message: 'MyCal could not read the block. Try again.' })
-          }
-          if (facts.kind === 'missing') return
-          if (!facts.ordinary || facts.stored !== undefined) {
-            return yield* new BlockFailed({
-              message: 'This event is no longer that block. Delete it as an event if you mean to.',
-            })
-          }
-          const answer = yield* io.write(key, { kind: 'delete' }, facts.etag)
-          if (answer.kind !== 'done' && (yield* io.readBlock(key)).kind !== 'missing') {
-            return yield* new BlockFailed({ message: 'The block could not be deleted. Try again.' })
-          }
-        }),
-      ),
+    ...makeActions({ io, store, record, locked }),
 
     held,
 
@@ -831,29 +452,6 @@ export function makeBlockEngine({
           yield* carryOut(choice)
           // What could not be read stays held. The same question again at once would explain nothing.
           return (yield* held).count
-        }),
-      ),
-
-    blocksFrom: (accountId) => accountBlocks(accountId).pipe(Effect.map((found) => askedOf(found))),
-
-    removeAccount: (accountId, deleteBlocks, remove) =>
-      locked(
-        Effect.gen(function* () {
-          let left = 0
-          if (deleteBlocks !== null) {
-            const found = yield* accountBlocks(accountId)
-            if (askedOf(found).batch !== deleteBlocks.batch) {
-              return yield* new BlockFailed({ message: 'The blocks of this account changed meanwhile. Try again.' })
-            }
-            for (const { key, cals } of found) {
-              // Each block is read again: still a block made from this account's events.
-              const gone = yield* deleteIfStill(key, (block) => block.kind === 'managed' && cals.has(block.tag.cal))
-              if (gone) yield* observe(key, 'removed')
-              else left += 1
-            }
-          }
-          yield* remove
-          return left
         }),
       ),
 
