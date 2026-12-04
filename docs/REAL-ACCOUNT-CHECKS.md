@@ -1,132 +1,309 @@
 # Checks with real accounts
 
-The end-to-end tests run MyCal against stand-ins for Google, iCloud CalDAV and macOS Calendar. They cannot show that real Google, real macOS prompts and real calendars behave the same. This list is what to try by hand, once, with an account where a mistake is acceptable. Each line says what to do and what should happen.
+The end-to-end tests run MyCal against stand-ins for Google, iCloud CalDAV and macOS Calendar. They cannot show that real Google, real iCloud and real macOS prompts behave the same. This list is what to try by hand. Each check has one action and one expected result. The sections are in the order of one sitting: each section uses what the sections before it set up.
 
-Use a throwaway calendar for anything that writes. Delete what you created when you are done.
+## Before you start
 
-## Direct iCloud Calendar
+Have these ready:
 
-Run this section only with approved scratch accounts and recipients. Earlier standalone probes confirmed discovery, ranged reads, conditional guest-free create, rename and delete, stale ETag refusal, and a single-occurrence rename. They also confirmed one iCloud-to-Google invitation and receipt of a Google-to-iCloud invitation. Those results and the user's report that it works are not signed-build results. The checks below remain open.
+- A Mac where a mistake is acceptable, with Homebrew and the `gh` command.
+- The DMG of the newest signed release. Do all checks in the signed, installed MyCal unless a check says otherwise.
+- A Google Cloud project with a client ID and a client secret.
+- A scratch Google account with two scratch calendars, and a second Google account. Call them A and B.
+- A scratch iCloud account with two scratch calendars, and a second iCloud account.
+- A phone with the scratch iCloud account in its Calendar app.
+- A browser with Google Calendar and iCloud.com open.
+- A tool that sends HTTP requests with your own tokens, such as `curl`, for the section "Blocks: what the providers answer".
 
-- [ ] **Connection:** create a MyCal app-specific password. Add the account in a signed build, verify owned and shared calendars, and confirm that an address outside `@icloud.com` works. Disconnect and confirm the local cache and credential are gone; revoke the password at Apple.
-- [ ] **Revocation and reconnect:** revoke while MyCal runs. Confirm that cached events remain, a permission refusal does not look like a revoked password, and reconnect restores the same calendar selections only for the original principal.
-- [ ] **Reads and reminders:** check an all-day event, a timed event across a clock change, rich notes, a meeting link, and a supported relative alarm. With the window closed, create an event far enough ahead to allow the background poll and check that its alert opens the right occurrence. Turn off notifications on a duplicate Mac calendar and check the result.
-- [ ] **Sync:** verify external creation, edits out of range, deletions, manual refresh and sleep/wake. For calendars that advertise sync, confirm that iCloud accepts the saved token after a restart, that expired tokens cause a complete reread, and that removing a series removes all its instances. Compare the same dates on iCloud.com and MyCal.
-- [ ] **Sync while the window has the focus:** keep the window in front for 30 minutes. Expected: iCloud answers each one-minute poll and does not refuse or slow down. Then change an event in Apple Calendar, switch to MyCal, and see the change within seconds.
-- [ ] **Offline writes:** queue a guest-free single create, edit, and delete on a scratch calendar. Quit and reopen without a connection. Reconnect and check that each safe change appears once. Make an external edit, add a guest, or revoke permission before reconnecting and check that MyCal leaves the remote version intact and reports the refusal. If the write response is lost, confirm that MyCal reads back first: it sends an edit or delete again only when the event is unchanged, and never sends a create again. Create an event offline, delete it on another device before MyCal confirms it, and check that it does not come back. Check that meetings never queue.
-- [ ] **Ordinary edits:** create, duplicate, drag, resize, rename and delete. Confirm that renaming leaves alarms and Apple fields alone; change a resource externally while an edit form is open and confirm that MyCal refuses the old edit. Undo a delete before it is sent. Change a location that has an Apple map pin and travel time. Confirm Calendar does not keep the old pin or travel details.
-- [ ] **Recurrence:** create a series in a named time zone before a clock change. Edit and delete an instance, move an instance into and out of the viewed range, and edit the whole series. Confirm that unrelated exceptions and unsupported rules remain intact.
-- [ ] **Imports and blocks:** import a guest-bearing file and a series with skipped dates. No guest should receive an invitation from the import. Make Busy and Details blocks in both directions between Google and direct iCloud; change and remove the originals.
-- [ ] **Organizer scheduling:** on a scratch owned calendar that permits scheduling, create, rename, reschedule, add and remove guests, and cancel a single meeting. Inspect the attendee copy and any messages. Verify what happens to previous replies and confirm recurring organizer changes are not offered.
-- [ ] **Attendee replies:** on a scratch owned calendar that permits replies, answer and re-answer all three ways for meetings organized by both Google and iCloud. Inspect the organizer's copy, both recurrence scopes, decline visibility, and calendar versus inbox delivery. A saved status alone is not enough.
-- [ ] **Move and calendar properties:** on a server that advertises MOVE, verify that a conditional move between two calendars preserves a guest-free single event and rejects an existing destination. Check Apple calendar colors and default alarms before enabling server-side changes.
+Write only to the scratch calendars. Delete what you created when you are done. Revoke the app-specific passwords at Apple.
 
-## Events
+## Install and first run
+
+Needs: the DMG, Homebrew, the Google Cloud project, Google account A.
+
+- [ ] **Newer release:** with an older release installed through Homebrew, start MyCal after a newer release is published. The line "A newer MyCal is out" shows the upgrade command.
+- [ ] **Google setup from Settings:** in Settings, Accounts, Google project, click "Change…", paste the client ID and secret, and click "Save and sign in". The browser opens at Google. After the sign-in, MyCal offers the account's calendars.
+- [ ] **Sign-in without the calendars:** add a Google account and untick the box for Calendar on Google's page. MyCal does not add the account and says to tick the box.
+- [ ] **Sign-in with the calendars:** sign in again with the box ticked. MyCal adds the account.
+- [ ] **An account that is no test user:** in a new profile, sign in to Google with a project in Testing and an account that is no test user. MyCal shows Google's answer and "Sign in again".
+- [ ] **Open at login:** turn on "Open at login, in the menu bar", log out and log in. MyCal is in the menu bar with no window.
+
+## Google: events and series
+
+Needs: Google account A in MyCal, its two scratch calendars, Google Calendar in the browser.
 
 - [ ] **Repeat, new:** create an event with Repeat "Every week". Google Calendar shows a weekly series.
-- [ ] **Repeat, custom:** create one with Custom, every 2 weeks, on Monday and Thursday, ending after 6 times. Google Calendar shows the same rule.
-- [ ] **Repeat, monthly:** create one with Custom, months, "On the third Wednesday" (or what the day offers). Google Calendar shows that rule.
-- [ ] **One occurrence:** drag one occurrence of a series and choose "This event". Only that one moves.
-- [ ] **Whole series:** rename a series and choose "All events". Every occurrence has the new name.
-- [ ] **Change the rule:** edit an occurrence, change Repeat, save. MyCal does not ask "This event or all events", and the whole series follows the new rule.
-- [ ] **Stop repeating:** edit an occurrence, choose "Does not repeat", save. One event is left.
-- [ ] **A rule MyCal cannot show:** in macOS Calendar make a series that repeats monthly on two weekdays, such as the first Monday and the first Tuesday. In MyCal the form shows "Custom, set elsewhere", and saving another change leaves the rule as it is.
-- [ ] **Move between calendars:** move an event to another calendar of the same account. It keeps its guests and meeting link.
-- [ ] **Only calendars on this Mac:** on a Mac where MyCal never asked for calendar access, in a downloaded build with no Google client: click "Not now", then "Connect calendars on this Mac". Wait 30 seconds before you click Allow in the macOS question. The calendars appear.
-- [ ] **A link to an event:** in a signed, installed MyCal, make a link to an event with a tool that knows its IDs (such as the command-line tool, #146, once there is one), quit MyCal, and run `open '<link>'` in Terminal. MyCal starts on that event with its details open. Do it again with the window closed and with it open.
-- [ ] **Places from Apple Maps:** in a signed, installed MyCal, open a new event and type a street of your town in Location. Places and their addresses drop down. Turn "Suggest places from Apple Maps" off in Settings, Events: only places of past events are left.
-- [ ] **Book a room:** with a Workspace account that has a room calendar added in Google Calendar, make an event, type the room's name under Rooms, check that Free or Busy matches Google Calendar, and save. Google Calendar shows the room booked. Edit the event and take the room off: it is no longer booked.
-- [ ] **A Workspace's rooms:** with a Workspace admin account, enable the Admin SDK API in the Google project, turn on "Rooms from your Workspace's list" in Settings, Events, and allow it in the browser. Rooms that you never added show under Rooms. With an account that is no admin, the same steps leave the rooms you added.
-- [ ] **Google setup from Settings:** in Settings, Accounts, Google project, click "Change…", paste the client ID and secret of a real project, and click "Save and sign in". The browser opens at Google, and after the sign-in the account's calendars are offered.
-- [ ] **A series on a Mac calendar:** repeat the first three checks on an iCloud calendar.
-- [ ] **A block of a Mac event:** block an iCloud event on a Google calendar. Drag the event two times, then change its time and its calendar in the form, then drag it again. The block follows each time. Do the same with an occurrence of an iCloud series and "All events": the block follows that occurrence.
-- [ ] **Block on two calendars at once:** "Block on…" an event, check a Google calendar as Busy and an iCloud calendar as Details, and save. One calendar shows "Busy", the other the title, place and notes. Open "Block on…" again: both are checked, each with its mode. Untick one and save: its block is gone and the other stays.
+- [ ] **Repeat, custom:** create an event with Custom, every 2 weeks, on Monday and Thursday, ending after 6 times. Google Calendar shows the same rule.
+- [ ] **Repeat, monthly:** create an event with Custom, months, "On the third Wednesday" (or what the day offers). Google Calendar shows that rule.
+- [ ] **One occurrence:** drag one occurrence of a series and choose "This event". Only that occurrence moves.
+- [ ] **Whole series:** rename a series and choose "All events". Each occurrence has the new name.
+- [ ] **Change the rule:** edit an occurrence, change Repeat, and save. MyCal does not ask "This event or all events", and the whole series follows the new rule.
+- [ ] **Stop repeating:** edit an occurrence, choose "Does not repeat", and save. One event is left.
 
-## Guests
+## Google: guests and invitations
 
-- [ ] **Invite:** create an event with one of your own other addresses as guest and choose Send. The invitation arrives.
-- [ ] **Do not send:** change the time and choose "Don't send". No mail arrives; the guest's calendar still shows the new time.
-- [ ] **Answers stay:** accept as the guest, then remove another guest in MyCal. The first guest is still "Yes".
-- [ ] **Delete:** delete the event and choose Send. The guest gets a cancellation.
-- [ ] **An event someone else organizes:** an invitation from your other account cannot be dragged or edited in MyCal. With "Guests can modify event" on at the organizer, the popover says guests can change it in Google Calendar, and a try to drag says so too.
-- [ ] **Answer an invitation:** answer Yes, Maybe and "No, with a note…" to an invitation from your other account. The organizer sees each answer and the note.
+Needs: Google accounts A and B, the mailbox of each.
 
-## Notifications
+- [ ] **Invite:** as A, create an event with B as guest and choose Send. The invitation arrives.
+- [ ] **Do not send:** change the time and choose "Don't send". No mail arrives. B's calendar shows the new time.
+- [ ] **Answers stay:** accept as B, then remove another guest in MyCal. B is still "Yes".
+- [ ] **Move between calendars:** move an event with a guest and a meeting link to another calendar of the same account. It keeps its guests and its meeting link.
+- [ ] **Delete:** delete the event and choose Send. B gets a cancellation.
+- [ ] **An event someone else organizes:** as B, invite A. In MyCal, A cannot drag or edit the event.
+- [ ] **Guests can modify:** turn on "Guests can modify event" at the organizer. The popover says that guests can change the event in Google Calendar. A try to drag says the same.
+- [ ] **Answer an invitation:** answer Yes, then Maybe, then "No, with a note…" to an invitation from B. B sees each answer and the note.
 
-- [ ] **They reach the screen:** Settings > Notifications > "Send a test". A notification named MyCal shows. If not, "macOS settings" opens the place to allow it.
-- [ ] **Before a call:** make an event with a Meet link that starts in three minutes, with no alert. One minute before the start a notification shows; its Join button opens the call.
-- [ ] **Permission:** the first notification makes macOS ask whether MyCal may show notifications.
-- [ ] **On time:** set an alert 1 minute before an event that starts in 3 minutes. The notification comes at that minute, not later.
-- [ ] **Join:** an event with a Meet or Zoom link has a Join button on its notification; it opens the meeting.
-- [ ] **Click:** a click on the notification opens MyCal on the event, with its details next to it.
-- [ ] **No window:** close MyCal's window (it stays in the menu bar) and repeat "On time".
-- [ ] **Mac calendar:** an event on an iCloud calendar with an alert notifies once from MyCal. If macOS Calendar also notifies, turn that calendar's notifications off in MyCal and check that MyCal stays quiet.
+## Direct iCloud: connection and sync
+
+Needs: the scratch iCloud account, an app-specific password for MyCal, iCloud.com in the browser, the phone.
+
+Probes made with scripts outside MyCal confirmed these: discovery, ranged reads, a conditional create, rename and delete of an event without guests, the refusal of an old ETag, the rename of one occurrence, one invitation from iCloud to Google, and the receipt of one invitation from Google to iCloud. No check in this section or the next was done in a signed build.
+
+- [ ] **Add the account:** create an app-specific password and add the account. Its own calendars and the calendars shared with it show.
+- [ ] **Another address:** add an Apple Account whose address is not at `@icloud.com`. It connects.
+- [ ] **Revoked password:** revoke the password at Apple while MyCal runs. The stored events stay, and MyCal says that the password no longer works.
+- [ ] **Reconnect:** connect again with a new password. The same calendars are shown and hidden as before.
+- [ ] **Reconnect with another account:** in the reconnect step, give the second iCloud account. MyCal refuses it.
+- [ ] **Permission refusal:** change an event on a calendar that is shared with you as read-only. MyCal reports a refusal and does not say that the password is revoked.
+- [ ] **Disconnect:** remove the account. Its stored events and its password are gone from this Mac. Then add it again for the next sections.
+- [ ] **All-day event:** make an all-day event on iCloud.com. MyCal shows it on the same day.
+- [ ] **Clock change:** make a timed event on the day after a clock change. MyCal shows the same local time as iCloud.com.
+- [ ] **Notes and link:** make an event with formatted notes and a meeting link. MyCal shows the notes and the link.
+- [ ] **Alert:** make an event with an alert 10 minutes before. MyCal notifies at that time.
+- [ ] **Alert with no window:** close the window. On the phone, make an event with an alert that starts in 15 minutes. The notification shows, and a click opens that event.
+- [ ] **A change out of range:** on iCloud.com, change an event in a month that MyCal does not show. Go to that month. MyCal shows the change.
+- [ ] **A delete elsewhere:** delete an event on iCloud.com. It goes from MyCal.
+- [ ] **A series removed:** delete a whole series on iCloud.com. All its occurrences go from MyCal.
+- [ ] **Refresh by hand:** change an event on iCloud.com and press `⌘R`. The change shows.
+- [ ] **Saved sync token:** restart MyCal and change one event on iCloud.com. The change shows, and iCloud accepts the saved token.
+- [ ] **Expired sync token:** leave MyCal closed until iCloud refuses the token. MyCal reads the calendar again in full and shows the same events as iCloud.com.
+- [ ] **Compare:** compare one week with many events on iCloud.com and in MyCal. They show the same events.
+
+## Direct iCloud: writes, series and scheduling
+
+Needs: the section before, the second iCloud account, Google account B for mixed meetings, Apple Calendar on the Mac or the phone.
+
+- [ ] **Ordinary edits:** create, duplicate, drag, resize, rename and delete an event. iCloud.com shows each change.
+- [ ] **Rename keeps the rest:** rename an event that has an alarm made in Apple Calendar. The alarm and the other Apple fields stay.
+- [ ] **A change during an edit:** open the edit form, change the event on iCloud.com, then save in MyCal. MyCal refuses the old edit.
+- [ ] **Map pin:** change the location of an event that has an Apple map pin and travel time. Apple Calendar does not keep the old pin or the old travel time.
+- [ ] **Undo a delete:** on a Google and on an iCloud calendar, delete an event and click "Undo". The event is back, and the provider's web calendar never lost it.
+- [ ] **A delete that is not undone:** delete the event again and quit MyCal within 5 seconds. The event is gone at the provider.
+- [ ] **Offline writes:** without a connection, create, edit and delete events without guests. Quit, reopen, then connect. Each change appears one time on iCloud.com.
+- [ ] **Offline, changed elsewhere:** edit an event offline, change it on iCloud.com, then connect. iCloud keeps its version, and MyCal reports the refusal.
+- [ ] **Offline, guest added elsewhere:** edit an event offline, add a guest to it on iCloud.com, then connect. iCloud keeps its version, and MyCal reports the refusal.
+- [ ] **Offline, permission removed:** edit an event offline on a shared calendar, make the share read-only, then connect. MyCal reports the refusal.
+- [ ] **Lost answer:** cut the connection immediately after a save, so that the answer is lost. After the connection returns, each edit and delete is there one time, and no create is there twice.
+- [ ] **Created offline, deleted elsewhere:** create an event offline. Delete it on another device before MyCal confirms it. It does not come back.
+- [ ] **Meetings do not queue:** without a connection, change an event that has guests. MyCal does not queue the change.
+- [ ] **A series across a clock change:** create a weekly series in a named time zone that starts before a clock change. The occurrences after the change are at the same local time.
+- [ ] **Edit one occurrence:** rename one occurrence. Only that occurrence changes on iCloud.com.
+- [ ] **Delete one occurrence:** delete one occurrence. The other occurrences stay.
+- [ ] **Move an occurrence out of view:** move one occurrence to a week that is not shown, then back. It shows one time, at the right place.
+- [ ] **Edit the whole series:** rename the series with "All events". The changed occurrence and the deleted occurrence stay as they were.
+- [ ] **A rule MyCal cannot show:** change an event of a series with a rule that MyCal's form cannot show. The rule on iCloud.com is the same after the save.
+- [ ] **Organizer, create:** on a calendar that permits scheduling, create a meeting with one guest. The guest gets the invitation.
+- [ ] **Organizer, rename and reschedule:** rename the meeting, then change its time. The guest's copy shows each change.
+- [ ] **Organizer, guests:** add a second guest, then remove the first. The first guest gets a cancellation.
+- [ ] **Organizer, earlier answers:** let the guest accept, then change the time. Note what happens to the answer.
+- [ ] **Organizer, cancel:** delete the meeting. The guest gets a cancellation.
+- [ ] **Organizer, series:** open a recurring meeting that you organize. MyCal does not offer organizer changes for it.
+- [ ] **Answer, organizer on Google:** answer Yes, then Maybe, then No to a meeting that B organizes. B's copy shows each answer.
+- [ ] **Answer, organizer on iCloud:** do the same for a meeting that the second iCloud account organizes. The organizer's copy shows each answer.
+- [ ] **Answer, a series:** answer for one occurrence, then for the whole series. The organizer's copy shows each scope.
+- [ ] **Decline:** decline a meeting. Note whether the event stays visible and whether the organizer gets the answer in the calendar or in the inbox.
+- [ ] **Move between calendars:** move an event without guests between the two scratch calendars. It is on the new calendar with the same content, and not on the old one.
+- [ ] **Move to a taken place:** move an event to a calendar that already has a resource with the same name. iCloud refuses, and both events stay.
+- [ ] **Calendar properties:** note the colors and default alarms that iCloud gives for each calendar. Compare them with Apple Calendar before MyCal changes them on the server.
 
 ## Sync
 
-- [ ] **A change elsewhere:** with MyCal open and untouched, add an event in Google Calendar on the web. It appears in MyCal within about a minute.
-- [ ] **A change in macOS Calendar:** add an event to an iCloud calendar in Calendar. It appears in MyCal within seconds. Add a calendar there; it appears in MyCal's sidebar.
-- [ ] **Without a connection:** turn Wi-Fi off, move an event, turn Wi-Fi on. The event is marked as not saved, then saved; Google Calendar shows the new time.
-- [ ] **Signed out:** remove MyCal's access at [myaccount.google.com/connections](https://myaccount.google.com/connections). Within a minute or two MyCal shows "MyCal is signed out of …" above the calendar. "Sign in again" brings the account back.
+Needs: Google account A and the scratch iCloud account in MyCal, the browser, the phone.
 
-## Blocks that follow their event
+- [ ] **A change in Google:** with MyCal open and untouched, add an event in Google Calendar in the browser. It appears in MyCal within about a minute.
+- [ ] **A change in iCloud:** with MyCal in the background, add an event on iCloud.com. It appears in MyCal within about five minutes.
+- [ ] **Sync on focus, Google:** leave MyCal in the background for 10 minutes. Change an event in Google Calendar and click MyCal's window. The change shows within a few seconds, without `⌘R`.
+- [ ] **Sync on focus, iCloud:** leave MyCal in the background for 10 minutes. Change an event in the phone's Calendar app and click MyCal's window. The change shows within a few seconds, without `⌘R`.
+- [ ] **Many switches:** switch to MyCal and away 10 times in one minute. Google and iCloud refuse no request, and MyCal shows no sync error.
+- [ ] **Window in front for 30 minutes:** keep the window in front for 30 minutes. iCloud answers each one-minute poll and does not refuse or become slower.
+- [ ] **Without a connection:** turn Wi-Fi off, move a Google event, and turn Wi-Fi on. MyCal marks the event as not saved, then as saved. Google Calendar shows the new time.
+- [ ] **Sleep and wake:** put the Mac to sleep, change an event at each provider, and wake the Mac. Both changes show.
+- [ ] **Signed out:** remove MyCal's access at [myaccount.google.com/connections](https://myaccount.google.com/connections). Within about two minutes MyCal shows "MyCal is signed out of …" above the calendar.
+- [ ] **Sign in again:** click "Sign in again". The account is back.
 
-Do these before the engine runs against calendars that matter. They decide which answers count as "deleted" or "cancelled" in `src/main/engine/reads.ts`. Where an answer differs from what is written here, change the classification there and the test that records the answer, and treat the answer as unknown until then. Use scratch calendars and a scratch second account.
+## Blocks: what the providers answer
+
+Needs: the HTTP tool with tokens for Google accounts A and B and for both iCloud accounts, the scratch calendars. Only the checks that name a block need MyCal.
+
+Do these before the block engine runs against calendars that matter. The answers decide what counts as "deleted" or "cancelled" in `src/main/engine/reads.ts`. Write each answer on its "Answer:" line. Where an answer differs from the expected one, change the classification and the test that records the answer. Treat the answer as unknown until then.
 
 **Google**
 
-- [ ] **Cancelled and deleted:** `GET` an occurrence that was cancelled, an event that was deleted, and an event whose organizer (the second account) cancelled it. Expected: `200` with `"status": "cancelled"`, or `410`. Note which, and whether a cancelled occurrence still carries `originalStartTime` and `iCalUID`.
-- [ ] **Lost access:** share a calendar from the second account, read an event on it, then stop sharing. `GET` the event again. Expected: `404`, which MyCal treats as unknown, never as deleted. Make an event private and check what the other account sees.
-- [ ] **Moved:** move an event to another calendar in Google Calendar. Check that it keeps its ID, and what `GET` on the old calendar returns. MyCal does not relink such a move: the block should be deleted only if the old calendar says cancelled.
-- [ ] **A series moves:** block one occurrence of a weekly series, then move the whole series half an hour in Google Calendar. `GET` the old occurrence's ID. It must not read as cancelled (`200` with `"status": "cancelled"`) while the meetings go on; if it does, MyCal would delete the block, and `googleOriginalFacts` needs a fix first.
-- [ ] **Versions:** `PATCH` and `DELETE` with an `If-Match` of an old `etag`. Expected: `412`.
-- [ ] **Delete from MyCal:** delete a blocked event in MyCal: the event and its blocks go. Decline a whole series of which you accepted one occurrence separately, with blocks on both: only the declined occurrence's block goes.
+- [ ] **Cancelled occurrence:** cancel one occurrence of a series, then `GET` its ID. Expected: `200` with `"status": "cancelled"`, or `410`. Note which, and whether the answer has `originalStartTime` and `iCalUID`.
+  - Answer:
+- [ ] **Deleted event:** delete a single event, then `GET` its ID. Expected: `200` with `"status": "cancelled"`, or `410`.
+  - Answer:
+- [ ] **Cancelled by the organizer:** as B, cancel a meeting that A is invited to. As A, `GET` the event. Expected: `200` with `"status": "cancelled"`, or `410`.
+  - Answer:
+- [ ] **Whole series deleted:** block one occurrence of a weekly series, then delete the whole series in Google Calendar. `GET` the occurrence's ID and the series' ID. Note for each: `200` with `"status": "cancelled"`, `404` or `410`. MyCal removes the block only for `200` with `"status": "cancelled"`.
+  - Answer:
+- [ ] **Lost access:** share a calendar from B, read an event on it as A, then stop the share. `GET` the event again as A. Expected: `404`, which MyCal treats as unknown and not as deleted.
+  - Answer:
+- [ ] **Private event:** as B, make an event on the shared calendar private. Note what A's `GET` shows.
+  - Answer:
+- [ ] **Moved:** move an event to another calendar in Google Calendar. Note whether it keeps its ID and what `GET` on the old calendar answers. MyCal must delete the block only if the old calendar says cancelled.
+  - Answer:
+- [ ] **A series moves:** block one occurrence of a weekly series, then move the whole series by half an hour in Google Calendar. `GET` the old occurrence's ID. Expected: not `200` with `"status": "cancelled"`. If it is, MyCal deletes the block while the meetings continue, and `googleOriginalFacts` needs a fix first.
+  - Answer:
+- [ ] **Old version, change:** `PATCH` an event with an `If-Match` of an old `etag`. Expected: `412`.
+  - Answer:
+- [ ] **Old version, delete:** `DELETE` an event with an `If-Match` of an old `etag`. Expected: `412`.
+  - Answer:
 - [ ] **Untag:** `PATCH` a block with its private extended properties set to `null`. Expected: the `mycal-*` keys are gone and the other keys stay. "Keep them" relies on this.
-- [ ] **Who sees the tag:** on a calendar shared with the second account, check what the second account sees of the block's private extended properties, in Google Calendar and through the API. The tag holds no address, only hashes and IDs.
+  - Answer:
+- [ ] **Who sees the tag:** put a block on a calendar that is shared with B. Note what B sees of the block's private extended properties, in Google Calendar and through the API.
+  - Answer:
 
 **iCloud**
 
-- [ ] **Tag kept:** edit a block's title in Apple Calendar on the Mac and on iCloud.com. Check that every `X-MYCAL-*` property is still on the event. If one is gone, MyCal should treat the block as unmanaged and leave it alone.
-- [ ] **Organizer cancels:** have the second account cancel a meeting the scratch account is invited to. Check what the attendee's resource looks like after the cancel (gone, or `STATUS:CANCELLED`).
-- [ ] **Lost access:** stop sharing a calendar with the scratch account. Check whether `GET` on an event there gives a plain `404` while the calendar is still listed. If it does not, a `404` on a listed calendar means "deleted", and `originalFacts` in `providers/icloud/client.ts` can say so again (today it says unknown, so blocks of iCloud events deleted outside MyCal stay).
-- [ ] **Who sees the tag:** share the block's calendar, and export it as `.ics`. Note whether the sharee and the export show the `X-MYCAL-*` properties.
+- [ ] **Tag kept, Mac:** edit a block's title in Apple Calendar on the Mac. Expected: each `X-MYCAL-*` property is still on the event.
+  - Answer:
+- [ ] **Tag kept, iCloud.com:** edit a block's title on iCloud.com. Expected: each `X-MYCAL-*` property is still on the event.
+  - Answer:
+- [ ] **Tag kept, iPhone:** edit a block's title in the Calendar app on the phone. Expected: each `X-MYCAL-*` property is still on the event. If one is gone, MyCal stops following that block.
+  - Answer:
+- [ ] **Organizer cancels:** as the second account, cancel a meeting that the scratch account is invited to. Note what the attendee's resource is after that: gone, or `STATUS:CANCELLED`.
+  - Answer:
+- [ ] **Lost access:** stop the share of a calendar with the scratch account. Note whether `GET` on an event there gives a plain `404` while the calendar is still listed. If it does not, `originalFacts` in `providers/icloud/client.ts` can read a `404` on a listed calendar as deleted. Today it reads it as unknown, so a block stays when its iCloud event is deleted outside MyCal.
+  - Answer:
+- [ ] **Who sees the tag, share:** share the block's calendar with the second account. Note whether that account sees the `X-MYCAL-*` properties.
+  - Answer:
+- [ ] **Who sees the tag, export:** export the block's calendar as `.ics`. Note whether the file has the `X-MYCAL-*` properties.
+  - Answer:
 - [ ] **No overwrite:** `PUT` with `If-None-Match: *` to a resource name that exists. Expected: `412`.
+  - Answer:
+- [ ] **Old ETag, change:** read a block's ETag, edit the block in Apple Calendar, then `PUT` with `If-Match` and the old ETag. Expected: `412`, and the edit from Apple Calendar stays.
+  - Answer:
+- [ ] **Old ETag, delete:** do the same with `DELETE`. Expected: `412`, and the event stays.
+  - Answer:
 
-**MyCal**
+## Blocks: MyCal follows
 
-- [ ] **Follow:** block a Google event on an iCloud calendar and an iCloud event on a Google calendar, both as Busy. Move each original in the provider's own app. Within about 5 minutes (iCloud) or 1 minute (Google), the block moves.
-- [ ] **Cancel and decline:** have the organizer cancel a meeting that has a block. The block goes. Decline another; its block goes, and accepting again does not bring it back.
-- [ ] **Two laptops:** make a Details block on one laptop and close it. Move the original on the other; the block follows from there.
-- [ ] **Edit the block:** change a block's title in the provider's app. MyCal puts it back at the next check.
-- [ ] **Guard:** block 12 events on a scratch calendar, then delete all 12 originals at once in the provider's app. MyCal asks before it deletes. "Keep them" leaves 12 plain events.
+Needs: Google account A and the scratch iCloud account in MyCal, account B, a second laptop with MyCal for one check.
+
+- [ ] **Block on two calendars:** open "Block on…" for an event, check a Google calendar as Busy and an iCloud calendar as Details, and save. One calendar shows "Busy". The other shows the title, the place and the notes.
+- [ ] **The dialog remembers:** open "Block on…" again. Both calendars are checked, each with its mode.
+- [ ] **Untick one:** untick one calendar and save. Its block is gone and the other block stays.
+- [ ] **Follow, Google to iCloud:** block a Google event on an iCloud calendar as Busy. Move the original in Google Calendar. The block moves within about 1 minute.
+- [ ] **Follow, iCloud to Google:** block an iCloud event on a Google calendar as Busy. Move the original in Apple Calendar. The block moves within about 5 minutes.
+- [ ] **Organizer cancels:** as B, cancel a meeting that has a block. The block goes.
+- [ ] **Decline:** decline a meeting that has a block. The block goes, and it does not come back when you accept again.
+- [ ] **Delete in MyCal:** delete a blocked event in MyCal. The event and its blocks go.
+- [ ] **Decline a series:** accept one occurrence of a series on its own, block that occurrence and one more, then decline the whole series. Only the block of the declined occurrence goes.
+- [ ] **Whole series deleted:** after the probe "Whole series deleted", wait for MyCal's next check. Note whether the block of the occurrence goes. If it stays, `googleOriginalFacts` does not see this delete.
+  - Answer:
+- [ ] **iCloud, one occurrence deleted:** block two occurrences of an iCloud series. Delete one of the two in Apple Calendar. Its block goes and the other block stays.
+- [ ] **iCloud, a series moves:** move that whole series by half an hour in Apple Calendar. The block that is left stays.
+- [ ] **Two laptops:** make a Details block on one laptop and close MyCal there. Move the original on the other laptop. The block follows from there.
+- [ ] **Edit the block:** change a block's title in the provider's app. MyCal puts the title back at the next check.
+- [ ] **Guard:** block 12 events on a scratch calendar, then delete all 12 originals together in the provider's app. MyCal asks before it deletes.
+- [ ] **Keep them:** answer "Keep them". 12 plain events stay.
 - [ ] **Remove an account:** remove an account that has a block of one of its events. MyCal asks, with Keep as the default.
 
-## Suggestions and other calendars
+## Notifications
 
-- [ ] **Google contacts:** after the steps in the README (People API and three scopes), turn on "Suggest guests from Google contacts". The browser opens once per account. Typing a few letters of a contact's name in the guest field suggests them.
-- [ ] **Contacts on this Mac:** turn on "Suggest guests from Contacts on this Mac". macOS asks for access once. A contact that is only on this Mac is suggested.
-- [ ] **A colleague's calendar:** under People, type the address of someone whose calendar is shared with you. Their events show. Type someone whose calendar is not shared: only "Busy" shows.
-- [ ] **A calendar from a link:** in Google Calendar, copy a calendar's "Secret address in iCal format" and add it with "Add an account", "A calendar from a link". Its events show, a series included, at the right local times.
-- [ ] **Copies:** an invitation that is on two of your calendars shows as one stack in the week view, and as one bar with two stripes in the month view.
+Needs: Google account A in MyCal, a Mac where MyCal has not asked for notifications yet.
 
-## The app itself
+- [ ] **Permission:** send the first notification with Settings > Notifications > "Send a test". macOS asks whether MyCal may show notifications.
+- [ ] **They reach the screen:** allow it and click "Send a test" again. A notification named MyCal shows. If it does not, "macOS settings" opens the place to allow it.
+- [ ] **On time:** set an alert 1 minute before an event that starts in 3 minutes. The notification comes at that minute.
+- [ ] **Before a call:** make an event with a Meet link that starts in 3 minutes, with no alert. One minute before the start a notification shows, and its Join button opens the call. Do it one more time with a Zoom link.
+- [ ] **Click:** click a notification. MyCal opens on the event, with its details next to it.
+- [ ] **No window:** close MyCal's window and do "On time" again. The notification comes at that minute.
 
-- [ ] **Newer release:** with an older release installed, start MyCal after a newer one is published. The line "A newer MyCal is out" shows; "See the release" opens its page. "Later" hides it.
-- [ ] **Import to Google:** import an `.ics` file with a single event, a weekly series that leaves a day out, and an event with guests. The events are on the calendar, the series skips that day, no guest is on the copies and nobody got an email. Import the same file again: MyCal names all of them as already there. Choose "Import them again": each event is there twice.
-- [ ] **Import to a calendar on this Mac:** the same file into an iCloud calendar. The series is there and skips the day it leaves out.
-- [ ] **Open from Finder:** in a release build, right-click an `.ics` file → Open With → MyCal. MyCal comes to the front with the import dialog, also when it was not running.
-- [ ] **Homebrew:** `HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew install --cask ahmedelgabri/tap/mycal` installs the newest release, and the app then shows the upgrade command when a newer one is out.
-- [x] **Signed release:** download the DMG of a release made after the signing secrets were set. It opens without the "unverified developer" warning; `spctl --assess --type execute -vv /Applications/MyCal.app` says "Notarized Developer ID".
-- [ ] **Permissions under the hardened runtime:** in that build, "Connect calendars on this Mac" still brings the macOS question and the calendars show; the same for Contacts in Settings.
-- [x] **Keychain after an update:** install the next signed release over it. macOS does not ask for the login password again.
-- [ ] **Year view:** press `Y`. Each day shows up to three dots, one per calendar color; scrolling goes on into the next year, and its dots appear when the scroll stops.
-- [ ] **Command menu:** `⌘K`, type "next friday", press Enter. The view goes there. Type "contacts" and pick "Suggest guests from Contacts on this Mac": macOS asks for Contacts as from Settings; refuse, and Settings opens at the switch saying so. Type "mycal" and pick Install: macOS asks for your password.
-- [ ] **Debug info:** Help > Copy Debug Info, paste it somewhere. It has no event title, calendar name or mail address.
-- [ ] **⌘Q to the menu bar:** in a signed, installed MyCal, press `⌘Q`. The window closes and the Dock icon goes; the menu bar icon stays. Open MyCal from it: the window and the Dock icon are back. "Quit MyCal Completely" ends MyCal from each place: the menu bar icon's menu, the app menu and the Dock icon's menu.
-- [ ] **Next event in the menu bar:** with an event later today, the menu bar icon shows "Title in N min", one minute less each minute. Its menu lists today's events; pick one: the window opens on it. Choose "Hide from menu bar" for that calendar: the title and the menu leave it out. Set Settings, General, Days in the menu to 3 days: the menu has a heading for each day with events, drawn by macOS as a section heading.
-- [ ] **The mycal command:** in a signed, installed MyCal without Homebrew, Settings, General, click Install…: macOS asks for your password, and `mycal events` in a new Terminal lists today, each calendar's name on its color. Quit MyCal completely and run `mycal next`: MyCal starts in the menu bar, with no window, and answers. Remove… takes `mycal` away. Installed with Homebrew, the row says so and has no button.
-- [ ] **Open at login:** turn on "Open at login, in the menu bar", log out and in. MyCal is in the menu bar with no window.
-- [ ] **Undo a delete:** delete an event and click "Undo": it is back, and Google Calendar in the browser never lost it. Delete it again and quit MyCal within 5 seconds: the event is gone in Google Calendar.
-- [ ] **Account flow, as the first run:** in a new profile, pick "Calendars on this Mac" and click Don't Allow in the macOS prompt. MyCal says where to allow it. Allow MyCal in System Settings and come back: the step moves on by itself to the calendars found. Do the same for Google with a project in Testing and an account that is no test user: MyCal shows Google's answer and "Sign in again".
-- [ ] **Real sunrise and sunset:** in a signed build, turn on "Real sunrise and sunset" in Settings, Appearance. macOS asks for the location once, with MyCal's name. Allow it: the sky is dark after the real sunset, and MyCal is on in System Settings, Location Services. Start MyCal again: no question, and the sky is still right. Switch MyCal off and on there: the switch stays where you put it. Then switch it off and start MyCal: its switch is off and the sky is on its fixed hours. Turn it on in MyCal: macOS does not ask again, and MyCal says to allow it in Location Services, with a button that opens that page.
-- [ ] **Sign-in without the calendars:** add a Google account and untick the box for Calendar on Google's page. MyCal does not add the account and says to tick the box. Sign in again with the box ticked: the account is added.
+## Menu bar, `⌘Q` and the `mycal` command
+
+Needs: the signed MyCal installed without Homebrew, an event later today, Terminal.
+
+- [ ] **`⌘Q`:** press `⌘Q`. The window closes and the Dock icon goes. The menu bar icon stays.
+- [ ] **Open from the menu bar:** open MyCal from the menu bar icon. The window and the Dock icon are back.
+- [ ] **Quit completely:** choose "Quit MyCal Completely" from the menu bar icon's menu, then from the app menu, then from the Dock icon's menu. Each one ends MyCal.
+- [ ] **Next event:** with an event later today, look at the menu bar icon. It shows "Title in N min", one minute less each minute.
+- [ ] **Today's events:** open the icon's menu and pick an event. The window opens on that event.
+- [ ] **Hide from menu bar:** choose "Hide from menu bar" for that calendar in the sidebar. The title and the menu leave its events out.
+- [ ] **Days in the menu:** set Settings, General, "Days in the menu" to 3 days. The menu has a heading for each day with events, and macOS draws it as a section heading.
+- [ ] **Install the command:** in Settings, General, click "Install…". macOS asks for your password.
+- [ ] **Install from the command menu:** click "Remove…", press `⌘K`, type "mycal" and pick Install. macOS asks for your password.
+- [ ] **`mycal events`:** run `mycal events` in a new Terminal window. It lists today's events, each calendar's name on its color.
+- [ ] **`mycal next` with MyCal quit:** quit MyCal completely and run `mycal next`. MyCal starts in the menu bar with no window, and the command answers.
+- [ ] **`mycal next` after login:** with "Open at login" on, log out and log in, then run `mycal next` immediately. It answers within a few seconds with the right event.
+- [ ] **`mycal open`:** run `mycal events --json`, copy the `link` of one event, and run `mycal open '<link>'`. MyCal comes to the front on that event with its details open.
+- [ ] **Remove the command:** click "Remove…". `mycal` is no longer found in a new Terminal window.
+- [ ] **Installed with Homebrew:** install MyCal with Homebrew and open Settings, General. The row says that Homebrew installed the command and has no button.
+
+## Other calendars and suggestions
+
+Needs: Google account A, a Workspace account with a room calendar, a Workspace admin account, the People API with the three scopes from the README, a contact that is only on this Mac.
+
+- [ ] **A colleague's calendar, shared:** under People, type the address of a person whose calendar is shared with you. Their events show.
+- [ ] **A colleague's calendar, not shared:** type the address of a person whose calendar is not shared with you. Only "Busy" shows.
+- [ ] **A calendar from a link:** in Google Calendar, copy a calendar's "Secret address in iCal format". Add it with "Add an account", "A calendar from a link". Its events show at the right local times, a series included.
+- [ ] **Copies:** look at an invitation that is on two of your calendars. It shows as one stack in the week view and as one bar with two stripes in the month view.
+- [ ] **Google contacts:** turn on "Suggest guests from Google contacts". The browser opens one time for each account. A few letters of a contact's name in the guest field suggest that contact.
+- [ ] **Contacts on this Mac:** turn on "Suggest guests from Contacts on this Mac". macOS asks for access one time. MyCal suggests a contact that is only on this Mac.
+- [ ] **Contacts refused:** on a Mac that has not answered the question, press `⌘K`, type "contacts", pick "Suggest guests from Contacts on this Mac", and refuse. Settings opens at the switch and says that macOS refused.
+- [ ] **Book a room:** with the Workspace account, make an event and type the room's name under Rooms. Free or Busy is the same as in Google Calendar. Save. Google Calendar shows the room as booked.
+- [ ] **Release a room:** edit the event and remove the room. Google Calendar no longer shows the room as booked.
+- [ ] **A Workspace's rooms, admin:** with the admin account, enable the Admin SDK API in the Google project. Turn on "Rooms from your Workspace's list" in Settings, Events, and allow it in the browser. Rooms that you never added show under Rooms.
+- [ ] **A Workspace's rooms, no admin:** do the same with an account that is no admin. Only the rooms that you added show.
+- [ ] **Places from Apple Maps:** open a new event and type a street of your town in Location. Places and their addresses drop down.
+- [ ] **Places switched off:** turn off "Suggest places from Apple Maps" in Settings, Events. Only places of past events show.
+
+## Import and files
+
+Needs: Google account A and the scratch iCloud account in MyCal, an `.ics` file with a single event, a weekly series that leaves one day out, and an event with guests. Use your own other addresses as the guests.
+
+- [ ] **Import:** import the file into a Google calendar, then into an iCloud calendar. Each calendar has the events, and the series skips the day.
+- [ ] **No guests:** look at the copies and at the guests' mailboxes. No copy has a guest, and no guest got an invitation.
+- [ ] **Import again:** import the same file into the same calendar. MyCal names all the events as already there.
+- [ ] **A second copy:** choose "Import them again". Each event is there two times.
+- [ ] **Open from Finder:** quit MyCal. Right-click an `.ics` file, choose Open With, then MyCal. MyCal starts and comes to the front with the import dialog.
+
+## macOS: location, event links, debug info
+
+Needs: the signed, installed MyCal, System Settings, Terminal, the `mycal` command.
+
+- [ ] **Location question:** turn on "Real sunrise and sunset" in Settings, Appearance. macOS asks for the location one time, with MyCal's name.
+- [ ] **Location allowed:** allow it. The sky is dark after the real sunset, and MyCal is on in System Settings, Location Services.
+- [ ] **Location after a restart:** start MyCal again. macOS does not ask, and the sky is still right.
+- [ ] **Location off and on in System Settings:** switch MyCal off and on in Location Services. MyCal's switch stays where you put it.
+- [ ] **Location off at the start:** switch MyCal off in Location Services and start MyCal. Its switch is off, and the sky is on its fixed hours.
+- [ ] **Location refused:** turn the switch on in MyCal. macOS does not ask again. MyCal says to allow it in Location Services, with a button that opens that page.
+- [ ] **A link to an event:** copy a `link` from `mycal events --json`, quit MyCal, and run `open '<link>'` in Terminal. MyCal starts on that event with its details open.
+- [ ] **A link, MyCal running:** run `open '<link>'` with the window closed, then with the window open. Each time MyCal shows that event.
+- [ ] **Debug info:** choose Help > Copy Debug Info and paste the text. It has no event title, no calendar name and no mail address.
+
+## Calendars on this Mac (ends on 1 January 2027)
+
+Needs: macOS Calendar with an iCloud calendar, a Google calendar in MyCal for the block check. Each check here uses calendars that MyCal reads through macOS Calendar.
+
+MyCal stops showing these calendars on 1 January 2027. Remove this whole section then.
+
+- [ ] **Connect:** on a Mac where MyCal never asked for calendar access, in a downloaded build with no Google client, click "Not now", then "Connect calendars on this Mac". Wait 30 seconds before you click Allow in the macOS question. The calendars appear.
+- [ ] **Permission under the hardened runtime:** in the signed build, click "Connect calendars on this Mac". macOS asks, and the calendars show.
+- [ ] **A change in macOS Calendar:** add an event to an iCloud calendar in Calendar. It appears in MyCal within seconds.
+- [ ] **A new calendar:** add a calendar in Calendar. It appears in MyCal's sidebar.
+- [ ] **A series:** do "Repeat, new", "Repeat, custom" and "Repeat, monthly" on a calendar on this Mac. Calendar shows each rule.
+- [ ] **A rule MyCal cannot show:** in Calendar, make a series that repeats monthly on two weekdays, such as the first Monday and the first Tuesday. MyCal's form shows "Custom, set elsewhere". Save another change. The rule stays as it is.
+- [ ] **A block of a Mac event:** block an event of a calendar on this Mac on a Google calendar. Drag the event two times, change its time and its calendar in the form, then drag it again. The block follows each time.
+- [ ] **A block of a Mac occurrence:** do the same with an occurrence of a series and "All events". The block follows that occurrence.
+- [ ] **Notification:** set an alert on an event of a calendar on this Mac. MyCal notifies one time.
+- [ ] **Notifications off:** if macOS Calendar also notifies, turn that calendar's notifications off in MyCal. MyCal stays quiet for it.
+- [ ] **The same calendar two times:** show one iCloud calendar through the direct account and through this Mac. Turn off notifications for the copy on this Mac. One notification shows for an alert, not two.
+- [ ] **Import:** import the file from "Import and files" into a calendar on this Mac. The series is there and skips the day.
+
+## Done
+
+- [x] **Signed release:** download the DMG of a release made after the signing secrets were set. It opens without the "unverified developer" warning, and `spctl --assess --type execute -vv /Applications/MyCal.app` says "Notarized Developer ID". Done on release `v0.1.0-gfa26b8e`.
+- [x] **Keychain after an update:** install the next signed release over it. macOS does not ask for the login password again. Done with a second signed build, installed over the first.
+- [x] **Homebrew:** CI writes the cask after a release, and `HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew install --cask ahmedelgabri/tap/mycal` installs the newest release. Confirmed by the owner on 2026-12-04.

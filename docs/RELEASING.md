@@ -2,9 +2,14 @@
 
 `pnpm dist` builds the app and a DMG into `dist/`. A build made on your Mac carries the Google client from `.env.local`, if there is one; do not share such a build.
 
-**Contributing.** `main` takes changes through pull requests only. A pull request needs both CI jobs green and a review from the owner ([CODEOWNERS](../.github/CODEOWNERS)). CI checks every branch on Linux. The macOS job, which builds the app and runs the end-to-end tests, runs for `main` and for branches with an open pull request, to save macOS minutes; it publishes nothing for a pull request. A change that touches only docs, Markdown, Storybook, unit tests or the linters' and the editor's settings skips the macOS job, so it is not built and makes no release.
+**Contributing.** `main` takes changes through pull requests; only the owner can push to it directly. A pull request needs both CI jobs green and a review from the owner ([CODEOWNERS](../.github/CODEOWNERS)). CI checks every branch on Linux with `pnpm check`. The macOS job, which builds the app and runs the end-to-end tests, runs for `main` and for branches with an open pull request, to save macOS minutes; it publishes nothing for a pull request. A change that touches only docs, Markdown, Storybook, unit tests or the linters' and the editor's settings skips the macOS job, so it is not built and makes no release; `NOT_THE_APP` in [ci.yml](../.github/workflows/ci.yml) is the exact list.
 
 **Releases.** CI builds every push to `main` without a Google client and publishes the DMG as a GitHub release. Its version is the one in `package.json`, how many commits the build has, and the commit, such as `0.2.0-412.g1a2b3c4`. The count gives releases an order.
+
+- **Release notes.** `scripts/release-notes.mjs` writes them from the commits since the last release, grouped by their Conventional Commits type. This is why a commit message has that form.
+- **A cancelled run.** A build is compared with the last release, not with the last push, so the commits of a run that was cancelled are in the next release.
+- **The packaged app is started once.** CI runs `pnpm test:packaged` on the app in `dist/` before it keeps the DMG.
+- **Storybook.** A push to `main` that touches the kit also publishes Storybook to GitHub Pages ([storybook.yml](../.github/workflows/storybook.yml)).
 
 **Homebrew cask.** After each release CI writes `Casks/mycal.rb` in the public tap [ahmedelgabri/homebrew-tap](https://github.com/ahmedelgabri/homebrew-tap), from `scripts/homebrew-cask.mjs`. The cask does two jobs: Homebrew installs from it, and MyCal reads its version once a day to tell people that a newer release is out. It needs one more secret, `HOMEBREW_TAP_TOKEN`: a fine-grained GitHub token with read and write access to **Contents** of the tap repository only. Without the secret the release is made and the cask stays as it is.
 
@@ -55,4 +60,4 @@ Setting it up, once, by the owner of the Apple Developer account:
 > [!CAUTION]
 > The certificate's private key signs apps in your name, and the API key can act on your developer account. Keep them in your login keychain and the repository's secrets only, and limit who can change this repository's workflows: a workflow can read every secret.
 
-CI fails the release when the app is not notarized: it checks the attached ticket with `stapler` and asks Gatekeeper with `spctl`.
+CI fails the release when a signed app is not notarized: it checks the attached ticket with `stapler` and asks Gatekeeper with `spctl`. Without the signing secrets, `main` is packaged ad hoc and still released, with a warning in the run.

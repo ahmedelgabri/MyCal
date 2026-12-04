@@ -28,4 +28,4 @@ The shapes and these colors have one home: `ICONS` and the paths in `src/rendere
 | Icons in Settings and the first run | `AppIcon` and `IconPicker` in `src/renderer/kit/AppIcon.tsx` | The window |
 | The mark and each theme's icon as SVG, for the README and these docs | `docs/brand/` | `scripts/draw-icon-files.sh` |
 
-After a change to the shapes or to a theme's icon colors, run `scripts/draw-icon-files.sh`, and change `build/icon.icon` to match.
+After a change to the shapes or to a theme's icon colors, run `scripts/draw-icon-files.sh`, and change `build/icon.icon` to match. The script runs Electron and macOS's `iconutil`, so it works on a Mac in the dev shell only.

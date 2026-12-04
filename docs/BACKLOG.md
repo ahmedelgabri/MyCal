@@ -1,6 +1,6 @@
-# Status
+# Backlog
 
-The backlog is not in this file. It is the GitHub project **[MyCal](https://github.com/users/ahmedelgabri/projects/2)**. Every item is an issue in this repository, with two fields in the project:
+The backlog is the GitHub project **[MyCal](https://github.com/users/ahmedelgabri/projects/2)**. Every item is an issue in this repository, with two fields in the project:
 
 - **Phase**: which part of the plan it belongs to, Phase 1 to Phase 8, or "Later, only if needed".
 - **Status**: Todo, In Progress, Done, Undecided, or Won't do. Undecided marks what is put off: not planned yet and not decided against; the issue says what it waits for. Won't do marks what was decided against; the issue says why.
@@ -21,7 +21,7 @@ gh issue list --repo ahmedelgabri/MyCal --state open --limit 200
 gh issue view 57 --repo ahmedelgabri/MyCal
 ```
 
-`gh` needs the `project` scope for the first command: `gh auth refresh -s project`.
+`gh` needs the `project` scope for the first command: `gh auth refresh -s project`. `scripts/backlog.sh` needs `gh`, and `jq`, which comes with macOS.
 
 ## Changing the backlog
 
@@ -29,7 +29,7 @@ Closing an issue does not change its Status in the project: the project's "Item 
 
 - **Work starts:** `scripts/backlog.sh 57 Status "In Progress"`
 - **Work is done:** close the issue, with `Closes #N` in the commit message or `gh issue close N`, then `scripts/backlog.sh N Status Done`.
-- **New work:** create an issue, then give it a phase. The script adds it to the project.
+- **New work:** create an issue, then give it a phase. The script adds it to the project. Work on Todo items only; work that has no item yet gets one first.
 
   ```bash
   gh issue create --repo ahmedelgabri/MyCal --title "…" --body "…"
@@ -42,4 +42,4 @@ Closing an issue does not change its Status in the project: the project's "Item 
 
 ## History
 
-Items finished before 2026-11-18 were moved here from this file in one go, as closed issues. Their text is what this file said; the git history has the details.
+Items finished before 2026-11-18 were moved from this file to the project in one go, as closed issues. Each issue has the text this file had.
