@@ -32,7 +32,31 @@ export interface AccountStore {
 }
 
 export function createAccountStore(file: string, { encrypt, decrypt }: Codec): AccountStore {
-  const accounts = makeJsonFile(file, StoredAccounts, [], 0o600)
+  const onDisk = makeJsonFile(file, StoredAccounts, [], 0o600)
+  // The list as last read. Only this store writes the file, and each write makes it read again; a read
+  // of the file for every use was about two for each block the engine checks.
+  let known: typeof StoredAccounts.Type | undefined
+  const accounts: typeof onDisk = {
+    read: Effect.suspend(() =>
+      known === undefined
+        ? onDisk.read.pipe(
+            Effect.tap((list) =>
+              Effect.sync(() => {
+                known = list
+              }),
+            ),
+          )
+        : Effect.succeed(known),
+    ),
+    update: (change) =>
+      onDisk.update(change).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            known = undefined
+          }),
+        ),
+      ),
+  }
 
   const save = (account: Account, plain: string): Effect.Effect<void, StoreFailed | KeychainFailed> =>
     encrypt(plain).pipe(
