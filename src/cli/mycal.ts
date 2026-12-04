@@ -16,6 +16,7 @@ import {
 } from '../shared/commands'
 import { startsIn } from '../shared/event-time'
 import { calendarTable, eventTable, nextRow, plusDays } from './format'
+import skill from './skill.md?raw'
 
 const USAGE = `Usage: mycal <command> [options]
 
@@ -23,6 +24,7 @@ const USAGE = `Usage: mycal <command> [options]
   next [--json]                               The next event of today, as the menu bar shows it
   calendars [--json]                          The calendars, with their IDs and colors
   open <mycal://event link>                   Opens MyCal on that event
+  skill show                                  A guide to MyCal for an AI agent, as Markdown
 
   DATE is today, tomorrow, YYYY-MM-DD or a time such as 2026-11-28T14:00.
 
@@ -31,6 +33,7 @@ const USAGE = `Usage: mycal <command> [options]
   --refresh      Asks the accounts for changes first
   --timeout S    How long to wait for MyCal, in seconds (10)
   --version      Prints the version of MyCal
+  --help         Prints this text
 `
 
 /** Wrong arguments, or a request MyCal refused. */
@@ -205,11 +208,16 @@ const openCommand: Command = (argument, _options, answer) =>
     ? Effect.fail(usage('open takes a mycal://event link.'))
     : answer({ _tag: 'open', link: argument }).pipe(Effect.as(''))
 
+/** The guide is part of the command, so it needs no running MyCal and fits the version that prints it. */
+const skillCommand: Command = (argument) =>
+  argument === 'show' ? Effect.succeed(skill) : Effect.fail(usage('skill takes one word: show.'))
+
 const COMMANDS: Record<string, Command> = {
   events: eventsCommand,
   next: nextCommand,
   calendars: calendarsCommand,
   open: openCommand,
+  skill: skillCommand,
 }
 
 /** What a command prints, from its arguments and MyCal's answer. */

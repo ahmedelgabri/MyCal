@@ -104,8 +104,16 @@ test('says what is wrong, with an exit code a script can read, and its version',
     code: 1,
     stderr: expect.stringContaining('no link to an event'),
   })
+  expect(await mycal(socket, 'skill')).toMatchObject({ code: 1, stderr: expect.stringContaining('skill takes') })
   await app.close()
   expect(await mycal(socket, 'next')).toMatchObject({ code: 2, stderr: expect.stringContaining('not running') })
+  // The guide for an agent is in the command itself: it needs no MyCal.
+  const guide = await mycal(socket, 'skill', 'show')
+  expect(guide.code).toBe(0)
+  expect(guide.stdout).toMatch(/^---\nname: mycal\ndescription: .+\n---\n/u)
+  for (const part of ['mycal events --json', 'Google Calendar API', 'App-Specific Passwords']) {
+    expect(guide.stdout).toContain(part)
+  }
 })
 
 test('installs the command from Settings and removes it again, after the password', async ({ app, page }) => {

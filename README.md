@@ -163,6 +163,7 @@ Homebrew puts `mycal` on your PATH; without Homebrew, Settings, General has **In
 | `mycal next` | The next event of today, as the menu bar shows it, with the time until it starts |
 | `mycal calendars` | The calendars: name, account and ID |
 | `mycal open <link>` | Nothing. It opens MyCal on the event of a `mycal://` link |
+| `mycal skill show` | A guide to MyCal for an AI agent, as Markdown: the command, the Google project and the iCloud sign-in. Give it to an agent that helps you set MyCal up, or save it as a skill. It needs no running MyCal |
 
 `events` and `next` take `--calendar ID`, once for each calendar, to show only those calendars; for `next`, the calendars you name replace the ones the menu bar shows. They read the events MyCal holds; `--refresh` asks the accounts first. `events`, `next` and `calendars` take `--json`. Each command takes `--timeout S`, the seconds to wait for MyCal (10 by default). `mycal --version` prints the version of MyCal, and `mycal --help` the commands and options.
 
