@@ -42,7 +42,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           # Files that cannot change the app: docs, Storybook, unit tests, which this job runs, and the
           # settings of the linters and the editor. A change to e2e/ still needs the macOS job.
-          NOT_THE_APP: '^docs/|\.md$|^\.storybook/|\.stories\.tsx$|^\.github/workflows/storybook\.yml$|\.test\.ts$|^\.oxlintrc\.json$|^knip\.jsonc$|^\.jscpd\.json$|^\.nvim\.lua$'
+          NOT_THE_APP: '^docs/|\.md$|^\.storybook/|\.stories\.tsx$|^\.github/workflows/storybook\.yml$|\.test\.ts$|^\.oxlintrc\.json$|^configs/oxlint/|^knip\.jsonc$|^\.jscpd\.json$|^\.nvim\.lua$'
         run: |
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
             base="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty' || true)"

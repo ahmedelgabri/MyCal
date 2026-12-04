@@ -64,7 +64,6 @@ export interface CalendarFeed {
   error?: string
 }
 
-/** A person MyCal can suggest as a guest. */
 /** A place to offer for an event's location: one the user's events had before, or one a map found. */
 export interface PlaceSuggestion {
   name: string
@@ -72,6 +71,7 @@ export interface PlaceSuggestion {
   from: 'past' | 'maps'
 }
 
+/** A person MyCal can suggest as a guest. */
 const ContactSchema = Schema.Struct({ email: Schema.String, name: Schema.optional(Schema.String) })
 export type Contact = typeof ContactSchema.Type
 
@@ -415,7 +415,6 @@ export interface CalendarChoice {
   canMove?: boolean
 }
 
-/** What the main process needs to know to show notifications, also while no window is open. */
 /** A release that is newer than the MyCal that runs. */
 export interface Update {
   version: string
@@ -425,6 +424,7 @@ export interface Update {
   command?: string
 }
 
+/** What the main process needs to know to show notifications, also while no window is open. */
 export const NotificationPrefsSchema = Schema.Struct({
   enabled: Schema.Boolean,
   /** Source IDs of the calendars that stay quiet. */

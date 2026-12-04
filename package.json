@@ -26,7 +26,7 @@
     "format:check": "oxfmt --check",
     "lint": "oxlint",
     "check": "pnpm typecheck && pnpm lint && pnpm lint:actions && pnpm format:check && pnpm unused && pnpm copies && pnpm test",
-    "unused": "knip",
+    "unused": "knip && node scripts/unused-members.ts",
     "copies": "jscpd",
     "lint:actions": "actionlint && zizmor --persona auditor --strict-collection ."
   },

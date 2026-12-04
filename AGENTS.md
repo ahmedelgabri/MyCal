@@ -13,13 +13,15 @@ MyCal is a personal macOS calendar app: Electron, TypeScript, React (with @effec
 
 - Use the Nix dev shell (`direnv` or `nix develop`). Install nothing globally.
 - The repo uses `jj`, not `git`. Make small, atomic commits with Conventional Commits messages.
-- `pnpm check` must pass before a commit: types with Effect's checks (`effect-tsgo tsc`), oxlint, workflow lint, format check, unused code (knip), copied code (jscpd) and tests.
+- `pnpm check` must pass before a commit: types with Effect's checks (`effect-tsgo tsc`), oxlint with MyCal's own rules (`configs/oxlint/rules.mjs`), workflow lint, format check, unused code (knip for files and exports, `scripts/unused-members.ts` for members of an interface), copied code (jscpd) and tests.
 - Keep the repo free of personal details, such as employers or work machines.
 - Add packages as dev dependencies (`pnpm add -D`). Vite bundles everything the app imports into `out/`; electron-builder would also copy every package under `dependencies` into the app, unused.
 - In the renderer, code that touches the DOM is React: a component or a hook, with refs and effects. Plain modules are for logic with no DOM. `docs/DECISIONS.md` has the exceptions.
-- Write async work, failures and timers with Effect: no `async`/`await`, `.then`, `try`/`catch` or plain timers. A Promise stays only where a library or Electron asks for one, and `Effect.tryPromise` wraps it. Code nearby that breaks a rule is no reason to copy it: fix it, or ask.
+- Write async work, failures and timers with Effect: no `async`/`await`, `.then`, `try`/`catch` or plain timers. A Promise stays only where a library or Electron asks for one, and `Effect.tryPromise` wraps it. Code nearby that breaks a rule is no reason to copy it: fix it, or ask. The checks fail on `try`, on plain timers and, in the main process, on `Date.now()`.
 - In the main process, give an effect a name, as `area.name`: `Effect.fn('engine.verify')(function* (…) {…})` for a function, `.pipe(Effect.withSpan('engine.pass'))` for a value. A failure in `problems.log` then says which effects it came through. Read the time with `Clock`, not `Date.now()`. Note a problem for the debug report with `Effect.logWarning`; a logger writes it to `problems.log`.
 - Branch flat. A precondition is a guard with an early return. A branch on a kind (`kind`, `_tag`, a closed set of strings) is a table with Effect's `Match`, exhaustive where the set is closed. A loop body with branches is a named function for one item. The linter fails on `else if` and on blocks nested deeper than two.
+- Before a push, review the commits to push for reuse, simplicity, wasted work and depth (`/simplify` in Claude Code), and fix what it finds. The tools cannot see a parameter that always has one value, a second copy of a small rule, or work done in the wrong layer.
+- A new rule that one check of the syntax can enforce is a rule in `configs/oxlint/rules.mjs`, not a script and not a sentence here.
 - No low value tests, don't write them. And if you did, delete them.
 - No low value comments, don't write them. And if you did, delete them.
 

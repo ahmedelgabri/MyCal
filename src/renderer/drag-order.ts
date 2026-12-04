@@ -1,15 +1,13 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useRef, useState, type DragEvent, type HTMLAttributes } from 'react'
 
 import { moved } from './sidebar-order'
 
-export interface DragProps {
-  draggable: true
+/** What an element that can be dragged gets: React's own props, which the element reads. */
+export type DragProps = Required<
+  Pick<HTMLAttributes<HTMLElement>, 'draggable' | 'onDragStart' | 'onDragOver' | 'onDrop' | 'onDragEnd'>
+> & {
   /** Set while something is dragged over the element: the side it would be dropped on. */
   'data-drop'?: 'before' | 'after'
-  onDragStart: (e: DragEvent<HTMLElement>) => void
-  onDragOver: (e: DragEvent<HTMLElement>) => void
-  onDrop: (e: DragEvent<HTMLElement>) => void
-  onDragEnd: () => void
 }
 
 export type BindDrag = (key: string, siblings: string[]) => DragProps

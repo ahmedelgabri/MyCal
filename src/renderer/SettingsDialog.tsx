@@ -81,8 +81,7 @@ function actionsFor(store: SettingsStore): SettingsActions {
   }
 }
 
-/** What Settings can take away. Each asks first, as the same action in the sidebar does. */
-/** What Settings asks the app to do with accounts. */
+/** What Settings asks the app to do with accounts. A removal asks first, as the same action in the sidebar does. */
 export interface AccountActions {
   removeAccount: (account: { id: string; email: string }) => void
   removeFeed: (feed: { id: string; title: string }) => void

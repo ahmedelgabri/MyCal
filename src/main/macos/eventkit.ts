@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 
-import { Effect, FiberHandle, Schedule, type Scope } from 'effect'
+import { Clock, Effect, FiberHandle, Schedule, type Scope } from 'effect'
 
 import { HelperFailed, HelperTimedOut, type NotSupported } from '../../shared/errors'
 import { startMs } from '../../shared/event-time'
@@ -291,19 +291,20 @@ function eventKitIn(
       // ends with the run.
       const settle = yield* FiberHandle.makeRuntime<never>()
       const changed = Effect.sleep(WATCH_SETTLE_MS).pipe(Effect.andThen(Effect.sync(onChange)))
-      return yield* Effect.callback<number>((resume, signal) => {
+      const started = yield* Clock.currentTimeMillis
+      yield* Effect.callback<void>((resume, signal) => {
         // The helper prints a line per change and stops when its input closes, which happens when MyCal quits.
         const child = spawn(helperPath, ['watch'], { stdio: ['pipe', 'pipe', 'ignore'], signal })
-        const started = Date.now()
         child.stdout.on('data', () => {
           settle(changed)
         })
         const stopped = (): void => {
-          resume(Effect.succeed(Date.now() - started))
+          resume(Effect.void)
         }
         child.on('exit', stopped)
         child.on('error', stopped)
       })
+      return (yield* Clock.currentTimeMillis) - started
     }).pipe(Effect.scoped, Effect.withSpan('eventkit.watchOnce'))
   let watching = false
 

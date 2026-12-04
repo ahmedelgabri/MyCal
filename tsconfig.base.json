@@ -13,7 +13,10 @@
       {
         "name": "@effect/language-service",
         "diagnosticSeverity": {
-          "unstableApiUsage": "off"
+          "unstableApiUsage": "off",
+          "globalTimers": "error",
+          "globalTimersInEffect": "error",
+          "tryCatchInEffectGen": "error"
         },
         "includeSuggestionsInTsc": false
       }

@@ -4,10 +4,10 @@ import { REQUEST_ARGS, type CalendarApi, type CalendarBridge, type Request } fro
 import { received } from '../shared/errors'
 import { errorText } from './error-text'
 
-/** `CalendarApi` in the window: each request an Effect that sends it when it runs. */
 /** The main process could not do what was asked; `message` is what the user reads. */
 export class RequestFailed extends Data.TaggedError('RequestFailed')<{ message: string }> {}
 
+/** `CalendarApi` in the window: each request an Effect that sends it when it runs. */
 export type CalendarEffects = {
   [K in keyof CalendarApi]: CalendarApi[K] extends (...args: infer Args) => Promise<infer Value>
     ? (...args: Args) => Effect.Effect<Value, RequestFailed>

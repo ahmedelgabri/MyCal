@@ -167,10 +167,10 @@ function Shortcuts({ settings, onChange }: Props): JSX.Element {
   )
 }
 
-/** Turning it on needs the user's say and a new sign-in, so it is no plain switch. */
 /** What a row says at first, when Settings opens to tell how an action went. */
 type FirstNote = { note?: string | undefined }
 
+/** Turning it on needs the user's say and a new sign-in, so it is no plain switch. */
 function GuestSuggestionsToggle({ settings, onChange, actions, note: first }: Props & FirstNote): JSX.Element {
   const { suggestGuests } = settings
   const [note, setNote] = useState<string | null>(first ?? null)

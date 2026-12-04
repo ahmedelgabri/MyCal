@@ -2,6 +2,14 @@
   // End-to-end tests run in Node but pass callbacks that run in the app's page, so they need DOM types too.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
+    // The end-to-end tests are Playwright's async code: plain timers are fine there.
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnosticSeverity": { "unstableApiUsage": "off", "globalTimers": "off", "globalTimersInEffect": "off" },
+        "includeSuggestionsInTsc": false
+      }
+    ],
     "lib": ["ES2024", "DOM"],
     "types": ["node"]
   },

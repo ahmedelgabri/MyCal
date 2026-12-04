@@ -55,13 +55,13 @@ interface StoryCalendar {
   view: JSX.Element
 }
 
-/** The real calendar grid over a story's own events, steered by the story. */
 /** The event whose details are open in a story window, and how a scroll of its calendar closes them, as in the app. */
 interface OpenEvent {
   event: Atom.Atom<CalendarEvent | null>
   close: () => void
 }
 
+/** The real calendar grid over a story's own events, steered by the story. */
 function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?: OpenEvent): StoryCalendar {
   const handle = useRef<CalendarHandle>(null)
   const [shown, setShown] = useState<ShownDates | null>(null)

@@ -18,7 +18,6 @@ interface DesktopNotice {
   onAction: () => void
 }
 
-/** What the menu bar icon shows: the next event, and today's events in its menu. An empty title shows none. */
 /** A day in the menu bar icon's menu, and its events. */
 export interface MenuBarDay {
   /** Today, Tomorrow or the date; none when the menu lists only today. */
@@ -26,6 +25,7 @@ export interface MenuBarDay {
   items: { event: CalendarEvent; label: string }[]
 }
 
+/** What the menu bar icon shows: the next event, and today's events in its menu. An empty title shows none. */
 export interface MenuBarView {
   title: string
   /** The event the title is about. */

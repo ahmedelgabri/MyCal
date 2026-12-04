@@ -126,7 +126,6 @@ const REPEAT_DAYS = [1, 2, 3, 4, 5, 6, 0].map((day) => ({
   long: new Date(2026, 10, 1 + day).toLocaleDateString(undefined, { weekday: 'long' }),
 }))
 
-/** How the event repeats. The plain choices need no more; "Custom…" shows the interval, the days and the end. */
 /** The custom rule as a sentence, or nothing while its fields do not make a rule. */
 const sentenceOf = (values: FormValues): string | null =>
   Effect.runSync(
@@ -136,6 +135,7 @@ const sentenceOf = (values: FormValues): string | null =>
     ),
   )
 
+/** How the event repeats. The plain choices need no more; "Custom…" shows the interval, the days and the end. */
 function RepeatFields({
   values,
   set,

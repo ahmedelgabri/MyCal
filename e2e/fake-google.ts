@@ -170,8 +170,10 @@ function answeredWrite(google: FakeGoogle, res: http.ServerResponse): boolean {
   return false
 }
 
-/** Sign-in: redirect straight back with a code, as if the user approved, then hand out fake tokens. */
-/** `asked` keeps the scopes of the last sign-in page, which the token then says were allowed. */
+/**
+ * Sign-in: redirect straight back with a code, as if the user approved, then hand out fake tokens.
+ * `asked` keeps the scopes of the last sign-in page, which the token then says were allowed.
+ */
 function handleOAuth(
   url: URL,
   res: http.ServerResponse,
