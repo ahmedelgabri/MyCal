@@ -216,9 +216,21 @@ const harness = (world = new World()): Effect.Effect<Harness, StoreFailed, Scope
     const store = yield* openEventStore(path.join(dir, 'events.db'))
     const held: AskedBlocks[] = []
     const links = createLinkStore(path.join(dir, 'blocks.json'))
+    const io = worldIO(world)
+    // As the account service does: a block that was deleted leaves the stored events at once.
+    const write: BlockIO['write'] = (key, change, etag) =>
+      io
+        .write(key, change, etag)
+        .pipe(
+          Effect.tap((answer) =>
+            change.kind === 'delete' && answer.kind === 'done'
+              ? Effect.orDie(store.applyChanges(key.sourceId, [], [key.id]))
+              : Effect.void,
+          ),
+        )
     const make = (): BlockEngine =>
       makeBlockEngine({
-        io: worldIO(world),
+        io: { ...io, write },
         store: store.blocks,
         links,
         events: store,
@@ -402,6 +414,23 @@ describe('blocks follow their originals', () => {
         ])
         yield* h.engine.remove(block)
         expect((yield* h.engine.shown([])).links).toEqual([])
+      }),
+    ),
+  )
+
+  it.effect(
+    'leaves a removed block alone when the account lists its old copy once more',
+    run((h) =>
+      Effect.gen(function* () {
+        const block = yield* blockA(h)
+        yield* h.settle
+        const old = yield* h.store.cachedEvent(block.sourceId, block.id)
+        yield* h.engine.remove(block)
+        yield* h.store.applyChanges(block.sourceId, old ? [old] : [], [])
+        const reads = h.world.reads
+        yield* Effect.repeat(h.engine.pass, { times: 2 })
+        expect(h.world.reads).toBe(reads)
+        expect([...(yield* h.engine.shown([])).stopped]).toEqual([])
       }),
     ),
   )

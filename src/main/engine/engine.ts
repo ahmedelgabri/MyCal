@@ -432,12 +432,10 @@ export function makeBlockEngine({
     block: EventKey,
     still: (fresh: BlockRead) => boolean,
   ): Effect.fn.Return<void, StoreFailed> {
-    yield* began(block)
     if (!(yield* deleteIfStill(block, still))) {
       triggered.add(keyText(block))
       return
     }
-    yield* observe(block, 'removed')
     // A question about this block is answered by its being gone.
     if ((yield* store.deletes.get(block))?.state !== 'held') return
     yield* store.deletes.drop(block)

@@ -65,7 +65,10 @@ export interface BlockRecord {
   observe: (key: EventKey, status: 'unmanaged-now' | Gone['status']) => Change
   settle: (key: EventKey, answer: WriteAnswer, tag: BlockTag | undefined, sourceIds: ReadonlySet<string>) => Change
   takeInventory: Change
-  /** Deletes a block while a fresh read of it still passes `still`. True when it is gone. */
+  /**
+   * Deletes a block while a fresh read of it still passes `still`. True when it is gone: it is noted as
+   * removed then, with the version its stored copy had before the read.
+   */
   deleteIfStill: (key: EventKey, still: (block: BlockRead) => boolean) => Effect.Effect<boolean, StoreFailed>
 }
 
@@ -80,9 +83,9 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
 
   /** Notes the stored copy's version before a block is read, for `observe`. */
   const began = (key: EventKey): Effect.Effect<void, StoreFailed> =>
-    events.cachedEvent(key.sourceId, key.id).pipe(
-      Effect.map((event) => {
-        startedAt.set(keyText(key), event?.revision ?? '')
+    storedVersion(key).pipe(
+      Effect.map((revision) => {
+        startedAt.set(keyText(key), revision)
       }),
     )
 
@@ -162,7 +165,17 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
       ),
     )
 
-  /** `removed` and `detached` keep the version of the stored copy then: a newer one means the block is back. */
+  const storedVersion = (key: EventKey): Effect.Effect<string, StoreFailed> =>
+    events.cachedEvent(key.sourceId, key.id).pipe(Effect.map((event) => event?.revision ?? ''))
+
+  /** The block is gone. `revision`: the version its stored copy had then; a newer one means it is back. */
+  const leave = (key: EventKey, status: Gone['status'], revision: string): Change =>
+    store.seen
+      .get(key)
+      .pipe(
+        Effect.flatMap((seen) => store.seen.put(key, { status, revision, adopted: seen?.adopted, kept: seen?.kept })),
+      )
+
   const observe = Effect.fn('record.observe')(function* (
     key: EventKey,
     status: 'unmanaged-now' | Gone['status'],
@@ -171,9 +184,7 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
       const now = yield* Clock.currentTimeMillis
       return yield* updateFollowed(key, (seen) => ({ ...seen, status, checkedAt: now, due: now + CHECK_MS }))
     }
-    const revision = startedAt.get(keyText(key)) ?? (yield* events.cachedEvent(key.sourceId, key.id))?.revision ?? ''
-    const seen = yield* store.seen.get(key)
-    yield* store.seen.put(key, { status, revision, adopted: seen?.adopted, kept: seen?.kept })
+    yield* leave(key, status, startedAt.get(keyText(key)) ?? (yield* storedVersion(key)))
   })
 
   /** What a valid tag on a stored event means for the block it is on. */
@@ -257,11 +268,16 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
     key: EventKey,
     still: (block: BlockRead) => boolean,
   ): Effect.fn.Return<boolean, StoreFailed> {
+    // Before the read: a delete takes the stored copy with it.
+    const revision = yield* storedVersion(key)
     const block = yield* readBlock(key)
-    if (block.kind === 'gone') return true
-    if (block.kind === 'unknown' || !still(block)) return false
-    const answer = yield* io.write(key, { kind: 'delete' }, block.etag)
-    return answer.kind === 'done' || (yield* readBlock(key)).kind === 'gone'
+    if (block.kind === 'unknown' || (block.kind !== 'gone' && !still(block))) return false
+    const gone =
+      block.kind === 'gone' ||
+      (yield* io.write(key, { kind: 'delete' }, block.etag)).kind === 'done' ||
+      (yield* readBlock(key)).kind === 'gone'
+    if (gone) yield* leave(key, 'removed', revision)
+    return gone
   })
 
   return {

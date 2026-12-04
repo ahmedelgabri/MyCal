@@ -64,7 +64,7 @@ interface ActionDeps {
 }
 
 export function makeActions({ io, store, record, locked }: ActionDeps): BlockActions {
-  const { readBlock, sources, checked, observe, settle, deleteIfStill } = record
+  const { readBlock, sources, checked, settle, deleteIfStill } = record
 
   const blocksOf = (original: EventKey): Effect.Effect<EventKey[], StoreFailed> =>
     store.seen
@@ -115,8 +115,7 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
     for (const { key } of blocks) {
       // Each block is read again: still a block made from this account's events.
       const gone = yield* deleteIfStill(key, (block) => block.kind === 'managed' && cals.has(block.tag.cal))
-      if (gone) yield* observe(key, 'removed')
-      else left += 1
+      if (!gone) left += 1
     }
     return left
   })
@@ -195,7 +194,6 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
           if (!(yield* deleteIfStill(key, still))) {
             return yield* new BlockFailed({ message: 'The block could not be deleted. Try again.' })
           }
-          yield* observe(key, 'removed')
         }),
       ).pipe(Effect.withSpan('actions.remove')),
 
