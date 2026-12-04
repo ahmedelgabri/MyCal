@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
-import { Cause, Clock, Context, Effect, Exit, Fiber, ManagedRuntime, Schema, Scope, Semaphore } from 'effect'
+import { Cause, Context, Effect, Exit, Fiber, ManagedRuntime, Schema, Scope, Semaphore } from 'effect'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, type OpenDialogOptions } from 'electron'
 
 import { channels, REQUEST_ARGS, type Answer, type BlockOrigin, type CalendarApi, type Request } from '../shared/api'
@@ -70,6 +70,7 @@ import {
   Writes,
 } from './services'
 import { errorMessage } from './settle'
+import { makeSyncTurns } from './sync-turns'
 import type { TestMode } from './test-mode'
 import { CASK_URL, fetchCask, findUpdate } from './updates'
 
@@ -256,22 +257,15 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   runtime.runFork(every(FILL_CHECK_MS, fill))
   // Between fills, each calendar is asked only for what changed. That keeps events made elsewhere, and
   // their alerts, current while MyCal has no window.
-  // Counted from the last sync made with the window in front: one made in the background leaves iCloud out.
-  let watchedAt = 0
   // With the window in front, iCloud is asked as often as Google: the user is looking.
-  const syncAccounts = Clock.currentTimeMillis.pipe(
-    Effect.flatMap((now) => {
-      const watched = BrowserWindow.getFocusedWindow() !== null
-      if (watched) watchedAt = now
-      return accounts.syncChanges(false, watched).pipe(Effect.andThen(engine.pass))
-    }),
+  const turns = makeSyncTurns(
+    (watched) => accounts.syncChanges(false, watched).pipe(Effect.andThen(engine.pass)),
+    () => BrowserWindow.getFocusedWindow() !== null,
+    FOCUS_SYNC_FLOOR_MS,
   )
-  const syncOnFocus = Clock.currentTimeMillis.pipe(
-    Effect.flatMap((now) => (now - watchedAt >= FOCUS_SYNC_FLOOR_MS ? syncAccounts : Effect.void)),
-  )
-  runtime.runFork(every(testMode ? TEST_SYNC_MS : SYNC_MS, syncAccounts))
+  runtime.runFork(every(testMode ? TEST_SYNC_MS : SYNC_MS, turns.onTimer))
   app.on('browser-window-focus', () => {
-    background(syncOnFocus)
+    background(turns.onFocus)
   })
   handle('listAccounts', () => accounts.list().pipe(Effect.tap(() => Effect.sync(fillStore))))
   handle('addAccount', (provider: Provider) => accounts.add(provider))
