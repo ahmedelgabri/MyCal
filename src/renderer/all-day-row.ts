@@ -42,9 +42,12 @@ function createFit(calendarEl: () => HTMLElement | null): {
     const watch = (lane: HTMLElement | undefined): Effect.Effect<unknown> => {
       if (lane === watched) return Effect.void
       watched = lane
+      // The watch starts in a fiber of its own, so one task after the fit that found the row. A height
+      // that came in between was seen by neither: one more fit, asked for once the watch is on, reads it.
       const heights = lane
         ? Effect.scoped(
             observeChanges(lane, { subtree: true, attributes: true, attributeFilter: ['style'] }, ask(true)).pipe(
+              Effect.andThen(ask(true)),
               Effect.andThen(Effect.never),
             ),
           )
