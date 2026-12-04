@@ -108,7 +108,6 @@ interface HelperCalendar {
   writable: boolean
 }
 
-/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 const macSourceId = (calendarId: string): string => `mac:${calendarId}`
 const calendarIdOf = (sourceId: string): string => sourceId.slice('mac:'.length)
 /** Event IDs are `<EventKit identifier>@<occurrence start>`; the helper needs the identifier alone. */

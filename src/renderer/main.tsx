@@ -878,7 +878,7 @@ const accountFlow = (firstRun: boolean, start?: MoveTo): Effect.Effect<void> =>
   )
 
 /**
- * Calendars on this Mac go away (#233). A user who shows them hears it once a day, at the start.
+ * A user who shows calendars on this Mac hears once a day, at the start, that they go away.
  *
  * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
  */

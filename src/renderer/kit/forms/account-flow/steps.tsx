@@ -80,6 +80,7 @@ export function StartStep({
       <Way
         glyph={<Cloud />}
         name="iCloud, with an app-specific password"
+        // The second sentence goes with the calendars on this Mac (#233).
         note="Connect directly with an Apple Account and an app-specific password. If you also show the same calendars from this Mac, hide one copy."
         onPick={() => {
           onPick('icloud')

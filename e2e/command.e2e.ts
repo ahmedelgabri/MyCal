@@ -76,6 +76,12 @@ test('lists the events for scripts and people, names the next one, and opens an 
     expect.stringMatching(/^Team +e2e@example\.com +\S+$/u),
   )
   const team = String(listedCalendars.calendars.find((calendar) => calendar.sourceId.endsWith('/team'))?.sourceId)
+  // The guide for an agent names each field the command prints: one that is new or renamed must get its row.
+  const guide = (await mycal(socket, 'skill', 'show')).stdout
+  expect(guide).toContain(`"version": ${version}`)
+  const fields = [...events, ...listedCalendars.calendars].flatMap((printed) => Object.keys(printed))
+  expect(fields.length).toBeGreaterThan(10)
+  for (const field of new Set(fields)) expect(guide, field).toContain(`\`${field}\``)
   expect(JSON.parse((await mycal(socket, 'events', '--json', '--calendar', team)).stdout)).toMatchObject({ events: [] })
   expect((await mycal(socket, 'next', '--calendar', team)).stdout).toBe('')
   expect(await mycal(socket, 'next', '--calendar', 'none')).toMatchObject({

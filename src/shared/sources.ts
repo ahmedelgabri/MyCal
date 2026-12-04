@@ -1,11 +1,10 @@
+/**
+ * @file A source ID names one calendar: `<account id>/<calendar id>` for an account, `ics:<id>` for a
+ * calendar subscribed to by its link, and `mac:<calendar id>` for this Mac, until those go (#233).
+ */
 import type { CalendarEvent, Provider } from './types'
 
-/**
- * Source IDs are `<account id>/<calendar id>` for accounts, `mac:<calendar id>` for this Mac and
- * `ics:<id>` for a calendar subscribed to by its link.
- *
- * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
- */
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 export const isMacSource = (sourceId: string): boolean => sourceId.startsWith('mac:')
 
 /** A calendar read from a link is a copy its owner publishes: MyCal can show it and never change it. */

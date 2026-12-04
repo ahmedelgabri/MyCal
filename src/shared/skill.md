@@ -12,7 +12,7 @@ MyCal is a calendar app for macOS. It shows Google and iCloud calendars in one w
 - **`mycal` only reads.** It cannot create, change or delete an event. To change the calendar, tell the user what to do in MyCal.
 - **Never ask the user to give you a secret.** The Google client secret and the iCloud app-specific password go into MyCal's own dialogs. Tell the user where to type them; do not ask for them in the chat, and do not write them to a file.
 - **Ask for JSON.** Use `--json` and read the fields. The table that `mycal` prints without it is for people.
-- **The answer is what MyCal holds.** It is as fresh as the last sync, which runs each minute. Add `--refresh` only when the user needs the newest state.
+- **The answer is what MyCal holds.** It is as fresh as the last sync, which runs each minute. Do not add `--refresh` unless the user needs the newest state.
 
 ## The `mycal` command
 
@@ -66,7 +66,7 @@ MyCal signs in to Google through a Google Cloud project that the user owns. A do
 3. Under **Google Auth Platform**, set **Audience** to **External**, then click **Publish app** to move it to production. In testing mode a sign-in expires after 7 days.
 4. Under **Data Access**, add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar`.
 5. Under **Clients**, create an OAuth client of the type **Desktop app**.
-6. In MyCal, click **Add an account** in the sidebar and choose Google. MyCal asks for the client ID and the client secret; the user pastes them there. Later they are in Settings, Accounts, **Google project**.
+6. In MyCal, at **Where are your calendars?**, choose Google. This is the first dialog of a new MyCal; later, **Add an account** in the sidebar opens it. MyCal asks for the client ID and the client secret; the user pastes them there. Later they are in Settings, Accounts, **Google project**.
 7. The browser opens at Google. The user signs in and allows access to the calendar. The box for Calendar must stay ticked.
 
 What the user can meet:
@@ -89,7 +89,7 @@ MyCal connects to iCloud directly, with the user's Apple Account and an app-spec
 1. The Apple Account must have two-factor authentication. Apple gives app-specific passwords only then.
 2. Open [account.apple.com](https://account.apple.com/account/manage), sign in, and choose **Sign-In and Security**, then **App-Specific Passwords**.
 3. Make a password and name it "MyCal". Apple shows it one time.
-4. In MyCal, click **Add an account** in the sidebar and choose **iCloud, with an app-specific password**. The user types the Apple Account's mail address and the app-specific password there.
+4. In MyCal, at **Where are your calendars?**, choose **iCloud, with an app-specific password**. This is the first dialog of a new MyCal; later, **Add an account** in the sidebar opens it. The user types the Apple Account's mail address and the app-specific password there.
 5. MyCal shows the account's calendars. The user picks the ones to show.
 
 What the user can meet:
@@ -98,12 +98,7 @@ What the user can meet:
 - **MyCal says that the password no longer works.** The password was revoked at Apple, or the Apple Account's password changed, which revokes every app-specific password. Make a new one and connect again.
 - **To take the access away,** revoke the password named "MyCal" at account.apple.com, and remove the account in MyCal.
 
-## Where things are in MyCal
+## More help
 
-| To do this                            | Go here                                                  |
-| ------------------------------------- | -------------------------------------------------------- |
-| Add or remove an account              | The sidebar, "Add an account"; or Settings, Accounts     |
-| Change the Google project             | Settings, Accounts, Google project                       |
-| Install the `mycal` command           | Settings, General, Install…                              |
-| Report a problem                      | The Help menu: Copy Debug Info, then Report a Problem…   |
-| Read about privacy and what is stored | The README: https://github.com/ahmedelgabri/MyCal#readme |
+- **To report a problem,** the user chooses Copy Debug Info in the Help menu, then Report a Problem…. The info holds no events, calendar names or addresses.
+- **What MyCal stores and what leaves the Mac** is in the README: https://github.com/ahmedelgabri/MyCal#readme

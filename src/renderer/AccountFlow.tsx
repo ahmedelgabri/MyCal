@@ -355,14 +355,13 @@ function Steps({
         firstRun={firstRun}
         promptCopied={promptCopied}
         onCopyPrompt={() => {
-          latest(
+          run(
             calendar.copyText(SETUP_PROMPT).pipe(
               Effect.andThen(
                 Effect.sync(() => {
                   setPromptCopied(true)
                 }),
               ),
-              Effect.ignore,
             ),
           )
         }}
