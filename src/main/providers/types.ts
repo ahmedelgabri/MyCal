@@ -24,9 +24,11 @@ import type {
   RoomRef,
   WorkingLocationChange,
 } from '../../shared/types'
+import type { BlockWrite, Written } from '../engine/io'
+import type { BlockFacts, OriginalFacts } from '../engine/reads'
+import type { BlockTag } from '../engine/tag'
 import type { OAuthClient } from '../oauth/oauth'
 import { errorMessage } from '../settle'
-import type { GoogleEvent } from './google'
 
 export interface TimeRange {
   start: Date
@@ -153,19 +155,36 @@ export interface ProviderAdapter {
   ): Request<void>
   /** Moves an event to another calendar of the same account; it keeps its ID. */
   moveEvent(accessToken: string, calendarId: string, eventId: string, targetCalendarId: string): Request<void>
-  /** One event as Google keeps it, cancelled ones included, for the block engine. */
-  getEvent(accessToken: string, calendarId: string, eventId: string): Request<GoogleEvent>
-  /** Changes an event only if it is still at `etag`; Google answers 412 otherwise. */
-  patchIfUnchanged(
+  /**
+   * One event as a block, for the block engine (`engine/reads.ts`). Only this read's own 410 says the
+   * event was deleted. An answer MyCal cannot read fails, for this event only.
+   */
+  blockFacts(accessToken: string, calendar: RemoteCalendar, sourceId: string, eventId: string): Request<BlockFacts>
+  /** One event as an original, judged as `blockFacts` judges. */
+  originalFacts(
     accessToken: string,
-    calendarId: string,
+    calendar: RemoteCalendar,
+    sourceId: string,
     eventId: string,
-    body: Record<string, unknown>,
+  ): Request<OriginalFacts>
+  /** Changes, untags or deletes a block only if it is still at `etag`; Google answers 412 otherwise. */
+  writeBlock(
+    accessToken: string,
+    calendar: RemoteCalendar,
+    sourceId: string,
+    eventId: string,
+    write: BlockWrite,
     etag: string,
-  ): Request<GoogleEvent>
-  deleteIfUnchanged(accessToken: string, calendarId: string, eventId: string, etag: string): Request<void>
-  /** Makes an event with the ID in `body`; Google answers 409 when the ID is taken. */
-  insertEvent(accessToken: string, calendarId: string, body: Record<string, unknown>): Request<GoogleEvent>
+  ): Request<Written>
+  /** Makes a block under the ID that `uid` gives (`googleIdOf`); Google answers 409 when the ID is taken. */
+  createBlock(
+    accessToken: string,
+    calendar: RemoteCalendar,
+    sourceId: string,
+    uid: string,
+    fields: EventFields,
+    tag: BlockTag,
+  ): Request<Written>
 }
 
 /**

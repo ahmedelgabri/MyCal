@@ -24,8 +24,9 @@ import type {
   WorkingLocation,
   WorkingLocationChange,
 } from '../../shared/types'
+import type { Written } from '../engine/io'
 import { firstReason, shownFields, type BlockFacts, type OriginalFacts } from '../engine/reads'
-import { fromGoogle, toGoogle, type BlockTag } from '../engine/tag'
+import { fromGoogle, googleUntag, toGoogle, type BlockTag } from '../engine/tag'
 import { errorMessage } from '../settle'
 import { fromRRule, localTimeZone, shiftNaive, toRRule, wallClockShift } from './edits'
 import {
@@ -244,6 +245,9 @@ const listEvents = Effect.fn('google.listEvents')(function* (
   return rest && { ...rest, items: [...page.items, ...rest.items] }
 })
 
+/** An ID Google takes for a new event, from a UUID: 32 hex digits, which are in Google's ID alphabet (0-9, a-v). */
+export const googleIdOf = (uuid: string): string => uuid.replaceAll('-', '')
+
 /** Reads Google's answer with a pure helper that throws when the answer lacks what it needs, such as a start. */
 const readAnswer = <A>(read: () => A): Effect.Effect<A, BadAnswer> =>
   Effect.try({ try: read, catch: (error) => new BadAnswer({ message: errorMessage(error) }) })
@@ -346,7 +350,7 @@ export function normalizeGoogleEvent(
 }
 
 /** A Google event as a block, for the engine (`engine/reads.ts`). A cancelled event is a deleted one. */
-export function googleBlockFacts(event: GoogleEvent, calendar: RemoteCalendar, sourceId: string): BlockFacts {
+function googleBlockFacts(event: GoogleEvent, calendar: RemoteCalendar, sourceId: string): BlockFacts {
   if (event.status === 'cancelled') return { kind: 'missing' }
   const shown = normalizeGoogleEvent(event, sourceId, calendar.writable)
   if (shown === null || !hasText(event.etag)) return { kind: 'unknown', reason: 'Google gave no version' }
@@ -368,7 +372,7 @@ export function googleBlockFacts(event: GoogleEvent, calendar: RemoteCalendar, s
 }
 
 /** A Google event as an original, for the engine. A cancelled occurrence keeps its ID and its original start. */
-export function googleOriginalFacts(event: GoogleEvent, sourceId: string): OriginalFacts {
+function googleOriginalFacts(event: GoogleEvent, sourceId: string): OriginalFacts {
   const slot = event.originalStartTime === undefined ? '' : timeText(event.originalStartTime)
   const identity = {
     ...(hasText(event.iCalUID) ? { uid: event.iCalUID } : {}),
@@ -389,10 +393,23 @@ export function googleOriginalFacts(event: GoogleEvent, sourceId: string): Origi
 }
 
 /** A block's body: what it shows and its tag. It never has guests, so no one is told about it. */
-export const googleBlockBody = (fields: EventFields, tag: BlockTag): Record<string, unknown> => ({
+const googleBlockBody = (fields: EventFields, tag: BlockTag): Record<string, unknown> => ({
   ...googleEventBody(fields),
   extendedProperties: { private: toGoogle(tag) },
 })
+
+/**
+ * A block Google answered with, as written and as the stored events keep it. An answer MyCal cannot read
+ * is unclear: the engine reads the block back, and sends nothing again.
+ */
+const written = (event: GoogleEvent, calendar: RemoteCalendar, sourceId: string): Effect.Effect<Written, BadAnswer> =>
+  readAnswer((): Written => {
+    const fresh = normalizeGoogleEvent(event, sourceId, calendar.writable, calendar.defaultReminders)
+    return {
+      answer: { kind: 'done', ...(event.etag === undefined ? {} : { etag: event.etag }) },
+      ...(fresh === null ? {} : { fresh }),
+    }
+  })
 
 const AUTO_DECLINE_MODES: Record<AutoDecline, string> = {
   none: 'declineNone',
@@ -619,12 +636,10 @@ interface PeoplePage {
  * UID MyCal holds for it, and the write goes only if the event did not change since this read. An ID
  * that holds another event now is refused, as an event that changed is.
  */
-const heldTo = (event: GoogleEvent, uid: string | undefined): Effect.Effect<Record<string, string>, ApiError> => {
-  if (uid === undefined) return Effect.succeed({})
-  return event.iCalUID === uid && hasText(event.etag)
+const heldTo = (event: GoogleEvent, uid: string): Effect.Effect<Record<string, string>, ApiError> =>
+  event.iCalUID === uid && hasText(event.etag)
     ? Effect.succeed({ 'If-Match': event.etag })
     : Effect.fail(new ApiError({ status: 412, message: 'The event changed at Google. Refresh and try again.' }))
-}
 
 export function createGoogle(
   endpoints: GoogleEndpoints,
@@ -632,6 +647,24 @@ export function createGoogle(
   client: () => Effect.Effect<GoogleClient | null, StoreFailed | KeychainFailed>,
 ): ProviderAdapter {
   const { api } = endpoints
+  /**
+   * One event read for the block engine, cancelled ones included. Only this read's own 410 says the event
+   * was deleted, not one from finding the calendar or signing in.
+   */
+  const readForEngine = <A extends BlockFacts | OriginalFacts>(
+    accessToken: string,
+    calendarId: string,
+    eventId: string,
+    judge: (event: GoogleEvent) => A,
+  ): Effect.Effect<A | { kind: 'missing' }, RequestError> =>
+    getJson<GoogleEvent>(eventUrl(api, calendarId, eventId), accessToken).pipe(
+      Effect.flatMap((event) => readAnswer(() => judge(event))),
+      Effect.catchIf(
+        (error) => error instanceof ApiError && error.status === 410,
+        () => Effect.succeed({ kind: 'missing' as const }),
+      ),
+    )
+
   return {
     oauthClient: Effect.fn('google.oauthClient')(function* () {
       const own = yield* client()
@@ -901,29 +934,43 @@ export function createGoogle(
       return Effect.asVoid(sendJson('POST', url, accessToken))
     },
 
-    getEvent: (accessToken, calendarId, eventId) =>
-      getJson<GoogleEvent>(eventUrl(api, calendarId, eventId), accessToken),
+    blockFacts: (accessToken, calendar, sourceId, eventId) =>
+      readForEngine(accessToken, calendar.id, eventId, (event) => googleBlockFacts(event, calendar, sourceId)),
 
-    patchIfUnchanged: (accessToken, calendarId, eventId, body, etag) =>
-      sendJson<GoogleEvent>('PATCH', eventUrl(api, calendarId, eventId), accessToken, body, { 'If-Match': etag }).pipe(
+    originalFacts: (accessToken, calendar, sourceId, eventId) =>
+      readForEngine(accessToken, calendar.id, eventId, (event) => googleOriginalFacts(event, sourceId)),
+
+    writeBlock: (accessToken, calendar, sourceId, eventId, write, etag) => {
+      const url = eventUrl(api, calendar.id, eventId)
+      const unchanged = { 'If-Match': etag }
+      if (write.kind === 'delete') {
+        return sendJson('DELETE', url, accessToken, undefined, unchanged).pipe(
+          // Google answers a finished delete with 204 and no body; any other success leaves it unclear.
+          Effect.flatMap((answer) =>
+            answer === undefined
+              ? Effect.succeed<Written>({ answer: { kind: 'done' } })
+              : Effect.fail(new BadAnswer({ message: 'Google did not say the delete is finished' })),
+          ),
+        )
+      }
+      const body =
+        write.kind === 'update'
+          ? googleBlockBody(write.fields, write.tag)
+          : { extendedProperties: { private: googleUntag() } }
+      return sendJson<GoogleEvent>('PATCH', url, accessToken, body, unchanged).pipe(
         Effect.flatMap((event) =>
           event === undefined
             ? Effect.fail(new BadAnswer({ message: 'Google returned no event' }))
-            : Effect.succeed(event),
+            : written(event, calendar, sourceId),
         ),
-      ),
+      )
+    },
 
-    deleteIfUnchanged: (accessToken, calendarId, eventId, etag) =>
-      sendJson('DELETE', eventUrl(api, calendarId, eventId), accessToken, undefined, { 'If-Match': etag }).pipe(
-        // Google answers a finished delete with 204 and no body; any other success leaves it unclear.
-        Effect.flatMap((answer) =>
-          answer === undefined
-            ? Effect.void
-            : Effect.fail(new BadAnswer({ message: 'Google did not say the delete is finished' })),
-        ),
-      ),
-
-    insertEvent: (accessToken, calendarId, body) => postJson<GoogleEvent>(eventUrl(api, calendarId), accessToken, body),
+    createBlock: (accessToken, calendar, sourceId, uid, fields, tag) =>
+      postJson<GoogleEvent>(eventUrl(api, calendar.id), accessToken, {
+        id: googleIdOf(uid),
+        ...googleBlockBody(fields, tag),
+      }).pipe(Effect.flatMap((event) => written(event, calendar, sourceId))),
 
     deleteEvent: Effect.fn('google.deleteEvent')(
       function* (accessToken, calendarId, eventId, scope, notifyGuests, uid) {

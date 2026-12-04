@@ -1,6 +1,6 @@
 import { hasText } from '../../shared/text'
 import type { CalendarEvent, EventFields, EventKey, InviteResponse } from '../../shared/types'
-import { hashOf, readTag, type BlockTag, type StoredTag } from './tag'
+import { hashOf, namesEvent, readTag, type BlockTag, type StoredTag } from './tag'
 
 /** The first reason that applies, for what makes a block not a plain event. */
 export const firstReason = (checks: [boolean, string][]): string | undefined => checks.find(([applies]) => applies)?.[1]
@@ -43,18 +43,22 @@ export type BlockRead =
   | { kind: 'gone' }
   | Unknown
 
+/** The tag an event carries, when MyCal can use it: or why it cannot. */
+export function tagOn(key: EventKey, stored: StoredTag | undefined): { tag: BlockTag } | { reason: string } {
+  const read = readTag(stored)
+  if (read.kind === 'none') return { reason: 'no MyCal tag' }
+  if (read.kind === 'other') return { reason: 'a MyCal tag this version cannot use' }
+  return namesEvent(read.tag, key) ? { reason: 'the tag names the block itself' } : { tag: read.tag }
+}
+
 export function classifyBlock(key: EventKey, facts: BlockFacts): BlockRead {
   if (facts.kind !== 'found') return facts.kind === 'missing' ? { kind: 'gone' } : facts
   const { etag } = facts
   if (!facts.ordinary) return { kind: 'unmanaged', reason: facts.why ?? 'not a plain event', etag }
-  const read = readTag(facts.stored)
-  if (read.kind === 'none') return { kind: 'unmanaged', reason: 'no MyCal tag', etag }
-  if (read.kind === 'other') return { kind: 'unmanaged', reason: 'a MyCal tag this version cannot use', etag }
-  const { tag } = read
-  if (tag.cal === hashOf('cal', key.sourceId) && tag.id === key.id) {
-    return { kind: 'unmanaged', reason: 'the tag names the block itself', etag }
-  }
-  return { kind: 'managed', tag, fields: facts.fields, etag }
+  const found = tagOn(key, facts.stored)
+  return 'tag' in found
+    ? { kind: 'managed', tag: found.tag, fields: facts.fields, etag }
+    : { kind: 'unmanaged', reason: found.reason, etag }
 }
 
 /**

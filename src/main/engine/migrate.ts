@@ -4,18 +4,22 @@ import type { StoreFailed } from '../../shared/errors'
 import { isFeedSource, isMacSource } from '../../shared/sources'
 import type { BlockLink, LinkStore } from '../blocks'
 import type { BlockIO } from './io'
-import { TagSchema, type BlockStore } from './store'
-import { hashOf, readTag, sameTagBinding, tagOf, UNREAD, type BlockTag } from './tag'
+import { keyText } from './record'
+import type { BlockStore } from './store'
+import { bindingOf, readTag, sameTagBinding, TagSchema, tagOf, UNREAD, type BlockTag } from './tag'
 
 /**
  * Where a link being tagged keeps the tag it is to get, saved before the write, so a restart knows that a
  * tag it finds is its own.
  */
-const linkName = (link: BlockLink): string => `link:${link.target.sourceId}\n${link.target.id}`
+const linkName = (link: BlockLink): string => `link:${keyText(link.target)}`
+
+/** The calendars whose blocks the engine follows: those of Google and iCloud accounts. */
+export const isFollowedSource = (sourceId: string): boolean => !isMacSource(sourceId) && !isFeedSource(sourceId)
 
 /** Links the old code keeps: a calendar on this Mac at either end, or an original from an iCal link. */
-export const isOldLink = (link: BlockLink): boolean =>
-  isMacSource(link.source.sourceId) || isMacSource(link.target.sourceId) || isFeedSource(link.source.sourceId)
+export const isOldLink = (link: { source: { sourceId: string }; target: { sourceId: string } }): boolean =>
+  !isFollowedSource(link.source.sourceId) || !isFollowedSource(link.target.sourceId)
 
 interface MigrateDeps {
   io: BlockIO
@@ -67,13 +71,7 @@ export const migrateLinks = ({ io, store, links, settled }: MigrateDeps): Effect
     if (original.kind === 'missing' || original.uid === undefined) {
       return yield* leave(link, 'its event could not be identified')
     }
-    const binding = {
-      ...link.source,
-      uidh: hashOf('uid', original.uid),
-      slot: original.slot,
-      series: original.series,
-      mode: link.mode,
-    }
+    const binding = bindingOf(link.source, original.uid, original, link.mode)
     // A cancelled original gets a tag too: the next check deletes the block, through the guard.
     const tag = tagOf(binding, original.kind === 'found' ? original.version : UNREAD)
     yield* store.records.put(linkName(link), TagSchema, tag)

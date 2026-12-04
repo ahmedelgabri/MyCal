@@ -1,14 +1,12 @@
-import { createHash } from 'node:crypto'
-
 import { Clock, Effect, Match } from 'effect'
 
 import type { StoreFailed } from '../../shared/errors'
 import type { EventKey } from '../../shared/types'
 import type { EventStore } from '../store/event-store'
 import type { BlockIO, WriteAnswer } from './io'
-import { classifyBlock, type BlockRead } from './reads'
+import { classifyBlock, tagOn, type BlockRead } from './reads'
 import type { BlockStore, Followed, Gone, Seen } from './store'
-import { resolveCal, type BlockTag } from './tag'
+import { bindingText, digest, resolveCal, type BlockTag } from './tag'
 
 /** How often a block is checked when nothing MyCal holds says it changed. */
 const CHECK_MS = 6 * 60 * 60 * 1000
@@ -24,21 +22,20 @@ export const keyOf = (text: string): EventKey => {
 export const isFollowed = (seen: Seen | null): seen is Followed =>
   seen?.status === 'managed' || seen?.status === 'unmanaged-now'
 
+/** Whether the user chose to keep this block for this binding ("Keep them"). */
+export const isKept = (seen: Pick<Seen, 'kept'> | null, tag: BlockTag): boolean =>
+  seen?.kept?.includes(bindingText(tag)) === true
+
 /** The original a tag names, among the calendars this Mac knows. */
 export const originalKey = (tag: BlockTag, sourceIds: ReadonlySet<string>): EventKey | undefined => {
   const sourceId = resolveCal(tag, sourceIds)
   return sourceId === undefined ? undefined : { sourceId, id: tag.id }
 }
 
-export const bindingText = ({ cal, id, uidh, slot, series, mode }: BlockTag): string =>
-  [cal, id, uidh, slot, series, mode].join('\n')
-
-const EMPTY = { title: '', start: '', end: '', allDay: false, busy: true }
-
 /** The tag a stored event carries, when it is a valid one. */
 export const storedTagOf = (key: EventKey, stored: Record<string, string>): BlockTag | undefined => {
-  const read = classifyBlock(key, { kind: 'found', etag: '', stored, ordinary: true, fields: EMPTY })
-  return read.kind === 'managed' ? read.tag : undefined
+  const found = tagOn(key, stored)
+  return 'tag' in found ? found.tag : undefined
 }
 
 interface RecordDeps {
@@ -94,7 +91,7 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
     Effect.all([
       events.cachedEvent(key.sourceId, key.id),
       original === undefined ? Effect.succeed(null) : events.cachedEvent(original.sourceId, original.id),
-    ]).pipe(Effect.map((copies) => createHash('sha256').update(JSON.stringify(copies)).digest('hex').slice(0, 32)))
+    ]).pipe(Effect.map((copies) => digest(JSON.stringify(copies))))
 
   /** Changes what MyCal knows of a block it follows. A block it does not follow stays as it is. */
   const updateFollowed = (key: EventKey, change: (seen: Followed) => Followed): Effect.Effect<void, StoreFailed> =>
@@ -183,8 +180,8 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
   const adopt = Effect.fn('record.adopt')(function* (
     key: EventKey,
     tag: BlockTag,
+    seen: Seen | null,
   ): Effect.fn.Return<void, StoreFailed> {
-    const seen = yield* store.seen.get(key)
     const adopted = bindingText(tag)
     const now = yield* Clock.currentTimeMillis
     if (seen === null) {
@@ -219,9 +216,10 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
   /** What the stored events show that the engine has not seen yet: blocks made on another Mac, and changed tags. */
   const takeInventory = Effect.gen(function* () {
     const stored = yield* store.tagged()
+    const seen = new Map((yield* store.seen.all()).map(({ key, value }) => [keyText(key), value]))
     for (const { key, tag: fields } of stored) {
       const tag = storedTagOf(key, fields)
-      if (tag !== undefined) yield* adopt(key, tag)
+      if (tag !== undefined) yield* adopt(key, tag, seen.get(keyText(key)) ?? null)
     }
     const versions = new Map(stored.map(({ key, revision }) => [keyText(key), revision ?? '']))
     for (const { key, value } of yield* store.seen.all()) {

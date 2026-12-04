@@ -14,6 +14,7 @@ import type { AskedBlocks } from '../shared/api'
 import { readEventLink } from '../shared/event-links'
 import { runLatest } from '../shared/run-latest'
 import { isFeedSource, isICloudSource } from '../shared/sources'
+import { counted } from '../shared/text'
 import type { CalendarEvent, ImportFile, MenuBarPrefs, SyncStatus } from '../shared/types'
 import { openAccountFlow } from './AccountFlow'
 import { App, type ToastState } from './App'
@@ -747,7 +748,7 @@ const removeAccount = (account: { id: string; email: string }): Effect.Effect<vo
           : 'Its events stay at Google.',
       )
       const blocks = yield* calendar.blocksFromAccount(account.id)
-      const many = blocks.count === 1 ? '1 block' : `${blocks.count} blocks`
+      const many = counted(blocks.count, 'block')
       const choice =
         blocks.count === 0
           ? 'keep'
@@ -768,14 +769,14 @@ const askAboutHeldBlocks = (held: AskedBlocks): Effect.Effect<void> =>
     Effect.gen(function* () {
       if (held.count === 0) return
       const choice = yield* askAboutBlocks(
-        `MyCal wants to delete ${held.count === 1 ? '1 block' : `${held.count} blocks`}`,
+        `MyCal wants to delete ${counted(held.count, 'block')}`,
         'Their events were cancelled or declined. Kept blocks become plain events and no longer follow anything.',
       )
       if (choice === null) return
       const left = yield* calendar.answerHeldBlocks(choice, held.batch)
       if (left > 0) {
         toast(
-          `MyCal could not check ${left === 1 ? '1 block' : `${left} blocks`}, so ${left === 1 ? 'it stays' : 'they stay'}. It asks again when MyCal starts.`,
+          `MyCal could not check ${counted(left, 'block')}, so ${left === 1 ? 'it stays' : 'they stay'}. It asks again when MyCal starts.`,
         )
       }
     }),

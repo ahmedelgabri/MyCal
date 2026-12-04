@@ -2,10 +2,12 @@
  * The main process's services, each under its own key, and what they share: the signals that tell the
  * window, problems.log for what goes wrong where no one waits, and timers. `layers.ts` builds them.
  */
-import { Context, Effect, ErrorReporter, Logger, LogLevel, Schedule, type Layer } from 'effect'
+import { Cause, Context, Effect, ErrorReporter, Logger, LogLevel, Schedule, type Layer } from 'effect'
+import type { StackFrame } from 'effect/References'
 
+import type { AskedBlocks } from '../shared/api'
 import type { DesktopFailed, StoreFailed } from '../shared/errors'
-import type { CalendarEvent, SyncStatus } from '../shared/types'
+import type { BlockStop, CalendarEvent, SyncStatus } from '../shared/types'
 import type { AccountService } from './accounts/service'
 import type { AccountStore, Codec } from './accounts/store'
 import type { Alerts } from './alerts'
@@ -13,7 +15,6 @@ import type { BlockService, Writer } from './block-service'
 import { annotateBlocks, type LinkStore } from './blocks'
 import type { ProblemLog } from './debug-info'
 import type { Desktop } from './desktop'
-import type { Asked } from './engine/actions'
 import type { BlockEngine } from './engine/engine'
 import { keyText } from './engine/record'
 import type { FeedService } from './feeds/service'
@@ -40,8 +41,8 @@ interface SignalArgs {
   showEvent: []
   /** The write queue settled a write: the blocks of its event are checked now. */
   blocksDue: []
-  /** How many block deletes wait for the user's answer. */
-  blocksHeld: [Asked]
+  /** The block deletes that wait for the user's answer. */
+  blocksHeld: [AskedBlocks]
   /** How many blocks MyCal could not update for a while. */
   blocksFailing: [number]
 }
@@ -125,14 +126,17 @@ export type MainServices =
   | MenuBar
   | HeldEvents
 
-/**
- * The named effects a failure came through, the nearest first. Effect adds a frame to the error's stack
- * for each `Effect.fn` and each `Effect.withSpan`; MyCal names them `area.name`.
- */
-const pathOf = (error: Error): string => {
-  const frames = (error.stack ?? '').matchAll(/^\s+at (?<name>[a-z][A-Za-z]*\.[A-Za-z]+) \(/gmu)
-  const names = [...new Set([...frames].map((frame) => frame.groups?.name ?? ''))]
-  return names.length === 0 ? '' : `, in ${names.join(' < ')}`
+/** The named effects a failure came through, the nearest first: the frames Effect keeps with its cause. */
+const pathOf = (cause: Cause.Cause<unknown>): string => {
+  const names = new Set<string>()
+  const add = (frame: StackFrame | undefined): void => {
+    if (frame === undefined) return
+    // `Effect.fn` keeps a second frame for where the function was defined.
+    if (!frame.name.endsWith(' (definition)')) names.add(frame.name)
+    add(frame.parent)
+  }
+  for (const reason of cause.reasons) add(Context.getOrUndefined(Cause.reasonAnnotations(reason), Cause.StackTrace))
+  return names.size === 0 ? '' : `, in ${[...names].join(' < ')}`
 }
 
 /**
@@ -141,8 +145,8 @@ const pathOf = (error: Error): string => {
  */
 export const reportProblems: Layer.Layer<never, never, Problems> = ErrorReporter.layer([
   Problems.useSync((problems) =>
-    ErrorReporter.make(({ error }) => {
-      problems.add(`Unexpected: ${String(error)}${pathOf(error)}`)
+    ErrorReporter.make(({ error, cause }) => {
+      problems.add(`Unexpected: ${String(error)}${pathOf(cause)}`)
     }),
   ),
 ])
@@ -175,48 +179,45 @@ export const every = <E, R>(ms: number, tick: Effect.Effect<unknown, E, R>): Eff
   Effect.schedule(Effect.forkDetach(reported(tick)), Schedule.spaced(ms)).pipe(Effect.asVoid)
 
 /**
+ * Marks the blocks MyCal does not update now. One changed elsewhere is deleted as an event, with what
+ * the user could do to it before it was marked as a block.
+ */
+const markStopped = (
+  before: CalendarEvent[],
+  marked: CalendarEvent[],
+  stopped: ReadonlyMap<string, BlockStop>,
+): CalendarEvent[] => {
+  const byKey = new Map(before.map((event) => [keyText(event), event]))
+  return marked.map((event) => {
+    const blockStopped = event.blockOf && stopped.get(keyText(event))
+    const organizer = blockStopped === 'changed' && byKey.get(keyText(event))?.editable === true
+    const deletable = blockStopped === 'changed' ? (event.deletable ?? organizer) : undefined
+    const blocks = event.blocks?.map((ref) => {
+      const why = stopped.get(keyText(ref))
+      return why ? { ...ref, stopped: why } : ref
+    })
+    return {
+      ...event,
+      ...(blockStopped ? { blockStopped } : {}),
+      ...(deletable === undefined ? {} : { deletable }),
+      ...(organizer ? { blockOrganizer: true as const } : {}),
+      ...(blocks ? { blocks } : {}),
+    }
+  })
+}
+
+/**
  * Events as the window shows them: with the changes that wait to be sent, and with blocks marked, by
  * their tags and by the links still in `blocks.json`.
  */
-export const asShown = (
+export const asShown = Effect.fn('services.asShown')(function* (
   writes: WriteQueue,
   links: LinkStore,
   engine: BlockEngine,
   events: CalendarEvent[],
-): Effect.Effect<CalendarEvent[], StoreFailed> =>
-  Effect.all([links.list(), writes.pending(), engine.sourceIds, engine.stopped, engine.known]).pipe(
-    Effect.map(([linked, pending, sourceIds, stopped, known]) => {
-      const shown = withPendingWrites(events, pending)
-      // A tag on an event in view is newer than what the engine last noted. The engine also knows blocks
-      // outside these dates, so an event's list of blocks is whole and none is made twice.
-      const tagged = new Map(known.map((link) => [keyText(link.target), link]))
-      for (const event of shown) {
-        const link = engine.linkOf(event, sourceIds)
-        if (link) {
-          tagged.set(keyText(link.target), link)
-          continue
-        }
-        if (event.tag === undefined) tagged.delete(keyText(event))
-      }
-      const marked = annotateBlocks(shown, [...linked, ...tagged.values()])
-      if (stopped.size === 0) return marked
-      const byKey = new Map(shown.map((event) => [keyText(event), event]))
-      return marked.map((event) => {
-        const blockStopped = event.blockOf && stopped.get(keyText(event))
-        // A block changed elsewhere is deleted as an event, with what the user could do to it before it was marked.
-        const organizer = blockStopped === 'changed' && byKey.get(keyText(event))?.editable === true
-        const deletable = blockStopped === 'changed' ? (event.deletable ?? organizer) : undefined
-        const blocks = event.blocks?.map((ref) => {
-          const why = stopped.get(keyText(ref))
-          return why ? { ...ref, stopped: why } : ref
-        })
-        return {
-          ...event,
-          ...(blockStopped ? { blockStopped } : {}),
-          ...(deletable === undefined ? {} : { deletable }),
-          ...(organizer ? { blockOrganizer: true as const } : {}),
-          ...(blocks ? { blocks } : {}),
-        }
-      })
-    }),
-  )
+): Effect.fn.Return<CalendarEvent[], StoreFailed> {
+  const shown = withPendingWrites(events, yield* writes.pending())
+  const { links: tagged, stopped } = yield* engine.shown(shown)
+  const marked = annotateBlocks(shown, [...(yield* links.list()), ...tagged])
+  return stopped.size === 0 ? marked : markStopped(shown, marked, stopped)
+})

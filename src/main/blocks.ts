@@ -10,12 +10,13 @@ import {
   type EventFields,
   type EventKey,
 } from '../shared/types'
+import { keyText } from './engine/record'
 import { makeJsonFile } from './json-file'
 
 const BlockLinkSchema = Schema.Struct({ source: EventKeySchema, target: EventKeySchema, mode: BlockModeSchema })
 export type BlockLink = typeof BlockLinkSchema.Type
 
-const sameKey = (a: EventKey, b: EventKey): boolean => a.sourceId === b.sourceId && a.id === b.id
+export const sameKey = (a: EventKey, b: EventKey): boolean => a.sourceId === b.sourceId && a.id === b.id
 
 /** What the block on the other calendar shows. It always blocks time, even if the original is free. */
 export function blockFields(fields: EventFields, mode: BlockMode): EventFields {
@@ -28,9 +29,12 @@ export function blockFields(fields: EventFields, mode: BlockMode): EventFields {
 /** Marks blocks as read-only (they move with their original) and lists each original's blocks. */
 export function annotateBlocks(events: CalendarEvent[], links: BlockLink[]): CalendarEvent[] {
   if (links.length === 0) return events
+  // The first link to a block counts, as the links of `blocks.json` come before the tags.
+  const byTarget = new Map(links.toReversed().map((link) => [keyText(link.target), link]))
+  const bySource = Map.groupBy(links, (link) => keyText(link.source))
   return events.map((event) => {
-    const asTarget = links.find((l) => sameKey(l.target, event))
-    const asSource = links.filter((l) => sameKey(l.source, event)).map((l): BlockRef => ({ ...l.target, mode: l.mode }))
+    const asTarget = byTarget.get(keyText(event))
+    const asSource = (bySource.get(keyText(event)) ?? []).map((l): BlockRef => ({ ...l.target, mode: l.mode }))
     return {
       ...event,
       ...(asTarget ? { blockOf: asTarget.source, editable: false } : {}),

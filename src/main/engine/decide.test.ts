@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
 
 import type { EventFields } from '../../shared/types'
-import { decide, type Plan } from './decide'
+import { decide } from './decide'
 import { holds } from './guard'
 import { classifyBlock, classifyOriginal, type BlockRead, type OriginalFacts, type OriginalRead } from './reads'
 import { hashOf, storedTag, tagOf, type BlockTag, type Binding } from './tag'
@@ -25,71 +25,70 @@ const binding: Binding = {
 }
 const tag: BlockTag = tagOf(binding, '"v1"')
 const blockKey = { sourceId: 'icloud:p1/work', id: 'block.ics' }
-const plan: Plan = { tag }
 const managed: BlockRead = { kind: 'managed', tag, fields: shown, etag: '"b1"' }
 const live = (fields: EventFields, version = '"v1"'): OriginalRead => ({ kind: 'live', fields, version, observedAt: 0 })
 
 describe('decide', () => {
   it('leaves a block that is gone, unmanaged or unknown alone, never recreating or writing it', () => {
-    expect(decide(plan, { kind: 'gone' })).toEqual({ kind: 'observe', status: 'removed' })
-    expect(decide(plan, { kind: 'unmanaged', reason: 'guests', etag: '"b1"' }, live(lunch))).toEqual({
+    expect(decide(tag, { kind: 'gone' })).toEqual({ kind: 'observe', status: 'removed' })
+    expect(decide(tag, { kind: 'unmanaged', reason: 'guests', etag: '"b1"' }, live(lunch))).toEqual({
       kind: 'observe',
       status: 'unmanaged-now',
     })
-    expect(decide(plan, { kind: 'unknown', reason: '404' }, live(lunch)).kind).toBe('defer')
+    expect(decide(tag, { kind: 'unknown', reason: '404' }, live(lunch)).kind).toBe('defer')
   })
 
   it('drops a plan when the block is bound to something else now', () => {
     const other = { ...tag, id: 'dinner' }
-    expect(decide(plan, { ...managed, tag: other }, live(lunch))).toEqual({ kind: 'replan', tag: other })
+    expect(decide(tag, { ...managed, tag: other }, live(lunch))).toEqual({ kind: 'replan', tag: other })
   })
 
   it('copies the details for a Details block', () => {
     const details = { ...tag, mode: 'details' as const }
-    expect(decide({ tag: details }, { ...managed, tag: details }, live(lunch))).toMatchObject({
+    expect(decide(details, { ...managed, tag: details }, live(lunch))).toMatchObject({
       kind: 'update',
       fields: { title: 'Lunch with Sam', location: 'Cafe' },
     })
   })
 
   it('waits for an original it cannot be sure of, and lets go of one that is itself a block', () => {
-    expect(decide(plan, managed, { kind: 'unknown', reason: 'offline', observedAt: 0 }).kind).toBe('defer')
-    expect(decide(plan, managed).kind).toBe('defer')
-    expect(decide(plan, managed, { kind: 'tagged', observedAt: 0 })).toEqual({
+    expect(decide(tag, managed, { kind: 'unknown', reason: 'offline', observedAt: 0 }).kind).toBe('defer')
+    expect(decide(tag, managed).kind).toBe('defer')
+    expect(decide(tag, managed, { kind: 'tagged', observedAt: 0 })).toEqual({
       kind: 'observe',
       status: 'unmanaged-now',
     })
   })
 
   it('does nothing when the block shows the original as written, and resets it otherwise', () => {
-    expect(decide(plan, managed, live(lunch))).toEqual({ kind: 'none' })
+    expect(decide(tag, managed, live(lunch))).toEqual({ kind: 'none' })
     const moved = { ...lunch, start: '2026-12-01T14:00:00.000Z', end: '2026-12-01T15:00:00.000Z' }
-    expect(decide(plan, managed, live(moved, '"v2"'))).toEqual({
+    expect(decide(tag, managed, live(moved, '"v2"'))).toEqual({
       kind: 'update',
       fields: { ...shown, start: moved.start, end: moved.end },
       tag: { ...tag, src: '"v2"' },
       etag: '"b1"',
     })
     // Someone renamed the block: the original wins.
-    expect(decide(plan, { ...managed, fields: { ...shown, title: 'Mine' } }, live(lunch))).toMatchObject({
+    expect(decide(tag, { ...managed, fields: { ...shown, title: 'Mine' } }, live(lunch))).toMatchObject({
       kind: 'update',
       fields: shown,
     })
     // A change the block does not show still moves the tag on to the new version.
-    expect(decide(plan, managed, live({ ...lunch, title: 'Lunch' }, '"v3"'))).toMatchObject({
+    expect(decide(tag, managed, live({ ...lunch, title: 'Lunch' }, '"v3"'))).toMatchObject({
       kind: 'update',
       tag: { src: '"v3"' },
     })
   })
 
   it('deletes for a cancel or a decline, with the version it read', () => {
-    expect(decide(plan, managed, { kind: 'cancelled', observedAt: 0 })).toEqual({
+    expect(decide(tag, managed, { kind: 'cancelled', observedAt: 0 })).toEqual({
       kind: 'delete',
       reason: 'cancelled',
       tag,
       etag: '"b1"',
     })
-    expect(decide(plan, managed, { kind: 'declined', observedAt: 0 })).toMatchObject({ reason: 'declined' })
+    expect(decide(tag, managed, { kind: 'declined', observedAt: 0 })).toMatchObject({ reason: 'declined' })
   })
 })
 

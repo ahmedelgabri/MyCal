@@ -1,4 +1,5 @@
 import { Cause, Clock, Deferred, Effect, Match, Option, Schema, Semaphore } from 'effect'
+import { constFalse, constTrue } from 'effect/Function'
 
 import {
   ApiError,
@@ -39,26 +40,13 @@ import type {
   SyncStatus,
   WorkingLocationChange,
 } from '../../shared/types'
-import type { BlockWrite, WriteAnswer } from '../engine/io'
+import type { Written, BlockWrite, WriteAnswer } from '../engine/io'
 import type { BlockFacts, OriginalFacts, Unknown } from '../engine/reads'
-import { googleUntag, type BlockTag } from '../engine/tag'
+import type { BlockTag } from '../engine/tag'
 import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSet } from '../oauth/oauth'
 import type { PendingWrite } from '../pending-writes'
 import type { Providers } from '../providers'
-import {
-  googleBlockBody,
-  googleBlockFacts,
-  googleOriginalFacts,
-  normalizeGoogleEvent,
-  type GoogleEvent,
-} from '../providers/google'
-import {
-  ICloudWriteNotApplied,
-  openICloud,
-  type ICloudClient,
-  type OrdinaryMutation,
-  type Written,
-} from '../providers/icloud/client'
+import { ICloudWriteNotApplied, openICloud, type ICloudClient, type OrdinaryMutation } from '../providers/icloud/client'
 import type { ICloudError } from '../providers/icloud/dav'
 import type {
   FetchedEvents,
@@ -301,10 +289,6 @@ type AccountFailure = AccountError | InvalidInput
 /** What a sign-in in the browser can fail with. */
 type SignInError = AccountError | TokenError | SignInFailed
 
-/**
- * How a failed read reads to the engine: unknown, never "deleted" (see `googleRead` for Google's 410).
- * Only "not now" is transient.
- */
 /** How a request Google or iCloud answered with an error reads to the engine, by its status. */
 const apiAnswer = ({ status, message }: ApiError): WriteAnswer => {
   if (status === 404 || status === 410) return { kind: 'missing' }
@@ -341,33 +325,35 @@ const answerOf = (error: AccountFailure): WriteAnswer =>
     }),
   )
 
-const engineMiss = (error: AccountFailure): Unknown => {
-  // Only "not now" is transient. An account that stays signed out, or any other failure, gets a result and
-  // backs off: it shows in the sync line and does not hold the pass's deletes.
-  const transient =
-    error instanceof Offline ||
-    (error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status >= 500))
-  return { kind: 'unknown', reason: errorMessage(error), ...(transient ? { transient } : {}) }
-}
+/**
+ * Whether a failed read is only "not now". An account that stays signed out, or any other failure, gets a
+ * result and backs off: it shows in the sync line and does not hold the pass's deletes.
+ */
+const notNowRead = (error: AccountFailure): boolean =>
+  Match.value(error).pipe(
+    Match.withReturnType<boolean>(),
+    Match.tagsExhaustive({
+      ApiError: ({ status }) => status === 0 || status === 429 || status >= 500,
+      Offline: constTrue,
+      BadAnswer: constFalse,
+      NotSupported: constFalse,
+      InvalidInput: constFalse,
+      NotFound: constFalse,
+      NotAGuest: constFalse,
+      SignedOutError: constFalse,
+      MissingClient: constFalse,
+      StoreFailed: constFalse,
+      KeychainFailed: constFalse,
+      UnknownAccount: constFalse,
+    }),
+  )
 
-/** A block Google answered with, as written and as the stored events keep it. */
-function googleWritten(event: GoogleEvent, calendar: RemoteCalendar, sourceId: string): Written {
-  const fresh = normalizeGoogleEvent(event, sourceId, calendar.writable, calendar.defaultReminders)
-  return {
-    answer: { kind: 'done', ...(event.etag === undefined ? {} : { etag: event.etag }) },
-    ...(fresh === null ? {} : { fresh }),
-  }
-}
-
-/** A write's answer MyCal cannot read is unclear: the engine reads the block back, and sends nothing again. */
-const written = (event: GoogleEvent, calendar: RemoteCalendar, sourceId: string): Effect.Effect<Written, BadAnswer> =>
-  Effect.try({
-    try: () => googleWritten(event, calendar, sourceId),
-    catch: (error) => new BadAnswer({ message: errorMessage(error) }),
-  })
-
-/** The ID a block made from `uid` gets at Google: 32 hex digits, which Google's ID alphabet (0-9, a-v) takes. */
-export const googleBlockId = (uid: string): string => uid.replaceAll('-', '')
+/** How a failed read reads to the engine: unknown, never "deleted" (Google's 410 is read in its adapter). */
+const engineMiss = (error: AccountFailure): Unknown => ({
+  kind: 'unknown',
+  reason: errorMessage(error),
+  ...(notNowRead(error) ? { transient: true } : {}),
+})
 
 /** Starts with the people whose calendars the user saved. */
 export const createAccountService = (
@@ -982,32 +968,33 @@ function accountService(
     }
   })
 
-  /**
-   * One event read for the block engine. Only this read's own 410 says the event was deleted, not one from
-   * finding the calendar or signing in. An answer MyCal cannot read is unknown, for this event only.
-   */
-  const googleRead = <A extends BlockFacts | OriginalFacts>(
-    account: Account,
-    calendarId: string,
-    id: string,
-    judge: (event: GoogleEvent) => A,
-  ): Effect.Effect<A | { kind: 'missing' }, AccountError> =>
-    withToken(account, (token) =>
-      providers.google.getEvent(token, calendarId, id).pipe(
-        Effect.flatMap((event) =>
-          Effect.try({ try: () => judge(event), catch: (error) => new BadAnswer({ message: errorMessage(error) }) }),
-        ),
-        Effect.catchIf(
-          (error) => error instanceof ApiError && error.status === 410,
-          () => Effect.succeed({ kind: 'missing' as const }),
-        ),
-      ),
-    )
-
   const tellIfChanged = (changed: boolean): Effect.Effect<void> =>
     Effect.sync(() => {
       if (changed) onEventsChanged()
     })
+
+  /**
+   * Sends one write of a block, alone on its account, and gives the answer as the engine reads it. Once it
+   * is done, the stored events get the block as it is now, and lose the IDs in `gone`: the engine
+   * counts on a delete taking the stored copy with it.
+   */
+  const blockWrite = (
+    sourceId: string,
+    gone: string[],
+    send: (account: Account, calendar: RemoteCalendar) => Effect.Effect<Written, AccountFailure>,
+  ): Effect.Effect<WriteAnswer> =>
+    locate(sourceId).pipe(
+      Effect.flatMap(({ account, calendar }) => exclusive(account.id, send(account, calendar))),
+      Effect.tap(({ answer, fresh }) =>
+        answer.kind === 'done'
+          ? stored
+              .applyChanges(sourceId, fresh ? [fresh] : [], gone)
+              .pipe(Effect.flatMap(({ changed }) => tellIfChanged(changed)))
+          : Effect.void,
+      ),
+      Effect.map(({ answer }) => answer),
+      Effect.catch((error) => Effect.succeed(answerOf(error))),
+    )
 
   // One background fetch at a time per calendar and range; the window asks again while one is running.
   const refreshing = new Set<string>()
@@ -1347,7 +1334,7 @@ function accountService(
         Effect.flatMap(({ account, calendar }): Effect.Effect<BlockFacts, AccountError> =>
           account.provider === 'icloud'
             ? withICloud(account, (client) => client.blockFacts(calendar.id, sourceId, id))
-            : googleRead(account, calendar.id, id, (event) => googleBlockFacts(event, calendar, sourceId)),
+            : withToken(account, (token) => providers.google.blockFacts(token, calendar, sourceId, id)),
         ),
         Effect.catch((error) => Effect.succeed(engineMiss(error))),
       ),
@@ -1357,71 +1344,23 @@ function accountService(
         Effect.flatMap(({ account, calendar }): Effect.Effect<OriginalFacts, AccountError> =>
           account.provider === 'icloud'
             ? withICloud(account, (client) => client.originalFacts(calendar.id, sourceId, id))
-            : googleRead(account, calendar.id, id, (event) => googleOriginalFacts(event, sourceId)),
+            : withToken(account, (token) => providers.google.originalFacts(token, calendar, sourceId, id)),
         ),
         Effect.catch((error) => Effect.succeed(engineMiss(error))),
       ),
 
     writeBlock: ({ sourceId, id }, write, etag) =>
-      locate(sourceId).pipe(
-        Effect.flatMap(({ account, calendar }) =>
-          exclusive(
-            account.id,
-            account.provider === 'icloud'
-              ? withICloud(account, (client) => client.writeBlock(calendar.id, sourceId, id, write, etag))
-              : withToken(account, (token): Effect.Effect<Written, RequestError> => {
-                  const google = providers.google
-                  if (write.kind === 'delete') {
-                    return google
-                      .deleteIfUnchanged(token, calendar.id, id, etag)
-                      .pipe(Effect.as<Written>({ answer: { kind: 'done' } }))
-                  }
-                  const body =
-                    write.kind === 'update'
-                      ? googleBlockBody(write.fields, write.tag)
-                      : { extendedProperties: { private: googleUntag() } }
-                  return google
-                    .patchIfUnchanged(token, calendar.id, id, body, etag)
-                    .pipe(Effect.flatMap((event) => written(event, calendar, sourceId)))
-                }),
-          ).pipe(
-            Effect.tap(({ answer, fresh }) =>
-              answer.kind === 'done'
-                ? stored
-                    .applyChanges(sourceId, fresh ? [fresh] : [], write.kind === 'delete' ? [id] : [])
-                    .pipe(Effect.flatMap(({ changed }) => tellIfChanged(changed)))
-                : Effect.void,
-            ),
-          ),
-        ),
-        Effect.map(({ answer }) => answer),
-        Effect.catch((error) => Effect.succeed(answerOf(error))),
+      blockWrite(sourceId, write.kind === 'delete' ? [id] : [], (account, calendar) =>
+        account.provider === 'icloud'
+          ? withICloud(account, (client) => client.writeBlock(calendar.id, sourceId, id, write, etag))
+          : withToken(account, (token) => providers.google.writeBlock(token, calendar, sourceId, id, write, etag)),
       ),
 
     createBlock: (sourceId, uid, fields, tag) =>
-      locate(sourceId).pipe(
-        Effect.flatMap(({ account, calendar }) =>
-          exclusive(
-            account.id,
-            account.provider === 'icloud'
-              ? withICloud(account, (client) => client.createBlock(calendar.id, sourceId, uid, fields, tag))
-              : withToken(account, (token) =>
-                  providers.google
-                    .insertEvent(token, calendar.id, { id: googleBlockId(uid), ...googleBlockBody(fields, tag) })
-                    .pipe(Effect.flatMap((event) => written(event, calendar, sourceId))),
-                ),
-          ).pipe(
-            Effect.tap(({ fresh }) =>
-              fresh === undefined
-                ? Effect.void
-                : stored
-                    .applyChanges(sourceId, [fresh], [])
-                    .pipe(Effect.flatMap(({ changed }) => tellIfChanged(changed))),
-            ),
-          ),
-        ),
-        Effect.map(({ answer }) => answer),
-        Effect.catch((error) => Effect.succeed(answerOf(error))),
+      blockWrite(sourceId, [], (account, calendar) =>
+        account.provider === 'icloud'
+          ? withICloud(account, (client) => client.createBlock(calendar.id, sourceId, uid, fields, tag))
+          : withToken(account, (token) => providers.google.createBlock(token, calendar, sourceId, uid, fields, tag)),
       ),
 
     importEvent: (sourceId, event, keepUid) =>

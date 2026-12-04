@@ -11,6 +11,7 @@ export interface FakeEvent {
   end: { dateTime?: string; date?: string }
   recurringEventId?: string
   eventType?: string
+  extendedProperties?: { private?: Record<string, string> }
   [field: string]: unknown
 }
 
@@ -115,7 +116,7 @@ function patchEvent(
   body: object,
   raw: { extendedProperties?: { private?: Record<string, string | null> } },
 ): void {
-  const before = (event.extendedProperties as { private?: Record<string, string> } | undefined)?.private ?? {}
+  const before = event.extendedProperties?.private ?? {}
   Object.assign(event, body)
   const changes = raw.extendedProperties?.private
   if (changes === undefined) return

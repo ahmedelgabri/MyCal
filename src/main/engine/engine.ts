@@ -1,18 +1,19 @@
 import { Clock, Effect, Match, Semaphore } from 'effect'
 
+import type { AskedBlocks } from '../../shared/api'
 import type { StoreFailed } from '../../shared/errors'
 import type { BlockStop, CalendarEvent, EditScope, EventKey } from '../../shared/types'
 import type { BlockLink, LinkStore } from '../blocks'
 import type { EventStore } from '../store/event-store'
-import { askedOf, makeActions, type Asked, type BlockActions } from './actions'
+import { askedOf, makeActions, type BlockActions } from './actions'
 import { decide, type Action } from './decide'
 import { DAY_MS, holds } from './guard'
 import type { BlockIO } from './io'
 import { migrateLinks } from './migrate'
 import { classifyOriginal, type BlockRead, type OriginalRead } from './reads'
-import { bindingText, isFollowed, keyOf, keyText, makeRecord, originalKey, storedTagOf } from './record'
-import type { BlockStore, DeleteState } from './store'
-import { hashOf, sameTagBinding, type BlockTag } from './tag'
+import { isFollowed, isKept, keyOf, keyText, makeRecord, originalKey, storedTagOf } from './record'
+import type { BlockStore, DeleteState, Seen } from './store'
+import { calOf, hashOf, sameTagBinding, type BlockTag } from './tag'
 
 /** How many reads one pass may make: one that needs more goes on at the next pass, with the blocks it left. */
 const BUDGET = 40
@@ -30,7 +31,7 @@ export interface EngineDeps {
   /** The originals with a change in the write queue: their blocks wait until it is sent. */
   queued: () => Effect.Effect<ReadonlySet<string>>
   /** The deletes that wait for the user, whenever that changes. */
-  onHeld: (held: Asked) => void
+  onHeld: (held: AskedBlocks) => void
   /** How many blocks MyCal could not update for a while, after each pass. */
   onFailing: (count: number) => void
   /** The blocks MyCal shows as not updated changed: the window draws its events again. */
@@ -53,21 +54,66 @@ export interface BlockEngine extends BlockActions {
     how: 'changed' | 'deleted',
     of?: { scope?: EditScope; uid?: string },
   ) => Effect.Effect<void, StoreFailed>
-  held: Effect.Effect<Asked, StoreFailed>
+  held: Effect.Effect<AskedBlocks, StoreFailed>
   /**
    * The user's answer to "MyCal wants to delete N blocks", for the blocks that question named. Returns how
    * many it could not check, and so left waiting.
    */
   answerHold: (choice: 'delete' | 'keep', batch: string) => Effect.Effect<number, StoreFailed>
-  /** The calendars this Mac knows, to tell which one a tag names. */
-  sourceIds: Effect.Effect<ReadonlySet<string>>
-  /** A tagged event as a link to its original, by the calendars this Mac knows; for showing it as a block. */
-  linkOf: (event: CalendarEvent, sourceIds: ReadonlySet<string>) => BlockLink | undefined
-  /** Every block the engine follows as a link to its original, also one outside the dates on screen. */
-  known: Effect.Effect<BlockLink[], StoreFailed>
-  /** Blocks MyCal does not update now, by `keyText`: see `BlockStop`. */
-  stopped: Effect.Effect<ReadonlyMap<string, BlockStop>, StoreFailed>
+  /**
+   * What the window needs to show these events' blocks. `links`: each block as a link to its original,
+   * for the tagged events among these and for every block the engine follows, also one outside these
+   * dates; so an event's list of blocks is whole and none is made twice. `stopped`: the blocks MyCal
+   * does not update now, by `keyText`; see `BlockStop`.
+   */
+  shown: (
+    events: CalendarEvent[],
+  ) => Effect.Effect<{ links: BlockLink[]; stopped: ReadonlyMap<string, BlockStop> }, StoreFailed>
 }
+
+type Rows = { key: EventKey; value: Seen }[]
+
+/** Blocks whose checks or writes failed again and again: a refused change, or answers that never came. */
+const failingIn = (rows: Rows): number =>
+  rows.filter(({ value }) => isFollowed(value) && value.failures >= FAILING).length
+
+const stoppedIn = (rows: Rows): Map<string, BlockStop> =>
+  new Map(
+    rows.flatMap(({ key, value }): [string, BlockStop][] => {
+      if (!isFollowed(value)) return []
+      if (value.status === 'unmanaged-now') return [[keyText(key), 'changed']]
+      return value.failures >= FAILING ? [[keyText(key), 'failing']] : []
+    }),
+  )
+
+/** A tagged event as a link to its original, by the calendars this Mac knows. */
+const linkOf = (event: CalendarEvent, sourceIds: ReadonlySet<string>): BlockLink | undefined => {
+  const tag = event.tag === undefined ? undefined : storedTagOf(event, event.tag)
+  if (tag === undefined) return
+  const source = originalKey(tag, sourceIds)
+  return source && { source, target: { sourceId: event.sourceId, id: event.id }, mode: tag.mode }
+}
+
+/** The blocks to show: what the engine follows, and over it what the tags on these events say now. */
+const linksIn = (rows: Rows, events: CalendarEvent[], sourceIds: ReadonlySet<string>): BlockLink[] => {
+  const links = new Map<string, BlockLink>()
+  for (const { key, value } of rows) {
+    if (!isFollowed(value)) continue
+    const source = originalKey(value.tag, sourceIds)
+    if (source) links.set(keyText(key), { source, target: key, mode: value.tag.mode })
+  }
+  for (const event of events) {
+    // A tag on an event in view is newer than what the engine last noted; an event with none is no block.
+    const link = linkOf(event, sourceIds)
+    if (link) links.set(keyText(event), link)
+    if (event.tag === undefined) links.delete(keyText(event))
+  }
+  return [...links.values()]
+}
+
+/** The original of a managed block, where this Mac knows its calendar. */
+const originalOf = (block: BlockRead, sourceIds: ReadonlySet<string>): EventKey | undefined =>
+  block.kind === 'managed' ? originalKey(block.tag, sourceIds) : undefined
 
 export function makeBlockEngine({
   io,
@@ -100,10 +146,14 @@ export function makeBlockEngine({
     takeInventory,
     deleteIfStill,
   } = record
-  const readOriginal = (sourceId: string, tag: BlockTag): Effect.Effect<OriginalRead> =>
-    Effect.zipWith(io.readOriginal({ sourceId, id: tag.id }, tag.slot), Clock.currentTimeMillis, (facts, now) =>
-      classifyOriginal(tag, facts, now),
-    )
+  /** A fresh read of that original, judged against the block's tag. */
+  const readOriginalOf = Effect.fn('engine.readOriginalOf')(function* (
+    block: BlockRead,
+    original: EventKey | undefined,
+  ): Effect.fn.Return<OriginalRead | undefined> {
+    if (block.kind !== 'managed' || original === undefined) return
+    return classifyOriginal(block.tag, yield* io.readOriginal(original), yield* Clock.currentTimeMillis)
+  })
 
   /** Due at the next check, in its turn. */
   const dueNow = (key: EventKey): Effect.Effect<void, StoreFailed> =>
@@ -113,8 +163,9 @@ export function makeBlockEngine({
    * The blocks to read, the least recently checked first: due ones, and those whose stored copies changed
    * since the last check. One that keeps failing goes to the back, so it holds back no other.
    */
-  const plan = Effect.gen(function* () {
-    const sourceIds = yield* sources
+  const plan = Effect.fn('engine.plan')(function* (
+    sourceIds: ReadonlySet<string>,
+  ): Effect.fn.Return<string[], StoreFailed> {
     const now = yield* Clock.currentTimeMillis
     const candidates: { text: string; at: number }[] = []
     for (const { key, value: seen } of yield* store.seen.all()) {
@@ -126,7 +177,7 @@ export function makeBlockEngine({
       if (due || changed) candidates.push({ text: keyText(key), at: seen.checkedAt ?? 0 })
     }
     return candidates.toSorted((a, b) => a.at - b.at).map(({ text }) => text)
-  }).pipe(Effect.withSpan('engine.plan'))
+  })
 
   interface Delete {
     key: EventKey
@@ -162,20 +213,19 @@ export function makeBlockEngine({
       yield* later(key, false)
       return null
     }
-    const original = block.kind === 'managed' ? originalKey(block.tag, sourceIds) : undefined
+    const original = originalOf(block, sourceIds)
     // The user's own change to the original is on its way: the blocks are checked once it is sent.
     if (block.kind === 'managed' && original !== undefined && (yield* queued()).has(keyText(original))) {
       // Noted with the binding just read, so the next check knows it waits, and it takes its turn.
       yield* dueAgain(key, block.tag)
       return null
     }
-    const originalRead =
-      block.kind === 'managed' && original !== undefined ? yield* readOriginal(original.sourceId, block.tag) : undefined
+    const originalRead = yield* readOriginalOf(block, original)
     if (originalRead?.kind === 'unknown' && originalRead.transient === true) {
       yield* later(key, false)
       return null
     }
-    const action = decide({ tag: planned }, block, originalRead)
+    const action = decide(planned, block, originalRead)
     const held = yield* stillHeld(key, action)
     return yield* act(key, action, sourceIds, originalRead?.observedAt ?? (yield* Clock.currentTimeMillis), held)
   })
@@ -199,7 +249,7 @@ export function makeBlockEngine({
             Effect.as(null),
           ),
         delete: Effect.fn('engine.delete')(function* ({ tag, reason, etag }) {
-          const kept = (yield* store.seen.get(key))?.kept?.includes(bindingText(tag)) === true
+          const kept = isKept(yield* store.seen.get(key), tag)
           if (!held && !kept) return { key, tag, reason, etag, observedAt }
           // Held for the user, or kept by the user: not read again until something changes, never deleted.
           yield* checked(key, undefined, sourceIds)
@@ -209,12 +259,9 @@ export function makeBlockEngine({
     )
 
   /** Sends one delete. `maybe-sent` is kept until a read shows whether it went. */
-  const sendDelete = Effect.fn('engine.sendDelete')(function* (
-    found: Delete,
-    exempt: boolean,
-  ): Effect.fn.Return<void, StoreFailed> {
+  const sendDelete = Effect.fn('engine.sendDelete')(function* (found: Delete): Effect.fn.Return<void, StoreFailed> {
     const { key, tag, reason, etag } = found
-    const row = { tag, reason, at: yield* Clock.currentTimeMillis, ...(exempt ? { exempt } : {}) }
+    const row = { tag, reason, at: yield* Clock.currentTimeMillis }
     yield* store.deletes.put(key, { ...row, state: 'maybe-sent' })
     const answer = yield* io.write(key, { kind: 'delete' }, etag)
     const after = answer.kind === 'done' || answer.kind === 'conflict' ? null : yield* readBlock(key)
@@ -264,23 +311,6 @@ export function makeBlockEngine({
     Effect.map((rows) => askedOf(rows.map(({ key, value }) => ({ key, tag: value.tag, reason: value.reason })))),
   )
 
-  /** Blocks whose checks or writes failed again and again: a refused change, or answers that never came. */
-  const failing = store.seen
-    .all()
-    .pipe(Effect.map((rows) => rows.filter(({ value }) => isFollowed(value) && value.failures >= FAILING).length))
-
-  const stopped = store.seen.all().pipe(
-    Effect.map(
-      (rows) =>
-        new Map(
-          rows.flatMap(({ key, value }): [string, BlockStop][] => {
-            if (!isFollowed(value)) return []
-            if (value.status === 'unmanaged-now') return [[keyText(key), 'changed']]
-            return value.failures >= FAILING ? [[keyText(key), 'failing']] : []
-          }),
-        ),
-    ),
-  )
   let stoppedShown = ''
 
   /** The guard: too many deletes in one check, or in a day, wait for the user. */
@@ -291,9 +321,7 @@ export function makeBlockEngine({
     if (deletes.length === 0) return
     const now = yield* Clock.currentTimeMillis
     // Deletes that wait for the user count too: while one waits, the next joins it.
-    const recent = (yield* store.deletes.all()).filter(
-      ({ value }) => value.exempt !== true && (value.state === 'held' || now - value.at < DAY_MS),
-    )
+    const recent = (yield* store.deletes.all()).filter(({ value }) => value.state === 'held' || now - value.at < DAY_MS)
     const followed = (yield* store.seen.all()).filter(
       ({ value }) => value.status === 'managed' && originalKey(value.tag, sourceIds) !== undefined,
     ).length
@@ -308,7 +336,7 @@ export function makeBlockEngine({
         continue
       }
       const fresh = yield* freshDelete(found, sourceIds)
-      if (fresh !== null) yield* sendDelete(fresh, false)
+      if (fresh !== null) yield* sendDelete(fresh)
     }
     if (holding) onHeld(yield* held)
   })
@@ -316,7 +344,7 @@ export function makeBlockEngine({
   const check = Effect.gen(function* () {
     const sourceIds = yield* sources
     const busy = yield* queued()
-    const candidates = [...new Set([...triggered, ...(yield* plan)])]
+    const candidates = [...new Set([...triggered, ...(yield* plan(sourceIds))])]
     const deletes: Delete[] = []
     let budget = BUDGET
     for (const text of candidates) {
@@ -370,10 +398,9 @@ export function makeBlockEngine({
     const block = yield* readBlock(key)
     // A read that is unknown leaves the block held.
     if (block.kind === 'unknown') return
-    const original = block.kind === 'managed' ? originalKey(block.tag, sourceIds) : undefined
+    const original = originalOf(block, sourceIds)
     if (block.kind === 'managed' && original === undefined) return
-    const read =
-      block.kind === 'managed' && original !== undefined ? yield* readOriginal(original.sourceId, block.tag) : undefined
+    const read = yield* readOriginalOf(block, original)
     if (read?.kind === 'unknown') return
     if (block.kind !== 'managed' || !sameTagBinding(block.tag, hold.tag) || read?.kind !== hold.reason) {
       // The original came back, or the binding or the reason changed: no write.
@@ -381,7 +408,7 @@ export function makeBlockEngine({
       return yield* dueNow(key)
     }
     const observedAt = yield* Clock.currentTimeMillis
-    yield* sendDelete({ key, tag: block.tag, reason: hold.reason, etag: block.etag, observedAt }, false)
+    yield* sendDelete({ key, tag: block.tag, reason: hold.reason, etag: block.etag, observedAt })
   })
 
   /** The answer to a hold, for the blocks it named. */
@@ -422,8 +449,9 @@ export function makeBlockEngine({
     yield* recover
     yield* takeInventory
     yield* check
-    onFailing(yield* failing)
-    const print = [...(yield* stopped)]
+    const rows = yield* store.seen.all()
+    onFailing(failingIn(rows))
+    const print = [...stoppedIn(rows)]
       .map(([key, why]) => `${key} ${why}`)
       .toSorted()
       .join('\n')
@@ -450,7 +478,7 @@ export function makeBlockEngine({
         Effect.gen(function* () {
           // Blocks another Mac made show in the stored events before the engine lists them.
           yield* takeInventory
-          const cal = hashOf('cal', key.sourceId)
+          const cal = calOf(key.sourceId)
           const uidh = uid === undefined ? undefined : hashOf('uid', uid)
           for (const { key: block, value } of yield* store.seen.all()) {
             if (!isFollowed(value) || value.tag.cal !== cal) continue
@@ -462,7 +490,7 @@ export function makeBlockEngine({
               continue
             }
             // Bound to that very event (any occurrence, for a whole series), and not one the user chose to keep.
-            if (value.kept?.includes(bindingText(value.tag)) === true) continue
+            if (isKept(value, value.tag)) continue
             yield* goWithOriginal(
               block,
               (fresh) =>
@@ -470,7 +498,7 @@ export function makeBlockEngine({
                 fresh.tag.cal === cal &&
                 fresh.tag.uidh === uidh &&
                 (scope === 'all' || fresh.tag.id === key.id) &&
-                value.kept?.includes(bindingText(fresh.tag)) !== true,
+                !isKept(value, fresh.tag),
             )
           }
         }),
@@ -495,25 +523,9 @@ export function makeBlockEngine({
         }),
       ).pipe(Effect.withSpan('engine.answerHold')),
 
-    sourceIds: sources,
-    stopped,
-
-    known: Effect.all([store.seen.all(), sources]).pipe(
-      Effect.map(([rows, sourceIds]) =>
-        rows.flatMap(({ key, value }): BlockLink[] => {
-          const source = isFollowed(value) ? originalKey(value.tag, sourceIds) : undefined
-          return source === undefined || !isFollowed(value) ? [] : [{ source, target: key, mode: value.tag.mode }]
-        }),
+    shown: (inView) =>
+      Effect.all([store.seen.all(), sources]).pipe(
+        Effect.map(([rows, sourceIds]) => ({ links: linksIn(rows, inView, sourceIds), stopped: stoppedIn(rows) })),
       ),
-    ),
-
-    linkOf: (event, sourceIds) => {
-      if (event.tag === undefined) return
-      const tag = storedTagOf(event, event.tag)
-      const original = tag === undefined ? undefined : originalKey(tag, sourceIds)
-      return tag === undefined || original === undefined
-        ? undefined
-        : { source: original, target: { sourceId: event.sourceId, id: event.id }, mode: tag.mode }
-    },
   }
 }

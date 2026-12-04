@@ -13,7 +13,7 @@ import { startMs } from '../shared/event-time'
 import { isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
 import { hasText } from '../shared/text'
 import type { CalendarEvent, GoogleClient } from '../shared/types'
-import { createAccountService, googleBlockId, type AccountService } from './accounts/service'
+import { createAccountService, type AccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
 import { makeAlerts } from './alerts'
 import { createBlockService, type BlockService, type Writer } from './block-service'
@@ -22,6 +22,7 @@ import { createProblemLog } from './debug-info'
 import { openExternal, realDesktop, recordingDesktop } from './desktop'
 import { makeBlockEngine, type BlockEngine } from './engine/engine'
 import type { BlockIO } from './engine/io'
+import { isFollowedSource } from './engine/migrate'
 import { keyText } from './engine/record'
 import { makeFeedService, type FeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
@@ -30,6 +31,7 @@ import { fakeLocator, moduleLocator } from './macos/location'
 import { makeMenuBarEvents } from './menu-bar-events'
 import { createWriteQueue, type PendingWrite, type QueuedWrite } from './pending-writes'
 import { createProviders } from './providers'
+import { googleIdOf } from './providers/google'
 import { icloudBlockId } from './providers/icloud/client'
 import type { TimeRange } from './providers/types'
 import {
@@ -155,13 +157,14 @@ function writersFor(mac: EventKit, accounts: AccountService): (sourceId: string)
 
 /**
  * The ID a queued new event gets at Google, chosen before it is sent, so a second try after a lost answer
- * finds the event made and does not make another. Google takes 5 to 1024 of 0-9 and a-v; hex is in that.
+ * finds the event made and does not make another.
  */
-const eventIdOf = (tempId: string): string => tempId.replace(/^pending-/u, '').replaceAll('-', '')
+const eventIdOf = (tempId: string): string => googleIdOf(tempId.replace(/^pending-/u, ''))
 
 /**
- * Sends one queued write to its account. Whether the account itself confirmed a delete held to the event
- * MyCal means.
+ * Sends one queued write to its account. True when the account itself confirmed a delete held to the
+ * event MyCal means; only then do its blocks go with it. One whose result was only read back, as after
+ * a restart, leaves them to the normal check.
  */
 const sendWrite = (
   accounts: AccountService,
@@ -196,21 +199,18 @@ const performWith =
   (accounts: AccountService, blocks: BlockService, engine: BlockEngine, signals: SignalHub) =>
   (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
-      // Whether the account itself confirmed a delete held to the event MyCal means; only then do its blocks
-      // go with it. One whose result was only read back, as after a restart, leaves them to the normal check.
       const held = yield* sendWrite(accounts, write, keep)
 
       if (write.kind === 'update') {
         signals.emit('notice', yield* blocks.follow(write.change))
-        yield* engine.originalChanged({ sourceId: write.change.sourceId, id: write.change.id }, 'changed')
+        yield* engine.originalChanged(write.change, 'changed')
       }
       if (write.kind === 'delete') {
         signals.emit('notice', yield* blocks.forget({ sourceId: write.sourceId, id: write.id }, write.start))
-        // The UID the write itself was held to: for iCloud, the journal's.
-        const uid = write.icloud?.uid ?? write.uid
-        yield* engine.originalChanged({ sourceId: write.sourceId, id: write.id }, 'deleted', {
+        // The queue sends a delete only with the UID it is held to, which is the journal's for iCloud.
+        yield* engine.originalChanged(write, 'deleted', {
           scope: write.scope,
-          ...(held && uid !== undefined ? { uid } : {}),
+          ...(held && write.uid !== undefined ? { uid: write.uid } : {}),
         })
       }
     }).pipe(Effect.withSpan('layers.performWith'))
@@ -289,18 +289,16 @@ const writersLayer = Layer.effect(
   }).pipe(Effect.withSpan('layers.writers')),
 )
 
-const followed = (sourceId: string): boolean => !isMacSource(sourceId) && !isFeedSource(sourceId)
-
 /** What the engine asks of the calendars: those of Google and iCloud accounts. */
 function blockIO(accounts: AccountService, feeds: FeedService): BlockIO {
   // Calendars on this Mac and from links keep the old way; the engine never reads them.
   const elsewhere = { kind: 'unknown', reason: 'not a Google or iCloud calendar' } as const
   return {
-    readBlock: (key) => (followed(key.sourceId) ? accounts.blockFacts(key) : Effect.succeed(elsewhere)),
-    readOriginal: (key) => (followed(key.sourceId) ? accounts.originalFacts(key) : Effect.succeed(elsewhere)),
-    write: (key, write, etag) => accounts.writeBlock(key, write, etag),
-    create: (sourceId, uid, fields, tag) => accounts.createBlock(sourceId, uid, fields, tag),
-    blockId: (sourceId, uid) => (isICloudSource(sourceId) ? icloudBlockId(uid) : googleBlockId(uid)),
+    readBlock: (key) => (isFollowedSource(key.sourceId) ? accounts.blockFacts(key) : Effect.succeed(elsewhere)),
+    readOriginal: (key) => (isFollowedSource(key.sourceId) ? accounts.originalFacts(key) : Effect.succeed(elsewhere)),
+    write: accounts.writeBlock,
+    create: accounts.createBlock,
+    blockId: (sourceId, uid) => (isICloudSource(sourceId) ? icloudBlockId(uid) : googleIdOf(uid)),
     sourceIds: () =>
       Effect.all([accounts.sourceIds(), feeds.list().pipe(Effect.map((listed) => listed.map((feed) => feed.id)))]).pipe(
         Effect.map(([own, linked]) => [...own, ...linked]),

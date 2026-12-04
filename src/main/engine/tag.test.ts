@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
 
-import { bindsTo, fromGoogle, hashOf, readTag, storedTag, tagOf, toGoogle, type Binding } from './tag'
+import { fromGoogle, hashOf, readTag, sameTagBinding, storedTag, tagOf, toGoogle, type Binding } from './tag'
 
 const binding: Binding = {
   sourceId: 'google:a@example.com/primary',
@@ -24,9 +24,8 @@ describe('readTag', () => {
   it('reads back what a Google event stores', () => {
     const tag = tagOf(binding, '"etag-7"')
     expect(readTag(fromGoogle({ other: 'kept', ...toGoogle(tag) }))).toEqual({ kind: 'tag', tag })
-    expect(bindsTo(tag, binding)).toBe(true)
-    expect(bindsTo(tag, { ...binding, mode: 'details' })).toBe(false)
-    expect(bindsTo({ ...tag, src: 'other' }, binding)).toBe(true)
+    expect(sameTagBinding(tag, tagOf({ ...binding, mode: 'details' }, '"etag-7"'))).toBe(false)
+    expect(sameTagBinding(tag, { ...tag, src: 'other' })).toBe(true)
   })
 
   it('tells no tag from a tag this MyCal cannot use', () => {

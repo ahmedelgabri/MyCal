@@ -1,5 +1,6 @@
 import type { JSX, ReactNode } from 'react'
 
+import { counted } from '../../../../shared/text'
 import type { ThemeName } from '../../../settings'
 import { Button } from '../../Button'
 import { Key } from '../../Chip'
@@ -182,8 +183,6 @@ export function MacRefusedStep({
     </FlowShell>
   )
 }
-
-const counted = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`
 
 /** The calendars a source gave: which ones to show. */
 export function PickStep({

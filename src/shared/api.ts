@@ -51,7 +51,6 @@ import type {
   WorkingLocationChange,
 } from './types'
 
-/** What the window asks the main process for, as `window.calendar`. A failure rejects with its typed error. */
 /** Blocks the user is asked about: how many, and a fingerprint the answer carries, so it applies to those only. */
 export interface AskedBlocks {
   count: number
@@ -69,6 +68,7 @@ const BlockOriginSchema = Schema.Struct({
 })
 export type BlockOrigin = typeof BlockOriginSchema.Type
 
+/** What the window asks the main process for, as `window.calendar`. A failure rejects with its typed error. */
 export interface CalendarApi {
   /** Accounts with their calendars. Fetches each account's calendar list from its provider. */
   listAccounts(): Promise<AccountsResult>
@@ -83,8 +83,10 @@ export interface CalendarApi {
   blocksFromAccount(id: string): Promise<AskedBlocks>
   /** The block deletes that wait for the user's answer. */
   heldBlocks(): Promise<AskedBlocks>
-  /** The user's answer to "MyCal wants to delete N blocks", for the `batch` that question named. */
-  /** Answers how many blocks MyCal could not check, and so left waiting. */
+  /**
+   * The user's answer to "MyCal wants to delete N blocks", for the `batch` that question named. Answers
+   * how many blocks MyCal could not check, and so left waiting.
+   */
   answerHeldBlocks(choice: 'delete' | 'keep', batch: string): Promise<number>
   /** Block deletes wait for the user's answer. */
   onHeldBlocks(listener: (held: AskedBlocks) => void): void

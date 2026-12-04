@@ -13,7 +13,7 @@ import type {
   ImportedEvent,
   InviteReply,
 } from '../../../shared/types'
-import type { BlockWrite, WriteAnswer } from '../../engine/io'
+import type { BlockWrite, Written } from '../../engine/io'
 import { firstReason, shownFields, type BlockFacts, type OriginalFacts } from '../../engine/reads'
 import type { BlockTag } from '../../engine/tag'
 import { isCancelled } from '../../feeds/ics'
@@ -108,12 +108,6 @@ function requireOrdinaryFields(mutation: OrdinaryMutation): void {
   if ((fields.guests?.length ?? 0) > 0 || fields.notifyGuests === true || fields.repeat || fields.special) {
     throw unsupported('Only single events without guests can wait for a connection to iCloud.')
   }
-}
-
-/** A block write's answer, with the block as iCloud has it after the write, for the stored events. */
-export interface Written {
-  answer: WriteAnswer
-  fresh?: CalendarEvent
 }
 
 /** The resource name of a block made from this UID: the same rule as every event MyCal makes on iCloud. */
@@ -630,9 +624,24 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
       Effect.catchTag('NotSupported', () => Effect.succeed(false)),
     )
 
-  const notThere = (calendarId: string, missing: BlockFacts | OriginalFacts): Request<BlockFacts | OriginalFacts> =>
-    stillListed(calendarId).pipe(
-      Effect.map((listed) => (listed ? missing : { kind: 'unknown', reason: 'the calendar is no longer shared' })),
+  const freshEvent = (
+    found: ReadResource,
+    name: string,
+    sourceId: string,
+    calendar: Collection,
+  ): Request<CalendarEvent> =>
+    known(() =>
+      project(
+        found.resource,
+        found.resource.master,
+        eventTimes(found.resource.master),
+        name,
+        sourceId,
+        calendar,
+        principal,
+        found.tag,
+        noScheduling,
+      ),
     )
 
   const blockFacts = Effect.fn('icloud.blockFacts')(function* (
@@ -644,7 +653,11 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
     if (key !== undefined) return { kind: 'unknown', reason: 'an occurrence of a series' }
     const calendar = yield* collection(calendarId)
     const found = yield* get(yield* known(() => member(calendar, name)))
-    if (!found) return (yield* notThere(calendarId, { kind: 'missing' })) as BlockFacts
+    if (!found) {
+      return (yield* stillListed(calendarId))
+        ? { kind: 'missing' }
+        : { kind: 'unknown', reason: 'the calendar is no longer shared' }
+    }
     if (!strong(found.tag)) return { kind: 'unknown', reason: 'iCloud gave no version' }
     const { resource, tag } = found
     const { master } = resource
@@ -655,9 +668,7 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
       [resourceName(master.uid) !== name, 'not an event MyCal made'],
       [!calendar.edit || !calendar.remove, 'on a read-only calendar'],
     ])
-    const event = yield* known(() =>
-      project(resource, master, eventTimes(master), name, sourceId, calendar, principal, tag, noScheduling),
-    )
+    const event = yield* freshEvent(found, name, sourceId, calendar)
     return {
       kind: 'found',
       etag: tag,
@@ -725,26 +736,6 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
       version: tag,
     }
   })
-
-  const freshEvent = (
-    found: ReadResource,
-    name: string,
-    sourceId: string,
-    calendar: Collection,
-  ): Request<CalendarEvent> =>
-    known(() =>
-      project(
-        found.resource,
-        found.resource.master,
-        eventTimes(found.resource.master),
-        name,
-        sourceId,
-        calendar,
-        principal,
-        found.tag,
-        noScheduling,
-      ),
-    )
 
   const writeBlock = Effect.fn('icloud.writeBlock')(function* (
     calendarId: string,

@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 
-import type { EventFields, EventKey } from '../../shared/types'
+import type { CalendarEvent, EventFields, EventKey } from '../../shared/types'
 import type { BlockFacts, OriginalFacts } from './reads'
 import type { BlockTag } from './tag'
 
@@ -21,14 +21,17 @@ export type WriteAnswer =
   | { kind: 'later'; reason: string }
   | { kind: 'refused'; reason: string }
 
+/** A block write's answer, with the block as the account has it after the write, for the stored events. */
+export interface Written {
+  answer: WriteAnswer
+  fresh?: CalendarEvent
+}
+
 /** What the engine asks the calendars, whichever provider or feed holds them. None of these fail. */
 export interface BlockIO {
   readBlock: (key: EventKey) => Effect.Effect<BlockFacts>
-  /**
-   * The original occurrence. `slot` is the occurrence the block was made from; without it (when a block
-   * is made), the ID alone says which occurrence.
-   */
-  readOriginal: (key: EventKey, slot?: string) => Effect.Effect<OriginalFacts>
+  /** The original occurrence: the ID says which one. */
+  readOriginal: (key: EventKey) => Effect.Effect<OriginalFacts>
   write: (key: EventKey, write: BlockWrite, etag: string) => Effect.Effect<WriteAnswer>
   /** Makes a block under an ID chosen from `uid`; never overwrites an event that has that ID. */
   create: (sourceId: string, uid: string, fields: EventFields, tag: BlockTag) => Effect.Effect<WriteAnswer>

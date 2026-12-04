@@ -9,6 +9,7 @@ import { channels, REQUEST_ARGS, type Answer, type BlockOrigin, type CalendarApi
 import type { CommandCalendar } from '../shared/commands'
 import { DesktopFailed, InvalidInput, NotSupported, sendable, StoreFailed } from '../shared/errors'
 import { canMoveBetween, isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
+import { counted } from '../shared/text'
 import type {
   BlockMode,
   Contact,
@@ -32,6 +33,7 @@ import type {
   WorkingLocationChange,
 } from '../shared/types'
 import { MAX_SUGGESTIONS } from './accounts/service'
+import { sameKey } from './blocks'
 import { setDockIcon } from './brand'
 import { makeCommandLine } from './command-line'
 import { serveCommands } from './command-server'
@@ -202,7 +204,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   signals.on('accountsChanged', () => {
     send(channels.onAccountsChanged)
   })
-  // The sync line says when blocks keep failing, as long as the accounts answer.
+  // The count of blocks that keep failing goes with every status; the sync line shows it while the accounts answer.
   let failingBlocks = 0
   const withBlocks = (status: SyncStatus): SyncStatus =>
     failingBlocks === 0 ? status : { ...status, blocks: failingBlocks }
@@ -226,8 +228,8 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
     background(engine.pass)
   }
   signals.on('blocksDue', followBlocks)
-  signals.on('blocksHeld', (count) => {
-    send(channels.onHeldBlocks, count)
+  signals.on('blocksHeld', (held) => {
+    send(channels.onHeldBlocks, held)
   })
   signals.on('showEvent', () => {
     openWindow()
@@ -291,11 +293,10 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
       // No block is written while the account goes: a check that runs is waited for, and none starts.
       const left = yield* engine.removeAccount(
         id,
-        deleteBlocks === undefined ? null : { batch: deleteBlocks },
+        deleteBlocks,
         Effect.all([accounts.remove(id), writes.forget(id), links.removeAccount(id)], { discard: true }),
       )
-      if (left > 0)
-        notice([`${left === 1 ? '1 block' : `${left} blocks`} could not be deleted and stay on their calendars.`])
+      if (left > 0) notice([`${counted(left, 'block')} could not be deleted and stay on their calendars.`])
     }),
   )
   handle('heldBlocks', () => engine.held)
@@ -416,7 +417,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
     of?: { scope?: EditScope; uid?: string },
   ): Effect.fn.Return<string[], StoreFailed> {
     const warnings = yield* legacy
-    yield* engine.originalChanged({ sourceId: event.sourceId, id: event.id }, how, of)
+    yield* engine.originalChanged(event, how, of)
     followBlocks()
     return warnings
   })
@@ -733,7 +734,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   handle('blockEvent', (source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>
     writes.drain.pipe(
       Effect.andThen(
-        isOldLink({ source, target: { sourceId: targetSourceId, id: '' }, mode })
+        isOldLink({ source, target: { sourceId: targetSourceId } })
           ? blocks.create(source, fields, targetSourceId, mode)
           : engine.create(source, targetSourceId, mode),
       ),
@@ -742,9 +743,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   handle('removeBlock', (block: EventKey, start: string, of?: BlockOrigin) =>
     Effect.gen(function* () {
       yield* writes.drain
-      const link = (yield* links.list()).find(
-        ({ target }) => target.sourceId === block.sourceId && target.id === block.id,
-      )
+      const link = (yield* links.list()).find(({ target }) => sameKey(target, block))
       if (link === undefined) {
         const uidh = of?.uidh ?? (of?.uid === undefined ? undefined : hashOf('uid', of.uid))
         return yield* engine.remove(

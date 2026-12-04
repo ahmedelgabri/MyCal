@@ -19,11 +19,6 @@ export type Action =
   | { kind: 'update'; fields: EventFields; tag: BlockTag; etag: string }
   | { kind: 'delete'; reason: 'cancelled' | 'declined'; tag: BlockTag; etag: string }
 
-export interface Plan {
-  /** The binding the pass planned for, from what MyCal saw before. */
-  tag: BlockTag
-}
-
 const text = (value: string | undefined): string => value ?? ''
 
 /** Whether the block shows what it should. Location and notes count as empty when absent. */
@@ -58,10 +53,11 @@ const follow = (block: BlockRead & { kind: 'managed' }, original: OriginalRead |
 }
 
 /**
- * Ordinary following: from a fresh read of the block and of its original, what to do. Creating,
- * migrating, relinking, holds and removing an account are not decided here.
+ * Ordinary following: from a fresh read of the block and of its original, what to do. `planned` is the
+ * binding the pass planned for, from what MyCal saw before. Creating, migrating, relinking, holds and
+ * removing an account are not decided here.
  */
-export const decide = (plan: Plan, block: BlockRead, original?: OriginalRead): Action =>
+export const decide = (planned: BlockTag, block: BlockRead, original?: OriginalRead): Action =>
   Match.value(block).pipe(
     Match.withReturnType<Action>(),
     Match.discriminatorsExhaustive('kind')({
@@ -69,6 +65,6 @@ export const decide = (plan: Plan, block: BlockRead, original?: OriginalRead): A
       unmanaged: () => ({ kind: 'observe', status: 'unmanaged-now' }),
       unknown: ({ reason }) => ({ kind: 'defer', reason }),
       managed: (managed) =>
-        sameTagBinding(managed.tag, plan.tag) ? follow(managed, original) : { kind: 'replan', tag: managed.tag },
+        sameTagBinding(managed.tag, planned) ? follow(managed, original) : { kind: 'replan', tag: managed.tag },
     }),
   )

@@ -105,7 +105,8 @@ describe('deleting an event', () => {
       expect(yield* remove).toBe(true)
       answering(202)
       expect(yield* remove).toBe(false)
-      const block = google.deleteIfUnchanged('token', 'primary', 'standup', '"1"')
+      const primary = { id: 'primary', title: 'Me', color: '#000000', writable: true }
+      const block = google.writeBlock('token', primary, 'google:me/primary', 'standup', { kind: 'delete' }, '"1"')
       expect((yield* Effect.flip(block))._tag).toBe('BadAnswer')
     }),
   )

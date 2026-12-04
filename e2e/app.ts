@@ -12,15 +12,11 @@ import {
   type Page,
 } from '@playwright/test'
 
+import type { EventKey } from '../src/shared/types'
 import { startFakeGoogle, type FakeCalendar, type FakeEvent, type FakeGoogle } from './fake-google'
 import type { MacData } from './fake-helper'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
-
-interface EventKey {
-  sourceId: string
-  id: string
-}
 
 /** Today at a local time, as an ISO instant, so fixtures land in the week the app opens on. */
 export function today(hours: number, minutes = 0): string {

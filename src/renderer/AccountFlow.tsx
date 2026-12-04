@@ -4,6 +4,7 @@ import { useState, type JSX } from 'react'
 
 import { startMs } from '../shared/event-time'
 import { NO_CALENDAR_ACCESS } from '../shared/messages'
+import { counted } from '../shared/text'
 import type { CalendarEvent, FeedPreview, MacCalendars } from '../shared/types'
 import { calendar, type RequestFailed } from './calendar-api'
 import { startOfDay } from './dates'
@@ -83,7 +84,6 @@ function pathOf(source: Source, known: { mac: boolean; client: boolean }, firstR
 }
 
 const FEED_COLOR = '#d99a1c'
-const counted = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`
 
 /** "34 events in the next year, the next one on 5 December". */
 function foundNote({ events, next }: FeedPreview): string {

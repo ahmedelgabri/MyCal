@@ -1,40 +1,28 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 
 import { Effect } from 'effect'
 
+import type { AskedBlocks } from '../../shared/api'
 import { BlockFailed, type StoreFailed } from '../../shared/errors'
+import { accountOf } from '../../shared/sources'
 import type { BlockMode, EventKey } from '../../shared/types'
 import { blockFields } from '../blocks'
 import type { BlockIO } from './io'
 import type { BlockRead } from './reads'
-import { isFollowed, keyOf, keyText, type BlockRecord } from './record'
+import { isFollowed, keyText, type BlockRecord } from './record'
 import type { BlockStore } from './store'
-import { bindsTo, hashOf, sameTagBinding, tagOf, type BlockTag, type Binding } from './tag'
-
-/**
- * A set of blocks the user is asked about, and a fingerprint of it. The user's answer carries the
- * fingerprint, so it applies to the blocks the question named and to no others.
- */
-export interface Asked {
-  count: number
-  batch: string
-}
+import { bindingOf, bindingText, calOf, digest, hashOf, namesEvent, sameTagBinding, tagOf, type BlockTag } from './tag'
 
 /** The fingerprint names each block, what it is bound to and why it is asked about, but not its version. */
-export const askedOf = (rows: { key: EventKey; tag: BlockTag; reason?: string }[]): Asked => ({
+export const askedOf = (rows: { key: EventKey; tag: BlockTag; reason?: string }[]): AskedBlocks => ({
   count: rows.length,
-  batch: createHash('sha256')
-    .update(
-      JSON.stringify(
-        rows
-          .map(({ key, tag: { cal, id, uidh, slot, series, mode }, reason }) =>
-            [keyText(key), cal, id, uidh, slot, series, mode, reason ?? ''].join('\n'),
-          )
-          .toSorted((a, b) => a.localeCompare(b)),
-      ),
-    )
-    .digest('hex')
-    .slice(0, 32),
+  batch: digest(
+    JSON.stringify(
+      rows
+        .map(({ key, tag, reason }) => [keyText(key), bindingText(tag), reason ?? ''].join('\n'))
+        .toSorted((a, b) => a.localeCompare(b)),
+    ),
+  ),
 })
 
 /** What the user does to blocks and to their originals in MyCal. Each runs alone, while no check runs. */
@@ -55,15 +43,15 @@ export interface BlockActions {
   /** "Remove block" for a block of an old link that was never tagged: deletes it only while it has no tag. */
   removeUntagged: (block: EventKey) => Effect.Effect<void, BlockFailed | StoreFailed>
   /** The blocks made from an account's events that MyCal knows; there may be more. */
-  blocksFrom: (accountId: string) => Effect.Effect<Asked, StoreFailed>
+  blocksFrom: (accountId: string) => Effect.Effect<AskedBlocks, StoreFailed>
   /**
-   * Removes an account with `remove`, while no block is written. With `deleteBlocks`, first deletes the
-   * blocks of `blocksFrom` whose fingerprint the user answered, each only while it is still a block of
+   * Removes an account with `remove`, while no block is written. With `batch`, the fingerprint of
+   * `blocksFrom` the user answered, first deletes those blocks, each only while it is still a block of
    * that account. Returns the blocks it could not delete.
    */
   removeAccount: <E>(
     accountId: string,
-    deleteBlocks: { batch: string } | null,
+    batch: string | undefined,
     remove: Effect.Effect<void, E>,
   ) => Effect.Effect<number, E | BlockFailed | StoreFailed>
 }
@@ -78,27 +66,22 @@ interface ActionDeps {
 export function makeActions({ io, store, record, locked }: ActionDeps): BlockActions {
   const { readBlock, sources, checked, observe, settle, deleteIfStill } = record
 
-  const blocksOf = (original: EventKey): Effect.Effect<string[], StoreFailed> =>
+  const blocksOf = (original: EventKey): Effect.Effect<EventKey[], StoreFailed> =>
     store.seen
       .all()
       .pipe(
         Effect.map((rows) =>
-          rows
-            .filter(
-              ({ value }) =>
-                isFollowed(value) && value.tag.cal === hashOf('cal', original.sourceId) && value.tag.id === original.id,
-            )
-            .map(({ key }) => keyText(key)),
+          rows.filter(({ value }) => isFollowed(value) && namesEvent(value.tag, original)).map(({ key }) => key),
         ),
       )
 
   /** Reads back a block just made: only the exact tag there makes it one of MyCal's. */
   const confirmCreate = Effect.fn('actions.confirmCreate')(function* (
     key: EventKey,
-    binding: Binding,
+    tag: BlockTag,
   ): Effect.fn.Return<void, BlockFailed | StoreFailed> {
     const back = yield* readBlock(key)
-    if (back.kind === 'managed' && bindsTo(back.tag, binding))
+    if (back.kind === 'managed' && sameTagBinding(back.tag, tag))
       return yield* checked(key, back.tag, yield* sources, back.etag)
     return yield* new BlockFailed({
       message:
@@ -110,12 +93,13 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
 
   const accountBlocks = Effect.fn('actions.accountBlocks')(function* (
     accountId: string,
-  ): Effect.fn.Return<{ key: EventKey; tag: BlockTag; cals: ReadonlySet<string> }[], StoreFailed> {
-    const ids = [...(yield* sources)].filter((sourceId) => sourceId.startsWith(`${accountId}/`))
-    const cals = new Set(ids.map((sourceId) => hashOf('cal', sourceId)))
-    return (yield* store.seen.all()).flatMap(({ key, value }) =>
-      value.status === 'managed' && cals.has(value.tag.cal) ? [{ key, tag: value.tag, cals }] : [],
+  ): Effect.fn.Return<{ blocks: { key: EventKey; tag: BlockTag }[]; cals: ReadonlySet<string> }, StoreFailed> {
+    const ids = [...(yield* sources)].filter((sourceId) => accountOf(sourceId) === accountId)
+    const cals = new Set(ids.map(calOf))
+    const blocks = (yield* store.seen.all()).flatMap(({ key, value }) =>
+      value.status === 'managed' && cals.has(value.tag.cal) ? [{ key, tag: value.tag }] : [],
     )
+    return { blocks, cals }
   })
 
   /** Deletes the blocks the user was asked about, and returns how many it could not delete. */
@@ -123,12 +107,12 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
     accountId: string,
     batch: string,
   ): Effect.fn.Return<number, BlockFailed | StoreFailed> {
-    const found = yield* accountBlocks(accountId)
-    if (askedOf(found).batch !== batch) {
+    const { blocks, cals } = yield* accountBlocks(accountId)
+    if (askedOf(blocks).batch !== batch) {
       return yield* new BlockFailed({ message: 'The blocks of this account changed meanwhile. Try again.' })
     }
     let left = 0
-    for (const { key, cals } of found) {
+    for (const { key } of blocks) {
       // Each block is read again: still a block made from this account's events.
       const gone = yield* deleteIfStill(key, (block) => block.kind === 'managed' && cals.has(block.tag.cal))
       if (gone) yield* observe(key, 'removed')
@@ -147,19 +131,13 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
           const sourceIds = yield* sources
           const there = yield* io.readOriginal(to)
           if (there.kind !== 'found' || there.uid === undefined || there.tagged) return
-          for (const text of blocks) {
-            const key = keyOf(text)
+          const { uid } = there
+          const uidh = hashOf('uid', uid)
+          for (const key of blocks) {
             const block = yield* readBlock(key)
-            if (
-              block.kind !== 'managed' ||
-              block.tag.cal !== hashOf('cal', from.sourceId) ||
-              block.tag.id !== from.id ||
-              block.tag.uidh !== hashOf('uid', there.uid)
-            ) {
-              continue
-            }
-            const { uidh, mode } = block.tag
-            const tag = tagOf({ ...to, uidh, slot: there.slot, series: there.series, mode }, there.version)
+            if (block.kind !== 'managed' || !namesEvent(block.tag, from) || block.tag.uidh !== uidh) continue
+            const { mode } = block.tag
+            const tag = tagOf(bindingOf(to, uid, there, mode), there.version)
             const answer = yield* io.write(
               key,
               { kind: 'update', fields: blockFields(there.fields, mode), tag },
@@ -181,25 +159,14 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
             return yield* new BlockFailed({ message: 'MyCal could not read the event to block. Try again.' })
           }
           if (facts.tagged) return yield* new BlockFailed({ message: 'This event is a block itself.' })
-          const binding: Binding = {
-            ...source,
-            uidh: hashOf('uid', facts.uid),
-            slot: facts.slot,
-            series: facts.series,
-            mode,
-          }
+          const tag = tagOf(bindingOf(source, facts.uid, facts, mode), facts.version)
           const uid = randomUUID()
-          const answer = yield* io.create(
-            targetSourceId,
-            uid,
-            blockFields(facts.fields, mode),
-            tagOf(binding, facts.version),
-          )
+          const answer = yield* io.create(targetSourceId, uid, blockFields(facts.fields, mode), tag)
           if (answer.kind === 'later' || answer.kind === 'refused') {
             return yield* new BlockFailed({ message: `The block was not made: ${answer.reason}` })
           }
           // Never sent again: a lost answer is read back, and a block not there may have been made and deleted.
-          yield* confirmCreate({ sourceId: targetSourceId, id: io.blockId(targetSourceId, uid) }, binding)
+          yield* confirmCreate({ sourceId: targetSourceId, id: io.blockId(targetSourceId, uid) }, tag)
         }),
       ).pipe(Effect.withSpan('actions.create')),
 
@@ -210,9 +177,7 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
           if (
             block.kind === 'managed' &&
             of !== undefined &&
-            (block.tag.cal !== hashOf('cal', of.sourceId) ||
-              block.tag.id !== of.id ||
-              (of.uidh !== undefined && block.tag.uidh !== of.uidh))
+            (!namesEvent(block.tag, of) || (of.uidh !== undefined && block.tag.uidh !== of.uidh))
           ) {
             return yield* new BlockFailed({ message: 'This block belongs to another event now. Nothing was deleted.' })
           }
@@ -254,12 +219,12 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
         }),
       ).pipe(Effect.withSpan('actions.removeUntagged')),
 
-    blocksFrom: (accountId) => accountBlocks(accountId).pipe(Effect.map((found) => askedOf(found))),
+    blocksFrom: (accountId) => accountBlocks(accountId).pipe(Effect.map(({ blocks }) => askedOf(blocks))),
 
-    removeAccount: (accountId, deleteBlocks, remove) =>
+    removeAccount: (accountId, batch, remove) =>
       locked(
         Effect.gen(function* () {
-          const left = deleteBlocks === null ? 0 : yield* deleteAccountBlocks(accountId, deleteBlocks.batch)
+          const left = batch === undefined ? 0 : yield* deleteAccountBlocks(accountId, batch)
           yield* remove
           return left
         }),

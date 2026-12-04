@@ -3,18 +3,8 @@ import type * as SqlClient from 'effect/sql/SqlClient'
 import type { SqlError } from 'effect/sql/SqlError'
 
 import type { StoreFailed } from '../../shared/errors'
-import { BlockModeSchema, type EventKey } from '../../shared/types'
-
-/** A block's tag, as `tag.ts` reads it. */
-export const TagSchema = Schema.Struct({
-  cal: Schema.String,
-  id: Schema.String,
-  uidh: Schema.String,
-  slot: Schema.String,
-  series: Schema.String,
-  mode: BlockModeSchema,
-  src: Schema.String,
-})
+import type { EventKey } from '../../shared/types'
+import { TagSchema } from './tag'
 
 const known = {
   /** The stored tag last taken as a lead: the same one again does not replace what a fresh read found. */
@@ -58,15 +48,13 @@ export type Seen = typeof SeenSchema.Type
 
 /**
  * A delete the guard counts or holds. `held`: waits for the user's answer. `maybe-sent` is saved before
- * the request goes, so a restart reads the block back before it counts anything. `exempt`: the user
- * deleted or declined the original in MyCal, so the delete does not count toward the limits.
+ * the request goes, so a restart reads the block back before it counts anything.
  */
 const DeleteSchema = Schema.Struct({
   state: Schema.Literals(['held', 'maybe-sent', 'confirmed']),
   tag: TagSchema,
   reason: Schema.Literals(['cancelled', 'declined']),
   at: Schema.Number,
-  exempt: Schema.optional(Schema.Boolean),
 })
 export type DeleteState = typeof DeleteSchema.Type
 
@@ -80,10 +68,6 @@ interface KeyedRows<A> {
 /** The engine's own records, by name: the links of `blocks.json` being tagged. */
 interface NamedRows {
   get: <A>(name: string, schema: Schema.Codec<A, unknown>) => Effect.Effect<A | null, StoreFailed>
-  withPrefix: <A>(
-    prefix: string,
-    schema: Schema.Codec<A, unknown>,
-  ) => Effect.Effect<{ name: string; value: A }[], StoreFailed>
   put: <A>(name: string, schema: Schema.Codec<A, unknown>, value: A) => Effect.Effect<void, StoreFailed>
   drop: (name: string) => Effect.Effect<void, StoreFailed>
 }
@@ -122,8 +106,6 @@ const named = (
   effect: Effect.Effect<ReadonlyArray<unknown>, SqlError>,
 ): Effect.Effect<ReadonlyArray<typeof NamedRow.Type>, SqlError> =>
   effect.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(NamedRow))), Effect.orDie)
-
-const likeText = (text: string): string => text.replaceAll(/[\\%_]/gu, String.raw`\$&`)
 
 /** A row MyCal cannot read is left out and noted; the engine then treats that block as unknown. */
 const decoded = <A>(what: string, schema: Schema.Codec<A, unknown>, data: string): Effect.Effect<A | null> => {
@@ -176,19 +158,6 @@ export function blockStoreOn(
         stored(
           named(sql`SELECT name, data FROM block_records WHERE name = ${name}`).pipe(
             Effect.flatMap(([row]) => (row === undefined ? Effect.succeed(null) : decoded(name, schema, row.data))),
-          ),
-        ),
-      withPrefix: (prefix, schema) =>
-        stored(
-          named(
-            sql`SELECT name, data FROM block_records WHERE name LIKE ${`${likeText(prefix)}%`} ESCAPE '\\' ORDER BY rowid`,
-          ).pipe(
-            Effect.flatMap(
-              Effect.forEach(({ name, data }) =>
-                Effect.map(decoded(name, schema, data), (value) => (value === null ? [] : [{ name, value }])),
-              ),
-            ),
-            Effect.map((found) => found.flat()),
           ),
         ),
       put: (name, schema, value) =>

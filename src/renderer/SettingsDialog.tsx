@@ -4,6 +4,7 @@ import { AsyncResult, Atom } from 'effect/reactivity'
 import { useEffect, type JSX } from 'react'
 
 import { PROVIDER_LABELS } from '../shared/sources'
+import { counted } from '../shared/text'
 import type { GoogleClientStatus, MacPlace } from '../shared/types'
 import { askMain } from './asked-list'
 import { calendar } from './calendar-api'
@@ -79,8 +80,6 @@ function actionsFor(store: SettingsStore): SettingsActions {
     ),
   }
 }
-
-const counted = (count: number, one: string): string => `${count} ${count === 1 ? one : `${one}s`}`
 
 /** What Settings can take away. Each asks first, as the same action in the sidebar does. */
 /** What Settings asks the app to do with accounts. */

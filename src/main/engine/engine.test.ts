@@ -6,11 +6,11 @@ import { describe, expect, it, vi } from '@effect/vitest'
 import { Clock, Effect, type Scope } from 'effect'
 import { TestClock } from 'effect/testing'
 
+import type { AskedBlocks } from '../../shared/api'
 import type { StoreFailed } from '../../shared/errors'
 import type { BlockMode, CalendarEvent, EventFields, EventKey } from '../../shared/types'
 import { createLinkStore, type LinkStore } from '../blocks'
 import { openEventStore, type EventStore } from '../store/event-store'
-import type { Asked } from './actions'
 import { makeBlockEngine, type BlockEngine } from './engine'
 import type { BlockIO, WriteAnswer } from './io'
 import type { Unknown } from './reads'
@@ -128,10 +128,7 @@ function worldIO(world: World): BlockIO {
         const away = unreachable(world, key.sourceId)
         if (away) return away
         const event = world.event(key)
-        if (!event)
-          return world.absentUnknown
-            ? { kind: 'unknown', reason: '404', absent: true }
-            : { kind: 'missing', whole: true }
+        if (!event) return world.absentUnknown ? { kind: 'unknown', reason: '404' } : { kind: 'missing', whole: true }
         const identity = {
           ...(event.uid === undefined ? {} : { uid: event.uid }),
           slot: event.slot ?? '',
@@ -203,7 +200,7 @@ interface Harness {
   links: LinkStore
   engine: BlockEngine
   store: EventStore
-  held: Asked[]
+  held: AskedBlocks[]
   /** What a sync of every calendar would store. */
   sync: Effect.Effect<void, StoreFailed>
   /** A sync, then passes until the engine has nothing left to read. */
@@ -217,7 +214,7 @@ const harness = (world = new World()): Effect.Effect<Harness, StoreFailed, Scope
     yield* TestClock.setTime(Date.UTC(2026, 10, 30))
     const dir = yield* Effect.promise(async () => mkdtemp(path.join(tmpdir(), 'mycal-engine-')))
     const store = yield* openEventStore(path.join(dir, 'events.db'))
-    const held: Asked[] = []
+    const held: AskedBlocks[] = []
     const links = createLinkStore(path.join(dir, 'blocks.json'))
     const make = (): BlockEngine =>
       makeBlockEngine({
@@ -400,9 +397,11 @@ describe('blocks follow their originals', () => {
     run((h) =>
       Effect.gen(function* () {
         const block = yield* blockA(h)
-        expect(yield* h.engine.known).toEqual([{ source: { sourceId: WORK, id: 'a' }, target: block, mode: 'busy' }])
+        expect((yield* h.engine.shown([])).links).toEqual([
+          { source: { sourceId: WORK, id: 'a' }, target: block, mode: 'busy' },
+        ])
         yield* h.engine.remove(block)
-        expect(yield* h.engine.known).toEqual([])
+        expect((yield* h.engine.shown([])).links).toEqual([])
       }),
     ),
   )
@@ -417,13 +416,13 @@ describe('blocks follow their originals', () => {
         yield* h.settle
         expect(h.world.writes).toEqual([])
         // The window marks it meanwhile.
-        expect([...(yield* h.engine.stopped)]).toEqual([[keyText(block), 'changed']])
+        expect([...(yield* h.engine.shown([])).stopped]).toEqual([[keyText(block), 'changed']])
 
         h.world.change(block, { guests: false })
         yield* TestClock.adjust(7 * HOUR)
         yield* h.settle
         expect(h.world.writes).toEqual([`update ${block.id}`])
-        expect([...(yield* h.engine.stopped)]).toEqual([])
+        expect([...(yield* h.engine.shown([])).stopped]).toEqual([])
       }),
     ),
   )
@@ -1011,7 +1010,7 @@ describe('removing an account', () => {
         yield* h.settle
         const asked = yield* h.engine.blocksFrom('google:me@example.com')
         expect(asked.count).toBe(1)
-        expect(yield* h.engine.removeAccount('google:me@example.com', { batch: asked.batch }, Effect.void)).toBe(0)
+        expect(yield* h.engine.removeAccount('google:me@example.com', asked.batch, Effect.void)).toBe(0)
         expect(h.world.writes).toEqual([`delete ${fromIt.id}`])
       }),
     ),

@@ -1,4 +1,4 @@
-import { Effect, Match } from 'effect'
+import { Effect, Match, String } from 'effect'
 import { constVoid } from 'effect/Function'
 
 import { meetingLink } from '../shared/meeting'
@@ -25,11 +25,6 @@ interface Deps {
   /** The key that deletes the open event, as macOS writes it. */
   deleteKey: () => string
 }
-
-const startsWith =
-  (prefix: string) =>
-  (id: string): boolean =>
-    id.startsWith(prefix)
 
 export function createContextMenus(deps: Deps): {
   forEvent: (event: CalendarEvent) => Effect.Effect<void>
@@ -60,10 +55,12 @@ export function createContextMenus(deps: Deps): {
           ),
           Match.when('edit', () => actions.edit(event)),
           Match.when('duplicate', () => actions.duplicate(event)),
-          Match.when(startsWith('move:'), (id) => actions.moveTo(event, id.slice('move:'.length))),
+          Match.when(String.startsWith('move:'), (id) => actions.moveTo(event, id.slice('move:'.length))),
           Match.when('block', () => actions.block(event)),
           Match.when('remove-block', () => actions.removeBlock(event)),
-          Match.when(startsWith('reply:'), (id) => actions.respond(event, id.slice('reply:'.length) as InviteReply)),
+          Match.when(String.startsWith('reply:'), (id) =>
+            actions.respond(event, id.slice('reply:'.length) as InviteReply),
+          ),
           Match.when('delete', () => actions.remove(event)),
           Match.orElse(() => Effect.void),
         )

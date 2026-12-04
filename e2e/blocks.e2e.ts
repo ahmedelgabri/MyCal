@@ -17,8 +17,7 @@ function original(google: FakeGoogle, id: string): FakeEvent {
   return found
 }
 
-const tagOf = (event: FakeEvent): Record<string, string> | undefined =>
-  (event.extendedProperties as { private?: Record<string, string> } | undefined)?.private
+const tagOf = (event: FakeEvent): Record<string, string> | undefined => event.extendedProperties?.private
 
 /** The blocks on Team made from the event with this ID, by the tag on each. */
 const blocksOf = (google: FakeGoogle, id: string): FakeEvent[] =>

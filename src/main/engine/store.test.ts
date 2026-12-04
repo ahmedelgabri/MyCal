@@ -1,7 +1,3 @@
-import { mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
-
 import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 
@@ -34,8 +30,7 @@ describe('the block tables', () => {
   it.effect('keep what the engine saves, find tagged events, and go with the account they are on', () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const dir = yield* Effect.promise(async () => mkdtemp(path.join(tmpdir(), 'mycal-blocks-')))
-        const store = yield* openEventStore(path.join(dir, 'events.db'))
+        const store = yield* openEventStore(':memory:')
         const key = { sourceId: block.sourceId, id: block.id }
         yield* store.write(
           block.sourceId,

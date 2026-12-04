@@ -1,13 +1,27 @@
 import { createHash } from 'node:crypto'
 
-import type { BlockMode } from '../../shared/types'
+import { Schema } from 'effect'
+
+import { BlockModeSchema, type BlockMode, type EventKey } from '../../shared/types'
 
 /**
  * A hash that keeps an address or a UID off a shared calendar. Someone who guesses the text can still
  * test the guess.
  */
-export const hashOf = (kind: 'cal' | 'uid', text: string): string =>
-  createHash('sha256').update(`mycal-v1\n${kind}\n${text}`, 'utf8').digest('hex').slice(0, 32)
+export const hashOf = (kind: 'cal' | 'uid', text: string): string => digest(`mycal-v1\n${kind}\n${text}`)
+
+/** A short fingerprint of a text, for telling whether two texts are the same. */
+export const digest = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 32)
+
+// A calendar's hash is asked for with each tag that is read; the calendars are few.
+const calHashes = new Map<string, string>()
+export const calOf = (sourceId: string): string => {
+  const known = calHashes.get(sourceId)
+  if (known !== undefined) return known
+  const hash = hashOf('cal', sourceId)
+  calHashes.set(sourceId, hash)
+  return hash
+}
 
 /** What a block was made from: the original occurrence, and how much of it the block shows. */
 export interface Binding {
@@ -24,21 +38,30 @@ export interface Binding {
 }
 
 /** The tag on a block. `cal` is the hash of the original's source ID; `src` the original's version it was written from. */
-export interface BlockTag {
-  cal: string
-  id: string
-  uidh: string
-  slot: string
-  series: string
-  mode: BlockMode
-  src: string
-}
+export const TagSchema = Schema.Struct({
+  cal: Schema.String,
+  id: Schema.String,
+  uidh: Schema.String,
+  slot: Schema.String,
+  series: Schema.String,
+  mode: BlockModeSchema,
+  src: Schema.String,
+})
+export type BlockTag = typeof TagSchema.Type
 
 /** `src` for a tag whose original has not been read yet: the next check verifies before it writes. */
 export const UNREAD = 'none'
 
+/** The binding a block gets from a read of its original. */
+export const bindingOf = (
+  { sourceId, id }: EventKey,
+  uid: string,
+  { slot, series }: { slot: string; series: string },
+  mode: BlockMode,
+): Binding => ({ sourceId, id, uidh: hashOf('uid', uid), slot, series, mode })
+
 export const tagOf = (binding: Binding, src: string): BlockTag => ({
-  cal: hashOf('cal', binding.sourceId),
+  cal: calOf(binding.sourceId),
   id: binding.id,
   uidh: binding.uidh,
   slot: binding.slot,
@@ -47,22 +70,15 @@ export const tagOf = (binding: Binding, src: string): BlockTag => ({
   src,
 })
 
-/** Whether the tag names exactly this binding. The version it was written from does not count. */
-export const bindsTo = (tag: BlockTag, binding: Binding): boolean =>
-  tag.cal === hashOf('cal', binding.sourceId) &&
-  tag.id === binding.id &&
-  tag.uidh === binding.uidh &&
-  tag.slot === binding.slot &&
-  tag.series === binding.series &&
-  tag.mode === binding.mode
+/** What a tag binds its block to, as one text. The version it was written from is not part of it. */
+export const bindingText = ({ cal, id, uidh, slot, series, mode }: BlockTag): string =>
+  [cal, id, uidh, slot, series, mode].join('\n')
 
-export const sameTagBinding = (a: BlockTag, b: BlockTag): boolean =>
-  a.cal === b.cal &&
-  a.id === b.id &&
-  a.uidh === b.uidh &&
-  a.slot === b.slot &&
-  a.series === b.series &&
-  a.mode === b.mode
+export const sameTagBinding = (a: BlockTag, b: BlockTag): boolean => bindingText(a) === bindingText(b)
+
+/** Whether the tag names this event as its original. */
+export const namesEvent = (tag: BlockTag, key: EventKey): boolean =>
+  tag.cal === calOf(key.sourceId) && tag.id === key.id
 
 const FIELDS = ['v', 'kind', 'cal', 'id', 'uidh', 'slot', 'series', 'mode', 'src'] as const
 type Field = (typeof FIELDS)[number]
@@ -84,6 +100,8 @@ export const storedTag = (tag: BlockTag): StoredTag => ({ v: '1', kind: 'block',
  */
 export type ReadTag = { kind: 'none' } | { kind: 'other' } | { kind: 'tag'; tag: BlockTag }
 
+const isMode = Schema.is(BlockModeSchema)
+
 export function readTag(stored?: StoredTag): ReadTag {
   const get = (field: Field): string | undefined => stored?.[field]
   if (FIELDS.every((field) => get(field) === undefined)) return { kind: 'none' }
@@ -98,7 +116,7 @@ export function readTag(stored?: StoredTag): ReadTag {
     HASH.test(uidh) &&
     text(slot) &&
     text(series) &&
-    (mode === 'busy' || mode === 'details') &&
+    isMode(mode) &&
     src !== '' &&
     plain(src)
   return valid ? { kind: 'tag', tag: { cal, id, uidh, slot, series, mode, src } } : { kind: 'other' }
@@ -138,4 +156,4 @@ export const toICloud = (tag: BlockTag): [string, string][] =>
 
 /** The source ID whose hash is the tag's `cal`, among those this Mac knows. */
 export const resolveCal = (tag: BlockTag, sourceIds: Iterable<string>): string | undefined =>
-  [...sourceIds].find((sourceId) => hashOf('cal', sourceId) === tag.cal)
+  [...sourceIds].find((sourceId) => calOf(sourceId) === tag.cal)

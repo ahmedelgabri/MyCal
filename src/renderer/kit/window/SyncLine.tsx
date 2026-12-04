@@ -1,5 +1,6 @@
 import type { JSX } from 'react'
 
+import { counted } from '../../../shared/text'
 import type { SyncStatus } from '../../../shared/types'
 import { formatTime } from '../../dates'
 
@@ -30,7 +31,7 @@ export function SyncLine({
   const since = lastSuccess === null ? null : formatTime(new Date(lastSuccess), use24Hour)
   // A problem with an account comes first: blocks cannot be updated without it anyway.
   const blocks = state === 'ok' ? (status.blocks ?? 0) : 0
-  const blocksText = blocks === 1 ? '1 block' : `${blocks} blocks`
+  const blocksText = counted(blocks, 'block')
   const detail =
     blocks > 0
       ? `${blocksText} not updated`
