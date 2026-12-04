@@ -19,7 +19,11 @@ interface Step {
 
 /** The paths of the account flow, each with the steps on it. */
 const PATHS: { name: string; note: string; steps: Step[] }[] = [
-  { name: 'Start', note: 'The same first step for everyone.', steps: [{ picture: <Flow.Start /> }] },
+  {
+    name: 'Start',
+    note: 'The same first step for everyone. Its last line copies a prompt for an AI agent, which then guides the setup: the guide that `mycal skill show` prints.',
+    steps: [{ picture: <Flow.Start /> }],
+  },
   {
     name: 'Google, signed in from MyCal',
     note: 'Four steps, then the two steps at the end.',

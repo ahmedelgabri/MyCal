@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { accountFlow, clickMenuItem, day, EMAIL, expect, MAC_HOME, macEvent, settingsAt, test } from './app'
+import { accountFlow, clickMenuItem, day, desktop, EMAIL, expect, MAC_HOME, macEvent, settingsAt, test } from './app'
 
 const welcomeOf = (page: Page): Locator => page.getByRole('dialog', { name: 'Welcome to MyCal' })
 
@@ -42,6 +42,16 @@ test.describe('a user with no Google project yet', () => {
 
 test.describe('a new user, in a build without a Google client', () => {
   test.use({ hasGoogleClient: false, welcome: true })
+
+  test('copies a prompt that lets an AI agent guide the setup', async ({ app, page }) => {
+    const welcome = welcomeOf(page)
+    await welcome.getByRole('button', { name: 'Copy a prompt for it' }).click()
+    await expect(welcome.getByRole('button', { name: 'Copied. Paste it into your agent.' })).toBeVisible()
+    const copied = (await desktop(app)).clipboard
+    expect(copied).toMatch(/^Help me set up MyCal on this Mac/u)
+    // The same guide that `mycal skill show` prints.
+    for (const part of ['name: mycal', 'Google Calendar API', 'App-Specific Passwords']) expect(copied).toContain(part)
+  })
 
   test('picks Google: the project, its two values, the sign-in, the calendars, and the two last steps', async ({
     page,

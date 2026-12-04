@@ -2,6 +2,7 @@ import { useAtomValue } from '@effect/atom-react'
 import { Effect, Match } from 'effect'
 import { useState, type JSX } from 'react'
 
+import { SETUP_PROMPT } from '../shared/agent-prompt'
 import { startMs } from '../shared/event-time'
 import { NO_CALENDAR_ACCESS } from '../shared/messages'
 import { counted } from '../shared/text'
@@ -145,6 +146,7 @@ function Steps({
   const [failure, setFailure] = useState<{ on: Step; text: string }>()
   // Only the newest step's work may move the steps: a sign-in or a read the user left behind is interrupted.
   const latest = useLatestRun()
+  const [promptCopied, setPromptCopied] = useState(false)
   const [now] = useState(() => new Date())
 
   const path = pathOf(source, known, firstRun)
@@ -351,6 +353,19 @@ function Steps({
       <StartStep
         frame={frame(close)}
         firstRun={firstRun}
+        promptCopied={promptCopied}
+        onCopyPrompt={() => {
+          latest(
+            calendar.copyText(SETUP_PROMPT).pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  setPromptCopied(true)
+                }),
+              ),
+              Effect.ignore,
+            ),
+          )
+        }}
         onPick={Match.type<Source>().pipe(
           Match.when('google', startGoogle),
           Match.when('mac', () => {

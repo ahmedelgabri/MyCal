@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util'
 
 import { Data, Duration, Effect, Schedule } from 'effect'
 
+import { AGENT_SKILL } from '../shared/agent-prompt'
 import {
   COMMAND_VERSION,
   type CommandAnswer,
@@ -16,7 +17,6 @@ import {
 } from '../shared/commands'
 import { startsIn } from '../shared/event-time'
 import { calendarTable, eventTable, nextRow, plusDays } from './format'
-import skill from './skill.md?raw'
 
 const USAGE = `Usage: mycal <command> [options]
 
@@ -210,7 +210,7 @@ const openCommand: Command = (argument, _options, answer) =>
 
 /** The guide is part of the command, so it needs no running MyCal and fits the version that prints it. */
 const skillCommand: Command = (argument) =>
-  argument === 'show' ? Effect.succeed(skill) : Effect.fail(usage('skill takes one word: show.'))
+  argument === 'show' ? Effect.succeed(AGENT_SKILL) : Effect.fail(usage('skill takes one word: show.'))
 
 const COMMANDS: Record<string, Command> = {
   events: eventsCommand,

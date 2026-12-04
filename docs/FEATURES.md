@@ -117,7 +117,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Feature | State | Notes |
 | --- | --- | --- |
 | `mycal` command | 🧪 | Prints events, the next event and the calendars, as tables or as JSON, and opens an event from its link. It only reads. It starts MyCal in the menu bar when MyCal does not run. Homebrew installs it; so does Settings, General. |
-| A guide for an AI agent | ✅ | `mycal skill show` prints a skill in Markdown: how to use the command, how to set up the Google project, and how to sign in to iCloud. It needs no running MyCal. |
+| A guide for an AI agent | ✅ | `mycal skill show` prints a skill in Markdown: how to use the command, how to set up the Google project, and how to sign in to iCloud. It needs no running MyCal. The first step of "Add an account" copies the same guide as a prompt, for an agent that then guides the setup. |
 | Links to an event | 🧪 | A `mycal://event?…` link opens MyCal on that event, also when MyCal was not running. For an event that is gone, MyCal goes to its day and says so. |
 
 ## Appearance

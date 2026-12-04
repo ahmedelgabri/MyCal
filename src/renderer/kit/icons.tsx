@@ -10,6 +10,7 @@ function icon(path: string): (props: { className?: string }) => JSX.Element {
 }
 
 export const Tick = icon('m3.5 8.5 3 3 6-7')
+export const Copy = icon('M5.5 5.5h7v7h-7zM3.5 10.5v-7h7')
 export const UpDown = icon('m5 6.5 3-3 3 3M5 9.5l3 3 3-3')
 export const Cross = icon('m4 4 8 8M12 4l-8 8')
 

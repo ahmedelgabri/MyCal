@@ -6,7 +6,7 @@ import { Button } from '../../Button'
 import { Key } from '../../Chip'
 import { Segmented } from '../../Choices'
 import { TextField } from '../../Field'
-import { Cloud, GoogleG, Lines, LinkIcon, Mac, Pencil, Plus } from '../../icons'
+import { Cloud, Copy, GoogleG, Lines, LinkIcon, Mac, Pencil, Plus, Tick } from '../../icons'
 import { SettingRow } from '../../SettingRows'
 import { Switch } from '../../Switch'
 import { ThemePicker } from '../../ThemePicker'
@@ -50,10 +50,16 @@ export function StartStep({
   frame,
   firstRun,
   onPick,
+  promptCopied,
+  onCopyPrompt,
 }: {
   frame: Frame
   firstRun: boolean
   onPick: (source: Source) => void
+  /** The prompt is on the clipboard: the button says so. */
+  promptCopied: boolean
+  /** Copies a prompt that lets an AI agent guide the setup. */
+  onCopyPrompt: () => void
 }): JSX.Element {
   return (
     <FlowShell
@@ -97,6 +103,13 @@ export function StartStep({
           onPick('mac')
         }}
       />
+      <p className="flex items-center justify-between gap-3 text-(--mc-text-2)">
+        Setting this up with an AI agent?
+        <Button size="s" onClick={onCopyPrompt}>
+          {promptCopied ? <Tick /> : <Copy />}
+          {promptCopied ? 'Copied. Paste it into your agent.' : 'Copy a prompt for it'}
+        </Button>
+      </p>
     </FlowShell>
   )
 }
