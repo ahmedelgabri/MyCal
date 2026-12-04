@@ -1,7 +1,7 @@
 import { Clock, Effect, Match } from 'effect'
 
 import type { StoreFailed } from '../../shared/errors'
-import type { EventKey } from '../../shared/types'
+import type { CalendarEvent, EventKey } from '../../shared/types'
 import type { EventStore } from '../store/event-store'
 import type { BlockIO, WriteAnswer } from './io'
 import { classifyBlock, tagOn, type BlockRead } from './reads'
@@ -37,6 +37,10 @@ export const storedTagOf = (key: EventKey, stored: Record<string, string>): Bloc
   const found = tagOn(key, stored)
   return 'tag' in found ? found.tag : undefined
 }
+
+/** What tells one version of a stored copy from the next: the account's own version of the event. */
+const versionOf = (copy: CalendarEvent | null): string =>
+  copy === null ? '' : (copy.revision ?? digest(JSON.stringify(copy)))
 
 interface RecordDeps {
   io: BlockIO
@@ -89,12 +93,15 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
       }),
     )
 
-  /** A fingerprint of the stored copies of a block and its original: a change in either makes it due. */
+  /**
+   * A fingerprint of the stored copies of a block and its original: a change in either makes it due. Two
+   * parts, the block's and the original's, so that a write MyCal made itself can stand for the block's.
+   */
   const printOf = (key: EventKey, original: EventKey | undefined): Effect.Effect<string, StoreFailed> =>
     Effect.all([
       events.cachedEvent(key.sourceId, key.id),
       original === undefined ? Effect.succeed(null) : events.cachedEvent(original.sourceId, original.id),
-    ]).pipe(Effect.map((copies) => digest(JSON.stringify(copies))))
+    ]).pipe(Effect.map(([block, source]) => `${versionOf(block)}\n${versionOf(source)}`))
 
   /** Changes what MyCal knows of a block it follows. A block it does not follow stays as it is. */
   const updateFollowed = (key: EventKey, change: (seen: Followed) => Followed): Effect.Effect<void, StoreFailed> =>
@@ -115,7 +122,9 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
     const before = isFollowed(seen) ? seen : undefined
     const current = tag ?? before?.tag
     if (current === undefined) return
-    const prints = before?.prints ?? (yield* printOf(key, originalKey(current, sourceIds)))
+    const kept = before?.prints ?? (yield* printOf(key, originalKey(current, sourceIds)))
+    // The block as MyCal has just written it is not a change to follow: its new version stands for its copy.
+    const prints = etag === undefined ? kept : `${etag}${kept.slice(kept.indexOf('\n'))}`
     const now = yield* Clock.currentTimeMillis
     yield* store.seen.put(key, {
       ...(before ?? { adopted: seen?.adopted, kept: seen?.kept }),

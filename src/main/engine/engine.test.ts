@@ -217,17 +217,17 @@ const harness = (world = new World()): Effect.Effect<Harness, StoreFailed, Scope
     const held: AskedBlocks[] = []
     const links = createLinkStore(path.join(dir, 'blocks.json'))
     const io = worldIO(world)
-    // As the account service does: a block that was deleted leaves the stored events at once.
+    // As the account service does: the stored events get a written block at once, and lose a deleted one.
     const write: BlockIO['write'] = (key, change, etag) =>
-      io
-        .write(key, change, etag)
-        .pipe(
-          Effect.tap((answer) =>
-            change.kind === 'delete' && answer.kind === 'done'
-              ? Effect.orDie(store.applyChanges(key.sourceId, [], [key.id]))
-              : Effect.void,
-          ),
-        )
+      io.write(key, change, etag).pipe(
+        Effect.tap((answer) => {
+          if (answer.kind !== 'done') return Effect.void
+          const now = world.event(key)
+          return Effect.orDie(
+            store.applyChanges(key.sourceId, now ? [asStored(key.sourceId, key.id, now)] : [], now ? [] : [key.id]),
+          )
+        }),
+      )
     const make = (): BlockEngine =>
       makeBlockEngine({
         io: { ...io, write },
@@ -414,6 +414,26 @@ describe('blocks follow their originals', () => {
         ])
         yield* h.engine.remove(block)
         expect((yield* h.engine.shown([])).links).toEqual([])
+      }),
+    ),
+  )
+
+  it.effect(
+    'does not read again a block it has just written',
+    run((h) =>
+      Effect.gen(function* () {
+        const block = yield* blockA(h)
+        yield* h.settle
+        h.world.change({ sourceId: WORK, id: 'a' }, { fields: meeting('A', 15) })
+        yield* h.sync
+        yield* h.engine.pass
+        expect(h.world.writes).toEqual([`update ${block.id}`])
+        const reads = h.world.reads
+        // The write changed the block's stored copy, and a sync stores it once more.
+        yield* h.engine.pass
+        yield* h.sync
+        yield* h.engine.pass
+        expect(h.world.reads).toBe(reads)
       }),
     ),
   )
