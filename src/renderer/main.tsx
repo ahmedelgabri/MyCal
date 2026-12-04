@@ -344,6 +344,7 @@ calendar.onSyncStatus((status) => {
 const reloadAfter = (load: Effect.Effect<void, RequestFailed>): Effect.Effect<void, RequestFailed> =>
   load.pipe(Effect.andThen(Effect.sync(() => view.reload())))
 const refreshAccounts = reloadAfter(sources.loadAccounts)
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 const loadMacCalendars = reloadAfter(sources.loadMacCalendars)
 const loadFeeds = reloadAfter(sources.loadFeeds)
 
@@ -782,6 +783,7 @@ const askAboutHeldBlocks = (held: AskedBlocks): Effect.Effect<void> =>
     }),
   )
 
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 const requestMacAccess: Effect.Effect<void> = settle(
   calendar.requestMacAccess().pipe(
     Effect.flatMap((calendars) =>
@@ -875,7 +877,11 @@ const accountFlow = (firstRun: boolean, start?: MoveTo): Effect.Effect<void> =>
     start,
   )
 
-/** Calendars on this Mac go away (#233). A user who shows them hears it once a day, at the start. */
+/**
+ * Calendars on this Mac go away (#233). A user who shows them hears it once a day, at the start.
+ *
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+ */
 const noticeMacRemoval = Effect.gen(function* () {
   const today = new Date().toLocaleDateString('sv')
   if ((registry.get(macCalendarsAnswer)?.calendars.length ?? 0) === 0 || readSetting(MAC_NOTICE_KEY) === today) return

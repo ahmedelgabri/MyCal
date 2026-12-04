@@ -45,7 +45,9 @@ export interface CalendarListProps {
   onColor: (sourceId: string, anchor: DOMRect) => void
   /** Imports events from a file into a calendar of this account; `sourceId` is the calendar picked at first. */
   onImport: (sourceId: string) => void
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   onRequestMacAccess: () => void
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   onOpenMacSettings: () => void
 }
 
@@ -425,6 +427,7 @@ function FeedGroup({ feeds, drag, ...props }: GroupProps & { feeds: CalendarFeed
   )
 }
 
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 function MacGroup({
   account,
   calendars,
@@ -438,7 +441,11 @@ function MacGroup({
   )
 }
 
-/** What stands in for the calendars on this Mac while MyCal may not read them, or could not. */
+/**
+ * What stands in for the calendars on this Mac while MyCal may not read them, or could not.
+ *
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+ */
 function MacAccess({
   mac,
   error,
@@ -522,6 +529,7 @@ export function CalendarList({
   groups: SidebarGroup[]
   /** What went wrong per account or calendar; each is shown at its group. */
   errors: SourceError[]
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   mac: MacCalendars
   /** The group keys, or the calendars of one group, in their new order after a drag. */
   onReorder: (keys: string[]) => void

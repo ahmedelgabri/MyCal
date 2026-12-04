@@ -169,9 +169,15 @@ export interface CalendarApi {
   blockEvent(source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode): Promise<void>
   /** `of`: the original the window showed the block for; nothing is deleted when it is bound to another now. */
   removeBlock(block: EventKey, start: string, of?: BlockOrigin): Promise<void>
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   macCalendars(): Promise<MacCalendars>
-  /** Shows the macOS permission prompt the first time; later calls only report the status. */
+  /**
+   * Shows the macOS permission prompt the first time; later calls only report the status.
+   *
+   * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+   */
   requestMacAccess(): Promise<MacCalendars>
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   openMacPrivacySettings(): Promise<void>
   /** Writes the color to Google Calendar or macOS Calendar. */
   setCalendarColor(sourceId: string, color: string): Promise<void>
@@ -244,7 +250,11 @@ export interface CalendarApi {
   onEventsChanged(listener: () => void): void
   /** MyCal is about to quit: the listener sends what the window holds back, and MyCal waits for it. */
   onQuit(listener: () => Promise<void>): void
-  /** Something changed in macOS Calendar: a calendar was added, renamed, recolored or removed, or an event changed. */
+  /**
+   * Something changed in macOS Calendar: a calendar was added, renamed, recolored or removed, or an event changed.
+   *
+   * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+   */
   onMacCalendarsChanged(listener: () => void): void
   /** Something the user should know that no request of theirs is waiting for, such as a change an account refused. */
   onNotice(listener: (message: string) => void): void

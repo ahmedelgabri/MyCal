@@ -169,7 +169,11 @@ export function openICloudSetup(reconnect: Pick<Account, 'id' | 'email'>): Effec
   ))
 }
 
-/** Says that calendars on this Mac go away. Resolves with the account to add instead, or null for later. */
+/**
+ * Says that calendars on this Mac go away. Resolves with the account to add instead, or null for later.
+ *
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+ */
 export function openMacRemovalNotice(): Effect.Effect<MoveTo | null> {
   return openPopup<MoveTo>((close) => <MacRemovalNotice onAnswer={close} />)
 }

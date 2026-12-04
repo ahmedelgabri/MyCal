@@ -108,6 +108,7 @@ interface HelperCalendar {
   writable: boolean
 }
 
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 const macSourceId = (calendarId: string): string => `mac:${calendarId}`
 const calendarIdOf = (sourceId: string): string => sourceId.slice('mac:'.length)
 /** Event IDs are `<EventKit identifier>@<occurrence start>`; the helper needs the identifier alone. */
@@ -155,8 +156,13 @@ export interface MapPlace {
 }
 
 export interface EventKit {
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   calendars: () => Effect.Effect<MacCalendars, HelperError>
-  /** Shows the macOS prompt the first time; later calls only report the status. */
+  /**
+   * Shows the macOS prompt the first time; later calls only report the status.
+   *
+   * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+   */
   requestAccess: () => Effect.Effect<MacCalendars, HelperError>
   /** Whether MyCal may read macOS Contacts. With `ask`, macOS shows its prompt the first time. */
   contactsAccess: (ask: boolean) => Effect.Effect<MacAccess, HelperError>
@@ -166,28 +172,50 @@ export interface EventKit {
   searchContacts: (text: string, limit: number) => Effect.Effect<Contact[], HelperError>
   /** Places Apple Maps has for the text, each once. Nothing when it does not answer in time. */
   searchMapPlaces: (text: string) => Effect.Effect<MapPlace[]>
-  /** How an event repeats, read from its series. */
+  /**
+   * How an event repeats, read from its series.
+   *
+   * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+   */
   repeatOf: (id: string, occurrenceStart: string) => Effect.Effect<CurrentRepeat, HelperError>
   /**
    * Calls `onChange` when anything changes in macOS Calendar, from any app. Does nothing without access
    * or while it already watches, so it is safe to run again after access was granted. The watcher ends
    * with the scope the helper was made in.
+   *
+   * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
    */
   watch: (onChange: () => void) => Effect.Effect<void>
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   setCalendarColor: (sourceId: string, color: string) => Effect.Effect<void, HelperError>
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   createEvent: (sourceId: string, fields: EventFields) => Effect.Effect<CalendarEvent, HelperError>
-  /** Returns the event's ID after the change; it includes the start time, so a move changes it. */
+  /**
+   * Returns the event's ID after the change; it includes the start time, so a move changes it.
+   *
+   * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+   */
   updateEvent: (change: EventChange) => Effect.Effect<string, HelperError | NotSupported>
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   deleteEvent: (id: string, occurrenceStart: string, scope: EditScope) => Effect.Effect<void, HelperError>
-  /** Returns the event's ID on the new calendar. */
+  /**
+   * Returns the event's ID on the new calendar.
+   *
+   * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+   */
   moveEvent: (id: string, occurrenceStart: string, targetSourceId: string) => Effect.Effect<string, HelperError>
-  /** Without access this returns nothing rather than an error; the sidebar shows how to grant it. */
+  /**
+   * Without access this returns nothing rather than an error; the sidebar shows how to grant it.
+   *
+   * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+   */
   events: (range: TimeRange) => Effect.Effect<{ events: CalendarEvent[]; errors: SourceError[] }>
 }
 
 const localDate = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 export function normalizeMacEvent(event: HelperEvent): CalendarEvent {
   const start = new Date(event.start)
   const end = new Date(event.end)

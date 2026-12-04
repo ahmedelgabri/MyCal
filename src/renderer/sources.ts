@@ -24,9 +24,14 @@ const COLLAPSED_KEY = 'collapsed-groups'
 const ORDER_KEY = 'sidebar-order'
 /** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
 
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 export const NO_MAC_CALENDARS: MacCalendars = { access: 'unsupported', calendars: [] }
 
-/** macOS Calendar shows calendars without an account under "On My Mac". */
+/**
+ * macOS Calendar shows calendars without an account under "On My Mac".
+ *
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+ */
 export const macAccountName = (account: string): string => (account === '' ? 'On My Mac' : account)
 
 /**
@@ -35,9 +40,11 @@ export const macAccountName = (account: string): string => (account === '' ? 'On
  */
 const accountsList = askedList(calendar.listAccounts())
 const feedsList = askedList(calendar.listFeeds())
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 const macCalendarsList = askedList(calendar.macCalendars())
 export const accountsAnswer = answerOf(accountsList)
 export const feedsAnswer = answerOf(feedsList)
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 export const macCalendarsAnswer = answerOf(macCalendarsList)
 /** Whether a Google account is connected: other people's calendars, and some settings, work only with one. */
 export const hasGoogle = Atom.keepAlive(
@@ -45,9 +52,14 @@ export const hasGoogle = Atom.keepAlive(
 )
 
 const accounts = (): AccountsResult['accounts'] => registry.get(accountsAnswer)?.accounts ?? []
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 const mac = (): MacCalendars => registry.get(macCalendarsAnswer) ?? NO_MAC_CALENDARS
 
-/** The account a Mac calendar is named with: none when macOS made the account for that calendar alone. */
+/**
+ * The account a Mac calendar is named with: none when macOS made the account for that calendar alone.
+ *
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+ */
 const macAccountOf = (macCalendar: MacCalendar): string =>
   standsAlone(macCalendar, mac().calendars) ? '' : macAccountName(macCalendar.account)
 // A calendar read from a link without a color of its own takes the palette, after the accounts.
@@ -125,8 +137,10 @@ export interface Sources {
   writableCalendars: () => CalendarChoice[]
   /** Asks the main process for each list again, and ends when it is there. */
   loadAccounts: Effect.Effect<void, RequestFailed>
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   loadMacCalendars: Effect.Effect<void, RequestFailed>
   loadFeeds: Effect.Effect<void, RequestFailed>
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   setMacCalendars: (next: MacCalendars) => void
 }
 

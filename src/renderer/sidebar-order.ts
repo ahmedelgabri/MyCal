@@ -10,6 +10,7 @@ export type SidebarGroup =
 interface Listed {
   accounts: AccountWithCalendars[]
   feeds: CalendarFeed[]
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   mac: MacCalendar[]
 }
 

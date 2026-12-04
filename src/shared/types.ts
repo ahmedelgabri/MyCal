@@ -354,7 +354,11 @@ export interface MacPlace {
 
 export type MacAccess = 'granted' | 'notDetermined' | 'writeOnly' | 'denied' | 'unsupported'
 
-/** A calendar from macOS Calendar (iCloud, Exchange, local and so on), read through EventKit. */
+/**
+ * A calendar from macOS Calendar (iCloud, Exchange, local and so on), read through EventKit.
+ *
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+ */
 export interface MacCalendar {
   /** Source ID used on events, `mac:<EventKit calendar identifier>`. */
   id: string
@@ -365,6 +369,7 @@ export interface MacCalendar {
   writable: boolean
 }
 
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 export interface MacCalendars {
   access: MacAccess
   calendars: MacCalendar[]

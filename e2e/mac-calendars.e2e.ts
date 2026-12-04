@@ -1,3 +1,7 @@
+/**
+ * @file End-to-end tests of calendars on this Mac.
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+ */
 import { readFile } from 'node:fs/promises'
 
 import {

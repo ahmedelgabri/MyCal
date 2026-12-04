@@ -1,3 +1,7 @@
+/**
+ * @file The notice that calendars on this Mac go away.
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+ */
 import type { JSX } from 'react'
 
 import { Button } from '../Button'

@@ -3,6 +3,8 @@ import type { CalendarEvent, Provider } from './types'
 /**
  * Source IDs are `<account id>/<calendar id>` for accounts, `mac:<calendar id>` for this Mac and
  * `ics:<id>` for a calendar subscribed to by its link.
+ *
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
  */
 export const isMacSource = (sourceId: string): boolean => sourceId.startsWith('mac:')
 

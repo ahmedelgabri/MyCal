@@ -92,8 +92,10 @@ function foundNote({ events, next }: FeedPreview): string {
   return `${counted(events, 'event')} in the next year, the next one on ${day}`
 }
 
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 const macAccess = (): MacCalendars['access'] | undefined => registry.get(macCalendarsAnswer)?.access
 
+/** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
 const macGroups = (): PickGroup[] => {
   const calendars = registry.get(macCalendarsAnswer)?.calendars ?? []
   return [...new Set(calendars.map((entry) => entry.account))].map((account) => {

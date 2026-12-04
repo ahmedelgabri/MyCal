@@ -77,7 +77,11 @@ export const FAMILY: MacData['calendars'][number] = {
 /** macOS Calendar with access given, and one empty calendar in it: Home. */
 export const MAC_HOME: MacData = { status: 'granted', calendars: [HOME], events: [], writes: [] }
 
-/** An event on Home today, from one hour to another, as the EventKit helper gives it. */
+/**
+ * An event on Home today, from one hour to another, as the EventKit helper gives it.
+ *
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+ */
 export const macEvent = (id: string, title: string, from: number, to: number): MacData['events'][number] => ({
   id,
   calendarId: 'home',

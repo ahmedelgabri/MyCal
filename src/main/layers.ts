@@ -124,6 +124,7 @@ function signInPages(openBrowser: (url: string) => Effect.Effect<void, DesktopFa
 }
 
 function writersFor(mac: EventKit, accounts: AccountService): (sourceId: string) => Writer {
+  /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
   const macWriter: Writer = {
     create: (sourceId, fields) => mac.createEvent(sourceId, fields),
     update: (change) => mac.updateEvent(change),

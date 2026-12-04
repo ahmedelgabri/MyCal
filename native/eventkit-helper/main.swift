@@ -1,4 +1,6 @@
 // Reads calendars and events from EventKit for the Electron app.
+// Deprecated: calendars on this Mac go away on 1 January 2027 (#233). The calendar and event commands go
+// with them; the contacts commands stay.
 // Every command prints one JSON value to stdout. Failures print a message
 // to stderr and exit with status 1.
 //

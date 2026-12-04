@@ -115,7 +115,11 @@ export function ICloudStep({ frame, ...form }: ICloudFormProps & { frame: Frame 
   )
 }
 
-/** Before macOS asks: what it will ask, and which answer MyCal needs. */
+/**
+ * Before macOS asks: what it will ask, and which answer MyCal needs.
+ *
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+ */
 export function MacAskStep({ frame, onAsk }: { frame: Frame; onAsk: () => void }): JSX.Element {
   return (
     <FlowShell
@@ -138,7 +142,11 @@ export function MacAskStep({ frame, onAsk }: { frame: Frame; onAsk: () => void }
   )
 }
 
-/** macOS said no, and does not ask a second time: where to put it right. */
+/**
+ * macOS said no, and does not ask a second time: where to put it right.
+ *
+ * @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them.
+ */
 export function MacRefusedStep({
   frame,
   onOpenSettings,
