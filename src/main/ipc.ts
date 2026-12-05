@@ -319,6 +319,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
     quitting = true
     event.preventDefault()
     const sendWhatWaits = windowSent.pipe(Effect.andThen(writes.drain), Effect.timeout(QUIT_WAIT_MS), Effect.ignore)
+    // oxlint-disable-next-line eslint/no-restricted-properties -- This ends the runtime, and a fiber of the runtime cannot do that.
     void Effect.runPromise(
       Effect.promise(async () => runtime.runPromise(sendWhatWaits)).pipe(
         Effect.andThen(Scope.close(commandsScope, Exit.void)),

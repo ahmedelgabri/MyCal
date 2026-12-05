@@ -255,6 +255,32 @@
           },
           {
             "object": "Effect",
+            "property": "runPromise",
+            "message": "Run it on the runtime (`background` in ipc.ts, or `yield*` it): only its fibers carry the reporter and the logger."
+          },
+          {
+            "object": "Effect",
+            "property": "runCallback",
+            "message": "Run it on the runtime (`background` in ipc.ts, or `yield*` it): only its fibers carry the reporter and the logger."
+          },
+          {
+            "object": "Effect",
+            "property": "runSync",
+            "message": "Stay in the effect. A query run this way fails with `AsyncFiberError` while another fiber holds a transaction."
+          }
+        ]
+      }
+    },
+    {
+      // The entry point starts the app before a runtime is there, so it runs its own effects.
+      "files": ["src/main/index.ts"],
+      "rules": {
+        "eslint/no-restricted-properties": [
+          "error",
+          { "property": "then", "message": "Wrap the Promise: `Effect.tryPromise`." },
+          { "object": "Date", "property": "now", "message": "Read the time with `Clock.currentTimeMillis`." },
+          {
+            "object": "Effect",
             "property": "runSync",
             "message": "Stay in the effect. A query run this way fails with `AsyncFiberError` while another fiber holds a transaction."
           }
