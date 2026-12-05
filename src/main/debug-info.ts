@@ -21,6 +21,7 @@ export function createProblemLog(file: string, limit = 50, now: () => Date = () 
   // Each is run at once with `runSync`, so the lines keep their order and none is lost at a crash.
   const onDisk = <A>(run: () => A): Effect.Effect<A, StoreFailed> =>
     Effect.try({ try: run, catch: (error) => new StoreFailed({ file, message: errorMessage(error) }) })
+  // oxlint-disable-next-line eslint/no-restricted-properties -- Plain file work, run at once so the lines keep their order.
   let lines = Effect.runSync(
     onDisk(() => readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-limit)).pipe(
       // No problems kept yet.
@@ -34,6 +35,7 @@ export function createProblemLog(file: string, limit = 50, now: () => Date = () 
       if (message === last) return
       last = message
       lines = [...lines, `${now().toISOString()} ${withoutAddresses(message)}`].slice(-limit)
+      // oxlint-disable-next-line eslint/no-restricted-properties -- As above: no line is lost at a crash.
       Effect.runSync(
         onDisk(() => {
           writeFileSync(file, `${lines.join('\n')}\n`)

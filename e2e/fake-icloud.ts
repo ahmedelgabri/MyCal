@@ -1,3 +1,5 @@
+// A plain Node server; unit tests import it, so the app's rule against `new Promise` reaches this file.
+// @effect-diagnostics newPromise:off
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 
 export const EMAIL_ICLOUD = 'calendar@example.test'

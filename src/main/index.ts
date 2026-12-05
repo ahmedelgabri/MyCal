@@ -89,6 +89,7 @@ const createWindow = Effect.gen(function* () {
 // The window is made after its saved size is read. A second ask in that moment waits for the same window.
 let creating: Fiber.Fiber<void> | undefined
 const newWindow = Effect.suspend(() => {
+  // oxlint-disable-next-line eslint/no-restricted-properties -- The entry point, outside every service: it makes the window that the runtime serves.
   creating ??= Effect.runFork(
     createWindow.pipe(
       Effect.ensuring(

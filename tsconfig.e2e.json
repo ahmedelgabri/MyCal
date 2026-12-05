@@ -6,7 +6,12 @@
     "plugins": [
       {
         "name": "@effect/language-service",
-        "diagnosticSeverity": { "unstableApiUsage": "off", "globalTimers": "off", "globalTimersInEffect": "off" },
+        "diagnosticSeverity": {
+          "unstableApiUsage": "off",
+          "globalTimers": "off",
+          "globalTimersInEffect": "off",
+          "newPromise": "off"
+        },
         "includeSuggestionsInTsc": false
       }
     ],

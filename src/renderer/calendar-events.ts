@@ -189,6 +189,7 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     const start = shownYear === undefined ? info.start : new Date(shownYear, 0, 1)
     const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
     const key = `${start.toISOString()}|${end.toISOString()}`
+    // oxlint-disable-next-line mycal/no-await -- FullCalendar asks for a Promise of the events, and the cache answers without one.
     const events = cache?.key === key ? cache.events : await Effect.runPromise(fetchEvents(key, start, end))
     if (shownYear === undefined) {
       const items = drawnOf(events)

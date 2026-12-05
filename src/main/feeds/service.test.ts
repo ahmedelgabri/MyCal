@@ -44,6 +44,7 @@ function silentServer(): AbortSignal[] {
   const signals: AbortSignal[] = []
   vi.stubGlobal('fetch', async (_url: URL, init: RequestInit) => {
     if (init.signal) signals.push(init.signal)
+    // @effect-diagnostics-next-line newPromise:off
     return new Promise<Response>(() => {
       // No answer.
     })

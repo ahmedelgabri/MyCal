@@ -420,11 +420,13 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       }
       // Only the time grid draws events over each other. In a day cell they are lines, one under the other.
       if (!event.allDay && !inDayCell) overlaps.add(eventEl, event)
+      // oxlint-disable-next-line eslint/no-restricted-properties -- FullCalendar owns the element and removes it with its listeners.
       eventEl.addEventListener('contextmenu', (e) => {
         e.preventDefault()
         options.onEventContextMenu(original)
       })
       if (original.guestsCanModify === true) {
+        // oxlint-disable-next-line eslint/no-restricted-properties -- FullCalendar owns the element and removes it with its listeners.
         eventEl.addEventListener('mousedown', (down) => {
           Effect.runFork(
             tellOnDrag(down, () => {

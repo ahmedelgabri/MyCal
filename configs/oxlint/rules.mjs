@@ -72,7 +72,147 @@ const noTry = {
   }),
 }
 
+/**
+ * A node of the calls the Effect rules read. oxlint gives each node its `parent`.
+ *
+ * @typedef {{
+ *   type: string,
+ *   name?: string,
+ *   value?: unknown,
+ *   parent?: Ast,
+ *   callee?: Ast,
+ *   object?: Ast,
+ *   property?: Ast,
+ *   arguments?: Ast[],
+ *   quasis?: { value: { cooked: string } }[],
+ * }} Ast
+ */
+
+/**
+ * Whether `node` is the call `Effect.<method>(…)`.
+ *
+ * @param {Ast | undefined} node
+ * @param {string} method
+ */
+const isEffectCall = (node, method) =>
+  node?.type === 'CallExpression' &&
+  node.callee?.type === 'MemberExpression' &&
+  node.callee.object?.name === 'Effect' &&
+  node.callee.property?.name === method
+
+const NAME = /^[a-z][A-Za-z]*\.[\w.<>-]+$/u
+
+/**
+ * A name given as a string, or as a template with each `${…}` as `x`; none for any other expression.
+ *
+ * @param {Ast | undefined} node
+ */
+function nameText(node) {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value
+  if (node?.type === 'TemplateLiteral') return (node.quasis ?? []).map((part) => part.value.cooked).join('x')
+  return null
+}
+
+/** `problems.log` lists the names a failure came through, so each one says its area and what it does. */
+const effectName = {
+  meta: {
+    type: 'suggestion',
+    docs: { description: 'Require `area.name` as the name in `Effect.fn` and `Effect.withSpan`.' },
+    schema: [],
+  },
+  /** @param {Context} context */
+  create: (context) => ({
+    /** @param {Ast} node */
+    CallExpression(node) {
+      if (!isEffectCall(node, 'fn') && !isEffectCall(node, 'withSpan')) return
+      const name = nameText(node.arguments?.[0])
+      if (name !== null && NAME.test(name)) return
+      context.report({ node, message: 'Name the effect as `area.name`, such as `engine.verify`.' })
+    },
+  }),
+}
+
+/**
+ * Whether `node` gives what is inside it a name: `x.pipe(…, Effect.withSpan(…))`, or `Effect.fn('name')(…)`.
+ *
+ * @param {Ast} node
+ */
+const givesName = (node) =>
+  node.type === 'CallExpression' &&
+  (isEffectCall(node.callee, 'fn') ||
+    (node.callee?.property?.name === 'pipe' && (node.arguments ?? []).some((arg) => isEffectCall(arg, 'withSpan'))))
+
+/** In the main process a failure is found by the names it came through, so no generator runs without one. */
+const namedEffect = {
+  meta: {
+    type: 'suggestion',
+    docs: { description: 'Require a name around each `Effect.gen`: `Effect.fn`, or `withSpan` in a pipe.' },
+    schema: [],
+  },
+  /** @param {Context} context */
+  create: (context) => ({
+    /** @param {Ast} node */
+    CallExpression(node) {
+      if (!isEffectCall(node, 'gen')) return
+      /** @type {Ast | undefined} */
+      let at = node
+      while (at !== undefined && !givesName(at)) at = at.parent
+      if (at !== undefined) return
+      context.report({
+        node,
+        message:
+          "Give this effect a name: `Effect.fn('area.name')(function* …)`, or `.pipe(Effect.withSpan('area.name'))`.",
+      })
+    },
+  }),
+}
+
+/**
+ * Whether `node` is a function that `Effect.tryPromise` or `Effect.promise` runs: its argument, or the
+ * `try` of its argument.
+ *
+ * @param {Ast} node
+ */
+function isWrappedPromise(node) {
+  const holder = node.parent?.type === 'Property' ? node.parent.parent?.parent : node.parent
+  return isEffectCall(holder, 'tryPromise') || isEffectCall(holder, 'promise')
+}
+
+const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'])
+
+/**
+ * Async work is an effect, so that it has a typed failure and can be interrupted. A function that only
+ * hands a Promise over is `async` with no `await` (typescript/promise-function-async asks for the word).
+ */
+const noAwait = {
+  meta: {
+    type: 'suggestion',
+    docs: { description: 'Forbid `await`, except in the function `Effect.tryPromise` or `Effect.promise` runs.' },
+    schema: [],
+  },
+  /** @param {Context} context */
+  create: (context) => ({
+    /** @param {Ast} node */
+    AwaitExpression(node) {
+      let at = node.parent
+      while (at !== undefined && !FUNCTIONS.has(at.type)) at = at.parent
+      if (at !== undefined && isWrappedPromise(at)) return
+      context.report({
+        node,
+        message: 'No `await`: write an effect (`Effect.tryPromise` wraps a Promise, `yield*` waits for it).',
+      })
+    },
+  }),
+}
+
 export default {
   meta: { name: 'mycal' },
-  rules: { 'no-else-if': noElseIf, 'no-orphan-doc': noOrphanDoc, 'no-try': noTry },
+  rules: {
+    'effect-name': effectName,
+    'named-effect': namedEffect,
+    'no-await': noAwait,
+    'no-else-if': noElseIf,
+    'no-orphan-doc': noOrphanDoc,
+    'no-try': noTry,
+  },
 }

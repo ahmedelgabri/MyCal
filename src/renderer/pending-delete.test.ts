@@ -9,6 +9,7 @@ const event = (id: string, more: Partial<CalendarEvent> = {}): CalendarEvent =>
 
 describe('a delete that can be taken back', () => {
   beforeEach(() => {
+    // oxlint-disable-next-line vitest/no-restricted-vi-methods -- This module runs its wait on the real clock, outside a test runtime.
     vi.useFakeTimers()
   })
   afterEach(() => {

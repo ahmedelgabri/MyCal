@@ -16,7 +16,9 @@
           "unstableApiUsage": "off",
           "globalTimers": "error",
           "globalTimersInEffect": "error",
-          "tryCatchInEffectGen": "error"
+          "tryCatchInEffectGen": "error",
+          "newPromise": "error",
+          "effectFnIife": "error"
         },
         "includeSuggestionsInTsc": false
       }

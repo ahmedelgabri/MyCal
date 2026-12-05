@@ -38,9 +38,17 @@
     "mycal/no-else-if": "error",
     // A doc comment with another right under it was left behind when its code moved.
     "mycal/no-orphan-doc": "error",
+    // `problems.log` lists the names a failure came through: each is `area.name`.
+    "mycal/effect-name": "error",
 
     // Tests written as effects run in it.effect, or it.live on the real clock, from @effect/vitest.
     "vitest/no-standalone-expect": ["error", { "additionalTestBlockFunctions": ["it.effect", "it.live"] }],
+    // Time in a test is `TestClock`. A forked fiber starts on a `setImmediate` that vitest's fake timers also
+    // hold, so it can wait for a step that never comes.
+    "vitest/no-restricted-vi-methods": [
+      "error",
+      { "useFakeTimers": "Use `TestClock` from effect/testing, in an `it.effect` test." }
+    ],
 
     // Off until calendars on this Mac go (#233): that code is marked `@deprecated` and is still in use, and
     // the editor shows each use struck through. Take this line out with that code, so that the rule
@@ -90,40 +98,162 @@
   },
   "overrides": [
     {
-      // One fingerprint for the block engine: `digest` in tag.ts. A second one was copied in once.
-      "files": ["src/main/engine/**/*.ts"],
+      // The app writes failures with Effect. End-to-end tests are Playwright's async code, with `try` and `finally`.
+      "files": ["src/**/*.{ts,tsx}"],
+      "rules": {
+        "mycal/no-try": "error",
+        "mycal/no-await": "error",
+        "eslint/no-restricted-properties": [
+          "error",
+          { "property": "then", "message": "Wrap the Promise: `Effect.tryPromise`." }
+        ]
+      }
+    },
+    { "files": ["**/*.test.{ts,tsx}"], "rules": { "mycal/no-await": "off" } },
+    {
+      // The window holds no secrets and no Node: it reaches the main process through the preload bridge only.
+      "files": ["src/renderer/**/*.{ts,tsx}"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
           {
-            "paths": [
+            "paths": [{ "name": "electron", "message": "The window asks the main process through `calendar-api.ts`." }],
+            "patterns": [
               {
-                "name": "node:crypto",
-                "importNames": ["createHash"],
-                "message": "Use `digest` or `hashOf` from tag.ts."
+                "group": ["**/main/**", "node:*"],
+                "message": "The window runs in a sandboxed page, with no main-process code."
+              },
+              {
+                "group": ["@base-ui/*"],
+                "message": "Base UI is wrapped once, in `src/renderer/kit`: use or add a kit component."
+              }
+            ]
+          }
+        ],
+        // A page's own location needs Google's key; the main process asks macOS for the place.
+        "eslint/no-restricted-properties": [
+          "error",
+          { "property": "then", "message": "Wrap the Promise: `Effect.tryPromise`." },
+          { "object": "navigator", "property": "geolocation", "message": "Ask the main process: `calendar.macPlace`." },
+          {
+            "property": "addEventListener",
+            "message": "A listener lives in a scope: `listen` from dom-effects.ts, with `useScoped`."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/renderer/kit/**/*.{ts,tsx}"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [{ "name": "electron", "message": "The window asks the main process through `calendar-api.ts`." }],
+            "patterns": [
+              {
+                "group": ["**/main/**", "node:*"],
+                "message": "The window runs in a sandboxed page, with no main-process code."
               }
             ]
           }
         ]
       }
     },
-    { "files": ["src/main/engine/tag.ts"], "rules": { "eslint/no-restricted-imports": "off" } },
+    { "files": ["src/renderer/**/*.test.{ts,tsx}"], "rules": { "eslint/no-restricted-imports": "off" } },
     {
-      // The app writes failures with Effect. End-to-end tests are Playwright's async code, with `try` and `finally`.
-      "files": ["src/**/*.{ts,tsx}"],
-      "rules": { "mycal/no-try": "error" }
+      // A service does not know `ipc.ts` or the layers: it emits on `Signals`, and `ipc.ts` reacts. Electron's
+      // own actions go through the files that test mode can stand in for.
+      "files": ["src/main/**/*.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "electron",
+                "allowTypeImports": true,
+                "message": "Reach the Mac through `Desktop` or `Secrets`, so that test mode can stand in for it."
+              },
+              {
+                "name": "effect/sql/SqlSchema",
+                "message": "Decode rows one at a time (`Schema.decodeUnknownOption`): `findAll` fails the whole read on one bad row."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["**/ipc", "**/layers"],
+                "message": "A service emits on `Signals`; `ipc.ts` listens and reacts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/main/index.ts",
+        "src/main/ipc.ts",
+        "src/main/layers.ts",
+        "src/main/menu.ts",
+        "src/main/brand.ts",
+        "src/main/desktop.ts",
+        "src/main/**/*.test.ts"
+      ],
+      "rules": { "eslint/no-restricted-imports": "off" }
+    },
+    {
+      // The engine reaches a calendar through `BlockIO` only. One fingerprint: `digest` in tag.ts; a second
+      // one was copied in once.
+      "files": ["src/main/engine/**/*.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              { "name": "electron", "message": "The engine has no Electron: it works through `BlockIO`." },
+              {
+                "name": "node:crypto",
+                "importNames": ["createHash"],
+                "message": "Use `digest` or `hashOf` from tag.ts."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["**/accounts/**", "**/providers/**", "**/macos/**", "**/feeds/**", "**/ipc", "**/layers"],
+                "message": "The engine reaches a calendar through `BlockIO` only."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/main/engine/tag.ts", "src/main/engine/**/*.test.ts"],
+      "rules": { "eslint/no-restricted-imports": "off" }
     },
     {
       // The main process reads the time from Effect's `Clock`, so a test moves it with `TestClock`.
       "files": ["src/main/**/*.ts"],
       "rules": {
+        "mycal/named-effect": "error",
         "eslint/no-restricted-properties": [
           "error",
-          { "object": "Date", "property": "now", "message": "Read the time with `Clock.currentTimeMillis`." }
+          { "property": "then", "message": "Wrap the Promise: `Effect.tryPromise`." },
+          { "object": "Date", "property": "now", "message": "Read the time with `Clock.currentTimeMillis`." },
+          {
+            "object": "Effect",
+            "property": "runFork",
+            "message": "Fork on the runtime (`background` in ipc.ts, or `Effect.forkScoped`): only its fibers carry the reporter and the logger."
+          },
+          {
+            "object": "Effect",
+            "property": "runSync",
+            "message": "Stay in the effect. A query run this way fails with `AsyncFiberError` while another fiber holds a transaction."
+          }
         ]
       }
     },
-    { "files": ["**/*.test.ts"], "rules": { "eslint/no-restricted-properties": "off" } },
+    { "files": ["**/*.test.ts"], "rules": { "eslint/no-restricted-properties": "off", "mycal/named-effect": "off" } },
     {
       // Storybook finds a story file's subject, and its own settings, by the default export.
       "files": ["**/*.stories.tsx", ".storybook/*"],

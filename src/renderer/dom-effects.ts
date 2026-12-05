@@ -32,6 +32,7 @@ export const listen = <K extends keyof DomEvents>(
   }
   return Effect.acquireRelease(
     Effect.sync(() => {
+      // oxlint-disable-next-line eslint/no-restricted-properties -- This is `listen`, the one place that adds a listener.
       target.addEventListener(type, listener, options)
     }),
     () =>
