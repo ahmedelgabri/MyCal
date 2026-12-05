@@ -198,7 +198,7 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ### 2026-11-26: The next event shows in the menu bar
 
-**Decision.** The main process shows the next event of today by the menu bar icon, as "Title in 12 min", and today's events that have not ended in the icon's menu. It leaves out declined events, working locations and blocks; all-day events are in the menu only when Settings says so. A calendar hidden in the sidebar is left out, and so is one with "Hide from menu bar" in its sidebar menu, as "Turn notifications off" does for alerts. The choices are kept in the profile, so they hold at a start at login without a window.
+**Decision.** The main process shows the next event of today by the menu bar icon, as "Title in 12 min", and in the icon's menu the events that have not ended, for today or for the number of days Settings asks for. It leaves out declined events, working locations and blocks; all-day events are in the menu only when Settings says so. A calendar hidden in the sidebar is left out, and so is one with "Hide from menu bar" in its sidebar menu, as "Turn notifications off" does for alerts. The choices are kept in the profile, so they hold at a start at login without a window.
 
 **Why.** MyCal runs in the menu bar after ⌘Q, so the next event is in view without the window. The calendars are chosen where they are already managed, so no new screen is necessary.
 
@@ -280,7 +280,7 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ### 2026-11-23: The design mockup is drawn in Storybook from the kit; designs not built yet are drafts in HTML
 
-**Decision.** The mockup that is the spec for the UI is the Storybook page "Design/Mockup". Each of its pictures is a story of the kit, drawn with `composeStories`, so a picture is the component the app uses with the app's own CSS. A design that has no component yet is drawn in plain HTML in `docs/design/drafts.html` ("Design/Drafts"); once built, it moves into the mockup as a story and leaves the drafts. Where the component differs from an older drawing, the component wins. `docs/DEVELOPMENT.md` says how to work with the mockup.
+**Decision.** The mockup that is the spec for the UI is the Storybook page "Design/Mockup". Each of its pictures is a story of the kit, drawn with `composeStories`, so a picture is the component the app uses with the app's own CSS. A design that has no component yet is drawn in plain HTML in `docs/design/drafts.html` ("Design/Drafts"); once built, it moves into the mockup as a story and leaves the drafts. Where the component differs from an older drawing, the component wins.
 
 **Why.** Before, the mockup was HTML and CSS written by hand, and the kit copied it by hand: two drawings of each part that drifted apart. A picture made from the component cannot drift from the app.
 
@@ -332,7 +332,7 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ### 2026-11-19: CI publishes each release, signed with a Developer ID and notarized, with no Google client
 
-**Decision.** CI publishes a DMG for each push to `main`. The release is signed with a Developer ID Application certificate, with the hardened runtime, and notarized through an App Store Connect API key. Each other build is signed ad hoc. The release carries no Google client: MyCal asks each user for a client ID and secret from their own Google Cloud project and stores them encrypted. A build made with `.env.local` still carries that client, for the builder's own use. Before: one self-signed certificate, dropped because it did not stop the "unverified developer" warning or the Keychain password prompt after each update.
+**Decision.** CI publishes a DMG for each push to `main` that changes the app; a push that changes only docs, stories, unit tests or lint settings makes no release. The release is signed with a Developer ID Application certificate, with the hardened runtime, and notarized through an App Store Connect API key. Each other build is signed ad hoc. The release carries no Google client: MyCal asks each user for a client ID and secret from their own Google Cloud project and stores them encrypted. A build made with `.env.local` still carries that client, for the builder's own use. Before: one self-signed certificate, dropped because it did not stop the "unverified developer" warning or the Keychain password prompt after each update.
 
 **Why.** Testers should not need Nix and Xcode to try MyCal, and the builder's Google project should not be shared with them. macOS groups Keychain access by Apple Team ID, which only a Developer ID gives; without one it remembers the exact build and asks again after each update. Notarization is what Gatekeeper accepts for a download. An API key, not an Apple ID: the key is made for automation, can be revoked alone, and keeps the Apple ID and its password out of the repository's secrets. Reading the Keychain key through Apple's `security` tool was not chosen: each program that runs as the user could then read the key with no prompt.
 
