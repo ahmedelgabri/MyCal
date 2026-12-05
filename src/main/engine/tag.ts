@@ -1,3 +1,4 @@
+// oxlint-disable-next-line eslint/no-restricted-imports -- This file is the one place for a fingerprint: `digest`.
 import { createHash } from 'node:crypto'
 
 import { Schema } from 'effect'

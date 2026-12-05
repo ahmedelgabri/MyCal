@@ -79,6 +79,8 @@ jobs:
       - name: Check
         run: nix develop --command pnpm check
         env:
+          # The tests run two times: in this zone, which has daylight saving time, and then in UTC.
+          TZ: America/New_York
           # Lets zizmor run its online audits, such as checking pinned SHAs against real tags.
           GH_TOKEN: ${{ github.token }}
 

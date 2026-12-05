@@ -1,4 +1,5 @@
-import { Effect, Function, Match, Result } from 'effect'
+import { Effect, Match, Result } from 'effect'
+import { constUndefined } from 'effect/Function'
 
 import type {
   AutoDecline,
@@ -272,7 +273,7 @@ function specialFromForm(values: FormValues): SpecialEvent | undefined {
   const declineMessage = values.declineMessage.trim() || undefined
   return Match.value(values.kind).pipe(
     Match.withReturnType<SpecialEvent | undefined>(),
-    Match.when('event', Function.constUndefined),
+    Match.when('event', constUndefined),
     Match.when('outOfOffice', () => ({ kind: 'outOfOffice', autoDecline: values.autoDecline, declineMessage })),
     Match.when('focusTime', () => ({
       kind: 'focusTime',

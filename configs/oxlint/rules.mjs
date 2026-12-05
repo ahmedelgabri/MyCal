@@ -56,41 +56,31 @@ const noOrphanDoc = {
   }),
 }
 
-/** One form for a branch on a kind: a `Match` table, whose `…Exhaustive` end makes a missing case a type error. */
-const noSwitch = {
-  meta: {
-    type: 'suggestion',
-    docs: { description: 'Forbid `switch`: branch on a kind with a `Match` table from `effect`.' },
-    schema: [],
-  },
+/**
+ * A rule that forbids every node of one type.
+ *
+ * @param {string} type
+ * @param {string} message
+ */
+const forbid = (type, message) => ({
+  meta: { type: 'suggestion', docs: { description: message }, schema: [] },
   /** @param {Context} context */
   create: (context) => ({
     /** @param {Node} node */
-    SwitchStatement(node) {
-      context.report({
-        node,
-        message:
-          'No `switch`: use a `Match` table from `effect` (`Match.tagsExhaustive`, `Match.discriminatorsExhaustive`, or `Match.when` with `Match.exhaustive`).',
-      })
+    [type]: (node) => {
+      context.report({ node, message })
     },
   }),
-}
+})
+
+/** One form for a branch on a kind: a `Match` table, whose `…Exhaustive` end makes a missing case a type error. */
+const noSwitch = forbid(
+  'SwitchStatement',
+  'No `switch`: use a `Match` table from `effect` (`Match.tagsExhaustive`, `Match.discriminatorsExhaustive`, or `Match.when` with `Match.exhaustive`).',
+)
 
 /** The app writes failures with Effect, so that each one has a type and a caller that must place it. */
-const noTry = {
-  meta: {
-    type: 'suggestion',
-    docs: { description: 'Forbid `try`: use `Effect.try`, or `Effect.tryPromise` for a Promise.' },
-    schema: [],
-  },
-  /** @param {Context} context */
-  create: (context) => ({
-    /** @param {Node} node */
-    TryStatement(node) {
-      context.report({ node, message: 'No `try`: use `Effect.try`, or `Effect.tryPromise` for a Promise.' })
-    },
-  }),
-}
+const noTry = forbid('TryStatement', 'No `try`: use `Effect.try`, or `Effect.tryPromise` for a Promise.')
 
 /**
  * A node of the calls the Effect rules read. oxlint gives each node its `parent`.
@@ -99,7 +89,7 @@ const noTry = {
  *   type: string,
  *   name?: string,
  *   value?: unknown,
- *   parent?: Ast,
+ *   parent?: Ast | null,
  *   callee?: Ast,
  *   object?: Ast,
  *   property?: Ast,
@@ -174,10 +164,10 @@ const namedEffect = {
     /** @param {Ast} node */
     CallExpression(node) {
       if (!isEffectCall(node, 'gen')) return
-      /** @type {Ast | undefined} */
+      /** @type {Ast | null | undefined} */
       let at = node
-      while (at !== undefined && !givesName(at)) at = at.parent
-      if (at !== undefined) return
+      while (at && !givesName(at)) at = at.parent
+      if (at) return
       context.report({
         node,
         message:
@@ -215,8 +205,8 @@ const noAwait = {
     /** @param {Ast} node */
     AwaitExpression(node) {
       let at = node.parent
-      while (at !== undefined && !FUNCTIONS.has(at.type)) at = at.parent
-      if (at !== undefined && isWrappedPromise(at)) return
+      while (at && !FUNCTIONS.has(at.type)) at = at.parent
+      if (at && isWrappedPromise(at)) return
       context.report({
         node,
         message: 'No `await`: write an effect (`Effect.tryPromise` wraps a Promise, `yield*` waits for it).',

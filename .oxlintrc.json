@@ -110,7 +110,6 @@
         ]
       }
     },
-    { "files": ["**/*.test.{ts,tsx}"], "rules": { "mycal/no-await": "off" } },
     {
       // The window holds no secrets and no Node: it reaches the main process through the preload bridge only.
       "files": ["src/renderer/**/*.{ts,tsx}"],
@@ -160,7 +159,6 @@
         ]
       }
     },
-    { "files": ["src/renderer/**/*.test.{ts,tsx}"], "rules": { "eslint/no-restricted-imports": "off" } },
     {
       // A service does not know `ipc.ts` or the layers: it emits on `Signals`, and `ipc.ts` reacts. Electron's
       // own actions go through the files that test mode can stand in for.
@@ -177,6 +175,11 @@
               },
               {
                 "name": "effect/sql/SqlSchema",
+                "message": "Decode rows one at a time (`Schema.decodeUnknownOption`): `findAll` fails the whole read on one bad row."
+              },
+              {
+                "name": "effect/sql",
+                "importNames": ["SqlSchema"],
                 "message": "Decode rows one at a time (`Schema.decodeUnknownOption`): `findAll` fails the whole read on one bad row."
               }
             ],
@@ -197,8 +200,7 @@
         "src/main/layers.ts",
         "src/main/menu.ts",
         "src/main/brand.ts",
-        "src/main/desktop.ts",
-        "src/main/**/*.test.ts"
+        "src/main/desktop.ts"
       ],
       "rules": { "eslint/no-restricted-imports": "off" }
     },
@@ -212,6 +214,15 @@
           {
             "paths": [
               { "name": "electron", "message": "The engine has no Electron: it works through `BlockIO`." },
+              {
+                "name": "effect/sql/SqlSchema",
+                "message": "Decode rows one at a time (`Schema.decodeUnknownOption`): `findAll` fails the whole read on one bad row."
+              },
+              {
+                "name": "effect/sql",
+                "importNames": ["SqlSchema"],
+                "message": "Decode rows one at a time (`Schema.decodeUnknownOption`): `findAll` fails the whole read on one bad row."
+              },
               {
                 "name": "node:crypto",
                 "importNames": ["createHash"],
@@ -227,10 +238,6 @@
           }
         ]
       }
-    },
-    {
-      "files": ["src/main/engine/tag.ts", "src/main/engine/**/*.test.ts"],
-      "rules": { "eslint/no-restricted-imports": "off" }
     },
     {
       // The main process reads the time from Effect's `Clock`, so a test moves it with `TestClock`.
@@ -254,7 +261,16 @@
         ]
       }
     },
-    { "files": ["**/*.test.ts"], "rules": { "eslint/no-restricted-properties": "off", "mycal/named-effect": "off" } },
+    {
+      // A test is free in what it imports and how it waits. This comes after every override that restricts.
+      "files": ["**/*.test.{ts,tsx}"],
+      "rules": {
+        "mycal/no-await": "off",
+        "mycal/named-effect": "off",
+        "eslint/no-restricted-imports": "off",
+        "eslint/no-restricted-properties": "off"
+      }
+    },
     {
       // Storybook finds a story file's subject, and its own settings, by the default export.
       "files": ["**/*.stories.tsx", ".storybook/*"],
