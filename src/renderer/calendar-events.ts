@@ -179,18 +179,8 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     }
   }
 
-  async function source(info: EventSourceFuncInfo): Promise<EventInput[]> {
-    // The year view draws the years before and after too, so the months scroll on, but it loads only
-    // the year in view: three years of events made it freeze. A scroll that rests in another year
-    // draws again around that year, which loads its events.
-    // FullCalendar asks for events before its own view and date say what is drawn, so the range it
-    // asks for decides.
-    const shownYear = yearInView(info.start, info.end)
-    const start = shownYear === undefined ? info.start : new Date(shownYear, 0, 1)
-    const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
-    const key = `${start.toISOString()}|${end.toISOString()}`
-    // oxlint-disable-next-line mycal/no-await -- FullCalendar asks for a Promise of the events, and the cache answers without one.
-    const events = cache?.key === key ? cache.events : await Effect.runPromise(fetchEvents(key, start, end))
+  /** What FullCalendar gets for these events: the events to lay out, or none in the year view, which marks its days. */
+  function inputsOf(events: CalendarEvent[], shownYear: number | undefined): EventInput[] {
     if (shownYear === undefined) {
       const items = drawnOf(events)
       // FullCalendar draws only the answer to its newest fetch, the one that fills the cache.
@@ -205,6 +195,20 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
       .map((event) => ({ start: event.start, end: event.end, color: drawable(colorOf(event)) }))
     markYear(dotsByDay(dots))
     return []
+  }
+
+  async function source(info: EventSourceFuncInfo): Promise<EventInput[]> {
+    // The year view draws the years before and after too, so the months scroll on, but it loads only
+    // the year in view: three years of events made it freeze. A scroll that rests in another year
+    // draws again around that year, which loads its events.
+    // FullCalendar asks for events before its own view and date say what is drawn, so the range it
+    // asks for decides.
+    const shownYear = yearInView(info.start, info.end)
+    const start = shownYear === undefined ? info.start : new Date(shownYear, 0, 1)
+    const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
+    const key = `${start.toISOString()}|${end.toISOString()}`
+    const events = cache?.key === key ? Effect.succeed(cache.events) : fetchEvents(key, start, end)
+    return Effect.runPromise(events.pipe(Effect.map((loaded) => inputsOf(loaded, shownYear))))
   }
 
   function released(): void {
