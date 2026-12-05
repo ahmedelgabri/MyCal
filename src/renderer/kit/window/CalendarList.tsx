@@ -1,3 +1,4 @@
+import { Match } from 'effect'
 import { useState } from 'react'
 import type { CSSProperties, JSX, ReactNode } from 'react'
 
@@ -452,6 +453,7 @@ function MacAccess({
   ...props
 }: CalendarListProps & { mac: MacCalendars; error: string | undefined }): JSX.Element | null {
   let body: JSX.Element
+  // oxlint-disable-next-line mycal/no-switch -- This code goes with the calendars on this Mac (#233).
   switch (mac.access) {
     case 'unsupported':
       return null
@@ -491,28 +493,18 @@ function MacAccess({
 }
 
 function Group({ group, ...props }: GroupProps & { group: SidebarGroup; errors: SourceError[] }): JSX.Element {
-  switch (group.kind) {
-    case 'account':
-      return (
-        <AccountGroup
-          {...props}
-          groupKey={group.key}
-          account={group.account}
-          calendars={group.calendars}
-          index={group.index}
-        />
-      )
-    case 'people':
-      return <PeopleGroup {...props} people={group.calendars} />
-    case 'feeds':
-      return <FeedGroup {...props} feeds={group.calendars} />
-    case 'mac':
-      return <MacGroup {...props} groupKey={group.key} account={group.account} calendars={group.calendars} />
-    default: {
-      const unhandled: never = group
-      throw new TypeError(`Unknown sidebar group: ${String(unhandled)}`)
-    }
-  }
+  return Match.value(group).pipe(
+    Match.discriminatorsExhaustive('kind')({
+      account: ({ key, account, calendars, index }) => (
+        <AccountGroup {...props} groupKey={key} account={account} calendars={calendars} index={index} />
+      ),
+      people: ({ calendars }) => <PeopleGroup {...props} people={calendars} />,
+      feeds: ({ calendars }) => <FeedGroup {...props} feeds={calendars} />,
+      mac: ({ key, account, calendars }) => (
+        <MacGroup {...props} groupKey={key} account={account} calendars={calendars} />
+      ),
+    }),
+  )
 }
 
 /**

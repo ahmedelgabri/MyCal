@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import net from 'node:net'
 
-import { Effect, FiberSet, Schema, type Scope } from 'effect'
+import { Effect, FiberSet, Match, Schema, type Scope } from 'effect'
 
 import {
   CommandCalendarSchema,
@@ -138,35 +138,36 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
   const answer = (request: CommandRequest): Effect.Effect<CommandAnswer, unknown> => {
     const only = 'calendars' in request ? onlyOf(request.calendars) : undefined
     if (typeof only === 'string') return Effect.succeed(failed(only))
-    switch (request._tag) {
-      case 'events': {
-        const range = { start: new Date(request.from), end: new Date(request.to) }
-        if (Number.isNaN(range.start.getTime()) || Number.isNaN(range.end.getTime()) || range.end <= range.start)
-          return Effect.succeed(failed('The range is not two times, the first before the second.'))
-        return fresh(request.refresh).pipe(
-          Effect.andThen(eventsIn(range, only)),
-          Effect.map((events): CommandAnswer => ({ ok: true, events })),
-        )
-      }
-      case 'next':
-        return fresh(request.refresh).pipe(
-          Effect.andThen(deps.menuBar(only)),
-          Effect.map((view): CommandAnswer => ({
-            ok: true,
-            next: view.next ? commandEvent(view.next, calendars) : null,
-          })),
-        )
-      case 'calendars':
-        return Effect.succeed({ ok: true, calendars: [...calendars.values()] })
-      case 'open':
-        if (!readEventLink(request.link)) return Effect.succeed(failed('This is no link to an event in MyCal.'))
-        return Effect.sync((): CommandAnswer => {
-          deps.open(request.link)
-          return { ok: true, opened: true }
-        })
-      default:
-        return Effect.succeed(failed('MyCal does not know this request.'))
-    }
+    return Match.value(request).pipe(
+      Match.withReturnType<Effect.Effect<CommandAnswer, unknown>>(),
+      Match.tagsExhaustive({
+        events: ({ from, to, refresh }) => {
+          const range = { start: new Date(from), end: new Date(to) }
+          if (Number.isNaN(range.start.getTime()) || Number.isNaN(range.end.getTime()) || range.end <= range.start)
+            return Effect.succeed(failed('The range is not two times, the first before the second.'))
+          return fresh(refresh).pipe(
+            Effect.andThen(eventsIn(range, only)),
+            Effect.map((events): CommandAnswer => ({ ok: true, events })),
+          )
+        },
+        next: ({ refresh }) =>
+          fresh(refresh).pipe(
+            Effect.andThen(deps.menuBar(only)),
+            Effect.map((view): CommandAnswer => ({
+              ok: true,
+              next: view.next ? commandEvent(view.next, calendars) : null,
+            })),
+          ),
+        calendars: () => Effect.succeed({ ok: true, calendars: [...calendars.values()] }),
+        open: ({ link }) => {
+          if (!readEventLink(link)) return Effect.succeed(failed('This is no link to an event in MyCal.'))
+          return Effect.sync((): CommandAnswer => {
+            deps.open(link)
+            return { ok: true, opened: true }
+          })
+        },
+      }),
+    )
   }
 
   const serve = (socket: net.Socket): Effect.Effect<void> =>

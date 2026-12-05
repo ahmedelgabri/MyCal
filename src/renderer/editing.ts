@@ -1,4 +1,4 @@
-import { Effect, Result } from 'effect'
+import { Effect, Function, Match, Result } from 'effect'
 
 import type {
   AutoDecline,
@@ -270,20 +270,22 @@ export function repeatChange(fields: EventFields, current: CurrentRepeat): { fie
 
 function specialFromForm(values: FormValues): SpecialEvent | undefined {
   const declineMessage = values.declineMessage.trim() || undefined
-  switch (values.kind) {
-    case 'event':
-      return undefined
-    case 'outOfOffice':
-      return { kind: 'outOfOffice', autoDecline: values.autoDecline, declineMessage }
-    case 'focusTime':
-      return { kind: 'focusTime', autoDecline: values.autoDecline, declineMessage, doNotDisturb: values.doNotDisturb }
-    case 'workingLocation':
-      return { kind: 'workingLocation', location: { kind: values.placeKind, label: values.placeName.trim() } }
-    default: {
-      const unhandled: never = values.kind
-      throw new TypeError(`Unknown event type: ${String(unhandled)}`)
-    }
-  }
+  return Match.value(values.kind).pipe(
+    Match.withReturnType<SpecialEvent | undefined>(),
+    Match.when('event', Function.constUndefined),
+    Match.when('outOfOffice', () => ({ kind: 'outOfOffice', autoDecline: values.autoDecline, declineMessage })),
+    Match.when('focusTime', () => ({
+      kind: 'focusTime',
+      autoDecline: values.autoDecline,
+      declineMessage,
+      doNotDisturb: values.doNotDisturb,
+    })),
+    Match.when('workingLocation', () => ({
+      kind: 'workingLocation',
+      location: { kind: values.placeKind, label: values.placeName.trim() },
+    })),
+    Match.exhaustive,
+  )
 }
 
 export function formValues(fields: EventFields, current: CurrentRepeat = null): FormValues {

@@ -56,6 +56,26 @@ const noOrphanDoc = {
   }),
 }
 
+/** One form for a branch on a kind: a `Match` table, whose `…Exhaustive` end makes a missing case a type error. */
+const noSwitch = {
+  meta: {
+    type: 'suggestion',
+    docs: { description: 'Forbid `switch`: branch on a kind with a `Match` table from `effect`.' },
+    schema: [],
+  },
+  /** @param {Context} context */
+  create: (context) => ({
+    /** @param {Node} node */
+    SwitchStatement(node) {
+      context.report({
+        node,
+        message:
+          'No `switch`: use a `Match` table from `effect` (`Match.tagsExhaustive`, `Match.discriminatorsExhaustive`, or `Match.when` with `Match.exhaustive`).',
+      })
+    },
+  }),
+}
+
 /** The app writes failures with Effect, so that each one has a type and a caller that must place it. */
 const noTry = {
   meta: {
@@ -213,6 +233,7 @@ export default {
     'no-await': noAwait,
     'no-else-if': noElseIf,
     'no-orphan-doc': noOrphanDoc,
+    'no-switch': noSwitch,
     'no-try': noTry,
   },
 }

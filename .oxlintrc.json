@@ -103,6 +103,7 @@
       "rules": {
         "mycal/no-try": "error",
         "mycal/no-await": "error",
+        "mycal/no-switch": "error",
         "eslint/no-restricted-properties": [
           "error",
           { "property": "then", "message": "Wrap the Promise: `Effect.tryPromise`." }
