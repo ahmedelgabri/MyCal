@@ -56,6 +56,9 @@ Effect.runSync(
  */
 export const isUserScroll = (): boolean => mouseIsDown || performance.now() - lastWheel < WHEEL_MS
 
+/** The group that moves each element sideways. */
+const sideways = new WeakMap<HTMLElement, ScrollSync>()
+
 /**
  * Keeps a group of FullCalendar scrollers at the same position on one axis. The pannable time grid needs
  * two: one moves the day header and the all-day row sideways with the grid, the other moves the hour
@@ -145,6 +148,7 @@ class ScrollSync implements ScrollerSyncerInterface {
     const bind = (el: HTMLElement): Effect.Effect<void, never, Scope.Scope> =>
       Effect.sync(() => {
         el.dataset[this.mark] = ''
+        if (this.horizontal) sideways.set(el, this)
       }).pipe(
         Effect.andThen(listen(el, 'scroll', this.onScroll, { passive: true })),
         Effect.andThen(listen(el, 'scrollend', this.onScrollEnd)),
@@ -210,6 +214,16 @@ class ScrollSync implements ScrollerSyncerInterface {
 /** The grid that pans both ways, inside a calendar element. Absent in the month view. */
 export const panGrid = (calendarEl: HTMLElement): HTMLElement | null =>
   calendarEl.querySelector<HTMLElement>('[data-pan-x][data-pan-y]')
+
+/**
+ * Puts the grid and the parts that pan sideways with it at one position in the same frame. Set on the
+ * grid alone, the day header and the all-day row would follow a frame later and show the days before.
+ */
+export const panTo = (grid: HTMLElement, left: number): void => {
+  const sync = sideways.get(grid)
+  if (sync) sync.scrollTo({ x: left })
+  else grid.scrollLeft = left
+}
 
 /** The element the user pans sideways, until the pan comes to rest. */
 export const panLead = (calendarEl: HTMLElement): HTMLElement | null =>

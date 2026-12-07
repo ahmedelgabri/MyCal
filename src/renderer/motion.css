@@ -25,6 +25,11 @@
   }
 }
 
+/* The all-day row opens or closes to the days in view once a pan comes to rest; see all-day-row.ts. */
+[data-pan-x] .nt-day-row {
+  transition: height calc(var(--mc-d-move) * var(--mc-k)) var(--mc-e-move);
+}
+
 /*
  * No movement: nothing travels or grows, and a thing appears with a short fade. This is for macOS's
  * "Reduce motion" unless the user said to animate anyway, and for the user who turned animations off.

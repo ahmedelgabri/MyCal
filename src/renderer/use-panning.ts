@@ -16,7 +16,7 @@ import {
   startOfWeek,
   visibleColumns,
 } from './panning'
-import { isUserScroll, panGrid, panLead } from './scroll-sync'
+import { isUserScroll, panGrid, panLead, panTo } from './scroll-sync'
 import type { Settings } from './settings'
 import type { ViewName } from './views'
 
@@ -25,8 +25,8 @@ interface Deps {
   el: () => HTMLElement | null
   calendar: () => CalendarApi
   settings: () => Settings
-  /** Fits the all-day row to the days in view; not exactly in the middle of a pan. */
-  fitAllDay: (exact: boolean) => Effect.Effect<void>
+  /** Fits the all-day row to the days in view, unless a pan is going on. */
+  fitAllDay: Effect.Effect<void>
   /** Called with the days in view. */
   report: (start: Date, end: Date, current: Date) => Effect.Effect<void>
 }
@@ -91,8 +91,8 @@ function createPanning(
     if (!now) return
     const { grid, columns, columnWidth, visible } = now
     const index = columnOf(columns, focus)
-    grid.scrollLeft = index * columnWidth + focusOffset
-    yield* fitAllDay(true)
+    panTo(grid, index * columnWidth + focusOffset)
+    yield* fitAllDay
     yield* reportDays(columns, index, visible)
   })
 
@@ -189,7 +189,6 @@ function createPanning(
       const day = columns[index]
       if (!day) return
       focusOffset = grid.scrollLeft - index * columnWidth
-      yield* fitAllDay(false)
       if (day.getTime() !== focus.getTime()) yield* reportDays(columns, index, visible)
     })
 
@@ -201,7 +200,7 @@ function createPanning(
       const now = yield* pan
       const root = el()
       if (!now || !root || e.target !== (panLead(root) ?? now.grid)) return
-      yield* fitAllDay(true)
+      yield* fitAllDay
       const { grid, columns, columnWidth, visible, buffer } = now
       const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
       const day = columns[index]
