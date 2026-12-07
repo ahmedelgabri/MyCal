@@ -1,10 +1,10 @@
 import type { Page } from '@playwright/test'
 
-import { boxOf, day, expect, GRID, pan, signIn, test, calendarEvents, EVENT } from './app'
+import { ALL_DAY_ROW, boxOf, day, expect, GRID, pan, signIn, test, calendarEvents, EVENT } from './app'
 
 /** How many all-day lines the row has room for. */
 const linesInRow = async (page: Page): Promise<number> =>
-  page.locator('[data-pan-x] .nt-day-row').evaluate((cells) => {
+  page.locator(ALL_DAY_ROW).evaluate((cells) => {
     const row = cells.closest('[role="row"]')
     const line = cells.querySelector('[role="listitem"]')
     return row && line ? Math.round(row.getBoundingClientRect().height / line.getBoundingClientRect().height) : 0
@@ -13,13 +13,15 @@ const linesInRow = async (page: Page): Promise<number> =>
 interface Watched {
   lane: Element | null
   frames: number
+  /** The least height the row had at a frame. */
+  least: number
   changes: string[]
 }
 /** Notes the row as it is, and from now on each frame and each change of a height in it. */
 const watchRow = async (page: Page): Promise<void> =>
-  page.evaluate(() => {
-    const lane = document.querySelector('[data-pan-x] .nt-day-row')
-    const watch: Watched = { lane, frames: 0, changes: [] }
+  page.evaluate((selector) => {
+    const lane = document.querySelector(selector)
+    const watch: Watched = { lane, frames: 0, least: Infinity, changes: [] }
     ;(globalThis as unknown as { rowWatch: Watched }).rowWatch = watch
     const started = performance.now()
     const scroller = lane?.closest('[data-pan-x]')
@@ -34,17 +36,18 @@ const watchRow = async (page: Page): Promise<void> =>
     }
     const count = (): void => {
       watch.frames += 1
+      if (lane) watch.least = Math.min(watch.least, lane.getBoundingClientRect().height)
       requestAnimationFrame(count)
     }
     requestAnimationFrame(count)
-  })
+  }, ALL_DAY_ROW)
 
 /** The row's lines, and what explains them: its own height, the days' heights, and what changed since `watchRow`. */
 const rowState = async (page: Page): Promise<Record<string, unknown>> => {
   const lines = await linesInRow(page)
-  const seen = await page.evaluate(() => {
+  const seen = await page.evaluate((selector) => {
     const { lane, frames, changes } = (globalThis as unknown as { rowWatch: Watched }).rowWatch
-    const now = document.querySelector<HTMLElement>('[data-pan-x] .nt-day-row')
+    const now = document.querySelector<HTMLElement>(selector)
     const scroller = now?.closest<HTMLElement>('[data-pan-x]')
     const days = [...(now?.querySelectorAll('[role="cell"]') ?? [])].map((cell) =>
       Number((cell.querySelector<HTMLElement>('[style*="min-height"]')?.style.minHeight ?? '').replace('px', '')),
@@ -60,7 +63,7 @@ const rowState = async (page: Page): Promise<Record<string, unknown>> => {
       changes: changes.length,
       lastChanges: changes.slice(-12),
     }
-  })
+  }, ALL_DAY_ROW)
   return { lines, ...seen }
 }
 
@@ -84,7 +87,7 @@ test('keeps the all-day row as tall as it is while a pan draws the weeks again',
   )
   await signIn(page)
   await expect.poll(async () => linesInRow(page)).toBe(4)
-  const row = page.locator('[data-pan-x] .nt-day-row')
+  const row = page.locator(ALL_DAY_ROW)
   // The row opens to its height, as it does after a pan: its height once it no longer changes.
   const change = async (): Promise<number> =>
     row.evaluate(
@@ -98,22 +101,14 @@ test('keeps the all-day row as tall as it is while a pan draws the weeks again',
     )
   await expect.poll(change).toBeLessThan(0.5)
   const height = await row.evaluate((lane) => lane.getBoundingClientRect().height)
-  await row.evaluate((lane) => {
-    const seen = { least: Infinity }
-    ;(globalThis as unknown as { rowLeast: typeof seen }).rowLeast = seen
-    const look = (): void => {
-      seen.least = Math.min(seen.least, lane.getBoundingClientRect().height)
-      requestAnimationFrame(look)
-    }
-    requestAnimationFrame(look)
-  })
+  await watchRow(page)
 
   const title = await page.locator('#title').textContent()
   // About ten weeks: far more than the weeks drawn on each side, so they are drawn again.
   await pan(page, 300, 0, 35)
   await expect.poll(async () => page.locator('#title').textContent()).not.toBe(title)
   await page.waitForTimeout(500)
-  const least = await page.evaluate(() => (globalThis as unknown as { rowLeast: { least: number } }).rowLeast.least)
+  const least = await page.evaluate(() => (globalThis as unknown as { rowWatch: Watched }).rowWatch.least)
   expect(least).toBeCloseTo(height, 0)
 })
 

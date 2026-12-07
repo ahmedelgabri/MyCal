@@ -10,7 +10,7 @@ import type { CalendarEvent, FeedPreview, MacCalendars } from '../shared/types'
 import { calendar, type RequestFailed } from './calendar-api'
 import { startOfDay } from './dates'
 import { openColorPicker, openMacRemovalNotice } from './Dialogs'
-import { listen, useScoped, useLatestRun } from './dom-effects'
+import { listen, useScoped, useLatestRun, run } from './dom-effects'
 import { FlowDialog, type PickGroup } from './kit/forms/account-flow/parts'
 import {
   FewSettingsStep,
@@ -36,7 +36,6 @@ import { openPopup } from './popup'
 import { registry } from './registry'
 import type { SettingsStore } from './settings'
 import { accountsAnswer, macAccountName, macCalendarsAnswer, type Sources } from './sources'
-import { run } from './user-action'
 
 export interface AccountFlowDeps {
   settings: SettingsStore

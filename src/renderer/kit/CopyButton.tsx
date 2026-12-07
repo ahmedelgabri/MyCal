@@ -2,7 +2,7 @@ import { cn } from 'cn'
 import { Effect } from 'effect'
 import { useState, type ComponentProps, type JSX, type ReactNode } from 'react'
 
-import { useLatestRun } from '../dom-effects'
+import { run, useLatestRun } from '../dom-effects'
 import { Button } from './Button'
 import { Tick } from './icons'
 
@@ -31,16 +31,16 @@ export function CopyButton({
     Effect.sync(() => {
       setShown(value)
     })
+  const saysCopied = show(true).pipe(Effect.andThen(Effect.sleep(COPIED_MS)), Effect.andThen(show(false)))
   return (
     <Button
       {...props}
       onClick={() => {
-        // A copy that fails shows as a page error, as something unexpected should.
-        void Effect.runPromise(
+        run(
           copy.pipe(
             Effect.andThen(
               Effect.sync(() => {
-                flash(show(true).pipe(Effect.andThen(Effect.sleep(COPIED_MS)), Effect.andThen(show(false))))
+                flash(saysCopied)
               }),
             ),
           ),

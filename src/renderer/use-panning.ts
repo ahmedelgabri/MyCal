@@ -177,6 +177,7 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
   // The drawn range moves only once a pan has come to rest. Moving it in the middle of a pan means
   // setting the scroll position while the trackpad's momentum is still setting it too. A pan over the day
   // header or the all-day row ends a scroll of the grid at each step, so only the end of the pan counts.
+  // The scrolls are heard on the way down to the scroller, before the scroll syncer lets the lead go.
   const settle = (e: Event): Effect.Effect<void> =>
     Effect.gen(function* () {
       const now = yield* pan

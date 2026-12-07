@@ -8,7 +8,7 @@ import { drawDockIcon, ICONS } from './app-icon'
 import { calendar } from './calendar-api'
 import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
-import { listen, useScoped, mediaMatches, clock, narrowWindow } from './dom-effects'
+import { listen, useScoped, mediaMatches, clock, narrowWindow, run } from './dom-effects'
 import { Toast, ToastButton } from './kit/Notice'
 import { Logo } from './kit/window/Logo'
 import { Sky } from './kit/window/Sky'
@@ -23,7 +23,6 @@ import { sunTimes } from './sky'
 import { SyncStatusLine } from './SyncStatusLine'
 import { TopBar, type TopBarProps } from './TopBar'
 import { UpdateBanner } from './UpdateBanner'
-import { run } from './user-action'
 
 export interface ToastState {
   message: string

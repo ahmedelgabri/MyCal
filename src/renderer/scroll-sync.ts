@@ -78,7 +78,7 @@ class ScrollSync implements ScrollerSyncerInterface {
    * The element the user scrolls, until it comes to rest. The others end a scroll at each position copied
    * to them; only the lead's end is the end of the user's scroll.
    */
-  private lead: HTMLElement | undefined
+  public lead: HTMLElement | undefined
   private scrolling = false
   private readonly startHandlers = new Set<StartHandler>()
   private readonly endHandlers = new Set<StartHandler>()
@@ -103,18 +103,12 @@ class ScrollSync implements ScrollerSyncerInterface {
     this.echoes.set(el, this.read(el))
   }
 
-  private follow(lead?: HTMLElement): void {
-    if (this.lead) delete this.lead.dataset[`${this.mark}Lead`]
-    this.lead = lead
-    if (lead) lead.dataset[`${this.mark}Lead`] = ''
-  }
-
   private readonly onScrollEnd = (e: Event): Effect.Effect<void> =>
     Effect.sync(() => {
       // Each position copied to another element ends a scroll there; the lead's own end is the pan's.
       if (this.lead && e.currentTarget !== this.lead) return
       this.scrolling = false
-      this.follow()
+      this.lead = undefined
     })
 
   private readonly onScroll = (e: Event): Effect.Effect<void> =>
@@ -128,7 +122,7 @@ class ScrollSync implements ScrollerSyncerInterface {
       for (const el of this.els) if (el !== source) this.write(el, position)
 
       const isDevice = isUserScroll()
-      if (isDevice && source !== this.lead) this.follow(source)
+      if (isDevice) this.lead = source
       if (!this.scrolling) {
         this.scrolling = true
         for (const handler of this.startHandlers) handler(isDevice)
@@ -162,7 +156,7 @@ class ScrollSync implements ScrollerSyncerInterface {
   }
 
   private unbind(): void {
-    this.follow()
+    this.lead = undefined
     Effect.runSync(Scope.close(this.listening, Exit.void))
     this.listening = Scope.makeUnsafe()
     this.els = []
@@ -220,13 +214,13 @@ export const panGrid = (calendarEl: HTMLElement): HTMLElement | null =>
  * grid alone, the day header and the all-day row would follow a frame later and show the days before.
  */
 export const panTo = (grid: HTMLElement, left: number): void => {
-  const sync = sideways.get(grid)
-  if (sync) sync.scrollTo({ x: left })
-  else grid.scrollLeft = left
+  sideways.get(grid)?.scrollTo({ x: left })
 }
 
 /** The element the user pans sideways, until the pan comes to rest. */
-export const panLead = (calendarEl: HTMLElement): HTMLElement | null =>
-  calendarEl.querySelector<HTMLElement>('[data-pan-x-lead]')
+export const panLead = (calendarEl: HTMLElement): HTMLElement | undefined => {
+  const grid = panGrid(calendarEl)
+  return grid ? sideways.get(grid)?.lead : undefined
+}
 
 export const scrollSyncPlugin: Plugin = { name: 'mycal-scroll-sync', scrollerSyncerClass: ScrollSync }

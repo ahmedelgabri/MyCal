@@ -33,11 +33,3 @@ export const settled =
         RequestFailed: (error) => Effect.sync(() => show(error.message)),
       }),
     )
-
-/**
- * Starts an effect where something outside Effect asks for it, such as a click or a message from the main
- * process. What fails in it shows as a page error, as something unexpected should.
- */
-export const run = (effect: Effect.Effect<unknown, unknown>): void => {
-  void Effect.runPromise(effect)
-}

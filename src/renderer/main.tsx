@@ -31,7 +31,7 @@ import {
   openICloudSetup,
   openMacRemovalNotice,
 } from './Dialogs'
-import { listen } from './dom-effects'
+import { listen, run } from './dom-effects'
 import { canDelete, isChangedBlock } from './editing'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
@@ -49,7 +49,7 @@ import type { ShortcutDeps } from './shortcuts'
 import { accountsAnswer, createSources, feedsAnswer, hasGoogle, macCalendarsAnswer } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
-import { answer, Cancelled, confirmed, run, settled } from './user-action'
+import { answer, Cancelled, confirmed, settled } from './user-action'
 import { zoneHandlers } from './zone-actions'
 
 /** Looks up an element by id and checks its type, so a renamed id fails loudly. */

@@ -3,9 +3,9 @@ import type { Effect } from 'effect'
 import type { JSX } from 'react'
 
 import { formatHour, timeZoneLabel } from './dates'
+import { run } from './dom-effects'
 import { Icon, ICONS } from './icons'
 import { LOCAL_ZONE, MAX_ZONE_COLUMNS, zoneOf, type Settings, type ZoneColumn } from './settings'
-import { run } from './user-action'
 
 const WEEKDAYS = [1, 2, 3, 4, 5]
 const ZONE_DRAG_TYPE = 'application/x-mycal-zone'

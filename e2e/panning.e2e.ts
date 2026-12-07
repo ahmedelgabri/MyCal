@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { boxOf, expect, GRID, pan, shownDays, slideEnded, test, DAY_NUMBER } from './app'
+import { ALL_DAY_ROW, boxOf, expect, GRID, pan, shownDays, slideEnded, test, DAY_NUMBER } from './app'
 
 /** Scroll positions of the grid, the day header above it and the hour labels beside it. */
 async function positions(page: Page): Promise<{ grid: [number, number]; header: number; hours: number }> {
@@ -37,9 +37,7 @@ test('pans the week diagonally; the day header and the hour labels each follow o
 
 test('pans the same over the all-day row as over the hours, and the rows stay over their days', async ({ page }) => {
   const left = (await positions(page)).grid[0]
-  const row = await boxOf(page.locator('[data-pan-x] .nt-day-row'))
-  await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2)
-  await page.mouse.wheel(100, 0)
+  await pan(page, 100, 0, 1, page.locator(ALL_DAY_ROW))
 
   const scrolls = async (): Promise<number[]> =>
     page.locator('[data-pan-x]').evaluateAll((els) => els.map((el) => el.scrollLeft))

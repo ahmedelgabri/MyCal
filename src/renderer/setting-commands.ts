@@ -200,7 +200,7 @@ function actionCommands(context: SettingCommandsContext): Command[] {
     }),
     setting('debugInfo', 'Copy debug info', 'About report a problem', {
       run: () => {
-        context.run(actions.copyDebugInfo)
+        run(actions.copyDebugInfo)
       },
     }),
     ...context.accounts.flatMap(({ id, name, action }) =>

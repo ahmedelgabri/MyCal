@@ -4,6 +4,14 @@ import { useEffect, useLayoutEffect, type DependencyList, useState } from 'react
 
 import { runLatest } from '../shared/run-latest'
 
+/**
+ * Starts an effect where something outside Effect asks for it, such as a click or a message from the main
+ * process. What fails in it shows as a page error, as something unexpected should.
+ */
+export const run = (effect: Effect.Effect<unknown, unknown>): void => {
+  void Effect.runPromise(effect)
+}
+
 /** Waits for the next frame the browser draws; interrupted, it cancels that frame. */
 export const nextFrame = Effect.callback<null>((resume) => {
   const frame = requestAnimationFrame(() => {
@@ -170,7 +178,7 @@ export const oncePerFrame = (): {
 
 /** `runLatest` for a component's life: what still runs when the component goes is interrupted too. */
 export function useLatestRun(): (effect: Effect.Effect<void>) => void {
-  const [run] = useState(() => {
+  const [start] = useState(() => {
     const latest = runLatest()
     return (effect: Effect.Effect<void>): void => {
       latest(effect)
@@ -178,9 +186,9 @@ export function useLatestRun(): (effect: Effect.Effect<void>) => void {
   })
   useEffect(
     () => () => {
-      run(Effect.void)
+      start(Effect.void)
     },
-    [run],
+    [start],
   )
-  return run
+  return start
 }

@@ -429,13 +429,16 @@ export async function boxOf(element: Locator): Promise<Box> {
 /** The grid that pans both ways in the day and week views. */
 export const GRID = '[data-pan-x][data-pan-y]'
 
-/** Moves the trackpad over the middle of the grid, in `steps` equal moves. */
-export async function pan(page: Page, x: number, y: number, steps = 1): Promise<void> {
-  const box = await boxOf(page.locator(GRID))
+/** The all-day row of the day and week views, which pans sideways with the grid. */
+export const ALL_DAY_ROW = '[data-pan-x] .nt-day-row'
+
+/** Moves the trackpad over the middle of the grid, or of what else is given, in `steps` equal moves. */
+export async function pan(page: Page, x: number, y: number, steps = 1, over = page.locator(GRID)): Promise<void> {
+  const box = await boxOf(over)
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.wheel(x, y)
   await page.waitForTimeout(20)
-  if (steps > 1) await pan(page, x, y, steps - 1)
+  if (steps > 1) await pan(page, x, y, steps - 1, over)
 }
 
 /** Presses the mouse at a point, moves it down by `by` pixels and lets go. */

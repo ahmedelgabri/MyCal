@@ -71,26 +71,30 @@ function fitRow(lane: HTMLElement | undefined): void {
   const scroller = lane?.closest<HTMLElement>('[data-pan-x]')
   if (!lane || !scroller) return
   const days = [...lane.querySelectorAll('[role="cell"]')]
-  const needs = days.map((day) => pixels(day.querySelector<HTMLElement>('[style*="min-height"]')?.style.minHeight))
-  // FullCalendar gives a day no height at first, and 0 until it has measured the day's events: again
-  // each time it draws the weeks again.
-  const unmeasured = days.map(
-    (day, i) =>
-      !day.querySelector('[style*="min-height"]') || (needs[i] === 0 && day.querySelector('[role="listitem"]')),
-  )
-  const dayWidth = scroller.scrollWidth / needs.length
+  const dayWidth = scroller.scrollWidth / days.length
   const first = Math.floor(scroller.scrollLeft / dayWidth)
   const last = Math.floor((scroller.scrollLeft + scroller.clientWidth - 1) / dayWidth)
-  // Its height comes a step later and asks for another fit. Fitted before, the row would close and open again.
-  if (unmeasured.slice(first, last + 1).some(Boolean)) return
+  const shown = days.slice(first, last + 1).map((day) => ({
+    day,
+    events: day.querySelector<HTMLElement>('[style*="min-height"]'),
+  }))
+  const needs = shown.map(({ events }) => pixels(events?.style.minHeight))
+  // FullCalendar gives a day no height at first, and 0 until it has measured the day's events: again
+  // each time it draws the weeks again. That height comes a step later and asks for another fit; fitted
+  // before, the row would close and open again.
+  if (
+    shown.some(({ day, events }, i) => !events || (needs[i] === 0 && day.querySelector('[role="listitem"]') !== null))
+  ) {
+    return
+  }
   // What FullCalendar puts around a day's events, and at least one line of an event. The row has a fixed
   // height, so it stays as it is while FullCalendar measures; the days' events stretch to it, the rest not.
-  const events = lane.querySelector<HTMLElement>('[role="cell"] [style*="min-height"]')?.parentElement
-  const around = (events?.closest<HTMLElement>('[role="cell"]')?.offsetHeight ?? 0) - (events?.offsetHeight ?? 0)
+  const list = shown[0]?.events?.parentElement
+  const around = (list?.closest<HTMLElement>('[role="cell"]')?.offsetHeight ?? 0) - (list?.offsetHeight ?? 0)
   const spare = Math.max(around, lane.querySelector<HTMLElement>('[role="listitem"]')?.offsetHeight ?? 0)
   // The corner with the chevron sets the row's least height; a shorter lane would end the day lines early.
   const corner = lane.closest('[role="row"]')?.querySelector<HTMLElement>('.nt-all-day-header > *')
-  const height = Math.max(Math.max(0, ...needs.slice(first, last + 1)) + spare, corner?.offsetHeight ?? 0)
+  const height = Math.max(Math.max(0, ...needs) + spare, corner?.offsetHeight ?? 0)
   const now = pixels(lane.style.height)
   if (height === now) return
   lane.style.height = `${height}px`
