@@ -43,12 +43,6 @@ describe('account store', () => {
     await fs.rm(dir, { recursive: true, force: true })
   })
 
-  it.effect('starts empty when no file exists', () =>
-    Effect.gen(function* () {
-      expect(yield* createAccountStore(file, reversingCodec).list()).toEqual([])
-    }),
-  )
-
   it.effect('keeps a newer secret only for an account that is still there', () =>
     Effect.gen(function* () {
       const store = createAccountStore(file, reversingCodec)
@@ -70,17 +64,6 @@ describe('account store', () => {
       expect(yield* reopened.list()).toEqual([personal])
       expect(yield* reopened.getSecret(personal.id)).toBe('refresh-123')
       expect(yield* fileText).not.toContain('refresh-123')
-    }),
-  )
-
-  it.effect('replaces the token when the same account signs in again', () =>
-    Effect.gen(function* () {
-      const store = createAccountStore(file, reversingCodec)
-      yield* store.save(work, 'old')
-      yield* store.save(work, 'new')
-
-      expect(yield* store.list()).toEqual([work])
-      expect(yield* store.getSecret(work.id)).toBe('new')
     }),
   )
 
@@ -120,6 +103,17 @@ describe('account store', () => {
 
       expect(yield* store.list()).toEqual([personal])
       expect(yield* Effect.flip(store.getSecret(work.id))).toBeInstanceOf(UnknownAccount)
+    }),
+  )
+
+  it.effect('replaces the token when the same account signs in again', () =>
+    Effect.gen(function* () {
+      const store = createAccountStore(file, reversingCodec)
+      yield* store.save(work, 'old')
+      yield* store.save(work, 'new')
+
+      expect(yield* store.list()).toEqual([work])
+      expect(yield* store.getSecret(work.id)).toBe('new')
     }),
   )
 })

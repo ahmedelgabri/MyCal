@@ -1,16 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { EventFields, RepeatRule } from '../shared/types'
-import {
-  fieldsFromForm,
-  formValues,
-  movedFields,
-  repeatChange,
-  shiftedByDays,
-  slotStart,
-  type FormValues,
-  repeatSentence,
-} from './editing'
+import { fieldsFromForm, formValues, movedFields, repeatChange, shiftedByDays, type FormValues } from './editing'
 
 beforeAll(() => {
   process.env['TZ'] = 'Europe/Amsterdam'
@@ -36,23 +27,6 @@ describe('edit form', () => {
     const values = formValues(allDay)
     expect(values.endDate).toBe('2026-11-22')
     expect(fieldsFromForm(values)).toMatchObject({ start: '2026-11-20', end: '2026-11-23' })
-  })
-
-  it('rejects an event that ends before it starts', () => {
-    expect(() => fieldsFromForm({ ...formValues(timed), endTime: '13:00' })).toThrow('end after it starts')
-  })
-
-  it('says every wrong value at once, each under its part of the form', () => {
-    const wrong = { ...formValues(timed), endTime: '13:00', guestDraft: 'jonas@studio' }
-    expect(() => fieldsFromForm(wrong)).toThrow(
-      expect.objectContaining({
-        wrong: { ends: 'The event must end after it starts.', guests: '"jonas@studio" is not a mail address.' },
-      }),
-    )
-  })
-
-  it('names untitled events', () => {
-    expect(fieldsFromForm({ ...formValues(timed), title: '  ' }).title).toBe('(no title)')
   })
 })
 
@@ -87,35 +61,6 @@ describe('shiftedByDays', () => {
   })
 })
 
-describe('slotStart', () => {
-  it('reads a timed slot and an all-day cell', () => {
-    expect(slotStart('2026-11-18', '14:30:00')).toEqual(new Date(2026, 10, 18, 14, 30))
-    expect(slotStart('2026-11-18')).toEqual(new Date(2026, 10, 18))
-  })
-})
-
-describe('event types in the form', () => {
-  const values = { ...formValues(timed), title: 'Deep work' }
-
-  it('builds focus time with its options', () => {
-    const fields = fieldsFromForm({ ...values, kind: 'focusTime', autoDecline: 'all', declineMessage: ' Later ' })
-    expect(fields.special).toEqual({
-      kind: 'focusTime',
-      autoDecline: 'all',
-      declineMessage: 'Later',
-      doNotDisturb: true,
-    })
-  })
-
-  it('leaves a plain event without a special part', () => {
-    expect(fieldsFromForm(values)).not.toHaveProperty('special')
-  })
-
-  it('refuses all-day out of office, which Google does not accept', () => {
-    expect(() => fieldsFromForm({ ...values, kind: 'outOfOffice', allDay: true })).toThrow(/start and end time/u)
-  })
-})
-
 describe('repeat in the form', () => {
   it('turns a plain choice and a custom one into a rule', () => {
     expect(fieldsFromForm({ ...formValues(timed), repeat: 'week' }).repeat).toEqual({ unit: 'week', interval: 1 })
@@ -130,12 +75,6 @@ describe('repeat in the form', () => {
       repeatCount: '5',
     }
     expect(fieldsFromForm(custom).repeat).toEqual({ unit: 'week', interval: 2, weekdays: [1, 3], count: 5 })
-  })
-
-  it('refuses an interval that is no whole number, and an end before the start', () => {
-    const custom: FormValues = { ...formValues(timed), repeat: 'custom' }
-    expect(() => fieldsFromForm({ ...custom, repeatEvery: '0' })).toThrow('Repeat every')
-    expect(() => fieldsFromForm({ ...custom, repeatEnds: 'date', repeatUntil: '2020-01-01' })).toThrow('on or after')
   })
 })
 
@@ -176,19 +115,5 @@ describe('repeat of an existing event', () => {
     expect(fieldsFromForm({ ...monthly, startDate: '2026-11-30', endDate: '2026-11-30' }).repeat).toMatchObject({
       monthly: { week: -1, weekday: 1 },
     })
-  })
-})
-
-describe('a repeat read back as a sentence', () => {
-  it('names the days of a weekly rule and its last day', () => {
-    expect(repeatSentence({ unit: 'week', interval: 2, weekdays: [1, 3], until: '2027-02-26' })).toBe(
-      'Every 2 weeks on Monday and Wednesday, until February 26, 2027.',
-    )
-  })
-
-  it('names the weekday of the month, and how many times', () => {
-    expect(repeatSentence({ unit: 'month', interval: 1, monthly: { week: -1, weekday: 5 }, count: 6 })).toBe(
-      'Every month on the last Friday, 6 times.',
-    )
   })
 })

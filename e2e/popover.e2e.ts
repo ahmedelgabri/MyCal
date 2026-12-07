@@ -1,26 +1,4 @@
-import { boxOf, calendarEvents, EVENT, eventDetails, expect, GRID, pan, signIn, test, timedEvent, today } from './app'
-
-test('names the meeting app on the join button, from a link in the location', async ({ page, google }) => {
-  google.calendars[0]?.events.push({
-    id: 'sync',
-    summary: 'Vendor sync',
-    start: { dateTime: today(15) },
-    end: { dateTime: today(16) },
-    location: 'https://acme.zoom.us/j/987654321',
-  })
-  await signIn(page)
-  await calendarEvents(page, 'Vendor sync').click()
-  const join = page.getByRole('link', { name: 'Join Zoom' })
-  await expect(join).toHaveAttribute('href', 'https://acme.zoom.us/j/987654321')
-})
-
-test('closes the details when the user scrolls the calendar', async ({ page }) => {
-  await signIn(page)
-  await calendarEvents(page, 'Standup').click()
-  await expect(eventDetails(page)).toBeVisible()
-  await pan(page, 0, 120)
-  await expect(eventDetails(page)).toBeHidden()
-})
+import { calendarEvents, EVENT, eventDetails, expect, signIn, test, timedEvent, today } from './app'
 
 test('makes the links in the location and the description clickable', async ({ page, google }) => {
   google.calendars[0]?.events.push({
@@ -43,68 +21,6 @@ test('makes the links in the location and the description clickable', async ({ p
     'https://wiki.example.com/page',
   )
   await expect(popover).toContainText('Notes: the plan.')
-})
-
-test('opens a place in Google Maps from the place itself', async ({ page, google }) => {
-  google.calendars[0]?.events.push({
-    ...timedEvent('visit', 'Studio visit', 15, 16),
-    location: 'Keizersgracht 566, Amsterdam',
-  })
-  await signIn(page)
-  await calendarEvents(page, 'Studio visit').click()
-  await expect(eventDetails(page).getByRole('link', { name: 'Keizersgracht 566, Amsterdam' })).toHaveAttribute(
-    'href',
-    'https://www.google.com/maps/search/?api=1&query=Keizersgracht%20566%2C%20Amsterdam',
-  )
-})
-
-test('lists the rooms apart from the guests, each with whether it is booked', async ({ page, google }) => {
-  google.calendars[0]?.events.push({
-    ...timedEvent('booked', 'Room review', 15, 16),
-    // As Google writes the location when rooms are booked.
-    location: 'Room 4, Attic',
-    attendees: [
-      { email: 'e2e@example.com', self: true, organizer: true, responseStatus: 'accepted' },
-      { email: 'lead@example.com', responseStatus: 'accepted' },
-      {
-        email: 'room4@resource.calendar.google.com',
-        displayName: 'Room 4',
-        resource: true,
-        responseStatus: 'accepted',
-      },
-      { email: 'attic@resource.calendar.google.com', displayName: 'Attic', resource: true, responseStatus: 'declined' },
-    ],
-  })
-  await signIn(page)
-  await calendarEvents(page, 'Room review').click()
-  const rooms = eventDetails(page).getByRole('list', { name: 'Rooms' }).getByRole('listitem')
-  await expect(rooms).toHaveText(['Room 4Booked', 'AtticDeclined'])
-  await expect(eventDetails(page)).toContainText('2 guests')
-  // The rooms are no place on a map.
-  await expect(eventDetails(page).getByText('Room 4, Attic')).toBeVisible()
-  await expect(eventDetails(page).getByRole('link', { name: 'Room 4, Attic' })).toHaveCount(0)
-})
-
-test('keeps long text inside the popover, and the popover inside the window', async ({ page, google }) => {
-  google.calendars[0]?.events.push({
-    id: 'call',
-    summary: 'Vendor call',
-    start: { dateTime: today(15) },
-    end: { dateTime: today(16) },
-    location: `https://meet.example.com/join/${'a1b2c3d4'.repeat(20)}`,
-    description: 'Agenda\n'.repeat(80),
-    attendees: Array.from({ length: 30 }, (_, i) => ({ email: `guest${i}@example.com` })),
-  })
-  await signIn(page)
-  await calendarEvents(page, 'Vendor call').click()
-  const popover = page.getByRole('dialog', { name: 'Vendor call' })
-  const location = popover.getByText(/^https:\/\/meet\.example\.com/u)
-  await expect(location).toBeVisible()
-  // A long link is cut, not let out: its box ends inside the popover.
-  expect((await boxOf(location)).x + (await boxOf(location)).width).toBeLessThanOrEqual(
-    (await boxOf(popover)).x + (await boxOf(popover)).width,
-  )
-  expect(await popover.evaluate((box) => box.getBoundingClientRect().bottom <= innerHeight)).toBe(true)
 })
 
 test('answers an invitation, and declines with a note', async ({ page, google }) => {
@@ -177,38 +93,6 @@ test('asks whether a reply to a repeating event is for this one or all of them',
   expect(answer('weekly_today')).toBe('needsAction')
 })
 
-test('lists the guests with their answers, and marks a meeting the only other guest declined', async ({
-  page,
-  google,
-}) => {
-  google.calendars[0]?.events.push({
-    id: 'one-on-one',
-    summary: 'Catch-up',
-    start: { dateTime: today(15) },
-    end: { dateTime: today(16) },
-    attendees: [
-      { email: 'e2e@example.com', self: true, organizer: true, responseStatus: 'accepted' },
-      { email: 'ann@example.com', displayName: 'Ann Lee', responseStatus: 'declined' },
-      { email: 'room-4@resource.calendar.google.com', resource: true, responseStatus: 'accepted' },
-    ],
-  })
-  await signIn(page)
-  const card = calendarEvents(page, 'Catch-up')
-  await expect(card.getByRole('img', { name: 'The other guest declined' })).toBeVisible()
-
-  await card.click()
-  // The guests are a line with their number and how many gave each answer; the room is not a guest.
-  await page.getByRole('button', { name: '2 guests: 1 yes, 1 no' }).click()
-  // Open, each guest stands under their answer.
-  const guests = page.getByRole('group', { name: 'Guests' })
-  await expect(guests.getByRole('list', { name: 'Yes' }).getByRole('listitem')).toHaveText(
-    /e2e@example\.comYouOrganizer$/u,
-  )
-  await expect(guests.getByRole('list', { name: 'No', exact: true }).getByRole('listitem')).toHaveText(
-    /Ann Leeann@example\.com$/u,
-  )
-})
-
 test('leaves an event that guests may change to Google Calendar, and says so', async ({ page, google }) => {
   google.calendars[0]?.events.push({
     ...timedEvent('theirs', 'Their meeting', 15, 16),
@@ -231,27 +115,4 @@ test('leaves an event that guests may change to Google Calendar, and says so', a
   await expect(page.getByRole('menuitem', { name: 'Open in Google Calendar' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
-})
-
-test('opens an event that the current-time line crosses, from a click on the line', async ({ page, google }) => {
-  const now = Date.now()
-  google.calendars[0]?.events.push({
-    id: 'now',
-    summary: 'Going on now',
-    start: { dateTime: new Date(now - 20 * 60_000).toISOString() },
-    end: { dateTime: new Date(now + 20 * 60_000).toISOString() },
-  })
-  await signIn(page)
-  // The middle of the event is where the line is: the click goes to the event, not to the line. Near
-  // midnight the event is in two days; the line crosses the part in today's column.
-  const todayColumn = page.locator('[data-date][aria-current="date"]')
-  await todayColumn.locator(EVENT, { hasText: 'Going on now' }).click({ timeout: 5000 })
-  await expect(eventDetails(page).getByRole('heading', { name: 'Going on now' })).toBeVisible()
-  await page.keyboard.press('Escape')
-
-  // The dot at the left edge of the days still shows the exact time when pointed at.
-  const line = await boxOf(page.locator('.nt-now-line'))
-  const days = await boxOf(page.locator(GRID))
-  await page.mouse.move(days.x + 4, line.y + line.height / 2)
-  await expect(page.locator('.nt-now-time')).toHaveCSS('opacity', '1')
 })

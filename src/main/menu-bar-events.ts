@@ -71,7 +71,7 @@ export function listed(events: CalendarEvent[]): CalendarEvent[] {
  * several. Today has the events that have not ended; a later day those that start in it, and the all-day
  * ones that last into it. A meeting in several calendars is there once.
  */
-export function menuBarView(
+function menuBarView(
   events: CalendarEvent[],
   now: number,
   prefs: MenuBarPrefs,

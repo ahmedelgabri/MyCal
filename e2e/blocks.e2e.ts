@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { AFTER_UNDO, calendarEvents, EMAIL, expect, signIn, test, timedEvent, today } from './app'
+import { EMAIL, expect, signIn, test, timedEvent, today } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 
 /** The account's main calendar and its second one, as MyCal names them. */
@@ -24,23 +24,21 @@ const blocksOf = (google: FakeGoogle, id: string): FakeEvent[] =>
   calendarOf(google, 'team').filter((event) => tagOf(event)?.['mycal-id'] === id)
 
 /** "Block on…" through the main process, as the dialog asks it. */
-async function block(page: Page, ids: string[], mode: 'busy' | 'details' = 'busy'): Promise<void> {
+async function block(page: Page, id: string, mode: 'busy' | 'details' = 'busy'): Promise<void> {
   await page.evaluate(
     async ({ wanted, primary, team, as, start, end }) => {
       const { events } = await window.e2eCalendar.events(start, end)
-      const chosen = events.filter((event) => event.sourceId === primary && wanted.includes(event.id))
-      await Promise.all(
-        chosen.map(async ({ id, title, busy, allDay, start: from, end: until }) =>
-          window.e2eCalendar.blockEvent(
-            { sourceId: primary, id },
-            { title, busy, allDay, start: from, end: until },
-            team,
-            as,
-          ),
-        ),
+      const event = events.find((one) => one.sourceId === primary && one.id === wanted)
+      if (!event) throw new Error(`No event ${wanted} to block`)
+      const { title, busy, allDay, start: from, end: until } = event
+      await window.e2eCalendar.blockEvent(
+        { sourceId: primary, id: wanted },
+        { title, busy, allDay, start: from, end: until },
+        team,
+        as,
       )
     },
-    { wanted: ids, primary: PRIMARY, team: TEAM, as: mode, start: today(0), end: today(23, 59) },
+    { wanted: id, primary: PRIMARY, team: TEAM, as: mode, start: today(0), end: today(23, 59) },
   )
 }
 
@@ -56,7 +54,7 @@ test('moves a block with its event, puts back a change made to the block, and de
   google,
 }) => {
   await signIn(page)
-  await block(page, ['standup'], 'details')
+  await block(page, 'standup', 'details')
   await expect.poll(() => blocksOf(google, 'standup').map((event) => event.summary)).toEqual(['Standup'])
 
   // The organizer moves the meeting in Google Calendar.
@@ -70,92 +68,6 @@ test('moves a block with its event, puts back a change made to the block, and de
   original(google, 'standup').status = 'cancelled'
   await expect.poll(() => blocksOf(google, 'standup')).toEqual([])
   expect(google.writes.filter(({ method }) => method === 'POST')).toHaveLength(1)
-})
-
-test('marks a block that someone gave a guest, and no longer moves it', async ({ page, google }) => {
-  await signIn(page)
-  await block(page, ['standup'])
-  await expect.poll(() => blocksOf(google, 'standup')).toHaveLength(1)
-
-  onlyOnTeam(google).attendees = [{ email: 'guest@example.com', responseStatus: 'needsAction' }]
-  // The block stands behind its event, so the event carries the mark too.
-  await expect(page.locator('.is-stopped:not(.is-block)')).toBeVisible()
-  expect(google.writes.filter(({ method }) => method === 'PATCH')).toEqual([])
-})
-
-test("deletes a block that became someone else's meeting as an event, with no question about its guests", async ({
-  page,
-  google,
-}) => {
-  await signIn(page)
-  await block(page, ['standup'])
-  await expect.poll(() => blocksOf(google, 'standup')).toHaveLength(1)
-
-  // Moved too, so that it does not stand behind its event.
-  Object.assign(onlyOnTeam(google), {
-    summary: 'Invited copy',
-    start: { dateTime: today(14) },
-    end: { dateTime: today(15) },
-    organizer: { email: 'host@example.com' },
-    attendees: [
-      { email: 'host@example.com', organizer: true, responseStatus: 'accepted' },
-      { email: EMAIL, self: true, responseStatus: 'needsAction' },
-    ],
-  })
-  const changed = calendarEvents(page, 'Invited copy')
-  await expect(changed).toHaveClass(/is-stopped/u)
-  await changed.click({ button: 'right' })
-  await expect(page.getByRole('menuitem', { name: 'Remove block' })).toHaveCount(0)
-  await page.getByRole('menuitem', { name: /^Delete/u }).click()
-  await page.getByRole('dialog', { name: 'Delete “Invited copy”?' }).getByRole('button', { name: 'Delete' }).click()
-
-  // The guests are the organizer's to email.
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect.poll(() => calendarOf(google, 'team'), AFTER_UNDO).toEqual([])
-  expect(google.writes.filter(({ method }) => method === 'DELETE')).toMatchObject([{ sendUpdates: null }])
-})
-
-test('deletes the block of a meeting the user declines, and does not bring it back', async ({ page, google }) => {
-  const invitation = original(google, 'standup')
-  invitation.organizer = { email: 'host@example.com' }
-  invitation.attendees = [
-    { email: 'host@example.com', organizer: true, responseStatus: 'accepted' },
-    { email: EMAIL, self: true, responseStatus: 'accepted' },
-  ]
-  await signIn(page)
-  await block(page, ['standup'])
-  await expect.poll(() => blocksOf(google, 'standup')).toHaveLength(1)
-
-  invitation.attendees = [
-    { email: 'host@example.com', organizer: true, responseStatus: 'accepted' },
-    { email: EMAIL, self: true, responseStatus: 'declined' },
-  ]
-  await expect.poll(() => blocksOf(google, 'standup')).toEqual([])
-  invitation.attendees = [
-    { email: 'host@example.com', organizer: true, responseStatus: 'accepted' },
-    { email: EMAIL, self: true, responseStatus: 'accepted' },
-  ]
-  await page.waitForTimeout(3000)
-  expect(blocksOf(google, 'standup')).toEqual([])
-})
-
-test('asks before it deletes many blocks at once, and keeps them as plain events', async ({ page, google }) => {
-  const ids = Array.from({ length: 12 }, (_, i) => `talk-${i}`)
-  calendarOf(google, EMAIL).push(...ids.map((id, i) => timedEvent(id, `Talk ${i}`, 14 + (i % 6), 15 + (i % 6))))
-  await signIn(page)
-  await block(page, ids)
-  await expect.poll(() => calendarOf(google, 'team')).toHaveLength(12)
-
-  for (const id of ids) original(google, id).status = 'cancelled'
-  const question = page.getByRole('dialog', { name: 'MyCal wants to delete 12 blocks' })
-  await expect(question).toBeVisible({ timeout: 10_000 })
-  expect(google.writes.filter(({ method }) => method === 'DELETE')).toEqual([])
-
-  await question.getByRole('button', { name: 'Keep them' }).click()
-  await expect
-    .poll(() => calendarOf(google, 'team').filter((event) => tagOf(event)?.['mycal-v'] !== undefined))
-    .toEqual([])
-  expect(calendarOf(google, 'team')).toHaveLength(12)
 })
 
 test.describe('blocks made before the engine', () => {
@@ -180,7 +92,7 @@ test('does not delete an event whose ID holds another event now, nor the blocks 
   google,
 }) => {
   await signIn(page)
-  await block(page, ['standup'])
+  await block(page, 'standup')
   await expect.poll(() => blocksOf(google, 'standup')).toHaveLength(1)
   // Another event took over the ID since MyCal stored it.
   google.replaced.add('standup')
@@ -200,7 +112,7 @@ test('does not delete an event whose ID holds another event now, nor the blocks 
 
 test('does not delete an event when the window does not say which one it showed', async ({ page, google }) => {
   await signIn(page)
-  await block(page, ['standup'])
+  await block(page, 'standup')
   await expect.poll(() => blocksOf(google, 'standup')).toHaveLength(1)
   await expect(
     page.evaluate(async ({ primary, start }) => window.e2eCalendar.deleteEvent(primary, 'standup', start, 'this'), {

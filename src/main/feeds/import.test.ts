@@ -7,7 +7,6 @@ const calendar = (...events: string[]): string =>
 
 const event = (...lines: string[]): string => ['BEGIN:VEVENT', ...lines, 'END:VEVENT'].join('\r\n')
 
-/** A series every day at 09:00 UTC, three times. */
 const daily = (uid: string, title: string): string =>
   event(
     `UID:${uid}`,
@@ -107,6 +106,20 @@ describe('readImport', () => {
     })
   })
 
+  it('has no rule for a series that the forms cannot show, and keeps its lines', () => {
+    const [read] = readImport(
+      calendar(
+        event('UID:odd', 'DTSTART:20270301T100000Z', 'DTEND:20270301T110000Z', 'RRULE:FREQ=YEARLY;BYYEARDAY=60'),
+      ),
+    )
+    expect(read?.series).toMatchObject({ rule: null, lines: ['RRULE:FREQ=YEARLY;BYYEARDAY=60'] })
+  })
+
+  it('leaves out a cancelled event, and refuses text that is no calendar', () => {
+    expect(readImport(calendar(event('UID:gone', 'DTSTART:20270301T100000Z', 'STATUS:CANCELLED')))).toEqual([])
+    expect(() => readImport('<html>Sign in</html>')).toThrow('does not give a calendar')
+  })
+
   it('gives a moved time only to its own series, when another series is at the same time', () => {
     const read = readImport(
       calendar(
@@ -123,19 +136,5 @@ describe('readImport', () => {
     )
     expect(read.map((item) => item.title)).toEqual(['Standup', 'Focus', 'Standup, later'])
     expect(read.find((item) => item.uid === 'focus')?.series).toMatchObject({ skipped: [], moved: 0 })
-  })
-
-  it('has no rule for a series that the forms cannot show, and keeps its lines', () => {
-    const [read] = readImport(
-      calendar(
-        event('UID:odd', 'DTSTART:20270301T100000Z', 'DTEND:20270301T110000Z', 'RRULE:FREQ=YEARLY;BYYEARDAY=60'),
-      ),
-    )
-    expect(read?.series).toMatchObject({ rule: null, lines: ['RRULE:FREQ=YEARLY;BYYEARDAY=60'] })
-  })
-
-  it('leaves out a cancelled event, and refuses text that is no calendar', () => {
-    expect(readImport(calendar(event('UID:gone', 'DTSTART:20270301T100000Z', 'STATUS:CANCELLED')))).toEqual([])
-    expect(() => readImport('<html>Sign in</html>')).toThrow('does not give a calendar')
   })
 })

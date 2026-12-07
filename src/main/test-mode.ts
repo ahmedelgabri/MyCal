@@ -23,7 +23,7 @@ export interface TestMode {
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
-export const isLoopback = (url: string): boolean => URL.canParse(url) && LOOPBACK_HOSTS.has(new URL(url).hostname)
+const isLoopback = (url: string): boolean => URL.canParse(url) && LOOPBACK_HOSTS.has(new URL(url).hostname)
 
 const isInside = (child: string, parent: string): boolean => {
   const relative = path.relative(parent, child)

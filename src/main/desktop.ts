@@ -102,54 +102,30 @@ export function realDesktop(): Desktop {
   }
 }
 
-/** What a test run would have done to the Mac. Tests read it from the main process as `globalThis.mycalE2E`. */
+/** What a test run would have copied. Tests read it from the main process as `globalThis.mycalE2E`. */
 interface DesktopRecord {
-  notifications: DesktopNotice[]
-  clipboard: string | null
-  opened: string[]
-  /** Shell scripts run as an administrator; a test run runs them as the user, in its own folders. */
-  asAdmin: string[]
-  menuBar: MenuBarView
-  /** Picks an event in the menu bar icon's menu by its ID, as a click would. */
-  pickInMenuBar: (id: string) => void
+  clipboard: string
 }
 
 /**
- * For end-to-end tests: no notification shows, the clipboard stays as it is and nothing opens. What
- * would have happened is kept, so a test can check it and click a notification.
+ * For end-to-end tests: no notification shows, nothing opens or runs as an administrator, and the menu
+ * bar icon and the clipboard stay as they are. What would have been copied is kept, so a test can check it.
  */
 export function recordingDesktop(): Desktop {
-  const record: DesktopRecord = {
-    notifications: [],
-    clipboard: null,
-    opened: [],
-    asAdmin: [],
-    menuBar: { title: '', days: [] },
-    pickInMenuBar: () => {
-      // Set with the first view.
-    },
-  }
+  const record: DesktopRecord = { clipboard: '' }
   Object.assign(globalThis, { mycalE2E: record })
   return {
-    notify: (notice) => {
-      record.notifications.push(notice)
+    notify: () => {
+      // No notification in a test run.
     },
     copy: (text) =>
       Effect.sync(() => {
         record.clipboard = text
       }),
-    open: (url) =>
-      Effect.sync(() => {
-        record.opened.push(url)
-      }),
-    runAsAdmin: (script) =>
-      Effect.sync(() => record.asAdmin.push(script)).pipe(Effect.andThen(run('/bin/sh', ['-c', script]))),
-    showInMenuBar: (view, open) => {
-      record.menuBar = view
-      record.pickInMenuBar = (id): void => {
-        const item = view.days.flatMap((day) => day.items).find(({ event }) => event.id === id)
-        if (item) open(item.event)
-      }
+    open: () => Effect.void,
+    runAsAdmin: () => Effect.void,
+    showInMenuBar: () => {
+      // No menu bar icon in a test run.
     },
   }
 }

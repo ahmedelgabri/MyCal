@@ -1,7 +1,6 @@
 /**
  * Builds the main process's services. Test mode chooses its stand-ins here and nowhere else: plain text
- * for the Keychain, a recorded desktop, the fake helper, the Google stand-in and its client, and links
- * served locally. `test-mode.ts` makes sure those can only point at the test's own folder and machine.
+ * for the Keychain, a recorded desktop, the fake helper, and the Google stand-in and its client. `test-mode.ts` makes sure those can only point at the test's own folder and machine.
  */
 import path from 'node:path'
 
@@ -65,7 +64,7 @@ import {
 } from './services'
 import { errorMessage } from './settle'
 import { openEventStore } from './store/event-store'
-import { followSignInRedirect, isLoopback, type TestMode } from './test-mode'
+import { followSignInRedirect, type TestMode } from './test-mode'
 
 /**
  * Stored events are shown at once; when they are older than this, they are also fetched again and the
@@ -262,26 +261,22 @@ const accountsLayer = (
     }).pipe(Effect.withSpan('layers.accounts')),
   )
 
-const feedsLayer = (testMode: TestMode | null): Layer.Layer<Feeds, never, Signals | EventDb | Secrets> =>
-  Layer.effect(
-    Feeds,
-    Effect.gen(function* () {
-      const signals = yield* Signals
-      return yield* makeFeedService({
-        store: yield* EventDb,
-        codec: yield* Secrets,
-        // A feed's link carries the calendar; over plain http anyone on the way could read it. A test
-        // serves its feeds locally.
-        allowsUrl: (url) => url.protocol === 'https:' || (testMode !== null && isLoopback(url.href)),
-        onEventsChanged: () => {
-          signals.emit('eventsChanged')
-        },
-        onFeedsChanged: () => {
-          signals.emit('feedsChanged')
-        },
-      })
-    }).pipe(Effect.withSpan('layers.feeds')),
-  )
+const feedsLayer: Layer.Layer<Feeds, never, Signals | EventDb | Secrets> = Layer.effect(
+  Feeds,
+  Effect.gen(function* () {
+    const signals = yield* Signals
+    return yield* makeFeedService({
+      store: yield* EventDb,
+      codec: yield* Secrets,
+      onEventsChanged: () => {
+        signals.emit('eventsChanged')
+      },
+      onFeedsChanged: () => {
+        signals.emit('feedsChanged')
+      },
+    })
+  }).pipe(Effect.withSpan('layers.feeds')),
+)
 
 const writersLayer = Layer.effect(
   Writers,
@@ -469,7 +464,7 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, 
     Layer.provideMerge(writesLayer),
     Layer.provideMerge(Layer.mergeAll(blocksLayer, engineLayer)),
     Layer.provideMerge(writersLayer),
-    Layer.provideMerge(Layer.mergeAll(accountsLayer(testMode), feedsLayer(testMode))),
+    Layer.provideMerge(Layer.mergeAll(accountsLayer(testMode), feedsLayer)),
     Layer.provideMerge(providers),
     Layer.provideMerge(files),
     Layer.provideMerge(base),

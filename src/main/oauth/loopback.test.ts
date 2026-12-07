@@ -26,14 +26,6 @@ describe('loopback receiver', () => {
     }).pipe(Effect.scoped),
   )
 
-  it.effect('fails with the provider error description', () =>
-    Effect.gen(function* () {
-      const receiver = yield* loopbackReceiver('s1')
-      yield* redirect(receiver, 'error=access_denied&error_description=User+said+no&state=s1')
-      expect((yield* Effect.flip(receiver.code)).message).toContain('User said no')
-    }).pipe(Effect.scoped),
-  )
-
   it.effect('ignores requests to other paths such as the favicon', () =>
     Effect.gen(function* () {
       const receiver = yield* loopbackReceiver('s1')

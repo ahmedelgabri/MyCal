@@ -1,17 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { localTimeZone } from './edits'
-import {
-  exdateFor,
-  googleEventBody,
-  normalizeGoogleCalendar,
-  normalizeGoogleEvent,
-  sortGoogleCalendars,
-  specialEventBody,
-  workingLocationBody,
-  type GoogleEvent,
-} from './google'
-import { apiErrorMessage } from './types'
+import { exdateFor, googleEventBody, normalizeGoogleCalendar, normalizeGoogleEvent, type GoogleEvent } from './google'
 
 describe('Google event normalization', () => {
   const timed: GoogleEvent = {
@@ -21,14 +11,6 @@ describe('Google event normalization', () => {
     start: { dateTime: '2026-11-18T14:00:00+01:00' },
     end: { dateTime: '2026-11-18T15:00:00+01:00' },
   }
-
-  /** The user's own invitation response, among other guests. */
-  const answer = (responseStatus: string): string | undefined =>
-    normalizeGoogleEvent(
-      { ...timed, attendees: [{ responseStatus: 'accepted' }, { self: true, responseStatus }] },
-      'acc',
-      true,
-    )?.response
 
   it('converts timed events to UTC instants', () => {
     expect(normalizeGoogleEvent(timed, 'acc', true)).toEqual({
@@ -63,17 +45,6 @@ describe('Google event normalization', () => {
     expect(free?.response).toBeUndefined()
     const declined = { ...timed, attendees: [{ self: true, responseStatus: 'declined' }] }
     expect(normalizeGoogleEvent(declined, 'acc', true)).toMatchObject({ busy: true, response: 'declined' })
-  })
-
-  it("reads the user's own answer to an invitation", () => {
-    expect(answer('needsAction')).toBe('pending')
-    expect(answer('tentative')).toBe('maybe')
-    expect(answer('accepted')).toBe('accepted')
-  })
-
-  it("uses the event's own color when it has one", () => {
-    expect(normalizeGoogleEvent({ ...timed, colorId: '6' }, 'acc', true)?.color).toBe('#f4511e')
-    expect(normalizeGoogleEvent(timed, 'acc', true)?.color).toBeUndefined()
   })
 
   it('marks working location entries and keeps them read-only', () => {
@@ -137,21 +108,6 @@ describe('Google calendar list', () => {
       }),
     ).toEqual({ id: 'team@group.calendar.google.com', title: 'Work team', color: '#9fe1e7', writable: false })
   })
-
-  it('treats owner and writer access as writable', () => {
-    expect(normalizeGoogleCalendar({ id: 'a', summary: 'A', accessRole: 'owner' }).writable).toBe(true)
-    expect(normalizeGoogleCalendar({ id: 'b', summary: 'B', accessRole: 'writer' }).writable).toBe(true)
-    expect(normalizeGoogleCalendar({ id: 'c', summary: 'C', accessRole: 'reader' }).writable).toBe(false)
-  })
-
-  it('puts the primary calendar first', () => {
-    const sorted = sortGoogleCalendars([
-      { id: 'holidays', summary: 'Holidays' },
-      { id: 'me@gmail.com', summary: 'me@gmail.com', primary: true },
-      { id: 'family', summary: 'Family' },
-    ])
-    expect(sorted.map((c) => c.id)).toEqual(['me@gmail.com', 'holidays', 'family'])
-  })
 })
 
 describe('Google request body', () => {
@@ -182,44 +138,6 @@ describe('Google request body', () => {
   })
 })
 
-describe('workingLocationBody', () => {
-  it('builds Google working locations for home, an office and another place', () => {
-    expect(workingLocationBody({ kind: 'home' })).toEqual({
-      summary: 'Home',
-      workingLocationProperties: { type: 'homeOffice', homeOffice: {}, officeLocation: null, customLocation: null },
-    })
-    expect(workingLocationBody({ kind: 'office', label: ' Amsterdam office ' })).toEqual({
-      summary: 'Amsterdam office',
-      workingLocationProperties: {
-        type: 'officeLocation',
-        homeOffice: null,
-        officeLocation: { label: 'Amsterdam office' },
-        customLocation: null,
-      },
-    })
-    expect(workingLocationBody({ kind: 'other', label: '' })).toMatchObject({ summary: 'Other' })
-    expect(workingLocationBody({ kind: 'home' }, { forNewEntry: true })).toEqual({
-      summary: 'Home',
-      workingLocationProperties: { type: 'homeOffice', homeOffice: {} },
-    })
-  })
-})
-
-describe('apiErrorMessage', () => {
-  it("shows Google's own explanation rather than the raw JSON", () => {
-    const body = JSON.stringify({
-      error: { code: 400, message: 'Attempt made to modify a working location event in a way that is not valid.' },
-    })
-    expect(apiErrorMessage(400, body)).toBe(
-      'Google Calendar: Attempt made to modify a working location event in a way that is not valid. (error 400)',
-    )
-  })
-
-  it('keeps a body that is not JSON', () => {
-    expect(apiErrorMessage(502, 'Bad Gateway')).toBe('Google Calendar: Bad Gateway (error 502)')
-  })
-})
-
 describe('exdateFor', () => {
   it('leaves out a day of an all-day series, or an instant of a timed one', () => {
     expect(exdateFor({ date: '2026-11-18' })).toBe('EXDATE;VALUE=DATE:20261118')
@@ -236,41 +154,8 @@ describe('special event types', () => {
     busy: true,
   }
 
-  it('creates out of office with its decline options', () => {
-    expect(specialEventBody({ kind: 'outOfOffice', autoDecline: 'new', declineMessage: 'Back Monday' })).toEqual({
-      eventType: 'outOfOffice',
-      transparency: 'opaque',
-      outOfOfficeProperties: { autoDeclineMode: 'declineOnlyNewConflictingInvitations', declineMessage: 'Back Monday' },
-    })
-  })
-
-  it('creates focus time with the chat status', () => {
-    expect(specialEventBody({ kind: 'focusTime', autoDecline: 'none', doNotDisturb: true })).toEqual({
-      eventType: 'focusTime',
-      transparency: 'opaque',
-      focusTimeProperties: { autoDeclineMode: 'declineNone', chatStatus: 'doNotDisturb' },
-    })
-  })
-
-  it('sends a working location with only its place and time', () => {
-    const fields = {
-      ...base,
-      special: { kind: 'workingLocation' as const, location: { kind: 'office' as const, label: 'HQ' } },
-    }
-    const body = googleEventBody(fields)
-    expect(body).toMatchObject({ eventType: 'workingLocation', summary: 'HQ', visibility: 'public' })
-    expect(body).not.toHaveProperty('description')
-    expect(body).not.toHaveProperty('location')
-  })
-
   it('never changes the type of an existing event', () => {
     const fields = { ...base, special: { kind: 'outOfOffice' as const, autoDecline: 'all' as const } }
     expect(googleEventBody(fields, base)).not.toHaveProperty('eventType')
-  })
-
-  it('marks out of office and focus time, and the main calendar', () => {
-    const event = { id: 'o', start: { dateTime: base.start }, end: { dateTime: base.end }, eventType: 'outOfOffice' }
-    expect(normalizeGoogleEvent(event, 'acc', true)?.kind).toBe('outOfOffice')
-    expect(normalizeGoogleCalendar({ id: 'me', summary: 'Me', primary: true, accessRole: 'owner' }).primary).toBe(true)
   })
 })

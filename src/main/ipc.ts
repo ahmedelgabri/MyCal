@@ -242,7 +242,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   let feedBeat: Fiber.Fiber<void, StoreFailed> | undefined
   const fetchFeedsEvery = (minutes: number): void => {
     feedBeat?.interruptUnsafe()
-    feedBeat = runtime.runFork(every(testMode ? TEST_SYNC_MS : minutes * 60_000, feeds.refresh()))
+    feedBeat = runtime.runFork(every(minutes * 60_000, feeds.refresh()))
   }
   fetchFeedsEvery(Number((yield* eventStore.setting(FEED_MINUTES)) ?? DEFAULT_FEED_MINUTES))
   background(feeds.refresh())
@@ -368,17 +368,11 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   }).pipe(Scope.provide(commandsScope))
   handle('setCalendarList', (calendars: readonly CommandCalendar[]) => commands.setCalendars(calendars))
 
-  // Settings puts `mycal` in /usr/local/bin. A test run uses folders of its own, and a development
-  // build has no command to link.
-  const profile = app.getPath('userData')
+  // Settings puts `mycal` in /usr/local/bin. A development build has no command to link.
   const commandLine = makeCommandLine({
-    command: testMode
-      ? path.join(app.getAppPath(), 'resources', 'cli', 'mycal')
-      : app.isPackaged
-        ? path.join(process.resourcesPath, 'bin', 'mycal')
-        : null,
-    dir: testMode ? path.join(profile, 'usr-local-bin') : '/usr/local/bin',
-    homebrewDir: testMode ? path.join(profile, 'homebrew-bin') : '/opt/homebrew/bin',
+    command: app.isPackaged ? path.join(process.resourcesPath, 'bin', 'mycal') : null,
+    dir: '/usr/local/bin',
+    homebrewDir: '/opt/homebrew/bin',
     runAsAdmin: desktop.runAsAdmin,
   })
   handle('commandLine', () => commandLine.status)

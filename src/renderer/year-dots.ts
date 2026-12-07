@@ -2,7 +2,7 @@ import { startMs } from '../shared/event-time'
 import type { CalendarEvent } from '../shared/types'
 
 /** A dot and the step from one to the next, in pixels, and the most dots a day shows. */
-export const DOTS = { size: 3, step: 4.5, most: 3 }
+const DOTS = { size: 3, step: 4.5, most: 3 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const dayKey = (date: Date): string =>
@@ -35,7 +35,7 @@ export function dotsByDay(events: (Pick<CalendarEvent, 'start' | 'end'> & { colo
  * events, which is one per calendar, and three at most. A year has no room to count events; it shows
  * where something is, and whose.
  */
-export function dotStyle(colors: string[]): string {
+function dotStyle(colors: string[]): string {
   const { size, step, most } = DOTS
   const shown = [...new Set(colors)].slice(0, most)
   const layers = shown.map(

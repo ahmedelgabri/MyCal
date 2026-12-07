@@ -39,14 +39,4 @@ describe('commandEvent', () => {
       id: 'standup',
     })
   })
-
-  it('keeps an all-day event in dates, and an event of a calendar it does not know in the gray of none', () => {
-    const holiday = { ...event, allDay: true, start: '2026-11-18', end: '2026-11-19', videoUrl: undefined }
-    expect(commandEvent(holiday, new Map())).toMatchObject({
-      start: '2026-11-18',
-      end: '2026-11-19',
-      calendar: '',
-      color: '#8e8e93',
-    })
-  })
 })

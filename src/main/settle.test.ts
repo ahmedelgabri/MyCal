@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Data, Effect } from 'effect'
 
-import { errorMessage, settleEach } from './settle'
+import { settleEach } from './settle'
 
 class TwoFailed extends Data.TaggedError('TwoFailed')<{ message: string }> {}
 
@@ -19,11 +19,4 @@ describe('settleEach', () => {
       ])
     }),
   )
-})
-
-describe('errorMessage', () => {
-  it('reads Error messages and stringifies anything else', () => {
-    expect(errorMessage(new Error('boom'))).toBe('boom')
-    expect(errorMessage('plain')).toBe('plain')
-  })
 })

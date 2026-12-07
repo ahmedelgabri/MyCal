@@ -21,8 +21,8 @@ function offsetOf(zone: string, now: Date): { offset: string; minutes: number } 
 }
 
 /** Every zone the system knows, west to east, then by city. */
-export function zoneCatalog(now: Date, zones = Intl.supportedValuesOf('timeZone')): ZoneEntry[] {
-  return zones
+export function zoneCatalog(now: Date): ZoneEntry[] {
+  return Intl.supportedValuesOf('timeZone')
     .map((zone) => {
       const parts = zone.split('/')
       const { offset, minutes } = offsetOf(zone, now)

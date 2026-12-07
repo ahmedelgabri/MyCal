@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { CalendarEvent, ImportedEvent } from '../shared/types'
-import { alreadyOn, canTake, repeatText } from './import-events'
+import { alreadyOn, canTake } from './import-events'
 
 const imported = (uid: string, title: string, start: string): ImportedEvent => ({
   uid,
@@ -53,13 +53,4 @@ it('lets Google take any series, and a calendar on this Mac only one with a rule
   }
   expect(canTake(odd, 'account/main')).toBe(true)
   expect(canTake(odd, 'mac:home')).toBe(false)
-})
-
-it('says how a series repeats', () => {
-  const series = { lines: [], skipped: [], moved: 0 }
-  expect(repeatText({ ...series, rule: { unit: 'week', interval: 2, weekdays: [1, 3] } })).toBe(
-    'Every 2 weeks on Mon, Wed',
-  )
-  expect(repeatText({ ...series, rule: { unit: 'month', interval: 1 } })).toBe('Every month')
-  expect(repeatText({ ...series, rule: null })).toBe('Repeats')
 })

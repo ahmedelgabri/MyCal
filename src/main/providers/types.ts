@@ -191,7 +191,7 @@ export interface ProviderAdapter {
  * What the user sees when Google refuses a request: its own explanation, such as "Attempt made to modify a
  * working location event in a way that is not valid for this event type.", not the raw JSON.
  */
-export function apiErrorMessage(status: number, body: string): string {
+function apiErrorMessage(status: number, body: string): string {
   // Text that is not this JSON is kept as it is.
   const message = decodeErrorBody(body).pipe(
     Option.flatMap((parsed) =>

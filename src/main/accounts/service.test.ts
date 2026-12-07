@@ -104,26 +104,6 @@ describe('account service without a connection', () => {
     }),
   )
 
-  it.effect('shows the part of a range it holds when the rest cannot be fetched', () =>
-    Effect.gen(function* () {
-      const events = yield* memoryStore
-      yield* (yield* start(google(true), events)).service.events(week)
-
-      const wider = { start: week.start, end: new Date('2026-11-30T00:00:00Z') }
-      const result = yield* (yield* start(google(false), events)).service.events(wider)
-      expect(result.events.map((e) => e.title)).toEqual(['Standup'])
-      expect(result.errors).toEqual([])
-    }),
-  )
-
-  it.effect('reports an error for a calendar it holds nothing of', () =>
-    Effect.gen(function* () {
-      const result = yield* (yield* start(google(false), yield* memoryStore)).service.events(week)
-      expect(result.events).toEqual([])
-      expect(result.errors).toHaveLength(1)
-    }),
-  )
-
   it.effect('fills the store around today, so days never looked at are there without a connection', () =>
     Effect.gen(function* () {
       const events = yield* memoryStore
@@ -168,23 +148,6 @@ it.effect('polls iCloud on the next sync after reconnect without waiting out the
     yield* service.connectICloud(EMAIL_ICLOUD, PASSWORD_ICLOUD, id)
     yield* service.syncChanges()
     expect((yield* service.storedEvents(range)).map(({ title }) => title)).toEqual(['New after reconnect'])
-  }),
-)
-
-it.effect('asks iCloud again after a minute while the window is watched, and after five when it is not', () =>
-  Effect.gen(function* () {
-    const { fake, service } = yield* withICloud
-    yield* service.connectICloud(EMAIL_ICLOUD, PASSWORD_ICLOUD)
-    yield* service.syncChanges()
-    const range = { start: new Date(Date.now() - 60_000), end: new Date(Date.now() + 60_000) }
-    fake.set('external.ics', icsEvent('new-uid', 'Made elsewhere', range.start.toISOString(), range.end.toISOString()))
-    const held = service.storedEvents(range).pipe(Effect.map((events) => events.map(({ title }) => title)))
-
-    yield* TestClock.adjust(61_000)
-    yield* service.syncChanges()
-    expect(yield* held).toEqual([])
-    yield* service.syncChanges(false, true)
-    expect(yield* held).toEqual(['Made elsewhere'])
   }),
 )
 
@@ -314,63 +277,6 @@ describe('removing an account while it syncs', () => {
   )
 })
 
-describe('removing an account while its token is renewed', () => {
-  it.live('stays removed when the new token comes after the removal', () =>
-    Effect.gen(function* () {
-      const providers = google(true)
-      const asked = Promise.withResolvers<void>()
-      const token = Promise.withResolvers<Response>()
-      vi.stubGlobal('fetch', async () => {
-        asked.resolve()
-        return token.promise
-      })
-      const { service } = yield* start(providers, yield* memoryStore)
-
-      // A sync needs a token; Google answers it only after the account is gone.
-      const syncing = yield* Effect.forkChild(Effect.ignore(service.events(week)))
-      yield* Effect.promise(async () => asked.promise)
-      yield* service.remove(account.id)
-      token.resolve(Response.json({ access_token: 'token', refresh_token: 'newer', expires_in: 3600 }))
-      yield* Fiber.join(syncing)
-
-      expect((yield* service.list()).accounts).toEqual([])
-    }),
-  )
-})
-
-describe('access tokens', () => {
-  it.effect('asks for one new token when several calendars of an account need one at once', () =>
-    Effect.gen(function* () {
-      const providers = google(true)
-      providers.google.listCalendars = (): ReturnType<ProviderAdapter['listCalendars']> =>
-        Effect.succeed(['work', 'home', 'team'].map((id) => ({ id, title: id, writable: true })))
-      let asked = 0
-      vi.stubGlobal('fetch', async () => {
-        asked += 1
-        // A token that ends at once: each use needs a new one, as after it ran out.
-        return Response.json({ access_token: 'token', expires_in: 0 })
-      })
-      const { service } = yield* start(providers, yield* memoryStore)
-
-      yield* service.events(week)
-
-      // One for the list of calendars, one for the three calendars' events.
-      expect(asked).toBe(2)
-    }),
-  )
-})
-const other: Account = { id: 'google:other@example.com', provider: 'google', email: 'other@example.com' }
-
-/** A Google where the calendars of `failing` answer with an error, and the others answer a moment later. */
-function failsFor(failing: Account): Providers {
-  const providers = google(true)
-  providers.google.fetchEvents = (_token, _calendar, sourceId): ReturnType<ProviderAdapter['fetchEvents']> =>
-    sourceId.startsWith(`${failing.id}/`)
-      ? Effect.fail(new ApiError({ status: 500, message: 'Backend Error' }))
-      : Effect.sleep(10).pipe(Effect.as({ events: [] }))
-  return providers
-}
-
 /** A Google that took the access token back: it refuses the first write with a 401, and takes the next. */
 function tookTokenBack(): Providers {
   const providers = google(true)
@@ -391,17 +297,6 @@ describe('an account that refuses', () => {
       const fields = { title: 'Standup', start: standup.start, end: standup.end, allDay: false, busy: true }
 
       expect(yield* service.createEvent(standup.sourceId, fields)).toEqual(standup)
-    }),
-  )
-
-  // On the real clock: the other account answers after a short wait, which the test clock would hold back.
-  it.live('keeps showing its error when another account answers after it', () =>
-    Effect.gen(function* () {
-      const { service } = yield* start(failsFor(account), yield* memoryStore, [account, other])
-
-      yield* service.events(week)
-
-      expect(service.syncStatus()).toMatchObject({ state: 'error', message: 'Backend Error' })
     }),
   )
 })

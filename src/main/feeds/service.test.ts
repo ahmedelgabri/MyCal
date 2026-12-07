@@ -18,7 +18,6 @@ const service = (store: EventStore, codec: Codec = plain): ReturnType<typeof mak
   makeFeedService({
     store,
     codec,
-    allowsUrl: (url) => url.protocol === 'https:',
     onEventsChanged: vi.fn<() => void>(),
     onFeedsChanged: vi.fn<() => void>(),
   })

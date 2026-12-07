@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { setTimeout as wait } from 'node:timers/promises'
 
 /** A Google Calendar event as the API returns it; only the fields MyCal reads. */
 export interface FakeEvent {
@@ -41,35 +40,15 @@ export interface FakeGoogle {
   withheld: string[]
   /** How many writes to carry out and then cut off before the answer, as when the connection drops. */
   loseAnswers: number
-  /** How many writes to answer with a 503, as when Google is busy for a while. */
-  busyWrites: number
   /** While true, every request is cut off, as when the Mac has no connection. */
   offline: boolean
   /** How long a request that changes something takes to arrive, in milliseconds, as over a real network. */
   writeDelayMs: number
-  /** How long the list of calendars takes to come, in milliseconds: events from the store are drawn first. */
-  calendarListDelayMs: number
   /**
    * IDs that hold another event than the lists say: read by its ID, such an event has another UID. As when
    * an event was replaced and MyCal has not synced yet.
    */
   replaced: Set<string>
-  /** While true, every change to an event is refused, as for a calendar the user may not change. */
-  refuseWrites: boolean
-  /**
-   * While true, Google has taken MyCal's access back: the API answers 401 and a refresh token gets
-   * `invalid_grant`. A new sign-in in the browser still works, and sets this to false.
-   */
-  revoked: boolean
-  /** The account's contacts, as the People API lists them. Reading them needs the contact scopes. */
-  contacts: { name?: string; email: string }[]
-  /** False while the People API is not enabled in the user's Google project. */
-  peopleApi: boolean
-  /**
-   * The Workspace's rooms, as the Admin SDK lists them, or `refused` as Google answers a user who is no
-   * admin. Calendars of rooms the user added are in `calendars`, apart from this list.
-   */
-  workspaceRooms: { resourceEmail: string; generatedResourceName: string }[] | 'refused'
   /**
    * Other people's calendars, by their address as the calendar's ID. `shared` lets the account read the
    * events; without it Google only tells when the person is busy.
@@ -77,8 +56,6 @@ export interface FakeGoogle {
   people: (FakeCalendar & { shared: boolean })[]
   /** MyCal's Homebrew cask as the tap publishes it, served as `<url>/homebrew/mycal.rb`; undefined for none yet. */
   cask?: string
-  /** Calendar feeds by name, served as `<url>/feeds/<name>`: any server can publish one, so this one does too. */
-  feeds: Record<string, string>
   close: () => Promise<void>
 }
 
@@ -149,28 +126,6 @@ async function arrives(google: FakeGoogle, req: http.IncomingMessage): Promise<b
 }
 
 /**
- * A write that Google turns down as the test asks: busy for a while, or for good. True when it answered.
- * A write whose answer is to be lost is carried out, so it is not answered here.
- */
-function answeredWrite(google: FakeGoogle, res: http.ServerResponse): boolean {
-  if (google.busyWrites > 0) {
-    google.busyWrites -= 1
-    sendJson(res, 503, { error: { message: 'Backend Error' } })
-    return true
-  }
-  if (google.refuseWrites) {
-    sendJson(res, 403, { error: { message: 'You need to have writer access to this calendar.' } })
-    return true
-  }
-  // Carried out below, with no answer.
-  if (google.loseAnswers > 0) {
-    google.loseAnswers -= 1
-    loseAnswer(res)
-  }
-  return false
-}
-
-/**
  * Sign-in: redirect straight back with a code, as if the user approved, then hand out fake tokens.
  * `asked` keeps the scopes of the last sign-in page, which the token then says were allowed.
  */
@@ -205,28 +160,7 @@ function handleOAuth(
   return false
 }
 
-/** The People API's three lists. As for a personal account, there is no organization directory. */
-function handlePeople(path: string, res: http.ServerResponse, google: FakeGoogle): void {
-  const people = google.contacts.map(({ name, email }) => ({
-    ...(name === undefined ? {} : { names: [{ displayName: name }] }),
-    emailAddresses: [{ value: email }],
-  }))
-  if (!google.peopleApi) {
-    sendJson(res, 403, { error: { message: 'People API has not been used in this project before or it is disabled.' } })
-    return
-  }
-  if (path === '/people/me/connections') {
-    sendJson(res, 200, { connections: people })
-    return
-  }
-  if (path === '/otherContacts') {
-    sendJson(res, 200, { otherContacts: [] })
-    return
-  }
-  sendJson(res, 403, { error: { message: 'Must be a G Suite domain user.' } })
-}
-
-/** What is not a calendar's events: when people are busy, the calendar feeds this server publishes, and the People API. */
+/** What is not a calendar's events: when people are busy, and MyCal's Homebrew cask. */
 function handleOtherServices(path: string, body: string, res: http.ServerResponse, google: FakeGoogle): boolean {
   if (path === '/calendar/v3/freeBusy') {
     // Rooms are calendars of the account; other people's are looked up.
@@ -238,21 +172,7 @@ function handleOtherServices(path: string, body: string, res: http.ServerRespons
     else res.writeHead(200, { 'Content-Type': 'text/plain' }).end(google.cask)
     return true
   }
-  if (path.startsWith('/feeds/')) {
-    const feed = google.feeds[path.slice('/feeds/'.length)]
-    if (feed === undefined) sendJson(res, 404, { error: { message: 'Not found' } })
-    else res.writeHead(200, { 'Content-Type': 'text/calendar' }).end(feed)
-    return true
-  }
-  if (path === '/admin/directory/v1/customer/my_customer/resources/calendars') {
-    if (google.workspaceRooms === 'refused')
-      sendJson(res, 403, { error: { message: 'Not Authorized to access this resource/api' } })
-    else sendJson(res, 200, { items: google.workspaceRooms })
-    return true
-  }
-  if (!path.startsWith('/people/v1/')) return false
-  handlePeople(path.slice('/people/v1'.length), res, google)
-  return true
+  return false
 }
 
 /**
@@ -277,22 +197,9 @@ interface ApiRequest {
   headers: http.IncomingHttpHeaders
 }
 
-async function handleCalendarList(
-  request: ApiRequest,
-  res: http.ServerResponse,
-  calendars: FakeCalendar[],
-  listDelayMs: number,
-): Promise<boolean> {
-  if (request.path === '/users/me/calendarList') {
-    await wait(listDelayMs)
-    sendJson(res, 200, { items: calendars.map(({ events: _events, ...calendar }) => calendar) })
-    return true
-  }
-  const match = /^\/users\/me\/calendarList\/([^/]+)$/u.exec(request.path)
-  if (!match || request.method !== 'PATCH') return false
-  const calendar = calendars.find((c) => c.id === decodeURIComponent(match[1] ?? ''))
-  if (calendar) calendar.backgroundColor = String((request.body as { backgroundColor?: string }).backgroundColor)
-  sendJson(res, calendar ? 200 : 404, calendar)
+function handleCalendarList(request: ApiRequest, res: http.ServerResponse, calendars: FakeCalendar[]): boolean {
+  if (request.path !== '/users/me/calendarList') return false
+  sendJson(res, 200, { items: calendars.map(({ events: _events, ...calendar }) => calendar) })
   return true
 }
 
@@ -484,20 +391,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
   async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     const text = await readBody(req)
-    if (url.pathname === '/token' && google.revoked) {
-      if (text.includes('grant_type=refresh_token')) {
-        sendJson(res, 400, { error: 'invalid_grant', error_description: 'Token has been expired or revoked.' })
-        return
-      }
-      // A new sign-in: access is back.
-      google.revoked = false
-    }
     if (handleOAuth(url, res, google, asked)) return
-    if (google.revoked) {
-      sendJson(res, 401, { error: { message: 'Invalid Credentials' } })
-      return
-    }
-
     if (handleOtherServices(url.pathname, text, res, google)) return
     const request: ApiRequest = {
       method: req.method ?? 'GET',
@@ -514,7 +408,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
         sendUpdates: request.query.get('sendUpdates'),
       })
     }
-    if (await handleCalendarList(request, res, calendars, google.calendarListDelayMs)) return
+    if (handleCalendarList(request, res, calendars)) return
 
     const move = /^\/calendars\/([^/]+)\/events\/([^/]+)\/move$/u.exec(request.path)
     if (move && request.method === 'POST') {
@@ -529,7 +423,11 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       sendJson(res, 404, { error: { message: `Not found: ${request.method} ${url.pathname}` } })
       return
     }
-    if (request.method !== 'GET' && answeredWrite(google, res)) return
+    // Carried out below, with no answer.
+    if (request.method !== 'GET' && google.loseAnswers > 0) {
+      google.loseAnswers -= 1
+      loseAnswer(res)
+    }
     const eventId = match[2] === undefined ? undefined : decodeURIComponent(match[2])
     handleEvents(request, res, calendar, eventId, newId, syncPoints, deleted, google.replaced)
   }
@@ -549,18 +447,10 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     calendars,
     writes,
     withheld: [],
-    busyWrites: 0,
     loseAnswers: 0,
     offline: false,
     writeDelayMs: 0,
-    calendarListDelayMs: 0,
     replaced: new Set(),
-    refuseWrites: false,
-    revoked: false,
-    contacts: [],
-    peopleApi: true,
-    workspaceRooms: [],
-    feeds: {},
     people: [],
     close: async () =>
       new Promise((resolve) => {

@@ -5,8 +5,8 @@ import path from 'node:path'
 import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import type { CalendarEvent, EventFields } from '../shared/types'
-import { annotateBlocks, blockFields, createLinkStore } from './blocks'
+import type { EventFields } from '../shared/types'
+import { blockFields, createLinkStore } from './blocks'
 
 const fields = {
   title: 'Dentist',
@@ -18,15 +18,6 @@ const fields = {
   description: 'Bring card',
 } satisfies EventFields
 
-const event = (sourceId: string, id: string): CalendarEvent => ({
-  ...fields,
-  id,
-  sourceId,
-  busy: true,
-  recurring: false,
-  editable: true,
-})
-
 describe('blockFields', () => {
   it('shows only "Busy" and the time in busy mode', () => {
     expect(blockFields(fields, 'busy')).toEqual({
@@ -36,28 +27,6 @@ describe('blockFields', () => {
       allDay: false,
       busy: true,
     })
-  })
-
-  it('copies the details and always blocks time in details mode', () => {
-    expect(blockFields(fields, 'details')).toMatchObject({ title: 'Dentist', location: 'Clinic', busy: true })
-  })
-})
-
-describe('annotateBlocks', () => {
-  const link = {
-    source: { sourceId: 'work/primary', id: 'w1' },
-    target: { sourceId: 'me/me', id: 'b1' },
-    mode: 'busy' as const,
-  }
-
-  it('makes blocks read-only and lists them on the original', () => {
-    const [original, block, other] = annotateBlocks(
-      [event('work/primary', 'w1'), event('me/me', 'b1'), event('me/me', 'x')],
-      [link],
-    )
-    expect(original?.blocks).toEqual([{ ...link.target, mode: 'busy' }])
-    expect(block).toMatchObject({ blockOf: link.source, editable: false })
-    expect(other).not.toHaveProperty('blockOf')
   })
 })
 

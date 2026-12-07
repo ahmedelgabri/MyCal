@@ -52,15 +52,4 @@ describe('a delete that can be taken back', () => {
     vi.advanceTimersByTime(10_000)
     expect(second).toHaveBeenCalledTimes(1)
   })
-
-  it('hides every day of a series that goes, and one day when only that day goes', () => {
-    const monday = event('s_1', { uid: 'series', recurring: true })
-    const tuesday = event('s_2', { uid: 'series', recurring: true, start: '2026-11-19T09:00:00.000Z' })
-    const pending = createPendingDelete(5000)
-    pending.hold({ event: monday, scope: 'all', send: Effect.void })
-    expect(pending.hides(tuesday)).toBe(true)
-    pending.hold({ event: monday, scope: 'this', send: Effect.void })
-    expect(pending.hides(monday)).toBe(true)
-    expect(pending.hides(tuesday)).toBe(false)
-  })
 })

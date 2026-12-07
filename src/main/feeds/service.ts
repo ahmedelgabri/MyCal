@@ -47,20 +47,21 @@ interface Deps {
   store: EventStore
   /** Encrypts the links: a feed's link is all one needs to read the calendar. */
   codec: Codec
-  /** Whether a link may be fetched: https, and plain http only where a test serves it locally. */
-  allowsUrl: (url: URL) => boolean
   onEventsChanged: () => void
   /** Called when a feed starts or stops failing, so the sidebar can say so. */
   onFeedsChanged: () => void
 }
 
-/** Calendar apps hand out feed links as `webcal://`, which means https. */
-const feedUrl = (link: string, allowsUrl: (url: URL) => boolean): Effect.Effect<URL, InvalidInput> =>
+/**
+ * Calendar apps hand out feed links as `webcal://`, which means https. A feed's link carries the calendar;
+ * over plain http anyone on the way could read it.
+ */
+const feedUrl = (link: string): Effect.Effect<URL, InvalidInput> =>
   Effect.suspend(() => {
     const text = link.trim().replace(/^webcal:\/\//iu, 'https://')
     if (!URL.canParse(text)) return Effect.fail(new InvalidInput({ message: 'That is not a link.' }))
     const url = new URL(text)
-    return allowsUrl(url)
+    return url.protocol === 'https:'
       ? Effect.succeed(url)
       : Effect.fail(new InvalidInput({ message: 'MyCal only reads calendars from https links.' }))
   })
@@ -119,7 +120,6 @@ const stillThere = (found: boolean): Effect.Effect<void, InvalidInput> =>
 export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
   store,
   codec,
-  allowsUrl,
   onEventsChanged,
   onFeedsChanged,
 }: Deps): Effect.fn.Return<FeedService, never, Scope.Scope> {
@@ -205,7 +205,7 @@ export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
     list: () => Fiber.join(ready).pipe(Effect.map(() => listed)),
 
     add: Effect.fn('feeds.add')(function* (link, title) {
-      const url = yield* feedUrl(link, allowsUrl)
+      const url = yield* feedUrl(link)
       const text = yield* fetchFeed(url)
       // Read before it is kept, also when the user gave a name: a text that is no calendar is refused here.
       const calendar = yield* readFeed(text)
@@ -223,7 +223,7 @@ export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
     }),
 
     preview: Effect.fn('feeds.preview')(function* (link) {
-      const url = yield* feedUrl(link, allowsUrl)
+      const url = yield* feedUrl(link)
       const feed = yield* readFeed(yield* fetchFeed(url))
       const now = new Date(yield* Clock.currentTimeMillis)
       const coming = feed

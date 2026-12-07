@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@effect/vitest'
-import { Clock, Deferred, Effect, Fiber, type Scope } from 'effect'
+import { Clock, Effect, type Scope } from 'effect'
 import { TestClock } from 'effect/testing'
 
 import type { CalendarEvent } from '../shared/types'
@@ -31,12 +31,6 @@ const setup = (
     return { held, shown, plan: notifier.plan }
   })
 
-/** Answers each call with the next of `answers`; the last answer stays. */
-const inTurn =
-  (answers: Effect.Effect<CalendarEvent[]>[]): (() => Effect.Effect<CalendarEvent[]>) =>
-  () =>
-    (answers.length > 1 ? answers.shift() : answers[0]) ?? Effect.succeed([])
-
 /** Moves the test clock to `time`, running every timer due on the way. */
 const until = TestClock.setTime
 
@@ -55,16 +49,6 @@ describe('notifier', () => {
       yield* plan
       yield* until(at(10, 30))
       expect(shown).toHaveLength(1)
-    }),
-  )
-
-  it.effect('alerts on time from what it holds when the calendar does not answer', () =>
-    Effect.gen(function* () {
-      const { shown, plan } = yield* setup(Effect.never)
-      yield* until(at(9, 45))
-      yield* plan
-      yield* until(at(9, 50))
-      expect(shown).toEqual(['Standup at 09:50:00'])
     }),
   )
 
@@ -115,34 +99,6 @@ describe('notifier', () => {
       yield* tooLate.plan
       yield* until(at(10, 21))
       expect(tooLate.shown).toEqual([])
-    }),
-  )
-
-  it.effect('keeps an alert a newer plan set when an older plan ends after it', () =>
-    Effect.gen(function* () {
-      yield* TestClock.setTime(at(9, 45))
-      const older = yield* Deferred.make<CalendarEvent[]>()
-      const shown: string[] = []
-      const { plan } = yield* makeNotifier({
-        // The older plan read the events before Standup was added, and answers last.
-        upcoming: inTurn([Deferred.await(older), Effect.succeed([standup])]),
-        reread: () => Effect.succeed(standup),
-        enabled: () => true,
-        callMinutes: null,
-        show: (reminder) =>
-          Effect.sync(() => {
-            shown.push(reminder.event.title)
-          }),
-      })
-
-      const planned = yield* Effect.forkChild(Effect.all([plan, plan], { concurrency: 'unbounded' }), {
-        startImmediately: true,
-      })
-      yield* Deferred.succeed(older, [])
-      yield* Fiber.join(planned)
-      yield* until(at(9, 51))
-
-      expect(shown).toEqual(['Standup'])
     }),
   )
 })

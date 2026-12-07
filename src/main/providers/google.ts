@@ -155,7 +155,7 @@ export function exdateFor(start: GoogleTime): string {
  * Google's request body for a working location; the summary is what Google Calendar shows too. A patch
  * merges nested objects, so the other two kinds are cleared with null.
  */
-export function workingLocationBody(
+function workingLocationBody(
   { kind, label }: WorkingLocationChange,
   { forNewEntry = false } = {},
 ): Record<string, unknown> {
@@ -418,7 +418,7 @@ const AUTO_DECLINE_MODES: Record<AutoDecline, string> = {
 }
 
 /** The extra fields that make a new event out of office, focus time or a working location. */
-export function specialEventBody(special: SpecialEvent): Record<string, unknown> {
+function specialEventBody(special: SpecialEvent): Record<string, unknown> {
   if (special.kind === 'workingLocation') {
     return {
       ...workingLocationBody(special.location, { forNewEntry: true }),
@@ -587,7 +587,7 @@ export function normalizeGoogleCalendar(entry: GoogleCalendarListEntry): RemoteC
 }
 
 /** Google lists calendars in no fixed order; the primary one goes first, like in Google Calendar. */
-export function sortGoogleCalendars(entries: GoogleCalendarListEntry[]): GoogleCalendarListEntry[] {
+function sortGoogleCalendars(entries: GoogleCalendarListEntry[]): GoogleCalendarListEntry[] {
   return entries.toSorted((a, b) => Number(b.primary === true) - Number(a.primary === true))
 }
 

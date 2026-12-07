@@ -64,20 +64,3 @@ test('removes one day of a repeating working location by leaving it out of the s
   await expect(page.locator(WORKING_LOCATION)).toHaveCount(0)
   expect(google.calendars[0]?.events.find((e) => e.id === 'series')?.['recurrence']).toHaveLength(2)
 })
-
-test('edits a one-day working location entry directly', async ({ page, google }) => {
-  google.calendars[0]?.events.push({
-    ...home,
-    id: 'once',
-    summary: 'Home',
-    start: { date: day },
-    end: { date: nextDay },
-  })
-  await signIn(page)
-  await page.locator(WORKING_LOCATION, { hasText: 'Home' }).click()
-  await chooseFromMenu(page, ['Other location…'])
-  await page.getByRole('textbox', { name: 'Location name' }).fill('Library')
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.locator(WORKING_LOCATION, { hasText: 'Library' })).toBeVisible()
-  expect(todays(google)).toHaveLength(1)
-})

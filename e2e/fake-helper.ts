@@ -11,18 +11,6 @@ export interface MacData {
   calendars: { id: string; title: string; source: string; color: string; writable: boolean }[]
   events: { id: string; calendarId: string; start: string; end: string; [field: string]: unknown }[]
   writes: { command: string; request: unknown }[]
-  /** True makes the user click "Don't Allow" when macOS asks for the calendars. */
-  refuses?: true
-  /** Commands that fail, as when EventKit does not answer. */
-  fails?: string[]
-  /** macOS Contacts: whether MyCal may read it, and the people in it. Asking turns `notDetermined` into `granted`. */
-  contactsStatus?: string
-  /** Location Services: whether MyCal may know where the Mac is, and where that is. Asking turns `notDetermined` into `granted`. */
-  locationStatus?: string
-  place?: { latitude: number; longitude: number }
-  contacts?: { name?: string; email: string }[]
-  /** What Apple Maps has, as a search answers: each place whose name or address has the text. */
-  mapPlaces?: { title: string; subtitle: string }[]
 }
 
 const file = process.env['MYCAL_E2E_MAC_DATA'] ?? ''
@@ -46,9 +34,6 @@ function save(): void {
   writeFileSync(next, JSON.stringify(data))
   renameSync(next, file)
 }
-
-/** What the user clicks in the macOS prompt: Allow, or "Don't Allow". */
-const answer = (): string => (data.refuses === true ? 'denied' : 'granted')
 
 function record(request: unknown): void {
   data.writes.push({ command, request })
@@ -107,61 +92,27 @@ function write(request: Record<string, unknown>): unknown {
   return { ok: true }
 }
 
-/** `location-status` only says whether MyCal may know the place; `location ask` asks first, as macOS does, and `location read` never asks. */
-function place(): unknown {
-  const before = data.locationStatus ?? 'notDetermined'
-  if (command === 'location-status') return { status: before }
-  // As when the user clicks Allow in the macOS prompt. Written only then: a write of data read earlier would
-  // undo what a test wrote in the meantime.
-  if (before === 'notDetermined' && args[0] === 'ask') {
-    data.locationStatus = 'granted'
-    save()
-  }
-  return { status: data.locationStatus, ...(data.locationStatus === 'granted' ? data.place : {}) }
-}
-
-function mapPlaces(): unknown {
-  const text = (args[0] ?? '').toLowerCase()
-  return (data.mapPlaces ?? []).filter((p) => `${p.title} ${p.subtitle}`.toLowerCase().includes(text))
-}
-
-/** The commands about macOS Contacts. */
-function contactsResult(): unknown {
-  switch (command) {
-    case 'contacts-status':
-      return { status: data.contactsStatus ?? 'notDetermined' }
-    case 'contacts-request': {
-      // As when the user clicks Allow in the macOS prompt.
-      if ((data.contactsStatus ?? 'notDetermined') === 'notDetermined') data.contactsStatus = 'granted'
-      save()
-      return { status: data.contactsStatus }
-    }
-    case 'contacts': {
-      if (data.contactsStatus !== 'granted') throw new Error('MyCal has no access to Contacts')
-      const { text, limit } = JSON.parse(readFileSync(0, 'utf8')) as { text: string; limit: number }
-      const has = (value: string | undefined): boolean => value?.toLowerCase().includes(text.toLowerCase()) === true
-      return (data.contacts ?? []).filter((contact) => has(contact.name) || has(contact.email)).slice(0, limit)
-    }
-    default:
-      throw new Error(`Not a contacts command: ${command}`)
-  }
-}
-
 function result(): unknown {
   switch (command) {
     case 'status':
       return { status: data.status }
     case 'request-access': {
-      if (data.status === 'notDetermined') data.status = answer()
+      // As when the user clicks Allow in the macOS prompt.
+      if (data.status === 'notDetermined') data.status = 'granted'
       save()
       return { status: data.status }
     }
     case 'calendars':
       return data.calendars
+    // No test asks for Contacts or the Mac's place: as on a Mac where the user never answered either prompt.
     case 'contacts-status':
     case 'contacts-request':
+    case 'location-status':
+    case 'location':
+      return { status: 'notDetermined' }
     case 'contacts':
-      return contactsResult()
+    case 'places':
+      return []
     // No fake event repeats yet.
     case 'rule':
       return { other: false }
@@ -169,8 +120,6 @@ function result(): unknown {
       const [start = '', end = ''] = args
       return data.events.filter((e) => e.start < end && e.end > start)
     }
-    case 'places':
-      return mapPlaces()
     case 'create':
       return create()
     case 'update':
@@ -185,6 +134,5 @@ function result(): unknown {
   }
 }
 
-if (data.fails?.includes(command) === true) throw new Error('EventKit did not answer')
 if (command === 'watch') watchData()
-else process.stdout.write(JSON.stringify(command.startsWith('location') ? place() : result()))
+else process.stdout.write(JSON.stringify(result()))

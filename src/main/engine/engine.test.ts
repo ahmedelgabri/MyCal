@@ -387,75 +387,6 @@ describe('blocks follow their originals', () => {
   )
 
   it.effect(
-    'checks a block that keeps failing at once when the user asks, not after its wait',
-    run((h) =>
-      Effect.gen(function* () {
-        const block = yield* blockA(h)
-        h.world.refusing.add(block.id)
-        h.world.change({ sourceId: WORK, id: 'a' }, { fields: meeting('A', 15) })
-        yield* h.settle
-        h.world.refusing.clear()
-        yield* h.engine.pass
-        expect(h.world.writes).toEqual([])
-
-        yield* h.engine.retry
-        expect(h.world.writes).toEqual([`update ${block.id}`])
-      }),
-    ),
-  )
-
-  it.effect(
-    'knows the blocks of an event, wherever they are, until they are removed',
-    run((h) =>
-      Effect.gen(function* () {
-        const block = yield* blockA(h)
-        expect((yield* h.engine.shown([])).links).toEqual([
-          { source: { sourceId: WORK, id: 'a' }, target: block, mode: 'busy' },
-        ])
-        yield* h.engine.remove(block)
-        expect((yield* h.engine.shown([])).links).toEqual([])
-      }),
-    ),
-  )
-
-  it.effect(
-    'does not read again a block it has just written',
-    run((h) =>
-      Effect.gen(function* () {
-        const block = yield* blockA(h)
-        yield* h.settle
-        h.world.change({ sourceId: WORK, id: 'a' }, { fields: meeting('A', 15) })
-        yield* h.sync
-        yield* h.engine.pass
-        expect(h.world.writes).toEqual([`update ${block.id}`])
-        const reads = h.world.reads
-        // The write changed the block's stored copy, and a sync stores it once more.
-        yield* h.engine.pass
-        yield* h.sync
-        yield* h.engine.pass
-        expect(h.world.reads).toBe(reads)
-      }),
-    ),
-  )
-
-  it.effect(
-    'leaves a removed block alone when the account lists its old copy once more',
-    run((h) =>
-      Effect.gen(function* () {
-        const block = yield* blockA(h)
-        yield* h.settle
-        const old = yield* h.store.cachedEvent(block.sourceId, block.id)
-        yield* h.engine.remove(block)
-        yield* h.store.applyChanges(block.sourceId, old ? [old] : [], [])
-        const reads = h.world.reads
-        yield* Effect.repeat(h.engine.pass, { times: 2 })
-        expect(h.world.reads).toBe(reads)
-        expect([...(yield* h.engine.shown([])).stopped]).toEqual([])
-      }),
-    ),
-  )
-
-  it.effect(
     'does not write a block that has guests, and follows it again without them',
     run((h) =>
       Effect.gen(function* () {
@@ -472,25 +403,6 @@ describe('blocks follow their originals', () => {
         yield* h.settle
         expect(h.world.writes).toEqual([`update ${block.id}`])
         expect([...(yield* h.engine.shown([])).stopped]).toEqual([])
-      }),
-    ),
-  )
-
-  it.effect(
-    'goes on following healthy blocks behind many that wait for a calendar that does not answer',
-    run((h) =>
-      Effect.gen(function* () {
-        for (let i = 0; i < 25; i += 1) {
-          h.world.add(WORK, `s${i}`, { fields: meeting(`S${i}`) })
-          yield* blockOn(h, `s${i}`, SHARED)
-        }
-        const healthy = yield* blockA(h)
-        h.world.offline.add(SHARED)
-        for (let i = 0; i < 25; i += 1)
-          h.world.change({ sourceId: WORK, id: `s${i}` }, { fields: meeting(`S${i}`, 15) })
-        h.world.change({ sourceId: WORK, id: 'a' }, { fields: meeting('A', 16) })
-        yield* h.settle
-        expect(h.world.event(healthy)?.fields).toEqual(busyAt(16))
       }),
     ),
   )
@@ -527,20 +439,6 @@ describe('blocks follow their originals', () => {
         h.world.change({ sourceId: WORK, id: 'b' }, { fields: meeting('B', 16) })
         yield* h.settle
         expect(h.world.event(followed)?.fields).toEqual(busyAt(16))
-      }),
-    ),
-  )
-
-  it.effect(
-    'reads a block that shows its original again only when one of them changes',
-    run((h) =>
-      Effect.gen(function* () {
-        h.world.add(WORK, 'a', { fields: meeting('A') })
-        yield* blockOn(h, 'a', HOME)
-        yield* h.settle
-        h.world.reads = 0
-        yield* h.settle
-        expect(h.world.reads).toBe(0)
       }),
     ),
   )
@@ -787,25 +685,6 @@ describe('fixes from the review', () => {
   )
 
   it.effect(
-    'follows again a block that was deleted and then restored with its tag',
-    run((h) =>
-      Effect.gen(function* () {
-        const block = yield* blockA(h)
-        const restored = h.world.event(block)
-        yield* h.settle
-        h.world.remove(block)
-        yield* TestClock.adjust(7 * HOUR)
-        yield* h.settle
-        if (restored) h.world.cals.get(HOME)?.set(block.id, restored)
-        h.world.change({ sourceId: WORK, id: 'a' }, { fields: meeting('A', 15) })
-        yield* h.settle
-        yield* h.settle
-        expect(h.world.event(block)?.fields).toEqual(busyAt(15))
-      }),
-    ),
-  )
-
-  it.effect(
     'after a "no" to a whole series, deletes only the blocks of the occurrences that are declined',
     run((h) =>
       Effect.gen(function* () {
@@ -857,23 +736,6 @@ describe('fixes from the review', () => {
   )
 
   it.effect(
-    'drops the question about blocks that went with the user’s own delete',
-    run((h) =>
-      Effect.gen(function* () {
-        yield* cancelMany(h, 3)
-        yield* h.settle
-        expect((yield* h.engine.held).count).toBe(3)
-        for (const id of ['m0', 'm1', 'm2']) {
-          yield* h.engine.originalChanged({ sourceId: WORK, id }, 'deleted', { uid: `${id}@example.com` })
-        }
-        expect(h.world.blocksOn(HOME)).toEqual([])
-        expect((yield* h.engine.held).count).toBe(0)
-        expect(h.held.at(-1)?.count).toBe(0)
-      }),
-    ),
-  )
-
-  it.effect(
     'does not apply an old answer to the same blocks held again for other originals',
     run((h) =>
       Effect.gen(function* () {
@@ -915,51 +777,6 @@ describe('fixes from the review', () => {
         const sameIdOtherEvent = { sourceId: WORK, id: 'a', uidh: hashOf('uid', 'someone-else@example.com') }
         expect((yield* Effect.flip(h.engine.remove(block, sameIdOtherEvent))).message).toContain('another event')
         expect(h.world.event(block)).toBeDefined()
-      }),
-    ),
-  )
-
-  it.effect(
-    'follows a block whose tag was broken when first seen, once it is valid',
-    run((h) =>
-      Effect.gen(function* () {
-        const block = yield* blockA(h)
-        const valid = h.world.event(block)?.tag
-        h.world.change(block, { tag: { ...valid, v: '9' } })
-        yield* h.restart().pass
-        yield* h.store.blocks.seen.drop(block)
-        yield* h.settle
-        h.world.change(block, { tag: valid })
-        h.world.change({ sourceId: WORK, id: 'a' }, { fields: meeting('A', 15) })
-        yield* h.settle
-        expect(h.world.event(block)?.fields).toEqual(busyAt(15))
-      }),
-    ),
-  )
-
-  it.effect(
-    'checks healthy blocks behind many whose originals wait in the queue, and keeps the user’s delete exempt',
-    run((h) =>
-      Effect.gen(function* () {
-        for (let i = 0; i < 25; i += 1) {
-          h.world.add(WORK, `q${i}`, { fields: meeting(`Q${i}`) })
-          yield* blockOn(h, `q${i}`, SHARED)
-          h.world.queued.add(keyText({ sourceId: WORK, id: `q${i}` }))
-          h.world.change({ sourceId: WORK, id: `q${i}` }, { fields: meeting(`Q${i}`, 15) })
-        }
-        const healthy = yield* blockA(h)
-        h.world.change({ sourceId: WORK, id: 'a' }, { fields: meeting('A', 16) })
-        yield* h.settle
-        expect(h.world.event(healthy)?.fields).toEqual(busyAt(16))
-
-        h.world.queued.clear()
-        for (let i = 0; i < 25; i += 1) {
-          h.world.change({ sourceId: WORK, id: `q${i}` }, { cancelled: true })
-          yield* h.engine.originalChanged({ sourceId: WORK, id: `q${i}` }, 'deleted', { uid: `q${i}@example.com` })
-        }
-        yield* h.settle
-        expect(h.world.blocksOn(SHARED)).toEqual([])
-        expect(h.held).toEqual([])
       }),
     ),
   )

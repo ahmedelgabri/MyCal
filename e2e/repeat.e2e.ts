@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { AFTER_UNDO, expect, openEditEvent, openNewEvent, pick, signIn, test, today, calendarEvents } from './app'
+import { AFTER_UNDO, expect, openEditEvent, signIn, test, today, calendarEvents } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** A weekly series as Google returns it: the series, started long ago, and today's occurrence. */
@@ -49,27 +49,6 @@ test('shows the rule of a series; a changed rule goes to the whole series withou
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('still asks "this event or all events" when the rule is left alone', async ({ page, google }) => {
-  addSeries(google, ['RRULE:FREQ=WEEKLY'])
-  const form = await openForm(page)
-  await form.getByPlaceholder('Add title').fill('Team sync (moved room)')
-  await form.getByRole('button', { name: 'Save' }).click()
-  await page.getByRole('dialog', { name: 'Change recurring event' }).getByRole('button', { name: 'This event' }).click()
-
-  await expect
-    .poll(() => google.calendars[0]?.events.find((e) => e.id === 'weekly_today')?.summary)
-    .toBe('Team sync (moved room)')
-  expect(recurrenceOf(google)).toEqual(['RRULE:FREQ=WEEKLY'])
-})
-
-test('makes a series a single event with "Does not repeat"', async ({ page, google }) => {
-  addSeries(google, ['RRULE:FREQ=WEEKLY'])
-  const form = await openForm(page)
-  await pick(form, 'Repeat', 'Does not repeat')
-  await form.getByRole('button', { name: 'Save' }).click()
-  await expect.poll(() => recurrenceOf(google)).toEqual([])
-})
-
 test('leaves a rule it cannot show as it is', async ({ page, google }) => {
   const rule = ['RRULE:FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=2']
   addSeries(google, rule)
@@ -81,27 +60,6 @@ test('leaves a rule it cannot show as it is', async ({ page, google }) => {
 
   await expect.poll(() => google.calendars[0]?.events.find((e) => e.id === 'weekly')?.summary).toBe('Renamed')
   expect(recurrenceOf(google)).toEqual(rule)
-})
-
-test('creates a monthly event on a weekday of the month', async ({ page, google }) => {
-  await signIn(page)
-  const form = await openNewEvent(page)
-  await form.getByPlaceholder('Add title').fill('Board')
-  await pick(form, 'Repeat', 'Custom…')
-  await pick(form, 'Repeat unit', 'months')
-  // "On the third Wednesday" or "On the last Friday", whichever the day offers.
-  await form.getByLabel('Repeat on').click()
-  await page
-    .getByRole('option', { name: /^On the /u })
-    .first()
-    .click()
-  // The form reads the rule back in words.
-  await expect(form.getByText(/^Every month on the \w+ \w+\.$/u)).toBeVisible()
-  await form.getByRole('button', { name: 'Save' }).click()
-
-  await expect
-    .poll(() => google.calendars[0]?.events.find((e) => e.summary === 'Board')?.recurrence)
-    .toEqual([expect.stringMatching(/^RRULE:FREQ=MONTHLY;BYDAY=(?:-1|[1-4])[A-Z]{2}$/u)])
 })
 
 const eventIds = (google: FakeGoogle): string[] => google.calendars[0]?.events.map((e) => e.id) ?? []

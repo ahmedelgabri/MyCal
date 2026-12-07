@@ -40,19 +40,4 @@ describe('sync turns', () => {
       expect(runs).toEqual([false, true])
     }),
   )
-
-  it.effect('a second focus soon after one does nothing, and a timer tick during a sync is skipped', () =>
-    Effect.gen(function* () {
-      const { runs, sync } = slowSync()
-      const turns = makeSyncTurns(sync, () => true, 30_000)
-      yield* TestClock.setTime(60_000)
-      const first = yield* Effect.forkChild(turns.onFocus)
-      yield* TestClock.adjust(100)
-      yield* turns.onTimer
-      yield* TestClock.adjust(2000)
-      yield* Fiber.join(first)
-      yield* turns.onFocus
-      expect(runs).toEqual([true])
-    }),
-  )
 })

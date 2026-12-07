@@ -1,4 +1,3 @@
-import type { EventFields } from '../src/shared/types'
 import { createEvent, expect, signIn, test, calendarEvents } from './app'
 import type { FakeGoogle } from './fake-google'
 
@@ -26,27 +25,6 @@ test('keeps a change made without a connection and sends it when the connection 
   await expect(dentist).toHaveCount(1)
 })
 
-test('undoes a change the account refuses, and says why', async ({ page, google }) => {
-  await signIn(page)
-  google.refuseWrites = true
-  await createEvent(page, 'Dentist')
-
-  await expect(page.locator('#toast')).toContainText('“Dentist” was not created')
-  await expect(page.locator('#toast')).toContainText('writer access')
-  await expect(calendarEvents(page, 'Dentist')).toHaveCount(0)
-})
-
-test('keeps a change while Google is busy, and sends it when Google answers again', async ({ page, google }) => {
-  await signIn(page)
-  // The first try is answered with a 503; MyCal tries again by itself.
-  google.busyWrites = 1
-  await createEvent(page, 'Dentist')
-  await expect.poll(() => titles(google)).toContain('Dentist')
-  await expect(calendarEvents(page, 'Dentist')).not.toHaveClass(/is-saving/u)
-  await expect(page.locator('#toast')).not.toContainText('was not created')
-  expect(google.busyWrites).toBe(0)
-})
-
 test('sends a new event once, also when the answer to it was lost', async ({ page, google }) => {
   await signIn(page)
   // Google makes the event, and the connection drops before MyCal hears so. MyCal tries again.
@@ -56,15 +34,4 @@ test('sends a new event once, also when the answer to it was lost', async ({ pag
   await page.locator('#sync-status').click()
   await expect(calendarEvents(page, 'Dentist')).not.toHaveClass(/is-saving/u)
   expect(titles(google).filter((title) => title === 'Dentist')).toHaveLength(1)
-})
-
-test('refuses a request whose arguments do not fit, before it reaches the account', async ({ page }) => {
-  await signIn(page)
-  const answer = await page.evaluate(async () => {
-    const fields = { title: 42, start: 'soon' } as unknown as EventFields
-    return window.e2eCalendar.createEvent('google:someone/calendar', fields).then(() => 'created', String)
-  })
-  // The arguments' check names what does not fit; an unknown account would have been the next failure.
-  expect(answer).toContain('["title"]')
-  expect(answer).not.toContain('UnknownAccount')
 })

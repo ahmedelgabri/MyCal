@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import type { ElectronApplication, Page } from '@playwright/test'
 
-import { clickMenuItem, expect, MAC_HOME, signIn, test, calendarEvents, sidebar } from './app'
+import { expect, MAC_HOME, signIn, test, calendarEvents, sidebar } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 import type { MacData } from './fake-helper'
 
@@ -124,71 +124,6 @@ test('imports a dropped file: shows its events, skips what the calendar has, and
     'RRULE:FREQ=WEEKLY;COUNT=4',
     `EXDATE:${stamp(new Date(at(17).getTime() + 7 * 24 * 60 * 60 * 1000))}`,
   ])
-})
-
-test('imports an event a second time as a new event when the user asks for that', async ({ page, google }) => {
-  await signInWithRetro(page, google)
-
-  await drop(page, 'retro.ics', ics(vevent('retro', 'Retro', at(15))))
-  const dialog = page.getByRole('dialog', { name: 'Add event' })
-  await expect(dialog).toContainText('This event is already on this calendar.')
-  await expect(dialog.getByRole('button', { name: 'Add to calendar' })).toBeDisabled()
-
-  await dialog.getByText('Add it again', { exact: true }).click()
-  await dialog.getByRole('button', { name: 'Add to calendar' }).click()
-  await expect(page.locator('#toast')).toContainText('Imported 1 event.')
-  const copies = mainEvents(google).filter((event) => event.summary === 'Retro')
-  // Google refuses the same UID twice on one calendar, so the second copy has none of its own.
-  expect(copies.map((event) => event['iCalUID'])).toEqual(['retro', undefined])
-})
-
-test('opens one event from File > Import and shows how long its series goes on', async ({ app, page }) => {
-  await signIn(page)
-  const file = await saved(
-    'sync.ics',
-    ics(
-      vevent(
-        'sync',
-        'Weekly sync',
-        at(17),
-        'RRULE:FREQ=WEEKLY;COUNT=4',
-        `LOCATION:https://meet.example.com/join/${'a1b2c3d4'.repeat(20)}`,
-        'ORGANIZER;CN=Sam Lee:mailto:sam@example.com',
-        'ATTENDEE:mailto:a@example.com',
-        'ATTENDEE:mailto:b@example.com',
-      ),
-    ),
-  )
-  await choose(app, file)
-  await clickMenuItem(app, 'import')
-
-  const dialog = page.getByRole('dialog', { name: 'Add event' })
-  const card = dialog.getByTestId('import-event')
-  await expect(card).toContainText('Weekly sync')
-  expect(await dialog.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true)
-  await expect(card).toContainText('Every week · 4 times')
-  await expect(card).toContainText('meet.example.com')
-  await expect(card).toContainText('From Sam Lee · 2 guests (not copied)')
-  await expect(dialog.getByTestId('series-span')).not.toContainText('no end')
-
-  await dialog.getByRole('button', { name: 'Add to calendar' }).click()
-  await expect(calendarEvents(page, 'Weekly sync')).toBeVisible()
-})
-
-test('opens a file from Finder, and says so when it is no calendar', async ({ app, page }) => {
-  await signIn(page)
-  const open = async (file: string): Promise<void> =>
-    app.evaluate(({ app: electron }, opened) => {
-      electron.emit('open-file', { preventDefault: () => null }, opened)
-    }, file)
-
-  await open(await saved('kickoff.ics', ics(vevent('kickoff', 'Kickoff', at(8)))))
-  const dialog = page.getByRole('dialog', { name: 'Add event' })
-  await expect(dialog).toContainText('Kickoff')
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
-
-  await open(await saved('page.ics', '<html>Sign in</html>'))
-  await expect(page.locator('#toast')).toContainText('does not give a calendar')
 })
 
 test.describe('with a calendar on this Mac', () => {

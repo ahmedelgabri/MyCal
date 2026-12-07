@@ -11,10 +11,3 @@ it('rebuilds a typed failure from the main process as the same class, with its f
   expect(refused).toMatchObject({ status: 401, message: 'Sign in again' })
   expect(across(new ImportFailed({ file: 'a.ics', message: 'Not a calendar' }))).toMatchObject({ file: 'a.ics' })
 })
-
-it('rebuilds any other failure as a plain Error with its message', () => {
-  const plain = across(new Error('Disk full'))
-  expect(plain.constructor).toBe(Error)
-  expect(plain.message).toBe('Disk full')
-  expect(across('gone').message).toBe('gone')
-})

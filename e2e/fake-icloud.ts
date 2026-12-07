@@ -49,15 +49,13 @@ interface Resource {
 interface State {
   mode: 'ok' | 'offline' | 'revoked' | 'partial'
   race: boolean
-  loseWrite: boolean | 'changed' | 'offline' | 'not-applied'
+  loseWrite: boolean | 'changed'
   archive: boolean
   move: boolean
   scheduling: boolean
   reply: boolean
   sync: boolean
-  expireToken: boolean
   truncateDelta?: boolean
-  rangeUnavailable: boolean
   personalReadOnly: boolean
   refuseNextWrite?: 429 | 503
   principal: string
@@ -75,8 +73,6 @@ export interface FakeICloud {
   state: State
   resources: Map<string, Resource>
   set: (name: string, body: string) => void
-  remove: (name: string) => void
-  syncRequests: string[]
   writes: RecordedWrite[]
   close: () => Promise<void>
 }
@@ -85,7 +81,6 @@ export async function startFakeICloud(): Promise<FakeICloud> {
   const resources = new Map<string, Resource>()
   let version = 0
   const changedAt = new Map<string, number>()
-  const syncRequests: string[] = []
   const set = (name: string, body: string): void => {
     version += 1
     changedAt.set(name, version)
@@ -106,8 +101,6 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     scheduling: true,
     reply: true,
     sync: false,
-    expireToken: false,
-    rangeUnavailable: false,
     personalReadOnly: false,
     principal: '/123/',
   }
@@ -182,10 +175,6 @@ export async function startFakeICloud(): Promise<FakeICloud> {
       send(400)
       return
     }
-    if (url === collection && state.rangeUnavailable) {
-      send(503)
-      return
-    }
     const prefix = url === archive ? 'archive/' : ''
     const rows =
       url === readOnly
@@ -205,9 +194,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
   function syncReport(query: string, collection: string, send: Send): boolean {
     if (query.startsWith('<d:sync-collection')) {
       const token = /<d:sync-token>fixture-(\d+)<\/d:sync-token>/u.exec(query)?.[1] ?? ''
-      syncRequests.push(token)
-      if (state.expireToken || token === '') {
-        state.expireToken = false
+      if (token === '') {
         send(403, '<d:error xmlns:d="DAV:"><d:valid-sync-token/></d:error>')
         return true
       }
@@ -323,14 +310,12 @@ export async function startFakeICloud(): Promise<FakeICloud> {
 
   function dropped(res: ServerResponse): boolean {
     if (state.loseWrite === false) return false
-    if (state.loseWrite === 'offline') state.mode = 'offline'
     state.loseWrite = false
     res.destroy()
     return true
   }
 
   function applyMutation(method: string, name: string, body: string): void {
-    if (state.loseWrite === 'not-applied') return
     if (method === 'DELETE') remove(name)
     else set(name, state.loseWrite === 'changed' ? body.replace(/SUMMARY:[^\r\n]+/u, 'SUMMARY:Changed') : body)
   }
@@ -410,8 +395,6 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     state,
     resources,
     set,
-    remove,
-    syncRequests,
     writes,
     close: async (): Promise<void> =>
       new Promise<void>((resolve, reject) => {

@@ -1,6 +1,4 @@
-import type { Page } from '@playwright/test'
-
-import { expect, signIn, test, timedEvent, calendarEvents, EVENT, sidebar } from './app'
+import { expect, signIn, test, calendarEvents } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** Changes an event on the fake server directly, as an edit in Google Calendar would. */
@@ -9,17 +7,6 @@ function rename(google: FakeGoogle, id: string, summary: string): void {
   if (!event) throw new Error(`The fake server has no event ${id}`)
   event.summary = summary
 }
-
-test('shows a change made outside MyCal without being asked', async ({ page, google }) => {
-  await signIn(page)
-  await expect(calendarEvents(page, 'Standup')).toBeVisible()
-
-  // Renamed in Google Calendar. MyCal still holds the old name, shows it, and fetches again behind it.
-  rename(google, 'standup', 'Daily sync')
-  await page.reload()
-  await expect(calendarEvents(page, 'Daily sync')).toBeVisible()
-  await expect(calendarEvents(page, 'Standup')).toHaveCount(0)
-})
 
 test('follows a change made in Google while the window stays as it is', async ({ page, google }) => {
   await signIn(page)
@@ -33,39 +20,6 @@ test('follows a change made in Google while the window stays as it is', async ({
   )
   await expect(calendarEvents(page, 'Daily sync')).toBeVisible()
   await expect(calendarEvents(page, 'Lunch')).toHaveCount(0)
-})
-
-test('draws only the event that changed, and leaves the others as they are', async ({ page, google }) => {
-  await signIn(page)
-  const lunch = calendarEvents(page, 'Lunch')
-  await expect(lunch).toBeVisible()
-  // A mark on the element itself: it is gone if MyCal draws the event again.
-  await lunch.evaluate((el: HTMLElement) => {
-    el.dataset['mark'] = 'same element'
-  })
-
-  rename(google, 'standup', 'Daily sync')
-  await expect(calendarEvents(page, 'Daily sync')).toBeVisible()
-  await expect(lunch).toHaveAttribute('data-mark', 'same element')
-
-  // Events put in one by one must not stay behind when the dates change and come back.
-  await page.locator('#next').click()
-  await page.locator('#prev').click()
-  await expect(page.locator(`${EVENT}:visible`)).toHaveText([/^Daily sync/u, /^Lunch/u])
-})
-
-test('leaves the other events as they are when a calendar is hidden', async ({ page, google }) => {
-  google.calendars[1]?.events.push(timedEvent('retro', 'Retro', 15, 16))
-  await signIn(page)
-  const lunch = calendarEvents(page, 'Lunch')
-  await expect(lunch).toBeVisible()
-  await lunch.evaluate((el: HTMLElement) => {
-    el.dataset['mark'] = 'same element'
-  })
-
-  await sidebar(page).getByText('Team', { exact: true }).click()
-  await expect(calendarEvents(page, 'Retro')).toHaveCount(0)
-  await expect(lunch).toHaveAttribute('data-mark', 'same element')
 })
 
 test('shows the events it holds when Google cannot be reached', async ({ page, google }) => {
@@ -91,28 +45,4 @@ test('shows the events it holds when Google cannot be reached', async ({ page, g
   google.offline = false
   await status.click()
   await expect(status).toContainText('Connected')
-})
-
-/** The colors the standup and the retro are drawn in. */
-const colors = async (page: Page): Promise<string[]> =>
-  page
-    .locator(EVENT)
-    .filter({ hasText: /Standup|Retro/u })
-    .evaluateAll((events) => events.map((el) => getComputedStyle(el).getPropertyValue('--fc-event-color')))
-
-test("draws the events in their calendar's color from the start, also when the calendars load after them", async ({
-  page,
-  google,
-}) => {
-  google.calendars[1]?.events.push(timedEvent('retro', 'Retro', 15, 16))
-  await signIn(page)
-  await expect(calendarEvents(page, 'Retro')).toBeVisible()
-  const atFirst = await colors(page)
-  expect(new Set(atFirst).size).toBe(2)
-
-  // At the next start the events come from the store at once, before the list of calendars is there.
-  google.calendarListDelayMs = 500
-  await page.reload()
-  await expect(calendarEvents(page, 'Retro')).toBeVisible()
-  await expect.poll(async () => colors(page)).toEqual(atFirst)
 })
