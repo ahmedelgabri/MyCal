@@ -1,3 +1,4 @@
+import type { Effect } from 'effect'
 import type { JSX, ReactNode } from 'react'
 
 import { counted } from '../../../../shared/text'
@@ -5,8 +6,9 @@ import type { ThemeName } from '../../../settings'
 import { Button } from '../../Button'
 import { Key } from '../../Chip'
 import { Segmented } from '../../Choices'
+import { CopyButton } from '../../CopyButton'
 import { TextField } from '../../Field'
-import { Cloud, Copy, GoogleG, Lines, LinkIcon, Mac, Pencil, Plus, Tick } from '../../icons'
+import { Cloud, Copy, GoogleG, Lines, LinkIcon, Mac, Pencil, Plus } from '../../icons'
 import { SettingRow } from '../../SettingRows'
 import { Switch } from '../../Switch'
 import { ThemePicker } from '../../ThemePicker'
@@ -50,16 +52,13 @@ export function StartStep({
   frame,
   firstRun,
   onPick,
-  promptCopied,
-  onCopyPrompt,
+  copyPrompt,
 }: {
   frame: Frame
   firstRun: boolean
   onPick: (source: Source) => void
-  /** The prompt is on the clipboard: the button says so. */
-  promptCopied: boolean
   /** Copies a prompt that lets an AI agent guide the setup. */
-  onCopyPrompt: () => void
+  copyPrompt: Effect.Effect<void, unknown>
 }): JSX.Element {
   return (
     <FlowShell
@@ -106,10 +105,10 @@ export function StartStep({
       />
       <p className="flex items-center justify-between gap-3 text-(--mc-text-2)">
         Setting this up with an AI agent?
-        <Button size="s" onClick={onCopyPrompt}>
-          {promptCopied ? <Tick /> : <Copy />}
-          {promptCopied ? 'Copied. Paste it into your agent.' : 'Copy a prompt for it'}
-        </Button>
+        <CopyButton size="s" copy={copyPrompt} copied="Copied. Paste it into your agent.">
+          <Copy />
+          Copy a prompt for it
+        </CopyButton>
       </p>
     </FlowShell>
   )

@@ -27,6 +27,7 @@ import { IconPicker } from '../AppIcon'
 import { Button, buttonClass } from '../Button'
 import { Key } from '../Chip'
 import { Segmented } from '../Choices'
+import { CopyButton } from '../CopyButton'
 import { Dialog } from '../Dialog'
 import { TextField } from '../Field'
 import { Bell, CalendarIcon, Gear, Info, Keys, Lines, Looks, PersonIcon } from '../icons'
@@ -679,14 +680,9 @@ export function SettingsForm({
               </a>
             </SettingRow>
             <SettingRow name="Report a problem" hint="Copies details about this Mac and MyCal, without your events.">
-              <Button
-                size="s"
-                onClick={() => {
-                  all.actions.copyDebugInfo()
-                }}
-              >
+              <CopyButton size="s" copy={all.actions.copyDebugInfo}>
                 Copy debug info
-              </Button>
+              </CopyButton>
             </SettingRow>
           </SettingGroup>
         </Pane>

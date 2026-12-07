@@ -4,7 +4,7 @@ import { calendar } from './calendar-api'
 import { GuestSuggestionsSetup } from './kit/forms/GuestSuggestionsSetup'
 import { openPopup } from './popup'
 import type { SettingsStore } from './settings'
-import { agreed, run } from './user-action'
+import { agreed } from './user-action'
 
 /**
  * Signs in to each account again, so the user can allow what MyCal now asks for. Answers what went
@@ -29,13 +29,7 @@ export const enableGuestSuggestions = (store: SettingsStore): Effect.Effect<stri
     const { accounts } = yield* calendar.listAccounts()
     yield* agreed(
       openPopup<boolean>((close) => (
-        <GuestSuggestionsSetup
-          copy={(text) => {
-            run(calendar.copyText(text))
-          }}
-          accounts={accounts.map((a) => a.email)}
-          close={close}
-        />
+        <GuestSuggestionsSetup copy={calendar.copyText} accounts={accounts.map((a) => a.email)} close={close} />
       )),
     )
     // The main process must know before the sign-ins, so they ask for the extra permissions.

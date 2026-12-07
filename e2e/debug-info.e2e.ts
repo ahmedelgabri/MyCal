@@ -17,8 +17,10 @@ test('copies debug info without events or addresses, and opens a new issue', asy
   expect(report).not.toContain('Standup')
 
   await clickMenuItem(app, 'settings')
-  await (await settingsAt(page, 'About')).getByRole('button', { name: 'Copy debug info' }).click()
+  const about = await settingsAt(page, 'About')
+  await about.getByRole('button', { name: 'Copy debug info' }).click()
   await expect(page.locator('#toast')).toContainText('Debug info copied')
+  await expect(about.getByRole('button', { name: 'Copied' })).toBeVisible()
   await page.keyboard.press('Escape')
 
   await clickMenuItem(app, 'report-problem')

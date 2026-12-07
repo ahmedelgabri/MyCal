@@ -1,6 +1,8 @@
+import type { Effect } from 'effect'
 import type { JSX } from 'react'
 
 import { Button } from '../Button'
+import { CopyButton } from '../CopyButton'
 import { Dialog, DialogActions } from '../Dialog'
 
 const SCOPES = ['contacts.readonly', 'contacts.other.readonly', 'directory.readonly']
@@ -13,7 +15,7 @@ export function GuestSuggestionsSetup({
 }: {
   accounts: string[]
   /** Puts the scopes on the clipboard, to paste them at Google. */
-  copy: (text: string) => void
+  copy: (text: string) => Effect.Effect<void, unknown>
   close: (go: boolean | null) => void
 }): JSX.Element {
   return (
@@ -43,15 +45,9 @@ export function GuestSuggestionsSetup({
             </span>
           ))}
           .{' '}
-          <Button
-            look="quiet"
-            size="s"
-            onClick={() => {
-              copy(SCOPES.join(' '))
-            }}
-          >
+          <CopyButton look="quiet" size="s" copy={copy(SCOPES.join(' '))}>
             Copy them
-          </Button>
+          </CopyButton>
         </li>
         <li>
           Click Continue. Your browser opens once for each account

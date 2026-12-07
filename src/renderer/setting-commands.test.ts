@@ -20,7 +20,7 @@ function using(commandLine?: CommandLineStatus): SettingCommandsContext {
     setRealSun: () => Effect.succeed(false),
     openLocationPrivacySettings: nothing,
     openGoogleSetup: nothing,
-    copyDebugInfo: nothing,
+    copyDebugInfo: Effect.void,
     checkForUpdate: Effect.succeed('Up to date.'),
     installCommandLine: Effect.fail({ message: 'The password was cancelled.' }),
     removeCommandLine: Effect.succeed({ state: 'none', dir: '/usr/local/bin' }),

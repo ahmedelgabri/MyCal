@@ -69,9 +69,7 @@ function actionsFor(store: SettingsStore): SettingsActions {
     openGoogleSetup: () => {
       run(openGoogleSetup())
     },
-    copyDebugInfo: () => {
-      run(calendar.copyDebugInfo())
-    },
+    copyDebugInfo: calendar.copyDebugInfo(),
     installCommandLine: calendar.installCommandLine().pipe(Effect.tap(askCommandLineAgain)),
     removeCommandLine: calendar.removeCommandLine().pipe(Effect.tap(askCommandLineAgain)),
     checkForUpdate: calendar.checkForUpdate().pipe(

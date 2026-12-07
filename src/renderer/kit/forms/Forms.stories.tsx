@@ -514,7 +514,7 @@ export const ConnectToGoogleAgain: Story = {
 
 export const GuestSuggestions: Story = {
   render: (): JSX.Element => (
-    <GuestSuggestionsSetup copy={nothing} accounts={['lena@studio.example']} close={nothing} />
+    <GuestSuggestionsSetup copy={() => Effect.void} accounts={['lena@studio.example']} close={nothing} />
   ),
 }
 
@@ -541,7 +541,7 @@ function Settings(): JSX.Element {
         setRealSun: (enabled) => Effect.succeed(enabled),
         openLocationPrivacySettings: nothing,
         openGoogleSetup: nothing,
-        copyDebugInfo: nothing,
+        copyDebugInfo: Effect.void,
         checkForUpdate: Effect.succeed('Up to date.'),
         installCommandLine: Effect.succeed({ state: 'installed', dir: '/usr/local/bin' }),
         removeCommandLine: Effect.succeed({ state: 'none', dir: '/usr/local/bin' }),

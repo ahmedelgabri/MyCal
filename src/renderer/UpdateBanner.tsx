@@ -5,12 +5,12 @@ import { useState, type JSX } from 'react'
 
 import { calendar } from './calendar-api'
 import { Button, buttonClass } from './kit/Button'
+import { CopyButton } from './kit/CopyButton'
 import { Cross } from './kit/icons'
 import { Banner } from './kit/Notice'
 import type { SettingsStore } from './settings'
 import { versionAtom } from './SettingsDialog'
 import { readSetting, writeSetting } from './storage'
-import { run } from './user-action'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** The version the user said "Later" to; a release after it is told again. */
@@ -41,15 +41,9 @@ function NewerRelease(): JSX.Element | null {
       actions={
         <>
           {command !== undefined && (
-            <Button
-              size="s"
-              title={command}
-              onClick={() => {
-                run(calendar.copyText(command))
-              }}
-            >
+            <CopyButton size="s" title={command} copy={calendar.copyText(command)}>
               Copy Homebrew command
-            </Button>
+            </CopyButton>
           )}
           <a
             className={buttonClass({ look: command === undefined ? 'plain' : 'quiet', size: 's' })}

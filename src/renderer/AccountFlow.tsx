@@ -146,7 +146,6 @@ function Steps({
   const [failure, setFailure] = useState<{ on: Step; text: string }>()
   // Only the newest step's work may move the steps: a sign-in or a read the user left behind is interrupted.
   const latest = useLatestRun()
-  const [promptCopied, setPromptCopied] = useState(false)
   const [now] = useState(() => new Date())
 
   const path = pathOf(source, known, firstRun)
@@ -353,18 +352,7 @@ function Steps({
       <StartStep
         frame={frame(close)}
         firstRun={firstRun}
-        promptCopied={promptCopied}
-        onCopyPrompt={() => {
-          run(
-            calendar.copyText(SETUP_PROMPT).pipe(
-              Effect.andThen(
-                Effect.sync(() => {
-                  setPromptCopied(true)
-                }),
-              ),
-            ),
-          )
-        }}
+        copyPrompt={calendar.copyText(SETUP_PROMPT)}
         onPick={Match.type<Source>().pipe(
           Match.when('google', startGoogle),
           Match.when('mac', () => {

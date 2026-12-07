@@ -198,7 +198,11 @@ function actionCommands(context: SettingCommandsContext): Command[] {
         context.openLink(RELEASES_URL)
       },
     }),
-    setting('debugInfo', 'Copy debug info', 'About report a problem', { run: actions.copyDebugInfo }),
+    setting('debugInfo', 'Copy debug info', 'About report a problem', {
+      run: () => {
+        context.run(actions.copyDebugInfo)
+      },
+    }),
     ...context.accounts.flatMap(({ id, name, action }) =>
       action === undefined
         ? []

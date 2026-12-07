@@ -43,10 +43,12 @@ test.describe('a user with no Google project yet', () => {
 test.describe('a new user, in a build without a Google client', () => {
   test.use({ hasGoogleClient: false, welcome: true })
 
-  test('copies a prompt that lets an AI agent guide the setup', async ({ app, page }) => {
+  test('copies a prompt that lets an AI agent guide the setup, and says so for a moment', async ({ app, page }) => {
     const welcome = welcomeOf(page)
-    await welcome.getByRole('button', { name: 'Copy a prompt for it' }).click()
+    const button = welcome.getByRole('button', { name: 'Copy a prompt for it' })
+    await button.click()
     await expect(welcome.getByRole('button', { name: 'Copied. Paste it into your agent.' })).toBeVisible()
+    await expect(button).toBeVisible()
     const copied = (await desktop(app)).clipboard
     expect(copied).toMatch(/^Help me set up MyCal on this Mac/u)
     // The same guide that `mycal skill show` prints.

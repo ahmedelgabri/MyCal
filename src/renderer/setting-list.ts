@@ -20,7 +20,7 @@ export interface SettingsActions {
   setRealSun: (enabled: boolean) => Effect.Effect<boolean>
   openLocationPrivacySettings: () => void
   openGoogleSetup: () => void
-  copyDebugInfo: () => void
+  copyDebugInfo: Effect.Effect<void, { message: string }>
   /** Looks for a newer MyCal now; answers what to tell the user. */
   checkForUpdate: Effect.Effect<string>
   /** Puts the `mycal` command in /usr/local/bin, or takes it away; macOS asks for the password. */

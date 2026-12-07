@@ -47,27 +47,19 @@ function useFrame(step: number, of: number): Frame {
 
 /** The first run starts here, with a greeting. */
 export const Start: Story = {
-  render: (): JSX.Element => (
-    <StartStep frame={useFrame(1, 5)} firstRun onPick={nothing} promptCopied={false} onCopyPrompt={nothing} />
-  ),
+  render: (): JSX.Element => <StartStep frame={useFrame(1, 5)} firstRun onPick={nothing} copyPrompt={Effect.void} />,
 }
 /** For the user who turned the sky off, and late in the day. */
 export const StartWithoutSky: Story = {
   render: (): JSX.Element => (
-    <StartStep
-      frame={{ ...useFrame(1, 5), hour: 21, sky: false }}
-      firstRun
-      onPick={nothing}
-      promptCopied={false}
-      onCopyPrompt={nothing}
-    />
+    <StartStep frame={{ ...useFrame(1, 5), hour: 21, sky: false }} firstRun onPick={nothing} copyPrompt={Effect.void} />
   ),
 }
 
 /** Opened from "Add an account" in the sidebar, by someone who has calendars already. */
 export const StartForOneMoreAccount: Story = {
   render: (): JSX.Element => (
-    <StartStep frame={useFrame(1, 2)} firstRun={false} onPick={nothing} promptCopied={false} onCopyPrompt={nothing} />
+    <StartStep frame={useFrame(1, 2)} firstRun={false} onPick={nothing} copyPrompt={Effect.void} />
   ),
 }
 
