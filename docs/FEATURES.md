@@ -29,7 +29,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Days view | ✅ | `2` to `6` show that many days and `7` shows the week; the top bar and Settings have the count too. |
 | Year view | ✅ | Twelve small months. Under each day's number there is one dot per calendar color that has something on the day, three at most. Click a day's number to open that day. |
 | Today, previous, next | ✅ | Buttons in the top bar, with a line at the current time. |
-| Panning | ✅ | Pan the day and week views with the trackpad, in any direction and without end; a pan comes to rest on a day, so a week can start on any day. The month and year views scroll without end. |
+| Panning | ✅ | Pan the day and week views with the trackpad, in any direction and without end; a pan stops where it stops, with no snap to a day; the arrows, Today and a jump to a date put a day at the left edge. The month and year views scroll without end. |
 | Mini month | ✅ | Click a day to go to it. It highlights the days in view. |
 | Command menu | 🧪 | `⌘K` or View > Command Menu…: the views, a new event, Refresh, people's calendars, and every setting with its value. Type a date to go there, such as `tomorrow`, `next friday`, `18 nov`, `2026-12-01` or `week 47`. |
 | Time zones | ✅ | Up to 4 time zone columns, with this Mac's, managed in the grid's corner: add by city, region or GMT offset, drag to reorder, click to rename or remove. |

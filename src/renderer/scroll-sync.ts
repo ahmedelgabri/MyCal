@@ -75,8 +75,8 @@ class ScrollSync implements ScrollerSyncerInterface {
   /** Positions this class set itself. The scroll event each one causes must not be copied back. */
   private readonly echoes = new WeakMap<HTMLElement, number>()
   /**
-   * The element the user scrolls, until it comes to rest. Only the lead snaps: the others copy each of its
-   * positions, and a snap of their own would move them off it.
+   * The element the user scrolls, until it comes to rest. The others end a scroll at each position copied
+   * to them; only the lead's end is the end of the user's scroll.
    */
   private lead: HTMLElement | undefined
   private scrolling = false

@@ -27,48 +27,26 @@ test('pans the week diagonally; the day header and the hour labels each follow o
   const before = await positions(page)
   await pan(page, 320, 90)
 
-  // The pan comes to rest on a day boundary, with seven other days in view.
-  await expect.poll(async () => (await shownDays(page)).join(',')).not.toBe(week.join(','))
-  await expect
-    .poll(async () => {
-      const { grid } = await positions(page)
-      const { width } = await boxOf(page.locator(GRID))
-      // How far from a whole day: a hair before one counts as on it, as a hair after does.
-      const days = grid[0] / (width / 7)
-      return Math.abs(days - Math.round(days))
-    })
-    .toBeLessThan(0.02)
-  expect(await shownDays(page)).toHaveLength(7)
-
+  // The pan stops where it took the grid, with no snap to a day.
+  await expect.poll(async () => (await positions(page)).grid).toEqual([before.grid[0] + 320, before.grid[1] + 90])
+  expect(await shownDays(page)).not.toEqual(week)
   const after = await positions(page)
-  expect(after.grid[0]).toBeGreaterThan(before.grid[0])
-  expect(after.grid[1]).toBe(before.grid[1] + 90)
   expect(after.header).toBe(after.grid[0])
   expect(after.hours).toBe(after.grid[1])
 })
 
 test('pans the same over the all-day row as over the hours, and the rows stay over their days', async ({ page }) => {
-  const week = await shownDays(page)
+  const left = (await positions(page)).grid[0]
   const row = await boxOf(page.locator('[data-pan-x] .nt-day-row'))
-  const { width } = await boxOf(page.locator(GRID))
   await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2)
-  // Less than half a day: a pan that rests on the day it started from, after moving off it.
-  await page.mouse.wheel(width / 7 / 3, 0)
+  await page.mouse.wheel(100, 0)
 
   const scrolls = async (): Promise<number[]> =>
     page.locator('[data-pan-x]').evaluateAll((els) => els.map((el) => el.scrollLeft))
-  await expect(page.locator('[data-pan-x]')).toHaveCount(3)
-  await expect.poll(async () => new Set(await scrolls()).size).toBe(1)
-  // At rest the day header, the all-day row and the hours all sit on a day boundary.
-  await expect
-    .poll(async () => {
-      const [left = 0] = await scrolls()
-      const days = left / (width / 7)
-      return Math.abs(days - Math.round(days))
-    })
-    .toBeLessThan(0.02)
-  expect(new Set(await scrolls()).size).toBe(1)
-  expect(await shownDays(page)).toEqual(week)
+  // The day header, the all-day row and the hours.
+  await expect.poll(scrolls).toEqual([left + 100, left + 100, left + 100])
+  await page.waitForTimeout(300)
+  expect(await scrolls()).toEqual([left + 100, left + 100, left + 100])
 })
 
 test('keeps panning past the days drawn at first, and the title follows', async ({ page }) => {

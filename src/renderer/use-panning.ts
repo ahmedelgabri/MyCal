@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { flushSync } from 'react-dom'
 
 import { startOfDay, durationMs } from './dates'
-import { listenToScrolls, useLatestRun, useScoped } from './dom-effects'
+import { listenToScrolls, useScoped } from './dom-effects'
 import {
   addDays,
   columnAt,
@@ -48,16 +48,12 @@ export interface Panning {
  * see panning.ts. Call it once, with functions that stay the same.
  */
 export function usePanning(deps: Deps): Panning {
-  const afterSlide = useLatestRun()
-  const [made] = useState(() => createPanning(deps, afterSlide))
+  const [made] = useState(() => createPanning(deps))
   useScoped(() => made.listen, [made])
   return made.panning
 }
 
-function createPanning(
-  { el, calendar, settings, fitAllDay, report }: Deps,
-  afterSlide: (effect: Effect.Effect<void>) => void,
-): {
+function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
   panning: Panning
   listen: Effect.Effect<void, never, Scope.Scope>
 } {
@@ -138,28 +134,14 @@ function createPanning(
   const slide = (distance: number): Effect.Effect<void> =>
     Effect.sync(() => {
       const root = el()
-      const grid = root && panGrid(root)
-      if (!root || !grid) return
+      if (!root) return
       const tokens = getComputedStyle(root)
       const duration = durationMs(tokens.getPropertyValue('--mc-d-move')) * Number(tokens.getPropertyValue('--mc-k'))
       if (!(duration > 0)) return
       const easing = tokens.getPropertyValue('--mc-e-move').trim()
-      const moves = panParts().map((part) =>
-        part.animate([{ transform: `translateX(${distance}px)` }, { transform: 'none' }], { duration, easing }),
-      )
-      // With snapping on, the grid's scroll position moves with its moving days, and the day header copies
-      // that position only at the next frame. A slide that ends between frames leaves the header behind.
-      grid.dataset['sliding'] = ''
-      // The latest slide clears the mark: a step during a slide replaces the wait for the one before.
-      afterSlide(
-        Effect.promise(async () => Promise.allSettled(moves.map(async (move) => move.finished))).pipe(
-          Effect.andThen(
-            Effect.sync(() => {
-              delete grid.dataset['sliding']
-            }),
-          ),
-        ),
-      )
+      for (const part of panParts()) {
+        part.animate([{ transform: `translateX(${distance}px)` }, { transform: 'none' }], { duration, easing })
+      }
     })
 
   /**
