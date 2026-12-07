@@ -16,7 +16,7 @@ import {
   startOfWeek,
   visibleColumns,
 } from './panning'
-import { isUserScroll, panGrid } from './scroll-sync'
+import { isUserScroll, panGrid, panLead } from './scroll-sync'
 import type { Settings } from './settings'
 import type { ViewName } from './views'
 
@@ -194,11 +194,13 @@ function createPanning(
     })
 
   // The drawn range moves only once a pan has come to rest. Moving it in the middle of a pan means
-  // setting the scroll position while the trackpad's momentum is still setting it too.
+  // setting the scroll position while the trackpad's momentum is still setting it too. A pan over the day
+  // header or the all-day row ends a scroll of the grid at each step, so only the end of the pan counts.
   const settle = (e: Event): Effect.Effect<void> =>
     Effect.gen(function* () {
       const now = yield* pan
-      if (!now || e.target !== now.grid) return
+      const root = el()
+      if (!now || !root || e.target !== (panLead(root) ?? now.grid)) return
       yield* fitAllDay(true)
       const { grid, columns, columnWidth, visible, buffer } = now
       const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)

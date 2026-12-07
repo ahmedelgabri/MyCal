@@ -47,6 +47,30 @@ test('pans the week diagonally; the day header and the hour labels each follow o
   expect(after.hours).toBe(after.grid[1])
 })
 
+test('pans the same over the all-day row as over the hours, and the rows stay over their days', async ({ page }) => {
+  const week = await shownDays(page)
+  const row = await boxOf(page.locator('[data-pan-x] .nt-day-row'))
+  const { width } = await boxOf(page.locator(GRID))
+  await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2)
+  // Less than half a day: a pan that rests on the day it started from, after moving off it.
+  await page.mouse.wheel(width / 7 / 3, 0)
+
+  const scrolls = async (): Promise<number[]> =>
+    page.locator('[data-pan-x]').evaluateAll((els) => els.map((el) => el.scrollLeft))
+  await expect(page.locator('[data-pan-x]')).toHaveCount(3)
+  await expect.poll(async () => new Set(await scrolls()).size).toBe(1)
+  // At rest the day header, the all-day row and the hours all sit on a day boundary.
+  await expect
+    .poll(async () => {
+      const [left = 0] = await scrolls()
+      const days = left / (width / 7)
+      return Math.abs(days - Math.round(days))
+    })
+    .toBeLessThan(0.02)
+  expect(new Set(await scrolls()).size).toBe(1)
+  expect(await shownDays(page)).toEqual(week)
+})
+
 test('keeps panning past the days drawn at first, and the title follows', async ({ page }) => {
   const title = await page.locator('#title').textContent()
   const top = (await positions(page)).grid[1]

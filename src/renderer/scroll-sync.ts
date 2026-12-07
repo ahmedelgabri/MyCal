@@ -71,6 +71,11 @@ class ScrollSync implements ScrollerSyncerInterface {
   private listening = Scope.makeUnsafe()
   /** Positions this class set itself. The scroll event each one causes must not be copied back. */
   private readonly echoes = new WeakMap<HTMLElement, number>()
+  /**
+   * The element the user scrolls, until it comes to rest. Only the lead snaps: the others copy each of its
+   * positions, and a snap of their own would move them off it.
+   */
+  private lead: HTMLElement | undefined
   private scrolling = false
   private readonly startHandlers = new Set<StartHandler>()
   private readonly endHandlers = new Set<StartHandler>()
@@ -95,9 +100,18 @@ class ScrollSync implements ScrollerSyncerInterface {
     this.echoes.set(el, this.read(el))
   }
 
-  private readonly onScrollEnd = (): Effect.Effect<void> =>
+  private follow(lead?: HTMLElement): void {
+    if (this.lead) delete this.lead.dataset[`${this.mark}Lead`]
+    this.lead = lead
+    if (lead) lead.dataset[`${this.mark}Lead`] = ''
+  }
+
+  private readonly onScrollEnd = (e: Event): Effect.Effect<void> =>
     Effect.sync(() => {
+      // Each position copied to another element ends a scroll there; the lead's own end is the pan's.
+      if (this.lead && e.currentTarget !== this.lead) return
       this.scrolling = false
+      this.follow()
     })
 
   private readonly onScroll = (e: Event): Effect.Effect<void> =>
@@ -111,6 +125,7 @@ class ScrollSync implements ScrollerSyncerInterface {
       for (const el of this.els) if (el !== source) this.write(el, position)
 
       const isDevice = isUserScroll()
+      if (isDevice && source !== this.lead) this.follow(source)
       if (!this.scrolling) {
         this.scrolling = true
         for (const handler of this.startHandlers) handler(isDevice)
@@ -143,6 +158,7 @@ class ScrollSync implements ScrollerSyncerInterface {
   }
 
   private unbind(): void {
+    this.follow()
     Effect.runSync(Scope.close(this.listening, Exit.void))
     this.listening = Scope.makeUnsafe()
     this.els = []
@@ -194,5 +210,9 @@ class ScrollSync implements ScrollerSyncerInterface {
 /** The grid that pans both ways, inside a calendar element. Absent in the month view. */
 export const panGrid = (calendarEl: HTMLElement): HTMLElement | null =>
   calendarEl.querySelector<HTMLElement>('[data-pan-x][data-pan-y]')
+
+/** The element the user pans sideways, until the pan comes to rest. */
+export const panLead = (calendarEl: HTMLElement): HTMLElement | null =>
+  calendarEl.querySelector<HTMLElement>('[data-pan-x-lead]')
 
 export const scrollSyncPlugin: Plugin = { name: 'mycal-scroll-sync', scrollerSyncerClass: ScrollSync }
