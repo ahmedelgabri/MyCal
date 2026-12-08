@@ -1,15 +1,16 @@
-import { Effect } from 'effect'
+import { Effect, Schema } from 'effect'
 
 import { HelperFailed } from '../../shared/errors'
-import type { MacAccess, MacPlace } from '../../shared/types'
+import { MacAccessSchema, type MacPlace } from '../../shared/types'
 import { errorMessage } from '../settle'
-import { helperJson, type Locator, type MapPlace } from './eventkit'
+import { helperJson, MapPlacesSchema, type Locator, type MapPlace } from './eventkit'
 
-interface Answer {
-  status: MacAccess
-  latitude?: number
-  longitude?: number
-}
+const AnswerSchema = Schema.Struct({
+  status: MacAccessSchema,
+  latitude: Schema.optional(Schema.Number),
+  longitude: Schema.optional(Schema.Number),
+})
+type Answer = typeof AnswerSchema.Type
 
 const placeOf = (found: Answer): MacPlace => ({
   access: found.status,
@@ -66,7 +67,7 @@ export function moduleLocator(file: string): Locator {
 
 /** The end-to-end tests' stand-in for Core Location: the fake helper answers as macOS would. */
 export const fakeLocator = (helperPath: string): Locator => ({
-  status: Effect.map(helperJson<Answer>(helperPath, ['location-status']), (found) => found.status),
-  locate: (ask) => Effect.map(helperJson<Answer>(helperPath, ['location', ask ? 'ask' : 'read']), placeOf),
-  places: (text) => helperJson<MapPlace[]>(helperPath, ['places', text]),
+  status: Effect.map(helperJson(helperPath, ['location-status'], AnswerSchema), (found) => found.status),
+  locate: (ask) => Effect.map(helperJson(helperPath, ['location', ask ? 'ask' : 'read'], AnswerSchema), placeOf),
+  places: (text) => helperJson(helperPath, ['places', text], MapPlacesSchema),
 })

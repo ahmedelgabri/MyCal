@@ -72,7 +72,7 @@ export interface PlaceSuggestion {
 }
 
 /** A person MyCal can suggest as a guest. */
-const ContactSchema = Schema.Struct({ email: Schema.String, name: Schema.optional(Schema.String) })
+export const ContactSchema = Schema.Struct({ email: Schema.String, name: Schema.optional(Schema.String) })
 export type Contact = typeof ContactSchema.Type
 
 export interface AccountsResult {
@@ -235,7 +235,7 @@ const RepeatUnitSchema = Schema.Literals(['day', 'week', 'month', 'year'])
 export type RepeatUnit = typeof RepeatUnitSchema.Type
 
 /** How an event repeats: every `interval` units, from its own start. */
-const RepeatRuleSchema = Schema.Struct({
+export const RepeatRuleSchema = Schema.Struct({
   unit: RepeatUnitSchema,
   interval: Schema.Number,
   /** For weeks: the days it falls on, 0 for Sunday as in Date.getDay(). Without them, the start's weekday. */
@@ -352,7 +352,8 @@ export interface MacPlace {
   longitude?: number
 }
 
-export type MacAccess = 'granted' | 'notDetermined' | 'writeOnly' | 'denied' | 'unsupported'
+export const MacAccessSchema = Schema.Literals(['granted', 'notDetermined', 'writeOnly', 'denied', 'unsupported'])
+export type MacAccess = typeof MacAccessSchema.Type
 
 /**
  * A calendar from macOS Calendar (iCloud, Exchange, local and so on), read through EventKit.

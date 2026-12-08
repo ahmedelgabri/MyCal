@@ -1,27 +1,30 @@
 import { execFile, spawn } from 'node:child_process'
 
-import { Clock, Effect, FiberHandle, Schedule, type Scope } from 'effect'
+import { Clock, Effect, FiberHandle, Schedule, Schema, type Scope, Struct } from 'effect'
 
 import { HelperFailed, HelperTimedOut, type NotSupported } from '../../shared/errors'
 import { startMs } from '../../shared/event-time'
 import { hasText } from '../../shared/text'
-import type {
-  CalendarEvent,
-  Contact,
-  CurrentRepeat,
-  EditScope,
-  EventChange,
-  EventFields,
-  Guest,
-  InviteResponse,
-  MacAccess,
-  MacPlace,
-  MacCalendars,
-  RepeatRule,
-  SourceError,
+import {
+  CalendarEventSchema,
+  ContactSchema,
+  MacAccessSchema,
+  RepeatRuleSchema,
+  type CalendarEvent,
+  type Contact,
+  type CurrentRepeat,
+  type EditScope,
+  type EventChange,
+  type EventFields,
+  type MacAccess,
+  type MacPlace,
+  type MacCalendars,
+  type RepeatRule,
+  type SourceError,
 } from '../../shared/types'
 import { wallClockShift } from '../providers/edits'
 import type { TimeRange } from '../providers/types'
+import { errorMessage } from '../settle'
 
 /** How long a helper command may take. */
 const HELPER_TIMEOUT_MS = 15_000
@@ -50,16 +53,23 @@ export const runHelper = (path: string, args: string[], input?: string): Effect.
     child.stdin?.end(input ?? '')
   })
 
-/** Runs the helper once and reads the JSON it prints. */
-export const helperJson = <T>(path: string, args: string[], input?: string): Effect.Effect<T, HelperFailed> => {
+/** Runs the helper once and reads the JSON it prints, as `schema` reads it. */
+export const helperJson = <A>(
+  path: string,
+  args: string[],
+  schema: Schema.Decoder<A>,
+  input?: string,
+): Effect.Effect<A, HelperFailed> => {
   const command = args[0] ?? ''
+  const read = Schema.decodeUnknownEffect(Schema.fromJsonString(schema))
   return runHelper(path, args, input).pipe(
     Effect.flatMap((out) =>
-      Effect.try({
-        // oxlint-disable-next-line mycal/no-json-parse -- The helper ships with MyCal, and #233 removes what reads it.
-        try: () => JSON.parse(out) as T,
-        catch: () => new HelperFailed({ command, message: `The helper's ${command} gave no JSON.` }),
-      }),
+      read(out).pipe(
+        Effect.mapError(
+          (error) =>
+            new HelperFailed({ command, message: `MyCal cannot read the helper's ${command}: ${errorMessage(error)}` }),
+        ),
+      ),
     ),
   )
 }
@@ -80,34 +90,41 @@ const within =
           }),
         )
 
-/** The JSON the Swift helper prints. Dates are ISO 8601 instants. */
-export interface HelperEvent {
-  id: string
-  uid?: string
-  calendarId: string
-  title: string
-  start: string
-  end: string
-  allDay: boolean
-  busy: boolean
-  response?: InviteResponse
-  guests?: Guest[]
-  /** Alert times in minutes before the start. */
-  reminders?: number[]
-  recurring: boolean
-  editable: boolean
-  location?: string
-  notes?: string
-  url?: string
-}
+/** An event as the Swift helper prints it, with MyCal's names. Dates are ISO 8601 instants. */
+const HelperEventSchema = Schema.Struct({
+  ...Struct.pick(CalendarEventSchema.fields, [
+    'id',
+    'uid',
+    'title',
+    'start',
+    'end',
+    'allDay',
+    'busy',
+    'response',
+    'guests',
+    'reminders',
+    'recurring',
+    'editable',
+    'location',
+    'url',
+  ]),
+  calendarId: Schema.String,
+  notes: Schema.optional(Schema.String),
+})
+export type HelperEvent = typeof HelperEventSchema.Type
 
-interface HelperCalendar {
-  id: string
-  title: string
-  source: string
-  color: string
-  writable: boolean
-}
+const HelperCalendarSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  source: Schema.String,
+  color: Schema.String,
+  writable: Schema.Boolean,
+})
+
+/** Whether macOS lets MyCal in, as the helper answers a status or a request. */
+const StatusSchema = Schema.Struct({ status: MacAccessSchema })
+/** How an event repeats: its rule, or `other` for a rule the edit form has no fields for. */
+const RuleSchema = Schema.Struct({ rule: Schema.optional(RepeatRuleSchema), other: Schema.Boolean })
 
 const macSourceId = (calendarId: string): string => `mac:${calendarId}`
 const calendarIdOf = (sourceId: string): string => sourceId.slice('mac:'.length)
@@ -150,10 +167,9 @@ export interface Locator {
 }
 
 /** A place Apple Maps found: its name, and where it is, such as its street and town. */
-export interface MapPlace {
-  title: string
-  subtitle: string
-}
+const MapPlaceSchema = Schema.Struct({ title: Schema.String, subtitle: Schema.String })
+export type MapPlace = typeof MapPlaceSchema.Type
+export const MapPlacesSchema = Schema.mutable(Schema.Array(MapPlaceSchema))
 
 export interface EventKit {
   /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
@@ -282,24 +298,29 @@ function eventKitIn(
 ): EventKit {
   const supported = process.platform === 'darwin'
 
-  const call = <T>(args: string[], request?: unknown, limitMs = timeoutMs): Effect.Effect<T, HelperError> => {
+  const call = <A>(
+    schema: Schema.Decoder<A>,
+    args: string[],
+    request?: unknown,
+    limitMs = timeoutMs,
+  ): Effect.Effect<A, HelperError> => {
     const input = request === undefined ? undefined : JSON.stringify(request)
-    return helperJson<T>(helperPath, args, input).pipe(within(args[0] ?? '', limitMs))
+    return helperJson(helperPath, args, schema, input).pipe(within(args[0] ?? '', limitMs))
   }
-  const helper = <T>(...args: string[]): Effect.Effect<T, HelperError> => call<T>(args)
-  const write = <T>(command: string, request: unknown): Effect.Effect<T, HelperError> => call<T>([command], request)
+  const helper = <A>(schema: Schema.Decoder<A>, ...args: string[]): Effect.Effect<A, HelperError> => call(schema, args)
+  const write = <A>(command: string, schema: Schema.Decoder<A>, request: unknown): Effect.Effect<A, HelperError> =>
+    call(schema, [command], request)
   /** Runs a command that shows a macOS question. The user answers when they answer, so nothing ends it. */
-  const ask = <T>(command: string): Effect.Effect<T, HelperError> => call<T>([command], undefined, 0)
+  const ask = <A>(command: string, schema: Schema.Decoder<A>): Effect.Effect<A, HelperError> =>
+    call(schema, [command], undefined, 0)
 
   const access = (): Effect.Effect<MacAccess, HelperError> =>
-    supported
-      ? helper<{ status: MacAccess }>('status').pipe(Effect.map(({ status }) => status))
-      : Effect.succeed('unsupported')
+    supported ? helper(StatusSchema, 'status').pipe(Effect.map(({ status }) => status)) : Effect.succeed('unsupported')
 
   const calendars = Effect.fn('eventkit.calendars')(function* (): Effect.fn.Return<MacCalendars, HelperError> {
     const current = yield* access()
     if (current !== 'granted') return { access: current, calendars: [] }
-    const list = yield* helper<HelperCalendar[]>('calendars')
+    const list = yield* helper(Schema.Array(HelperCalendarSchema), 'calendars')
     return {
       access: current,
       calendars: list.map((c) => ({
@@ -358,22 +379,22 @@ function eventKitIn(
       }),
 
     requestAccess: Effect.fn('eventkit.requestAccess')(function* () {
-      if (supported) yield* ask('request-access')
+      if (supported) yield* ask('request-access', StatusSchema)
       return yield* calendars()
     }),
 
     setCalendarColor: (sourceId, color) =>
-      write('set-color', { calendarId: calendarIdOf(sourceId), color }).pipe(Effect.asVoid),
+      write('set-color', Schema.Unknown, { calendarId: calendarIdOf(sourceId), color }).pipe(Effect.asVoid),
 
     createEvent: (sourceId, fields) =>
-      write<HelperEvent>('create', { calendarId: calendarIdOf(sourceId), fields: helperFields(fields) }).pipe(
+      write('create', HelperEventSchema, { calendarId: calendarIdOf(sourceId), fields: helperFields(fields) }).pipe(
         Effect.map(normalizeMacEvent),
       ),
 
     updateEvent: ({ id, previous, fields, scope }) =>
       (scope === 'all' ? wallClockShift(previous, fields) : Effect.succeed({ start: 0, end: 0 })).pipe(
         Effect.flatMap((shift) =>
-          write<HelperEvent>('update', {
+          write('update', HelperEventSchema, {
             eventId: eventIdentifierOf(id),
             occurrenceStart: previous.start,
             scope,
@@ -386,7 +407,7 @@ function eventKitIn(
       ),
 
     moveEvent: (id, occurrenceStart, targetSourceId) =>
-      write<HelperEvent>('move', {
+      write('move', HelperEventSchema, {
         eventId: eventIdentifierOf(id),
         occurrenceStart,
         calendarId: calendarIdOf(targetSourceId),
@@ -394,9 +415,7 @@ function eventKitIn(
 
     contactsAccess: (shouldAsk) => {
       if (!supported) return Effect.succeed('unsupported')
-      const answer = shouldAsk
-        ? ask<{ status: MacAccess }>('contacts-request')
-        : helper<{ status: MacAccess }>('contacts-status')
+      const answer = shouldAsk ? ask('contacts-request', StatusSchema) : helper(StatusSchema, 'contacts-status')
       return answer.pipe(Effect.map(({ status }) => status))
     },
 
@@ -420,20 +439,26 @@ function eventKitIn(
         : Effect.succeed([]),
 
     // The text goes in through stdin, like event text, so it is not in the process list.
-    searchContacts: (text, limit) => (supported ? write<Contact[]>('contacts', { text, limit }) : Effect.succeed([])),
+    searchContacts: (text, limit) =>
+      supported ? write('contacts', Schema.mutable(Schema.Array(ContactSchema)), { text, limit }) : Effect.succeed([]),
 
     repeatOf: (id, occurrenceStart) =>
-      helper<{ rule?: RepeatRule; other: boolean }>('rule', eventIdentifierOf(id), occurrenceStart).pipe(
+      helper(RuleSchema, 'rule', eventIdentifierOf(id), occurrenceStart).pipe(
         Effect.map((found): CurrentRepeat => (found.other ? 'other' : (found.rule ?? null))),
       ),
 
     deleteEvent: (id, occurrenceStart, scope) =>
-      write('delete', { eventId: eventIdentifierOf(id), occurrenceStart, scope }).pipe(Effect.asVoid),
+      write('delete', Schema.Unknown, { eventId: eventIdentifierOf(id), occurrenceStart, scope }).pipe(Effect.asVoid),
 
     events: (range) =>
       Effect.gen(function* () {
         if ((yield* access()) !== 'granted') return { events: [], errors: [] }
-        const events = yield* helper<HelperEvent[]>('events', range.start.toISOString(), range.end.toISOString())
+        const events = yield* helper(
+          Schema.Array(HelperEventSchema),
+          'events',
+          range.start.toISOString(),
+          range.end.toISOString(),
+        )
         return { events: events.map(normalizeMacEvent), errors: [] }
       }).pipe(
         Effect.catch((error: HelperError) =>
