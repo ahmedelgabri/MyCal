@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 
-import { Clock, Effect, Option } from 'effect'
+import { Clock, Effect, Option, Schema } from 'effect'
 
 import {
   ApiError,
@@ -33,13 +33,23 @@ export interface TokenSet {
   scope?: string
 }
 
-interface TokenResponse {
-  access_token: string
-  refresh_token?: string
-  id_token?: string
-  expires_in: number
-  scope?: string
-}
+const readTokens = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      access_token: Schema.String,
+      refresh_token: Schema.optionalKey(Schema.String),
+      id_token: Schema.optionalKey(Schema.String),
+      expires_in: Schema.Number,
+      scope: Schema.optionalKey(Schema.String),
+    }),
+  ),
+)
+/** A refusal's reason. A proxy's error page has none. */
+const readRefusal = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({ error: Schema.optionalKey(Schema.String), error_description: Schema.optionalKey(Schema.String) }),
+  ),
+)
 
 /** What a request for tokens can fail with. */
 export type TokenError = ApiError | SignInExpiredError | Offline | BadAnswer
@@ -93,11 +103,6 @@ export const refreshTokens = (client: OAuthClient, refreshToken: string): Effect
     refresh_token: refreshToken,
   })
 
-const parseJson = Option.liftThrowable((text: string): unknown => JSON.parse(text))
-
-/** The value of a JSON text, or null when it is none, such as an error page from a proxy. */
-const readJson = (text: string): unknown => Option.getOrNull(parseJson(text))
-
 const requestToken = Effect.fn('oauth.requestToken')(function* (
   client: OAuthClient,
   params: Record<string, string>,
@@ -110,15 +115,17 @@ const requestToken = Effect.fn('oauth.requestToken')(function* (
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
   })
-  const json = readJson(yield* textOf(res)) as (TokenResponse & { error?: string; error_description?: string }) | null
+  const text = yield* textOf(res)
   if (!res.ok) {
-    const message = `Token request failed: ${json?.error_description ?? json?.error ?? res.status}`
+    const refusal = Option.getOrNull(readRefusal(text))
+    const message = `Token request failed: ${refusal?.error_description ?? refusal?.error ?? res.status}`
     // With its status, so a write that waits for a token can tell a passing failure from a refusal.
-    return yield* json?.error === 'invalid_grant'
+    return yield* refusal?.error === 'invalid_grant'
       ? new SignInExpiredError({ message })
       : new ApiError({ status: res.status, message })
   }
-  if (!json) return yield* new BadAnswer({ message: 'Token request failed: the answer was not JSON' })
+  const json = Option.getOrNull(readTokens(text))
+  if (!json) return yield* new BadAnswer({ message: 'Token request failed: the answer holds no tokens' })
 
   return {
     accessToken: json.access_token,
@@ -137,5 +144,7 @@ const requestToken = Effect.fn('oauth.requestToken')(function* (
 export function readIdTokenClaims(idToken: string): Record<string, unknown> {
   const [, payload] = idToken.split('.')
   if (!hasText(payload)) throw new Error('Malformed ID token')
-  return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>
+  return readClaims(Buffer.from(payload, 'base64url').toString('utf8'))
 }
+
+const readClaims = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)))

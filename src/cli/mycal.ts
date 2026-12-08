@@ -5,11 +5,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { Data, Duration, Effect, Schedule } from 'effect'
+import { Data, Duration, Effect, Schedule, Schema } from 'effect'
 
 import { AGENT_SKILL } from '../shared/agent-prompt'
 import {
   COMMAND_VERSION,
+  CommandAnswerSchema,
   type CommandAnswer,
   type CommandEvent,
   type CommandRequest,
@@ -62,6 +63,8 @@ const versionText: Effect.Effect<string> = (
       )
 ).pipe(Effect.map((version) => `mycal ${version ?? '(development build)'}\n`))
 
+const readAnswer = Schema.decodeUnknownEffect(Schema.fromJsonString(CommandAnswerSchema))
+
 /** Sends one request and reads the one line that answers it. */
 const send = (request: CommandRequest): Effect.Effect<CommandAnswer, Unreachable> =>
   Effect.callback<CommandAnswer, Unreachable>((resume) => {
@@ -76,10 +79,9 @@ const send = (request: CommandRequest): Effect.Effect<CommandAnswer, Unreachable
     })
     socket.once('end', () => {
       resume(
-        Effect.try({
-          try: () => JSON.parse(text) as CommandAnswer,
-          catch: () => new Unreachable({ message: 'MyCal answered with something that is no answer.' }),
-        }),
+        readAnswer(text).pipe(
+          Effect.mapError(() => new Unreachable({ message: 'MyCal answered with something that is no answer.' })),
+        ),
       )
     })
     socket.once('error', (error) => {
@@ -168,7 +170,7 @@ const eventsIn = (
   from: Date,
   to: Date,
   options: Options,
-): Effect.Effect<CommandEvent[], UsageError | Unreachable> =>
+): Effect.Effect<readonly CommandEvent[], UsageError | Unreachable> =>
   answer({
     _tag: 'events',
     from: from.toISOString(),

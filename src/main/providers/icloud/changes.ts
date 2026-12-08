@@ -139,7 +139,7 @@ function instance(resource: Resource, key: string): ICAL.Event {
   if (existing) return existing
   const time = originalTime(resource, key)
   const { startDate, endDate } = resource.master.getOccurrenceDetails(time)
-  const component = new ICAL.Component(JSON.parse(JSON.stringify(resource.master.component.toJSON())) as unknown[])
+  const component = new ICAL.Component(structuredClone(resource.master.component.toJSON() as unknown[]))
   resource.root.addSubcomponent(component)
   const item = new ICAL.Event(component, { exceptions: [] })
   for (const property of recurrenceProperties) component.removeAllProperties(property)

@@ -29,43 +29,47 @@ export type CommandRequest = typeof CommandRequestSchema.Type
 export const COMMAND_VERSION = 2
 
 /** An event as the command prints it with `--json`. */
-export interface CommandEvent {
-  title: string
+const CommandEventSchema = Schema.Struct({
+  title: Schema.String,
   /** An instant with this Mac's offset, such as 2026-11-28T09:00:00+01:00; a date for an all-day event. */
-  start: string
+  start: Schema.String,
   /** The end; for an all-day event, the day after the last one, as calendars write it. */
-  end: string
-  allDay: boolean
-  calendar: string
+  end: Schema.String,
+  allDay: Schema.Boolean,
+  calendar: Schema.String,
   /** The color MyCal shows the event in, such as #3b78e7. */
-  color: string
+  color: Schema.String,
   /** The color of its calendar, which an event's own color can differ from. */
-  calendarColor: string
-  location?: string
+  calendarColor: Schema.String,
+  location: Schema.optionalKey(Schema.String),
   /** The link to join the event's call. */
-  meeting?: string
+  meeting: Schema.optionalKey(Schema.String),
   /** A mycal:// link that opens the event in MyCal. */
-  link: string
+  link: Schema.String,
   /** The ID of its calendar, as `mycal calendars` prints it. */
-  calendarId: string
-  id: string
+  calendarId: Schema.String,
+  id: Schema.String,
+})
+export type CommandEvent = typeof CommandEventSchema.Type
+
+/** What MyCal and the command know of a calendar, besides its ID. */
+const calendarFields = {
+  title: Schema.String,
+  /** The account it belongs to, such as an address; none for a calendar named alone. */
+  account: Schema.optional(Schema.String),
+  color: Schema.String,
 }
 
 /**
  * A calendar as the window lists it. The window sends the list, as only it knows the names and colors the
  * sidebar shows.
  */
-export const CommandCalendarSchema = Schema.Struct({
-  sourceId: Schema.String,
-  title: Schema.String,
-  /** The account it belongs to, such as an address; none for a calendar named alone. */
-  account: Schema.optional(Schema.String),
-  color: Schema.String,
-})
+export const CommandCalendarSchema = Schema.Struct({ sourceId: Schema.String, ...calendarFields })
 export type CommandCalendar = typeof CommandCalendarSchema.Type
 
 /** A calendar as the command prints it: a short ID in place of the source ID, which is long to type. */
-export type ListedCalendar = { calendarId: string } & Omit<CommandCalendar, 'sourceId'>
+const ListedCalendarSchema = Schema.Struct({ calendarId: Schema.String, ...calendarFields })
+export type ListedCalendar = typeof ListedCalendarSchema.Type
 
 /**
  * Whether the `mycal` command is on PATH: linked from Settings into `dir`, linked by Homebrew, not
@@ -76,9 +80,11 @@ export interface CommandLineStatus {
   dir: string
 }
 
-export type CommandAnswer =
-  | { ok: true; events: CommandEvent[] }
-  | { ok: true; next: CommandEvent | null }
-  | { ok: true; calendars: ListedCalendar[] }
-  | { ok: true; opened: true }
-  | { ok: false; error: string }
+export const CommandAnswerSchema = Schema.Union([
+  Schema.Struct({ ok: Schema.Literal(true), events: Schema.Array(CommandEventSchema) }),
+  Schema.Struct({ ok: Schema.Literal(true), next: Schema.NullOr(CommandEventSchema) }),
+  Schema.Struct({ ok: Schema.Literal(true), calendars: Schema.Array(ListedCalendarSchema) }),
+  Schema.Struct({ ok: Schema.Literal(true), opened: Schema.Literal(true) }),
+  Schema.Struct({ ok: Schema.Literal(false), error: Schema.String }),
+])
+export type CommandAnswer = typeof CommandAnswerSchema.Type

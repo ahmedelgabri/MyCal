@@ -248,6 +248,18 @@ describe('removing an account', () => {
       )
     }),
   )
+
+  it.effect('starts with no people when the saved ones cannot be read', () =>
+    Effect.gen(function* () {
+      const events = yield* memoryStore
+      yield* events.saveSetting('people', '[{"accountId": 1}')
+      const { service } = yield* start(google(true), events)
+
+      yield* service.remove(account.id)
+
+      expect(yield* events.setting('people')).toBe('[]')
+    }),
+  )
 })
 
 describe('removing an account while it syncs', () => {

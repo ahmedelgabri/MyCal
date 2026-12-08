@@ -90,6 +90,8 @@ export interface EventStore {
   removeFeed: (sourceId: string) => StoreEffect<void>
   /** A choice the main process must know without a window, by name; null when never made. */
   setting: (name: string) => StoreEffect<string | null>
+  /** A setting kept as JSON, as `schema` reads it. Null when never made, or when MyCal cannot read it: that goes to problems.log. */
+  jsonSetting: <A>(name: string, schema: Schema.Codec<A, unknown>) => StoreEffect<A | null>
   saveSetting: (name: string, value: string) => StoreEffect<void>
   forgetCalendar: (sourceId: string) => StoreEffect<void>
   /** Removes everything for the calendars of an account, blocks on them included. */
@@ -277,6 +279,13 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
   const eventText = readOne('an event', DataRow, 'events')
   const eventTexts = readEach('an event', DataRow, 'events')
   const syncTokenRow = readOne('a sync token', SyncTokenRow, 'sync_tokens')
+  const setting = (name: string): StoreEffect<string | null> =>
+    stored(
+      sql`SELECT value FROM settings WHERE name = ${name}`.pipe(
+        Effect.flatMap(readOne('a setting', ValueRow)),
+        Effect.map((row) => row?.value ?? null),
+      ),
+    )
 
   const heldFor = (sourceId: string): Effect.Effect<Held[], SqlError> =>
     sql`SELECT rowid, start_ms AS start, end_ms AS end, fetched_at AS fetchedAt FROM held WHERE source_id = ${sourceId}`.pipe(
@@ -586,12 +595,20 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
 
     removeFeed: (sourceId) => stored(sql`DELETE FROM feeds WHERE source_id = ${sourceId}`),
 
-    setting: (name) =>
-      stored(
-        sql`SELECT value FROM settings WHERE name = ${name}`.pipe(
-          Effect.flatMap(readOne('a setting', ValueRow)),
-          Effect.map((row) => row?.value ?? null),
-        ),
+    setting,
+
+    jsonSetting: (name, schema) =>
+      setting(name).pipe(
+        Effect.flatMap((text) => {
+          if (text === null) return Effect.succeed(null)
+          const value = Schema.decodeUnknownOption(Schema.fromJsonString(schema))(text)
+          return Option.isSome(value)
+            ? Effect.succeed(value.value)
+            : Effect.as(
+                Effect.logWarning(`Store: the setting ${name} that MyCal cannot read; it is the default now`),
+                null,
+              )
+        }),
       ),
 
     saveSetting: (name, value) => stored(sql`INSERT OR REPLACE INTO settings VALUES (${name}, ${value})`),

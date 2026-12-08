@@ -4,7 +4,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 import { describe, expect, it } from '@effect/vitest'
-import { Effect, Logger } from 'effect'
+import { Effect, type Layer, Logger, Schema } from 'effect'
 
 import { StoreFailed } from '../../shared/errors'
 import type { CalendarEvent } from '../../shared/types'
@@ -23,6 +23,17 @@ const event = (id: string, from: number, to: number, title = id): CalendarEvent 
   editable: true,
 })
 const day = { start: at(0), end: at(24) }
+
+/** A logger that keeps what the store notes, for a test to compare. */
+const noting = (): { problems: string[]; noted: Layer.Layer<never> } => {
+  const problems: string[] = []
+  const noted = Logger.layer([
+    Logger.make(({ message }) => {
+      problems.push(String(message))
+    }),
+  ])
+  return { problems, noted }
+}
 
 /** The tables as MyCal made them before it had migrations, with what such a store holds. */
 const EARLIER_TABLES = `
@@ -196,13 +207,23 @@ describe('event store', () => {
     }),
   )
 
+  it.effect('reads a JSON setting with its schema, and notes one it cannot read', () => {
+    const { problems, noted } = noting()
+    return Effect.gen(function* () {
+      const store = yield* openEventStore(':memory:')
+      const colors = Schema.Record(Schema.String, Schema.String)
+      yield* store.saveSetting('good', '{"work":"#ff0000"}')
+      yield* store.saveSetting('bad', '{"work":7}')
+
+      expect(yield* store.jsonSetting('good', colors)).toEqual({ work: '#ff0000' })
+      expect(yield* store.jsonSetting('never', colors)).toBeNull()
+      expect(yield* store.jsonSetting('bad', colors)).toBeNull()
+      expect(problems).toEqual(['Store: the setting bad that MyCal cannot read; it is the default now'])
+    }).pipe(Effect.provide(noted))
+  })
+
   it.effect('deletes a cached row it cannot read, and keeps a change waiting to be sent that it cannot read', () => {
-    const problems: string[] = []
-    const noted = Logger.layer([
-      Logger.make(({ message }) => {
-        problems.push(String(message))
-      }),
-    ])
+    const { problems, noted } = noting()
     return Effect.gen(function* () {
       const file = yield* earlierStore([
         { id: 'a', data: JSON.stringify(event('a', 9, 10)) },

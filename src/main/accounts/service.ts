@@ -1,4 +1,4 @@
-import { Cause, Clock, Deferred, Effect, Match, Option, Schema, Semaphore } from 'effect'
+import { Cause, Clock, Deferred, Effect, Match, Schema, Semaphore } from 'effect'
 import { constFalse, constTrue } from 'effect/Function'
 
 import {
@@ -234,7 +234,8 @@ const SnapshotSchema = Schema.Struct({ at: Schema.Number, unreadable: Schema.Num
 type Snapshot = typeof SnapshotSchema.Type
 const NO_SNAPSHOT: Snapshot = { at: 0, unreadable: 0 }
 const snapshotSetting = (sourceId: string): string => `icloud-snapshot:${sourceId}`
-const readSnapshot = Schema.decodeUnknownOption(Schema.fromJsonString(SnapshotSchema))
+/** The colors the user gave an account's iCloud calendars, by calendar ID. */
+const ColorsSchema = Schema.Record(Schema.String, Schema.String)
 const unreadableText = (count: number): string =>
   `MyCal could not read ${count === 1 ? '1 event' : `${count} events`} on this iCloud calendar. ${count === 1 ? 'It' : 'They'} may be out of date or missing.`
 const CONTACT_SUGGESTIONS = 'contact-suggestions'
@@ -247,13 +248,14 @@ export const MAX_SUGGESTIONS = 8
 /** The end of a Google room calendar's address: the rooms a Workspace books through Google Calendar. */
 const ROOM_CALENDARS = '@resource.calendar.google.com'
 
+/** Another person's calendar that the user saved, as the event store keeps it. */
+const SavedPersonSchema = Schema.Struct({
+  accountId: Schema.String,
+  email: Schema.String,
+  color: Schema.optionalKey(Schema.String),
+})
 /** Another person's calendar, read through one of the user's accounts. */
-interface Person {
-  accountId: string
-  email: string
-  saved: boolean
-  color?: string
-}
+type Person = typeof SavedPersonSchema.Type & { saved: boolean }
 
 /** The name under which the event store keeps the people whose calendars the user saved. */
 const PEOPLE = 'people'
@@ -360,7 +362,9 @@ export const createAccountService = (
   store: AccountStore,
   deps: AccountServiceDeps,
 ): Effect.Effect<AccountService, StoreFailed> =>
-  deps.events.setting(PEOPLE).pipe(Effect.map((savedPeople) => accountService(store, deps, savedPeople)))
+  deps.events
+    .jsonSetting(PEOPLE, Schema.Array(SavedPersonSchema))
+    .pipe(Effect.map((savedPeople) => accountService(store, deps, savedPeople ?? [])))
 
 function accountService(
   store: AccountStore,
@@ -374,7 +378,7 @@ function accountService(
     onSyncStatus,
     onAccountsChanged,
   }: AccountServiceDeps,
-  savedPeople: string | null,
+  savedPeople: readonly (typeof SavedPersonSchema.Type)[],
 ): AccountService {
   // Accounts removed while MyCal runs. A sync that was running for one goes on and may still store what
   // it fetched; what it stores is taken away again, so nothing of the account stays.
@@ -404,9 +408,9 @@ function accountService(
   const snapshotOf = (sourceId: string): Effect.Effect<Snapshot, StoreFailed> => {
     const known = snapshots.get(sourceId)
     if (known) return Effect.succeed(known)
-    return stored.setting(snapshotSetting(sourceId)).pipe(
-      Effect.map((text) => {
-        const saved = Option.getOrElse(readSnapshot(text ?? ''), () => NO_SNAPSHOT)
+    return stored.jsonSetting(snapshotSetting(sourceId), SnapshotSchema).pipe(
+      Effect.map((read) => {
+        const saved = read ?? NO_SNAPSHOT
         snapshots.set(sourceId, saved)
         return saved
       }),
@@ -438,7 +442,7 @@ function accountService(
   }
 
   const icloudColors = (id: string): Effect.Effect<Record<string, string>, StoreFailed> =>
-    stored.setting(colorSetting(id)).pipe(Effect.map((text) => JSON.parse(text ?? '{}') as Record<string, string>))
+    stored.jsonSetting(colorSetting(id), ColorsSchema).pipe(Effect.map((colors) => colors ?? {}))
   // Calendar lists change rarely; events reuse the last list instead of fetching it each time.
   const calendarLists = new Map<string, RemoteCalendar[]>()
 
@@ -605,7 +609,7 @@ function accountService(
     )
 
   // Other people's calendars the user looked up. Those not saved are gone when MyCal quits.
-  let people: Person[] = (JSON.parse(savedPeople ?? '[]') as Omit<Person, 'saved'>[]).map((person) => ({
+  let people: Person[] = savedPeople.map((person) => ({
     ...person,
     saved: true,
   }))
