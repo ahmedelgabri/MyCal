@@ -215,6 +215,59 @@ const noAwait = {
   }),
 }
 
+/**
+ * A type node of the kind `typedFailure` reads.
+ *
+ * @typedef {{
+ *   type: string,
+ *   name?: string,
+ *   left?: TypeAst,
+ *   right?: TypeAst,
+ *   typeName?: TypeAst,
+ *   typeArguments?: { params: TypeAst[] },
+ *   typeParameters?: { params: TypeAst[] },
+ * }} TypeAst
+ */
+
+/**
+ * The name of a type as written, such as `Effect.Effect` or `Effect.fn.Return`.
+ *
+ * @param {TypeAst | undefined} node
+ * @returns {string}
+ */
+const typeNameText = (node) => {
+  if (node?.type === 'Identifier') return node.name ?? ''
+  if (node?.type === 'TSQualifiedName') return `${typeNameText(node.left)}.${typeNameText(node.right)}`
+  return ''
+}
+
+/** The types whose second argument is what the effect fails with. */
+const EFFECT_TYPES = new Set(['Effect.Effect', 'Effect.fn.Return'])
+const UNTYPED = new Set(['TSUnknownKeyword', 'TSAnyKeyword'])
+
+/** Effect gives each failure a type, so that a caller can tell them apart and a new one shows in the types. */
+const typedFailure = {
+  meta: {
+    type: 'suggestion',
+    docs: { description: 'Forbid `unknown` or `any` as the failure type of an effect.' },
+    schema: [],
+  },
+  /** @param {Context} context */
+  create: (context) => ({
+    /** @param {TypeAst} node */
+    TSTypeReference(node) {
+      if (!EFFECT_TYPES.has(typeNameText(node.typeName))) return
+      const failure = (node.typeArguments ?? node.typeParameters)?.params[1]
+      if (failure === undefined || !UNTYPED.has(failure.type)) return
+      context.report({
+        node,
+        message:
+          'Name what this effect fails with, such as `StoreFailed | BadAnswer`. A function that takes any effect takes its failure as a type parameter.',
+      })
+    },
+  }),
+}
+
 export default {
   meta: { name: 'mycal' },
   rules: {
@@ -225,5 +278,6 @@ export default {
     'no-orphan-doc': noOrphanDoc,
     'no-switch': noSwitch,
     'no-try': noTry,
+    'typed-failure': typedFailure,
   },
 }

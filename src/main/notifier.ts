@@ -17,11 +17,11 @@ const LATE_MS = 5 * 60_000
 const LATE_GRACE_MS = 2000
 const FORGET_AFTER_MS = 24 * 60 * 60 * 1000
 
-interface Deps<E> {
+interface Deps<E, F> {
   /** The events MyCal holds for a range, without asking the accounts. */
   upcoming: (range: TimeRange) => Effect.Effect<CalendarEvent[], E>
   /** The event as its calendar has it right now; undefined if it is gone. Fails when it cannot be reached. */
-  reread: (event: CalendarEvent) => Effect.Effect<CalendarEvent | undefined, unknown>
+  reread: (event: CalendarEvent) => Effect.Effect<CalendarEvent | undefined, F>
   enabled: (sourceId: string) => boolean
   /** How many minutes before a call to alert, whatever alerts the event has; null for not at all. */
   callMinutes: number | null
@@ -42,13 +42,13 @@ const keyOf = ({ event, minutes }: Reminder): string => [event.sourceId, event.i
  * stays quiet. The alert never waits for that answer: when the time comes without one, it goes by what
  * MyCal holds. The timers end with the scope the notifier is made in.
  */
-export const makeNotifier = Effect.fn('notifier.makeNotifier')(function* <E>({
+export const makeNotifier = Effect.fn('notifier.makeNotifier')(function* <E, F>({
   upcoming,
   reread,
   enabled,
   callMinutes,
   show,
-}: Deps<E>): Effect.fn.Return<Notifier<E>, never, Scope.Scope> {
+}: Deps<E, F>): Effect.fn.Return<Notifier<E>, never, Scope.Scope> {
   const scope = yield* Effect.scope
   let plannedTo = yield* Clock.currentTimeMillis
   const waiting = new Map<string, { at: number; timer: Fiber.Fiber<void> }>()

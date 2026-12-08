@@ -284,7 +284,7 @@ type TokenFailure =
 type AccountError = RequestError | TokenFailure
 
 /** What a request to an account can fail with, or what MyCal refuses before asking. */
-type AccountFailure = AccountError | InvalidInput
+export type AccountFailure = AccountError | InvalidInput
 
 /** What a sign-in in the browser can fail with. */
 type SignInError = AccountError | TokenError | SignInFailed

@@ -12,6 +12,7 @@ import {
   type CommandRequest,
   type ListedCalendar,
 } from '../shared/commands'
+import type { StoreFailed } from '../shared/errors'
 import { eventLink, readEventLink } from '../shared/event-links'
 import { startMs, timeMs } from '../shared/event-time'
 import { meetingLink } from '../shared/meeting'
@@ -33,9 +34,9 @@ interface Deps {
   /** Where the window's list of calendars is kept, for a start with no window. */
   calendarsFile: string
   /** The events MyCal holds for a range, as the window shows them, without asking the accounts. */
-  heldEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], unknown>
+  heldEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], StoreFailed>
   /** What the menu bar shows now, or would show for these calendars. */
-  menuBar: (filter?: CalendarFilter) => Effect.Effect<MenuBarView, unknown>
+  menuBar: (filter?: CalendarFilter) => Effect.Effect<MenuBarView, StoreFailed>
   /** Asks the accounts and the links for changes, as a refresh by hand does. */
   refresh: Effect.Effect<void>
   /** Opens MyCal on the event of a mycal:// link, as when another app opens one. */
@@ -144,7 +145,7 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
   const saved = makeJsonFile(deps.calendarsFile, Schema.Array(CommandCalendarSchema), [])
   let calendars = new Map((yield* saved.read.pipe(Effect.orElseSucceed(() => []))).map((c) => [c.sourceId, c]))
 
-  const eventsIn = (range: TimeRange, filter: CalendarFilter): Effect.Effect<CommandEvent[], unknown> =>
+  const eventsIn = (range: TimeRange, filter: CalendarFilter): Effect.Effect<CommandEvent[], StoreFailed> =>
     deps
       .heldEvents(range)
       .pipe(
@@ -161,11 +162,11 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
   }
 
   const fresh = (refresh: boolean): Effect.Effect<void> => (refresh ? deps.refresh : Effect.void)
-  const answer = (request: CommandRequest): Effect.Effect<CommandAnswer, unknown> => {
+  const answer = (request: CommandRequest): Effect.Effect<CommandAnswer, StoreFailed> => {
     const filter = filterOf(request)
     if (typeof filter === 'string') return Effect.succeed(failed(filter))
     return Match.value(request).pipe(
-      Match.withReturnType<Effect.Effect<CommandAnswer, unknown>>(),
+      Match.withReturnType<Effect.Effect<CommandAnswer, StoreFailed>>(),
       Match.tagsExhaustive({
         events: ({ from, to, refresh }) => {
           const range = { start: new Date(from), end: new Date(to) }

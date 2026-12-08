@@ -173,7 +173,7 @@ function canWait(error: unknown): boolean {
   )
 }
 
-interface QueueDeps {
+interface QueueDeps<E> {
   /** Where the queue is kept, so it survives a restart. */
   store: {
     pendingWrites: () => Effect.Effect<QueuedWrite[], StoreFailed>
@@ -185,7 +185,7 @@ interface QueueDeps {
    * Sends one write to the account. `Offline` means it never got there. `keep` stores what the write
    * settled before it went out, such as where a series moves to, so that a second try sends the same.
    */
-  perform: (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>) => Effect.Effect<void, unknown>
+  perform: (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>) => Effect.Effect<void, E>
   /** A write left the queue, done or refused; what the window shows is out of date. */
   onSettled: () => void
   /** The account refused a write; the change is undone on screen. */
@@ -212,15 +212,16 @@ type Sent = 'settled' | 'offline' | 'waits' | 'recorded'
  * connection a write stays at the head of the queue and the ones behind it wait, so they arrive in order.
  * An account that is signed out or that Google cannot serve now keeps its writes; other accounts' go ahead.
  */
-export function createWriteQueue({ store, perform, onSettled, onRefused }: QueueDeps): WriteQueue {
-  const send = ({ key, write }: QueuedWrite): Effect.Effect<Sent, StoreFailed> =>
+export function createWriteQueue<E>({ store, perform, onSettled, onRefused }: QueueDeps<E>): WriteQueue {
+  const send = ({ key, write }: QueuedWrite): Effect.Effect<Sent, StoreFailed> => {
     // `keep` runs in the middle of a request, which goes on only once the write is stored. A store that
     // fails then ends the request, as a throw did.
-    (write.kind === 'delete' && (write.uid === undefined || (write.icloud ?? write).uid !== write.uid)
-      ? // Queued by a version that did not keep the UID, or that queued a journal for another event.
-        Effect.fail(unidentified())
-      : perform(write, (kept) => store.replacePendingWrite(key, kept).pipe(Effect.orDie))
-    ).pipe(
+    const sent: Effect.Effect<void, E | ApiError> =
+      write.kind === 'delete' && (write.uid === undefined || (write.icloud ?? write).uid !== write.uid)
+        ? // Queued by a version that did not keep the UID, or that queued a journal for another event.
+          Effect.fail(unidentified())
+        : perform(write, (kept) => store.replacePendingWrite(key, kept).pipe(Effect.orDie))
+    return sent.pipe(
       Effect.as<Sent>('settled'),
       // Whatever went wrong on the way, a throw as well, decides what happens to the write.
       Effect.catchCause((cause) => {
@@ -249,6 +250,7 @@ export function createWriteQueue({ store, perform, onSettled, onRefused }: Queue
         )
       }),
     )
+  }
 
   const drainOnce = Effect.gen(function* () {
     // Accounts that cannot take a write now. Their writes wait, in order, and the others go ahead.

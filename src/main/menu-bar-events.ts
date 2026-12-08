@@ -1,5 +1,6 @@
 import { Clock, Effect, type Scope } from 'effect'
 
+import type { StoreFailed } from '../shared/errors'
 import { copyKey, startMs, startsIn, timeMs } from '../shared/event-time'
 import { MenuBarPrefsSchema, type CalendarEvent, type MenuBarPrefs } from '../shared/types'
 import type { Desktop, MenuBarDay, MenuBarView } from './desktop'
@@ -17,7 +18,7 @@ interface Deps {
   file: string
   desktop: Desktop
   /** The events MyCal holds for a range, from every calendar, without asking the accounts. */
-  heldEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], unknown>
+  heldEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], StoreFailed>
   /** The user picked an event in the menu: bring the window up and have it show the event. */
   openEvent: (event: CalendarEvent) => void
 }
@@ -28,7 +29,7 @@ export interface MenuBarEvents {
    * What the menu bar shows now: the next event of today and its title; none when no event is left. With
    * a filter, the events of the calendars it lets through.
    */
-  view: (filter?: CalendarFilter) => Effect.Effect<MenuBarView, unknown>
+  view: (filter?: CalendarFilter) => Effect.Effect<MenuBarView, StoreFailed>
   /** The held events may have changed: show them again. */
   refresh: Effect.Effect<void>
 }
@@ -122,7 +123,7 @@ export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(fu
 
   const view = Effect.fn('menubarevents.view')(function* (
     filter: CalendarFilter = {},
-  ): Effect.fn.Return<MenuBarView, unknown> {
+  ): Effect.fn.Return<MenuBarView, StoreFailed> {
     const now = yield* Clock.currentTimeMillis
     const held = yield* heldEvents({ start: dayAfter(now, 0).start, end: dayAfter(now, prefs.days - 1).end })
     const time = new Intl.DateTimeFormat(undefined, {

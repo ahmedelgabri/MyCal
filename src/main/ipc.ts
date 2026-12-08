@@ -7,7 +7,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, type Op
 
 import { channels, REQUEST_ARGS, type Answer, type BlockOrigin, type CalendarApi, type Request } from '../shared/api'
 import type { CommandCalendar } from '../shared/commands'
-import { DesktopFailed, InvalidInput, NotSupported, sendable, StoreFailed } from '../shared/errors'
+import { type BlockFailed, DesktopFailed, InvalidInput, NotSupported, sendable, StoreFailed } from '../shared/errors'
 import { canMoveBetween, isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
 import { counted } from '../shared/text'
 import type {
@@ -33,6 +33,7 @@ import type {
   WorkingLocationChange,
 } from '../shared/types'
 import { MAX_SUGGESTIONS } from './accounts/service'
+import type { SourceFailure } from './block-service'
 import { sameKey } from './blocks'
 import { setDockIcon } from './brand'
 import { makeCommandLine } from './command-line'
@@ -163,7 +164,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   const menuBarEvents = Context.get(services, MenuBar)
 
   /** Runs an effect that no one waits for. What goes wrong in it goes to problems.log. */
-  const background = (effect: Effect.Effect<unknown, unknown>): void => {
+  const background = <E>(effect: Effect.Effect<unknown, E>): void => {
     runtime.runFork(reported(effect))
   }
   /**
@@ -501,7 +502,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
       yield* Effect.forEach(
         events,
         (event) =>
-          Effect.suspend((): Effect.Effect<void, unknown> =>
+          Effect.suspend((): Effect.Effect<void, SourceFailure> =>
             isMacSource(sourceId)
               ? importToMac(sourceId, event)
               : accounts.importEvent(sourceId, event, !again.includes(event.uid)),
@@ -678,7 +679,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
       fetchFeedsEvery(minutes)
     }),
   )
-  handle('repeatOf', (event: EventKey, start: string): Effect.Effect<CurrentRepeat, unknown> =>
+  handle('repeatOf', (event: EventKey, start: string): Effect.Effect<CurrentRepeat, SourceFailure> =>
     isMacSource(event.sourceId) ? mac.repeatOf(event.id, start) : accounts.repeatOf(event.sourceId, event.id),
   )
   // The changes below go to the account directly. Queued writes go first, so the account gets every
@@ -725,15 +726,15 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   )
   // A block that involves a calendar on this Mac, or of an event from a link, is linked in `blocks.json`
   // and follows only what MyCal changes; any other is tagged and follows changes made anywhere.
-  handle('blockEvent', (source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) =>
-    writes.drain.pipe(
-      Effect.andThen(
-        isOldLink({ source, target: { sourceId: targetSourceId } })
-          ? blocks.create(source, fields, targetSourceId, mode)
-          : engine.create(source, targetSourceId, mode),
-      ),
-    ),
-  )
+  handle('blockEvent', (source: EventKey, fields: EventFields, targetSourceId: string, mode: BlockMode) => {
+    const create: Effect.Effect<void, SourceFailure | BlockFailed> = isOldLink({
+      source,
+      target: { sourceId: targetSourceId },
+    })
+      ? blocks.create(source, fields, targetSourceId, mode)
+      : engine.create(source, targetSourceId, mode)
+    return writes.drain.pipe(Effect.andThen(create))
+  })
   handle('removeBlock', (block: EventKey, start: string, of?: BlockOrigin) =>
     Effect.gen(function* () {
       yield* writes.drain
@@ -847,7 +848,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   handle('appVersion', () => Effect.sync(() => testMode?.updates.version ?? app.getVersion()))
   handle('copyDebugInfo', () => copyDebugInfo)
 
-  handle('setCalendarColor', (sourceId: string, color: string): Effect.Effect<void, unknown> =>
+  handle('setCalendarColor', (sourceId: string, color: string): Effect.Effect<void, SourceFailure> =>
     isFeedSource(sourceId)
       ? feeds.setColor(sourceId, color)
       : isMacSource(sourceId)

@@ -6,9 +6,9 @@ export type Settled<T, R> = { item: T; ok: true; value: R } | { item: T; ok: fal
  * Like Promise.allSettled, for effects: runs `run` for every item at once, and each outcome keeps the
  * item it came from, so no index lookups are needed. A defect counts as a failure, as a throw would.
  */
-export const settleEach = <T, R>(
+export const settleEach = <T, R, E>(
   items: readonly T[],
-  run: (item: T) => Effect.Effect<R, unknown>,
+  run: (item: T) => Effect.Effect<R, E>,
 ): Effect.Effect<Settled<T, R>[]> =>
   Effect.forEach(
     items,

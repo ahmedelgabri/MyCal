@@ -4,6 +4,7 @@ import { Clock, Effect, FiberSet, Option, Schedule, type Scope } from 'effect'
 
 import { StoreFailed } from '../shared/errors'
 import { NotificationPrefsSchema, type CalendarEvent, type NotificationPrefs } from '../shared/types'
+import type { AccountFailure } from './accounts/service'
 import type { Desktop } from './desktop'
 import { readJson } from './json-file'
 import { makeNotifier } from './notifier'
@@ -24,9 +25,9 @@ interface Deps {
   file: string
   desktop: Desktop
   /** The events MyCal holds for a range, from every calendar, without asking the accounts. */
-  heldEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], unknown>
+  heldEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], StoreFailed>
   /** The event as its calendar has it right now; undefined if it is gone. */
-  reread: (event: CalendarEvent) => Effect.Effect<CalendarEvent | undefined, unknown>
+  reread: (event: CalendarEvent) => Effect.Effect<CalendarEvent | undefined, AccountFailure>
   /** The user clicked an alert: bring the window up and have it show the event. */
   onOpenEvent: () => void
 }

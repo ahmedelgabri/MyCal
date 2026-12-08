@@ -12,7 +12,7 @@ import { startMs } from '../shared/event-time'
 import { isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
 import { hasText } from '../shared/text'
 import type { CalendarEvent, GoogleClient } from '../shared/types'
-import { createAccountService, type AccountService } from './accounts/service'
+import { createAccountService, type AccountFailure, type AccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
 import { makeAlerts } from './alerts'
 import { createBlockService, type BlockService, type Writer } from './block-service'
@@ -170,11 +170,11 @@ const sendWrite = (
   accounts: AccountService,
   write: PendingWrite,
   keep: (write: PendingWrite) => Effect.Effect<void>,
-): Effect.Effect<boolean, unknown> => {
+): Effect.Effect<boolean, AccountFailure> => {
   // A queued iCloud write goes only to the UID and revision in its journal.
   if (write.icloud !== undefined) return accounts.sendICloudWrite(write, keep)
   return Match.value(write).pipe(
-    Match.withReturnType<Effect.Effect<boolean, unknown>>(),
+    Match.withReturnType<Effect.Effect<boolean, AccountFailure>>(),
     Match.discriminatorsExhaustive('kind')({
       create: ({ sourceId, fields, tempId }) =>
         accounts.createEvent(sourceId, fields, eventIdOf(tempId)).pipe(Effect.as(false)),
@@ -197,7 +197,7 @@ const sendWrite = (
  */
 const performWith =
   (accounts: AccountService, blocks: BlockService, engine: BlockEngine, signals: SignalHub) =>
-  (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>): Effect.Effect<void, unknown> =>
+  (write: PendingWrite, keep: (write: PendingWrite) => Effect.Effect<void>): Effect.Effect<void, AccountFailure> =>
     Effect.gen(function* () {
       const held = yield* sendWrite(accounts, write, keep)
 
@@ -375,7 +375,7 @@ const heldEventsReader = Effect.gen(function* () {
   const writes = yield* Writes
   const links = yield* BlockLinks
   const engine = yield* Engine
-  return (range: TimeRange): Effect.Effect<CalendarEvent[], unknown> =>
+  return (range: TimeRange): Effect.Effect<CalendarEvent[], StoreFailed> =>
     Effect.gen(function* () {
       const stored = yield* accounts.storedEvents(range)
       const { events: onMac } = yield* mac.events(range)

@@ -151,7 +151,7 @@ const span = (range: TimeRange): Span => ({
  * The tables MyCal had before it had migrations. A store made then has them already, with what it holds,
  * so each is made only when it is not there.
  */
-const tables = (sql: SqlClient.SqlClient): Effect.Effect<void, unknown> =>
+const tables = (sql: SqlClient.SqlClient): Effect.Effect<void, SqlError> =>
   Effect.all(
     [
       sql`CREATE TABLE IF NOT EXISTS events (

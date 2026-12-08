@@ -101,7 +101,7 @@ export class MenuBar extends Context.Service<MenuBar, MenuBarEvents>()('mycal/Me
 /** The events MyCal holds for a range, from every calendar, as the window shows them, without asking the accounts. */
 export class HeldEvents extends Context.Service<
   HeldEvents,
-  (range: TimeRange) => Effect.Effect<CalendarEvent[], unknown>
+  (range: TimeRange) => Effect.Effect<CalendarEvent[], StoreFailed>
 >()('mycal/HeldEvents') {}
 
 export type MainServices =

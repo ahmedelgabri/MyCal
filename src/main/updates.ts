@@ -29,7 +29,7 @@ interface Deps {
   /** The version of the MyCal that runs. */
   current: string
   /** The cask file as text. */
-  cask: Effect.Effect<string, unknown>
+  cask: Effect.Effect<string, ApiError | Offline>
   /** MyCal was installed with Homebrew, so Homebrew can upgrade it. */
   viaHomebrew: boolean
 }

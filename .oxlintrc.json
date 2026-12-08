@@ -261,6 +261,7 @@
       "files": ["src/main/**/*.ts"],
       "rules": {
         "mycal/named-effect": "error",
+        "mycal/typed-failure": "error",
         "eslint/no-restricted-properties": [
           "error",
           { "property": "then", "message": "Wrap the Promise: `Effect.tryPromise`." },
@@ -310,6 +311,7 @@
       "rules": {
         "mycal/no-await": "off",
         "mycal/named-effect": "off",
+        "mycal/typed-failure": "off",
         "eslint/no-restricted-imports": "off",
         "eslint/no-restricted-properties": "off"
       }

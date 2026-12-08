@@ -10,21 +10,26 @@ import type {
   EventIntent,
   EventKey,
 } from '../shared/types'
+import type { AccountFailure } from './accounts/service'
 import { blockFields, type BlockLink, type LinkStore } from './blocks'
 import { isOldLink } from './engine/migrate'
+import type { HelperError } from './macos/eventkit'
 import { errorMessage, settleEach } from './settle'
+
+/** What a calendar fails with, wherever it lives: in an account, or on this Mac. */
+export type SourceFailure = AccountFailure | HelperError
 
 /**
  * Writes to one source, whichever app or account it lives in. Its errors are whatever that source fails
  * with, so they reach the user as they are.
  */
 export interface Writer {
-  create: (sourceId: string, fields: EventFields) => Effect.Effect<CalendarEvent, unknown>
+  create: (sourceId: string, fields: EventFields) => Effect.Effect<CalendarEvent, SourceFailure>
   /** Returns the event's ID after the change. */
-  update: (change: EventChange) => Effect.Effect<string, unknown>
+  update: (change: EventChange) => Effect.Effect<string, SourceFailure>
   /** Moves an event to another calendar of the same account or Mac; returns its ID there. */
-  move: (event: EventIntent, start: string, targetSourceId: string) => Effect.Effect<string, unknown>
-  delete: (sourceId: string, id: string, start: string, scope: EditScope) => Effect.Effect<void, unknown>
+  move: (event: EventIntent, start: string, targetSourceId: string) => Effect.Effect<string, SourceFailure>
+  delete: (sourceId: string, id: string, start: string, scope: EditScope) => Effect.Effect<void, SourceFailure>
 }
 
 export interface BlockService {
@@ -33,7 +38,7 @@ export interface BlockService {
     fields: EventFields,
     targetSourceId: string,
     mode: BlockMode,
-  ) => Effect.Effect<void, unknown>
+  ) => Effect.Effect<void, SourceFailure>
   /**
    * Moves the original's blocks along after it changed. Only blocks of the edited
    * occurrence follow; for a whole-series change, other occurrences' blocks catch up
@@ -42,7 +47,7 @@ export interface BlockService {
   follow: (change: EventChange) => Effect.Effect<string[], StoreFailed>
   /** Deletes the original's blocks, then forgets every link that involves the event, but those to blocks still there. */
   forget: (event: EventKey, start: string) => Effect.Effect<string[], StoreFailed>
-  remove: (block: EventKey, start: string) => Effect.Effect<void, unknown>
+  remove: (block: EventKey, start: string) => Effect.Effect<void, SourceFailure>
 }
 
 /**

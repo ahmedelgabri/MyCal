@@ -80,7 +80,7 @@ export interface BlockStore {
   tagged: () => Effect.Effect<{ key: EventKey; tag: Record<string, string>; revision?: string }[], StoreFailed>
 }
 
-export const blockTables = (sql: SqlClient.SqlClient): Effect.Effect<void, unknown> =>
+export const blockTables = (sql: SqlClient.SqlClient): Effect.Effect<void, SqlError> =>
   Effect.all(
     ['block_seen', 'block_deletes'].map(
       (table) => sql`CREATE TABLE ${sql(table)} (
