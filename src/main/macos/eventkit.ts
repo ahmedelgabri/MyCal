@@ -56,6 +56,7 @@ export const helperJson = <T>(path: string, args: string[], input?: string): Eff
   return runHelper(path, args, input).pipe(
     Effect.flatMap((out) =>
       Effect.try({
+        // oxlint-disable-next-line mycal/no-json-parse -- The helper ships with MyCal, and #233 removes what reads it.
         try: () => JSON.parse(out) as T,
         catch: () => new HelperFailed({ command, message: `The helper's ${command} gave no JSON.` }),
       }),

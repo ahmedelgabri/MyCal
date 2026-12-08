@@ -76,7 +76,8 @@
     "oxc/no-map-spread": "off",
     // DOM, Electron and FullCalendar types are mutable; readonly parameters cannot be satisfied with them.
     "typescript/prefer-readonly-parameter-types": "off",
-    // Responses come from typed external APIs; validating each one would need a schema library.
+    // Off: the casts left are for DOM, library and test types that TypeScript cannot narrow. JSON from
+    // outside is decoded with Schema (mycal/no-json-parse), not cast.
     "typescript/no-unsafe-type-assertion": "off",
     // Vitest's default timeout is enough for unit tests.
     "vitest/require-test-timeout": "off",
@@ -105,6 +106,7 @@
         "mycal/no-await": "error",
         "mycal/no-switch": "error",
         "mycal/no-effect-promise": "error",
+        "mycal/no-json-parse": "error",
         "eslint/no-restricted-properties": [
           "error",
           { "property": "then", "message": "Wrap the Promise: `Effect.tryPromise`." }
@@ -315,6 +317,7 @@
         "mycal/typed-failure": "off",
         "mycal/logged-ignore": "off",
         "mycal/no-effect-promise": "off",
+        "mycal/no-json-parse": "off",
         "mycal/clock-time": "off",
         "eslint/no-restricted-imports": "off",
         "eslint/no-restricted-properties": "off"

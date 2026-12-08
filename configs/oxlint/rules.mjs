@@ -299,26 +299,37 @@ const loggedIgnore = {
   }),
 }
 
-/** `Effect.promise` turns a rejection into a defect: a failure with no type, that no caller has to place. */
-const noEffectPromise = {
-  meta: {
-    type: 'suggestion',
-    docs: { description: 'Forbid `Effect.promise`: use `Effect.tryPromise`.' },
-    schema: [],
-  },
+/**
+ * A rule that forbids `object.property`, called or not.
+ *
+ * @param {string} object
+ * @param {string} property
+ * @param {string} message
+ */
+const forbidMember = (object, property, message) => ({
+  meta: { type: 'suggestion', docs: { description: message }, schema: [] },
   /** @param {Context} context */
   create: (context) => ({
     /** @param {Ast} node */
     MemberExpression(node) {
-      if (node.object?.name !== 'Effect' || node.property?.name !== 'promise') return
-      context.report({
-        node,
-        message:
-          'Use `Effect.tryPromise`: a Promise that rejects then fails with a type. For one that cannot reject, disable this rule with the reason.',
-      })
+      if (node.object?.name === object && node.property?.name === property) context.report({ node, message })
     },
   }),
-}
+})
+
+/** `Effect.promise` turns a rejection into a defect: a failure with no type, that no caller has to place. */
+const noEffectPromise = forbidMember(
+  'Effect',
+  'promise',
+  'Use `Effect.tryPromise`: a Promise that rejects then fails with a type. For one that cannot reject, disable this rule with the reason.',
+)
+
+/** JSON that `JSON.parse` reads is cast to a type that nothing checked. */
+const noJsonParse = forbidMember(
+  'JSON',
+  'parse',
+  'Decode JSON with a schema: `Schema.decodeUnknownEffect(Schema.fromJsonString(schema))`, or `Option` in place of `Effect`.',
+)
 
 /** The main process reads the time from Effect's `Clock`, so that a test moves it with `TestClock`. */
 const clockTime = {
@@ -355,6 +366,7 @@ export default {
     'no-await': noAwait,
     'no-effect-promise': noEffectPromise,
     'no-else-if': noElseIf,
+    'no-json-parse': noJsonParse,
     'no-orphan-doc': noOrphanDoc,
     'no-switch': noSwitch,
     'no-try': noTry,
