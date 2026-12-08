@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import type { CommandCalendar } from '../shared/commands'
 import type { CalendarEvent } from '../shared/types'
-import { commandEvent } from './command-server'
+import { commandEvent, sourceIdsOf } from './command-server'
 
 beforeAll(() => {
   process.env['TZ'] = 'Europe/Amsterdam'
@@ -35,8 +35,24 @@ describe('commandEvent', () => {
       calendarColor: '#3b78e7',
       meeting: 'https://meet.google.com/abc-defg-hij',
       link: 'mycal://event?source=google%3Ame%40example.com%2Fwork&id=standup&start=2026-11-18T09%3A00%3A00.000Z',
-      sourceId: event.sourceId,
+      // The short ID, the same in each release, so scripts can keep it.
+      calendarId: '95764d6f61',
       id: 'standup',
     })
+  })
+})
+
+describe('sourceIdsOf', () => {
+  const home = 'google:me@example.com/home'
+  const known = [event.sourceId, home]
+
+  it('finds calendars by short ID, and by source ID for scripts written before short IDs', () => {
+    expect(sourceIdsOf(['95764d6f61', home], known)).toEqual(new Set([event.sourceId, home]))
+  })
+
+  it('names an ID no calendar has', () => {
+    expect(sourceIdsOf(['95764d6f61', 'nope'], known)).toBe(
+      'No calendar has the ID nope. `mycal calendars` lists them.',
+    )
   })
 })

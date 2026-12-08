@@ -28,12 +28,12 @@ Check that the command is there with `mycal --version`. If it is not, the user i
 | `mycal open '<link>'`                                   | Nothing: it opens MyCal on the event with that link |
 
 - **A date** is `today`, `tomorrow`, `YYYY-MM-DD`, or a time such as `2026-12-07T14:00`.
-- **`--calendar ID`** keeps only the events of one calendar. Give it again for more. The IDs are the `sourceId` values of `mycal calendars --json`.
+- **`--calendar ID`** keeps only the events of one calendar. **`--skip-calendar ID`** leaves out the events of one calendar. Give either again for more. The IDs are the `calendarId` values of `mycal calendars --json`, such as `95764d6f61`.
 - **`--refresh`** asks the accounts for changes first. **`--timeout S`** sets how long to wait for MyCal, in seconds; the default is 10.
 
 ### What the JSON holds
 
-`mycal events --json` prints `{ "version": 1, "events": [...] }`, and `mycal next --json` prints `{ "version": 1, "next": {...} }` with one such event or `null`.
+`mycal events --json` prints `{ "version": 2, "events": [...] }`, and `mycal next --json` prints `{ "version": 2, "next": {...} }` with one such event or `null`.
 
 | Field | What it is |
 | --- | --- |
@@ -44,10 +44,10 @@ Check that the command is there with `mycal --version`. If it is not, the user i
 | `location` | The place, when the event has one |
 | `meeting` | The link to join the call, when the event has one |
 | `link` | A `mycal://` link for `mycal open` |
-| `sourceId`, `id` | The IDs of the calendar and of the event |
+| `calendarId`, `id` | The IDs of the calendar and of the event |
 | `color`, `calendarColor` | The colors MyCal shows, such as `#3b78e7` |
 
-`mycal calendars --json` prints `{ "version": 1, "calendars": [...] }`, each with `sourceId`, `title`, `color` and, for a calendar of an account, `account`.
+`mycal calendars --json` prints `{ "version": 2, "calendars": [...] }`, each with `calendarId`, `title`, `color` and, for a calendar of an account, `account`.
 
 ### Exit codes
 

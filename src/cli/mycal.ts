@@ -11,9 +11,9 @@ import { AGENT_SKILL } from '../shared/agent-prompt'
 import {
   COMMAND_VERSION,
   type CommandAnswer,
-  type CommandCalendar,
   type CommandEvent,
   type CommandRequest,
+  type ListedCalendar,
 } from '../shared/commands'
 import { startsIn } from '../shared/event-time'
 import { calendarTable, eventTable, nextRow, plusDays } from './format'
@@ -28,12 +28,13 @@ const USAGE = `Usage: mycal <command> [options]
 
   DATE is today, tomorrow, YYYY-MM-DD or a time such as 2026-11-28T14:00.
 
-  --calendar ID  Only the events of this calendar; give it again for more. \`calendars\` lists the IDs
-  --json         Prints JSON, and only JSON
-  --refresh      Asks the accounts for changes first
-  --timeout S    How long to wait for MyCal, in seconds (10)
-  --version      Prints the version of MyCal
-  --help         Prints this text
+  --calendar ID       Only the events of this calendar; give it again for more. \`calendars\` lists the IDs
+  --skip-calendar ID  Not the events of this calendar; give it again for more
+  --json              Prints JSON, and only JSON
+  --refresh           Asks the accounts for changes first
+  --timeout S         How long to wait for MyCal, in seconds (10)
+  --version           Prints the version of MyCal
+  --help              Prints this text
 `
 
 /** Wrong arguments, or a request MyCal refused. */
@@ -151,6 +152,7 @@ interface Options {
   from?: string | undefined
   to?: string | undefined
   calendar?: string[] | undefined
+  'skip-calendar'?: string[] | undefined
 }
 type Answer = (request: CommandRequest) => Effect.Effect<CommandAnswer, UsageError | Unreachable>
 /** One command: from its argument and options, what it prints. */
@@ -173,6 +175,7 @@ const eventsIn = (
     to: to.toISOString(),
     refresh: options.refresh,
     calendars: options.calendar,
+    skip: options['skip-calendar'],
   }).pipe(Effect.map((reply) => ('events' in reply ? reply.events : [])))
 
 const eventsCommand: Command = (_argument, options, answer, now) =>
@@ -186,7 +189,7 @@ const eventsCommand: Command = (_argument, options, answer, now) =>
   })
 
 const nextCommand: Command = (_argument, options, answer, now) =>
-  answer({ _tag: 'next', refresh: options.refresh, calendars: options.calendar }).pipe(
+  answer({ _tag: 'next', refresh: options.refresh, calendars: options.calendar, skip: options['skip-calendar'] }).pipe(
     Effect.map((reply) => {
       const next = 'next' in reply ? reply.next : null
       if (options.json) return json({ next })
@@ -198,7 +201,7 @@ const nextCommand: Command = (_argument, options, answer, now) =>
 const calendarsCommand: Command = (_argument, options, answer) =>
   answer({ _tag: 'calendars' }).pipe(
     Effect.map((reply) => {
-      const calendars: readonly CommandCalendar[] = 'calendars' in reply ? reply.calendars : []
+      const calendars: readonly ListedCalendar[] = 'calendars' in reply ? reply.calendars : []
       return options.json ? json({ calendars }) : calendarTable(calendars, colored)
     }),
   )
@@ -234,6 +237,7 @@ const program = (argv: string[], now: Date): Effect.Effect<string, UsageError | 
             from: { type: 'string' },
             to: { type: 'string' },
             calendar: { type: 'string', multiple: true },
+            'skip-calendar': { type: 'string', multiple: true },
             timeout: { type: 'string', default: '10' },
             help: { type: 'boolean', short: 'h', default: false },
             version: { type: 'boolean', short: 'v', default: false },

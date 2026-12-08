@@ -1,7 +1,11 @@
 import { Schema } from 'effect'
 
-/** Source IDs of the calendars to answer from; without it, every calendar, or the menu bar's for `next`. */
-const OnlyCalendars = Schema.optional(Schema.Array(Schema.String))
+/**
+ * Calendar IDs as `mycal calendars` prints them; a source ID is taken too, for scripts written before.
+ * `calendars` names the ones to answer from, in place of every calendar, or of the menu bar's for `next`;
+ * `skip` leaves some out.
+ */
+const CalendarIds = Schema.optional(Schema.Array(Schema.String))
 
 /**
  * What the `mycal` command asks the running MyCal: one request per connection, as one line of JSON, and
@@ -12,16 +16,17 @@ export const CommandRequestSchema = Schema.Union([
     from: Schema.String,
     to: Schema.String,
     refresh: Schema.Boolean,
-    calendars: OnlyCalendars,
+    calendars: CalendarIds,
+    skip: CalendarIds,
   }),
-  Schema.TaggedStruct('next', { refresh: Schema.Boolean, calendars: OnlyCalendars }),
+  Schema.TaggedStruct('next', { refresh: Schema.Boolean, calendars: CalendarIds, skip: CalendarIds }),
   Schema.TaggedStruct('calendars', {}),
   Schema.TaggedStruct('open', { link: Schema.String }),
 ])
 export type CommandRequest = typeof CommandRequestSchema.Type
 
 /** Bumped when a field changes meaning or goes; a new field keeps the version. */
-export const COMMAND_VERSION = 1
+export const COMMAND_VERSION = 2
 
 /** An event as the command prints it with `--json`. */
 export interface CommandEvent {
@@ -41,13 +46,14 @@ export interface CommandEvent {
   meeting?: string
   /** A mycal:// link that opens the event in MyCal. */
   link: string
-  sourceId: string
+  /** The ID of its calendar, as `mycal calendars` prints it. */
+  calendarId: string
   id: string
 }
 
 /**
- * A calendar as the window lists it and the command prints it. The window sends the list, as only it
- * knows the names and colors the sidebar shows.
+ * A calendar as the window lists it. The window sends the list, as only it knows the names and colors the
+ * sidebar shows.
  */
 export const CommandCalendarSchema = Schema.Struct({
   sourceId: Schema.String,
@@ -57,6 +63,9 @@ export const CommandCalendarSchema = Schema.Struct({
   color: Schema.String,
 })
 export type CommandCalendar = typeof CommandCalendarSchema.Type
+
+/** A calendar as the command prints it: a short ID in place of the source ID, which is long to type. */
+export type ListedCalendar = { calendarId: string } & Omit<CommandCalendar, 'sourceId'>
 
 /**
  * Whether the `mycal` command is on PATH: linked from Settings into `dir`, linked by Homebrew, not
@@ -70,6 +79,6 @@ export interface CommandLineStatus {
 export type CommandAnswer =
   | { ok: true; events: CommandEvent[] }
   | { ok: true; next: CommandEvent | null }
-  | { ok: true; calendars: CommandCalendar[] }
+  | { ok: true; calendars: ListedCalendar[] }
   | { ok: true; opened: true }
   | { ok: false; error: string }

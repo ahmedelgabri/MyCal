@@ -10,6 +10,7 @@ import {
   type CommandCalendar,
   type CommandEvent,
   type CommandRequest,
+  type ListedCalendar,
 } from '../shared/commands'
 import { eventLink, readEventLink } from '../shared/event-links'
 import { startMs, timeMs } from '../shared/event-time'
@@ -17,8 +18,9 @@ import { meetingLink } from '../shared/meeting'
 import { FALLBACK_COLOR } from '../shared/sources'
 import type { CalendarEvent } from '../shared/types'
 import type { MenuBarView } from './desktop'
+import { digest } from './engine/tag'
 import { makeJsonFile } from './json-file'
-import { listed } from './menu-bar-events'
+import { passes, listed, type CalendarFilter } from './menu-bar-events'
 import type { TimeRange } from './providers/types'
 import { errorMessage } from './settle'
 
@@ -32,8 +34,8 @@ interface Deps {
   calendarsFile: string
   /** The events MyCal holds for a range, as the window shows them, without asking the accounts. */
   heldEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], unknown>
-  /** What the menu bar shows now, or would show for only these calendars. */
-  menuBar: (only?: ReadonlySet<string>) => Effect.Effect<MenuBarView, unknown>
+  /** What the menu bar shows now, or would show for these calendars. */
+  menuBar: (filter?: CalendarFilter) => Effect.Effect<MenuBarView, unknown>
   /** Asks the accounts and the links for changes, as a refresh by hand does. */
   refresh: Effect.Effect<void>
   /** Opens MyCal on the event of a mycal:// link, as when another app opens one. */
@@ -57,6 +59,31 @@ function localIso(ms: number): string {
   return `${day}T${time}${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`
 }
 
+/** A calendar's ID in `mycal`: short to type, and the same at each start, as it comes from the source ID. */
+const shortId = (sourceId: string): string => digest(sourceId).slice(0, 10)
+
+/**
+ * The source IDs of the calendars `ids` names, by short ID or by source ID; none when it names none, or
+ * what is wrong with them.
+ */
+export function sourceIdsOf(
+  ids: readonly string[] | undefined,
+  sourceIds: readonly string[],
+): ReadonlySet<string> | string | undefined {
+  if (ids === undefined || ids.length === 0) return undefined
+  const byId = new Map(
+    sourceIds.flatMap((sourceId) => [[sourceId, sourceId] as const, [shortId(sourceId), sourceId] as const]),
+  )
+  const unknown = ids.find((id) => !byId.has(id))
+  if (unknown !== undefined) return `No calendar has the ID ${unknown}. \`mycal calendars\` lists them.`
+  return new Set(ids.flatMap((id) => byId.get(id) ?? []))
+}
+
+const listedCalendar = ({ sourceId, ...calendar }: CommandCalendar): ListedCalendar => ({
+  calendarId: shortId(sourceId),
+  ...calendar,
+})
+
 /** An event as `mycal` prints it, named and colored as the window shows its calendar. */
 export function commandEvent(event: CalendarEvent, calendars: ReadonlyMap<string, CommandCalendar>): CommandEvent {
   const calendar = calendars.get(event.sourceId)
@@ -72,7 +99,7 @@ export function commandEvent(event: CalendarEvent, calendars: ReadonlyMap<string
     ...(event.location === undefined || event.location === '' ? {} : { location: event.location }),
     ...(meeting === undefined ? {} : { meeting }),
     link: eventLink(event),
-    sourceId: event.sourceId,
+    calendarId: shortId(event.sourceId),
     id: event.id,
   }
 }
@@ -117,27 +144,26 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
   const saved = makeJsonFile(deps.calendarsFile, Schema.Array(CommandCalendarSchema), [])
   let calendars = new Map((yield* saved.read.pipe(Effect.orElseSucceed(() => []))).map((c) => [c.sourceId, c]))
 
-  const eventsIn = (range: TimeRange, only?: ReadonlySet<string>): Effect.Effect<CommandEvent[], unknown> =>
+  const eventsIn = (range: TimeRange, filter: CalendarFilter): Effect.Effect<CommandEvent[], unknown> =>
     deps
       .heldEvents(range)
       .pipe(
-        Effect.map((events) =>
-          listed(only === undefined ? events : events.filter((event) => only.has(event.sourceId))).map((event) =>
-            commandEvent(event, calendars),
-          ),
-        ),
+        Effect.map((events) => listed(events.filter(passes(filter))).map((event) => commandEvent(event, calendars))),
       )
-  /** The calendars a request names, or what is wrong with them. */
-  const onlyOf = (ids: readonly string[] | undefined): ReadonlySet<string> | string | undefined => {
-    if (ids === undefined || ids.length === 0) return undefined
-    const unknown = ids.find((id) => !calendars.has(id))
-    return unknown === undefined ? new Set(ids) : `No calendar has the ID ${unknown}. \`mycal calendars\` lists them.`
+  /** The calendars a request picks, or what is wrong with them. */
+  const filterOf = (request: CommandRequest): CalendarFilter | string => {
+    const known = [...calendars.keys()]
+    const only = 'calendars' in request ? sourceIdsOf(request.calendars, known) : undefined
+    const skip = 'skip' in request ? sourceIdsOf(request.skip, known) : undefined
+    if (typeof only === 'string') return only
+    if (typeof skip === 'string') return skip
+    return { only, skip }
   }
 
   const fresh = (refresh: boolean): Effect.Effect<void> => (refresh ? deps.refresh : Effect.void)
   const answer = (request: CommandRequest): Effect.Effect<CommandAnswer, unknown> => {
-    const only = 'calendars' in request ? onlyOf(request.calendars) : undefined
-    if (typeof only === 'string') return Effect.succeed(failed(only))
+    const filter = filterOf(request)
+    if (typeof filter === 'string') return Effect.succeed(failed(filter))
     return Match.value(request).pipe(
       Match.withReturnType<Effect.Effect<CommandAnswer, unknown>>(),
       Match.tagsExhaustive({
@@ -146,19 +172,19 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
           if (Number.isNaN(range.start.getTime()) || Number.isNaN(range.end.getTime()) || range.end <= range.start)
             return Effect.succeed(failed('The range is not two times, the first before the second.'))
           return fresh(refresh).pipe(
-            Effect.andThen(eventsIn(range, only)),
+            Effect.andThen(eventsIn(range, filter)),
             Effect.map((events): CommandAnswer => ({ ok: true, events })),
           )
         },
         next: ({ refresh }) =>
           fresh(refresh).pipe(
-            Effect.andThen(deps.menuBar(only)),
+            Effect.andThen(deps.menuBar(filter)),
             Effect.map((view): CommandAnswer => ({
               ok: true,
               next: view.next ? commandEvent(view.next, calendars) : null,
             })),
           ),
-        calendars: () => Effect.succeed({ ok: true, calendars: [...calendars.values()] }),
+        calendars: () => Effect.succeed({ ok: true, calendars: [...calendars.values()].map(listedCalendar) }),
         open: ({ link }) => {
           if (!readEventLink(link)) return Effect.succeed(failed('This is no link to an event in MyCal.'))
           return Effect.sync((): CommandAnswer => {

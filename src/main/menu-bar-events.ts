@@ -26,12 +26,23 @@ export interface MenuBarEvents {
   setPrefs: (prefs: MenuBarPrefs) => Effect.Effect<void>
   /**
    * What the menu bar shows now: the next event of today and its title; none when no event is left. With
-   * `only`, the events of those calendars, in place of the ones the menu bar shows.
+   * a filter, the events of the calendars it lets through.
    */
-  view: (only?: ReadonlySet<string>) => Effect.Effect<MenuBarView, unknown>
+  view: (filter?: CalendarFilter) => Effect.Effect<MenuBarView, unknown>
   /** The held events may have changed: show them again. */
   refresh: Effect.Effect<void>
 }
+
+/** Calendars by source ID: `only` some of them, in place of all, and none of those in `skip`. */
+export interface CalendarFilter {
+  only?: ReadonlySet<string> | undefined
+  skip?: ReadonlySet<string> | undefined
+}
+
+export const passes =
+  ({ only, skip }: CalendarFilter) =>
+  (event: CalendarEvent): boolean =>
+    (only === undefined || only.has(event.sourceId)) && skip?.has(event.sourceId) !== true
 
 const shortTitle = (title: string): string =>
   title.length > TITLE_CHARS ? `${title.slice(0, TITLE_CHARS - 1).trimEnd()}…` : title
@@ -114,7 +125,7 @@ export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(fu
   let prefs = yield* saved.read.pipe(Effect.orElseSucceed(() => DEFAULT_PREFS))
 
   const view = Effect.fn('menubarevents.view')(function* (
-    only?: ReadonlySet<string>,
+    filter: CalendarFilter = {},
   ): Effect.fn.Return<MenuBarView, unknown> {
     const now = yield* Clock.currentTimeMillis
     const held = yield* heldEvents({ start: dayAfter(now, 0).start, end: dayAfter(now, prefs.days - 1).end })
@@ -124,11 +135,11 @@ export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(fu
       hour12: !prefs.use24Hour,
     })
     const format = (ms: number): string => time.format(ms)
-    if (only === undefined) return menuBarView(held, now, prefs, format)
+    // Calendars named in `only` show even when the menu bar hides them.
     return menuBarView(
-      held.filter((event) => only.has(event.sourceId)),
+      held.filter(passes(filter)),
       now,
-      { ...prefs, hidden: [] },
+      filter.only === undefined ? prefs : { ...prefs, hidden: [] },
       format,
     )
   })

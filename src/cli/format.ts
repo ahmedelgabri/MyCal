@@ -1,4 +1,4 @@
-import type { CommandCalendar, CommandEvent } from '../shared/commands'
+import type { CommandEvent, ListedCalendar } from '../shared/commands'
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 const dateText = (day: Date): string => `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
@@ -87,11 +87,11 @@ export function nextRow(event: CommandEvent, startsIn: string, colored: boolean)
 }
 
 /** The calendars as a table: name on its color, account and ID. */
-export function calendarTable(calendars: readonly CommandCalendar[], colored: boolean): string {
+export function calendarTable(calendars: readonly ListedCalendar[], colored: boolean): string {
   const rows = calendars.map((calendar) => [
     { text: calendar.title, color: calendar.color },
     { text: calendar.account ?? '' },
-    { text: calendar.sourceId },
+    { text: calendar.calendarId },
   ])
   const line = columns(rows, colored)
   return rows.map((row) => `${line(row)}\n`).join('')
