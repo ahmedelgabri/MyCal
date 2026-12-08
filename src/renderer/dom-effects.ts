@@ -1,16 +1,37 @@
-import { Effect, Exit, Latch, Scope } from 'effect'
+import { Cause, Effect, Exit, type Fiber, Latch, Scope } from 'effect'
 import { Atom } from 'effect/reactivity'
 import { useEffect, useLayoutEffect, type DependencyList, useState } from 'react'
 
 import { runLatest } from '../shared/run-latest'
 
 /**
+ * What fails in `effect` is a page error, as something unexpected should be: the window sends each page
+ * error to problems.log. An effect that is only interrupted did not fail.
+ */
+const reported = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+  effect.pipe(
+    Effect.tapCause((cause) =>
+      Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.sync(() => reportError(Cause.squash(cause))),
+    ),
+  )
+
+/**
  * Starts an effect where something outside Effect asks for it, such as a click or a message from the main
- * process. What fails in it shows as a page error, as something unexpected should.
+ * process. What fails in it goes to problems.log.
  */
 export const run = (effect: Effect.Effect<unknown, unknown>): void => {
-  void Effect.runPromise(effect)
+  fork(effect)
 }
+
+/** As `run`, and gives back the fiber, for an effect that may have to be ended before it is done. */
+export const fork = <A, E>(effect: Effect.Effect<A, E>): Fiber.Fiber<A, E> =>
+  // oxlint-disable-next-line eslint/no-restricted-properties -- `run`, `fork` and `promised` are where the window's fibers start.
+  Effect.runFork(reported(effect))
+
+/** As `run`, for code that waits for a Promise, such as FullCalendar's event source. */
+export const promised = async <A, E>(effect: Effect.Effect<A, E>): Promise<A> =>
+  // oxlint-disable-next-line eslint/no-restricted-properties -- As `fork`.
+  Effect.runPromise(reported(effect))
 
 /** Waits for the next frame the browser draws; interrupted, it cancels that frame. */
 export const nextFrame = Effect.callback<null>((resume) => {
@@ -58,6 +79,7 @@ const startScoped = (effect: Effect.Effect<unknown, never, Scope.Scope>): (() =>
   const scope = Scope.makeUnsafe()
   Effect.runSync(Effect.forkIn(effect.pipe(Scope.provide(scope)), scope))
   return (): void => {
+    // oxlint-disable-next-line eslint/no-restricted-properties -- Closing a scope cannot fail.
     Effect.runFork(Scope.close(scope, Exit.void))
   }
 }

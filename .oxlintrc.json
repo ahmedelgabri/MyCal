@@ -138,6 +138,23 @@
           {
             "property": "addEventListener",
             "message": "A listener lives in a scope: `listen` from dom-effects.ts, with `useScoped`."
+          },
+          // What fails in a fiber started here goes nowhere: Effect logs no failure of a fiber that no one
+          // waits for, and the window has no reporter. dom-effects.ts sends it to problems.log.
+          {
+            "object": "Effect",
+            "property": "runFork",
+            "message": "Use `run` or `fork` from dom-effects.ts: what fails there goes to problems.log."
+          },
+          {
+            "object": "Effect",
+            "property": "runPromise",
+            "message": "Use `run`, or `promised` from dom-effects.ts: what fails there goes to problems.log."
+          },
+          {
+            "object": "Effect",
+            "property": "runCallback",
+            "message": "Use `run` from dom-effects.ts: what fails there goes to problems.log."
           }
         ]
       }

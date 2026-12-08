@@ -21,7 +21,7 @@ import { useAllDayFit } from './all-day-row'
 import type { RequestFailed } from './calendar-api'
 import { createEventFeed } from './calendar-events'
 import { daySpan, formatTime, startOfDay } from './dates'
-import { listen, nextFrame, useScoped, narrowWindow } from './dom-effects'
+import { listen, nextFrame, run, useScoped, narrowWindow } from './dom-effects'
 import { EVENT_KIND_LABELS, fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import type { Stacked } from './event-copies'
 import { onlyGuestDeclined } from './event-placement'
@@ -428,7 +428,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       if (original.guestsCanModify === true) {
         // oxlint-disable-next-line eslint/no-restricted-properties -- FullCalendar owns the element and removes it with its listeners.
         eventEl.addEventListener('mousedown', (down) => {
-          Effect.runFork(
+          run(
             tellOnDrag(down, () => {
               options.onGuestDrag()
             }),
@@ -621,7 +621,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       )
     },
     reload: () => {
-      Effect.runFork(feed.follow)
+      run(feed.follow)
     },
     showEvent: (event) =>
       Effect.suspend(() => {

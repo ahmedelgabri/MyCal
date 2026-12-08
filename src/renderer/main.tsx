@@ -31,7 +31,7 @@ import {
   openICloudSetup,
   openMacRemovalNotice,
 } from './Dialogs'
-import { listen, run } from './dom-effects'
+import { listen, promised, run } from './dom-effects'
 import { canDelete, isChangedBlock } from './editing'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
@@ -319,14 +319,21 @@ function toast(message: string, action?: { label: string; run: () => void }, ms 
 /** How long a delete waits for "Undo" before it goes to the account. The message stays that long. */
 const UNDO_MS = 5000
 const pendingDelete = createPendingDelete(UNDO_MS)
-// A window that closes or loads again takes its timers along: the delete must not be lost with them.
+/** A page error goes to problems.log, for the debug report. One that cannot be sent is let go. */
+const noteProblem = (error: unknown): Effect.Effect<void> =>
+  Effect.sync(() => {
+    run(Effect.ignore(calendar.noteProblem(String(error))))
+  })
 // The window's life is the scope: it is never closed.
 Effect.runSync(
-  listen(window, 'pagehide', () => Effect.sync(() => Effect.runFork(pendingDelete.flush))).pipe(
-    Scope.provide(Scope.makeUnsafe()),
-  ),
+  Effect.all([
+    // A window that closes or loads again takes its timers along: the delete must not be lost with them.
+    listen(window, 'pagehide', () => Effect.sync(() => run(pendingDelete.flush))),
+    listen(window, 'error', (event) => noteProblem(event.error ?? event.message)),
+    listen(window, 'unhandledrejection', (event) => noteProblem(event.reason)),
+  ]).pipe(Scope.provide(Scope.makeUnsafe())),
 )
-calendar.onQuit(async () => Effect.runPromise(pendingDelete.flush))
+calendar.onQuit(async () => promised(pendingDelete.flush))
 
 const mini = createMiniMonthState()
 

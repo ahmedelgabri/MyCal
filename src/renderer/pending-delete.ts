@@ -1,6 +1,7 @@
 import { Effect, type Fiber } from 'effect'
 
 import type { CalendarEvent, EditScope } from '../shared/types'
+import { fork, run } from './dom-effects'
 
 /** A delete the user confirmed, held back for a moment so it can be taken back. */
 export interface Waiting {
@@ -39,9 +40,9 @@ export function createPendingDelete(delayMs: number): PendingDelete {
 
   return {
     hold(next) {
-      Effect.runFork(flush)
+      run(flush)
       // Once the time is up the delete is no longer held, so nothing can take it back while it is sent.
-      const timer = Effect.runFork(
+      const timer = fork(
         Effect.sleep(delayMs).pipe(
           Effect.andThen(
             Effect.suspend(() => {

@@ -8,6 +8,12 @@ import { errorMessage } from './settle'
 /** Mail addresses are in calendar IDs and in some of Google's error messages. A report carries none. */
 const withoutAddresses = (text: string): string => text.replaceAll(/[^\s"'<>/:]+@[^\s"'<>/:]+/gu, '<address>')
 
+/** A problem is cut to this length: a page or a server can fail with a long text. */
+const PROBLEM_CHARS = 500
+
+/** The file keeps one problem to a line. */
+const oneLine = (text: string): string => text.replaceAll(/\s+/gu, ' ').slice(0, PROBLEM_CHARS)
+
 export interface ProblemLog {
   add: (message: string) => void
   recent: () => string[]
@@ -30,11 +36,12 @@ export function createProblemLog(file: string, limit = 50, now: () => Date = () 
   )
   let last = ''
   return {
-    add(message) {
+    add(text) {
+      const message = oneLine(withoutAddresses(text))
       // A sync that keeps failing would fill the log with one line.
       if (message === last) return
       last = message
-      lines = [...lines, `${now().toISOString()} ${withoutAddresses(message)}`].slice(-limit)
+      lines = [...lines, `${now().toISOString()} ${message}`].slice(-limit)
       // oxlint-disable-next-line eslint/no-restricted-properties -- As above: no line is lost at a crash.
       Effect.runSync(
         onDisk(() => {

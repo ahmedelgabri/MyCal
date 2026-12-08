@@ -4,6 +4,7 @@ import { Data, Effect } from 'effect'
 import type { CalendarEvent, EventsResult, SourceError } from '../shared/types'
 import type { RequestFailed } from './calendar-api'
 import { drawable } from './colors'
+import { promised, run } from './dom-effects'
 import { stackCopies, type Stacked, drawnId, eventChanges } from './event-copies'
 import { placeEvent } from './event-placement'
 import { yearInView } from './panning'
@@ -208,7 +209,7 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
     const key = `${start.toISOString()}|${end.toISOString()}`
     const events = cache?.key === key ? Effect.succeed(cache.events) : fetchEvents(key, start, end)
-    return Effect.runPromise(events.pipe(Effect.map((loaded) => inputsOf(loaded, shownYear))))
+    return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, shownYear))))
   }
 
   function released(): void {
@@ -216,7 +217,7 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     heldBack = false
     // Fetched again, not drawn from what was held back: a drop changes events too, and the main process
     // has that change now.
-    Effect.runFork(followChanges)
+    run(followChanges)
   }
 
   return { source, follow: followChanges, redraw, released }

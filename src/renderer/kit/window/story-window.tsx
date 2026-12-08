@@ -9,7 +9,7 @@ import { useStoryLook } from '../../../../.storybook/look'
 import type { CalendarEvent } from '../../../shared/types'
 import { CalendarView } from '../../calendar-view'
 import type { CalendarHandle, ViewName } from '../../calendar-view'
-import { listenToScrolls, nextFrame, observeChanges, useScoped, narrowWindow } from '../../dom-effects'
+import { listenToScrolls, nextFrame, observeChanges, run, useScoped, narrowWindow } from '../../dom-effects'
 import { DEFAULT_SETTINGS } from '../../settings'
 import type { Settings } from '../../settings'
 import { sidebarGroups } from '../../sidebar-order'
@@ -385,7 +385,7 @@ export function StoryWindow({
             onToggle={(id) => {
               setHidden((now) => (now.includes(id) ? now.filter((other) => other !== id) : [...now, id]))
               // After the list is drawn again, so the calendar reads the new one.
-              Effect.runFork(
+              run(
                 nextFrame.pipe(
                   Effect.andThen(
                     Effect.sync(() => {

@@ -27,3 +27,16 @@ it('reports facts and recent problems without any mail address', () => {
     ].join('\n'),
   )
 })
+
+it('keeps each problem to one short line', () => {
+  const file = path.join(mkdtempSync(path.join(os.tmpdir(), 'mycal-problems-')), 'problems.log')
+  const log = createProblemLog(file, 5, () => new Date('2026-11-18T10:00:00Z'))
+  log.add('Window: Error: lost\n    at run (app.js:1:2)')
+  log.add(`Window: ${'x'.repeat(600)}`)
+
+  const [stack, long] = log.recent()
+  expect(stack).toBe('2026-11-18T10:00:00.000Z Window: Error: lost at run (app.js:1:2)')
+  expect(long).toHaveLength('2026-11-18T10:00:00.000Z '.length + 500)
+  // The file holds the same lines.
+  expect(createProblemLog(file).recent()).toEqual(log.recent())
+})

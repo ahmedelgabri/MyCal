@@ -81,5 +81,6 @@ export const withSteps = (
   steps: Steps,
 ): { parameters: { still: Steps }; play: (context: { canvasElement: HTMLElement }) => Promise<void> } => ({
   parameters: { still: steps },
+  // oxlint-disable-next-line eslint/no-restricted-properties -- A story has no main process: Storybook shows a play that fails.
   play: async ({ canvasElement }) => Effect.runPromise(steps(overlayRoot(canvasElement))),
 })

@@ -367,6 +367,11 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
     },
   }).pipe(Scope.provide(commandsScope))
   handle('setCalendarList', (calendars: readonly CommandCalendar[]) => commands.setCalendars(calendars))
+  handle('noteProblem', (message: string) =>
+    Effect.sync(() => {
+      problems.add(`Window: ${message}`)
+    }),
+  )
 
   // Settings puts `mycal` in /usr/local/bin. A development build has no command to link.
   const commandLine = makeCommandLine({

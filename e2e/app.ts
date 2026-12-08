@@ -78,6 +78,9 @@ export const macEvent = (id: string, title: string, from: number, to: number): M
  */
 const KNOWN_LIBRARY_ERRORS = new Set(['ResizeObserver loop completed with undelivered notifications.'])
 
+/** A test that makes the page fail on purpose starts the error text with this, so the error does not fail it. */
+export const ON_PURPOSE = 'e2e: '
+
 function defaultCalendars(): FakeCalendar[] {
   return [
     {
@@ -177,7 +180,7 @@ export const test = base.extend<Fixtures>({
     const errors: string[] = []
     await use(errors)
     expect(
-      errors.filter((error) => !KNOWN_LIBRARY_ERRORS.has(error)),
+      errors.filter((error) => !KNOWN_LIBRARY_ERRORS.has(error) && !error.includes(ON_PURPOSE)),
       'the page reported errors',
     ).toEqual([])
   },

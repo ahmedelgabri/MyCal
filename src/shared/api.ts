@@ -207,6 +207,8 @@ export interface CalendarApi {
   setMenuBar(prefs: MenuBarPrefs): Promise<void>
   /** The calendars as the sidebar lists them, with names and colors, for the `mycal` command. Kept for starts without a window. */
   setCalendarList(calendars: readonly CommandCalendar[]): Promise<void>
+  /** Something failed in the window that nothing handled: the main process adds it to problems.log. */
+  noteProblem(message: string): Promise<void>
   /** Whether the `mycal` command is on PATH, and how. */
   commandLine(): Promise<CommandLineStatus>
   /** Links `mycal` into /usr/local/bin; macOS asks for the user's password. */
@@ -333,6 +335,7 @@ export const channels = {
   setNotifications: 'notifications:set',
   setMenuBar: 'menu-bar:set',
   setCalendarList: 'commands:set-calendars',
+  noteProblem: 'problems:note',
   commandLine: 'commands:status',
   installCommandLine: 'commands:install',
   removeCommandLine: 'commands:remove',
@@ -437,6 +440,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   setNotifications: args(NotificationPrefsSchema),
   setMenuBar: args(MenuBarPrefsSchema),
   setCalendarList: args(Schema.Array(CommandCalendarSchema)),
+  noteProblem: args(Text),
   commandLine: args(),
   installCommandLine: args(),
   removeCommandLine: args(),

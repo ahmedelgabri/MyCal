@@ -89,6 +89,7 @@ const api: CalendarBridge = {
   setNotifications: async (prefs) => invoke('setNotifications', prefs),
   setMenuBar: async (prefs) => invoke('setMenuBar', prefs),
   setCalendarList: async (calendars) => invoke('setCalendarList', calendars),
+  noteProblem: async (message) => invoke('noteProblem', message),
   commandLine: async () => invoke('commandLine'),
   installCommandLine: async () => invoke('installCommandLine'),
   removeCommandLine: async () => invoke('removeCommandLine'),
