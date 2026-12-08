@@ -11,7 +11,7 @@ import {
   type Offline,
 } from '../../shared/errors'
 import { hasText } from '../../shared/text'
-import { fetchAnswer, textOf } from '../providers/types'
+import { decodeErrorBody, decoded, fetchAnswer, textOf } from '../providers/types'
 import { loopbackReceiver } from './loopback'
 
 export interface OAuthClient {
@@ -33,23 +33,13 @@ export interface TokenSet {
   scope?: string
 }
 
-const readTokens = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      access_token: Schema.String,
-      refresh_token: Schema.optionalKey(Schema.String),
-      id_token: Schema.optionalKey(Schema.String),
-      expires_in: Schema.Number,
-      scope: Schema.optionalKey(Schema.String),
-    }),
-  ),
-)
-/** A refusal's reason. A proxy's error page has none. */
-const readRefusal = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({ error: Schema.optionalKey(Schema.String), error_description: Schema.optionalKey(Schema.String) }),
-  ),
-)
+const TokensSchema = Schema.Struct({
+  access_token: Schema.String,
+  refresh_token: Schema.optionalKey(Schema.String),
+  id_token: Schema.optionalKey(Schema.String),
+  expires_in: Schema.Number,
+  scope: Schema.optionalKey(Schema.String),
+})
 
 /** What a request for tokens can fail with. */
 export type TokenError = ApiError | SignInExpiredError | Offline | BadAnswer
@@ -117,15 +107,16 @@ const requestToken = Effect.fn('oauth.requestToken')(function* (
   })
   const text = yield* textOf(res)
   if (!res.ok) {
-    const refusal = Option.getOrNull(readRefusal(text))
-    const message = `Token request failed: ${refusal?.error_description ?? refusal?.error ?? res.status}`
+    // A proxy's error page has no reason.
+    const refusal = Option.getOrNull(decodeErrorBody(text))
+    const code = typeof refusal?.error === 'string' ? refusal.error : undefined
+    const message = `Token request failed: ${refusal?.error_description ?? code ?? res.status}`
     // With its status, so a write that waits for a token can tell a passing failure from a refusal.
-    return yield* refusal?.error === 'invalid_grant'
+    return yield* code === 'invalid_grant'
       ? new SignInExpiredError({ message })
       : new ApiError({ status: res.status, message })
   }
-  const json = Option.getOrNull(readTokens(text))
-  if (!json) return yield* new BadAnswer({ message: 'Token request failed: the answer holds no tokens' })
+  const json = yield* decoded(TokensSchema, text)
 
   return {
     accessToken: json.access_token,

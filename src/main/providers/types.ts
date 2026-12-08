@@ -203,7 +203,7 @@ function apiErrorMessage(status: number, body: string): string {
 }
 
 /** Google's error answers: a JSON API error, or an OAuth error with its description. */
-const decodeErrorBody = Schema.decodeUnknownOption(
+export const decodeErrorBody = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
       error: Schema.optional(Schema.Union([Schema.Struct({ message: Schema.optional(Schema.String) }), Schema.String])),
@@ -241,44 +241,69 @@ export const refusal = (res: Response): Effect.Effect<never, ApiError | Offline>
     ),
   )
 
-/** The JSON body of an answer. */
-export const jsonOf = <T>(res: Response): Effect.Effect<T, BadAnswer | Offline> =>
-  Effect.tryPromise({
-    try: async () => (await res.json()) as T,
-    catch: (error) => (error instanceof SyntaxError ? new BadAnswer({ message: error.message }) : offline(error)),
-  })
+/** A JSON text as `schema` reads it. Keys the schema does not name are left out. */
+export const decoded = <A>(schema: Schema.Decoder<A>, text: string): Effect.Effect<A, BadAnswer> =>
+  Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(text).pipe(
+    Effect.mapError((error) => new BadAnswer({ message: errorMessage(error) })),
+  )
 
-/** Sends a JSON request; returns the parsed body, or undefined for 204 No Content. */
-export const sendJson = Effect.fn('types.sendJson')(function* <T>(
+/** The JSON body of an answer, as `schema` reads it. */
+export const jsonOf = <A>(res: Response, schema: Schema.Decoder<A>): Effect.Effect<A, BadAnswer | Offline> =>
+  textOf(res).pipe(Effect.flatMap((text) => decoded(schema, text)))
+
+/**
+ * The items of a list that `schema` reads. One it cannot read is left out, and the list says how many in
+ * problems.log, so that one odd item does not fail the rest.
+ */
+export const eachDecoded = <A>(
+  what: string,
+  schema: Schema.Decoder<A>,
+  items: readonly unknown[],
+): Effect.Effect<A[]> => {
+  const decode = Schema.decodeUnknownOption(schema)
+  const kept = items.flatMap((item) => Option.toArray(decode(item)))
+  const left = items.length - kept.length
+  return left === 0
+    ? Effect.succeed(kept)
+    : Effect.as(Effect.logWarning(`Left out ${left} ${what} that MyCal cannot read`), kept)
+}
+
+/**
+ * Sends a JSON request; returns the body as text, or undefined for 204 No Content. The body is read also
+ * when no one uses it, so the connection is free again.
+ */
+export const sendJson = Effect.fn('types.sendJson')(function* (
   method: 'POST' | 'PATCH' | 'DELETE',
   url: string,
   accessToken: string,
   body?: unknown,
   headers: Record<string, string> = {},
-): Effect.fn.Return<T | undefined, RequestError> {
+): Effect.fn.Return<string | undefined, RequestError> {
   const res = yield* fetchAnswer(url, {
     method,
     headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!res.ok) return yield* refusal(res)
-  return res.status === 204 ? undefined : yield* jsonOf<T>(res)
+  return res.status === 204 ? undefined : yield* textOf(res)
 })
 
+/** The answer to `sendJson`, as `schema` reads it: a request that must answer with a body, such as an update. */
+export const answerOf =
+  <A>(schema: Schema.Decoder<A>, request: string) =>
+  (text: string | undefined): Effect.Effect<A, BadAnswer> =>
+    text === undefined
+      ? Effect.fail(new BadAnswer({ message: `${request} returned no content` }))
+      : decoded(schema, text)
+
 /** Like sendJson for requests that must answer with a body, such as creating an event. */
-export const postJson = <T>(
+export const postJson = <A>(
   url: string,
   accessToken: string,
+  schema: Schema.Decoder<A>,
   body: unknown,
-  headers: Record<string, string> = {},
-): Effect.Effect<T, RequestError> =>
-  sendJson<T>('POST', url, accessToken, body, headers).pipe(
-    Effect.flatMap((result) =>
-      result === undefined
-        ? Effect.fail(new BadAnswer({ message: `POST ${new URL(url).pathname} returned no content` }))
-        : Effect.succeed(result),
-    ),
-  )
+): Effect.Effect<A, RequestError> =>
+  sendJson('POST', url, accessToken, body).pipe(Effect.flatMap(answerOf(schema, `POST ${new URL(url).pathname}`)))
 
 export interface FetchedEvents {
   events: CalendarEvent[]
@@ -313,12 +338,12 @@ export const collectPages = <T, E>(
     ),
   )
 
-export const getJson = Effect.fn('types.getJson')(function* <T>(
+export const getJson = Effect.fn('types.getJson')(function* <A>(
   url: string,
   accessToken: string,
-  headers: Record<string, string> = {},
-): Effect.fn.Return<T, RequestError> {
-  const res = yield* fetchAnswer(url, { headers: { Authorization: `Bearer ${accessToken}`, ...headers } })
+  schema: Schema.Decoder<A>,
+): Effect.fn.Return<A, RequestError> {
+  const res = yield* fetchAnswer(url, { headers: { Authorization: `Bearer ${accessToken}` } })
   if (!res.ok) return yield* refusal(res)
-  return yield* jsonOf<T>(res)
+  return yield* jsonOf(res, schema)
 })

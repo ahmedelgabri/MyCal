@@ -123,7 +123,7 @@ const PARTS: Record<string, (value: string, rule: RepeatRule, start: Date) => Pa
  * Reads a series' recurrence lines into a rule the edit form can show. `other` for anything the form has
  * no fields for, such as two rules, a rule by day of the year, or a part this does not know.
  */
-export function fromRRule(lines: string[], start: Date): RepeatRule | 'other' {
+export function fromRRule(lines: readonly string[], start: Date): RepeatRule | 'other' {
   const rules = lines.filter((line) => line.startsWith('RRULE:'))
   const [line] = rules
   if (rules.length !== 1 || line === undefined || lines.some((other) => other.startsWith('RDATE'))) return 'other'

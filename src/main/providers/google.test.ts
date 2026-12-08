@@ -111,3 +111,48 @@ describe('deleting an event', () => {
     }),
   )
 })
+
+describe("reading Google's answers", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const time = { dateTime: '2026-11-18T09:00:00Z' }
+
+  it.effect('keeps the events it can read, of any type, and leaves out one it cannot', () =>
+    Effect.gen(function* () {
+      vi.stubGlobal('fetch', async () =>
+        Response.json({
+          items: [
+            { id: 'new-kind', summary: 'Standup', start: time, end: time, eventType: 'aKindGoogleAddsLater' },
+            { id: 'broken', summary: 'Lunch', start: 9, end: 10 },
+          ],
+        }),
+      )
+      const primary = { id: 'primary', title: 'Me', color: '#000000', writable: true }
+      const range = { start: new Date('2026-11-18T00:00:00Z'), end: new Date('2026-11-19T00:00:00Z') }
+      const { events } = yield* google.fetchEvents('token', primary, 'google:me/primary', range)
+      expect(events.map((event) => event.id)).toEqual(['new-kind'])
+    }),
+  )
+
+  it.effect('answers an invitation without losing what Google keeps of the other guests', () =>
+    Effect.gen(function* () {
+      const guest = { email: 'ann@example.com', optional: true, responseStatus: 'accepted', additionalGuests: 1 }
+      const sent: unknown[] = []
+      vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') sent.push(JSON.parse(init.body as string))
+        return Response.json({
+          id: 'party',
+          start: time,
+          end: time,
+          attendees: [{ email: 'me@example.com', self: true, responseStatus: 'needsAction' }, guest],
+        })
+      })
+      yield* google.respond('token', 'primary', 'party', 'accepted', 'this')
+      expect(sent).toEqual([
+        { attendees: [{ email: 'me@example.com', self: true, responseStatus: 'accepted' }, guest] },
+      ])
+    }),
+  )
+})
