@@ -21,6 +21,14 @@ MyCal is written with [Effect](https://effect.website) 4, in the main process an
 
 - **A `throw` is a defect** and fills `problems.log`; a check on input fails with a typed error such as `InvalidInput`. The exception is the iCloud code inside `known(…)` (`src/main/providers/icloud/dav.ts`), which turns a thrown typed error back into a failure.
 
+- **A fiber that no one waits for logs nothing when it fails.** In the window, `run`, `fork` and `promised` (`src/renderer/dom-effects.ts`) send a failure to problems.log; a fiber forked into a scope with `Effect.forkIn` needs `reported` itself.
+- **A log outside the runtime goes to the console,** not to problems.log. In the main process, only `src/main/index.ts` runs effects before the runtime is there.
+
+### Answers from outside
+
+- **`Schema.Struct` drops the keys it does not name.** An object that goes back to where it came from, such as Google's guest list, keeps them with `Schema.StructWithRest(…, [Schema.Record(Schema.String, Schema.Unknown)])`.
+- **A list is decoded one item at a time** (`eachDecoded` in `src/main/providers/types.ts`), so that one item MyCal cannot read does not fail the rest. A kind the provider may add to, such as an event's type, is any string.
+
 ### Time
 
 - **An effect that runs again must read the time when it runs.** A default such as `now = new Date()` is fixed when the effect is made; read it inside the effect.
