@@ -83,6 +83,7 @@ export function newResource(
   fields: EventFields,
   uid: string,
   principal: Principal,
+  stamp: Date,
   imported?: ImportedEvent,
 ): Resource {
   if (fields.special) throw unsupported('iCloud does not support this event type.')
@@ -92,7 +93,7 @@ export function newResource(
   const master = new ICAL.Event(new ICAL.Component('vevent'))
   root.addSubcomponent(master.component)
   master.uid = uid
-  master.component.addPropertyWithValue('dtstamp', ICAL.Time.fromJSDate(new Date(), true))
+  master.component.addPropertyWithValue('dtstamp', ICAL.Time.fromJSDate(stamp, true))
   const zone =
     (fields.repeat || imported?.series) && !fields.allDay
       ? calendarZone(root, imported?.timeZone ?? localTimeZone())

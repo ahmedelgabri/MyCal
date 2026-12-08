@@ -327,6 +327,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
     )
     // oxlint-disable-next-line eslint/no-restricted-properties -- This ends the runtime, and a fiber of the runtime cannot do that.
     void Effect.runPromise(
+      // oxlint-disable-next-line mycal/no-effect-promise -- `sendWhatWaits` lets every failure go, so this does not reject.
       Effect.promise(async () => runtime.runPromise(sendWhatWaits)).pipe(
         Effect.andThen(Scope.close(commandsScope, Exit.void)),
         // oxlint-disable-next-line mycal/logged-ignore -- The runtime that logs is the one that ends here.

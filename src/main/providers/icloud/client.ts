@@ -206,6 +206,11 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
   if (expectedPrincipal !== undefined && expectedPrincipal !== principal.id)
     return yield* unsupported('Sign in to the same iCloud account to reconnect it.')
   let collections = new Map<string, Collection>()
+  /** A new event as iCloud keeps it, stamped with the time it was made. */
+  const created = (fields: EventFields, uid: string, imported?: ImportedEvent): Effect.Effect<Resource, ICloudError> =>
+    Clock.currentTimeMillis.pipe(
+      Effect.flatMap((now) => known(() => newResource(fields, uid, principal, new Date(now), imported))),
+    )
 
   const loadCollections: Request<Collection[]> = discoverCollections(client, principal).pipe(
     Effect.tap((found) =>
@@ -476,7 +481,7 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
     const uid = keepUid && imported ? imported.uid : randomUUID()
     if (!uid || /[\r\n]/u.test(uid)) return yield* invalid()
     const name = resourceName(uid)
-    const resource = yield* known(() => newResource(fields, uid, principal, imported))
+    const resource = yield* created(fields, uid, imported)
     if (block) resource.master.component.addPropertyWithValue(BLOCK_MARKER, '1')
     const fresh = yield* putNew(yield* known(() => member(calendar, name)), resource, keepUid)
     const item = fresh.resource.master
@@ -581,7 +586,7 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
     if (kind === 'create') {
       if (yield* get(url)) return yield* conflict()
       condition['If-None-Match'] = '*'
-      body = (yield* known(() => newResource(mutation.fields, uid, principal))).root.toString()
+      body = (yield* created(mutation.fields, uid)).root.toString()
     } else {
       const revision = kind === 'update' ? mutation.change.revision : mutation.revision
       const latest = yield* get(url)
@@ -795,7 +800,7 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
     const calendar = yield* collection(calendarId, true)
     if (!calendar.calendar.writable) return { answer: { kind: 'refused', reason: 'a read-only calendar' } }
     const name = resourceName(uid)
-    const resource = yield* known(() => newResource(fields, uid, principal))
+    const resource = yield* created(fields, uid)
     yield* known(() => {
       writeTag(resource.master, tag)
     })

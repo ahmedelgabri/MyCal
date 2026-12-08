@@ -23,6 +23,7 @@ export interface ProblemLog {
  * The last problems MyCal ran into, with their time, for a debug report. They are kept in `file`, so
  * a problem from before a restart or a crash is still in the report.
  */
+// oxlint-disable-next-line mycal/clock-time -- `add` is not an effect: it writes at once, so no line is lost at a crash. A test passes its own `now`.
 export function createProblemLog(file: string, limit = 50, now: () => Date = () => new Date()): ProblemLog {
   // Each is run at once with `runSync`, so the lines keep their order and none is lost at a crash.
   const onDisk = <A>(run: () => A): Effect.Effect<A, StoreFailed> =>

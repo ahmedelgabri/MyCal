@@ -104,6 +104,7 @@
         "mycal/no-try": "error",
         "mycal/no-await": "error",
         "mycal/no-switch": "error",
+        "mycal/no-effect-promise": "error",
         "eslint/no-restricted-properties": [
           "error",
           { "property": "then", "message": "Wrap the Promise: `Effect.tryPromise`." }
@@ -263,10 +264,10 @@
         "mycal/named-effect": "error",
         "mycal/typed-failure": "error",
         "mycal/logged-ignore": "error",
+        "mycal/clock-time": "error",
         "eslint/no-restricted-properties": [
           "error",
           { "property": "then", "message": "Wrap the Promise: `Effect.tryPromise`." },
-          { "object": "Date", "property": "now", "message": "Read the time with `Clock.currentTimeMillis`." },
           {
             "object": "Effect",
             "property": "runFork",
@@ -297,7 +298,6 @@
         "eslint/no-restricted-properties": [
           "error",
           { "property": "then", "message": "Wrap the Promise: `Effect.tryPromise`." },
-          { "object": "Date", "property": "now", "message": "Read the time with `Clock.currentTimeMillis`." },
           {
             "object": "Effect",
             "property": "runSync",
@@ -314,6 +314,8 @@
         "mycal/named-effect": "off",
         "mycal/typed-failure": "off",
         "mycal/logged-ignore": "off",
+        "mycal/no-effect-promise": "off",
+        "mycal/clock-time": "off",
         "eslint/no-restricted-imports": "off",
         "eslint/no-restricted-properties": "off"
       }

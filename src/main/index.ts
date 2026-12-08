@@ -2,9 +2,10 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { Effect, Fiber } from 'effect'
-import { app, BrowserWindow, nativeTheme, screen, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, screen } from 'electron'
 
 import { setDockMenu, showDockIcon, showMenuBarIcon } from './brand'
+import { openExternal as openOutside } from './desktop'
 import { openedLink } from './event-links'
 import { openedFile } from './import-files'
 import { registerIpc } from './ipc'
@@ -25,7 +26,8 @@ if (testMode) {
 
 /** Links leave the app through the default browser, except in tests, where nothing may open outside. */
 function openExternal(url: string): void {
-  if (testMode === null) void Effect.runPromise(Effect.promise(async () => shell.openExternal(url)))
+  if (testMode === null)
+    void Effect.runPromise(openOutside(url).pipe(Effect.ignore({ log: 'Warn', message: 'Not opened: a link' })))
 }
 
 function isSafeExternalUrl(url: string): boolean {
@@ -104,7 +106,12 @@ const newWindow = Effect.suspend(() => {
 /** Brings the window to the front, or opens it again after it was closed. */
 function openWindow(): void {
   // Back from the menu bar after ⌘Q, MyCal is in the Dock again.
-  if (app.dock?.isVisible() === false) void Effect.runPromise(Effect.promise(async () => app.dock?.show()))
+  if (app.dock?.isVisible() === false)
+    void Effect.runPromise(
+      Effect.tryPromise(async () => app.dock?.show()).pipe(
+        Effect.ignore({ log: 'Warn', message: 'Not shown: the Dock icon' }),
+      ),
+    )
   const [win] = BrowserWindow.getAllWindows()
   if (!win) {
     void Effect.runPromise(newWindow)
@@ -133,6 +140,7 @@ app.on('open-url', (event, url) => {
 })
 
 const start = Effect.gen(function* () {
+  // oxlint-disable-next-line mycal/no-effect-promise -- `whenReady` does not reject.
   yield* Effect.promise(async () => app.whenReady())
   yield* registerIpc(testMode, openWindow)
   installMenu()

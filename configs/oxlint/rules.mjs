@@ -299,17 +299,65 @@ const loggedIgnore = {
   }),
 }
 
+/** `Effect.promise` turns a rejection into a defect: a failure with no type, that no caller has to place. */
+const noEffectPromise = {
+  meta: {
+    type: 'suggestion',
+    docs: { description: 'Forbid `Effect.promise`: use `Effect.tryPromise`.' },
+    schema: [],
+  },
+  /** @param {Context} context */
+  create: (context) => ({
+    /** @param {Ast} node */
+    MemberExpression(node) {
+      if (node.object?.name !== 'Effect' || node.property?.name !== 'promise') return
+      context.report({
+        node,
+        message:
+          'Use `Effect.tryPromise`: a Promise that rejects then fails with a type. For one that cannot reject, disable this rule with the reason.',
+      })
+    },
+  }),
+}
+
+/** The main process reads the time from Effect's `Clock`, so that a test moves it with `TestClock`. */
+const clockTime = {
+  meta: {
+    type: 'suggestion',
+    docs: { description: 'Forbid `new Date()` with no argument and `Date.now`: read the time from `Clock`.' },
+    schema: [],
+  },
+  /** @param {Context} context */
+  create: (context) => ({
+    /** @param {Ast} node */
+    NewExpression(node) {
+      if (node.callee?.name !== 'Date' || (node.arguments ?? []).length > 0) return
+      context.report({
+        node,
+        message: 'Read the time with `Clock.currentTimeMillis`, then make the date: `new Date(ms)`.',
+      })
+    },
+    /** @param {Ast} node */
+    MemberExpression(node) {
+      if (node.object?.name === 'Date' && node.property?.name === 'now')
+        context.report({ node, message: 'Read the time with `Clock.currentTimeMillis`.' })
+    },
+  }),
+}
+
 export default {
   meta: { name: 'mycal' },
   rules: {
+    'clock-time': clockTime,
     'effect-name': effectName,
+    'logged-ignore': loggedIgnore,
     'named-effect': namedEffect,
     'no-await': noAwait,
+    'no-effect-promise': noEffectPromise,
     'no-else-if': noElseIf,
     'no-orphan-doc': noOrphanDoc,
     'no-switch': noSwitch,
     'no-try': noTry,
-    'logged-ignore': loggedIgnore,
     'typed-failure': typedFailure,
   },
 }

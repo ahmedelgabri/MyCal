@@ -8,7 +8,7 @@ import { drawDockIcon, ICONS } from './app-icon'
 import { calendar } from './calendar-api'
 import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
-import { listen, useScoped, mediaMatches, clock, narrowWindow, run } from './dom-effects'
+import { listen, useScoped, mediaMatches, clock, narrowWindow, reported, run } from './dom-effects'
 import { Toast, ToastButton } from './kit/Notice'
 import { Logo } from './kit/window/Logo'
 import { Sky } from './kit/window/Sky'
@@ -123,8 +123,9 @@ function useFileDrop(onFile: (name: string, text: string) => void): void {
             )
             if (!file) return Effect.void
             // A handler runs at once, and reading the file waits, so the reading goes on in a fiber of its own.
-            return Effect.promise(async () => file.text()).pipe(
+            return Effect.tryPromise(async () => file.text()).pipe(
               Effect.andThen((text) => Effect.sync(() => onFile(file.name, text))),
+              reported,
               Effect.forkIn(scope),
               Effect.asVoid,
             )
