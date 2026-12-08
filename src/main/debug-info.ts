@@ -32,6 +32,7 @@ export function createProblemLog(file: string, limit = 50, now: () => Date = () 
   let lines = Effect.runSync(
     onDisk(() => readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-limit)).pipe(
       // No problems kept yet.
+      // oxlint-disable-next-line mycal/logged-ignore -- A log line here would come back to this file.
       Effect.orElseSucceed((): string[] => []),
     ),
   )

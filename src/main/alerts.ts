@@ -9,6 +9,7 @@ import { makeNotifier } from './notifier'
 import type { TimeRange } from './providers/types'
 import { reminderText, type Reminder } from './reminders'
 import { reported } from './services'
+import { orElseLogged } from './settle'
 
 /** The timers are also set again on this beat, as later alerts come within their reach. */
 const REPLAN_MS = 60_000
@@ -54,7 +55,7 @@ export const makeAlerts = Effect.fn('alerts.makeAlerts')(function* ({
 }: Deps): Effect.fn.Return<Alerts, never, Scope.Scope> {
   const saved = makeJsonFile(file, NotificationPrefsSchema, DEFAULT_PREFS)
   // None saved, or ones MyCal cannot read, are the defaults.
-  let prefs = yield* saved.read.pipe(Effect.orElseSucceed(() => DEFAULT_PREFS))
+  let prefs = yield* saved.read.pipe(orElseLogged('Not read: the alert settings', () => DEFAULT_PREFS))
   // A click on a notification's button runs for as long as the alerts do.
   const clicked = yield* FiberSet.makeRuntime()
   let eventToShow: CalendarEvent | null = null

@@ -23,3 +23,11 @@ export const settleEach = <T, R, E>(
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
+
+/** As `Effect.orElseSucceed`, and says what was let go: the failure goes to problems.log after `message`. */
+export const orElseLogged =
+  <B>(message: string, fallback: () => B) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A | B, never, R> =>
+    effect.pipe(
+      Effect.catch((error) => Effect.logWarning(`${message}: ${errorMessage(error)}`).pipe(Effect.map(fallback))),
+    )

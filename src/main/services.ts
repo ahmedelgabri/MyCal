@@ -168,7 +168,9 @@ export const logProblems: Layer.Layer<never, never, Problems> = Logger.layer([
 export const reported = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
   options?: { defectsOnly: boolean },
-): Effect.Effect<void, never, R> => effect.pipe(Effect.withErrorReporting(options), Effect.ignoreCause)
+): Effect.Effect<void, never, R> =>
+  // oxlint-disable-next-line mycal/logged-ignore -- `withErrorReporting` has put it in problems.log.
+  effect.pipe(Effect.withErrorReporting(options), Effect.ignoreCause)
 
 /**
  * Runs `tick` every `ms`, as `setInterval` did: the first after one wait, and each in a fiber of its own, so

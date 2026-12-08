@@ -30,12 +30,14 @@ const shellWord = (text: string): string => `'${text.replaceAll("'", String.raw`
 
 /** Where a path leads when its links are followed; null when there is nothing. */
 const target = (file: string): Effect.Effect<string | null> =>
+  // oxlint-disable-next-line mycal/logged-ignore -- Nothing there is an answer, not a failure.
   Effect.tryPromise(async () => fs.realpath(file)).pipe(Effect.orElseSucceed(() => null))
 
 /** Whether there is a file or a link, also a link that leads nowhere. */
 const exists = (file: string): Effect.Effect<boolean> =>
   Effect.tryPromise(async () => fs.lstat(file)).pipe(
     Effect.as(true),
+    // oxlint-disable-next-line mycal/logged-ignore -- As above.
     Effect.orElseSucceed(() => false),
   )
 

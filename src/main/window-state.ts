@@ -5,6 +5,7 @@ import type { BrowserWindow, Rectangle } from 'electron'
 
 import { runLatest } from '../shared/run-latest'
 import { readJson } from './json-file'
+import { orElseLogged } from './settle'
 
 const WindowStateSchema = Schema.Struct({
   bounds: Schema.Struct({ x: Schema.Number, y: Schema.Number, width: Schema.Number, height: Schema.Number }),
@@ -32,7 +33,10 @@ export function fitToDisplays(
 
 /** The window's last size and place; none, or one MyCal cannot read, means the default size. */
 export const loadWindowState = (file: string): Effect.Effect<WindowState | undefined> =>
-  readJson(file, WindowStateSchema).pipe(Effect.orElseSucceed(Option.none), Effect.map(Option.getOrUndefined))
+  readJson(file, WindowStateSchema).pipe(
+    orElseLogged('Not read: the window size', Option.none),
+    Effect.map(Option.getOrUndefined),
+  )
 
 /** The window's size and place now; the normal ones, not those of a maximized window. */
 const stateOf = (win: BrowserWindow): WindowState => ({ bounds: win.getNormalBounds(), maximized: win.isMaximized() })

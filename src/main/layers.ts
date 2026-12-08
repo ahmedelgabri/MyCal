@@ -62,7 +62,7 @@ import {
   type SignalHub,
   type SignInPages,
 } from './services'
-import { errorMessage } from './settle'
+import { errorMessage, orElseLogged } from './settle'
 import { openEventStore } from './store/event-store'
 import { followSignInRedirect, type TestMode } from './test-mode'
 
@@ -298,7 +298,7 @@ function blockIO(accounts: AccountService, feeds: FeedService): BlockIO {
     sourceIds: () =>
       Effect.all([accounts.sourceIds(), feeds.list().pipe(Effect.map((listed) => listed.map((feed) => feed.id)))]).pipe(
         Effect.map(([own, linked]) => [...own, ...linked]),
-        Effect.orElseSucceed(() => []),
+        orElseLogged('Not read: the calendars that blocks follow', () => []),
       ),
   }
 }
@@ -324,7 +324,7 @@ const engineLayer = Layer.effect(
       queued: () =>
         store.pendingWrites().pipe(
           Effect.map((queued) => new Set(queued.flatMap(waitingEvent))),
-          Effect.orElseSucceed(() => new Set<string>()),
+          orElseLogged('Not read: the changes that wait', () => new Set<string>()),
         ),
       onHeld: (held) => {
         signals.emit('blocksHeld', held)

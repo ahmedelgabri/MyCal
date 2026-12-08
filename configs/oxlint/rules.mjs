@@ -280,20 +280,32 @@ const hasLog = (node) =>
 const loggedIgnore = {
   meta: {
     type: 'suggestion',
-    docs: { description: 'Require a `log` option on `Effect.ignore`.' },
+    docs: {
+      description:
+        'Require a `log` option on `Effect.ignore` and `Effect.ignoreCause`, and `orElseLogged` in place of `Effect.orElseSucceed`.',
+    },
     schema: [],
   },
   /** @param {Context} context */
   create: (context) => ({
     /** @param {Ast} node */
     MemberExpression(node) {
-      if (node.object?.name !== 'Effect' || node.property?.name !== 'ignore') return
+      if (node.object?.name !== 'Effect') return
+      const name = node.property?.name
+      if (name === 'orElseSucceed') {
+        context.report({
+          node,
+          message:
+            'Say what was let go: `orElseLogged(message, fallback)` from settle.ts puts it in problems.log. Where the failure is expected, disable this rule with the reason.',
+        })
+        return
+      }
+      if (name !== 'ignore' && name !== 'ignoreCause') return
       const call = node.parent?.type === 'CallExpression' && node.parent.callee === node ? node.parent : undefined
       if ((call?.arguments ?? []).some(hasLog)) return
       context.report({
         node,
-        message:
-          "Say what was let go: `Effect.ignore({ log: 'Warn' })` puts it in problems.log. Where nothing should be logged, disable this rule with the reason.",
+        message: `Say what was let go: \`Effect.${name}({ log: 'Warn' })\` puts it in problems.log. Where nothing should be logged, disable this rule with the reason.`,
       })
     },
   }),

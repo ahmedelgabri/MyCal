@@ -65,6 +65,7 @@ export const makeNotifier = Effect.fn('notifier.makeNotifier')(function* <E, F>(
         }),
       ),
       // Not reachable: the held event decides.
+      // oxlint-disable-next-line mycal/logged-ignore -- Offline is expected; the alert shows the held event.
       Effect.ignoreCause,
       Effect.delay(Math.max(delay - LEAD_MS, 0)),
       Effect.forkChild({ startImmediately: true }),

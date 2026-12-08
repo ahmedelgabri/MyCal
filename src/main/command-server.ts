@@ -23,7 +23,7 @@ import { digest } from './engine/tag'
 import { makeJsonFile } from './json-file'
 import { passes, listed, type CalendarFilter } from './menu-bar-events'
 import type { TimeRange } from './providers/types'
-import { errorMessage } from './settle'
+import { errorMessage, orElseLogged } from './settle'
 
 /** A request is one short line; anything longer is no request from `mycal`. */
 const MAX_REQUEST_BYTES = 64 * 1024
@@ -143,7 +143,9 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
   deps: Deps,
 ): Effect.fn.Return<CommandServer, never, Scope.Scope> {
   const saved = makeJsonFile(deps.calendarsFile, Schema.Array(CommandCalendarSchema), [])
-  let calendars = new Map((yield* saved.read.pipe(Effect.orElseSucceed(() => []))).map((c) => [c.sourceId, c]))
+  let calendars = new Map(
+    (yield* saved.read.pipe(orElseLogged('Not read: the calendars for mycal', () => []))).map((c) => [c.sourceId, c]),
+  )
 
   const eventsIn = (range: TimeRange, filter: CalendarFilter): Effect.Effect<CommandEvent[], StoreFailed> =>
     deps
@@ -225,7 +227,7 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
   }).pipe(Effect.withSpan('commandserver.open'))
   // Without the socket the command cannot reach MyCal, and MyCal itself works as before.
   yield* Effect.acquireRelease(open, (server) => Effect.sync(() => server.close())).pipe(
-    Effect.orElseSucceed(() => null),
+    orElseLogged('Not opened: the socket for mycal', () => null),
   )
 
   return {

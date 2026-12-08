@@ -7,6 +7,7 @@ import type { Desktop, MenuBarDay, MenuBarView } from './desktop'
 import { makeJsonFile } from './json-file'
 import type { TimeRange } from './providers/types'
 import { reported } from './services'
+import { orElseLogged } from './settle'
 
 const DEFAULT_PREFS: MenuBarPrefs = { hidden: [], allDay: false, use24Hour: true, days: 1 }
 /** The menu bar is shared with other apps: a long title is cut. */
@@ -119,7 +120,7 @@ export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(fu
   openEvent,
 }: Deps): Effect.fn.Return<MenuBarEvents, never, Scope.Scope> {
   const saved = makeJsonFile(file, MenuBarPrefsSchema, DEFAULT_PREFS)
-  let prefs = yield* saved.read.pipe(Effect.orElseSucceed(() => DEFAULT_PREFS))
+  let prefs = yield* saved.read.pipe(orElseLogged('Not read: the menu bar settings', () => DEFAULT_PREFS))
 
   const view = Effect.fn('menubarevents.view')(function* (
     filter: CalendarFilter = {},

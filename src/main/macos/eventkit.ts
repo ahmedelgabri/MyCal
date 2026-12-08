@@ -434,6 +434,7 @@ function eventKitIn(
               ...new Map(found.map((place) => [`${place.title}\n${place.subtitle}`, place])).values(),
             ]),
             // No suggestions is all that a search that fails or takes too long costs.
+            // oxlint-disable-next-line mycal/logged-ignore -- Offline, each letter typed would fail again.
             Effect.orElseSucceed((): MapPlace[] => []),
           )
         : Effect.succeed([]),

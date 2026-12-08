@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
-import { Data, Effect } from 'effect'
+import { Data, Effect, Logger } from 'effect'
 
-import { settleEach } from './settle'
+import { orElseLogged, settleEach } from './settle'
 
 class TwoFailed extends Data.TaggedError('TwoFailed')<{ message: string }> {}
 
@@ -19,4 +19,20 @@ describe('settleEach', () => {
       ])
     }),
   )
+})
+
+describe('orElseLogged', () => {
+  it.effect('gives the fallback for a failure, and says what was let go', () => {
+    const logged: string[] = []
+    const keep = Logger.layer([
+      Logger.make(({ logLevel, message }) => {
+        logged.push(`${logLevel}: ${String(message)}`)
+      }),
+    ])
+    return Effect.gen(function* () {
+      expect(yield* tenfoldExceptTwo(2).pipe(orElseLogged('Not counted: two', () => 0))).toBe(0)
+      expect(yield* tenfoldExceptTwo(3).pipe(orElseLogged('Not counted: three', () => 0))).toBe(30)
+      expect(logged).toEqual(['Warn: Not counted: two: two failed'])
+    }).pipe(Effect.provide(keep))
+  })
 })

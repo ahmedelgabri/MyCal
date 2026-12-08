@@ -908,6 +908,7 @@ function accountService(
     const rooms = yield* accessTokenFor(account).pipe(
       Effect.flatMap((token) => providers.google.listRooms(token)),
       // A list that cannot be read now is no list; the rooms the user added are offered instead.
+      // oxlint-disable-next-line mycal/logged-ignore -- Google refuses the list to an account outside a Workspace.
       Effect.orElseSucceed(() => null),
     )
     roomLists.set(account.id, { rooms, at: yield* Clock.currentTimeMillis })
@@ -1241,6 +1242,7 @@ function accountService(
           Effect.flatMap((token) => providers.google.freeAt(token, asking, span)),
           Effect.map((free) => new Set(free.keys())),
           // Not asked, as when offline: no answer to keep for anyone.
+          // oxlint-disable-next-line mycal/logged-ignore -- Offline is expected, and the suggestions say nothing then.
           Effect.orElseSucceed(() => null),
         )
         if (seen === null) everyAccountAnswered = false
@@ -1461,6 +1463,7 @@ function accountService(
             span,
           ),
         ),
+        // oxlint-disable-next-line mycal/logged-ignore -- As above: without an answer, the rooms are offered all the same.
         Effect.orElseSucceed(() => new Map<string, boolean>()),
       )
       return rooms.map((room): RoomSuggestion => {
