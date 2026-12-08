@@ -268,6 +268,37 @@ const typedFailure = {
   }),
 }
 
+/**
+ * Whether `node` is an object literal with a `log` property.
+ *
+ * @param {Ast & { properties?: (Ast & { key?: Ast })[] }} node
+ */
+const hasLog = (node) =>
+  node.type === 'ObjectExpression' && (node.properties ?? []).some((prop) => prop.key?.name === 'log')
+
+/** A failure that is let go still says so in problems.log, unless a comment says why it need not. */
+const loggedIgnore = {
+  meta: {
+    type: 'suggestion',
+    docs: { description: 'Require a `log` option on `Effect.ignore`.' },
+    schema: [],
+  },
+  /** @param {Context} context */
+  create: (context) => ({
+    /** @param {Ast} node */
+    MemberExpression(node) {
+      if (node.object?.name !== 'Effect' || node.property?.name !== 'ignore') return
+      const call = node.parent?.type === 'CallExpression' && node.parent.callee === node ? node.parent : undefined
+      if ((call?.arguments ?? []).some(hasLog)) return
+      context.report({
+        node,
+        message:
+          "Say what was let go: `Effect.ignore({ log: 'Warn' })` puts it in problems.log. Where nothing should be logged, disable this rule with the reason.",
+      })
+    },
+  }),
+}
+
 export default {
   meta: { name: 'mycal' },
   rules: {
@@ -278,6 +309,7 @@ export default {
     'no-orphan-doc': noOrphanDoc,
     'no-switch': noSwitch,
     'no-try': noTry,
+    'logged-ignore': loggedIgnore,
     'typed-failure': typedFailure,
   },
 }

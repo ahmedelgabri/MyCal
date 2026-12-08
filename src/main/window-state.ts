@@ -39,7 +39,9 @@ const stateOf = (win: BrowserWindow): WindowState => ({ bounds: win.getNormalBou
 
 /** Saves the window's state; failing to only means the default size at the next start. */
 const save = (file: string, state: WindowState): Effect.Effect<void> =>
-  Effect.tryPromise(async () => fs.writeFile(file, JSON.stringify(state))).pipe(Effect.ignore)
+  Effect.tryPromise(async () => fs.writeFile(file, JSON.stringify(state))).pipe(
+    Effect.ignore({ log: 'Warn', message: 'Not saved: the window size' }),
+  )
 
 const SETTLE_MS = 500
 

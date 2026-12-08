@@ -154,7 +154,9 @@ export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(fu
       prefs = next
       yield* Effect.forkDetach(refresh)
       // The choices still hold until MyCal quits; the window sends them again at its next start.
-      yield* Effect.forkDetach(Effect.ignore(saved.update(() => next)))
+      yield* Effect.forkDetach(
+        saved.update(() => next).pipe(Effect.ignore({ log: 'Warn', message: 'Not saved: the menu bar settings' })),
+      )
     }),
   }
 })

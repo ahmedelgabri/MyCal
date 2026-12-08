@@ -231,7 +231,10 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
   return {
     setCalendars: Effect.fn('commandserver.setCalendars')(function* (next) {
       calendars = new Map(next.map((c) => [c.sourceId, c]))
-      yield* Effect.ignore(saved.update(() => [...next]))
+      // The command still reads them until MyCal quits; the window sends them again at its next start.
+      yield* saved
+        .update(() => [...next])
+        .pipe(Effect.ignore({ log: 'Warn', message: 'Not saved: the calendars for mycal' }))
     }),
   }
 })

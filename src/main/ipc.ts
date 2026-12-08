@@ -319,11 +319,17 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
     if (quitting) return
     quitting = true
     event.preventDefault()
-    const sendWhatWaits = windowSent.pipe(Effect.andThen(writes.drain), Effect.timeout(QUIT_WAIT_MS), Effect.ignore)
+    // What is not sent in time waits for the next start, as the comment above says.
+    const sendWhatWaits = windowSent.pipe(
+      Effect.andThen(writes.drain),
+      Effect.timeout(QUIT_WAIT_MS),
+      Effect.ignore({ log: 'Warn', message: 'Not sent before quit: the changes that wait' }),
+    )
     // oxlint-disable-next-line eslint/no-restricted-properties -- This ends the runtime, and a fiber of the runtime cannot do that.
     void Effect.runPromise(
       Effect.promise(async () => runtime.runPromise(sendWhatWaits)).pipe(
         Effect.andThen(Scope.close(commandsScope, Exit.void)),
+        // oxlint-disable-next-line mycal/logged-ignore -- The runtime that logs is the one that ends here.
         Effect.andThen(runtime.disposeEffect.pipe(Effect.timeout(DISPOSE_WAIT_MS), Effect.ignore)),
         Effect.ensuring(Effect.sync(() => app.quit())),
       ),

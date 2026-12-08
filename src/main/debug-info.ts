@@ -48,6 +48,7 @@ export function createProblemLog(file: string, limit = 50, now: () => Date = () 
           writeFileSync(file, `${lines.join('\n')}\n`)
         }).pipe(
           // The report still has them until MyCal quits.
+          // oxlint-disable-next-line mycal/logged-ignore -- A log line here would come back to this file.
           Effect.ignore,
         ),
       )

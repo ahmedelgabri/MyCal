@@ -262,6 +262,7 @@
       "rules": {
         "mycal/named-effect": "error",
         "mycal/typed-failure": "error",
+        "mycal/logged-ignore": "error",
         "eslint/no-restricted-properties": [
           "error",
           { "property": "then", "message": "Wrap the Promise: `Effect.tryPromise`." },
@@ -312,6 +313,7 @@
         "mycal/no-await": "off",
         "mycal/named-effect": "off",
         "mycal/typed-failure": "off",
+        "mycal/logged-ignore": "off",
         "eslint/no-restricted-imports": "off",
         "eslint/no-restricted-properties": "off"
       }

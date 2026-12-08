@@ -28,6 +28,7 @@ export const known = <A>(run: () => A): Effect.Effect<A, ICloudError> =>
 
 /** Lets go of a response's body that MyCal does not read, so its connection is free again. */
 export const release = (response: Response): Effect.Effect<void> =>
+  // oxlint-disable-next-line mycal/logged-ignore -- MyCal is done with the body: a failure to cancel it changes nothing.
   Effect.ignore(Effect.tryPromise(async () => response.body?.cancel()))
 
 export const DAV = 'DAV:'
@@ -185,6 +186,7 @@ export const responseText = (response: Response, max = 24 * 1024 * 1024): Effect
         parts.push(decoder.decode())
         return parts.join('')
       }),
+    // oxlint-disable-next-line mycal/logged-ignore -- MyCal is done with the body: a failure to cancel it changes nothing.
     (reader) => Effect.ignore(Effect.tryPromise(async () => reader.cancel())),
   ).pipe(Effect.withSpan('dav.responseText'))
 }

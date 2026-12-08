@@ -1,17 +1,14 @@
-import fs from 'node:fs/promises'
+import { Clock, Effect, FiberSet, Schedule, type Scope } from 'effect'
 
-import { Clock, Effect, FiberSet, Option, Schedule, type Scope } from 'effect'
-
-import { StoreFailed } from '../shared/errors'
+import type { StoreFailed } from '../shared/errors'
 import { NotificationPrefsSchema, type CalendarEvent, type NotificationPrefs } from '../shared/types'
 import type { AccountFailure } from './accounts/service'
 import type { Desktop } from './desktop'
-import { readJson } from './json-file'
+import { makeJsonFile } from './json-file'
 import { makeNotifier } from './notifier'
 import type { TimeRange } from './providers/types'
 import { reminderText, type Reminder } from './reminders'
 import { reported } from './services'
-import { errorMessage } from './settle'
 
 /** The timers are also set again on this beat, as later alerts come within their reach. */
 const REPLAN_MS = 60_000
@@ -44,19 +41,6 @@ export interface Alerts {
   openEvent: (event: CalendarEvent) => void
 }
 
-/** The choices as saved; none, or ones MyCal cannot read, are the defaults. */
-const readPrefs = (file: string): Effect.Effect<NotificationPrefs> =>
-  readJson(file, NotificationPrefsSchema).pipe(
-    Effect.map(Option.getOrElse(() => DEFAULT_PREFS)),
-    Effect.orElseSucceed(() => DEFAULT_PREFS),
-  )
-
-const writePrefs = (file: string, prefs: NotificationPrefs): Effect.Effect<void, StoreFailed> =>
-  Effect.tryPromise({
-    try: async () => fs.writeFile(file, JSON.stringify(prefs)),
-    catch: (error) => new StoreFailed({ file, message: errorMessage(error) }),
-  })
-
 /**
  * Shows a macOS notification at each alert time of the events MyCal holds, from every calendar. The
  * timers, and the plan made again on a beat, end with `Scope`.
@@ -68,7 +52,9 @@ export const makeAlerts = Effect.fn('alerts.makeAlerts')(function* ({
   reread,
   onOpenEvent,
 }: Deps): Effect.fn.Return<Alerts, never, Scope.Scope> {
-  let prefs = yield* readPrefs(file)
+  const saved = makeJsonFile(file, NotificationPrefsSchema, DEFAULT_PREFS)
+  // None saved, or ones MyCal cannot read, are the defaults.
+  let prefs = yield* saved.read.pipe(Effect.orElseSucceed(() => DEFAULT_PREFS))
   // A click on a notification's button runs for as long as the alerts do.
   const clicked = yield* FiberSet.makeRuntime()
   let eventToShow: CalendarEvent | null = null
@@ -120,7 +106,9 @@ export const makeAlerts = Effect.fn('alerts.makeAlerts')(function* ({
       prefs = next
       yield* Effect.forkDetach(plan)
       // The choices still hold until MyCal quits; the window sends them again at its next start.
-      yield* Effect.forkDetach(Effect.ignore(writePrefs(file, next)))
+      yield* Effect.forkDetach(
+        saved.update(() => next).pipe(Effect.ignore({ log: 'Warn', message: 'Not saved: the alert settings' })),
+      )
     }),
     test() {
       desktop.notify({
