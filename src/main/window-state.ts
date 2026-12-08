@@ -1,9 +1,8 @@
 import fs from 'node:fs/promises'
 
-import { Effect, Option, Schema } from 'effect'
+import { Effect, FiberHandle, Option, Schema, Scope } from 'effect'
 import type { BrowserWindow, Rectangle } from 'electron'
 
-import { runLatest } from '../shared/run-latest'
 import { readJson } from './json-file'
 import { orElseLogged } from './settle'
 
@@ -49,16 +48,20 @@ const save = (file: string, state: WindowState): Effect.Effect<void> =>
 
 const SETTLE_MS = 500
 
-/** Saves the window's state once it has settled after a resize or a move, and once more on close. */
-export function trackWindowState(win: BrowserWindow, file: string): void {
-  // Each change starts the wait again; the close saves at once, in place of a wait that runs.
-  const saving = runLatest()
-  const saveSoon = (): void => {
-    saving(Effect.sleep(SETTLE_MS).pipe(Effect.andThen(Effect.suspend(() => save(file, stateOf(win))))))
-  }
-  win.on('resize', saveSoon)
-  win.on('move', saveSoon)
-  win.on('close', () => {
-    saving(save(file, stateOf(win)))
+/**
+ * Saves the window's state once it has settled after a resize or a move, and once more on close. The saves
+ * log as the effect that starts this does, so a failed one goes to problems.log also at quit.
+ */
+export const trackWindowState = (win: BrowserWindow, file: string): Effect.Effect<void> =>
+  // Each change starts the wait again; the close saves at once, in place of a wait that runs. The saves live
+  // as long as the window, which has no scope of its own.
+  Effect.map(FiberHandle.makeRuntime<never>().pipe(Scope.provide(Scope.makeUnsafe())), (saving) => {
+    const saveSoon = (): void => {
+      saving(Effect.sleep(SETTLE_MS).pipe(Effect.andThen(Effect.suspend(() => save(file, stateOf(win))))))
+    }
+    win.on('resize', saveSoon)
+    win.on('move', saveSoon)
+    win.on('close', () => {
+      saving(save(file, stateOf(win)))
+    })
   })
-}

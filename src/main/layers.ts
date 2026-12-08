@@ -17,7 +17,7 @@ import { createAccountStore, type Codec } from './accounts/store'
 import { makeAlerts } from './alerts'
 import { createBlockService, type BlockService, type Writer } from './block-service'
 import { createLinkStore } from './blocks'
-import { createProblemLog } from './debug-info'
+import type { ProblemLog } from './debug-info'
 import { openExternal, realDesktop, recordingDesktop } from './desktop'
 import { makeBlockEngine, type BlockEngine } from './engine/engine'
 import type { BlockIO } from './engine/io'
@@ -425,7 +425,7 @@ const menuBarLayer = Layer.effect(
 )
 
 /** Every service of the main process, each built once, with what it needs. Scoped ones end with the layer. */
-export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, StoreFailed> {
+export function mainLayer(testMode: TestMode | null, problems: ProblemLog): Layer.Layer<MainServices, StoreFailed> {
   // Test mode never uses the client built into this build: that one belongs to a real Google project.
   const googleClient = testMode ? testMode.googleClient : builtInGoogleClient()
   const base = Layer.mergeAll(
@@ -471,6 +471,6 @@ export function mainLayer(testMode: TestMode | null): Layer.Layer<MainServices, 
     // Every service is built with it, so fibers they start report to problems.log too.
     Layer.provideMerge(reportProblems),
     Layer.provideMerge(logProblems),
-    Layer.provideMerge(Layer.sync(Problems, () => createProblemLog(inProfile('problems.log')))),
+    Layer.provideMerge(Layer.succeed(Problems, problems)),
   )
 }

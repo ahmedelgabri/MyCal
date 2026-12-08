@@ -38,7 +38,7 @@ import { sameKey } from './blocks'
 import { setDockIcon } from './brand'
 import { makeCommandLine } from './command-line'
 import { serveCommands } from './command-server'
-import { debugReport } from './debug-info'
+import { debugReport, type ProblemLog } from './debug-info'
 import { isOldLink } from './engine/migrate'
 import { hashOf } from './engine/tag'
 import { openedLink } from './event-links'
@@ -63,7 +63,6 @@ import {
   Feeds,
   GoogleClientFile,
   MacHelper,
-  Problems,
   reported,
   SignIn,
   Signals,
@@ -143,10 +142,10 @@ const canWaitForICloud = (fields: EventFields): boolean =>
 export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   testMode: TestMode | null,
   openWindow: () => void,
+  problems: ProblemLog,
 ): Effect.fn.Return<void, StoreFailed> {
-  const runtime = ManagedRuntime.make(mainLayer(testMode))
+  const runtime = ManagedRuntime.make(mainLayer(testMode, problems))
   const services = yield* runtime.contextEffect
-  const problems = Context.get(services, Problems)
   const signals = Context.get(services, Signals)
   const eventStore = Context.get(services, EventDb)
   const googleClient = Context.get(services, GoogleClientFile)

@@ -1,15 +1,17 @@
 import os from 'node:os'
 import path from 'node:path'
 
-import { Effect, Fiber } from 'effect'
+import { Effect, Fiber, Layer } from 'effect'
 import { app, BrowserWindow, nativeTheme, screen } from 'electron'
 
 import { setDockMenu, showDockIcon, showMenuBarIcon } from './brand'
+import { createProblemLog } from './debug-info'
 import { openExternal as openOutside } from './desktop'
 import { openedLink } from './event-links'
 import { openedFile } from './import-files'
 import { registerIpc } from './ipc'
 import { installMenu, menuBar } from './menu'
+import { logProblems, Problems } from './services'
 import { blockRemoteFetch, readTestMode } from './test-mode'
 import { fitToDisplays, loadWindowState, trackWindowState } from './window-state'
 
@@ -24,10 +26,17 @@ if (testMode) {
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 }
 
+// One log for the main process: what this file runs before the app's runtime is there, and after it ended
+// at quit, goes to problems.log too.
+const problems = createProblemLog(path.join(app.getPath('userData'), 'problems.log'))
+const logged = Layer.provide(logProblems, Layer.succeed(Problems, problems))
+/** Runs an effect of this file. What it logs goes to problems.log. */
+const run = async <A, E>(effect: Effect.Effect<A, E>): Promise<A> =>
+  Effect.runPromise(effect.pipe(Effect.provide(logged)))
+
 /** Links leave the app through the default browser, except in tests, where nothing may open outside. */
 function openExternal(url: string): void {
-  if (testMode === null)
-    void Effect.runPromise(openOutside(url).pipe(Effect.ignore({ log: 'Warn', message: 'Not opened: a link' })))
+  if (testMode === null) void run(openOutside(url).pipe(Effect.ignore({ log: 'Warn', message: 'Not opened: a link' })))
 }
 
 function isSafeExternalUrl(url: string): boolean {
@@ -77,7 +86,7 @@ const createWindow = Effect.gen(function* () {
 
   // MyCal always opens maximized; the remembered bounds are where the window goes when un-maximized.
   if (testMode === null) win.maximize()
-  trackWindowState(win, stateFile)
+  yield* trackWindowState(win, stateFile)
 
   // oxlint-disable-next-line node/no-process-env -- electron-vite passes its dev server URL only this way.
   const devUrl = process.env['ELECTRON_RENDERER_URL']
@@ -93,6 +102,7 @@ let creating: Fiber.Fiber<void> | undefined
 const newWindow = Effect.suspend(() => {
   creating ??= Effect.runFork(
     createWindow.pipe(
+      Effect.provide(logged),
       Effect.ensuring(
         Effect.sync(() => {
           creating = undefined
@@ -107,14 +117,14 @@ const newWindow = Effect.suspend(() => {
 function openWindow(): void {
   // Back from the menu bar after ⌘Q, MyCal is in the Dock again.
   if (app.dock?.isVisible() === false)
-    void Effect.runPromise(
+    void run(
       Effect.tryPromise(async () => app.dock?.show()).pipe(
         Effect.ignore({ log: 'Warn', message: 'Not shown: the Dock icon' }),
       ),
     )
   const [win] = BrowserWindow.getAllWindows()
   if (!win) {
-    void Effect.runPromise(newWindow)
+    void run(newWindow)
     return
   }
   if (win.isMinimized()) win.restore()
@@ -142,7 +152,7 @@ app.on('open-url', (event, url) => {
 const start = Effect.gen(function* () {
   // oxlint-disable-next-line mycal/no-effect-promise -- `whenReady` does not reject.
   yield* Effect.promise(async () => app.whenReady())
-  yield* registerIpc(testMode, openWindow)
+  yield* registerIpc(testMode, openWindow, problems)
   installMenu()
   // "About MyCal" shows MyCal's version; under `pnpm dev` it would show Electron's.
   app.setAboutPanelOptions({ applicationName: 'MyCal', applicationVersion: app.getVersion() })
@@ -159,7 +169,7 @@ const start = Effect.gen(function* () {
 }).pipe(Effect.withSpan('main.start'))
 
 // Not awaited: Electron fires `ready` only after the entry module finishes evaluating.
-void Effect.runPromise(start)
+void run(start)
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

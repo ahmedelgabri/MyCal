@@ -22,7 +22,7 @@ MyCal is written with [Effect](https://effect.website) 4, in the main process an
 - **A `throw` is a defect** and fills `problems.log`; a check on input fails with a typed error such as `InvalidInput`. The exception is the iCloud code inside `known(…)` (`src/main/providers/icloud/dav.ts`), which turns a thrown typed error back into a failure.
 
 - **A fiber that no one waits for logs nothing when it fails.** In the window, `run`, `fork` and `promised` (`src/renderer/dom-effects.ts`) send a failure to problems.log; a fiber forked into a scope with `Effect.forkIn` needs `reported` itself.
-- **A log outside the runtime goes to the console,** not to problems.log. In the main process, only `src/main/index.ts` runs effects before the runtime is there.
+- **A log outside the runtime goes to the console,** not to problems.log. In the main process, only `src/main/index.ts` runs effects outside the runtime: before it is there, and at quit after it ended. Its `run` gives them the same problems.log, so start them with `run`, and make what they start, such as the window's saves, from an effect `run` started.
 
 ### Answers from outside
 
