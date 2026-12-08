@@ -1,0 +1,80 @@
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
+import { describe, expect, it } from '@effect/vitest'
+import { Effect, type Scope } from 'effect'
+import { TestClock } from 'effect/testing'
+
+import type { CalendarEvent, MenuBarPrefs } from '../shared/types'
+import type { Desktop } from './desktop'
+import { makeMenuBarEvents, type MenuBarEvents } from './menu-bar-events'
+
+const WORK = 'google:me@example.com/work'
+const HOME = 'google:me@example.com/home'
+const HOLIDAYS = 'google:me@example.com/holidays'
+
+const NOW = Date.UTC(2026, 10, 18, 12)
+const event = (id: string, sourceId: string, minutes: number): CalendarEvent => ({
+  id,
+  sourceId,
+  title: id,
+  start: new Date(NOW + minutes * 60_000).toISOString(),
+  end: new Date(NOW + (minutes + 15) * 60_000).toISOString(),
+  allDay: false,
+  busy: true,
+  recurring: false,
+  editable: true,
+})
+// The soonest is on the calendar the menu bar hides.
+const EVENTS = [event('holiday', HOLIDAYS, 10), event('work', WORK, 20), event('home', HOME, 30)]
+
+const nothing = (): void => {
+  // The test reads the view; nothing shows or opens.
+}
+const desktop: Desktop = {
+  notify: nothing,
+  copy: () => Effect.void,
+  open: () => Effect.void,
+  runAsAdmin: () => Effect.void,
+  showInMenuBar: nothing,
+}
+
+const menuBarHiding = (hidden: string[]): Effect.Effect<MenuBarEvents, never, Scope.Scope> =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(NOW)
+    const dir = yield* Effect.promise(async () => mkdtemp(path.join(tmpdir(), 'mycal-menu-bar-')))
+    const file = path.join(dir, 'menu-bar.json')
+    const prefs: MenuBarPrefs = { hidden, allDay: false, use24Hour: true, days: 1 }
+    yield* Effect.promise(async () => writeFile(file, JSON.stringify(prefs)))
+    return yield* makeMenuBarEvents({
+      file,
+      desktop,
+      heldEvents: () => Effect.succeed(EVENTS),
+      openEvent: nothing,
+    })
+  })
+
+describe('menu bar view', () => {
+  it.effect('leaves out the calendars it hides, and those a request skips', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const menuBar = yield* menuBarHiding([HOLIDAYS])
+        expect((yield* menuBar.view()).next?.id).toBe('work')
+        expect((yield* menuBar.view({ skip: new Set([WORK]) })).next?.id).toBe('home')
+      }),
+    ),
+  )
+
+  it.effect('shows the calendars a request names, also one it hides', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const menuBar = yield* menuBarHiding([HOLIDAYS])
+        expect((yield* menuBar.view({ only: new Set([HOLIDAYS, HOME]) })).next?.id).toBe('holiday')
+        expect((yield* menuBar.view({ only: new Set([HOLIDAYS, HOME]), skip: new Set([HOLIDAYS]) })).next?.id).toBe(
+          'home',
+        )
+      }),
+    ),
+  )
+})

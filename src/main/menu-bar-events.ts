@@ -88,11 +88,7 @@ function menuBarView(
   prefs: MenuBarPrefs,
   time: (ms: number) => string,
 ): MenuBarView {
-  const once = listed(
-    events.filter(
-      (event) => !prefs.hidden.includes(event.sourceId) && (prefs.allDay || !event.allDay) && timeMs(event.end) > now,
-    ),
-  )
+  const once = listed(events.filter((event) => (prefs.allDay || !event.allDay) && timeMs(event.end) > now))
   const days = Array.from({ length: prefs.days }, (_, at): MenuBarDay => {
     const { start, end } = dayAfter(now, at)
     const from = at === 0 ? now : start.getTime()
@@ -135,13 +131,10 @@ export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(fu
       hour12: !prefs.use24Hour,
     })
     const format = (ms: number): string => time.format(ms)
-    // Calendars named in `only` show even when the menu bar hides them.
-    return menuBarView(
-      held.filter(passes(filter)),
-      now,
-      filter.only === undefined ? prefs : { ...prefs, hidden: [] },
-      format,
-    )
+    // The calendars the menu bar hides are skipped, but a request that names its own shows those.
+    const shown: CalendarFilter =
+      filter.only === undefined ? { skip: new Set([...prefs.hidden, ...(filter.skip ?? [])]) } : filter
+    return menuBarView(held.filter(passes(shown)), now, prefs, format)
   })
   // The held events could not be read; what shows stays until the next minute.
   const refresh = reported(
