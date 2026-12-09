@@ -134,6 +134,7 @@ export function withoutRange(held: Held[], range: { start: number; end: number }
 /** When the oldest part of `range` was fetched, or null if the held ranges leave a gap in it. */
 export function oldestFetch(held: Held[], range: { start: number; end: number }): number | null {
   const inside = held.filter((piece) => piece.start < range.end && piece.end > range.start)
+  if (inside.length === 0) return null
   let reached = range.start
   for (const piece of inside.toSorted((a, b) => a.start - b.start)) {
     if (piece.start > reached) return null
@@ -211,6 +212,16 @@ const tables = (sql: SqlClient.SqlClient): Effect.Effect<void, SqlError> =>
     { discard: true },
   )
 
+/** Indexes that avoid full table scans on `held` lookups and tagged-block inventory queries. */
+const indexes = (sql: SqlClient.SqlClient): Effect.Effect<void, SqlError> =>
+  Effect.all(
+    [
+      sql`CREATE INDEX IF NOT EXISTS held_by_source ON held (source_id)`,
+      sql`CREATE INDEX IF NOT EXISTS events_tagged ON events (source_id, id) WHERE json_extract(data, '$.tag') IS NOT NULL`,
+    ],
+    { discard: true },
+  )
+
 /** SQLite's own words for what went wrong; the client and the migrator wrap them in errors of their own. */
 const sqliteText = (error: unknown): string =>
   error instanceof Error && error.cause !== undefined ? sqliteText(error.cause) : errorMessage(error)
@@ -224,7 +235,11 @@ export const openEventStore = (file: string): Effect.Effect<EventStore, StoreFai
   return Effect.gen(function* () {
     const sql = yield* SqliteClient.make({ filename: file })
     yield* SqliteMigrator.run({
-      loader: SqliteMigrator.fromRecord({ '1_tables': tables(sql), '2_blocks': blockTables(sql) }),
+      loader: SqliteMigrator.fromRecord({
+        '1_tables': tables(sql),
+        '2_blocks': blockTables(sql),
+        '3_indexes': indexes(sql),
+      }),
     }).pipe(Effect.provideService(SqlClient.SqlClient, sql))
     return storeOn(sql, failed)
   }).pipe(Effect.provide(Reactivity.layer), Effect.mapError(failed), Effect.withSpan('eventstore.open'))
@@ -409,7 +424,8 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
                     }))
             const rows = [...events, ...kept]
               .map((event) => ({ event, start: timeMs(event.start), data: JSON.stringify(event) }))
-              .toSorted((a, b) => a.start - b.start || a.event.id.localeCompare(b.event.id))
+              // Match SQLite's binary `ORDER BY start_ms, id` so unchanged events never trigger false diffs.
+              .toSorted((a, b) => a.start - b.start || (a.event.id < b.event.id ? -1 : a.event.id > b.event.id ? 1 : 0))
             yield* sql`DELETE FROM events WHERE source_id = ${sourceId} AND start_ms < ${within.end} AND end_ms > ${within.start}`
             yield* Effect.forEach(rows, (row) => insertEvent(sourceId, row.event, row.data), { discard: true })
             yield* holdRange(sourceId, within, fetchedAt)
@@ -426,8 +442,10 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
             if (delta.names.length > 0) {
               yield* Effect.forEach(
                 delta.names,
+                // Range comparison uses the (source_id, id) primary key B-tree ('/' is 0x2f, '0' is 0x30).
                 (name) => sql`
-            DELETE FROM events WHERE source_id = ${sourceId} AND (id = ${name} OR instr(id, ${`${name}/`}) = 1)
+            DELETE FROM events
+            WHERE source_id = ${sourceId} AND (id = ${name} OR (id >= ${`${name}/`} AND id < ${`${name}0`}))
           `,
                 { discard: true },
               )
@@ -587,7 +605,8 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
 
     updateFeed: (sourceId, { title, color, secretUrl, text, fetchedAt }) =>
       stored(
-        sql`UPDATE feeds SET title = coalesce(${title ?? null}, title), color = coalesce(${color ?? null}, color),
+        sql`UPDATE feeds SET title = coalesce(${title ?? null}, title),
+              color = CASE WHEN ${color === undefined ? 0 : 1} = 1 THEN ${color ?? null} ELSE color END,
               secret_url = coalesce(${secretUrl ?? null}, secret_url), text = coalesce(${text ?? null}, text),
               fetched_at = coalesce(${fetchedAt ?? null}, fetched_at)
             WHERE source_id = ${sourceId} RETURNING source_id`.pipe(Effect.map((rows) => rows.length > 0)),

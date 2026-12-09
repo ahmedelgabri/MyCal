@@ -14,7 +14,7 @@ import {
 import { startMs } from '../../shared/event-time'
 import type { CalendarEvent, CalendarFeed, EventsResult, FeedPreview } from '../../shared/types'
 import type { Codec } from '../accounts/store'
-import type { TimeRange } from '../providers/types'
+import { readCappedText, type TimeRange } from '../providers/types'
 import { errorMessage } from '../settle'
 import type { EventStore, FeedRow, StoredFeed } from '../store/event-store'
 import { parseFeed, type ParsedFeed } from './ics'
@@ -23,6 +23,7 @@ const FETCH_TIMEOUT_MS = 30_000
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000
 /** A feed larger than this is not a calendar a person keeps. */
 const MAX_BYTES = 25 * 1024 * 1024
+const MAX_REDIRECTS = 5
 const GONE = 'That calendar is no longer in MyCal.'
 
 export interface FeedService {
@@ -61,33 +62,57 @@ const feedUrl = (link: string): Effect.Effect<URL, InvalidInput> =>
     const text = link.trim().replace(/^webcal:\/\//iu, 'https://')
     if (!URL.canParse(text)) return Effect.fail(new InvalidInput({ message: 'That is not a link.' }))
     const url = new URL(text)
-    return url.protocol === 'https:'
-      ? Effect.succeed(url)
-      : Effect.fail(new InvalidInput({ message: 'MyCal only reads calendars from https links.' }))
+    if (url.protocol !== 'https:')
+      return Effect.fail(new InvalidInput({ message: 'MyCal only reads calendars from https links.' }))
+    if (url.username !== '' || url.password !== '')
+      return Effect.fail(new InvalidInput({ message: 'MyCal does not accept credentials in a calendar link.' }))
+    return Effect.succeed(url)
   })
 
 /** What fetching a feed can fail with. */
 export type FetchError = ApiError | Offline | BadAnswer | TimedOut
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+
 /**
- * The text at a feed's link. One request reads the answer and its body, so the time limit, which
- * interrupts it, also stops a body that is still coming.
+ * The text at a feed's link. Follows redirects manually so every hop stays on https, and streams with a
+ * byte limit so oversized responses stop early.
  */
-export const fetchFeed = (url: URL): Effect.Effect<string, FetchError> =>
-  Effect.gen(function* () {
-    const answer = yield* Effect.tryPromise({
-      try: async (signal) => {
-        const res = await fetch(url, { headers: { Accept: 'text/calendar' }, signal })
-        return res.ok ? { status: res.status, text: await res.text() } : { status: res.status, text: undefined }
-      },
+export const fetchFeed = (url: URL): Effect.Effect<string, FetchError> => {
+  const step = Effect.fn('feeds.fetchStep')(function* (
+    target: URL,
+    redirects: number,
+  ): Effect.fn.Return<string, FetchError> {
+    if (redirects > MAX_REDIRECTS)
+      return yield* new BadAnswer({ message: 'The calendar link redirected too many times.' })
+    const res = yield* Effect.tryPromise({
+      try: async (signal) => fetch(target, { headers: { Accept: 'text/calendar' }, redirect: 'manual', signal }),
       catch: (error) => new Offline({ message: errorMessage(error) }),
     })
-    if (answer.text === undefined)
-      return yield* new ApiError({ status: answer.status, message: `The link answered ${answer.status}.` })
-    if (answer.text.length > MAX_BYTES)
-      return yield* new BadAnswer({ message: 'The calendar at that link is too large.' })
-    return answer.text
-  }).pipe(
+    if (REDIRECT_STATUSES.has(res.status)) {
+      // oxlint-disable-next-line mycal/logged-ignore -- Releasing a redirect body has no effect if it fails.
+      yield* Effect.ignore(Effect.tryPromise(async () => res.body?.cancel()))
+      const location = res.headers.get('location')
+      if (location === null || !URL.canParse(location, target)) {
+        return yield* new BadAnswer({ message: 'The calendar link redirected to an invalid address.' })
+      }
+      const next = yield* feedUrl(new URL(location, target).toString()).pipe(
+        Effect.mapError((error) => new BadAnswer({ message: error.message })),
+      )
+      return yield* step(next, redirects + 1)
+    }
+    if (!res.ok) {
+      // oxlint-disable-next-line mycal/logged-ignore -- Releasing an error body has no effect if it fails.
+      yield* Effect.ignore(Effect.tryPromise(async () => res.body?.cancel()))
+      return yield* new ApiError({ status: res.status, message: `The link answered ${res.status}.` })
+    }
+    return yield* readCappedText(res, {
+      maxBytes: MAX_BYTES,
+      tooLarge: () => new BadAnswer({ message: 'The calendar at that link is too large.' }),
+      interrupted: (error) => new Offline({ message: errorMessage(error) }),
+    })
+  })
+  return step(url, 0).pipe(
     Effect.timeoutOrElse({
       duration: FETCH_TIMEOUT_MS,
       orElse: () =>
@@ -95,6 +120,7 @@ export const fetchFeed = (url: URL): Effect.Effect<string, FetchError> =>
     }),
     Effect.withSpan('feeds.fetchFeed'),
   )
+}
 
 /** Reads a feed's text. A text that is no calendar, such as a sign-in page, is a bad answer. */
 const readFeed = (text: string): Effect.Effect<ParsedFeed, BadAnswer> =>
@@ -127,6 +153,7 @@ export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
   // Reading a feed's text takes a moment for a large calendar, so each text is read once, until a fetch changes it.
   const parsed = new Map<string, { fetchedAt: number; feed: ParsedFeed }>()
   const errors = new Map<string, string>()
+  const removed = new Set<string>()
 
   const parsedOf = ({ sourceId, fetchedAt }: FeedRow): Effect.Effect<ParsedFeed, BadAnswer | StoreFailed> =>
     Effect.suspend(() => {
@@ -165,15 +192,24 @@ export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
     Effect.gen(function* () {
       const text = yield* fetchFeed(yield* urlOf(feed))
       // Not a calendar, such as a sign-in page: keep what is there and say so.
-      yield* readFeed(text)
+      const calendar = yield* readFeed(text)
+      if (removed.has(feed.sourceId)) return false
       errors.delete(feed.sourceId)
-      if (text === (yield* store.feedText(feed.sourceId))) return false
+      if (text === (yield* store.feedText(feed.sourceId))) {
+        parsed.set(feed.sourceId, { fetchedAt: feed.fetchedAt, feed: calendar })
+        return false
+      }
       // Only the text: the user may have renamed or removed the calendar while it was fetched.
-      return yield* store.updateFeed(feed.sourceId, { text, fetchedAt: yield* Clock.currentTimeMillis })
+      const fetchedAt = yield* Clock.currentTimeMillis
+      const updated = yield* store.updateFeed(feed.sourceId, { text, fetchedAt })
+      if (updated) parsed.set(feed.sourceId, { fetchedAt, feed: calendar })
+      return updated
     }).pipe(
       Effect.catchCause((cause) => {
-        const error = Cause.squash(cause)
-        errors.set(feed.sourceId, error instanceof Offline ? NO_CONNECTION : errorMessage(error))
+        if (!removed.has(feed.sourceId)) {
+          const error = Cause.squash(cause)
+          errors.set(feed.sourceId, error instanceof Offline ? NO_CONNECTION : errorMessage(error))
+        }
         return Effect.succeed(false)
       }),
       Effect.withSpan('feeds.fetchAgain'),
@@ -202,22 +238,28 @@ export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
   const ready = yield* Effect.forkScoped(relist)
 
   return {
-    list: () => Fiber.join(ready).pipe(Effect.map(() => listed)),
+    list: () =>
+      Fiber.join(ready).pipe(
+        Effect.catch(() => relist),
+        Effect.map(() => listed),
+      ),
 
     add: Effect.fn('feeds.add')(function* (link, title) {
       const url = yield* feedUrl(link)
       const text = yield* fetchFeed(url)
       // Read before it is kept, also when the user gave a name: a text that is no calendar is refused here.
       const calendar = yield* readFeed(text)
+      const fetchedAt = yield* Clock.currentTimeMillis
       const feed: StoredFeed = {
         sourceId: `ics:${randomUUID()}`,
         title: title.trim() || (calendar.name ?? url.host),
         color: null,
         secretUrl: yield* codec.encrypt(url.toString()),
         text,
-        fetchedAt: yield* Clock.currentTimeMillis,
+        fetchedAt,
       }
       yield* store.saveFeed(feed)
+      parsed.set(feed.sourceId, { fetchedAt, feed: calendar })
       yield* relist
       return yield* shown(feed)
     }),
@@ -234,7 +276,10 @@ export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
     }),
 
     remove: (sourceId) =>
-      store.removeFeed(sourceId).pipe(
+      Effect.sync(() => {
+        removed.add(sourceId)
+      }).pipe(
+        Effect.andThen(store.removeFeed(sourceId)),
         Effect.andThen(
           Effect.sync(() => {
             parsed.delete(sourceId)

@@ -69,6 +69,21 @@ describe('fetching a link', () => {
       expect(signals.map((signal) => signal.aborted)).toEqual([true])
     }),
   )
+
+  it.effect('follows https redirects and refuses a redirect to plain http', () =>
+    Effect.gen(function* () {
+      vi.stubGlobal('fetch', async (url: URL) =>
+        url.pathname === '/moved'
+          ? new Response(null, { status: 302, headers: { location: 'https://calendars.example/final' } })
+          : url.pathname === '/downgrade'
+            ? new Response(null, { status: 302, headers: { location: 'http://calendars.example/plain' } })
+            : new Response(calendarText('Redirected')),
+      )
+      expect(yield* fetchFeed(new URL('https://calendars.example/moved'))).toContain('Redirected')
+      const refused = yield* Effect.flip(fetchFeed(new URL('https://calendars.example/downgrade')))
+      expect(refused.message).toContain('https links')
+    }),
+  )
 })
 
 const calendarText = (name: string): string =>

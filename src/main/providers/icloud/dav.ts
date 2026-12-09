@@ -2,6 +2,7 @@ import { DOMParser } from '@xmldom/xmldom'
 import { Effect } from 'effect'
 
 import { ApiError, BadAnswer, NotSupported, Offline } from '../../../shared/errors'
+import { readCappedText } from '../types'
 
 type XmlElement = ReturnType<DOMParser['parseFromString']>['documentElement']
 interface DavResponse {
@@ -162,34 +163,13 @@ function addProps(props: Map<string, XmlElement>, prop: XmlElement): void {
 }
 
 /** A response's text, read to its end, and refused when it is longer than `max` bytes. */
-export const responseText = (response: Response, max = 24 * 1024 * 1024): Effect.Effect<string, DavError> => {
-  const { body } = response
-  if (!body) return Effect.succeed('')
-  return Effect.acquireUseRelease(
-    Effect.sync(() => body.getReader()),
-    (reader) =>
-      Effect.gen(function* () {
-        const decoder = new TextDecoder('utf-8', { fatal: true })
-        const parts: string[] = []
-        let bytes = 0
-        // A stream is read in order, one part after the other.
-        for (;;) {
-          const next = yield* Effect.tryPromise({
-            try: async () => reader.read(),
-            catch: () => new Offline({ message: 'The iCloud response was interrupted.' }),
-          })
-          if (next.done) break
-          bytes += next.value.byteLength
-          if (bytes > max) return yield* invalid()
-          parts.push(yield* Effect.try({ try: () => decoder.decode(next.value, { stream: true }), catch: invalid }))
-        }
-        parts.push(yield* Effect.try({ try: () => decoder.decode(), catch: invalid }))
-        return parts.join('')
-      }),
-    // oxlint-disable-next-line mycal/logged-ignore -- MyCal is done with the body: a failure to cancel it changes nothing.
-    (reader) => Effect.ignore(Effect.tryPromise(async () => reader.cancel())),
-  ).pipe(Effect.withSpan('dav.responseText'))
-}
+export const responseText = (response: Response, max = 24 * 1024 * 1024): Effect.Effect<string, DavError> =>
+  readCappedText(response, {
+    maxBytes: max,
+    tooLarge: invalid,
+    interrupted: () => new Offline({ message: 'The iCloud response was interrupted.' }),
+    fatal: true,
+  })
 
 const propKey = (ns: string | null, name: string | null): string => `${ns}|${name}`
 

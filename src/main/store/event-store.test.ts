@@ -202,8 +202,18 @@ describe('event store', () => {
       expect(db.prepare('SELECT migration_id, name FROM effect_sql_migrations').all()).toEqual([
         { migration_id: 1, name: 'tables' },
         { migration_id: 2, name: 'blocks' },
+        { migration_id: 3, name: 'indexes' },
       ])
       db.close()
+    }),
+  )
+
+  it.effect('reports unchanged when same-start events have mixed-case IDs', () =>
+    Effect.gen(function* () {
+      const store = yield* openEventStore(':memory:')
+      const sameStart = [event('a', 9, 10), event('B', 9, 10)]
+      expect(yield* store.write('acc/cal', day, sameStart, 100)).toBe(true)
+      expect(yield* store.write('acc/cal', day, sameStart, 200)).toBe(false)
     }),
   )
 

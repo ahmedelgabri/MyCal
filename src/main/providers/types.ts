@@ -233,6 +233,43 @@ export const fetchAnswer = (url: string | URL, init: RequestInit): Effect.Effect
 export const textOf = (res: Response): Effect.Effect<string, Offline> =>
   Effect.tryPromise({ try: async () => res.text(), catch: offline })
 
+/**
+ * Streams a response body as UTF-8 text up to `maxBytes`. Cancels the stream immediately if the limit is
+ * exceeded or the effect is interrupted, preventing unbounded memory use from oversized responses.
+ */
+export const readCappedText = (
+  response: Response,
+  options: { maxBytes: number; tooLarge: () => BadAnswer; interrupted: (error: unknown) => Offline; fatal?: boolean },
+): Effect.Effect<string, Offline | BadAnswer> => {
+  const { body } = response
+  if (!body) return Effect.succeed('')
+  return Effect.acquireUseRelease(
+    Effect.sync(() => body.getReader()),
+    (reader) =>
+      Effect.gen(function* () {
+        const decoder = new TextDecoder('utf-8', { fatal: options.fatal ?? false })
+        const parts: string[] = []
+        let bytes = 0
+        for (;;) {
+          const next = yield* Effect.tryPromise({
+            try: async () => reader.read(),
+            catch: options.interrupted,
+          })
+          if (next.done) break
+          bytes += next.value.byteLength
+          if (bytes > options.maxBytes) return yield* options.tooLarge()
+          parts.push(
+            yield* Effect.try({ try: () => decoder.decode(next.value, { stream: true }), catch: options.tooLarge }),
+          )
+        }
+        parts.push(yield* Effect.try({ try: () => decoder.decode(), catch: options.tooLarge }))
+        return parts.join('')
+      }),
+    // oxlint-disable-next-line mycal/logged-ignore -- MyCal is done with the body: a failure to cancel it changes nothing.
+    (reader) => Effect.ignore(Effect.tryPromise(async () => reader.cancel())),
+  ).pipe(Effect.withSpan('providers.readCappedText'))
+}
+
 /** A refused request as an error, with the provider's own explanation. */
 export const refusal = (res: Response): Effect.Effect<never, ApiError | Offline> =>
   textOf(res).pipe(
