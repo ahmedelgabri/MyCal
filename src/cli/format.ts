@@ -3,6 +3,17 @@ import type { CommandEvent, ListedCalendar } from '../shared/commands'
 const pad = (n: number): string => String(n).padStart(2, '0')
 const dateText = (day: Date): string => `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
 
+/** Removes terminal escape sequences and control characters from untrusted event text before printing. */
+// oxlint-disable-next-line no-control-regex -- Stripping ANSI escapes and C0/C1 control characters needs control ranges.
+const ANSI_ESCAPE = /\u001B(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001B]*(?:\u0007|\u001B\\)|[@-Z\\-_])/gu
+// oxlint-disable-next-line no-control-regex -- Stripping C0/C1 control characters needs control ranges.
+const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/gu
+const safeText = (text: string): string =>
+  text
+    .replaceAll(ANSI_ESCAPE, '')
+    .replaceAll(/[\r\n\t]+/gu, ' ')
+    .replaceAll(CONTROLS, '')
+
 export const plusDays = (day: Date, days: number): Date =>
   new Date(day.getFullYear(), day.getMonth(), day.getDate() + days)
 
@@ -44,15 +55,18 @@ function columns(rows: readonly (readonly Cell[])[], colored: boolean): (row: re
 }
 
 const clock = (iso: string): string => iso.slice(11, 16)
-const calendarCell = (event: CommandEvent): Cell => ({ text: event.calendar, color: event.calendarColor })
+const calendarCell = (event: CommandEvent): Cell => ({
+  text: safeText(event.calendar),
+  color: event.calendarColor,
+})
 const timeCell = (event: CommandEvent): Cell => ({
   text: event.allDay ? 'All day' : `${clock(event.start)}–${clock(event.end)}`,
 })
 const eventRow = (event: CommandEvent): Cell[] => [
   calendarCell(event),
   timeCell(event),
-  { text: event.title },
-  { text: event.location ?? '' },
+  { text: safeText(event.title) },
+  { text: safeText(event.location ?? '') },
 ]
 
 /**
@@ -80,8 +94,8 @@ export function nextRow(event: CommandEvent, startsIn: string, colored: boolean)
     calendarCell(event),
     timeCell(event),
     { text: startsIn },
-    { text: event.title },
-    { text: event.location ?? '' },
+    { text: safeText(event.title) },
+    { text: safeText(event.location ?? '') },
   ]
   return `${columns([row], colored)(row)}\n`
 }
@@ -89,9 +103,9 @@ export function nextRow(event: CommandEvent, startsIn: string, colored: boolean)
 /** The calendars as a table: name on its color, account and ID. */
 export function calendarTable(calendars: readonly ListedCalendar[], colored: boolean): string {
   const rows = calendars.map((calendar) => [
-    { text: calendar.title, color: calendar.color },
-    { text: calendar.account ?? '' },
-    { text: calendar.calendarId },
+    { text: safeText(calendar.title), color: calendar.color },
+    { text: safeText(calendar.account ?? '') },
+    { text: safeText(calendar.calendarId) },
   ])
   const line = columns(rows, colored)
   return rows.map((row) => `${line(row)}\n`).join('')

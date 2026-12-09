@@ -27,6 +27,8 @@ import { errorMessage, orElseLogged } from './settle'
 
 /** A request is one short line; anything longer is no request from `mycal`. */
 const MAX_REQUEST_BYTES = 64 * 1024
+/** A client that connects and never sends a line is dropped after this long. */
+const REQUEST_TIMEOUT = '10 seconds'
 
 interface Deps {
   /** Where the socket is, in the profile folder. */
@@ -111,25 +113,37 @@ const failed = (error: string): CommandAnswer => ({ ok: false, error })
 const firstLine = (socket: net.Socket): Effect.Effect<string, string> =>
   Effect.callback<string, string>((resume) => {
     let text = ''
-    const done = (line: string): void => {
-      socket.removeAllListeners('data')
-      resume(Effect.succeed(line))
+    const detach = (): void => {
+      socket.off('data', onData)
+      socket.off('end', onEnd)
     }
-    socket.setEncoding('utf8')
-    socket.on('data', (chunk: string) => {
+    const onData = (chunk: string): void => {
       text += chunk
       const end = text.indexOf('\n')
       if (end !== -1) {
-        done(text.slice(0, end))
+        detach()
+        resume(Effect.succeed(text.slice(0, end)))
         return
       }
-      if (text.length > MAX_REQUEST_BYTES) resume(Effect.fail('The request is too long.'))
-    })
-    socket.once('end', () => {
-      done(text)
-    })
-    socket.once('error', (error) => {
+      if (text.length > MAX_REQUEST_BYTES) {
+        socket.pause()
+        detach()
+        resume(Effect.fail('The request is too long.'))
+      }
+    }
+    const onEnd = (): void => {
+      detach()
+      resume(Effect.succeed(text))
+    }
+    socket.setEncoding('utf8')
+    socket.on('data', onData)
+    socket.once('end', onEnd)
+    socket.on('error', (error) => {
+      detach()
       resume(Effect.fail(error.message))
+    })
+    return Effect.sync(() => {
+      socket.destroy()
     })
   })
 
@@ -201,10 +215,23 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
 
   const serve = (socket: net.Socket): Effect.Effect<void> =>
     firstLine(socket).pipe(
+      Effect.timeoutOrElse({
+        duration: REQUEST_TIMEOUT,
+        orElse: () => Effect.fail('The request timed out.'),
+      }),
       Effect.flatMap((line) => decodeRequest(line).pipe(Effect.mapError(() => 'MyCal does not know this request.'))),
       Effect.flatMap(answer),
       Effect.catch((error) => Effect.succeed(failed(typeof error === 'string' ? error : errorMessage(error)))),
-      Effect.flatMap((reply) => Effect.sync(() => socket.end(`${JSON.stringify(reply)}\n`))),
+      Effect.flatMap((reply) =>
+        Effect.sync(() => {
+          if (!socket.destroyed && !socket.writableEnded) socket.end(`${JSON.stringify(reply)}\n`)
+        }),
+      ),
+      Effect.onInterrupt(() =>
+        Effect.sync(() => {
+          socket.destroy()
+        }),
+      ),
     )
 
   const run = yield* FiberSet.makeRuntime()
@@ -214,15 +241,23 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
       run(serve(socket))
     })
     yield* Effect.callback<void, Error>((resume) => {
-      server.once('error', (error) => {
+      const onError = (error: Error): void => {
         resume(Effect.fail(error))
-      })
+      }
+      server.once('error', onError)
       server.listen(deps.socket, () => {
+        server.off('error', onError)
+        // Keep listening for errors after bind so an unexpected socket error never crashes Electron.
+        server.on('error', (error) => {
+          run(Effect.logWarning(`The socket for mycal failed: ${error.message}`))
+        })
         resume(Effect.void)
       })
     })
     // Only this user may ask; macOS already keeps the profile folder to the user.
-    yield* Effect.tryPromise(async () => fs.chmod(deps.socket, 0o600))
+    yield* Effect.tryPromise(async () => fs.chmod(deps.socket, 0o600)).pipe(
+      Effect.onError(() => Effect.sync(() => server.close())),
+    )
     return server
   }).pipe(Effect.withSpan('commandserver.open'))
   // Without the socket the command cannot reach MyCal, and MyCal itself works as before.

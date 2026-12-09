@@ -101,4 +101,38 @@ describe('notifier', () => {
       expect(tooLate.shown).toEqual([])
     }),
   )
+
+  it.effect('skips an already-scheduled timer that wakes up hours after sleep', () =>
+    Effect.gen(function* () {
+      const base = yield* Clock.Clock
+      let sleepJumpMs = 0
+      const wallClock: Clock.Clock = {
+        currentTimeMillisUnsafe: () => base.currentTimeMillisUnsafe() + sleepJumpMs,
+        currentTimeMillis: Effect.map(base.currentTimeMillis, (ms) => ms + sleepJumpMs),
+        currentTimeNanosUnsafe: () => base.currentTimeNanosUnsafe(),
+        currentTimeNanos: base.currentTimeNanos,
+        monotonicTimeNanosUnsafe: () => base.monotonicTimeNanosUnsafe(),
+        monotonicTimeNanos: base.monotonicTimeNanos,
+        sleep: (duration) => base.sleep(duration),
+      }
+      yield* TestClock.setTime(at(9, 40))
+      const shown: string[] = []
+      const notifier = yield* makeNotifier({
+        upcoming: () => Effect.succeed([standup]),
+        reread: () => Effect.succeed(standup),
+        enabled: () => true,
+        callMinutes: null,
+        show: (reminder) =>
+          Effect.sync(() => {
+            shown.push(reminder.event.title)
+          }),
+      }).pipe(Effect.provideService(Clock.Clock, wallClock))
+      yield* until(at(9, 45))
+      yield* notifier.plan.pipe(Effect.provideService(Clock.Clock, wallClock))
+      // Simulate the Mac sleeping for two hours before the pending 09:50 timer wakes up.
+      sleepJumpMs = 2 * 60 * 60 * 1000
+      yield* until(at(9, 51))
+      expect(shown).toEqual([])
+    }),
+  )
 })

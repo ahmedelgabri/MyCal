@@ -73,8 +73,11 @@ export const makeNotifier = Effect.fn('notifier.makeNotifier')(function* <E, F>(
     yield* Effect.sleep(delay > 0 ? delay : LATE_GRACE_MS)
     waiting.delete(key)
     shown.set(key, reminder.at)
+    const now = yield* Clock.currentTimeMillis
     const event = answer ? answer.event : reminder.event
-    if (stillDue(reminder, event)) yield* show({ ...reminder, event })
+    // After hours of sleep a timer scheduled before sleep wakes up late: skip events that are already well under way.
+    if (stillDue(reminder, event) && enabled(event.sourceId) && startMs(event) > now - LATE_MS)
+      yield* show({ ...reminder, event })
   })
 
   const planOnce = Effect.gen(function* () {

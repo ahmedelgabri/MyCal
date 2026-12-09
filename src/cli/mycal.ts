@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { Data, Duration, Effect, Schedule, Schema } from 'effect'
+import { Clock, Data, Duration, Effect, Schedule, Schema } from 'effect'
 
 import { AGENT_SKILL } from '../shared/agent-prompt'
 import {
@@ -108,22 +108,29 @@ const ask = (request: CommandRequest, timeout: Duration.Duration): Effect.Effect
     Effect.catch((first) =>
       APP === undefined
         ? Effect.fail(new Unreachable({ message: `MyCal is not running (${first.message}).` }))
-        : startMyCal(APP).pipe(
-            Effect.andThen(send(request).pipe(Effect.retry(Schedule.spaced('200 millis')))),
-            Effect.timeoutOrElse({
-              duration: timeout,
-              orElse: () =>
-                Effect.fail(
-                  new Unreachable({
-                    message: 'MyCal did not answer. It needs you to be logged in to this Mac, with its Keychain.',
-                  }),
-                ),
-            }),
-          ),
+        : startMyCal(APP).pipe(Effect.andThen(send(request).pipe(Effect.retry(Schedule.spaced('200 millis'))))),
     ),
+    Effect.timeoutOrElse({
+      duration: timeout,
+      orElse: () =>
+        Effect.fail(
+          new Unreachable({
+            message: 'MyCal did not answer. It needs you to be logged in to this Mac, with its Keychain.',
+          }),
+        ),
+    }),
   )
 
-const DAY_MS = 24 * 60 * 60 * 1000
+const localDay = (at: Date): Date => new Date(at.getFullYear(), at.getMonth(), at.getDate())
+
+/** How many local calendar days the range `[from, to)` touches, counting across midnight and DST. */
+function calendarDays(from: Date, to: Date): number {
+  const first = localDay(from)
+  const last = localDay(new Date(Math.max(to.getTime() - 1, from.getTime())))
+  let count = 1
+  for (let day = first; day < last; day = plusDays(day, 1)) count += 1
+  return count
+}
 
 /** The start of a day in this Mac's time zone: today, tomorrow or YYYY-MM-DD. */
 function dayStart(text: string, now: Date): Date | null {
@@ -183,22 +190,28 @@ const eventsIn = (
 const eventsCommand: Command = (_argument, options, answer, now) =>
   Effect.gen(function* () {
     const from = instant(options.from ?? 'today', now, false)
-    const to = instant(options.to ?? options.from ?? 'today', now, true)
+    const to =
+      options.to === undefined ? (from === null ? null : plusDays(localDay(from), 1)) : instant(options.to, now, true)
     if (!from || !to) return yield* usage('--from and --to take a date, YYYY-MM-DD, or a time.')
     const events = yield* eventsIn(answer, from, to, options)
-    const days = Math.max(1, Math.round((to.getTime() - from.getTime()) / DAY_MS))
-    return options.json ? json({ events }) : eventTable(events, from, days, colored)
+    return options.json ? json({ events }) : eventTable(events, from, calendarDays(from, to), colored)
   })
 
-const nextCommand: Command = (_argument, options, answer, now) =>
-  answer({ _tag: 'next', refresh: options.refresh, calendars: options.calendar, skip: options['skip-calendar'] }).pipe(
-    Effect.map((reply) => {
-      const next = 'next' in reply ? reply.next : null
-      if (options.json) return json({ next })
-      // The whole title: the menu bar cuts a long one, a terminal has room for it.
-      return next ? nextRow(next, startsIn(Date.parse(next.start) - now.getTime()), colored) : ''
-    }),
-  )
+const nextCommand: Command = (_argument, options, answer) =>
+  Effect.gen(function* () {
+    const reply = yield* answer({
+      _tag: 'next',
+      refresh: options.refresh,
+      calendars: options.calendar,
+      skip: options['skip-calendar'],
+    })
+    const next = 'next' in reply ? reply.next : null
+    if (options.json) return json({ next })
+    if (!next) return ''
+    const now = yield* Clock.currentTimeMillis
+    // The whole title: the menu bar cuts a long one, a terminal has room for it.
+    return nextRow(next, startsIn(Date.parse(next.start) - now), colored)
+  })
 
 const calendarsCommand: Command = (_argument, options, answer) =>
   answer({ _tag: 'calendars' }).pipe(
