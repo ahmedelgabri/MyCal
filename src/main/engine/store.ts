@@ -171,15 +171,23 @@ export function blockStoreOn(
         sql`SELECT source_id AS sourceId, id, json_extract(data, '$.tag') AS tag,
               json_extract(data, '$.revision') AS revision FROM events
             WHERE json_extract(data, '$.tag') IS NOT NULL`.pipe(
-          Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(TaggedRow))),
-          Effect.orDie,
-          Effect.map((rows) =>
-            rows.map(({ sourceId, id, tag, revision }) => ({
-              key: { sourceId, id },
-              tag,
-              ...(revision === null ? {} : { revision }),
-            })),
+          Effect.flatMap(
+            Effect.forEach((raw) => {
+              const row = Schema.decodeUnknownOption(TaggedRow)(raw)
+              if (Option.isNone(row)) {
+                return Effect.as(Effect.logWarning('Store: skipped a tagged event whose tag MyCal cannot read'), [])
+              }
+              const { sourceId, id, tag, revision } = row.value
+              return Effect.succeed([
+                {
+                  key: { sourceId, id },
+                  tag,
+                  ...(revision === null ? {} : { revision }),
+                },
+              ])
+            }),
           ),
+          Effect.map((found) => found.flat()),
         ),
       ),
   }

@@ -31,7 +31,7 @@ export function annotateBlocks(events: CalendarEvent[], links: BlockLink[]): Cal
   if (links.length === 0) return events
   // The first link to a block counts, as the links of `blocks.json` come before the tags.
   const byTarget = new Map(links.toReversed().map((link) => [keyText(link.target), link]))
-  const bySource = Map.groupBy(links, (link) => keyText(link.source))
+  const bySource = Map.groupBy([...byTarget.values()], (link) => keyText(link.source))
   return events.map((event) => {
     const asTarget = byTarget.get(keyText(event))
     const asSource = (bySource.get(keyText(event)) ?? []).map((l): BlockRef => ({ ...l.target, mode: l.mode }))

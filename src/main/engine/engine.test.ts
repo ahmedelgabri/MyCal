@@ -510,6 +510,12 @@ describe('the mass-delete guard', () => {
         expect(h.world.writes.filter((line) => line.startsWith('delete'))).toHaveLength(10)
         expect(h.world.event(blocks[0] ?? { sourceId: '', id: '' })).toBeDefined()
         expect((yield* engine.held).count).toBe(0)
+
+        // Approving a held batch must not poison the 24-hour guard for the next ordinary cancel.
+        h.world.change({ sourceId: WORK, id: 'ok0' }, { cancelled: true })
+        yield* h.settle
+        expect((yield* engine.held).count).toBe(0)
+        expect(h.world.blocksOn(HOME).some(([, ev]) => ev.tag?.id === 'ok0')).toBe(false)
       }),
     ),
   )

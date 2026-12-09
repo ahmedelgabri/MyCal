@@ -547,8 +547,9 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
             ? yield* iCloudBase(change.sourceId, change.id, change.revision, 'edit')
             : null
         if (base === null) {
+          const uid = yield* heldUid(change.sourceId, change.id)
           yield* accounts.updateEvent(change)
-          return yield* changedHere(change, 'changed', blocks.follow(change))
+          return yield* changedHere(change, 'changed', blocks.follow(change), { scope: change.scope, ...uid })
         }
         yield* writes.add({ kind: 'update', change, icloud: base })
         return []

@@ -74,11 +74,8 @@ describe('decide', () => {
       kind: 'update',
       fields: shown,
     })
-    // A change the block does not show still moves the tag on to the new version.
-    expect(decide(tag, managed, live({ ...lunch, title: 'Lunch' }, '"v3"'))).toMatchObject({
-      kind: 'update',
-      tag: { src: '"v3"' },
-    })
+    // A change the block does not show needs no remote write: rewriting Busy blocks for hidden edits wastes quota and leaks timing.
+    expect(decide(tag, managed, live({ ...lunch, title: 'Lunch' }, '"v3"'))).toEqual({ kind: 'none' })
   })
 
   it('deletes for a cancel or a decline, with the version it read', () => {
@@ -159,5 +156,8 @@ describe('holds', () => {
     expect(holds({ deletes: keys(11), recent: none, followed: 100 })).toBe(true)
     expect(holds({ deletes: keys(6), recent: keys(5, 'r'), followed: 100 })).toBe(true)
     expect(holds({ deletes: keys(6), recent: keys(6), followed: 100 })).toBe(false)
+    // While deletes wait for the user, any new delete joins them; consecutive small passes count toward the share limit too.
+    expect(holds({ deletes: keys(1), recent: keys(3, 'h'), held: 3, followed: 100 })).toBe(true)
+    expect(holds({ deletes: keys(2), recent: keys(2, 'r'), followed: 10 })).toBe(true)
   })
 })

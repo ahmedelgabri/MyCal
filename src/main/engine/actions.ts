@@ -61,10 +61,11 @@ interface ActionDeps {
   store: BlockStore
   record: BlockRecord
   locked: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>
+  onHeldChanged: () => Effect.Effect<void, StoreFailed>
 }
 
-export function makeActions({ io, store, record, locked }: ActionDeps): BlockActions {
-  const { readBlock, sources, checked, settle, deleteIfStill } = record
+export function makeActions({ io, store, record, locked, onHeldChanged }: ActionDeps): BlockActions {
+  const { readBlock, sources, checked, settle, deleteIfStill, takeInventory } = record
 
   const blocksOf = (original: EventKey): Effect.Effect<EventKey[], StoreFailed> =>
     store.seen
@@ -125,6 +126,7 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
       locked(
         Effect.gen(function* () {
           yield* send
+          yield* takeInventory
           const blocks = yield* blocksOf(from)
           if (blocks.length === 0) return
           const sourceIds = yield* sources
@@ -132,9 +134,20 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
           if (there.kind !== 'found' || there.uid === undefined || there.tagged) return
           const { uid } = there
           const uidh = hashOf('uid', uid)
+          let droppedHold = false
           for (const key of blocks) {
             const block = yield* readBlock(key)
             if (block.kind !== 'managed' || !namesEvent(block.tag, from) || block.tag.uidh !== uidh) continue
+            const hadHold = (yield* store.deletes.get(key))?.state === 'held'
+            // Moving an original onto the calendar that holds its block makes the block redundant.
+            if (key.sourceId === to.sourceId) {
+              const gone = yield* deleteIfStill(
+                key,
+                (fresh) => fresh.kind === 'managed' && namesEvent(fresh.tag, from) && fresh.tag.uidh === uidh,
+              )
+              droppedHold = droppedHold || (gone && hadHold)
+              continue
+            }
             const { mode } = block.tag
             const tag = tagOf(bindingOf(to, uid, there, mode), there.version)
             const answer = yield* io.write(
@@ -143,7 +156,12 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
               block.etag,
             )
             yield* settle(key, answer, tag, sourceIds)
+            if (answer.kind === 'done' && hadHold) {
+              yield* store.deletes.drop(key)
+              droppedHold = true
+            }
           }
+          if (droppedHold) yield* onHeldChanged()
         }),
       ).pipe(Effect.withSpan('actions.move')),
 
@@ -188,12 +206,14 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
               message: `This event is no longer a block (${block.reason}). Delete it as an event if you mean to.`,
             })
           }
+          const hadHold = (yield* store.deletes.get(key))?.state === 'held'
           const tag = block.kind === 'managed' ? block.tag : undefined
           const still = (again: BlockRead): boolean =>
             again.kind === 'managed' && tag !== undefined && sameTagBinding(again.tag, tag)
           if (!(yield* deleteIfStill(key, still))) {
             return yield* new BlockFailed({ message: 'The block could not be deleted. Try again.' })
           }
+          if (hadHold) yield* onHeldChanged()
         }),
       ).pipe(Effect.withSpan('actions.remove')),
 
@@ -222,8 +242,19 @@ export function makeActions({ io, store, record, locked }: ActionDeps): BlockAct
     removeAccount: (accountId, batch, remove) =>
       locked(
         Effect.gen(function* () {
+          yield* takeInventory
+          const { cals } = yield* accountBlocks(accountId)
           const left = batch === undefined ? 0 : yield* deleteAccountBlocks(accountId, batch)
+          // Drop any held deletes whose original calendar belongs to the account being removed.
+          let droppedHold = false
+          for (const { key, value } of yield* store.deletes.all()) {
+            if (value.state === 'held' && (cals.has(value.tag.cal) || accountOf(key.sourceId) === accountId)) {
+              yield* store.deletes.drop(key)
+              droppedHold = true
+            }
+          }
           yield* remove
+          if (droppedHold) yield* onHeldChanged()
           return left
         }),
       ).pipe(Effect.withSpan('actions.removeAccount')),

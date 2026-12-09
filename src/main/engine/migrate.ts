@@ -2,11 +2,11 @@ import { Clock, Effect } from 'effect'
 
 import type { StoreFailed } from '../../shared/errors'
 import { isFeedSource, isMacSource } from '../../shared/sources'
-import type { BlockLink, LinkStore } from '../blocks'
+import { sameKey, type BlockLink, type LinkStore } from '../blocks'
 import type { BlockIO } from './io'
 import { keyText } from './record'
 import type { BlockStore } from './store'
-import { bindingOf, readTag, sameTagBinding, TagSchema, tagOf, UNREAD, type BlockTag } from './tag'
+import { bindingOf, namesEvent, readTag, sameTagBinding, TagSchema, tagOf, UNREAD, type BlockTag } from './tag'
 
 /**
  * Where a link being tagged keeps the tag it is to get, saved before the write, so a restart knows that a
@@ -29,6 +29,9 @@ interface MigrateDeps {
   settled: Set<string>
 }
 
+const matchesLink = (tag: BlockTag, expected: BlockTag | null, link: BlockLink): boolean =>
+  expected === null ? namesEvent(tag, link.source) && tag.mode === link.mode : sameTagBinding(tag, expected)
+
 /**
  * Tags the block of each link in `blocks.json` and retires the link, one link at a time, so a restart
  * goes on where it stopped. A link whose block or original gives no answer now waits for the next pass.
@@ -47,13 +50,18 @@ export const migrateLinks = ({ io, store, links, settled }: MigrateDeps): Effect
     yield* store.records.drop(linkName(link))
   })
 
-  const leave = (link: BlockLink, why: string): Effect.Effect<void> =>
-    Effect.suspend(() => {
-      settled.add(linkName(link))
-      return Effect.logWarning(`Blocks: an old block stays as it was: ${why}`)
-    })
+  const leave = (link: BlockLink, why: string): Effect.Effect<void, StoreFailed> =>
+    store.records.drop(linkName(link)).pipe(
+      Effect.andThen(
+        Effect.suspend(() => {
+          settled.add(linkName(link))
+          return Effect.logWarning(`Blocks: an old block stays as it was: ${why}`)
+        }),
+      ),
+    )
 
   const migrateOne = Effect.fn('migrate.migrateOne')(function* (link: BlockLink): Effect.fn.Return<void, StoreFailed> {
+    if (sameKey(link.source, link.target)) return yield* leave(link, 'it points at itself')
     const facts = yield* io.readBlock(link.target)
     if (facts.kind === 'missing') return yield* retire(link)
     // No answer to judge, such as an account not signed in yet: the next pass asks again.
@@ -61,8 +69,8 @@ export const migrateLinks = ({ io, store, links, settled }: MigrateDeps): Effect
     if (!facts.ordinary) return yield* leave(link, facts.why ?? 'not a plain event')
     const found = readTag(facts.stored)
     const expected = yield* store.records.get(linkName(link), TagSchema)
-    if (found.kind === 'tag' && expected !== null && sameTagBinding(found.tag, expected)) {
-      // Its own tag, from a write whose answer was lost.
+    if (found.kind === 'tag' && matchesLink(found.tag, expected, link)) {
+      // Either our own tag from a lost write answer, or already migrated on another Mac for this same link.
       return yield* retire(link, found.tag)
     }
     if (found.kind !== 'none') return yield* leave(link, 'it carries another tag')
@@ -71,6 +79,7 @@ export const migrateLinks = ({ io, store, links, settled }: MigrateDeps): Effect
     if (original.kind === 'missing' || original.uid === undefined) {
       return yield* leave(link, 'its event could not be identified')
     }
+    if (original.kind === 'found' && original.tagged) return yield* leave(link, 'its original is itself a block')
     const binding = bindingOf(link.source, original.uid, original, link.mode)
     // A cancelled original gets a tag too: the next check deletes the block, through the guard.
     const tag = tagOf(binding, original.kind === 'found' ? original.version : UNREAD)

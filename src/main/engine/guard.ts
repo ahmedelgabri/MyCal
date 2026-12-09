@@ -11,16 +11,19 @@ export interface GuardCount {
   deletes: ReadonlySet<string>
   /** Deletes sent, or maybe sent, in the last 24 hours, and those that wait for the user; none the user made in MyCal. */
   recent: ReadonlySet<string>
+  /** How many deletes are already waiting for the user; while any wait, new ones join them. */
+  held?: number
   /** The blocks MyCal follows. */
   followed: number
 }
 
 /** Whether the check's deletes wait for the user. Each block counts once. */
-export function holds({ deletes, recent, followed }: GuardCount): boolean {
+export function holds({ deletes, recent, held = 0, followed }: GuardCount): boolean {
   const day = new Set([...deletes, ...recent])
   return (
+    held > 0 ||
     deletes.size > MAX_DELETES ||
-    (deletes.size >= SHARE_FROM && deletes.size > followed * MAX_SHARE) ||
+    (day.size >= SHARE_FROM && day.size > followed * MAX_SHARE) ||
     day.size > MAX_DELETES
   )
 }

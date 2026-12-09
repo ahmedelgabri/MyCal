@@ -44,7 +44,7 @@ const follow = (block: BlockRead & { kind: 'managed' }, original: OriginalRead |
       declined: () => ({ kind: 'delete', reason: 'declined', tag, etag }),
       live: ({ fields, version }) => {
         const want = blockFields(fields, tag.mode)
-        return shows(block.fields, want) && tag.src === version
+        return shows(block.fields, want)
           ? { kind: 'none' }
           : { kind: 'update', fields: want, tag: { ...tag, src: version }, etag }
       },

@@ -23,7 +23,7 @@ import { makeBlockEngine, type BlockEngine } from './engine/engine'
 import type { BlockIO } from './engine/io'
 import { isFollowedSource } from './engine/migrate'
 import { keyText } from './engine/record'
-import { makeFeedService, type FeedService } from './feeds/service'
+import { makeFeedService } from './feeds/service'
 import { createGoogleClientStore } from './google-client'
 import { makeEventKit, type EventKit } from './macos/eventkit'
 import { fakeLocator, moduleLocator } from './macos/location'
@@ -203,7 +203,11 @@ const performWith =
 
       if (write.kind === 'update') {
         signals.emit('notice', yield* blocks.follow(write.change))
-        yield* engine.originalChanged(write.change, 'changed')
+        const uid = write.icloud?.uid
+        yield* engine.originalChanged(write.change, 'changed', {
+          scope: write.change.scope,
+          ...(uid === undefined ? {} : { uid }),
+        })
       }
       if (write.kind === 'delete') {
         signals.emit('notice', yield* blocks.forget({ sourceId: write.sourceId, id: write.id }, write.start))
@@ -286,7 +290,7 @@ const writersLayer = Layer.effect(
 )
 
 /** What the engine asks of the calendars: those of Google and iCloud accounts. */
-function blockIO(accounts: AccountService, feeds: FeedService): BlockIO {
+function blockIO(accounts: AccountService): BlockIO {
   // Calendars on this Mac and from links keep the old way; the engine never reads them.
   const elsewhere = { kind: 'unknown', reason: 'not a Google or iCloud calendar' } as const
   return {
@@ -295,11 +299,7 @@ function blockIO(accounts: AccountService, feeds: FeedService): BlockIO {
     write: accounts.writeBlock,
     create: accounts.createBlock,
     blockId: (sourceId, uid) => (isICloudSource(sourceId) ? icloudBlockId(uid) : googleIdOf(uid)),
-    sourceIds: () =>
-      Effect.all([accounts.sourceIds(), feeds.list().pipe(Effect.map((listed) => listed.map((feed) => feed.id)))]).pipe(
-        Effect.map(([own, linked]) => [...own, ...linked]),
-        orElseLogged('Not read: the calendars that blocks follow', () => []),
-      ),
+    sourceIds: () => accounts.sourceIds().pipe(orElseLogged('Not read: the calendars that blocks follow', () => [])),
   }
 }
 
@@ -316,7 +316,7 @@ const engineLayer = Layer.effect(
     const store = yield* EventDb
     const signals = yield* Signals
     return makeBlockEngine({
-      io: blockIO(yield* Accounts, yield* Feeds),
+      io: blockIO(yield* Accounts),
       store: store.blocks,
       links: yield* BlockLinks,
       events: store,

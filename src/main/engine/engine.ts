@@ -74,13 +74,15 @@ export interface BlockEngine extends BlockActions {
 type Rows = { key: EventKey; value: Seen }[]
 
 /** Blocks whose checks or writes failed again and again: a refused change, or answers that never came. */
-const failingIn = (rows: Rows): number =>
-  rows.filter(({ value }) => isFollowed(value) && value.failures >= FAILING).length
+const failingIn = (rows: Rows, sourceIds: ReadonlySet<string>): number =>
+  rows.filter(
+    ({ value }) => isFollowed(value) && value.failures >= FAILING && originalKey(value.tag, sourceIds) !== undefined,
+  ).length
 
-const stoppedIn = (rows: Rows): Map<string, BlockStop> =>
+const stoppedIn = (rows: Rows, sourceIds: ReadonlySet<string>): Map<string, BlockStop> =>
   new Map(
     rows.flatMap(({ key, value }): [string, BlockStop][] => {
-      if (!isFollowed(value)) return []
+      if (!isFollowed(value) || originalKey(value.tag, sourceIds) === undefined) return []
       if (value.status === 'unmanaged-now') return [[keyText(key), 'changed']]
       return value.failures >= FAILING ? [[keyText(key), 'failing']] : []
     }),
@@ -258,22 +260,35 @@ export function makeBlockEngine({
       }),
     )
 
-  /** Sends one delete. `maybe-sent` is kept until a read shows whether it went. */
-  const sendDelete = Effect.fn('engine.sendDelete')(function* (found: Delete): Effect.fn.Return<void, StoreFailed> {
+  /**
+   * Sends one delete. `maybe-sent` is kept until a read shows whether it went.
+   * When `userApproved` is true, confirming the delete drops the row instead of counting it toward the 24-hour guard.
+   * Returns true when the block is confirmed gone.
+   */
+  const sendDelete = Effect.fn('engine.sendDelete')(function* (
+    found: Delete,
+    userApproved: boolean = false,
+  ): Effect.fn.Return<boolean, StoreFailed> {
     const { key, tag, reason, etag } = found
     const row = { tag, reason, at: yield* Clock.currentTimeMillis }
     yield* store.deletes.put(key, { ...row, state: 'maybe-sent' })
     const answer = yield* io.write(key, { kind: 'delete' }, etag)
     const after = answer.kind === 'done' || answer.kind === 'conflict' ? null : yield* readBlock(key)
     if (answer.kind === 'done' || after?.kind === 'gone') {
-      yield* store.deletes.put(key, { ...row, state: 'confirmed' })
-      return yield* observe(key, 'removed')
+      if (userApproved) yield* store.deletes.drop(key)
+      else yield* store.deletes.put(key, { ...row, state: 'confirmed' })
+      yield* observe(key, 'removed')
+      return true
     }
-    // No answer and no read: it may have gone. It stays counted, and the next pass reads it back.
-    if (after?.kind === 'unknown') return
+    // No answer and no read: it may have gone. It stays counted, and the next pass reads it back after backoff.
+    if (after?.kind === 'unknown') {
+      yield* later(key, after.transient !== true)
+      return false
+    }
     yield* store.deletes.drop(key)
     if (answer.kind === 'refused') yield* Effect.logWarning(`Blocks: a block could not be deleted: ${answer.reason}`)
     yield* later(key, answer.kind !== 'conflict')
+    return false
   })
 
   /** A delete whose original was read too long ago is read again, both ends, before it goes. */
@@ -286,13 +301,14 @@ export function makeBlockEngine({
     return again !== null && again.reason === found.reason && sameTagBinding(again.tag, found.tag) ? again : null
   })
 
-  /** A delete that may have gone is read back, and a confirmed one older than a day is forgotten. */
+  /** A delete that may have gone is read back, and a confirmed or stale maybe-sent row older than a day is forgotten. */
   const recoverOne = Effect.fn('engine.recoverOne')(function* (
     key: EventKey,
     value: DeleteState,
   ): Effect.fn.Return<void, StoreFailed> {
     const now = yield* Clock.currentTimeMillis
-    if (value.state === 'confirmed' && now - value.at > DAY_MS) return yield* store.deletes.drop(key)
+    if ((value.state === 'confirmed' || value.state === 'maybe-sent') && now - value.at > DAY_MS)
+      return yield* store.deletes.drop(key)
     if (value.state !== 'maybe-sent') return
     yield* began(key)
     const block = yield* readBlock(key)
@@ -321,18 +337,23 @@ export function makeBlockEngine({
     if (deletes.length === 0) return
     const now = yield* Clock.currentTimeMillis
     // Deletes that wait for the user count too: while one waits, the next joins it.
-    const recent = (yield* store.deletes.all()).filter(({ value }) => value.state === 'held' || now - value.at < DAY_MS)
+    const allDeletes = yield* store.deletes.all()
+    const recent = allDeletes.filter(({ value }) => value.state === 'held' || now - value.at < DAY_MS)
+    const activeHeld = recent.filter(({ value }) => value.state === 'held').length
     const followed = (yield* store.seen.all()).filter(
       ({ value }) => value.status === 'managed' && originalKey(value.tag, sourceIds) !== undefined,
     ).length
     const holding = holds({
       deletes: new Set(deletes.map(({ key }) => keyText(key))),
       recent: new Set(recent.map(({ key }) => keyText(key))),
+      held: activeHeld,
       followed,
     })
     for (const found of deletes) {
       if (holding) {
         yield* store.deletes.put(found.key, { state: 'held', tag: found.tag, reason: found.reason, at: now })
+        // Mark the held block checked so the next pass does not immediately re-read it while waiting for the user.
+        yield* checked(found.key, undefined, sourceIds)
         continue
       }
       const fresh = yield* freshDelete(found, sourceIds)
@@ -343,6 +364,7 @@ export function makeBlockEngine({
 
   const check = Effect.gen(function* () {
     const sourceIds = yield* sources
+    const heldBefore = yield* held
     const busy = yield* queued()
     const candidates = [...new Set([...triggered, ...(yield* plan(sourceIds))])]
     const deletes: Delete[] = []
@@ -369,8 +391,16 @@ export function makeBlockEngine({
       if (found !== null) deletes.push(found)
     }
     yield* guard(deletes, sourceIds)
-    record.forgetStarts()
-  }).pipe(Effect.withSpan('engine.check'))
+    const heldAfter = yield* held
+    if (deletes.length === 0 && heldAfter.batch !== heldBefore.batch) onHeld(heldAfter)
+  }).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        record.forgetStarts()
+      }),
+    ),
+    Effect.withSpan('engine.check'),
+  )
 
   /**
    * "Keep them" for one block. Kept, whatever happens next: this Mac never proposes to delete this block
@@ -389,38 +419,49 @@ export function makeBlockEngine({
     if (after.kind === 'found' && after.stored === undefined) yield* observe(key, 'detached')
   })
 
-  /** "Delete them" for one block: it is read again, and deleted only if nothing changed. */
+  /** "Delete them" for one block: it is read again, and deleted only if nothing changed. Returns true when left unfinished. */
   const deleteHeld = Effect.fn('engine.deleteHeld')(function* (
     key: EventKey,
     hold: DeleteState,
     sourceIds: ReadonlySet<string>,
-  ): Effect.fn.Return<void, StoreFailed> {
+  ): Effect.fn.Return<boolean, StoreFailed> {
     const block = yield* readBlock(key)
     // A read that is unknown leaves the block held.
-    if (block.kind === 'unknown') return
+    if (block.kind === 'unknown') return true
     const original = originalOf(block, sourceIds)
-    if (block.kind === 'managed' && original === undefined) return
+    if (block.kind === 'managed' && original === undefined) {
+      // Original calendar was removed: drop the orphaned hold instead of trapping it forever.
+      yield* store.deletes.drop(key)
+      return false
+    }
     const read = yield* readOriginalOf(block, original)
-    if (read?.kind === 'unknown') return
+    if (read?.kind === 'unknown') return true
     if (block.kind !== 'managed' || !sameTagBinding(block.tag, hold.tag) || read?.kind !== hold.reason) {
       // The original came back, or the binding or the reason changed: no write.
       yield* store.deletes.drop(key)
-      return yield* dueNow(key)
+      yield* dueNow(key)
+      return false
     }
     const observedAt = yield* Clock.currentTimeMillis
-    yield* sendDelete({ key, tag: block.tag, reason: hold.reason, etag: block.etag, observedAt })
+    const deleted = yield* sendDelete({ key, tag: block.tag, reason: hold.reason, etag: block.etag, observedAt }, true)
+    return !deleted
   })
 
-  /** The answer to a hold, for the blocks it named. */
+  /** The answer to a hold, for the blocks it named. Returns how many blocks could not be deleted or checked. */
   const carryOut = Effect.fn('engine.carryOut')(function* (
     choice: 'delete' | 'keep',
-  ): Effect.fn.Return<void, StoreFailed> {
+  ): Effect.fn.Return<number, StoreFailed> {
     const sourceIds = yield* sources
+    let unfinished = 0
     for (const { key, value } of yield* heldRows) {
       yield* began(key)
-      yield* choice === 'keep' ? keepHeld(key, value.tag) : deleteHeld(key, value, sourceIds)
+      if (choice === 'keep') {
+        yield* keepHeld(key, value.tag)
+        continue
+      }
+      if (yield* deleteHeld(key, value, sourceIds)) unfinished += 1
     }
-    record.forgetStarts()
+    return unfinished
   })
 
   /**
@@ -428,18 +469,27 @@ export function makeBlockEngine({
    * part of that act and outside the guard. Only while a fresh read passes `still`; nothing is kept for
    * later. One that cannot be reached now is checked at the next pass.
    */
+  const notifyHeld = (): Effect.Effect<void, StoreFailed> =>
+    held.pipe(
+      Effect.tap((asked) =>
+        Effect.sync(() => {
+          onHeld(asked)
+        }),
+      ),
+      Effect.asVoid,
+    )
+
   const goWithOriginal = Effect.fn('engine.goWithOriginal')(function* (
     block: EventKey,
     still: (fresh: BlockRead) => boolean,
   ): Effect.fn.Return<void, StoreFailed> {
+    const hadHold = (yield* store.deletes.get(block))?.state === 'held'
     if (!(yield* deleteIfStill(block, still))) {
       triggered.add(keyText(block))
       return
     }
-    // A question about this block is answered by its being gone.
-    if ((yield* store.deletes.get(block))?.state !== 'held') return
-    yield* store.deletes.drop(block)
-    onHeld(yield* held)
+    // A question about this block is answered by its being gone (`deleteIfStill` already dropped the hold).
+    if (hadHold) yield* notifyHeld()
   })
 
   const pass = Effect.gen(function* () {
@@ -447,9 +497,9 @@ export function makeBlockEngine({
     yield* recover
     yield* takeInventory
     yield* check
-    const rows = yield* store.seen.all()
-    onFailing(failingIn(rows))
-    const print = [...stoppedIn(rows)]
+    const [rows, sourceIds] = yield* Effect.all([store.seen.all(), sources])
+    onFailing(failingIn(rows, sourceIds))
+    const print = [...stoppedIn(rows, sourceIds)]
       .map(([key, why]) => `${key} ${why}`)
       .toSorted()
       .join('\n')
@@ -459,8 +509,33 @@ export function makeBlockEngine({
     }
   }).pipe(Effect.withSpan('engine.pass'))
 
+  // Coalesce overlapping `pass` calls so bursts of `blocksDue` do not stack redundant passes behind the lock.
+  let passRunning = false
+  let passPending = false
+  const runPasses = Effect.gen(function* () {
+    do {
+      passPending = false
+      yield* locked(pass)
+    } while (passPending)
+  }).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        passRunning = false
+      }),
+    ),
+    Effect.withSpan('engine.coalescedPass'),
+  )
+  const coalescedPass = Effect.suspend(() => {
+    if (passRunning) {
+      passPending = true
+      return Effect.void
+    }
+    passRunning = true
+    return runPasses
+  })
+
   return {
-    pass: locked(pass),
+    pass: coalescedPass,
 
     retry: locked(
       Effect.gen(function* () {
@@ -502,7 +577,7 @@ export function makeBlockEngine({
         }),
       ).pipe(Effect.withSpan('engine.originalChanged')),
 
-    ...makeActions({ io, store, record, locked }),
+    ...makeActions({ io, store, record, locked, onHeldChanged: notifyHeld }),
 
     held,
 
@@ -515,15 +590,23 @@ export function makeBlockEngine({
             onHeld(current)
             return 0
           }
-          yield* carryOut(choice)
-          // What could not be read stays held. The same question again at once would explain nothing.
-          return (yield* held).count
+          // What could not be read or deleted stays counted. The same question again at once would explain nothing.
+          return yield* carryOut(choice).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                record.forgetStarts()
+              }),
+            ),
+          )
         }),
       ).pipe(Effect.withSpan('engine.answerHold')),
 
     shown: (inView) =>
       Effect.all([store.seen.all(), sources]).pipe(
-        Effect.map(([rows, sourceIds]) => ({ links: linksIn(rows, inView, sourceIds), stopped: stoppedIn(rows) })),
+        Effect.map(([rows, sourceIds]) => ({
+          links: linksIn(rows, inView, sourceIds),
+          stopped: stoppedIn(rows, sourceIds),
+        })),
       ),
   }
 }

@@ -191,7 +191,13 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
   ): Effect.fn.Return<void, StoreFailed> {
     if (status === 'unmanaged-now') {
       const now = yield* Clock.currentTimeMillis
-      return yield* updateFollowed(key, (seen) => ({ ...seen, status, checkedAt: now, due: now + CHECK_MS }))
+      return yield* updateFollowed(key, (seen) => ({
+        ...seen,
+        status,
+        checkedAt: now,
+        due: now + CHECK_MS,
+        failures: 0,
+      }))
     }
     yield* leave(key, status, startedAt.get(keyText(key)) ?? (yield* storedVersion(key)))
   })
@@ -207,9 +213,9 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
     if (seen === null) {
       return yield* store.seen.put(key, { tag, status: 'managed', adopted, due: now, failures: 0 })
     }
-    // What MyCal wrote itself, now in the stored events: nothing new.
-    if (seen.adopted === undefined && isFollowed(seen) && bindingText(seen.tag) === adopted) {
-      return yield* store.seen.put(key, { ...seen, adopted })
+    // What MyCal wrote itself (including moves and replans), now in the stored events: nothing new.
+    if (isFollowed(seen) && bindingText(seen.tag) === adopted) {
+      return seen.adopted === adopted ? undefined : yield* store.seen.put(key, { ...seen, adopted })
     }
     if (seen.adopted === adopted) return
     // A stored tag not seen before: one that became valid, names another original, or is on a block
@@ -285,7 +291,10 @@ export function makeRecord({ io, store, events }: RecordDeps): BlockRecord {
       block.kind === 'gone' ||
       (yield* io.write(key, { kind: 'delete' }, block.etag)).kind === 'done' ||
       (yield* readBlock(key)).kind === 'gone'
-    if (gone) yield* leave(key, 'removed', revision)
+    if (gone) {
+      yield* leave(key, 'removed', revision)
+      yield* store.deletes.drop(key)
+    }
     return gone
   })
 
