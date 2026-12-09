@@ -14,6 +14,7 @@ MyCal is written with [Effect](https://effect.website) 4, in the main process an
 ### Fibers and the runtime
 
 - **A fiber forked detached is not ended at quit.** Disposing the one runtime (`src/main/ipc.ts`) interrupts and waits for the fibers it started, and only those. Do not dispose it from one of its own fibers.
+- **The windows close before the runtime ends.** At quit, `before-quit` sends what waits, and the runtime ends only at `will-quit`, when no window is left. A window that asks a runtime that has ended gets a failure, and it reports that failure as a problem.
 - **Services that need each other talk through `Signals`** (`src/main/services.ts`), and `ipc.ts` reacts. The listeners run at once on purpose; a `PubSub` would hand each signal to a fiber a moment later and change the order.
 - **One shared fiber for a drain.** The write queue keeps the running drain's fiber and starts a new one only when `pollUnsafe()` says it ended. Do not clear the field in an `ensuring`: a drain that ends at once clears it before it is set, and every later drain then joins that ended fiber.
 

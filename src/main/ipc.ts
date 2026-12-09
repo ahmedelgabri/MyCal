@@ -312,7 +312,8 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
 
   // A delete that waits for "Undo", and the changes in the queue, go out before MyCal quits. A slow or
   // missing connection holds the quit for a few seconds at most; what is left goes out at the next start.
-  // Then the runtime ends, and with it the timers, the alerts and the helper's watcher.
+  // Then Electron closes the windows, and only after that does the runtime end, with the timers, the alerts
+  // and the helper's watcher: a window that still asks would find no runtime, and fail.
   let quitting = false
   app.on('before-quit', (event) => {
     if (quitting) return
@@ -324,14 +325,24 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
       Effect.timeout(QUIT_WAIT_MS),
       Effect.ignore({ log: 'Warn', message: 'Not sent before quit: the changes that wait' }),
     )
-    // oxlint-disable-next-line eslint/no-restricted-properties -- This ends the runtime, and a fiber of the runtime cannot do that.
+    // oxlint-disable-next-line eslint/no-restricted-properties -- The quit goes on after the runtime, so it is not a fiber of it.
     void Effect.runPromise(
       // oxlint-disable-next-line mycal/no-effect-promise -- `sendWhatWaits` lets every failure go, so this does not reject.
       Effect.promise(async () => runtime.runPromise(sendWhatWaits)).pipe(
-        Effect.andThen(Scope.close(commandsScope, Exit.void)),
+        Effect.ensuring(Effect.sync(() => app.quit())),
+      ),
+    )
+  })
+  // Electron asks this when the windows are closed. `app.quit` does nothing once this was held back, so
+  // `app.exit` ends MyCal; it does not ask again.
+  app.on('will-quit', (event) => {
+    event.preventDefault()
+    // oxlint-disable-next-line eslint/no-restricted-properties -- This ends the runtime, and a fiber of the runtime cannot do that.
+    void Effect.runPromise(
+      Scope.close(commandsScope, Exit.void).pipe(
         // oxlint-disable-next-line mycal/logged-ignore -- The runtime that logs is the one that ends here.
         Effect.andThen(runtime.disposeEffect.pipe(Effect.timeout(DISPOSE_WAIT_MS), Effect.ignore)),
-        Effect.ensuring(Effect.sync(() => app.quit())),
+        Effect.ensuring(Effect.sync(() => app.exit())),
       ),
     )
   })
