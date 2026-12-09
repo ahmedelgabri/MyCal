@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
@@ -40,9 +40,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
           # A pull request's own last commit, not the merge commit GitHub makes for it.
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          # Files that cannot change the app: docs, Storybook, unit tests, which this job runs, and the
-          # settings of the linters and the editor. A change to e2e/ still needs the macOS job.
-          NOT_THE_APP: '^docs/|\.md$|^\.storybook/|\.stories\.tsx$|^\.github/workflows/storybook\.yml$|\.test\.ts$|^\.oxlintrc\.json$|^configs/oxlint/|^knip\.jsonc$|^\.jscpd\.json$|^\.nvim\.lua$'
+          # Files that cannot change the app: docs, top-level markdown, Storybook, unit tests, which this job
+          # runs, and the settings of the linters and the editor. Changes to e2e/ or bundled src/**/*.md still
+          # need the macOS job.
+          NOT_THE_APP: '^docs/|^[^/]+\.md$|^\.storybook/|\.stories\.tsx$|^\.github/workflows/storybook\.yml$|\.test\.ts$|^\.oxlintrc\.json$|^configs/oxlint/|^knip\.jsonc$|^\.jscpd\.json$|^\.nvim\.lua$'
         run: |
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
             base="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty' || true)"
@@ -152,9 +153,10 @@ jobs:
         run: |
           # electron-builder wants the key as a file.
           export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
-          printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY"
+          trap 'rm -f "$APPLE_API_KEY"' EXIT
+          (umask 077 && printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY")
           nix develop --command pnpm package "-c.extraMetadata.version=$VERSION"
-          rm "$APPLE_API_KEY"
+          rm -f "$APPLE_API_KEY"
           # Without the API key electron-builder signs and skips notarization without an error. A release
           # must have both: the ticket is attached, and Gatekeeper accepts the app as a download.
           xcrun stapler validate dist/mac-arm64/MyCal.app
@@ -237,5 +239,6 @@ jobs:
           node scripts/homebrew-cask.mjs "$VERSION" "$checksum" "$asset" > mycal.rb
           # Replacing a file needs the ID of the one that is there; a first cask has none.
           existing="$(GH_TOKEN="$HOMEBREW_TAP_TOKEN" gh api "$TAP_FILE" --jq .sha 2> /dev/null || true)"
-          GH_TOKEN="$HOMEBREW_TAP_TOKEN" gh api --method PUT "$TAP_FILE" \
-            -f message="mycal $VERSION" -f content="$(base64 -w0 mycal.rb)" ${existing:+-f sha="$existing"} > /dev/null
+          args=(-f "message=mycal $VERSION" -f "content=$(base64 -w0 mycal.rb)")
+          if [[ -n "$existing" ]]; then args+=(-f "sha=$existing"); fi
+          GH_TOKEN="$HOMEBREW_TAP_TOKEN" gh api --method PUT "$TAP_FILE" "${args[@]}" > /dev/null

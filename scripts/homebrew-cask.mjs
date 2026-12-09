@@ -5,11 +5,18 @@
 // Usage: node scripts/homebrew-cask.mjs <version> <sha256 of the DMG> <API address of the DMG>
 import { pathToFileURL } from 'node:url'
 
+const VERSION = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/u
+const SHA256 = /^[0-9a-f]{64}$/u
+const ASSET_URL = /^https:\/\/api\.github\.com\/[^\s"'#]+$/u
+
 /**
  * @param {{ version: string, sha256: string, assetUrl: string }} release
  * @returns {string} The cask file
  */
 export function cask({ version, sha256, assetUrl }) {
+  if (!VERSION.test(version)) throw new Error(`Invalid cask version: ${version}`)
+  if (!SHA256.test(sha256)) throw new Error(`Invalid cask sha256: ${sha256}`)
+  if (!ASSET_URL.test(assetUrl)) throw new Error(`Invalid cask asset URL: ${assetUrl}`)
   // The repository is private, so the DMG is fetched through the API as the person who installs it:
   // Homebrew passes its own GitHub token along. The asset's address has no version in it, so it is
   // written out for each release.

@@ -15,3 +15,15 @@ it('writes a cask that MyCal can read its version from', () => {
   // The `mycal` command comes with the app, on PATH.
   expect(file).toContain('binary "#{appdir}/MyCal.app/Contents/Resources/bin/mycal"')
 })
+
+it('rejects malformed or empty release values before writing Ruby', () => {
+  expect(() => cask({ version: '', sha256: 'a'.repeat(64), assetUrl: 'https://api.github.com/a' })).toThrow(
+    'Invalid cask version',
+  )
+  expect(() =>
+    cask({ version: '0.2.0-1.g1234567', sha256: 'not-a-hash', assetUrl: 'https://api.github.com/a' }),
+  ).toThrow('Invalid cask sha256')
+  expect(() =>
+    cask({ version: '0.2.0-1.g1234567', sha256: 'a'.repeat(64), assetUrl: 'https://api.github.com/"#{system}`' }),
+  ).toThrow('Invalid cask asset URL')
+})

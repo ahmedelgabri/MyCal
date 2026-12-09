@@ -4,6 +4,8 @@ directories:
   output: dist
 files:
   - out/**/*
+  # Packaged separately in extraResources as Contents/Resources/cli/mycal.mjs.
+  - '!out/cli/**'
   - package.json
   # The Dock icons. The main process loads them from here; the build does not copy them into out/.
   - resources/brand/**/*

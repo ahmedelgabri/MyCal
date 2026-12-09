@@ -16,15 +16,15 @@ if [[ $# -ne 3 ]]; then
   echo "Usage: $0 <issue number> <Status|Phase> <value>" >&2
   exit 2
 fi
-issue="$1" field="$2" value="$3"
+issue="${1#\#}" field="$2" value="$3"
 
 fields="$(gh project field-list "$project" --owner "$owner" --format json)"
 field_id="$(jq -r --arg field "$field" '.fields[] | select(.name == $field) | .id' <<< "$fields")"
 option_id="$(jq -r --arg field "$field" --arg value "$value" \
-  '.fields[] | select(.name == $field) | .options[] | select(.name == $value) | .id' <<< "$fields")"
+  '.fields[] | select(.name == $field) | (.options // [])[] | select(.name == $value) | .id' <<< "$fields")"
 if [[ -z "$field_id" || -z "$option_id" ]]; then
   echo "The project has no $field \"$value\". Its values are:" >&2
-  jq -r --arg field "$field" '.fields[] | select(.name == $field) | .options[].name' <<< "$fields" >&2
+  jq -r --arg field "$field" '.fields[] | select(.name == $field) | (.options // [])[].name' <<< "$fields" >&2
   exit 1
 fi
 

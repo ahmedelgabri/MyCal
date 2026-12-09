@@ -21,13 +21,14 @@ const SECTIONS = [
  */
 export function releaseNotes(commits, { repository, previous, current }) {
   const entries = commits.map(({ sha, message }) => {
-    const subject = message.split('\n')[0] ?? ''
+    const subject = (message.split(/\r?\n/u)[0] ?? '').trim()
     // Conventional Commits: "type(scope): text"; anything else has no type.
     const match = /^(?<type>[a-z]+)(?:\([^)]*\))?!?: (?<text>.+)$/u.exec(subject)
-    const text = match?.groups?.text ?? subject
+    const text = (match?.groups?.text ?? subject).trim()
+    const titled = text.replace(/^\p{L}/u, (letter) => letter.toUpperCase())
     return {
       type: match?.groups?.type ?? '',
-      line: `- ${text.charAt(0).toUpperCase()}${text.slice(1)} ([\`${sha.slice(0, 7)}\`](https://github.com/${repository}/commit/${sha}))`,
+      line: `- ${titled} ([\`${sha.slice(0, 7)}\`](https://github.com/${repository}/commit/${sha}))`,
     }
   })
   const known = new Set(SECTIONS.map((section) => section.type))

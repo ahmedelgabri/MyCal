@@ -6,7 +6,7 @@ export default defineConfig({
     outDir: 'out/cli',
     emptyOutDir: true,
     ssr: 'src/cli/mycal.ts',
-    target: 'node22',
+    target: 'node24',
     rolldownOptions: { output: { entryFileNames: 'mycal.mjs', format: 'es' } },
   },
   // Everything goes into the one file; only Node's own modules are left out.

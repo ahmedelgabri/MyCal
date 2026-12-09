@@ -8,3 +8,4 @@ resources/bin/
 test-results/
 playwright-report/
 storybook-static/
+.DS_Store
