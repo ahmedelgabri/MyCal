@@ -70,8 +70,8 @@ export type BlockOrigin = typeof BlockOriginSchema.Type
 
 /** What the window asks the main process for, as `window.calendar`. A failure rejects with its typed error. */
 export interface CalendarApi {
-  /** Accounts with their calendars. Fetches each account's calendar list from its provider. */
-  listAccounts(): Promise<AccountsResult>
+  /** Accounts with their calendars. With `cached`, returns what is stored locally without hitting the network. */
+  listAccounts(cached?: boolean): Promise<AccountsResult>
   addAccount(provider: Provider): Promise<Account>
   connectICloud(email: string, password: string, reconnectId?: string): Promise<Account>
   /**
@@ -276,95 +276,6 @@ export type CalendarBridge = {
     : CalendarApi[K]
 }
 
-export const channels = {
-  listAccounts: 'accounts:list',
-  addAccount: 'accounts:add',
-  connectICloud: 'accounts:connect-icloud',
-  removeAccount: 'accounts:remove',
-  blocksFromAccount: 'accounts:blocks-from',
-  heldBlocks: 'blocks:held',
-  answerHeldBlocks: 'blocks:answer-held',
-  onHeldBlocks: 'blocks:held-changed',
-  reconnectAccount: 'accounts:reconnect',
-  onAccountsChanged: 'accounts:changed',
-  events: 'events:range',
-  createEvent: 'events:create',
-  updateEvent: 'events:update',
-  dismissWriteIssue: 'events:dismiss-write-issue',
-  deleteEvent: 'events:delete',
-  repeatOf: 'events:repeat-of',
-  lookUpPerson: 'people:look-up',
-  removePerson: 'people:remove',
-  savePerson: 'people:save',
-  listFeeds: 'feeds:list',
-  reopenSignIn: 'accounts:reopen-sign-in',
-  addFeed: 'feeds:add',
-  previewFeed: 'feeds:preview',
-  removeFeed: 'feeds:remove',
-  renameFeed: 'feeds:rename',
-  onFeedsChanged: 'feeds:changed',
-  setFeedRefreshMinutes: 'feeds:set-refresh',
-  setContactSuggestions: 'contacts:set-suggestions',
-  setWorkspaceRooms: 'rooms:set-workspace',
-  searchContacts: 'contacts:search',
-  searchPeople: 'people:search',
-  searchPlaces: 'places:search',
-  searchRooms: 'rooms:search',
-  setMacContactSuggestions: 'contacts:set-mac-suggestions',
-  openContactsPrivacySettings: 'contacts:open-privacy-settings',
-  macPlace: 'mac:place',
-  openLocationPrivacySettings: 'mac:open-location-settings',
-  moveEvent: 'events:move',
-  setWorkingLocation: 'events:set-working-location',
-  respond: 'events:respond',
-  blockEvent: 'blocks:create',
-  removeBlock: 'blocks:remove',
-  macCalendars: 'mac:calendars',
-  requestMacAccess: 'mac:request-access',
-  openMacPrivacySettings: 'mac:open-privacy-settings',
-  setCalendarColor: 'calendars:set-color',
-  copyText: 'clipboard:write',
-  appVersion: 'app:version',
-  copyDebugInfo: 'app:copy-debug-info',
-  googleClient: 'google-client:status',
-  saveGoogleClient: 'google-client:save',
-  setMenuShortcuts: 'menu:set-shortcuts',
-  setAppearance: 'window:set-appearance',
-  setDockIcon: 'dock:set-icon',
-  setOpenAtLogin: 'app:set-open-at-login',
-  setNotifications: 'notifications:set',
-  setMenuBar: 'menu-bar:set',
-  setCalendarList: 'commands:set-calendars',
-  noteProblem: 'problems:note',
-  commandLine: 'commands:status',
-  installCommandLine: 'commands:install',
-  removeCommandLine: 'commands:remove',
-  onShowEvent: 'notifications:show-event',
-  takeEventToShow: 'notifications:take-event',
-  takeOpenedLink: 'links:take',
-  testNotification: 'notifications:test',
-  checkForUpdate: 'updates:check',
-  openNotificationSettings: 'notifications:open-settings',
-  onOpenSettings: 'menu:open-settings',
-  onOpenCommandMenu: 'menu:open-command-menu',
-  onZoom: 'menu:zoom',
-  onToggleSidebar: 'menu:toggle-sidebar',
-  onRefresh: 'menu:refresh',
-  onImport: 'menu:import',
-  onImportFile: 'import:file-opened',
-  takeImportFile: 'import:take-file',
-  chooseImportFile: 'import:choose-file',
-  readImport: 'import:read',
-  importEvents: 'import:events',
-  refresh: 'sync:refresh',
-  onEventsChanged: 'events:changed',
-  onQuit: 'app:quit',
-  onMacCalendarsChanged: 'mac:changed',
-  onNotice: 'notice',
-  syncStatus: 'sync:status',
-  onSyncStatus: 'sync:status-changed',
-} as const satisfies Record<keyof CalendarApi, string>
-
 /** The methods of `CalendarApi` that ask the main process and wait for its answer; the rest are listeners. */
 export type Request = {
   [K in keyof CalendarApi]: ReturnType<CalendarApi[K]> extends Promise<unknown> ? K : never
@@ -377,7 +288,7 @@ const { String: Text, Boolean: Flag, Number: Count } = Schema
 
 /** The arguments of each request, as the main process checks them before it answers. */
 export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarApi[K]>> } = {
-  listAccounts: args(),
+  listAccounts: args(Schema.optional(Flag)),
   addAccount: args(ProviderSchema),
   connectICloud: args(Text, Text, Schema.optional(Text)),
   removeAccount: args(Text, Schema.optional(Text)),

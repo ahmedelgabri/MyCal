@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 
-import { Clock, Effect, FiberHandle, Schedule, Schema, type Scope, Struct } from 'effect'
+import { Clock, Effect, Fiber, FiberHandle, Schedule, Schema, type Scope, Struct } from 'effect'
 
 import { HelperFailed, HelperTimedOut, type NotSupported } from '../../shared/errors'
 import { startMs } from '../../shared/event-time'
@@ -279,14 +279,23 @@ interface WatchRestart {
 
 const WATCH_RESTART: WatchRestart = { minUptimeMs: 5000, delayMs: 5000 }
 
+/** Remembers the last macOS Calendar access status across launches so cold starts skip a helper spawn when unused. */
+export interface AccessCache {
+  initial?: MacAccess
+  save: (access: MacAccess) => Effect.Effect<void>
+}
+
 export const makeEventKit = (
   helperPath: string,
   locator: Locator,
   restart = WATCH_RESTART,
   timeoutMs = HELPER_TIMEOUT_MS,
   placeTimeoutMs = PLACE_TIMEOUT_MS,
+  accessCache?: AccessCache,
 ): Effect.Effect<EventKit, never, Scope.Scope> =>
-  Effect.map(Effect.scope, (lifetime) => eventKitIn(lifetime, helperPath, locator, restart, timeoutMs, placeTimeoutMs))
+  Effect.map(Effect.scope, (lifetime) =>
+    eventKitIn(lifetime, helperPath, locator, restart, timeoutMs, placeTimeoutMs, accessCache),
+  )
 
 function eventKitIn(
   lifetime: Scope.Scope,
@@ -295,8 +304,11 @@ function eventKitIn(
   restart: WatchRestart,
   timeoutMs: number,
   placeTimeoutMs: number,
+  accessCache?: AccessCache,
 ): EventKit {
   const supported = process.platform === 'darwin'
+  let cachedAccess: MacAccess | undefined = supported ? accessCache?.initial : 'unsupported'
+  let accessInFlight: Fiber.Fiber<MacAccess, HelperError> | undefined
 
   const call = <A>(
     schema: Schema.Decoder<A>,
@@ -314,11 +326,37 @@ function eventKitIn(
   const ask = <A>(command: string, schema: Schema.Decoder<A>): Effect.Effect<A, HelperError> =>
     call(schema, [command], undefined, 0)
 
+  /**
+   * Queries the helper for calendar access, coalescing concurrent callers and remembering the result.
+   * Checks `pollUnsafe()` instead of clearing in `ensuring` so a fast-ending fiber never leaves a stale handle.
+   */
+  const freshAccess = (): Effect.Effect<MacAccess, HelperError> =>
+    Effect.suspend(() => {
+      if (!supported) return Effect.succeed('unsupported' as const)
+      if (accessInFlight && accessInFlight.pollUnsafe() === undefined) return Fiber.join(accessInFlight)
+      return helper(StatusSchema, 'status').pipe(
+        Effect.map(({ status }) => status),
+        Effect.tap((status) => {
+          const changed = status !== cachedAccess
+          cachedAccess = status
+          return changed && accessCache ? accessCache.save(status) : Effect.void
+        }),
+        Effect.withSpan('eventkit.freshAccess'),
+        Effect.forkIn(lifetime),
+        Effect.tap((fiber) =>
+          Effect.sync(() => {
+            accessInFlight = fiber
+          }),
+        ),
+        Effect.flatMap(Fiber.join),
+      )
+    })
+
   const access = (): Effect.Effect<MacAccess, HelperError> =>
-    supported ? helper(StatusSchema, 'status').pipe(Effect.map(({ status }) => status)) : Effect.succeed('unsupported')
+    Effect.suspend(() => (cachedAccess === undefined ? freshAccess() : Effect.succeed(cachedAccess)))
 
   const calendars = Effect.fn('eventkit.calendars')(function* (): Effect.fn.Return<MacCalendars, HelperError> {
-    const current = yield* access()
+    const current = yield* freshAccess()
     if (current !== 'granted') return { access: current, calendars: [] }
     const list = yield* helper(Schema.Array(HelperCalendarSchema), 'calendars')
     return {
@@ -363,6 +401,8 @@ function eventKitIn(
     watch: (onChange) =>
       Effect.suspend(() => {
         if (!supported || watching) return Effect.void
+        // Without access a watcher exits immediately; wait until calendars() or requestAccess() sees access granted.
+        if (cachedAccess !== undefined && cachedAccess !== 'granted') return Effect.void
         watching = true
         // Without access the helper exits at once; then it is not started again, and the next call from
         // outside tries again. One that ran long enough is started again after a pause.

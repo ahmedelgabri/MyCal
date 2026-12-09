@@ -335,6 +335,9 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
     )
   const deleteHeld = (sourceId: string): Effect.Effect<unknown, SqlError> =>
     sql`DELETE FROM held WHERE source_id = ${sourceId}`
+  const shrinkMemory: Effect.Effect<void> = sql`PRAGMA shrink_memory`.pipe(
+    Effect.ignore({ log: 'Warn', message: 'Store: could not shrink memory' }),
+  )
 
   const recordToken = (sourceId: string, range: TimeRange, token: string | null): Effect.Effect<unknown, SqlError> =>
     token === null
@@ -433,7 +436,10 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
             return before.length !== rows.length || rows.some((row, i) => row.data !== before[i])
           }),
         ),
-      ).pipe(Effect.withSpan('eventstore.write')),
+      ).pipe(
+        Effect.tap(() => shrinkMemory),
+        Effect.withSpan('eventstore.write'),
+      ),
 
     applyICloudDelta: (sourceId, range, delta, fetchedAt) =>
       stored(
@@ -460,7 +466,10 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
             return delta.names.length > 0
           }),
         ),
-      ).pipe(Effect.withSpan('eventstore.applyICloudDelta')),
+      ).pipe(
+        Effect.tap(() => shrinkMemory),
+        Effect.withSpan('eventstore.applyICloudDelta'),
+      ),
 
     pendingWrites: () =>
       stored(

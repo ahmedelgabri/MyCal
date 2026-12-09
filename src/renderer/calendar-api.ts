@@ -1,6 +1,7 @@
 import { Data, Effect } from 'effect'
 
-import { REQUEST_ARGS, type CalendarApi, type CalendarBridge, type Request } from '../shared/api'
+import type { CalendarApi, CalendarBridge, Request } from '../shared/api'
+import { isRequest } from '../shared/channels'
 import { received } from '../shared/errors'
 import { errorText } from './error-text'
 
@@ -13,8 +14,6 @@ export type CalendarEffects = {
     ? (...args: Args) => Effect.Effect<Value, RequestFailed>
     : CalendarApi[K]
 }
-
-const isRequest = (name: string): name is Request => Object.hasOwn(REQUEST_ARGS, name)
 
 /**
  * The main process over the preload's bridge. A request fails with what the user reads, from the typed

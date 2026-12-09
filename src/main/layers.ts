@@ -4,14 +4,14 @@
  */
 import path from 'node:path'
 
-import { Effect, Layer, Match } from 'effect'
+import { Effect, Layer, Match, Option, Schema } from 'effect'
 import { app, safeStorage } from 'electron'
 
 import { KeychainFailed, type DesktopFailed, type StoreFailed } from '../shared/errors'
 import { startMs } from '../shared/event-time'
 import { isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
 import { hasText } from '../shared/text'
-import type { CalendarEvent, GoogleClient } from '../shared/types'
+import { MacAccessSchema, type CalendarEvent, type GoogleClient } from '../shared/types'
 import { createAccountService, type AccountFailure, type AccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
 import { makeAlerts } from './alerts'
@@ -31,7 +31,7 @@ import { makeMenuBarEvents } from './menu-bar-events'
 import { createWriteQueue, type PendingWrite, type QueuedWrite } from './pending-writes'
 import { createProviders } from './providers'
 import { googleIdOf } from './providers/google'
-import { icloudBlockId } from './providers/icloud/client'
+import { icloudBlockId } from './providers/icloud/ids'
 import type { TimeRange } from './providers/types'
 import {
   AccountFile,
@@ -424,6 +424,38 @@ const menuBarLayer = Layer.effect(
   }).pipe(Effect.withSpan('layers.menuBar')),
 )
 
+const MAC_CALENDAR_ACCESS = 'mac-calendar-access'
+
+const macHelperLayer = (testMode: TestMode | null): Layer.Layer<MacHelper, never, EventDb> =>
+  Layer.effect(
+    MacHelper,
+    Effect.gen(function* () {
+      const store = yield* EventDb
+      const saved = yield* store
+        .setting(MAC_CALENDAR_ACCESS)
+        .pipe(orElseLogged('Not read: cached macOS Calendar access', () => null))
+      const initial =
+        saved === null ? undefined : Option.getOrUndefined(Schema.decodeUnknownOption(MacAccessSchema)(saved))
+      const cache = {
+        ...(initial === undefined ? {} : { initial }),
+        save: (access: string) =>
+          store
+            .saveSetting(MAC_CALENDAR_ACCESS, access)
+            .pipe(Effect.ignore({ log: 'Warn', message: 'Not saved: macOS Calendar access' })),
+      }
+      return testMode
+        ? yield* makeEventKit(testMode.helper, fakeLocator(testMode.helper), undefined, undefined, undefined, cache)
+        : yield* makeEventKit(
+            binPath('eventkit-helper'),
+            moduleLocator(binPath('location.node')),
+            undefined,
+            undefined,
+            undefined,
+            cache,
+          )
+    }).pipe(Effect.withSpan('layers.macHelper')),
+  )
+
 /** Every service of the main process, each built once, with what it needs. Scoped ones end with the layer. */
 export function mainLayer(testMode: TestMode | null, problems: ProblemLog): Layer.Layer<MainServices, StoreFailed> {
   // Test mode never uses the client built into this build: that one belongs to a real Google project.
@@ -434,17 +466,12 @@ export function mainLayer(testMode: TestMode | null, problems: ProblemLog): Laye
     // Closed when MyCal quits, after every service that uses it has ended.
     Layer.effect(EventDb, openEventStore(inProfile('events.db'))),
     Layer.sync(BlockLinks, () => createLinkStore(inProfile('blocks.json'))),
-    Layer.effect(
-      MacHelper,
-      testMode
-        ? makeEventKit(testMode.helper, fakeLocator(testMode.helper))
-        : makeEventKit(binPath('eventkit-helper'), moduleLocator(binPath('location.node'))),
-    ),
     // A test run shows no notification, leaves the clipboard alone and opens nothing outside MyCal.
     Layer.sync(DesktopActions, () => (testMode ? recordingDesktop() : realDesktop())),
     Layer.sync(SignIn, () => signInPages(testMode ? followSignInRedirect : openExternal)),
   )
   const files = Layer.mergeAll(
+    macHelperLayer(testMode),
     Layer.effect(
       AccountFile,
       Secrets.useSync((codec) => createAccountStore(inProfile('accounts.json'), codec)),

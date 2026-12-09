@@ -46,8 +46,9 @@ import type { BlockTag } from '../engine/tag'
 import { readIdTokenClaims, refreshTokens, signIn, type TokenError, type TokenSet } from '../oauth/oauth'
 import type { PendingWrite } from '../pending-writes'
 import type { Providers } from '../providers'
-import { ICloudWriteNotApplied, openICloud, type ICloudClient, type OrdinaryMutation } from '../providers/icloud/client'
+import type { ICloudClient, OrdinaryMutation } from '../providers/icloud/client'
 import type { ICloudError } from '../providers/icloud/dav'
+import { ICloudWriteNotApplied } from '../providers/icloud/ids'
 import type {
   FetchedEvents,
   ProviderAdapter,
@@ -86,7 +87,8 @@ const nearRange = (day: Date): TimeRange => ({
 const calendarSourceId = (accountId: string, calendarId: string): string => `${accountId}/${calendarId}`
 
 export interface AccountService {
-  list: () => Effect.Effect<AccountsResult, StoreFailed>
+  /** With `cachedOnly`, reads stored calendar lists from SQLite without hitting the network. */
+  list: (cachedOnly?: boolean) => Effect.Effect<AccountsResult, StoreFailed>
   add: (provider: Provider) => Effect.Effect<Account, SignInError>
   connectICloud: (email: string, password: string, reconnectId?: string) => Effect.Effect<Account, SignInError>
   /** Signs in again to an account whose sign-in the provider no longer accepts. */
@@ -557,8 +559,12 @@ function accountService(
     request: (token: string) => Effect.Effect<A, E>,
   ): Effect.Effect<A, E | TokenFailure> => noteReach(account, withToken(account, request))
 
+  // Load iCloud CalDAV, ical.js, timezones-ical-library and xmldom lazily so Google-only starts never parse them.
   const startICloud = (email: string, password: string, expected?: string): Effect.Effect<ICloudClient, ICloudError> =>
-    openICloud({ email, password }, expected, icloud?.send)
+    Effect.tryPromise(async () => import('../providers/icloud/client')).pipe(
+      Effect.orDie,
+      Effect.flatMap(({ openICloud }) => openICloud({ email, password }, expected, icloud?.send)),
+    )
 
   const withICloud = <A>(
     account: Account,
@@ -1108,9 +1114,34 @@ function accountService(
     if (changed) onEventsChanged()
   })
 
+  const accountWithCalendars = Effect.fn('accounts.accountWithCalendars')(function* (
+    account: Account,
+    own: RemoteCalendar[],
+  ): Effect.fn.Return<AccountWithCalendars, StoreFailed> {
+    const needsSignIn = signedOut.has(account.id)
+    const colors = account.provider === 'icloud' ? yield* icloudColors(account.id) : {}
+    const calendars = [...own, ...peopleOf(account)].map((calendar) => ({
+      ...calendar,
+      color: colors[calendar.id] ?? calendar.color,
+    }))
+    return {
+      ...account,
+      calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
+      ...(needsSignIn ? { needsSignIn } : {}),
+      ...((yield* stored.contactsFetchedAt(account.id)) === null ? {} : { contacts: true as const }),
+    }
+  })
+
   return {
-    /** Refetches every calendar list. A failing account still appears, with its last known calendars. */
-    list: Effect.fn('accounts.list')(function* () {
+    /** Refetches every calendar list, or returns what is stored locally when `cachedOnly` is true. */
+    list: Effect.fn('accounts.list')(function* (cachedOnly = false) {
+      if (cachedOnly) {
+        const listed = yield* store.list()
+        const accounts = yield* Effect.forEach(listed, (account) =>
+          knownCalendars(account).pipe(Effect.flatMap((own) => accountWithCalendars(account, own ?? []))),
+        )
+        return { accounts, errors: [] }
+      }
       const outcomes = yield* settleEach(yield* store.list(), fetchCalendarList)
 
       const withCalendars: AccountWithCalendars[] = []
@@ -1121,17 +1152,7 @@ function accountService(
         // A signed-out account gets its own banner with a button; an error line would say it twice.
         if (!outcome.ok && !needsSignIn) errors.push({ sourceId: account.id, message: errorMessage(outcome.error) })
         const own = outcome.ok ? outcome.value : ((yield* knownCalendars(account)) ?? [])
-        const colors = account.provider === 'icloud' ? yield* icloudColors(account.id) : {}
-        const calendars = [...own, ...peopleOf(account)].map((calendar) => ({
-          ...calendar,
-          color: colors[calendar.id] ?? calendar.color,
-        }))
-        withCalendars.push({
-          ...account,
-          calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
-          ...(needsSignIn ? { needsSignIn } : {}),
-          ...((yield* stored.contactsFetchedAt(account.id)) === null ? {} : { contacts: true as const }),
-        })
+        withCalendars.push(yield* accountWithCalendars(account, own))
       }
       return { accounts: withCalendars, errors }
     }),

@@ -42,6 +42,7 @@ import {
   type ICloudError,
 } from './dav'
 import { discoverCollections, discoverPrincipal, type Collection } from './discovery'
+import { icloudBlockId, ICloudWriteNotApplied, strong } from './ids'
 import {
   eventTimes,
   inRange,
@@ -57,7 +58,6 @@ import {
   scheduled,
   serverAgent,
   splitEventId,
-  strong,
   unsupported,
   type MeetingAccess,
   type Resource,
@@ -67,7 +67,7 @@ import { collectionDelta, collectionToken } from './sync'
 const noScheduling: MeetingAccess = { organize: false, reply: false }
 const davTime = (time: Date): string => time.toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
 const fingerprint = (data: string): string => createHash('sha256').update(data).digest('hex')
-const resourceName = (uid: string): string => `${fingerprint(uid)}.ics`
+const resourceName = (uid: string): string => icloudBlockId(uid)
 const shortRange = (now: number): TimeRange => ({ start: new Date(now), end: new Date(now + 7 * 86_400_000) })
 const conflict = (): ApiError =>
   new ApiError({ status: 412, message: 'The iCloud event changed. Refresh it and confirm the action again.' })
@@ -109,12 +109,6 @@ function requireOrdinaryFields(mutation: OrdinaryMutation): void {
     throw unsupported('Only single events without guests can wait for a connection to iCloud.')
   }
 }
-
-/** The resource name of a block made from this UID: the same rule as every event MyCal makes on iCloud. */
-export const icloudBlockId = (uid: string): string => resourceName(uid)
-
-/** The write did not reach the calendar for certain, so the queue may send it again under its condition. */
-export class ICloudWriteNotApplied extends ApiError {}
 
 type Attempt = { digest: string | null }
 interface PreparedMutation {

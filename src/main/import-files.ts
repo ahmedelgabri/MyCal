@@ -5,7 +5,6 @@ import { Effect } from 'effect'
 
 import { ImportFailed } from '../shared/errors'
 import type { ImportFile } from '../shared/types'
-import { readImport } from './feeds/import'
 import { handOver } from './hand-over'
 import { errorMessage } from './settle'
 
@@ -15,12 +14,17 @@ const MAX_BYTES = 20 * 1024 * 1024
 /** A file opened from Finder. */
 export const openedFile = handOver<string>()
 
-/** The events of an .ics file's text. */
+/** The events of an .ics file's text, loading ical.js lazily only when an import runs. */
 export const importOf = (name: string, text: string): Effect.Effect<ImportFile, ImportFailed> =>
-  Effect.try({
-    try: (): ImportFile => ({ name, events: readImport(text) }),
-    catch: (error) => new ImportFailed({ file: name, message: errorMessage(error) }),
-  })
+  Effect.tryPromise(async () => import('./feeds/import')).pipe(
+    Effect.orDie,
+    Effect.flatMap(({ readImport }) =>
+      Effect.try({
+        try: (): ImportFile => ({ name, events: readImport(text) }),
+        catch: (error) => new ImportFailed({ file: name, message: errorMessage(error) }),
+      }),
+    ),
+  )
 
 export const readImportFile = (file: string): Effect.Effect<ImportFile, ImportFailed> => {
   const name = path.basename(file)

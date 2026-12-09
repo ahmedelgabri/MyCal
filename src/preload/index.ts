@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
-import { channels, type AskedBlocks, type CalendarApi, type CalendarBridge } from '../shared/api'
+import type { AskedBlocks, CalendarApi, CalendarBridge } from '../shared/api'
+import { channels } from '../shared/channels'
 import type { SyncStatus } from '../shared/types'
 
 type Method = keyof CalendarApi
@@ -17,7 +18,7 @@ async function invoke<K extends Method>(
 }
 
 const api: CalendarBridge = {
-  listAccounts: async () => invoke('listAccounts'),
+  listAccounts: async (cached) => invoke('listAccounts', cached),
   addAccount: async (provider) => invoke('addAccount', provider),
   connectICloud: async (email, password, reconnectId) => invoke('connectICloud', email, password, reconnectId),
   removeAccount: async (id, deleteBlocks) => invoke('removeAccount', id, deleteBlocks),

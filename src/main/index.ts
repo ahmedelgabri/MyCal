@@ -1,3 +1,4 @@
+import { enableCompileCache } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -9,13 +10,15 @@ import { createProblemLog } from './debug-info'
 import { openExternal as openOutside } from './desktop'
 import { openedLink } from './event-links'
 import { openedFile } from './import-files'
-import { registerIpc } from './ipc'
 import { installMenu, menuBar } from './menu'
 import { logProblems, Problems } from './services'
 import { blockRemoteFetch, readTestMode } from './test-mode'
-import { fitToDisplays, loadWindowState, trackWindowState } from './window-state'
+import { fitToDisplays, loadWindowState, trackWindowState, type WindowState } from './window-state'
 
 const SAFE_PROTOCOLS = new Set(['https:', 'http:', 'mailto:'])
+
+// Keep V8 heaps compact in a long-lived desktop app instead of trading tens of MB for peak throughput.
+app.commandLine.appendSwitch('js-flags', '--optimize-for-size')
 
 // oxlint-disable-next-line node/no-process-env -- end-to-end tests turn test mode on only through the environment.
 const testMode = readTestMode(process.env, { packaged: app.isPackaged, tmpdir: os.tmpdir() })
@@ -26,6 +29,11 @@ if (testMode) {
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 }
 if (testMode === null && !app.requestSingleInstanceLock()) app.quit()
+
+// Cache compiled V8 bytecode across launches so repeat starts skip re-parsing main and IPC chunks.
+if (testMode !== null || app.hasSingleInstanceLock()) {
+  enableCompileCache(path.join(app.getPath('userData'), 'v8-compile-cache'))
+}
 
 // One log for the main process: what this file runs before the app's runtime is there, and after it ended
 // at quit, goes to problems.log too.
@@ -44,75 +52,79 @@ function isSafeExternalUrl(url: string): boolean {
   return URL.canParse(url) && SAFE_PROTOCOLS.has(new URL(url).protocol)
 }
 
-const createWindow = Effect.gen(function* () {
-  const stateFile = path.join(app.getPath('userData'), 'window-state.json')
-  const saved = yield* loadWindowState(stateFile)
-  const bounds = saved
-    ? fitToDisplays(
-        saved.bounds,
-        screen.getAllDisplays().map((d) => d.workArea),
-      )
-    : { width: 1280, height: 820 }
+const stateFile = path.join(app.getPath('userData'), 'window-state.json')
 
-  const win = new BrowserWindow({
-    ...bounds,
-    minWidth: 480,
-    minHeight: 500,
-    // End-to-end tests drive the window without showing it, so a test run doesn't take over the screen.
-    show: testMode === null,
-    // Traffic lights sit inside the sidebar, as in Notion Calendar.
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 18, y: 18 },
-    // Matches the page background so there is no white flash in dark mode.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#191919' : '#ffffff',
-    webPreferences: {
-      preload: path.join(import.meta.dirname, '../preload/index.cjs'),
-      sandbox: true,
-      contextIsolation: true,
-      backgroundThrottling: testMode === null,
-    },
-  })
+const createWindow = (prefetched?: WindowState): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const saved = prefetched ?? (yield* loadWindowState(stateFile))
+    const bounds = saved
+      ? fitToDisplays(
+          saved.bounds,
+          screen.getAllDisplays().map((d) => d.workArea),
+        )
+      : { width: 1280, height: 820 }
 
-  // Event details come from other people's invitations, so their links are untrusted.
-  // Only web and mail links leave the app, and only through the default browser or mail app.
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isSafeExternalUrl(url)) openExternal(url)
-    return { action: 'deny' }
-  })
-  // A plain link click would otherwise replace the app's own page.
-  win.webContents.on('will-navigate', (event, url) => {
-    event.preventDefault()
-    if (isSafeExternalUrl(url)) openExternal(url)
-  })
+    const win = new BrowserWindow({
+      ...bounds,
+      minWidth: 480,
+      minHeight: 500,
+      // End-to-end tests drive the window without showing it, so a test run doesn't take over the screen.
+      show: testMode === null,
+      // Traffic lights sit inside the sidebar, as in Notion Calendar.
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 18, y: 18 },
+      // Matches the page background so there is no white flash in dark mode.
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#191919' : '#ffffff',
+      webPreferences: {
+        preload: path.join(import.meta.dirname, '../preload/index.cjs'),
+        sandbox: true,
+        contextIsolation: true,
+        backgroundThrottling: testMode === null,
+      },
+    })
 
-  // MyCal always opens maximized; the remembered bounds are where the window goes when un-maximized.
-  if (testMode === null) win.maximize()
-  yield* trackWindowState(win, stateFile)
+    // Event details come from other people's invitations, so their links are untrusted.
+    // Only web and mail links leave the app, and only through the default browser or mail app.
+    win.webContents.setWindowOpenHandler(({ url }) => {
+      if (isSafeExternalUrl(url)) openExternal(url)
+      return { action: 'deny' }
+    })
+    // A plain link click would otherwise replace the app's own page.
+    win.webContents.on('will-navigate', (event, url) => {
+      event.preventDefault()
+      if (isSafeExternalUrl(url)) openExternal(url)
+    })
 
-  // oxlint-disable-next-line node/no-process-env -- electron-vite passes its dev server URL only this way.
-  const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL']
-  if (devUrl !== undefined && devUrl !== '') {
-    void win.loadURL(devUrl)
-  } else {
-    void win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'))
-  }
-}).pipe(Effect.withSpan('main.createWindow'))
+    // MyCal always opens maximized; the remembered bounds are where the window goes when un-maximized.
+    if (testMode === null) win.maximize()
+    yield* trackWindowState(win, stateFile)
+
+    // oxlint-disable-next-line node/no-process-env -- electron-vite passes its dev server URL only this way.
+    const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL']
+    if (devUrl !== undefined && devUrl !== '') {
+      void win.loadURL(devUrl)
+    } else {
+      void win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'))
+    }
+  }).pipe(Effect.withSpan('main.createWindow'))
 
 // The window is made after its saved size is read. A second ask in that moment waits for the same window.
 let creating: Fiber.Fiber<void> | undefined
-const newWindow = Effect.suspend(() => {
-  creating ??= Effect.runFork(
-    createWindow.pipe(
-      Effect.provide(logged),
-      Effect.ensuring(
-        Effect.sync(() => {
-          creating = undefined
-        }),
+const openNewWindow = (prefetched?: WindowState): Effect.Effect<void> =>
+  Effect.suspend(() => {
+    creating ??= Effect.runFork(
+      createWindow(prefetched).pipe(
+        Effect.provide(logged),
+        Effect.ensuring(
+          Effect.sync(() => {
+            creating = undefined
+          }),
+        ),
       ),
-    ),
-  )
-  return Fiber.join(creating)
-})
+    )
+    return Fiber.join(creating)
+  })
+const newWindow = openNewWindow()
 
 /** Brings the window to the front, or opens it again after it was closed. */
 function openWindow(): void {
@@ -125,6 +137,8 @@ function openWindow(): void {
     )
   const [win] = BrowserWindow.getAllWindows()
   if (!win) {
+    // Refresh the default Dock icon in case macOS switched light/dark while MyCal sat in the menu bar.
+    if (testMode === null) showDockIcon()
     void run(newWindow)
     return
   }
@@ -152,6 +166,9 @@ app.on('open-url', (event, url) => {
 
 const start = Effect.gen(function* () {
   if (testMode === null && !app.hasSingleInstanceLock()) return
+  // Load saved window bounds and the IPC/services chunk while Chromium initializes so main entry stays tiny.
+  const savedState = yield* Effect.forkChild(loadWindowState(stateFile))
+  const ipcModule = yield* Effect.forkChild(Effect.tryPromise(async () => import('./ipc')).pipe(Effect.orDie))
   // oxlint-disable-next-line mycal/no-effect-promise -- `whenReady` does not reject.
   yield* Effect.promise(async () => app.whenReady())
   // MyCal uses native macOS modules for location and contacts; the renderer never needs browser permissions.
@@ -160,7 +177,16 @@ const start = Effect.gen(function* () {
   })
   session.defaultSession.setPermissionCheckHandler(() => false)
   app.on('second-instance', openWindow)
-  yield* registerIpc(testMode, openWindow, problems)
+  const { prepareIpc } = yield* Fiber.join(ipcModule)
+  const ipcReady = prepareIpc(testMode, openWindow, problems)
+  // Start services and open the window concurrently so renderer boot overlaps SQLite and socket init.
+  const services = yield* Effect.forkChild(ipcReady)
+  // Opened by macOS at login, or by the `mycal` command, MyCal starts in the menu bar only.
+  const atLogin = testMode === null && app.getLoginItemSettings().wasOpenedAtLogin
+  const initialWindow =
+    !atLogin && !process.argv.includes('--background')
+      ? yield* Effect.forkChild(Fiber.join(savedState).pipe(Effect.flatMap((saved) => openNewWindow(saved))))
+      : undefined
   installMenu()
   // "About MyCal" shows MyCal's version; under `pnpm dev` it would show Electron's.
   app.setAboutPanelOptions({ applicationName: 'MyCal', applicationVersion: app.getVersion() })
@@ -170,10 +196,9 @@ const start = Effect.gen(function* () {
     setDockMenu()
     showMenuBarIcon(openWindow)
   }
-  // Opened by macOS at login, or by the `mycal` command, MyCal starts in the menu bar only.
-  const atLogin = testMode === null && app.getLoginItemSettings().wasOpenedAtLogin
-  if (!atLogin && !process.argv.includes('--background')) yield* newWindow
   app.on('activate', openWindow)
+  if (initialWindow) yield* Fiber.join(initialWindow)
+  yield* Fiber.join(services)
 }).pipe(Effect.withSpan('main.start'))
 
 // Not awaited: Electron fires `ready` only after the entry module finishes evaluating.

@@ -9,9 +9,9 @@ import { fromRRule } from '../edits'
 import type { TimeRange } from '../types'
 import { invalid, validName } from './dav'
 import { addressKey, type Collection, type Principal } from './discovery'
+import { strong } from './ids'
 
 export const unsupported = (message: string): NotSupported => new NotSupported({ message })
-export const strong = (tag: string | null): tag is string => tag !== null && /^"[!#-~]+"$/u.test(tag)
 export const recurrenceKey = (time: ICAL.Time): string => timeText(time)
 const eventId = (name: string, key?: string): string => (key === undefined ? name : `${name}/${key}`)
 

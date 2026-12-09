@@ -17,7 +17,7 @@ import type { Codec } from '../accounts/store'
 import { readCappedText, type TimeRange } from '../providers/types'
 import { errorMessage } from '../settle'
 import type { EventStore, FeedRow, StoredFeed } from '../store/event-store'
-import { parseFeed, type ParsedFeed } from './ics'
+import type { ParsedFeed } from './ics'
 
 const FETCH_TIMEOUT_MS = 30_000
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000
@@ -122,9 +122,14 @@ export const fetchFeed = (url: URL): Effect.Effect<string, FetchError> => {
   )
 }
 
-/** Reads a feed's text. A text that is no calendar, such as a sign-in page, is a bad answer. */
+/** Reads a feed's text, loading ical.js lazily so starts with no feeds never parse it. */
 const readFeed = (text: string): Effect.Effect<ParsedFeed, BadAnswer> =>
-  Effect.try({ try: () => parseFeed(text), catch: (error) => new BadAnswer({ message: errorMessage(error) }) })
+  Effect.tryPromise(async () => import('./ics')).pipe(
+    Effect.orDie,
+    Effect.flatMap(({ parseFeed }) =>
+      Effect.try({ try: () => parseFeed(text), catch: (error) => new BadAnswer({ message: errorMessage(error) }) }),
+    ),
+  )
 
 const NO_CONNECTION = "No connection to the calendar's link."
 
