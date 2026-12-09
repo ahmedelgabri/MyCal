@@ -181,9 +181,9 @@ export const responseText = (response: Response, max = 24 * 1024 * 1024): Effect
           if (next.done) break
           bytes += next.value.byteLength
           if (bytes > max) return yield* invalid()
-          parts.push(decoder.decode(next.value, { stream: true }))
+          parts.push(yield* Effect.try({ try: () => decoder.decode(next.value, { stream: true }), catch: invalid }))
         }
-        parts.push(decoder.decode())
+        parts.push(yield* Effect.try({ try: () => decoder.decode(), catch: invalid }))
         return parts.join('')
       }),
     // oxlint-disable-next-line mycal/logged-ignore -- MyCal is done with the body: a failure to cancel it changes nothing.
@@ -206,7 +206,9 @@ export const davReport = (
   )
 
 function readReport(xml: string): { rows: DavRow[]; token: string | undefined } {
-  if (/<!\s*(?:DOCTYPE|ENTITY)/iu.test(xml)) throw invalid()
+  // Strip CDATA payloads before checking for DOCTYPE/ENTITY so HTML event descriptions inside CDATA are allowed.
+  const withoutCdata = xml.replaceAll(/<!\[CDATA\[[\s\S]*?\]\]>/gu, '')
+  if (/<!\s*(?:DOCTYPE|ENTITY)/iu.test(withoutCdata)) throw invalid()
   let malformed = false
   const document = new DOMParser({
     errorHandler: () => {

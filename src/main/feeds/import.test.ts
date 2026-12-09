@@ -137,4 +137,19 @@ describe('readImport', () => {
     expect(read.map((item) => item.title)).toEqual(['Standup', 'Focus', 'Standup, later'])
     expect(read.find((item) => item.uid === 'focus')?.series).toMatchObject({ skipped: [], moved: 0 })
   })
+
+  it('unfolds long RDATE lines so they stay single-line recurrence rules', () => {
+    const [read] = readImport(
+      calendar(
+        event(
+          'UID:many-dates',
+          'SUMMARY:Review',
+          'DTSTART:20270301T090000Z',
+          'DTEND:20270301T100000Z',
+          'RDATE:20270302T090000Z,20270303T090000Z,20270304T090000Z,20270305T090000Z,20270306T090000Z',
+        ),
+      ),
+    )
+    expect(read?.series?.lines.every((line) => !/[\r\n]/u.test(line))).toBe(true)
+  })
 })

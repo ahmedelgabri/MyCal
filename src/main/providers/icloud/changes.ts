@@ -1,7 +1,7 @@
 import ICAL from 'ical.js'
 
 import type { EventChange, EventFields, ImportedEvent, InviteReply } from '../../../shared/types'
-import { ICLOUD_TAG_PROPERTIES, toICloud, type BlockTag } from '../../engine/tag'
+import { ICLOUD_TAG_PROPERTIES, readTag, storedTag, toICloud, type BlockTag } from '../../engine/tag'
 import { isCancelled } from '../../feeds/ics'
 import { localTimeZone, shiftNaive, toRRule } from '../edits'
 import { invalid } from './dav'
@@ -35,7 +35,7 @@ function inputTime(value: string, allDay: boolean): ICAL.Time {
 function writeTimes(item: ICAL.Event, start: ICAL.Time, end: ICAL.Time): void {
   if (start.compare(end) >= 0) throw unsupported('The event must end after it starts.')
   item.startDate = start
-  if (item.component.hasProperty('duration')) item.duration = end.subtractDate(start)
+  if (item.component.hasProperty('duration')) item.duration = end.subtractDateTz(start)
   else item.endDate = end
 }
 
@@ -166,9 +166,20 @@ function shiftSeries(base: ICAL.Time, shown: ICAL.Time, wanted: ICAL.Time): ICAL
 const hasExceptions = ({ master, exceptions }: Resource): boolean =>
   exceptions.size > 0 || master.component.hasProperty('rdate') || master.component.hasProperty('exdate')
 
+const DAY_PARTS = ['BYDAY', 'BYMONTHDAY', 'BYWEEKNO', 'BYMONTH', 'BYYEARDAY'] as const
 const dayConstraint = (item: ICAL.Event): boolean =>
-  item.component.getAllProperties('rrule').some((rule) => /;BY(?:DAY|WEEKNO|MONTH|YEARDAY)/u.test(rule.toICALString()))
+  item.component.getAllProperties('rrule').some((property) => {
+    const value = property.getFirstValue()
+    return value instanceof ICAL.Recur && DAY_PARTS.some((part) => (value.parts[part]?.length ?? 0) > 0)
+  })
 
+const hasUntil = (item: ICAL.Event): boolean =>
+  item.component.getAllProperties('rrule').some((property) => {
+    const value = property.getFirstValue()
+    return value instanceof ICAL.Recur && Boolean(value.until)
+  })
+
+const DAY_MS = 24 * 60 * 60 * 1000
 const dayMs = (time: ICAL.Time): number => Date.parse(`${time.toString().slice(0, 10)}T00:00:00Z`)
 
 function shiftUntil(item: ICAL.Event, before: ICAL.Time, after: ICAL.Time): void {
@@ -180,9 +191,10 @@ function shiftUntil(item: ICAL.Event, before: ICAL.Time, after: ICAL.Time): void
     const until = value.until
     const utc = until.zone === ICAL.Timezone.utcTimezone
     const inSeriesZone = utc ? inZone(until, before.zone) : until
-    const delta = until.isDate ? dayMs(after) - dayMs(before) : shift
     const moved = inSeriesZone.clone()
-    moved.adjust(0, 0, 0, delta / 1000)
+    // ical.js ignores extra seconds when `isDate` is true, so all-day UNTIL values must shift by days.
+    if (until.isDate) moved.adjust(Math.round((dayMs(after) - dayMs(before)) / DAY_MS), 0, 0, 0)
+    else moved.adjust(0, 0, 0, shift / 1000)
     value.until = utc ? ICAL.Time.fromJSDate(moved.toJSDate(), true) : moved
     property.setValue(value)
   }
@@ -218,11 +230,7 @@ function patchTimes(resource: Resource, item: ICAL.Event, fields: EventFields, s
     }
     start = shiftSeries(current.start, observed.startDate, start)
     end = shiftSeries(current.end, observed.endDate, end)
-    if (
-      fields.repeat === undefined &&
-      clockMs(start) !== clockMs(current.start) &&
-      item.component.getAllProperties('rrule').some((p) => /;UNTIL=/u.test(p.toICALString()))
-    ) {
+    if (fields.repeat === undefined && clockMs(start) !== clockMs(current.start) && hasUntil(item)) {
       originalCount = boundedCount(item)
       shiftUntil(item, current.start, start)
     }
@@ -290,6 +298,7 @@ function patchText(item: ICAL.Event, field: keyof typeof textFields, value: stri
 export function writeTag(item: ICAL.Event, tag: BlockTag | null): void {
   for (const property of [...ICLOUD_TAG_PROPERTIES, BLOCK_MARKER]) item.component.removeAllProperties(property)
   if (tag === null) return
+  if (readTag(storedTag(tag)).kind !== 'tag') throw invalid()
   item.component.addPropertyWithValue(BLOCK_MARKER, '1')
   for (const [name, value] of toICloud(tag)) item.component.addPropertyWithValue(name, value)
 }

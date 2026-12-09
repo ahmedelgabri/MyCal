@@ -163,4 +163,16 @@ END:VEVENT`),
     expect(() => parseFeed('<html>Sign in</html>')).toThrow('does not give a calendar')
     expect(() => parseFeed('BEGIN:VCARD\r\nVERSION:3.0\r\nEND:VCARD')).toThrow('does not give a calendar')
   })
+
+  it('includes an exception moved earlier into the range and drops unsafe URLs', () => {
+    const feed = parseFeed(
+      calendar(
+        'BEGIN:VEVENT\r\nUID:monthly\r\nSUMMARY:Monthly\r\nDTSTART:20261105T100000Z\r\nDTEND:20261105T110000Z\r\nRRULE:FREQ=MONTHLY;COUNT=2\r\nURL:javascript:alert(1)\r\nEND:VEVENT',
+        'BEGIN:VEVENT\r\nUID:monthly\r\nRECURRENCE-ID:20261205T100000Z\r\nSUMMARY:December moved to November\r\nDTSTART:20261128T100000Z\r\nDTEND:20261128T110000Z\r\nEND:VEVENT',
+      ),
+    )
+    const events = feed.eventsIn('ics:1', november)
+    expect(events.map((e) => e.title)).toEqual(['Monthly', 'December moved to November'])
+    expect(events[0]?.url).toBeUndefined()
+  })
 })

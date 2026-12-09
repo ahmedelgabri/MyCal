@@ -610,3 +610,47 @@ it.each([
   expect(occurrences.at(-1)?.start).toBe(last)
   expect(fake.writes[0]?.body).toContain(`UNTIL=${until}`)
 })
+
+it('moves an all-day UNTIL series and refuses shifting a BYMONTHDAY series to another day', async () => {
+  const { fake, client, own, first, read } = await setup()
+  fake.set(
+    'allday-until.ics',
+    [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:allday-until',
+      'SUMMARY:Retreat',
+      'DTSTART;VALUE=DATE:20261125',
+      'DTEND;VALUE=DATE:20261126',
+      'RRULE:FREQ=DAILY;UNTIL=20261127',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n'),
+  )
+  const event = await first()
+  const change = rename(event, event.title)
+  await run(
+    client.update(own.id, {
+      ...change,
+      scope: 'all',
+      fields: { ...change.fields, start: '2026-11-26', end: '2026-11-27', allDay: true },
+    }),
+  )
+  expect((await read()).map(({ start }) => start)).toEqual(['2026-11-26', '2026-11-27', '2026-11-28'])
+  expect(fake.writes[0]?.body).toContain('UNTIL=20261128')
+
+  fake.resources.clear()
+  fake.set('monthly.ics', appointment('Rent', 'RRULE:FREQ=MONTHLY;BYMONTHDAY=25'))
+  const monthly = await first()
+  const moved = rename(monthly, monthly.title)
+  await expect(
+    run(
+      client.update(own.id, {
+        ...moved,
+        scope: 'all',
+        fields: { ...moved.fields, start: '2026-11-26T09:00:00Z', end: '2026-11-26T10:00:00Z' },
+      }),
+    ),
+  ).rejects.toThrow('fixes which days')
+})

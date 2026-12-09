@@ -62,20 +62,20 @@ function extent(master: ICAL.Event): Pick<ImportedSeries, 'count' | 'last'> {
   const times = master.iterator()
   let count = 0
   let last: ICAL.Time | undefined
-  for (
-    let next = times.next() as ICAL.Time | null;
-    next && count < MAX_COUNTED;
-    next = times.next() as ICAL.Time | null
-  ) {
+  let next = times.next() as ICAL.Time | null
+  for (; next && count < MAX_COUNTED; next = times.next() as ICAL.Time | null) {
     count += 1
     last = next
   }
+  if (next) return {}
   return last ? { count, last: timeText(last) } : {}
 }
 
 function seriesOf(master: ICAL.Event, changed: ICAL.Event[]): ImportedSeries {
   const rules = master.component.getAllProperties('rrule').map((rule) => `RRULE:${String(rule.getFirstValue())}`)
-  const extraDays = master.component.getAllProperties('rdate').map((days) => days.toICALString())
+  const extraDays = master.component
+    .getAllProperties('rdate')
+    .map((days) => days.toICALString().replaceAll(/\r?\n[ \t]/gu, ''))
   const leftOut = master.component
     .getAllProperties('exdate')
     .flatMap((days) => days.getValues() as ICAL.Time[])

@@ -92,14 +92,16 @@ function bodiesMatch(calendar: URL, bodies: DavRow[], changed: Set<string>): boo
 }
 
 const readDelta = (client: DavClient, calendar: URL, since: string): Effect.Effect<Delta | null, ICloudError> => {
-  const report = (body: string): Effect.Effect<Response, ICloudError> =>
+  const report = (depth: '0' | '1', body: string): Effect.Effect<Response, ICloudError> =>
     client(calendar, {
       method: 'REPORT',
-      headers: { Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' },
+      headers: { Depth: depth, 'Content-Type': 'application/xml; charset=utf-8' },
       body,
     }).pipe(Effect.map(({ response }) => response))
   return Effect.gen(function* () {
+    // RFC 6578 §3.2 requires Depth: 0 on sync-collection; <d:sync-level> carries the depth.
     const response = yield* report(
+      '0',
       `<d:sync-collection ${XML_NS}><d:sync-token>${xmlText(since)}</d:sync-token><d:sync-level>1</d:sync-level>` +
         '<d:prop><d:getetag/></d:prop></d:sync-collection>',
     )
@@ -112,6 +114,7 @@ const readDelta = (client: DavClient, calendar: URL, since: string): Effect.Effe
       delta.changed.size === 0
         ? []
         : yield* report(
+            '1',
             `<c:calendar-multiget ${XML_NS}><d:prop><d:getetag/><c:calendar-data/></d:prop>${delta.hrefs.join('')}</c:calendar-multiget>`,
           ).pipe(Effect.flatMap(multistatus))
     if (!(yield* known(() => bodiesMatch(calendar, bodies, delta.changed)))) return null

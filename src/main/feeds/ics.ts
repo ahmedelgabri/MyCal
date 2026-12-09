@@ -37,7 +37,7 @@ function guestsOf(event: ICAL.Event): Guest[] {
       {
         email: address.slice('mailto:'.length).toLowerCase(),
         ...(typeof name === 'string' && name !== '' ? { name } : {}),
-        response: RESPONSES[String(attendee.getParameter('partstat') ?? '')] ?? 'pending',
+        response: RESPONSES[String(attendee.getParameter('partstat') ?? '').toUpperCase()] ?? 'pending',
       },
     ]
   })
@@ -52,6 +52,14 @@ export function remindersOf(event: ICAL.Event): number[] {
     const minutes = Math.round(-value.toSeconds() / 60)
     return minutes >= 0 ? [minutes] : []
   })
+}
+
+const safeHttpUrl = (raw: string | undefined): string | undefined => {
+  if (raw === undefined) return undefined
+  const parsed = URL.parse(raw.trim())
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username || parsed.password)
+    return undefined
+  return parsed.href
 }
 
 /** One event or one occurrence of a series, as MyCal shows it. `item` holds its texts; a changed occurrence has its own. */
@@ -77,13 +85,13 @@ function toEvent(
     start,
     end: timeText(times.end),
     allDay: times.start.isDate,
-    busy: text('transp') !== 'TRANSPARENT',
+    busy: text('transp')?.toUpperCase() !== 'TRANSPARENT',
     recurring,
     // A feed is a copy the calendar's owner publishes; nothing can be written back to it.
     editable: false,
     location: text('location'),
     description: text('description'),
-    url: text('url'),
+    url: safeHttpUrl(text('url')),
     ...(guests.length === 0 ? {} : { guests }),
     ...(reminders.length === 0 ? {} : { reminders }),
   }
@@ -93,7 +101,7 @@ const overlaps = (times: { start: ICAL.Time; end: ICAL.Time }, range: TimeRange)
   times.start.toJSDate() < range.end && times.end.toJSDate() > range.start
 
 export const isCancelled = (event: ICAL.Event): boolean =>
-  event.component.getFirstPropertyValue('status') === 'CANCELLED'
+  String(event.component.getFirstPropertyValue('status') ?? '').toUpperCase() === 'CANCELLED'
 
 /** The events of an iCalendar text (RFC 5545), each series with its changed occurrences tied to it. */
 export interface ReadCalendar {
@@ -118,7 +126,10 @@ export function readCalendar(text: string): ReadCalendar {
 
   // With no list of its own, ical.js gives a series every changed occurrence in the text at one of its
   // times, of whatever series. So each series gets only those with its own UID.
-  const all = root.getAllSubcomponents('vevent').map((component) => new ICAL.Event(component, { exceptions: [] }))
+  const all = root
+    .getAllSubcomponents('vevent')
+    .filter((component) => component.hasProperty('dtstart') && Boolean(component.getFirstPropertyValue('uid')))
+    .map((component) => new ICAL.Event(component, { exceptions: [] }))
   const masters = all.filter((event) => !event.isRecurrenceException())
   const uids = new Set(masters.map((event) => event.uid))
   const changedOf = Map.groupBy(
@@ -139,13 +150,22 @@ export function readCalendar(text: string): ReadCalendar {
 }
 
 function addOccurrences(events: CalendarEvent[], master: ICAL.Event, sourceId: string, range: TimeRange): void {
+  if (isCancelled(master)) return
+  const visited = new Set<ICAL.Event>()
   const occurrences = master.iterator()
   for (let count = 0; count < MAX_OCCURRENCES; count += 1) {
     const next = occurrences.next() as ICAL.Time | null
     if (!next || next.toJSDate() >= range.end) break
     const { item, startDate, endDate } = master.getOccurrenceDetails(next)
+    if (item !== master) visited.add(item)
     const times = { start: startDate, end: endDate }
     if (!isCancelled(item) && overlaps(times, range)) events.push(toEvent(item, times, sourceId, true))
+  }
+  // An exception whose original RECURRENCE-ID falls after `range.end` can still be moved earlier into `range`.
+  for (const changed of Object.values(master.exceptions)) {
+    if (visited.has(changed) || isCancelled(changed)) continue
+    const times = { start: changed.startDate, end: changed.endDate }
+    if (overlaps(times, range)) events.push(toEvent(changed, times, sourceId, true))
   }
 }
 

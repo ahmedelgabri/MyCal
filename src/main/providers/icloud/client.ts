@@ -950,11 +950,21 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
       }
       const destination = yield* known(() => member(target, splitEventId(id).name))
       const body = found.resource.root.toString()
-      yield* write(found.url, 'MOVE', { Destination: destination.href, Overwrite: 'F', 'If-Match': found.tag })
+      const ok = yield* write(found.url, 'MOVE', {
+        Destination: destination.href,
+        Overwrite: 'F',
+        'If-Match': found.tag,
+      })
       const [prev, next] = yield* Effect.all([readBack(found.url), readBack(destination)], {
         concurrency: 'unbounded',
       })
-      if (prev || !next || next.resource.root.toString() !== body) return yield* unknownWrite()
+      if (
+        prev ||
+        !next ||
+        next.resource.master.uid !== found.resource.master.uid ||
+        (!ok && next.resource.root.toString() !== body)
+      )
+        return yield* unknownWrite()
     }),
     respond: Effect.fn('icloud.respond')(function* (calendarId, eventId, reply, scope, note, revision) {
       const calendar = yield* collection(calendarId, true)
