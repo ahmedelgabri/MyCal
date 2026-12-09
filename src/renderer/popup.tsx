@@ -33,7 +33,10 @@ export const openPopup = <T,>(build: (close: (value: T | null) => void) => JSX.E
   Effect.callback<T | null>((resume) => {
     lastId += 1
     const id = lastId
+    let closed = false
     const close = (value: T | null): void => {
+      if (closed) return
+      closed = true
       registry.update(open, (now) => now.map((popup) => (popup.id === id ? { ...popup, leaving: true } : popup)))
       run(Effect.sleep(GONE_AT_LATEST_MS).pipe(Effect.andThen(Effect.sync(() => remove(id)))))
       resume(Effect.succeed(value))
@@ -41,6 +44,12 @@ export const openPopup = <T,>(build: (close: (value: T | null) => void) => JSX.E
     // Drawn at once, so the caller's next line can already find the popup.
     flushSync(() => {
       registry.update(open, (now) => [...now, { id, element: build(close), leaving: false }])
+    })
+    return Effect.sync(() => {
+      if (!closed) {
+        closed = true
+        remove(id)
+      }
     })
   })
 

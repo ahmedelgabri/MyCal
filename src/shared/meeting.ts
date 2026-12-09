@@ -22,13 +22,21 @@ const APPS: { hosts: string[]; app: MeetingApp }[] = [
   { hosts: ['facetime.apple.com'], app: { name: 'FaceTime', color: '#34c759' } },
 ]
 
+const NON_MEETING_PREFIXES = ['support.', 'status.', 'docs.', 'blog.', 'help.']
+
 export function meetingApp(url: string): MeetingApp | undefined {
   if (!URL.canParse(url)) return undefined
-  const { hostname } = new URL(url)
+  const parsed = new URL(url)
+  if (parsed.protocol !== 'https:' || parsed.username !== '' || parsed.password !== '') return undefined
+  const { hostname } = parsed
+  if (NON_MEETING_PREFIXES.some((prefix) => hostname.startsWith(prefix))) return undefined
   return APPS.find(({ hosts }) => hosts.some((host) => hostname === host || hostname.endsWith(`.${host}`)))?.app
 }
 
-const URLS = /https:\/\/[^\s<>"')]+/gu
+const URLS = /https:\/\/[^\s<>"')\]}]+/giu
+const TRAILING_PUNCTUATION = /[.,;:!?]+$/u
+
+const cleanExtractedUrl = (raw: string): string => raw.replaceAll('&amp;', '&').replace(TRAILING_PUNCTUATION, '')
 
 /**
  * The event's meeting link: the one Google attached, or else the first link to a known meeting app in the
@@ -37,9 +45,16 @@ const URLS = /https:\/\/[^\s<>"')]+/gu
 export function meetingLink(
   event: Pick<CalendarEvent, 'videoUrl' | 'location' | 'description'>,
 ): MeetingLink | undefined {
-  if (hasText(event.videoUrl)) return { url: event.videoUrl, app: meetingApp(event.videoUrl) }
+  const attached = event.videoUrl?.trim()
+  if (hasText(attached) && URL.canParse(attached)) {
+    const parsed = new URL(attached)
+    if (parsed.protocol === 'https:' && parsed.username === '' && parsed.password === '') {
+      return { url: parsed.href, app: meetingApp(parsed.href) }
+    }
+  }
   const text = `${event.location ?? ''} ${event.description ?? ''}`
-  for (const [url] of text.matchAll(URLS)) {
+  for (const [raw] of text.matchAll(URLS)) {
+    const url = cleanExtractedUrl(raw)
     const app = meetingApp(url)
     if (app) return { url, app }
   }

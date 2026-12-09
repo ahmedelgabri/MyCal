@@ -1,3 +1,4 @@
+import { startMs } from '../shared/event-time'
 import { isMacSource } from '../shared/sources'
 import type { CalendarEvent, ImportedEvent, ImportedSeries } from '../shared/types'
 import { everyText } from './editing'
@@ -38,6 +39,12 @@ export function repeatText({ rule }: ImportedSeries): string {
 
 /** The dates to look at for events a calendar has already: from the first start in the file to its last. */
 export function spanOf(events: ImportedEvent[]): { start: Date; end: Date } {
-  const starts = events.map((event) => new Date(event.start).getTime())
-  return { start: new Date(Math.min(...starts)), end: new Date(Math.max(...starts) + 24 * 60 * 60 * 1000) }
+  let earliest = Infinity
+  let latest = -Infinity
+  for (const event of events) {
+    const ms = startMs(event)
+    if (ms < earliest) earliest = ms
+    if (ms > latest) latest = ms
+  }
+  return { start: new Date(earliest), end: new Date(latest + 24 * 60 * 60 * 1000) }
 }

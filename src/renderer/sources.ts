@@ -131,6 +131,7 @@ export interface Sources {
   /** Hides every listed calendar except this one. */
   showOnly: (sourceId: string) => void
   colorOf: (sourceId: string) => string
+  orderOf: (sourceId: string) => number
   labelOf: (sourceId: string) => { calendar: string; account: string }
   /** Every calendar in the sidebar, in its order. */
   calendars: () => CalendarChoice[]
@@ -156,13 +157,36 @@ export function createSources(): Sources {
   const collapsed = keptAtom<ReadonlySet<string>>(new Set(readJsonSetting(COLLAPSED_KEY, Names, [])))
   const order = keptAtom<string[]>(readJsonSetting(ORDER_KEY, Names, []))
   /** Every calendar as a choice in a list, named with its account, in the sidebar's order. */
-  const choices = (): (CalendarChoice & { writable: boolean })[] => {
-    const places = sidebarGroups(
-      { accounts: accounts(), feeds: feeds(), mac: mac().calendars },
-      registry.get(order),
-    ).flatMap((group) => group.calendars.map((c) => c.id))
-    return unordered().toSorted((a, b) => places.indexOf(a.sourceId) - places.indexOf(b.sourceId))
-  }
+  const choicesAtom = Atom.keepAlive(
+    Atom.make((get) => {
+      const accs = get(accountsAnswer)?.accounts ?? []
+      const feedList = get(feedsAnswer) ?? []
+      const macList = (get(macCalendarsAnswer) ?? NO_MAC_CALENDARS).calendars
+      const places = sidebarGroups({ accounts: accs, feeds: feedList, mac: macList }, get(order)).flatMap((group) =>
+        group.calendars.map((c) => c.id),
+      )
+      const rank = new Map(places.map((id, i) => [id, i]))
+      return unordered().toSorted((a, b) => (rank.get(a.sourceId) ?? -1) - (rank.get(b.sourceId) ?? -1))
+    }),
+  )
+  const colorMapAtom = Atom.keepAlive(
+    Atom.make((get) => {
+      // Depend on all sources so updates refresh the map; feeds() and accountCalendars() fill palette fallbacks.
+      get(feedsAnswer)
+      get(accountsAnswer)
+      const map = new Map<string, string>()
+      for (const feed of feeds()) map.set(feed.id, feed.color)
+      for (const c of (get(macCalendarsAnswer) ?? NO_MAC_CALENDARS).calendars) {
+        if (c.color !== undefined) map.set(c.id, c.color)
+      }
+      for (const c of accountCalendars()) map.set(c.id, c.color)
+      return map
+    }),
+  )
+  const orderMapAtom = Atom.keepAlive(
+    Atom.make((get) => new Map(get(choicesAtom).map((choice, index) => [choice.sourceId, index]))),
+  )
+  const choices = (): (CalendarChoice & { writable: boolean })[] => registry.get(choicesAtom)
   const listed = (): string[] => choices().map((choice) => choice.sourceId)
 
   return {
@@ -190,11 +214,8 @@ export function createSources(): Sources {
     showOnly(sourceId) {
       setHidden(new Set(listed().filter((id) => id !== sourceId)))
     },
-    colorOf: (sourceId) =>
-      accountCalendars().find((c) => c.id === sourceId)?.color ??
-      mac().calendars.find((c) => c.id === sourceId)?.color ??
-      feeds().find((feed) => feed.id === sourceId)?.color ??
-      FALLBACK_COLOR,
+    colorOf: (sourceId) => registry.get(colorMapAtom).get(sourceId) ?? FALLBACK_COLOR,
+    orderOf: (sourceId) => registry.get(orderMapAtom).get(sourceId) ?? -1,
     labelOf(sourceId) {
       const fromAccount = accountCalendars().find((c) => c.id === sourceId)
       if (fromAccount)

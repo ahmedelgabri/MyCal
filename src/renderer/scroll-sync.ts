@@ -14,7 +14,11 @@ const WHEEL_MS = 500
 
 let mouseIsDown = false
 let lastWheel = -Infinity
+const clearMouse = Effect.sync(() => {
+  mouseIsDown = false
+})
 // For the whole page: FullCalendar never destroys its syncers, so they cannot own these listeners.
+// HTML5 drags (sidebar reorder, .ics drop) and window blur suppress `mouseup`, so clear on those too.
 Effect.runSync(
   Effect.all(
     [
@@ -36,15 +40,11 @@ Effect.runSync(
           }),
         { capture: true },
       ),
-      listen(
-        document,
-        'mouseup',
-        () =>
-          Effect.sync(() => {
-            mouseIsDown = false
-          }),
-        { capture: true },
-      ),
+      listen(document, 'mouseup', () => clearMouse, { capture: true }),
+      listen(document, 'dragstart', () => clearMouse, { capture: true }),
+      listen(document, 'dragend', () => clearMouse, { capture: true }),
+      listen(document, 'pointercancel', () => clearMouse, { capture: true }),
+      listen(window, 'blur', () => clearMouse),
     ],
     { discard: true },
   ).pipe(Scope.provide(Scope.makeUnsafe())),
@@ -95,12 +95,17 @@ class ScrollSync implements ScrollerSyncerInterface {
     return this.horizontal ? el.scrollLeft : el.scrollTop
   }
 
-  private write(el: HTMLElement, position: number): void {
-    if (this.read(el) === position) return
-    if (this.horizontal) el.scrollLeft = position
-    else el.scrollTop = position
-    // Read back: the browser may round or clamp what was asked for.
-    this.echoes.set(el, this.read(el))
+  /** Writes `position` to all `targets` first, then reads back clamped values to avoid layout thrashing. */
+  private writeAll(targets: readonly HTMLElement[], position: number): void {
+    const updated: HTMLElement[] = []
+    for (const el of targets) {
+      if (this.read(el) === position) continue
+      if (this.horizontal) el.scrollLeft = position
+      else el.scrollTop = position
+      updated.push(el)
+    }
+    // Read back in a second pass: the browser may round or clamp what was asked for.
+    for (const el of updated) this.echoes.set(el, this.read(el))
   }
 
   private readonly onScrollEnd = (e: Event): Effect.Effect<void> =>
@@ -119,7 +124,10 @@ class ScrollSync implements ScrollerSyncerInterface {
         this.echoes.delete(source)
         return
       }
-      for (const el of this.els) if (el !== source) this.write(el, position)
+      this.writeAll(
+        this.els.filter((el) => el !== source),
+        position,
+      )
 
       const isDevice = isUserScroll()
       if (isDevice) this.lead = source
@@ -146,13 +154,9 @@ class ScrollSync implements ScrollerSyncerInterface {
       }).pipe(
         Effect.andThen(listen(el, 'scroll', this.onScroll, { passive: true })),
         Effect.andThen(listen(el, 'scrollend', this.onScrollEnd)),
-        Effect.andThen(
-          Effect.sync(() => {
-            if (position !== undefined) this.write(el, position)
-          }),
-        ),
       )
     Effect.runSync(Effect.forEach(els, bind, { discard: true }).pipe(Scope.provide(this.listening)))
+    if (position !== undefined) this.writeAll(els, position)
   }
 
   private unbind(): void {
@@ -177,7 +181,7 @@ class ScrollSync implements ScrollerSyncerInterface {
   public scrollTo({ x, y }: { x?: number; y?: number }): void {
     const position = this.horizontal ? x : y
     if (position === undefined) return
-    for (const el of this.els) this.write(el, position)
+    this.writeAll(this.els, position)
   }
 
   public addScrollStartListener(handler: StartHandler): void {

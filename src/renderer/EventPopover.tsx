@@ -51,8 +51,8 @@ export function createEventPopover(options: DetailsOptions): EventPopover {
         }}
       >
         <EventDetails
-          // A new popover for each event, so it is placed again.
-          key={`${state.event.sourceId}|${state.event.id}`}
+          // A new popover for each occurrence, so it is placed again.
+          key={`${state.event.sourceId}|${state.event.id}|${state.event.start}`}
           event={state.event}
           anchor={state.anchor}
           options={options}

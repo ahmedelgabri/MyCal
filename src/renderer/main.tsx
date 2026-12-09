@@ -12,6 +12,7 @@ import { createRoot } from 'react-dom/client'
 
 import type { AskedBlocks } from '../shared/api'
 import { readEventLink } from '../shared/event-links'
+import { startMs } from '../shared/event-time'
 import { runLatest } from '../shared/run-latest'
 import { isFeedSource, isICloudSource } from '../shared/sources'
 import { counted } from '../shared/text'
@@ -393,7 +394,7 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
         Effect.map((loaded) => ({ ...loaded, events: loaded.events.filter((event) => !pendingDelete.hides(event)) })),
       ),
   colorOf: (sourceId) => sources.colorOf(sourceId),
-  orderOf: (sourceId) => sources.calendars().findIndex((shown) => shown.sourceId === sourceId),
+  orderOf: (sourceId) => sources.orderOf(sourceId),
   isVisible: (sourceId) => sources.isVisible(sourceId),
   settings: () => settings.get(),
   openEvent: popover.openEvent,
@@ -596,7 +597,9 @@ const showLinkedEvent = (url: string): Effect.Effect<void, RequestFailed> =>
     // An all-day event starts on a date with no time, which is a day here, not in UTC.
     const day = startOfDay(new Date(link.start.length === 10 ? `${link.start}T00:00` : link.start))
     const { events } = yield* calendar.events(day.toISOString(), addDays(day, 1).toISOString())
-    const event = events.find((found) => found.sourceId === link.sourceId && found.id === link.id)
+    const event =
+      events.find((found) => found.sourceId === link.sourceId && found.id === link.id && found.start === link.start) ??
+      events.find((found) => found.sourceId === link.sourceId && found.id === link.id)
     if (event) return yield* showEvent(event)
     view.gotoDate(day)
     return yield* told('MyCal could not find the event of this link.')
@@ -710,7 +713,7 @@ function importFile(file: ImportFile, sourceId?: string): Effect.Effect<void, Ca
         : `Imported ${count(result.imported)}.`,
     )
     const [first] = choice.events
-    if (first && result.imported > 0) view.gotoDate(new Date(first.start))
+    if (first && result.imported > 0) view.gotoDate(new Date(startMs(first)))
   })
 }
 

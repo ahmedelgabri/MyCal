@@ -70,6 +70,7 @@ const appName = (sourceId: string): string | undefined =>
   sourceId.startsWith('google:') ? 'Google Calendar' : undefined
 
 const SAFE_LINK = /^(?:https?|mailto):/iu
+const SKIPPED_ELEMENTS = /^(?:STYLE|SCRIPT|NOSCRIPT|TEMPLATE)$/u
 
 /**
  * Google descriptions are HTML from other people. Parsing with DOMParser never runs scripts or loads
@@ -80,6 +81,7 @@ function htmlParts(html: string): TextPart[] {
   const withBreaks = html.replaceAll(/<br\s*\/?>/giu, '\n').replaceAll(/<\/(?:p|div|li)>/giu, '\n')
   const parts: TextPart[] = []
   const take = (child: Node): void => {
+    if (child instanceof HTMLElement && SKIPPED_ELEMENTS.test(child.tagName)) return
     const href = child instanceof HTMLAnchorElement ? child.getAttribute('href') : null
     if (href !== null && SAFE_LINK.test(href)) {
       const text = child.textContent?.trim() ?? ''
@@ -167,7 +169,7 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
   )
   const meeting = meetingLink(event)
   const actions = options.actions(event)
-  const openIn = filled(event.url) ? appName(event.sourceId) : undefined
+  const openIn = filled(event.url) && /^https?:/iu.test(event.url.trim()) ? appName(event.sourceId) : undefined
   const more: ContextMenuItem[] = [
     ...actions.filter((action) => !OWN_BUTTON.has(action.id)).map(({ id, label }) => ({ id, label })),
     ...(canReplyTo(event) && !isICloudSource(event.sourceId) ? [{ id: WITH_A_NOTE, label: 'No, with a note…' }] : []),

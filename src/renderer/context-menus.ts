@@ -50,7 +50,7 @@ export function createContextMenus(deps: Deps): {
           Match.withReturnType<Effect.Effect<void>>(),
           Match.when('join', () =>
             Effect.sync(() => {
-              if (link) window.open(link.url)
+              if (link) window.open(link.url, '_blank', 'noreferrer')
             }),
           ),
           Match.when('edit', () => actions.edit(event)),

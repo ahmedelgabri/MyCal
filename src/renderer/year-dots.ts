@@ -4,7 +4,6 @@ import type { CalendarEvent } from '../shared/types'
 /** A dot and the step from one to the next, in pixels, and the most dots a day shows. */
 const DOTS = { size: 3, step: 4.5, most: 3 }
 
-const DAY_MS = 24 * 60 * 60 * 1000
 const dayKey = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
@@ -18,10 +17,11 @@ export function dotsByDay(events: (Pick<CalendarEvent, 'start' | 'end'> & { colo
     const first = new Date(startMs(event))
     // An event ends just before its end: one that ends at midnight does not touch the next day.
     const last = Math.max(startMs({ start: event.end }) - 1, first.getTime())
+    // Step by calendar day so 23-hour spring-forward and 25-hour fall-back DST days never duplicate or skip a dot.
     for (
       let day = new Date(first.getFullYear(), first.getMonth(), first.getDate());
       day.getTime() <= last;
-      day = new Date(day.getTime() + DAY_MS)
+      day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)
     ) {
       const key = dayKey(day)
       days.set(key, [...(days.get(key) ?? []), event.color])

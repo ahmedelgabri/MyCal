@@ -26,7 +26,7 @@ export const signInAgain = (accounts: { id: string; email: string }[]): Effect.E
  */
 export const enableGuestSuggestions = (store: SettingsStore): Effect.Effect<string | null> =>
   Effect.gen(function* () {
-    const { accounts } = yield* calendar.listAccounts()
+    const accounts = (yield* calendar.listAccounts()).accounts.filter((account) => account.provider === 'google')
     yield* agreed(
       openPopup<boolean>((close) => (
         <GuestSuggestionsSetup copy={calendar.copyText} accounts={accounts.map((a) => a.email)} close={close} />
@@ -36,7 +36,9 @@ export const enableGuestSuggestions = (store: SettingsStore): Effect.Effect<stri
     yield* calendar.setContactSuggestions(true)
     store.update({ suggestGuests: true })
     const failed = yield* signInAgain(accounts)
-    const read = (yield* calendar.listAccounts()).accounts.filter((a) => a.contacts === true).length
+    const read = (yield* calendar.listAccounts()).accounts.filter(
+      (a) => a.provider === 'google' && a.contacts === true,
+    ).length
     if (failed.length > 0) return `Guest suggestions: ${failed.join('\n')}`
     return read === accounts.length
       ? 'Guest suggestions are on.'

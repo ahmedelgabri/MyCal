@@ -158,6 +158,7 @@ export function SearchList<T>({
   onBack,
 }: Props<T>): JSX.Element {
   const [active, setActive] = useState(activeAtStart)
+  const clampedActive = results.length === 0 ? -1 : Math.min(Math.max(active, 0), results.length - 1)
   const list = useRef<HTMLUListElement>(null)
   const still = useStage() !== null
   const [focused, setFocused] = useState(false)
@@ -174,7 +175,7 @@ export function SearchList<T>({
   useLayoutEffect(() => {
     // A still must not scroll the page to itself.
     if (!still) list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [active, results, still])
+  }, [clampedActive, results, still])
 
   const field = (className: string | undefined): JSX.Element => (
     <TextField
@@ -204,12 +205,13 @@ export function SearchList<T>({
         }
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault()
+          if (results.length === 0) return
           const step = e.key === 'ArrowDown' ? 1 : -1
-          setActive(Math.min(Math.max(active + step, 0), results.length - 1))
+          setActive(Math.min(Math.max(clampedActive + step, 0), results.length - 1))
           return
         }
         if (e.key !== 'Enter' && (e.key !== ',' || onSubmit === undefined)) return
-        const picked = e.key === 'Enter' && open ? results[active] : undefined
+        const picked = e.key === 'Enter' && open && clampedActive >= 0 ? results[clampedActive] : undefined
         // With nothing to pick and nothing to do with the text, Enter goes on to the form, which saves.
         if (picked === undefined && onSubmit === undefined) return
         // Otherwise, inside a form, Enter must not save the form.
@@ -249,7 +251,7 @@ export function SearchList<T>({
             'm-0 my-1 rounded-(--mc-r-l) border-0 bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) [inset:auto] [top:anchor(bottom)] [left:anchor(left)] [width:anchor-size(width)] [position-try-fallbacks:flip-block]',
         )}
       >
-        <Results results={results} active={active} keyOf={keyOf} groupOf={groupOf} apart={apart} onPick={onPick}>
+        <Results results={results} active={clampedActive} keyOf={keyOf} groupOf={groupOf} apart={apart} onPick={onPick}>
           {children}
         </Results>
       </ul>

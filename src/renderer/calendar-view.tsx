@@ -20,6 +20,7 @@ import type { CalendarEvent, EventFields, EventsResult, SourceError } from '../s
 import { useAllDayFit } from './all-day-row'
 import type { RequestFailed } from './calendar-api'
 import { createEventFeed } from './calendar-events'
+import { safeColor } from './colors'
 import { daySpan, formatTime, startOfDay } from './dates'
 import { listen, nextFrame, run, useScoped, narrowWindow } from './dom-effects'
 import { EVENT_KIND_LABELS, fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
@@ -112,13 +113,16 @@ const tellOnDrag = (down: MouseEvent, tell: () => void): Effect.Effect<void> =>
         ? Effect.void
         : Deferred.succeed(dragged, true),
     )
-    yield* listen(document, 'mouseup', () => Deferred.succeed(dragged, false))
+    const cancel = (): Effect.Effect<boolean> => Deferred.succeed(dragged, false)
+    yield* listen(document, 'mouseup', cancel)
+    yield* listen(document, 'contextmenu', cancel)
+    yield* listen(document, 'dragstart', cancel)
+    yield* listen(window, 'blur', cancel)
     return yield* Deferred.await(dragged)
   }).pipe(
     Effect.scoped,
     Effect.flatMap((dragged) => (dragged ? Effect.sync(tell) : Effect.void)),
   )
-const HOUR_MS = 60 * 60 * 1000
 const occurrenceKey = (event: CalendarEvent): string => `${event.sourceId}|${event.id}|${event.start}`
 
 /**
@@ -412,7 +416,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       const inDayCell = hasDayCells(FC_VIEWS[shownView] ?? '')
       if (stripes.length > 0 && (event.allDay || inDayCell)) {
         eventEl.style.boxShadow = stripes
-          .map((color, i) => `inset ${(i + 1) * COPY_STRIPE_PX}px 0 0 ${color}`)
+          .map((color, i) => `inset ${(i + 1) * COPY_STRIPE_PX}px 0 0 ${safeColor(color)}`)
           .toReversed()
           .join(', ')
         eventEl.style.paddingInlineStart = `${stripes.length * COPY_STRIPE_PX}px`
@@ -428,6 +432,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       if (original.guestsCanModify === true) {
         // oxlint-disable-next-line eslint/no-restricted-properties -- FullCalendar owns the element and removes it with its listeners.
         eventEl.addEventListener('mousedown', (down) => {
+          if (down.button !== 0) return
           run(
             tellOnDrag(down, () => {
               options.onGuestDrag()
@@ -628,11 +633,15 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
         const start = new Date(startMs(event))
         Effect.runSync(goTo(start))
         if (!event.allDay && isPanView(calendar().view.type)) {
-          // An hour above the event, so it does not sit at the very top edge.
-          const sinceMidnight = start.getTime() - startOfDay(start).getTime()
-          calendar().scrollToTime({ milliseconds: Math.max(sinceMidnight - HOUR_MS, 0) })
+          // An hour above the event in wall-clock time so DST days stay aligned and it does not sit at the top edge.
+          const hours = Math.max(start.getHours() - 1, 0)
+          const minutes = start.getHours() === 0 ? 0 : start.getMinutes()
+          calendar().scrollToTime({ hours, minutes })
         }
         const area = el()?.getBoundingClientRect() ?? new DOMRect()
+        const fallback = new DOMRect(area.x + area.width / 2, area.y, 0, 0)
+        // Year view draws dots, not event elements, so return immediately instead of polling for 3 seconds.
+        if (calendar().view.type === YEAR_VIEW) return Effect.succeed(fallback)
         const drawnAt = (): DOMRect | null => {
           const box = eventElements.get(occurrenceKey(event))
           const rect = box?.isConnected === true ? box.getBoundingClientRect() : null
@@ -646,7 +655,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
           Effect.eventually,
           Effect.timeoutOrElse({
             duration: SHOW_EVENT_WAIT_MS,
-            orElse: () => Effect.succeed(new DOMRect(area.x + area.width / 2, area.y, 0, 0)),
+            orElse: () => Effect.succeed(fallback),
           }),
         )
       }),
