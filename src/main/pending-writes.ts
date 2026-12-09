@@ -1,6 +1,14 @@
 import { Cause, Effect, Fiber, Match, Schema } from 'effect'
 
-import { ApiError, NotSupported, Offline, SignedOutError, SignInExpiredError, StoreFailed } from '../shared/errors'
+import {
+  ApiError,
+  KeychainFailed,
+  NotSupported,
+  Offline,
+  SignedOutError,
+  SignInExpiredError,
+  StoreFailed,
+} from '../shared/errors'
 import { isICloudSource } from '../shared/sources'
 import {
   EditScopeSchema,
@@ -166,7 +174,13 @@ export const unidentified = (): ApiError =>
  * or Google is busy or failing for a while. Anything else is a refusal, and the change is undone.
  */
 function canWait(error: unknown): boolean {
-  if (error instanceof SignedOutError || error instanceof SignInExpiredError) return true
+  if (
+    error instanceof SignedOutError ||
+    error instanceof SignInExpiredError ||
+    error instanceof KeychainFailed ||
+    error instanceof StoreFailed
+  )
+    return true
   return (
     error instanceof ApiError &&
     (error.status === 401 || error.status === 408 || error.status === 429 || error.status >= 500)
@@ -227,8 +241,7 @@ export function createWriteQueue<E>({ store, perform, onSettled, onRefused }: Qu
       Effect.catchCause((cause) => {
         const error = Cause.squash(cause)
         if (belongsToICloud(write) && write.icloud) {
-          if (error instanceof Offline || error instanceof StoreFailed || canWait(error))
-            return Effect.succeed<Sent>('waits')
+          if (error instanceof Offline || canWait(error)) return Effect.succeed<Sent>('waits')
           const failure =
             error instanceof ApiError && error.status === 0
               ? `“${titleOf(write)}”: ${error.message}`
@@ -270,12 +283,21 @@ export function createWriteQueue<E>({ store, perform, onSettled, onRefused }: Qu
     }
   }).pipe(Effect.withSpan('pendingwrites.drainOnce'))
 
-  // One drain at a time. It reads the queue again after each write, so a drain asked for while one runs
-  // waits for that one. Started at once, so a write the user just made goes out without a delay.
+  // One drain at a time. A drain asked for while one runs asks for another pass once the current one finishes,
+  // so a newly queued write or freshly reconnected account is never stranded behind an exiting drain.
   let draining: Fiber.Fiber<void, StoreFailed> | undefined
+  let rerun = false
+  const drainLoop = Effect.gen(function* () {
+    do {
+      rerun = false
+      yield* drainOnce
+    } while (rerun)
+  }).pipe(Effect.withSpan('pendingwrites.drainLoop'))
   const drain = Effect.gen(function* () {
     if (draining === undefined || draining.pollUnsafe() !== undefined) {
-      draining = yield* Effect.forkDetach(drainOnce, { startImmediately: true })
+      draining = yield* Effect.forkDetach(drainLoop, { startImmediately: true })
+    } else {
+      rerun = true
     }
     return yield* Fiber.join(draining)
   }).pipe(Effect.withSpan('pendingwrites.drain'))

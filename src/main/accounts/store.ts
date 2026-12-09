@@ -33,25 +33,27 @@ export interface AccountStore {
 
 export function createAccountStore(file: string, { encrypt, decrypt }: Codec): AccountStore {
   const onDisk = makeJsonFile(file, StoredAccounts, [], 0o600)
-  // The list as last read. Only this store writes the file, and each write makes it read again; a read
-  // of the file for every use was about two for each block the engine checks.
+  // The list as last read. Only this store writes the file, and each write bumps `version` so an in-flight
+  // read started before an update never caches stale accounts after the update finishes.
   let known: typeof StoredAccounts.Type | undefined
+  let version = 0
   const accounts: typeof onDisk = {
-    read: Effect.suspend(() =>
-      known === undefined
-        ? onDisk.read.pipe(
-            Effect.tap((list) =>
-              Effect.sync(() => {
-                known = list
-              }),
-            ),
-          )
-        : Effect.succeed(known),
-    ),
+    read: Effect.suspend(() => {
+      if (known !== undefined) return Effect.succeed(known)
+      const started = version
+      return onDisk.read.pipe(
+        Effect.tap((list) =>
+          Effect.sync(() => {
+            if (version === started) known = list
+          }),
+        ),
+      )
+    }),
     update: (change) =>
       onDisk.update(change).pipe(
         Effect.ensuring(
           Effect.sync(() => {
+            version += 1
             known = undefined
           }),
         ),

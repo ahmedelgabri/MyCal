@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Deferred, Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CalendarEvent } from '../shared/types'
@@ -51,5 +51,40 @@ describe('a delete that can be taken back', () => {
     expect(second).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(10_000)
     expect(second).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits in flush for a delete whose timer already fired and is still in flight', async () => {
+    const pending = createPendingDelete(5000)
+    const gate = Deferred.makeUnsafe<void>()
+    let finished = false
+    pending.hold({
+      event: event('a'),
+      scope: 'this',
+      send: Deferred.await(gate).pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            finished = true
+          }),
+        ),
+      ),
+    })
+    vi.advanceTimersByTime(5000)
+    expect(pending.hides(event('a'))).toBe(false)
+    let flushed = false
+    const flushing = Effect.runPromise(
+      pending.flush.pipe(
+        Effect.andThen(
+          Effect.sync(() => {
+            flushed = true
+          }),
+        ),
+      ),
+    )
+    await Promise.resolve()
+    expect(flushed).toBe(false)
+    Deferred.doneUnsafe(gate, Effect.void)
+    await flushing
+    expect(finished).toBe(true)
+    expect(flushed).toBe(true)
   })
 })

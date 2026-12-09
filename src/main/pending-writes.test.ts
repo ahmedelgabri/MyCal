@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from '@effect/vitest'
 import { Effect } from 'effect'
 
-import { ApiError, Offline, SignedOutError } from '../shared/errors'
+import { ApiError, KeychainFailed, Offline, SignedOutError, StoreFailed } from '../shared/errors'
 import type { CalendarEvent, EventFields } from '../shared/types'
 import { createWriteQueue, withPendingWrites, type PendingWrite, type QueuedWrite } from './pending-writes'
 
@@ -244,6 +244,34 @@ describe('write queue', () => {
       yield* queue.forget('gone')
 
       expect(yield* queue.pending()).toEqual([{ ...create, sourceId: 'kept/cal', tempId: 'pending-2' }])
+    }),
+  )
+
+  it.effect('keeps a Google write waiting on KeychainFailed or StoreFailed instead of dropping it', () =>
+    Effect.gen(function* () {
+      let failure: KeychainFailed | StoreFailed | null = new KeychainFailed({ message: 'Keychain locked' })
+      const sent: string[] = []
+      const { queue, refused } = queueWith((write) =>
+        failure === null
+          ? Effect.sync(() => {
+              sent.push(write.kind)
+            })
+          : Effect.fail(failure),
+      )
+      yield* queue.add(create)
+      yield* queue.drain
+      expect(refused).toEqual([])
+      expect(yield* queue.pending()).toEqual([create])
+
+      failure = new StoreFailed({ file: 'events.db', message: 'database is locked' })
+      yield* queue.drain
+      expect(refused).toEqual([])
+      expect(yield* queue.pending()).toEqual([create])
+
+      failure = null
+      yield* queue.drain
+      expect(sent).toEqual(['create'])
+      expect(yield* queue.pending()).toEqual([])
     }),
   )
 
