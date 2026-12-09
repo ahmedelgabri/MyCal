@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
-import { Cause, Context, Effect, Exit, Fiber, ManagedRuntime, Schema, Scope, Semaphore } from 'effect'
+import { Cause, Context, Effect, Exit, Fiber, FiberSet, ManagedRuntime, Schema, Scope, Semaphore } from 'effect'
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, type OpenDialogOptions } from 'electron'
 
 import { channels, REQUEST_ARGS, type Answer, type BlockOrigin, type CalendarApi, type Request } from '../shared/api'
@@ -115,14 +115,25 @@ const DISPOSE_WAIT_MS = 2000
 
 /** Asks the window to send what it holds back, and answers when it did. */
 const sentBy = (win: BrowserWindow): Effect.Effect<null> =>
-  Effect.callback<null>((resume) => {
-    const answered = (): void => {
-      resume(Effect.succeed(null))
-    }
-    ipcMain.once(channels.onQuit, answered)
-    win.webContents.send(channels.onQuit)
-    return Effect.sync(() => {
-      ipcMain.removeListener(channels.onQuit, answered)
+  Effect.suspend(() => {
+    if (win.isDestroyed() || win.webContents.isLoading()) return Effect.succeed(null)
+    return Effect.callback<null>((resume) => {
+      const cleanup = (): void => {
+        ipcMain.removeListener(channels.onQuit, answered)
+        if (!win.isDestroyed()) {
+          win.removeListener('closed', answered)
+          win.webContents.removeListener('render-process-gone', answered)
+        }
+      }
+      const answered = (): void => {
+        cleanup()
+        resume(Effect.succeed(null))
+      }
+      ipcMain.once(channels.onQuit, answered)
+      win.once('closed', answered)
+      win.webContents.once('render-process-gone', answered)
+      win.webContents.send(channels.onQuit)
+      return Effect.sync(cleanup)
     })
   })
 
@@ -179,8 +190,8 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
       runtime.runPromise(
         checked(args).pipe(
           (decoded) =>
-            name === 'connectICloud'
-              ? decoded.pipe(Effect.mapError(() => new InvalidInput({ message: 'Invalid iCloud sign-in details.' })))
+            name === 'connectICloud' || name === 'saveGoogleClient'
+              ? decoded.pipe(Effect.mapError(() => new InvalidInput({ message: 'Invalid account credentials.' })))
               : decoded.pipe(Effect.orDie),
           Effect.flatMap((given) => answer(...given).pipe(Effect.withSpan(`ipc.${name}`))),
           // A file MyCal cannot read or write is for the problem report, as it was when it threw.
@@ -196,11 +207,15 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
     )
   }
 
+  const refreshLocalViews = (): void => {
+    background(alerts.replan)
+    background(menuBarEvents.refresh)
+  }
+
   // The events MyCal holds changed: the window draws them again, and the alert timers follow.
   signals.on('eventsChanged', () => {
     send(channels.onEventsChanged)
-    background(alerts.replan)
-    background(menuBarEvents.refresh)
+    refreshLocalViews()
   })
   signals.on('accountsChanged', () => {
     send(channels.onAccountsChanged)
@@ -238,13 +253,21 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
     send(channels.onShowEvent)
   })
 
+  // All periodic timers live in one scope closed before `runtime.disposeEffect` at quit, so no tick runs
+  // against a closed event store.
+  const timersScope = Scope.makeUnsafe()
+  const runTimer = yield* FiberSet.makeRuntime().pipe(Effect.provide(services), Scope.provide(timersScope))
+
   // The runtime fails when the event store cannot be opened.
   let feedBeat: Fiber.Fiber<void, StoreFailed> | undefined
   const fetchFeedsEvery = (minutes: number): void => {
     feedBeat?.interruptUnsafe()
-    feedBeat = runtime.runFork(every(minutes * 60_000, feeds.refresh()))
+    feedBeat = runTimer(every(minutes * 60_000, feeds.refresh()))
   }
-  fetchFeedsEvery(Number((yield* eventStore.setting(FEED_MINUTES)) ?? DEFAULT_FEED_MINUTES))
+  const savedMinutes = Number((yield* eventStore.setting(FEED_MINUTES)) ?? DEFAULT_FEED_MINUTES)
+  const validMinutes =
+    Number.isInteger(savedMinutes) && savedMinutes >= 1 && savedMinutes <= 1440 ? savedMinutes : DEFAULT_FEED_MINUTES
+  fetchFeedsEvery(validMinutes)
   background(feeds.refresh())
 
   // One fill at a time. It skips what is fresh, so it is asked for often: whenever the window lists the
@@ -254,7 +277,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   const fillStore = (): void => {
     background(fill)
   }
-  runtime.runFork(every(FILL_CHECK_MS, fill))
+  runTimer(every(FILL_CHECK_MS, fill))
   // Between fills, each calendar is asked only for what changed. That keeps events made elsewhere, and
   // their alerts, current while MyCal has no window.
   // With the window in front, iCloud is asked as often as Google: the user is looking.
@@ -263,7 +286,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
     () => BrowserWindow.getFocusedWindow() !== null,
     FOCUS_SYNC_FLOOR_MS,
   )
-  runtime.runFork(every(testMode ? TEST_SYNC_MS : SYNC_MS, turns.onTimer))
+  runTimer(every(testMode ? TEST_SYNC_MS : SYNC_MS, turns.onTimer))
   app.on('browser-window-focus', () => {
     background(turns.onFocus)
   })
@@ -291,10 +314,12 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
         Effect.all([accounts.remove(id), writes.forget(id), links.removeAccount(id)], { discard: true }),
       )
       if (left > 0) notice([`${counted(left, 'block')} could not be deleted and stay on their calendars.`])
-    }),
+    }).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
   )
   handle('heldBlocks', () => engine.held)
-  handle('answerHeldBlocks', (choice: 'delete' | 'keep', batch: string) => engine.answerHold(choice, batch))
+  handle('answerHeldBlocks', (choice: 'delete' | 'keep', batch: string) =>
+    engine.answerHold(choice, batch).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
+  )
   handle('reconnectAccount', (id: string) => accounts.reconnect(id).pipe(Effect.tap(() => Effect.sync(afterReconnect))))
   handle('macCalendars', () => mac.calendars())
   // A change made in macOS Calendar, or by a sync of one of its accounts, shows in the window at once.
@@ -335,18 +360,22 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   })
   // Electron asks this when the windows are closed. `app.quit` does nothing once this was held back, so
   // `app.exit` ends MyCal; it does not ask again.
+  let disposing = false
   app.on('will-quit', (event) => {
     event.preventDefault()
+    if (disposing) return
+    disposing = true
     // oxlint-disable-next-line eslint/no-restricted-properties -- This ends the runtime, and a fiber of the runtime cannot do that.
     void Effect.runPromise(
-      Scope.close(commandsScope, Exit.void).pipe(
+      Scope.close(timersScope, Exit.void).pipe(
+        Effect.andThen(Scope.close(commandsScope, Exit.void)),
         // oxlint-disable-next-line mycal/logged-ignore -- The runtime that logs is the one that ends here.
         Effect.andThen(runtime.disposeEffect.pipe(Effect.timeout(DISPOSE_WAIT_MS), Effect.ignore)),
         Effect.ensuring(Effect.sync(() => app.exit())),
       ),
     )
   })
-  runtime.runFork(every(RETRY_WRITES_MS, writes.drain))
+  runTimer(every(RETRY_WRITES_MS, writes.drain))
 
   // Timers stand still while the Mac sleeps. At wake, send what waits, fill the store if it is due and
   // have the window look for changes, instead of leaving each to its next turn.
@@ -458,7 +487,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
       const [created] = withPendingWrites([], [write])
       if (!created) return yield* Effect.die(new Error('The event could not be queued.'))
       return created
-    }),
+    }).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
   )
   handle('chooseImportFile', () =>
     Effect.gen(function* () {
@@ -566,7 +595,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
       const moved = change.scope === 'this' ? id : occurrenceId(change.id, change.fields.start)
       if (moved !== change.id) yield* links.renameSource(change, { sourceId: change.sourceId, id: moved })
       return warnings
-    }),
+    }).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
   )
   handle(
     'deleteEvent',
@@ -609,20 +638,24 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
           ...uid,
         })
         return []
-      }),
+      }).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
   )
   handle('setContactSuggestions', (enabled: boolean) => accounts.setContactSuggestions(enabled))
   handle('setWorkspaceRooms', (enabled: boolean) => accounts.setWorkspaceRooms(enabled))
   // A search waits for an answer from macOS that is still to come: the window asks again at each start,
   // and a guest typed meanwhile would find no one on this Mac.
-  let contactsAsked: Fiber.Fiber<MacAccess, HelperError> | undefined
+  let contactsAsked: Fiber.Fiber<MacAccess, HelperError | StoreFailed> | undefined
   handle('setMacContactSuggestions', (enabled: boolean) =>
     Effect.gen(function* () {
-      const asking = yield* Effect.forkDetach(mac.contactsAccess(enabled))
+      const asking = yield* Effect.forkDetach(
+        Effect.gen(function* () {
+          const access = yield* mac.contactsAccess(enabled)
+          yield* eventStore.saveSetting(MAC_CONTACTS, enabled && access === 'granted' ? 'on' : 'off')
+          return access
+        }).pipe(Effect.withSpan('ipc.askMacContacts')),
+      )
       contactsAsked = asking
-      const access = yield* Fiber.join(asking)
-      yield* eventStore.saveSetting(MAC_CONTACTS, enabled && access === 'granted' ? 'on' : 'off')
-      return access
+      return yield* Fiber.join(asking)
     }),
   )
   handle('openContactsPrivacySettings', () => desktop.open(MAC_CONTACTS_SETTINGS))
@@ -647,7 +680,6 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   // this Mac never leave it. More are asked about than shown, as many may have no calendar to see.
   handle('searchPeople', (text: string) =>
     Effect.gen(function* () {
-      if (contactsAsked) yield* Fiber.await(contactsAsked)
       const found = yield* accounts.searchContacts(text, PEOPLE_ASKED)
       const seeable = yield* accounts.seeablePeople(found.map((contact) => contact.email))
       return found.filter((contact) => seeable.has(contact.email.toLowerCase())).slice(0, MAX_SUGGESTIONS)
@@ -679,16 +711,20 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   )
   // Contacts change slowly: once at the start and then once a day is enough.
   background(accounts.refreshContacts())
-  runtime.runFork(every(CONTACTS_CHECK_MS, accounts.refreshContacts()))
+  runTimer(every(CONTACTS_CHECK_MS, accounts.refreshContacts()))
   handle('lookUpPerson', (address: string, saved: boolean) => accounts.lookUpPerson(address, saved))
   handle('removePerson', (sourceId: string) => accounts.removePerson(sourceId))
   handle('savePerson', (sourceId: string) => accounts.savePerson(sourceId))
   handle('listFeeds', () => feeds.list())
   handle('reopenSignIn', () => signIn.reopen)
-  handle('addFeed', (link: string, title: string) => feeds.add(link, title))
+  handle('addFeed', (link: string, title: string) =>
+    feeds.add(link, title).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
+  )
   handle('previewFeed', (link: string) => feeds.preview(link))
   handle('renameFeed', (sourceId: string, title: string) => feeds.rename(sourceId, title))
-  handle('removeFeed', (sourceId: string) => feeds.remove(sourceId))
+  handle('removeFeed', (sourceId: string) =>
+    feeds.remove(sourceId).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
+  )
   handle('setFeedRefreshMinutes', (minutes: number) =>
     Effect.gen(function* () {
       // Only when it changes: the window sends its settings at every start, and that must not restart the wait.
@@ -703,7 +739,10 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   // The changes below go to the account directly. Queued writes go first, so the account gets every
   // change in the order the user made it.
   handle('setWorkingLocation', (event: EventKey, change: WorkingLocationChange | null) =>
-    writes.drain.pipe(Effect.andThen(accounts.setWorkingLocation(event.sourceId, event.id, change))),
+    writes.drain.pipe(
+      Effect.andThen(accounts.setWorkingLocation(event.sourceId, event.id, change)),
+      Effect.tap(() => Effect.sync(refreshLocalViews)),
+    ),
   )
   handle('respond', (event: EventIntent, reply: InviteReply, scope: EditScope, note?: string) => {
     if (isMacSource(event.sourceId))
@@ -718,6 +757,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
           .respond(event.sourceId, event.id, reply, scope, note, event.revision)
           .pipe(Effect.andThen(changedHere(event, 'changed', Effect.succeed([]), { scope, ...uid }))),
       ),
+      Effect.tap(() => Effect.sync(refreshLocalViews)),
       Effect.asVoid,
     )
     return isICloudSource(event.sourceId) ? replyNow : writes.drain.pipe(Effect.andThen(replyNow))
@@ -740,7 +780,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
       const to = { sourceId: targetSourceId, id: event.id }
       yield* engine.move(event, to, writerFor(event.sourceId).move(event, start, targetSourceId))
       yield* links.renameSource(event, to)
-    }),
+    }).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
   )
   // A block that involves a calendar on this Mac, or of an event from a link, is linked in `blocks.json`
   // and follows only what MyCal changes; any other is tagged and follows changes made anywhere.
@@ -751,7 +791,10 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
     })
       ? blocks.create(source, fields, targetSourceId, mode)
       : engine.create(source, targetSourceId, mode)
-    return writes.drain.pipe(Effect.andThen(create))
+    return writes.drain.pipe(
+      Effect.andThen(create),
+      Effect.tap(() => Effect.sync(refreshLocalViews)),
+    )
   })
   handle('removeBlock', (block: EventKey, start: string, of?: BlockOrigin) =>
     Effect.gen(function* () {
@@ -768,7 +811,7 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
       // A link not tagged yet: deleted only while it is still an untagged plain event.
       yield* engine.removeUntagged(block)
       yield* links.removeEvent(block)
-    }),
+    }).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
   )
 
   handle('setMenuShortcuts', (keys: Record<string, string>) =>
@@ -877,15 +920,13 @@ export const registerIpc = Effect.fn('ipc.registerIpc')(function* (
   handle('events', (start: string, end: string) =>
     Effect.gen(function* () {
       const range = { start: new Date(start), end: new Date(end) }
-      const results = [
-        ...(yield* Effect.all([accounts.events(range), mac.events(range)], { concurrency: 'unbounded' })),
-        yield* feeds.events(range),
-      ]
+      if (Number.isNaN(range.start.getTime()) || Number.isNaN(range.end.getTime())) {
+        return yield* new InvalidInput({ message: 'Invalid date range.' })
+      }
+      const results = yield* Effect.all([accounts.events(range), mac.events(range), feeds.events(range)], {
+        concurrency: 'unbounded',
+      })
       for (const error of results.flatMap((r) => r.errors)) yield* Effect.logWarning(`Events: ${error.message}`)
-      // The window asks again after every change the user makes, so the alert timers and the menu bar
-      // follow those too.
-      yield* Effect.forkDetach(alerts.replan)
-      yield* Effect.forkDetach(menuBarEvents.refresh)
       const shown: EventsResult = {
         events: yield* asShown(
           writes,

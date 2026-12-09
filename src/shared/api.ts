@@ -407,7 +407,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   previewFeed: args(Text),
   removeFeed: args(Text),
   renameFeed: args(Text, Text),
-  setFeedRefreshMinutes: args(Count),
+  setFeedRefreshMinutes: args(Count.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1440 }))),
   repeatOf: args(EventKeySchema, Text),
   setContactSuggestions: args(Flag),
   setWorkspaceRooms: args(Flag),

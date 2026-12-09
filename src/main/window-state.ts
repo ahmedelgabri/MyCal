@@ -1,9 +1,7 @@
-import fs from 'node:fs/promises'
-
-import { Effect, FiberHandle, Option, Schema, Scope } from 'effect'
+import { Effect, Exit, FiberHandle, Option, Schema, Scope, Semaphore } from 'effect'
 import type { BrowserWindow, Rectangle } from 'electron'
 
-import { readJson } from './json-file'
+import { readJson, writeJson } from './json-file'
 import { orElseLogged } from './settle'
 
 const WindowStateSchema = Schema.Struct({
@@ -40,11 +38,9 @@ export const loadWindowState = (file: string): Effect.Effect<WindowState | undef
 /** The window's size and place now; the normal ones, not those of a maximized window. */
 const stateOf = (win: BrowserWindow): WindowState => ({ bounds: win.getNormalBounds(), maximized: win.isMaximized() })
 
-/** Saves the window's state; failing to only means the default size at the next start. */
+/** Saves the window's state atomically; failing to only means the default size at the next start. */
 const save = (file: string, state: WindowState): Effect.Effect<void> =>
-  Effect.tryPromise(async () => fs.writeFile(file, JSON.stringify(state))).pipe(
-    Effect.ignore({ log: 'Warn', message: 'Not saved: the window size' }),
-  )
+  writeJson(file, state).pipe(Effect.ignore({ log: 'Warn', message: 'Not saved: the window size' }))
 
 const SETTLE_MS = 500
 
@@ -52,16 +48,29 @@ const SETTLE_MS = 500
  * Saves the window's state once it has settled after a resize or a move, and once more on close. The saves
  * log as the effect that starts this does, so a failed one goes to problems.log also at quit.
  */
-export const trackWindowState = (win: BrowserWindow, file: string): Effect.Effect<void> =>
-  // Each change starts the wait again; the close saves at once, in place of a wait that runs. The saves live
-  // as long as the window, which has no scope of its own.
-  Effect.map(FiberHandle.makeRuntime<never>().pipe(Scope.provide(Scope.makeUnsafe())), (saving) => {
+export const trackWindowState = (win: BrowserWindow, file: string): Effect.Effect<void> => {
+  // Each change starts the wait again; the close saves at once, in place of a wait that runs. The scope closes
+  // with the window so closing to the menu bar and reopening never leaks resources.
+  const scope = Scope.makeUnsafe()
+  const lock = Semaphore.makeUnsafe(1)
+  const write = (state: WindowState): Effect.Effect<void> => Effect.uninterruptible(lock.withPermit(save(file, state)))
+  return Effect.map(FiberHandle.makeRuntime<never>().pipe(Scope.provide(scope)), (saving) => {
+    const saveNow = (): void => {
+      if (!win.isDestroyed()) saving(write(stateOf(win)))
+    }
     const saveSoon = (): void => {
-      saving(Effect.sleep(SETTLE_MS).pipe(Effect.andThen(Effect.suspend(() => save(file, stateOf(win))))))
+      saving(
+        Effect.sleep(SETTLE_MS).pipe(
+          Effect.andThen(Effect.suspend(() => (win.isDestroyed() ? Effect.void : write(stateOf(win))))),
+        ),
+      )
     }
     win.on('resize', saveSoon)
     win.on('move', saveSoon)
-    win.on('close', () => {
-      saving(save(file, stateOf(win)))
+    win.on('close', saveNow)
+    win.once('closed', () => {
+      // oxlint-disable-next-line eslint/no-restricted-properties -- Window close callback outside the app runtime.
+      Effect.runFork(Scope.close(scope, Exit.void))
     })
   })
+}

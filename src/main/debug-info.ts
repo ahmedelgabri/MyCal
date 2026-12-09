@@ -5,8 +5,11 @@ import { Effect } from 'effect'
 import { StoreFailed } from '../shared/errors'
 import { errorMessage } from './settle'
 
-/** Mail addresses are in calendar IDs and in some of Google's error messages. A report carries none. */
-const withoutAddresses = (text: string): string => text.replaceAll(/[^\s"'<>/:]+@[^\s"'<>/:]+/gu, '<address>')
+/** Mail addresses and user home directories can appear in error messages. A report carries none. */
+const withoutAddresses = (text: string): string =>
+  text
+    .replaceAll(/[^\s"'<>/:]+(?:@|%40)[^\s"'<>/:]+/giu, '<address>')
+    .replaceAll(/\/Users\/[^/\s"'<>]+/gu, '/Users/<user>')
 
 /** A problem is cut to this length: a page or a server can fail with a long text. */
 const PROBLEM_CHARS = 500
@@ -47,7 +50,7 @@ export function createProblemLog(file: string, limit = 50, now: () => Date = () 
       // oxlint-disable-next-line eslint/no-restricted-properties -- As above: no line is lost at a crash.
       Effect.runSync(
         onDisk(() => {
-          writeFileSync(file, `${lines.join('\n')}\n`)
+          writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o600 })
         }).pipe(
           // The report still has them until MyCal quits.
           // oxlint-disable-next-line mycal/logged-ignore -- A log line here would come back to this file.

@@ -2,7 +2,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { Effect, Fiber, Layer } from 'effect'
-import { app, BrowserWindow, nativeTheme, screen } from 'electron'
+import { app, BrowserWindow, nativeTheme, screen, session } from 'electron'
 
 import { setDockMenu, showDockIcon, showMenuBarIcon } from './brand'
 import { createProblemLog } from './debug-info'
@@ -25,6 +25,7 @@ if (testMode) {
   // A test window behind other windows would otherwise stop laying out, and results would depend on the screen.
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 }
+if (testMode === null && !app.requestSingleInstanceLock()) app.quit()
 
 // One log for the main process: what this file runs before the app's runtime is there, and after it ended
 // at quit, goes to problems.log too.
@@ -89,7 +90,7 @@ const createWindow = Effect.gen(function* () {
   yield* trackWindowState(win, stateFile)
 
   // oxlint-disable-next-line node/no-process-env -- electron-vite passes its dev server URL only this way.
-  const devUrl = process.env['ELECTRON_RENDERER_URL']
+  const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL']
   if (devUrl !== undefined && devUrl !== '') {
     void win.loadURL(devUrl)
   } else {
@@ -150,8 +151,15 @@ app.on('open-url', (event, url) => {
 })
 
 const start = Effect.gen(function* () {
+  if (testMode === null && !app.hasSingleInstanceLock()) return
   // oxlint-disable-next-line mycal/no-effect-promise -- `whenReady` does not reject.
   yield* Effect.promise(async () => app.whenReady())
+  // MyCal uses native macOS modules for location and contacts; the renderer never needs browser permissions.
+  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
+    callback(false)
+  })
+  session.defaultSession.setPermissionCheckHandler(() => false)
+  app.on('second-instance', openWindow)
   yield* registerIpc(testMode, openWindow, problems)
   installMenu()
   // "About MyCal" shows MyCal's version; under `pnpm dev` it would show Electron's.
