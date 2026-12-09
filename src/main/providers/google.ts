@@ -533,25 +533,27 @@ const attendeesChanged = (fields: EventFields, previous?: EventFields): boolean 
     previous?.rooms?.map((room) => room.email),
   )
 
+const lower = (email: string): string => email.toLowerCase()
+
 /**
  * The attendee list after the form's change. Entries that stay are kept as Google has them, with their
  * answers; the user's own entry is not in the form and so always stays. A room is an attendee marked as a
  * resource; without rooms in the change, the rooms stay as they are.
  */
 function attendeesAfter(current: Attendees, fields: EventFields, previous?: EventFields): Attendees {
-  const before = new Set(previous?.guests)
-  const after = new Set(fields.guests)
-  const rooms = fields.rooms && new Set(fields.rooms.map((room) => room.email))
+  const before = new Set((previous?.guests ?? []).map(lower))
+  const after = new Set((fields.guests ?? []).map(lower))
+  const rooms = fields.rooms && new Set(fields.rooms.map((room) => lower(room.email)))
   const stays = (attendee: Attendees[number]): boolean => {
-    const email = attendee.email ?? ''
+    const email = lower(attendee.email ?? '')
     if (attendee.resource === true) return rooms === undefined || rooms.has(email)
     return !before.has(email) || after.has(email)
   }
   const kept = current.filter((attendee) => stays(attendee))
-  const has = (email: string): boolean => kept.some((attendee) => attendee.email === email)
+  const has = (email: string): boolean => kept.some((attendee) => lower(attendee.email ?? '') === lower(email))
   return [
     ...kept,
-    ...[...after].filter((email) => !has(email)).map((email) => ({ email })),
+    ...(fields.guests ?? []).filter((email) => !has(email)).map((email) => ({ email })),
     ...(fields.rooms ?? [])
       .filter(({ email }) => !has(email))
       .map(({ email, name }) => ({ email, displayName: name, resource: true })),
@@ -619,10 +621,25 @@ const busyTimes = Effect.fn('google.busyTimes')(function* (
   )
 })
 
+const normalizeCalendarItems = (
+  items: readonly GoogleEvent[],
+  calendar: Pick<RemoteCalendar, 'writable' | 'defaultReminders' | 'person'>,
+  sourceId: string,
+): CalendarEvent[] =>
+  items.flatMap((item) => {
+    const event = normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders)
+    // A calendar shared as "free and busy only" gives its events without their titles.
+    return event ? [calendar.person && !hasText(item.summary) ? { ...event, title: 'Busy' } : event] : []
+  })
+
 /** Moves a series start or end by a wall-clock delta, in the series' own time zone. */
 function shiftGoogleTime(time: GoogleTime, deltaMs: number): GoogleTime {
   if (time.date !== undefined) return { date: shiftNaive(time.date, deltaMs) }
   if (time.dateTime === undefined) throw new Error('Google returned a series without a start or end time')
+  // A UTC timestamp without an explicit timeZone must stay UTC instead of shifting into the local zone.
+  if (time.timeZone === undefined && time.dateTime.endsWith('Z')) {
+    return { dateTime: `${shiftNaive(time.dateTime, deltaMs)}Z` }
+  }
   return { dateTime: shiftNaive(time.dateTime, deltaMs), timeZone: time.timeZone ?? localTimeZone() }
 }
 
@@ -892,10 +909,12 @@ export function createGoogle(
       }
       const masterId = series?.kept?.masterId ?? (yield* seriesId(api, accessToken, calendarId, id))
       const master = yield* getJson(eventUrl(api, calendarId, masterId), accessToken, GoogleEventSchema)
+      const timingChanged =
+        previous.start !== fields.start || previous.end !== fields.end || previous.allDay !== fields.allDay
       // The shift is worked out once, from the series as it was, and kept before it is sent. A second try
       // sends the same place, also when the first one moved the series and its answer was lost.
       let move = series?.kept
-      if (move === undefined) {
+      if (move === undefined && timingChanged) {
         const shift = yield* wallClockShift(previous, fields)
         move = yield* readAnswer(() => ({
           masterId,
@@ -909,8 +928,7 @@ export function createGoogle(
         ...rest,
         ...seriesRecurrence(master, fields),
         ...attendees(master),
-        start: move.start,
-        end: move.end,
+        ...(move === undefined ? {} : { start: move.start, end: move.end }),
       })
     }),
 
@@ -991,7 +1009,10 @@ export function createGoogle(
       readForEngine(accessToken, calendar.id, eventId, (event) => googleBlockFacts(event, calendar, sourceId)),
 
     originalFacts: (accessToken, calendar, sourceId, eventId) =>
-      readForEngine(accessToken, calendar.id, eventId, (event) => googleOriginalFacts(event, sourceId)),
+      readForEngine(accessToken, calendar.id, eventId, (event) => googleOriginalFacts(event, sourceId)).pipe(
+        // A 410 on the exact requested Google event or occurrence URL confirms that event is gone.
+        Effect.map((facts) => (facts.kind === 'missing' ? { kind: 'missing' as const, whole: true as const } : facts)),
+      ),
 
     writeBlock: (accessToken, calendar, sourceId, eventId, write, etag) => {
       const url = eventUrl(api, calendar.id, eventId)
@@ -1046,13 +1067,7 @@ export function createGoogle(
       )
       if (listed === 'not shared') return { events: yield* busyTimes(api, accessToken, calendar.id, sourceId, span) }
       if (listed === null) return yield* new BadAnswer({ message: 'Google refused to list the events' })
-      const events = yield* readAnswer(() =>
-        listed.items.flatMap((item) => {
-          const event = normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders)
-          // A calendar shared as "free and busy only" gives its events without their titles.
-          return event ? [calendar.person && !hasText(item.summary) ? { ...event, title: 'Busy' } : event] : []
-        }),
-      )
+      const events = yield* readAnswer(() => normalizeCalendarItems(listed.items, calendar, sourceId))
       return { events, ...(listed.syncToken === undefined ? {} : { syncToken: listed.syncToken }) }
     }),
 
@@ -1060,11 +1075,7 @@ export function createGoogle(
       // Google keeps the time span of the list the token came from; it refuses one given again.
       const listed = yield* listEvents(api, accessToken, calendar.id, { syncToken })
       if (listed?.syncToken === undefined) return null
-      const changed = yield* readAnswer(() =>
-        listed.items.flatMap(
-          (item) => normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders) ?? [],
-        ),
-      )
+      const changed = yield* readAnswer(() => normalizeCalendarItems(listed.items, calendar, sourceId))
       return {
         changed,
         removed: listed.items.filter((item) => item.status === 'cancelled').map((item) => item.id),

@@ -661,6 +661,7 @@ function accountService(
     sourceId: string,
   ): Effect.fn.Return<{ account: Account; calendar: RemoteCalendar }, AccountError | InvalidInput> {
     const slash = sourceId.indexOf('/')
+    if (slash <= 0) return yield* new InvalidInput({ message: 'Invalid calendar source ID.' })
     const accountId = sourceId.slice(0, slash)
     const calendarId = sourceId.slice(slash + 1)
     const account = yield* accountWith(accountId, `Unknown account: ${accountId}`)
@@ -866,7 +867,7 @@ function accountService(
     const fetch =
       calendar.syncCollection === true
         ? syncICloud(account, calendar, today, force)
-        : fetchInFull(account, calendar, range)
+        : fetchInFull(account, calendar, range, force)
     return yield* fetch.pipe(
       Effect.tapError((error) =>
         Clock.currentTimeMillis.pipe(
@@ -1553,10 +1554,12 @@ function accountService(
         (token) => providers.google.setCalendarColor(token, calendar.id, color),
         noICloudOperation,
       )
-      calendarLists.set(
-        account.id,
-        (calendarLists.get(account.id) ?? []).map((c) => (c.id === calendar.id ? { ...c, color } : c)),
-      )
+      const current = yield* knownCalendars(account)
+      if (current !== null) {
+        const updated = current.map((c) => (c.id === calendar.id ? { ...c, color } : c))
+        calendarLists.set(account.id, updated)
+        yield* stored.saveCalendars(account.id, updated)
+      }
     }),
 
     deleteEvent: (sourceId, eventId, scope, notifyGuests, revision, uid) =>
@@ -1576,7 +1579,7 @@ function accountService(
     storedEvents: Effect.fn('accounts.storedEvents')(function* (range) {
       const events: CalendarEvent[] = []
       for (const account of yield* store.list()) {
-        for (const calendar of (yield* knownCalendars(account)) ?? []) {
+        for (const calendar of [...((yield* knownCalendars(account)) ?? []), ...peopleOf(account)]) {
           events.push(...(yield* stored.readAny(calendarSourceId(account.id, calendar.id), range)).events)
         }
       }
@@ -1604,7 +1607,11 @@ function accountService(
             Effect.flatMap((held) => {
               if (held !== null && now.getTime() - held.fetchedAt < FILL.everyMs) return Effect.succeed(false)
               // Not reachable now; the next fill tries again.
-              return fetchInFull(account, calendar, range).pipe(Effect.catchCause(() => Effect.succeed(false)))
+              const fill =
+                account.provider === 'icloud' && calendar.syncCollection === true
+                  ? syncICloud(account, calendar, now, false)
+                  : fetchInFull(account, calendar, range)
+              return fill.pipe(Effect.catchCause(() => Effect.succeed(false)))
             }),
           ),
         )

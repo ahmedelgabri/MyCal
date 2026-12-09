@@ -81,6 +81,21 @@ describe('moving a whole series', () => {
       ])
     }),
   )
+
+  it.effect('omits start and end when renaming a whole series without changing its time', () =>
+    Effect.gen(function* () {
+      const { patches } = googleWithASeries()
+      const change = {
+        sourceId: 'google:me/primary',
+        id: 'weekly_20261118T090000Z',
+        previous: at(9),
+        fields: { ...at(9), title: 'Daily' },
+        scope: 'all' as const,
+      }
+      yield* google.updateEvent('token', 'primary', change)
+      expect(patches).toEqual([undefined])
+    }),
+  )
 })
 
 /** A Google that holds one event and answers its DELETE with `status`. */
