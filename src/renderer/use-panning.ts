@@ -12,9 +12,10 @@ import {
   columnOf,
   isPanView,
   nearEdge,
-  PAN_VIEWS,
   startOfWeek,
+  stepDate,
   visibleColumns,
+  type PanViewName,
 } from './panning'
 import { isUserScroll, panGrid, panLead, panTo } from './scroll-sync'
 import type { Settings } from './settings'
@@ -25,6 +26,12 @@ interface Deps {
   el: () => HTMLElement | null
   calendar: () => CalendarApi
   settings: () => Settings
+  /** The initial view to align the starting focus day with (week start for week view, today otherwise). */
+  initialView: ViewName
+  /** Current buffer days on each side for a pan view (compact before idle expansion, full after). */
+  bufferOf: (view: PanViewName) => number
+  /** Expands the pan buffer to full before navigating or recentering near an edge. */
+  expandBuffer: () => void
   /** Fits the all-day row to the days in view, unless a pan is going on. */
   fitAllDay: Effect.Effect<void>
   /** Called with the days in view. */
@@ -53,33 +60,32 @@ export function usePanning(deps: Deps): Panning {
   return made.panning
 }
 
-function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
+function createPanning({ el, calendar, settings, initialView, bufferOf, expandBuffer, fitAllDay, report }: Deps): {
   panning: Panning
   listen: Effect.Effect<void, never, Scope.Scope>
 } {
   // The first day shown in the day and week views. FullCalendar draws more days around it, see panning.ts.
-  let focus = startOfWeek(startOfDay(new Date()), settings().weekStart)
+  const today = startOfDay(new Date())
+  let focus = initialView === 'timeGridWeek' ? startOfWeek(today, settings().weekStart) : today
   // How far, in pixels, a pan has moved past the focus day's left edge.
   let focusOffset = 0
 
   /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
-  const pan = Effect.sync(
-    (): { grid: HTMLElement; columns: Date[]; columnWidth: number; visible: number; buffer: number } | null => {
-      const { type, activeStart, activeEnd } = calendar().view
-      const root = el()
-      const grid = root && panGrid(root)
-      if (!isPanView(type) || !grid) return null
-      const { showWeekends, dayCount } = settings()
-      const columns = columnDates(activeStart, activeEnd, showWeekends)
-      const visible = visibleColumns(type, showWeekends, dayCount)
-      // The columns' own box: FullCalendar puts a spacer after them that is wider for a moment while it lays
-      // out, and in the scroll width that looks like columns that do not fit.
-      const columnWidth = (grid.firstElementChild?.getBoundingClientRect().width ?? grid.scrollWidth) / columns.length
-      // Until FullCalendar has measured the grid, the columns are squeezed into it and positions mean nothing.
-      if (Math.abs(columnWidth * visible - grid.clientWidth) > 1) return null
-      return { grid, columns, columnWidth, visible, buffer: PAN_VIEWS[type].buffer }
-    },
-  )
+  const pan = Effect.sync((): { grid: HTMLElement; columns: Date[]; columnWidth: number; visible: number } | null => {
+    const { type, activeStart, activeEnd } = calendar().view
+    const root = el()
+    const grid = root && panGrid(root)
+    if (!isPanView(type) || !grid) return null
+    const { showWeekends, dayCount } = settings()
+    const columns = columnDates(activeStart, activeEnd, showWeekends)
+    const visible = visibleColumns(type, showWeekends, dayCount)
+    // The columns' own box: FullCalendar puts a spacer after them that is wider for a moment while it lays
+    // out, and in the scroll width that looks like columns that do not fit.
+    const columnWidth = (grid.firstElementChild?.getBoundingClientRect().width ?? grid.scrollWidth) / columns.length
+    // Until FullCalendar has measured the grid, the columns are squeezed into it and positions mean nothing.
+    if (Math.abs(columnWidth * visible - grid.clientWidth) > 1) return null
+    return { grid, columns, columnWidth, visible }
+  })
 
   /** Puts the focus day at the grid's left edge, or as far past it as the pan was, and reports the days in view. */
   const place = Effect.gen(function* () {
@@ -106,9 +112,10 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
       const { type } = calendar().view
       if (!isPanView(type)) return
       yield* stopSlide
+      expandBuffer()
       focus = startOfDay(date)
       focusOffset = 0
-      const start = addDays(focus, -PAN_VIEWS[type].buffer)
+      const start = addDays(focus, -bufferOf(type))
       flushSync(() => {
         calendar().gotoDate(start)
       })
@@ -120,8 +127,7 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
       yield* stopSlide
       const now = yield* pan
       if (!now) return
-      const day = now.columns[columnOf(now.columns, focus) + direction * now.visible]
-      if (!day) return
+      const day = stepDate(focus, direction * now.visible, settings().showWeekends)
       yield* show(day)
       yield* slide(direction * now.visible * now.columnWidth)
     })
@@ -184,19 +190,31 @@ function createPanning({ el, calendar, settings, fitAllDay, report }: Deps): {
       const root = el()
       if (!now || !root || e.target !== (panLead(root) ?? now.grid)) return
       yield* fitAllDay
-      const { grid, columns, columnWidth, visible, buffer } = now
+      const { grid, columns, columnWidth, visible } = now
       const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
       const day = columns[index]
       if (!day || !nearEdge(index, columns.length, visible)) return
+      const { type } = calendar().view
+      if (!isPanView(type)) return
+      expandBuffer()
       focus = day
       focusOffset = 0
       flushSync(() => {
-        calendar().gotoDate(addDays(day, -buffer))
+        calendar().gotoDate(addDays(day, -bufferOf(type)))
       })
       yield* place
     })
 
   const listen = listenToScrolls(el, { scroll: follow, scrollend: settle })
 
-  return { panning: { place, show, step, focus: () => focus, firstDay }, listen }
+  return {
+    panning: {
+      place,
+      show,
+      step,
+      focus: () => focus,
+      firstDay,
+    },
+    listen,
+  }
 }

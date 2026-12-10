@@ -3,13 +3,13 @@ import { Effect, Schedule, Stream } from 'effect'
 import { AsyncResult, Atom } from 'effect/reactivity'
 import { useState, type JSX } from 'react'
 
+import { versionAtom } from './app-version'
 import { calendar } from './calendar-api'
 import { Button, buttonClass } from './kit/Button'
 import { CopyButton } from './kit/CopyButton'
 import { Cross } from './kit/icons'
 import { Banner } from './kit/Notice'
 import type { SettingsStore } from './settings'
-import { versionAtom } from './SettingsDialog'
 import { readSetting, writeSetting } from './storage'
 
 const DAY_MS = 24 * 60 * 60 * 1000

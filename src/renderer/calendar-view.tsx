@@ -21,8 +21,8 @@ import { useAllDayFit } from './all-day-row'
 import type { RequestFailed } from './calendar-api'
 import { createEventFeed } from './calendar-events'
 import { safeColor } from './colors'
-import { daySpan, formatTime, startOfDay } from './dates'
-import { listen, nextFrame, run, useScoped, narrowWindow } from './dom-effects'
+import { daySpan, formatTime, formatWeekday, startOfDay } from './dates'
+import { listen, nextFrame, run, useLatestRun, useScoped, narrowWindow } from './dom-effects'
 import { EVENT_KIND_LABELS, fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import type { Stacked } from './event-copies'
 import { onlyGuestDeclined } from './event-placement'
@@ -30,7 +30,7 @@ import { Icon, ICONS, WORKING_LOCATION_ICONS } from './icons'
 import { Away, Focus } from './kit/icons'
 import { MONTH_VIEW, useMonthScroll, type MonthScroll } from './month-scroll'
 import { useOverlapLayout, type OverlapLayout } from './overlap-layout'
-import { addDays, daysShown, isPanView, monthRange, PAN_VIEWS, visibleColumns, type PanViewName } from './panning'
+import { addDays, daysShown, isPanView, monthRange, panBuffer, visibleColumns, type PanViewName } from './panning'
 import { scrollSyncPlugin } from './scroll-sync'
 import type { Settings } from './settings'
 import { useGridSizes, type GridSizes } from './use-grid-sizes'
@@ -46,6 +46,8 @@ export type { ViewName } from './views'
 const COPY_STRIPE_PX = 3
 
 interface Options {
+  /** The view the calendar opens in, read from localStorage before mount so there is no second switch. */
+  initialView?: ViewName
   /** The events between two instants, from every account, with what went wrong for an account. */
   loadEvents(start: string, end: string): Effect.Effect<EventsResult, RequestFailed>
   colorOf(sourceId: string): string
@@ -152,8 +154,10 @@ interface Steering {
   placeView: Effect.Effect<void>
   /** Draws the view again with the sizes and settings of this moment. */
   applyViewOptions: Effect.Effect<void>
-  /** A right-click on empty time or an empty part of a day. */
-  onEmptyContextMenu: (e: MouseEvent) => void
+  /** A right-click on an event or empty time. */
+  onContextMenu: (e: MouseEvent) => void
+  /** A primary press on an event: warns when dragging a guest-modifiable event. */
+  onMouseDown: (e: MouseEvent) => void
   /** A double-click there. */
   onEmptyDoubleClick: (e: MouseEvent) => void
   /** A pointer went down on the calendar. */
@@ -176,15 +180,34 @@ interface Parts {
   sizes: GridSizes
   /** Draws the component again, with the view options of that moment. */
   redraw: () => void
+  /** Current pan buffer size (compact on first paint, full once expanded). */
+  bufferOf: (view: PanViewName) => number
+  /** True during the intermediate redraw right before gotoDate shifts the expanded pan buffer into place. */
+  expanding: () => boolean
+  /** Runs the background buffer fill scoped to CalendarView's lifetime. */
+  scheduleBackground: (effect: Effect.Effect<void>) => void
 }
 
-function createSteering({ el, calendar, options, month, year, panning, overlaps, sizes, redraw }: Parts): Steering {
+function createSteering({
+  el,
+  calendar,
+  options,
+  month,
+  year,
+  panning,
+  overlaps,
+  sizes,
+  redraw,
+  bufferOf,
+  expanding,
+  scheduleBackground,
+}: Parts): Steering {
   /** The options from Settings, plus the wide range and the column width that make a view pannable. */
   function viewOptions(narrow: boolean): CalendarOptions {
     const next = settingsOptions(options.settings(), options.handlers, narrow)
     const { showWeekends, dayCount } = options.settings()
     const pannable = (name: PanViewName): object => ({
-      duration: { days: daysShown(name, dayCount) + 2 * PAN_VIEWS[name].buffer },
+      duration: { days: daysShown(name, dayCount) + 2 * bufferOf(name) },
       // Exactly one window of columns fills the grid; the rest is reached by panning.
       dayMinWidth: sizes.gridWidth() / visibleColumns(name, showWeekends, dayCount),
     })
@@ -221,8 +244,9 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     }
   }
 
+  const startView: ViewName = options.initialView ?? 'timeGridWeek'
   // The view the user chose. FullCalendar's own word for it lags behind during a change.
-  let shownView: ViewName = 'timeGridWeek'
+  let shownView: ViewName = startView
   let pointerDown = false
   /** How many changes are being sent; the events on screen wait for them as for a press. */
   let changing = 0
@@ -230,6 +254,14 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     options,
     calendar,
     shownView: () => shownView,
+    visibleRange: () => {
+      if (!isPanView(shownView)) return null
+      const start = addDays(panning.focus(), -1)
+      const end = addDays(panning.focus(), daysShown(shownView, options.settings().dayCount) + 1)
+      return { start, end }
+    },
+    expanding,
+    scheduleBackground,
     markYear: (days) => {
       Effect.runSync(year.mark(days))
     },
@@ -237,11 +269,13 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
   })
   // Where each event is drawn, to open an event's details next to it.
   const eventElements = new Map<string, HTMLElement>()
+  // Delegated lookup from event element to its CalendarEvent, avoiding thousands of per-event DOM listeners.
+  const eventByEl = new WeakMap<HTMLElement, CalendarEvent>()
   // A typed variable, so every callback below is checked against FullCalendar's types.
   const calendarOptions: CalendarOptions = {
     plugins: [timeGridPlugin, dayGridPlugin, multiMonthPlugin, interactionPlugin, formaTheme, scrollSyncPlugin],
-    initialView: 'timeGridWeek',
-    initialDate: addDays(panning.focus(), -PAN_VIEWS.timeGridWeek.buffer),
+    initialView: FC_VIEWS[startView] ?? startView,
+    initialDate: isPanView(startView) ? addDays(panning.focus(), -bufferOf(startView)) : startOfDay(new Date()),
     headerToolbar: false,
     height: '100%',
     nowIndicator: true,
@@ -311,9 +345,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
 
     dayHeaderContent: ({ date, isToday, view }) => (
       <>
-        <div className="dh-weekday">
-          {date.toLocaleDateString(undefined, { weekday: view.type === YEAR_VIEW ? 'narrow' : 'short' })}
-        </div>
+        <div className="dh-weekday">{formatWeekday(date, view.type === YEAR_VIEW ? 'narrow' : 'short')}</div>
         {!hasDayCells(view.type) && (
           <div
             className={`dh-date${isToday ? ' is-today' : ''}`}
@@ -424,22 +456,7 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
       }
       // Only the time grid draws events over each other. In a day cell they are lines, one under the other.
       if (!event.allDay && !inDayCell) overlaps.add(eventEl, event)
-      // oxlint-disable-next-line eslint/no-restricted-properties -- FullCalendar owns the element and removes it with its listeners.
-      eventEl.addEventListener('contextmenu', (e) => {
-        e.preventDefault()
-        options.onEventContextMenu(original)
-      })
-      if (original.guestsCanModify === true) {
-        // oxlint-disable-next-line eslint/no-restricted-properties -- FullCalendar owns the element and removes it with its listeners.
-        eventEl.addEventListener('mousedown', (down) => {
-          if (down.button !== 0) return
-          run(
-            tellOnDrag(down, () => {
-              options.onGuestDrag()
-            }),
-          )
-        })
-      }
+      eventByEl.set(eventEl, original)
     },
 
     eventWillUnmount: ({ event, el: eventEl }) => {
@@ -497,13 +514,33 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     yield* placeView
   })
 
-  // FullCalendar has no hooks for these. Events handle their own right-click first and prevent the default.
-  function onEmptyContextMenu(e: MouseEvent): void {
+  // Delegated from the calendar root so mounting thousands of events adds no per-event DOM listeners.
+  function eventFromTarget(target: EventTarget | null): CalendarEvent | undefined {
+    const eventEl = target instanceof Element ? target.closest<HTMLElement>('.nt-event') : null
+    return eventEl ? eventByEl.get(eventEl) : undefined
+  }
+  function onContextMenu(e: MouseEvent): void {
+    const original = eventFromTarget(e.target)
+    if (original) {
+      e.preventDefault()
+      options.onEventContextMenu(original)
+      return
+    }
     if (e.defaultPrevented) return
     const slot = slotUnder(e)
     if (!slot) return
     e.preventDefault()
     options.onEmptyContextMenu(slot.start, slot.allDay)
+  }
+  function onMouseDown(e: MouseEvent): void {
+    if (e.button !== 0) return
+    const original = eventFromTarget(e.target)
+    if (original?.guestsCanModify !== true) return
+    run(
+      tellOnDrag(e, () => {
+        options.onGuestDrag()
+      }),
+    )
   }
   // The browser's own double-click, so it follows the macOS double-click speed. One hour, or one day.
   function onEmptyDoubleClick(e: MouseEvent): void {
@@ -667,7 +704,8 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     reportView,
     placeView,
     applyViewOptions,
-    onEmptyContextMenu,
+    onContextMenu,
+    onMouseDown,
     onEmptyDoubleClick,
     press() {
       pointerDown = true
@@ -681,7 +719,9 @@ function createSteering({ el, calendar, options, month, year, panning, overlaps,
     }),
     start: Effect.gen(function* () {
       started = true
-      yield* panning.place
+      const { type } = calendar().view
+      if (isPanView(type)) yield* panning.place
+      else yield* type === YEAR_VIEW ? year.place : month.place
     }),
     handle,
   }
@@ -706,6 +746,20 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
   const [, redraw] = useReducer((draws: number) => draws + 1, 0)
   const narrow = useAtomValue(narrowWindow)
   const [ready, setReady] = useState(false)
+  const scheduleBackground = useLatestRun()
+  const [panState] = useState(() => ({
+    expanded: !isPanView(options.initialView ?? 'timeGridWeek'),
+    expanding: false,
+  }))
+  const bufferOf = (view: PanViewName): number => panBuffer(view, panState.expanded)
+  const expanding = (): boolean => panState.expanding
+  const expandBuffer = (): void => {
+    if (panState.expanded) return
+    panState.expanded = true
+    panState.expanding = true
+    flushSync(redraw)
+    panState.expanding = false
+  }
 
   // The parts below are made once and call each other when something happens, not while this draws. So
   // the ones made first can name the steering, which is made last.
@@ -731,6 +785,9 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     el: root,
     calendar: api,
     settings: () => options.settings(),
+    initialView: options.initialView ?? 'timeGridWeek',
+    bufferOf,
+    expandBuffer,
     fitAllDay: allDayRow.changed,
     report,
   })
@@ -741,7 +798,20 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     onSettled: Effect.suspend(() => steering.placeView),
   })
   const [steering] = useState(() =>
-    createSteering({ el: root, calendar: api, options, month, year, panning, overlaps, sizes, redraw }),
+    createSteering({
+      el: root,
+      calendar: api,
+      options,
+      month,
+      year,
+      panning,
+      overlaps,
+      sizes,
+      redraw,
+      bufferOf,
+      expanding,
+      scheduleBackground,
+    }),
   )
 
   // The column width comes from the element's size, so the element is there before FullCalendar.
@@ -773,8 +843,11 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
       onPointerDownCapture={() => {
         steering.press()
       }}
+      onMouseDown={(e) => {
+        steering.onMouseDown(e.nativeEvent)
+      }}
       onContextMenu={(e) => {
-        steering.onEmptyContextMenu(e.nativeEvent)
+        steering.onContextMenu(e.nativeEvent)
       }}
       onDoubleClick={(e) => {
         steering.onEmptyDoubleClick(e.nativeEvent)

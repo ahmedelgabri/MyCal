@@ -3,6 +3,11 @@ import { useState } from 'react'
 
 import { observeSizes, useLatestRun } from './dom-effects'
 import { panGrid } from './scroll-sync'
+import { readSetting, writeSetting } from './storage'
+
+/** Remembered width of the time-axis column so the first FullCalendar mount gets the exact column width. */
+const AXIS_WIDTH_KEY = 'grid-axis-width'
+const DEFAULT_AXIS_WIDTH = 84
 
 interface Size {
   width: number
@@ -40,13 +45,27 @@ export function useGridSizes(deps: Deps): GridSizes {
   return sizes
 }
 
+function savedAxisWidth(): number {
+  const raw = readSetting(AXIS_WIDTH_KEY)
+  const parsed = raw === null ? Number.NaN : Number(raw)
+  return Number.isFinite(parsed) && parsed >= 0 && parsed < 400 ? parsed : DEFAULT_AXIS_WIDTH
+}
+
 function createGridSizes({ el, onResized, onSettled }: Deps, follow: (effect: Effect.Effect<void>) => void): GridSizes {
   let gridWidth = 0
   let monthSize: Size = { width: 1, height: 1 }
+  let lastAxisWidth = savedAxisWidth()
   const resized = Effect.gen(function* () {
     const root = el()
     const grid = root ? panGrid(root) : null
     const rows = root?.querySelector('[data-month-scroll]') ?? null
+    if (root && grid) {
+      const axis = root.clientWidth - grid.clientWidth
+      if (axis >= 0 && axis < 400 && axis !== lastAxisWidth) {
+        lastAxisWidth = axis
+        writeSetting(AXIS_WIDTH_KEY, String(axis))
+      }
+    }
     const changed =
       (grid !== null && grid.clientWidth !== gridWidth) ||
       (rows !== null && (rows.clientWidth !== monthSize.width || rows.clientHeight !== monthSize.height))
@@ -68,7 +87,7 @@ function createGridSizes({ el, onResized, onSettled }: Deps, follow: (effect: Ef
     measure: Effect.sync(() => {
       const root = el()
       if (!root) return
-      gridWidth = root.clientWidth
+      gridWidth = Math.max(root.clientWidth - lastAxisWidth, 1)
       monthSize = { width: root.clientWidth, height: root.clientHeight }
     }),
     watch: (rows) =>

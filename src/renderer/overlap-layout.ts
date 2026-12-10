@@ -99,7 +99,12 @@ function createOverlapLayout(slotHeight: () => number): { layout: OverlapLayout;
       if (!box || !column || !start) continue
       const span = { start: start.getTime(), end: (end ?? start).getTime() }
       const stack = extendedProps['stack'] as Stacked['stack']
-      columns.set(column, [...(columns.get(column) ?? []), { box, span, stack }])
+      let list = columns.get(column)
+      if (!list) {
+        list = []
+        columns.set(column, list)
+      }
+      list.push({ box, span, stack })
     }
     // A slot is half an hour, so this is how long the title and time of an event are at the current zoom.
     const headerMs = (EVENT_HEADER_PX / slotHeight()) * HALF_HOUR_MS

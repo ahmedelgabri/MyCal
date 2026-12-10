@@ -1,14 +1,27 @@
 import { useAtomValue } from '@effect/atom-react'
+import { Effect } from 'effect'
 import { Atom } from 'effect/reactivity'
-import type { JSX } from 'react'
+import { lazy, Suspense, type JSX } from 'react'
 
 import type { CalendarEvent } from '../shared/types'
-import { EventDetails } from './kit/EventDetails'
+import { promised } from './dom-effects'
 import type { DetailsOptions } from './kit/EventDetails'
 import { LeavingContext } from './kit/Leaving'
 import { keptAtom, registry } from './registry'
 
 export type { PopoverAction } from './kit/EventDetails'
+
+let detailsLoaded = false
+const EventDetails = lazy(async () =>
+  promised(
+    Effect.tryPromise(async () => import('./kit/EventDetails')).pipe(
+      Effect.map((m) => {
+        detailsLoaded = true
+        return { default: m.EventDetails }
+      }),
+    ),
+  ),
+)
 
 export interface EventPopover {
   /** Draws the popover while an event is open. The app has one of these. */
@@ -31,7 +44,8 @@ interface Shown {
 export function createEventPopover(options: DetailsOptions): EventPopover {
   const shown = keptAtom<Shown | null>(null)
   const close = (): void => {
-    registry.update(shown, (now) => now && { ...now, leaving: true })
+    // If the lazy EventDetails chunk has not mounted yet, there is no leave animation to call `gone()`.
+    registry.update(shown, (now) => (now && detailsLoaded ? { ...now, leaving: true } : null))
   }
   /** Takes the popover off the page, unless another event was opened while this one left. */
   const gone = (left: Shown): void => {
@@ -50,14 +64,16 @@ export function createEventPopover(options: DetailsOptions): EventPopover {
           },
         }}
       >
-        <EventDetails
-          // A new popover for each occurrence, so it is placed again.
-          key={`${state.event.sourceId}|${state.event.id}|${state.event.start}`}
-          event={state.event}
-          anchor={state.anchor}
-          options={options}
-          onClose={close}
-        />
+        <Suspense>
+          <EventDetails
+            // A new popover for each occurrence, so it is placed again.
+            key={`${state.event.sourceId}|${state.event.id}|${state.event.start}`}
+            event={state.event}
+            anchor={state.anchor}
+            options={options}
+            onClose={close}
+          />
+        </Suspense>
       </LeavingContext>
     )
   }

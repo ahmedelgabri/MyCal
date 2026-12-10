@@ -6,11 +6,18 @@ import { startOfDay } from './dates'
  * to rest near either end, the drawn range moves, so panning has no end. `timeGridDays` shows as many
  * days as Settings says, see `daysShown`.
  */
-export const PAN_VIEWS = {
-  timeGridWeek: { days: 7, buffer: 42 },
-  timeGridDays: { days: 0, buffer: 28 },
-  timeGridDay: { days: 1, buffer: 14 },
+const PAN_VIEWS = {
+  timeGridWeek: { days: 7, buffer: 10 },
+  timeGridDays: { days: 0, buffer: 10 },
+  timeGridDay: { days: 1, buffer: 7 },
 } as const
+
+/** Compact buffer on startup (15 columns in week view); expands on first navigation or edge pan. */
+const INITIAL_PAN_BUFFER = 4
+
+/** How many buffer days to draw on each side: compact on initial mount, full once expanded. */
+export const panBuffer = (view: PanViewName, expanded: boolean): number =>
+  expanded ? PAN_VIEWS[view].buffer : Math.min(PAN_VIEWS[view].buffer, INITIAL_PAN_BUFFER)
 
 /** How many days the N-day view can show. One day is the day view, and seven are the week view. */
 export const DAY_COUNTS = [2, 3, 4, 5, 6]
@@ -58,8 +65,21 @@ export function columnAt(scrollLeft: number, columnWidth: number, count: number,
 
 /** True once so few columns are left on one side that the drawn range should move. */
 export function nearEdge(index: number, count: number, visible: number): boolean {
-  const margin = Math.max(visible * 2, 4)
+  const margin = Math.min(Math.max(visible * 2, 4), Math.floor((count - visible) / 3))
   return index < margin || index > count - visible - margin
+}
+
+/** The date `columns` visible columns away from `date`, skipping weekends when hidden. */
+export function stepDate(date: Date, columns: number, showWeekends: boolean): Date {
+  if (showWeekends || columns === 0) return addDays(date, columns)
+  const step = columns > 0 ? 1 : -1
+  let left = Math.abs(columns)
+  let day = startOfDay(date)
+  while (left > 0) {
+    day = addDays(day, step)
+    if (!isWeekend(day)) left -= 1
+  }
+  return day
 }
 
 /**
@@ -67,7 +87,7 @@ export function nearEdge(index: number, count: number, visible: number): boolean
  * rows fill the grid; `buffer` more are drawn above and below. When a scroll comes to rest near either
  * end, the drawn range moves, so the scrolling has no end.
  */
-export const MONTH_ROWS = { visible: 6, buffer: 26 }
+export const MONTH_ROWS = { visible: 6, buffer: 8 }
 
 /**
  * The weeks drawn around the week row at the grid's top edge. That row's first day is FullCalendar's

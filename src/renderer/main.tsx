@@ -1,8 +1,4 @@
 import '@fontsource-variable/inter'
-import '@fontsource-variable/schibsted-grotesk'
-import '@fontsource-variable/figtree'
-import '@fontsource-variable/hanken-grotesk'
-import '@fontsource-variable/newsreader'
 import './app.css'
 import { RegistryContext } from '@effect/atom-react'
 import { Effect, Fiber, Scope } from 'effect'
@@ -16,12 +12,10 @@ import { startMs } from '../shared/event-time'
 import { runLatest } from '../shared/run-latest'
 import { isFeedSource, isICloudSource } from '../shared/sources'
 import { counted } from '../shared/text'
-import type { CalendarEvent, ImportFile, MenuBarPrefs, SyncStatus } from '../shared/types'
-import { openAccountFlow } from './AccountFlow'
+import type { CalendarEvent, ImportFile, MacPlace, MenuBarPrefs, SyncStatus } from '../shared/types'
 import { App, type ToastState } from './App'
 import { calendar, type RequestFailed } from './calendar-api'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
-import { openCommandMenu } from './CommandMenu'
 import { createContextMenus } from './context-menus'
 import { startOfDay } from './dates'
 import {
@@ -32,7 +26,7 @@ import {
   openICloudSetup,
   openMacRemovalNotice,
 } from './Dialogs'
-import { listen, promised, run } from './dom-effects'
+import { listen, nextFrame, promised, run } from './dom-effects'
 import { canDelete, isChangedBlock } from './editing'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
@@ -44,7 +38,6 @@ import { addDays } from './panning'
 import { createPendingDelete } from './pending-delete'
 import { keptAtom, registry } from './registry'
 import { createSettingsStore, zoomedSlotHeight, type Settings } from './settings'
-import { openSettings, placeOf } from './SettingsDialog'
 import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import type { ShortcutDeps } from './shortcuts'
 import { accountsAnswer, createSources, feedsAnswer, hasGoogle, macCalendarsAnswer } from './sources'
@@ -97,7 +90,9 @@ function applyToMainProcess(): void {
     ),
   )
 }
-applyToMainProcess()
+// Appearance affects dark/light colors immediately; the remaining main-process sync runs right after first paint.
+const initialAppearance = settings.get().appearance
+if (initialAppearance !== 'system') run(calendar.setAppearance(initialAppearance))
 
 // A hidden sidebar comes back only when the pointer reaches the window's edge (the strip in App), and goes
 // as soon as the pointer is anywhere outside it.
@@ -159,46 +154,58 @@ settings.onChange((_next, changed) => {
 calendar.onZoom((step) => {
   settings.update({ slotHeight: zoomedSlotHeight(settings.get().slotHeight, step) })
 })
-calendar.onOpenSettings(() => {
-  openSettings(settings, accountActions)
-})
+const openSettingsLazy = (): void => {
+  run(
+    Effect.tryPromise(async () => import('./SettingsDialog')).pipe(
+      Effect.flatMap(({ openSettings }) =>
+        Effect.sync(() => {
+          openSettings(settings, accountActions)
+        }),
+      ),
+    ),
+  )
+}
+
+calendar.onOpenSettings(openSettingsLazy)
 calendar.onOpenCommandMenu(() => {
   const keys = resolveShortcuts(settings.get().shortcuts)
   const now = new Date()
   run(
-    openCommandMenu(
-      {
-        now,
-        dayFirst: isDayFirst(),
-        dayCount: settings.get().dayCount,
-        people: registry.get(hasGoogle),
-        keyFor: (action) => displayKey(keys[action]),
-        goTo: (date) => {
-          view.gotoDate(date)
-        },
-        showView: (name) => {
-          view.changeView(name)
-        },
-        newEvent: () => {
-          // The next full hour, for one hour.
-          const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1)
-          run(actions.create(start, new Date(start.getTime() + 60 * 60 * 1000), false))
-        },
-        openSettings: () => {
-          openSettings(settings, accountActions)
-        },
-        toggleSidebar,
-        refresh: () => {
-          run(refresh)
-        },
-        importFile: () => {
-          run(chooseAndImport())
-        },
-        showPerson: (address) => {
-          run(lookUpPerson(address, false))
-        },
-      },
-      { store: settings, accountActions },
+    Effect.tryPromise(async () => import('./CommandMenu')).pipe(
+      Effect.flatMap(({ openCommandMenu }) =>
+        openCommandMenu(
+          {
+            now,
+            dayFirst: isDayFirst(),
+            dayCount: settings.get().dayCount,
+            people: registry.get(hasGoogle),
+            keyFor: (action) => displayKey(keys[action]),
+            goTo: (date) => {
+              view.gotoDate(date)
+            },
+            showView: (name) => {
+              view.changeView(name)
+            },
+            newEvent: () => {
+              // The next full hour, for one hour.
+              const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1)
+              run(actions.create(start, new Date(start.getTime() + 60 * 60 * 1000), false))
+            },
+            openSettings: openSettingsLazy,
+            toggleSidebar,
+            refresh: () => {
+              run(refresh)
+            },
+            importFile: () => {
+              run(chooseAndImport())
+            },
+            showPerson: (address) => {
+              run(lookUpPerson(address, false))
+            },
+          },
+          { store: settings, accountActions },
+        ),
+      ),
     ),
   )
 })
@@ -385,8 +392,13 @@ calendar.onRefresh(() => {
 })
 const shownDates = keptAtom<ShownDates | null>(null)
 
+const savedViewRaw = readSetting(VIEW_KEY)
+const initialView: ViewName =
+  savedViewRaw !== null && VIEWS.has(savedViewRaw) ? (savedViewRaw as ViewName) : 'timeGridWeek'
+
 const viewRef = createRef<CalendarHandle>()
 const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
+  initialView,
   loadEvents: (start, end) =>
     calendar
       .events(start, end)
@@ -849,6 +861,10 @@ const askForMacContactsAgain = calendar.setMacContactSuggestions(true).pipe(
   Effect.asVoid,
 )
 
+/** The place macOS gave, or null when it gave none. */
+const placeOf = ({ latitude, longitude }: MacPlace): { latitude: number; longitude: number } | null =>
+  latitude === undefined || longitude === undefined ? null : { latitude, longitude }
+
 /**
  * The Mac may have moved since the last start, or the permission may be gone. Not asked again here: the
  * switch in Settings does that. Without a permission the switch goes off, also when macOS was never asked,
@@ -873,18 +889,23 @@ const checkSunPlace = calendar.macPlace(false).pipe(
 
 /** Adds calendars step by step: for a new user as the first run, later from "Add an account". */
 const accountFlow = (firstRun: boolean, start?: MoveTo): Effect.Effect<void> =>
-  openAccountFlow(
-    {
-      settings,
-      sources,
-      refreshAccounts,
-      loadFeeds,
-      redraw: () => {
-        view.reload()
-      },
-    },
-    firstRun,
-    start,
+  Effect.tryPromise(async () => import('./AccountFlow')).pipe(
+    Effect.orDie,
+    Effect.flatMap(({ openAccountFlow }) =>
+      openAccountFlow(
+        {
+          settings,
+          sources,
+          refreshAccounts,
+          loadFeeds,
+          redraw: () => {
+            view.reload()
+          },
+        },
+        firstRun,
+        start,
+      ),
+    ),
   )
 
 /**
@@ -900,13 +921,47 @@ const noticeMacRemoval = Effect.gen(function* () {
   if (to) yield* accountFlow(false, to)
 })
 
+// At cold start, accounts already load their stored events through the initial `events` IPC; redraw when the
+// calendar set is unchanged, and reload if calendars were added or removed while MyCal was closed.
+const initialLoadCalendars = Effect.all(
+  [
+    sources.loadMacCalendars.pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          if ((registry.get(macCalendarsAnswer)?.calendars.length ?? 0) > 0) view.reload()
+        }),
+      ),
+    ),
+    sources.seedAccounts.pipe(
+      Effect.ignore,
+      Effect.andThen(sources.loadAccounts),
+      Effect.andThen(
+        Effect.sync(() => {
+          const loadedIds = (registry.get(accountsAnswer)?.accounts ?? []).flatMap((a) => a.calendars.map((c) => c.id))
+          const cached = sources.cachedAccountCalendarIds
+          const unchanged = loadedIds.length === cached.size && loadedIds.every((id) => cached.has(id))
+          if (unchanged) view.redraw()
+          else view.reload()
+        }),
+      ),
+    ),
+    sources.loadFeeds.pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          if ((registry.get(feedsAnswer)?.length ?? 0) > 0) view.reload()
+        }),
+      ),
+    ),
+  ],
+  { concurrency: 'unbounded', discard: true },
+)
+
 run(
   Effect.gen(function* () {
     // Waited for at the end of the start: macOS may show its question, and the calendar loads meanwhile.
     const askedForMacContacts = yield* Effect.forkChild(askForMacContactsAgain)
-    const savedView = readSetting(VIEW_KEY)
-    if (savedView !== null && VIEWS.has(savedView)) view.changeView(savedView as ViewName)
-    yield* loadCalendars
+    yield* Effect.forkChild(nextFrame.pipe(Effect.andThen(Effect.sync(applyToMainProcess))))
+    yield* initialLoadCalendars
     // MyCal was opened with a file: the calendars it can go to are known now.
     yield* Effect.forkDetach(importing(calendar.takeImportFile()))
     // After a reload of the window, the main process already knows whether the accounts answer.

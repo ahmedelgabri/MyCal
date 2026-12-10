@@ -22,6 +22,8 @@ import { readJsonSetting, writeSetting } from './storage'
 const HIDDEN_KEY = 'hidden-accounts'
 const COLLAPSED_KEY = 'collapsed-groups'
 const ORDER_KEY = 'sidebar-order'
+/** Remembered calendar colors so the first render draws events in their real colors before lists arrive. */
+const COLORS_KEY = 'calendar-colors'
 /** Each calendar keeps the color set in its own app; this fallback only shows before lists load. */
 
 /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
@@ -115,6 +117,8 @@ const unordered = (): (CalendarChoice & { writable: boolean })[] => [
 ]
 
 export interface Sources {
+  /** Account calendar IDs remembered from the last launch, to detect added or removed calendars on startup. */
+  cachedAccountCalendarIds: ReadonlySet<string>
   /** Calendars turned off in the sidebar, kept between launches. */
   hidden: Atom.Atom<ReadonlySet<string>>
   /** Errors from the last event load, shown next to their account or section. */
@@ -136,6 +140,8 @@ export interface Sources {
   /** Every calendar in the sidebar, in its order. */
   calendars: () => CalendarChoice[]
   writableCalendars: () => CalendarChoice[]
+  /** Seeds the sidebar immediately from stored calendar lists in SQLite before the live network refresh finishes. */
+  seedAccounts: Effect.Effect<void, RequestFailed>
   /** Asks the main process for each list again, and ends when it is there. */
   loadAccounts: Effect.Effect<void, RequestFailed>
   /** @deprecated Calendars on this Mac go away on 1 January 2027 (#233). Remove this with them. */
@@ -147,6 +153,7 @@ export interface Sources {
 
 /** Calendar IDs, as the sidebar stores its lists. */
 const Names = Schema.mutable(Schema.Array(Schema.String))
+const CachedColors = Schema.Record(Schema.String, Schema.String)
 
 export function createSources(): Sources {
   const hidden = keptAtom<ReadonlySet<string>>(new Set(readJsonSetting(HIDDEN_KEY, Names, [])))
@@ -156,6 +163,10 @@ export function createSources(): Sources {
   }
   const collapsed = keptAtom<ReadonlySet<string>>(new Set(readJsonSetting(COLLAPSED_KEY, Names, [])))
   const order = keptAtom<string[]>(readJsonSetting(ORDER_KEY, Names, []))
+  const cachedColors = readJsonSetting(COLORS_KEY, CachedColors, {})
+  const cachedAccountCalendarIds = new Set(
+    Object.keys(cachedColors).filter((id) => !id.startsWith('mac:') && !id.startsWith('ics:')),
+  )
   /** Every calendar as a choice in a list, named with its account, in the sidebar's order. */
   const choicesAtom = Atom.keepAlive(
     Atom.make((get) => {
@@ -172,14 +183,19 @@ export function createSources(): Sources {
   const colorMapAtom = Atom.keepAlive(
     Atom.make((get) => {
       // Depend on all sources so updates refresh the map; feeds() and accountCalendars() fill palette fallbacks.
-      get(feedsAnswer)
-      get(accountsAnswer)
-      const map = new Map<string, string>()
+      const feedsLoaded = get(feedsAnswer)
+      const accountsLoaded = get(accountsAnswer)
+      const macLoaded = get(macCalendarsAnswer)
+      const allLoaded = feedsLoaded !== undefined && accountsLoaded !== undefined && macLoaded !== undefined
+      const map = new Map<string, string>(allLoaded ? [] : Object.entries(cachedColors))
       for (const feed of feeds()) map.set(feed.id, feed.color)
-      for (const c of (get(macCalendarsAnswer) ?? NO_MAC_CALENDARS).calendars) {
+      for (const c of (macLoaded ?? NO_MAC_CALENDARS).calendars) {
         if (c.color !== undefined) map.set(c.id, c.color)
       }
       for (const c of accountCalendars()) map.set(c.id, c.color)
+      if (feedsLoaded !== undefined || accountsLoaded !== undefined || macLoaded !== undefined) {
+        writeSetting(COLORS_KEY, JSON.stringify(Object.fromEntries(map)))
+      }
       return map
     }),
   )
@@ -190,6 +206,7 @@ export function createSources(): Sources {
   const listed = (): string[] => choices().map((choice) => choice.sourceId)
 
   return {
+    cachedAccountCalendarIds,
     hidden,
     eventErrors: keptAtom<SourceError[]>([]),
     order,
@@ -232,6 +249,19 @@ export function createSources(): Sources {
       choices()
         .filter((choice) => choice.writable)
         .map(({ writable: _writable, ...choice }) => choice),
+    seedAccounts: calendar.listAccounts(true).pipe(
+      Effect.tap((cached) =>
+        Effect.sync(() => {
+          if (
+            cached.accounts.some((account) => account.calendars.length > 0) &&
+            registry.get(accountsAnswer) === undefined
+          ) {
+            registry.set(accountsList, Option.some(cached))
+          }
+        }),
+      ),
+      Effect.asVoid,
+    ),
     loadAccounts: askAgain(registry, accountsList),
     loadMacCalendars: askAgain(registry, macCalendarsList),
     loadFeeds: askAgain(registry, feedsList),

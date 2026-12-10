@@ -4,7 +4,7 @@ import { Data, Effect } from 'effect'
 import type { CalendarEvent, EventsResult, SourceError } from '../shared/types'
 import type { RequestFailed } from './calendar-api'
 import { drawable } from './colors'
-import { promised, run } from './dom-effects'
+import { nextFrame, promised, run } from './dom-effects'
 import { stackCopies, type Stacked, drawnId, eventChanges } from './event-copies'
 import { placeEvent } from './event-placement'
 import { yearInView } from './panning'
@@ -31,6 +31,12 @@ interface Deps {
   calendar: () => CalendarApi
   /** The view the user chose. FullCalendar's own word for it lags behind during a change. */
   shownView: () => ViewName
+  /** The visible subset of a pan view's range, drawn first on cold start before filling the off-screen buffer. */
+  visibleRange: () => { start: Date; end: Date } | null
+  /** True during the intermediate redraw right before gotoDate shifts the expanded pan buffer into place. */
+  expanding: () => boolean
+  /** Runs the background buffer fill scoped to the calendar's lifetime so unmount or a newer load interrupts it. */
+  scheduleBackground: (effect: Effect.Effect<void>) => void
   /** Draws the year view's dots, by day. */
   markYear: (days: Map<string, string[]>) => void
   /** Whether a pointer is down on the calendar: an event may be about to move or to change its length. */
@@ -49,12 +55,25 @@ export interface EventFeed {
 }
 
 /** Where the calendar's events come from: fetched, kept for a redraw, and made into what FullCalendar draws. */
-export function createEventFeed({ options, calendar, shownView, markYear, pressed }: Deps): EventFeed {
+export function createEventFeed({
+  options,
+  calendar,
+  shownView,
+  visibleRange,
+  expanding,
+  scheduleBackground,
+  markYear,
+  pressed,
+}: Deps): EventFeed {
   // Remember the last fetch so toggling a calendar's visibility does not hit the network.
   let cache: { key: string; start: Date; end: Date; events: CalendarEvent[] } | undefined
   // Fetches can overlap, such as the first, empty load and the reload after a sign-in. Only the newest may
   // fill the cache; otherwise a slow older fetch would replace newer events at the next redraw.
   let newestFetch = 0
+  // The first pan-view load fetches only the visible days first so the first paint does not wait on 91 days
+  // of off-screen events; the full pan range is filled in the background right after the first paint.
+  let initialLoaded = false
+  let pendingFull: { key: string; start: Date; end: Date } | undefined
 
   // An older fetch is not interrupted: FullCalendar still waits for its answer.
   const fetchEvents = (key: string, start: Date, end: Date): Effect.Effect<CalendarEvent[], LoadFailed> =>
@@ -110,6 +129,9 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
    */
   let heldBack = false
 
+  /** Above this many event mutations, refetching from cache in one pass is much faster than one-by-one addEvent calls. */
+  const BULK_CHANGE_THRESHOLD = 50
+
   /**
    * Puts `events` on screen by changing only what differs from what is there: an event that is the same
    * stays as it is, with its element. A plain refetch would draw every event again, which flickers, takes
@@ -122,18 +144,26 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     }
     const next = drawnOf(events)
     const { remove, add } = eventChanges(onScreen, next)
+    if (remove.length === 0 && add.length === 0) return
+    const api = calendar()
+    if (remove.length + add.length > BULK_CHANGE_THRESHOLD) {
+      api.refetchEvents()
+      return
+    }
     onScreen = next
-    for (const id of remove) calendar().getEventById(id)?.remove()
+    for (const id of remove) api.getEventById(id)?.remove()
     // `true` puts the event with the fetched ones, so the next fetch replaces it like them.
-    for (const item of add) calendar().addEvent(toInput(item), true)
+    for (const item of add) api.addEvent(toInput(item), true)
   }
 
   // The year view draws dots and no events, so there is nothing on screen to change one by one.
   const drawsEvents = (): boolean => calendar().view.type !== YEAR_VIEW
 
   function redraw(): void {
+    // Nothing fetched yet: the in-flight initial load will read the latest colors, order and visibility when it arrives.
+    if (!cache) return
     // The events held are kept: when FullCalendar asks for them again, it gets them without a fetch.
-    if (cache && drawsEvents()) change(cache.events)
+    if (drawsEvents()) change(cache.events)
     else calendar().refetchEvents()
   }
 
@@ -143,21 +173,27 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     calendar().refetchEvents()
   })
 
-  /** Fetches the dates on screen again and changes only what changed. */
-  const followChanges = Effect.suspend(() => {
-    if (pressed()) {
-      heldBack = true
-      return Effect.void
-    }
-    const held = cache
-    if (!held || !drawsEvents()) return fetchAnew
-    return fetchEvents(held.key, held.start, held.end).pipe(
+  /** Fetches `target` and merges any changes into what is on screen if no newer fetch superseded it. */
+  const applyRange = (target: { key: string; start: Date; end: Date }): Effect.Effect<void, LoadFailed> =>
+    fetchEvents(target.key, target.start, target.end).pipe(
       Effect.flatMap((fresh) =>
         // The view moved to other dates meanwhile; its own fetch has the new events.
         Effect.sync(() => {
           if (cache?.events === fresh) change(fresh)
         }),
       ),
+    )
+
+  /** Fetches the dates on screen again and changes only what changed. */
+  const followChanges = Effect.suspend(() => {
+    if (pressed()) {
+      heldBack = true
+      return Effect.void
+    }
+    const target = pendingFull ?? cache
+    if (!target || !drawsEvents()) return fetchAnew
+    pendingFull = undefined
+    return applyRange(target).pipe(
       // The main process did not answer; a plain fetch reports that the usual way.
       Effect.catchTag('LoadFailed', () => fetchAnew),
     )
@@ -199,6 +235,8 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
   }
 
   async function source(info: EventSourceFuncInfo): Promise<EventInput[]> {
+    // Skip the transient range produced between expanding `duration` and `gotoDate` shifting `activeStart`.
+    if (expanding()) return []
     // The year view draws the years before and after too, so the months scroll on, but it loads only
     // the year in view: three years of events made it freeze. A scroll that rests in another year
     // draws again around that year, which loads its events.
@@ -208,6 +246,37 @@ export function createEventFeed({ options, calendar, shownView, markYear, presse
     const start = shownYear === undefined ? info.start : new Date(shownYear, 0, 1)
     const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
     const key = `${start.toISOString()}|${end.toISOString()}`
+    if (!initialLoaded && shownYear === undefined) {
+      initialLoaded = true
+      const visible = visibleRange()
+      if (visible && visible.start > start && visible.end < end) {
+        const visKey = `${visible.start.toISOString()}|${visible.end.toISOString()}`
+        pendingFull = { key, start, end }
+        const events = fetchEvents(visKey, visible.start, visible.end).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              const target = pendingFull
+              if (!target || target.key !== key) return
+              // After the visible week has painted and settled, fill the off-screen buffer in one batch.
+              scheduleBackground(
+                nextFrame.pipe(
+                  Effect.andThen(Effect.sleep(150)),
+                  Effect.andThen(
+                    Effect.suspend(() => {
+                      if (pendingFull?.key !== target.key) return Effect.void
+                      pendingFull = undefined
+                      return applyRange(target).pipe(Effect.ignore)
+                    }),
+                  ),
+                ),
+              )
+            }),
+          ),
+        )
+        return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, shownYear))))
+      }
+    }
+    pendingFull = undefined
     const events = cache?.key === key ? Effect.succeed(cache.events) : fetchEvents(key, start, end)
     return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, shownYear))))
   }

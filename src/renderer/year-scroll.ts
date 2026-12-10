@@ -18,7 +18,7 @@ export const YEAR_VIEW = 'multiMonthYears'
  * How many years are drawn before and after the year in view. A year is small: two rows of months in a
  * wide window. The years after it must be taller than the window, or the next one cannot reach the top.
  */
-const YEARS_AROUND = 3
+const YEARS_AROUND = 2
 
 /** The years drawn around the year of FullCalendar's current date. */
 export const yearRange = (current: Date): { start: Date; end: Date } => ({
