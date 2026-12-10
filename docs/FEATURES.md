@@ -142,10 +142,8 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 
 ## Planned
 
-| Feature                     | State | Notes                                                        |
-| --------------------------- | ----- | ------------------------------------------------------------ |
-| Primary account and devices | ⬜    | The primary account manages the others.                      |
-| Automatic sync rules        | ⬜    | Mirror one calendar into another, in one or both directions. |
-| Sync server                 | ⬜    | Only if needed: keeps blocks in sync while every Mac is off. |
+| Feature     | State | Notes                                                        |
+| ----------- | ----- | ------------------------------------------------------------ |
+| Sync server | ⬜    | Only if needed: keeps blocks in sync while every Mac is off. |
 
-A web version is not planned.
+A web version, a primary account that manages the others, and automatic sync rules are not planned: blocks are made by hand for each event, and each Mac signs in to its own accounts.
