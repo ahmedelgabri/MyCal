@@ -28,7 +28,7 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 **What we accepted.** No sync while no Mac runs MyCal: changes made on a phone wait until a Mac opens MyCal. No instant change notifications from Google, which need a public endpoint: MyCal polls with sync tokens.
 
-**Revisit when.** Blocks that are out of date while every Mac is off become a real problem. The server is #94; the block engine uses no desktop API and gets its reads and writes through an interface, so a server can run it.
+**Revisit when.** Blocks that are out of date while every Mac is off become a real problem. The block engine uses no desktop API and gets its reads and writes through an interface, so a server can run it.
 
 ### 2026-11-17: Desktop app, not a web app
 
@@ -142,7 +142,7 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 - Someone who can edit a shared calendar could point a Details block at another of the user's events and have its details copied there. Neither Google nor iCloud can protect one event from the calendar's editors, and in practice only the user edits the user's shared calendars. Someone who guesses an address can test the guess against a hash.
 - What a response means (deleted, lost access, cancelled) is decided by [the real-account checks](REAL-ACCOUNT-CHECKS.md), not by the HTTP status alone. Until the iCloud "Lost access" check is done, an iCloud event that is not there reads as unknown: its block stays when the event is deleted outside MyCal. A cancel by the organizer (`STATUS:CANCELLED`), a decline, and a delete made in MyCal still remove the block. A block that cannot be reached at the moment of a delete made in MyCal stays.
 
-**Revisit when.** Moves between calendars become common, or a block lost in a move is reported. The server (#94) would close the gap while no Mac runs MyCal.
+**Revisit when.** Moves between calendars become common, or a block lost in a move is reported. A sync server would close the gap while no Mac runs MyCal.
 
 ### 2026-11-22: One dialog blocks an event on several calendars; each calendar's change is its own
 
