@@ -1,4 +1,4 @@
-import { Effect, Exit, FiberHandle, Option, Schema, Scope, Semaphore } from 'effect'
+import { Effect, Exit, Fiber, FiberHandle, Option, Schema, Scope, Semaphore } from 'effect'
 import type { BrowserWindow, Rectangle } from 'electron'
 
 import { readJson, writeJson } from './json-file'
@@ -50,13 +50,14 @@ const SETTLE_MS = 500
  */
 export const trackWindowState = (win: BrowserWindow, file: string): Effect.Effect<void> => {
   // Each change starts the wait again; the close saves at once, in place of a wait that runs. The scope closes
-  // with the window so closing to the menu bar and reopening never leaks resources.
+  // after the final save finishes so closing to the menu bar and reopening never leaks resources or drops it.
   const scope = Scope.makeUnsafe()
   const lock = Semaphore.makeUnsafe(1)
   const write = (state: WindowState): Effect.Effect<void> => Effect.uninterruptible(lock.withPermit(save(file, state)))
   return Effect.map(FiberHandle.makeRuntime<never>().pipe(Scope.provide(scope)), (saving) => {
+    let finalSave: Fiber.Fiber<void> | undefined
     const saveNow = (): void => {
-      if (!win.isDestroyed()) saving(write(stateOf(win)))
+      if (!win.isDestroyed()) finalSave = saving(write(stateOf(win)))
     }
     const saveSoon = (): void => {
       saving(
@@ -69,8 +70,9 @@ export const trackWindowState = (win: BrowserWindow, file: string): Effect.Effec
     win.on('move', saveSoon)
     win.on('close', saveNow)
     win.once('closed', () => {
+      const wait = finalSave ? Fiber.await(finalSave) : Effect.void
       // oxlint-disable-next-line eslint/no-restricted-properties -- Window close callback outside the app runtime.
-      Effect.runFork(Scope.close(scope, Exit.void))
+      Effect.runFork(wait.pipe(Effect.ensuring(Scope.close(scope, Exit.void))))
     })
   })
 }
