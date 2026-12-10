@@ -1,6 +1,6 @@
 # Contributing
 
-MyCal is a personal project. Problem reports and ideas are welcome; for code, open an issue first so that we agree on the change before you write it.
+MyCal is first of all a personal project. I own it, and I decide what goes in and what does not. Problem reports and ideas are welcome; for code, open an issue first so that we agree on the change before you write it. If we do not agree, you are free to fork MyCal and make the change in your own copy: the [MIT License](LICENSE) allows it.
 
 - **A problem:** use the "Problem report" template. Do not paste event titles, guest names or mail addresses that you do not want others to read. Help > Copy Debug Info gives information that holds none of these.
 - **An idea:** use the "Idea" template. [docs/FEATURES.md](docs/FEATURES.md) lists what MyCal does and what is planned, and [docs/DECISIONS.md](docs/DECISIONS.md) says why some things are not.

@@ -35,6 +35,7 @@ Four themes, each with its own icon: Classic, Daylight, Pebble and Dial. Apple S
 - [Calendars on this Mac](#calendars-on-this-mac)
 - [Security and privacy](#security-and-privacy)
 - [Known limits](#known-limits)
+- [A personal project](#a-personal-project)
 - [More](#more)
 
 ## Install
@@ -215,6 +216,10 @@ Everything is in `~/Library/Application Support/MyCal/`. These are the main file
 - **Direct iCloud:** a meeting needs a connection and a calendar that permits it. MyCal can answer a recurring invitation, but it cannot change a recurring meeting that you organize; use Apple Calendar. It cannot change a meeting silently or send an answer with a note. Offline, MyCal queues only changes to single events without guests.
 - **Blocks of a series:** after a change to "All events" in MyCal, only the block of the occurrence you edited follows at once. On Google and iCloud calendars the other blocks follow at the next sync.
 - **Moving an event to another calendar** works within one Google account, within the calendars on this Mac, or between calendars of one iCloud account that permit it. Recurring events, blocks and iCloud meetings cannot move.
+
+## A personal project
+
+MyCal is first of all a personal project. I own it, and I decide what goes in and what does not. Problem reports and ideas are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says how. If we do not agree on a change, you are free to fork MyCal and make it in your own copy.
 
 ## More
 
