@@ -66,10 +66,10 @@
    * and from its top and bottom, its corners, and the room the event's text leaves for it.
    */
   --mc-ev-bar-w: 3px;
-  --mc-ev-bar-left: 0px;
-  --mc-ev-bar-gap: 0px;
-  --mc-ev-bar-r: 0px;
-  --mc-ev-lead: 3px;
+  --mc-ev-bar-left: 3px;
+  --mc-ev-bar-gap: 4px;
+  --mc-ev-bar-r: 2px;
+  --mc-ev-lead: 8px;
   /* Time outside working hours: its shade, and how strong its hatching is. */
   --mc-off-hours: color-mix(in srgb, var(--mc-side) 75%, transparent);
   --mc-off-hatch: 3%;
