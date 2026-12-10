@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyCal: a calendar for the Mac that keeps you busy everywhere</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/*
+ * Draft of the marketing page (#293). Daylight's tokens, the app's sky for the hero, Schibsted Grotesk only.
+ * The bar at the top is for the draft: it sets the hour of the sky and light or dark.
+ */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fbfcfd, #12151c);
+  --side: light-dark(#f2f5f9, #0d1016);
+  --surface: light-dark(#ffffff, #1b202b);
+  --field: light-dark(#f4f6f9, #232936);
+  --line: light-dark(#e2e7ee, #262c39);
+  --line-strong: light-dark(#d3dae4, #343c4d);
+  --ink: light-dark(#1a2231, #e8ecf4);
+  --ink-2: light-dark(#586377, #a1abbc);
+  --ink-3: light-dark(#8a94a6, #6c7789);
+  --accent: light-dark(#3257d6, #7f9cff);
+  --on-accent: light-dark(#ffffff, #0c1022);
+  --now: light-dark(#ee5b3c, #ff7a5c);
+  --ring: light-dark(#3257d68c, #7f9cff8c);
+  --home: #1e8e5a;
+  --work: #3b78e7;
+  --shadow: 0 0 0 1px light-dark(#1a223112, #ffffff14), 0 24px 60px -16px light-dark(#1a223140, #000000c0), 0 2px 6px light-dark(#1a223112, #00000000);
+  --r-s: 6px; --r-m: 9px; --r-l: 14px;
+  --e-move: cubic-bezier(0.3, 0.7, 0.2, 1);
+  --font: "Schibsted Grotesk", system-ui, sans-serif;
+  --hour-h: 44px;
+}
+:root[data-scheme="light"] { color-scheme: light; }
+:root[data-scheme="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+h1, h2, h3 { font-weight: 650; letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+h2 { font-size: 34px; line-height: 1.12; }
+h3 { font-size: 18px; letter-spacing: -0.01em; }
+p { margin: 0; max-width: 60ch; text-wrap: pretty; }
+.ink-2 { color: var(--ink-2); }
+kbd { font: 500 13px var(--font); min-width: 24px; height: 24px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: var(--r-s);
+  background: var(--field); box-shadow: inset 0 0 0 1px var(--line), inset 0 -1px 0 var(--line-strong); color: var(--ink-2); }
+code { font: 500 0.92em ui-monospace, "SF Mono", Menlo, monospace; }
+
+/* ───────── Draft bar ───────── */
+.draft-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; padding: 8px 20px;
+  font-size: 13px; background: color-mix(in srgb, var(--surface) 90%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.draft-bar strong { font-weight: 650; }
+.draft-bar label { display: flex; gap: 8px; align-items: center; color: var(--ink-2); }
+.draft-bar input { width: 180px; accent-color: var(--accent); }
+.draft-bar output { min-width: 5ch; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* ───────── Buttons ───────── */
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 18px; border-radius: var(--r-m); border: 0; font-weight: 600;
+  text-decoration: none; cursor: pointer; background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line), 0 1px 1px #0000000d; }
+.btn.primary { background: var(--accent); color: var(--on-accent); box-shadow: 0 1px 2px #00000033; }
+.btn svg { width: 18px; height: 18px; }
+.brew { max-width: 100%; display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 6px 0 14px; border-radius: var(--r-m);
+  background: color-mix(in srgb, var(--surface) 72%, transparent); box-shadow: inset 0 0 0 1px var(--line); backdrop-filter: blur(8px); }
+.brew code { min-width: 0; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brew button { border: 0; background: none; height: 32px; padding: 0 10px; border-radius: var(--r-s); color: var(--ink-2); font-size: 14px; font-weight: 600; cursor: pointer; }
+.brew button:hover { background: var(--field); color: var(--ink); }
+
+/* ───────── Hero: the sky of the visitor's hour, and the calendar on its horizon ───────── */
+.hero { position: relative; overflow-x: clip; }
+/* The sky spans the top bar and the pitch; the calendar stands on its horizon and reaches below it. */
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) 440px; grid-template-rows: auto auto 120px; column-gap: 48px; }
+.sky { grid-row: 1 / 3; grid-column: 1 / -1; margin-inline: calc(50% - 50vw); position: relative; overflow: hidden;
+  /* The horizon's color reaches the text only a little, and a veil toward the text's opposite keeps it at 4.5:1 or more at every hour. */
+  background: linear-gradient(var(--veil), var(--veil)),
+    linear-gradient(var(--sky-top), color-mix(in srgb, var(--sky-top), var(--sky-bottom) 30%) 78%, var(--sky-bottom)); }
+.sky::before { content: ""; position: absolute; left: var(--orb-x); top: var(--orb-y); translate: -50% -50%; border-radius: 50%;
+  width: var(--orb-size); aspect-ratio: 1; background: radial-gradient(circle, var(--orb) 0 var(--orb-core), color-mix(in srgb, var(--orb) 30%, transparent) var(--orb-core), transparent 70%); }
+.sky .stars { position: absolute; inset: 0; opacity: var(--stars); background-image:
+  radial-gradient(1.2px 1.2px at 12% 22%, #fff 99%, transparent), radial-gradient(1px 1px at 28% 12%, #fff 99%, transparent),
+  radial-gradient(1.4px 1.4px at 44% 30%, #fff 99%, transparent), radial-gradient(1px 1px at 63% 10%, #fff 99%, transparent),
+  radial-gradient(1.2px 1.2px at 71% 38%, #fff 99%, transparent), radial-gradient(1px 1px at 86% 18%, #fff 99%, transparent),
+  radial-gradient(1px 1px at 93% 44%, #fff 99%, transparent), radial-gradient(1.3px 1.3px at 6% 48%, #fff 99%, transparent); }
+.sky .horizon { position: absolute; inset: auto 0 0; height: 2px; background: color-mix(in srgb, var(--orb) 70%, var(--sky-bottom)); }
+.hero[data-bright="true"] { --on-sky: #1a2231; --veil: #ffffff33; }
+.hero[data-bright="false"] { --on-sky: #ffffff; --veil: #00000033; }
+
+.top { grid-row: 1; grid-column: 1 / -1; position: relative; display: flex; align-items: center; justify-content: space-between; height: 72px; color: var(--on-sky); }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 19px; text-decoration: none; }
+.brand svg { width: 28px; height: 28px; fill: currentColor; }
+.top nav { display: flex; gap: 22px; font-size: 15px; font-weight: 500; }
+.top nav a { text-decoration: none; text-underline-offset: 4px; }
+.top nav a:hover { text-decoration: underline; }
+
+.pitch { grid-row: 2; grid-column: 1; position: relative; color: var(--on-sky); padding: 56px 0 64px; }
+.pitch h1 { font-size: 60px; line-height: 1.02; letter-spacing: -0.035em; max-width: 12ch; }
+.pitch .lede { margin-top: 22px; font-size: 19px; line-height: 1.5; max-width: 46ch; }
+.pitch .get { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; }
+.pitch .brew code { color: var(--ink); }
+.pitch .needs { margin-top: 14px; font-size: 14px; }
+
+/* ───────── The block demo: a small window with two calendars ───────── */
+.demo { grid-row: 2 / 4; grid-column: 2; align-self: end; position: relative; }
+.win { background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow); overflow: hidden; }
+.win-bar { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; background: var(--side); border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+.win-bar .lights { display: flex; gap: 7px; margin-right: 8px; }
+.win-bar .lights i { width: 11px; height: 11px; border-radius: 50%; background: var(--line-strong); }
+.win-bar .day { margin-left: auto; font-weight: 600; color: var(--ink); }
+.cols { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr); }
+.col-head { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 10px; font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.col-head .dot { width: 9px; height: 9px; border-radius: 3px; background: var(--c); }
+.col-head small { font-weight: 400; color: var(--ink-3); }
+.times, .lane { position: relative; height: calc(var(--hour-h) * 6); }
+.times span { position: absolute; right: 8px; translate: 0 -50%; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.lane { border-left: 1px solid var(--line); background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px var(--hour-h)); }
+.ev { position: absolute; left: 5px; right: 6px; top: calc(var(--at) * var(--hour-h) / 4); height: calc(var(--len) * var(--hour-h) / 4 - 2px);
+  padding: 4px 8px; border-radius: 7px; font-size: 12.5px; line-height: 1.3; overflow: hidden;
+  background: color-mix(in srgb, var(--c) 15%, var(--surface)); box-shadow: inset 3px 0 0 var(--c); color: var(--ink); }
+.ev b { display: block; font-weight: 600; }
+.ev small { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ev.mine { cursor: grab; touch-action: none; user-select: none; }
+.ev.mine:active { cursor: grabbing; }
+.ev.mine.dragging { box-shadow: inset 3px 0 0 var(--c), 0 8px 20px -6px #0000004d; z-index: 2; }
+.ev.block { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 13%, var(--surface)) 0 6px, color-mix(in srgb, var(--c) 6%, var(--surface)) 6px 12px);
+  transition: top 320ms var(--e-move); }
+.ev.block .tag { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); font-size: 11.5px; }
+.ev.block .tag svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.demo-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.demo-foot .status { color: var(--ink-2); min-height: 1.3em; }
+.seg { display: inline-flex; padding: 2px; gap: 2px; background: var(--field); border-radius: var(--r-m); box-shadow: inset 0 0 0 1px var(--line); }
+.seg button { border: 0; background: none; padding: 3px 10px; border-radius: 7px; color: var(--ink-2); cursor: pointer; font-size: 13px; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line), 0 1px 2px #0000001a; }
+.demo .hint { margin-top: 12px; font-size: 14px; color: var(--ink-2); }
+
+/* ───────── Sections ───────── */
+section { padding: 88px 0; }
+section + section { border-top: 1px solid var(--line); }
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; align-items: start; }
+.split > div > p { margin-top: 16px; color: var(--ink-2); }
+.facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.facts li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.facts li:first-child { padding-top: 4px; }
+.facts li:last-child { border-bottom: 0; }
+.facts svg { width: 18px; height: 18px; margin-top: 4px; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.facts b { display: block; font-weight: 600; }
+.facts span { color: var(--ink-2); }
+
+.shot { margin-top: 44px; aspect-ratio: 16 / 10; border-radius: var(--r-l); box-shadow: var(--shadow); background: var(--side);
+  display: grid; place-items: center; color: var(--ink-3); font-size: 15px; text-align: center; padding: 24px; }
+.sources { margin-top: 36px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+.sources h3 { display: flex; align-items: center; gap: 8px; }
+.sources .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+.sources p { margin-top: 6px; font-size: 15px; color: var(--ink-2); }
+
+.quick { margin-top: 40px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+.quick .well { height: 120px; border-radius: var(--r-l); background: var(--side); box-shadow: inset 0 0 0 1px var(--line); display: grid; place-items: center; padding: 16px; }
+.quick h3 { margin-top: 18px; }
+.quick p { margin-top: 6px; font-size: 15px; color: var(--ink-2); }
+.cmdk { width: 100%; max-width: 240px; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: var(--r-m);
+  background: var(--surface); box-shadow: var(--shadow); font-size: 14px; }
+.cmdk .caret { width: 1.5px; height: 16px; background: var(--accent); margin-left: -6px; }
+.cmdk kbd { margin-left: auto; }
+.menubar { display: flex; align-items: center; gap: 14px; height: 28px; padding: 0 12px; border-radius: 7px; background: light-dark(#e8ebf0cc, #2a2f3acc);
+  font-size: 13px; font-weight: 500; }
+.menubar svg { width: 15px; height: 15px; fill: currentColor; }
+.menubar .faint { color: var(--ink-3); }
+.term { width: 100%; max-width: 260px; padding: 12px 14px; border-radius: var(--r-m); background: #12151c; color: #e8ecf4; font: 500 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+.term .p { color: #7f9cff; }
+.term .dim { color: #a1abbc; }
+
+.leaves { margin-top: 24px; display: grid; gap: 10px; color: var(--ink-2); padding-left: 20px; }
+.leaves li::marker { color: var(--ink-3); }
+.leaves b { color: var(--ink); font-weight: 600; }
+
+.themes { margin-top: 36px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+.themes figure { margin: 0; }
+.themes svg { width: 96px; height: 96px; display: block; }
+.themes figcaption { margin-top: 12px; font-weight: 600; }
+.themes figcaption span { display: block; font-weight: 400; font-size: 15px; color: var(--ink-2); }
+
+.install { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; align-items: start; }
+.install .get { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.steps { margin: 0; padding-left: 22px; display: grid; gap: 14px; color: var(--ink-2); }
+.steps b { color: var(--ink); font-weight: 600; }
+
+footer { border-top: 1px solid var(--line); padding: 32px 0 48px; font-size: 14px; color: var(--ink-2); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+footer .brand { font-size: 15px; color: var(--ink); }
+footer .brand svg { width: 20px; height: 20px; }
+footer nav { display: flex; gap: 22px; margin-left: auto; }
+footer a { text-decoration: none; }
+footer a:hover { color: var(--ink); }
+
+@media (max-width: 960px) {
+  .split, .install { grid-template-columns: minmax(0, 1fr); }
+  .hero-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; }
+  .demo { grid-row: 3; grid-column: 1; margin-top: 32px; }
+  .pitch h1 { font-size: 46px; }
+  .demo { max-width: 460px; }
+  .sources { grid-template-columns: repeat(2, 1fr); }
+  .quick { grid-template-columns: 1fr; }
+  .themes { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 560px) {
+  .wrap { padding: 0 20px; }
+  .top nav a.wide { display: none; }
+  .pitch h1 { font-size: 38px; }
+  .sources { grid-template-columns: 1fr; }
+  section { padding: 64px 0; }
+  h2 { font-size: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ev.block { transition: none; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="mark" viewBox="96 83 835 833">
+    <path fill-rule="evenodd" d="M512.822 351.314C651.841 351.314 768.459 446.945 800.593 576H876.597C895.661 576 911.116 590.551 911.116 608.5C911.116 626.449 895.661 641 876.597 641H150.636C131.571 641 116.116 626.449 116.116 608.5C116.116 590.551 131.571 576 150.636 576H225.054C257.187 446.946 373.804 351.315 512.822 351.314ZM512.822 415.908C409.823 415.909 322.455 483.072 292.212 576H733.434C703.19 483.072 615.822 415.908 512.822 415.908ZM801.89 281.837C814.502 269.225 834.952 269.224 847.564 281.837C860.177 294.45 860.177 314.899 847.564 327.512L782.512 392.564C769.899 405.177 749.45 405.177 736.837 392.564C724.224 379.952 724.225 359.502 736.837 346.89L801.89 281.837ZM176.837 276.837C189.45 264.224 209.899 264.225 222.512 276.837L287.564 341.89C300.177 354.502 300.177 374.952 287.564 387.564C274.952 400.177 254.502 400.177 241.89 387.564L176.837 322.512C164.225 309.899 164.224 289.45 176.837 276.837ZM512.297 103C530.134 103 544.594 117.46 544.594 135.297V227.294C544.594 245.131 530.134 259.591 512.297 259.591C494.46 259.591 480 245.131 480 227.294V135.297C480 117.46 494.46 103 512.297 103Z"/>
+    <path d="M613.438 831C629.829 831 643.115 845.551 643.115 863.5C643.115 881.449 629.829 896 613.438 896H413.793C397.403 896 384.115 881.449 384.115 863.5C384.115 845.551 397.403 831 413.793 831H613.438ZM734.842 704C753.771 704 769.116 718.551 769.116 736.5C769.116 754.449 753.771 769 734.842 769H292.391C273.461 769 258.116 754.449 258.116 736.5C258.116 718.551 273.461 704 292.391 704H734.842Z"/>
+  </symbol>
+  <symbol id="link" viewBox="0 0 16 16"><path d="M7 9a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8M9 7a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8"/></symbol>
+  <symbol id="check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></symbol>
+</svg>
+
+<div class="draft-bar" role="region" aria-label="Draft controls">
+  <strong>Draft</strong>
+  <label>Hour of the sky <input id="hour" type="range" min="0" max="24" step="0.25"><output id="hour-out"></output></label>
+  <div class="seg" id="scheme" role="group" aria-label="Light or dark">
+    <button type="button" data-scheme="system" aria-pressed="true">System</button>
+    <button type="button" data-scheme="light" aria-pressed="false">Light</button>
+    <button type="button" data-scheme="dark" aria-pressed="false">Dark</button>
+  </div>
+</div>
+
+<header class="hero" id="hero">
+  <div class="wrap hero-grid">
+    <div class="sky" aria-hidden="true"><div class="stars"></div><div class="horizon"></div></div>
+    <div class="top">
+      <a class="brand" href="./"><svg aria-hidden="true"><use href="#mark"/></svg>MyCal</a>
+      <nav aria-label="Main">
+        <a class="wide" href="#blocks">Blocks</a>
+        <a class="wide" href="#privacy">Privacy</a>
+        <a href="https://github.com/ahmedelgabri/MyCal">GitHub</a>
+      </nav>
+    </div>
+      <div class="pitch">
+        <h1>Busy on one calendar, busy on all of them.</h1>
+        <p class="lede">MyCal is a calendar for the Mac. It shows your Google, iCloud and linked calendars in one week, and blocks the time of an event on your other calendars, so nobody books you twice.</p>
+        <div class="get">
+          <a class="btn primary" href="https://github.com/ahmedelgabri/MyCal/releases/latest">Download for Mac</a>
+          <div class="brew"><code>brew install --cask ahmedelgabri/tap/mycal</code><button type="button" data-copy="brew install --cask ahmedelgabri/tap/mycal">Copy</button></div>
+        </div>
+        <p class="needs">Free and open source. Apple Silicon, macOS 14 or later.</p>
+      </div>
+
+      <div class="demo">
+        <div class="win" aria-label="Example: two calendars on Thursday" role="group">
+          <div class="win-bar"><span class="lights"><i></i><i></i><i></i></span>MyCal<span class="day">Thursday 19 November</span></div>
+          <div class="cols">
+            <div><div class="col-head" aria-hidden="true"></div><div class="times" id="times"></div></div>
+            <div>
+              <div class="col-head" style="--c: var(--home)"><span class="dot"></span>Home <small>iCloud</small></div>
+              <div class="lane" id="home-lane">
+                <div class="ev" style="--c: var(--home); --at: 1; --len: 2"><b>Gym</b><small>09:15–09:45</small></div>
+                <div class="ev mine" id="event" tabindex="0" role="button" aria-describedby="drag-help" style="--c: var(--home); --at: 6; --len: 4"><b>Dentist</b><small id="event-time">10:30–11:30</small></div>
+              </div>
+            </div>
+            <div>
+              <div class="col-head" style="--c: var(--work)"><span class="dot"></span>Work <small>Google</small></div>
+              <div class="lane" id="work-lane">
+                <div class="ev" style="--c: var(--work); --at: 2; --len: 2"><b>Standup</b><small>09:30–10:00</small></div>
+                <div class="ev block" id="block" style="--c: var(--work); --at: 6; --len: 4"><b id="block-title">Busy</b><span class="tag"><svg><use href="#link"/></svg>Block of Dentist</span></div>
+                <div class="ev" style="--c: var(--work); --at: 14; --len: 4"><b>Design review</b><small>12:30–13:30</small></div>
+              </div>
+            </div>
+          </div>
+          <div class="demo-foot">
+            <span class="status" id="status" role="status" aria-live="polite">The block on Work shows only the time.</span>
+            <div class="seg" id="mode" role="group" aria-label="What the block shows">
+              <button type="button" data-mode="busy" aria-pressed="true">Busy</button>
+              <button type="button" data-mode="details" aria-pressed="false">Details</button>
+            </div>
+          </div>
+        </div>
+        <p class="hint" id="drag-help">Drag Dentist to another time, or use the arrow keys. The block on Work follows.</p>
+      </div>
+  </div>
+</header>
+
+<main>
+  <section id="blocks">
+    <div class="wrap split">
+      <div>
+        <h2>A block follows its event</h2>
+        <p>Click an event, choose “Block on…”, and pick your other calendars. Colleagues see that you are busy at the dentist, without seeing the dentist.</p>
+      </div>
+      <ul class="facts">
+        <li><svg aria-hidden="true"><use href="#check"/></svg><div><b>It moves when the event moves</b><span>In MyCal, in Google Calendar, in Apple Calendar, or on your phone.</span></div></li>
+        <li><svg aria-hidden="true"><use href="#check"/></svg><div><b>It goes when the event goes</b><span>Cancel the event or decline the invitation, and MyCal deletes the block.</span></div></li>
+        <li><svg aria-hidden="true"><use href="#check"/></svg><div><b>The event decides what it shows</b><span>Busy shows only the time. Details also shows the title, place and notes. An edit to the block is put back.</span></div></li>
+        <li><svg aria-hidden="true"><use href="#check"/></svg><div><b>One event, many calendars</b><span>Block it on as many calendars as you like, each as Busy or Details.</span></div></li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>All your calendars in one week</h2>
+      <div class="shot" role="img" aria-label="The week view of MyCal in the Daylight theme">Screenshot from Storybook, “Design/Mockup”: the week view in Daylight, made-up events only</div>
+      <div class="sources">
+        <div><h3><span class="dot" style="--c: var(--work)"></span>Google</h3><p>Every calendar of each Google account, with invitations, guests and meeting links.</p></div>
+        <div><h3><span class="dot" style="--c: var(--home)"></span>iCloud</h3><p>Directly, with an app-specific password. No Apple Calendar in between.</p></div>
+        <div><h3><span class="dot" style="--c: #d99a1c"></span>A link</h3><p>Any calendar with a private iCal link, such as a work calendar you cannot sign in to. Read only.</p></div>
+        <div><h3><span class="dot" style="--c: #7b8494"></span>People</h3><p>Type a colleague's address to see when they are busy, next to your own week.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Quick from the keyboard and the menu bar</h2>
+      <div class="quick">
+        <div>
+          <div class="well"><div class="cmdk"><span>next friday</span><span class="caret"></span><kbd>⌘K</kbd></div></div>
+          <h3>Go anywhere</h3>
+          <p>Type a date in plain words, or find any command and setting. <kbd>T</kbd> goes to today, <kbd>J</kbd> and <kbd>K</kbd> move a week.</p>
+        </div>
+        <div>
+          <div class="well"><div class="menubar"><svg aria-hidden="true"><use href="#mark"/></svg><span>Standup</span><span class="faint">in 12 min</span></div></div>
+          <h3>The next event in the menu bar</h3>
+          <p>With the time until it starts, and a Join button one minute before a call.</p>
+        </div>
+        <div>
+          <div class="well"><div class="term"><span class="p">$</span> mycal next<br>Standup <span class="dim">09:30 in 12 min</span></div></div>
+          <h3>And in the terminal</h3>
+          <p><code>mycal</code> prints your events as a table or as JSON, for scripts and agents.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="privacy">
+    <div class="wrap split">
+      <div>
+        <h2>Your calendars stay on your Mac</h2>
+        <p>MyCal has no server, no account and no analytics. It talks to Google and Apple from your Mac, and keeps tokens and passwords encrypted in your Keychain.</p>
+      </div>
+      <div>
+        <p class="ink-2">For Google, MyCal signs in through a Google project of your own, so no one else holds a key to your calendars. Making it takes about 10 minutes, once. The README has the steps.</p>
+        <ul class="leaves">
+          <li><b>To Google and Apple:</b> sign-in and calendar requests, nothing else.</li>
+          <li><b>To GitHub:</b> one request a day for the newest version number.</li>
+          <li><b>Open source:</b> read every line on GitHub, under the MIT License.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Four themes, each with its own icon</h2>
+      <div class="themes">
+        <figure><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="230" fill="#f7f7f5"/><use href="#mark" x="128" y="128" width="768" height="768" fill="#1f1f1f"/></svg><figcaption>Classic<span>All in ink. The default.</span></figcaption></figure>
+        <figure><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="230" fill="#9fcbf5"/><use href="#mark" x="128" y="128" width="768" height="768" fill="#1e3f9e"/></svg><figcaption>Daylight<span>Cool paper and cobalt.</span></figcaption></figure>
+        <figure><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="230" fill="#ece8f2"/><use href="#mark" x="128" y="128" width="768" height="768" fill="#6a4bd8"/></svg><figcaption>Pebble<span>Soft cards and violet.</span></figcaption></figure>
+        <figure><svg viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="230" fill="#ece6d6"/><use href="#mark" x="128" y="128" width="768" height="768" fill="#1f5c4a"/></svg><figcaption>Dial<span>A serif and deep green.</span></figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap install">
+      <div>
+        <h2>Get MyCal</h2>
+        <div class="get">
+          <a class="btn primary" href="https://github.com/ahmedelgabri/MyCal/releases/latest">Download for Mac</a>
+          <div class="brew"><code>brew install --cask ahmedelgabri/tap/mycal</code><button type="button" data-copy="brew install --cask ahmedelgabri/tap/mycal">Copy</button></div>
+        </div>
+      </div>
+      <ol class="steps">
+        <li><b>Open the DMG and drag MyCal to Applications.</b> It is signed and notarized by Apple.</li>
+        <li><b>Pick where your calendars are.</b> Google, iCloud or a link. You can add the others later.</li>
+        <li><b>Block your first event.</b> Click it and choose “Block on…”.</li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="./"><svg aria-hidden="true"><use href="#mark"/></svg>MyCal</a>
+    <span>MIT License</span>
+    <nav aria-label="More">
+      <a href="https://github.com/ahmedelgabri/MyCal">Source</a>
+      <a href="https://github.com/ahmedelgabri/MyCal/releases">Releases</a>
+      <a href="storybook/">Components</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+// The sky at an hour: a copy of the table in src/renderer/sky.ts. The built page imports skyAt itself.
+const AT = [
+  [0, '#0a0e2c', '#1c1a4d', '#cdd6ff'], [4.5, '#11143a', '#3a2a6a', '#cdd6ff'], [6.5, '#3d4d9e', '#f3a27e', '#ffd3a6'],
+  [9, '#7db4ec', '#dcedfb', '#fff4c8'], [13, '#5ea8ee', '#d2e8fb', '#ffffff'], [17, '#6e9cd9', '#f8cf9c', '#ffc377'],
+  [19, '#3b3b88', '#ee8a6b', '#ffb07a'], [21, '#141949', '#3b2b68', '#cdd6ff'], [24, '#0a0e2c', '#1c1a4d', '#cdd6ff'],
+]
+const channels = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+const mix = (a, b, t) => { const e = channels(b); return 'rgb(' + channels(a).map((v, i) => Math.round(v + (e[i] - v) * t)).join(' ') + ')' }
+const INK = channels('#1a2231')
+const luminance = (rgb) => { const [r, g, b] = rgb.map((v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05) }
+function skyAt(hour) {
+  const after = Math.max(1, AT.findIndex(([at]) => at >= hour))
+  const [h0, t0, b0, o0] = AT[after - 1], [h1, t1, b1, o1] = AT[after]
+  const t = (hour - h0) / (h1 - h0 || 1)
+  const day = hour >= 6 && hour <= 19.5
+  const across = day ? (hour - 6) / 13.5 : 0.78
+  const top = channels(t0).map((v, i) => v + (channels(t1)[i] - v) * t)
+  const bottom = channels(b0).map((v, i) => v + (channels(b1)[i] - v) * t)
+  // The text stands near the top: dark text where it reads better than white on the sky there.
+  const behindText = top.map((v, i) => v + (bottom[i] - v) * 0.15)
+  return {
+    top: mix(t0, t1, t), bottom: mix(b0, b1, t), orb: mix(o0, o1, t), day,
+    // The sun crosses only the right half, so it never stands behind the text.
+    x: 50 + across * 42, y: day ? 62 - Math.sin(across * Math.PI) * 44 : 26,
+    stars: Math.max(0, Math.min(1, hour < 12 ? (6.5 - hour) / 1.5 : (hour - 19) / 1.5)),
+    bright: contrast(INK, behindText) > contrast([255, 255, 255], behindText),
+  }
+}
+const hero = document.getElementById('hero')
+function paint(hour) {
+  const sky = skyAt(hour)
+  const s = hero.style
+  s.setProperty('--sky-top', sky.top); s.setProperty('--sky-bottom', sky.bottom); s.setProperty('--orb', sky.orb)
+  s.setProperty('--orb-x', sky.x + '%'); s.setProperty('--orb-y', sky.y + '%'); s.setProperty('--stars', sky.stars)
+  s.setProperty('--orb-size', sky.day ? '420px' : '64px'); s.setProperty('--orb-core', sky.day ? '9%' : '34%')
+  hero.dataset.bright = String(sky.bright)
+  document.getElementById('hour-out').value = String(Math.floor(hour)).padStart(2, '0') + ':' + String(Math.round((hour % 1) * 60)).padStart(2, '0')
+}
+const now = new Date()
+const hourInput = document.getElementById('hour')
+hourInput.value = now.getHours() + now.getMinutes() / 60
+hourInput.addEventListener('input', () => paint(Number(hourInput.value)))
+paint(Number(hourInput.value))
+
+for (const button of document.querySelectorAll('#scheme button')) {
+  button.addEventListener('click', () => {
+    const scheme = button.dataset.scheme
+    if (scheme === 'system') delete document.documentElement.dataset.scheme
+    else document.documentElement.dataset.scheme = scheme
+    for (const b of document.querySelectorAll('#scheme button')) b.setAttribute('aria-pressed', String(b === button))
+  })
+}
+
+for (const button of document.querySelectorAll('[data-copy]')) {
+  button.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(button.dataset.copy)
+    button.textContent = 'Copied'
+    setTimeout(() => { button.textContent = 'Copy' }, 1600)
+  })
+}
+
+// The demo: the lanes run from 09:00 to 15:00 in quarter hours.
+const FIRST = 9, QUARTERS = 24, LENGTH = 4
+document.getElementById('times').innerHTML = Array.from({ length: 6 }, (_, i) => `<span style="top:${i * 44}px">${FIRST + i}:00</span>`).join('')
+const event = document.getElementById('event'), block = document.getElementById('block')
+const eventTime = document.getElementById('event-time'), status = document.getElementById('status'), blockTitle = document.getElementById('block-title')
+const clock = (q) => { const m = FIRST * 60 + q * 15; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') }
+let at = 6, mode = 'busy'
+function place(q) {
+  at = Math.max(0, Math.min(QUARTERS - LENGTH, q))
+  event.style.setProperty('--at', at)
+  eventTime.textContent = clock(at) + '–' + clock(at + LENGTH)
+}
+function follow() {
+  if (block.style.getPropertyValue('--at') === String(at)) return
+  block.style.setProperty('--at', at)
+  status.textContent = 'MyCal moved the block on Work to ' + clock(at) + '.'
+}
+let start = null
+event.addEventListener('pointerdown', (e) => { start = { y: e.clientY, at }; event.setPointerCapture(e.pointerId); event.classList.add('dragging') })
+event.addEventListener('pointermove', (e) => { if (start) place(start.at + Math.round((e.clientY - start.y) / 11)) })
+const drop = () => { if (!start) return; start = null; event.classList.remove('dragging'); setTimeout(follow, 350) }
+event.addEventListener('pointerup', drop)
+event.addEventListener('pointercancel', drop)
+event.addEventListener('keydown', (e) => {
+  const step = { ArrowUp: -1, ArrowDown: 1 }[e.key]
+  if (!step) return
+  e.preventDefault(); place(at + step); follow()
+})
+for (const button of document.querySelectorAll('#mode button')) {
+  button.addEventListener('click', () => {
+    mode = button.dataset.mode
+    blockTitle.textContent = mode === 'busy' ? 'Busy' : 'Dentist'
+    status.textContent = mode === 'busy' ? 'The block on Work shows only the time.' : 'The block on Work shows the title, place and notes.'
+    for (const b of document.querySelectorAll('#mode button')) b.setAttribute('aria-pressed', String(b === button))
+  })
+}
+</script>
+</body>
+</html>
