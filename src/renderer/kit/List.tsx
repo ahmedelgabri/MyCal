@@ -67,10 +67,11 @@ export function List<Value extends string>({
   return (
     <Select.Root
       modal={stage === null}
-      // A still closes only by its own hand: not by what happens outside it, such as another still being set up.
+      // A still closes by its own hand or by a person's click outside it. Another still's steps are events
+      // sent by code, not trusted, and must not close it.
       open={stage ? open : undefined}
-      onOpenChange={(next, { reason }) => {
-        if (next || STILL_CLOSES.has(reason)) setOpen(next)
+      onOpenChange={(next, { reason, event }) => {
+        if (next || STILL_CLOSES.has(reason) || (reason === 'outside-press' && event.isTrusted)) setOpen(next)
       }}
       name={name}
       value={value}
