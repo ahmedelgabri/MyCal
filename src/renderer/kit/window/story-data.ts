@@ -128,8 +128,8 @@ export const LAUNCH = timed({
   more: {
     response: 'accepted',
     guests: GUESTS,
-    location: 'teams.microsoft.com/l/meetup-join/19%3ameeting_ZjQ0ZjE2',
-    videoUrl: 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_ZjQ0ZjE2',
+    location: 'teams.microsoft.com/meet/312845096271?p=Xa7bQ3',
+    videoUrl: 'https://teams.microsoft.com/meet/312845096271?p=Xa7bQ3',
     description: 'Go over the launch checklist and who owns each step.',
   },
 })

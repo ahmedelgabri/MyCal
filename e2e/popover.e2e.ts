@@ -1,4 +1,4 @@
-import { calendarEvents, EVENT, eventDetails, expect, signIn, test, timedEvent, today } from './app'
+import { calendarEvents, copied, EVENT, eventDetails, expect, signIn, test, timedEvent, today } from './app'
 
 test('makes the links in the location and the description clickable', async ({ page, google }) => {
   google.calendars[0]?.events.push({
@@ -21,6 +21,22 @@ test('makes the links in the location and the description clickable', async ({ p
     'https://wiki.example.com/page',
   )
   await expect(popover).toContainText('Notes: the plan.')
+})
+
+test("copies the meeting's ID and passcode, for typing into a room", async ({ app, page, google }) => {
+  google.calendars[0]?.events.push({
+    ...timedEvent('review', 'Design review', 15, 16),
+    location: 'https://studio.zoom.us/j/81234567890?pwd=bXlzZWNyZXQ',
+    description: 'Join Zoom Meeting<br>Meeting ID: 812 3456 7890<br>Passcode: 4f9Kq2',
+  })
+  await signIn(page)
+  await calendarEvents(page, 'Design review').click()
+  const popover = eventDetails(page)
+  // A room's keypad takes the ID's digits without the spaces.
+  await popover.getByRole('button', { name: 'Copy ID 812 3456 7890' }).click()
+  await expect.poll(async () => copied(app)).toBe('81234567890')
+  await popover.getByRole('button', { name: 'Copy Passcode 4f9Kq2' }).click()
+  await expect.poll(async () => copied(app)).toBe('4f9Kq2')
 })
 
 test('answers an invitation, and declines with a note', async ({ page, google }) => {

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { Effect } from 'effect'
 import type { JSX } from 'react'
 
 import type { CalendarEvent } from '../../shared/types'
@@ -18,6 +19,7 @@ const OPTIONS: DetailsOptions = {
   use24Hour: () => true,
   actions: () => DETAILS_ACTIONS,
   onReply: nothing,
+  copy: () => Effect.void,
 }
 
 const EVENT: CalendarEvent = {
@@ -53,6 +55,22 @@ export const Invitation: Story = {
           { email: 'lena@studio.example', name: 'Lena', response: 'pending', self: true },
           { email: 'jonas@studio.example', response: 'declined' },
         ],
+      }}
+      anchor={ANCHOR}
+      options={OPTIONS}
+      onClose={nothing}
+    />
+  ),
+}
+
+/** A Zoom call: its ID from the link and its passcode from the invitation, each copied with a click. */
+export const MeetingIdAndPasscode: Story = {
+  render: (): JSX.Element => (
+    <EventDetails
+      event={{
+        ...EVENT,
+        location: 'https://studio.zoom.us/j/81234567890?pwd=bXlzZWNyZXQ',
+        description: 'Join Zoom Meeting\nMeeting ID: 812 3456 7890\nPasscode: 4f9Kq2',
       }}
       anchor={ANCHOR}
       options={OPTIONS}

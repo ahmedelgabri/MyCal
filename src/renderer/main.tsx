@@ -216,6 +216,7 @@ const popover = createEventPopover({
   onReply: (event, reply, askNote) => {
     run(actions.respond(event, reply, askNote))
   },
+  copy: calendar.copyText,
   actions: (event) => {
     // Until the account has it, an event cannot be changed again.
     if (event.pending === true) return []

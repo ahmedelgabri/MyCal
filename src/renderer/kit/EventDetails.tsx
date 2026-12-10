@@ -1,7 +1,8 @@
 import { cn } from 'cn'
-import type { CSSProperties, JSX } from 'react'
+import type { Effect } from 'effect'
+import { Fragment, type CSSProperties, type JSX } from 'react'
 
-import { meetingLink } from '../../shared/meeting'
+import { meetingLink, type MeetingLink } from '../../shared/meeting'
 import { canReplyTo, isICloudSource, isMacSource } from '../../shared/sources'
 import type { CalendarEvent, ContextMenuItem, InviteReply, InviteResponse, Room } from '../../shared/types'
 import { drawable } from '../colors'
@@ -12,6 +13,7 @@ import { mapUrl, namesRooms } from '../maps'
 import { Badge } from './Badge'
 import { Button, buttonClass } from './Button'
 import { Segmented } from './Choices'
+import { CopyCode } from './CopyButton'
 import { GuestList } from './GuestList'
 import { Bin, Camera, Dots, Lines, Office, Pencil, Pin } from './icons'
 import { InfoLine } from './InfoLine'
@@ -61,6 +63,8 @@ export interface DetailsOptions {
   actions: (event: CalendarEvent) => PopoverAction[]
   /** Answers the invitation; with `askNote`, after asking for a note to the organizer. */
   onReply: (event: CalendarEvent, reply: InviteReply, askNote: boolean) => void
+  /** Puts the text on the clipboard. */
+  copy: (text: string) => Effect.Effect<void, unknown>
 }
 
 /** Optional text fields count only when they have content. */
@@ -236,9 +240,36 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
           Join {meeting.app?.name ?? 'meeting'}
         </a>
       )}
+      {meeting && <MeetingAccess meeting={meeting} copy={options.copy} />}
       <Facts event={event} blockedOn={blockedOn} stoppedOn={stoppedOn} options={options} />
       <Invitation event={event} account={source.account} options={options} />
     </>
+  )
+}
+
+/**
+ * The meeting's ID and passcode under the Join button, for typing into a meeting room. A room's keypad takes
+ * the digits of an ID without its spaces.
+ */
+function MeetingAccess({ meeting, copy }: { meeting: MeetingLink; copy: DetailsOptions['copy'] }): JSX.Element | null {
+  const rows = [
+    ...(meeting.id ? [{ ...meeting.id, copied: meeting.id.value.replaceAll(' ', '') }] : []),
+    ...(meeting.passcode === undefined
+      ? []
+      : [{ label: 'Passcode', value: meeting.passcode, copied: meeting.passcode }]),
+  ]
+  if (rows.length === 0) return null
+  return (
+    <dl className="mt-2 ml-5 grid grid-cols-[auto_auto] items-center justify-start gap-x-2 gap-y-1 text-xs text-(--mc-text-2)">
+      {rows.map((row) => (
+        <Fragment key={row.label}>
+          <dt>{row.label}</dt>
+          <dd className="justify-self-start">
+            <CopyCode value={row.value} label={row.label} copy={copy(row.copied)} />
+          </dd>
+        </Fragment>
+      ))}
+    </dl>
   )
 }
 

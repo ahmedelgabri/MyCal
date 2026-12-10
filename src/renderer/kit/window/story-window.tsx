@@ -297,6 +297,7 @@ function OpenDetails({
           use24Hour: () => true,
           actions: () => DETAILS_ACTIONS,
           onReply: nothing,
+          copy: () => Effect.void,
         }}
         onClose={nothing}
       />

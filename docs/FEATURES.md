@@ -47,7 +47,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Delete an event | ✅ | Asks first. The event leaves the screen at once, and "Undo" shows for 5 seconds. |
 | Right-click an event | ✅ | Join, Edit…, Duplicate, Change calendar, Block on… or Remove block, the answers under "Going?", and Delete. |
 | Event details | ✅ | Title, time, calendar, location, description, guests and badges (Declined, Free, Read-only), with "Open in Google Calendar". Only http, https and mailto links open, in the browser or the mail app. A location that is no link opens in Google Maps. |
-| Join a meeting | ✅ | A button for events with a video link, with the app's icon and name: Google Meet, Zoom, Microsoft Teams and others. |
+| Join a meeting | ✅ | A button for events with a video link, with the app's icon and name: Google Meet, Zoom, Microsoft Teams and others. Under it, the meeting's code or ID and its passcode, for typing into a meeting room; a click copies each. |
 | Recurring events | 🧪 | Repeat in the form: every day, week, month or year, or a custom rule. Edit, move or delete "This event" or "All events". A rule the form cannot show is left as it is. |
 | Move to another calendar | 🧪 | In the form or the event's menu, within one account or within the calendars on this Mac. Series, blocks and iCloud meetings stay where they are. |
 | Event types | ✅ | On a Google account's main calendar: an event, out of office, focus time or a working location. Out of office and focus time can decline meetings, with a message. |
