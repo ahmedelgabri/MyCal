@@ -29,6 +29,9 @@ A personal macOS calendar for Google accounts, direct iCloud calendars and calen
 
 Four themes, each with its own icon: Classic, Daylight, Pebble and Dial. Apple Silicon only, macOS 14 or later.
 
+> [!NOTE]
+> MyCal is built by AI coding agents. I decide what it does and how it should work; agents write most of the code, tests and docs.
+
 - [Install](#install)
 - [Google project](#google-project)
 - [Using MyCal](#using-mycal)
