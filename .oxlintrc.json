@@ -114,13 +114,43 @@
       }
     },
     {
+      // Keep the preload script tiny: runtime imports of `effect` or `shared/api` pull megabytes into every window boot.
+      "files": ["src/preload/**/*.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "effect",
+                "allowTypeImports": true,
+                "message": "Keep preload free of runtime `effect` imports so it stays under a few kilobytes."
+              },
+              {
+                "name": "../shared/api",
+                "allowTypeImports": true,
+                "message": "Import runtime channel names from `../shared/channels` instead of `../shared/api`."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       // The window holds no secrets and no Node: it reaches the main process through the preload bridge only.
       "files": ["src/renderer/**/*.{ts,tsx}"],
       "rules": {
         "eslint/no-restricted-imports": [
           "error",
           {
-            "paths": [{ "name": "electron", "message": "The window asks the main process through `calendar-api.ts`." }],
+            "paths": [
+              { "name": "electron", "message": "The window asks the main process through `calendar-api.ts`." },
+              {
+                "name": "../shared/api",
+                "allowTypeImports": true,
+                "message": "Import channel names from `../shared/channels` instead of pulling main-only `REQUEST_ARGS` schemas into the renderer."
+              }
+            ],
             "patterns": [
               {
                 "group": ["**/main/**", "node:*"],
@@ -351,7 +381,8 @@
         "electron.vite.config.ts",
         "vite.cli.config.ts",
         "playwright.config.ts",
-        "playwright.packaged.config.ts"
+        "playwright.packaged.config.ts",
+        "playwright.measure.config.ts"
       ],
       "rules": { "import/no-default-export": "off" }
     },

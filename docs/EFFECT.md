@@ -66,4 +66,4 @@ MyCal moved on a separate branch, one service at a time, with `pnpm check` and t
 - **What it cost:** more code in the main process, larger bundles, about 60 ms at a cold start, and a new style to learn. No bug that existed before was found by the move.
 - **Since then** the rest moved too. `try` and plain timers are gone from `src`, and the checks keep them out.
 
-To measure again: `nix develop --command bash scripts/measure/code.sh` for the code and the bundles. For cold start and memory, copy `scripts/measure/cold-start.e2e.ts` to `e2e/zz-measure.e2e.ts`, run `pnpm exec playwright test zz-measure` after `pnpm build`, then delete the copy.
+To measure again: `nix develop --command bash scripts/measure/code.sh` for the code and the bundles, and `nix develop --command pnpm measure:start` for cold start and memory.

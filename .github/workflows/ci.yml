@@ -123,6 +123,8 @@ jobs:
       # The app's code, which the tests run and the packaging below takes as it is.
       - name: Build the app
         run: nix develop --command pnpm build
+      - name: Check bundle budgets
+        run: nix develop --command pnpm bundle-budget
       # Before the packaging: a failing test stops the job before it signs and waits for Apple's notarization.
       # Runs the app built above against fake calendar data; see AGENTS.md. Electron downloads its binary lazily.
       - name: End-to-end tests

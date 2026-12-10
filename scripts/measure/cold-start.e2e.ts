@@ -5,9 +5,9 @@ import path from 'node:path'
 
 import { _electron as electron, type ElectronApplication } from '@playwright/test'
 
-import { EVENT, signIn, test } from './app'
+import { EVENT, signIn, test } from '../../e2e/app'
 
-const ROOT = path.join(import.meta.dirname, '..')
+const ROOT = path.join(import.meta.dirname, '..', '..')
 const day = 24 * 3600_000
 
 async function launch(env: Record<string, string>): Promise<ElectronApplication> {
