@@ -159,6 +159,12 @@ const windowSent = Effect.suspend(() => {
 const canWaitForICloud = (fields: EventFields): boolean =>
   (fields.guests?.length ?? 0) === 0 && fields.notifyGuests !== true && !fields.repeat && !fields.special
 
+/** Requests carrying secrets replace schema failure messages so credentials never appear in errors or logs. */
+const REDACTED_INPUT_ERRORS: Partial<Record<Request, string>> = {
+  connectICloud: 'Invalid iCloud sign-in details.',
+  saveGoogleClient: 'Invalid Google client details.',
+}
+
 /**
  * Registers every IPC channel upfront so the window can open immediately, and returns the effect that
  * builds the services, wires the handlers, opens the command socket and starts the periodic timers.
@@ -182,13 +188,14 @@ export function prepareIpc(
     answer: (...args: Parameters<CalendarApi[K]>) => Effect.Effect<A, E>,
   ): void => {
     let checked: ((input: unknown) => Effect.Effect<Parameters<CalendarApi[K]>, Schema.SchemaError>) | undefined
+    const redactedError = REDACTED_INPUT_ERRORS[name]
     handlers.set(name, (args) => {
       checked ??= Schema.decodeUnknownEffect(REQUEST_ARGS[name])
       return checked(args).pipe(
         (decoded) =>
-          name === 'connectICloud' || name === 'saveGoogleClient'
-            ? decoded.pipe(Effect.mapError(() => new InvalidInput({ message: 'Invalid account credentials.' })))
-            : decoded.pipe(Effect.orDie),
+          redactedError === undefined
+            ? decoded.pipe(Effect.orDie)
+            : decoded.pipe(Effect.mapError(() => new InvalidInput({ message: redactedError }))),
         Effect.flatMap((given) => answer(...given).pipe(Effect.withSpan(`ipc.${name}`))),
         // A file MyCal cannot read or write is for the problem report, as it was when it threw.
         Effect.tapError((error) =>
