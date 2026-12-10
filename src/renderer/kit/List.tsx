@@ -91,8 +91,14 @@ export function List<Value extends string>({
         </span>
         <UpDown className="size-3.5 shrink-0 text-(--mc-text-2)" />
       </Select.Trigger>
-      <Select.Portal container={stage ?? undefined}>
-        <Select.Positioner sideOffset={4} alignItemWithTrigger={false} className="z-50">
+      {/* In a still the list floats over the stage: its portal's own element takes no room there. */}
+      <Select.Portal container={stage ?? undefined} className={stage ? 'contents' : undefined}>
+        <Select.Positioner
+          sideOffset={4}
+          alignItemWithTrigger={false}
+          positionMethod={stage ? 'fixed' : 'absolute'}
+          className="z-50"
+        >
           <Select.Popup
             finalFocus={stage === null}
             className="mc-appear max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none"
