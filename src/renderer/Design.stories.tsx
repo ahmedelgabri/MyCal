@@ -19,11 +19,12 @@ export const Mockup: Story = {
   render: (): JSX.Element => <Page />,
 }
 
-const draft = (title: string, src: string): Story => ({
-  render: (): JSX.Element => <iframe title={title} src={src} style={{ width: '100%', height: '100vh', border: 0 }} />,
-})
-
-export const Drafts: Story = draft('MyCal design drafts', 'design/drafts.html')
-
-/** The page at the root of the published site, before it is built (#293). */
-export const Marketing: Story = draft('MyCal marketing page draft', 'design/marketing.html')
+export const Drafts: Story = {
+  render: (): JSX.Element => (
+    <iframe
+      title="MyCal design drafts"
+      src="design/drafts.html"
+      style={{ width: '100%', height: '100vh', border: 0 }}
+    />
+  ),
+}

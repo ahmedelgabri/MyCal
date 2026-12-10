@@ -14,7 +14,7 @@ const GUESTS: Guest[] = [
   { email: 'lena@studio.example', name: 'Lena Fischer', response: 'accepted', self: true },
   { email: 'dan@studio.example', response: 'pending' },
   { email: 'andrew@studio.example', response: 'accepted' },
-  { email: 'mira@studio.example', name: 'Mira Johansson', response: 'maybe' },
+  { email: 'mo@studio.example', name: 'Mo Johansson', response: 'maybe' },
   { email: 'aleksandr@studio.example', response: 'declined' },
   { email: 'moran@studio.example', response: 'pending' },
   { email: 'oussama@studio.example', response: 'declined' },

@@ -6,6 +6,6 @@
     "jsx": "react-jsx",
     "jsxImportSource": "react"
   },
-  "include": ["src/renderer", "src/shared", ".storybook"],
+  "include": ["src/renderer", "src/shared", ".storybook", "site/src"],
   "exclude": ["src/renderer/**/*.test.ts"]
 }

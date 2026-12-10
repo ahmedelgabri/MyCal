@@ -16,7 +16,7 @@ const GUESTS = [
   { email: 'maya@client.example', name: 'Maya Okafor' },
   { email: 'lena@studio.example', name: 'Lena Kovač' },
   { email: 'jonas@studio.example' },
-  { email: 'mira@home.example', name: 'Mira' },
+  { email: 'mo@home.example', name: 'Mo' },
 ]
 
 export const Badges: Story = {

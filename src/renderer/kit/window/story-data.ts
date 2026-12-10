@@ -156,7 +156,7 @@ export const WEEK: CalendarEvent[] = [
   timed({ day: 21, from: 10, to: 12, title: 'Farmers market', color: RED }),
   timed({ day: 22, from: 11, to: 13, title: 'Brunch at Nora’s', color: VIOLET }),
   allDay(19, 1, 'Put the trash out', AMBER),
-  allDay(21, 1, 'Mira’s birthday', VIOLET),
+  allDay(21, 1, 'Mo’s birthday', VIOLET),
 ]
 
 /** The days of "Events at the same time", each with a case of events over each other. */
@@ -385,7 +385,7 @@ export const ALL_DAY: CalendarEvent[] = [
   allDay(16, 3, 'Team offsite in Utrecht', GREEN),
   allDay(19, 1, 'Put the trash out', AMBER),
   allDay(20, 5, 'Out of office', RED, { kind: 'outOfOffice' }),
-  allDay(17, 1, 'Mira’s birthday', VIOLET, free),
+  allDay(17, 1, 'Mo’s birthday', VIOLET, free),
   allDay(14, 6, 'Conference', BLUE),
   allDay(20, 1, 'Company day', BLUE, { response: 'pending' }),
 ]
@@ -425,7 +425,7 @@ export const MONTH: CalendarEvent[] = [
   timed({ day: 24, from: 14, to: 15, title: 'Design review', color: BLUE, more: { response: 'pending' } }),
   allDay(26, 1, 'Put the trash out', AMBER),
   timed({ day: 27, from: 16, to: 16.75, title: 'Friday demo', color: GREEN }),
-  allDay(28, 1, 'Mira’s birthday', VIOLET),
+  allDay(28, 1, 'Mo’s birthday', VIOLET),
 ]
 
 const YEAR_COLORS = [BLUE, GREEN, RED, VIOLET, AMBER]

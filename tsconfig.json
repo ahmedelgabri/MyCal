@@ -9,5 +9,5 @@
     "jsxImportSource": "react",
     "paths": { "@/*": ["./src/renderer/*"] }
   },
-  "include": ["electron.vite.config.ts", "playwright.config.ts", "scripts/unused-members.ts", "e2e", "src"]
+  "include": ["electron.vite.config.ts", "playwright.config.ts", "scripts/unused-members.ts", "e2e", "src", "site/src"]
 }

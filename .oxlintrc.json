@@ -100,7 +100,7 @@
   "overrides": [
     {
       // The app writes failures with Effect. End-to-end tests are Playwright's async code, with `try` and `finally`.
-      "files": ["src/**/*.{ts,tsx}"],
+      "files": ["src/**/*.{ts,tsx}", "site/**/*.{ts,tsx}"],
       "rules": {
         "mycal/no-try": "error",
         "mycal/no-await": "error",
@@ -159,6 +159,10 @@
               {
                 "group": ["@base-ui/*"],
                 "message": "Base UI is wrapped once, in `src/renderer/kit`: use or add a kit component."
+              },
+              {
+                "group": ["**/site/**"],
+                "message": "The site imports the app, never the other way round."
               }
             ]
           }

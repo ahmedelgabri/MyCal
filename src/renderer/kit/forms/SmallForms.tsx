@@ -81,7 +81,8 @@ export function TextPrompt({
   )
 }
 
-const BLOCK_MODES: Choice<BlockMode>[] = [
+/** What a block shows, in the order the switch offers it. */
+export const BLOCK_MODES: Choice<BlockMode>[] = [
   { value: 'busy', label: 'Busy' },
   { value: 'details', label: 'Details' },
 ]

@@ -29,7 +29,7 @@ const saved = (): Effect.Effect<void> => Effect.void
 const LENA = { id: 'google:lena', name: 'lena@studio.example', from: 'Google' }
 /** The same address as on Google: lists keep the two accounts apart. */
 const LENA_ICLOUD = { id: 'icloud:lena', name: 'lena@studio.example', from: 'iCloud' }
-const MIRA = { id: 'google:mira', name: 'mira@home.example', from: 'Google' }
+const MO = { id: 'google:mo', name: 'mo@home.example', from: 'Google' }
 const MAC_ICLOUD = { id: 'mac:iCloud', name: 'iCloud', from: 'This Mac' }
 const ON_MY_MAC = { id: 'mac:', name: 'On My Mac', from: 'This Mac' }
 
@@ -51,7 +51,7 @@ const FIELDS = {
 const PEOPLE = [
   { email: 'jonas@studio.example', name: 'Jonas Sørensen' },
   { email: 'joanna.meyer@client.example', name: 'Joanna Meyer' },
-  { email: 'mira@home.example', name: 'Mira Johansson' },
+  { email: 'mo@home.example', name: 'Mo Johansson' },
 ]
 
 /** A new event of one of Google's special types, from the switch at the top. */
@@ -304,9 +304,9 @@ const BLOCK_ON_MANY: CalendarChoice[] = [
   ...BLOCK_ON,
   { sourceId: 'google:launch', title: 'Launch', account: LENA, color: '#3b78e7' },
   { sourceId: 'google:hiring', title: 'Hiring', account: LENA, color: '#c2569a' },
-  { sourceId: 'google:mira', title: 'Mira', account: MIRA, color: '#0f9d9a' },
-  { sourceId: 'google:trips', title: 'Trips', account: MIRA, color: '#b08a00' },
-  { sourceId: 'google:school', title: 'School', account: MIRA, color: '#5b6ee1' },
+  { sourceId: 'google:mo', title: 'Mo', account: MO, color: '#0f9d9a' },
+  { sourceId: 'google:trips', title: 'Trips', account: MO, color: '#b08a00' },
+  { sourceId: 'google:school', title: 'School', account: MO, color: '#5b6ee1' },
   { sourceId: 'icloud:lena/studio', title: 'Studio', account: LENA_ICLOUD, color: '#d14b8f' },
   { sourceId: 'mac:gym', title: 'Gym', account: MAC_ICLOUD, color: '#34a853' },
   { sourceId: 'mac:books', title: 'Book club', account: MAC_ICLOUD, color: '#a0522d' },
