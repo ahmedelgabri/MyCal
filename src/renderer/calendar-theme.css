@@ -55,7 +55,7 @@
 
 .ev-time {
   font-variant-numeric: var(--mc-numeric);
-  opacity: 0.8;
+  color: color-mix(in srgb, currentColor 80%, transparent);
 }
 
 /* With extra time zones, each zone gets a column of labels; the local one is last, next to the grid. */
@@ -184,7 +184,7 @@
 
 .nt-column-event.is-past .ev-title,
 .nt-column-event.is-past .ev-time {
-  opacity: 0.6;
+  color: color-mix(in srgb, currentColor 60%, transparent);
 }
 
 /* Free: does not block time, so it is an outline on the ground and no fill. */
@@ -246,6 +246,11 @@
   .ev-also {
     display: none;
   }
+}
+
+/* FullCalendar's skeleton sets `position: sticky !important` on event titles, promoting every event into a GPU layer. */
+.nt-column-event .ev-title {
+  position: static !important;
 }
 
 /* A title wraps while its event has room for more lines; a short event keeps one line. */

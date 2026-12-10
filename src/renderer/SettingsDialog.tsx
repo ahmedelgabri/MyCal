@@ -6,11 +6,12 @@ import { useEffect, type JSX } from 'react'
 import { PROVIDER_LABELS } from '../shared/sources'
 import { counted } from '../shared/text'
 import type { GoogleClientStatus, MacPlace } from '../shared/types'
+import { versionAtom } from './app-version'
 import { askMain } from './asked-list'
 import { calendar } from './calendar-api'
 import type { Command } from './commands'
 import { openGoogleSetup } from './Dialogs'
-import { run } from './dom-effects'
+import { run, useScoped } from './dom-effects'
 import { enableGuestSuggestions } from './GuestSuggestions'
 import { SettingsForm } from './kit/forms/SettingsForm'
 import { openPopup } from './popup'
@@ -19,10 +20,11 @@ import { settingCommands } from './setting-commands'
 import type { AccountLine, GoogleProjectLine, SettingsActions, SettingsStart } from './setting-list'
 import type { SettingsStore } from './settings'
 import { accountsAnswer, feedsAnswer, hasGoogle, macAccountName, macCalendarsAnswer } from './sources'
+import { loadAllThemeFonts } from './theme-fonts'
 import { enableWorkspaceRooms } from './WorkspaceRooms'
 
 /** The place macOS gave, or null when it gave none. */
-export const placeOf = ({ latitude, longitude }: MacPlace): { latitude: number; longitude: number } | null =>
+const placeOf = ({ latitude, longitude }: MacPlace): { latitude: number; longitude: number } | null =>
   latitude === undefined || longitude === undefined ? null : { latitude, longitude }
 
 function actionsFor(store: SettingsStore): SettingsActions {
@@ -136,8 +138,6 @@ function useAccountLines({ removeAccount, removeFeed }: AccountActions): Account
 
 /** MyCal's Google project. It can change outside Settings too, from "Add an account". */
 const googleClientAtom = Atom.keepAlive(Atom.make(askMain(calendar.googleClient())))
-/** The MyCal that runs, asked once: Settings and the update banner show it. */
-export const versionAtom = Atom.keepAlive(Atom.make(askMain(calendar.appVersion())))
 // Asked again while Settings shows, when the window comes back into view.
 const shownGoogleClient = Atom.refreshOnWindowFocus(googleClientAtom)
 
@@ -186,6 +186,7 @@ function SettingsDialog({
 }): JSX.Element {
   const actions = actionsFor(store)
   const refreshProject = useAtomRefresh(googleClientAtom)
+  useScoped(() => loadAllThemeFonts, [])
   return (
     <SettingsForm
       settings={useAtomValue(store.state)}
