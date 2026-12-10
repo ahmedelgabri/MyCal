@@ -216,12 +216,16 @@ export function createEventFeed({
     }
   }
 
+  // FullCalendar draws only the answer to its newest request for events and drops an older one that comes
+  // late. That is not always the feed's newest fetch: a reload can fetch while FullCalendar's request is
+  // still on its way, and FullCalendar still draws that request's answer.
+  let newestRequest = 0
+
   /** What FullCalendar gets for these events: the events to lay out, or none in the year view, which marks its days. */
-  function inputsOf(events: CalendarEvent[], shownYear: number | undefined): EventInput[] {
+  function inputsOf(events: CalendarEvent[], shownYear: number | undefined, request: number): EventInput[] {
     if (shownYear === undefined) {
       const items = drawnOf(events)
-      // FullCalendar draws only the answer to its newest fetch, the one that fills the cache.
-      if (cache?.events === events) onScreen = items
+      if (request === newestRequest) onScreen = items
       return items.map(toInput)
     }
     const shown = shownOf(events)
@@ -235,6 +239,8 @@ export function createEventFeed({
   }
 
   async function source(info: EventSourceFuncInfo): Promise<EventInput[]> {
+    newestRequest += 1
+    const request = newestRequest
     // Skip the transient range produced between expanding `duration` and `gotoDate` shifting `activeStart`.
     if (expanding()) return []
     // The year view draws the years before and after too, so the months scroll on, but it loads only
@@ -273,12 +279,12 @@ export function createEventFeed({
             }),
           ),
         )
-        return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, shownYear))))
+        return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, shownYear, request))))
       }
     }
     pendingFull = undefined
     const events = cache?.key === key ? Effect.succeed(cache.events) : fetchEvents(key, start, end)
-    return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, shownYear))))
+    return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, shownYear, request))))
   }
 
   function released(): void {
