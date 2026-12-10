@@ -1,9 +1,38 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+
 import { calendarEvents, clickMenuItem, copied, expect, ON_PURPOSE, signIn, test } from './app'
 
 test('shows events from a signed-in Google account', async ({ page }) => {
   await signIn(page)
   await expect(calendarEvents(page, 'Standup')).toBeVisible()
   await expect(calendarEvents(page, 'Lunch')).toBeVisible()
+})
+
+test('reopens after closing to the menu bar with saved window bounds', async ({ app, launchApp, page }) => {
+  await page.waitForLoadState()
+  const stateFile = path.join(
+    await app.evaluate(({ app: electron }) => electron.getPath('userData')),
+    'window-state.json',
+  )
+  // Closing the first start writes window-state.json so the restart opens with prefetched bounds.
+  await clickMenuItem(app, 'to-menu-bar')
+  await expect.poll(() => existsSync(stateFile)).toBe(true)
+  await app.close()
+
+  const restarted = await launchApp()
+  try {
+    await (await restarted.firstWindow()).waitForLoadState()
+    await clickMenuItem(restarted, 'to-menu-bar')
+    await expect.poll(() => restarted.windows().length).toBe(0)
+    const reopened = restarted.waitForEvent('window')
+    await restarted.evaluate(({ app: electron }) => {
+      electron.emit('activate')
+    })
+    await expect((await reopened).getByRole('columnheader').first()).toBeVisible()
+  } finally {
+    await restarted.close()
+  }
 })
 
 test('puts what fails in the window in the debug report', async ({ app, page }) => {

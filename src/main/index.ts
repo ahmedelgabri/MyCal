@@ -109,19 +109,14 @@ const createWindow = (prefetched?: WindowState): Effect.Effect<void> =>
   }).pipe(Effect.withSpan('main.createWindow'))
 
 // The window is made after its saved size is read. A second ask in that moment waits for the same window.
+// Checks `pollUnsafe()` instead of clearing in `ensuring` so a prefetched window that finishes synchronously
+// inside `runFork` never leaves `creating` pinned to the ended fiber.
 let creating: Fiber.Fiber<void> | undefined
 const openNewWindow = (prefetched?: WindowState): Effect.Effect<void> =>
   Effect.suspend(() => {
-    creating ??= Effect.runFork(
-      createWindow(prefetched).pipe(
-        Effect.provide(logged),
-        Effect.ensuring(
-          Effect.sync(() => {
-            creating = undefined
-          }),
-        ),
-      ),
-    )
+    if (creating === undefined || creating.pollUnsafe() !== undefined) {
+      creating = Effect.runFork(createWindow(prefetched).pipe(Effect.provide(logged)))
+    }
     return Fiber.join(creating)
   })
 const newWindow = openNewWindow()
