@@ -229,3 +229,7 @@ Everything is in `~/Library/Application Support/MyCal/`. These are the main file
 | [docs/EFFECT.md](docs/EFFECT.md) | Effect in MyCal: how the code uses it |
 | [docs/BRANDING.md](docs/BRANDING.md) | The icon, its colors per theme, and where its files are |
 | [MyCal project](https://github.com/users/ahmedelgabri/projects/2) | The plan; [docs/BACKLOG.md](docs/BACKLOG.md) says how to read it |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Reporting a problem, suggesting an idea, changing the code |
+| [SECURITY.md](SECURITY.md) | Reporting a security problem privately |
+
+MyCal is under the [MIT License](LICENSE).
