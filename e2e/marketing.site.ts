@@ -26,6 +26,33 @@ test('the theme picker and demos work on a phone without Storybook', async ({ pa
   await expect(page.getByRole('heading', { name: /Choose what to share/u })).toBeInViewport()
 })
 
+test('the CLI preview switches between a day, the next event and a JSON pipeline', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.goto('./#cli')
+  const cli = page.getByRole('region', { name: 'Your calendar in Terminal.' })
+  await expect(cli).toBeInViewport()
+  await expect(cli).toContainText('mycal events')
+  const result = cli.locator('pre')
+  await expect(result).toContainText('09:30–10:00 Standup')
+  await expect(result).toContainText('16:00–16:45 Friday demo')
+
+  await cli.getByRole('radio', { name: 'Today' }).press('ArrowRight')
+  await expect(cli).toContainText('mycal next')
+  await expect(result).toHaveText('Work 12:00–13:00 in 42 min Launch planning')
+
+  await cli.getByRole('radio', { name: 'JSON' }).click()
+  await expect(cli).toContainText('mycal next --json')
+  expect(JSON.parse(await result.innerText())).toEqual({ title: 'Launch planning', calendar: 'Work' })
+  await expect(cli.getByRole('link', { name: 'CLI reference' })).toHaveAttribute(
+    'href',
+    'https://github.com/ahmedelgabri/MyCal/blob/main/docs/CLI.md',
+  )
+  expect(await cli.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+
+  await page.getByRole('radio', { name: '15:45' }).click()
+  await expect(result).toContainText('Friday demo')
+})
+
 test('sample meetings stay on the page and details work with the keyboard', async ({ page, baseURL }) => {
   const requests: string[] = []
   page.context().on('request', (request) => requests.push(request.url()))

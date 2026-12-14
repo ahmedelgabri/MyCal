@@ -53,6 +53,7 @@
 }
 .marketing-intro h1,
 .marketing-feature > h2,
+.marketing-cli h2,
 .marketing-pair h2,
 .marketing-foot h2 {
   margin: 0;
@@ -192,6 +193,7 @@
   font-size: 15px;
 }
 .marketing-data a,
+.marketing-cli a,
 .marketing-foot a {
   color: inherit;
   text-decoration: underline;
@@ -219,10 +221,12 @@
 .marketing-dates {
   background: linear-gradient(160deg, light-dark(#e3f2ff, #142945), light-dark(#b6d5f0, #354f7b));
 }
-.marketing-feature > h2 {
+.marketing-feature > h2,
+.marketing-cli h2 {
   font-size: clamp(34px, 3.1vw, 44px);
 }
 .marketing-feature > p,
+.marketing-cli p,
 .marketing-data {
   font-size: clamp(16px, 1.3vw, 18px);
   letter-spacing: -0.015em;
@@ -294,10 +298,164 @@
   display: grid;
   gap: 16px;
 }
-.marketing-data a {
+.marketing-data a,
+.marketing-cli a {
   text-underline-offset: 4px;
 }
-
+.marketing-cli {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  align-items: center;
+  gap: clamp(24px, 5vw, 72px);
+  padding: clamp(32px, 5vw, 64px);
+  border-radius: 28px;
+  background: linear-gradient(140deg, light-dark(#e3f6f1, #14373a), light-dark(#adddd8, #235058));
+}
+.marketing-cli p {
+  margin: 18px 0;
+}
+.cli-demo {
+  container-type: inline-size;
+  min-width: 0;
+}
+.cli-demo .marketing-time {
+  gap: 8px;
+  font-size: 13px;
+}
+.cli-demo .mc-seg {
+  cursor: pointer;
+}
+.cli-terminal {
+  --gutter: clamp(12px, 4cqi, 22px);
+  --prompt: #74e6bd;
+  position: relative;
+  /* Keep the controls in place when switching to the shorter Next and JSON examples. */
+  min-height: 260px;
+  color: #edf2fb;
+  background: linear-gradient(120deg, #1a2433, #111822);
+  border-radius: 14px;
+  padding-bottom: 18px;
+  box-shadow:
+    inset 0 0 0 1px #ffffff20,
+    0 0 0 1px #08153433,
+    0 3px 8px #08153414,
+    0 24px 44px -16px #08153455;
+}
+.cli-title {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 40px;
+  color: #d3dae4;
+  background: #ffffff0d;
+  border-radius: 14px 14px 0 0;
+  border-bottom: 1px solid #0004;
+}
+.cli-title .marketing-lights {
+  top: 14px;
+  left: 14px;
+  gap: 6px;
+}
+.cli-terminal .marketing-command {
+  background: none;
+  color: inherit;
+  width: 100%;
+  padding: 18px var(--gutter) 0;
+}
+.cli-terminal .marketing-command button {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  color: #c1ccdc;
+}
+.cli-terminal button:focus-visible {
+  outline-color: var(--prompt);
+  outline-offset: -2px;
+}
+.cli-terminal code,
+.cli-cursor {
+  display: block;
+  padding-left: 4ch;
+  text-indent: -4ch;
+}
+.cli-terminal code::before,
+.cli-cursor::before {
+  content: '~ ❯ ';
+  color: var(--prompt);
+  white-space: pre;
+  user-select: none;
+}
+.cli-terminal strong {
+  color: #8fc4ff;
+  font-weight: 600;
+}
+.cli-terminal pre,
+.cli-cursor {
+  margin: 14px var(--gutter) 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.cli-cursor::after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  width: 1ch;
+  height: 1.15em;
+  background: #c7d1df;
+}
+.cli-table {
+  display: grid;
+  grid-template-columns: max-content max-content 1fr;
+  gap: 7px clamp(10px, 3.5cqi, 20px);
+}
+.cli-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  white-space: normal;
+}
+.cli-calendar {
+  justify-self: start;
+  padding-inline: 0.6ch;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 4px;
+  font-weight: 500;
+}
+.cli-calendar span {
+  color: color-mix(in srgb, currentColor 44%, white);
+}
+.cli-time {
+  color: #b6c4d9;
+}
+.cli-countdown {
+  color: var(--prompt);
+}
+@container (width < 400px) {
+  .cli-terminal {
+    min-height: 344px;
+  }
+  .cli-terminal pre,
+  .cli-cursor {
+    font-size: 12px;
+  }
+  .cli-table {
+    grid-template-columns: max-content 1fr;
+    row-gap: 12px;
+  }
+  .cli-row {
+    row-gap: 0;
+  }
+  .cli-row > :last-child {
+    grid-column: 2;
+  }
+  .cli-countdown {
+    display: block;
+  }
+}
 /* Reserve space for the localized examples until the client has a locale and a time zone. */
 .marketing-feature:not(:has(.marketing-sample))::after {
   content: '';
@@ -314,6 +472,7 @@
 @media (scripting: none) {
   .marketing-product,
   .marketing-feature::after,
+  .cli-demo .marketing-time,
   .marketing-command button {
     display: none;
   }
@@ -486,7 +645,8 @@
     width: 26px;
     height: 26px;
   }
-  .marketing-features {
+  .marketing-features,
+  .marketing-cli {
     grid-template-columns: 1fr;
   }
   .marketing-nav a:nth-child(3) {
@@ -534,8 +694,12 @@ body:has(.marketing) [role='dialog'][data-side] {
   max-width: calc(100vw - 1rem);
 }
 @media (max-width: 500px) {
-  .marketing-feature {
+  .marketing-feature,
+  .marketing-cli {
     padding-inline: 12px;
+  }
+  .marketing-cli > div:first-child {
+    padding-inline: 8px;
   }
   .marketing-feature > p {
     padding-inline: 8px;
@@ -544,7 +708,7 @@ body:has(.marketing) [role='dialog'][data-side] {
   .marketing-time {
     justify-content: center;
   }
-  .marketing-lights,
+  .marketing-window .marketing-lights,
   .marketing-window .title span {
     display: none;
   }

@@ -6,6 +6,7 @@ import { THEMES, type ThemeName } from '../../src/renderer/settings'
 import { BlockDemo } from './BlockDemo'
 import { HomebrewCommand } from './HomebrewCommand'
 import { Showcase } from './Showcase'
+import { WindowLights } from './WindowLights'
 
 const REPO = 'https://github.com/ahmedelgabri/MyCal'
 
@@ -56,11 +57,7 @@ function CalendarPreview({ theme, onThemeChange, children }: ThemeProps): JSX.El
         Skip calendar demo
       </a>
       <div className="marketing-window" role="region" aria-label="Interactive calendar demo">
-        <div aria-hidden className="marketing-lights">
-          <i />
-          <i />
-          <i />
-        </div>
+        <WindowLights />
         {children}
       </div>
       <div className="marketing-themes" id="preview-themes" tabIndex={-1}>
@@ -136,6 +133,13 @@ function Setup(): JSX.Element {
           <a href={`${REPO}#google-project`}>a one-time setup</a> of about ten minutes.
         </p>
         <p>MyCal can read and write events on the calendars you connect.</p>
+        <p>
+          Homebrew also installs the{' '}
+          <a href="#cli">
+            <code>mycal</code> CLI
+          </a>
+          .
+        </p>
       </div>
     </footer>
   )

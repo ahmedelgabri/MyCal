@@ -12,6 +12,7 @@ import { MiniMonth } from '../../src/renderer/kit/window/MiniMonth'
 import { COLORS, MOCKUP_NOW, WEEK } from '../../src/renderer/kit/window/story-data'
 import { addDays } from '../../src/renderer/panning'
 import { DEFAULT_SETTINGS } from '../../src/renderer/settings'
+import { CliPreview } from './CliPreview'
 
 const times = ['09:00', '11:18', '15:45'].map((time) => ({ value: time, label: time }))
 const sources = {
@@ -21,10 +22,15 @@ const sources = {
 }
 const nothing = (): undefined => undefined
 
-function AgendaPreview({ live }: { live: boolean }): JSX.Element {
-  const [time, setTime] = useState('11:18')
-  const now = slotStart(localDate(MOCKUP_NOW), time)
-  const { next } = agendaFor(WEEK, now, { ...sources, showDeclined: false })
+interface AgendaProps {
+  live: boolean
+  time: string
+  now: Date
+  nextTitle: string | undefined
+  onTimeChange: (time: string) => void
+}
+
+function AgendaPreview({ live, time, now, nextTitle, onTimeChange }: AgendaProps): JSX.Element {
   return (
     <section className="marketing-feature marketing-agenda">
       <h2>See what’s next.</h2>
@@ -36,11 +42,11 @@ function AgendaPreview({ live }: { live: boolean }): JSX.Element {
         <div className="marketing-sample">
           <div className="marketing-time">
             <span>Try a time</span>
-            <Segmented label="Preview time" value={time} onChange={setTime} options={times} />
+            <Segmented label="Preview time" value={time} onChange={onTimeChange} options={times} />
           </div>
           <div aria-live="polite">
             <span className="sr-only">
-              At {time}, the next event is {next?.title}.
+              At {time}, the next event is {nextTitle}.
             </span>
             {/* The sample meeting link must not open a real call. */}
             <div className="marketing-schedule" inert>
@@ -105,10 +111,14 @@ function DatePreview({ live }: { live: boolean }): JSX.Element {
 }
 
 export function Showcase({ live }: { live: boolean }): JSX.Element {
+  const [time, setTime] = useState('11:18')
+  const now = slotStart(localDate(MOCKUP_NOW), time)
+  const { items, next } = agendaFor(WEEK, now, { ...sources, showDeclined: false })
   return (
     <div className="marketing-features wrap">
-      <AgendaPreview live={live} />
+      <AgendaPreview live={live} time={time} now={now} nextTitle={next?.title} onTimeChange={setTime} />
       <DatePreview live={live} />
+      <CliPreview now={now} events={items} next={next} />
     </div>
   )
 }

@@ -54,15 +54,20 @@ function columns(rows: readonly (readonly Cell[])[], colored: boolean): (row: re
       .trimEnd()
 }
 
+export type TableEvent = Pick<
+  CommandEvent,
+  'calendar' | 'calendarColor' | 'title' | 'start' | 'end' | 'allDay' | 'location'
+>
+
 const clock = (iso: string): string => iso.slice(11, 16)
-const calendarCell = (event: CommandEvent): Cell => ({
+const calendarCell = (event: TableEvent): Cell => ({
   text: safeText(event.calendar),
   color: event.calendarColor,
 })
-const timeCell = (event: CommandEvent): Cell => ({
+const timeCell = (event: TableEvent): Cell => ({
   text: event.allDay ? 'All day' : `${clock(event.start)}–${clock(event.end)}`,
 })
-const eventRow = (event: CommandEvent): Cell[] => [
+export const eventRow = (event: TableEvent): [Cell, Cell, Cell, Cell] => [
   calendarCell(event),
   timeCell(event),
   { text: safeText(event.title) },
@@ -73,7 +78,7 @@ const eventRow = (event: CommandEvent): Cell[] => [
  * Events as a table, under a heading for each day when there are several: calendar, time, title and,
  * when an event has one, location. The columns line up across the days, and nothing is cut.
  */
-export function eventTable(events: readonly CommandEvent[], from: Date, days: number, colored: boolean): string {
+export function eventTable(events: readonly TableEvent[], from: Date, days: number, colored: boolean): string {
   const line = columns(events.map(eventRow), colored)
   const blocks = Array.from({ length: days }, (_, at) => {
     const day = plusDays(from, at)
@@ -89,14 +94,9 @@ export function eventTable(events: readonly CommandEvent[], from: Date, days: nu
 }
 
 /** The next event as one row of the events table, with how long until it starts after its time. */
-export function nextRow(event: CommandEvent, startsIn: string, colored: boolean): string {
-  const row = [
-    calendarCell(event),
-    timeCell(event),
-    { text: startsIn },
-    { text: safeText(event.title) },
-    { text: safeText(event.location ?? '') },
-  ]
+export function nextRow(event: TableEvent, startsIn: string, colored: boolean): string {
+  const [calendar, time, title, location] = eventRow(event)
+  const row = [calendar, time, { text: startsIn }, title, location]
   return `${columns([row], colored)(row)}\n`
 }
 
