@@ -16,7 +16,7 @@ import { memo, useImperativeHandle, useLayoutEffect, useReducer, useRef, useStat
 import { flushSync } from 'react-dom'
 
 import { startMs } from '../shared/event-time'
-import type { CalendarEvent, EventFields, EventsResult, SourceError } from '../shared/types'
+import type { CalendarEvent, EventFields, EventsResult } from '../shared/types'
 import { useAllDayFit } from './all-day-row'
 import type { RequestFailed } from './calendar-api'
 import { createEventFeed } from './calendar-events'
@@ -49,7 +49,7 @@ interface Options {
   /** The view the calendar opens in, read from localStorage before mount so there is no second switch. */
   initialView?: ViewName
   /** The events between two instants, from every account, with what went wrong for an account. */
-  loadEvents(start: string, end: string): Effect.Effect<EventsResult, RequestFailed>
+  loadEvents: (start: string, end: string) => Effect.Effect<EventsResult, RequestFailed>
   colorOf(sourceId: string): string
   /** A calendar's place in the sidebar, for which copy of an event goes on top. */
   orderOf(sourceId: string): number
@@ -69,7 +69,7 @@ interface Options {
   onEventMove(event: CalendarEvent, fields: EventFields, revert: () => void): void
   /** A drag across empty time, or a double-click on it (one hour, or one day in the all-day row). */
   onSelect(start: Date, end: Date, allDay: boolean): void
-  onErrors(errors: SourceError[]): void
+  onLoaded(result: EventsResult, start: Date, end: Date): void
   onDatesChange(view: { type: ViewName; start: Date; end: Date; current: Date }): void
   /**
    * The user scrolled the calendar with a wheel or a trackpad. Not called when MyCal scrolls it, such as

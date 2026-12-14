@@ -38,6 +38,10 @@
   transition: width var(--panel-time) ease-out;
 }
 
+.up-next-bar {
+  transition: height var(--panel-time) ease-out;
+}
+
 /* Something that turns while MyCal waits. */
 .mc-turn {
   animation: mc-turn 0.9s linear infinite;

@@ -129,6 +129,8 @@ const REDRAWS: Record<keyof Settings, boolean> = {
   sky: false,
   realSun: false,
   sunPlace: false,
+  sidebarMode: false,
+  showUpNext: false,
   sidebarSide: false,
   sidebarHidden: false,
   revealSidebarAtEdge: false,
@@ -213,6 +215,11 @@ function showCommands(): void {
 calendar.onOpenSettings(openSettingsLazy)
 calendar.onOpenCommandMenu(showCommands)
 
+function blockAction(event: CalendarEvent): PopoverAction | undefined {
+  if (event.pending === true || event.blockOf || actions.blockTargets(event).length === 0) return undefined
+  return { id: 'block', label: 'Block on…', run: () => run(actions.block(event)) }
+}
+
 const popover = createEventPopover({
   use24Hour: () => settings.get().use24Hour,
   describeSource: (sourceId) => ({ ...sources.labelOf(sourceId), color: sources.colorOf(sourceId) }),
@@ -239,9 +246,8 @@ const popover = createEventPopover({
       ...(event.editable ? [{ id: 'edit' as const, label: 'Edit', run: () => run(actions.edit(event)) }] : []),
       ...(canDelete(event) ? [{ id: 'delete' as const, label: 'Delete', run: () => run(actions.remove(event)) }] : []),
     ]
-    if (actions.blockTargets(event).length > 0) {
-      buttons.push({ id: 'block', label: 'Block on…', run: () => run(actions.block(event)) })
-    }
+    const block = blockAction(event)
+    if (block) buttons.push(block)
     return buttons
   },
 })
@@ -401,6 +407,7 @@ const savedViewRaw = readSetting(VIEW_KEY)
 const initialView: ViewName =
   savedViewRaw !== null && VIEWS.has(savedViewRaw) ? (savedViewRaw as ViewName) : 'timeGridWeek'
 
+const loadedRange = keptAtom<{ events: CalendarEvent[]; start: Date; end: Date } | null>(null)
 const viewRef = createRef<CalendarHandle>()
 const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   initialView,
@@ -443,7 +450,8 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   onSelect: (start, end, allDay) => {
     run(actions.create(start, end, allDay))
   },
-  onErrors: (errors) => {
+  onLoaded: ({ events, errors }, start, end) => {
+    registry.set(loadedRange, { events, start, end })
     registry.set(sources.eventErrors, errors)
   },
   onUserScroll: popover.close,
@@ -490,6 +498,7 @@ flushSync(() => {
         calendar={{ options: calendarOptions, handle: viewRef }}
         shortcuts={shortcuts}
         EventPopover={popover.Popover}
+        schedule={{ loadedRange, blockAction, onOpen: (event) => run(showEvent(event)) }}
         connection={connection}
         settings={settings}
         sidebarPeeking={sidebarPeeking}

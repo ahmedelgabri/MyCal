@@ -26,6 +26,7 @@ import { EventDetails } from '../EventDetails'
 import type { PopoverAction } from '../EventDetails'
 import { BlockForm } from '../forms/SmallForms'
 import { Still } from '../Stage'
+import { Agenda, SidebarMode } from './Agenda'
 import { useStoryListProps } from './calendar-list-story'
 import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
 import { MiniMonth } from './MiniMonth'
@@ -135,7 +136,7 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
       handlers: { toggleAllDay: nothing, addZone: () => Effect.void, zoneMenu: () => Effect.void, moveZone: nothing },
       onEventMove: nothing,
       onSelect: nothing,
-      onErrors: nothing,
+      onLoaded: nothing,
       onUserScroll: () => {
         open?.close()
       },
@@ -366,6 +367,7 @@ export function StoryWindow({
   })
   const sky = look.sky && <Sky hour={look.hour} />
   const { shown, handle, settings } = calendar
+  const [sidebarMode, setMode] = useState(settings.sidebarMode)
   const [blocking, setBlocking] = useState<CalendarEvent | null>(null)
   const blockAction = (event: CalendarEvent): PopoverAction => ({
     id: 'block',
@@ -376,6 +378,7 @@ export function StoryWindow({
     },
   })
   const colorOf = (id: string): string => setup.colors[id] ?? '#7b8494'
+  const isVisible = (id: string): boolean => !shownHidden.includes(id)
   return (
     <div
       ref={root}
@@ -395,34 +398,48 @@ export function StoryWindow({
             onPick={(date) => handle.current?.gotoDate(date)}
           />
         </section>
-        <div className="sidebar-fixed">
-          <PersonSearch suggestions={[]} onQuery={nothing} onLookUpPerson={nothing} />
-          <AddAccount onAdd={nothing} />
-        </div>
-        <div className="sidebar-scroll">
-          <CalendarList
-            {...listProps}
-            groups={sidebarGroups(listed, order)}
-            errors={[]}
-            mac={{ access: 'granted', calendars: listed.mac }}
-            isVisible={(id) => !shownHidden.includes(id)}
-            colorOf={(id) => setup.colors[id] ?? '#7b8494'}
-            onToggle={(id) => {
-              setHidden((now) => (now.includes(id) ? now.filter((other) => other !== id) : [...now, id]))
-              // After the list is drawn again, so the calendar reads the new one.
-              run(
-                nextFrame.pipe(
-                  Effect.andThen(
-                    Effect.sync(() => {
-                      handle.current?.redraw()
-                    }),
-                  ),
-                ),
-              )
-            }}
-            onReorder={setOrder}
-          />
-        </div>
+        <SidebarMode mode={sidebarMode} onChange={setMode} />
+        {sidebarMode === 'calendars' && (
+          <>
+            <div className="sidebar-fixed">
+              <PersonSearch suggestions={[]} onQuery={nothing} onLookUpPerson={nothing} />
+              <AddAccount onAdd={nothing} />
+            </div>
+            <div className="sidebar-scroll">
+              <CalendarList
+                {...listProps}
+                groups={sidebarGroups(listed, order)}
+                errors={[]}
+                mac={{ access: 'granted', calendars: listed.mac }}
+                isVisible={isVisible}
+                colorOf={colorOf}
+                onToggle={(id) => {
+                  setHidden((now) => (now.includes(id) ? now.filter((other) => other !== id) : [...now, id]))
+                  // After the list is drawn again, so the calendar reads the new one.
+                  run(
+                    nextFrame.pipe(
+                      Effect.andThen(
+                        Effect.sync(() => {
+                          handle.current?.redraw()
+                        }),
+                      ),
+                    ),
+                  )
+                }}
+                onReorder={setOrder}
+              />
+            </div>
+          </>
+        )}
+        <Agenda
+          bar={sidebar.upNextTarget}
+          events={setup.events}
+          now={new Date()}
+          settings={{ ...settings, sidebarMode }}
+          sources={{ isVisible, colorOf, orderOf: (id) => Object.keys(setup.colors).indexOf(id) }}
+          onOpen={setOpen}
+          blockAction={blockAction}
+        />
         <SyncLine
           status={{ state: 'ok', lastSuccess: new Date(new Date().setHours(10, 42)).getTime(), message: '' }}
           refreshing={false}
@@ -437,6 +454,7 @@ export function StoryWindow({
           <Bar calendar={calendar} narrow={narrow} />
           {sidebar.restore}
         </header>
+        {sidebar.upNextBar}
         {calendar.view}
       </main>
       {shownOpen && (

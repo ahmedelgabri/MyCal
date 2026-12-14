@@ -1,4 +1,4 @@
-import type { JSX } from 'react'
+import { useState, type JSX } from 'react'
 
 import type { Settings } from '../../settings'
 import { displayKey, resolveShortcuts } from '../../shortcut-keys'
@@ -28,6 +28,7 @@ function SidebarToggle({
   )
 }
 
+/** Peeking brings the toggle back into reach, but leaves Up next in place so the grid doesn't jump. */
 export function useSidebarLayout({
   hidden,
   narrow,
@@ -45,7 +46,10 @@ export function useSidebarLayout({
   header: JSX.Element
   mark: JSX.Element
   restore: JSX.Element
+  upNextTarget: HTMLDivElement | null
+  upNextBar: JSX.Element
 } {
+  const [bar, setBar] = useState<HTMLDivElement | null>(null)
   const offscreen = hidden && !peeking
   const toggle = narrow ? null : <SidebarToggle shortcuts={shortcuts} onToggle={onToggle} />
   return {
@@ -58,5 +62,12 @@ export function useSidebarLayout({
     ),
     mark: <div className="topbar-slot w-[30px] shrink-0 overflow-clip empty:w-0">{hidden && <Logo markOnly />}</div>,
     restore: <div className="topbar-slot w-9 shrink-0 overflow-clip empty:w-0">{offscreen && toggle}</div>,
+    upNextTarget: hidden ? bar : null,
+    upNextBar: (
+      <div
+        className="up-next-bar @container h-[calc(var(--mc-control-h-s)+0.75rem+1px)] shrink-0 overflow-clip bg-(--mc-selected) empty:h-0"
+        ref={setBar}
+      />
+    ),
   }
 }

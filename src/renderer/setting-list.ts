@@ -3,7 +3,7 @@ import type { Effect } from 'effect'
 import type { CommandLineStatus } from '../shared/commands'
 import { MENU_BAR_MAX_DAYS } from '../shared/types'
 import { DAY_COUNTS } from './panning'
-import { THEMES, type Settings } from './settings'
+import { SIDEBAR_MODES, THEMES, type Settings } from './settings'
 
 /** What Settings can do besides changing a setting. Each is the app's to carry out. */
 export interface SettingsActions {
@@ -55,6 +55,7 @@ export const SETTINGS_SECTIONS = [
   'Calendar',
   'Events',
   'Appearance',
+  'Layout',
   'Notifications',
   'Accounts',
   'Shortcuts',
@@ -170,11 +171,17 @@ export const TOGGLES = {
     section: 'Appearance',
     group: 'Sky',
   },
-  sidebarHidden: { label: 'Hide sidebar', section: 'Appearance', group: 'Sidebar' },
+  showUpNext: {
+    label: 'Show Up next',
+    hint: 'Quick actions for the next event today.',
+    section: 'Layout',
+    group: 'Sidebar',
+  },
+  sidebarHidden: { label: 'Hide sidebar', section: 'Layout', group: 'Sidebar' },
   revealSidebarAtEdge: {
     label: 'When hidden, show it at the window edge',
     hint: 'Move the pointer to the edge to see it.',
-    section: 'Appearance',
+    section: 'Layout',
     group: 'Sidebar',
     command: 'Show the hidden sidebar at the window edge',
   },
@@ -204,6 +211,7 @@ export type ChoiceSetting =
   | 'appIcon'
   | 'animations'
   | 'animationFeel'
+  | 'sidebarMode'
   | 'sidebarSide'
 
 export const CHOICES: { [K in ChoiceSetting]: ChoiceSpec<K> } = {
@@ -290,9 +298,16 @@ export const CHOICES: { [K in ChoiceSetting]: ChoiceSpec<K> } = {
       { label: 'Snappy', value: 'snappy' },
     ],
   },
+  sidebarMode: {
+    label: 'Show',
+    section: 'Layout',
+    group: 'Sidebar',
+    command: 'Sidebar content',
+    choices: SIDEBAR_MODES,
+  },
   sidebarSide: {
     label: 'Position',
-    section: 'Appearance',
+    section: 'Layout',
     group: 'Sidebar',
     command: 'Sidebar position',
     choices: [

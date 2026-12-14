@@ -10,6 +10,7 @@ import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
 import { listen, useScoped, mediaMatches, clock, narrowWindow, nextFrame, reported } from './dom-effects'
 import { Toast, ToastButton } from './kit/Notice'
+import { SidebarMode } from './kit/window/Agenda'
 import { useSidebarLayout } from './kit/window/Sidebar'
 import { Sky } from './kit/window/Sky'
 import { useMenuPointer } from './Menu'
@@ -18,6 +19,7 @@ import { Popups } from './popup'
 import { registry } from './registry'
 import type { Settings, SettingsStore } from './settings'
 import { useShortcuts, type ShortcutDeps } from './shortcuts'
+import { needsSchedule, SidebarSchedule, type ScheduleProps } from './SidebarSchedule'
 import { SignedOutBanner } from './SignedOutBanner'
 import { sunTimes } from './sky'
 import { SyncStatusLine } from './SyncStatusLine'
@@ -42,6 +44,7 @@ interface Props {
   onPickDate: (date: Date) => void
   /** A right-click on a calendar row in the sidebar. */
   onCalendarMenu: (sourceId: string, anchor: DOMRect) => void
+  schedule: ScheduleProps
   sources: CalendarSourcesProps
   /** Whether the accounts can be reached, for the line at the bottom of the sidebar. */
   sync: Atom.Atom<SyncStatus>
@@ -264,14 +267,27 @@ export function App(props: Props): JSX.Element {
           <section className="mini" id="mini" aria-label="Month overview">
             <MiniMonth state={props.miniMonth} settings={settings} onPick={props.onPickDate} />
           </section>
-          {/* These stay in place while the calendar lists under them scroll. */}
-          <div className="sidebar-fixed">
-            <PersonSearch onLookUpPerson={props.sources.onLookUpPerson} />
-            <AddAccount onAdd={props.sources.onAdd} />
-          </div>
-          <div className="sidebar-scroll" id="calendar-sources">
-            <CalendarSources {...props.sources} />
-          </div>
+          <SidebarMode mode={all.sidebarMode} onChange={(sidebarMode) => settings.update({ sidebarMode })} />
+          {all.sidebarMode === 'calendars' && (
+            <>
+              <div className="sidebar-fixed">
+                <PersonSearch onLookUpPerson={props.sources.onLookUpPerson} />
+                <AddAccount onAdd={props.sources.onAdd} />
+              </div>
+              <div className="sidebar-scroll" id="calendar-sources">
+                <CalendarSources {...props.sources} />
+              </div>
+            </>
+          )}
+          {needsSchedule(all) && (
+            <SidebarSchedule
+              {...props.schedule}
+              bar={sidebar.upNextTarget}
+              settings={all}
+              loadEvents={props.calendar.options.loadEvents}
+              sources={props.sources.sources}
+            />
+          )}
           <SyncStatusLine
             status={props.sync}
             refreshing={props.refreshing}
@@ -287,6 +303,7 @@ export function App(props: Props): JSX.Element {
             <TopBar {...props.topBar} settings={settings} narrow={narrow} />
             {sidebar.restore}
           </header>
+          {sidebar.upNextBar}
           <UpdateBanner settings={settings} />
           <SignedOutBanner onSignIn={props.onSignInAgain} />
           <CalendarView {...props.calendar} />

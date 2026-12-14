@@ -141,6 +141,13 @@ export const EventOpen: Story = {
   render: (): JSX.Element => <MockupWindow open={MOCKUP.LAUNCH} size={{ height: 740 }} />,
 }
 
+/** Select another event, or open Block on… to try a privacy preview without writing to a calendar. */
+export const Agenda: Story = {
+  render: (): JSX.Element => (
+    <MockupWindow setup={{ ...MOCKUP_WEEK, settings: { sidebarMode: 'agenda' } }} open={MOCKUP.LAUNCH} />
+  ),
+}
+
 /** The sidebar is hidden: the mark and the sky move to the corner of the top bar. In Pebble the sky stays across the window. */
 export const SidebarHidden: Story = {
   render: (): JSX.Element => <MockupWindow bare size={{ height: 600 }} />,

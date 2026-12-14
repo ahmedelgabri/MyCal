@@ -1,7 +1,7 @@
 import { joinClassNames, type CalendarApi, type EventInput, type EventSourceFuncInfo } from '@fullcalendar/react'
 import { Data, Effect } from 'effect'
 
-import type { CalendarEvent, EventsResult, SourceError } from '../shared/types'
+import type { CalendarEvent, EventsResult } from '../shared/types'
 import type { RequestFailed } from './calendar-api'
 import { drawable } from './colors'
 import { nextFrame, promised, run } from './dom-effects'
@@ -26,7 +26,7 @@ interface Deps {
     orderOf: (sourceId: string) => number
     isVisible: (sourceId: string) => boolean
     settings: () => Settings
-    onErrors: (errors: SourceError[]) => void
+    onLoaded: (result: EventsResult, start: Date, end: Date) => void
   }
   calendar: () => CalendarApi
   /** The view the user chose. FullCalendar's own word for it lags behind during a change. */
@@ -86,7 +86,7 @@ export function createEventFeed({
           Effect.sync(() => {
             if (fetchId !== newestFetch) return
             cache = { key, start, end, events: result.events }
-            options.onErrors(result.errors)
+            options.onLoaded(result, start, end)
           }),
         ),
         Effect.map((result) => result.events),

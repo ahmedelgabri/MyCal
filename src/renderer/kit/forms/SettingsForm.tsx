@@ -30,7 +30,7 @@ import { Segmented } from '../Choices'
 import { CopyButton } from '../CopyButton'
 import { Dialog } from '../Dialog'
 import { TextField } from '../Field'
-import { Bell, CalendarIcon, Gear, Info, Keys, Lines, Looks, PersonIcon } from '../icons'
+import { Bell, CalendarIcon, Gear, Info, Keys, Lines, Looks, Mac, PersonIcon } from '../icons'
 import { List } from '../List'
 import { SettingGroup, SettingRow } from '../SettingRows'
 import { Switch } from '../Switch'
@@ -329,6 +329,7 @@ const SECTION_ICONS: Record<SettingsSection, ComponentType<{ className?: string 
   Calendar: CalendarIcon,
   Events: Lines,
   Appearance: Looks,
+  Layout: Mac,
   Notifications: Bell,
   Accounts: PersonIcon,
   Shortcuts: Keys,
@@ -620,8 +621,12 @@ export function SettingsForm({
             <Choice {...all} name="animations" />
             <Choice {...all} name="animationFeel" />
           </SettingGroup>
-          <SettingGroup title="Sidebar" lead="The list of calendars and the small month.">
+        </Pane>
+        <Pane name="Layout">
+          <SettingGroup title="Sidebar" lead="The small month stays above the calendars or today’s agenda.">
             <Choice {...all} name="sidebarSide" />
+            <Choice {...all} name="sidebarMode" />
+            <Toggle {...all} name="showUpNext" />
             <SettingRow name={TOGGLES.sidebarHidden.label} asLabel>
               <Key>{displayKey(resolveShortcuts(all.settings.shortcuts).toggleSidebar)}</Key>
               <Switch

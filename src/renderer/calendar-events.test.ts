@@ -52,7 +52,7 @@ describe('the event feed', () => {
         orderOf: () => 0,
         isVisible: () => true,
         settings: () => ({ showDeclined: true, showWorkingLocation: true }) as Settings,
-        onErrors: nothing,
+        onLoaded: nothing,
       },
       calendar: () => api,
       shownView: () => 'timeGridWeek',

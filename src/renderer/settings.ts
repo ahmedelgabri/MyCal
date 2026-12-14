@@ -102,6 +102,8 @@ const SettingsSchema = Schema.Struct({
   zoneColumns: Schema.Array(ZoneColumnSchema),
   /** Day and week views show one row of all-day events, then "+N more". */
   allDayCollapsed: Schema.Boolean,
+  sidebarMode: Schema.Literals(['calendars', 'agenda']),
+  showUpNext: Schema.Boolean,
   sidebarSide: Schema.Literals(['left', 'right']),
   /** Toggled with ⌘\ or View > Toggle Sidebar. */
   sidebarHidden: Schema.Boolean,
@@ -109,6 +111,11 @@ const SettingsSchema = Schema.Struct({
   revealSidebarAtEdge: Schema.Boolean,
 })
 export type Settings = typeof SettingsSchema.Type
+
+export const SIDEBAR_MODES: { label: string; value: Settings['sidebarMode'] }[] = [
+  { label: 'Calendars', value: 'calendars' },
+  { label: 'Agenda', value: 'agenda' },
+]
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'classic',
@@ -145,6 +152,8 @@ export const DEFAULT_SETTINGS: Settings = {
   slotHeight: 24,
   zoneColumns: [{ zone: 'local', label: '' }],
   allDayCollapsed: false,
+  sidebarMode: 'calendars',
+  showUpNext: true,
   sidebarSide: 'right',
   sidebarHidden: false,
   revealSidebarAtEdge: true,
