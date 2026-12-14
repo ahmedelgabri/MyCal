@@ -1,15 +1,22 @@
-name: Storybook
+name: GitHub Pages
 
-# Builds the components page and puts it on GitHub Pages. It runs only when something it shows has
-# changed, so other pushes cost nothing. It can also be started by hand.
+# A Pages deployment replaces the whole site. Publish the homepage and Storybook together.
 on:
   push:
     branches: [main]
     paths:
-      - 'src/renderer/kit/**'
-      - 'src/renderer/*.css'
+      - 'site/**'
+      - 'src/renderer/**'
+      - 'src/shared/**'
+      - '!src/**/*.test.ts'
       - '.storybook/**'
+      - 'docs/brand/**'
       - 'docs/design/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'flake.nix'
+      - 'flake.lock'
       - '.github/workflows/storybook.yml'
   workflow_dispatch:
 
@@ -23,7 +30,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build the page
+    name: Build the website and Storybook
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,11 +49,11 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-
       - name: Install dependencies
         run: nix develop --command pnpm install --frozen-lockfile
-      - name: Build Storybook
-        run: nix develop --command pnpm build:storybook
+      - name: Build the Pages site
+        run: nix develop --command pnpm build:pages
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: storybook-static
+          path: site/dist
 
   publish:
     name: Publish to GitHub Pages
