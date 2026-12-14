@@ -21,7 +21,7 @@ const sources = {
 }
 const nothing = (): undefined => undefined
 
-function AgendaPreview(): JSX.Element {
+function AgendaPreview({ live }: { live: boolean }): JSX.Element {
   const [time, setTime] = useState('11:18')
   const now = slotStart(localDate(MOCKUP_NOW), time)
   const { next } = agendaFor(WEEK, now, { ...sources, showDeclined: false })
@@ -32,35 +32,37 @@ function AgendaPreview(): JSX.Element {
         Keep today’s agenda beside your week. Hide the sidebar and your next event stays in view, with a Join button for
         calls.
       </p>
-      <div className="marketing-sample">
-        <div className="marketing-time">
-          <span>Try a time</span>
-          <Segmented label="Preview time" value={time} onChange={setTime} options={times} />
-        </div>
-        <div aria-live="polite">
-          <span className="sr-only">
-            At {time}, the next event is {next?.title}.
-          </span>
-          {/* The sample meeting link must not open a real call. */}
-          <div className="marketing-schedule" inert>
-            <Agenda
-              events={WEEK}
-              now={now}
-              settings={{ ...DEFAULT_SETTINGS, sidebarMode: 'agenda' }}
-              sources={sources}
-              bar={null}
-              onOpen={nothing}
-              onPreview={nothing}
-              blockAction={() => ({ id: 'block', label: 'Block on…', run: nothing })}
-            />
+      {live && (
+        <div className="marketing-sample">
+          <div className="marketing-time">
+            <span>Try a time</span>
+            <Segmented label="Preview time" value={time} onChange={setTime} options={times} />
+          </div>
+          <div aria-live="polite">
+            <span className="sr-only">
+              At {time}, the next event is {next?.title}.
+            </span>
+            {/* The sample meeting link must not open a real call. */}
+            <div className="marketing-schedule" inert>
+              <Agenda
+                events={WEEK}
+                now={now}
+                settings={{ ...DEFAULT_SETTINGS, sidebarMode: 'agenda' }}
+                sources={sources}
+                bar={null}
+                onOpen={nothing}
+                onPreview={nothing}
+                blockAction={() => ({ id: 'block', label: 'Block on…', run: nothing })}
+              />
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </section>
   )
 }
 
-function DatePreview(): JSX.Element {
+function DatePreview({ live }: { live: boolean }): JSX.Element {
   const [query, setQuery] = useState('next Friday')
   const date = parseDate(query, MOCKUP_NOW, isDayFirst())
   const pick = (day: Date): void => setQuery(localDate(day))
@@ -71,40 +73,42 @@ function DatePreview(): JSX.Element {
         In MyCal, press <Key>⌘</Key> <Key>K</Key> to open the command menu. Try “tomorrow” or “week 48” here, starting
         from November 20.
       </p>
-      <div className="marketing-sample">
-        <label className="marketing-search">
-          <Glass />
-          <TextField
-            aria-label="Try a date"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-            placeholder="Enter a date"
-            autoComplete="off"
+      {live && (
+        <div className="marketing-sample">
+          <label className="marketing-search">
+            <Glass />
+            <TextField
+              aria-label="Try a date"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              placeholder="Enter a date"
+              autoComplete="off"
+            />
+          </label>
+          <output>
+            {date ? date.toLocaleDateString(undefined, { dateStyle: 'full' }) : 'Try a date like “27 Nov”.'}
+          </output>
+          <MiniMonth
+            month={date ?? MOCKUP_NOW}
+            highlighted={date && { start: date, end: addDays(date, 1) }}
+            weekStart={DEFAULT_SETTINGS.weekStart}
+            showWeekNumbers
+            keyboardGrid
+            onMonth={pick}
+            onPick={pick}
           />
-        </label>
-        <output>
-          {date ? date.toLocaleDateString(undefined, { dateStyle: 'full' }) : 'Try a date like “27 Nov”.'}
-        </output>
-        <MiniMonth
-          month={date ?? MOCKUP_NOW}
-          highlighted={date && { start: date, end: addDays(date, 1) }}
-          weekStart={DEFAULT_SETTINGS.weekStart}
-          showWeekNumbers
-          keyboardGrid
-          onMonth={pick}
-          onPick={pick}
-        />
-      </div>
+        </div>
+      )}
     </section>
   )
 }
 
-export function Showcase(): JSX.Element {
+export function Showcase({ live }: { live: boolean }): JSX.Element {
   return (
     <div className="marketing-features wrap">
-      <AgendaPreview />
-      <DatePreview />
+      <AgendaPreview live={live} />
+      <DatePreview live={live} />
     </div>
   )
 }

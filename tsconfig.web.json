@@ -6,6 +6,6 @@
     "jsx": "react-jsx",
     "jsxImportSource": "react"
   },
-  "include": ["src/renderer", "src/shared", ".storybook", "site/src"],
+  "include": ["src/renderer", "src/shared", ".storybook", "site/src", "site/vite.config.ts"],
   "exclude": ["src/renderer/**/*.test.ts"]
 }

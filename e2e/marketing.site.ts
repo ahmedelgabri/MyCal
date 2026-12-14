@@ -89,6 +89,14 @@ test('changes to the calendar last only until reload', async ({ page }) => {
   await expect(event).toHaveCount(0)
 })
 
+test('direct links lead to readable installation instructions before JavaScript runs', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ javaScriptEnabled: false, baseURL })
+  await page.goto('./#setup')
+  await expect(page.getByRole('heading', { name: 'Get MyCal' })).toBeInViewport()
+  await expect(page.locator('footer')).toContainText('brew install --cask ahmedelgabri/tap/mycal')
+  await page.close()
+})
+
 test('keyboard navigation skips the demo or stays within the displayed week', async ({ page }) => {
   await page.goto('./')
   await page.getByRole('link', { name: 'Skip calendar demo' }).press('Enter')

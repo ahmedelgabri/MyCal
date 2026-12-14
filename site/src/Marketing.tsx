@@ -1,5 +1,4 @@
-import './marketing.css'
-import type { JSX } from 'react'
+import type { JSX, ReactNode } from 'react'
 
 import { Mark } from '../../src/renderer/kit/AppIcon'
 import { Segmented } from '../../src/renderer/kit/Choices'
@@ -7,11 +6,11 @@ import { THEMES, type ThemeName } from '../../src/renderer/settings'
 import { BlockDemo } from './BlockDemo'
 import { HomebrewCommand } from './HomebrewCommand'
 import { Showcase } from './Showcase'
-import { Trial } from './Trial'
 
 const REPO = 'https://github.com/ahmedelgabri/MyCal'
 
 interface ThemeProps {
+  children?: ReactNode
   theme: ThemeName
   onThemeChange: (theme: ThemeName) => void
 }
@@ -50,7 +49,7 @@ function HorizonArt(): JSX.Element {
   )
 }
 
-function CalendarPreview({ theme, onThemeChange }: ThemeProps): JSX.Element {
+function CalendarPreview({ theme, onThemeChange, children }: ThemeProps): JSX.Element {
   return (
     <div className="marketing-product wrap">
       <a className="skip-calendar" href="#preview-themes">
@@ -62,7 +61,7 @@ function CalendarPreview({ theme, onThemeChange }: ThemeProps): JSX.Element {
           <i />
           <i />
         </div>
-        <Trial />
+        {children}
       </div>
       <div className="marketing-themes" id="preview-themes" tabIndex={-1}>
         <span>Try a theme</span>
@@ -162,7 +161,7 @@ export function Marketing(props: ThemeProps): JSX.Element {
         </div>
         <CalendarPreview {...props} />
         <Blocking />
-        <Showcase />
+        <Showcase live={Boolean(props.children)} />
         <Privacy />
       </main>
       <Setup />

@@ -10,7 +10,7 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL },
   webServer: {
-    command: `pnpm exec vite preview site --host 127.0.0.1 --port ${port} --strictPort`,
+    command: `pnpm preview:site --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
   },
 })

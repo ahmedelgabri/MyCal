@@ -126,6 +126,7 @@
   visibility: hidden;
 }
 .marketing-window {
+  height: 780px;
   outline: 6px solid #ffffff50;
   position: relative;
   overflow: hidden;
@@ -295,6 +296,27 @@
 }
 .marketing-data a {
   text-underline-offset: 4px;
+}
+
+/* Reserve space for the localized examples until the client has a locale and a time zone. */
+.marketing-feature:not(:has(.marketing-sample))::after {
+  content: '';
+  height: 420px;
+}
+.marketing-dates:not(:has(.marketing-sample))::after {
+  height: 338px;
+}
+@media (max-width: 720px) {
+  .marketing-window {
+    height: 490px;
+  }
+}
+@media (scripting: none) {
+  .marketing-product,
+  .marketing-feature::after,
+  .marketing-command button {
+    display: none;
+  }
 }
 
 /* Horizon */
