@@ -42,8 +42,9 @@ const NO_MATCH = 'no match'
 
 const READERS: ((text: string, today: Date, dayFirst: boolean) => Date | null | typeof NO_MATCH)[] = [
   (text, today) => {
-    const offset = { today: 0, tomorrow: 1, yesterday: -1 }[text]
-    return offset === undefined ? NO_MATCH : new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset)
+    const offsets = { today: 0, tomorrow: 1, yesterday: -1 }
+    if (!Object.hasOwn(offsets, text)) return NO_MATCH
+    return new Date(today.getFullYear(), today.getMonth(), today.getDate() + offsets[text as keyof typeof offsets])
   },
   // A weekday: the next one, today included. "next friday" is the Friday after that.
   (text, today) => {
