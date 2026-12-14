@@ -15,19 +15,21 @@ export function Sky({ hour, sun }: { hour: number; sun?: Sun }): JSX.Element {
       className="sky"
       aria-hidden="true"
       data-bright={sky.bright}
+      data-day={sky.day}
       style={
         {
           '--sky-top': sky.top,
+          '--sky-haze': sky.haze,
           '--sky-bottom': sky.bottom,
           '--sky-orb': sky.orb,
           '--sky-orb-x': `${sky.orbX}%`,
           '--sky-orb-y': `${sky.orbY}%`,
-          '--sky-orb-size': sky.day ? '120px 80px' : '9px 9px',
-          '--sky-orb-core': sky.day ? '0%' : '92%',
-          '--sky-orb-edge': sky.day ? '70%' : '100%',
           '--sky-stars': sky.stars,
         } as CSSProperties
       }
-    />
+    >
+      {!sky.day && <span className="sky-moon" />}
+      <span className="sky-clouds" />
+    </div>
   )
 }

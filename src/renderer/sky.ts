@@ -1,14 +1,15 @@
 import { DAY_MS } from './dates'
 /** What the sky behind the logo looks like at an hour of the day. */
 export interface Sky {
-  /** The sky's color at its top and near the horizon, and the color of the sun or the moon. */
+  /** Haze scatters light above the warmer band at the horizon. */
   top: string
+  haze: string
   bottom: string
   orb: string
   /** Where the sun or the moon stands, in percent of the sky's width and height. */
   orbX: number
   orbY: number
-  /** By day: the sun, a wide soft glow. At night: the moon, small with a crisp edge. */
+  /** The sun is above the horizon. */
   day: boolean
   /** How clear the stars are, from 0 for none to 1. */
   stars: number
@@ -16,22 +17,22 @@ export interface Sky {
   bright: boolean
 }
 
-/** The sky at an hour: top, horizon and orb. */
-type Hour = [hour: number, top: string, bottom: string, orb: string]
+type Hour = [hour: number, top: string, haze: string, bottom: string, orb: string]
 
-const MIDNIGHT: Hour = [0, '#0a0e2c', '#1c1a4d', '#cdd6ff']
+const MIDNIGHT: Hour = [0, '#060d23', '#112142', '#40517a', '#fffbe3']
 
 /** The sky at fixed hours. The hours between are mixed from their neighbors. */
 const AT: Hour[] = [
   MIDNIGHT,
-  [4.5, '#11143a', '#3a2a6a', '#cdd6ff'],
-  [6.5, '#3d4d9e', '#f3a27e', '#ffd3a6'],
-  [9, '#7db4ec', '#dcedfb', '#fff4c8'],
-  [13, '#5ea8ee', '#d2e8fb', '#ffffff'],
-  [17, '#6e9cd9', '#f8cf9c', '#ffc377'],
-  [19, '#3b3b88', '#ee8a6b', '#ffb07a'],
-  [21, '#141949', '#3b2b68', '#cdd6ff'],
-  [24, '#0a0e2c', '#1c1a4d', '#cdd6ff'],
+  [4.5, '#0d1333', '#222c56', '#645b8c', '#fffbe3'],
+  [6, '#162958', '#65679e', '#fd8863', '#ffbe75'],
+  [6.5, '#264784', '#9a96b8', '#ffa66c', '#ffd3a6'],
+  [9, '#3985cc', '#8bccf5', '#e3f0f8', '#fff4c8'],
+  [13, '#267bd0', '#66bcf4', '#dbecfb', '#ffffff'],
+  [17, '#3566a3', '#99b4d2', '#ffc16f', '#ffda94'],
+  [19.5, '#131e4e', '#6e4a86', '#fe6d42', '#ffb07a'],
+  [21, '#090f32', '#222555', '#825c86', '#fffbe3'],
+  [24, '#060d23', '#112142', '#40517a', '#fffbe3'],
 ]
 
 /**
@@ -82,22 +83,24 @@ export function skyAt(clockHour: number, sun: Sun = FIXED_SUN): Sky {
     1,
     AT.findIndex(([at]) => at >= hour),
   )
-  const [h0, top0, bottom0, orb0] = AT[after - 1] ?? MIDNIGHT
-  const [h1, top1, bottom1, orb1] = AT[after] ?? MIDNIGHT
+  const [h0, top0, haze0, bottom0, orb0] = AT[after - 1] ?? MIDNIGHT
+  const [h1, top1, haze1, bottom1, orb1] = AT[after] ?? MIDNIGHT
   const share = (hour - h0) / (h1 - h0 || 1)
-  const top = mixed(top0, top1, share)
+  const haze = mixed(haze0, haze1, share)
   const day = hour >= SUNRISE && hour <= SUNSET
   // The sun crosses from left to right and is highest in the middle; the moon stays in one place.
-  const across = day ? (hour - SUNRISE) / (SUNSET - SUNRISE) : 0.78
-  const [r = 0, g = 0, b = 0] = top
+  const across = (hour - SUNRISE) / (SUNSET - SUNRISE)
+  // The logo sits in the haze, not against the darker top edge.
+  const [r = 0, g = 0, b = 0] = haze
   return {
-    top: rgb(top),
+    top: rgb(mixed(top0, top1, share)),
+    haze: rgb(haze),
     bottom: rgb(mixed(bottom0, bottom1, share)),
     orb: rgb(mixed(orb0, orb1, share)),
-    orbX: 8 + across * 84,
-    orbY: day ? 62 - Math.sin(across * Math.PI) * 44 : 26,
+    orbX: day ? 10 + across * 80 : 84,
+    orbY: day ? 51 - Math.sin(across * Math.PI) * 39 : 20,
     day,
-    stars: Math.max(0, Math.min(1, hour < 12 ? (6.5 - hour) / 1.5 : (hour - 19) / 1.5)),
+    stars: Math.min(1, Math.max(0, SUNRISE - hour, hour - SUNSET) / 1.5),
     bright: (r * 299 + g * 587 + b * 114) / 1000 > BRIGHT_FROM,
   }
 }

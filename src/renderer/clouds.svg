@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="132" viewBox="0 0 460 132">
+  <filter id="clouds" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency=".014 .065" numOctaves="5" seed="7" stitchTiles="stitch"/>
+    <feComponentTransfer>
+      <feFuncA type="linear" slope="4" intercept="-2"/>
+    </feComponentTransfer>
+  </filter>
+  <rect width="460" height="132" filter="url(#clouds)"/>
+</svg>

@@ -612,7 +612,7 @@ export function SettingsForm({
               />
             </div>
           </SettingGroup>
-          <SettingGroup title="Sky" lead="At the top left of the window.">
+          <SettingGroup title="Sky" lead="Behind the MyCal logo.">
             <Toggle {...all} name="sky" />
             {all.settings.sky && <RealSunToggle {...all} {...noteFor('realSun')} />}
           </SettingGroup>
