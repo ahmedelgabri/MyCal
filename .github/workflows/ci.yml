@@ -28,8 +28,7 @@ jobs:
       app: ${{ steps.changes.outputs.app }}
       macos: ${{ steps.changes.outputs.macos }}
     steps:
-      # The macOS job is the costly one, and a change to the docs or to Storybook alone gives nothing to build
-      # or release.
+      # The macOS job is costly. A change to docs, the website or Storybook alone needs no app release.
       # `main` is compared with the last release and not with the push before: a run that was cancelled
       # made no release, so its commits still need one. When in doubt, the app is built. A branch with no
       # open pull request is only checked here.
@@ -40,10 +39,24 @@ jobs:
           GH_REPO: ${{ github.repository }}
           # A pull request's own last commit, not the merge commit GitHub makes for it.
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          # Files that cannot change the app: docs, top-level markdown, Storybook, unit tests, which this job
-          # runs, and the settings of the linters and the editor. Changes to e2e/ or bundled src/**/*.md still
-          # need the macOS job.
-          NOT_THE_APP: '^docs/|^[^/]+\.md$|^\.storybook/|\.stories\.tsx$|^\.github/workflows/storybook\.yml$|\.test\.ts$|^\.oxlintrc\.json$|^configs/oxlint/|^knip\.jsonc$|^\.jscpd\.json$|^\.nvim\.lua$'
+          # One pattern per line. Strip the final newline: an empty pattern matches every path.
+          # Keep the app's end-to-end tests, shared components and bundled Markdown in the macOS job.
+          NOT_THE_APP: |-
+            ^site/
+            ^e2e/[^/]+\.site\.ts$
+            ^playwright\.site\.config\.ts$
+            ^src/renderer/kit/window/story-data\.ts$
+            ^docs/
+            ^[^/]+\.md$
+            ^\.storybook/
+            \.stories\.tsx$
+            ^\.github/workflows/storybook\.yml$
+            \.test\.ts$
+            ^\.oxlintrc\.json$
+            ^configs/oxlint/
+            ^knip\.jsonc$
+            ^\.jscpd\.json$
+            ^\.nvim\.lua$
         run: |
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
             base="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty' || true)"
@@ -192,8 +205,7 @@ jobs:
 
   release:
     name: Publish the DMG
-    # Every push to main becomes a release, so testers can install without building. Other branches and
-    # pull requests are built and tested, never released.
+    # Only a successful app build on main publishes a release.
     if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
