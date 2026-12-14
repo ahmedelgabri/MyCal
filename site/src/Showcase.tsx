@@ -1,0 +1,108 @@
+import { useState, type JSX } from 'react'
+
+import { agendaFor } from '../../src/renderer/agenda'
+import { localDate, slotStart } from '../../src/renderer/editing'
+import { isDayFirst, parseDate } from '../../src/renderer/go-to-date'
+import { Key } from '../../src/renderer/kit/Chip'
+import { Segmented } from '../../src/renderer/kit/Choices'
+import { TextField } from '../../src/renderer/kit/Field'
+import { Glass } from '../../src/renderer/kit/icons'
+import { Agenda } from '../../src/renderer/kit/window/Agenda'
+import { MiniMonth } from '../../src/renderer/kit/window/MiniMonth'
+import { COLORS, MOCKUP_NOW, WEEK } from '../../src/renderer/kit/window/story-data'
+import { addDays } from '../../src/renderer/panning'
+import { DEFAULT_SETTINGS } from '../../src/renderer/settings'
+
+const times = ['09:00', '11:18', '15:45'].map((time) => ({ value: time, label: time }))
+const sources = {
+  isVisible: () => true,
+  orderOf: (id: string) => Object.keys(COLORS).indexOf(id),
+  colorOf: (id: string) => COLORS[id] ?? '#7b8494',
+}
+const nothing = (): undefined => undefined
+
+function AgendaPreview(): JSX.Element {
+  const [time, setTime] = useState('11:18')
+  const now = slotStart(localDate(MOCKUP_NOW), time)
+  const { next } = agendaFor(WEEK, now, { ...sources, showDeclined: false })
+  return (
+    <section className="marketing-feature marketing-agenda">
+      <h2>See what’s next.</h2>
+      <p>
+        Keep today’s agenda beside your week. Hide the sidebar and your next event stays in view, with a Join button for
+        calls.
+      </p>
+      <div className="marketing-sample">
+        <div className="marketing-time">
+          <span>Try a time</span>
+          <Segmented label="Preview time" value={time} onChange={setTime} options={times} />
+        </div>
+        <div aria-live="polite">
+          <span className="sr-only">
+            At {time}, the next event is {next?.title}.
+          </span>
+          {/* The sample meeting link must not open a real call. */}
+          <div className="marketing-schedule" inert>
+            <Agenda
+              events={WEEK}
+              now={now}
+              settings={{ ...DEFAULT_SETTINGS, sidebarMode: 'agenda' }}
+              sources={sources}
+              bar={null}
+              onOpen={nothing}
+              blockAction={() => ({ id: 'block', label: 'Block on…', run: nothing })}
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function DatePreview(): JSX.Element {
+  const [query, setQuery] = useState('next Friday')
+  const date = parseDate(query, MOCKUP_NOW, isDayFirst())
+  const pick = (day: Date): void => setQuery(localDate(day))
+  return (
+    <section className="marketing-feature marketing-dates">
+      <h2>Jump to a date.</h2>
+      <p>
+        In MyCal, press <Key>⌘</Key> <Key>K</Key> to open the command menu. Try “tomorrow” or “week 48” here, starting
+        from November 20.
+      </p>
+      <div className="marketing-sample">
+        <label className="marketing-search">
+          <Glass />
+          <TextField
+            aria-label="Try a date"
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            placeholder="Enter a date"
+            autoComplete="off"
+          />
+        </label>
+        <output>
+          {date ? date.toLocaleDateString(undefined, { dateStyle: 'full' }) : 'Try a date like “27 Nov”.'}
+        </output>
+        <MiniMonth
+          month={date ?? MOCKUP_NOW}
+          highlighted={date && { start: date, end: addDays(date, 1) }}
+          weekStart={DEFAULT_SETTINGS.weekStart}
+          showWeekNumbers
+          onMonth={pick}
+          onPick={pick}
+        />
+      </div>
+    </section>
+  )
+}
+
+export function Showcase(): JSX.Element {
+  return (
+    <div className="marketing-features wrap">
+      <AgendaPreview />
+      <DatePreview />
+    </div>
+  )
+}

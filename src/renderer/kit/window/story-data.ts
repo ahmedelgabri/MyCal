@@ -159,6 +159,38 @@ export const WEEK: CalendarEvent[] = [
   allDay(21, 1, 'Mo’s birthday', VIOLET),
 ]
 
+/** The site opens on WEEK, but visitors can step back or forward without reaching an empty grid. */
+export const THREE_WEEKS: CalendarEvent[] = [
+  ...[9, 10, 11, 12, 13, 23, 24, 25, 26, 27].map((day) => timed({ day, ...STANDUP })),
+  timed({ day: 9, from: 11, to: 12, title: 'Project kickoff', color: GREEN }),
+  timed({ day: 9, from: 15, to: 16.5, title: 'Sketching', color: GREY, more: free }),
+  timed({ day: 10, from: 12, to: 13, title: 'Lunch with Maya', color: VIOLET }),
+  timed({ day: 10, from: 15, to: 16, title: 'User interviews', color: BLUE }),
+  timed({ day: 11, from: 10.5, to: 12, title: 'Prototype review', color: GREEN }),
+  timed({ day: 11, from: 16, to: 17, title: 'Bike repair', color: RED }),
+  timed({ day: 12, from: 13.5, to: 14.5, title: 'One to one', color: BLUE }),
+  timed({ day: 12, from: 17, to: 18, title: 'Daycare pickup', color: VIOLET }),
+  timed({ day: 13, from: 12, to: 13, title: 'Team lunch', color: GREEN }),
+  timed({ day: 13, from: 16, to: 16.75, title: 'Friday demo', color: GREEN }),
+  allDay(14, 2, 'Design conference', BLUE),
+  timed({ day: 14, from: 11, to: 12, title: 'Opening talk', color: GREEN }),
+  timed({ day: 15, from: 14, to: 16, title: 'Type workshop', color: GREY }),
+  ...WEEK,
+  timed({ day: 23, from: 10.5, to: 12, title: 'Launch checklist', color: BLUE }),
+  timed({ day: 23, from: 14, to: 15, title: 'Piano lesson', color: RED }),
+  timed({ day: 24, from: 11, to: 12.5, title: 'Writing time', color: GREY, more: free }),
+  timed({ day: 24, from: 14, to: 15, title: 'Design review', color: GREEN }),
+  allDay(25, 1, 'Launch day', GREEN),
+  timed({ day: 25, from: 12, to: 13, title: 'Go live', color: BLUE }),
+  timed({ day: 25, from: 15.5, to: 17, title: 'Team photos', color: GREEN }),
+  timed({ day: 26, from: 11, to: 12, title: 'Customer feedback', color: BLUE }),
+  timed({ day: 26, from: 17, to: 18, title: 'Daycare pickup', color: VIOLET }),
+  timed({ day: 27, from: 13, to: 14, title: 'Launch retro', color: GREEN }),
+  timed({ day: 27, from: 16, to: 16.75, title: 'Friday demo', color: GREEN }),
+  timed({ day: 28, from: 10, to: 12, title: 'Farmers market', color: RED }),
+  timed({ day: 29, from: 12, to: 14, title: 'Family lunch', color: VIOLET }),
+]
+
 /** The days of "Events at the same time", each with a case of events over each other. */
 export const STACKS: CalendarEvent[] = [
   timed({ day: 20, from: 8.25, to: 9.25, title: 'Standup', color: BLUE }),

@@ -1,0 +1,551 @@
+.marketing {
+  --paper: light-dark(#f8f9fa, #0d1627);
+  --ink: light-dark(#0d223e, #f8f7ff);
+  --rule: color-mix(in srgb, var(--ink) 20%, transparent);
+  --logo-land: currentColor;
+  --logo-sun: currentColor;
+  position: relative;
+  isolation: isolate;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    16px/1.5 'Inter Variable',
+    sans-serif;
+  overflow: clip;
+}
+.marketing .wrap {
+  width: min(1120px, 89%);
+  margin-inline: auto;
+}
+.marketing-nav,
+.marketing-nav a,
+.marketing-brand,
+.marketing-themes {
+  display: flex;
+  align-items: center;
+}
+.marketing-nav {
+  height: 84px;
+  gap: 32px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.marketing-nav a {
+  color: inherit;
+  text-decoration: none;
+  gap: 5px;
+}
+.marketing-nav .marketing-brand {
+  margin-right: auto;
+  gap: 10px;
+  font-size: 23px;
+  font-weight: 710;
+  letter-spacing: -0.05em;
+}
+.marketing-brand svg {
+  width: 32px;
+  height: 32px;
+}
+.marketing-nav a:hover,
+.marketing-foot a:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.marketing-intro h1,
+.marketing-feature > h2,
+.marketing-pair h2,
+.marketing-foot h2 {
+  margin: 0;
+  text-wrap: balance;
+  font-weight: 630;
+  line-height: 1;
+  letter-spacing: -0.059em;
+}
+.marketing-pair h2,
+.marketing-foot h2 {
+  font-size: clamp(38px, 4vw, 55px);
+}
+.marketing-lede {
+  font-size: clamp(17px, 1.42vw, 20px);
+  line-height: 1.5;
+  letter-spacing: -0.022em;
+  max-width: 44ch;
+  text-wrap: pretty;
+  margin: 24px 0 32px;
+}
+.marketing-product,
+.marketing-sample,
+.marketing-demo {
+  font: 13px/1.4 var(--mc-font);
+  color: var(--mc-text);
+  --logo-land: var(--mc-logo-land);
+  --logo-sun: var(--mc-logo-sun);
+}
+.marketing-window {
+  outline: 6px solid #ffffff50;
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--mc-canvas);
+  box-shadow:
+    0 0 0 1px #28364d22,
+    0 6px 20px #1a284418,
+    0 32px 70px -24px #08153442;
+}
+.marketing-lights {
+  position: absolute;
+  display: flex;
+  gap: 7px;
+  top: 20px;
+  left: 18px;
+  z-index: 2;
+  pointer-events: none;
+}
+.marketing-lights i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ff6058;
+  border: 1px solid #0001;
+}
+.marketing-lights i:nth-child(2) {
+  background: #ffbd44;
+}
+.marketing-lights i:nth-child(3) {
+  background: #28c840;
+}
+.marketing-themes {
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin-top: 30px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.marketing-themes button,
+.marketing-sample button,
+.marketing-demo button {
+  cursor: pointer;
+}
+.marketing-pair,
+.marketing-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10%;
+  align-items: center;
+}
+.marketing-pair {
+  padding-block: 112px;
+}
+.marketing-pair .marketing-demo {
+  width: min(100%, 472px);
+  justify-self: center;
+}
+.marketing-foot {
+  border-top: 1px solid var(--rule);
+  padding-block: 72px;
+  font-size: 15px;
+}
+.marketing-data a,
+.marketing-foot a {
+  color: inherit;
+  text-decoration: underline;
+}
+.marketing-foot p + p {
+  margin-top: 12px;
+}
+
+.marketing-features {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.marketing-feature {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 28px;
+  padding: clamp(32px, 4vw, 56px) clamp(20px, 3vw, 40px);
+  text-align: center;
+}
+.marketing-agenda {
+  background: linear-gradient(160deg, light-dark(#fff0dd, #362634), light-dark(#f7c8b3, #764554));
+}
+.marketing-dates {
+  background: linear-gradient(160deg, light-dark(#e3f2ff, #142945), light-dark(#b6d5f0, #354f7b));
+}
+.marketing-feature > h2 {
+  font-size: clamp(34px, 3.1vw, 44px);
+}
+.marketing-feature > p,
+.marketing-data {
+  font-size: clamp(16px, 1.3vw, 18px);
+  letter-spacing: -0.015em;
+  text-wrap: pretty;
+}
+.marketing-feature > p {
+  margin: 16px 0 32px;
+  max-width: 39ch;
+}
+.marketing-feature kbd {
+  vertical-align: 2px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 2px var(--rule);
+}
+.marketing-sample {
+  width: min(100%, 326px);
+  margin-block: auto;
+  padding: 16px;
+  text-align: left;
+  border-radius: 16px;
+  background: var(--mc-side);
+  box-shadow:
+    0 0 0 1px #18254c12,
+    0 16px 40px -12px #11234740;
+}
+.marketing-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-weight: 500;
+  margin-bottom: 14px;
+}
+.marketing-schedule {
+  display: grid;
+  gap: 12px;
+}
+.marketing-search {
+  display: flex;
+  position: relative;
+  align-items: center;
+}
+.marketing-search svg {
+  position: absolute;
+  left: 10px;
+  color: var(--mc-text-2);
+}
+.marketing-search input {
+  height: 38px;
+  padding-left: 34px;
+  font-size: 15px;
+}
+.marketing-sample output {
+  display: block;
+  padding: 12px 4px 16px;
+  color: var(--mc-text-2);
+}
+.marketing-sample .mini-day.is-in-range {
+  border-radius: var(--mc-r-m);
+  background: var(--mc-accent);
+  color: var(--mc-on-accent);
+}
+.marketing-sample .mini-day.is-in-range::before {
+  content: none;
+}
+.marketing-data {
+  display: grid;
+  gap: 16px;
+}
+.marketing-data a {
+  text-underline-offset: 4px;
+}
+
+/* Horizon */
+.horizon-art {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 850px;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    light-dark(#96c3ea, #071430),
+    light-dark(#c8e3f7, #1f3666) 25%,
+    light-dark(#ffebd4, #503e65) 50%,
+    light-dark(#ffd9b8, #724d69) 62%,
+    light-dark(#ffc495, #db8873) 69%,
+    var(--paper)
+  );
+}
+.horizon-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 170 170' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.87' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23n)' d='M0 0h170v170H0z'/%3E%3C/svg%3E");
+  background-size: 170px;
+  opacity: 0.14;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+.horizon-art::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 52% 42% at 81% 51%, light-dark(#fff29f99, #ffab7155), transparent),
+    radial-gradient(ellipse 32% 6% at 5% 35%, #fff4, transparent),
+    radial-gradient(ellipse 27% 4% at 9% 37%, #fff3, transparent);
+}
+.horizon-sun {
+  position: absolute;
+  left: 82%;
+  top: 46%;
+  translate: -50% -50%;
+  width: clamp(76px, 8vw, 130px);
+  aspect-ratio: 1;
+  border-radius: 100%;
+  background: light-dark(#fffde6, #ffc67a);
+  box-shadow:
+    0 0 24px #ffefadbb,
+    0 0 80px 28px #ffcc8155;
+}
+.horizon-art .horizon-hills {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 53%;
+  stroke: none;
+  mask-image: linear-gradient(black 40%, transparent 99%);
+}
+.horizon-hills path:nth-child(1) {
+  fill: light-dark(#d0a6a3, #76527b);
+}
+.horizon-hills path:nth-child(2) {
+  fill: light-dark(#a890a4, #4d4066);
+}
+.horizon-hills path:nth-child(3) {
+  fill: light-dark(#727f9a, #2e3053);
+}
+.horizon-hills path:nth-child(4) {
+  fill: light-dark(#446486, #121d37);
+}
+.horizon-art .horizon-birds {
+  position: absolute;
+  width: 118px;
+  height: auto;
+  left: 11%;
+  top: 36%;
+  stroke: var(--ink);
+  opacity: 0.74;
+  stroke-width: 1.7;
+}
+.marketing-intro {
+  text-align: center;
+  padding: 55px 0 54px;
+}
+.marketing-intro h1 {
+  font-size: clamp(58px, 6.65vw, 96px);
+  letter-spacing: -0.072em;
+  line-height: 0.98;
+}
+.marketing-intro p {
+  margin-inline: auto;
+  max-width: 49ch;
+  text-wrap: balance;
+}
+.marketing-command {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 10px 8px 20px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--paper);
+  text-align: left;
+}
+.marketing-command button {
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+}
+.marketing-command button:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.marketing-command button svg {
+  width: 18px;
+  height: 18px;
+}
+.marketing-intro .marketing-command {
+  margin-inline: auto;
+  box-shadow: 0 6px 16px #0e34551a;
+}
+.marketing-requirements {
+  margin-top: 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.marketing-commands {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+@media (max-width: 1020px) {
+  .marketing .wrap {
+    width: 92%;
+  }
+  .marketing-pair,
+  .marketing-foot {
+    gap: 5%;
+  }
+  .horizon-art .horizon-birds {
+    left: 4%;
+    width: 86px;
+  }
+  .horizon-sun {
+    left: 88%;
+  }
+}
+@media (max-width: 800px) {
+  .marketing .wrap {
+    width: min(90%, 620px);
+  }
+  .marketing-nav {
+    height: 68px;
+    gap: 20px;
+    font-size: 13px;
+  }
+  .marketing-nav .marketing-brand {
+    font-size: 20px;
+    gap: 8px;
+  }
+  .marketing-nav .marketing-brand svg {
+    width: 26px;
+    height: 26px;
+  }
+  .marketing-features {
+    grid-template-columns: 1fr;
+  }
+  .marketing-nav a:nth-child(3) {
+    display: none;
+  }
+  .marketing-pair,
+  .marketing-foot {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding-block: 58px;
+  }
+  .marketing-lede {
+    font-size: 17px;
+    margin: 18px 0 24px;
+  }
+  .marketing-themes {
+    gap: 12px;
+    margin-top: 24px;
+  }
+  .marketing-intro {
+    padding: 56px 0 96px;
+  }
+  .marketing-intro h1 {
+    font-size: clamp(37px, 10.45vw, 65px);
+  }
+  .horizon-art {
+    height: 715px;
+  }
+  .horizon-art .horizon-hills {
+    height: 40%;
+  }
+  .horizon-art .horizon-birds {
+    width: 70px;
+    top: 56%;
+    left: 10%;
+  }
+  .horizon-sun {
+    width: 58px;
+    top: 60%;
+    left: 81%;
+  }
+}
+/* Storybook positions event details beside the event. The embedded window may have no space on either side. */
+@media (max-width: 920px) {
+  .marketing-window .app > :has([role='dialog']) {
+    inset: 50% auto auto 50% !important;
+    translate: -50% -50%;
+  }
+  .marketing-window [role='dialog'] {
+    max-width: 87vw;
+    max-height: 440px;
+  }
+}
+@media (max-width: 500px) {
+  .marketing-feature {
+    padding-inline: 12px;
+  }
+  .marketing-feature > p {
+    padding-inline: 8px;
+    margin-bottom: 24px;
+  }
+  .marketing-time {
+    justify-content: center;
+  }
+  .marketing-lights,
+  .marketing-window .title span {
+    display: none;
+  }
+  .marketing-window .app .topbar {
+    padding-inline: 10px;
+  }
+  .marketing-window .view-list {
+    white-space: nowrap;
+  }
+  .marketing-themes {
+    flex-direction: column;
+  }
+  .marketing-demo figure {
+    font-size: 12px;
+  }
+  .marketing-window .topbar > .sky {
+    max-width: 100%;
+  }
+  .marketing-demo figure .ev-time {
+    font-size: 11px;
+  }
+  .marketing-demo figure .h-9 {
+    gap: 4px;
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .marketing-demo figure .h-10 {
+    font-size: 12px;
+  }
+  .marketing-intro {
+    padding-top: 45px;
+    padding-bottom: 96px;
+  }
+  .marketing-command {
+    padding: 6px 6px 6px 12px;
+    gap: 4px;
+  }
+  .marketing-command code,
+  .marketing-requirements {
+    font-size: 12px;
+    letter-spacing: -0.025em;
+  }
+}
+@media (max-width: 375px) {
+  .marketing-window .view-list {
+    display: none;
+  }
+  .marketing-intro {
+    padding-bottom: 86px;
+  }
+  .horizon-sun {
+    top: 62%;
+  }
+  .marketing-demo figure .h-10 > span:first-child {
+    display: none;
+  }
+  .marketing-demo figure .h-9 > span:last-child {
+    display: none;
+  }
+  .marketing-demo figure .ev-time {
+    font-size: 10px;
+  }
+}
