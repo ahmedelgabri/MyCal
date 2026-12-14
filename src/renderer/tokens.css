@@ -116,6 +116,8 @@
   --mc-sky-width: var(--sidebar-width);
   /* Whether the hidden sidebar needs a sky in the corner of the top bar. */
   --mc-sky-corner: block;
+  /* A solid toolbar can use its own foreground instead of following the sky. */
+  --mc-sky-corner-text: initial;
   /* What is written on the sky: on a dark one, and on a bright one. */
   --mc-on-sky: #ffffff;
   --mc-on-bright-sky: light-dark(#16203a, #ffffff);

@@ -282,6 +282,11 @@ button.sync-status:hover {
   -webkit-app-region: drag;
 }
 
+/* Electron applies the toolbar’s drag region after the sidebar’s, even behind the revealed toggle. */
+.is-sidebar-peeking .topbar {
+  -webkit-app-region: initial;
+}
+
 .topbar button {
   -webkit-app-region: no-drag;
 }
@@ -748,6 +753,11 @@ a:not([class]) {
   -webkit-app-region: no-drag;
 }
 
+.app:not(.is-sidebar-right) .topbar .sidebar-toggle {
+  margin-left: 0;
+  color: var(--mc-sky-corner-text, var(--text));
+}
+
 .app:not(.is-sidebar-right) .sidebar-toggle svg {
   transform: scaleX(-1);
 }
@@ -883,6 +893,7 @@ a:not([class]) {
  * hidden sidebar that slides in stands on its own ground, with no sky behind it.
  */
 .app:not(.is-sidebar-peeking):has(> .sky) .sidebar :is(.logo, .sidebar-toggle),
+.app:not(.is-sidebar-right) .topbar:has(> .sky) .sidebar-toggle,
 .topbar:has(> .sky) .logo {
   --text: var(--mc-on-sky);
   --logo-land: var(--mc-logo-land-on-sky, var(--text));
@@ -890,6 +901,7 @@ a:not([class]) {
 }
 
 .app:not(.is-sidebar-peeking):has(> .sky[data-bright='true']) .sidebar :is(.logo, .sidebar-toggle),
+.app:not(.is-sidebar-right) .topbar:has(> .sky[data-bright='true']) .sidebar-toggle,
 .topbar:has(> .sky[data-bright='true']) .logo {
   --text: var(--mc-on-bright-sky);
 }

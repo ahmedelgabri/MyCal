@@ -358,9 +358,11 @@ export function StoryWindow({
   const listProps = useStoryListProps()
   const root = useRef<HTMLDivElement>(null)
   const [sidebarHidden, setSidebarHidden] = useState(bare)
+  const right = (side ?? look.sidebar) === 'right'
   const noSidebar = sidebarHidden || narrow
   const sidebar = useSidebarLayout({
     hidden: noSidebar,
+    right,
     narrow,
     shortcuts: {},
     onToggle: () => setSidebarHidden(!sidebarHidden),
@@ -380,11 +382,7 @@ export function StoryWindow({
   const colorOf = (id: string): string => setup.colors[id] ?? '#7b8494'
   const isVisible = (id: string): boolean => !shownHidden.includes(id)
   return (
-    <div
-      ref={root}
-      className={cn('app', (side ?? look.sidebar) === 'right' && 'is-sidebar-right', noSidebar && 'is-sidebar-hidden')}
-      style={size}
-    >
+    <div ref={root} className={cn('app', right && 'is-sidebar-right', noSidebar && 'is-sidebar-hidden')} style={size}>
       {sky}
       <aside className="sidebar" inert={sidebar.offscreen}>
         {sidebar.header}
@@ -450,9 +448,9 @@ export function StoryWindow({
       <main className="main">
         <header className="topbar">
           {noSidebar && sky}
-          {sidebar.mark}
+          {sidebar.toolbarStart}
           <Bar calendar={calendar} narrow={narrow} />
-          {sidebar.restore}
+          {sidebar.toolbarEnd}
         </header>
         {sidebar.upNextBar}
         {calendar.view}

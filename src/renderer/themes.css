@@ -153,6 +153,7 @@
   --mc-side-line: transparent;
   --mc-sky-width: 100%;
   --mc-sky-corner: none;
+  --mc-sky-corner-text: var(--mc-text);
   --mc-ev-bar-w: 0px;
   --mc-ev-lead: 0px;
   --mc-off-hours: color-mix(in srgb, var(--mc-canvas) 55%, transparent);

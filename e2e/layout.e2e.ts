@@ -1,4 +1,15 @@
-import { boxOf, calendarEvents, eventDetails, expect, GRID, sidebar, signIn, test } from './app'
+import {
+  boxOf,
+  calendarEvents,
+  clickMenuItem,
+  eventDetails,
+  expect,
+  GRID,
+  settingsAt,
+  sidebar,
+  signIn,
+  test,
+} from './app'
 
 test('moves Up next and the sidebar toggle to the calendar when the sidebar is hidden', async ({ page }) => {
   await page.clock.setFixedTime(new Date(new Date().setHours(9, 0, 0, 0)))
@@ -17,6 +28,39 @@ test('moves Up next and the sidebar toggle to the calendar when the sidebar is h
   await expect(side.getByRole('region', { name: 'Up next' })).toContainText('Standup')
   await expect(upNext).toHaveCount(1)
 })
+
+for (const position of ['Left', 'Right']) {
+  test(`restores the sidebar on the ${position.toLowerCase()} and pins it from the edge`, async ({ app, page }) => {
+    await clickMenuItem(app, 'settings')
+    const layout = await settingsAt(page, 'Layout')
+    await layout.getByRole('radio', { name: position, exact: true }).click()
+    await page.keyboard.press('Escape')
+
+    const side = sidebar(page)
+    const toggle = side.getByRole('button', { name: 'Toggle sidebar' })
+    await toggle.click()
+    const main = page.getByRole('main')
+    const restore = main.getByRole('button', { name: 'Toggle sidebar' })
+    await expect(page.locator('.sidebar')).not.toBeInViewport()
+    await expect(restore).toBeInViewport({ ratio: 1 })
+    const width = await page.evaluate(() => window.innerWidth)
+    expect((await boxOf(restore)).x < width / 2).toBe(position === 'Left')
+    const grid = page.locator(GRID)
+    const before = await boxOf(grid)
+
+    await page.locator('#sidebar-edge').hover()
+    await expect(side).toBeInViewport({ ratio: 1 })
+    expect(await boxOf(grid)).toEqual(before)
+    // Playwright's click bypasses the native window drag region, even if it covers the button.
+    const toolbar = page.locator('#topbar')
+    await expect(toolbar).not.toHaveCSS('app-region', 'drag')
+    await toggle.click()
+    await grid.hover()
+    await expect(side).toBeInViewport({ ratio: 1 })
+    await expect(toolbar).toHaveCSS('app-region', 'drag')
+    await expect.poll(async () => (await boxOf(grid)).width).toBeLessThan(before.width)
+  })
+}
 
 test('opens an event from the agenda and remembers the sidebar mode', async ({ page }) => {
   await signIn(page)

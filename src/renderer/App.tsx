@@ -242,6 +242,7 @@ export function App(props: Props): JSX.Element {
   const { EventPopover } = props
   const sidebar = useSidebarLayout({
     hidden: sidebarHidden,
+    right,
     narrow,
     peeking,
     shortcuts: all.shortcuts,
@@ -299,9 +300,9 @@ export function App(props: Props): JSX.Element {
           <header className="topbar" id="topbar">
             {/* With no sidebar, the sky and the mark move to the corner of the top bar, by the window buttons. */}
             {sidebarHidden && all.sky && <Sky hour={hour} sun={sun} />}
-            {sidebar.mark}
+            {sidebar.toolbarStart}
             <TopBar {...props.topBar} settings={settings} narrow={narrow} />
-            {sidebar.restore}
+            {sidebar.toolbarEnd}
           </header>
           {sidebar.upNextBar}
           <UpdateBanner settings={settings} />

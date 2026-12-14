@@ -31,12 +31,14 @@ function SidebarToggle({
 /** Peeking brings the toggle back into reach, but leaves Up next in place so the grid doesn't jump. */
 export function useSidebarLayout({
   hidden,
+  right,
   narrow,
   peeking = false,
   shortcuts,
   onToggle,
 }: {
   hidden: boolean
+  right: boolean
   narrow: boolean
   peeking?: boolean
   shortcuts: Settings['shortcuts']
@@ -44,14 +46,15 @@ export function useSidebarLayout({
 }): {
   offscreen: boolean
   header: JSX.Element
-  mark: JSX.Element
-  restore: JSX.Element
+  toolbarStart: JSX.Element
+  toolbarEnd: JSX.Element | null
   upNextTarget: HTMLDivElement | null
   upNextBar: JSX.Element
 } {
   const [bar, setBar] = useState<HTMLDivElement | null>(null)
   const offscreen = hidden && !peeking
   const toggle = narrow ? null : <SidebarToggle shortcuts={shortcuts} onToggle={onToggle} />
+  const restore = <div className="topbar-slot w-9 shrink-0 overflow-clip empty:w-0">{offscreen && toggle}</div>
   return {
     offscreen,
     header: (
@@ -60,8 +63,13 @@ export function useSidebarLayout({
         {!offscreen && toggle}
       </div>
     ),
-    mark: <div className="topbar-slot w-[30px] shrink-0 overflow-clip empty:w-0">{hidden && <Logo markOnly />}</div>,
-    restore: <div className="topbar-slot w-9 shrink-0 overflow-clip empty:w-0">{offscreen && toggle}</div>,
+    toolbarStart: (
+      <>
+        {!right && restore}
+        <div className="topbar-slot w-[30px] shrink-0 overflow-clip empty:w-0">{hidden && <Logo markOnly />}</div>
+      </>
+    ),
+    toolbarEnd: right ? restore : null,
     upNextTarget: hidden ? bar : null,
     upNextBar: (
       <div
