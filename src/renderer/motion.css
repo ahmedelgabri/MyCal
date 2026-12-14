@@ -14,6 +14,30 @@
   --mc-k: 0.55;
 }
 
+.app {
+  --panel-time: calc(min(120ms, var(--mc-d-move)) * var(--mc-k));
+}
+
+.app > .sidebar,
+.app > .main {
+  transition: margin var(--panel-time) ease-out;
+}
+
+/* Keep the peek above the calendar until it has cleared the edge. */
+.app > .sidebar[inert] {
+  transition:
+    margin var(--panel-time) ease-out,
+    z-index 0s var(--panel-time) allow-discrete;
+}
+
+.app > .main > .topbar {
+  transition: padding-left var(--panel-time) ease-out;
+}
+
+.topbar-slot {
+  transition: width var(--panel-time) ease-out;
+}
+
 /* Something that turns while MyCal waits. */
 .mc-turn {
   animation: mc-turn 0.9s linear infinite;

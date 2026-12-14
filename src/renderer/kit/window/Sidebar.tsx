@@ -1,0 +1,62 @@
+import type { JSX } from 'react'
+
+import type { Settings } from '../../settings'
+import { displayKey, resolveShortcuts } from '../../shortcut-keys'
+import { Logo } from './Logo'
+
+function SidebarToggle({
+  shortcuts,
+  onToggle,
+}: {
+  shortcuts: Settings['shortcuts']
+  onToggle: () => void
+}): JSX.Element {
+  const key = resolveShortcuts(shortcuts).toggleSidebar
+  return (
+    <button
+      type="button"
+      className="icon sidebar-toggle"
+      id="sidebar-toggle"
+      title={key === '' ? 'Toggle sidebar' : `Toggle sidebar (${displayKey(key)})`}
+      aria-label="Toggle sidebar"
+      onClick={onToggle}
+    >
+      <svg viewBox="0 0 16 16">
+        <path d="M2.5 3.5h11v9h-11zM10 3.5v9" />
+      </svg>
+    </button>
+  )
+}
+
+export function useSidebarLayout({
+  hidden,
+  narrow,
+  peeking = false,
+  shortcuts,
+  onToggle,
+}: {
+  hidden: boolean
+  narrow: boolean
+  peeking?: boolean
+  shortcuts: Settings['shortcuts']
+  onToggle: () => void
+}): {
+  offscreen: boolean
+  header: JSX.Element
+  mark: JSX.Element
+  restore: JSX.Element
+} {
+  const offscreen = hidden && !peeking
+  const toggle = narrow ? null : <SidebarToggle shortcuts={shortcuts} onToggle={onToggle} />
+  return {
+    offscreen,
+    header: (
+      <div className="sidebar-drag">
+        <Logo />
+        {!offscreen && toggle}
+      </div>
+    ),
+    mark: <div className="topbar-slot w-[30px] shrink-0 overflow-clip empty:w-0">{hidden && <Logo markOnly />}</div>,
+    restore: <div className="topbar-slot w-9 shrink-0 overflow-clip empty:w-0">{offscreen && toggle}</div>,
+  }
+}

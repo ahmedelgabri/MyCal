@@ -10,7 +10,7 @@ import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
 import { listen, useScoped, mediaMatches, clock, narrowWindow, nextFrame, reported } from './dom-effects'
 import { Toast, ToastButton } from './kit/Notice'
-import { Logo } from './kit/window/Logo'
+import { useSidebarLayout } from './kit/window/Sidebar'
 import { Sky } from './kit/window/Sky'
 import { useMenuPointer } from './Menu'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
@@ -36,6 +36,7 @@ interface Props {
   settings: SettingsStore
   /** A hidden sidebar that is showing because the pointer reached the window's edge. */
   sidebarPeeking: Atom.Writable<boolean>
+  onToggleSidebar: () => void
   toast: Atom.Atom<ToastState>
   miniMonth: MiniMonthState
   onPickDate: (date: Date) => void
@@ -238,6 +239,13 @@ export function App(props: Props): JSX.Element {
   useMenuPointer()
   useFileDrop(props.onDropFile)
   const { EventPopover } = props
+  const sidebar = useSidebarLayout({
+    hidden: sidebarHidden,
+    narrow,
+    peeking,
+    shortcuts: all.shortcuts,
+    onToggle: props.onToggleSidebar,
+  })
 
   return (
     <>
@@ -245,6 +253,7 @@ export function App(props: Props): JSX.Element {
         {all.sky && <Sky hour={hour} sun={sun} />}
         <aside
           className="sidebar"
+          inert={sidebar.offscreen}
           onContextMenu={(e) => {
             const row = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-source-id]') : null
             const sourceId = row?.dataset['sourceId']
@@ -253,9 +262,7 @@ export function App(props: Props): JSX.Element {
             props.onCalendarMenu(sourceId, row.getBoundingClientRect())
           }}
         >
-          <div className="sidebar-drag">
-            <Logo />
-          </div>
+          {sidebar.header}
           <section className="mini" id="mini" aria-label="Month overview">
             <MiniMonth state={props.miniMonth} settings={settings} onPick={props.onPickDate} />
           </section>
@@ -278,8 +285,9 @@ export function App(props: Props): JSX.Element {
           <header className="topbar" id="topbar">
             {/* With no sidebar, the sky and the mark move to the corner of the top bar, by the window buttons. */}
             {sidebarHidden && all.sky && <Sky hour={hour} sun={sun} />}
-            {sidebarHidden && <Logo markOnly />}
+            {sidebar.mark}
             <TopBar {...props.topBar} settings={settings} narrow={narrow} />
+            {sidebar.restore}
           </header>
           <UpdateBanner settings={settings} />
           <SignedOutBanner onSignIn={props.onSignInAgain} />

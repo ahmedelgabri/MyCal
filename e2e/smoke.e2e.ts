@@ -9,6 +9,17 @@ test('shows events from a signed-in Google account', async ({ page }) => {
   await expect(calendarEvents(page, 'Lunch')).toBeVisible()
 })
 
+test('opens commands and the new event editor from the toolbar', async ({ page }) => {
+  await signIn(page)
+  await page.getByRole('button', { name: 'Command menu' }).click()
+  const commands = page.getByRole('dialog', { name: 'Command menu' })
+  await expect(commands).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(commands).toBeHidden()
+  await page.getByRole('button', { name: 'New event' }).click()
+  await expect(page.getByRole('dialog', { name: 'New event' })).toBeVisible()
+})
+
 test('reopens after closing to the menu bar with saved window bounds', async ({ app, launchApp, page }) => {
   await page.waitForLoadState()
   const stateFile = path.join(

@@ -166,8 +166,13 @@ const openSettingsLazy = (): void => {
   )
 }
 
-calendar.onOpenSettings(openSettingsLazy)
-calendar.onOpenCommandMenu(() => {
+// Match the command menu: one hour, starting at the next full hour.
+function newEvent(now: Date): void {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1)
+  run(actions.create(start, new Date(start.getTime() + 60 * 60 * 1000), false))
+}
+
+function showCommands(): void {
   const keys = resolveShortcuts(settings.get().shortcuts)
   const now = new Date()
   run(
@@ -186,11 +191,7 @@ calendar.onOpenCommandMenu(() => {
             showView: (name) => {
               view.changeView(name)
             },
-            newEvent: () => {
-              // The next full hour, for one hour.
-              const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1)
-              run(actions.create(start, new Date(start.getTime() + 60 * 60 * 1000), false))
-            },
+            newEvent: () => newEvent(now),
             openSettings: openSettingsLazy,
             toggleSidebar,
             refresh: () => {
@@ -208,7 +209,9 @@ calendar.onOpenCommandMenu(() => {
       ),
     ),
   )
-})
+}
+calendar.onOpenSettings(openSettingsLazy)
+calendar.onOpenCommandMenu(showCommands)
 
 const popover = createEventPopover({
   use24Hour: () => settings.get().use24Hour,
@@ -490,6 +493,7 @@ flushSync(() => {
         connection={connection}
         settings={settings}
         sidebarPeeking={sidebarPeeking}
+        onToggleSidebar={toggleSidebar}
         toast={toastState}
         miniMonth={mini}
         onPickDate={(date) => {
@@ -560,7 +564,8 @@ flushSync(() => {
           onView: (name) => {
             view.changeView(name)
           },
-          onToggleSidebar: toggleSidebar,
+          onCommandMenu: showCommands,
+          onNewEvent: () => newEvent(new Date()),
         }}
       />
     </RegistryContext>,

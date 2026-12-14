@@ -10,7 +10,7 @@ export type { ShownDates } from './kit/window/TopBar'
 
 export interface TopBarProps extends Pick<
   ViewProps,
-  'onToday' | 'onPrevious' | 'onNext' | 'onView' | 'onToggleSidebar'
+  'onToday' | 'onPrevious' | 'onNext' | 'onView' | 'onCommandMenu' | 'onNewEvent'
 > {
   dates: Atom.Atom<ShownDates | null>
   settings: SettingsStore

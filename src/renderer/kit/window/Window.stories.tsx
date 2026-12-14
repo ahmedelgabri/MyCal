@@ -14,7 +14,14 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const nothing = (): undefined => undefined
-const ON = { onToday: nothing, onPrevious: nothing, onNext: nothing, onView: nothing, onToggleSidebar: nothing }
+const ON = {
+  onToday: nothing,
+  onPrevious: nothing,
+  onNext: nothing,
+  onView: nothing,
+  onCommandMenu: nothing,
+  onNewEvent: nothing,
+}
 
 const WEEK: ShownDates = {
   type: 'timeGridWeek',

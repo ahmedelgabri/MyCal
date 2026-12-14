@@ -28,8 +28,8 @@ import { BlockForm } from '../forms/SmallForms'
 import { Still } from '../Stage'
 import { useStoryListProps } from './calendar-list-story'
 import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
-import { Logo } from './Logo'
 import { MiniMonth } from './MiniMonth'
+import { useSidebarLayout } from './Sidebar'
 import { Sky } from './Sky'
 import { SyncLine } from './SyncLine'
 import { TopBar } from './TopBar'
@@ -165,7 +165,8 @@ function Bar({ calendar, narrow = false }: { calendar: StoryCalendar; narrow?: b
       onPrevious={() => handle.current?.prev()}
       onNext={() => handle.current?.next()}
       onView={(view) => handle.current?.changeView(view)}
-      onToggleSidebar={nothing}
+      onCommandMenu={nothing}
+      onNewEvent={nothing}
     />
   )
 }
@@ -355,7 +356,14 @@ export function StoryWindow({
   const [order, setOrder] = useState<string[]>([])
   const listProps = useStoryListProps()
   const root = useRef<HTMLDivElement>(null)
-  const noSidebar = bare || narrow
+  const [sidebarHidden, setSidebarHidden] = useState(bare)
+  const noSidebar = sidebarHidden || narrow
+  const sidebar = useSidebarLayout({
+    hidden: noSidebar,
+    narrow,
+    shortcuts: {},
+    onToggle: () => setSidebarHidden(!sidebarHidden),
+  })
   const sky = look.sky && <Sky hour={look.hour} />
   const { shown, handle, settings } = calendar
   const [blocking, setBlocking] = useState<CalendarEvent | null>(null)
@@ -375,10 +383,8 @@ export function StoryWindow({
       style={size}
     >
       {sky}
-      <aside className="sidebar">
-        <div className="sidebar-drag">
-          <Logo />
-        </div>
+      <aside className="sidebar" inert={sidebar.offscreen}>
+        {sidebar.header}
         <section className="mini" aria-label="Month overview">
           <MiniMonth
             month={month ?? shown?.current ?? new Date()}
@@ -427,8 +433,9 @@ export function StoryWindow({
       <main className="main">
         <header className="topbar">
           {noSidebar && sky}
-          {noSidebar && <Logo markOnly />}
+          {sidebar.mark}
           <Bar calendar={calendar} narrow={narrow} />
+          {sidebar.restore}
         </header>
         {calendar.view}
       </main>

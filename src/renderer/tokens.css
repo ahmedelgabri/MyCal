@@ -114,8 +114,7 @@
   --mc-today-wash: color-mix(in oklab, var(--mc-text) 4%, transparent);
   /* How wide the sky behind the logo is: the sidebar, or the whole window behind a calendar that is a card. */
   --mc-sky-width: var(--sidebar-width);
-  /* With the sidebar hidden: whether the sky stays across the window, or sits in the top bar's corner. */
-  --mc-sky-across: none;
+  /* Whether the hidden sidebar needs a sky in the corner of the top bar. */
   --mc-sky-corner: block;
   /* What is written on the sky: on a dark one, and on a bright one. */
   --mc-on-sky: #ffffff;

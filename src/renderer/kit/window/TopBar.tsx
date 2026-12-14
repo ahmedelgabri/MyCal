@@ -3,7 +3,8 @@ import type { JSX } from 'react'
 import type { ViewName } from '../../calendar-view'
 import { isoWeek } from '../../dates'
 import { displayKey, resolveShortcuts, type ShortcutAction } from '../../shortcut-keys'
-import { UpDown } from '../icons'
+import { Button } from '../Button'
+import { Glass, Plus, UpDown } from '../icons'
 import { MenuButton } from '../Menu'
 
 export interface ShownDates {
@@ -21,13 +22,14 @@ export interface TopBarProps {
   shortcuts: Partial<Record<ShortcutAction, string>>
   /** How many days the "days" view shows. */
   dayCount: number
-  /** A narrow window: a short month, no week, and no sidebar to toggle. */
+  /** A narrow window: a short month and no week number. */
   narrow?: boolean
   onToday: () => void
   onPrevious: () => void
   onNext: () => void
   onView: (view: ViewName) => void
-  onToggleSidebar: () => void
+  onCommandMenu: () => void
+  onNewEvent: () => void
 }
 
 const VIEWS: { view: ViewName; label: string }[] = [
@@ -77,9 +79,6 @@ export function TopBar({
         )}
       </h1>
       <div className="controls">
-        <button type="button" className="pill" id="today" title={hint('Today', 'today')} onClick={on.onToday}>
-          Today
-        </button>
         <div className="nav">
           <button
             type="button"
@@ -92,6 +91,9 @@ export function TopBar({
             <svg viewBox="0 0 16 16">
               <path d="M10 3 5 8l5 5" />
             </svg>
+          </button>
+          <button type="button" className="pill" id="today" title={hint('Today', 'today')} onClick={on.onToday}>
+            Today
           </button>
           <button
             type="button"
@@ -123,22 +125,17 @@ export function TopBar({
           {VIEWS.filter(({ view }) => view === shown?.type).map(({ view, label }) => nameOf(view, label))}
           <UpDown />
         </MenuButton>
+        <div className="toolbar-actions">
+          <Button aria-label="Command menu" title={hint('Command menu', 'commandMenu')} onClick={on.onCommandMenu}>
+            <Glass />
+            {keys.commandMenu !== '' && <span>{displayKey(keys.commandMenu)}</span>}
+          </Button>
+          <Button look="primary" aria-label="New event" title="New event" onClick={on.onNewEvent}>
+            <Plus />
+            <span>Event</span>
+          </Button>
+        </div>
       </div>
-      {/* A narrow window hides the sidebar by itself, so there is nothing to toggle. */}
-      {!narrow && (
-        <button
-          type="button"
-          className="icon sidebar-toggle"
-          id="sidebar-toggle"
-          title={hint('Toggle sidebar', 'toggleSidebar')}
-          aria-label="Toggle sidebar"
-          onClick={on.onToggleSidebar}
-        >
-          <svg viewBox="0 0 16 16">
-            <path d="M2.5 3.5h11v9h-11zM10 3.5v9" />
-          </svg>
-        </button>
-      )}
     </>
   )
 }
