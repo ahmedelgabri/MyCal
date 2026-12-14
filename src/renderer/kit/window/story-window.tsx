@@ -18,11 +18,13 @@ import {
   useScoped,
   narrowWindow,
 } from '../../dom-effects'
+import { fieldsOf } from '../../editing'
 import { DEFAULT_SETTINGS } from '../../settings'
 import type { Settings } from '../../settings'
 import { sidebarGroups } from '../../sidebar-order'
 import { EventDetails } from '../EventDetails'
 import type { PopoverAction } from '../EventDetails'
+import { BlockForm } from '../forms/SmallForms'
 import { Still } from '../Stage'
 import { useStoryListProps } from './calendar-list-story'
 import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
@@ -66,6 +68,7 @@ interface StoryCalendar {
 /** The event whose details are open in a story window, and how a scroll of its calendar closes them, as in the app. */
 interface OpenEvent {
   event: Atom.Atom<CalendarEvent | null>
+  show: (event: CalendarEvent) => void
   close: () => void
 }
 
@@ -125,7 +128,7 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
       isVisible: (id) => !visible.current.includes(id),
       settings: () => settings,
       openEvent: open?.event ?? Atom.make(null),
-      onEventClick: nothing,
+      onEventClick: open?.show ?? nothing,
       onGuestDrag: nothing,
       onEventContextMenu: nothing,
       onEmptyContextMenu: nothing,
@@ -265,7 +268,11 @@ function OpenDetails({
   event,
   listed,
   colors,
+  close,
+  block,
 }: {
+  close: () => void
+  block: PopoverAction
   root: RefObject<HTMLElement | null>
   event: CalendarEvent
   listed: Listed
@@ -295,11 +302,11 @@ function OpenDetails({
             color: colors[id] ?? '#7b8494',
           }),
           use24Hour: () => true,
-          actions: () => DETAILS_ACTIONS,
+          actions: () => DETAILS_ACTIONS.map((a) => (a.id === 'block' ? block : a)),
           onReply: nothing,
           copy: () => Effect.void,
         }}
-        onClose={nothing}
+        onClose={close}
       />
     </Still>
   )
@@ -339,6 +346,7 @@ export function StoryWindow({
   const setOpen = useAtomSet(openEvent)
   const calendar = useStoryCalendar(setup, shownHidden, {
     event: openEvent,
+    show: setOpen,
     close: () => {
       setOpen(null)
     },
@@ -350,6 +358,16 @@ export function StoryWindow({
   const noSidebar = bare || narrow
   const sky = look.sky && <Sky hour={look.hour} />
   const { shown, handle, settings } = calendar
+  const [blocking, setBlocking] = useState<CalendarEvent | null>(null)
+  const blockAction = (event: CalendarEvent): PopoverAction => ({
+    id: 'block',
+    label: 'Block on…',
+    run: () => {
+      setOpen(null)
+      setBlocking(event)
+    },
+  })
+  const colorOf = (id: string): string => setup.colors[id] ?? '#7b8494'
   return (
     <div
       ref={root}
@@ -414,7 +432,27 @@ export function StoryWindow({
         </header>
         {calendar.view}
       </main>
-      {shownOpen && <OpenDetails root={root} event={shownOpen} listed={listed} colors={setup.colors} />}
+      {shownOpen && (
+        <OpenDetails
+          root={root}
+          event={shownOpen}
+          listed={listed}
+          colors={setup.colors}
+          block={blockAction(shownOpen)}
+          close={() => setOpen(null)}
+        />
+      )}
+      {blocking && (
+        <BlockForm
+          fields={fieldsOf(blocking)}
+          use24Hour={settings.use24Hour}
+          calendars={[...listed.accounts.flatMap((account) => account.calendars), ...listed.mac]
+            .filter((c) => c.writable && c.id !== blocking.sourceId)
+            .map((c) => ({ sourceId: c.id, title: c.title, color: colorOf(c.id) }))}
+          blocked={new Map()}
+          close={() => setBlocking(null)}
+        />
+      )}
     </div>
   )
 }

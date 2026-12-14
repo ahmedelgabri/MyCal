@@ -1,11 +1,14 @@
 import { useRef, useState } from 'react'
 import type { JSX } from 'react'
 
+import { blockFields } from '../../../shared/block-fields'
 import { isICloudSource, isMacSource, PROVIDER_LABELS } from '../../../shared/sources'
-import type { BlockMode, CalendarChoice } from '../../../shared/types'
+import { hasText } from '../../../shared/text'
+import type { BlockMode, CalendarChoice, EventFields } from '../../../shared/types'
 import { blockAction, blockChanges } from '../../block-changes'
 import type { BlockChange } from '../../block-changes'
 import { calendarOptions } from '../../calendar-options'
+import { formatEventTime } from '../../dates'
 import { Button } from '../Button'
 import { CalendarCheck, CalendarGroup } from '../CalendarCheck'
 import { Segmented } from '../Choices'
@@ -131,18 +134,36 @@ function BlockRowEnd({
   return null
 }
 
+function BlockPreview({ name, block, time }: { name: string; block: EventFields; time: string }): JSX.Element {
+  return (
+    <div
+      role="group"
+      aria-label={`Preview on ${name}`}
+      aria-live="polite"
+      className="col-span-full mb-1 ml-6 grid min-w-0 gap-0.5 rounded-(--mc-r-s) bg-(--mc-field) px-2.5 py-2 text-xs wrap-anywhere text-(--mc-text-2)"
+    >
+      <strong className="font-semibold text-(--mc-text)">{block.title}</strong>
+      <span>{time}</span>
+      {hasText(block.location) && <span>{block.location}</span>}
+      {hasText(block.description) && <span className="whitespace-pre-wrap">{block.description}</span>}
+    </div>
+  )
+}
+
 /**
  * Where to block an event, on several calendars at once, and whether each block shows its details. A
  * calendar that holds a block of it already starts checked; `close` gets what changes.
  */
 export function BlockForm({
-  title,
+  fields,
+  use24Hour,
   calendars,
   blocked,
   picked = blocked,
   close,
 }: {
-  title: string
+  fields: EventFields
+  use24Hour: boolean
   /** Where it can be blocked: the calendars the user can write to, but the event's own. */
   calendars: CalendarChoice[]
   /** The calendars that hold a block of it already, and what each block shows. */
@@ -153,6 +174,7 @@ export function BlockForm({
 }): JSX.Element {
   const [picks, setPicks] = useState(picked)
   const changes = blockChanges(blocked, picks)
+  const time = formatEventTime(fields, { use24Hour })
   const pick = (sourceId: string, mode: BlockMode | null): void => {
     setPicks((now) => {
       const next = new Map(now)
@@ -163,15 +185,16 @@ export function BlockForm({
   }
   return (
     <FormDialog
-      title={`Block “${title}”`}
-      description="Puts this time on other calendars, so people who see only one of them know you are busy."
+      title={`Block “${fields.title}”`}
+      description={time}
       width="form"
       dirty={changes.length > 0}
       onClose={() => {
         close(null)
       }}
     >
-      <div className="grid max-h-[260px] gap-px overflow-y-auto">
+      <div className="grid max-h-[min(42vh,380px)] gap-px overflow-y-auto">
+        <h3 className="mb-1.5 font-medium">Destination calendars</h3>
         {blockGroups(calendars).map((group) => (
           <CalendarGroup key={group.id} name={group.name} detail={group.detail}>
             {group.calendars.map(({ sourceId, name, color }) => {
@@ -180,7 +203,7 @@ export function BlockForm({
               return (
                 <div
                   key={sourceId}
-                  className="grid min-h-8 grid-cols-[1fr_auto] items-center gap-[9px] rounded-(--mc-r-s) px-1.5 py-[3px] hover:bg-(--mc-hover) has-[label>input:focus-visible]:ring-2 has-[label>input:focus-visible]:ring-(--mc-ring) has-[label>input:focus-visible]:ring-inset"
+                  className="grid min-h-8 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-[9px] gap-y-1 rounded-(--mc-r-s) px-1.5 py-[3px] hover:bg-(--mc-hover) has-[label>input:focus-visible]:ring-2 has-[label>input:focus-visible]:ring-(--mc-ring) has-[label>input:focus-visible]:ring-inset"
                 >
                   <label className="flex min-w-0 cursor-pointer items-center gap-[9px] self-stretch">
                     <CalendarCheck
@@ -204,6 +227,7 @@ export function BlockForm({
                       pick(sourceId, next)
                     }}
                   />
+                  {mode !== undefined && <BlockPreview name={name} block={blockFields(fields, mode)} time={time} />}
                 </div>
               )
             })}
@@ -211,7 +235,8 @@ export function BlockForm({
         ))}
       </div>
       <p className="text-xs text-(--mc-text-2) [&_b]:font-semibold [&_b]:text-(--mc-text)">
-        <b>Busy</b> shows only the time. <b>Details</b> copies the title, place and notes.
+        <b>Busy</b> shows only the time. <b>Details</b> copies the title, place and notes. Blocks follow changes to the
+        original event.
       </p>
       <DialogActions>
         <Button onClick={() => close(null)}>Cancel</Button>

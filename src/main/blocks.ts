@@ -1,15 +1,7 @@
 import { Effect, Schema } from 'effect'
 
 import type { StoreFailed } from '../shared/errors'
-import {
-  BlockModeSchema,
-  EventKeySchema,
-  type BlockMode,
-  type BlockRef,
-  type CalendarEvent,
-  type EventFields,
-  type EventKey,
-} from '../shared/types'
+import { BlockModeSchema, EventKeySchema, type BlockRef, type CalendarEvent, type EventKey } from '../shared/types'
 import { keyText } from './engine/record'
 import { makeJsonFile } from './json-file'
 
@@ -17,14 +9,6 @@ const BlockLinkSchema = Schema.Struct({ source: EventKeySchema, target: EventKey
 export type BlockLink = typeof BlockLinkSchema.Type
 
 export const sameKey = (a: EventKey, b: EventKey): boolean => a.sourceId === b.sourceId && a.id === b.id
-
-/** What the block on the other calendar shows. It always blocks time, even if the original is free. */
-export function blockFields(fields: EventFields, mode: BlockMode): EventFields {
-  const { title, start, end, allDay, location, description } = fields
-  return mode === 'details'
-    ? { title, start, end, allDay, location, description, busy: true }
-    : { title: 'Busy', start, end, allDay, busy: true }
-}
 
 /** Marks blocks as read-only (they move with their original) and lists each original's blocks. */
 export function annotateBlocks(events: CalendarEvent[], links: BlockLink[]): CalendarEvent[] {

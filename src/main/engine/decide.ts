@@ -1,7 +1,7 @@
 import { Match } from 'effect'
 
+import { blockFields } from '../../shared/block-fields'
 import type { EventFields } from '../../shared/types'
-import { blockFields } from '../blocks'
 import type { BlockRead, OriginalRead } from './reads'
 import { sameTagBinding, type BlockTag } from './tag'
 

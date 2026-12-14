@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 
+import { blockFields } from '../shared/block-fields'
 import type { StoreFailed } from '../shared/errors'
 import type {
   BlockMode,
@@ -11,7 +12,7 @@ import type {
   EventKey,
 } from '../shared/types'
 import type { AccountFailure } from './accounts/service'
-import { blockFields, type BlockLink, type LinkStore } from './blocks'
+import type { BlockLink, LinkStore } from './blocks'
 import { isOldLink } from './engine/migrate'
 import type { HelperError } from './macos/eventkit'
 import { errorMessage, settleEach } from './settle'

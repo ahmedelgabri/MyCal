@@ -19,6 +19,7 @@ import { readSetting, writeSetting } from './storage'
 import { answer, confirmed, settled, type Cancelled } from './user-action'
 
 interface Deps {
+  use24Hour: () => boolean
   writableCalendars: () => CalendarChoice[]
   /** Fetch events again so new IDs and series changes show up. */
   reload: () => void
@@ -298,7 +299,7 @@ export function createEventActions(deps: Deps): EventActions {
           yield* closePopover
           const calendars = blockTargets(event)
           const blocked = new Map((event.blocks ?? []).map((block) => [block.sourceId, block.mode]))
-          const changes = yield* answer(openBlockDialog(event.title, calendars, blocked))
+          const changes = yield* answer(openBlockDialog(fieldsOf(event), calendars, blocked, deps.use24Hour()))
           // Each calendar on its own: one that fails does not stop the others.
           yield* send(
             Effect.forEach(changes, (change) => changeBlock(event, change, calendars), {

@@ -292,6 +292,8 @@ export const EventOnThisMac: Story = {
   ),
 }
 
+const BLOCK_FIELDS = { ...FIELDS, location: 'Room 4', description: 'Bring the draft' }
+
 /** Where "Design review", on Work, can be blocked: as in the mockup. */
 const BLOCK_ON: CalendarChoice[] = [
   { sourceId: 'google:offsites', title: 'Team offsites', account: LENA, color: '#1e8e5a' },
@@ -319,7 +321,7 @@ const modes = (entries: [string, BlockMode][]): ReadonlyMap<string, BlockMode> =
 /** Nothing checked yet: the button waits for a pick. */
 export const BlockNothingPicked: Story = {
   render: (): JSX.Element => (
-    <BlockForm title="Design review" calendars={BLOCK_ON} blocked={modes([])} close={nothing} />
+    <BlockForm fields={BLOCK_FIELDS} use24Hour calendars={BLOCK_ON} blocked={modes([])} close={nothing} />
   ),
 }
 
@@ -327,7 +329,8 @@ export const BlockNothingPicked: Story = {
 export const BlockOnTwo: Story = {
   render: (): JSX.Element => (
     <BlockForm
-      title="Design review"
+      fields={BLOCK_FIELDS}
+      use24Hour
       calendars={BLOCK_ON}
       blocked={modes([['mac:family', 'busy']])}
       picked={modes([
@@ -343,7 +346,13 @@ export const BlockOnTwo: Story = {
 /** Family holds a block already: it starts checked, with its mode. */
 export const BlockedAlready: Story = {
   render: (): JSX.Element => (
-    <BlockForm title="Design review" calendars={BLOCK_ON} blocked={modes([['mac:family', 'busy']])} close={nothing} />
+    <BlockForm
+      fields={BLOCK_FIELDS}
+      use24Hour
+      calendars={BLOCK_ON}
+      blocked={modes([['mac:family', 'busy']])}
+      close={nothing}
+    />
   ),
 }
 
@@ -351,7 +360,8 @@ export const BlockedAlready: Story = {
 export const BlockRemoved: Story = {
   render: (): JSX.Element => (
     <BlockForm
-      title="Design review"
+      fields={BLOCK_FIELDS}
+      use24Hour
       calendars={BLOCK_ON}
       blocked={modes([['mac:family', 'busy']])}
       picked={modes([])}
@@ -364,7 +374,8 @@ export const BlockRemoved: Story = {
 export const BlockChanges: Story = {
   render: (): JSX.Element => (
     <BlockForm
-      title="Design review"
+      fields={BLOCK_FIELDS}
+      use24Hour
       calendars={BLOCK_ON}
       blocked={modes([
         ['mac:family', 'busy'],
@@ -383,7 +394,8 @@ export const BlockChanges: Story = {
 export const BlockOnMany: Story = {
   render: (): JSX.Element => (
     <BlockForm
-      title="Design review"
+      fields={BLOCK_FIELDS}
+      use24Hour
       calendars={BLOCK_ON_MANY}
       blocked={modes([['mac:gym', 'details']])}
       close={nothing}

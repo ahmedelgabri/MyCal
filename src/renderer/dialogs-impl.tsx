@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { useState } from 'react'
 import type { JSX } from 'react'
 
-import type { Account, BlockMode, CalendarChoice, EditScope } from '../shared/types'
+import type { Account, BlockMode, CalendarChoice, EditScope, EventFields } from '../shared/types'
 import type { BlockChange } from './block-changes'
 import { calendar, type RequestFailed } from './calendar-api'
 import { DeleteRecurring } from './kit/forms/DeleteRecurring'
@@ -109,11 +109,14 @@ export function promptText(title: string, label: string, value: string, several 
 
 /** Where to block an event, and what each block shows. Resolves with what changes, or null when cancelled. */
 export function openBlockDialog(
-  title: string,
+  fields: EventFields,
   calendars: CalendarChoice[],
   blocked: ReadonlyMap<string, BlockMode>,
+  use24Hour: boolean,
 ): Effect.Effect<BlockChange[] | null> {
-  return openPopup((close) => <BlockForm title={title} calendars={calendars} blocked={blocked} close={close} />)
+  return openPopup((close) => (
+    <BlockForm fields={fields} calendars={calendars} blocked={blocked} use24Hour={use24Hour} close={close} />
+  ))
 }
 
 /** The event form with guests suggested from the contacts MyCal may read, and places for the location. */

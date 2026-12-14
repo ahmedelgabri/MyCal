@@ -244,6 +244,7 @@ const popover = createEventPopover({
 })
 
 const actions = createEventActions({
+  use24Hour: () => settings.get().use24Hour,
   writableCalendars: () => sources.writableCalendars(),
   reload: () => view.reload(),
   hold: (change) =>

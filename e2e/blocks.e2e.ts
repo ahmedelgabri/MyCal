@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { EMAIL, expect, signIn, test, timedEvent, today } from './app'
+import { calendarEvents, EMAIL, expect, signIn, test, timedEvent, today } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 
 /** The account's main calendar and its second one, as MyCal names them. */
@@ -48,6 +48,31 @@ function onlyOnTeam(google: FakeGoogle): FakeEvent {
   if (!found) throw new Error('No event on Team')
   return found
 }
+
+test('previews what Team receives before saving a block', async ({ page, google }) => {
+  google.calendars[0]?.events.push({
+    ...timedEvent('review', 'Design review', 15, 16),
+    location: 'Room 4',
+    description: 'Bring the draft',
+  })
+  await signIn(page)
+  await calendarEvents(page, 'Design review').click()
+  await page.getByRole('button', { name: 'Block on…' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('Team', { exact: true }).click()
+  const preview = dialog.getByRole('group', { name: 'Preview on Team' })
+  await expect(preview).toContainText('Busy')
+  await expect(preview).not.toContainText(/Design review|Room 4|Bring the draft/u)
+  await dialog.getByRole('radio', { name: 'Details' }).click()
+  await expect(preview).toContainText('Design review')
+  await expect(preview).toContainText('Room 4')
+  await expect(preview).toContainText('Bring the draft')
+  await dialog.getByRole('radio', { name: 'Busy' }).click()
+  await expect(preview).not.toContainText(/Design review|Room 4|Bring the draft/u)
+  expect(calendarOf(google, 'team')).toHaveLength(0)
+  await dialog.getByRole('button', { name: 'Block on 1 calendar' }).click()
+  await expect.poll(() => blocksOf(google, 'review').map((event) => event.summary)).toEqual(['Busy'])
+})
 
 test('moves a block with its event, puts back a change made to the block, and deletes it when the event is cancelled', async ({
   page,
