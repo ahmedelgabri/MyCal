@@ -397,17 +397,21 @@ function createSteering({
       }
       const end = event.end ?? start
       const stack = event.extendedProps['stack'] as Stacked['stack']
-      const range = `${formatTime(start, use24Hour)} – ${formatTime(end, use24Hour)}`
+      const from = formatTime(start, use24Hour)
+      const to = formatTime(end, use24Hour)
       return (
         <>
           {/* While the pointer moves, resizes or draws an event, a label says the time it will have. */}
           {isMirror && (
             <span className={`ev-pill${isResizing ? ' is-end' : ''}`}>
-              {isResizing ? `Ends ${formatTime(end, use24Hour)}` : range}
+              {isResizing ? `Ends ${to}` : `${from} – ${to}`}
             </span>
           )}
           {title}
-          <div className={`${timeClass} ev-time`}>{isShort ? formatTime(start, use24Hour) : range}</div>
+          <div className={`${timeClass} ev-time`}>
+            {from}
+            {!isShort && <span className="ev-end"> – {to}</span>}
+          </div>
           {/* The top card of a stack of copies names the calendars the event is on, each by its color. */}
           {stack?.place === 0 && !isShort && (
             <div className="ev-also" role="img" aria-label={`On ${stack.colors.length} calendars`}>

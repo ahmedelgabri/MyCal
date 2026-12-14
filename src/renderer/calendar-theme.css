@@ -27,7 +27,8 @@
 
 .dh-weekday {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .dh-date {
@@ -38,8 +39,8 @@
   height: 26px;
   padding: 0 4px;
   border-radius: 13px;
-  font-size: 15px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: var(--mc-display-weight);
   font-variant-numeric: var(--mc-numeric);
 }
 
@@ -184,7 +185,7 @@
 
 .nt-column-event.is-past .ev-title,
 .nt-column-event.is-past .ev-time {
-  color: color-mix(in srgb, currentColor 60%, transparent);
+  color: color-mix(in srgb, currentColor 74%, transparent);
 }
 
 /* Free: does not block time, so it is an outline on the ground and no fill. */
@@ -238,11 +239,32 @@
   flex-shrink: 0;
 }
 
-.nt-column-event:has(.ev-also) {
-  container-type: size;
+.nt-column-event:not(.is-lifted, .is-resizing, .is-new) {
+  container: event / size;
 }
 
-@container (height < 44px) {
+/* Show a whole start time rather than a cut-off range in a narrow day column. */
+@container event (width < 86px) {
+  .ev-end,
+  .ev-time:not(.nt-column-time) {
+    display: none;
+  }
+}
+
+/* Reserve space for the time, including on a stack with calendar swatches. */
+@container event (height < 60px) {
+  .nt-column-title.ev-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+@container event (height < 44px) {
+  .nt-column-title.ev-title {
+    -webkit-line-clamp: 1;
+  }
+
   .ev-also {
     display: none;
   }
@@ -453,8 +475,8 @@
 .nt-slot-label.nt-slot-label {
   margin: 0 8px 0 12px;
   transform: translateY(-50%);
-  color: var(--text-3);
-  font-size: 10.5px;
+  color: var(--text-2);
+  font-size: 11px;
 }
 
 /*
@@ -710,6 +732,7 @@
 .nt-now-line.nt-now-line {
   /* FullCalendar's own layout rules are outside the layers and would win: this must be marked important. */
   inset-inline: -400vw !important;
+  opacity: 0.75;
   pointer-events: none;
 }
 
