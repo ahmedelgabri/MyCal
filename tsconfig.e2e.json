@@ -18,5 +18,5 @@
     "lib": ["ES2024", "DOM"],
     "types": ["node"]
   },
-  "include": ["playwright.config.ts", "e2e", "src/renderer/global.d.ts"]
+  "include": ["playwright.config.ts", "playwright.site.config.ts", "e2e", "src/renderer/global.d.ts"]
 }

@@ -384,6 +384,8 @@
       "files": [
         "electron.vite.config.ts",
         "vite.cli.config.ts",
+        "site/vite.config.ts",
+        "playwright.site.config.ts",
         "playwright.config.ts",
         "playwright.packaged.config.ts",
         "playwright.measure.config.ts"

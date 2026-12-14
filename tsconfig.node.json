@@ -11,6 +11,7 @@
     "src/shared",
     "src/cli",
     "vite.cli.config.ts",
+    "site/vite.config.ts",
     "scripts/unused-members.ts",
     "src/renderer/**/*.test.ts",
     "src/renderer/global.d.ts"
