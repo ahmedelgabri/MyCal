@@ -438,7 +438,7 @@
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform 120ms ease;
+  transition: transform calc(min(120ms, var(--mc-d-move)) * var(--mc-k)) ease;
 }
 
 .nt-all-day-toggle.is-collapsed svg {

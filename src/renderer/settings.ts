@@ -32,8 +32,7 @@ export const THEMES: { name: ThemeName; label: string; note: string }[] = [
 
 /** The map a place in an event opens in. */
 
-/** Whether things animate: as macOS says with "Reduce motion", always, or never. */
-const AnimationsSchema = Schema.Literals(['system', 'on', 'off'])
+const AnimationsSchema = Schema.Literals(['on', 'off'])
 
 const ShortcutsSchema = Schema.Record(Schema.Literals(SHORTCUT_ACTIONS), Schema.optional(Schema.String))
 
@@ -114,7 +113,7 @@ export type Settings = typeof SettingsSchema.Type
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'classic',
   appIcon: 'theme',
-  animations: 'system',
+  animations: 'on',
   animationFeel: 'natural',
   sky: true,
   realSun: false,

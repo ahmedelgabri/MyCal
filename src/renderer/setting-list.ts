@@ -272,11 +272,9 @@ export const CHOICES: { [K in ChoiceSetting]: ChoiceSpec<K> } = {
   },
   animations: {
     label: 'Animations',
-    hint: 'Follow macOS obeys “Reduce motion” in the macOS settings.',
     section: 'Appearance',
     group: 'Motion',
     choices: [
-      { label: 'Follow macOS', value: 'system' },
       { label: 'On', value: 'on' },
       { label: 'Off', value: 'off' },
     ],

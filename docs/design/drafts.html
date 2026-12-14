@@ -443,7 +443,7 @@ html[data-sky="off"] .win.alt .on-sky { color: var(--text); }
 .waiting div, .found div { flex: 1; } .waiting small, .found small { display: block; color: var(--text-2); font-size: 12.500px; }
 .ring { width: 20px; height: 20px; border-radius: 50%; border: 2.500px solid var(--line); border-top-color: var(--accent); animation: turn .9s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
+[data-motion="off"] .ring { animation: none; }
 .found .dot { width: 14px; height: 14px; }
 .tips { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tips > div { padding: 12px 14px; border-radius: var(--r-m); box-shadow: inset 0 0 0 1px var(--line); display: grid; gap: 2px; }

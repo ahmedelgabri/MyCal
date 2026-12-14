@@ -128,7 +128,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | An icon per theme | ✅ | The Dock shows the theme's icon while MyCal runs; Settings can pin one theme's icon. When MyCal is closed, macOS shows the Classic icon. The logo in the window is the same drawing in the theme's colors. |
 | Sky behind the logo | ✅ | On by default: dawn, a sun that crosses, dusk, and a moon with stars, by the time of day. Sunrise is at 6:00 and sunset at 19:30. |
 | Real sunrise and sunset | 🧪 | Off by default. The sky follows the sun where the Mac is; macOS asks for the location once. MyCal keeps the place to about 11 km, on this Mac only, and forgets it when the switch goes off. |
-| Animations | ✅ | As "Reduce motion" in macOS says (default), on, or off; and a feel, natural or snappy. |
+| Animations | ✅ | On by default. Choose Natural or Snappy, or turn animations off in Settings → Appearance. |
 
 ## App and platform
 

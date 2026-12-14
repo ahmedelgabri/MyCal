@@ -17,6 +17,21 @@ const withDeclinedInvite = (calendars: FakeCalendar[]): void => {
   })
 }
 
+test('uses MyCal’s animation setting regardless of the system motion preference', async ({ app, page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const panel = page.getByRole('complementary')
+  await expect(panel).not.toHaveCSS('transition-duration', '0s')
+  await openSettings(app)
+  const appearance = await settingsAt(page, 'Appearance')
+  const animations = appearance.getByRole('radiogroup', { name: 'Animations' })
+  await expect(animations.getByRole('radio', { name: 'On' })).toBeChecked()
+  await animations.getByRole('radio', { name: 'Off' }).click()
+  await page.keyboard.press('Escape')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.reload()
+  await expect(panel).toHaveCSS('transition-duration', '0s')
+})
+
 test('remembers settings after a reload', async ({ app, page, google }) => {
   withDeclinedInvite(google.calendars)
   await signIn(page)

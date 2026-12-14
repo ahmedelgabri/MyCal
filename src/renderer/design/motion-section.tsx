@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { JSX, ReactNode } from 'react'
 
 import { durationMs } from '../dates'
-import { listen, useScoped, observer } from '../dom-effects'
+import { useScoped, observer } from '../dom-effects'
 import { Button } from '../kit/Button'
 import { CalendarCheck } from '../kit/CalendarCheck'
 import { Segmented } from '../kit/Choices'
@@ -32,18 +32,16 @@ function useMotionLine(): string {
   const [line, setLine] = useState('')
   useScoped(() => {
     const root = document.documentElement
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)')
     const read = Effect.sync(() => {
       const style = getComputedStyle(root)
       const k = Number(style.getPropertyValue('--mc-k'))
       const ms = (name: string, share = 1): number => Math.round(durationMs(style.getPropertyValue(name)) * k * share)
-      const off = root.dataset['motion'] === 'off' || (root.dataset['motion'] !== 'on' && reduce.matches)
-      const mac = `“Reduce motion” is ${reduce.matches ? 'on' : 'off'} on this Mac.`
+      const off = root.dataset['motion'] === 'off'
       const feel = FEEL[root.dataset['theme'] ?? ''] ?? ''
       setLine(
         off
-          ? `${mac} Animations are off: a ${ms('--mc-d-in')} ms fade, and no movement.`
-          : `${mac} ${feel} Opens in ${ms('--mc-d-in')} ms, closes in ${ms('--mc-d-out')} ms, a switch moves in ${ms('--mc-d-move', 0.5)} ms.`,
+          ? 'Animations are off.'
+          : `${feel} Opens in ${ms('--mc-d-in')} ms, closes in ${ms('--mc-d-out')} ms, a switch moves in ${ms('--mc-d-move', 0.5)} ms.`,
       )
     })
     return Effect.all(
@@ -56,7 +54,6 @@ function useMotionLine(): string {
           watch.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-motion', 'data-feel'] })
           return watch
         }),
-        listen(reduce, 'change', () => read),
       ],
       { discard: true },
     )
@@ -241,10 +238,8 @@ export function Motion(): JSX.Element {
         <MessageDemo />
       </div>
       <Note>
-        <b>Follow macOS</b> is the default: with “Reduce motion” on in macOS, nothing travels or grows, and a thing
-        appears with a fade of less than a tenth of a second. <b>On</b> animates whatever macOS says; <b>Off</b> never
-        animates. <b>Feel</b> has an effect only when animations run: Snappy is about twice as fast and moves half as
-        far. Both settings are drawn in Settings, under Appearance, and the toolbar sets them here.
+        Animations are on by default. Change them in <b>Settings → Appearance</b>, or use the toolbar here.
+        <b> Feel</b> applies only when animations are on. Snappy is about twice as fast and moves half as far.
       </Note>
     </div>
   )

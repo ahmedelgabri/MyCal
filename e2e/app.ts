@@ -267,8 +267,6 @@ export const test = base.extend<Fixtures>({
       { seen: !welcome },
     )
     const page = await app.firstWindow()
-    // The same on every machine: things animate, whatever this Mac's "Reduce motion" says.
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
     // The first load may start before the script above is in place.
     await page.reload()
     await page.evaluate(() => {

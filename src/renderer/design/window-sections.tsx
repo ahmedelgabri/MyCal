@@ -25,7 +25,7 @@ function OwnPage({ id, width, title }: { id: string; width: number; title: strin
   const globals = {
     theme,
     scheme: marks.style.colorScheme || 'light dark',
-    motion: marks.dataset['motion'] ?? 'system',
+    motion: marks.dataset['motion'] ?? 'on',
     feel: marks.dataset['feel'] ?? 'natural',
     sky: look.sky ? 'on' : 'off',
     hour: String(look.hour),

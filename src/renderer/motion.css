@@ -54,42 +54,20 @@
   transition: height calc(var(--mc-d-move) * var(--mc-k)) var(--mc-e-move);
 }
 
-/*
- * No movement: nothing travels or grows, and a thing appears with a short fade. This is for macOS's
- * "Reduce motion" unless the user said to animate anyway, and for the user who turned animations off.
- * It comes after the themes, so it wins over a theme's values.
- */
-@media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion='on']) .mc-turn {
-    animation: none;
-  }
-
-  :root:not([data-motion='on']) {
-    --mc-k: 1;
-    --mc-d-in: 90ms;
-    --mc-d-out: 60ms;
-    --mc-d-move: 0ms;
-    --mc-rise: 0px;
-    --mc-from: 1;
-    --mc-press: 1;
-  }
-}
-
-/* jscpd:ignore-start: the rules above, for "off"; a media query and a selector cannot share one rule. */
-[data-motion='off'] .mc-turn {
+[data-motion='off'] .mc-turn,
+[data-motion='off'] .sync-refresh {
   animation: none;
 }
 
 [data-motion='off'] {
   --mc-k: 1;
-  --mc-d-in: 90ms;
-  --mc-d-out: 60ms;
+  --mc-d-in: 0ms;
+  --mc-d-out: 0ms;
   --mc-d-move: 0ms;
   --mc-rise: 0px;
   --mc-from: 1;
   --mc-press: 1;
 }
-/* jscpd:ignore-end */
 
 /*
  * An overlay comes forward from where it belongs, and leaves faster than it came.
@@ -142,7 +120,7 @@
   transition-timing-function: var(--mc-e-move);
 }
 
-/* A check fills with its color as its tick grows; with no movement, the tick only fades in. */
+/* A check fills with its color as its tick grows. */
 .mc-check {
   transition: background-color calc(var(--mc-d-out) * var(--mc-k)) linear;
 }

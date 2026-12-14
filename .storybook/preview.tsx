@@ -36,7 +36,6 @@ const preview: Preview = {
         icon: 'play',
         dynamicTitle: true,
         items: [
-          { value: 'system', title: 'Motion: as macOS says' },
           { value: 'on', title: 'Motion: on' },
           { value: 'off', title: 'Motion: off' },
         ],
@@ -99,7 +98,7 @@ const preview: Preview = {
   initialGlobals: {
     scheme: 'light dark',
     theme: 'classic',
-    motion: 'system',
+    motion: 'on',
     feel: 'natural',
     sky: 'on',
     hour: '12',
@@ -117,8 +116,7 @@ const preview: Preview = {
         document.documentElement.style.colorScheme = scheme
         if (theme === 'classic') delete marks['theme']
         else marks['theme'] = theme
-        if (motion === 'system') delete marks['motion']
-        else marks['motion'] = motion
+        marks['motion'] = motion
         marks['feel'] = feel
       }, [scheme, theme, motion, feel])
       const look = {

@@ -140,8 +140,7 @@ function useFileDrop(onFile: (name: string, text: string) => void): void {
 
 /**
  * Puts the theme and the motion settings on the page, where themes.css and motion.css look for them.
- * "classic" is what tokens.css holds, and "as macOS says" is what motion.css does by itself: neither
- * needs a mark.
+ * Classic uses the default tokens and needs no theme mark.
  */
 function useLook({ theme, animations, animationFeel }: Settings): void {
   // Before the first paint, so the window does not show in one theme and change to another.
@@ -149,8 +148,7 @@ function useLook({ theme, animations, animationFeel }: Settings): void {
     const marks = document.documentElement.dataset
     if (theme === 'classic') delete marks['theme']
     else marks['theme'] = theme
-    if (animations === 'system') delete marks['motion']
-    else marks['motion'] = animations
+    marks['motion'] = animations
     marks['feel'] = animationFeel
   }, [theme, animations, animationFeel])
   useScoped(() => loadThemeFonts(theme), [theme])
