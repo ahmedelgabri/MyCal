@@ -4,6 +4,8 @@ A build made on your Mac with `pnpm dist` carries the Google client from `.env.l
 
 **The rules for `main`.** A GitHub ruleset, which is not in the repo, protects `main`. Changes come through pull requests; only the owner can push to it directly. A pull request needs both CI jobs green and a review from the owner.
 
+**Pull requests.** CI checks branch pushes on Linux. Opening, reopening or updating a pull request also checks the proposed merge, including changes pushed to a fork. For app changes, the pull request runs the macOS tests and packages an ad hoc build without release secrets.
+
 **Releases.** Each push to `main` that changes the app is a release: CI signs and notarizes the build, writes the notes from the commits, and publishes the DMG. The Homebrew cask follows. Changes limited to docs, the website, stories, unit tests or lint settings do not need a release (`NOT_THE_APP`). CI compares `main` with the last release, so an earlier unreleased app change still counts. [ci.yml](../.github/workflows/ci.yml) says how.
 
 **Homebrew cask.** The cask is in the public tap [ahmedelgabri/homebrew-tap](https://github.com/ahmedelgabri/homebrew-tap). CI needs the secret `HOMEBREW_TAP_TOKEN` to write it: a fine-grained GitHub token with read and write access to **Contents** of the tap repository only. While this repository is private, the cask downloads the DMG through the GitHub API with the token of the person who installs it. When the repository is public, the cask can point at the release's download address and needs no token.

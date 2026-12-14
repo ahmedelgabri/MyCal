@@ -1,39 +1,34 @@
 name: CI
 
-# Every branch is checked on Linux. The macOS job, whose minutes are scarce, builds and tests `main` and
-# branches with an open pull request. Only `main` publishes a release.
+# Check branch pushes on Linux and test the proposed merge on pull requests. Only the latter
+# needs macOS before merging, even when both events fire for the same branch.
 on:
   push:
     # Branches only: the release's own tag must not start another run.
     branches: ['**']
-  # A pull request opened after its branch's last push: that push skipped the macOS job.
   pull_request:
-    types: [opened, reopened]
+    types: [opened, reopened, synchronize]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
     name: Types, lint, format and tests
     runs-on: ubuntu-latest
-    permissions:
-      contents: read # to check out the code and compare it with `main` or the last release
-      pull-requests: read # to see whether the branch has an open pull request
     outputs:
       app: ${{ steps.changes.outputs.app }}
-      macos: ${{ steps.changes.outputs.macos }}
     steps:
       # The macOS job is costly. A change to docs, the website or Storybook alone needs no app release.
       # `main` is compared with the last release and not with the push before: a run that was cancelled
-      # made no release, so its commits still need one. When in doubt, the app is built. A branch with no
-      # open pull request is only checked here.
+      # made no release, so its commits still need one. When in doubt, the app is built.
       - name: See whether anything in the app changed
         id: changes
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -61,19 +56,13 @@ jobs:
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
             base="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty' || true)"
           else
-            base=main
+            base="$GITHUB_BASE_REF"
           fi
           app=true
           if [[ -n "$base" ]] && files="$(gh api "repos/$GH_REPO/compare/$base...$HEAD_SHA" --jq '.files[].filename')"; then
             if [[ -n "$files" ]] && ! grep -qvE "$NOT_THE_APP" <<< "$files"; then app=false; fi
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
-          macos=false
-          if [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_REF" == refs/heads/main ]] ||
-            [[ -n "$(gh pr list --head "$GITHUB_REF_NAME" --state open --json number --jq '.[0].number // empty' || true)" ]]; then
-            macos=true
-          fi
-          echo "macos=$macos" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Later steps never push, so the job token is not left in the git config.
@@ -102,7 +91,7 @@ jobs:
     name: Build and test the macOS app
     needs: check
     # A job that is skipped counts as passed for the checks a pull request needs.
-    if: needs.check.outputs.app == 'true' && needs.check.outputs.macos == 'true'
+    if: needs.check.outputs.app == 'true'
     # Apple Silicon, with Xcode for the Swift EventKit helper.
     runs-on: macos-latest
     steps:
