@@ -101,4 +101,4 @@ What the user can meet:
 ## More help
 
 - **To report a problem,** the user chooses Copy Debug Info in the Help menu, then Report a Problem…. The info holds no events, calendar names or addresses.
-- **What MyCal stores and what leaves the Mac** is in the README: https://github.com/ahmedelgabri/MyCal#readme
+- **What MyCal stores and what leaves the Mac** is in the privacy guide: https://github.com/ahmedelgabri/MyCal/blob/main/docs/PRIVACY.md

@@ -1,6 +1,6 @@
 # Security
 
-MyCal has full read and write access to the calendars you connect, and it keeps tokens and passwords on your Mac. [Security and privacy](README.md#security-and-privacy) in the README says what it can do, what it stores and what leaves your Mac.
+MyCal has full read and write access to the calendars you connect, and it keeps tokens and passwords on your Mac. [Security and privacy](docs/PRIVACY.md) says what it can do, what it stores and what leaves your Mac.
 
 ## Reporting a problem
 

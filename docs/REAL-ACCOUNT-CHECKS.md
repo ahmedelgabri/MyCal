@@ -243,7 +243,7 @@ Needs: the signed MyCal installed without Homebrew, an event later today, Termin
 
 ## Other calendars and suggestions
 
-Needs: Google account A, a Workspace account with a room calendar, a Workspace admin account, the People API with the three scopes from the README, a contact that is only on this Mac.
+Needs: Google account A, a Workspace account with a room calendar, a Workspace admin account, the People API with the three scopes from [Google setup](GOOGLE.md#optional-guest-suggestions), a contact that is only on this Mac.
 
 - [ ] **A colleague's calendar, shared:** under People, type the address of a person whose calendar is shared with you. Their events show.
 - [ ] **A colleague's calendar, not shared:** type the address of a person whose calendar is not shared with you. Only "Busy" shows.

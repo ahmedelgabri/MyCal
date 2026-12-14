@@ -1,0 +1,36 @@
+# Security and privacy
+
+## What MyCal can do
+
+- **Your calendars:** read, create, change, move and delete events, and answer invitations, in each Google account, iCloud account and calendar on this Mac that you connect. From Google it also reads your address, to show which account is which. Google emails the organizer when you answer an invitation. MyCal is under active development: use it with accounts where a mistake is acceptable.
+- **Your contacts:** If you turn on guest suggestions in Settings, MyCal can read your Google contacts and directory or Contacts on this Mac. It cannot change them.
+- **Your location:** If you turn on **Real sunrise and sunset**, MyCal stores your approximate location on this Mac, rounded to one decimal place.
+
+## What is stored on your Mac
+
+MyCal keeps its data in `~/Library/Application Support/MyCal/`. These are the main files; [Architecture](ARCHITECTURE.md#what-is-stored-where) has the full table.
+
+- `accounts.json` and `google-client.json`: your account addresses, Google tokens, iCloud app-specific passwords and Google client. The tokens, passwords and client are encrypted with the key in your Keychain.
+- `events.db`: the events of your Google and iCloud calendars and of the people you added, with titles, places, descriptions and guests. With guest suggestions on, also your contacts' names and mail addresses. **The event database is not encrypted.** MyCal encrypts private calendar URLs, but anyone who can read this SQLite file or a backup can read your events.
+- `calendars.json`: the names, colors and account addresses of your calendars, for the `mycal` command.
+- `problems.log`: the last 50 problems MyCal ran into, for the debug info.
+
+## What leaves your Mac
+
+- **To Google:** sign-in and calendar requests, at `accounts.google.com`, `oauth2.googleapis.com` and `www.googleapis.com`. Sign-in happens in your browser, not inside MyCal.
+- **To Apple's calendar servers,** for a direct iCloud account: the app-specific password and calendar requests, over HTTPS.
+- **To the server of a calendar's link:** the request for that link, and nothing else.
+- **To `raw.githubusercontent.com`:** the request for one public file, to read the newest version. MyCal does not include calendar or account data in this request. Turn off **Tell me about new versions** in **Settings → General** to stop these checks.
+- **To Apple Maps:** what you type in an event's location, from three letters on, to suggest places. "Suggest places from Apple Maps" in Settings, Events turns it off.
+- MyCal has no server, no analytics, no crash reports and no telemetry. Links in events open in your browser or mail app. Event descriptions come from other people, so MyCal shows them as text only and loads nothing from them.
+
+## Removing MyCal and its access
+
+1. Remove MyCal's access at Google: [myaccount.google.com/connections](https://myaccount.google.com/connections). When you remove an account inside MyCal, that only deletes the token from your Mac; it does not tell Google.
+2. For iCloud, revoke MyCal's app-specific password in your Apple Account.
+3. Delete `~/Library/Application Support/MyCal/`.
+4. In Keychain Access, delete "MyCal Safe Storage".
+5. In System Settings, Privacy & Security, turn MyCal off under Calendars, and under Contacts and Location Services if you allowed those.
+6. Delete the Google Cloud project, if you made it only for MyCal.
+
+To report a security problem, follow the [private reporting instructions](../SECURITY.md).

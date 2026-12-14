@@ -1,0 +1,84 @@
+# Using MyCal
+
+[Events](#events) · [Blocks](#blocks) · [Navigation](#calendars-and-getting-around) · [Menu bar](#the-menu-bar) · [Keyboard shortcuts](#keyboard-shortcuts) · [Command line](CLI.md)
+
+## Events
+
+| To | Do this |
+| --- | --- |
+| Create | Drag across empty time or double-click it. **Repeat** in the form makes a series. |
+| Change | Drag to move, drag the lower edge to resize, or click the event and choose Edit. A recurring event asks "This event" or "All events". |
+| Delete | Click the event and choose Delete, or press Delete while its details are open. "Undo" shows for 5 seconds. |
+| Answer an invitation | Click the event and choose Yes, No or Maybe (Google and direct iCloud calendars). |
+| Invite people | In the form, type a mail address under Guests and press Enter (Google calendars, and single meetings on direct iCloud calendars). MyCal asks first, because Google or iCloud can email the guests. |
+| Import an `.ics` file | File > Import…, drop the file on the window, or open it with MyCal from Finder. MyCal shows what is in the file and asks for the calendar. It copies the events once and sends nothing to guests. |
+| Open an event from another app | A `mycal://event?source=<calendar>&id=<event>&start=<start>` link opens MyCal on that event, from another app or with `open '<link>'` in Terminal. |
+
+## Blocks
+
+A block reserves the same time on another calendar. Click an event, choose **Block on…** and select the calendars. Check the preview for each one before you save.
+
+- **Busy** copies the time and uses “Busy” as the title.
+- **Details** also shares the event title, location and notes.
+
+MyCal updates blocks while it is running. If you quit the app completely, changes wait until the next sync.
+
+- **A block follows its event.** When the event moves or changes, in any app, the block changes too. When the event is cancelled, or you decline it, MyCal deletes the block.
+- **Edit the original event, not the block.** MyCal replaces direct edits to a block the next time it syncs.
+- **MyCal asks before deleting many blocks at once.** Choose **Keep them** to turn the blocks into ordinary events.
+- **An amber dot** marks a block that MyCal does not update, and its event. The details say why: for example, someone added a guest to the block, or MyCal could not write it. The line at the bottom of the sidebar says how many blocks MyCal could not update; click it to try again.
+- **When you remove an account,** MyCal asks whether to delete the blocks made from its events. "Keep them" is the default.
+- **Calendars on this Mac and calendars from links:** a block of one of their events, or on a calendar on this Mac, follows only the changes you make in MyCal.
+
+## Calendars and getting around
+
+| To | Do this |
+| --- | --- |
+| Add calendars | **Add an account** in the sidebar takes you through it step by step: Google, direct iCloud, or a calendar from a private iCal link (read-only, fetched every 15 minutes). |
+| Show or hide one | Click it in the sidebar. A right-click has more: show only this one, color, notifications, the menu bar. |
+| Order them | Drag an account, or a calendar inside its account. Of the copies of one event, the calendar listed first is on top. |
+| See another person's calendar | Type their mail address in the field under the mini calendar (needs a Google account). Without sharing you see only when they are busy. |
+| Move through time | Pan the day and week views with the trackpad; scroll the month and year views. |
+| Go to a date or find a command | `⌘K`, then type, for example "next friday". |
+| Get the newest changes | MyCal asks the accounts by itself, also each time its window gets the focus. `⌘R` asks all of them now. Without a connection, MyCal shows the events it holds and sends your changes when the connection is back. |
+| Get notified | At each event's alert times, and one minute before an event with a meeting link, with a Join button. "Send a test" in Settings, Notifications checks that macOS shows them. |
+| See declined invitations | They are hidden. "Show declined events" in Settings, Events shows them. |
+| Change the look | **Settings → Appearance** lets you choose a theme (Classic, Daylight, Pebble or Dial), light or dark mode, the Dock icon, sky and animations. |
+| Change the layout | Use **Settings → Layout** to put the sidebar on either side, choose Calendars or Agenda, and show or hide Up next. |
+| Report a problem | Help > Copy Debug Info, then Help > Report a Problem…. The info holds no events, calendar names or addresses. |
+
+## The menu bar
+
+- **`⌘Q` and closing the window do not quit MyCal.** It stays in the menu bar and keeps syncing; `⌘Q` takes it out of the Dock too. "Quit MyCal Completely", in the app menu, the menu bar icon or the Dock icon, ends it.
+- **The next event of today** shows by the menu bar icon, with the time until it starts. The icon's menu lists today's events that have not ended; pick one to open it. To leave a calendar out, right-click it in the sidebar and choose "Hide from menu bar".
+- **In Settings, General:** "Days in the menu" adds up to 6 more days, "All-day events" adds those, and "Open at login" starts MyCal in the menu bar, without a window.
+
+## Keyboard shortcuts
+
+| Key                     | Action                                       |
+| ----------------------- | -------------------------------------------- |
+| `T`                     | Go to today                                  |
+| `J` or `→`              | Next period                                  |
+| `K` or `←`              | Previous period                              |
+| `D` / `W` / `M` / `Y`   | Day, week, month or year view                |
+| `2` to `6`, `7`         | Show that many days; `7` is the week         |
+| `Delete` or `Backspace` | Delete the open event                        |
+| `⌘K`                    | Command menu: go to a date or find a command |
+| `⌘,`                    | Settings                                     |
+| `⌘\`                    | Hide or show the sidebar                     |
+| `⌘R`                    | Refresh: ask all accounts for changes now    |
+| `⌘+` / `⌘−` / `⌘0`      | Zoom the time grid                           |
+
+You can change each of these in Settings, Shortcuts, but not the number keys, the arrows and `Backspace`.
+
+## Calendars on this Mac
+
+**Support ends on 1 January 2027.** After that date, MyCal will no longer show calendars from macOS Calendar. Nothing moves automatically. Use **Add an account** to [connect Google or iCloud directly](../README.md#first-start). Then hide the duplicate calendars under **Calendars on this Mac** and turn off their notifications in MyCal.
+
+The "This Mac" section shows every calendar in macOS Calendar: iCloud, Exchange, CalDAV, subscribed and local calendars. Click "Connect calendars on this Mac" and allow access in the macOS prompt. If you refused, the section opens System Settings, Privacy & Security, Calendars.
+
+## Known limits
+
+- **Direct iCloud:** a meeting needs a connection and a calendar that permits it. MyCal can answer a recurring invitation, but it cannot change a recurring meeting that you organize; use Apple Calendar. It cannot change a meeting silently or send an answer with a note. Offline, MyCal queues only changes to single events without guests.
+- **Blocks of a series:** after a change to "All events" in MyCal, only the block of the occurrence you edited follows at once. On Google and iCloud calendars the other blocks follow at the next sync.
+- **Moving an event to another calendar** works within one Google account, within the calendars on this Mac, or between calendars of one iCloud account that permit it. Recurring events, blocks and iCloud meetings cannot move.

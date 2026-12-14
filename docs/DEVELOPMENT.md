@@ -14,7 +14,7 @@ pnpm install
 pnpm dev
 ```
 
-MyCal asks for your Google client ID and secret at the first start, as in [Google project](../README.md#google-project). To build them into your own builds instead, put them in `.env.local`:
+MyCal asks for your Google client ID and secret at the first start, as in [Google setup](GOOGLE.md). To build them into your own builds instead, put them in `.env.local`:
 
 ```bash
 MAIN_VITE_GOOGLE_CLIENT_ID=

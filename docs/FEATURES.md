@@ -1,6 +1,6 @@
 # Features
 
-What MyCal does today, and what is planned. The [MyCal project](https://github.com/users/ahmedelgabri/projects/2) tracks the work; this file tracks what the app does. The [README](../README.md) is the short guide: it has the key table and the options of the `mycal` command.
+What MyCal does today, and what is planned. See the [user guide](USAGE.md), [keyboard shortcuts](USAGE.md#keyboard-shortcuts), [CLI reference](CLI.md) and [open issues](https://github.com/ahmedelgabri/MyCal/issues).
 
 State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ planned. [REAL-ACCOUNT-CHECKS.md](REAL-ACCOUNT-CHECKS.md) lists what to try for each 🧪 row. [DECISIONS.md](DECISIONS.md) has the reasons for the choices.
 
@@ -65,7 +65,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Add and remove guests | 🧪 | In the form, on Google calendars and for single meetings on direct iCloud calendars that permit it. MyCal asks before each change: Google can email the guests or not; iCloud decides itself. Calendars on this Mac cannot invite. |
 | Answer an invitation | 🧪 | Yes, No or Maybe in the details or the right-click menu, on Google and direct iCloud calendars. "No, with a note…" is for Google only. A repeating event asks first: this event or all events. |
 | Events someone else organizes | 🧪 | Read-only in MyCal, also when the organizer lets guests change the event; the details then link to Google Calendar. |
-| Guest suggestions from Google contacts | 🧪 | Off by default. MyCal asks each Google account for permission to read contacts and the directory, keeps names and addresses on this Mac, and suggests them while you type a guest. Turning it off deletes them. The README has the setup. |
+| Guest suggestions from Google contacts | 🧪 | Off by default. MyCal asks each Google account for permission to read contacts and the directory, keeps names and addresses on this Mac, and suggests them while you type a guest. Turning it off deletes them. See [Google setup](GOOGLE.md#optional-guest-suggestions). |
 | Guest suggestions from Contacts on this Mac | 🧪 | Off by default. macOS asks once. MyCal then searches Contacts while you type a guest and stores nothing. |
 | Rooms | 🧪 | On a Google calendar, a Rooms field apart from Guests: type a room's name, see whether it is free, and book it. The details show each room as Booked, Declined or Waiting. The rooms offered are the ones you added in Google Calendar, or the Workspace's list when Settings asks for it and Google gives it. |
 
@@ -135,8 +135,8 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Feature | State | Notes |
 | --- | --- | --- |
 | macOS app for Apple Silicon | ✅ | macOS 14 or later. Releases are signed and notarized. |
-| Settings | ✅ | `⌘,`. One section at a time: General, Calendar, Events, Appearance, Notifications, Accounts, Shortcuts, About. |
-| Shortcuts | ✅ | Each shortcut can be changed in Settings, Shortcuts; the number keys are fixed. The README has the table. |
+| Settings | ✅ | `⌘,`. One section at a time: General, Calendar, Events, Appearance, Layout, Notifications, Accounts, Shortcuts, About. |
+| Shortcuts | ✅ | Each shortcut can be changed in Settings, Shortcuts; the number keys are fixed. See [keyboard shortcuts](USAGE.md#keyboard-shortcuts). |
 | Told about new versions | 🧪 | Once a day MyCal looks for a newer release. A line above the calendar then links to it, with the upgrade command for an install made with Homebrew. "Later" hides it until the next release; Settings turns the check off. MyCal installs nothing itself. |
 | Debug info for problem reports | 🧪 | Help > Copy Debug Info: version, counts of accounts and calendars, sync state and the last 50 problems, with no events, calendar names or addresses. Help > Report a Problem… opens a new GitHub issue. |
 

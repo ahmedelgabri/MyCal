@@ -5,7 +5,7 @@ The backlog is the GitHub project **[MyCal](https://github.com/users/ahmedelgabr
 - **Phase**: which part of the plan it belongs to, Phase 1 to Phase 8, or "Later, only if needed".
 - **Status**: Todo, In Progress, Done, Undecided, or Won't do. Undecided marks what is put off: not planned yet and not decided against; the issue says what it waits for. Won't do marks what was decided against; the issue says why.
 
-Product choices and their reasons are in [DECISIONS.md](DECISIONS.md). What the app does today is in [FEATURES.md](FEATURES.md). Limits a user meets are in the [README](../README.md#known-limits).
+Product choices and their reasons are in [DECISIONS.md](DECISIONS.md). What the app does today is in [FEATURES.md](FEATURES.md). Limits a user meets are in the [user guide](USAGE.md#known-limits).
 
 ## Reading the backlog
 
