@@ -34,7 +34,8 @@ export function SidebarMode({
 }
 
 interface Actions {
-  onOpen: (event: CalendarEvent) => void
+  onPreview?: (event: CalendarEvent) => void
+  onOpen: (event: CalendarEvent, anchor: DOMRect) => void
   blockAction: (event: CalendarEvent) => PopoverAction | undefined
 }
 
@@ -48,6 +49,7 @@ function UpNext({
   now,
   use24Hour,
   bar,
+  onPreview,
   onOpen,
   blockAction,
 }: Actions & {
@@ -71,7 +73,7 @@ function UpNext({
         type="button"
         title={`${event.title} · ${hours(event, use24Hour)}`}
         className={cn('min-w-0 text-left', bar ? 'flex flex-1 items-baseline gap-2' : 'grid grid-cols-1 gap-0.5')}
-        onClick={() => onOpen(event)}
+        onClick={(e) => onOpen(event, e.currentTarget.getBoundingClientRect())}
       >
         <span className="flex shrink-0 justify-between gap-1 text-xs font-medium text-(--mc-text-2)">
           Up next <span className="text-(--mc-accent)">{startsIn(startMs(event) - now.getTime())}</span>
@@ -82,7 +84,12 @@ function UpNext({
           {meeting?.app && ` · ${meeting.app.name}`}
         </span>
       </button>
-      <MeetingActions meeting={meeting} block={block} upNext={event.title} />
+      <MeetingActions
+        meeting={meeting}
+        block={block}
+        upNext={event.title}
+        onPreview={onPreview && (() => onPreview(event))}
+      />
     </section>
   )
   return bar ? createPortal(content, bar) : content
@@ -94,6 +101,7 @@ export function Agenda({
   settings,
   bar,
   sources,
+  onPreview,
   onOpen,
   blockAction,
 }: Actions & {
@@ -125,7 +133,7 @@ export function Agenda({
                 )}
                 <button
                   type="button"
-                  onClick={() => onOpen(event)}
+                  onClick={(e) => onOpen(event, e.currentTarget.getBoundingClientRect())}
                   className="flex min-w-0 items-center gap-2 rounded-(--mc-r-m) px-1.5 py-1 text-left hover:bg-(--mc-hover)"
                 >
                   <span
@@ -154,7 +162,15 @@ export function Agenda({
         </section>
       )}
       {showUpNext && next && (
-        <UpNext bar={bar} event={next} now={now} use24Hour={use24Hour} onOpen={onOpen} blockAction={blockAction} />
+        <UpNext
+          bar={bar}
+          onPreview={onPreview}
+          event={next}
+          now={now}
+          use24Hour={use24Hour}
+          onOpen={onOpen}
+          blockAction={blockAction}
+        />
       )}
     </>
   )

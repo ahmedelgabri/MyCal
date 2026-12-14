@@ -42,6 +42,8 @@ import { FormDialog, Row, SaveActions } from './FormDialog'
 import type { Close } from './FormDialog'
 
 export interface EditorOptions {
+  /** One local event, without recurrence, room booking or invitations. */
+  localOnly?: boolean
   title: string
   fields: EventFields
   /** Calendars to pick from: any writable one when creating, or those an existing event can move to. */
@@ -700,7 +702,7 @@ export function EventForm({
   // Out of office and focus time always have a start and end time.
   const allDay = values.allDay && !declines
 
-  const canInvite = invitesAllowed(sourceId, options)
+  const canInvite = options.localOnly !== true && invitesAllowed(sourceId, options)
   const save = (): void => {
     const invites = canInvite ? {} : { guests: [], guestDraft: '' }
     const asked = { ...values, ...invites, kind, allDay }
@@ -751,6 +753,7 @@ export function EventForm({
             ref={title}
             type="text"
             className="h-10 rounded-none border-b border-(--mc-line) bg-transparent px-0 font-(family-name:--mc-display) text-xl font-(--mc-display-weight) shadow-none focus-visible:shadow-none"
+            aria-label="Title"
             placeholder="Add title"
             {...text('title')}
           />
@@ -779,7 +782,9 @@ export function EventForm({
           </Row>
         )}
         <TimeRows values={values} set={set} text={text} allDay={allDay} canBeAllDay={!declines} error={wrong('ends')} />
-        {kind === 'event' && <RepeatFields values={values} set={set} text={text} error={wrong('repeat')} />}
+        {kind === 'event' && options.localOnly !== true && (
+          <RepeatFields values={values} set={set} text={text} error={wrong('repeat')} />
+        )}
         {kind === 'event' && (
           <>
             <LocationField
@@ -790,7 +795,7 @@ export function EventForm({
                 onPlaceQuery?.(location)
               }}
             />
-            {isGoogleSource(sourceId) && (
+            {options.localOnly !== true && isGoogleSource(sourceId) && (
               <RoomFields
                 rooms={values.rooms}
                 found={roomSuggestions}

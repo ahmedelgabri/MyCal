@@ -15,6 +15,7 @@ interface Size {
 }
 
 interface Deps {
+  rememberAxisWidth: boolean
   /** The calendar's element, once it is on screen. */
   el: () => HTMLElement | null
   /** The grid or the rows got another size: the view must be drawn again with it. */
@@ -51,15 +52,18 @@ function savedAxisWidth(): number {
   return Number.isFinite(parsed) && parsed >= 0 && parsed < 400 ? parsed : DEFAULT_AXIS_WIDTH
 }
 
-function createGridSizes({ el, onResized, onSettled }: Deps, follow: (effect: Effect.Effect<void>) => void): GridSizes {
+function createGridSizes(
+  { el, onResized, onSettled, rememberAxisWidth }: Deps,
+  follow: (effect: Effect.Effect<void>) => void,
+): GridSizes {
   let gridWidth = 0
   let monthSize: Size = { width: 1, height: 1 }
-  let lastAxisWidth = savedAxisWidth()
+  let lastAxisWidth = rememberAxisWidth ? savedAxisWidth() : DEFAULT_AXIS_WIDTH
   const resized = Effect.gen(function* () {
     const root = el()
     const grid = root ? panGrid(root) : null
     const rows = root?.querySelector('[data-month-scroll]') ?? null
-    if (root && grid) {
+    if (rememberAxisWidth && root && grid) {
       const axis = root.clientWidth - grid.clientWidth
       if (axis >= 0 && axis < 400 && axis !== lastAxisWidth) {
         lastAxisWidth = axis

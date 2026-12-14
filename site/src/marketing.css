@@ -81,6 +81,17 @@
   --logo-land: var(--mc-logo-land);
   --logo-sun: var(--mc-logo-sun);
 }
+.marketing-window .account-remove:not(.account-collapse),
+.marketing-window .calendar-color {
+  display: none;
+}
+/* Reserve the sample week's all-day row before FullCalendar measures the timed grid. */
+.marketing-window .nt-all-day-header {
+  min-height: 46px;
+}
+.marketing-window .app[data-loading] {
+  visibility: hidden;
+}
 .marketing-window {
   outline: 6px solid #ffffff50;
   position: relative;
@@ -463,16 +474,9 @@
     left: 81%;
   }
 }
-/* Storybook positions event details beside the event. The embedded window may have no space on either side. */
-@media (max-width: 920px) {
-  .marketing-window .app > :has([role='dialog']) {
-    inset: 50% auto auto 50% !important;
-    translate: -50% -50%;
-  }
-  .marketing-window [role='dialog'] {
-    max-width: 87vw;
-    max-height: 440px;
-  }
+/* Interactive popovers live in a portal outside the calendar window. */
+body:has(.marketing) [role='dialog'][data-side] {
+  max-width: calc(100vw - 1rem);
 }
 @media (max-width: 500px) {
   .marketing-feature {

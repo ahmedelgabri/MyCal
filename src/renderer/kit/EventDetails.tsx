@@ -59,6 +59,8 @@ export interface PopoverAction {
 
 /** What the details need from the app: names and colors of calendars, and what the buttons do. */
 export interface DetailsOptions {
+  /** A local preview must not open meeting services, maps or links in the notes. */
+  onPreview?: () => void
   describeSource: (sourceId: string) => SourceLabel
   use24Hour: () => boolean
   actions: (event: CalendarEvent) => PopoverAction[]
@@ -175,10 +177,14 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
   const actions = options.actions(event)
   const openIn = filled(event.url) && /^https?:/iu.test(event.url.trim()) ? appName(event.sourceId) : undefined
   const block = actions.find(({ id }) => id === 'block' || id === 'remove-block')
-  const more: ContextMenuItem[] = [
-    ...(canReplyTo(event) && !isICloudSource(event.sourceId) ? [{ id: WITH_A_NOTE, label: 'No, with a note…' }] : []),
-    ...(openIn === undefined ? [] : [{ id: OPEN_IN, label: `Open in ${openIn}` }]),
-  ]
+  const more: ContextMenuItem[] = options.onPreview
+    ? []
+    : [
+        ...(canReplyTo(event) && !isICloudSource(event.sourceId)
+          ? [{ id: WITH_A_NOTE, label: 'No, with a note…' }]
+          : []),
+        ...(openIn === undefined ? [] : [{ id: OPEN_IN, label: `Open in ${openIn}` }]),
+      ]
   const run = (id: string): void => {
     actions.find((action) => action.id === id)?.run()
   }
@@ -228,8 +234,8 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
           ))}
         </div>
       )}
-      <MeetingActions meeting={meeting} block={block} />
-      {meeting && <MeetingAccess meeting={meeting} copy={options.copy} />}
+      <MeetingActions meeting={meeting} block={block} onPreview={options.onPreview} />
+      {meeting && !options.onPreview && <MeetingAccess meeting={meeting} copy={options.copy} />}
       <Facts event={event} blockedOn={blockedOn} stoppedOn={stoppedOn} options={options} />
       <Invitation event={event} account={source.account} options={options} />
     </>
@@ -311,7 +317,7 @@ function Facts({
   const facts = [
     filled(event.location) && (
       <InfoLine key="where" icon={<Pin />}>
-        <PlaceLine place={event.location} rooms={event.rooms} />
+        {options.onPreview ? event.location : <PlaceLine place={event.location} rooms={event.rooms} />}
       </InfoLine>
     ),
     event.rooms && event.rooms.length > 0 && <RoomLine key="rooms" rooms={event.rooms} />,
@@ -319,9 +325,13 @@ function Facts({
     filled(event.description) && (
       <InfoLine key="what" icon={<Lines />}>
         <div className="max-h-40 overflow-y-auto whitespace-pre-wrap">
-          <LinkedText
-            parts={isICloudSource(event.sourceId) ? linkParts(event.description) : htmlParts(event.description)}
-          />
+          {options.onPreview ? (
+            event.description
+          ) : (
+            <LinkedText
+              parts={isICloudSource(event.sourceId) ? linkParts(event.description) : htmlParts(event.description)}
+            />
+          )}
         </div>
       </InfoLine>
     ),

@@ -50,6 +50,7 @@ function AgendaPreview(): JSX.Element {
               sources={sources}
               bar={null}
               onOpen={nothing}
+              onPreview={nothing}
               blockAction={() => ({ id: 'block', label: 'Block on…', run: nothing })}
             />
           </div>

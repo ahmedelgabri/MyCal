@@ -2,7 +2,7 @@ import { useAtomSet, useAtomValue } from '@effect/atom-react'
 import { cn } from 'cn'
 import { Data, Deferred, Effect, FiberHandle } from 'effect'
 import { Atom } from 'effect/reactivity'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ComponentProps, CSSProperties, JSX, ReactNode, RefObject } from 'react'
 
 import { useStoryLook } from '../../../../.storybook/look'
@@ -58,7 +58,23 @@ export interface CalendarSetup {
   show?: CalendarEvent
 }
 
+type GridOptions = ComponentProps<typeof CalendarView>['options']
+
+/** The website runs the same window as the stories, with local actions instead of a provider. */
+export interface WindowControls extends Pick<
+  GridOptions,
+  'onEventClick' | 'onSelect' | 'onEventMove' | 'onUserScroll'
+> {
+  handle: RefObject<CalendarHandle | null>
+  onPreview: (event: CalendarEvent) => void
+  onBlock: (event: CalendarEvent) => void
+  onCommandMenu: () => void
+  onNewEvent: (day: Date) => void
+}
+
 interface StoryCalendar {
+  controls?: WindowControls
+  loading: boolean
   handle: RefObject<CalendarHandle | null>
   shown: ShownDates | null
   settings: Settings
@@ -74,8 +90,21 @@ interface OpenEvent {
 }
 
 /** The real calendar grid over a story's own events, steered by the story. */
-function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?: OpenEvent): StoryCalendar {
-  const handle = useRef<CalendarHandle>(null)
+function useStoryCalendar(
+  setup: CalendarSetup,
+  hidden: readonly string[],
+  open?: OpenEvent,
+  controls?: WindowControls,
+): StoryCalendar {
+  const local = useRef<CalendarHandle>(null)
+  const handle = controls?.handle ?? local
+  const [ready, setReady] = useState(false)
+  const events = useRef(setup.events)
+  useEffect(() => {
+    if (events.current === setup.events) return
+    events.current = setup.events
+    handle.current?.reload()
+  }, [setup.events, handle])
   const [shown, setShown] = useState<ShownDates | null>(null)
   const [settings] = useState(() => ({ ...DEFAULT_SETTINGS, ...setup.settings }))
   // The calendar asks these when it draws, not when this component does.
@@ -101,7 +130,7 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
       Effect.andThen(nextFrame),
       Effect.andThen(
         Effect.sync(() => {
-          if (view !== undefined) handle.current?.changeView(view)
+          if (!controls && view !== undefined) handle.current?.changeView(view)
         }),
       ),
       Effect.andThen(nextFrame),
@@ -112,6 +141,8 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
           return Effect.void
         }),
       ),
+      Effect.andThen(nextFrame),
+      Effect.andThen(Effect.sync(() => setReady(true))),
       Effect.catch((error) =>
         Effect.sync(() => {
           setFailed(error)
@@ -122,22 +153,27 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
   // Made once, as the app makes them: the calendar draws again whenever its options change.
   const [options] = useState(() => {
     const order = Object.keys(setup.colors)
-    const made: ComponentProps<typeof CalendarView>['options'] = {
-      loadEvents: () => Effect.succeed({ events: setup.events, errors: [] }),
+    const made: GridOptions = {
+      initialView: controls ? setup.view : undefined,
+      rememberAxisWidth: !controls,
+      loadEvents: () => Effect.succeed({ events: events.current, errors: [] }),
       colorOf: (id) => setup.colors[id] ?? '#7b8494',
       orderOf: (id) => order.indexOf(id),
       isVisible: (id) => !visible.current.includes(id),
       settings: () => settings,
       openEvent: open?.event ?? Atom.make(null),
-      onEventClick: open?.show ?? nothing,
+      onEventClick: controls?.onEventClick ?? open?.show ?? nothing,
       onGuestDrag: nothing,
       onEventContextMenu: nothing,
       onEmptyContextMenu: nothing,
-      handlers: { toggleAllDay: nothing, addZone: () => Effect.void, zoneMenu: () => Effect.void, moveZone: nothing },
-      onEventMove: nothing,
-      onSelect: nothing,
+      handlers: controls
+        ? null
+        : { toggleAllDay: nothing, addZone: () => Effect.void, zoneMenu: () => Effect.void, moveZone: nothing },
+      onEventMove: controls?.onEventMove ?? nothing,
+      onSelect: controls?.onSelect ?? nothing,
       onLoaded: nothing,
       onUserScroll: () => {
+        controls?.onUserScroll()
         open?.close()
       },
       onDatesChange: (dates) => {
@@ -150,11 +186,11 @@ function useStoryCalendar(setup: CalendarSetup, hidden: readonly string[], open?
   // Thrown while drawing, so the story shows it.
   if (failed) throw failed
   const view = <CalendarView handle={handle} options={options} />
-  return { handle, shown, settings, view }
+  return { handle, shown, settings, view, controls, loading: controls !== undefined && !ready }
 }
 
 function Bar({ calendar, narrow = false }: { calendar: StoryCalendar; narrow?: boolean }): JSX.Element {
-  const { handle, shown, settings } = calendar
+  const { handle, shown, settings, controls } = calendar
   return (
     <TopBar
       shown={shown}
@@ -166,8 +202,8 @@ function Bar({ calendar, narrow = false }: { calendar: StoryCalendar; narrow?: b
       onPrevious={() => handle.current?.prev()}
       onNext={() => handle.current?.next()}
       onView={(view) => handle.current?.changeView(view)}
-      onCommandMenu={nothing}
-      onNewEvent={nothing}
+      onCommandMenu={controls?.onCommandMenu ?? nothing}
+      onNewEvent={() => controls?.onNewEvent(shown?.current ?? new Date())}
     />
   )
 }
@@ -314,6 +350,30 @@ function OpenDetails({
   )
 }
 
+function StoryAccounts({ preview }: { preview: boolean }): JSX.Element {
+  return preview ? (
+    <p className="px-1 text-xs text-(--mc-text-2)">Sample calendars only. Accounts are disabled in this demo.</p>
+  ) : (
+    <>
+      <PersonSearch suggestions={[]} onQuery={nothing} onLookUpPerson={nothing} />
+      <AddAccount onAdd={nothing} />
+    </>
+  )
+}
+
+function StoryStatus({ preview }: { preview: boolean }): JSX.Element {
+  return preview ? (
+    <span className="sync-status">Demo · Reload to reset</span>
+  ) : (
+    <SyncLine
+      status={{ state: 'ok', lastSuccess: new Date(new Date().setHours(10, 42)).getTime(), message: '' }}
+      refreshing={false}
+      use24Hour
+      onRetry={nothing}
+    />
+  )
+}
+
 /**
  * A whole window with the real calendar grid, as the app draws it. The sky, its hour and the side of the
  * sidebar come from the toolbar. With `bare` the sidebar is hidden, as it hides by itself in a page too
@@ -327,7 +387,9 @@ export function StoryWindow({
   side,
   size,
   open,
+  controls,
 }: {
+  controls?: WindowControls
   setup: CalendarSetup
   /** The calendars in the sidebar. */
   listed: Listed
@@ -346,13 +408,18 @@ export function StoryWindow({
   const [openEvent] = useState(() => Atom.make<CalendarEvent | null>(open ?? null))
   const shownOpen = useAtomValue(openEvent)
   const setOpen = useAtomSet(openEvent)
-  const calendar = useStoryCalendar(setup, shownHidden, {
-    event: openEvent,
-    show: setOpen,
-    close: () => {
-      setOpen(null)
+  const calendar = useStoryCalendar(
+    setup,
+    shownHidden,
+    {
+      event: openEvent,
+      show: setOpen,
+      close: () => {
+        setOpen(null)
+      },
     },
-  })
+    controls,
+  )
   const [month, setMonth] = useState<Date | null>(null)
   const [order, setOrder] = useState<string[]>([])
   const listProps = useStoryListProps()
@@ -376,13 +443,19 @@ export function StoryWindow({
     label: 'Block on…',
     run: () => {
       setOpen(null)
-      setBlocking(event)
+      if (controls) controls.onBlock(event)
+      else setBlocking(event)
     },
   })
   const colorOf = (id: string): string => setup.colors[id] ?? '#7b8494'
   const isVisible = (id: string): boolean => !shownHidden.includes(id)
   return (
-    <div ref={root} className={cn('app', right && 'is-sidebar-right', noSidebar && 'is-sidebar-hidden')} style={size}>
+    <div
+      ref={root}
+      className={cn('app', right && 'is-sidebar-right', noSidebar && 'is-sidebar-hidden')}
+      style={size}
+      data-loading={calendar.loading ? '' : undefined}
+    >
       {sky}
       <aside className="sidebar" inert={sidebar.offscreen}>
         {sidebar.header}
@@ -393,15 +466,17 @@ export function StoryWindow({
             weekStart={settings.weekStart}
             showWeekNumbers={settings.showWeekNumbers}
             onMonth={setMonth}
-            onPick={(date) => handle.current?.gotoDate(date)}
+            onPick={(date) => {
+              setMonth(null)
+              handle.current?.gotoDate(date)
+            }}
           />
         </section>
         <SidebarMode mode={sidebarMode} onChange={setMode} />
         {sidebarMode === 'calendars' && (
           <>
             <div className="sidebar-fixed">
-              <PersonSearch suggestions={[]} onQuery={nothing} onLookUpPerson={nothing} />
-              <AddAccount onAdd={nothing} />
+              <StoryAccounts preview={Boolean(controls)} />
             </div>
             <div className="sidebar-scroll">
               <CalendarList
@@ -435,15 +510,11 @@ export function StoryWindow({
           now={new Date()}
           settings={{ ...settings, sidebarMode }}
           sources={{ isVisible, colorOf, orderOf: (id) => Object.keys(setup.colors).indexOf(id) }}
-          onOpen={setOpen}
-          blockAction={blockAction}
+          onOpen={controls?.onEventClick ?? ((event) => setOpen(event))}
+          onPreview={controls?.onPreview}
+          blockAction={(event) => (controls && event.blockOf ? undefined : blockAction(event))}
         />
-        <SyncLine
-          status={{ state: 'ok', lastSuccess: new Date(new Date().setHours(10, 42)).getTime(), message: '' }}
-          refreshing={false}
-          use24Hour
-          onRetry={nothing}
-        />
+        <StoryStatus preview={Boolean(controls)} />
       </aside>
       <main className="main">
         <header className="topbar">

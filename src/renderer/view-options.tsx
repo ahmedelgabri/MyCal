@@ -89,7 +89,7 @@ function ZoneHeader({ settings, handlers, narrow }: ZoneHeaderProps): JSX.Elemen
  * The FullCalendar options that come from Settings. The content functions are new on every call, which
  * makes FullCalendar draw those parts again after a change.
  */
-export function settingsOptions(settings: Settings, handlers: ViewHandlers, narrow: boolean): CalendarOptions {
+export function settingsOptions(settings: Settings, handlers: ViewHandlers | null, narrow: boolean): CalendarOptions {
   const { use24Hour, zoneColumns } = settings
   const columns = shownZones(zoneColumns, narrow).map(({ column }) => column)
   return {
@@ -111,7 +111,14 @@ export function settingsOptions(settings: Settings, handlers: ViewHandlers, narr
       ? { daysOfWeek: WEEKDAYS, startTime: settings.workStart, endTime: settings.workEnd }
       : false,
 
-    weekNumberHeaderContent: () => <ZoneHeader settings={settings} handlers={handlers} narrow={narrow} />,
+    weekNumberHeaderContent: () =>
+      handlers ? (
+        <ZoneHeader settings={settings} handlers={handlers} narrow={narrow} />
+      ) : (
+        <span className="nt-zone-names">
+          {columns.map((column) => column.label || timeZoneLabel(zoneOf(column), new Date())).join(' ')}
+        </span>
+      ),
     // FullCalendar hides the corner from screen readers, since it normally holds only a week number;
     // the zone names and + are controls, so they must stay reachable.
     weekNumberHeaderDidMount: ({ el }) => {
@@ -133,16 +140,19 @@ export function settingsOptions(settings: Settings, handlers: ViewHandlers, narr
       )
     },
 
-    allDayHeaderContent: () => (
-      <button
-        type="button"
-        className={`nt-all-day-toggle${settings.allDayCollapsed ? ' is-collapsed' : ''}`}
-        aria-label={settings.allDayCollapsed ? 'Show all all-day events' : 'Collapse all-day events'}
-        aria-expanded={!settings.allDayCollapsed}
-        onClick={handlers.toggleAllDay}
-      >
-        <Icon path={ICONS.chevron} />
-      </button>
-    ),
+    allDayHeaderContent: () =>
+      handlers ? (
+        <button
+          type="button"
+          className={`nt-all-day-toggle${settings.allDayCollapsed ? ' is-collapsed' : ''}`}
+          aria-label={settings.allDayCollapsed ? 'Show all all-day events' : 'Collapse all-day events'}
+          aria-expanded={!settings.allDayCollapsed}
+          onClick={handlers.toggleAllDay}
+        >
+          <Icon path={ICONS.chevron} />
+        </button>
+      ) : (
+        <span>All day</span>
+      ),
   }
 }

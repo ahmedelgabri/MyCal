@@ -48,6 +48,7 @@ const COPY_STRIPE_PX = 3
 interface Options {
   /** The view the calendar opens in, read from localStorage before mount so there is no second switch. */
   initialView?: ViewName
+  rememberAxisWidth?: boolean
   /** The events between two instants, from every account, with what went wrong for an account. */
   loadEvents: (start: string, end: string) => Effect.Effect<EventsResult, RequestFailed>
   colorOf(sourceId: string): string
@@ -64,7 +65,7 @@ interface Options {
   /** A right-click on empty time, or on an empty part of a day in the all-day row or the month view. */
   onEmptyContextMenu(start: Date, allDay: boolean): void
   /** The time grid's own controls: the all-day chevron and the time zone corner. */
-  handlers: ViewHandlers
+  handlers: ViewHandlers | null
   /** A drag or resize; call `revert` if the change is cancelled or fails. */
   onEventMove(event: CalendarEvent, fields: EventFields, revert: () => void): void
   /** A drag across empty time, or a double-click on it (one hour, or one day in the all-day row). */
@@ -796,6 +797,7 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
   })
   const overlaps = useOverlapLayout(() => options.settings().slotHeight)
   const sizes = useGridSizes({
+    rememberAxisWidth: options.rememberAxisWidth ?? true,
     el: root,
     onResized: Effect.suspend(() => steering.applyViewOptions),
     onSettled: Effect.suspend(() => steering.placeView),

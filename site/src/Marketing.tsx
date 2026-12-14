@@ -1,16 +1,13 @@
 import './marketing.css'
-import { useAtomValue } from '@effect/atom-react'
 import type { JSX } from 'react'
 
-import { narrowWindow } from '../../src/renderer/dom-effects'
 import { Mark } from '../../src/renderer/kit/AppIcon'
 import { Segmented } from '../../src/renderer/kit/Choices'
-import { COLORS, HOLIDAYS, LAUNCH, LISTED, THREE_WEEKS, WEEK } from '../../src/renderer/kit/window/story-data'
-import { StoryWindow } from '../../src/renderer/kit/window/story-window'
 import { THEMES, type ThemeName } from '../../src/renderer/settings'
 import { BlockDemo } from './BlockDemo'
 import { HomebrewCommand } from './HomebrewCommand'
 import { Showcase } from './Showcase'
+import { Trial } from './Trial'
 
 const REPO = 'https://github.com/ahmedelgabri/MyCal'
 
@@ -54,8 +51,6 @@ function HorizonArt(): JSX.Element {
 }
 
 function CalendarPreview({ theme, onThemeChange }: ThemeProps): JSX.Element {
-  const narrow = useAtomValue(narrowWindow)
-  const [mondayStandup] = WEEK
   return (
     <div className="marketing-product wrap">
       <div className="marketing-window">
@@ -64,20 +59,7 @@ function CalendarPreview({ theme, onThemeChange }: ThemeProps): JSX.Element {
           <i />
           <i />
         </div>
-        <StoryWindow
-          key={String(narrow)}
-          setup={{
-            events: THREE_WEEKS,
-            colors: COLORS,
-            show: narrow ? LAUNCH : mondayStandup,
-            view: narrow ? 'timeGridDays' : 'timeGridWeek',
-            settings: { dayCount: 3 },
-          }}
-          listed={LISTED}
-          hidden={[HOLIDAYS]}
-          side="right"
-          size={{ height: narrow ? 490 : 780 }}
-        />
+        <Trial />
       </div>
       <div className="marketing-themes">
         <span>Try a theme</span>
