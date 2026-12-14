@@ -1,4 +1,3 @@
-import { cn } from 'cn'
 import type { Effect } from 'effect'
 import { Fragment, type CSSProperties, type JSX } from 'react'
 
@@ -8,6 +7,7 @@ import type { CalendarEvent, ContextMenuItem, InviteReply, InviteResponse, Room 
 import { drawable } from '../colors'
 import { formatEventTime } from '../dates'
 import { EVENT_KIND_LABELS } from '../editing'
+import { occurrenceKey } from '../event-copies'
 import { linkParts, type TextPart } from '../linked-text'
 import { mapUrl, namesRooms } from '../maps'
 import { Badge } from './Badge'
@@ -15,9 +15,10 @@ import { Button, buttonClass } from './Button'
 import { Segmented } from './Choices'
 import { CopyCode } from './CopyButton'
 import { GuestList } from './GuestList'
-import { Bin, Camera, Dots, Lines, Office, Pencil, Pin } from './icons'
+import { Bin, Dots, Lines, Office, Pencil, Pin } from './icons'
 import { InfoLine } from './InfoLine'
 import { LinkedText } from './LinkedText'
+import { MeetingActions } from './MeetingActions'
 import { MenuButton } from './Menu'
 import { Popover } from './Popover'
 
@@ -160,7 +161,6 @@ function badgesOf(event: CalendarEvent): string[] {
 /** What stays under "More": the actions that have no button of their own. */
 const WITH_A_NOTE = 'reply-with-note'
 const OPEN_IN = 'open-in'
-const OWN_BUTTON = new Set<PopoverAction['id']>(['edit', 'delete'])
 
 function Details({ event, options }: { event: CalendarEvent; options: DetailsOptions }): JSX.Element {
   const source = options.describeSource(event.sourceId)
@@ -174,8 +174,8 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
   const meeting = meetingLink(event)
   const actions = options.actions(event)
   const openIn = filled(event.url) && /^https?:/iu.test(event.url.trim()) ? appName(event.sourceId) : undefined
+  const block = actions.find(({ id }) => id === 'block' || id === 'remove-block')
   const more: ContextMenuItem[] = [
-    ...actions.filter((action) => !OWN_BUTTON.has(action.id)).map(({ id, label }) => ({ id, label })),
     ...(canReplyTo(event) && !isICloudSource(event.sourceId) ? [{ id: WITH_A_NOTE, label: 'No, with a note…' }] : []),
     ...(openIn === undefined ? [] : [{ id: OPEN_IN, label: `Open in ${openIn}` }]),
   ]
@@ -188,7 +188,6 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
       return
     }
     if (id === OPEN_IN) window.open(event.url, '_blank', 'noreferrer')
-    else run(id)
   }
   const tool = buttonClass({ look: 'quiet', size: 'icon' })
 
@@ -229,17 +228,7 @@ function Details({ event, options }: { event: CalendarEvent; options: DetailsOpt
           ))}
         </div>
       )}
-      {meeting && (
-        <a
-          className={cn(buttonClass({ look: 'primary' }), 'mt-3 ml-5 self-start')}
-          href={meeting.url}
-          target="_blank"
-          rel="noreferrer"
-        >
-          <Camera />
-          Join {meeting.app?.name ?? 'meeting'}
-        </a>
-      )}
+      <MeetingActions meeting={meeting} block={block} />
       {meeting && <MeetingAccess meeting={meeting} copy={options.copy} />}
       <Facts event={event} blockedOn={blockedOn} stoppedOn={stoppedOn} options={options} />
       <Invitation event={event} account={source.account} options={options} />
@@ -372,6 +361,7 @@ export function EventDetails({
 }): JSX.Element {
   return (
     <Popover
+      key={occurrenceKey(event)}
       anchor={anchor}
       side="right"
       label={event.title}

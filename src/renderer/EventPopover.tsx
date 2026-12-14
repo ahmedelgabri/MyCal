@@ -65,14 +65,7 @@ export function createEventPopover(options: DetailsOptions): EventPopover {
         }}
       >
         <Suspense>
-          <EventDetails
-            // A new popover for each occurrence, so it is placed again.
-            key={`${state.event.sourceId}|${state.event.id}|${state.event.start}`}
-            event={state.event}
-            anchor={state.anchor}
-            options={options}
-            onClose={close}
-          />
+          <EventDetails event={state.event} anchor={state.anchor} options={options} onClose={close} />
         </Suspense>
       </LeavingContext>
     )

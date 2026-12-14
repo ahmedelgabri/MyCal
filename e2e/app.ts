@@ -380,7 +380,7 @@ async function lastLane(page: Page): Promise<Locator> {
 type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>
 
 /** Where an element is on screen; an error when it is not there. */
-async function boxOf(element: Locator): Promise<Box> {
+export async function boxOf(element: Locator): Promise<Box> {
   const box = await element.boundingBox()
   if (!box) throw new Error(`Not on screen: ${String(element)}`)
   return box

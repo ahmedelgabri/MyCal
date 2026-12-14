@@ -14,6 +14,8 @@ export interface Stacked {
 /** The ID an event has in FullCalendar: unique among everything drawn. */
 export const drawnId = (event: Pick<CalendarEvent, 'sourceId' | 'id'>): string => `${event.sourceId}|${event.id}`
 
+export const occurrenceKey = (event: CalendarEvent): string => `${drawnId(event)}|${event.start}`
+
 const sameTime = (a: CalendarEvent, b: CalendarEvent): boolean => a.start === b.start && a.end === b.end
 
 interface Options {

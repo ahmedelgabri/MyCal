@@ -442,10 +442,7 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   onErrors: (errors) => {
     registry.set(sources.eventErrors, errors)
   },
-  // Details stand beside the event as it was drawn; once the calendar moves under them they point nowhere.
-  onUserScroll: () => {
-    popover.close()
-  },
+  onUserScroll: popover.close,
   onDatesChange: (dates) => {
     registry.set(shownDates, dates)
     const { type, start, end, current } = dates

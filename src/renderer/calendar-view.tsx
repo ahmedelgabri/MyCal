@@ -24,7 +24,7 @@ import { safeColor } from './colors'
 import { daySpan, formatTime, formatWeekday, startOfDay } from './dates'
 import { listen, nextFrame, run, useLatestRun, useScoped, narrowWindow } from './dom-effects'
 import { EVENT_KIND_LABELS, fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
-import type { Stacked } from './event-copies'
+import { occurrenceKey, type Stacked } from './event-copies'
 import { onlyGuestDeclined } from './event-placement'
 import { Icon, ICONS, WORKING_LOCATION_ICONS } from './icons'
 import { Away, Focus } from './kit/icons'
@@ -125,7 +125,6 @@ const tellOnDrag = (down: MouseEvent, tell: () => void): Effect.Effect<void> =>
     Effect.scoped,
     Effect.flatMap((dragged) => (dragged ? Effect.sync(tell) : Effect.void)),
   )
-const occurrenceKey = (event: CalendarEvent): string => `${event.sourceId}|${event.id}|${event.start}`
 
 /**
  * The slot under the pointer, read from the grid elements there: day cells carry data-date and the time
@@ -895,6 +894,9 @@ function EventTitle({
   )
 }
 
+export const occurrenceSelector = (event: CalendarEvent): string =>
+  `#calendar [data-occurrence="${CSS.escape(occurrenceKey(event))}"]`
+
 /**
  * FullCalendar draws an event again, in a new element, whenever its day is drawn again. A rule finds the
  * open event's element by its occurrence, so the mark is there on each new element too.
@@ -902,7 +904,7 @@ function EventTitle({
 function OpenEventMark({ open }: { open: Atom.Atom<CalendarEvent | null> }): JSX.Element | null {
   const event = useAtomValue(open)
   if (!event) return null
-  const at = `#calendar [data-occurrence="${CSS.escape(occurrenceKey(event))}"]`
+  const at = occurrenceSelector(event)
   return (
     <style>
       {`${at}.nt-event { box-shadow: var(--mc-open-ring); z-index: 4; } ${at}.nt-line-event { background: var(--mc-selected); }`}

@@ -7,9 +7,17 @@ import type { ComponentProps, CSSProperties, JSX, ReactNode, RefObject } from 'r
 
 import { useStoryLook } from '../../../../.storybook/look'
 import type { CalendarEvent } from '../../../shared/types'
-import { CalendarView } from '../../calendar-view'
+import { CalendarView, occurrenceSelector } from '../../calendar-view'
 import type { CalendarHandle, ViewName } from '../../calendar-view'
-import { listenToScrolls, nextFrame, observeChanges, run, useScoped, narrowWindow } from '../../dom-effects'
+import {
+  listenToScrolls,
+  nextFrame,
+  observeChanges,
+  observeSizes,
+  run,
+  useScoped,
+  narrowWindow,
+} from '../../dom-effects'
 import { DEFAULT_SETTINGS } from '../../settings'
 import type { Settings } from '../../settings'
 import { sidebarGroups } from '../../sidebar-order'
@@ -202,28 +210,16 @@ interface Drawn {
   width: number
 }
 
-/** The event with this title, once the calendar has drawn it inside `element`. */
-const drawnEvent = (element: HTMLElement, title: string): Effect.Effect<Element> =>
-  Effect.gen(function* () {
-    const found = yield* Deferred.make<Element>()
-    const find = Effect.suspend(() => {
-      const drawn = [...element.querySelectorAll('.nt-event')].find((event) => event.textContent.includes(title))
-      return drawn ? Effect.asVoid(Deferred.succeed(found, drawn)) : Effect.void
-    })
-    yield* observeChanges(element, { childList: true, subtree: true }, find)
-    yield* find
-    return yield* Deferred.await(found)
-  }).pipe(Effect.scoped)
-
-/** Where an event is drawn inside `root`, once the calendar has drawn it, found by its title. */
-function useDrawnBox(root: RefObject<HTMLElement | null>, title: string | undefined): Drawn | null {
+/** FullCalendar can replace the event element while drawing the story's initial week. */
+function useDrawnBox(root: RefObject<HTMLElement | null>, event: CalendarEvent): Drawn | null {
   const [box, setBox] = useState<Drawn | null>(null)
   useScoped(
     () =>
       Effect.gen(function* () {
         const element = root.current
-        if (element === null || title === undefined) return
-        const drawn = yield* drawnEvent(element, title)
+        const calendar = element?.querySelector<HTMLElement>('#calendar')
+        if (!element || !calendar) return
+        const selector = occurrenceSelector(event)
         const measuring = yield* FiberHandle.make()
         // After the frame in which the overlaps are laid out, and again when the grid scrolls to an hour.
         const measure = FiberHandle.run(
@@ -231,6 +227,8 @@ function useDrawnBox(root: RefObject<HTMLElement | null>, title: string | undefi
           nextFrame.pipe(
             Effect.andThen(
               Effect.sync(() => {
+                const drawn = element.querySelector(selector)
+                if (!drawn) return
                 const at = drawn.getBoundingClientRect()
                 const from = element.getBoundingClientRect()
                 setBox({
@@ -241,10 +239,12 @@ function useDrawnBox(root: RefObject<HTMLElement | null>, title: string | undefi
             ),
           ),
         )
-        yield* listenToScrolls(() => element, { scroll: () => Effect.asVoid(measure) })
-        yield* measure
+        const update = Effect.asVoid(measure)
+        yield* listenToScrolls(() => calendar, { scroll: () => update })
+        yield* observeChanges(calendar, { childList: true, subtree: true }, update)
+        yield* observeSizes([calendar], update)
       }),
-    [root, title],
+    [root, event],
   )
   return box
 }
@@ -271,7 +271,7 @@ function OpenDetails({
   listed: Listed
   colors: Record<string, string>
 }): JSX.Element | null {
-  const drawn = useDrawnBox(root, event.title)
+  const drawn = useDrawnBox(root, event)
   if (drawn === null) return null
   const { box, width } = drawn
   // At the event's right, or at its left where the window ends first, as a popover does.
