@@ -5,7 +5,7 @@ import { useMemo, useRef, useState, type JSX } from 'react'
 import type { CalendarHandle } from '../../src/renderer/calendar-view'
 import { commandsFor } from '../../src/renderer/commands'
 import { formatEventTime } from '../../src/renderer/dates'
-import { narrowWindow, run } from '../../src/renderer/dom-effects'
+import { narrowWindow, observeChanges, observer, run, useScoped } from '../../src/renderer/dom-effects'
 import { fieldsOf, movedFields } from '../../src/renderer/editing'
 import { isDayFirst } from '../../src/renderer/go-to-date'
 import { CommandPalette } from '../../src/renderer/kit/CommandPalette'
@@ -82,6 +82,35 @@ function Commands({
 
 export function Trial(): JSX.Element {
   const narrow = useAtomValue(narrowWindow)
+  const root = useRef<HTMLDivElement>(null)
+  useScoped(
+    () =>
+      Effect.gen(function* () {
+        const demo = root.current
+        if (!demo) return
+        // FullCalendar pre-renders adjacent weeks. Tabbing to them pans the calendar away from the visitor's week.
+        const visible = yield* observer(
+          () =>
+            new IntersectionObserver(
+              (entries) => {
+                for (const { target, intersectionRatio } of entries) {
+                  if (target instanceof HTMLElement) target.tabIndex = intersectionRatio >= 0.01 ? 0 : -1
+                }
+              },
+              { root: demo, threshold: 0.01 },
+            ),
+        )
+        const prepare = Effect.sync(() => {
+          for (const event of demo.querySelectorAll('#calendar .nt-event')) visible.observe(event)
+          // Focus the table headers, not their anonymous scroll wrappers, to preserve the table structure.
+          const headers = '[data-pan-x] [role="rowgroup"], [data-pan-y] [role="rowheader"]'
+          for (const header of demo.querySelectorAll<HTMLElement>(headers)) header.tabIndex = 0
+        })
+        yield* prepare
+        yield* observeChanges(demo, { childList: true, subtree: true }, prepare)
+      }),
+    [],
+  )
   const handle = useRef<CalendarHandle>(null)
   const [originals, setOriginals] = useState(() =>
     THREE_WEEKS.map((event) => (event === LAUNCH ? { ...event, location: 'Studio conference room' } : event)),
@@ -121,6 +150,7 @@ export function Trial(): JSX.Element {
   }
   return (
     <div
+      ref={root}
       onKeyDown={(e) => {
         if (kind === 'closed' && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
           e.preventDefault()

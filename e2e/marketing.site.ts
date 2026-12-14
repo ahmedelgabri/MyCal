@@ -89,6 +89,22 @@ test('changes to the calendar last only until reload', async ({ page }) => {
   await expect(event).toHaveCount(0)
 })
 
+test('keyboard navigation skips the demo or stays within the displayed week', async ({ page }) => {
+  await page.goto('./')
+  await page.getByRole('link', { name: 'Skip calendar demo' }).press('Enter')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('radio', { name: 'Classic' })).toBeFocused()
+  const month = page.locator('.marketing-dates')
+  await month.getByRole('button', { name: /November 27, 2026/u }).press('ArrowDown')
+  const date = month.getByRole('button', { name: /December 4, 2026/u })
+  await expect(date).toBeFocused()
+  await date.press('Enter')
+  await expect(month.locator('output')).toContainText('December 4, 2026')
+  const calendar = page.locator('#calendar')
+  await expect(calendar.locator('.nt-event[tabindex="0"]').filter({ hasText: 'Launch planning' })).toHaveCount(1)
+  await expect(calendar.locator('.nt-event[tabindex="0"]').filter({ hasText: 'Project kickoff' })).toHaveCount(0)
+})
+
 test('the trial can block time, update a block and remove it', async ({ page }) => {
   await page.goto('./')
   const demo = page.locator('.marketing-window')

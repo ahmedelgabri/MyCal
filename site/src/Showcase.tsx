@@ -91,6 +91,7 @@ function DatePreview(): JSX.Element {
           highlighted={date && { start: date, end: addDays(date, 1) }}
           weekStart={DEFAULT_SETTINGS.weekStart}
           showWeekNumbers
+          keyboardGrid
           onMonth={pick}
           onPick={pick}
         />

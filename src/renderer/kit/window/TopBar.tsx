@@ -24,6 +24,7 @@ export interface TopBarProps {
   dayCount: number
   /** A narrow window: a short month and no week number. */
   narrow?: boolean
+  preview?: boolean
   onToday: () => void
   onPrevious: () => void
   onNext: () => void
@@ -47,17 +48,21 @@ export function TopBar({
   shortcuts,
   dayCount,
   narrow = false,
+  preview = false,
   ...on
 }: TopBarProps): JSX.Element {
+  const Heading = preview ? 'h2' : 'h1'
   const keys = resolveShortcuts(shortcuts)
   const hint = (label: string, action: ShortcutAction): string =>
     keys[action] === '' ? label : `${label} (${displayKey(keys[action])})`
   const nameOf = (view: ViewName, label: string): string => (view === 'timeGridDays' ? `${dayCount} days` : label)
 
+  const active = VIEWS.find(({ view }) => view === shown?.type)
+  const current = active ? nameOf(active.view, active.label) : ''
   return (
     <>
       {/* "November 2026", plus the ISO week in day and week views when week numbers are on. */}
-      <h1 className="title" id="title">
+      <Heading className="title" id="title">
         {shown && (
           <>
             {shown.type === 'multiMonthYear' ? (
@@ -77,7 +82,7 @@ export function TopBar({
             )}
           </>
         )}
-      </h1>
+      </Heading>
       <div className="controls">
         <div className="nav">
           <button
@@ -112,7 +117,7 @@ export function TopBar({
         <MenuButton
           id="view"
           className="pill view-list"
-          label="View"
+          label={preview ? `View: ${current}` : 'View'}
           items={VIEWS.map(({ view, label }) => ({
             id: view,
             label: nameOf(view, label),
@@ -122,11 +127,15 @@ export function TopBar({
             on.onView(id as ViewName)
           }}
         >
-          {VIEWS.filter(({ view }) => view === shown?.type).map(({ view, label }) => nameOf(view, label))}
+          {current}
           <UpDown />
         </MenuButton>
         <div className="toolbar-actions">
-          <Button aria-label="Command menu" title={hint('Command menu', 'commandMenu')} onClick={on.onCommandMenu}>
+          <Button
+            aria-label={preview ? 'Command menu ⌘K' : 'Command menu'}
+            title={hint('Command menu', 'commandMenu')}
+            onClick={on.onCommandMenu}
+          >
             <Glass />
             {keys.commandMenu !== '' && <span>{displayKey(keys.commandMenu)}</span>}
           </Button>

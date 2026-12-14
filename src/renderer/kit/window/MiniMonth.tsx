@@ -1,7 +1,15 @@
-import { Fragment } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 
 import { isoWeek, monthGrid, sameDay } from '../../dates'
+import { addDays } from '../../panning'
+
+const steps = new Map([
+  ['ArrowLeft', -1],
+  ['ArrowRight', 1],
+  ['ArrowUp', -7],
+  ['ArrowDown', 7],
+])
 
 /** A row's ISO week, from its Thursday, so Sunday-first rows get the week most of their days belong to. */
 const weekNumber = (week: Date[]): number => isoWeek(week.find((d) => d.getDay() === 4) ?? week[0] ?? new Date())
@@ -20,6 +28,7 @@ export function MiniMonth({
   showWeekNumbers,
   onMonth,
   onPick,
+  keyboardGrid = false,
 }: {
   /** Any day of the month to show. */
   month: Date
@@ -31,9 +40,19 @@ export function MiniMonth({
   /** The arrows ask for another month. */
   onMonth: (month: Date) => void
   onPick: (date: Date) => void
+  keyboardGrid?: boolean
 }): JSX.Element {
   const today = new Date()
   const weeks = monthGrid(month, weekStart)
+  const [cursor, setCursor] = useState<Date | null>(null)
+  const focus = useRef<HTMLButtonElement>(null)
+  const pending = useRef(false)
+  const active =
+    cursor && cursor.getFullYear() === month.getFullYear() && cursor.getMonth() === month.getMonth() ? cursor : month
+  useLayoutEffect(() => {
+    if (pending.current) focus.current?.focus()
+    pending.current = false
+  }, [cursor])
   const step = (by: number) => (): void => {
     onMonth(new Date(month.getFullYear(), month.getMonth() + by, 1))
   }
@@ -80,6 +99,21 @@ export function MiniMonth({
                   key={d.getTime()}
                   className={classes.join(' ')}
                   data-date={d.getTime()}
+                  {...(keyboardGrid && {
+                    ref: sameDay(d, active) ? focus : undefined,
+                    tabIndex: sameDay(d, active) ? 0 : -1,
+                    'aria-label': d.toLocaleDateString(undefined, { dateStyle: 'full' }),
+                    'aria-current': sameDay(d, today) ? ('date' as const) : undefined,
+                    onKeyDown: (e) => {
+                      const delta = steps.get(e.key)
+                      if (delta === undefined) return
+                      e.preventDefault()
+                      const next = addDays(d, delta)
+                      if (next.getMonth() !== month.getMonth()) onMonth(next)
+                      pending.current = true
+                      setCursor(next)
+                    },
+                  })}
                   onClick={() => {
                     onPick(d)
                   }}

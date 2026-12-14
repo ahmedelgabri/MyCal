@@ -204,6 +204,7 @@ function Bar({ calendar, narrow = false }: { calendar: StoryCalendar; narrow?: b
       onView={(view) => handle.current?.changeView(view)}
       onCommandMenu={controls?.onCommandMenu ?? nothing}
       onNewEvent={() => controls?.onNewEvent(shown?.current ?? new Date())}
+      preview={Boolean(controls)}
     />
   )
 }
@@ -466,6 +467,7 @@ export function StoryWindow({
             weekStart={settings.weekStart}
             showWeekNumbers={settings.showWeekNumbers}
             onMonth={setMonth}
+            keyboardGrid={Boolean(controls)}
             onPick={(date) => {
               setMonth(null)
               handle.current?.gotoDate(date)
@@ -516,7 +518,7 @@ export function StoryWindow({
         />
         <StoryStatus preview={Boolean(controls)} />
       </aside>
-      <main className="main">
+      <div className="main">
         <header className="topbar">
           {noSidebar && sky}
           {sidebar.toolbarStart}
@@ -525,7 +527,7 @@ export function StoryWindow({
         </header>
         {sidebar.upNextBar}
         {calendar.view}
-      </main>
+      </div>
       {shownOpen && (
         <OpenDetails
           root={root}

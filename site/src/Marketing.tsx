@@ -53,7 +53,10 @@ function HorizonArt(): JSX.Element {
 function CalendarPreview({ theme, onThemeChange }: ThemeProps): JSX.Element {
   return (
     <div className="marketing-product wrap">
-      <div className="marketing-window">
+      <a className="skip-calendar" href="#preview-themes">
+        Skip calendar demo
+      </a>
+      <div className="marketing-window" role="region" aria-label="Interactive calendar demo">
         <div aria-hidden className="marketing-lights">
           <i />
           <i />
@@ -61,7 +64,7 @@ function CalendarPreview({ theme, onThemeChange }: ThemeProps): JSX.Element {
         </div>
         <Trial />
       </div>
-      <div className="marketing-themes">
+      <div className="marketing-themes" id="preview-themes" tabIndex={-1}>
         <span>Try a theme</span>
         <Segmented
           small
