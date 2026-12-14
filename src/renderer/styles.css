@@ -490,13 +490,19 @@ button.sync-status:hover {
 }
 
 .mini-day.is-today {
-  color: #fff;
+  align-content: center;
+  text-box: trim-both cap alphabetic;
+  color: var(--mc-on-today);
+  font-size: 11px;
   font-weight: 600;
 }
 
 .mini-day.is-today::before {
-  background: var(--today);
-  inset: 2px 4px;
+  background: var(--mc-today-fill);
+  inset: 0;
+  margin: auto;
+  width: 22px;
+  height: 22px;
 }
 
 .section-title {

@@ -33,20 +33,22 @@
 
 .dh-date {
   font-family: var(--mc-display);
-  display: grid;
-  place-items: center;
-  min-width: 26px;
+  align-content: center;
+  text-align: center;
+  text-box: trim-both cap alphabetic;
+  flex-shrink: 0;
+  width: 26px;
   height: 26px;
-  padding: 0 4px;
-  border-radius: 13px;
+  border-radius: 50%;
   font-size: 16px;
   font-weight: var(--mc-display-weight);
   font-variant-numeric: var(--mc-numeric);
 }
 
 .dh-date.is-today {
-  background: var(--today);
-  color: #fff;
+  background: var(--mc-today-fill);
+  color: var(--mc-on-today);
+  font-size: 14px;
   font-weight: 600;
 }
 

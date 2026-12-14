@@ -33,6 +33,9 @@
   --mc-on-accent: light-dark(#ffffff, #191919);
   --mc-link: light-dark(#1a6fc4, #6ab0f3);
   --mc-now: #e5533a;
+  /* Small date numbers need a lighter ground than the time line in some themes. */
+  --mc-today-fill: oklch(from var(--mc-now) max(l, 0.64) c h);
+  --mc-on-today: oklch(from var(--mc-now) 0.19 0.04 h);
   --mc-bad: #eb5757;
   /* A yes, and a maybe: an answer to an invitation, or a state that is fine or uncertain. */
   --mc-good: light-dark(#1f9d63, #3fbf82);
