@@ -190,6 +190,7 @@ body:has(.marketing) [role='dialog'] {
   justify-self: center;
 }
 .marketing-foot {
+  align-items: start;
   border-top: 1px solid var(--rule);
   padding-block: 72px;
   font-size: 15px;
@@ -200,8 +201,16 @@ body:has(.marketing) [role='dialog'] {
   color: inherit;
   text-decoration: underline;
 }
-.marketing-foot p + p {
-  margin-top: 12px;
+.marketing-foot p {
+  margin-top: 16px;
+}
+.marketing-foot h2 + p {
+  margin-top: 24px;
+}
+.marketing-foot p > a,
+.marketing-requirements a {
+  font-weight: 650;
+  text-underline-offset: 4px;
 }
 
 .marketing-features {
@@ -608,6 +617,18 @@ body:has(.marketing) [role='dialog'] {
   font-size: 13px;
   font-weight: 500;
 }
+.marketing-requirements a {
+  display: inline-block;
+  margin-right: 12px;
+  padding-right: 12px;
+  border-right: 1px solid var(--rule);
+  color: inherit;
+  font-size: 15px;
+  text-decoration: underline;
+}
+.marketing-commands .marketing-command {
+  width: 100%;
+}
 .marketing-commands {
   display: grid;
   gap: 10px;
@@ -651,9 +672,6 @@ body:has(.marketing) [role='dialog'] {
   .marketing-cli {
     grid-template-columns: 1fr;
   }
-  .marketing-nav a:nth-child(3) {
-    display: none;
-  }
   .marketing-pair,
   .marketing-foot {
     grid-template-columns: 1fr;
@@ -696,6 +714,10 @@ body:has(.marketing) [role='dialog'][data-side] {
   max-width: calc(100vw - 1rem);
 }
 @media (max-width: 500px) {
+  .marketing-nav {
+    gap: 12px;
+    font-size: 12px;
+  }
   .marketing-feature,
   .marketing-cli {
     padding-inline: 12px;
@@ -755,6 +777,10 @@ body:has(.marketing) [role='dialog'][data-side] {
   }
 }
 @media (max-width: 375px) {
+  .marketing-nav {
+    gap: 8px;
+  }
+  .marketing-nav .marketing-brand svg,
   .marketing-window .view-list {
     display: none;
   }

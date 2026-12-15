@@ -1,12 +1,22 @@
 import { Effect } from 'effect'
-import type { JSX, ReactNode } from 'react'
+import { Fragment, type JSX, type ReactNode } from 'react'
 
 import { CopyButton } from '../../src/renderer/kit/CopyButton'
 import { Copy } from '../../src/renderer/kit/icons'
 
 export function HomebrewCommand({ action }: { action: 'install' | 'upgrade' }): JSX.Element {
-  const command = `brew ${action} --cask ahmedelgabri/tap/mycal`
-  return <CommandLine command={command} label={`Copy the ${action} command`} />
+  const options = action === 'install' ? '--cask' : '--cask --greedy-auto-updates'
+  const command = `brew ${action} ${options} ahmedelgabri/tap/mycal`
+  return (
+    <CommandLine command={command} label={`Copy the ${action} command`}>
+      {command.split(' ').map((word, index) => (
+        <Fragment key={word}>
+          {index > 0 && ' '}
+          <span className="whitespace-nowrap">{word}</span>
+        </Fragment>
+      ))}
+    </CommandLine>
+  )
 }
 
 interface CommandProps {

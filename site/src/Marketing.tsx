@@ -24,7 +24,7 @@ function Navigation(): JSX.Element {
         MyCal
       </a>
       <a href="#tour">How it works</a>
-      <a href="#setup">Setup</a>
+      <a href="#setup">Get started</a>
       <a href={REPO}>
         GitHub <span aria-hidden>↗</span>
       </a>
@@ -126,13 +126,6 @@ function Setup(): JSX.Element {
           <HomebrewCommand action="install" />
           <HomebrewCommand action="upgrade" />
         </div>
-      </div>
-      <div>
-        <p>
-          Connect iCloud with an app-specific password. Google requires{' '}
-          <a href={`${REPO}#google-project`}>a one-time setup</a> of about ten minutes.
-        </p>
-        <p>MyCal can read and write events on the calendars you connect.</p>
         <p>
           Homebrew also installs the{' '}
           <a href="#cli">
@@ -140,6 +133,24 @@ function Setup(): JSX.Element {
           </a>
           .
         </p>
+      </div>
+      <div>
+        <h2>Add an account</h2>
+        <p>
+          <a href={`${REPO}/blob/main/docs/GOOGLE.md`}>
+            Set up Google Calendar <span aria-hidden>↗</span>
+          </a>
+          <br />
+          Create a Google Cloud project once. It takes about 10 minutes.
+        </p>
+        <p>
+          <a href={`${REPO}/blob/main/docs/ICLOUD.md`}>
+            Set up iCloud Calendar <span aria-hidden>↗</span>
+          </a>
+          <br />
+          Create an app-specific password for MyCal in your Apple Account.
+        </p>
+        <p>MyCal can read and write events on the calendars you connect.</p>
       </div>
     </footer>
   )
@@ -161,7 +172,12 @@ export function Marketing(props: ThemeProps): JSX.Element {
             See Google and iCloud together on your Mac. Block time across calendars without sharing the details.
           </p>
           <HomebrewCommand action="install" />
-          <p className="marketing-requirements">Apple Silicon · macOS 14+</p>
+          <p className="marketing-requirements">
+            <a href="#setup">
+              Get started <span aria-hidden>↓</span>
+            </a>
+            Apple Silicon · macOS 14+
+          </p>
         </div>
         <CalendarPreview {...props} />
         <Blocking />

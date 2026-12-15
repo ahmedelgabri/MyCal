@@ -120,11 +120,19 @@ test('changes to the calendar last only until reload', async ({ page }) => {
   await expect(event).toHaveCount(0)
 })
 
-test('direct links lead to readable installation instructions before JavaScript runs', async ({ browser, baseURL }) => {
+test('Get started leads to installation and account guides without JavaScript', async ({ browser, baseURL }) => {
   const page = await browser.newPage({ javaScriptEnabled: false, baseURL })
-  await page.goto('./#setup')
+  await page.goto('./')
+  const nav = page.getByRole('navigation')
+  await expect(nav.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '#setup')
+  await page.getByRole('main').getByRole('link', { name: 'Get started' }).click()
   await expect(page.getByRole('heading', { name: 'Get MyCal' })).toBeInViewport()
-  await expect(page.locator('footer')).toContainText('brew install --cask ahmedelgabri/tap/mycal')
+  const setup = page.locator('footer')
+  await expect(setup).toContainText('brew install --cask ahmedelgabri/tap/mycal')
+  await expect(setup).toContainText('brew upgrade --cask --greedy-auto-updates ahmedelgabri/tap/mycal')
+  const docs = 'https://github.com/ahmedelgabri/MyCal/blob/main/docs'
+  await expect(setup.getByRole('link', { name: /Google Calendar/u })).toHaveAttribute('href', `${docs}/GOOGLE.md`)
+  await expect(setup.getByRole('link', { name: /iCloud Calendar/u })).toHaveAttribute('href', `${docs}/ICLOUD.md`)
   await page.close()
 })
 
