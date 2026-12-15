@@ -1,11 +1,12 @@
 import { startMs } from '../shared/event-time'
 import type { CalendarEvent } from '../shared/types'
+import { localDate } from './editing'
 
 /** A dot and the step from one to the next, in pixels, and the most dots a day shows. */
 const DOTS = { size: 3, step: 4.5, most: 3 }
 
-const dayKey = (date: Date): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+// A selector per date on the number itself avoids checking every day's ancestors against a year's worth of rules.
+export const dotClass = (day: string): string => `nt-dots-${day}`
 
 /**
  * For every day that has events, as `YYYY-MM-DD` on this Mac, the color of each event that touches it,
@@ -23,7 +24,7 @@ export function dotsByDay(events: (Pick<CalendarEvent, 'start' | 'end'> & { colo
       day.getTime() <= last;
       day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)
     ) {
-      const key = dayKey(day)
+      const key = localDate(day)
       days.set(key, [...(days.get(key) ?? []), event.color])
     }
   }
@@ -51,7 +52,7 @@ export function dotsCss(days: Map<string, string[]>): string {
   const byStyle = new Map<string, string[]>()
   for (const [day, colors] of days) {
     const style = dotStyle(colors)
-    byStyle.set(style, [...(byStyle.get(style) ?? []), `[data-year-scroll] [data-date="${day}"] .nt-day-top::after`])
+    byStyle.set(style, [...(byStyle.get(style) ?? []), `.${dotClass(day)}::after`])
   }
   return [...byStyle].map(([style, cells]) => `${cells.join(',')} { ${style} }`).join('\n')
 }

@@ -143,12 +143,12 @@ export const Month: Story = {
 
 /** Twelve small months, a dot under a day for each calendar with something on it, three at most. */
 export const Year: Story = {
+  parameters: { layout: 'fullscreen' },
   render: (): JSX.Element => (
     <CalendarPanel
       setup={{ events: DATA.YEAR, colors: DATA.COLORS, view: 'multiMonthYear', date: new Date(2026, 0, 1) }}
       topBar
-      height={760}
-      width={960}
+      height="calc(100dvh - var(--topbar-height))"
     />
   ),
 }

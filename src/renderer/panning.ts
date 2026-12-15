@@ -108,14 +108,3 @@ export const monthOfRows = (top: Date): Date => {
   const middle = addDays(top, (MONTH_ROWS.visible * 7) / 2)
   return new Date(middle.getFullYear(), middle.getMonth(), 1)
 }
-
-const TWO_YEARS_MS = 2 * 365 * 24 * 60 * 60 * 1000
-
-/**
- * The year in the middle of a range as long as the year view draws, or undefined for the shorter range
- * of any other view. The year view loads events for that year only.
- */
-export function yearInView(start: Date, end: Date): number | undefined {
-  if (end.getTime() - start.getTime() < TWO_YEARS_MS) return undefined
-  return new Date((start.getTime() + end.getTime()) / 2).getFullYear()
-}

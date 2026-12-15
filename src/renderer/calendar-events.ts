@@ -7,7 +7,6 @@ import { drawable } from './colors'
 import { nextFrame, promised, run } from './dom-effects'
 import { stackCopies, type Stacked, drawnId, eventChanges } from './event-copies'
 import { placeEvent } from './event-placement'
-import { yearInView } from './panning'
 import type { Settings } from './settings'
 import { FC_VIEWS, hasDayCells, type ViewName } from './views'
 import { dotsByDay } from './year-dots'
@@ -222,8 +221,8 @@ export function createEventFeed({
   let newestRequest = 0
 
   /** What FullCalendar gets for these events: the events to lay out, or none in the year view, which marks its days. */
-  function inputsOf(events: CalendarEvent[], shownYear: number | undefined, request: number): EventInput[] {
-    if (shownYear === undefined) {
+  function inputsOf(events: CalendarEvent[], yearView: boolean, request: number): EventInput[] {
+    if (!yearView) {
       const items = drawnOf(events)
       if (request === newestRequest) onScreen = items
       return items.map(toInput)
@@ -243,16 +242,11 @@ export function createEventFeed({
     const request = newestRequest
     // Skip the transient range produced between expanding `duration` and `gotoDate` shifting `activeStart`.
     if (expanding()) return []
-    // The year view draws the years before and after too, so the months scroll on, but it loads only
-    // the year in view: three years of events made it freeze. A scroll that rests in another year
-    // draws again around that year, which loads its events.
-    // FullCalendar asks for events before its own view and date say what is drawn, so the range it
-    // asks for decides.
-    const shownYear = yearInView(info.start, info.end)
-    const start = shownYear === undefined ? info.start : new Date(shownYear, 0, 1)
-    const end = shownYear === undefined ? info.end : new Date(shownYear + 1, 0, 1)
+    // FullCalendar asks for events before its own view reflects the change.
+    const yearView = shownView() === 'multiMonthYear'
+    const { start, end } = info
     const key = `${start.toISOString()}|${end.toISOString()}`
-    if (!initialLoaded && shownYear === undefined) {
+    if (!initialLoaded && !yearView) {
       initialLoaded = true
       const visible = visibleRange()
       if (visible && visible.start > start && visible.end < end) {
@@ -279,12 +273,12 @@ export function createEventFeed({
             }),
           ),
         )
-        return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, shownYear, request))))
+        return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, yearView, request))))
       }
     }
     pendingFull = undefined
     const events = cache?.key === key ? Effect.succeed(cache.events) : fetchEvents(key, start, end)
-    return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, shownYear, request))))
+    return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, yearView, request))))
   }
 
   function released(): void {

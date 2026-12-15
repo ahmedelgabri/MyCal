@@ -11,7 +11,7 @@ export const VIEW_NAMES: Record<string, ViewName> = { [MONTH_VIEW]: 'dayGridMont
 /** The month and year views draw days as cells; the others draw them as columns of hours. */
 export const hasDayCells = (type: string): boolean => type === MONTH_VIEW || type === YEAR_VIEW
 
-/** The month or the year view: each scrolls on without end, through weeks or through years. */
+/** The month view scrolls through weeks; the year view scrolls within one year. */
 export interface ScrollView {
   /** Finds and marks the view's scroller after the view appears. */
   attach: Effect.Effect<HTMLElement | null>

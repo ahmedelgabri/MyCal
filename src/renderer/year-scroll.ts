@@ -8,23 +8,8 @@ import { isUserScroll } from './scroll-sync'
 import type { ScrollView } from './views'
 import { dotsCss } from './year-dots'
 
-/**
- * FullCalendar's own year view shows one year. MyCal's draws the years around it too, so the months
- * scroll on from one year into the next.
- */
 export const YEAR_VIEW = 'multiMonthYears'
-
-/**
- * How many years are drawn before and after the year in view. A year is small: two rows of months in a
- * wide window. The years after it must be taller than the window, or the next one cannot reach the top.
- */
-const YEARS_AROUND = 2
-
-/** The years drawn around the year of FullCalendar's current date. */
-export const yearRange = (current: Date): { start: Date; end: Date } => ({
-  start: new Date(current.getFullYear() - YEARS_AROUND, 0, 1),
-  end: new Date(current.getFullYear() + YEARS_AROUND + 1, 0, 1),
-})
+export const MONTH_MIN_WIDTH = 160
 
 const monthKey = (ofYear: number, month: number): string => `${ofYear}-${String(month + 1).padStart(2, '0')}`
 
@@ -33,6 +18,18 @@ function topOf(scroller: HTMLElement, ofYear: number, month = 0): number | null 
   const table = scroller.querySelector(`[role="table"][data-date="${monthKey(ofYear, month)}"]`)
   if (!table) return null
   return table.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+}
+
+/** Prefer square months and complete rows. Keep days readable when the year has to scroll. */
+function fitYear(scroller: HTMLElement): void {
+  const { clientWidth: width, clientHeight: height } = scroller
+  const capacity = Math.floor(width / MONTH_MIN_WIDTH)
+  const preferred = width >= 2.1 * height ? 6 : width >= 0.9 * height ? 4 : 3
+  const across = [6, 4, 3, 2].find((count) => count <= capacity && count <= preferred) ?? 1
+  // Scale all dates together. Per-tile container queries forced repeated layout on year changes.
+  const size = Math.min(width / across, Math.max(168, (height * across) / 12))
+  scroller.style.setProperty('--months-across', String(across))
+  scroller.style.setProperty('--month-unit', `${String(size / 100)}px`)
 }
 
 interface Deps {
@@ -50,7 +47,7 @@ export interface YearScroll extends ScrollView {
   mark: (days: Map<string, string[]>) => Effect.Effect<void>
 }
 
-/** The year view that scrolls on into the next year. Call it once, with functions that stay the same. */
+/** A short window can scroll within the selected year. */
 export function useYearScroll(deps: Deps): YearScroll {
   const [made] = useState(() => createYearScroll(deps))
   useScoped(() => made.listen, [made])
@@ -70,19 +67,14 @@ function createYearScroll({ el, dots, calendar, report }: Deps): {
     calendar().view.type === YEAR_VIEW ? (el()?.querySelector<HTMLElement>('[data-year-scroll]') ?? null) : null,
   )
 
-  const reportYear = (next: number): Effect.Effect<void> =>
-    Effect.suspend(() => {
-      year = next
-      return report(new Date(year, 0, 1), new Date(year + 1, 0, 1))
-    })
-
   const place = Effect.gen(function* () {
     const scroller = yield* grid
     if (!scroller) return
+    fitYear(scroller)
     const top = topOf(scroller, year)
     if (top === null) return
     scroller.scrollTop = top + offset
-    yield* reportYear(year)
+    yield* report(new Date(year, 0, 1), new Date(year + 1, 0, 1))
     yield* drawDots
   })
 
@@ -93,7 +85,9 @@ function createYearScroll({ el, dots, calendar, report }: Deps): {
     const now = new Date()
     const thisMonth = `[data-year-scroll] [data-date="${monthKey(now.getFullYear(), now.getMonth())}"] .nt-month-title { color: var(--mc-now); }`
     // A style rule, so the dots do not depend on when FullCalendar draws a day again.
-    style.textContent = `${thisMonth}\n${dotsCss(marked)}`
+    const css = `${thisMonth}\n${dotsCss(marked)}`
+    // Placing the same year after layout must not invalidate every day’s styles again.
+    if (style.textContent !== css) style.textContent = css
   })
 
   const draw = Effect.gen(function* () {
@@ -107,26 +101,10 @@ function createYearScroll({ el, dots, calendar, report }: Deps): {
     Effect.gen(function* () {
       const scroller = yield* grid
       if (!isUserScroll() || !scroller || e.target !== scroller) return
-      // The year that fills the upper part of the grid is the one in the title.
-      const line = scroller.scrollTop + scroller.clientHeight / 3
-      const drawn = calendar().getDate().getFullYear()
-      const inView = Array.from({ length: 2 * YEARS_AROUND + 1 }, (_year, i) => drawn + YEARS_AROUND - i).find(
-        (candidate) => (topOf(scroller, candidate) ?? Infinity) <= line,
-      )
-      if (inView === undefined) return
-      offset = scroller.scrollTop - (topOf(scroller, inView) ?? 0)
-      if (inView !== year) yield* reportYear(inView)
+      offset = scroller.scrollTop - (topOf(scroller, year) ?? 0)
     })
 
-  // The drawn years move only once a scroll has come to rest; a draw in the middle of one would jump.
-  const settle = (e: Event): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      const scroller = yield* grid
-      if (!scroller || e.target !== scroller) return
-      if (year !== calendar().getDate().getFullYear()) yield* draw
-    })
-
-  const listen = listenToScrolls(el, { scroll: follow, scrollend: settle })
+  const listen = listenToScrolls(el, { scroll: follow })
 
   const scroll: YearScroll = {
     attach: Effect.sync(() => {
@@ -141,7 +119,9 @@ function createYearScroll({ el, dots, calendar, report }: Deps): {
       Effect.gen(function* () {
         year = date.getFullYear()
         offset = 0
-        yield* draw
+        // FullCalendar already drew this year when the view opened. Only a different year needs a new range.
+        if (calendar().getDate().getFullYear() === year) yield* place
+        else yield* draw
         // January is at the top now. In a short window the date's month can be below the fold.
         const scroller = yield* grid
         const month = scroller && topOf(scroller, year, date.getMonth())

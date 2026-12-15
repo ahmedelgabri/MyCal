@@ -37,7 +37,8 @@ import { useGridSizes, type GridSizes } from './use-grid-sizes'
 import { usePanning, type Panning } from './use-panning'
 import { settingsOptions, type ViewHandlers } from './view-options'
 import { FC_VIEWS, hasDayCells, VIEW_NAMES, type ViewName } from './views'
-import { useYearScroll, YEAR_VIEW, yearRange, type YearScroll } from './year-scroll'
+import { dotClass } from './year-dots'
+import { MONTH_MIN_WIDTH, useYearScroll, YEAR_VIEW, type YearScroll } from './year-scroll'
 
 import '@fullcalendar/react/skeleton.css'
 export type { ViewName } from './views'
@@ -227,10 +228,10 @@ function createSteering({
         },
         [YEAR_VIEW]: {
           type: 'multiMonth',
-          visibleRange: yearRange,
-          // The whole year at once: up to six months across, so a wide window does not pull the days apart.
-          multiMonthMaxColumns: 6,
-          singleMonthMinWidth: 220,
+          duration: { years: 1 },
+          // Equal week heights keep dates aligned across neighboring months.
+          fixedWeekCount: true,
+          singleMonthMinWidth: MONTH_MIN_WIDTH,
           // The year is in the top bar; a small month shows its own days only.
           singleMonthTitleFormat: { month: 'long' },
           showNonCurrentDates: false,
@@ -307,7 +308,8 @@ function createSteering({
     dayRowClass: 'nt-day-row',
     slotHeaderInnerClass: 'nt-slot-label',
     slotLaneClass: ({ isMinor }) => isMinor && 'nt-slot-minor',
-    dayCellTopClass: 'nt-day-top',
+    dayCellTopClass: ({ date, view }) =>
+      joinClassNames('nt-day-top', view.type === YEAR_VIEW && dotClass(localDate(date))),
     dayCellTopInnerClass: 'nt-day-number',
     // The month view: a timed event is a line with a dot, and each week has its number in a column at the left.
     listItemEventClass: 'nt-line-event',
@@ -604,7 +606,6 @@ function createSteering({
       return type === YEAR_VIEW ? year.goTo(date) : month.goTo(date)
     })
 
-  /** The year view has no scrolling of its own: it moves a year at a time. */
   const stepView = (direction: -1 | 1): Effect.Effect<void> =>
     Effect.suspend(() => {
       const { type } = calendar().view

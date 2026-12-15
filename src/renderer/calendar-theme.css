@@ -518,12 +518,7 @@
   background: transparent;
 }
 
-/*
- * The year view shows a day's events as dots under its number, one per calendar color.
- * These rules go by the month's own class, not by the scroller's mark: they must hold at the first draw,
- * before the mark is there, or the year is placed by heights that then change.
- * year-dots.ts writes each day's dots; here is only where they go.
- */
+/* year-dots.ts writes the dots for each calendar color under the day's number. */
 .nt-month .nt-day-top.nt-day-top {
   display: flex;
   flex-direction: column;
@@ -536,70 +531,69 @@
   display: block;
 }
 
-/* The year view is twelve small months with room between them and no lines: the numbers carry it. */
-[role='list']:has(> [role='listitem'] > .nt-month) {
-  padding: 8px 11px 12px;
+[data-year-scroll] > [role='list'] {
+  /* FullCalendar forces flex wrapping even when the last row would be incomplete. */
+  display: grid !important;
+  height: 100%;
+  grid-template-columns: repeat(var(--months-across, 1), minmax(0, 1fr));
+  grid-auto-rows: minmax(168px, 1fr);
+  padding: 6px;
+}
+
+/* FullCalendar gives each tile an inline width based on how many months fit across. */
+[data-year-scroll] > [role='list'] > [role='listitem'] {
+  min-width: 100%;
+  min-height: 0;
 }
 
 .nt-month.nt-month {
-  padding: 12px 15px 10px;
-}
-
-/* A month keeps its days close together, however wide its place is: the eye must see twelve groups. */
-.nt-month > * {
-  width: 100%;
-  max-width: 252px;
+  height: 100%;
+  margin: 0 auto;
+  padding: calc(4 * var(--month-unit)) 6%;
+  max-width: calc(140 * var(--month-unit));
 }
 
 .nt-month * {
   border-color: transparent;
 }
 
-/*
- * Every week is as tall as the next, and a month is as tall as its weeks: FullCalendar would give each
- * month one height and stretch four weeks, or cut the sixth.
- */
-.nt-month .nt-day-row {
-  min-height: 26px;
-  max-height: 26px;
-}
-
+.nt-month .nt-table,
 .nt-month :has(> [role='rowgroup']) {
-  aspect-ratio: auto !important;
-}
-
-/* FullCalendar lays the weeks over a box of a fixed shape; in the flow they give the month its height. */
-.nt-month [role='rowgroup'] {
-  position: static !important;
+  /* The table's intrinsic aspect ratio must not push the last week outside its tile. */
+  min-height: 0;
+  flex: 1;
 }
 
 .nt-month-header.nt-month-header {
   align-items: flex-start;
-  padding: 0 0 6px 4px;
+  padding: 0 0 calc(1.5 * var(--month-unit)) 4px;
 }
 
 .nt-month-title.nt-month-title {
   padding: 0;
   font: var(--mc-year-title);
+  font-size: clamp(13px, 6 * var(--month-unit), 22px);
 }
 
 .nt-month .nt-day-header-inner.nt-day-header-inner {
-  padding: 2px 0;
+  padding: calc(0.5 * var(--month-unit)) 0;
 }
 
 .nt-month .dh-weekday {
   color: var(--mc-text-3);
-  font-size: 10.5px;
+  font-size: clamp(10px, 4.5 * var(--month-unit), 14px);
 }
 
 .nt-month .nt-day-number.nt-day-number {
   display: grid;
   place-items: center;
-  min-width: 20px;
-  height: 20px;
+  min-width: 0;
+  --day-size: min(9 * var(--month-unit), 32px);
+  width: var(--day-size);
+  height: var(--day-size);
   margin: 0;
   padding: 0;
-  font-size: 11.5px;
+  font-size: clamp(10px, 5.5 * var(--month-unit), 18px);
 }
 
 /*

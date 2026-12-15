@@ -217,20 +217,17 @@ export function CalendarPanel({
   setup,
   topBar = false,
   height,
-  width,
   children,
 }: {
   setup: CalendarSetup
   topBar?: boolean
-  height: number
-  /** Narrower than the page, as for a year view of four months across. */
-  width?: number
+  height: number | string
   /** Under the calendar, inside the card, such as notes on its columns. */
   children?: ReactNode
 }): JSX.Element {
   const calendar = useStoryCalendar(setup, [])
   return (
-    <div className="app is-sidebar-hidden" style={{ height: 'auto', width }}>
+    <div className="app is-sidebar-hidden" style={{ height: 'auto' }}>
       <main className="main">
         {topBar && (
           <header className="topbar">

@@ -1,0 +1,54 @@
+import type { Locator, Page } from '@playwright/test'
+
+import { boxOf, calendarEvents, expect, pan, signIn, test } from './app'
+
+const january = (page: Page, year: number): Locator =>
+  page.locator(`[data-year-scroll] [role="table"][data-date="${year}-01"]`)
+
+test('loads the selected year’s event dots and opens the corresponding day', async ({ google, page }) => {
+  const year = new Date().getFullYear()
+  const date = `${year + 1}-01-12`
+  google.calendars[0]?.events.push({
+    id: 'rehearsal',
+    summary: 'Rehearsal',
+    start: { dateTime: new Date(year + 1, 0, 12, 12).toISOString() },
+    end: { dateTime: new Date(year + 1, 0, 12, 13).toISOString() },
+  })
+  await signIn(page)
+  await page.keyboard.press('y')
+  await expect(page.locator('#title')).toHaveText(String(year))
+  await page.locator('#next').click()
+  const day = january(page, year + 1).locator(`[data-date="${date}"] .nt-day-top`)
+  const dots = async (): Promise<string> => day.evaluate((el) => getComputedStyle(el, '::after').backgroundImage)
+  await expect.poll(dots).toContain('radial-gradient')
+  await page.locator('#prev').click()
+  await expect(january(page, year)).toBeVisible()
+  await expect(day).toHaveCount(0)
+  await page.locator('#next').click()
+  await expect.poll(dots).toContain('radial-gradient')
+  await day.locator('.nt-day-number').click()
+  await expect(calendarEvents(page, 'Rehearsal')).toBeVisible()
+})
+
+test('shows only January through December of the selected year, even in a tall window', async ({ app, page }) => {
+  const year = new Date().getFullYear()
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]?.setSize(1750, 1050)
+  })
+  await page.keyboard.press('y')
+  await page.locator('#next').click()
+  const grid = page.locator('[data-year-scroll]')
+  await expect(page.locator('#title')).toHaveText(String(year + 1))
+  await expect(grid.locator('[role="table"][data-date]')).toHaveCount(12)
+  await expect(january(page, year + 1)).toBeInViewport()
+  const december = grid.locator(`[role="table"][data-date="${year + 1}-12"]`)
+  await expect(december).toBeInViewport({ ratio: 1 })
+  const area = await boxOf(grid)
+  const lastDay = await boxOf(december.locator('.nt-day-number').last())
+  expect(lastDay.y + lastDay.height - area.y).toBeGreaterThan(area.height * 0.85)
+  expect(await grid.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+  await pan(page, 0, 1200, grid)
+  await expect(january(page, year + 1)).toBeInViewport()
+  await page.locator('#today').click()
+  await expect(page.locator('#title')).toHaveText(String(year))
+})
