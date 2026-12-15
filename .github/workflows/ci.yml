@@ -54,7 +54,10 @@ jobs:
             ^\.nvim\.lua$
         run: |
           app=true
-          if files="$(gh api "repos/$GH_REPO/compare/$BASE_SHA...$HEAD_SHA" --jq '.files[].filename')"; then
+          # GitHub stops at 300 files. An incomplete list cannot rule out an app change.
+          # A rename out of the app removes code, even when the new path is excluded.
+          if files="$(gh api "repos/$GH_REPO/compare/$BASE_SHA...$HEAD_SHA" \
+            --jq 'if (.files | length) < 300 then .files[] | (.filename, .previous_filename // empty) else empty end')"; then
             if [[ -n "$files" ]] && ! grep -qvE "$NOT_THE_APP" <<< "$files"; then app=false; fi
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
