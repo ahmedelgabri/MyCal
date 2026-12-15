@@ -6,7 +6,7 @@ The end-to-end tests run MyCal against stand-ins for Google, iCloud CalDAV and n
 
 Have these ready:
 
-- A Mac where a mistake is acceptable, with Homebrew and the `gh` command.
+- A Mac where a mistake is acceptable, with Homebrew.
 - The DMG of the newest signed release. Do all checks in the signed, installed MyCal unless a check says otherwise.
 - A Google Cloud project with a client ID and a client secret.
 - A scratch Google account with two scratch calendars, and a second Google account. Call them A and B.
@@ -21,7 +21,9 @@ Write only to the scratch calendars. Delete what you created when you are done. 
 
 Needs: the DMG, Homebrew, the Google Cloud project, Google account A.
 
-- [ ] **Newer release:** with an older release installed through Homebrew, start MyCal after a newer release is published. The line "A newer MyCal is out" shows the upgrade command.
+- [ ] **Homebrew install:** without GitHub credentials, run `brew install --cask ahmedelgabri/tap/mycal`. Start MyCal and check that `mycal --version` matches the release.
+- [ ] **Homebrew upgrade:** with an older Homebrew release installed, run `brew upgrade --cask ahmedelgabri/tap/mycal` without GitHub credentials. Check the app and CLI versions and confirm your settings remain.
+- [ ] **Newer release:** with a public Homebrew build installed, start MyCal after a newer release is published. The update banner copies `brew upgrade --cask ahmedelgabri/tap/mycal`.
 - [ ] **Guided setup:** try the onboarding prompt and `mycal skill show`. Both ask which provider to set up before running commands. iCloud alone skips Google. For both, finish one account before starting the other. The agent never requests credentials.
 - [ ] **Google with gcloud:** start signed out. Confirm the agent asks before sign-in, project creation and API changes. Verify all three APIs in that project. Create the desktop client in the browser and connect in MyCal.
 - [ ] **Google without gcloud:** decline installation. Follow the project and API links manually. Check the project on each page and finish sign-in.
@@ -291,4 +293,4 @@ Needs: the signed, installed MyCal, System Settings, Terminal, the `mycal` comma
 
 - [x] **Signed release:** download the DMG of a release made after the signing secrets were set. It opens without the "unverified developer" warning, and `spctl --assess --type execute -vv /Applications/MyCal.app` says "Notarized Developer ID". Done on release `v0.1.0-gfa26b8e`.
 - [x] **Keychain after an update:** install the next signed release over it. macOS does not ask for the login password again. Done with a second signed build, installed over the first.
-- [x] **Homebrew:** CI writes the cask after a release, and `HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew install --cask ahmedelgabri/tap/mycal` installs the newest release. Confirmed by the owner on 2026-12-04.
+- [x] **Private beta:** Homebrew installed the release from the private repository with GitHub credentials. Confirmed by the owner on 2026-12-04.

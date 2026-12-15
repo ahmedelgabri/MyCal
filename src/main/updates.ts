@@ -8,8 +8,7 @@ import { fetchAnswer, textOf } from './providers/types'
 /** MyCal's Homebrew cask in the public tap. CI writes each release's version there. */
 export const CASK_URL = 'https://raw.githubusercontent.com/ahmedelgabri/homebrew-tap/HEAD/Casks/mycal.rb'
 const RELEASES = 'https://github.com/ahmedelgabri/MyCal/releases/tag'
-// The repository is private: without a token Homebrew cannot download the DMG.
-const UPGRADE = 'HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew upgrade --cask ahmedelgabri/tap/mycal'
+const UPGRADE = 'brew upgrade --cask ahmedelgabri/tap/mycal'
 
 /** The version a cask file names. */
 export const caskVersion = (cask: string): string | null =>

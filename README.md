@@ -8,7 +8,7 @@
 
 MyCal brings Google Calendar and iCloud together on your Mac. Block time across calendars without sharing the details. If your dentist appointment moves, MyCal moves the “Busy” block on your work calendar too.
 
-[Install](#install) · [User guide](docs/USAGE.md) · [Privacy](#security-and-privacy)
+**[Try MyCal in your browser](https://ahmedelgabri.github.io/MyCal/)** · [Install](#install) · [User guide](docs/USAGE.md) · [Privacy](#security-and-privacy)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/week-dark.webp">
@@ -21,10 +21,8 @@ The browser demo uses fictional events. You can edit them, try blocking time and
 
 Requires **Apple Silicon** and **macOS 14 or later**.
 
-For the private beta, sign in with `gh auth login` using an account that can read this repository.
-
 ```bash
-HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew install --cask ahmedelgabri/tap/mycal
+brew install --cask ahmedelgabri/tap/mycal
 ```
 
 Or download the signed and notarized DMG from [Releases](https://github.com/ahmedelgabri/MyCal/releases/latest), open it and drag MyCal to Applications.
@@ -50,7 +48,7 @@ macOS may ask for your Mac login password so MyCal can use the Keychain. Choose 
 
 ### Updates
 
-MyCal checks for updates at launch and once a day. It never installs them automatically. Run `HOMEBREW_GITHUB_API_TOKEN="$(gh auth token)" brew upgrade --cask ahmedelgabri/tap/mycal` or install the latest DMG.
+MyCal checks for updates at launch and once a day. It never installs them automatically. Run `brew upgrade --cask ahmedelgabri/tap/mycal` or install the latest DMG. If your version includes a commit hash, upgrade manually once. Those builds cannot detect releases numbered `0.4.0` or later.
 
 ## Using MyCal
 

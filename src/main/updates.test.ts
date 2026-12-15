@@ -22,6 +22,13 @@ it.effect('finds a newer release in the cask, with its release page', () =>
   }),
 )
 
+it.effect('offers a token-free upgrade command for Homebrew installs', () =>
+  Effect.gen(function* () {
+    const update = yield* findUpdate({ ...from('0.2.0-413.gabcdef1'), viaHomebrew: true })
+    expect(update?.command).toBe('brew upgrade --cask ahmedelgabri/tap/mycal')
+  }),
+)
+
 it.effect('finds nothing when the cask is not newer, or cannot be read', () =>
   Effect.gen(function* () {
     expect(yield* findUpdate(from('0.2.0-412.g1a2b3c4'))).toBeNull()

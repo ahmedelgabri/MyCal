@@ -169,8 +169,9 @@ jobs:
       # Connect API key from the APPLE_API_* variables.
       - name: Build, sign and notarize the app and DMG
         id: sign
+        # A private release cannot supply an anonymous download to the public tap.
         if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ahmedelgabri/MyCal' && github.event.repository.private == true
+          github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ahmedelgabri/MyCal' && github.event.repository.private == false
         env:
           # Repository secrets, not a deployment environment: an environment would also gate the builds
           # of pull requests. Only this step, on main, gets them.
@@ -260,9 +261,12 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           TAP_FILE: repos/ahmedelgabri/homebrew-tap/contents/Casks/mycal.rb
         run: |
-          asset="$(gh release view "v$VERSION" --json assets --jq '.assets[] | select(.name | endswith(".dmg")) | .apiUrl')"
+          asset="$(gh release view "v$VERSION" --json assets --jq '.assets[] | select(.name | endswith(".dmg")) | .url')"
           checksum="$(sha256sum ./*.dmg | cut -d' ' -f1)"
           node scripts/homebrew-cask.mjs "$VERSION" "$checksum" "$asset" > mycal.rb
+          # Never move the tap to a release that Homebrew cannot fetch anonymously.
+          curl --fail --silent --show-error --location --retry 3 "$asset" -o "$RUNNER_TEMP/mycal.dmg"
+          echo "$checksum  $RUNNER_TEMP/mycal.dmg" | sha256sum --check
           # Replacing a file needs the ID of the one that is there; a first cask has none.
           existing="$(GH_TOKEN="$HOMEBREW_TAP_TOKEN" gh api "$TAP_FILE" --jq .sha 2> /dev/null || true)"
           args=(-f "message=mycal $VERSION" -f "content=$(base64 -w0 mycal.rb)")

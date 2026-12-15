@@ -33,7 +33,7 @@ it('lists every change under New, Fixed or Other changes, and links what it can'
 
 **All changes:** https://github.com/me/app/compare/v1...v2
 
-New to MyCal? Start with the [guide for testers](https://github.com/me/app/issues/62).
+New to MyCal? Start with the [installation guide](https://github.com/me/app#install).
 `)
 })
 

@@ -44,7 +44,7 @@ export function releaseNotes(commits, { repository, previous, current }) {
   if (hasText(previous) && hasText(current)) {
     parts.push(`**All changes:** https://github.com/${repository}/compare/${previous}...${current}`)
   }
-  parts.push(`New to MyCal? Start with the [guide for testers](https://github.com/${repository}/issues/62).`)
+  parts.push(`New to MyCal? Start with the [installation guide](https://github.com/${repository}#install).`)
   return `${parts.join('\n\n')}\n`
 }
 
