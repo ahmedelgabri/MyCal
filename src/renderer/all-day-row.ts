@@ -95,7 +95,6 @@ function fitRow(lane: HTMLElement | undefined): void {
   // The corner with the chevron sets the row's least height; a shorter lane would end the day lines early.
   const corner = lane.closest('[role="row"]')?.querySelector<HTMLElement>('.nt-all-day-header > *')
   const height = Math.max(Math.max(0, ...needs) + spare, corner?.offsetHeight ?? 0)
-  const now = pixels(lane.style.height)
-  if (height === now) return
-  lane.style.height = `${height}px`
+  if (height === pixels(lane.style.getPropertyValue('--mc-all-day-height'))) return
+  lane.style.setProperty('--mc-all-day-height', `${height}px`)
 }

@@ -1,4 +1,29 @@
-import { ALL_DAY_ROW, expect, GRID, pan, test } from './app'
+import { ALL_DAY_ROW, day, expect, GRID, pan, signIn, test } from './app'
+
+test('keeps the all-day row on whole pixels as it grows to fit late events', async ({ page, google }) => {
+  for (const id of ['one', 'two', 'three']) {
+    google.calendars[0]?.events.push({ id, summary: id, start: { date: day(0) }, end: { date: day(1) } })
+  }
+  const row = page.locator(ALL_DAY_ROW)
+  const samples = await row.evaluateHandle((el) => {
+    const heights: number[] = []
+    const observer = new ResizeObserver(() => {
+      heights.push(el.getBoundingClientRect().height)
+    })
+    observer.observe(el)
+    return { el, heights, observer }
+  })
+
+  await signIn(page)
+  await expect(row).toContainText('three')
+  const measured = await samples.evaluate(async ({ el, heights, observer }) => {
+    await Promise.all(el.getAnimations().map(async (animation) => animation.finished))
+    observer.disconnect()
+    return heights
+  })
+  expect(new Set(measured).size).toBeGreaterThan(2)
+  expect(measured.filter((height) => !Number.isInteger(height))).toEqual([])
+})
 
 test('pans the same over the all-day row as over the hours, and the rows stay over their days', async ({ page }) => {
   const scrolls = async (): Promise<number[]> =>

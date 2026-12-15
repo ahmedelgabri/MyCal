@@ -53,9 +53,17 @@
   }
 }
 
-/* The all-day row opens or closes to the days in view once a pan comes to rest; see all-day-row.ts. */
+/* A fractional offset makes Chromium rerasterize the timed grid on every frame. Round the
+ * interpolated height, not just the target measured in all-day-row.ts. */
+@property --mc-all-day-height {
+  syntax: '<length> | auto';
+  inherits: false;
+  initial-value: auto;
+}
+
 [data-pan-x] .nt-day-row {
-  transition: height calc(var(--mc-d-move) * var(--mc-k)) var(--mc-e-move);
+  height: round(nearest, var(--mc-all-day-height), 1px);
+  transition: --mc-all-day-height calc(var(--mc-d-move) * var(--mc-k)) var(--mc-e-move);
 }
 
 [data-motion='off'] .mc-turn,
