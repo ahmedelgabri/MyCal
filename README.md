@@ -50,7 +50,7 @@ MyCal checks for updates at launch and once a day. It never installs them automa
 
 ## Using MyCal
 
-- **Block time.** Open an event and choose **Block on…**. Preview each calendar separately. **Busy** shares only the time. **Details** also shares the title, location and notes.
+- **Block time.** Open an event and choose **Block on…**. Preview each calendar separately. **Busy** shows the time and the title “Busy”. **Details** copies the original title, location and notes. [How MyCal links a block to its event](docs/PRIVACY.md#what-a-block-stores).
 - **Plan your day.** Switch the sidebar to **Agenda**, or join your next meeting from **Up next**. MyCal stacks copies of the same event.
 - **Jump to a date.** Press `⌘K` and type `next Friday`. Press `T` to return to today.
 - **Make it yours.** Choose Classic, Daylight, Pebble or Dial in light or dark mode. Move the sidebar to either side in **Settings → Layout**.

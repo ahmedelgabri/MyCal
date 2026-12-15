@@ -24,6 +24,16 @@ MyCal keeps its data in `~/Library/Application Support/MyCal/`. These are the ma
 - **To Apple Maps:** what you type in an event's location, from three letters on, to suggest places. "Suggest places from Apple Maps" in Settings, Events turns it off.
 - MyCal has no server, no analytics, no crash reports and no telemetry. Links in events open in your browser or mail app. Event descriptions come from other people, so MyCal shows them as text only and loads nothing from them.
 
+## What a block stores
+
+A **Busy** block shows the time and the title “Busy”. It does not copy the original title, location, notes or guests. **Details** copies the original title, location and notes, but not guests.
+
+When both calendars are connected directly through Google or iCloud, MyCal also writes a tag to the destination calendar in both modes. It contains the original event ID and version, the block mode and, for a recurring event, the series ID and original start time of the occurrence. MyCal stores hashes of the source calendar ID and the event’s unique identifier (UID). A hash hides the original value, but someone who knows a possible value can check whether it matches.
+
+Google stores the tag in private extended properties. On iCloud, the tag is part of the calendar entry as `X-MYCAL-*` properties. Treat these identifiers as potentially visible to people who can read or export the destination calendar. **Busy** controls which event details MyCal copies. It does not change the calendar’s sharing permissions.
+
+If either calendar comes from **Calendars on this Mac** or a calendar link, MyCal keeps the link between the two events on this Mac instead of writing a tag.
+
 ## Removing MyCal and its access
 
 1. Remove MyCal's access at Google: [myaccount.google.com/connections](https://myaccount.google.com/connections). When you remove an account inside MyCal, that only deletes the token from your Mac; it does not tell Google.
