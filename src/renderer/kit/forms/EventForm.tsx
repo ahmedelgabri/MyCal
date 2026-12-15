@@ -802,11 +802,14 @@ export function EventForm({
           />
         )}
         <TimeRows values={values} set={set} text={text} allDay={allDay} canBeAllDay={!declines} error={wrong('ends')} />
-        {kind === 'event' && options.localOnly !== true && (
-          <RepeatFields values={values} set={set} text={text} error={wrong('repeat')} />
+        {kind === 'event' && options.localOnly === true && (
+          <Row label="Location" icon={<Pin />}>
+            <TextField aria-label="Location" placeholder="Add location" {...text('location')} />
+          </Row>
         )}
-        {kind === 'event' && (
+        {kind === 'event' && options.localOnly !== true && (
           <>
+            <RepeatFields values={values} set={set} text={text} error={wrong('repeat')} />
             <LocationField
               values={values}
               set={set}

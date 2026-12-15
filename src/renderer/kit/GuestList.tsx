@@ -61,13 +61,13 @@ export function GuestList({ guests }: { guests: Guest[] }): JSX.Element {
         type="button"
         className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-(--mc-r-s) text-left text-(--mc-text) outline-none focus-visible:ring-2 focus-visible:ring-(--mc-ring)"
         aria-expanded={listed}
-        aria-label={`${count}: ${groups.map((group) => `${group.guests.length} ${group.label.toLowerCase()}`).join(', ')}`}
+        aria-description={groups.map((group) => `${group.guests.length} ${group.label.toLowerCase()}`).join(', ')}
         onClick={() => {
           setListed(!listed)
         }}
       >
         {count}
-        <span className="flex items-center gap-2.5 [font-variant-numeric:var(--mc-numeric)]">
+        <span aria-hidden className="flex items-center gap-2.5 [font-variant-numeric:var(--mc-numeric)]">
           {groups.map((group) => (
             <span key={group.response} className="flex items-center gap-1" title={group.label}>
               <AnswerMark response={group.response} />

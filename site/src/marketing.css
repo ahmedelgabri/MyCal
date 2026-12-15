@@ -82,7 +82,9 @@
   --logo-land: var(--mc-logo-land);
   --logo-sun: var(--mc-logo-sun);
 }
-.marketing {
+/* Dialogs and event popovers mount outside the marketing page. */
+.marketing,
+body:has(.marketing) [role='dialog'] {
   --mc-text-2: light-dark(#515663, #c4c7d0);
   --mc-text-3: light-dark(#5c606d, #b6b9c3);
   --text-2: var(--mc-text-2);

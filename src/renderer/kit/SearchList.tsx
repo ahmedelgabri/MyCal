@@ -57,6 +57,7 @@ interface Props<T> {
 
 /** The results, each group under its name, the active one marked. */
 function Results<T>({
+  listId,
   results,
   active,
   keyOf,
@@ -65,6 +66,7 @@ function Results<T>({
   onPick,
   children,
 }: Pick<Props<T>, 'results' | 'keyOf' | 'groupOf' | 'apart' | 'onPick' | 'children'> & {
+  listId: string
   active: number
 }): JSX.Element {
   return (
@@ -78,6 +80,7 @@ function Results<T>({
           )}
           {apart?.(item) === true && i > 0 && <li role="presentation" className="my-1 border-t border-(--mc-line)" />}
           <li
+            id={`${listId}-${i}`}
             role="option"
             aria-selected={i === active}
             className={cn(
@@ -165,7 +168,8 @@ export function SearchList<T>({
   // A still has no focus to give, and shows the list as it is while typing. A list that drops down
   // goes away once the field is empty, such as after a pick.
   const open = results.length > 0 && (!floating || ((focused || still) && query.trim() !== ''))
-  const anchor = `--mc-list-${useId().replaceAll(/[^\w-]/gu, '')}`
+  const listId = `mc-list-${useId().replaceAll(/[^\w-]/gu, '')}`
+  const anchor = `--${listId}`
   // In the top layer, so nothing around the field cuts it off, such as the edge of a dialog that scrolls.
   useLayoutEffect(() => {
     const popover = list.current
@@ -183,7 +187,11 @@ export function SearchList<T>({
       placeholder={placeholder}
       aria-label={inputLabel}
       aria-invalid={invalid || undefined}
-      aria-expanded={floating ? open : undefined}
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded={open}
+      aria-controls={listId}
+      aria-activedescendant={open ? `${listId}-${clampedActive}` : undefined}
       className={className}
       onFocus={() => {
         setFocused(true)
@@ -238,6 +246,7 @@ export function SearchList<T>({
         fields
       )}
       <ul
+        id={listId}
         role="listbox"
         aria-label={listLabel}
         ref={list}
@@ -251,7 +260,15 @@ export function SearchList<T>({
             'm-0 my-1 rounded-(--mc-r-l) border-0 bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) [inset:auto] [top:anchor(bottom)] [left:anchor(left)] [width:anchor-size(width)] [position-try-fallbacks:flip-block]',
         )}
       >
-        <Results results={results} active={clampedActive} keyOf={keyOf} groupOf={groupOf} apart={apart} onPick={onPick}>
+        <Results
+          listId={listId}
+          results={results}
+          active={clampedActive}
+          keyOf={keyOf}
+          groupOf={groupOf}
+          apart={apart}
+          onPick={onPick}
+        >
           {children}
         </Results>
       </ul>
