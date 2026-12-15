@@ -8,6 +8,7 @@ import path from 'node:path'
 
 export interface MacData {
   status: string
+  contacts?: { name: string; email: string }[]
   calendars: { id: string; title: string; source: string; color: string; writable: boolean }[]
   events: { id: string; calendarId: string; start: string; end: string; [field: string]: unknown }[]
   writes: { command: string; request: unknown }[]
@@ -92,6 +93,13 @@ function write(request: Record<string, unknown>): unknown {
   return { ok: true }
 }
 
+const contactsStatus = data.contacts ? 'granted' : 'notDetermined'
+
+function contacts(): MacData['contacts'] {
+  const { text } = JSON.parse(readFileSync(0, 'utf8')) as { text: string }
+  return data.contacts?.filter((person) => person.name.toLowerCase().includes(text.toLowerCase())) ?? []
+}
+
 function result(): unknown {
   switch (command) {
     case 'status':
@@ -104,13 +112,14 @@ function result(): unknown {
     }
     case 'calendars':
       return data.calendars
-    // No test asks for Contacts or the Mac's place: as on a Mac where the user never answered either prompt.
     case 'contacts-status':
     case 'contacts-request':
+      return { status: contactsStatus }
     case 'location-status':
     case 'location':
       return { status: 'notDetermined' }
     case 'contacts':
+      return contacts()
     case 'places':
       return []
     // No fake event repeats yet.

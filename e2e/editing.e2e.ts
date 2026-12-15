@@ -1,5 +1,8 @@
 import {
   AFTER_UNDO,
+  clickMenuItem,
+  MAC_HOME,
+  settingsAt,
   day,
   deleteEvent,
   EMAIL,
@@ -141,6 +144,26 @@ function accept(attendees: Attendee[] | undefined, email: string): void {
   if (!guest) throw new Error(`The fake server has no guest ${email}`)
   guest.responseStatus = 'accepted'
 }
+
+test.describe('guest suggestions', () => {
+  test.use({ macCalendar: { ...MAC_HOME, contacts: [{ name: 'Ada Lovelace', email: 'ada@example.com' }] } })
+  test('finds a guest by surname and adds the selected address', async ({ app, page }) => {
+    await signIn(page)
+    await clickMenuItem(app, 'settings')
+    const settings = await settingsAt(page, 'Events')
+    const contacts = settings.getByRole('switch', { name: 'Suggest guests from Contacts on this Mac' })
+    await contacts.click()
+    await expect(contacts).toBeChecked()
+    await page.keyboard.press('Escape')
+    const form = await openNewEvent(page)
+    const guest = form.getByPlaceholder('Add a guest', { exact: true })
+    await guest.fill('Lovelace')
+    await expect(form.getByRole('option', { name: /Ada Lovelace/u })).toBeVisible()
+    await expect(form.getByRole('option', { name: /as typed/u })).toHaveCount(0)
+    await guest.press('Enter')
+    await expect(form.getByRole('button', { name: 'Remove ada@example.com' })).toBeVisible()
+  })
+})
 
 test('invites guests to a new event, and removes one later without losing the other answers', async ({
   page,

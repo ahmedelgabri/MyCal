@@ -253,7 +253,7 @@ interface AsTyped {
   typed: string
 }
 
-/** Who is invited: type an address and press Enter. */
+/** Pick a contact by name or enter an address directly. */
 function GuestFields({
   values,
   set,
@@ -274,7 +274,7 @@ function GuestFields({
   const typed = values.guestDraft.trim()
   // Under the people found, the text itself: Enter picks the first person, and this is who was meant otherwise.
   const options: (Contact | AsTyped)[] =
-    suggestions.length > 0 && typed !== '' ? [...suggestions, { typed }] : suggestions
+    suggestions.length > 0 && typed.includes('@') ? [...suggestions, { typed }] : suggestions
 
   const add = (address: string): void => {
     Effect.runSync(
@@ -297,9 +297,9 @@ function GuestFields({
       <Row label="Guests" icon={<People />} error={error}>
         <div className="grid w-full gap-1.5">
           <SearchList
-            type="email"
+            type="text"
             autoFocus={false}
-            placeholder={values.guests.length === 0 ? 'Add a guest by mail address' : 'Add a guest'}
+            placeholder="Add a guest"
             inputLabel="Add a guest"
             listLabel="Suggested guests"
             query={values.guestDraft}

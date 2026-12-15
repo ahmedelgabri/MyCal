@@ -239,7 +239,7 @@ export const FieldIsWrong: Story = {
   ...withSteps((root) => type(root, 'Add a guest', 'jonas@studio').pipe(Effect.andThen(click(root, 'button', 'Save')))),
 }
 
-/** While a guest's name is typed: people that match, and the text itself to invite as typed. */
+/** While a guest's name is typed, show matching contacts. */
 export const GuestWhileTyping: Story = {
   render: (): JSX.Element => (
     <EventForm

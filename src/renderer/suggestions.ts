@@ -12,14 +12,14 @@ const searchContacts = (text: string): Effect.Effect<Contact[], RequestFailed> =
 
 /** What `search` answers for the query, kept up to date as the query changes. */
 function useSearch<Q, T, E>(search: (query: Q) => Effect.Effect<T[], E>, query: Q): T[] {
-  const [found, setFound] = useState<T[]>([])
+  const [found, setFound] = useState<{ query: Q; answer: T[] }>()
   // A newer query ends the search for the older one, so a late answer for text typed over is never shown.
   useScoped(
     () =>
       search(query).pipe(
         Effect.flatMap((answer) =>
           Effect.sync(() => {
-            setFound(answer)
+            setFound({ query, answer })
           }),
         ),
         // A search that fails suggests nothing; the field works without suggestions.
@@ -27,7 +27,8 @@ function useSearch<Q, T, E>(search: (query: Q) => Effect.Effect<T[], E>, query: 
       ),
     [search, query],
   )
-  return found
+  // An old result must not remain selectable while the new query is in flight.
+  return found && found.query === query ? found.answer : []
 }
 
 /**
