@@ -8,6 +8,7 @@ on:
       - 'site/**'
       - 'e2e/*.site.ts'
       - 'playwright.site.config.ts'
+      - 'src/cli/format.ts'
       - 'src/renderer/**'
       - 'src/shared/**'
       - '!src/**/*.test.ts'
