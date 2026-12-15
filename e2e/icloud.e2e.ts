@@ -21,6 +21,8 @@ import {
 } from './app'
 import { EMAIL_ICLOUD, PASSWORD_ICLOUD, icsEvent, startFakeICloud } from './fake-icloud'
 
+const buildCommit = process.env['MAIN_VITE_COMMIT'] ?? 'local build'
+
 const test = base.extend<{ dav: Awaited<ReturnType<typeof startFakeICloud>> }>({
   dav: async ({}, use) => {
     const server = await startFakeICloud()
@@ -114,6 +116,8 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
   await clickMenuItem(app, 'copy-debug-info')
   await expect(page.locator('#toast')).toContainText('Debug info copied')
   const report = await copied(app)
+  expect(report).toMatch(/^MyCal: \d+\.\d+\.\d+$/mu)
+  expect(report).toContain(`Commit: ${buildCommit}`)
   expect(report).toContain('Google calendars: 3')
   expect(report).toContain('iCloud accounts: 1')
   expect(report).toContain('iCloud calendars: 2')

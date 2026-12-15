@@ -308,6 +308,14 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ## Builds and releases
 
+### 2026-12-14: Publish only when the package version increases
+
+**Decision.** Use the same stable `major.minor.patch` version in the app, CLI, DMG and Homebrew cask. CI runs on each push but publishes only a deliberate increase on public upstream `main`. Keep the commit hash in Copy Debug Info. The public cask uses the release download URL and requires no GitHub credentials.
+
+**Why.** A version identifies the release for users. A commit identifies the exact build for debugging. An app change can be tested without publishing it.
+
+**What we accepted.** The private beta updater recognizes only versions with a commit count. Beta users must install the first public release manually. Later releases use the same cask for update notifications.
+
 ### 2026-11-19: The Homebrew cask is how MyCal knows that a newer release is out
 
 **Decision.** CI writes a Homebrew cask for each release into the owner's public tap. MyCal reads that file once a day and at each start, compares its version with its own, and shows a line with a link to the release when the cask is newer. An install made with Homebrew also gets the upgrade command. A switch in Settings turns the check off. A release version is `0.2.0-<commit count>.g<commit>`, so versions have an order; a build from source has no count and is not told to update.

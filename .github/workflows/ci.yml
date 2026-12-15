@@ -23,15 +23,14 @@ jobs:
     outputs:
       app: ${{ steps.changes.outputs.app }}
     steps:
-      # The macOS job is costly. A change to docs, the website or Storybook alone needs no app release.
-      # `main` is compared with the last release and not with the push before: a run that was cancelled
-      # made no release, so its commits still need one. When in doubt, the app is built.
+      # This filter controls macOS tests, not publication. A version bump changes package.json.
       - name: See whether anything in the app changed
         id: changes
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           # A pull request's own last commit, not the merge commit GitHub makes for it.
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           # One pattern per line. Strip the final newline: an empty pattern matches every path.
@@ -54,13 +53,8 @@ jobs:
             ^\.jscpd\.json$
             ^\.nvim\.lua$
         run: |
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            base="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty' || true)"
-          else
-            base="$GITHUB_BASE_REF"
-          fi
           app=true
-          if [[ -n "$base" ]] && files="$(gh api "repos/$GH_REPO/compare/$base...$HEAD_SHA" --jq '.files[].filename')"; then
+          if files="$(gh api "repos/$GH_REPO/compare/$BASE_SHA...$HEAD_SHA" --jq '.files[].filename')"; then
             if [[ -n "$files" ]] && ! grep -qvE "$NOT_THE_APP" <<< "$files"; then app=false; fi
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
@@ -119,13 +113,13 @@ jobs:
     if: needs.check.outputs.app == 'true'
     # Apple Silicon, with Xcode for the Swift EventKit helper.
     runs-on: macos-latest
+    env:
+      MAIN_VITE_COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Later steps never push, so the job token is not left in the git config.
           persist-credentials: false
-          # The whole history: the version counts the commits.
-          fetch-depth: 0
       - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
       - name: Find pnpm store
         id: pnpm
@@ -138,15 +132,15 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-
       - name: Install dependencies
         run: nix develop --command pnpm install --frozen-lockfile
-      # The build carries no Google client: each user enters their own at the first start. The version is
-      # the one in package.json, how many commits the build has, and the commit, such as
-      # 0.2.0-412.g1a2b3c4. The count gives releases an order, which the update check in the app needs;
-      # "g" keeps the last part a valid version when the commit hash is all digits.
-      - name: Set the version
+      - name: Check for a release version bump
         id: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          version="$(jq -r .version package.json)-$(git rev-list --count HEAD).g$(git rev-parse --short=7 HEAD)"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          previous="$(gh api "repos/$GH_REPO/contents/package.json?ref=$BASE_SHA" --jq '.content | @base64d | fromjson | .version')"
+          nix develop --command node scripts/release-version.mjs "$previous" >> "$GITHUB_OUTPUT"
       # The app's code, which the tests run and the packaging below takes as it is.
       - name: Build the app
         run: nix develop --command pnpm build
@@ -171,7 +165,7 @@ jobs:
         id: sign
         # A private release cannot supply an anonymous download to the public tap.
         if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ahmedelgabri/MyCal' && github.event.repository.private == false
+          github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ahmedelgabri/MyCal' && github.event.repository.private == false && steps.dist.outputs.version != ''
         env:
           # Repository secrets, not a deployment environment: an environment would also gate the builds
           # of pull requests. Only this step, on main, gets them.
@@ -180,7 +174,6 @@ jobs:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }} # zizmor: ignore[secrets-outside-env]
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }} # zizmor: ignore[secrets-outside-env]
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }} # zizmor: ignore[secrets-outside-env]
-          VERSION: ${{ steps.dist.outputs.version }}
         run: |
           : "${CSC_LINK:?Missing Developer ID certificate}" "${CSC_KEY_PASSWORD:?Missing certificate password}"
           : "${APPLE_API_KEY_P8:?Missing Apple API key}" "${APPLE_API_KEY_ID:?Missing key ID}" "${APPLE_API_ISSUER:?Missing issuer}"
@@ -188,7 +181,7 @@ jobs:
           export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
           trap 'rm -f "$APPLE_API_KEY"' EXIT
           (umask 077 && printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY")
-          nix develop --command pnpm package "-c.extraMetadata.version=$VERSION"
+          nix develop --command pnpm package
           rm -f "$APPLE_API_KEY"
           # Without the API key electron-builder signs and skips notarization without an error. A release
           # must have both: the ticket is attached, and Gatekeeper accepts the app as a download.
@@ -196,9 +189,7 @@ jobs:
           spctl --assess --type execute --verbose=2 dist/mac-arm64/MyCal.app
       - name: Build the app and DMG without a certificate
         if: steps.sign.outcome == 'skipped'
-        env:
-          VERSION: ${{ steps.dist.outputs.version }}
-        run: nix develop --command pnpm package:unsigned "-c.extraMetadata.version=$VERSION"
+        run: nix develop --command pnpm package:unsigned
       # The end-to-end tests run the built code. This starts the packaged app itself, which holds only the files
       # listed in electron-builder.yml, with an empty profile.
       - name: Start the packaged app

@@ -656,7 +656,7 @@ function Settings(): JSX.Element {
         },
       ]}
       project={{ detail: '4821…apps.googleusercontent.com', action: 'Change…' }}
-      version="0.2.0-260"
+      version="0.4.0"
       onClose={nothing}
     />
   )

@@ -5,7 +5,7 @@
 // Usage: node scripts/homebrew-cask.mjs <version> <sha256 of the DMG> <download URL of the DMG>
 import { pathToFileURL } from 'node:url'
 
-const VERSION = /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/u
+const VERSION = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/u
 const SHA256 = /^[0-9a-f]{64}$/u
 const DOWNLOADS = 'https://github.com/ahmedelgabri/MyCal/releases/download'
 

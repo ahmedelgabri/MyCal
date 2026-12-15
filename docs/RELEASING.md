@@ -6,7 +6,11 @@ A build made on your Mac with `pnpm dist` carries the Google client from `.env.l
 
 **Pull requests.** CI checks branch pushes on Linux. Opening, reopening or updating a pull request also checks the proposed merge, including changes pushed to a fork. For app changes, the pull request runs the macOS tests and packages an ad hoc build without release secrets.
 
-**Releases.** Only the public upstream repository publishes releases. Each push to `main` that changes the app is a release: CI signs and notarizes the build, writes the notes from the commits, and publishes the DMG. The Homebrew cask follows. Changes limited to docs, the website, stories, unit tests or lint settings do not need a release (`NOT_THE_APP`). CI compares `main` with the last release, so an earlier unreleased app change still counts. [ci.yml](../.github/workflows/ci.yml) says how.
+**Choose a release.** Increase `version` in `package.json` when you want to ship. Use a patch for fixes (`0.4.0` → `0.4.1`) or a minor version for new features (`0.4.0` → `0.5.0`). Use three numbers, without a prefix, build number or suffix. Do not create the tag yourself.
+
+**What CI publishes.** [CI](../.github/workflows/ci.yml) tests app changes even when the version stays the same. Only an increase over the version before the push to public upstream `main` triggers signing, notarization and publication. For `0.4.0`, CI creates tag `v0.4.0`, publishes `MyCal-0.4.0-arm64.dmg` and updates Homebrew. The notes cover all changes since the previous release. If a release fails before publication, fix the cause and rerun the version bump workflow. An unrelated push will not publish it.
+
+**Identify a build.** Help > Copy Debug Info includes the version and the full commit hash from the CI build. Local builds without a commit show `local build` and do not prompt for updates.
 
 **Homebrew cask.** The cask is in the public tap [ahmedelgabri/homebrew-tap](https://github.com/ahmedelgabri/homebrew-tap). CI needs the secret `HOMEBREW_TAP_TOKEN` to write it: a fine-grained GitHub token with read and write access to **Contents** of the tap repository only. Users need no GitHub credentials. Missing signing or notarization credentials or a missing tap token stop publication. Before updating the tap, CI downloads the published DMG without credentials and verifies its SHA-256 against the build. If that check fails, the release exists but the tap still points to the previous version.
 

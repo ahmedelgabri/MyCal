@@ -89,6 +89,7 @@ import { makeSyncTurns } from './sync-turns'
 import type { TestMode } from './test-mode'
 import { CASK_URL, fetchCask, findUpdate } from './updates'
 
+const COMMIT = import.meta.env.MAIN_VITE_COMMIT
 const NEW_ISSUE_URL = 'https://github.com/ahmedelgabri/MyCal/issues/new/choose'
 const MAC_LOCATION_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices'
 /** How many matching contacts Google is asked about for a person's calendar: as many as one free/busy request takes. */
@@ -865,14 +866,18 @@ export function prepareIpc(
     handle('setNotifications', (prefs: NotificationPrefs) => alerts.setPrefs(prefs))
     handle('setMenuBar', (prefs: MenuBarPrefs) => menuBarEvents.setPrefs(prefs))
     handle('takeEventToShow', () => Effect.sync(() => alerts.takeEventToShow()))
-    handle('checkForUpdate', () =>
-      findUpdate({
-        current: testMode?.updates.version ?? app.getVersion(),
+    handle('checkForUpdate', () => {
+      // Local builds share the release's package version, but should not prompt for updates.
+      const current =
+        testMode?.updates.version ?? (app.isPackaged && COMMIT !== undefined ? app.getVersion() : undefined)
+      if (current === undefined) return Effect.succeed(null)
+      return findUpdate({
+        current,
         cask: fetchCask(testMode?.updates.caskUrl ?? CASK_URL),
         // Homebrew on Apple Silicon keeps what it installed here.
         viaHomebrew: existsSync('/opt/homebrew/Caskroom/mycal'),
-      }),
-    )
+      })
+    })
     handle('testNotification', () =>
       Effect.sync(() => {
         alerts.test()
@@ -900,6 +905,7 @@ export function prepareIpc(
         debugReport(
           {
             MyCal: app.getVersion(),
+            Commit: COMMIT ?? 'local build',
             Packaged: app.isPackaged,
             Electron: process.versions.electron,
             macOS: process.getSystemVersion(),

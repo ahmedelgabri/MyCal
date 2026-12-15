@@ -137,7 +137,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Settings | ✅ | `⌘,`. One section at a time: General, Calendar, Events, Appearance, Layout, Notifications, Accounts, Shortcuts, About. |
 | Shortcuts | ✅ | Each shortcut can be changed in Settings, Shortcuts; the number keys are fixed. See [keyboard shortcuts](USAGE.md#keyboard-shortcuts). |
 | Told about new versions | 🧪 | Once a day MyCal looks for a newer release. A line above the calendar then links to it, with the upgrade command for an install made with Homebrew. "Later" hides it until the next release; Settings turns the check off. MyCal installs nothing itself. |
-| Debug info for problem reports | 🧪 | Help > Copy Debug Info: version, counts of accounts and calendars, sync state and the last 50 problems, with no events, calendar names or addresses. Help > Report a Problem… opens a new GitHub issue. |
+| Debug info for problem reports | 🧪 | Help > Copy Debug Info: version, build commit, counts of accounts and calendars, sync state and the last 50 problems, with no events, calendar names or addresses. Help > Report a Problem… opens a new GitHub issue. |
 
 ## Planned
 

@@ -397,7 +397,7 @@ export function SettingsForm({
   project: GoogleProjectLine
   /** Whether the `mycal` command is on PATH; the row waits until MyCal has said. */
   commandLine?: CommandLineStatus
-  /** The MyCal that runs, such as "0.2.0-260". */
+  /** The MyCal that runs, such as "0.4.0". */
   version: string
   onClose: () => void
 }): JSX.Element {

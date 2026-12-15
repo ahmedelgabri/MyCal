@@ -175,7 +175,7 @@ export interface CalendarApi {
   /** Writes the color to Google Calendar or macOS Calendar. */
   setCalendarColor(sourceId: string, color: string): Promise<void>
   copyText(text: string): Promise<void>
-  /** The MyCal that runs, such as "0.2.0-260.g1a2b3c4". */
+  /** The MyCal that runs, such as "0.4.0". */
   appVersion(): Promise<string>
   /** Copies details about this Mac and MyCal for a problem report, without events, names or addresses. */
   copyDebugInfo(): Promise<void>

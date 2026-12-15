@@ -287,7 +287,7 @@ Needs: the signed, installed MyCal, System Settings, Terminal, the `mycal` comma
 - [ ] **Location refused:** turn the switch on in MyCal. macOS does not ask again. MyCal says to allow it in Location Services, with a button that opens that page.
 - [ ] **A link to an event:** copy a `link` from `mycal events --json`, quit MyCal, and run `open '<link>'` in Terminal. MyCal starts on that event with its details open.
 - [ ] **A link, MyCal running:** run `open '<link>'` with the window closed, then with the window open. Each time MyCal shows that event.
-- [ ] **Debug info:** choose Help > Copy Debug Info and paste the text. It has no event title, no calendar name and no mail address.
+- [ ] **Debug info:** choose Help > Copy Debug Info and paste the text. Check that the version and commit match the release. It has no event title, no calendar name and no mail address.
 
 ## Done
 

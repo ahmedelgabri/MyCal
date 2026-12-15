@@ -118,7 +118,7 @@ export const Banners: Story = {
           </>
         }
       >
-        <strong>MyCal 0.2.0-241 is out.</strong> You have 0.2.0-236.
+        <strong>MyCal 0.4.1 is out.</strong> You have 0.4.0.
       </Banner>
       <Banner urgent actions={<Button size="s">Sign in again</Button>}>
         <strong>lena@studio.example is signed out.</strong> Its events may be out of date, and changes wait until you
