@@ -29,7 +29,7 @@ MAIN_VITE_GOOGLE_CLIENT_SECRET=
 - **Time zones.** `pnpm test` runs the unit tests twice, in this Mac's time zone and in UTC, because CI runs in UTC.
 - **End-to-end tests.** Run `pnpm test:e2e` before a push that changes the app; only the macOS job in CI runs them.
 - **Website.** `pnpm site` runs the homepage at `/MyCal/`. It shares the “Site/Marketing” story and its fictional events. Run `pnpm exec playwright install chromium` once, then `pnpm test:site` to check the production build.
-- **GitHub Pages.** `pnpm build:pages` puts the homepage and Storybook in `site/dist/`. Run `pnpm preview:site` and open `/MyCal/` and `/MyCal/storybook/` on the preview server.
+- **GitHub Pages.** `pnpm build:pages` puts the homepage and Storybook in `site/dist/`. Run `pnpm preview:site` and open `/MyCal/` and `/MyCal/storybook/` on the preview server. The Pages workflow runs the Chromium tests against this build before deploying from public `main`.
 - **Storybook.** A new component goes in `src/renderer/kit/` and gets a `.stories.tsx` file next to it. It reads the design tokens and its props, not a store or the main process.
 - **The design mockup.** Storybook opens on "Design/Mockup" (`src/renderer/Design.stories.tsx`). It is the spec for the UI.
 - **A new design.** It starts in plain HTML in `docs/design/drafts.html` ("Design/Drafts" in Storybook). Once the app has the component, give it a story with the draft's content, put that story on the mockup page in the draft's place, and take the draft out of `drafts.html`.

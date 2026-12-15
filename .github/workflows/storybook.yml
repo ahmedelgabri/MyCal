@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'e2e/*.site.ts'
+      - 'playwright.site.config.ts'
       - 'src/renderer/**'
       - 'src/shared/**'
       - '!src/**/*.test.ts'
@@ -51,12 +53,17 @@ jobs:
         run: nix develop --command pnpm install --frozen-lockfile
       - name: Build the Pages site
         run: nix develop --command pnpm build:pages
+      - name: Test the built homepage before publishing
+        run: |
+          nix develop --command pnpm exec playwright install --with-deps --only-shell chromium
+          nix develop --command pnpm exec playwright test --config playwright.site.config.ts
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist
 
   publish:
     name: Publish to GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == false
     needs: build
     runs-on: ubuntu-latest
     permissions:
