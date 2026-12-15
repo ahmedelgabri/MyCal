@@ -553,6 +553,32 @@ function SpecialFields({
   )
 }
 
+/** A single date moves the whole event. ISO dates are UTC midnights, so DST cannot change the span. */
+function AllDayDate({ values, set }: { values: FormValues; set: Setter }): JSX.Element {
+  const [span] = useState(() => Math.max(0, Date.parse(values.endDate) - Date.parse(values.startDate)) || 0)
+  return (
+    <div className="grid min-w-0 flex-1 gap-1">
+      <TextField
+        type="date"
+        aria-label="Date"
+        name="startDate"
+        required
+        value={values.startDate}
+        onChange={(e) => {
+          const date = e.currentTarget.value
+          set('startDate')(date)
+          set('endDate')(date === '' ? '' : new Date(Date.parse(date) + span).toISOString().slice(0, 10))
+        }}
+      />
+      {span > 0 && values.endDate !== '' && (
+        <span className="text-xs text-(--mc-text-2)">
+          Through {new Date(values.endDate).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })}
+        </span>
+      )}
+    </div>
+  )
+}
+
 /** When the event is: its start, its end, and whether it takes whole days. */
 function TimeRows({
   values,
@@ -571,35 +597,45 @@ function TimeRows({
   error: string | undefined
 }): JSX.Element {
   return (
-    <>
-      <Row label="Starts" icon={<Clock />}>
-        <TextField type="date" aria-label="Start date" {...text('startDate')} />
-        {!allDay && <TextField type="time" aria-label="Start time" className="w-28 shrink-0" {...text('startTime')} />}
-      </Row>
-      <Row label="Ends" icon={<span />} error={error}>
-        <TextField
-          type="date"
-          aria-label="End date"
-          aria-invalid={error !== undefined || undefined}
-          {...text('endDate')}
-        />
-        {!allDay && (
-          <TextField
-            type="time"
-            aria-label="End time"
-            aria-invalid={error !== undefined || undefined}
-            className="w-28 shrink-0"
-            {...text('endTime')}
-          />
+    <Row label="Time" icon={<Clock />} error={error}>
+      <div className="flex w-full min-w-0 flex-wrap items-start gap-2">
+        {allDay ? (
+          <AllDayDate values={values} set={set} />
+        ) : (
+          <div className="grid min-w-0 flex-[1_1_225px] grid-cols-[1.3fr_1fr] gap-2">
+            <TextField type="date" aria-label="Start date" {...text('startDate')} />
+            <TextField type="time" aria-label="Start time" {...text('startTime')} />
+            <TextField
+              type="date"
+              aria-label="End date"
+              aria-invalid={error !== undefined || undefined}
+              {...text('endDate')}
+            />
+            <TextField
+              type="time"
+              aria-label="End time"
+              aria-invalid={error !== undefined || undefined}
+              {...text('endTime')}
+            />
+          </div>
         )}
         {canBeAllDay && (
-          <label className="flex shrink-0 items-center gap-1.5 text-(--mc-text-2)">
-            <Switch name="allDay" aria-label="All day" checked={values.allDay} onCheckedChange={set('allDay')} />
+          <label className="ml-auto flex h-(--mc-control-h) items-center gap-1.5 self-end text-(--mc-text-2)">
+            <Switch
+              name="allDay"
+              aria-label="All day"
+              checked={values.allDay}
+              onCheckedChange={(checked) => {
+                // The end date cannot be corrected separately once All day hides it.
+                if (checked && values.endDate < values.startDate) set('endDate')(values.startDate)
+                set('allDay')(checked)
+              }}
+            />
             All day
           </label>
         )}
-      </Row>
-    </>
+      </div>
+    </Row>
   )
 }
 

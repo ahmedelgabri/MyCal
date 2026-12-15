@@ -10,6 +10,7 @@
 | Change | Drag to move, drag the lower edge to resize, or click the event and choose Edit. A recurring event asks "This event" or "All events". |
 | Delete | Click the event and choose Delete, or press Delete while its details are open. "Undo" shows for 5 seconds. |
 | Answer an invitation | Click the event and choose Yes, No or Maybe (Google and direct iCloud calendars). |
+| Make an event all day | Turn on **All day** and pick a date. For several days, set the start and end dates first. Changing the single date then moves the whole event. |
 | Invite people | In the form, type a mail address under Guests and press Enter (Google calendars, and single meetings on direct iCloud calendars). MyCal asks first, because Google or iCloud can email the guests. |
 | Import an `.ics` file | File > Import…, drop the file on the window, or open it with MyCal from Finder. MyCal shows what is in the file and asks for the calendar. It copies the events once and sends nothing to guests. |
 | Open an event from another app | A `mycal://event?source=<calendar>&id=<event>&start=<start>` link opens MyCal on that event, from another app or with `open '<link>'` in Terminal. |

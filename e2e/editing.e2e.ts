@@ -38,6 +38,47 @@ test('creates an event from the form', async ({ page, google }) => {
   await expect(calendarEvents(page, 'Dentist')).toBeVisible()
 })
 
+test('uses the single date when All day hides an earlier end date', async ({ page, google }) => {
+  await signIn(page)
+  const form = await openNewEvent(page)
+  await form.getByLabel('Title').fill('Holiday')
+  await form.getByLabel('End date').fill(day(0))
+  await form.getByLabel('Start date').fill(day(1))
+  await form.getByRole('switch', { name: 'All day' }).click()
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect
+    .poll(() => google.calendars[0]?.events.find((e) => e.summary === 'Holiday'))
+    .toMatchObject({
+      start: { date: day(1) },
+      end: { date: day(2) },
+    })
+})
+
+test('moves a multi-day event with one all-day date and restores its times', async ({ page, google }) => {
+  await signIn(page)
+  const form = await openNewEvent(page)
+  await form.getByLabel('Title').fill('Retreat')
+  await form.getByLabel('Start date').fill(day(0))
+  await form.getByLabel('End date').fill(day(2))
+  await form.getByLabel('Start time').fill('10:15')
+  const toggle = form.getByRole('switch', { name: 'All day' })
+  await toggle.click()
+  await expect(form.locator('input[type=date]')).toHaveCount(1)
+  await expect(form.locator('input[type=time]')).toHaveCount(0)
+  await form.getByLabel('Date', { exact: true }).fill(day(1))
+  await toggle.click()
+  await expect(form.getByLabel('Start time')).toHaveValue('10:15')
+  await expect(form.getByLabel('End date')).toHaveValue(day(3))
+  await toggle.click()
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect
+    .poll(() => google.calendars[0]?.events.find((e) => e.summary === 'Retreat'))
+    .toMatchObject({
+      start: { date: day(1) },
+      end: { date: day(4) },
+    })
+})
+
 test('renames an event, then deletes it after confirming', async ({ page, google }) => {
   await signIn(page)
   const dialog = await openEditEvent(page, 'Standup')
