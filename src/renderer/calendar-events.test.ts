@@ -29,10 +29,56 @@ const nothing = (): undefined => undefined
 const WEEK = { start: new Date('2026-12-07T00:00:00Z'), end: new Date('2026-12-14T00:00:00Z') }
 const PAN_RANGE = { start: new Date('2026-11-02T00:00:00Z'), end: new Date('2027-02-01T00:00:00Z') }
 
-/** The answer the test holds for a load: the visible week's, or the whole range's. */
-const answerFor = <A>(start: string, week: A, whole: A): A => (start === WEEK.start.toISOString() ? week : whole)
+const answerFor = <A>(start: string, range: { start: Date }, match: A, other: A): A =>
+  start === range.start.toISOString() ? match : other
+
+const defaults = {
+  colorOf: () => '#3b78e7',
+  orderOf: () => 0,
+  isVisible: () => true,
+  settings: () => ({ showDeclined: true, showWorkingLocation: true }) as Settings,
+}
 
 describe('the event feed', () => {
+  it('keeps the selected year’s dots when a slower year arrives after navigating back', async () => {
+    const delayed = Effect.runSync(Deferred.make<EventsResult>())
+    const current = { start: new Date(2026, 0, 1), end: new Date(2027, 0, 1) } as EventSourceFuncInfo
+    const next = { start: current.end, end: new Date(2028, 0, 1) } as EventSourceFuncInfo
+    const shown: string[][] = []
+    const loaded: number[] = []
+    const feed = createEventFeed({
+      options: {
+        ...defaults,
+        loadEvents: (start) =>
+          answerFor<Effect.Effect<EventsResult>>(
+            start,
+            current,
+            Effect.succeed({ events: [PLANNING], errors: [] }),
+            Deferred.await(delayed),
+          ),
+        onLoaded: (_, start) => {
+          loaded.push(start.getFullYear())
+        },
+      },
+      calendar: () => ({}) as CalendarApi,
+      shownView: () => 'multiMonthYear',
+      visibleRange: () => null,
+      expanding: () => false,
+      scheduleBackground: nothing,
+      markYear: (days) => {
+        shown.push([...days.keys()])
+      },
+      pressed: () => false,
+    })
+    await feed.source(current)
+    const pending = feed.source(next)
+    await feed.source(current)
+    Effect.runSync(Deferred.succeed(delayed, { events: [], errors: [] }))
+    await pending
+    expect(shown.at(-1)).toEqual(['2026-12-13'])
+    expect(loaded.at(-1)).toBe(2026)
+  })
+
   it('draws each event once when a reload starts while the first, visible-week load is still on its way', async () => {
     const visibleWeek = Effect.runSync(Deferred.make<EventsResult>())
     const wholeRange = Effect.runSync(Deferred.make<EventsResult>())
@@ -47,11 +93,8 @@ describe('the event feed', () => {
     } as unknown as CalendarApi
     const feed = createEventFeed({
       options: {
-        loadEvents: (start) => Deferred.await(answerFor(start, visibleWeek, wholeRange)),
-        colorOf: () => '#3b78e7',
-        orderOf: () => 0,
-        isVisible: () => true,
-        settings: () => ({ showDeclined: true, showWorkingLocation: true }) as Settings,
+        loadEvents: (start) => Deferred.await(answerFor(start, WEEK, visibleWeek, wholeRange)),
+        ...defaults,
         onLoaded: nothing,
       },
       calendar: () => api,

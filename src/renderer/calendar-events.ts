@@ -227,6 +227,8 @@ export function createEventFeed({
       if (request === newestRequest) onScreen = items
       return items.map(toInput)
     }
+    // FullCalendar discards stale event lists, but the dots are drawn outside it.
+    if (request !== newestRequest) return []
     const shown = shownOf(events)
     // A day in the year view is too small for its events. FullCalendar gets none to lay out; each
     // event is a dot in its color. A working location is a label for the day, not an event.
@@ -277,7 +279,12 @@ export function createEventFeed({
       }
     }
     pendingFull = undefined
-    const events = cache?.key === key ? Effect.succeed(cache.events) : fetchEvents(key, start, end)
+    // Returning to a cached range also supersedes any fetch still in flight for another range.
+    if (cache?.key === key) {
+      newestFetch += 1
+      return inputsOf(cache.events, yearView, request)
+    }
+    const events = fetchEvents(key, start, end)
     return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, yearView, request))))
   }
 
