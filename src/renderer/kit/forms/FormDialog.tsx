@@ -70,6 +70,7 @@ export function FormDialog({
   title,
   description,
   width,
+  className,
   hideTitle,
   initialFocus,
   dirty = false,
@@ -79,6 +80,7 @@ export function FormDialog({
   title: string
   description?: ReactNode
   width?: 'question' | 'form' | 'wide'
+  className?: string
   /** For a form whose first field is its heading; the title is still read out. */
   hideTitle?: boolean
   /** The field to start in; the first control by default. */
@@ -94,6 +96,7 @@ export function FormDialog({
       title={title}
       description={description}
       width={width}
+      className={className}
       hideTitle={hideTitle}
       initialFocus={initialFocus}
       keepOnClickOutside

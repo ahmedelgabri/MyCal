@@ -54,11 +54,11 @@ const PEOPLE = [
   { email: 'mo@home.example', name: 'Mo Johansson' },
 ]
 
-/** A new event of one of Google's special types, from the switch at the top. */
+/** A new event of one of Google's special types, from the Type list at the top. */
 const kindSteps =
   (kind: string, more?: Steps): Steps =>
   (root) =>
-    click(root, '[role="radio"]', kind).pipe(Effect.andThen(more?.(root) ?? Effect.void))
+    openList(root, 'Type', kind).pipe(Effect.andThen(more?.(root) ?? Effect.void))
 
 const MOCKUP_EVENT = { ...FIELDS, guests: ['maya@client.example', 'jonas@studio.example'] }
 

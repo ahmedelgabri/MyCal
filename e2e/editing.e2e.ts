@@ -30,6 +30,7 @@ test('moves an event to another calendar of the same account', async ({ page, go
 test('creates an event from the form', async ({ page, google }) => {
   await signIn(page)
   const dialog = await openNewEvent(page)
+  await expect(dialog.getByRole('combobox', { name: 'Type' })).toHaveText('Event')
   await dialog.getByPlaceholder('Add title').fill('Dentist')
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()

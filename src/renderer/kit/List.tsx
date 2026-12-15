@@ -52,6 +52,7 @@ export function List<Value extends string>({
   value,
   options,
   onChange,
+  compact = false,
   className,
 }: {
   label: string
@@ -59,6 +60,7 @@ export function List<Value extends string>({
   value: Value
   options: ListOption<Value>[]
   onChange: (value: Value) => void
+  compact?: boolean
   className?: string
 }): JSX.Element {
   const chosen = options.find((option) => option.value === value)
@@ -83,11 +85,12 @@ export function List<Value extends string>({
         aria-label={label}
         className={cn(
           'flex h-(--mc-control-h) max-w-full min-w-0 items-center gap-2 rounded-(--mc-r-m) bg-(--mc-input) px-2 text-(length:--mc-control-text) shadow-[inset_0_0_0_1px_var(--mc-line-strong)] outline-none focus-visible:ring-2 focus-visible:ring-(--mc-ring) data-disabled:opacity-50',
+          compact && 'gap-1 bg-transparent px-0.5 shadow-none hover:bg-(--mc-hover)',
           className,
         )}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
-          {chosen && <Content option={chosen} withHint />}
+          {chosen && <Content option={chosen} withHint={!compact} />}
         </span>
         <UpDown className="size-3.5 shrink-0 text-(--mc-text-2)" />
       </Select.Trigger>

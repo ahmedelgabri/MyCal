@@ -33,7 +33,7 @@ import { Button } from '../Button'
 import { Chip } from '../Chip'
 import { Segmented } from '../Choices'
 import { TextArea, TextField } from '../Field'
-import { Away, CalendarIcon, Clock, Focus, Lines, Office, People, PersonIcon, Pin, Plus, Repeat } from '../icons'
+import { Away, Clock, Focus, Lines, Office, People, PersonIcon, Pin, Plus, Repeat } from '../icons'
 import { List } from '../List'
 import { SearchList } from '../SearchList'
 import { Switch } from '../Switch'
@@ -734,6 +734,7 @@ export function EventForm({
       title={options.title}
       hideTitle
       width="form"
+      className="max-w-[478px] px-[22px] pt-[21px] pb-[18px] max-[440px]:p-3.5"
       initialFocus={title}
       dirty={dirty}
       onClose={() => {
@@ -747,39 +748,38 @@ export function EventForm({
           save()
         }}
       >
+        {options.calendars && (
+          <div className="mb-1 flex min-w-0 items-center justify-between gap-2">
+            <List
+              compact
+              label="Calendar"
+              name="calendar"
+              value={sourceId}
+              options={calendarOptions(options.calendars)}
+              onChange={setSourceId}
+            />
+            {canPickType && (
+              <List
+                compact
+                label="Type"
+                className="shrink-0 text-(--mc-text-2)"
+                value={kind}
+                options={EVENT_KINDS.map(([value, label]) => ({ label, value }))}
+                onChange={set('kind')}
+              />
+            )}
+          </div>
+        )}
         {/* A working location is named after its place. */}
         {kind !== 'workingLocation' && (
           <TextField
             ref={title}
             type="text"
-            className="h-10 rounded-none border-b border-(--mc-line) bg-transparent px-0 font-(family-name:--mc-display) text-xl font-(--mc-display-weight) shadow-none focus-visible:shadow-none"
+            className="h-[39px] rounded-none bg-transparent px-0 pb-[5px] font-(family-name:--mc-display) text-[23px] leading-8 tracking-[-0.03em] font-(--mc-display-weight) shadow-none focus-visible:shadow-none"
             aria-label="Title"
             placeholder="Add title"
             {...text('title')}
           />
-        )}
-        {options.calendars && (
-          <Row label="Calendar" icon={<CalendarIcon />}>
-            <List
-              label="Calendar"
-              name="calendar"
-              className="w-full"
-              value={sourceId}
-              options={calendarOptions(options.calendars)}
-              onChange={setSourceId}
-            />
-          </Row>
-        )}
-        {canPickType && (
-          // No picture of its own; the empty one keeps the switch in line with the fields.
-          <Row label="Type" icon={<span />}>
-            <Segmented
-              label="Type"
-              value={kind}
-              options={EVENT_KINDS.map(([value, label]) => ({ label, value }))}
-              onChange={set('kind')}
-            />
-          </Row>
         )}
         <TimeRows values={values} set={set} text={text} allDay={allDay} canBeAllDay={!declines} error={wrong('ends')} />
         {kind === 'event' && options.localOnly !== true && (
@@ -824,7 +824,9 @@ export function EventForm({
         )}
         <SpecialFields kind={kind} values={values} set={set} text={text} />
         <ShowAsRows kind={kind} values={values} set={set} />
-        <SaveActions onCancel={() => close(null)} />
+        <div className="border-t border-(--mc-line) pt-2.5 [&_button]:min-w-[68px]">
+          <SaveActions onCancel={() => close(null)} />
+        </div>
       </form>
     </FormDialog>
   )
