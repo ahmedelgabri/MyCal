@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { Contact, PlaceSuggestion, RoomSuggestion } from '../shared/types'
 import { calendar, type RequestFailed } from './calendar-api'
 import { useScoped } from './dom-effects'
-import type { RoomQuery } from './kit/forms/EventForm'
+import type { LocationQuery } from './kit/forms/EventForm'
 import { savedSettings } from './settings'
 
 // One function each for as long as the window lives, so a search runs again only when the text changes.
@@ -42,14 +42,18 @@ const searchPeople = (text: string): Effect.Effect<Contact[], RequestFailed> => 
 /** People that match the text whose calendar MyCal can show: suggestions to look up another person. */
 export const usePeopleSuggestions = (text: string): Contact[] => useSearch(searchPeople, text)
 
-const searchPlaces = (text: string): Effect.Effect<PlaceSuggestion[], RequestFailed> =>
-  calendar.searchPlaces(text, savedSettings().suggestMapPlaces)
+type LocationSuggestion = PlaceSuggestion | RoomSuggestion
 
-/** Places for an event's location that match the text: from past events, and from Apple Maps when Settings says so. */
-export const usePlaceSuggestions = (text: string): PlaceSuggestion[] => useSearch(searchPlaces, text)
+const searchLocations = Effect.fn('suggestions.locations')(function* (
+  query: LocationQuery | null,
+): Effect.fn.Return<LocationSuggestion[], RequestFailed> {
+  if (!query) return []
+  const { text, booking } = query
+  const rooms = booking ? yield* calendar.searchRooms(booking.sourceId, text, booking.start, booking.end) : []
+  // A known conference room is not a map search. Keep matching room names off Apple Maps.
+  const places = yield* calendar.searchPlaces(text, rooms.length === 0 && savedSettings().suggestMapPlaces)
+  return [...places, ...rooms]
+})
 
-const searchRooms = (query: RoomQuery | null): Effect.Effect<RoomSuggestion[], RequestFailed> =>
-  query === null ? Effect.succeed([]) : calendar.searchRooms(query.sourceId, query.text, query.start, query.end)
-
-/** Rooms for the event that match the text, each with whether it is free at the event's time. */
-export const useRoomSuggestions = (query: RoomQuery | null): RoomSuggestion[] => useSearch(searchRooms, query)
+export const useLocationSuggestions = (query: LocationQuery | null): LocationSuggestion[] =>
+  useSearch(searchLocations, query)

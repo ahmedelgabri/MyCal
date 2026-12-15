@@ -116,9 +116,14 @@ const FRIDAY_DEMO: ImportedEvent = {
   guests: 0,
 }
 
-/** A new event on a calendar that allows the special types: the Type list is there. */
-export const NewEvent: Story = {
-  render: (): JSX.Element => (
+function NewEventForm(): JSX.Element {
+  const [guest, setGuest] = useState('')
+  const [location, setLocation] = useState('')
+  const rooms = [
+    { name: 'Studio B', email: 'studio-b@studio.example', free: false },
+    { name: 'Sunroom', email: 'sunroom@studio.example', free: true },
+  ]
+  return (
     <EventForm
       options={{
         title: 'New event',
@@ -127,11 +132,26 @@ export const NewEvent: Story = {
         sourceId: 'google:work',
         creating: true,
       }}
-      guestSuggestions={PEOPLE}
+      onGuestQuery={setGuest}
+      guestSuggestions={PEOPLE.filter((person) =>
+        `${person.name} ${person.email}`.toLowerCase().includes(guest.toLowerCase()),
+      )}
+      onLocationQuery={(query) => setLocation(query?.text.toLowerCase() ?? '')}
+      locationSuggestions={
+        location === ''
+          ? []
+          : [
+              ...('studio b'.includes(location) ? [{ name: 'Studio B', from: 'past' as const }] : []),
+              ...rooms.filter((room) => room.name.toLowerCase().includes(location)),
+            ]
+      }
       close={nothing}
     />
-  ),
+  )
 }
+
+/** Type “Studio” to compare entering a location with requesting a room. */
+export const NewEvent: Story = { render: NewEventForm }
 
 /** A new event with every field: the type, free or busy, and the description are always there. */
 export const NewEventEveryField: Story = {

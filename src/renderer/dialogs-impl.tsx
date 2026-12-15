@@ -7,7 +7,7 @@ import type { BlockChange } from './block-changes'
 import { calendar, type RequestFailed } from './calendar-api'
 import { DeleteRecurring } from './kit/forms/DeleteRecurring'
 import { EventForm } from './kit/forms/EventForm'
-import type { EditorOptions, EditorResult, RoomQuery } from './kit/forms/EventForm'
+import type { EditorOptions, EditorResult, LocationQuery } from './kit/forms/EventForm'
 import { FormDialog, Question } from './kit/forms/FormDialog'
 import type { Close } from './kit/forms/FormDialog'
 import { GoogleForm, type GoogleSetupResult } from './kit/forms/GoogleForm'
@@ -18,7 +18,7 @@ import { MacRemovalNotice, type MoveTo } from './kit/forms/MacRemovalNotice'
 import { BlockForm, TextPrompt } from './kit/forms/SmallForms'
 import { ColorPicker, ZonePicker } from './kit/Pickers'
 import { openPopup } from './popup'
-import { useContactSuggestions, usePlaceSuggestions, useRoomSuggestions } from './suggestions'
+import { useContactSuggestions, useLocationSuggestions } from './suggestions'
 
 /** For recurring events: change only this occurrence or the whole series. */
 const SCOPE_TITLES = {
@@ -122,17 +122,14 @@ export function openBlockDialog(
 /** The event form with guests suggested from the contacts MyCal may read, and places for the location. */
 function Editor({ options, close }: { options: EditorOptions; close: Close<EditorResult> }): JSX.Element {
   const [query, setQuery] = useState('')
-  const [place, setPlace] = useState('')
-  const [room, setRoom] = useState<RoomQuery | null>(null)
+  const [location, setLocation] = useState<LocationQuery | null>(null)
   return (
     <EventForm
       options={options}
       guestSuggestions={useContactSuggestions(query)}
       onGuestQuery={setQuery}
-      placeSuggestions={usePlaceSuggestions(place)}
-      onPlaceQuery={setPlace}
-      roomSuggestions={useRoomSuggestions(room)}
-      onRoomQuery={setRoom}
+      locationSuggestions={useLocationSuggestions(location)}
+      onLocationQuery={setLocation}
       close={close}
     />
   )

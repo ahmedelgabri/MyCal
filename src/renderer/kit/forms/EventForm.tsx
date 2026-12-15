@@ -357,121 +357,112 @@ function GuestFields({
 /** A place, as the location field writes it: its name, and its address after it when it has one. */
 const placeText = ({ name, address }: PlaceSuggestion): string => (address === undefined ? name : `${name}, ${address}`)
 
-/** Where the event is: type, or pick a place used before or found on the map. */
-function LocationField({
-  value,
-  found,
-  onChange,
-}: {
-  value: string
-  found: PlaceSuggestion[]
-  onChange: (location: string) => void
-}): JSX.Element {
-  // What is in the field already is no suggestion.
-  const places = found.filter((place) => placeText(place) !== value.trim())
-  return (
-    <Row label="Location" icon={<Pin />}>
-      <SearchList
-        type="text"
-        autoFocus={false}
-        floating
-        placeholder="Add location"
-        inputLabel="Location"
-        listLabel="Suggested places"
-        query={value}
-        onQuery={onChange}
-        results={places}
-        keyOf={placeText}
-        onPick={(place) => {
-          onChange(placeText(place))
-        }}
-      >
-        {(place) => (
-          <span className="grid min-w-0">
-            <span className="truncate">{place.name}</span>
-            {place.address !== undefined && (
-              <span className="truncate text-xs text-(--mc-text-2)">{place.address}</span>
-            )}
+export interface LocationQuery {
+  text: string
+  booking?: { sourceId: string; start: string; end: string }
+}
+
+type Destination = PlaceSuggestion | RoomSuggestion | AsTyped
+
+function DestinationLine({ item }: { item: Destination }): JSX.Element {
+  if ('typed' in item) return <span className="truncate">Use “{item.typed}” as location</span>
+  if ('email' in item)
+    return (
+      <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
+        <span className="truncate">Book {item.name}</span>
+        {item.free !== undefined && (
+          <span className={item.free ? 'text-xs text-(--mc-text-2)' : 'text-xs text-(--mc-bad)'}>
+            {item.free ? 'Free' : 'Busy'}
           </span>
         )}
-      </SearchList>
-    </Row>
+      </span>
+    )
+  return (
+    <span className="grid min-w-0">
+      <span className="truncate">{item.name}</span>
+      {item.address !== undefined && <span className="truncate text-xs text-(--mc-text-2)">{item.address}</span>}
+    </span>
   )
 }
 
-/** What a search for rooms asks: the text, and the calendar and time it is for. */
-export interface RoomQuery {
-  sourceId: string
-  text: string
-  start: string
-  end: string
+function RoomChips({ rooms, onChange }: { rooms: RoomRef[]; onChange: (rooms: RoomRef[]) => void }): JSX.Element {
+  return (
+    <ul aria-label="Rooms" className="contents">
+      {rooms.map((room) => (
+        <li key={room.email} className="min-w-0">
+          <Chip
+            name={room.name}
+            onRemove={() => {
+              onChange(rooms.filter((other) => other.email !== room.email))
+            }}
+          >
+            {room.name}
+          </Chip>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
-/** Rooms booked for the event: each a chip, and the next one found by name, with whether it is free. */
-function RoomFields({
-  rooms,
+/** A place sets the location text; only an explicit room selection asks for a booking. */
+function LocationField({
+  values,
+  set,
+  canBook,
   found,
-  onChange,
   onQuery,
 }: {
-  rooms: RoomRef[]
-  found: RoomSuggestion[]
-  onChange: (rooms: RoomRef[]) => void
+  values: FormValues
+  set: Setter
+  canBook: boolean
+  found: (PlaceSuggestion | RoomSuggestion)[]
   onQuery: (text: string) => void
 }): JSX.Element {
-  const [text, setText] = useState('')
-  const offered = found.filter((room) => !rooms.some((booked) => booked.email === room.email))
+  const { location, rooms } = values
+  // Typing to find a room must not replace a location that was already set.
+  const saved = useRef(location)
+  const results: Destination[] = found.filter((item) =>
+    'email' in item ? canBook && !rooms.some((room) => room.email === item.email) : placeText(item) !== location.trim(),
+  )
+  // Enter on a plain location must never implicitly book the first matching room.
+  if (results[0] && 'email' in results[0]) results.unshift({ typed: location })
+
+  const pick = (item: Destination): void => {
+    if ('email' in item) set('rooms')([...rooms, { email: item.email, name: item.name }])
+    else saved.current = 'typed' in item ? item.typed : placeText(item)
+    set('location')(saved.current)
+    onQuery('')
+  }
   return (
-    <Row label="Rooms" icon={<Office />}>
-      <SearchList
-        type="text"
-        autoFocus={false}
-        floating
-        placeholder={rooms.length === 0 ? 'Add a room' : 'Add another room'}
-        inputLabel="Add a room"
-        listLabel="Suggested rooms"
-        query={text}
-        onQuery={(typed) => {
-          setText(typed)
-          onQuery(typed)
+    <Row label="Location" icon={<Pin />}>
+      <div
+        className="w-full min-w-0"
+        onBlur={() => {
+          saved.current = location
+          onQuery('')
         }}
-        results={offered}
-        keyOf={(room) => room.email}
-        onPick={(room) => {
-          onChange([...rooms, { email: room.email, name: room.name }])
-          setText('')
-        }}
-        chips={
-          rooms.length > 0 && (
-            // Its own items stand in the field's line, between the field's other parts.
-            <ul aria-label="Rooms" className="contents">
-              {rooms.map((room) => (
-                <li key={room.email} className="min-w-0">
-                  <Chip
-                    name={room.name}
-                    onRemove={() => {
-                      onChange(rooms.filter((other) => other.email !== room.email))
-                    }}
-                  >
-                    {room.name}
-                  </Chip>
-                </li>
-              ))}
-            </ul>
-          )
-        }
       >
-        {(room) => (
-          <span className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
-            <span className="truncate">{room.name}</span>
-            {room.free !== undefined && (
-              <span className={room.free ? 'text-xs text-(--mc-text-2)' : 'text-xs text-(--mc-bad)'}>
-                {room.free ? 'Free' : 'Busy'}
-              </span>
-            )}
-          </span>
-        )}
-      </SearchList>
+        <SearchList
+          type="text"
+          autoFocus={false}
+          floating
+          placeholder={canBook ? 'Add location or room' : 'Add location'}
+          inputLabel="Location"
+          listLabel="Suggested locations"
+          query={location}
+          onQuery={(text) => {
+            set('location')(text)
+            onQuery(text)
+          }}
+          results={results}
+          groupOf={canBook ? (item) => ('email' in item ? 'Rooms' : 'Places') : undefined}
+          keyOf={(item) => ('email' in item ? item.email : 'typed' in item ? '' : placeText(item))}
+          onPick={pick}
+          chips={canBook && rooms.length > 0 ? <RoomChips rooms={rooms} onChange={set('rooms')} /> : undefined}
+        >
+          {(item) => <DestinationLine item={item} />}
+        </SearchList>
+      </div>
     </Row>
   )
 }
@@ -686,10 +677,8 @@ export function EventForm({
   options,
   guestSuggestions,
   onGuestQuery,
-  placeSuggestions = [],
-  onPlaceQuery,
-  roomSuggestions = [],
-  onRoomQuery,
+  locationSuggestions = [],
+  onLocationQuery,
   close,
 }: {
   options: EditorOptions
@@ -697,14 +686,8 @@ export function EventForm({
   guestSuggestions: Contact[]
   /** Called with the text of the guest field as it changes, to look for people. */
   onGuestQuery?: (text: string) => void
-  /** Places that match what is typed in the location field. */
-  placeSuggestions?: PlaceSuggestion[]
-  /** Called with the text of the location field as it changes, to look for places. */
-  onPlaceQuery?: (text: string) => void
-  /** Rooms that match what is typed in the rooms field. */
-  roomSuggestions?: RoomSuggestion[]
-  /** Called with the text of the rooms field as it changes, with the calendar and time, to look for rooms. */
-  onRoomQuery?: (query: RoomQuery) => void
+  locationSuggestions?: (PlaceSuggestion | RoomSuggestion)[]
+  onLocationQuery?: (query: LocationQuery | null) => void
   close: Close<EditorResult>
 }): JSX.Element {
   const [values, setValues] = useState<FormValues>(() => ({
@@ -738,10 +721,11 @@ export function EventForm({
   // Out of office and focus time always have a start and end time.
   const allDay = values.allDay && !declines
 
+  const canBook = options.localOnly !== true && isGoogleSource(sourceId)
   const canInvite = options.localOnly !== true && invitesAllowed(sourceId, options)
   const save = (): void => {
     const invites = canInvite ? {} : { guests: [], guestDraft: '' }
-    const asked = { ...values, ...invites, kind, allDay }
+    const asked = { ...values, ...invites, kind, allDay, rooms: canBook ? values.rooms : [] }
     const meeting = asked.guests.length > 0 || asked.guestDraft.trim() !== ''
     const icloud: WrongFields =
       isICloudSource(sourceId) && kind === 'event' && values.repeat !== 'none' && meeting
@@ -824,24 +808,19 @@ export function EventForm({
         {kind === 'event' && (
           <>
             <LocationField
-              value={values.location}
-              found={placeSuggestions}
-              onChange={(location) => {
-                set('location')(location)
-                onPlaceQuery?.(location)
+              values={values}
+              set={set}
+              canBook={canBook}
+              found={locationSuggestions}
+              onQuery={(query) => {
+                if (query.trim() === '') {
+                  onLocationQuery?.(null)
+                  return
+                }
+                const span = canBook ? formSpan({ ...values, kind, allDay }) : null
+                onLocationQuery?.({ text: query, booking: span ? { sourceId, ...span } : undefined })
               }}
             />
-            {options.localOnly !== true && isGoogleSource(sourceId) && (
-              <RoomFields
-                rooms={values.rooms}
-                found={roomSuggestions}
-                onChange={set('rooms')}
-                onQuery={(roomText) => {
-                  const span = formSpan({ ...values, kind, allDay })
-                  if (span) onRoomQuery?.({ sourceId, text: roomText, ...span })
-                }}
-              />
-            )}
             {canInvite && (
               <GuestFields
                 values={values}
