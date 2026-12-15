@@ -38,7 +38,7 @@ import { usePanning, type Panning } from './use-panning'
 import { settingsOptions, type ViewHandlers } from './view-options'
 import { FC_VIEWS, hasDayCells, VIEW_NAMES, type ViewName } from './views'
 import { dotClass } from './year-dots'
-import { MONTH_MIN_WIDTH, useYearScroll, YEAR_VIEW, type YearScroll } from './year-scroll'
+import { MONTH_MIN_WIDTH, moveYearFocus, useYearScroll, YEAR_VIEW, type YearScroll } from './year-scroll'
 
 import '@fullcalendar/react/skeleton.css'
 export type { ViewName } from './views'
@@ -165,6 +165,7 @@ interface Steering {
   press: () => void
   /** The pointer is up again, anywhere. Ends after FullCalendar's own handler for it has run. */
   release: Effect.Effect<void>
+  openMonth: (date: Date) => void
   handle: CalendarHandle
 }
 
@@ -712,6 +713,9 @@ function createSteering({
     onContextMenu,
     onMouseDown,
     onEmptyDoubleClick,
+    openMonth: (date) => {
+      Effect.runSync(switchView('dayGridMonth', date))
+    },
     press() {
       pointerDown = true
     },
@@ -841,11 +845,26 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     [steering],
   )
 
+  // FullCalendar has no month navigation callback. Its links bypass MyCal's scrolling month.
+  const openMonth = (e: React.SyntheticEvent): void => {
+    if (!(e.target instanceof HTMLElement) || !e.target.matches('.nt-month-title[role="link"]')) return
+    const key = e.target.closest<HTMLElement>('.nt-month')?.dataset['date']
+    if (key === undefined) return
+    e.preventDefault()
+    e.stopPropagation()
+    steering.openMonth(slotStart(`${key}-01`))
+  }
+
   return (
     <div
       className="calendar"
       id="calendar"
       ref={el}
+      onClickCapture={openMonth}
+      onKeyDownCapture={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') openMonth(e)
+        else moveYearFocus(e, options.settings().showWeekends)
+      }}
       onPointerDownCapture={() => {
         steering.press()
       }}

@@ -1,9 +1,9 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { boxOf, calendarEvents, expect, pan, signIn, test } from './app'
+import { boxOf, calendarEvents, clickMenuItem, expect, pan, settingsAt, signIn, test } from './app'
 
 const january = (page: Page, year: number): Locator =>
-  page.locator(`[data-year-scroll] [role="table"][data-date="${year}-01"]`)
+  page.locator(`[data-year-scroll] .nt-month[data-date="${year}-01"]`)
 
 test('loads the selected year’s event dots and opens the corresponding day', async ({ google, page }) => {
   const year = new Date().getFullYear()
@@ -30,6 +30,34 @@ test('loads the selected year’s event dots and opens the corresponding day', a
   await expect(calendarEvents(page, 'Rehearsal')).toBeVisible()
 })
 
+test('tabs between months and moves between days with the arrow keys', async ({ app, page }) => {
+  const year = new Date().getFullYear()
+  await page.keyboard.press('y')
+  await page.locator('#next').click()
+  const grid = page.locator('[data-year-scroll]')
+  const day = (date: string): Locator => grid.locator(`[data-date="${year + 1}-${date}"] .nt-day-number`)
+  await expect(grid.locator('.nt-day-number[tabindex="0"]')).toHaveCount(12)
+  await expect(grid.getByRole('table', { name: 'January' })).toBeVisible()
+  await day('01-01').press('Tab')
+  await expect(grid.getByRole('link', { name: 'February', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(day('02-01')).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(day('01-31')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(day('02-07')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#view')).toHaveText('Day')
+  await page.keyboard.press('y')
+  await clickMenuItem(app, 'settings')
+  await (await settingsAt(page, 'Calendar')).getByRole('switch', { name: 'Show weekends' }).click()
+  await page.keyboard.press('Escape')
+  await expect(grid.locator('.nt-day-number[tabindex="0"]')).toHaveCount(12)
+  await grid.getByRole('link', { name: 'March', exact: true }).press('Enter')
+  await expect(page.locator('#view')).toHaveText('Month')
+  await expect(page.locator('#title')).toContainText('March')
+})
+
 test('shows only January through December of the selected year, even in a tall window', async ({ app, page }) => {
   const year = new Date().getFullYear()
   await app.evaluate(({ BrowserWindow }) => {
@@ -39,9 +67,9 @@ test('shows only January through December of the selected year, even in a tall w
   await page.locator('#next').click()
   const grid = page.locator('[data-year-scroll]')
   await expect(page.locator('#title')).toHaveText(String(year + 1))
-  await expect(grid.locator('[role="table"][data-date]')).toHaveCount(12)
+  await expect(grid.getByRole('table')).toHaveCount(12)
   await expect(january(page, year + 1)).toBeInViewport()
-  const december = grid.locator(`[role="table"][data-date="${year + 1}-12"]`)
+  const december = grid.locator(`.nt-month[data-date="${year + 1}-12"]`)
   await expect(december).toBeInViewport({ ratio: 1 })
   const area = await boxOf(grid)
   const lastDay = await boxOf(december.locator('.nt-day-number').last())

@@ -2,14 +2,7 @@ import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 
 import { isoWeek, monthGrid, sameDay } from '../../dates'
-import { addDays } from '../../panning'
-
-const steps = new Map([
-  ['ArrowLeft', -1],
-  ['ArrowRight', 1],
-  ['ArrowUp', -7],
-  ['ArrowDown', 7],
-])
+import { addDays, dayStep } from '../../panning'
 
 /** A row's ISO week, from its Thursday, so Sunday-first rows get the week most of their days belong to. */
 const weekNumber = (week: Date[]): number => isoWeek(week.find((d) => d.getDay() === 4) ?? week[0] ?? new Date())
@@ -105,7 +98,7 @@ export function MiniMonth({
                     'aria-label': d.toLocaleDateString(undefined, { dateStyle: 'full' }),
                     'aria-current': sameDay(d, today) ? ('date' as const) : undefined,
                     onKeyDown: (e) => {
-                      const delta = steps.get(e.key)
+                      const delta = dayStep(e.key)
                       if (delta === undefined) return
                       e.preventDefault()
                       const next = addDays(d, delta)

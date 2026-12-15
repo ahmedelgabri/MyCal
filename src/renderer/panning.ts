@@ -69,6 +69,15 @@ export function nearEdge(index: number, count: number, visible: number): boolean
   return index < margin || index > count - visible - margin
 }
 
+/** Horizontal arrows move one visible date. Vertical arrows stay on the same weekday. */
+export function dayStep(key: string, showWeekends = true): number | undefined {
+  if (key === 'ArrowLeft') return -1
+  if (key === 'ArrowRight') return 1
+  if (key === 'ArrowUp') return showWeekends ? -7 : -5
+  if (key === 'ArrowDown') return showWeekends ? 7 : 5
+  return undefined
+}
+
 /** The date `columns` visible columns away from `date`, skipping weekends when hidden. */
 export function stepDate(date: Date, columns: number, showWeekends: boolean): Date {
   if (showWeekends || columns === 0) return addDays(date, columns)

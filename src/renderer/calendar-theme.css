@@ -547,6 +547,7 @@
 }
 
 .nt-month.nt-month {
+  --mc-year-current: light-dark(oklch(from var(--mc-now) 0.5 c h), oklch(from var(--mc-now) 0.8 c h));
   height: 100%;
   margin: 0 auto;
   padding: calc(4 * var(--month-unit)) 6%;
@@ -582,6 +583,15 @@
 .nt-month .dh-weekday {
   color: var(--mc-text-3);
   font-size: clamp(10px, 4.5 * var(--month-unit), 14px);
+}
+
+.nt-month [aria-current='date'] .nt-day-number {
+  background: var(--mc-today-fill);
+  color: var(--mc-on-today);
+}
+
+.nt-month [role='link']:focus-visible {
+  outline: 2px solid var(--mc-ring);
 }
 
 .nt-month .nt-day-number.nt-day-number {
