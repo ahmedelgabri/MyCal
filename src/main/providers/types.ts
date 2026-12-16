@@ -278,11 +278,33 @@ export const refusal = (res: Response): Effect.Effect<never, ApiError | Offline>
     ),
   )
 
+const jsonDecoders = new WeakMap<
+  Schema.Decoder<unknown>,
+  (input: unknown) => Effect.Effect<unknown, Schema.SchemaError>
+>()
+const optionDecoders = new WeakMap<Schema.Decoder<unknown>, (input: unknown) => Option.Option<unknown>>()
+
+const jsonDecoderFor = <A>(schema: Schema.Decoder<A>): ((input: unknown) => Effect.Effect<A, Schema.SchemaError>) => {
+  let decode = jsonDecoders.get(schema)
+  if (decode === undefined) {
+    decode = Schema.decodeUnknownEffect(Schema.fromJsonString(schema))
+    jsonDecoders.set(schema, decode)
+  }
+  return decode as (input: unknown) => Effect.Effect<A, Schema.SchemaError>
+}
+
+const optionDecoderFor = <A>(schema: Schema.Decoder<A>): ((input: unknown) => Option.Option<A>) => {
+  let decode = optionDecoders.get(schema)
+  if (decode === undefined) {
+    decode = Schema.decodeUnknownOption(schema)
+    optionDecoders.set(schema, decode)
+  }
+  return decode as (input: unknown) => Option.Option<A>
+}
+
 /** A JSON text as `schema` reads it. Keys the schema does not name are left out. */
 export const decoded = <A>(schema: Schema.Decoder<A>, text: string): Effect.Effect<A, BadAnswer> =>
-  Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(text).pipe(
-    Effect.mapError((error) => new BadAnswer({ message: errorMessage(error) })),
-  )
+  jsonDecoderFor(schema)(text).pipe(Effect.mapError((error) => new BadAnswer({ message: errorMessage(error) })))
 
 /** The JSON body of an answer, as `schema` reads it. */
 export const jsonOf = <A>(res: Response, schema: Schema.Decoder<A>): Effect.Effect<A, BadAnswer | Offline> =>
@@ -297,8 +319,12 @@ export const eachDecoded = <A>(
   schema: Schema.Decoder<A>,
   items: readonly unknown[],
 ): Effect.Effect<A[]> => {
-  const decode = Schema.decodeUnknownOption(schema)
-  const kept = items.flatMap((item) => Option.toArray(decode(item)))
+  const decode = optionDecoderFor(schema)
+  const kept: A[] = []
+  for (const item of items) {
+    const value = decode(item)
+    if (Option.isSome(value)) kept.push(value.value)
+  }
   const left = items.length - kept.length
   return left === 0
     ? Effect.succeed(kept)

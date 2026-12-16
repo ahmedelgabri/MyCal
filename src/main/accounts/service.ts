@@ -1,4 +1,4 @@
-import { Cause, Clock, Deferred, Effect, Match, Schema, Semaphore } from 'effect'
+import { Cause, Clock, Deferred, Effect, Match, Ref, Schema, Semaphore } from 'effect'
 import { constFalse, constTrue } from 'effect/Function'
 
 import {
@@ -1010,6 +1010,43 @@ function accountService(
 
   // One background fetch at a time per calendar and range; the window asks again while one is running.
   const refreshing = new Set<string>()
+  /** Last successful incremental or full refresh per calendar so stale revalidation uses sync tokens without looping. */
+  const lastRefreshed = Ref.makeUnsafe<ReadonlyMap<string, number>>(new Map())
+  const markRefreshed = (sourceId: string): Effect.Effect<void> =>
+    Clock.currentTimeMillis.pipe(
+      Effect.flatMap((now) => Ref.update(lastRefreshed, (map) => new Map([...map, [sourceId, now]]))),
+    )
+
+  /**
+   * Refreshes a stale cached range in the background: prefers incremental sync when a sync token already
+   * covers `range`, falling back to a full range fetch otherwise.
+   */
+  const revalidateStale = Effect.fn('accounts.revalidateStale')(function* (
+    account: Account,
+    calendar: RemoteCalendar,
+    sourceId: string,
+    range: TimeRange,
+  ): Effect.fn.Return<boolean, AccountError> {
+    const token = yield* stored.syncToken(sourceId)
+    const covered =
+      token !== null &&
+      token.range.start.getTime() <= range.start.getTime() &&
+      token.range.end.getTime() >= range.end.getTime()
+    if (account.provider === 'icloud' && calendar.syncCollection === true && covered) {
+      const changed = yield* pollICloud(account, calendar, false, true)
+      yield* markRefreshed(sourceId)
+      return changed
+    }
+    if (account.provider === 'google' && covered) {
+      const changed = yield* syncCalendar(account, calendar)
+      yield* markRefreshed(sourceId)
+      return changed
+    }
+    const changed = yield* fetchInFull(account, calendar, range, false)
+    yield* markRefreshed(sourceId)
+    return changed
+  })
+
   /**
    * Fetches a range that was just answered from the store, and tells the window if it changed. A failure
    * is left alone: the stored events stay on screen, and the next read tries again.
@@ -1049,19 +1086,26 @@ function accountService(
       fetchRange(account, calendar, sourceId, range).pipe(
         Effect.flatMap((fresh) =>
           storeRange(sourceId, range, fresh).pipe(
-            Effect.andThen(stored.read(sourceId, range)),
-            Effect.map((held) => held?.events ?? fresh.events),
+            Effect.flatMap(() =>
+              (fresh.unreadable?.length ?? 0) === 0
+                ? Effect.succeed(fresh.events)
+                : stored.read(sourceId, range).pipe(Effect.map((held) => held?.events ?? fresh.events)),
+            ),
           ),
         ),
       ),
     )
     return stored.read(sourceId, range).pipe(
       Effect.zip(Clock.currentTimeMillis),
-      Effect.flatMap(([held, now]) => {
+      Effect.zip(Ref.get(lastRefreshed)),
+      Effect.flatMap(([[held, now], refreshed]) => {
         if (held !== null) {
-          const stale = now - held.fetchedAt >= staleAfterMs
+          const freshAt = Math.max(held.fetchedAt, refreshed.get(sourceId) ?? 0)
+          const stale = now - freshAt >= staleAfterMs
           return (
-            stale ? refreshInBackground(sourceId, range, fetchInFull(account, calendar, range, false)) : Effect.void
+            stale
+              ? refreshInBackground(sourceId, range, revalidateStale(account, calendar, sourceId, range))
+              : Effect.void
           ).pipe(Effect.as(held.events))
         }
         return fetch.pipe(
@@ -1100,18 +1144,26 @@ function accountService(
   })
 
   /**
-   * Runs `run` for every calendar, and tells the window if any stored event changed. One calendar after the
-   * other: this runs behind the user's own requests and need not be fast.
+   * Runs `run` across every account in parallel and up to 4 calendars per account concurrently (iCloud still
+   * serializes per account via `exclusive`), and tells the window once if any stored event changed.
    */
   const everyCalendar = Effect.fn('accounts.everyCalendar')(function* (
     run: (account: Account, calendar: RemoteCalendar) => Effect.Effect<boolean, StoreFailed>,
   ): Effect.fn.Return<void, StoreFailed> {
-    let changed = false
-    for (const account of yield* store.list()) {
-      const calendars = yield* calendarsOf(account).pipe(Effect.catchCause(() => Effect.succeed([])))
-      for (const calendar of calendars) changed = (yield* run(account, calendar)) || changed
-    }
-    if (changed) onEventsChanged()
+    const accounts = yield* store.list()
+    const results = yield* Effect.forEach(
+      accounts,
+      (account) =>
+        calendarsOf(account).pipe(
+          Effect.catchCause(() => Effect.succeed([])),
+          Effect.flatMap((calendars) =>
+            Effect.forEach(calendars, (calendar) => run(account, calendar), { concurrency: 4 }),
+          ),
+          Effect.map((flags) => flags.some(Boolean)),
+        ),
+      { concurrency: 'unbounded' },
+    )
+    if (results.some(Boolean)) onEventsChanged()
   })
 
   const accountWithCalendars = Effect.fn('accounts.accountWithCalendars')(function* (
