@@ -68,14 +68,7 @@ export function CommandPalette<Item extends PaletteItem>({
   people?: boolean
 }): JSX.Element {
   return (
-    <Dialog
-      title="Command menu"
-      hideTitle
-      width="command"
-      place="top"
-      className="gap-0 overflow-hidden p-0"
-      onClose={onClose}
-    >
+    <Dialog title="Command menu" hideTitle width="command" place="top" flush onClose={onClose}>
       <SearchList
         // A step starts again: its own field, and the value it has now marked.
         key={step ?? ''}

@@ -1,6 +1,6 @@
-import { cn } from 'cn'
 import type { JSX, ReactNode } from 'react'
 
+import { cn } from '../kit/cn'
 import { Still } from '../kit/Stage'
 
 /** One section of the mockup: a heading, what the section shows, and its pictures. */

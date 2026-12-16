@@ -497,7 +497,8 @@ export function SettingsForm({
           ? undefined
           : () => document.querySelector<HTMLElement>(`[name="${focus}"]:is(button, input:not([type="hidden"]))`)
       }
-      className="h-[580px] grid-cols-[208px_1fr] grid-rows-1 gap-0 overflow-hidden p-0"
+      flush
+      className="h-[580px] grid-cols-[208px_1fr] grid-rows-1"
       closeButton
       onClose={() => {
         onClose()

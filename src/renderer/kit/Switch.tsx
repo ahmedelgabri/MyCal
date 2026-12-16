@@ -1,9 +1,13 @@
 import { Switch as BaseSwitch } from '@base-ui/react/switch'
-import { cn } from 'cn'
 import type { JSX } from 'react'
 
+import { cn } from './cn'
+
 /** On or off, with effect at once. Name it with `aria-label`, or put it in a `<label>`. */
-export function Switch({ className, ...props }: BaseSwitch.Root.Props): JSX.Element {
+export function Switch({
+  className,
+  ...props
+}: Omit<BaseSwitch.Root.Props, 'className'> & { className?: string }): JSX.Element {
   return (
     <BaseSwitch.Root
       className={cn(

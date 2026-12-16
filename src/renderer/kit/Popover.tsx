@@ -1,7 +1,7 @@
 import { Popover as BasePopover } from '@base-ui/react/popover'
-import { cn } from 'cn'
 import type { JSX, ReactNode } from 'react'
 
+import { cn } from './cn'
 import { useLeaving } from './Leaving'
 import { STILL, useStage } from './Stage'
 

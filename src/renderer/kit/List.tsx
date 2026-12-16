@@ -1,8 +1,8 @@
 import { Select } from '@base-ui/react/select'
-import { cn } from 'cn'
 import { useState } from 'react'
 import type { JSX } from 'react'
 
+import { cn } from './cn'
 import { Tick, UpDown } from './icons'
 import type { ListGroup, ListOption } from './list-option'
 import { useStage } from './Stage'

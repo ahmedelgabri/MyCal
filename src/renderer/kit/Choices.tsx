@@ -1,5 +1,6 @@
-import { cn } from 'cn'
 import type { JSX, KeyboardEvent, ReactNode } from 'react'
+
+import { cn } from './cn'
 
 export interface Choice<Value extends string> {
   value: Value
@@ -130,8 +131,8 @@ export function Segmented<Value extends string>({
       role="radiogroup"
       aria-label={label}
       className={cn(
-        'mc-seg relative inline-flex gap-0.5 rounded-(--mc-r-m) bg-(--mc-field) p-0.5 text-(length:--mc-control-text)',
-        small && 'text-xs',
+        'mc-seg relative inline-flex gap-0.5 rounded-(--mc-r-m) bg-(--mc-field) p-0.5',
+        small ? 'text-xs' : 'text-(length:--mc-control-text)',
         className,
       )}
     >
@@ -153,8 +154,8 @@ export function Segmented<Value extends string>({
             focusable={checked || (!hasSelected && index === 0)}
             onChange={onChange}
             className={cn(
-              'relative flex h-[calc(var(--mc-control-h)-4px)] items-center justify-center rounded-[calc(var(--mc-r-m)-2px)] px-2.5 whitespace-nowrap text-(--mc-text-2) outline-none select-none focus-visible:ring-2 focus-visible:ring-(--mc-ring) data-checked:font-medium data-checked:text-(--mc-text)',
-              small && 'h-auto px-2 py-0.5',
+              'relative flex items-center justify-center rounded-[calc(var(--mc-r-m)-2px)] whitespace-nowrap text-(--mc-text-2) outline-none select-none focus-visible:ring-2 focus-visible:ring-(--mc-ring) data-checked:font-medium data-checked:text-(--mc-text)',
+              small ? 'h-auto px-2 py-0.5' : 'h-[calc(var(--mc-control-h)-4px)] px-2.5',
             )}
           >
             {option.label}

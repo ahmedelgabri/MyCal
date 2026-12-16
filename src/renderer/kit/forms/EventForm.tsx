@@ -753,8 +753,9 @@ export function EventForm({
     <FormDialog
       title={options.title}
       hideTitle
-      width="form"
-      className="max-w-[478px] px-[22px] pt-[21px] pb-[18px] max-[440px]:p-3.5"
+      width="event"
+      padded={false}
+      className="px-[22px] pt-[21px] pb-[18px] max-[440px]:p-3.5"
       initialFocus={title}
       dirty={dirty}
       onClose={() => {
@@ -795,7 +796,8 @@ export function EventForm({
           <TextField
             ref={title}
             type="text"
-            className="h-[39px] rounded-none bg-transparent px-0 pb-[5px] font-(family-name:--mc-display) text-[23px] leading-8 tracking-[-0.03em] font-(--mc-display-weight) shadow-none focus-visible:shadow-none"
+            bare
+            className="h-[39px] w-full pb-[5px] font-(family-name:--mc-display) text-[23px] leading-8 tracking-[-0.03em] font-(--mc-display-weight)"
             aria-label="Title"
             placeholder="Add title"
             {...text('title')}

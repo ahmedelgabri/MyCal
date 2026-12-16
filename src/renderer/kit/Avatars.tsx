@@ -1,5 +1,6 @@
-import { cn } from 'cn'
 import type { JSX } from 'react'
+
+import { cn } from './cn'
 
 export interface Person {
   email: string

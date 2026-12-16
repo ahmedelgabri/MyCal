@@ -1,9 +1,9 @@
-import { cn } from 'cn'
 import { Effect } from 'effect'
 import { useState, type ComponentProps, type JSX, type ReactNode } from 'react'
 
 import { run, useLatestRun } from '../dom-effects'
 import { Button } from './Button'
+import { cn } from './cn'
 import { Copy, Tick } from './icons'
 
 /** How long a copy button says it copied, before it reads as before. */
@@ -78,13 +78,11 @@ export function CopyCode({
 }): JSX.Element {
   const [shown, click] = useCopied(copy)
   return (
-    <Button
-      look="quiet"
-      size="s"
+    <button
+      type="button"
       className={cn(
-        'h-[22px] gap-1.5 rounded-(--mc-r-s) pr-1 pl-1.5 font-mono text-xs text-(--mc-text)',
-        'bg-(--mc-field) shadow-[inset_0_0_0_1px_var(--mc-line)] hover:bg-(--mc-field) hover:shadow-[inset_0_0_0_1px_var(--mc-text-3)]',
-        '[&_svg]:size-[13px]',
+        'inline-flex h-[22px] items-center justify-center gap-1.5 rounded-(--mc-r-s) bg-(--mc-field) pr-1 pl-1.5 font-mono text-xs font-medium whitespace-nowrap text-(--mc-text) shadow-[inset_0_0_0_1px_var(--mc-line)] outline-none select-none',
+        'hover:shadow-[inset_0_0_0_1px_var(--mc-text-3)] focus-visible:ring-2 focus-visible:ring-(--mc-ring) [&_svg]:size-[13px] [&_svg]:shrink-0',
       )}
       title={`Copy ${label}`}
       aria-label={`Copy ${label} ${value}`}
@@ -95,6 +93,6 @@ export function CopyCode({
       <span className="sr-only" aria-live="polite">
         {shown ? 'Copied' : ''}
       </span>
-    </Button>
+    </button>
   )
 }

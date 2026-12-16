@@ -1,6 +1,6 @@
-import { cn } from 'cn'
 import { Fragment, useId, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
 
+import { cn } from './cn'
 import { ChipField, TextField } from './Field'
 import { useStage } from './Stage'
 
@@ -109,24 +109,19 @@ function FieldFrame({
   inputClassName,
   children: field,
 }: Pick<Props<unknown>, 'chips' | 'lead' | 'invalid' | 'inputClassName'> & {
-  children: (className: string | undefined) => JSX.Element
+  children: (className: string | undefined, bare?: boolean) => JSX.Element
 }): JSX.Element {
   if (chips !== undefined)
     return (
       <ChipField chips={chips} invalid={invalid}>
-        {field(
-          cn(
-            'h-(--mc-control-h-s) w-auto min-w-24 flex-1 bg-transparent px-1.5 shadow-none focus-visible:shadow-none aria-invalid:shadow-none',
-            inputClassName,
-          ),
-        )}
+        {field(cn('h-(--mc-control-h-s) w-auto min-w-24 flex-1 px-1.5', inputClassName), true)}
       </ChipField>
     )
   if (lead === undefined) return field(inputClassName)
   return (
     <div className="flex h-13 shrink-0 items-center gap-2.5 border-b border-(--mc-line) px-4 text-(--mc-text-3) [&_svg]:size-4">
       {lead}
-      {field(cn('h-full bg-transparent px-0 text-[15px] shadow-none focus-visible:shadow-none', inputClassName))}
+      {field(cn('h-full px-0 text-[15px]', inputClassName), true)}
     </div>
   )
 }
@@ -181,8 +176,9 @@ export function SearchList<T>({
     if (!still) list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [clampedActive, results, still])
 
-  const field = (className: string | undefined): JSX.Element => (
+  const field = (className: string | undefined, bare = false): JSX.Element => (
     <TextField
+      bare={bare}
       type={type}
       placeholder={placeholder}
       aria-label={inputLabel}

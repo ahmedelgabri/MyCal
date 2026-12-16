@@ -1,9 +1,9 @@
 import { Radio } from '@base-ui/react/radio'
 import { RadioGroup } from '@base-ui/react/radio-group'
-import { cn } from 'cn'
 import type { JSX } from 'react'
 
 import { THEMES, type ThemeName } from '../settings'
+import { cn } from './cn'
 
 /**
  * A small picture of the window in one theme. It carries the theme's mark, so everything in it takes

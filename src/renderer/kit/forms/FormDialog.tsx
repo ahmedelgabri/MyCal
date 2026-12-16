@@ -1,9 +1,9 @@
-import { cn } from 'cn'
 import { useState } from 'react'
 import type { JSX, ReactNode, RefObject } from 'react'
 
 import { Button } from '../Button'
 import type { Style } from '../Button'
+import { cn } from '../cn'
 import { Dialog, DialogActions } from '../Dialog'
 
 /** What a dialog gives back: a value, or null when the user left it. */
@@ -70,6 +70,7 @@ export function FormDialog({
   title,
   description,
   width,
+  padded,
   className,
   hideTitle,
   initialFocus,
@@ -79,7 +80,8 @@ export function FormDialog({
 }: {
   title: string
   description?: ReactNode
-  width?: 'question' | 'form' | 'wide'
+  width?: 'question' | 'form' | 'event' | 'wide'
+  padded?: boolean
   className?: string
   /** For a form whose first field is its heading; the title is still read out. */
   hideTitle?: boolean
@@ -96,6 +98,7 @@ export function FormDialog({
       title={title}
       description={description}
       width={width}
+      padded={padded}
       className={className}
       hideTitle={hideTitle}
       initialFocus={initialFocus}

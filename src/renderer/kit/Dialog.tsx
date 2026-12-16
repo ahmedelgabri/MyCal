@@ -1,18 +1,20 @@
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
-import { cn } from 'cn'
 import type { JSX, ReactNode, RefObject } from 'react'
 
 import { Button } from './Button'
+import { cn } from './cn'
 import { Cross } from './icons'
 import { useLeaving } from './Leaving'
 import { useStage } from './Stage'
 
 const WIDTHS = {
-  question: 'max-w-sm',
-  form: 'max-w-md',
-  command: 'max-w-lg',
-  wide: 'max-w-xl',
-  settings: 'max-w-3xl',
+  question: 'w-[calc(100%-2rem)] max-w-sm',
+  form: 'w-[calc(100%-2rem)] max-w-md',
+  event: 'w-[calc(100%-2rem)] max-w-[478px]',
+  command: 'w-[calc(100%-2rem)] max-w-lg',
+  wide: 'w-[calc(100%-2rem)] max-w-xl',
+  flow: 'w-[780px] max-w-[calc(100%-2rem)]',
+  settings: 'w-[calc(100%-2rem)] max-w-3xl',
 } as const
 
 /**
@@ -25,6 +27,8 @@ export function Dialog({
   width = 'question',
   hideTitle = false,
   place = 'middle',
+  flush = false,
+  padded = true,
   closeButton = false,
   keepOnClickOutside = false,
   initialFocus,
@@ -40,6 +44,10 @@ export function Dialog({
   keepOnClickOutside?: boolean
   /** "top" keeps the dialog a fixed way from the top of the window, for one whose height must not move it. */
   place?: 'middle' | 'top'
+  /** Removes default single-column padding, gap and scroll so multi-pane or palette layouts own them. */
+  flush?: boolean
+  /** False lets callers supply their own padding without conflicting with `p-4`. */
+  padded?: boolean
   /** A cross in the corner, for a dialog with no button that closes it. */
   closeButton?: boolean
   /** The field to start in; the first control by default. */
@@ -80,13 +88,16 @@ export function Dialog({
           className={cn(
             // One column that may shrink, and words that may break: no text can run out of the dialog,
             // and the dialog cannot run out of the window.
-            'mc-appear z-50 grid w-[calc(100%-2rem)] grid-cols-1 gap-4 overflow-y-auto wrap-anywhere',
-            'rounded-(--mc-r-xl) bg-(--mc-surface) p-4 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none',
+            'mc-appear z-50 grid wrap-anywhere',
+            flush ? 'gap-0 overflow-hidden p-0' : cn('grid-cols-1 gap-4 overflow-y-auto', padded && 'p-4'),
+            'rounded-(--mc-r-xl) bg-(--mc-surface) text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none',
             stage
               ? 'relative'
               : cn(
-                  'fixed left-1/2 max-h-[calc(100%-2rem)] -translate-x-1/2',
-                  place === 'top' ? 'top-[14vh] max-h-[calc(86vh-1rem)]' : 'top-1/2 -translate-y-1/2',
+                  'fixed left-1/2 -translate-x-1/2',
+                  place === 'top'
+                    ? 'top-[14vh] max-h-[calc(86vh-1rem)]'
+                    : 'top-1/2 max-h-[calc(100%-2rem)] -translate-y-1/2',
                 ),
             WIDTHS[width],
             className,

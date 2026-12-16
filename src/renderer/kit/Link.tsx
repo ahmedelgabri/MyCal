@@ -1,5 +1,6 @@
-import { cn } from 'cn'
 import type { JSX, ReactNode } from 'react'
+
+import { cn } from './cn'
 
 /** Text that opens a page outside MyCal. It looks like a link wherever it is: colored and underlined. */
 export function Link({

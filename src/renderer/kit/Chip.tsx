@@ -1,6 +1,6 @@
-import { cn } from 'cn'
 import type { JSX, ReactNode } from 'react'
 
+import { cn } from './cn'
 import { Cross } from './icons'
 
 /**

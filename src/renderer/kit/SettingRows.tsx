@@ -1,5 +1,6 @@
-import { cn } from 'cn'
 import type { JSX, ReactNode } from 'react'
+
+import { cn } from './cn'
 
 /** Settings that belong together: a heading, a line that says what they are for, and the rows in one frame. */
 export function SettingGroup({

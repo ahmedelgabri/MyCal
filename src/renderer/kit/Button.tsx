@@ -1,5 +1,6 @@
-import { cn } from 'cn'
 import type { ComponentProps, JSX } from 'react'
+
+import { cn } from './cn'
 
 /*
  * Hover and press mix some of a button's own text color into its ground: a little more under a press.

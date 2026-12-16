@@ -1,10 +1,10 @@
-import { cn } from 'cn'
 import { useState } from 'react'
 import type { JSX } from 'react'
 
 import type { Guest, InviteResponse } from '../../shared/types'
 import { Avatar } from './Avatars'
 import { Badge } from './Badge'
+import { cn } from './cn'
 import { Cross, People, Tick } from './icons'
 import { InfoLine } from './InfoLine'
 

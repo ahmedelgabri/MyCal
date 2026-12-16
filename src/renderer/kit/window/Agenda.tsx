@@ -1,4 +1,3 @@
-import { cn } from 'cn'
 import { Fragment, type JSX } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -11,6 +10,7 @@ import { formatTime } from '../../dates'
 import { drawnId } from '../../event-copies'
 import { SIDEBAR_MODES, type Settings } from '../../settings'
 import { Segmented } from '../Choices'
+import { cn } from '../cn'
 import type { PopoverAction } from '../EventDetails'
 import { MeetingActions } from '../MeetingActions'
 

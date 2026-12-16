@@ -1,6 +1,6 @@
-import { cn } from 'cn'
 import type { ComponentProps, JSX, ReactNode } from 'react'
 
+import { cn } from './cn'
 import { useStage } from './Stage'
 
 /** A wrong value is marked with `aria-invalid`, which also tells a screen reader. */
@@ -10,12 +10,26 @@ const FIELD = cn(
   'focus-visible:shadow-[inset_0_0_0_1px_var(--mc-ring),0_0_0_2px_color-mix(in_oklab,var(--mc-ring)_30%,transparent)]',
   'aria-invalid:shadow-[inset_0_0_0_1.5px_var(--mc-bad)]',
 )
+const BARE_FIELD =
+  'w-full min-w-0 bg-transparent text-(length:--mc-control-text) outline-none placeholder:text-(--mc-text-2) disabled:pointer-events-none disabled:opacity-50'
 
-export function TextField({ className, autoFocus, ...props }: ComponentProps<'input'>): JSX.Element {
+export function TextField({
+  className,
+  autoFocus,
+  bare = false,
+  ...props
+}: ComponentProps<'input'> & {
+  /** Drops the outer box, padding, and ring when rendered inside another frame like `ChipField` or a command bar. */
+  bare?: boolean
+}): JSX.Element {
   // A still must not take the focus, which would scroll the page to it.
   const still = useStage() !== null
   return (
-    <input className={cn(FIELD, 'h-(--mc-control-h)', className)} autoFocus={autoFocus === true && !still} {...props} />
+    <input
+      className={cn(bare ? BARE_FIELD : FIELD, !bare && 'h-(--mc-control-h)', className)}
+      autoFocus={autoFocus === true && !still}
+      {...props}
+    />
   )
 }
 

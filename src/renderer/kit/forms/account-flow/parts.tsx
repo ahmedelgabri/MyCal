@@ -1,10 +1,10 @@
-import { cn } from 'cn'
 import type { CSSProperties, JSX, ReactNode } from 'react'
 
 import { forThePage, ICONS } from '../../../app-icon'
 import { AppIcon } from '../../AppIcon'
 import { Button } from '../../Button'
 import { CalendarCheck, CalendarGroup } from '../../CalendarCheck'
+import { cn } from '../../cn'
 import { Dialog } from '../../Dialog'
 import { ChevronRight, Info } from '../../icons'
 import { Logo } from '../../window/Logo'
@@ -55,9 +55,11 @@ export function FlowDialog({
     <Dialog
       title={name}
       hideTitle
+      width="flow"
+      flush
       keepOnClickOutside
       onClose={onClose}
-      className="min-h-[470px] w-[780px] max-w-[calc(100%-2rem)] grid-cols-[290px_1fr] gap-0 overflow-hidden p-0"
+      className="min-h-[470px] grid-cols-[290px_1fr]"
     >
       {children}
     </Dialog>

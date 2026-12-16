@@ -1,6 +1,6 @@
-import { cn } from 'cn'
 import type { ButtonHTMLAttributes, JSX, ReactNode } from 'react'
 
+import { cn } from './cn'
 import { useStage } from './Stage'
 
 /** A short message at the bottom of the window that goes by itself. The caller decides when. */
@@ -23,8 +23,10 @@ export function Toast({
       role="status"
       aria-live="polite"
       className={cn(
-        'pointer-events-none translate-y-[calc(var(--mc-rise)*var(--mc-k)*1.5)] opacity-0 transition-[opacity,translate] duration-[calc(var(--mc-d-in)*var(--mc-k))] ease-(--mc-e-in)',
-        visible && 'pointer-events-auto translate-y-0 opacity-100',
+        'transition-[opacity,translate] duration-[calc(var(--mc-d-in)*var(--mc-k))] ease-(--mc-e-in)',
+        visible
+          ? 'pointer-events-auto translate-y-0 opacity-100'
+          : 'pointer-events-none translate-y-[calc(var(--mc-rise)*var(--mc-k)*1.5)] opacity-0',
         stage ? 'relative' : 'fixed bottom-5 left-1/2 -translate-x-1/2',
         'z-50 flex max-w-[min(480px,calc(100vw-40px))] items-center gap-3 rounded-(--mc-r-l) bg-(--mc-text) py-[9px] pr-2.5 pl-3.5 text-(length:--mc-control-text) wrap-anywhere text-(--mc-canvas) shadow-(--mc-shadow)',
       )}

@@ -1,11 +1,14 @@
 import { Checkbox as BaseCheckbox } from '@base-ui/react/checkbox'
-import { cn } from 'cn'
 import type { JSX } from 'react'
 
+import { cn } from './cn'
 import { Tick } from './icons'
 
 /** One thing that is in or out of a set. Name it with `aria-label`, or put it in a `<label>`. */
-export function Checkbox({ className, ...props }: BaseCheckbox.Root.Props): JSX.Element {
+export function Checkbox({
+  className,
+  ...props
+}: Omit<BaseCheckbox.Root.Props, 'className'> & { className?: string }): JSX.Element {
   return (
     <BaseCheckbox.Root
       className={cn(
