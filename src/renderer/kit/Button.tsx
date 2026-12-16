@@ -1,6 +1,5 @@
-import { Button as BaseButton } from '@base-ui/react/button'
 import { cn } from 'cn'
-import type { JSX } from 'react'
+import type { ComponentProps, JSX } from 'react'
 
 /*
  * Hover and press mix some of a button's own text color into its ground: a little more under a press.
@@ -48,6 +47,12 @@ export function buttonClass({ look = 'plain', size = 'm' }: Style = {}): string 
   )
 }
 
-export function Button({ look, size, className, ...props }: BaseButton.Props & Style): JSX.Element {
-  return <BaseButton className={cn(buttonClass({ look, size }), className)} {...props} />
+export function Button({
+  look,
+  size,
+  type = 'button',
+  className,
+  ...props
+}: ComponentProps<'button'> & Style): JSX.Element {
+  return <button type={type} className={cn(buttonClass({ look, size }), className)} {...props} />
 }

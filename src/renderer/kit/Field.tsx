@@ -1,4 +1,3 @@
-import { Input } from '@base-ui/react/input'
 import { cn } from 'cn'
 import type { ComponentProps, JSX, ReactNode } from 'react'
 
@@ -16,7 +15,7 @@ export function TextField({ className, autoFocus, ...props }: ComponentProps<'in
   // A still must not take the focus, which would scroll the page to it.
   const still = useStage() !== null
   return (
-    <Input className={cn(FIELD, 'h-(--mc-control-h)', className)} autoFocus={autoFocus === true && !still} {...props} />
+    <input className={cn(FIELD, 'h-(--mc-control-h)', className)} autoFocus={autoFocus === true && !still} {...props} />
   )
 }
 

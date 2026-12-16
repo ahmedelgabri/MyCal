@@ -141,6 +141,7 @@ export function MenuButton({
   className,
   items,
   onChoose,
+  defaultOpen,
   children,
 }: {
   id?: string
@@ -149,10 +150,11 @@ export function MenuButton({
   className?: string
   items: ContextMenuItem[]
   onChoose: (id: string) => void
+  defaultOpen?: boolean
   children: ReactNode
 }): JSX.Element {
   return (
-    <BaseMenu.Root>
+    <BaseMenu.Root defaultOpen={defaultOpen}>
       <BaseMenu.Trigger id={id} aria-label={label} className={className}>
         {children}
       </BaseMenu.Trigger>

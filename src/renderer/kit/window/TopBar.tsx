@@ -1,11 +1,71 @@
-import type { JSX } from 'react'
+import { Effect } from 'effect'
+import { useState, type ComponentProps, type JSX, type KeyboardEvent } from 'react'
 
 import type { ViewName } from '../../calendar-view'
 import { isoWeek } from '../../dates'
+import { run } from '../../dom-effects'
 import { displayKey, resolveShortcuts, type ShortcutAction } from '../../shortcut-keys'
 import { Button } from '../Button'
 import { Glass, Plus, UpDown } from '../icons'
-import { MenuButton } from '../Menu'
+import type { MenuButton as MenuButtonType } from '../Menu'
+
+type LoadedMenuButton = typeof MenuButtonType
+
+let cachedMenuButton: LoadedMenuButton | null = null
+const loadMenuButton = Effect.tryPromise(async () => import('../Menu')).pipe(
+  Effect.map(({ MenuButton }) => {
+    cachedMenuButton = MenuButton
+    return MenuButton
+  }),
+)
+
+/** Renders a plain button on first paint and loads `@base-ui/react/menu` only on pointer hover or open. */
+function LazyMenuButton(props: Omit<ComponentProps<LoadedMenuButton>, 'defaultOpen'>): JSX.Element {
+  const [loaded, setLoaded] = useState<{ Component: LoadedMenuButton; open: boolean } | null>(() =>
+    cachedMenuButton ? { Component: cachedMenuButton, open: false } : null,
+  )
+  const load = (open: boolean): void => {
+    if (loaded !== null) return
+    if (cachedMenuButton !== null) {
+      setLoaded({ Component: cachedMenuButton, open })
+      return
+    }
+    run(
+      loadMenuButton.pipe(
+        Effect.tap((Component) =>
+          Effect.sync(() => {
+            setLoaded((prev) => ({ Component, open: open || (prev?.open ?? false) }))
+          }),
+        ),
+      ),
+    )
+  }
+  if (loaded !== null) {
+    const { Component, open } = loaded
+    return <Component {...props} defaultOpen={open} />
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      load(true)
+    }
+  }
+  return (
+    <button
+      type="button"
+      id={props.id}
+      aria-label={props.label}
+      aria-haspopup="menu"
+      aria-expanded={false}
+      className={props.className}
+      onPointerEnter={() => load(false)}
+      onClick={() => load(true)}
+      onKeyDown={onKeyDown}
+    >
+      {props.children}
+    </button>
+  )
+}
 
 export interface ShownDates {
   type: ViewName
@@ -114,7 +174,7 @@ export function TopBar({
           </button>
         </div>
         {/* One list at every width: a row of five buttons does not fit half a laptop's screen. */}
-        <MenuButton
+        <LazyMenuButton
           id="view"
           className="pill view-list"
           label={preview ? `View: ${current}` : 'View'}
@@ -129,7 +189,7 @@ export function TopBar({
         >
           {current}
           <UpDown />
-        </MenuButton>
+        </LazyMenuButton>
         <div className="toolbar-actions">
           <Button
             aria-label={preview ? 'Command menu ⌘K' : 'Command menu'}
