@@ -1,4 +1,4 @@
-import { Clock, Effect, type Scope } from 'effect'
+import { Cache, Clock, Duration, Effect, Exit, type Scope } from 'effect'
 
 import type { StoreFailed } from '../shared/errors'
 import { copyKey, startMs, startsIn, timeMs } from '../shared/event-time'
@@ -13,6 +13,8 @@ const DEFAULT_PREFS: MenuBarPrefs = { hidden: [], allDay: false, use24Hour: true
 /** The menu bar is shared with other apps: a long title is cut. */
 const TITLE_CHARS = 24
 const MINUTE_MS = 60_000
+const timeFormat24 = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: false })
+const timeFormat12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true })
 
 interface Deps {
   /** Where the choices are kept, so they also hold when MyCal starts at login without a window. */
@@ -121,17 +123,24 @@ export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(fu
 }: Deps): Effect.fn.Return<MenuBarEvents, never, Scope.Scope> {
   const saved = makeJsonFile(file, MenuBarPrefsSchema, DEFAULT_PREFS)
   let prefs = yield* saved.read.pipe(orElseLogged('Not read: the menu bar settings', () => DEFAULT_PREFS))
+  // Cached across minute ticks so the 60s countdown updates without re-reading SQLite, EventKit and feeds.
+  const heldCache = yield* Cache.makeWith(
+    (key: string) => {
+      const [start, end] = key.split('|').map(Number)
+      return heldEvents({ start: new Date(start ?? 0), end: new Date(end ?? 0) })
+    },
+    { capacity: 4, timeToLive: (exit) => (Exit.isSuccess(exit) ? Duration.infinity : Duration.zero) },
+  )
+
+  const readHeld = (start: Date, end: Date): Effect.Effect<CalendarEvent[], StoreFailed> =>
+    Cache.get(heldCache, `${start.getTime()}|${end.getTime()}`)
 
   const view = Effect.fn('menubarevents.view')(function* (
     filter: CalendarFilter = {},
   ): Effect.fn.Return<MenuBarView, StoreFailed> {
     const now = yield* Clock.currentTimeMillis
-    const held = yield* heldEvents({ start: dayAfter(now, 0).start, end: dayAfter(now, prefs.days - 1).end })
-    const time = new Intl.DateTimeFormat(undefined, {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: !prefs.use24Hour,
-    })
+    const held = yield* readHeld(dayAfter(now, 0).start, dayAfter(now, prefs.days - 1).end)
+    const time = prefs.use24Hour ? timeFormat24 : timeFormat12
     const format = (ms: number): string => time.format(ms)
     // The calendars the menu bar hides are skipped, but a request that names its own shows those.
     const shown: CalendarFilter =
@@ -139,21 +148,23 @@ export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(fu
     return menuBarView(held.filter(passes(shown)), now, prefs, format)
   })
   // The held events could not be read; what shows stays until the next minute.
-  const refresh = reported(
+  const draw = reported(
     view().pipe(Effect.flatMap((shown) => Effect.sync(() => desktop.showInMenuBar(shown, openEvent)))),
     { defectsOnly: true },
   )
+  const refresh = Cache.invalidateAll(heldCache).pipe(Effect.andThen(draw))
   const untilNextMinute = Clock.currentTimeMillis.pipe(
     Effect.flatMap((now) => Effect.sleep(MINUTE_MS - (now % MINUTE_MS))),
   )
-  yield* Effect.forkScoped(refresh.pipe(Effect.andThen(untilNextMinute), Effect.forever))
+  yield* Effect.forkScoped(draw.pipe(Effect.andThen(untilNextMinute), Effect.forever))
 
   return {
     view,
     refresh,
     setPrefs: Effect.fn('menubarevents.setPrefs')(function* (next) {
       prefs = next
-      yield* Effect.forkDetach(refresh)
+      yield* Cache.invalidateAll(heldCache)
+      yield* Effect.forkDetach(draw)
       // The choices still hold until MyCal quits; the window sends them again at its next start.
       yield* Effect.forkDetach(
         saved.update(() => next).pipe(Effect.ignore({ log: 'Warn', message: 'Not saved: the menu bar settings' })),

@@ -377,9 +377,10 @@ const heldEventsReader = Effect.gen(function* () {
   const engine = yield* Engine
   return (range: TimeRange): Effect.Effect<CalendarEvent[], StoreFailed> =>
     Effect.gen(function* () {
-      const stored = yield* accounts.storedEvents(range)
-      const { events: onMac } = yield* mac.events(range)
-      const { events: fromFeeds } = yield* feeds.events(range)
+      const [stored, { events: onMac }, { events: fromFeeds }] = yield* Effect.all(
+        [accounts.storedEvents(range), mac.events(range), feeds.events(range)],
+        { concurrency: 'unbounded' },
+      )
       return yield* asShown(writes, links, engine, [...stored, ...onMac, ...fromFeeds])
     })
 }).pipe(Effect.withSpan('layers.heldEventsReader'))

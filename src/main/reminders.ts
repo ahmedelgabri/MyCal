@@ -19,14 +19,20 @@ const isSilent = (event: CalendarEvent): boolean =>
   // Not at the account yet; its alerts come once it is.
   event.pending === true
 
-/**
- * The alert times of an event, in minutes before its start. With `callMinutes`, an event with a meeting
- * link also alerts that long before, so the user can join on time whatever alerts the event carries.
- */
-function alertMinutes(event: CalendarEvent, callMinutes: number | null): number[] {
+function collectDue(due: Reminder[], event: CalendarEvent, from: number, to: number, callMinutes: number | null): void {
+  if (isSilent(event)) return
+  const start = startMs(event)
   const own = event.reminders ?? []
-  const isCall = callMinutes !== null && !event.allDay && meetingLink(event) !== undefined
-  return isCall && !own.includes(callMinutes) ? [...own, callMinutes] : own
+  for (const minutes of own) {
+    const at = start - minutes * 60_000
+    if (at > from && at <= to) due.push({ event, minutes, at })
+  }
+  if (callMinutes === null || event.allDay || own.includes(callMinutes)) return
+  const callAt = start - callMinutes * 60_000
+  // Only parse meeting links for events whose call-alert time actually falls in this window.
+  if (callAt > from && callAt <= to && meetingLink(event) !== undefined) {
+    due.push({ event, minutes: callMinutes, at: callAt })
+  }
 }
 
 /** The alerts whose time is after `from`, up to and including `to`, earliest first. */
@@ -36,13 +42,9 @@ export function remindersDue(
   to: number,
   callMinutes: number | null = null,
 ): Reminder[] {
-  return events
-    .filter((event) => !isSilent(event))
-    .flatMap((event) =>
-      alertMinutes(event, callMinutes).map((minutes) => ({ event, minutes, at: startMs(event) - minutes * 60_000 })),
-    )
-    .filter((reminder) => reminder.at > from && reminder.at <= to)
-    .toSorted((a, b) => a.at - b.at)
+  const due: Reminder[] = []
+  for (const event of events) collectDue(due, event, from, to, callMinutes)
+  return due.toSorted((a, b) => a.at - b.at)
 }
 
 /**

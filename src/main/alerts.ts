@@ -11,8 +11,11 @@ import { reminderText, type Reminder } from './reminders'
 import { reported } from './services'
 import { orElseLogged } from './settle'
 
-/** The timers are also set again on this beat, as later alerts come within their reach. */
-const REPLAN_MS = 60_000
+/** The timers are also set again on this beat, as later alerts come within their reach (half the 10 min horizon). */
+const REPLAN_MS = 5 * 60_000
+
+const timeFormat24 = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: false })
+const timeFormat12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true })
 
 const DEFAULT_PREFS: NotificationPrefs = { enabled: true, muted: [], use24Hour: true }
 /** Long enough to click Join, short enough that the call is about to start. */
@@ -66,11 +69,7 @@ export const makeAlerts = Effect.fn('alerts.makeAlerts')(function* ({
 
   const show = Effect.fn('alerts.show')(function* (reminder: Reminder): Effect.fn.Return<void> {
     const now = yield* Clock.currentTimeMillis
-    const time = new Intl.DateTimeFormat(undefined, {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: !prefs.use24Hour,
-    })
+    const time = prefs.use24Hour ? timeFormat24 : timeFormat12
     const { title, body, meeting } = reminderText(reminder, now, (date) => time.format(date))
     // The link comes from the event, which other people can write.
     const join = meeting !== undefined && URL.canParse(meeting.url) && new URL(meeting.url).protocol === 'https:'

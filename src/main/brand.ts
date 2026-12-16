@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 
-import { app, Menu, nativeImage, nativeTheme, Tray, type MenuItemConstructorOptions } from 'electron'
+import { app, Menu, nativeImage, nativeTheme, Tray, type MenuItemConstructorOptions, type NativeImage } from 'electron'
 
 import dockDark from '../../resources/brand/dock-icon-dark.png?asset'
 import dockLight from '../../resources/brand/dock-icon-light.png?asset'
@@ -9,14 +9,21 @@ import trayIcon2x from '../../resources/brand/trayTemplate@2x.png?asset'
 import type { CalendarEvent } from '../shared/types'
 import type { MenuBarView } from './desktop'
 
+const dockIcons = new Map<boolean, NativeImage>()
+
 /**
  * Shows MyCal's icon in the Dock until the window draws the one of the theme. The packaged app has its
  * icon from build/icon.icns already; `pnpm dev` would show Electron's icon without this.
  */
 export function showDockIcon(): void {
-  // Read through Node, which can read from inside the packaged app's archive.
-  const file = readFileSync(nativeTheme.shouldUseDarkColors ? dockDark : dockLight)
-  app.dock?.setIcon(nativeImage.createFromBuffer(file))
+  const dark = nativeTheme.shouldUseDarkColors
+  let image = dockIcons.get(dark)
+  if (!image) {
+    // Read through Node, which can read from inside the packaged app's archive.
+    image = nativeImage.createFromBuffer(readFileSync(dark ? dockDark : dockLight))
+    dockIcons.set(dark, image)
+  }
+  app.dock?.setIcon(image)
 }
 
 /**
@@ -50,33 +57,50 @@ let openApp = (): void => {
 /** The events of the days the menu lists, as its items; shown again when the icon comes after them. */
 let eventItems: MenuItemConstructorOptions[] = []
 let nextEvent = ''
+let menuSignature = ''
+let drawnTitle: string | undefined
+let drawnMenu: string | undefined
 
 function drawMenuBarIcon(): void {
   if (!menuBarIcon) return
-  menuBarIcon.setTitle(nextEvent, { fontType: 'monospacedDigit' })
-  menuBarIcon.setContextMenu(
-    Menu.buildFromTemplate([
-      ...eventItems,
-      ...(eventItems.length > 0 ? [{ type: 'separator' } as const] : []),
-      { label: 'Open MyCal', click: openApp },
-      { type: 'separator' },
-      quitCompletely,
-    ]),
-  )
+  if (drawnTitle !== nextEvent) {
+    menuBarIcon.setTitle(nextEvent, { fontType: 'monospacedDigit' })
+    drawnTitle = nextEvent
+  }
+  if (drawnMenu !== menuSignature) {
+    menuBarIcon.setContextMenu(
+      Menu.buildFromTemplate([
+        ...eventItems,
+        ...(eventItems.length > 0 ? [{ type: 'separator' } as const] : []),
+        { label: 'Open MyCal', click: openApp },
+        { type: 'separator' },
+        quitCompletely,
+      ]),
+    )
+    drawnMenu = menuSignature
+  }
 }
 
 /** Shows the next event by the icon, and today's events in its menu; picking one runs `open`. */
 export function showInMenuBar(view: MenuBarView, open: (event: CalendarEvent) => void): void {
   nextEvent = view.title
-  eventItems = view.days.flatMap((day): MenuItemConstructorOptions[] => [
-    ...(day.heading === undefined ? [] : [{ type: 'header' as const, label: day.heading }]),
-    ...day.items.map(({ event, label }) => ({
-      label,
-      click: () => {
-        open(event)
-      },
-    })),
-  ])
+  const sig: string[] = []
+  eventItems = view.days.flatMap((day): MenuItemConstructorOptions[] => {
+    if (day.heading !== undefined) sig.push(`H:${day.heading}`)
+    return [
+      ...(day.heading === undefined ? [] : [{ type: 'header' as const, label: day.heading }]),
+      ...day.items.map(({ event, label }) => {
+        sig.push(`E:${event.sourceId}/${event.id}/${event.start}/${label}`)
+        return {
+          label,
+          click: () => {
+            open(event)
+          },
+        }
+      }),
+    ]
+  })
+  menuSignature = sig.join('\n')
   drawMenuBarIcon()
 }
 
@@ -92,5 +116,7 @@ export function showMenuBarIcon(openWindow: () => void): void {
   menuBarIcon = new Tray(image)
   menuBarIcon.setToolTip('MyCal')
   openApp = openWindow
+  drawnTitle = undefined
+  drawnMenu = undefined
   drawMenuBarIcon()
 }
