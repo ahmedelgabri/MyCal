@@ -155,6 +155,22 @@ export function fromICloud(property: (name: string) => string | undefined): Stor
 export const toICloud = (tag: BlockTag): [string, string][] =>
   Object.entries(storedTag(tag)).map(([field, value]) => [ICLOUD_PREFIX + field, value])
 
+const calIndices = new WeakMap<ReadonlySet<string>, { size: number; byHash: Map<string, string> }>()
+
+function indexFor(sourceIds: ReadonlySet<string>): Map<string, string> {
+  const cached = calIndices.get(sourceIds)
+  if (cached !== undefined && cached.size === sourceIds.size) return cached.byHash
+  const byHash = new Map<string, string>()
+  for (const sourceId of sourceIds) byHash.set(calOf(sourceId), sourceId)
+  calIndices.set(sourceIds, { size: sourceIds.size, byHash })
+  return byHash
+}
+
 /** The source ID whose hash is the tag's `cal`, among those this Mac knows. */
-export const resolveCal = (tag: BlockTag, sourceIds: Iterable<string>): string | undefined =>
-  [...sourceIds].find((sourceId) => calOf(sourceId) === tag.cal)
+export function resolveCal(tag: BlockTag, sourceIds: Iterable<string>): string | undefined {
+  if (sourceIds instanceof Set) return indexFor(sourceIds).get(tag.cal)
+  for (const sourceId of sourceIds) {
+    if (calOf(sourceId) === tag.cal) return sourceId
+  }
+  return undefined
+}

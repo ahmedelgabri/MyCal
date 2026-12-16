@@ -4,6 +4,7 @@ import type { StoreFailed } from '../shared/errors'
 import { BlockModeSchema, EventKeySchema, type BlockRef, type CalendarEvent, type EventKey } from '../shared/types'
 import { keyText } from './engine/record'
 import { makeJsonFile } from './json-file'
+import { makeValueCache } from './value-cache'
 
 const BlockLinkSchema = Schema.Struct({ source: EventKeySchema, target: EventKeySchema, mode: BlockModeSchema })
 export type BlockLink = typeof BlockLinkSchema.Type
@@ -17,8 +18,11 @@ export function annotateBlocks(events: CalendarEvent[], links: BlockLink[]): Cal
   const byTarget = new Map(links.toReversed().map((link) => [keyText(link.target), link]))
   const bySource = Map.groupBy([...byTarget.values()], (link) => keyText(link.source))
   return events.map((event) => {
-    const asTarget = byTarget.get(keyText(event))
-    const asSource = (bySource.get(keyText(event)) ?? []).map((l): BlockRef => ({ ...l.target, mode: l.mode }))
+    const key = keyText(event)
+    const asTarget = byTarget.get(key)
+    const sources = bySource.get(key)
+    if (!asTarget && !sources) return event
+    const asSource = (sources ?? []).map((l): BlockRef => ({ ...l.target, mode: l.mode }))
     return {
       ...event,
       ...(asTarget ? { blockOf: asTarget.source, editable: false } : {}),
@@ -48,12 +52,25 @@ export interface LinkStore {
 }
 
 export function createLinkStore(file: string): LinkStore {
-  const { read, update } = makeJsonFile(file, Schema.mutable(Schema.Array(BlockLinkSchema)), [])
+  const onDisk = makeJsonFile(file, Schema.mutable(Schema.Array(BlockLinkSchema)), [])
+  // Kept in memory after the first read so `asShown` never re-reads `blocks.json` on every view load.
+  const cache = makeValueCache(onDisk.read)
+
+  const update = (change: (current: BlockLink[]) => BlockLink[]): Effect.Effect<void, StoreFailed> =>
+    Effect.suspend(() => {
+      let next: BlockLink[] | undefined
+      return onDisk
+        .update((current) => {
+          next = change(current)
+          return next
+        })
+        .pipe(Effect.tap(() => (next === undefined ? cache.invalidate : cache.set(next))))
+    })
 
   return {
-    list: () => read,
+    list: () => cache.get,
     add: (link) => update((links) => [...links, link]),
-    forSource: (source) => read.pipe(Effect.map((links) => links.filter((l) => sameKey(l.source, source)))),
+    forSource: (source) => cache.get.pipe(Effect.map((links) => links.filter((l) => sameKey(l.source, source)))),
     removeEvent: (key, keep = []) => {
       const kept = (l: BlockLink): boolean => keep.some((target) => sameKey(l.target, target))
       return update((links) => links.filter((l) => kept(l) || (!sameKey(l.source, key) && !sameKey(l.target, key))))

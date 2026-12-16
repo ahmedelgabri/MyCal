@@ -4,6 +4,7 @@ import type { SqlError } from 'effect/sql/SqlError'
 
 import type { StoreFailed } from '../../shared/errors'
 import type { EventKey } from '../../shared/types'
+import { makeValueCache } from '../value-cache'
 import { TagSchema } from './tag'
 
 const known = {
@@ -78,6 +79,8 @@ export interface BlockStore {
   records: NamedRows
   /** The blocks the stored events show: each event with a MyCal tag, as stored. */
   tagged: () => Effect.Effect<{ key: EventKey; tag: Record<string, string>; revision?: string }[], StoreFailed>
+  /** Clears cached rows for an account whose tables were pruned in SQLite. */
+  invalidateCache: Effect.Effect<void>
 }
 
 export const blockTables = (sql: SqlClient.SqlClient): Effect.Effect<void, SqlError> =>
@@ -102,51 +105,79 @@ const TaggedRow = Schema.Struct({
   revision: Schema.NullOr(Schema.String),
 })
 
+const decodeDataRows = Schema.decodeUnknownEffect(Schema.Array(DataRow))
+const decodeNamedRows = Schema.decodeUnknownEffect(Schema.Array(NamedRow))
+const decodeTaggedRow = Schema.decodeUnknownOption(TaggedRow)
+
 const named = (
   effect: Effect.Effect<ReadonlyArray<unknown>, SqlError>,
 ): Effect.Effect<ReadonlyArray<typeof NamedRow.Type>, SqlError> =>
-  effect.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(NamedRow))), Effect.orDie)
+  effect.pipe(Effect.flatMap(decodeNamedRows), Effect.orDie)
 
 /** A row MyCal cannot read is left out and noted; the engine then treats that block as unknown. */
-const decoded = <A>(what: string, schema: Schema.Codec<A, unknown>, data: string): Effect.Effect<A | null> => {
-  const value = Schema.decodeUnknownOption(Schema.fromJsonString(schema))(data)
+const decodedWith = <A>(
+  what: string,
+  decode: (input: unknown) => Option.Option<A>,
+  data: string,
+): Effect.Effect<A | null> => {
+  const value = decode(data)
   return Option.isSome(value)
     ? Effect.succeed(value.value)
     : Effect.as(Effect.logWarning(`Store: kept ${what} that MyCal cannot read`), null)
 }
 
+const cacheKey = ({ sourceId, id }: EventKey): string => `${sourceId}\0${id}`
+
 export function blockStoreOn(
   sql: SqlClient.SqlClient,
   stored: <A>(effect: Effect.Effect<A, SqlError>) => Effect.Effect<A, StoreFailed>,
 ): BlockStore {
+  const invalidators: Effect.Effect<void>[] = []
   const keyed = <A>(table: string, what: string, schema: Schema.Codec<A, unknown>): KeyedRows<A> => {
-    const encode = Schema.encodeSync(Schema.fromJsonString(schema))
-    const rows = (
-      effect: Effect.Effect<ReadonlyArray<unknown>, SqlError>,
-    ): Effect.Effect<{ key: EventKey; value: A }[], SqlError> =>
-      effect.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(DataRow))),
-        Effect.orDie,
-        Effect.flatMap(
-          Effect.forEach(({ sourceId, id, data }) =>
-            Effect.map(decoded(what, schema, data), (value) =>
-              value === null ? [] : [{ key: { sourceId, id }, value }],
+    const jsonSchema = Schema.fromJsonString(schema)
+    const encode = Schema.encodeSync(jsonSchema)
+    const decode = Schema.decodeUnknownOption(jsonSchema)
+    const cache = makeValueCache(
+      stored(
+        sql`SELECT source_id AS sourceId, id, data FROM ${sql(table)} ORDER BY rowid`.pipe(
+          Effect.flatMap(decodeDataRows),
+          Effect.orDie,
+          Effect.flatMap((rawRows) =>
+            Effect.forEach(rawRows, ({ sourceId, id, data }) =>
+              Effect.map(decodedWith(what, decode, data), (value) =>
+                value === null ? null : { key: { sourceId, id }, value },
+              ),
             ),
           ),
+          Effect.map((entries) => {
+            const map = new Map<string, { key: EventKey; value: A }>()
+            for (const entry of entries) {
+              if (entry !== null) map.set(cacheKey(entry.key), entry)
+            }
+            return map
+          }),
         ),
-        Effect.map((found) => found.flat()),
-      )
+      ),
+    )
+    invalidators.push(cache.invalidate)
+
     return {
-      get: ({ sourceId, id }) =>
-        stored(
-          rows(
-            sql`SELECT source_id AS sourceId, id, data FROM ${sql(table)} WHERE source_id = ${sourceId} AND id = ${id}`,
-          ).pipe(Effect.map((found) => found[0]?.value ?? null)),
+      get: (key) => cache.get.pipe(Effect.map((map) => map.get(cacheKey(key))?.value ?? null)),
+      all: () => cache.get.pipe(Effect.map((map) => [...map.values()])),
+      put: (key, value) =>
+        stored(sql`INSERT OR REPLACE INTO ${sql(table)} VALUES (${key.sourceId}, ${key.id}, ${encode(value)})`).pipe(
+          Effect.tap(() => cache.update((map) => new Map([...map, [cacheKey(key), { key, value }]]))),
         ),
-      all: () => stored(rows(sql`SELECT source_id AS sourceId, id, data FROM ${sql(table)} ORDER BY rowid`)),
-      put: ({ sourceId, id }, value) =>
-        stored(sql`INSERT OR REPLACE INTO ${sql(table)} VALUES (${sourceId}, ${id}, ${encode(value)})`),
-      drop: ({ sourceId, id }) => stored(sql`DELETE FROM ${sql(table)} WHERE source_id = ${sourceId} AND id = ${id}`),
+      drop: (key) =>
+        stored(sql`DELETE FROM ${sql(table)} WHERE source_id = ${key.sourceId} AND id = ${key.id}`).pipe(
+          Effect.tap(() =>
+            cache.update((map) => {
+              const next = new Map(map)
+              next.delete(cacheKey(key))
+              return next
+            }),
+          ),
+        ),
     }
   }
 
@@ -157,7 +188,11 @@ export function blockStoreOn(
       get: (name, schema) =>
         stored(
           named(sql`SELECT name, data FROM block_records WHERE name = ${name}`).pipe(
-            Effect.flatMap(([row]) => (row === undefined ? Effect.succeed(null) : decoded(name, schema, row.data))),
+            Effect.flatMap(([row]) =>
+              row === undefined
+                ? Effect.succeed(null)
+                : decodedWith(name, Schema.decodeUnknownOption(Schema.fromJsonString(schema)), row.data),
+            ),
           ),
         ),
       put: (name, schema, value) =>
@@ -173,7 +208,7 @@ export function blockStoreOn(
             WHERE json_extract(data, '$.tag') IS NOT NULL`.pipe(
           Effect.flatMap(
             Effect.forEach((raw) => {
-              const row = Schema.decodeUnknownOption(TaggedRow)(raw)
+              const row = decodeTaggedRow(raw)
               if (Option.isNone(row)) {
                 return Effect.as(Effect.logWarning('Store: skipped a tagged event whose tag MyCal cannot read'), [])
               }
@@ -190,5 +225,6 @@ export function blockStoreOn(
           Effect.map((found) => found.flat()),
         ),
       ),
+    invalidateCache: Effect.all(invalidators, { discard: true }),
   }
 }

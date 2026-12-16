@@ -383,8 +383,10 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
     )
   })
 
+  const blocks = blockStoreOn(sql, stored)
+
   return {
-    blocks: blockStoreOn(sql, stored),
+    blocks,
     cachedEvent: (sourceId, id) =>
       stored(
         sql`SELECT rowid, data AS event FROM events WHERE source_id = ${sourceId} AND id = ${id}`.pipe(
@@ -708,7 +710,7 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
             { discard: true },
           ),
         ),
-      ),
+      ).pipe(Effect.tap(() => blocks.invalidateCache)),
   }
 }
 

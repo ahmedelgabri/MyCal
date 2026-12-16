@@ -11,23 +11,27 @@ const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException | u
 /** There is no file yet: the caller starts from nothing. */
 class NoFile extends Data.TaggedError('NoFile') {}
 
-/**
- * A JSON file as `schema` reads it, or none when there is no file. One MyCal cannot read, or of another
- * shape, is StoreFailed.
- */
-export const readJson = <A>(file: string, schema: Schema.Decoder<A>): Effect.Effect<Option.Option<A>, StoreFailed> =>
+const readJsonWith = <A>(
+  file: string,
+  decode: (input: unknown) => Effect.Effect<A, Schema.SchemaError>,
+): Effect.Effect<Option.Option<A>, StoreFailed> =>
   Effect.tryPromise({
     try: async () => fs.readFile(file, 'utf8'),
     catch: (error) => (missing(error) ? new NoFile() : new StoreFailed({ file, message: errorMessage(error) })),
   }).pipe(
     Effect.flatMap((text) =>
-      Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(text).pipe(
-        Effect.mapError((error) => new StoreFailed({ file, message: errorMessage(error) })),
-      ),
+      decode(text).pipe(Effect.mapError((error) => new StoreFailed({ file, message: errorMessage(error) }))),
     ),
     Effect.map(Option.some),
     Effect.catchTag('NoFile', () => Effect.succeedNone),
   )
+
+/**
+ * A JSON file as `schema` reads it, or none when there is no file. One MyCal cannot read, or of another
+ * shape, is StoreFailed.
+ */
+export const readJson = <A>(file: string, schema: Schema.Decoder<A>): Effect.Effect<Option.Option<A>, StoreFailed> =>
+  readJsonWith(file, Schema.decodeUnknownEffect(Schema.fromJsonString(schema)))
 
 /** Writes `value` as JSON atomically, creating parent folders when needed. `mode` sets who may read it. */
 export const writeJson = (file: string, value: unknown, mode?: number): Effect.Effect<void, StoreFailed> =>
@@ -52,8 +56,9 @@ export interface JsonFile<T> {
 export function makeJsonFile<T>(file: string, schema: Schema.Decoder<T>, empty: T, mode?: number): JsonFile<T> {
   // One change at a time: a change reads what the one before it wrote.
   const lock = Semaphore.makeUnsafe(1)
+  const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(schema))
 
-  const read = readJson(file, schema).pipe(Effect.map(Option.getOrElse(() => empty)))
+  const read = readJsonWith(file, decode).pipe(Effect.map(Option.getOrElse(() => empty)))
 
   return {
     read,

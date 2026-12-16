@@ -20,6 +20,7 @@ import {
 } from '../shared/types'
 import { SeriesMoveSchema } from './providers/types'
 import { errorMessage } from './settle'
+import { makeValueCache } from './value-cache'
 
 const iCloudJournal = Schema.optional(
   Schema.Struct({
@@ -227,6 +228,13 @@ type Sent = 'settled' | 'offline' | 'waits' | 'recorded'
  * An account that is signed out or that Google cannot serve now keeps its writes; other accounts' go ahead.
  */
 export function createWriteQueue<E>({ store, perform, onSettled, onRefused }: QueueDeps<E>): WriteQueue {
+  const cache = makeValueCache(store.pendingWrites())
+  const readQueued = cache.get
+  const removeWrite = (key: number): Effect.Effect<void, StoreFailed> =>
+    store.removePendingWrite(key).pipe(Effect.tap(() => cache.invalidate))
+  const replaceWrite = (key: number, write: PendingWrite): Effect.Effect<void, StoreFailed> =>
+    store.replacePendingWrite(key, write).pipe(Effect.tap(() => cache.invalidate))
+
   const send = ({ key, write }: QueuedWrite): Effect.Effect<Sent, StoreFailed> => {
     // `keep` runs in the middle of a request, which goes on only once the write is stored. A store that
     // fails then ends the request, as a throw did.
@@ -234,7 +242,7 @@ export function createWriteQueue<E>({ store, perform, onSettled, onRefused }: Qu
       write.kind === 'delete' && (write.uid === undefined || (write.icloud ?? write).uid !== write.uid)
         ? // Queued by a version that did not keep the UID, or that queued a journal for another event.
           Effect.fail(unidentified())
-        : perform(write, (kept) => store.replacePendingWrite(key, kept).pipe(Effect.orDie))
+        : perform(write, (kept) => replaceWrite(key, kept).pipe(Effect.orDie))
     return sent.pipe(
       Effect.as<Sent>('settled'),
       // Whatever went wrong on the way, a throw as well, decides what happens to the write.
@@ -246,7 +254,7 @@ export function createWriteQueue<E>({ store, perform, onSettled, onRefused }: Qu
             error instanceof ApiError && error.status === 0
               ? `“${titleOf(write)}”: ${error.message}`
               : `${describeWrite(write)}: ${errorMessage(error)}`
-          return store.replacePendingWrite(key, { ...write, icloud: { ...write.icloud, failure } }).pipe(
+          return replaceWrite(key, { ...write, icloud: { ...write.icloud, failure } }).pipe(
             Effect.tap(() => Effect.sync(onSettled)),
             Effect.as('recorded' as const),
           )
@@ -269,7 +277,7 @@ export function createWriteQueue<E>({ store, perform, onSettled, onRefused }: Qu
     // Accounts that cannot take a write now. Their writes wait, in order, and the others go ahead.
     const waiting = new Set<string>()
     for (;;) {
-      const next = (yield* store.pendingWrites()).find(
+      const next = (yield* readQueued).find(
         ({ write }) => write.icloud?.failure === undefined && !waiting.has(accountOf(write)),
       )
       if (!next) return
@@ -277,7 +285,7 @@ export function createWriteQueue<E>({ store, perform, onSettled, onRefused }: Qu
       if (sent === 'offline') return
       if (sent === 'waits') waiting.add(accountOf(next.write))
       if (sent === 'settled') {
-        yield* store.removePendingWrite(next.key)
+        yield* removeWrite(next.key)
         onSettled()
       }
     }
@@ -305,23 +313,25 @@ export function createWriteQueue<E>({ store, perform, onSettled, onRefused }: Qu
   return {
     add: (write) =>
       belongsToICloud(write) === (write.icloud !== undefined)
-        ? store.addPendingWrite(write).pipe(Effect.andThen(Effect.forkDetach(drain)), Effect.asVoid)
+        ? store.addPendingWrite(write).pipe(
+            Effect.tap(() => cache.invalidate),
+            Effect.andThen(Effect.forkDetach(drain)),
+            Effect.asVoid,
+          )
         : Effect.fail(new NotSupported({ message: 'This change cannot be queued.' })),
     drain,
     pending: () =>
-      store
-        .pendingWrites()
-        .pipe(
-          Effect.map((queued) =>
-            queued
-              .map(({ write }) => write)
-              .filter((write) =>
-                belongsToICloud(write) ? write.icloud !== undefined && write.icloud.failure === undefined : true,
-              ),
-          ),
+      readQueued.pipe(
+        Effect.map((queued) =>
+          queued
+            .map(({ write }) => write)
+            .filter((write) =>
+              belongsToICloud(write) ? write.icloud !== undefined && write.icloud.failure === undefined : true,
+            ),
         ),
+      ),
     issues: () =>
-      store.pendingWrites().pipe(
+      readQueued.pipe(
         Effect.map((queued) =>
           queued.flatMap(({ key, write }) => {
             const message = write.icloud?.failure
@@ -330,21 +340,19 @@ export function createWriteQueue<E>({ store, perform, onSettled, onRefused }: Qu
         ),
       ),
     dismissIssue: (key) =>
-      store
-        .pendingWrites()
-        .pipe(
-          Effect.flatMap((queued) =>
-            queued.some((row) => row.key === key && row.write.icloud?.failure !== undefined)
-              ? store.removePendingWrite(key).pipe(Effect.tap(() => Effect.sync(onSettled)))
-              : Effect.void,
-          ),
+      readQueued.pipe(
+        Effect.flatMap((queued) =>
+          queued.some((row) => row.key === key && row.write.icloud?.failure !== undefined)
+            ? removeWrite(key).pipe(Effect.tap(() => Effect.sync(onSettled)))
+            : Effect.void,
         ),
+      ),
     forget: (accountId) =>
-      store.pendingWrites().pipe(
+      readQueued.pipe(
         Effect.flatMap((queued) =>
           Effect.forEach(
             queued.filter(({ write }) => accountOf(write) === accountId),
-            ({ key }) => store.removePendingWrite(key),
+            ({ key }) => removeWrite(key),
             { discard: true },
           ),
         ),

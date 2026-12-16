@@ -9,6 +9,7 @@ import { GoogleClientSchema, type GoogleClient, type GoogleClientStatus } from '
 import type { Codec } from './accounts/store'
 import { readJson } from './json-file'
 import { errorMessage } from './settle'
+import { makeValueCache } from './value-cache'
 
 /**
  * The OAuth client MyCal signs in to Google with. A build can carry one (from `.env.local`), and anyone
@@ -23,27 +24,30 @@ export interface GoogleClientStore {
   save: (client: GoogleClient | null) => Effect.Effect<void, StoreFailed | KeychainFailed | InvalidInput>
 }
 
+const SecretFileSchema = Schema.Struct({ secret: Schema.String })
+const decodeGoogleClient = Schema.decodeUnknownEffect(Schema.fromJsonString(GoogleClientSchema))
+
 export function createGoogleClientStore(
   file: string,
   { encrypt, decrypt }: Codec,
   builtIn: GoogleClient | null,
 ): GoogleClientStore {
   const failed = (error: unknown): StoreFailed => new StoreFailed({ file, message: errorMessage(error) })
-
-  const saved: Effect.Effect<GoogleClient | null, StoreFailed | KeychainFailed> = Effect.gen(function* () {
-    const stored = yield* readJson(file, Schema.Struct({ secret: Schema.String }))
-    if (Option.isNone(stored)) return null
-    const { plain } = yield* decrypt(stored.value.secret)
-    return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(GoogleClientSchema))(plain).pipe(
-      Effect.mapError((error) => failed(error)),
-    )
-  }).pipe(Effect.withSpan('googleclient.saved'))
+  // Cached after first Keychain decrypt so token refreshes do not re-read disk and Keychain each time.
+  const cache = makeValueCache(
+    Effect.gen(function* () {
+      const stored = yield* readJson(file, SecretFileSchema)
+      if (Option.isNone(stored)) return null
+      const { plain } = yield* decrypt(stored.value.secret)
+      return yield* decodeGoogleClient(plain).pipe(Effect.mapError((error) => failed(error)))
+    }).pipe(Effect.withSpan('googleclient.saved')),
+  )
 
   return {
-    current: () => saved.pipe(Effect.map((own) => own ?? builtIn)),
+    current: () => cache.get.pipe(Effect.map((own) => own ?? builtIn)),
 
     status: () =>
-      saved.pipe(
+      cache.get.pipe(
         Effect.map((own): GoogleClientStatus => {
           if (own) return { source: 'saved', clientId: own.id }
           return builtIn ? { source: 'built-in', clientId: '' } : { source: 'none', clientId: '' }
@@ -51,18 +55,23 @@ export function createGoogleClientStore(
       ),
 
     save: Effect.fn('googleclient.save')(function* (client) {
-      if (client === null)
-        return yield* Effect.tryPromise({ try: async () => fs.rm(file, { force: true }), catch: failed })
+      if (client === null) {
+        yield* Effect.tryPromise({ try: async () => fs.rm(file, { force: true }), catch: failed })
+        yield* cache.set(null)
+        return
+      }
       if (!hasText(client.id) || !hasText(client.secret))
         return yield* new InvalidInput({ message: 'Enter both the client ID and the secret.' })
-      const secret = yield* encrypt(JSON.stringify({ id: client.id.trim(), secret: client.secret.trim() }))
-      return yield* Effect.tryPromise({
+      const trimmed: GoogleClient = { id: client.id.trim(), secret: client.secret.trim() }
+      const secret = yield* encrypt(JSON.stringify(trimmed))
+      yield* Effect.tryPromise({
         try: async () => {
           await fs.mkdir(path.dirname(file), { recursive: true })
           await fs.writeFile(file, JSON.stringify({ secret }), { mode: 0o600 })
         },
         catch: failed,
       })
+      yield* cache.set(trimmed)
     }),
   }
 }

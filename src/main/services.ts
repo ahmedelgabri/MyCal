@@ -191,8 +191,11 @@ const markStopped = (
 ): CalendarEvent[] => {
   const byKey = new Map(before.map((event) => [keyText(event), event]))
   return marked.map((event) => {
-    const blockStopped = event.blockOf && stopped.get(keyText(event))
-    const organizer = blockStopped === 'changed' && byKey.get(keyText(event))?.editable === true
+    const key = keyText(event)
+    const blockStopped = event.blockOf && stopped.get(key)
+    const hasStoppedRef = event.blocks?.some((ref) => stopped.has(keyText(ref))) ?? false
+    if (!blockStopped && !hasStoppedRef) return event
+    const organizer = blockStopped === 'changed' && byKey.get(key)?.editable === true
     const deletable = blockStopped === 'changed' ? (event.deletable ?? organizer) : undefined
     const blocks = event.blocks?.map((ref) => {
       const why = stopped.get(keyText(ref))
@@ -219,7 +222,9 @@ export const asShown = Effect.fn('services.asShown')(function* (
   events: CalendarEvent[],
 ): Effect.fn.Return<CalendarEvent[], StoreFailed> {
   const shown = withPendingWrites(events, yield* writes.pending())
-  const { links: tagged, stopped } = yield* engine.shown(shown)
-  const marked = annotateBlocks(shown, [...(yield* links.list()), ...tagged])
+  const [{ links: tagged, stopped }, savedLinks] = yield* Effect.all([engine.shown(shown), links.list()], {
+    concurrency: 'unbounded',
+  })
+  const marked = annotateBlocks(shown, [...savedLinks, ...tagged])
   return stopped.size === 0 ? marked : markStopped(shown, marked, stopped)
 })
