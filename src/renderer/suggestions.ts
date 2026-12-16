@@ -8,7 +8,8 @@ import type { LocationQuery } from './kit/forms/EventForm'
 import { savedSettings } from './settings'
 
 // One function each for as long as the window lives, so a search runs again only when the text changes.
-const searchContacts = (text: string): Effect.Effect<Contact[], RequestFailed> => calendar.searchContacts(text)
+const searchContacts = (text: string): Effect.Effect<Contact[], RequestFailed> =>
+  text.trim() === '' ? Effect.succeed([]) : calendar.searchContacts(text)
 
 /** What `search` answers for the query, kept up to date as the query changes. */
 function useSearch<Q, T, E>(search: (query: Q) => Effect.Effect<T[], E>, query: Q): T[] {
@@ -37,7 +38,8 @@ function useSearch<Q, T, E>(search: (query: Q) => Effect.Effect<T[], E>, query: 
  */
 export const useContactSuggestions = (text: string): Contact[] => useSearch(searchContacts, text)
 
-const searchPeople = (text: string): Effect.Effect<Contact[], RequestFailed> => calendar.searchPeople(text)
+const searchPeople = (text: string): Effect.Effect<Contact[], RequestFailed> =>
+  text.trim() === '' ? Effect.succeed([]) : calendar.searchPeople(text)
 
 /** People that match the text whose calendar MyCal can show: suggestions to look up another person. */
 export const usePeopleSuggestions = (text: string): Contact[] => useSearch(searchPeople, text)

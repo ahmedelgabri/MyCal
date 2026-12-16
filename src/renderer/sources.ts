@@ -180,6 +180,7 @@ export function createSources(): Sources {
       return unordered().toSorted((a, b) => (rank.get(a.sourceId) ?? -1) - (rank.get(b.sourceId) ?? -1))
     }),
   )
+  let lastWrittenColors = JSON.stringify(cachedColors)
   const colorMapAtom = Atom.keepAlive(
     Atom.make((get) => {
       // Depend on all sources so updates refresh the map; feeds() and accountCalendars() fill palette fallbacks.
@@ -194,7 +195,11 @@ export function createSources(): Sources {
       }
       for (const c of accountCalendars()) map.set(c.id, c.color)
       if (feedsLoaded !== undefined || accountsLoaded !== undefined || macLoaded !== undefined) {
-        writeSetting(COLORS_KEY, JSON.stringify(Object.fromEntries(map)))
+        const serialized = JSON.stringify(Object.fromEntries(map))
+        if (serialized !== lastWrittenColors) {
+          lastWrittenColors = serialized
+          writeSetting(COLORS_KEY, serialized)
+        }
       }
       return map
     }),

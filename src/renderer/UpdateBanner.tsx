@@ -5,6 +5,7 @@ import { useState, type JSX } from 'react'
 
 import { versionAtom } from './app-version'
 import { calendar } from './calendar-api'
+import { nextFrame } from './dom-effects'
 import { Button, buttonClass } from './kit/Button'
 import { CopyButton } from './kit/CopyButton'
 import { Cross } from './kit/icons'
@@ -16,9 +17,18 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** The version the user said "Later" to; a release after it is told again. */
 const DISMISSED_KEY = 'update-dismissed'
 
-/** The newer release, looked for at once and then once a day, for as long as a banner reads it. */
+type UpdateInfo = NonNullable<Effect.Success<ReturnType<typeof calendar.checkForUpdate>>>
+
+/** The newer release, looked for after first paint and then once a day, for as long as a banner reads it. */
 const newerRelease = Atom.make(
-  Stream.fromEffectSchedule(calendar.checkForUpdate().pipe(Effect.orElseSucceed(() => null)), Schedule.spaced(DAY_MS)),
+  Stream.fromEffect(nextFrame).pipe(
+    Stream.flatMap(() =>
+      Stream.fromEffectSchedule(
+        calendar.checkForUpdate().pipe(Effect.orElseSucceed(() => null)),
+        Schedule.spaced(DAY_MS),
+      ),
+    ),
+  ),
 )
 
 /** One line above the calendar when a newer MyCal is out: where to get it, and how with Homebrew. */
@@ -31,9 +41,21 @@ export function UpdateBanner({ settings }: { settings: SettingsStore }): JSX.Ele
 function NewerRelease(): JSX.Element | null {
   const update = AsyncResult.getOrElse(useAtomValue(newerRelease), () => null)
   const [dismissed, setDismissed] = useState(() => readSetting(DISMISSED_KEY))
-  const current = AsyncResult.getOrElse(useAtomValue(versionAtom), () => '')
 
   if (!update || update.version === dismissed) return null
+  return (
+    <UpdateNotice
+      update={update}
+      onDismiss={() => {
+        writeSetting(DISMISSED_KEY, update.version)
+        setDismissed(update.version)
+      }}
+    />
+  )
+}
+
+function UpdateNotice({ update, onDismiss }: { update: UpdateInfo; onDismiss: () => void }): JSX.Element {
+  const current = AsyncResult.getOrElse(useAtomValue(versionAtom), () => '')
   const { command } = update
   return (
     <Banner
@@ -53,15 +75,7 @@ function NewerRelease(): JSX.Element | null {
           >
             Release notes
           </a>
-          <Button
-            size="icon-s"
-            look="quiet"
-            aria-label="Later"
-            onClick={() => {
-              writeSetting(DISMISSED_KEY, update.version)
-              setDismissed(update.version)
-            }}
-          >
+          <Button size="icon-s" look="quiet" aria-label="Later" onClick={onDismiss}>
             <Cross />
           </Button>
         </>

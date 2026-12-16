@@ -26,12 +26,10 @@ import {
   openICloudSetup,
   openMacRemovalNotice,
 } from './Dialogs'
-import { listen, nextFrame, promised, run } from './dom-effects'
+import { listen, nextFrame, promised, reported, run } from './dom-effects'
 import { canDelete, isChangedBlock } from './editing'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
-import { isDayFirst } from './go-to-date'
-import { spanOf } from './import-events'
 import type { MoveTo } from './kit/forms/MacRemovalNotice'
 import { createMiniMonthState } from './MiniMonth'
 import { addDays } from './panning'
@@ -72,23 +70,23 @@ const menuBarPrefs = (now: Settings): MenuBarPrefs => ({
 })
 
 /** Settings the main process acts on: the appearance, notifications and the app menu's keys. */
-function applyToMainProcess(): void {
+function applyToMainProcess(changed?: Partial<Settings>): void {
   const now = settings.get()
-  run(
-    Effect.all(
-      [
-        calendar.setAppearance(now.appearance),
-        calendar.setOpenAtLogin(now.openAtLogin),
-        calendar.setContactSuggestions(now.suggestGuests),
-        calendar.setWorkspaceRooms(now.workspaceRooms),
-        calendar.setFeedRefreshMinutes(now.feedRefreshMinutes),
-        calendar.setNotifications({ enabled: now.notifications, muted: now.mutedCalendars, use24Hour: now.use24Hour }),
-        calendar.setMenuBar(menuBarPrefs(now)),
-        calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(now.shortcuts))),
-      ],
-      { concurrency: 'unbounded', discard: true },
-    ),
-  )
+  const has = (...keys: (keyof Settings)[]): boolean => changed === undefined || keys.some((key) => key in changed)
+  const calls: Effect.Effect<unknown, RequestFailed>[] = []
+  if (has('appearance')) calls.push(calendar.setAppearance(now.appearance))
+  if (has('openAtLogin')) calls.push(calendar.setOpenAtLogin(now.openAtLogin))
+  if (has('suggestGuests')) calls.push(calendar.setContactSuggestions(now.suggestGuests))
+  if (has('workspaceRooms')) calls.push(calendar.setWorkspaceRooms(now.workspaceRooms))
+  if (has('feedRefreshMinutes')) calls.push(calendar.setFeedRefreshMinutes(now.feedRefreshMinutes))
+  if (has('notifications', 'mutedCalendars', 'use24Hour'))
+    calls.push(
+      calendar.setNotifications({ enabled: now.notifications, muted: now.mutedCalendars, use24Hour: now.use24Hour }),
+    )
+  if (has('menuBarHidden', 'menuBarAllDay', 'menuBarDays', 'use24Hour'))
+    calls.push(calendar.setMenuBar(menuBarPrefs(now)))
+  if (has('shortcuts')) calls.push(calendar.setMenuShortcuts(menuShortcuts(resolveShortcuts(now.shortcuts))))
+  if (calls.length > 0) run(Effect.all(calls, { concurrency: 'unbounded', discard: true }))
 }
 // Appearance affects dark/light colors immediately; the remaining main-process sync runs right after first paint.
 const initialAppearance = settings.get().appearance
@@ -149,7 +147,7 @@ const REDRAWS: Record<keyof Settings, boolean> = {
   shortcuts: false,
 }
 settings.onChange((_next, changed) => {
-  applyToMainProcess()
+  applyToMainProcess(changed)
   registry.set(sidebarPeeking, false)
   if ((Object.keys(changed) as (keyof Settings)[]).some((name) => REDRAWS[name])) view.applySettings()
 })
@@ -178,8 +176,11 @@ function showCommands(): void {
   const keys = resolveShortcuts(settings.get().shortcuts)
   const now = new Date()
   run(
-    Effect.tryPromise(async () => import('./CommandMenu')).pipe(
-      Effect.flatMap(({ openCommandMenu }) =>
+    Effect.all(
+      [Effect.tryPromise(async () => import('./CommandMenu')), Effect.tryPromise(async () => import('./go-to-date'))],
+      { concurrency: 'unbounded' },
+    ).pipe(
+      Effect.flatMap(([{ openCommandMenu }, { isDayFirst }]) =>
         openCommandMenu(
           {
             now,
@@ -646,15 +647,24 @@ registry.subscribe(sources.order, () => {
   view.redraw()
 })
 // The `mycal` command names and colors calendars as the sidebar does; the main process keeps the list.
+const queueCalendarList = runLatest()
 const sendCalendarList = (): void => {
-  run(
-    calendar.setCalendarList(
-      sources.calendars().map(({ sourceId, title, account, color }) => ({
-        sourceId,
-        title,
-        ...(account ? { account: account.name } : {}),
-        color,
-      })),
+  queueCalendarList(
+    Effect.yieldNow.pipe(
+      Effect.andThen(
+        Effect.suspend(() =>
+          reported(
+            calendar.setCalendarList(
+              sources.calendars().map(({ sourceId, title, account, color }) => ({
+                sourceId,
+                title,
+                ...(account ? { account: account.name } : {}),
+                color,
+              })),
+            ),
+          ).pipe(Effect.ignore),
+        ),
+      ),
     ),
   )
 }
@@ -714,6 +724,7 @@ function importFile(file: ImportFile, sourceId?: string): Effect.Effect<void, Ca
   if (file.events.length === 0) return told(`${file.name} has no events.`)
   if (!firstCalendar) return told('There is no calendar that MyCal can write to.')
   return Effect.gen(function* () {
+    const { spanOf } = yield* Effect.tryPromise(async () => import('./import-events')).pipe(Effect.orDie)
     const span = spanOf(file.events)
     // What MyCal holds says which events a calendar has already; without it every event counts as new.
     const known = yield* calendar.events(span.start.toISOString(), span.end.toISOString()).pipe(
@@ -934,46 +945,34 @@ const noticeMacRemoval = Effect.gen(function* () {
   if (to) yield* accountFlow(false, to)
 })
 
-// At cold start, accounts already load their stored events through the initial `events` IPC; redraw when the
-// calendar set is unchanged, and reload if calendars were added or removed while MyCal was closed.
+// At cold start, accounts already load their stored events through the initial `events` IPC; wait for all
+// three calendar lists together and coalesce into a single redraw/reload instead of 3 parallel reloads.
 const initialLoadCalendars = Effect.all(
   [
-    sources.loadMacCalendars.pipe(
-      Effect.andThen(
-        Effect.sync(() => {
-          if ((registry.get(macCalendarsAnswer)?.calendars.length ?? 0) > 0) view.reload()
-        }),
-      ),
-    ),
-    sources.seedAccounts.pipe(
-      Effect.ignore,
-      Effect.andThen(sources.loadAccounts),
-      Effect.andThen(
-        Effect.sync(() => {
-          const loadedIds = (registry.get(accountsAnswer)?.accounts ?? []).flatMap((a) => a.calendars.map((c) => c.id))
-          const cached = sources.cachedAccountCalendarIds
-          const unchanged = loadedIds.length === cached.size && loadedIds.every((id) => cached.has(id))
-          if (unchanged) view.redraw()
-          else view.reload()
-        }),
-      ),
-    ),
-    sources.loadFeeds.pipe(
-      Effect.andThen(
-        Effect.sync(() => {
-          if ((registry.get(feedsAnswer)?.length ?? 0) > 0) view.reload()
-        }),
-      ),
-    ),
+    sources.loadMacCalendars,
+    sources.seedAccounts.pipe(Effect.ignore, Effect.andThen(sources.loadAccounts)),
+    sources.loadFeeds,
   ],
   { concurrency: 'unbounded', discard: true },
+).pipe(
+  Effect.andThen(
+    Effect.sync(() => {
+      const hasMac = (registry.get(macCalendarsAnswer)?.calendars.length ?? 0) > 0
+      const hasFeeds = (registry.get(feedsAnswer)?.length ?? 0) > 0
+      const loadedIds = (registry.get(accountsAnswer)?.accounts ?? []).flatMap((a) => a.calendars.map((c) => c.id))
+      const cached = sources.cachedAccountCalendarIds
+      const accountsUnchanged = loadedIds.length === cached.size && loadedIds.every((id) => cached.has(id))
+      if (!hasMac && !hasFeeds && accountsUnchanged) view.redraw()
+      else view.reload()
+    }),
+  ),
 )
 
 run(
   Effect.gen(function* () {
     // Waited for at the end of the start: macOS may show its question, and the calendar loads meanwhile.
     const askedForMacContacts = yield* Effect.forkChild(askForMacContactsAgain)
-    yield* Effect.forkChild(nextFrame.pipe(Effect.andThen(Effect.sync(applyToMainProcess))))
+    yield* Effect.forkChild(nextFrame.pipe(Effect.andThen(Effect.sync(() => applyToMainProcess()))))
     yield* initialLoadCalendars
     // MyCal was opened with a file: the calendars it can go to are known now.
     yield* Effect.forkDetach(importing(calendar.takeImportFile()))
