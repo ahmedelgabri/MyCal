@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-import { Cause, Clock, Effect, Fiber, type Scope } from 'effect'
+import { Cache, Cause, Clock, Duration, Effect, Exit, Fiber, type Scope } from 'effect'
 
 import {
   ApiError,
@@ -74,21 +74,36 @@ export type FetchError = ApiError | Offline | BadAnswer | TimedOut
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 
+interface HttpValidators {
+  etag?: string
+  lastModified?: string
+}
+
+type ConditionalResult = { modified: false } | { modified: true; text: string; validators: HttpValidators }
+
 /**
- * The text at a feed's link. Follows redirects manually so every hop stays on https, and streams with a
- * byte limit so oversized responses stop early.
+ * Fetches a feed with optional HTTP conditional headers (`If-None-Match` / `If-Modified-Since`).
+ * Follows redirects manually so every hop stays on https, and streams with a byte limit.
  */
-export const fetchFeed = (url: URL): Effect.Effect<string, FetchError> => {
+const fetchFeedConditional = (url: URL, validators?: HttpValidators): Effect.Effect<ConditionalResult, FetchError> => {
   const step = Effect.fn('feeds.fetchStep')(function* (
     target: URL,
     redirects: number,
-  ): Effect.fn.Return<string, FetchError> {
+  ): Effect.fn.Return<ConditionalResult, FetchError> {
     if (redirects > MAX_REDIRECTS)
       return yield* new BadAnswer({ message: 'The calendar link redirected too many times.' })
+    const headers: Record<string, string> = { Accept: 'text/calendar' }
+    if (validators?.etag !== undefined) headers['If-None-Match'] = validators.etag
+    if (validators?.lastModified !== undefined) headers['If-Modified-Since'] = validators.lastModified
     const res = yield* Effect.tryPromise({
-      try: async (signal) => fetch(target, { headers: { Accept: 'text/calendar' }, redirect: 'manual', signal }),
+      try: async (signal) => fetch(target, { headers, redirect: 'manual', signal }),
       catch: (error) => new Offline({ message: errorMessage(error) }),
     })
+    if (res.status === 304) {
+      // oxlint-disable-next-line mycal/logged-ignore -- Releasing a 304 body has no effect if it fails.
+      yield* Effect.ignore(Effect.tryPromise(async () => res.body?.cancel()))
+      return { modified: false }
+    }
     if (REDIRECT_STATUSES.has(res.status)) {
       // oxlint-disable-next-line mycal/logged-ignore -- Releasing a redirect body has no effect if it fails.
       yield* Effect.ignore(Effect.tryPromise(async () => res.body?.cancel()))
@@ -106,11 +121,18 @@ export const fetchFeed = (url: URL): Effect.Effect<string, FetchError> => {
       yield* Effect.ignore(Effect.tryPromise(async () => res.body?.cancel()))
       return yield* new ApiError({ status: res.status, message: `The link answered ${res.status}.` })
     }
-    return yield* readCappedText(res, {
+    const text = yield* readCappedText(res, {
       maxBytes: MAX_BYTES,
       tooLarge: () => new BadAnswer({ message: 'The calendar at that link is too large.' }),
       interrupted: (error) => new Offline({ message: errorMessage(error) }),
     })
+    const etag = res.headers.get('etag') ?? undefined
+    const lastModified = res.headers.get('last-modified') ?? undefined
+    return {
+      modified: true,
+      text,
+      validators: { ...(etag === undefined ? {} : { etag }), ...(lastModified === undefined ? {} : { lastModified }) },
+    }
   })
   return step(url, 0).pipe(
     Effect.timeoutOrElse({
@@ -121,6 +143,19 @@ export const fetchFeed = (url: URL): Effect.Effect<string, FetchError> => {
     Effect.withSpan('feeds.fetchFeed'),
   )
 }
+
+/**
+ * The text at a feed's link. Follows redirects manually so every hop stays on https, and streams with a
+ * byte limit so oversized responses stop early.
+ */
+export const fetchFeed = (url: URL): Effect.Effect<string, FetchError> =>
+  fetchFeedConditional(url).pipe(
+    Effect.flatMap((result) =>
+      result.modified
+        ? Effect.succeed(result.text)
+        : Effect.fail(new BadAnswer({ message: 'Unexpected 304 response.' })),
+    ),
+  )
 
 /** Reads a feed's text, loading ical.js lazily so starts with no feeds never parse it. */
 const readFeed = (text: string): Effect.Effect<ParsedFeed, BadAnswer> =>
@@ -136,12 +171,17 @@ const NO_CONNECTION = "No connection to the calendar's link."
 /** A feed's link. One encrypted with a key from before is encrypted again with today's. */
 const linkOf =
   (store: EventStore, { encrypt, decrypt }: Codec) =>
-  (feed: FeedRow): Effect.Effect<URL, KeychainFailed | StoreFailed> =>
+  (sourceId: string, secretUrl: string): Effect.Effect<URL, KeychainFailed | StoreFailed> =>
     Effect.gen(function* () {
-      const { plain, stale } = yield* decrypt(feed.secretUrl)
-      if (stale) yield* store.updateFeed(feed.sourceId, { secretUrl: yield* encrypt(plain) })
+      const { plain, stale } = yield* decrypt(secretUrl)
+      if (stale) yield* store.updateFeed(sourceId, { secretUrl: yield* encrypt(plain) })
       return new URL(plain)
     }).pipe(Effect.withSpan('feeds.linkOf'))
+
+const urlCacheKey = (sourceId: string, secretUrl: string): string => `${sourceId}\0${secretUrl}`
+const parseCacheKey = (sourceId: string, fetchedAt: number): string => `${sourceId}\0${fetchedAt}`
+const cacheSuccess = <A, E>(exit: Exit.Exit<A, E>): Duration.Duration =>
+  Exit.isSuccess(exit) ? Duration.infinity : Duration.zero
 
 /** Fails when the calendar a change was for is gone. */
 const stillThere = (found: boolean): Effect.Effect<void, InvalidInput> =>
@@ -154,25 +194,31 @@ export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
   onEventsChanged,
   onFeedsChanged,
 }: Deps): Effect.fn.Return<FeedService, never, Scope.Scope> {
-  const urlOf = linkOf(store, codec)
-  // Reading a feed's text takes a moment for a large calendar, so each text is read once, until a fetch changes it.
-  const parsed = new Map<string, { fetchedAt: number; feed: ParsedFeed }>()
+  const decryptUrl = linkOf(store, codec)
+  // Cache decrypted URLs by encrypted blob so refreshes and relists avoid duplicate Keychain IPCs.
+  const urlCache = yield* Cache.makeWith(
+    (key: string) => {
+      const cut = key.indexOf('\0')
+      return decryptUrl(key.slice(0, cut), key.slice(cut + 1))
+    },
+    { capacity: 256, timeToLive: cacheSuccess },
+  )
+  const urlOf = (feed: FeedRow): Effect.Effect<URL, KeychainFailed | StoreFailed> =>
+    Cache.get(urlCache, urlCacheKey(feed.sourceId, feed.secretUrl))
+  // Reading a feed's text takes a moment for a large calendar: Cache coalesces concurrent parses safely.
+  const parsedCache = yield* Cache.makeWith(
+    (key: string) => {
+      const sourceId = key.slice(0, key.indexOf('\0'))
+      return store.feedText(sourceId).pipe(Effect.flatMap((text) => readFeed(text)))
+    },
+    { capacity: 64, timeToLive: cacheSuccess },
+  )
+  const httpValidators = new Map<string, HttpValidators>()
   const errors = new Map<string, string>()
   const removed = new Set<string>()
 
   const parsedOf = ({ sourceId, fetchedAt }: FeedRow): Effect.Effect<ParsedFeed, BadAnswer | StoreFailed> =>
-    Effect.suspend(() => {
-      const known = parsed.get(sourceId)
-      if (known?.fetchedAt === fetchedAt) return Effect.succeed(known.feed)
-      return store.feedText(sourceId).pipe(
-        Effect.flatMap((text) => readFeed(text)),
-        Effect.tap((feed) =>
-          Effect.sync(() => {
-            parsed.set(sourceId, { fetchedAt, feed })
-          }),
-        ),
-      )
-    })
+    Cache.get(parsedCache, parseCacheKey(sourceId, fetchedAt))
 
   // A link that cannot be read, for whatever reason, leaves the calendar listed with what went wrong.
   const shown = (feed: FeedRow): Effect.Effect<CalendarFeed> => {
@@ -195,19 +241,31 @@ export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
   /** Fetches one feed. Returns true if its text changed. A failure keeps the text from before. */
   const fetchAgain = (feed: FeedRow): Effect.Effect<boolean> =>
     Effect.gen(function* () {
-      const text = yield* fetchFeed(yield* urlOf(feed))
+      const result = yield* fetchFeedConditional(yield* urlOf(feed), httpValidators.get(feed.sourceId))
+      if (removed.has(feed.sourceId)) return false
+      if (!result.modified) {
+        errors.delete(feed.sourceId)
+        return false
+      }
+      const { text, validators } = result
+      httpValidators.set(feed.sourceId, validators)
+      const previous = yield* store.feedText(feed.sourceId)
+      if (text === previous && (yield* Cache.has(parsedCache, parseCacheKey(feed.sourceId, feed.fetchedAt)))) {
+        errors.delete(feed.sourceId)
+        return false
+      }
       // Not a calendar, such as a sign-in page: keep what is there and say so.
       const calendar = yield* readFeed(text)
       if (removed.has(feed.sourceId)) return false
       errors.delete(feed.sourceId)
-      if (text === (yield* store.feedText(feed.sourceId))) {
-        parsed.set(feed.sourceId, { fetchedAt: feed.fetchedAt, feed: calendar })
+      if (text === previous) {
+        yield* Cache.set(parsedCache, parseCacheKey(feed.sourceId, feed.fetchedAt), calendar)
         return false
       }
       // Only the text: the user may have renamed or removed the calendar while it was fetched.
       const fetchedAt = yield* Clock.currentTimeMillis
       const updated = yield* store.updateFeed(feed.sourceId, { text, fetchedAt })
-      if (updated) parsed.set(feed.sourceId, { fetchedAt, feed: calendar })
+      if (updated) yield* Cache.set(parsedCache, parseCacheKey(feed.sourceId, fetchedAt), calendar)
       return updated
     }).pipe(
       Effect.catchCause((cause) => {
@@ -251,20 +309,25 @@ export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
 
     add: Effect.fn('feeds.add')(function* (link, title) {
       const url = yield* feedUrl(link)
-      const text = yield* fetchFeed(url)
+      const result = yield* fetchFeedConditional(url)
+      if (!result.modified) return yield* new BadAnswer({ message: 'Unexpected 304 response.' })
+      const { text, validators } = result
       // Read before it is kept, also when the user gave a name: a text that is no calendar is refused here.
       const calendar = yield* readFeed(text)
       const fetchedAt = yield* Clock.currentTimeMillis
+      const secretUrl = yield* codec.encrypt(url.toString())
       const feed: StoredFeed = {
         sourceId: `ics:${randomUUID()}`,
         title: title.trim() || (calendar.name ?? url.host),
         color: null,
-        secretUrl: yield* codec.encrypt(url.toString()),
+        secretUrl,
         text,
         fetchedAt,
       }
       yield* store.saveFeed(feed)
-      parsed.set(feed.sourceId, { fetchedAt, feed: calendar })
+      yield* Cache.set(urlCache, urlCacheKey(feed.sourceId, secretUrl), url)
+      httpValidators.set(feed.sourceId, validators)
+      yield* Cache.set(parsedCache, parseCacheKey(feed.sourceId, fetchedAt), calendar)
       yield* relist
       return yield* shown(feed)
     }),
@@ -287,7 +350,7 @@ export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
         Effect.andThen(store.removeFeed(sourceId)),
         Effect.andThen(
           Effect.sync(() => {
-            parsed.delete(sourceId)
+            httpValidators.delete(sourceId)
             errors.delete(sourceId)
             listed = listed.filter((feed) => feed.id !== sourceId)
           }),
@@ -320,7 +383,7 @@ export const makeFeedService = Effect.fn('feeds.makeFeedService')(function* ({
 
     events: (range) =>
       store.feeds().pipe(
-        Effect.flatMap((feeds) => Effect.forEach(feeds, (feed) => eventsOf(feed, range))),
+        Effect.flatMap((feeds) => Effect.forEach(feeds, (feed) => eventsOf(feed, range), { concurrency: 'unbounded' })),
         Effect.map((events) => ({
           events: events.flat(),
           errors: [...errors].map(([sourceId, message]) => ({ sourceId, message })),

@@ -62,6 +62,63 @@ const safeHttpUrl = (raw: string | undefined): string | undefined => {
   return parsed.href
 }
 
+/** Event fields extracted once from a VEVENT, independent of `sourceId` and occurrence start/end. */
+interface EventTemplate {
+  uid: string
+  title: string
+  busy: boolean
+  location: string | undefined
+  description: string | undefined
+  url: string | undefined
+  guests: Guest[]
+  reminders: number[]
+}
+
+function templateOf(item: ICAL.Event): EventTemplate {
+  const text = (name: string): string | undefined => {
+    const value = item.component.getFirstPropertyValue(name)
+    return typeof value === 'string' && value !== '' ? value : undefined
+  }
+  return {
+    uid: item.uid,
+    title: text('summary') ?? '(no title)',
+    busy: text('transp')?.toUpperCase() !== 'TRANSPARENT',
+    location: text('location'),
+    description: text('description'),
+    url: safeHttpUrl(text('url')),
+    guests: guestsOf(item),
+    reminders: remindersOf(item),
+  }
+}
+
+function materialize(
+  tpl: EventTemplate,
+  times: { start: ICAL.Time; end: ICAL.Time },
+  sourceId: string,
+  recurring: boolean,
+): CalendarEvent {
+  const start = timeText(times.start)
+  return {
+    // A series has one UID; the start tells its occurrences apart.
+    id: recurring ? `${tpl.uid}_${start}` : tpl.uid,
+    uid: tpl.uid,
+    sourceId,
+    title: tpl.title,
+    start,
+    end: timeText(times.end),
+    allDay: times.start.isDate,
+    busy: tpl.busy,
+    recurring,
+    // A feed is a copy the calendar's owner publishes; nothing can be written back to it.
+    editable: false,
+    location: tpl.location,
+    description: tpl.description,
+    url: tpl.url,
+    ...(tpl.guests.length === 0 ? {} : { guests: tpl.guests }),
+    ...(tpl.reminders.length === 0 ? {} : { reminders: tpl.reminders }),
+  }
+}
+
 /** One event or one occurrence of a series, as MyCal shows it. `item` holds its texts; a changed occurrence has its own. */
 function toEvent(
   item: ICAL.Event,
@@ -69,36 +126,21 @@ function toEvent(
   sourceId: string,
   recurring: boolean,
 ): CalendarEvent {
-  const guests = guestsOf(item)
-  const reminders = remindersOf(item)
-  const text = (name: string): string | undefined => {
-    const value = item.component.getFirstPropertyValue(name)
-    return typeof value === 'string' && value !== '' ? value : undefined
-  }
-  const start = timeText(times.start)
-  return {
-    // A series has one UID; the start tells its occurrences apart.
-    id: recurring ? `${item.uid}_${start}` : item.uid,
-    uid: item.uid,
-    sourceId,
-    title: text('summary') ?? '(no title)',
-    start,
-    end: timeText(times.end),
-    allDay: times.start.isDate,
-    busy: text('transp')?.toUpperCase() !== 'TRANSPARENT',
-    recurring,
-    // A feed is a copy the calendar's owner publishes; nothing can be written back to it.
-    editable: false,
-    location: text('location'),
-    description: text('description'),
-    url: safeHttpUrl(text('url')),
-    ...(guests.length === 0 ? {} : { guests }),
-    ...(reminders.length === 0 ? {} : { reminders }),
-  }
+  return materialize(templateOf(item), times, sourceId, recurring)
 }
 
-const overlaps = (times: { start: ICAL.Time; end: ICAL.Time }, range: TimeRange): boolean =>
-  times.start.toJSDate() < range.end && times.end.toJSDate() > range.start
+interface IndexedSingle {
+  startMs: number
+  endMs: number
+  event: Omit<CalendarEvent, 'sourceId'>
+}
+
+interface IndexedSeries {
+  master: ICAL.Event
+  template: EventTemplate
+  durationMs: number
+  exceptions: { event: ICAL.Event; startMs: number; endMs: number }[]
+}
 
 export const isCancelled = (event: ICAL.Event): boolean =>
   String(event.component.getFirstPropertyValue('status') ?? '').toUpperCase() === 'CANCELLED'
@@ -149,36 +191,113 @@ export function readCalendar(text: string): ReadCalendar {
   return { name: typeof name === 'string' && name !== '' ? name : undefined, singles, series }
 }
 
-function addOccurrences(events: CalendarEvent[], master: ICAL.Event, sourceId: string, range: TimeRange): void {
-  if (isCancelled(master)) return
+/** Pad around a queried range when caching expanded recurring occurrences so nearby queries hit memory. */
+const CACHE_PAD_MS = 45 * 24 * 60 * 60 * 1000
+
+const timeMs = (time: ICAL.Time): number =>
+  time.zone === ICAL.Timezone.utcTimezone ? time.toUnixTime() * 1000 : time.toJSDate().getTime()
+
+function addOccurrences(events: IndexedSingle[], indexed: IndexedSeries, range: TimeRange): void {
+  const { master, template, durationMs, exceptions } = indexed
+  const rangeStart = range.start.getTime()
+  const rangeEnd = range.end.getTime()
   const visited = new Set<ICAL.Event>()
   const occurrences = master.iterator()
   for (let count = 0; count < MAX_OCCURRENCES; count += 1) {
     const next = occurrences.next() as ICAL.Time | null
-    if (!next || next.toJSDate() >= range.end) break
+    if (!next) break
+    const nextStart = timeMs(next)
+    if (nextStart >= rangeEnd) break
+    // Fast-forward past historical occurrences without allocating occurrence details; any exception moved into
+    // `range` from before `rangeStart` stays unvisited and is picked up by the exception loop below.
+    if (nextStart + durationMs <= rangeStart) continue
     const { item, startDate, endDate } = master.getOccurrenceDetails(next)
     if (item !== master) visited.add(item)
+    const startMs = timeMs(startDate)
+    const endMs = timeMs(endDate)
+    if (startMs >= rangeEnd || endMs <= rangeStart) continue
     const times = { start: startDate, end: endDate }
-    if (!isCancelled(item) && overlaps(times, range)) events.push(toEvent(item, times, sourceId, true))
+    if (item === master) {
+      const { sourceId: _, ...rest } = materialize(template, times, '', true)
+      events.push({ startMs, endMs, event: rest })
+      continue
+    }
+    if (!isCancelled(item)) {
+      const { sourceId: _, ...rest } = toEvent(item, times, '', true)
+      events.push({ startMs, endMs, event: rest })
+    }
   }
-  // An exception whose original RECURRENCE-ID falls after `range.end` can still be moved earlier into `range`.
-  for (const changed of Object.values(master.exceptions)) {
-    if (visited.has(changed) || isCancelled(changed)) continue
-    const times = { start: changed.startDate, end: changed.endDate }
-    if (overlaps(times, range)) events.push(toEvent(changed, times, sourceId, true))
+  // An exception whose original RECURRENCE-ID falls outside the walked range can still be moved into `range`.
+  for (const changed of exceptions) {
+    if (visited.has(changed.event)) continue
+    if (changed.startMs < rangeEnd && changed.endMs > rangeStart) {
+      const { sourceId: _, ...rest } = toEvent(
+        changed.event,
+        { start: changed.event.startDate, end: changed.event.endDate },
+        '',
+        true,
+      )
+      events.push({ startMs: changed.startMs, endMs: changed.endMs, event: rest })
+    }
   }
 }
 
 /** A calendar feed, read once; see `ParsedFeed`. */
 export function parseFeed(text: string): ParsedFeed {
   const { name, singles, series } = readCalendar(text)
+  // Pre-index non-recurring events into compact plain records so `eventsIn` avoids touching `ical.js` DOM.
+  const indexedSingles: IndexedSingle[] = singles
+    .filter((event) => !isCancelled(event))
+    .map((event) => {
+      const { sourceId: _, ...rest } = toEvent(event, { start: event.startDate, end: event.endDate }, '', false)
+      return {
+        startMs: timeMs(event.startDate),
+        endMs: timeMs(event.endDate),
+        event: rest,
+      }
+    })
+  const indexedSeries: IndexedSeries[] = series
+    .filter((master) => !isCancelled(master))
+    .map((master) => ({
+      master,
+      template: templateOf(master),
+      durationMs: Math.max(0, timeMs(master.endDate) - timeMs(master.startDate)),
+      exceptions: Object.values(master.exceptions)
+        .filter((changed) => !isCancelled(changed))
+        .map((changed) => ({
+          event: changed,
+          startMs: timeMs(changed.startDate),
+          endMs: timeMs(changed.endDate),
+        })),
+    }))
+  let seriesCache: { startMs: number; endMs: number; items: IndexedSingle[] } | undefined
+
+  const seriesEventsFor = (rangeStart: number, rangeEnd: number): IndexedSingle[] => {
+    if (indexedSeries.length === 0) return []
+    if (seriesCache !== undefined && seriesCache.startMs <= rangeStart && seriesCache.endMs >= rangeEnd) {
+      return seriesCache.items
+    }
+    const windowStart = rangeStart - CACHE_PAD_MS
+    const windowEnd = rangeEnd + CACHE_PAD_MS
+    const windowRange: TimeRange = { start: new Date(windowStart), end: new Date(windowEnd) }
+    const items: IndexedSingle[] = []
+    for (const indexed of indexedSeries) addOccurrences(items, indexed, windowRange)
+    seriesCache = { startMs: windowStart, endMs: windowEnd, items }
+    return items
+  }
+
   return {
     name,
     eventsIn(sourceId, range) {
-      const events = singles
-        .filter((event) => !isCancelled(event) && overlaps({ start: event.startDate, end: event.endDate }, range))
-        .map((event) => toEvent(event, { start: event.startDate, end: event.endDate }, sourceId, false))
-      for (const master of series) addOccurrences(events, master, sourceId, range)
+      const rangeStart = range.start.getTime()
+      const rangeEnd = range.end.getTime()
+      const events: CalendarEvent[] = []
+      for (const item of indexedSingles) {
+        if (item.startMs < rangeEnd && item.endMs > rangeStart) events.push({ ...item.event, sourceId })
+      }
+      for (const item of seriesEventsFor(rangeStart, rangeEnd)) {
+        if (item.startMs < rangeEnd && item.endMs > rangeStart) events.push({ ...item.event, sourceId })
+      }
       return events
     },
   }
