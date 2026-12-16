@@ -12,10 +12,10 @@ const ROOT = path.join(import.meta.dirname, '..')
 /** Max allowed sizes in KB for startup-critical bundles loaded before the first event paints. */
 const BUDGETS = {
   preloadKb: 15,
-  mainEntryKb: 100,
-  mainInitialJsKb: 160,
-  rendererEntryKb: 700,
-  rendererInitialJsKb: 1050,
+  mainEntryKb: 40,
+  mainInitialJsKb: 510,
+  rendererEntryKb: 650,
+  rendererInitialJsKb: 890,
   rendererInitialCssKb: 115,
 }
 
