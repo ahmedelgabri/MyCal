@@ -144,7 +144,10 @@ static const NSUInteger MostPlaces = 6;
 @interface MCPlaceSearch : NSObject <MKLocalSearchCompleterDelegate>
 @property(nonatomic, strong) MKLocalSearchCompleter *completer;
 @property(nonatomic) napi_threadsafe_function done;
+- (void)cancel;
 @end
+
+static MCPlaceSearch *activeSearch = nil;
 
 @implementation MCPlaceSearch
 
@@ -154,6 +157,17 @@ static const NSUInteger MostPlaces = 6;
   self.completer.resultTypes =
       MKLocalSearchCompleterResultTypeAddress | MKLocalSearchCompleterResultTypePointOfInterest;
   self.completer.queryFragment = text;
+}
+
+- (void)cancel {
+  if (self.done != NULL) {
+    napi_release_threadsafe_function(self.done, napi_tsfn_abort);
+    self.done = NULL;
+  }
+  [self.completer cancel];
+  self.completer.delegate = nil;
+  if (activeSearch == self) activeSearch = nil;
+  [running removeObject:self];
 }
 
 - (void)finish:(NSArray<MKLocalSearchCompletion *> *)results {
@@ -168,6 +182,7 @@ static const NSUInteger MostPlaces = 6;
   self.done = NULL;
   [self.completer cancel];
   self.completer.delegate = nil;
+  if (activeSearch == self) activeSearch = nil;
   [running removeObject:self];
 }
 
@@ -215,10 +230,13 @@ static napi_value Places(napi_env env, napi_callback_info info) {
   NSString *query = [[NSString alloc] initWithBytes:text length:length encoding:NSUTF8StringEncoding];
   free(text);
   napi_create_string_utf8(env, "places", NAPI_AUTO_LENGTH, &name);
+  // Cancel any prior in-flight completer so rapid typing never leaks or overlaps Apple Maps queries.
+  if (activeSearch != nil) [activeSearch cancel];
   MCPlaceSearch *search = [[MCPlaceSearch alloc] init];
   napi_threadsafe_function call;
   napi_create_threadsafe_function(env, args[1], NULL, name, 0, 1, NULL, NULL, NULL, CallPlaces, &call);
   search.done = call;
+  activeSearch = search;
   // As for a place: the completer answers on Electron's main run loop, and the set keeps it alive until then.
   if (running == nil) running = [NSMutableSet set];
   [running addObject:search];

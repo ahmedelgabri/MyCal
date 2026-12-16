@@ -290,15 +290,22 @@ func matchingContacts(_ request: ContactsRequest) throws -> [ContactInfo] {
     let text = request.text.lowercased()
     var starting: [ContactInfo] = []
     var containing: [ContactInfo] = []
-    try CNContactStore().enumerateContacts(with: fetch) { contact, _ in
+    try CNContactStore().enumerateContacts(with: fetch) { contact, stop in
         let person = [contact.givenName, contact.familyName].filter { !$0.isEmpty }.joined(separator: " ")
         let name = person.isEmpty ? contact.organizationName : person
+        let lowerName = name.lowercased()
+        let nameStarts = lowerName.hasPrefix(text)
+        let nameContains = !nameStarts && lowerName.contains(text)
         for address in contact.emailAddresses {
             let email = (address.value as String).lowercased()
             let found = ContactInfo(email: email, name: name.isEmpty ? nil : name)
-            if name.lowercased().hasPrefix(text) || email.hasPrefix(text) {
+            if nameStarts || email.hasPrefix(text) {
                 starting.append(found)
-            } else if name.lowercased().contains(text) || email.contains(text) {
+                if starting.count >= request.limit {
+                    stop.pointee = true
+                    return
+                }
+            } else if nameContains || email.contains(text) {
                 containing.append(found)
             }
         }
@@ -401,14 +408,9 @@ func eventInfo(_ event: EKEvent) -> EventInfo {
 }
 
 func run(_ arguments: [String]) async throws -> any Encodable {
-    let store = EKEventStore()
-
+    // Only instantiate EKEventStore for calendar commands so Contacts/status never establish a calaccessd XPC session.
     switch arguments.first {
     case "status":
-        return ["status": statusName(EKEventStore.authorizationStatus(for: .event))]
-
-    case "request-access":
-        _ = try await store.requestFullAccessToEvents()
         return ["status": statusName(EKEventStore.authorizationStatus(for: .event))]
 
     case "contacts-status":
@@ -421,6 +423,17 @@ func run(_ arguments: [String]) async throws -> any Encodable {
 
     case "contacts":
         return try matchingContacts(try readRequest(ContactsRequest.self))
+
+    default:
+        break
+    }
+
+    let store = EKEventStore()
+
+    switch arguments.first {
+    case "request-access":
+        _ = try await store.requestFullAccessToEvents()
+        return ["status": statusName(EKEventStore.authorizationStatus(for: .event))]
 
     case "calendars":
         try requireAccess()

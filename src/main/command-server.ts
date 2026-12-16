@@ -62,8 +62,16 @@ function localIso(ms: number): string {
   return `${day}T${time}${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`
 }
 
+const shortIds = new Map<string, string>()
+
 /** A calendar's ID in `mycal`: short to type, and the same at each start, as it comes from the source ID. */
-const shortId = (sourceId: string): string => digest(sourceId).slice(0, 10)
+const shortId = (sourceId: string): string => {
+  const known = shortIds.get(sourceId)
+  if (known !== undefined) return known
+  const computed = digest(sourceId).slice(0, 10)
+  shortIds.set(sourceId, computed)
+  return computed
+}
 
 /**
  * The source IDs of the calendars `ids` names, by short ID or by source ID; none when it names none, or
@@ -265,9 +273,14 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
     orElseLogged('Not opened: the socket for mycal', () => null),
   )
 
+  let savedCalendarsJson = ''
+
   return {
     setCalendars: Effect.fn('commandserver.setCalendars')(function* (next) {
       calendars = new Map(next.map((c) => [c.sourceId, c]))
+      const serialized = JSON.stringify(next)
+      if (serialized === savedCalendarsJson) return
+      savedCalendarsJson = serialized
       // The command still reads them until MyCal quits; the window sends them again at its next start.
       yield* saved
         .update(() => [...next])

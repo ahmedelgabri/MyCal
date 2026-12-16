@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
 
-import { Clock, Effect, Fiber, FiberHandle, Schedule, Schema, type Scope, Struct } from 'effect'
+import { Clock, Effect, Fiber, FiberHandle, Ref, Schedule, Schema, type Scope, Struct } from 'effect'
 
 import { HelperFailed, HelperTimedOut, type NotSupported } from '../../shared/errors'
 import { startMs } from '../../shared/event-time'
@@ -53,6 +53,20 @@ export const runHelper = (path: string, args: string[], input?: string): Effect.
     child.stdin?.end(input ?? '')
   })
 
+const helperDecoders = new WeakMap<
+  Schema.Decoder<unknown>,
+  (input: unknown) => Effect.Effect<unknown, Schema.SchemaError>
+>()
+
+const helperDecoderFor = <A>(schema: Schema.Decoder<A>): ((input: unknown) => Effect.Effect<A, Schema.SchemaError>) => {
+  let read = helperDecoders.get(schema)
+  if (read === undefined) {
+    read = Schema.decodeUnknownEffect(Schema.fromJsonString(schema))
+    helperDecoders.set(schema, read)
+  }
+  return read as (input: unknown) => Effect.Effect<A, Schema.SchemaError>
+}
+
 /** Runs the helper once and reads the JSON it prints, as `schema` reads it. */
 export const helperJson = <A>(
   path: string,
@@ -61,7 +75,7 @@ export const helperJson = <A>(
   input?: string,
 ): Effect.Effect<A, HelperFailed> => {
   const command = args[0] ?? ''
-  const read = Schema.decodeUnknownEffect(Schema.fromJsonString(schema))
+  const read = helperDecoderFor(schema)
   return runHelper(path, args, input).pipe(
     Effect.flatMap((out) =>
       read(out).pipe(
@@ -159,7 +173,6 @@ export function helperFields(fields: EventFields, previous?: EventFields): Helpe
 
 /** Asks macOS where this Mac is: MyCal's location module, or the fake helper in tests. See location.ts. */
 export interface Locator {
-  status: Effect.Effect<MacAccess, HelperError>
   /** The place when MyCal may know it. With `ask`, macOS shows its question the first time; without, it never does. */
   locate: (ask: boolean) => Effect.Effect<MacPlace, HelperError>
   /** Places and addresses Apple Maps has for the text. The text goes to Apple. */
@@ -297,6 +310,15 @@ export const makeEventKit = (
     eventKitIn(lifetime, helperPath, locator, restart, timeoutMs, placeTimeoutMs, accessCache),
   )
 
+const HelperEventsSchema = Schema.Array(HelperEventSchema)
+const HelperCalendarsSchema = Schema.Array(HelperCalendarSchema)
+const ContactsSchema = Schema.mutable(Schema.Array(ContactSchema))
+
+const eventRangeMs = (event: CalendarEvent): { start: number; end: number } => ({
+  start: Date.parse(event.allDay ? `${event.start}T00:00:00` : event.start),
+  end: Date.parse(event.allDay ? `${event.end}T00:00:00` : event.end),
+})
+
 function eventKitIn(
   lifetime: Scope.Scope,
   helperPath: string,
@@ -309,6 +331,15 @@ function eventKitIn(
   const supported = process.platform === 'darwin'
   let cachedAccess: MacAccess | undefined = supported ? accessCache?.initial : 'unsupported'
   let accessInFlight: Fiber.Fiber<MacAccess, HelperError> | undefined
+  // Cached EventKit ranges while `watch` is running, invalidated on EKEventStoreChanged or local writes.
+  const rangeCache = Ref.makeUnsafe<{
+    version: number
+    ranges: { start: number; end: number; events: CalendarEvent[] }[]
+  }>({
+    version: 0,
+    ranges: [],
+  })
+  const clearEventCache = Ref.update(rangeCache, ({ version }) => ({ version: version + 1, ranges: [] }))
 
   const call = <A>(
     schema: Schema.Decoder<A>,
@@ -358,7 +389,7 @@ function eventKitIn(
   const calendars = Effect.fn('eventkit.calendars')(function* (): Effect.fn.Return<MacCalendars, HelperError> {
     const current = yield* freshAccess()
     if (current !== 'granted') return { access: current, calendars: [] }
-    const list = yield* helper(Schema.Array(HelperCalendarSchema), 'calendars')
+    const list = yield* helper(HelperCalendarsSchema, 'calendars')
     return {
       access: current,
       calendars: list.map((c) => ({
@@ -377,7 +408,10 @@ function eventKitIn(
       // One edit in Calendar arrives as a burst of changes: each change starts the wait again, and the wait
       // ends with the run.
       const settle = yield* FiberHandle.makeRuntime<never>()
-      const changed = Effect.sleep(WATCH_SETTLE_MS).pipe(Effect.andThen(Effect.sync(onChange)))
+      const changed = clearEventCache.pipe(
+        Effect.andThen(Effect.sleep(WATCH_SETTLE_MS)),
+        Effect.andThen(Effect.sync(onChange)),
+      )
       const started = yield* Clock.currentTimeMillis
       yield* Effect.callback<void>((resume, signal) => {
         // The helper prints a line per change and stops when its input closes, which happens when MyCal quits.
@@ -386,7 +420,7 @@ function eventKitIn(
           settle(changed)
         })
         const stopped = (): void => {
-          resume(Effect.void)
+          resume(clearEventCache)
         }
         child.on('exit', stopped)
         child.on('error', stopped)
@@ -411,7 +445,7 @@ function eventKitIn(
           Effect.ensuring(
             Effect.sync(() => {
               watching = false
-            }),
+            }).pipe(Effect.andThen(clearEventCache)),
           ),
           Effect.forkIn(lifetime),
           Effect.asVoid,
@@ -419,15 +453,20 @@ function eventKitIn(
       }),
 
     requestAccess: Effect.fn('eventkit.requestAccess')(function* () {
+      yield* clearEventCache
       if (supported) yield* ask('request-access', StatusSchema)
       return yield* calendars()
     }),
 
     setCalendarColor: (sourceId, color) =>
-      write('set-color', Schema.Unknown, { calendarId: calendarIdOf(sourceId), color }).pipe(Effect.asVoid),
+      write('set-color', Schema.Unknown, { calendarId: calendarIdOf(sourceId), color }).pipe(
+        Effect.tap(() => clearEventCache),
+        Effect.asVoid,
+      ),
 
     createEvent: (sourceId, fields) =>
       write('create', HelperEventSchema, { calendarId: calendarIdOf(sourceId), fields: helperFields(fields) }).pipe(
+        Effect.tap(() => clearEventCache),
         Effect.map(normalizeMacEvent),
       ),
 
@@ -443,6 +482,7 @@ function eventKitIn(
             endShift: shift.end / 1000,
           }),
         ),
+        Effect.tap(() => clearEventCache),
         Effect.map((updated) => updated.id),
       ),
 
@@ -451,7 +491,10 @@ function eventKitIn(
         eventId: eventIdentifierOf(id),
         occurrenceStart,
         calendarId: calendarIdOf(targetSourceId),
-      }).pipe(Effect.map((moved) => moved.id)),
+      }).pipe(
+        Effect.tap(() => clearEventCache),
+        Effect.map((moved) => moved.id),
+      ),
 
     contactsAccess: (shouldAsk) => {
       if (!supported) return Effect.succeed('unsupported')
@@ -461,8 +504,6 @@ function eventKitIn(
 
     place: Effect.fn('eventkit.place')(function* (shouldAsk) {
       if (!supported) return { access: 'unsupported' as const }
-      const status = yield* locator.status.pipe(within('location-status', timeoutMs))
-      if (status !== 'granted' && !(shouldAsk && status === 'notDetermined')) return { access: status }
       return yield* locator.locate(shouldAsk).pipe(within('location', placeTimeoutMs))
     }),
 
@@ -481,7 +522,7 @@ function eventKitIn(
 
     // The text goes in through stdin, like event text, so it is not in the process list.
     searchContacts: (text, limit) =>
-      supported ? write('contacts', Schema.mutable(Schema.Array(ContactSchema)), { text, limit }) : Effect.succeed([]),
+      supported ? write('contacts', ContactsSchema, { text, limit }) : Effect.succeed([]),
 
     repeatOf: (id, occurrenceStart) =>
       helper(RuleSchema, 'rule', eventIdentifierOf(id), occurrenceStart).pipe(
@@ -489,18 +530,46 @@ function eventKitIn(
       ),
 
     deleteEvent: (id, occurrenceStart, scope) =>
-      write('delete', Schema.Unknown, { eventId: eventIdentifierOf(id), occurrenceStart, scope }).pipe(Effect.asVoid),
+      write('delete', Schema.Unknown, { eventId: eventIdentifierOf(id), occurrenceStart, scope }).pipe(
+        Effect.tap(() => clearEventCache),
+        Effect.asVoid,
+      ),
 
     events: (range) =>
       Effect.gen(function* () {
         if ((yield* access()) !== 'granted') return { events: [], errors: [] }
-        const events = yield* helper(
-          Schema.Array(HelperEventSchema),
-          'events',
-          range.start.toISOString(),
-          range.end.toISOString(),
-        )
-        return { events: events.map(normalizeMacEvent), errors: [] }
+        const start = range.start.getTime()
+        const end = range.end.getTime()
+        const snapshot = yield* Ref.get(rangeCache)
+        if (watching) {
+          const hit = snapshot.ranges.find((entry) => entry.start <= start && entry.end >= end)
+          if (hit !== undefined) {
+            const filtered =
+              hit.start === start && hit.end === end
+                ? hit.events
+                : hit.events.filter((event) => {
+                    const span = eventRangeMs(event)
+                    return span.start < end && span.end > start
+                  })
+            return { events: filtered, errors: [] }
+          }
+        }
+        const raw = yield* helper(HelperEventsSchema, 'events', range.start.toISOString(), range.end.toISOString())
+        const normalized = raw.map(normalizeMacEvent)
+        if (watching) {
+          yield* Ref.update(rangeCache, (state) =>
+            state.version === snapshot.version
+              ? {
+                  version: state.version,
+                  ranges: [
+                    { start, end, events: normalized },
+                    ...state.ranges.filter((entry) => !(entry.start >= start && entry.end <= end)),
+                  ].slice(0, 8),
+                }
+              : state,
+          )
+        }
+        return { events: normalized, errors: [] }
       }).pipe(
         Effect.catch((error: HelperError) =>
           Effect.succeed({ events: [], errors: [{ sourceId: 'mac', message: error.message }] }),
