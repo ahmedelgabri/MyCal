@@ -3,10 +3,11 @@ import { defineConfig } from 'electron-vite'
 
 export default defineConfig({
   main: {
-    build: { minify: true },
+    build: { target: 'node24', minify: true },
   },
   preload: {
     build: {
+      target: 'node24',
       minify: true,
       rolldownOptions: {
         // Sandboxed preload scripts cannot be ES modules.
@@ -17,6 +18,9 @@ export default defineConfig({
   renderer: {
     plugins: [tailwindcss()],
     build: {
+      target: 'chrome144',
+      cssTarget: 'chrome144',
+      modulePreload: { polyfill: false },
       minify: true,
       rolldownOptions: {
         // @effect/atom-react marks its files "use client" for server-rendering frameworks. MyCal has no
