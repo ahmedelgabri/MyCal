@@ -315,8 +315,14 @@ export function inRange(
   }
   // The original recurrence key can be outside the query window even when the exception is visible.
   for (const [key, item] of exceptions) if (!isCancelled(item)) emit(item, eventTimes(item), key)
+  const masterTimes = repairedTimes(eventTimes(master))
+  const durationMs = Math.max(0, masterTimes.end.toJSDate().getTime() - masterTimes.start.toJSDate().getTime())
+  const rangeStart = range.start.getTime()
+  const rangeEnd = range.end.getTime()
   occurs(resource, (time) => {
-    if (time.toJSDate() >= range.end) return false
+    const startMs = time.toJSDate().getTime()
+    if (startMs >= rangeEnd) return false
+    if (startMs + durationMs <= rangeStart) return true
     const key = recurrenceKey(time)
     if (!exceptions.has(key)) {
       const { startDate, endDate } = master.getOccurrenceDetails(time)

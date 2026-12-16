@@ -128,12 +128,24 @@ export function requireStatus(response: Response, ...expected: number[]): Effect
   return release(response).pipe(Effect.andThen(Effect.fail(new ApiError({ status: response.status, message }))))
 }
 
-export const children = (node: XmlElement, ns: string, name: string): XmlElement[] =>
-  Array.from(node.childNodes).filter(
-    (child): child is XmlElement =>
-      child.nodeType === 1 && (child as XmlElement).namespaceURI === ns && (child as XmlElement).localName === name,
-  )
-export const child = (node: XmlElement, ns: string, name: string): XmlElement | undefined => children(node, ns, name)[0]
+export function children(node: XmlElement, ns: string, name: string): XmlElement[] {
+  const found: XmlElement[] = []
+  for (let cur = node.firstChild; cur !== null; cur = cur.nextSibling) {
+    if (cur.nodeType === 1 && (cur as XmlElement).namespaceURI === ns && (cur as XmlElement).localName === name) {
+      found.push(cur as XmlElement)
+    }
+  }
+  return found
+}
+
+export function child(node: XmlElement, ns: string, name: string): XmlElement | undefined {
+  for (let cur = node.firstChild; cur !== null; cur = cur.nextSibling) {
+    if (cur.nodeType === 1 && (cur as XmlElement).namespaceURI === ns && (cur as XmlElement).localName === name) {
+      return cur as XmlElement
+    }
+  }
+  return undefined
+}
 export const value = (node: XmlElement | undefined): string => node?.textContent ?? ''
 export const hrefs = (node: XmlElement | undefined): string[] =>
   node ? children(node, DAV, 'href').map((el) => value(el).trim()) : []
@@ -153,9 +165,9 @@ const statusOf = (node: XmlElement | undefined): number => {
 const success = (status: number): boolean => status >= 200 && status < 300
 
 function addProps(props: Map<string, XmlElement>, prop: XmlElement): void {
-  for (const element of Array.from(prop.childNodes)) {
-    if (element.nodeType !== 1) continue
-    const property = element as XmlElement
+  for (let cur = prop.firstChild; cur !== null; cur = cur.nextSibling) {
+    if (cur.nodeType !== 1) continue
+    const property = cur as XmlElement
     const key = propKey(property.namespaceURI, property.localName)
     if (props.has(key)) throw invalid()
     props.set(key, property)

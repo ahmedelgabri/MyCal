@@ -236,19 +236,18 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
     return result
   })
 
-  const access = Effect.fn('icloud.access')(function* (
-    calendar: Collection,
-  ): Effect.fn.Return<MeetingAccess, ICloudError> {
-    if (!calendar.own && !calendar.remove) return noScheduling
-    const { move, autoSchedule } = yield* options(calendar)
-    const withoutScheduling = { ...noScheduling, move }
-    if (!autoSchedule || !calendar.own || !principal.outbox) return withoutScheduling
+  const readOutboxPrivileges = Effect.fn('icloud.outboxPrivileges')(function* (): Effect.fn.Return<
+    { organize: boolean; reply: boolean },
+    ICloudError
+  > {
+    if (!principal.outbox) return { organize: false, reply: false }
     const result = yield* propfind(client, principal.outbox, '<d:current-user-privilege-set/>', 0)
     if ([403, 404, 405, 501].includes(result.response.status)) {
-      return yield* release(result.response).pipe(Effect.as(withoutScheduling))
+      yield* release(result.response)
+      return { organize: false, reply: false }
     }
     const rows = yield* multistatus(result.response)
-    return yield* known((): MeetingAccess => {
+    return yield* known(() => {
       const row = rows.find(
         (item) => davUrl(result.url.href, item.href).href === result.url.href && item.status === undefined,
       )
@@ -260,9 +259,25 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
         organize:
           can('schedule-send-invite') && [...principal.addresses].some((address) => address.startsWith('mailto:')),
         reply: can('schedule-send-reply'),
-        move,
       }
     })
+  })
+
+  const access = Effect.fn('icloud.access')(function* (
+    calendar: Collection,
+    sharedOutbox?: { organize: boolean; reply: boolean },
+  ): Effect.fn.Return<MeetingAccess, ICloudError> {
+    if (!calendar.own && !calendar.remove) return noScheduling
+    if (!calendar.own || !principal.outbox) {
+      const { move } = yield* options(calendar)
+      return { ...noScheduling, move }
+    }
+    // Fetch calendar OPTIONS and principal outbox privileges in parallel (1 RTT instead of 2).
+    const [{ move, autoSchedule }, scheduling] = yield* Effect.all(
+      [options(calendar), sharedOutbox === undefined ? readOutboxPrivileges() : Effect.succeed(sharedOutbox)],
+      { concurrency: 'unbounded' },
+    )
+    return autoSchedule ? { ...scheduling, move } : { ...noScheduling, move }
   })
 
   const get = Effect.fn('icloud.get')(function* (url: URL): Effect.fn.Return<ReadResource | null, ICloudError> {
@@ -279,16 +294,22 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
     range: TimeRange,
   ): Effect.fn.Return<FetchedEvents, ICloudError> {
     const calendar = yield* collection(calendarId)
-    const permissions = yield* access(calendar)
-    const { response } = yield* client(calendar.url, {
-      method: 'REPORT',
-      headers: { Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' },
-      body:
-        `<c:calendar-query ${XML_NS}><d:prop><d:getetag/><c:calendar-data/></d:prop>` +
-        '<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">' +
-        `<c:time-range start="${davTime(range.start)}" end="${davTime(range.end)}"/>` +
-        '</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>',
-    })
+    // Run permission checks and the calendar-query REPORT concurrently (1 RTT instead of 3 serial RTTs).
+    const [permissions, { response }] = yield* Effect.all(
+      [
+        access(calendar),
+        client(calendar.url, {
+          method: 'REPORT',
+          headers: { Depth: '1', 'Content-Type': 'application/xml; charset=utf-8' },
+          body:
+            `<c:calendar-query ${XML_NS}><d:prop><d:getetag/><c:calendar-data/></d:prop>` +
+            '<c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">' +
+            `<c:time-range start="${davTime(range.start)}" end="${davTime(range.end)}"/>` +
+            '</c:comp-filter></c:comp-filter></c:filter></c:calendar-query>',
+        }),
+      ],
+      { concurrency: 'unbounded' },
+    )
     const rows = yield* multistatus(response)
     return yield* projectRows(rows, calendar, sourceId, range, permissions)
   })
@@ -807,17 +828,25 @@ export const openICloud = Effect.fn('icloud.openICloud')(function* (
 
   const list: Request<RemoteCalendar[]> = loadCollections.pipe(
     Effect.flatMap((found) =>
-      Effect.forEach(
-        found,
-        (item) =>
-          access(item).pipe(
-            Effect.map((permissions) => ({
-              ...item.calendar,
-              canInvite: item.calendar.writable && permissions.organize,
-              canMove: item.calendar.writable,
-            })),
+      // Share one outbox privilege check across all owned calendars in this list call.
+      (found.some((item) => item.own)
+        ? readOutboxPrivileges()
+        : Effect.succeed({ organize: false, reply: false })
+      ).pipe(
+        Effect.flatMap((outbox) =>
+          Effect.forEach(
+            found,
+            (item) =>
+              access(item, outbox).pipe(
+                Effect.map((permissions) => ({
+                  ...item.calendar,
+                  canInvite: item.calendar.writable && permissions.organize,
+                  canMove: item.calendar.writable,
+                })),
+              ),
+            { concurrency: 'unbounded' },
           ),
-        { concurrency: 'unbounded' },
+        ),
       ),
     ),
   )
