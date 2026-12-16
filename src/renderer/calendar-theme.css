@@ -548,6 +548,7 @@
 
 .nt-month.nt-month {
   --mc-year-current: light-dark(oklch(from var(--mc-now) 0.5 c h), oklch(from var(--mc-now) 0.8 c h));
+  contain: layout style;
   height: 100%;
   margin: 0 auto;
   padding: calc(4 * var(--month-unit)) 6%;

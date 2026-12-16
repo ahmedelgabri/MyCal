@@ -8,6 +8,12 @@ const DOTS = { size: 3, step: 4.5, most: 3 }
 // A selector per date on the number itself avoids checking every day's ancestors against a year's worth of rules.
 export const dotClass = (day: string): string => `nt-dots-${day}`
 
+function pushColor(days: Map<string, string[]>, key: string, color: string): void {
+  const list = days.get(key)
+  if (list) list.push(color)
+  else days.set(key, [color])
+}
+
 /**
  * For every day that has events, as `YYYY-MM-DD` on this Mac, the color of each event that touches it,
  * in the order of the events given.
@@ -15,17 +21,25 @@ export const dotClass = (day: string): string => `nt-dots-${day}`
 export function dotsByDay(events: (Pick<CalendarEvent, 'start' | 'end'> & { color: string })[]): Map<string, string[]> {
   const days = new Map<string, string[]>()
   for (const event of events) {
-    const first = new Date(startMs(event))
+    const firstMs = startMs(event)
+    const first = new Date(firstMs)
     // An event ends just before its end: one that ends at midnight does not touch the next day.
-    const last = Math.max(startMs({ start: event.end }) - 1, first.getTime())
+    const lastMs = Math.max(startMs({ start: event.end }) - 1, firstMs)
+    const year = first.getFullYear()
+    const month = first.getMonth()
+    const date = first.getDate()
+    const nextDayMs = new Date(year, month, date + 1).getTime()
+    if (lastMs < nextDayMs) {
+      pushColor(days, localDate(first), event.color)
+      continue
+    }
     // Step by calendar day so 23-hour spring-forward and 25-hour fall-back DST days never duplicate or skip a dot.
     for (
-      let day = new Date(first.getFullYear(), first.getMonth(), first.getDate());
-      day.getTime() <= last;
-      day = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)
+      let day = new Date(year, month, date), offset = 0;
+      day.getTime() <= lastMs;
+      offset += 1, day = new Date(year, month, date + offset)
     ) {
-      const key = localDate(day)
-      days.set(key, [...(days.get(key) ?? []), event.color])
+      pushColor(days, localDate(day), event.color)
     }
   }
   return days
@@ -38,7 +52,12 @@ export function dotsByDay(events: (Pick<CalendarEvent, 'start' | 'end'> & { colo
  */
 function dotStyle(colors: string[]): string {
   const { size, step, most } = DOTS
-  const shown = [...new Set(colors)].slice(0, most)
+  const shown: string[] = []
+  for (const color of colors) {
+    if (shown.includes(color)) continue
+    shown.push(color)
+    if (shown.length === most) break
+  }
   const layers = shown.map(
     (color, place) =>
       `radial-gradient(circle, ${color} ${size / 2 - 0.25}px, transparent ${size / 2}px) ${place * step}px 0 / ${size}px ${size}px no-repeat`,
@@ -52,7 +71,10 @@ export function dotsCss(days: Map<string, string[]>): string {
   const byStyle = new Map<string, string[]>()
   for (const [day, colors] of days) {
     const style = dotStyle(colors)
-    byStyle.set(style, [...(byStyle.get(style) ?? []), `.${dotClass(day)}::after`])
+    const selector = `.${dotClass(day)}::after`
+    const list = byStyle.get(style)
+    if (list) list.push(selector)
+    else byStyle.set(style, [selector])
   }
   return [...byStyle].map(([style, cells]) => `${cells.join(',')} { ${style} }`).join('\n')
 }

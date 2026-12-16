@@ -1,6 +1,6 @@
 import { useAtomValue } from '@effect/atom-react'
 import type { Atom } from 'effect/reactivity'
-import type { JSX } from 'react'
+import { memo, type JSX } from 'react'
 
 import { TopBar as TopBarView } from './kit/window/TopBar'
 import type { ShownDates, TopBarProps as ViewProps } from './kit/window/TopBar'
@@ -18,7 +18,7 @@ export interface TopBarProps extends Pick<
 }
 
 /** The top bar with what the atoms hold. */
-export function TopBar({ dates, settings, narrow, ...on }: TopBarProps): JSX.Element {
+export const TopBar = memo(function TopBar({ dates, settings, narrow, ...on }: TopBarProps): JSX.Element {
   const { showWeekNumbers, shortcuts, dayCount } = useAtomValue(settings.state)
   return (
     <TopBarView
@@ -30,4 +30,4 @@ export function TopBar({ dates, settings, narrow, ...on }: TopBarProps): JSX.Ele
       {...on}
     />
   )
-}
+})

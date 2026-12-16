@@ -1,6 +1,5 @@
 import { useAtomValue } from '@effect/atom-react'
-import { useState } from 'react'
-import type { JSX } from 'react'
+import { memo, useState, type JSX } from 'react'
 
 import { CalendarList, PersonSearch as PersonSearchView } from './kit/window/CalendarList'
 import type { CalendarListProps } from './kit/window/CalendarList'
@@ -27,7 +26,11 @@ export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onL
 }
 
 /** The sidebar's calendar lists with what the accounts, this Mac and the links give. */
-export function CalendarSources({ sources, onDismissWriteIssue, ...on }: CalendarSourcesProps): JSX.Element {
+export const CalendarSources = memo(function CalendarSources({
+  sources,
+  onDismissWriteIssue,
+  ...on
+}: CalendarSourcesProps): JSX.Element {
   const accounts = useAtomValue(accountsAnswer)
   const mac = useAtomValue(macCalendarsAnswer) ?? NO_MAC_CALENDARS
   const feeds = useAtomValue(feedsAnswer) ?? []
@@ -63,4 +66,4 @@ export function CalendarSources({ sources, onDismissWriteIssue, ...on }: Calenda
       />
     </>
   )
-}
+})

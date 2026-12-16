@@ -22,21 +22,32 @@ export function agendaFor(
 } {
   const start = startOfDay(now).getTime()
   const end = addDays(now, 1).getTime()
-  const today = events.filter(
-    (event) =>
-      !event.workingLocation &&
-      options.isVisible(event.sourceId) &&
-      (options.showDeclined || event.response !== 'declined') &&
-      startMs(event) < end &&
-      timeMs(event.end) > start,
-  )
+  const starts = new Map<CalendarEvent, number>()
+  const today: CalendarEvent[] = []
+  for (const event of events) {
+    if (
+      event.workingLocation ||
+      !options.isVisible(event.sourceId) ||
+      (!options.showDeclined && event.response === 'declined')
+    ) {
+      continue
+    }
+    const eventStart = startMs(event)
+    if (eventStart < end && timeMs(event.end) > start) {
+      starts.set(event, eventStart)
+      today.push(event)
+    }
+  }
   const items = stackCopies(today, {
     orderOf: options.orderOf,
     colorOf: (event) => event.color ?? options.colorOf(event.sourceId),
   })
     .filter(({ stack }) => !stack || stack.place === 0)
     .map(({ event }) => event)
-    .toSorted((a, b) => Number(b.allDay) - Number(a.allDay) || startMs(a) - startMs(b))
-  const next = items.find((event) => !event.allDay && event.response !== 'declined' && startMs(event) >= now.getTime())
+    .toSorted((a, b) => Number(b.allDay) - Number(a.allDay) || (starts.get(a) ?? 0) - (starts.get(b) ?? 0))
+  const nowMs = now.getTime()
+  const next = items.find(
+    (event) => !event.allDay && event.response !== 'declined' && (starts.get(event) ?? 0) >= nowMs,
+  )
   return { items, next }
 }

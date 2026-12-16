@@ -42,17 +42,18 @@ export function SidebarSchedule({
   useAtomValue(macCalendarsAnswer)
   const start = startOfDay(now).toISOString()
   const end = addDays(now, 1).toISOString()
-  const covered = range !== null && range.start.toISOString() <= start && range.end.toISOString() >= end
+  const hasRange = range !== null
+  const covered = hasRange && range.start.toISOString() <= start && range.end.toISOString() >= end
   const [extra, setExtra] = useState<{ day: string; events: CalendarEvent[] | null } | null>(null)
   useScoped(() => {
-    if (!range || covered) return Effect.void
+    if (!hasRange || covered) return Effect.void
     return loadEvents(start, end).pipe(
       Effect.match({
         onFailure: () => setExtra({ day: start, events: null }),
         onSuccess: ({ events }) => setExtra({ day: start, events }),
       }),
     )
-  }, [range, covered, start, end, loadEvents])
+  }, [hasRange, covered, start, end, loadEvents])
   const events = covered ? range.events : extra?.day === start ? extra.events : undefined
   if (!events)
     return settings.sidebarMode === 'agenda' ? (

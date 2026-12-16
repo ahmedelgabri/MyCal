@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { useState } from 'react'
 
-import { observeSizes, useLatestRun } from './dom-effects'
+import { observeSizes, oncePerFrame, useLatestRun } from './dom-effects'
 import { panGrid } from './scroll-sync'
 import { readSetting, writeSetting } from './storage'
 
@@ -79,10 +79,24 @@ function createGridSizes(
   })
   const sizesOf = (targets: (Element | null)[]): Effect.Effect<never> =>
     Effect.scoped(
-      observeSizes(
-        targets.filter((target) => target !== null),
-        resized,
-      ).pipe(Effect.andThen(Effect.never)),
+      Effect.gen(function* () {
+        const frame = oncePerFrame()
+        let settled = false
+        yield* Effect.forkScoped(frame.run(resized))
+        yield* observeSizes(
+          targets.filter((target) => target !== null),
+          Effect.suspend(() => {
+            // Settle the initial mount synchronously so panning places the view in the same frame;
+            // coalesce subsequent resizes (window drag, sidebar toggle) onto one animation frame.
+            if (!settled) {
+              settled = true
+              return resized
+            }
+            return frame.ask
+          }),
+        )
+        return yield* Effect.never
+      }),
     )
 
   return {

@@ -47,10 +47,27 @@ interface Card {
   stack: Stacked['stack']
 }
 
+function setImportant(style: CSSStyleDeclaration, property: string, value: string): void {
+  if (style.getPropertyValue(property) === value && style.getPropertyPriority(property) === 'important') return
+  style.setProperty(property, value, 'important')
+}
+
+function groupStacks(cards: Card[]): Map<string, Card[]> {
+  const byStack = new Map<string, Card[]>()
+  for (const card of cards) {
+    if (!card.stack) continue
+    const list = byStack.get(card.stack.id)
+    if (list) list.push(card)
+    else byStack.set(card.stack.id, [card])
+  }
+  return byStack
+}
+
 /** Places the cards of one day column. `headerMs` is how long an event's title and time are at the current zoom. */
 function layOutColumn(cards: Card[], headerMs: number): void {
   // The copies of one event take one place, the top card's; the others go under it.
   const placed = cards.filter((card) => !card.stack || card.stack.place === 0)
+  const byStack = groupStacks(cards)
   const placements = placeOverlaps(
     placed.map((card) => card.span),
     headerMs,
@@ -61,18 +78,20 @@ function layOutColumn(cards: Card[], headerMs: number): void {
     const { depth, column, columns: count } = placement
     const width = `(100% - ${depth * OVERLAP_INDENT}px) / ${count}`
     const after = count - column - 1
-    const copies = top.stack ? cards.filter((card) => card.stack?.id === top.stack?.id) : [top]
+    const copies = top.stack ? (byStack.get(top.stack.id) ?? [top]) : [top]
+    const insetEnd = `calc(${Math.max(after - SHARED_OVERLAP, 0)} * ${width})`
     for (const { box, stack } of copies) {
       // Each card of a stack sits a step further in than the one under it, so every card's
       // colored edge shows. The top card is the furthest in.
       const above = copies.length - 1 - (stack?.place ?? 0)
-      const set = (property: string, value: string): void => {
-        box.style.setProperty(property, value, 'important')
-      }
-      set('inset-inline-start', `calc(${depth * OVERLAP_INDENT + above * STACK_STEP}px + ${column} * ${width})`)
-      set('inset-inline-end', `calc(${Math.max(after - SHARED_OVERLAP, 0)} * ${width})`)
-      set('margin-inline-end', '0')
-      set('z-index', String((depth * count + column + 1) * MAX_STACK + above))
+      setImportant(
+        box.style,
+        'inset-inline-start',
+        `calc(${depth * OVERLAP_INDENT + above * STACK_STEP}px + ${column} * ${width})`,
+      )
+      setImportant(box.style, 'inset-inline-end', insetEnd)
+      setImportant(box.style, 'margin-inline-end', '0px')
+      setImportant(box.style, 'z-index', String((depth * count + column + 1) * MAX_STACK + above))
     }
   }
 }

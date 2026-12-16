@@ -769,11 +769,12 @@ a:not([class]) {
 }
 
 /* No scrollbars in the calendar area; it still scrolls with the trackpad. The sidebar and lists keep theirs. */
-#calendar * {
+#calendar :is([data-pan-x], [data-pan-y], [data-month-scroll], [data-year-scroll], div[style*='overflow']) {
   scrollbar-width: none;
 }
 
-#calendar *::-webkit-scrollbar {
+#calendar
+  :is([data-pan-x], [data-pan-y], [data-month-scroll], [data-year-scroll], div[style*='overflow'])::-webkit-scrollbar {
   display: none;
 }
 
@@ -818,6 +819,7 @@ a:not([class]) {
   inset: 0 auto auto 0;
   width: var(--mc-sky-width);
   height: 132px;
+  contain: strict;
   pointer-events: none;
   --sky-at: var(--sky-orb-x) var(--sky-orb-y);
   background: linear-gradient(var(--sky-top), var(--sky-haze) 30%, var(--sky-bottom) 54%);

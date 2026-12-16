@@ -87,18 +87,19 @@ function useConnection({ onOffline, onOnline, onMinuteInView }: Props['connectio
 }
 
 /** A sidebar that came back at the window's edge goes as soon as the pointer is anywhere outside it. */
-function useSidebarPeek(peeking: Atom.Writable<boolean>): void {
+function useSidebarPeek(peeking: Atom.Writable<boolean>, active: boolean): void {
   useScoped(
     () =>
-      listen(document, 'mousemove', (e) =>
-        Effect.sync(() => {
-          if (!registry.get(peeking)) return
-          const target = e.target instanceof Element ? e.target : null
-          // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
-          if (!target?.closest('.sidebar, .sidebar-edge, [data-color-picker]')) registry.set(peeking, false)
-        }),
-      ),
-    [peeking],
+      active
+        ? listen(document, 'mousemove', (e) =>
+            Effect.sync(() => {
+              const target = e.target instanceof Element ? e.target : null
+              // The color picker opens from a sidebar row, so the sidebar stays while it is in use.
+              if (!target?.closest('.sidebar, .sidebar-edge, [data-color-picker]')) registry.set(peeking, false)
+            }),
+          )
+        : Effect.void,
+    [peeking, active],
   )
 }
 
@@ -162,10 +163,26 @@ const SKY_STEP_MS = 5 * 60 * 1000
 /** The time now, which moves on every few minutes, as the sky does. */
 const skyClock = clock(SKY_STEP_MS)
 
-/** The hour of the day now, with the minutes as a fraction. */
-function useHour(): number {
+/** The sky driven by the 5-minute clock, isolated so ticks never re-render the rest of App. */
+function LiveSky({ realSun, sunPlace }: Pick<Settings, 'realSun' | 'sunPlace'>): JSX.Element {
   const now = useAtomValue(skyClock)
-  return now.getHours() + now.getMinutes() / 60
+  const hour = now.getHours() + now.getMinutes() / 60
+  const sun = realSun && sunPlace ? sunTimes(now, sunPlace.latitude, sunPlace.longitude) : undefined
+  return <Sky hour={hour} sun={sun} />
+}
+
+/** Isolated toast subscriber so showing or hiding a toast never re-renders the calendar tree. */
+function AppToast({ toast }: { toast: Atom.Atom<ToastState> }): JSX.Element {
+  const current = useAtomValue(toast)
+  return (
+    <Toast
+      id="toast"
+      visible={current.visible}
+      action={current.action && <ToastButton onClick={current.action.run}>{current.action.label}</ToastButton>}
+    >
+      {current.message}
+    </Toast>
+  )
 }
 
 /** Whether macOS is in dark mode now. */
@@ -221,10 +238,6 @@ export function App(props: Props): JSX.Element {
   const sidebarHidden = all.sidebarHidden || narrow
   useLook(all)
   useDockIcon(all)
-  const hour = useHour()
-  // The real sunrise and sunset of today, when the user asked for them and macOS gave the place.
-  const sun =
-    all.realSun && all.sunPlace ? sunTimes(new Date(), all.sunPlace.latitude, all.sunPlace.longitude) : undefined
   const [peeking, setPeeking] = useAtom(sidebarPeeking)
   const right = sidebarSide === 'right'
   const classes = [
@@ -233,10 +246,9 @@ export function App(props: Props): JSX.Element {
     sidebarHidden && 'is-sidebar-hidden',
     sidebarHidden && peeking && 'is-sidebar-peeking',
   ].filter(Boolean)
-  const toast = useAtomValue(props.toast)
   useShortcuts(props.shortcuts)
   useConnection(props.connection)
-  useSidebarPeek(sidebarPeeking)
+  useSidebarPeek(sidebarPeeking, sidebarHidden && peeking)
   useMenuPointer()
   useFileDrop(props.onDropFile)
   const { EventPopover } = props
@@ -252,7 +264,7 @@ export function App(props: Props): JSX.Element {
   return (
     <>
       <div className={classes.join(' ')} id="app">
-        {all.sky && <Sky hour={hour} sun={sun} />}
+        {all.sky && <LiveSky realSun={all.realSun} sunPlace={all.sunPlace} />}
         <aside
           className="sidebar"
           inert={sidebar.offscreen}
@@ -299,7 +311,7 @@ export function App(props: Props): JSX.Element {
         <main className="main">
           <header className="topbar" id="topbar">
             {/* With no sidebar, the sky and the mark move to the corner of the top bar, by the window buttons. */}
-            {sidebarHidden && all.sky && <Sky hour={hour} sun={sun} />}
+            {sidebarHidden && all.sky && <LiveSky realSun={all.realSun} sunPlace={all.sunPlace} />}
             {sidebar.toolbarStart}
             <TopBar {...props.topBar} settings={settings} narrow={narrow} />
             {sidebar.toolbarEnd}
@@ -321,13 +333,7 @@ export function App(props: Props): JSX.Element {
       )}
       <EventPopover />
       <Popups />
-      <Toast
-        id="toast"
-        visible={toast.visible}
-        action={toast.action && <ToastButton onClick={toast.action.run}>{toast.action.label}</ToastButton>}
-      >
-        {toast.message}
-      </Toast>
+      <AppToast toast={props.toast} />
     </>
   )
 }

@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from '@effect/atom-react'
 import type { Atom } from 'effect/reactivity'
-import type { JSX } from 'react'
+import { memo, type JSX } from 'react'
 
 import { startOfDay } from './dates'
 import { MiniMonth as MiniMonthView } from './kit/window/MiniMonth'
@@ -29,7 +29,7 @@ export function createMiniMonthState(): MiniMonthState {
 }
 
 /** The mini month with what the atoms hold. */
-export function MiniMonth({
+export const MiniMonth = memo(function MiniMonth({
   state: { shown, range },
   settings,
   onPick,
@@ -50,4 +50,4 @@ export function MiniMonth({
       onPick={onPick}
     />
   )
-}
+})

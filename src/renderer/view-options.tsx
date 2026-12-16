@@ -85,14 +85,27 @@ function ZoneHeader({ settings, handlers, narrow }: ZoneHeaderProps): JSX.Elemen
   )
 }
 
+let cachedSettings:
+  | { settings: Settings; handlers: ViewHandlers | null; narrow: boolean; options: CalendarOptions }
+  | undefined
+
 /**
- * The FullCalendar options that come from Settings. The content functions are new on every call, which
- * makes FullCalendar draw those parts again after a change.
+ * The FullCalendar options that come from Settings. The content functions stay identical when settings,
+ * handlers and narrow did not change (such as on a grid width resize), and are recreated when they do so
+ * FullCalendar redraws those parts.
  */
 export function settingsOptions(settings: Settings, handlers: ViewHandlers | null, narrow: boolean): CalendarOptions {
+  if (
+    cachedSettings &&
+    cachedSettings.settings === settings &&
+    cachedSettings.handlers === handlers &&
+    cachedSettings.narrow === narrow
+  ) {
+    return cachedSettings.options
+  }
   const { use24Hour, zoneColumns } = settings
   const columns = shownZones(zoneColumns, narrow).map(({ column }) => column)
-  return {
+  const options: CalendarOptions = {
     slotMinHeight: settings.slotHeight,
     firstDay: settings.weekStart,
     weekends: settings.showWeekends,
@@ -155,4 +168,6 @@ export function settingsOptions(settings: Settings, handlers: ViewHandlers | nul
         <span>All day</span>
       ),
   }
+  cachedSettings = { settings, handlers, narrow, options }
+  return options
 }
