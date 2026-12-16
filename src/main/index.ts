@@ -2,16 +2,18 @@ import { enableCompileCache } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 
-import { Effect, Fiber, Layer } from 'effect'
-import { app, BrowserWindow, nativeTheme, screen, session } from 'electron'
+import { Deferred, Effect, Fiber, Layer, Ref } from 'effect'
+import { app, BrowserWindow, ipcMain, nativeTheme, screen, session } from 'electron'
 
+import type { Request } from '../shared/api'
+import { channels, isRequest } from '../shared/channels'
 import { setDockMenu, showDockIcon, showMenuBarIcon } from './brand'
 import { createProblemLog } from './debug-info'
 import { openExternal as openOutside } from './desktop'
 import { openedLink } from './event-links'
 import { openedFile } from './import-files'
 import { installMenu, menuBar } from './menu'
-import { logProblems, Problems } from './services'
+import { logProblems, Problems } from './problem-logger'
 import { blockRemoteFetch, readTestMode } from './test-mode'
 import { fitToDisplays, loadWindowState, trackWindowState, type WindowState } from './window-state'
 
@@ -159,6 +161,8 @@ app.on('open-url', (event, url) => {
   openedLink.give(url)
 })
 
+type IpcDispatcher = (name: Request, args: unknown[]) => Promise<unknown>
+
 const start = Effect.gen(function* () {
   if (testMode === null && !app.hasSingleInstanceLock()) return
   // Load saved window bounds and the IPC/services chunk while Chromium initializes so main entry stays tiny.
@@ -172,16 +176,47 @@ const start = Effect.gen(function* () {
   })
   session.defaultSession.setPermissionCheckHandler(() => false)
   app.on('second-instance', openWindow)
-  const { prepareIpc } = yield* Fiber.join(ipcModule)
-  const ipcReady = prepareIpc(testMode, openWindow, problems)
-  // Start services and open the window concurrently so renderer boot overlaps SQLite and socket init.
-  const services = yield* Effect.forkChild(ipcReady)
+
+  // Register lightweight IPC forwarding stubs right away so the window can open without waiting for `import('./ipc')`.
+  const attached = Ref.makeUnsafe<IpcDispatcher | null>(null)
+  const dispatcher = Deferred.makeUnsafe<IpcDispatcher>()
+  const forward =
+    (name: Request) =>
+    async (_event: Electron.IpcMainInvokeEvent, ...args: unknown[]): Promise<unknown> => {
+      const current = Ref.getUnsafe(attached)
+      if (current !== null) return current(name, args)
+      return run(
+        Deferred.await(dispatcher).pipe(
+          Effect.flatMap((dispatch) => Effect.tryPromise(async () => dispatch(name, args)).pipe(Effect.orDie)),
+        ),
+      )
+    }
+  for (const [name, channel] of Object.entries(channels)) {
+    if (isRequest(name)) ipcMain.handle(channel, forward(name))
+  }
+
   // Opened by macOS at login, or by the `mycal` command, MyCal starts in the menu bar only.
   const atLogin = testMode === null && app.getLoginItemSettings().wasOpenedAtLogin
   const initialWindow =
     !atLogin && !process.argv.includes('--background')
       ? yield* Effect.forkChild(Fiber.join(savedState).pipe(Effect.flatMap((saved) => openNewWindow(saved))))
       : undefined
+
+  // Attach the real IPC dispatcher and boot SQLite/services concurrently with renderer HTML/JS boot.
+  const services = yield* Effect.forkChild(
+    Fiber.join(ipcModule).pipe(
+      Effect.flatMap(({ prepareIpc }) =>
+        Effect.gen(function* () {
+          const prepared = prepareIpc(testMode, openWindow, problems)
+          yield* Ref.set(attached, prepared.dispatch)
+          yield* Deferred.succeed(dispatcher, prepared.dispatch)
+          return yield* prepared.start
+        }),
+      ),
+    ),
+  )
+
+  if (initialWindow) yield* Fiber.join(initialWindow)
   installMenu()
   // "About MyCal" shows MyCal's version; under `pnpm dev` it would show Electron's.
   app.setAboutPanelOptions({ applicationName: 'MyCal', applicationVersion: app.getVersion() })
@@ -192,7 +227,6 @@ const start = Effect.gen(function* () {
     showMenuBarIcon(openWindow)
   }
   app.on('activate', openWindow)
-  if (initialWindow) yield* Fiber.join(initialWindow)
   yield* Fiber.join(services)
 }).pipe(Effect.withSpan('main.start'))
 

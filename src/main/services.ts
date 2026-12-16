@@ -2,7 +2,7 @@
  * The main process's services, each under its own key, and what they share: the signals that tell the
  * window, problems.log for what goes wrong where no one waits, and timers. `layers.ts` builds them.
  */
-import { Cause, Context, Effect, ErrorReporter, Logger, LogLevel, Schedule, type Layer } from 'effect'
+import { Cause, Context, Effect, ErrorReporter, Schedule, type Layer } from 'effect'
 import type { StackFrame } from 'effect/References'
 
 import type { AskedBlocks } from '../shared/api'
@@ -13,7 +13,6 @@ import type { AccountStore, Codec } from './accounts/store'
 import type { Alerts } from './alerts'
 import type { BlockService, Writer } from './block-service'
 import { annotateBlocks, type LinkStore } from './blocks'
-import type { ProblemLog } from './debug-info'
 import type { Desktop } from './desktop'
 import type { BlockEngine } from './engine/engine'
 import { keyText } from './engine/record'
@@ -22,9 +21,12 @@ import type { GoogleClientStore } from './google-client'
 import type { EventKit } from './macos/eventkit'
 import type { MenuBarEvents } from './menu-bar-events'
 import { withPendingWrites, type WriteQueue } from './pending-writes'
+import { logProblems, Problems } from './problem-logger'
 import type { Providers } from './providers'
 import type { TimeRange } from './providers/types'
 import type { EventStore } from './store/event-store'
+
+export { logProblems, Problems }
 
 /** What the services tell the window, through `ipc.ts`, without depending on it or on each other. */
 interface SignalArgs {
@@ -73,7 +75,6 @@ export interface SignInPages {
   reopen: Effect.Effect<void, DesktopFailed>
 }
 
-export class Problems extends Context.Service<Problems, ProblemLog>()('mycal/Problems') {}
 export class Signals extends Context.Service<Signals, SignalHub>()('mycal/Signals') {}
 /** The Keychain, or plain text in tests. */
 export class Secrets extends Context.Service<Secrets, Codec>()('mycal/Secrets') {}
@@ -147,19 +148,6 @@ export const reportProblems: Layer.Layer<never, never, Problems> = ErrorReporter
   Problems.useSync((problems) =>
     ErrorReporter.make(({ error, cause }) => {
       problems.add(`Unexpected: ${String(error)}${pathOf(cause)}`)
-    }),
-  ),
-])
-
-/**
- * Writes each warning and error an effect logs to problems.log, and nothing else: `Effect.logWarning` is
- * how the main process notes a problem for the debug report.
- */
-export const logProblems: Layer.Layer<never, never, Problems> = Logger.layer([
-  Problems.useSync((problems) =>
-    Logger.make(({ logLevel, message }) => {
-      if (!LogLevel.isGreaterThanOrEqualTo(logLevel, 'Warn')) return
-      problems.add((Array.isArray(message) ? message : [message]).map(String).join(' '))
     }),
   ),
 ])

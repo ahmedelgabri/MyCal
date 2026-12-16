@@ -31,14 +31,20 @@ export function createProblemLog(file: string, limit = 50, now: () => Date = () 
   // Each is run at once with `runSync`, so the lines keep their order and none is lost at a crash.
   const onDisk = <A>(run: () => A): Effect.Effect<A, StoreFailed> =>
     Effect.try({ try: run, catch: (error) => new StoreFailed({ file, message: errorMessage(error) }) })
-  // oxlint-disable-next-line eslint/no-restricted-properties -- Plain file work, run at once so the lines keep their order.
-  let lines = Effect.runSync(
-    onDisk(() => readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-limit)).pipe(
-      // No problems kept yet.
-      // oxlint-disable-next-line mycal/logged-ignore -- A log line here would come back to this file.
-      Effect.orElseSucceed((): string[] => []),
-    ),
-  )
+  // Loaded lazily on first add/recent so cold start skips a synchronous disk read when nothing failed.
+  let lines: string[] | undefined
+  const ensureLoaded = (): string[] => {
+    if (lines !== undefined) return lines
+    // oxlint-disable-next-line eslint/no-restricted-properties -- Plain file work, run at once so the lines keep their order.
+    lines = Effect.runSync(
+      onDisk(() => readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-limit)).pipe(
+        // No problems kept yet.
+        // oxlint-disable-next-line mycal/logged-ignore -- A log line here would come back to this file.
+        Effect.orElseSucceed((): string[] => []),
+      ),
+    )
+    return lines
+  }
   let last = ''
   return {
     add(text) {
@@ -46,11 +52,12 @@ export function createProblemLog(file: string, limit = 50, now: () => Date = () 
       // A sync that keeps failing would fill the log with one line.
       if (message === last) return
       last = message
-      lines = [...lines, `${now().toISOString()} ${message}`].slice(-limit)
+      const updated = [...ensureLoaded(), `${now().toISOString()} ${message}`].slice(-limit)
+      lines = updated
       // oxlint-disable-next-line eslint/no-restricted-properties -- As above: no line is lost at a crash.
       Effect.runSync(
         onDisk(() => {
-          writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o600 })
+          writeFileSync(file, `${updated.join('\n')}\n`, { mode: 0o600 })
         }).pipe(
           // The report still has them until MyCal quits.
           // oxlint-disable-next-line mycal/logged-ignore -- A log line here would come back to this file.
@@ -58,7 +65,7 @@ export function createProblemLog(file: string, limit = 50, now: () => Date = () 
         ),
       )
     },
-    recent: () => [...lines],
+    recent: () => [...ensureLoaded()],
   }
 }
 

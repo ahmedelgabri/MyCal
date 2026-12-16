@@ -174,9 +174,10 @@ export function prepareIpc(
   testMode: TestMode | null,
   openWindow: () => void,
   problems: ProblemLog,
-): Effect.Effect<void, StoreFailed> {
+): { dispatch: (name: Request, args: unknown[]) => Promise<Answer<unknown>>; start: Effect.Effect<void, StoreFailed> } {
   const runtime = ManagedRuntime.make(mainLayer(testMode, problems))
   const ready = Deferred.makeUnsafe<true, StoreFailed>()
+  let isReady = false
   const handlers = new Map<Request, (args: unknown[]) => Effect.Effect<Answer<unknown>>>()
 
   /**
@@ -209,20 +210,21 @@ export function prepareIpc(
     })
   }
 
-  for (const name of Object.keys(REQUEST_ARGS) as Request[]) {
-    ipcMain.handle(channels[name], async (_event, ...args: unknown[]) =>
-      runtime.runPromise(
-        Deferred.await(ready).pipe(
-          Effect.flatMap(() => {
-            const runHandler = handlers.get(name)
-            return runHandler ? runHandler(args) : Effect.die(new Error(`Missing IPC handler: ${name}`))
-          }),
-          Effect.catch((error) => Effect.succeed<Answer<unknown>>({ ok: false, error: sendable(error) })),
-          Effect.withErrorReporting({ defectsOnly: true }),
-        ),
-      ),
-    )
+  const runNamed = (name: Request, args: unknown[]): Effect.Effect<Answer<unknown>> => {
+    const runHandler = handlers.get(name)
+    return runHandler ? runHandler(args) : Effect.die(new Error(`Missing IPC handler: ${name}`))
   }
+
+  const dispatch = async (name: Request, args: unknown[]): Promise<Answer<unknown>> =>
+    runtime.runPromise(
+      isReady
+        ? runNamed(name, args)
+        : Deferred.await(ready).pipe(
+            Effect.flatMap(() => runNamed(name, args)),
+            Effect.catch((error) => Effect.succeed<Answer<unknown>>({ ok: false, error: sendable(error) })),
+            Effect.withErrorReporting({ defectsOnly: true }),
+          ),
+    )
 
   // All periodic timers and the command socket live in scopes closed before `runtime.disposeEffect` at quit,
   // so no tick runs against a closed event store.
@@ -271,7 +273,7 @@ export function prepareIpc(
     )
   })
 
-  return Effect.gen(function* () {
+  const boot = Effect.gen(function* () {
     const services = yield* runtime.contextEffect
     const signals = Context.get(services, Signals)
     const eventStore = Context.get(services, EventDb)
@@ -968,6 +970,7 @@ export function prepareIpc(
     )
 
     // Every handler is wired: unblock any requests the window already sent before starting background work.
+    isReady = true
     yield* Deferred.succeed(ready, true)
 
     const savedMinutes = Number((yield* eventStore.setting(FEED_MINUTES)) ?? DEFAULT_FEED_MINUTES)
@@ -999,4 +1002,6 @@ export function prepareIpc(
     Effect.onError((cause) => Deferred.failCause(ready, cause)),
     Effect.withSpan('ipc.prepareIpc'),
   )
+
+  return { dispatch, start: boot }
 }

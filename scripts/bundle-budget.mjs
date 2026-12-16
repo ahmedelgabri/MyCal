@@ -13,8 +13,10 @@ const ROOT = path.join(import.meta.dirname, '..')
 const BUDGETS = {
   preloadKb: 15,
   mainEntryKb: 100,
+  mainInitialJsKb: 160,
   rendererEntryKb: 700,
   rendererInitialJsKb: 1050,
+  rendererInitialCssKb: 115,
 }
 
 /** @param {string} file */
@@ -22,11 +24,48 @@ function sizeKb(file) {
   return statSync(file).size / KB
 }
 
-function initialRendererJsFiles() {
+/**
+ * @param {string} file
+ * @returns {string[]}
+ */
+function relativeImports(file) {
+  const source = readFileSync(file, 'utf8')
+  const imports = []
+  for (const match of source.matchAll(/\bfrom\s*["'](\.[^"']+\.js)["']/gu)) {
+    const rel = match[1]
+    if (rel !== undefined) imports.push(path.join(path.dirname(file), rel))
+  }
+  return imports
+}
+
+/**
+ * Walks static relative ESM imports from `entry` so transitive chunks (like `effect/Schema`) are
+ * counted in the startup budget rather than hidden behind a small entry file.
+ *
+ * @param {string} entry
+ * @returns {string[]}
+ */
+function staticImportGraph(entry) {
+  /** @type {Set<string>} */
+  const seen = new Set()
+  const stack = [entry]
+  while (stack.length > 0) {
+    const file = stack.pop()
+    if (file === undefined || seen.has(file)) continue
+    seen.add(file)
+    stack.push(...relativeImports(file))
+  }
+  return [...seen]
+}
+
+/**
+ * @param {'js' | 'css'} ext
+ * @returns {string[]}
+ */
+function initialRendererFiles(ext) {
   const html = readFileSync(path.join(ROOT, 'out/renderer/index.html'), 'utf8')
-  const refs = [...html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+\.js)"/gu)]
-    .map((match) => match[1])
-    .filter((rel) => rel !== undefined)
+  const pattern = new RegExp(`(?:src|href)="\\./(assets/[^"]+\\.${ext})"`, 'gu')
+  const refs = [...html.matchAll(pattern)].map((match) => match[1]).filter((rel) => rel !== undefined)
   return [...new Set(refs)].map((rel) => path.join(ROOT, 'out/renderer', rel))
 }
 
@@ -39,6 +78,7 @@ function rendererEntryFile() {
   return path.join(ROOT, 'out/renderer/assets', fallback)
 }
 
+const mainEntry = path.join(ROOT, 'out/main/index.js')
 const checks = [
   {
     name: 'preload entry (out/preload/index.cjs)',
@@ -47,14 +87,24 @@ const checks = [
   },
   {
     name: 'main entry (out/main/index.js)',
-    actual: sizeKb(path.join(ROOT, 'out/main/index.js')),
+    actual: sizeKb(mainEntry),
     max: BUDGETS.mainEntryKb,
+  },
+  {
+    name: 'main initial JS (static import graph)',
+    actual: staticImportGraph(mainEntry).reduce((sum, file) => sum + sizeKb(file), 0),
+    max: BUDGETS.mainInitialJsKb,
   },
   { name: 'renderer entry', actual: sizeKb(rendererEntryFile()), max: BUDGETS.rendererEntryKb },
   {
     name: 'renderer initial JS (entry + modulepreload)',
-    actual: initialRendererJsFiles().reduce((sum, file) => sum + sizeKb(file), 0),
+    actual: initialRendererFiles('js').reduce((sum, file) => sum + sizeKb(file), 0),
     max: BUDGETS.rendererInitialJsKb,
+  },
+  {
+    name: 'renderer initial CSS',
+    actual: initialRendererFiles('css').reduce((sum, file) => sum + sizeKb(file), 0),
+    max: BUDGETS.rendererInitialCssKb,
   },
 ]
 
