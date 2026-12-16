@@ -510,10 +510,10 @@ function createSteering({
       const { type } = calendar().view
       options.onDatesChange({ type: VIEW_NAMES[type] ?? (type as ViewName), start, end, current })
     })
-  const placeView = Effect.gen(function* () {
-    yield* panning.place
-    yield* month.place
-    yield* year.place
+  const placeView = Effect.suspend(() => {
+    const { type } = calendar().view
+    if (isPanView(type)) return panning.place
+    return type === YEAR_VIEW ? year.place : month.place
   })
 
   const applyViewOptions = Effect.gen(function* () {
@@ -584,7 +584,7 @@ function createSteering({
     options.onEventMove(original, movedFields(fieldsOf(original), event.start, event.end, event.allDay), revert)
   }
 
-  let { weekStart } = options.settings()
+  let { weekStart, use24Hour, showDeclined, showWorkingLocation } = options.settings()
 
   /** The date to keep when the view changes: today when it is in view, otherwise where the view starts. */
   const anchor = Effect.suspend(() => {
@@ -659,12 +659,21 @@ function createSteering({
         Effect.gen(function* () {
           yield* applyViewOptions
           // A new week start moves the week in view to start on that day; other settings leave a pan alone.
-          const { weekStart: nextWeekStart } = options.settings()
-          if (nextWeekStart !== weekStart) {
-            weekStart = nextWeekStart
+          const next = options.settings()
+          if (next.weekStart !== weekStart) {
+            weekStart = next.weekStart
             yield* goTo(yield* shownStart)
           }
-          calendar().refetchEvents()
+          const formatChanged = next.use24Hour !== use24Hour
+          const filterChanged = next.showDeclined !== showDeclined || next.showWorkingLocation !== showWorkingLocation
+          use24Hour = next.use24Hour
+          showDeclined = next.showDeclined
+          showWorkingLocation = next.showWorkingLocation
+          if (formatChanged) {
+            calendar().refetchEvents()
+            return
+          }
+          if (filterChanged) feed.redraw()
         }),
       )
     },

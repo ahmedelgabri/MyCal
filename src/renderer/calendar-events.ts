@@ -1,6 +1,7 @@
 import { joinClassNames, type CalendarApi, type EventInput, type EventSourceFuncInfo } from '@fullcalendar/react'
 import { Data, Effect } from 'effect'
 
+import { timeMs } from '../shared/event-time'
 import type { CalendarEvent, EventsResult } from '../shared/types'
 import type { RequestFailed } from './calendar-api'
 import { drawable } from './colors'
@@ -53,6 +54,16 @@ export interface EventFeed {
   released: () => void
 }
 
+function eventsFor(start: Date, end: Date, events: CalendarEvent[]): CalendarEvent[] {
+  const startMs = start.getTime()
+  const endMs = end.getTime()
+  return events.filter((event) => {
+    const s = timeMs(event.start)
+    const e = timeMs(event.end)
+    return s < endMs && (e > startMs || (e === s && s >= startMs))
+  })
+}
+
 /** Where the calendar's events come from: fetched, kept for a redraw, and made into what FullCalendar draws. */
 export function createEventFeed({
   options,
@@ -64,8 +75,10 @@ export function createEventFeed({
   markYear,
   pressed,
 }: Deps): EventFeed {
-  // Remember the last fetch so toggling a calendar's visibility does not hit the network.
+  // Remember the last fetch so toggling a calendar's visibility or narrowing to a sub-range does not hit IPC.
   let cache: { key: string; start: Date; end: Date; events: CalendarEvent[] } | undefined
+  // The view's current requested range, which may be a subset of `cache` after switching to a narrower view.
+  let activeRange: { key: string; start: Date; end: Date } | undefined
   // Fetches can overlap, such as the first, empty load and the reload after a sign-in. Only the newest may
   // fill the cache; otherwise a slow older fetch would replace newer events at the next redraw.
   let newestFetch = 0
@@ -111,10 +124,10 @@ export function createEventFeed({
    * only the top copy is drawn, with a stripe for each of the others.
    */
   function drawnOf(events: CalendarEvent[]): Drawn[] {
+    const inDayCell = hasDayCells(FC_VIEWS[shownView()] ?? '')
     return stackCopies(shownOf(events), { colorOf, orderOf: (sourceId) => options.orderOf(sourceId) })
       .filter(
-        ({ event, stack }) =>
-          !stack || stack.place === 0 || !(hasDayCells(FC_VIEWS[shownView()] ?? '') || placeEvent(event).allDay),
+        ({ event, stack }) => !stack || stack.place === 0 || !(inDayCell || event.allDay || placeEvent(event).allDay),
       )
       .map((item) => ({ ...item, color: drawable(colorOf(item.event)) }))
   }
@@ -161,8 +174,12 @@ export function createEventFeed({
   function redraw(): void {
     // Nothing fetched yet: the in-flight initial load will read the latest colors, order and visibility when it arrives.
     if (!cache) return
+    const current =
+      activeRange && activeRange.key !== cache.key
+        ? eventsFor(activeRange.start, activeRange.end, cache.events)
+        : cache.events
     // The events held are kept: when FullCalendar asks for them again, it gets them without a fetch.
-    if (drawsEvents()) change(cache.events)
+    if (drawsEvents()) change(current)
     else calendar().refetchEvents()
   }
 
@@ -189,7 +206,7 @@ export function createEventFeed({
       heldBack = true
       return Effect.void
     }
-    const target = pendingFull ?? cache
+    const target = pendingFull ?? activeRange ?? cache
     if (!target || !drawsEvents()) return fetchAnew
     pendingFull = undefined
     return applyRange(target).pipe(
@@ -279,10 +296,15 @@ export function createEventFeed({
       }
     }
     pendingFull = undefined
-    // Returning to a cached range also supersedes any fetch still in flight for another range.
+    activeRange = { key, start, end }
+    // Returning to a cached range (or narrowing into one) also supersedes any fetch still in flight for another range.
     if (cache?.key === key) {
       newestFetch += 1
       return inputsOf(cache.events, yearView, request)
+    }
+    if (cache && cache.start <= start && cache.end >= end) {
+      newestFetch += 1
+      return inputsOf(eventsFor(start, end, cache.events), yearView, request)
     }
     const events = fetchEvents(key, start, end)
     return promised(events.pipe(Effect.map((loaded) => inputsOf(loaded, yearView, request))))
