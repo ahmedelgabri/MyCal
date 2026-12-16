@@ -103,6 +103,7 @@ function createYearScroll({ el, dots, calendar, report }: Deps): {
   let year = new Date().getFullYear()
   // How far, in pixels, a scroll has moved past the top of that year's January.
   let offset = 0
+  let januaryTop = 0
   let marked = new Map<string, string[]>()
 
   const grid = Effect.sync((): HTMLElement | null =>
@@ -116,6 +117,7 @@ function createYearScroll({ el, dots, calendar, report }: Deps): {
     fitYear(scroller)
     const top = topOf(scroller, year)
     if (top === null) return
+    januaryTop = top
     scroller.scrollTop = top + offset
     yield* report(new Date(year, 0, 1), new Date(year + 1, 0, 1))
     yield* drawDots
@@ -141,10 +143,9 @@ function createYearScroll({ el, dots, calendar, report }: Deps): {
   })
 
   const follow = (e: Event): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      const scroller = yield* grid
-      if (!isUserScroll() || !scroller || e.target !== scroller) return
-      offset = scroller.scrollTop - (topOf(scroller, year) ?? 0)
+    Effect.sync(() => {
+      if (!isUserScroll() || !(e.target instanceof HTMLElement) || !('yearScroll' in e.target.dataset)) return
+      offset = e.target.scrollTop - januaryTop
     })
 
   const listen = listenToScrolls(el, { scroll: follow })

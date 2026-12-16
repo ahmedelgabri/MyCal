@@ -44,6 +44,7 @@ interface Shown {
 export function createEventPopover(options: DetailsOptions): EventPopover {
   const shown = keptAtom<Shown | null>(null)
   const close = (): void => {
+    if (registry.get(shown) === null) return
     // If the lazy EventDetails chunk has not mounted yet, there is no leave animation to call `gone()`.
     registry.update(shown, (now) => (now && detailsLoaded ? { ...now, leaving: true } : null))
   }

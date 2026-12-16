@@ -74,6 +74,8 @@ class ScrollSync implements ScrollerSyncerInterface {
   private listening = Scope.makeUnsafe()
   /** Positions this class set itself. The scroll event each one causes must not be copied back. */
   private readonly echoes = new WeakMap<HTMLElement, number>()
+  /** Last observed position on this axis per element, so cross-axis scrolls exit before DOM work. */
+  private readonly lastPositions = new WeakMap<HTMLElement, number>()
   /**
    * The element the user scrolls, until it comes to rest. The others end a scroll at each position copied
    * to them; only the lead's end is the end of the user's scroll.
@@ -105,7 +107,11 @@ class ScrollSync implements ScrollerSyncerInterface {
       updated.push(el)
     }
     // Read back in a second pass: the browser may round or clamp what was asked for.
-    for (const el of updated) this.echoes.set(el, this.read(el))
+    for (const el of updated) {
+      const clamped = this.read(el)
+      this.echoes.set(el, clamped)
+      this.lastPositions.set(el, clamped)
+    }
   }
 
   private readonly onScrollEnd = (e: Event): Effect.Effect<void> =>
@@ -124,6 +130,8 @@ class ScrollSync implements ScrollerSyncerInterface {
         this.echoes.delete(source)
         return
       }
+      if (this.lastPositions.get(source) === position) return
+      this.lastPositions.set(source, position)
       this.writeAll(
         this.els.filter((el) => el !== source),
         position,
@@ -150,6 +158,7 @@ class ScrollSync implements ScrollerSyncerInterface {
     const bind = (el: HTMLElement): Effect.Effect<void, never, Scope.Scope> =>
       Effect.sync(() => {
         el.dataset[this.mark] = ''
+        this.lastPositions.set(el, this.read(el))
         if (this.horizontal) sideways.set(el, this)
       }).pipe(
         Effect.andThen(listen(el, 'scroll', this.onScroll, { passive: true })),

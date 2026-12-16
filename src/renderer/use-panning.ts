@@ -69,13 +69,17 @@ function createPanning({ el, calendar, settings, initialView, bufferOf, expandBu
   let focus = initialView === 'timeGridWeek' ? startOfWeek(today, settings().weekStart) : today
   // How far, in pixels, a pan has moved past the focus day's left edge.
   let focusOffset = 0
+  let placed = false
+  let lastScrollLeft = -1
+  let lastSettledLeft = 0
 
   /** The pannable view on screen with its grid and columns. Null in the month view, and until the grid is laid out. */
   const pan = Effect.sync((): { grid: HTMLElement; columns: Date[]; columnWidth: number; visible: number } | null => {
     const { type, activeStart, activeEnd } = calendar().view
+    if (!isPanView(type)) return null
     const root = el()
     const grid = root && panGrid(root)
-    if (!isPanView(type) || !grid) return null
+    if (!grid) return null
     const { showWeekends, dayCount } = settings()
     const columns = columnDates(activeStart, activeEnd, showWeekends)
     const visible = visibleColumns(type, showWeekends, dayCount)
@@ -93,7 +97,11 @@ function createPanning({ el, calendar, settings, initialView, bufferOf, expandBu
     if (!now) return
     const { grid, columns, columnWidth, visible } = now
     const index = columnOf(columns, focus)
-    panTo(grid, index * columnWidth + focusOffset)
+    const left = index * columnWidth + focusOffset
+    placed = true
+    panTo(grid, left)
+    lastScrollLeft = grid.scrollLeft
+    lastSettledLeft = lastScrollLeft
     yield* fitAllDay
     yield* reportDays(columns, index, visible)
   })
@@ -170,13 +178,18 @@ function createPanning({ el, calendar, settings, initialView, bufferOf, expandBu
   const follow = (e: Event): Effect.Effect<void> =>
     Effect.gen(function* () {
       if (!isUserScroll()) return
+      if (!(e.target instanceof HTMLElement) || !('panX' in e.target.dataset) || !('panY' in e.target.dataset)) return
+      // Pure vertical scrolling through hours leaves scrollLeft unchanged: skip DOM reads and Date allocations.
+      const left = e.target.scrollLeft
+      if (left === lastScrollLeft) return
+      lastScrollLeft = left
       const now = yield* pan
       if (!now || e.target !== now.grid) return
-      const { grid, columns, columnWidth, visible } = now
-      const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
+      const { columns, columnWidth, visible } = now
+      const index = columnAt(left, columnWidth, columns.length, visible)
       const day = columns[index]
       if (!day) return
-      focusOffset = grid.scrollLeft - index * columnWidth
+      focusOffset = left - index * columnWidth
       if (day.getTime() !== focus.getTime()) yield* reportDays(columns, index, visible)
     })
 
@@ -186,12 +199,16 @@ function createPanning({ el, calendar, settings, initialView, bufferOf, expandBu
   // The scrolls are heard on the way down to the scroller, before the scroll syncer lets the lead go.
   const settle = (e: Event): Effect.Effect<void> =>
     Effect.gen(function* () {
+      if (!placed || !(e.target instanceof HTMLElement) || !('panX' in e.target.dataset)) return
       const now = yield* pan
       const root = el()
       if (!now || !root || e.target !== (panLead(root) ?? now.grid)) return
+      const left = now.grid.scrollLeft
+      if (left === lastSettledLeft) return
+      lastSettledLeft = left
       yield* fitAllDay
-      const { grid, columns, columnWidth, visible } = now
-      const index = columnAt(grid.scrollLeft, columnWidth, columns.length, visible)
+      const { columns, columnWidth, visible } = now
+      const index = columnAt(left, columnWidth, columns.length, visible)
       const day = columns[index]
       if (!day || !nearEdge(index, columns.length, visible)) return
       const { type } = calendar().view
