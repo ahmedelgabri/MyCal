@@ -203,6 +203,7 @@ describe('event store', () => {
         { migration_id: 1, name: 'tables' },
         { migration_id: 2, name: 'blocks' },
         { migration_id: 3, name: 'indexes' },
+        { migration_id: 4, name: 'location_index' },
       ])
       db.close()
     }),

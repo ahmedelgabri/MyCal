@@ -1598,13 +1598,13 @@ function accountService(
     syncStatus: () => sync,
 
     storedEvents: Effect.fn('accounts.storedEvents')(function* (range) {
-      const events: CalendarEvent[] = []
+      const sourceIds: string[] = []
       for (const account of yield* store.list()) {
         for (const calendar of [...((yield* knownCalendars(account)) ?? []), ...peopleOf(account)]) {
-          events.push(...(yield* stored.readAny(calendarSourceId(account.id, calendar.id), range)).events)
+          sourceIds.push(calendarSourceId(account.id, calendar.id))
         }
       }
-      return events
+      return yield* stored.readAnyMany(sourceIds, range)
     }),
 
     refreshEvents: Effect.fn('accounts.refreshEvents')(function* (sourceId, range) {
@@ -1624,9 +1624,9 @@ function accountService(
         const now = at ?? new Date(clock.currentTimeMillisUnsafe())
         const range = retainedRange(now)
         return everyCalendar((account, calendar) =>
-          stored.read(calendarSourceId(account.id, calendar.id), range).pipe(
-            Effect.flatMap((held) => {
-              if (held !== null && now.getTime() - held.fetchedAt < FILL.everyMs) return Effect.succeed(false)
+          stored.fetchedAt(calendarSourceId(account.id, calendar.id), range).pipe(
+            Effect.flatMap((fetchedAt) => {
+              if (fetchedAt !== null && now.getTime() - fetchedAt < FILL.everyMs) return Effect.succeed(false)
               // Not reachable now; the next fill tries again.
               const fill =
                 account.provider === 'icloud' && calendar.syncCollection === true

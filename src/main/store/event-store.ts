@@ -22,12 +22,16 @@ type StoreEffect<A> = Effect.Effect<A, StoreFailed>
 export interface EventStore {
   /** The calendar's events that touch the range and when they were fetched, or null if the range is not held in full. */
   cachedEvent: (sourceId: string, id: string) => StoreEffect<CalendarEvent | null>
+  /** When the oldest part of the range was fetched, or null if the range is not held in full. */
+  fetchedAt: (sourceId: string, range: TimeRange) => StoreEffect<number | null>
   read: (sourceId: string, range: TimeRange) => StoreEffect<{ events: CalendarEvent[]; fetchedAt: number } | null>
   /**
    * Whatever is stored for the range, also when it is not held in full, with the oldest fetch among it.
    * Only for when the calendar cannot be reached: some events are better than none then.
    */
   readAny: (sourceId: string, range: TimeRange) => StoreEffect<{ events: CalendarEvent[]; fetchedAt: number | null }>
+  /** Whatever is stored for any of the given calendars in the range, in one query. */
+  readAnyMany: (sourceIds: readonly string[], range: TimeRange) => StoreEffect<CalendarEvent[]>
   /** Replaces what is held for the range with a fresh fetch. Returns true if that changed any event. */
   write: (
     sourceId: string,
@@ -222,6 +226,12 @@ const indexes = (sql: SqlClient.SqlClient): Effect.Effect<void, SqlError> =>
     { discard: true },
   )
 
+/** Partial covering index for `searchLocations`, so autocomplete scans only events with a location. */
+const locationIndex = (sql: SqlClient.SqlClient): Effect.Effect<void, SqlError> =>
+  sql`CREATE INDEX IF NOT EXISTS events_location ON events (TRIM(json_extract(data, '$.location'))) WHERE json_extract(data, '$.location') IS NOT NULL`.pipe(
+    Effect.asVoid,
+  )
+
 /** SQLite's own words for what went wrong; the client and the migrator wrap them in errors of their own. */
 const sqliteText = (error: unknown): string =>
   error instanceof Error && error.cause !== undefined ? sqliteText(error.cause) : errorMessage(error)
@@ -234,11 +244,17 @@ export const openEventStore = (file: string): Effect.Effect<EventStore, StoreFai
   const failed = (error: unknown): StoreFailed => new StoreFailed({ file, message: sqliteText(error) })
   return Effect.gen(function* () {
     const sql = yield* SqliteClient.make({ filename: file })
+    // WAL is already enabled by SqliteClient; NORMAL avoids an extra fsync per commit and keeps a bounded 16 MB cache.
+    yield* Effect.all(
+      [sql`PRAGMA synchronous = NORMAL`, sql`PRAGMA temp_store = MEMORY`, sql`PRAGMA cache_size = -16000`],
+      { discard: true },
+    )
     yield* SqliteMigrator.run({
       loader: SqliteMigrator.fromRecord({
         '1_tables': tables(sql),
         '2_blocks': blockTables(sql),
         '3_indexes': indexes(sql),
+        '4_location_index': locationIndex(sql),
       }),
     }).pipe(Effect.provideService(SqlClient.SqlClient, sql))
     return storeOn(sql, failed)
@@ -270,34 +286,47 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
    * fetch brings it back; those rows are selected with their `rowid`. Any other row is the user's own,
    * such as a change waiting to be sent, and stays for a fix.
    */
-  const readEach =
-    <A>(what: string, schema: Schema.Decoder<A>, cached?: CachedTable) =>
-    (rows: ReadonlyArray<unknown>): Effect.Effect<A[], SqlError> => {
-      const decode = Schema.decodeUnknownOption(schema)
-      const read = rows.map((row) => ({ row, value: decode(row) }))
-      const unread = read.filter(({ value }) => Option.isNone(value))
-      const kept = read.flatMap(({ value }) => Option.toArray(value))
+  const readEach = <A>(what: string, schema: Schema.Decoder<A>, cached?: CachedTable) => {
+    const decode = Schema.decodeUnknownOption(schema)
+    return (rows: ReadonlyArray<unknown>): Effect.Effect<A[], SqlError> => {
+      const kept: A[] = []
+      const unread: unknown[] = []
+      for (const row of rows) {
+        const value = decode(row)
+        if (Option.isSome(value)) kept.push(value.value)
+        else unread.push(row)
+      }
       if (unread.length === 0) return Effect.succeed(kept)
       if (cached === undefined) return Effect.as(Effect.logWarning(`Store: kept ${what} that MyCal cannot read`), kept)
-      const rowids = unread.map(({ row }) => Number((row as { rowid?: unknown }).rowid))
+      const rowids = unread.map((row) => Number((row as { rowid?: unknown }).rowid))
       return Effect.logWarning(`Store: deleted ${what} that MyCal cannot read; the next fetch brings it back`).pipe(
         Effect.andThen(sql`DELETE FROM ${sql(cached)} WHERE rowid IN ${sql.in(rowids)}`),
         Effect.as(kept),
       )
     }
-  const readOne =
-    <A>(what: string, schema: Schema.Decoder<A>, cached?: CachedTable) =>
-    (rows: ReadonlyArray<unknown>): Effect.Effect<A | null, SqlError> =>
-      readEach(what, schema, cached)(rows).pipe(Effect.map((read) => read[0] ?? null))
+  }
+  const readOne = <A>(what: string, schema: Schema.Decoder<A>, cached?: CachedTable) => {
+    const many = readEach(what, schema, cached)
+    return (rows: ReadonlyArray<unknown>): Effect.Effect<A | null, SqlError> =>
+      many(rows).pipe(Effect.map((read) => read[0] ?? null))
+  }
   const heldRows = readEach('a held range', HeldSchema, 'held')
   const eventRows = readEach('an event', EventRow, 'events')
   const eventText = readOne('an event', DataRow, 'events')
   const eventTexts = readEach('an event', DataRow, 'events')
   const syncTokenRow = readOne('a sync token', SyncTokenRow, 'sync_tokens')
+  const settingRow = readOne('a setting', ValueRow)
+  const calendarsRow = readOne('a calendar list', CalendarsRow, 'calendars')
+  const queuedRows = readEach('a change waiting to be sent', QueuedRow)
+  const fetchedAtRow = readOne('when contacts were read', FetchedAtRow, 'contact_access')
+  const contactRows = readEach('a contact', ContactRow)
+  const locationRows = readEach('a location', LocationRow)
+  const feedRows = readEach('a calendar from a link', FeedRowSchema)
+  const textRow = readOne('the text of a calendar from a link', TextRow)
   const setting = (name: string): StoreEffect<string | null> =>
     stored(
       sql`SELECT value FROM settings WHERE name = ${name}`.pipe(
-        Effect.flatMap(readOne('a setting', ValueRow)),
+        Effect.flatMap(settingRow),
         Effect.map((row) => row?.value ?? null),
       ),
     )
@@ -335,9 +364,6 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
     )
   const deleteHeld = (sourceId: string): Effect.Effect<unknown, SqlError> =>
     sql`DELETE FROM held WHERE source_id = ${sourceId}`
-  const shrinkMemory: Effect.Effect<void> = sql`PRAGMA shrink_memory`.pipe(
-    Effect.ignore({ log: 'Warn', message: 'Store: could not shrink memory' }),
-  )
 
   const recordToken = (sourceId: string, range: TimeRange, token: string | null): Effect.Effect<unknown, SqlError> =>
     token === null
@@ -367,37 +393,51 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
         ),
       ),
 
+    fetchedAt: (sourceId, range) =>
+      stored(heldFor(sourceId).pipe(Effect.map((held) => oldestFetch(held, span(range))))).pipe(
+        Effect.withSpan('eventstore.fetchedAt'),
+      ),
+
     read: (sourceId, range) =>
       stored(
-        sql.withTransaction(
-          Effect.gen(function* () {
-            const fetchedAt = oldestFetch(yield* heldFor(sourceId), span(range))
-            if (fetchedAt === null) return null
-            return { events: yield* eventsIn(sourceId, span(range)), fetchedAt }
-          }),
-        ),
+        Effect.gen(function* () {
+          const within = span(range)
+          const fetchedAt = oldestFetch(yield* heldFor(sourceId), within)
+          if (fetchedAt === null) return null
+          return { events: yield* eventsIn(sourceId, within), fetchedAt }
+        }),
       ).pipe(Effect.withSpan('eventstore.read')),
 
     readAny: (sourceId, range) =>
       stored(
-        sql.withTransaction(
-          Effect.gen(function* () {
-            const within = span(range)
-            const touching = (yield* heldFor(sourceId)).filter(
-              (piece) => piece.start < within.end && piece.end > within.start,
-            )
-            return {
-              events: yield* eventsIn(sourceId, within),
-              fetchedAt: touching.length === 0 ? null : Math.min(...touching.map((piece) => piece.fetchedAt)),
-            }
-          }),
-        ),
+        Effect.gen(function* () {
+          const within = span(range)
+          const touching = (yield* heldFor(sourceId)).filter(
+            (piece) => piece.start < within.end && piece.end > within.start,
+          )
+          return {
+            events: yield* eventsIn(sourceId, within),
+            fetchedAt: touching.length === 0 ? null : Math.min(...touching.map((piece) => piece.fetchedAt)),
+          }
+        }),
       ).pipe(Effect.withSpan('eventstore.readAny')),
+
+    readAnyMany: (sourceIds, range) => {
+      if (sourceIds.length === 0) return Effect.succeed([])
+      const within = span(range)
+      return stored(
+        sql`SELECT rowid, data AS event FROM events WHERE source_id IN ${sql.in(sourceIds)} AND start_ms < ${within.end} AND end_ms > ${within.start}
+            ORDER BY start_ms, id`.pipe(
+          Effect.flatMap(eventRows),
+          Effect.map((rows) => rows.map((row) => row.event)),
+        ),
+      ).pipe(Effect.withSpan('eventstore.readAnyMany'))
+    },
 
     calendars: (accountId) =>
       stored(
         sql`SELECT rowid, data AS calendars FROM calendars WHERE account_id = ${accountId}`.pipe(
-          Effect.flatMap(readOne('a calendar list', CalendarsRow, 'calendars')),
+          Effect.flatMap(calendarsRow),
           Effect.map((row) => row?.calendars ?? null),
         ),
       ),
@@ -429,17 +469,17 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
               .map((event) => ({ event, start: timeMs(event.start), data: JSON.stringify(event) }))
               // Match SQLite's binary `ORDER BY start_ms, id` so unchanged events never trigger false diffs.
               .toSorted((a, b) => a.start - b.start || (a.event.id < b.event.id ? -1 : a.event.id > b.event.id ? 1 : 0))
-            yield* sql`DELETE FROM events WHERE source_id = ${sourceId} AND start_ms < ${within.end} AND end_ms > ${within.start}`
-            yield* Effect.forEach(rows, (row) => insertEvent(sourceId, row.event, row.data), { discard: true })
+            const changed = before.length !== rows.length || rows.some((row, i) => row.data !== before[i])
+            if (changed) {
+              yield* sql`DELETE FROM events WHERE source_id = ${sourceId} AND start_ms < ${within.end} AND end_ms > ${within.start}`
+              yield* Effect.forEach(rows, (row) => insertEvent(sourceId, row.event, row.data), { discard: true })
+            }
             yield* holdRange(sourceId, within, fetchedAt)
             if (token !== undefined) yield* recordToken(sourceId, range, token)
-            return before.length !== rows.length || rows.some((row, i) => row.data !== before[i])
+            return changed
           }),
         ),
-      ).pipe(
-        Effect.tap(() => shrinkMemory),
-        Effect.withSpan('eventstore.write'),
-      ),
+      ).pipe(Effect.withSpan('eventstore.write')),
 
     applyICloudDelta: (sourceId, range, delta, fetchedAt) =>
       stored(
@@ -466,17 +506,10 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
             return delta.names.length > 0
           }),
         ),
-      ).pipe(
-        Effect.tap(() => shrinkMemory),
-        Effect.withSpan('eventstore.applyICloudDelta'),
-      ),
+      ).pipe(Effect.withSpan('eventstore.applyICloudDelta')),
 
     pendingWrites: () =>
-      stored(
-        sql`SELECT key, data AS write FROM pending_writes ORDER BY key`.pipe(
-          Effect.flatMap(readEach('a change waiting to be sent', QueuedRow)),
-        ),
-      ),
+      stored(sql`SELECT key, data AS write FROM pending_writes ORDER BY key`.pipe(Effect.flatMap(queuedRows))),
 
     addPendingWrite: (write) => stored(sql`INSERT INTO pending_writes (data) VALUES (${JSON.stringify(write)})`),
 
@@ -538,7 +571,7 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
     contactsFetchedAt: (accountId) =>
       stored(
         sql`SELECT rowid, fetched_at AS fetchedAt FROM contact_access WHERE account_id = ${accountId}`.pipe(
-          Effect.flatMap(readOne('when contacts were read', FetchedAtRow, 'contact_access')),
+          Effect.flatMap(fetchedAtRow),
           Effect.map((row) => row?.fetchedAt ?? null),
         ),
       ),
@@ -555,7 +588,7 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
               MAX(name) = '', MAX(name), email
             LIMIT ${limit}`.pipe(
           // Grouped by address, so a row has no one rowid: an unreadable contact is only left out.
-          Effect.flatMap(readEach('a contact', ContactRow)),
+          Effect.flatMap(contactRows),
           Effect.map((rows) => rows.map(({ email, name }): Contact => (name === '' ? { email } : { email, name }))),
         ),
       )
@@ -568,14 +601,15 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
       return stored(
         sql`SELECT location FROM (
               SELECT TRIM(json_extract(data, '$.location')) AS location FROM events
-              WHERE json_extract(data, '$.location') LIKE ${has} ESCAPE '\\'
+              WHERE json_extract(data, '$.location') IS NOT NULL
+                AND TRIM(json_extract(data, '$.location')) LIKE ${has} ESCAPE '\\'
             )
             WHERE location != '' AND location NOT LIKE 'http%'
             GROUP BY location
             ORDER BY location LIKE ${starts} ESCAPE '\\' DESC, COUNT(*) DESC, location
             LIMIT ${limit}`.pipe(
           // Grouped by place, so a row has no one rowid: an unreadable one is only left out.
-          Effect.flatMap(readEach('a location', LocationRow)),
+          Effect.flatMap(locationRows),
           Effect.map((rows) => rows.map(({ location }) => location)),
         ),
       )
@@ -592,13 +626,13 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
     feeds: () =>
       stored(
         sql`SELECT source_id AS sourceId, title, color, secret_url AS secretUrl, fetched_at AS fetchedAt
-            FROM feeds ORDER BY rowid`.pipe(Effect.flatMap(readEach('a calendar from a link', FeedRowSchema))),
+            FROM feeds ORDER BY rowid`.pipe(Effect.flatMap(feedRows)),
       ),
 
     feedText: (sourceId) =>
       stored(
         sql`SELECT text FROM feeds WHERE source_id = ${sourceId}`.pipe(
-          Effect.flatMap(readOne('the text of a calendar from a link', TextRow)),
+          Effect.flatMap(textRow),
           Effect.map((row) => row?.text ?? ''),
         ),
       ),
