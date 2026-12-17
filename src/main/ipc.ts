@@ -246,7 +246,7 @@ export function prepareIpc(
   // missing connection holds the quit for a few seconds at most; what is left goes out at the next start.
   // Then Electron closes the windows, and only after that does the runtime end, with the timers, the alerts
   // and the helper's watcher: a window that still asks would find no runtime, and fail.
-  let restartForUpdate = false
+  let restartForUpdate: (() => void) | undefined
   let quitting = false
   app.on('before-quit', (event) => {
     if (quitting) return
@@ -265,7 +265,7 @@ export function prepareIpc(
         // quitAndInstall closes the windows first, so ask them to send pending changes before calling it.
         Effect.ensuring(
           Effect.sync(() => {
-            if (restartForUpdate) autoUpdater.quitAndInstall()
+            if (restartForUpdate) restartForUpdate()
             else app.quit()
           }),
         ),
@@ -887,7 +887,13 @@ export function prepareIpc(
       app.isPackaged && import.meta.env.MAIN_VITE_RELEASE === 'true' ? UPDATE_FEED : testMode?.updateFeed
     const restart = (): void => {
       if (quitting || !updates.ready()) return
-      restartForUpdate = true
+      restartForUpdate = () =>
+        updates.restart(() => {
+          restartForUpdate = undefined
+          quitting = false
+          problems.add('MyCal could not restart to install the update.')
+          openWindow()
+        })
       app.quit()
     }
     const updates = makeUpdates(autoUpdater, app.getVersion(), updateFeed, ({ version }) => {

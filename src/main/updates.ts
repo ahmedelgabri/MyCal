@@ -12,11 +12,12 @@ const failed = (): DesktopFailed => new DesktopFailed({ message: 'MyCal could no
 interface Updates {
   check: Effect.Effect<Update | null, DesktopFailed>
   ready: () => Update | null
+  restart: (recover: () => void) => void
 }
 
 /** Squirrel.Mac verifies and stages the signed app before reporting a download. It installs on process exit. */
 export function makeUpdates(
-  native: Pick<Electron.AutoUpdater, 'on' | 'setFeedURL' | 'checkForUpdates'>,
+  native: Pick<Electron.AutoUpdater, 'on' | 'once' | 'setFeedURL' | 'checkForUpdates' | 'quitAndInstall'>,
   current: string,
   feed: string | undefined,
   announce: (update: Update) => void,
@@ -57,5 +58,11 @@ export function makeUpdates(
       Effect.andThen(Deferred.await(request)),
     )
   })
-  return { check, ready: () => ready }
+  const restart = (recover: () => void): void => {
+    if (!ready) return
+    // Electron can close the windows and then fail to write the relaunch request.
+    native.once('error', recover)
+    native.quitAndInstall()
+  }
+  return { check, ready: () => ready, restart }
 }

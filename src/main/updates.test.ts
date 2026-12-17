@@ -35,6 +35,26 @@ it.effect('shares one download and offers a restart only after verification', ()
   }),
 )
 
+it.effect('only restarts for a staged update and lets the app recover if macOS refuses to relaunch', () =>
+  Effect.gen(function* () {
+    const native = new TestUpdater()
+    const { updates } = native
+    const recover = vi.fn<() => void>()
+    updates.restart(recover)
+    expect(native.quitAndInstall).not.toHaveBeenCalled()
+    native.checkForUpdates.mockImplementationOnce(() => {
+      native.emit('update-downloaded', {}, '', '0.4.1')
+    })
+    yield* updates.check
+    updates.restart(recover)
+    expect(native.quitAndInstall).toHaveBeenCalledOnce()
+    native.emit('error', new Error('Cannot write the relaunch request'))
+    expect(recover).toHaveBeenCalledOnce()
+    updates.restart(recover)
+    expect(native.quitAndInstall).toHaveBeenCalledTimes(2)
+  }),
+)
+
 it.effect('distinguishes a failed check from an up-to-date app and permits a retry', () =>
   Effect.gen(function* () {
     const native = new TestUpdater()
