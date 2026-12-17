@@ -93,7 +93,7 @@ function write(request: Record<string, unknown>): unknown {
   return { ok: true }
 }
 
-const contactsStatus = data.contacts ? 'granted' : 'notDetermined'
+const contactsStatus = data.contacts ? 'granted' : 'denied'
 
 function contacts(): MacData['contacts'] {
   const { text } = JSON.parse(readFileSync(0, 'utf8')) as { text: string }
@@ -112,8 +112,10 @@ function result(): unknown {
     }
     case 'calendars':
       return data.calendars
-    case 'contacts-status':
     case 'contacts-request':
+      record(null)
+      return { status: contactsStatus }
+    case 'contacts-status':
       return { status: contactsStatus }
     case 'location-status':
     case 'location':

@@ -1,7 +1,7 @@
 import '@fontsource-variable/inter'
 import './app.css'
 import { RegistryContext } from '@effect/atom-react'
-import { Effect, Fiber, Scope } from 'effect'
+import { Effect, Scope } from 'effect'
 import { createRef, type ComponentProps } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
@@ -141,7 +141,6 @@ const REDRAWS: Record<keyof Settings, boolean> = {
   menuBarDays: false,
   suggestGuests: false,
   autoGoogleMeet: false,
-  suggestMacContacts: false,
   suggestMapPlaces: false,
   workspaceRooms: false,
   feedRefreshMinutes: false,
@@ -870,23 +869,6 @@ const changeColor = (sourceId: string, anchor: DOMRect): Effect.Effect<void> =>
     ),
   )
 
-/**
- * The switch for Contacts on this Mac can be on while macOS has no answer for this app: after an update
- * that macOS takes for a new app, or when the permission was taken away. Ask again, as turning the switch
- * on does, and let the switch show what macOS said. First thing at a start: a guest typed before the
- * answer found no one on this Mac.
- */
-const askForMacContactsAgain = calendar.setMacContactSuggestions(true).pipe(
-  Effect.orElseSucceed(() => 'denied' as const),
-  Effect.flatMap((access) =>
-    Effect.sync(() => {
-      if (access !== 'granted') settings.update({ suggestMacContacts: false })
-    }),
-  ),
-  Effect.when(Effect.sync(() => settings.get().suggestMacContacts)),
-  Effect.asVoid,
-)
-
 /** The place macOS gave, or null when it gave none. */
 const placeOf = ({ latitude, longitude }: MacPlace): { latitude: number; longitude: number } | null =>
   latitude === undefined || longitude === undefined ? null : { latitude, longitude }
@@ -972,8 +954,6 @@ const initialLoadCalendars = Effect.all(
 
 run(
   Effect.gen(function* () {
-    // Waited for at the end of the start: macOS may show its question, and the calendar loads meanwhile.
-    const askedForMacContacts = yield* Effect.forkChild(askForMacContactsAgain)
     yield* Effect.forkChild(nextFrame.pipe(Effect.andThen(Effect.sync(() => applyToMainProcess()))))
     yield* initialLoadCalendars
     // MyCal was opened with a file: the calendars it can go to are known now.
@@ -983,13 +963,17 @@ run(
     // A window opened by a click on a notification, or by a link, starts on that event.
     yield* settle(showAskedEvent)
     yield* checkSunPlace
-    yield* Fiber.join(askedForMacContacts)
     // The first start welcomes a new user, once. Kept before the answer: closing MyCal with the welcome open
     // is also a "not now". Someone who has calendars here already, or answered macOS before, is not new.
     if (readSetting(WELCOME_SEEN_KEY) === null) {
       writeSetting(WELCOME_SEEN_KEY, 'yes')
       const macAccess = registry.get(macCalendarsAnswer)?.access
-      if (sources.calendars().length === 0 && macAccess === 'notDetermined') yield* accountFlow(true)
+      if (sources.calendars().length === 0 && macAccess === 'notDetermined') {
+        yield* Effect.all([accountFlow(true), settle(calendar.requestMacContacts())], {
+          concurrency: 'unbounded',
+          discard: true,
+        })
+      }
     }
     yield* noticeMacRemoval
     yield* askAboutHeldBlocks(yield* calendar.heldBlocks())

@@ -72,8 +72,6 @@ const SettingsSchema = Schema.Struct({
   /** Suggests guests from the Google accounts' contacts. Needs extra permissions, so it is off until asked for. */
   suggestGuests: Schema.Boolean,
   autoGoogleMeet: Schema.Boolean,
-  /** Suggests guests from macOS Contacts. Needs the macOS permission, so it is off until asked for. */
-  suggestMacContacts: Schema.Boolean,
   /** Suggests places from Apple Maps for an event's location; what is typed there goes to Apple. */
   suggestMapPlaces: Schema.Boolean,
   /** Asks Google for the Workspace's list of rooms. Needs another permission, so it is off until asked for. */
@@ -135,7 +133,6 @@ export const DEFAULT_SETTINGS: Settings = {
   autoGoogleMeet: true,
   suggestMapPlaces: true,
   workspaceRooms: false,
-  suggestMacContacts: false,
   feedRefreshMinutes: 15,
   mutedCalendars: [],
   menuBarHidden: [],

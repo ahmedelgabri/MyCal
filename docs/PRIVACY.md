@@ -3,7 +3,7 @@
 ## What MyCal can do
 
 - **Your calendars:** read, create, change, move and delete events, and answer invitations, in each Google account, iCloud account and calendar on this Mac that you connect. From Google it also reads your address, to show which account is which. Google emails the organizer when you answer an invitation. MyCal is under active development: use it with accounts where a mistake is acceptable.
-- **Your contacts:** If you turn on guest suggestions in Settings, MyCal can read your Google contacts and directory or Contacts on this Mac. It cannot change them.
+- **Your contacts:** MyCal asks for access to Contacts on this Mac during onboarding. It searches them locally when you type a guest and does not save a copy. You can change access in **System Settings → Privacy & Security → Contacts**. If you turn on Google guest suggestions, MyCal can also read your Google contacts and directory. It cannot change your contacts.
 - **Your location:** If you turn on **Real sunrise and sunset**, MyCal stores your approximate location on this Mac, rounded to one decimal place.
 
 ## What is stored on your Mac

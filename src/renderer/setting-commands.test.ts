@@ -13,8 +13,6 @@ function using(): SettingCommandsContext {
     openNotificationSettings: nothing,
     enableGuestSuggestions: Effect.succeed(null),
     enableWorkspaceRooms: Effect.succeed(null),
-    setMacContactSuggestions: (enabled) => Effect.succeed(enabled),
-    openContactsPrivacySettings: nothing,
     setRealSun: () => Effect.succeed(false),
     openLocationPrivacySettings: nothing,
     openGoogleSetup: nothing,

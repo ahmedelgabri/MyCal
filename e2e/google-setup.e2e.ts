@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
+
 import type { Locator, Page } from '@playwright/test'
 
 import { EMAIL, expect, test } from './app'
+import type { MacData } from './fake-helper'
 
 const welcomeOf = (page: Page): Locator => page.getByRole('dialog', { name: 'Welcome to MyCal' })
 
@@ -9,8 +12,14 @@ test.describe('a new user, in a build without a Google client', () => {
 
   test('picks Google: the project, its two values, the sign-in, the calendars, and the two last steps', async ({
     page,
+    macFile,
   }) => {
     const welcome = welcomeOf(page)
+    const requests = (): number => {
+      const mac = JSON.parse(readFileSync(macFile, 'utf8')) as MacData
+      return mac.writes.filter((write) => write.command === 'contacts-request').length
+    }
+    await expect.poll(requests).toBe(1)
     await welcome.getByRole('button', { name: /^Google, signed in from MyCal/u }).click()
     await expect(welcome).toContainText('First, a Google Cloud project')
     await welcome.getByRole('button', { name: 'I have a client ID' }).click()
@@ -48,5 +57,6 @@ test.describe('a new user, in a build without a Google client', () => {
     await page.reload()
     await expect(page.locator('#account-list')).toContainText(EMAIL)
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(requests()).toBe(1)
   })
 })

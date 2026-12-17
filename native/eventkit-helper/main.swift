@@ -283,7 +283,7 @@ struct ContactInfo: Encodable {
 /// with it come first. Only names and addresses are read.
 func matchingContacts(_ request: ContactsRequest) throws -> [ContactInfo] {
     guard CNContactStore.authorizationStatus(for: .contacts) == .authorized else {
-        throw Failure(message: "MyCal has no access to Contacts")
+        return []
     }
     let keys = [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactOrganizationNameKey, CNContactEmailAddressesKey]
     let fetch = CNContactFetchRequest(keysToFetch: keys.map { $0 as CNKeyDescriptor })

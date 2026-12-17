@@ -13,9 +13,6 @@ export interface SettingsActions {
   enableGuestSuggestions: Effect.Effect<string | null>
   /** Explains and signs in again; answers what to tell the user, or null when they stepped back. */
   enableWorkspaceRooms: Effect.Effect<string | null>
-  /** Asks macOS for Contacts when turned on, and saves what comes of it; answers whether macOS refused. */
-  setMacContactSuggestions: (enabled: boolean) => Effect.Effect<boolean>
-  openContactsPrivacySettings: () => void
   /** Asks macOS where this Mac is when turned on, and keeps the place; answers whether macOS refused. */
   setRealSun: (enabled: boolean) => Effect.Effect<boolean>
   openLocationPrivacySettings: () => void
@@ -64,7 +61,7 @@ export const SETTINGS_SECTIONS = [
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
 /** A row of Settings that can say how an action went. */
-export type NoteRow = 'suggestGuests' | 'workspaceRooms' | 'suggestMacContacts' | 'realSun' | 'commandLine' | 'version'
+export type NoteRow = 'suggestGuests' | 'workspaceRooms' | 'realSun' | 'commandLine' | 'version'
 
 /**
  * Where Settings opens: a section, the control to focus by its name, and what a row says, such as why an
@@ -151,12 +148,6 @@ export const TOGGLES = {
     section: 'Events',
     group: 'Guests',
     google: true,
-  },
-  suggestMacContacts: {
-    label: 'Suggest guests from Contacts on this Mac',
-    hint: 'macOS asks for permission the first time.',
-    section: 'Events',
-    group: 'Guests',
   },
   workspaceRooms: {
     label: "Rooms from your Workspace's list",

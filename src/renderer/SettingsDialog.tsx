@@ -37,19 +37,6 @@ function actionsFor(store: SettingsStore): SettingsActions {
     },
     enableGuestSuggestions: enableGuestSuggestions(store),
     enableWorkspaceRooms: enableWorkspaceRooms(store),
-    // A helper that fails is the same to the user as a "no": the switch goes back and says why.
-    setMacContactSuggestions: (enabled) =>
-      calendar.setMacContactSuggestions(enabled).pipe(
-        Effect.map((access) => access === 'granted'),
-        Effect.orElseSucceed(() => false),
-        Effect.map((granted) => {
-          store.update({ suggestMacContacts: enabled && granted })
-          return enabled && !granted
-        }),
-      ),
-    openContactsPrivacySettings: () => {
-      run(calendar.openContactsPrivacySettings())
-    },
     // Off also forgets the place.
     setRealSun: (enabled) =>
       enabled

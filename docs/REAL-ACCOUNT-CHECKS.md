@@ -250,8 +250,8 @@ Needs: Google account A, a Workspace account with a room calendar, a Workspace a
 - [ ] **A calendar from a link:** in Google Calendar, copy a calendar's "Secret address in iCal format". Add it with "Add an account", "A calendar from a link". Its events show at the right local times, a series included.
 - [ ] **Copies:** look at an invitation that is on two of your calendars. It shows as one stack in the week view and as one bar with two stripes in the month view.
 - [ ] **Google contacts:** turn on "Suggest guests from Google contacts". The browser opens one time for each account. A few letters of a contact's name in the guest field suggest that contact.
-- [ ] **Contacts on this Mac:** turn on "Suggest guests from Contacts on this Mac". macOS asks for access one time. MyCal suggests a contact that is only on this Mac.
-- [ ] **Contacts refused:** on a Mac that has not answered the question, press `⌘K`, type "contacts", pick "Suggest guests from Contacts on this Mac", and refuse. Settings opens at the switch and says that macOS refused.
+- [ ] **Contacts on this Mac:** allow Contacts during onboarding. MyCal suggests a contact that is only on this Mac.
+- [ ] **Contacts refused:** decline Contacts during onboarding. Finish setup and type a guest address. Allow Contacts in System Settings, Privacy & Security, Contacts. A new search finds a local contact. Revoke access and check that another search no longer does.
 - [ ] **Book a room:** with the Workspace account, make an event and type the room's name under Rooms. Free or Busy is the same as in Google Calendar. Save. Google Calendar shows the room as booked.
 - [ ] **Release a room:** edit the event and remove the room. Google Calendar no longer shows the room as booked.
 - [ ] **A Workspace's rooms, admin:** with the admin account, enable the Admin SDK API in the Google project. Turn on "Rooms from your Workspace's list" in Settings, Events, and allow it in the browser. Rooms that you never added show under Rooms.

@@ -67,7 +67,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Answer an invitation | 🧪 | Yes, No or Maybe in the details or the right-click menu, on Google and direct iCloud calendars. "No, with a note…" is for Google only. A repeating event asks first: this event or all events. |
 | Events someone else organizes | 🧪 | Read-only in MyCal, also when the organizer lets guests change the event; the details then link to Google Calendar. |
 | Guest suggestions from Google contacts | 🧪 | Off by default. MyCal asks each Google account for permission to read contacts and the directory, keeps names and addresses on this Mac, and suggests them while you type a guest. Turning it off deletes them. See [Google setup](GOOGLE.md#optional-guest-suggestions). |
-| Guest suggestions from Contacts on this Mac | 🧪 | Off by default. macOS asks once. MyCal then searches Contacts while you type a guest and stores nothing. |
+| Guest suggestions from Contacts on this Mac | 🧪 | macOS asks during onboarding. With access, MyCal searches Contacts while you type a guest and stores nothing. |
 | Rooms | 🧪 | On a Google calendar, type a room's name in Location, see whether it is free, and choose Book to request it. The details show each room as Booked, Declined or Waiting. The rooms offered are the ones you added in Google Calendar, or the Workspace's list when Settings asks for it and Google gives it. |
 
 ## Blocks

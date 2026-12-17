@@ -623,9 +623,6 @@ function Settings(): JSX.Element {
         openNotificationSettings: nothing,
         enableGuestSuggestions: Effect.succeed('Guest suggestions are on.'),
         enableWorkspaceRooms: Effect.succeed('MyCal asks your Workspace for its rooms.'),
-        // As when macOS says no: the switch goes back and the form says what to do.
-        setMacContactSuggestions: (enabled) => Effect.succeed(enabled),
-        openContactsPrivacySettings: nothing,
         // As when macOS says no.
         setRealSun: (enabled) => Effect.succeed(enabled),
         openLocationPrivacySettings: nothing,
@@ -664,5 +661,5 @@ function Settings(): JSX.Element {
   )
 }
 
-/** The switches and lists work. Click a section at the left. Turn on "Suggest guests from Contacts on this Mac" to see a refusal. */
+/** The switches and lists work. Click a section at the left. */
 export const AllSettings: Story = { render: (): JSX.Element => <Settings /> }

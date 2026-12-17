@@ -229,14 +229,8 @@ test.describe('guest suggestions', () => {
       ],
     },
   })
-  test('suggests contacts for each new guest and tabs out of an empty field', async ({ app, page }) => {
+  test('suggests contacts for each new guest and tabs out of an empty field', async ({ page }) => {
     await signIn(page)
-    await clickMenuItem(app, 'settings')
-    const settings = await settingsAt(page, 'Events')
-    const contacts = settings.getByRole('switch', { name: 'Suggest guests from Contacts on this Mac' })
-    await contacts.click()
-    await expect(contacts).toBeChecked()
-    await page.keyboard.press('Escape')
     const form = await openNewEvent(page)
     const guest = form.getByRole('combobox', { name: 'Add a guest' })
     await guest.fill('Lovelace')

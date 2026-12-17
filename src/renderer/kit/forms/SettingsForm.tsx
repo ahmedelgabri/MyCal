@@ -237,50 +237,6 @@ function NotificationCheck({ actions }: Pick<Props, 'actions'>): JSX.Element {
   )
 }
 
-/** Turning it on needs the macOS permission; without it the switch goes back to off and says why. */
-function MacContactsToggle({ settings, actions, note }: Props & FirstNote): JSX.Element {
-  const { suggestMacContacts } = settings
-  const [refused, setRefused] = useState(note !== undefined)
-  const run = useLatestRun()
-  const set = (enabled: boolean): void => {
-    run(actions.setMacContactSuggestions(enabled).pipe(Effect.map(setRefused)))
-  }
-  return (
-    <SettingRow
-      name={TOGGLES.suggestMacContacts.label}
-      hint={
-        refused ? (
-          <>
-            macOS does not let MyCal read Contacts.{' '}
-            <button
-              type="button"
-              className="underline"
-              onClick={() => {
-                actions.openContactsPrivacySettings()
-              }}
-            >
-              Open Privacy settings
-            </button>{' '}
-            and turn MyCal on under Contacts, then try again.
-          </>
-        ) : (
-          TOGGLES.suggestMacContacts.hint
-        )
-      }
-    >
-      {/* The hint can hold a button, and a label would give its click to that button. */}
-      <Switch
-        name="suggestMacContacts"
-        aria-label={TOGGLES.suggestMacContacts.label}
-        checked={suggestMacContacts}
-        onCheckedChange={(checked) => {
-          set(checked)
-        }}
-      />
-    </SettingRow>
-  )
-}
-
 /** The sky by the real sunrise and sunset. It needs to know where the Mac is; without that it stays off and says why. */
 function RealSunToggle({ settings, actions, note }: Props & FirstNote): JSX.Element {
   const [refused, setRefused] = useState(note !== undefined)
@@ -569,11 +525,12 @@ export function SettingsForm({
             <Toggle {...all} name="showDeclined" />
             <Toggle {...all} name="showWorkingLocation" />
           </SettingGroup>
-          <SettingGroup title="Guests" lead="Meeting links and contact suggestions for invitations.">
-            {google && <Toggle {...all} name="autoGoogleMeet" />}
-            {google && <GuestSuggestionsToggle {...all} {...noteFor('suggestGuests')} />}
-            <MacContactsToggle {...all} {...noteFor('suggestMacContacts')} />
-          </SettingGroup>
+          {google && (
+            <SettingGroup title="Guests" lead="Meeting links and contact suggestions for invitations.">
+              <Toggle {...all} name="autoGoogleMeet" />
+              <GuestSuggestionsToggle {...all} {...noteFor('suggestGuests')} />
+            </SettingGroup>
+          )}
           {google && (
             <SettingGroup title="Rooms" lead="Where the rooms come from while you type one, on a Google calendar.">
               <WorkspaceRoomsToggle {...all} {...noteFor('workspaceRooms')} />

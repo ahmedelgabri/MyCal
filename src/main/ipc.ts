@@ -37,7 +37,6 @@ import type {
   ImportResult,
   ImportedEvent,
   InviteReply,
-  MacAccess,
   NotificationPrefs,
   MenuBarPrefs,
   PlaceSuggestion,
@@ -89,9 +88,6 @@ import { CASK_URL, fetchCask, findUpdate } from './updates'
 
 const NEW_ISSUE_URL = 'https://github.com/ahmedelgabri/MyCal/issues/new/choose'
 const MAC_LOCATION_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices'
-const MAC_CONTACTS_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts'
-/** The name under which the event store keeps whether macOS Contacts may be searched for guests. */
-const MAC_CONTACTS = 'mac-contact-suggestions'
 /** How many matching contacts Google is asked about for a person's calendar: as many as one free/busy request takes. */
 const PEOPLE_ASKED = 50
 /** How many letters Location needs before MyCal asks Apple Maps. */
@@ -673,31 +669,14 @@ export function prepareIpc(
     )
     handle('setContactSuggestions', (enabled: boolean) => accounts.setContactSuggestions(enabled))
     handle('setWorkspaceRooms', (enabled: boolean) => accounts.setWorkspaceRooms(enabled))
-    // A search waits for an answer from macOS that is still to come: the window asks again at each start,
-    // and a guest typed meanwhile would find no one on this Mac.
-    let contactsAsked: Fiber.Fiber<MacAccess, HelperError | StoreFailed> | undefined
-    handle('setMacContactSuggestions', (enabled: boolean) =>
-      Effect.gen(function* () {
-        const asking = yield* Effect.forkDetach(
-          Effect.gen(function* () {
-            const access = yield* mac.contactsAccess(enabled)
-            yield* eventStore.saveSetting(MAC_CONTACTS, enabled && access === 'granted' ? 'on' : 'off')
-            return access
-          }).pipe(Effect.withSpan('ipc.askMacContacts')),
-        )
-        contactsAsked = asking
-        return yield* Fiber.join(asking)
-      }),
-    )
-    handle('openContactsPrivacySettings', () => desktop.open(MAC_CONTACTS_SETTINGS))
+    handle('requestMacContacts', () => mac.contactsAccess(true).pipe(Effect.asVoid))
     // Read when asked for and never stored by the main process: the window keeps it with the sky's setting.
     handle('macPlace', (shouldAsk: boolean) => mac.place(shouldAsk))
     handle('openLocationPrivacySettings', () => desktop.open(MAC_LOCATION_SETTINGS))
     handle('searchContacts', (text: string) =>
       Effect.gen(function* () {
-        if (contactsAsked) yield* Fiber.await(contactsAsked)
         const fromAccounts = yield* accounts.searchContacts(text)
-        if ((yield* eventStore.setting(MAC_CONTACTS)) !== 'on' || text.trim() === '') return fromAccounts
+        if (text.trim() === '' || fromAccounts.length >= MAX_SUGGESTIONS) return fromAccounts
         // Contacts on this Mac are read when asked for and never stored by MyCal.
         const fromMac = yield* mac.searchContacts(text.trim(), MAX_SUGGESTIONS).pipe(
           Effect.withErrorReporting({ defectsOnly: true }),

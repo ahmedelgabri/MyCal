@@ -40,7 +40,6 @@ import type {
   ImportResult,
   ImportedEvent,
   InviteReply,
-  MacAccess,
   MacPlace,
   MacCalendars,
   NotificationPrefs,
@@ -139,12 +138,8 @@ export interface CalendarApi {
   setContactSuggestions(enabled: boolean): Promise<void>
   /** Whether MyCal asks Google for the Workspace's list of rooms; the next sign-in asks for the permission. */
   setWorkspaceRooms(enabled: boolean): Promise<void>
-  /**
-   * Turns guest suggestions from macOS Contacts on or off. Turning it on asks macOS for access the first
-   * time; the answer comes back, and it stays off unless that is `granted`.
-   */
-  setMacContactSuggestions(enabled: boolean): Promise<MacAccess>
-  openContactsPrivacySettings(): Promise<void>
+  /** Ask during onboarding. The helper checks the current system permission on each search. */
+  requestMacContacts(): Promise<void>
   /**
    * Where this Mac is, for the sky's real sunrise and sunset. With `ask`, macOS shows its prompt the first
    * time; without, the place is read only when the user allowed it before.
@@ -322,8 +317,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   repeatOf: args(EventKeySchema, Text),
   setContactSuggestions: args(Flag),
   setWorkspaceRooms: args(Flag),
-  setMacContactSuggestions: args(Flag),
-  openContactsPrivacySettings: args(),
+  requestMacContacts: args(),
   macPlace: args(Flag),
   openLocationPrivacySettings: args(),
   searchContacts: args(Text),
