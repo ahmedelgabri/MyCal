@@ -153,14 +153,14 @@ export const part = <A>(read: () => A): Effect.Effect<A, FormError> =>
   )
 
 /** Validate the whole list before adding anyone, so a failed paste can be corrected in place. */
-export function withGuests(guests: string[], typed: string): string[] {
+export function withGuests(guests: string[], typed: string): Effect.Effect<string[], FormError> {
   const addresses = new Set(guests)
   for (const address of typed.split(/[,\s]+/u)) {
     if (address === '') continue
-    if (!isGuestAddress(address)) throw new FormError('guests', `"${address}" is not a mail address.`)
+    if (!isGuestAddress(address)) return Effect.fail(new FormError('guests', `"${address}" is not a mail address.`))
     addresses.add(address.toLowerCase())
   }
-  return [...addresses]
+  return Effect.succeed([...addresses])
 }
 
 export type EventKind = 'event' | SpecialEvent['kind']
@@ -352,7 +352,7 @@ export const readForm = (values: FormValues): Effect.Effect<EventFields, FormErr
     const read = yield* Effect.all(
       {
         repeat: event ? part(() => repeatFromForm(values)) : Effect.void,
-        guests: event ? part(() => withGuests(values.guests, values.guestDraft)) : Effect.void,
+        guests: event ? withGuests(values.guests, values.guestDraft) : Effect.void,
         range: part(() => rangeFromForm(values)),
       },
       { mode: 'result' },

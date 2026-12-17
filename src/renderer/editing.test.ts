@@ -1,7 +1,16 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from '@effect/vitest'
+import { Effect } from 'effect'
 
 import type { EventFields, RepeatRule } from '../shared/types'
-import { fieldsFromForm, formValues, movedFields, repeatChange, shiftedByDays, type FormValues } from './editing'
+import {
+  fieldsFromForm,
+  formValues,
+  movedFields,
+  repeatChange,
+  shiftedByDays,
+  withGuests,
+  type FormValues,
+} from './editing'
 
 beforeAll(() => {
   process.env['TZ'] = 'Europe/Amsterdam'
@@ -26,9 +35,16 @@ describe('edit form', () => {
     const values = formValues({ ...timed, guests: ['ada@example.com'] })
     values.guestDraft = 'Ada@example.com, grace@example.com  lin@example.org,'
     expect(fieldsFromForm(values).guests).toEqual(['ada@example.com', 'grace@example.com', 'lin@example.org'])
-    values.guestDraft = 'grace@example.com, not-an-email'
-    expect(() => fieldsFromForm(values)).toThrow('"not-an-email" is not a mail address.')
   })
+
+  it.effect('reports a bad paste as a guest field failure without adding anyone', () =>
+    Effect.gen(function* () {
+      const guests = ['ada@example.com']
+      const error = yield* Effect.flip(withGuests(guests, 'grace@example.com, not-an-email'))
+      expect(error).toMatchObject({ field: 'guests', message: '"not-an-email" is not a mail address.' })
+      expect(guests).toEqual(['ada@example.com'])
+    }),
+  )
 
   it('shows the last day of an all-day event and stores the exclusive end', () => {
     const allDay: EventFields = { ...timed, allDay: true, start: '2026-11-20', end: '2026-11-23' }

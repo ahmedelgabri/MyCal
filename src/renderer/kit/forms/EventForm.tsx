@@ -282,7 +282,7 @@ function GuestFields({
 
   const add = (address: string): void => {
     Effect.runSync(
-      part(() => withGuests(guests, address)).pipe(
+      withGuests(guests, address).pipe(
         Effect.match({
           onSuccess: (next) => {
             onGuests(next)
