@@ -12,7 +12,14 @@ Choose one calendar source when you first open MyCal. You can add more later wit
 
 For guided setup, choose **Copy a prompt for it** on the account selection screen or give your AI agent the output of [`mycal skill show`](CLI.md). The agent asks which calendars to connect. Enter credentials only in MyCal.
 
-[Events](#events) · [Blocks](#blocks) · [Navigation](#calendars-and-getting-around) · [Menu bar](#the-menu-bar) · [Keyboard shortcuts](#keyboard-shortcuts) · [Command line](CLI.md)
+## What MyCal adds to your calendars
+
+- **[Block time across calendars](#blocks).** Open a personal iCloud appointment and choose **Block on…** to reserve that time on your Google work calendar. Choose **Busy** to keep the appointment details private. If the appointment moves, MyCal updates the block.
+- **See one meeting instead of several copies.** MyCal stacks the same invitation from multiple calendars, or an event and its block. [Reorder calendars in the sidebar](#calendars-and-getting-around) to choose which copy appears on top.
+- **[Use the command line](CLI.md).** Run `mycal next` to see what’s next today, or `mycal events --from tomorrow --json` to use tomorrow’s events in a script. The CLI cannot change your calendars.
+- **[Open an event from another app](CLI.md#scripts).** Save the `mycal://` link from an event’s JSON in a note or task. Click it to return to the event, even if MyCal is closed.
+
+[Events](#events) · [Navigation](#calendars-and-getting-around) · [Menu bar](#the-menu-bar) · [Keyboard shortcuts](#keyboard-shortcuts)
 
 ## Events
 
