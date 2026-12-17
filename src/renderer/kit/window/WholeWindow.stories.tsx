@@ -1,9 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { Effect } from 'effect'
 import type { ComponentProps, JSX } from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 
 import { stopClock } from '../../../../.storybook/look'
 import type { CalendarEvent } from '../../../shared/types'
+import { UpdateReadyPage } from '../../design/UpdateReady'
 import { addDays } from '../../panning'
+import { withSteps } from '../overlay-story'
 import * as MOCKUP from './story-data'
 import { StoryWindow } from './story-window'
 
@@ -139,6 +143,19 @@ function MockupWindow(props: Partial<ComponentProps<typeof StoryWindow>>): JSX.E
 /** The window of the design mockup: Lena's week, on Friday at 11:18, with the details of an event open. */
 export const EventOpen: Story = {
   render: (): JSX.Element => <MockupWindow open={MOCKUP.LAUNCH} size={{ height: 740 }} />,
+}
+
+export const UpdateReady: Story = {
+  render: UpdateReadyPage,
+  ...withSteps((root) =>
+    Effect.tryPromise(async () => {
+      const page = within(root)
+      await userEvent.click(await page.findByRole('button', { name: 'Dismiss update' }))
+      await userEvent.click(page.getByRole('menuitem', { name: /Restart to Update/u }))
+      await expect(page.getByText(/Restart selected/u)).toBeVisible()
+      await userEvent.click(page.getByRole('button', { name: 'Reset preview' }))
+    }),
+  ),
 }
 
 /** Select another event, or open Block on… to try a privacy preview without writing to a calendar. */
