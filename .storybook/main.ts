@@ -4,6 +4,7 @@ import { mergeConfig } from 'vite'
 
 const config: StorybookConfig = {
   framework: '@storybook/react-vite',
+  addons: ['@storybook/addon-vitest', '@storybook/addon-a11y'],
   stories: ['../src/renderer/**/*.stories.tsx', '../site/src/**/*.stories.tsx'],
   core: { disableTelemetry: true },
   // The renderer's part of electron.vite.config.ts: Storybook does not read that file.

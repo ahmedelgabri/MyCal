@@ -31,6 +31,7 @@ MAIN_VITE_GOOGLE_CLIENT_SECRET=
 - **Website.** `pnpm site` runs the homepage at `/MyCal/`. It shares the “Site/Marketing” story and its fictional events. Run `pnpm exec playwright install chromium` once, then `pnpm test:site` to check the production build.
 - **GitHub Pages.** `pnpm build:pages` puts the homepage and Storybook in `site/dist/`. Run `pnpm preview:site` and open `/MyCal/` and `/MyCal/storybook/` on the preview server. The Pages workflow runs the Chromium tests against this build before deploying from public `main`.
 - **Storybook.** A new component goes in `src/renderer/kit/` and gets a `.stories.tsx` file next to it. It reads the design tokens and its props, not a store or the main process.
+- **Component tests.** Run `pnpm exec playwright install --only-shell chromium` once, then `pnpm test:storybook`. Vitest renders the stories in Chromium and runs their `play` functions without a running Storybook server. CI runs this separately from `pnpm check`.
 - **The design mockup.** Storybook opens on "Design/Mockup" (`src/renderer/Design.stories.tsx`). It is the spec for the UI.
 - **A new design.** Build it from the app's kit in `src/renderer/design/Drafts.tsx` ("Design/Drafts" in Storybook). Keep draft interactions local to the story. Once the app has the component, give it a kit story, put that story on "Design/Mockup" and remove the draft.
 - **The icon.** Run `scripts/draw-icon-files.sh` after the drawing or a theme's icon colors change; [BRANDING.md](BRANDING.md) says which files it draws.

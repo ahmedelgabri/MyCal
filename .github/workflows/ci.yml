@@ -40,6 +40,7 @@ jobs:
             ^site/
             ^e2e/[^/]+\.site\.ts$
             ^playwright\.site\.config\.ts$
+            ^vitest\.config\.ts$
             ^src/renderer/kit/window/story-data\.ts$
             ^docs/
             ^[^/]+\.md$
@@ -86,6 +87,10 @@ jobs:
           TZ: America/New_York
           # Lets zizmor run its online audits, such as checking pinned SHAs against real tags.
           GH_TOKEN: ${{ github.token }}
+      - name: Test Storybook in Chromium
+        run: |
+          nix develop --command pnpm exec playwright install --with-deps --only-shell chromium
+          nix develop --command pnpm test:storybook
 
   build:
     name: Build and test the macOS app
