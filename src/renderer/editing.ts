@@ -152,12 +152,15 @@ export const part = <A>(read: () => A): Effect.Effect<A, FormError> =>
     Effect.catchDefect((defect) => (defect instanceof FormError ? Effect.fail(defect) : Effect.die(defect))),
   )
 
-/** The guest list with one more address. Throws a message for the user when it is no mail address. */
-export function withGuest(guests: string[], typed: string): string[] {
-  const address = typed.trim().toLowerCase()
-  if (address === '') return guests
-  if (!MAIL_ADDRESS.test(address)) throw new FormError('guests', `"${typed.trim()}" is not a mail address.`)
-  return guests.includes(address) ? guests : [...guests, address]
+/** Validate the whole list before adding anyone, so a failed paste can be corrected in place. */
+export function withGuests(guests: string[], typed: string): string[] {
+  const addresses = new Set(guests)
+  for (const address of typed.split(/[,\s]+/u)) {
+    if (address === '') continue
+    if (!MAIL_ADDRESS.test(address)) throw new FormError('guests', `"${address}" is not a mail address.`)
+    addresses.add(address.toLowerCase())
+  }
+  return [...addresses]
 }
 
 export type EventKind = 'event' | SpecialEvent['kind']
@@ -349,7 +352,7 @@ export const readForm = (values: FormValues): Effect.Effect<EventFields, FormErr
     const read = yield* Effect.all(
       {
         repeat: event ? part(() => repeatFromForm(values)) : Effect.void,
-        guests: event ? part(() => withGuest(values.guests, values.guestDraft)) : Effect.void,
+        guests: event ? part(() => withGuests(values.guests, values.guestDraft)) : Effect.void,
         range: part(() => rangeFromForm(values)),
       },
       { mode: 'result' },

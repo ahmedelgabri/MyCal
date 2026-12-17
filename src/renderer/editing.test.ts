@@ -22,6 +22,14 @@ describe('edit form', () => {
     expect(fieldsFromForm(values)).toMatchObject({ start: timed.start, end: timed.end })
   })
 
+  it('keeps existing guests and adds each address from a list once', () => {
+    const values = formValues({ ...timed, guests: ['ada@example.com'] })
+    values.guestDraft = 'Ada@example.com, grace@example.com  lin@example.org,'
+    expect(fieldsFromForm(values).guests).toEqual(['ada@example.com', 'grace@example.com', 'lin@example.org'])
+    values.guestDraft = 'grace@example.com, not-an-email'
+    expect(() => fieldsFromForm(values)).toThrow('"not-an-email" is not a mail address.')
+  })
+
   it('shows the last day of an all-day event and stores the exclusive end', () => {
     const allDay: EventFields = { ...timed, allDay: true, start: '2026-11-20', end: '2026-11-23' }
     const values = formValues(allDay)

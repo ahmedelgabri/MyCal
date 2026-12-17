@@ -1,4 +1,4 @@
-import { Fragment, useId, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react'
+import { Fragment, useId, useLayoutEffect, useRef, useState, type JSX, type KeyboardEvent, type ReactNode } from 'react'
 
 import { cn } from './cn'
 import { ChipField, TextField } from './Field'
@@ -25,6 +25,8 @@ interface Props<T> {
    * Without it those keys do nothing then.
    */
   onSubmit?: (query: string) => void
+  /** In a list of addresses, Tab accepts the current entry and only leaves an empty field. */
+  submitOnTab?: boolean
   /**
    * What to say when nothing matches. With it the list keeps one height, full or empty, so what holds
    * it does not change size as the user types. Without it the list is as tall as its results.
@@ -126,6 +128,9 @@ function FieldFrame({
   )
 }
 
+const picksResult = (event: KeyboardEvent<HTMLInputElement>, query: string, submitOnTab?: boolean): boolean =>
+  event.key === 'Enter' || (submitOnTab === true && event.key === 'Tab' && !event.shiftKey && query.trim() !== '')
+
 /**
  * A search field over a list of results: type to narrow it, the arrow keys move through it, and Enter or
  * a click picks. The focus stays in the field the whole time.
@@ -143,6 +148,7 @@ export function SearchList<T>({
   type = 'search',
   autoFocus = true,
   onSubmit,
+  submitOnTab,
   empty,
   inputClassName,
   groupOf,
@@ -202,6 +208,7 @@ export function SearchList<T>({
         setActive(0)
       }}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return
         if (e.key === 'Backspace' && query === '' && onBack !== undefined) {
           e.preventDefault()
           onBack()
@@ -214,8 +221,9 @@ export function SearchList<T>({
           setActive(Math.min(Math.max(clampedActive + step, 0), results.length - 1))
           return
         }
-        if (e.key !== 'Enter' && (e.key !== ',' || onSubmit === undefined)) return
-        const picked = e.key === 'Enter' && open && clampedActive >= 0 ? results[clampedActive] : undefined
+        const pick = picksResult(e, query, submitOnTab)
+        if (!pick && (e.key !== ',' || onSubmit === undefined)) return
+        const picked = pick && open && clampedActive >= 0 ? results[clampedActive] : undefined
         // With nothing to pick and nothing to do with the text, Enter goes on to the form, which saves.
         if (picked === undefined && onSubmit === undefined) return
         // Otherwise, inside a form, Enter must not save the form.

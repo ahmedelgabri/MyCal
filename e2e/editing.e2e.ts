@@ -146,8 +146,16 @@ function accept(attendees: Attendee[] | undefined, email: string): void {
 }
 
 test.describe('guest suggestions', () => {
-  test.use({ macCalendar: { ...MAC_HOME, contacts: [{ name: 'Ada Lovelace', email: 'ada@example.com' }] } })
-  test('finds a guest by surname and adds the selected address', async ({ app, page }) => {
+  test.use({
+    macCalendar: {
+      ...MAC_HOME,
+      contacts: [
+        { name: 'Ada Lovelace', email: 'ada@example.com' },
+        { name: 'Grace Hopper', email: 'grace@example.com' },
+      ],
+    },
+  })
+  test('suggests contacts for each new guest and tabs out of an empty field', async ({ app, page }) => {
     await signIn(page)
     await clickMenuItem(app, 'settings')
     const settings = await settingsAt(page, 'Events')
@@ -166,7 +174,34 @@ test.describe('guest suggestions', () => {
     await expect(guest).toHaveAttribute('aria-expanded', 'false')
     await expect(guest).not.toHaveAttribute('aria-activedescendant')
     await expect(form.getByRole('button', { name: 'Remove ada@example.com' })).toBeVisible()
+    await guest.fill('Hopper')
+    await expect(form.getByRole('option', { name: /Grace Hopper/u })).toBeVisible()
+    await guest.press('Tab')
+    await expect(form.getByRole('button', { name: 'Remove grace@example.com' })).toBeVisible()
+    await expect(guest).toBeFocused()
+    await guest.press('Tab')
+    await expect(form.getByRole('radio', { name: 'Busy' })).toBeFocused()
   })
+})
+
+test('adds guests by separator or list and only removes the last guest on empty Backspace', async ({ page }) => {
+  await signIn(page)
+  const form = await openNewEvent(page)
+  const guest = form.getByLabel('Add a guest')
+  await guest.pressSequentially('a@example.com b@example.com,c@example.com')
+  await guest.press('Tab')
+  await expect(guest).toHaveValue('')
+  await expect(guest).toBeFocused()
+  await page.keyboard.insertText('d@example.com,e@example.com f@example.com')
+  const guests = form.getByRole('list', { name: 'Guests' }).getByRole('listitem')
+  await expect(guests).toHaveCount(6)
+  await guest.fill('x')
+  await guest.press('Backspace')
+  await expect(guests).toHaveCount(6)
+  await guest.press('Backspace')
+  await expect(guests).toHaveCount(5)
+  await expect(guests.last().getByRole('button', { name: 'Remove e@example.com' })).toBeVisible()
+  await expect(guest).toBeFocused()
 })
 
 test('invites guests to a new event, and removes one later without losing the other answers', async ({

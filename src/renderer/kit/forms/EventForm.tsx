@@ -24,7 +24,7 @@ import {
   part,
   repeatFromForm,
   repeatSentence,
-  withGuest,
+  withGuests,
 } from '../../editing'
 import { EVENT_KIND_LABELS } from '../../editing'
 import type { EventKind, FormField, FormValues, WrongFields } from '../../editing'
@@ -255,37 +255,40 @@ interface AsTyped {
 
 /** Pick a contact by name or enter an address directly. */
 function GuestFields({
-  values,
-  set,
+  guests,
+  draft,
+  onGuests,
   found,
   onQuery,
   error,
   onError,
 }: {
-  values: FormValues
-  set: Setter
+  guests: string[]
+  draft: string
+  onGuests: (guests: string[]) => void
   found: Contact[]
-  onQuery?: (text: string) => void
+  onQuery: (text: string) => void
   error: string | undefined
   onError: (message: string | null) => void
 }): JSX.Element {
   // Someone already invited is not suggested again.
-  const suggestions = found.filter((contact) => !values.guests.includes(contact.email))
-  const typed = values.guestDraft.trim()
+  const suggestions = found.filter((contact) => !guests.includes(contact.email))
+  const typed = draft.trim()
   // Under the people found, the text itself: Enter picks the first person, and this is who was meant otherwise.
   const options: (Contact | AsTyped)[] =
     suggestions.length > 0 && typed.includes('@') ? [...suggestions, { typed }] : suggestions
 
   const add = (address: string): void => {
     Effect.runSync(
-      part(() => withGuest(values.guests, address)).pipe(
+      part(() => withGuests(guests, address)).pipe(
         Effect.match({
-          onSuccess: (guests) => {
-            set('guests')(guests)
-            set('guestDraft')('')
+          onSuccess: (next) => {
+            onGuests(next)
+            onQuery('')
             onError(null)
           },
           onFailure: (wrong) => {
+            onQuery(address.trim())
             onError(wrong.message)
           },
         }),
@@ -303,11 +306,17 @@ function GuestFields({
             inputLabel="Add a guest"
             listLabel="Suggested guests"
             inputClassName="px-1"
-            query={values.guestDraft}
+            query={draft}
             onQuery={(text) => {
-              set('guestDraft')(text)
-              onQuery?.(text)
+              // Spaces in contact names are still part of the search.
+              if (text.includes(',') || (text.includes('@') && /\s/u.test(text))) add(text)
+              else {
+                onQuery(text)
+                if (error !== undefined) onError(null)
+              }
             }}
+            submitOnTab
+            onBack={guests.length > 0 ? () => onGuests(guests.slice(0, -1)) : undefined}
             results={options}
             keyOf={(option) => ('typed' in option ? '' : option.email)}
             apart={(option) => 'typed' in option}
@@ -318,16 +327,16 @@ function GuestFields({
             invalid={error !== undefined}
             floating
             chips={
-              values.guests.length > 0 && (
+              guests.length > 0 && (
                 // Its own items stand in the field's line, between the field's other parts.
                 <ul aria-label="Guests" className="contents">
-                  {values.guests.map((guest) => (
+                  {guests.map((guest) => (
                     <li key={guest} className="m-0.5 min-w-0">
                       <Chip
                         name={guest}
                         lead={<Avatar person={{ email: guest }} small />}
                         onRemove={() => {
-                          set('guests')(values.guests.filter((other) => other !== guest))
+                          onGuests(guests.filter((other) => other !== guest))
                         }}
                       >
                         {guest}
@@ -829,10 +838,14 @@ export function EventForm({
             />
             {canInvite && (
               <GuestFields
-                values={values}
-                set={set}
+                guests={values.guests}
+                draft={values.guestDraft}
+                onGuests={set('guests')}
                 found={guestSuggestions}
-                onQuery={onGuestQuery}
+                onQuery={(query) => {
+                  set('guestDraft')(query)
+                  onGuestQuery?.(query)
+                }}
                 error={wrong('guests')}
                 onError={(message) => {
                   setErrors(({ guests: _guests, ...others }) =>
