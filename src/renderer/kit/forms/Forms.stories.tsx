@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Effect } from 'effect'
 import { useState } from 'react'
 import type { JSX } from 'react'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 import { useToolbarTheme } from '../../../../.storybook/toolbar-theme'
 import type { BlockMode, CalendarChoice, CalendarEvent, ImportedEvent } from '../../../shared/types'
@@ -184,12 +184,22 @@ export const NewEventEveryField: StoryObj<NewEventArgs> = {
   args: { ...NEW_EVENT, withGuest: true },
 }
 
+// While the dialog fades and scales in, a guest can be invisible and an open list keeps resizing.
+const withDialog = (name: string, steps: Steps): ReturnType<typeof withSteps> =>
+  withSteps((root) =>
+    Effect.tryPromise(async () => {
+      const dialog = await within(root).findByRole('dialog', { name })
+      await waitFor(async () => expect(dialog.getAnimations()).toHaveLength(0))
+      return dialog
+    }).pipe(Effect.flatMap(steps)),
+  )
+
 /** Pick contacts with Enter and Tab. A manual Meet choice survives the second invitation. */
 export const InviteTwoGuests: Story = {
   render: (): JSX.Element => <NewEventForm {...NEW_EVENT} />,
-  ...withSteps((root) =>
+  ...withDialog('New event', (root) =>
     Effect.tryPromise(async () => {
-      const dialog = within(await within(root).findByRole('dialog', { name: 'New event' }))
+      const dialog = within(root)
       const guest = dialog.getByRole('combobox', { name: 'Add a guest' })
       const meet = dialog.getByRole('switch', { name: 'Google Meet' })
       await expect(meet).not.toBeChecked()
@@ -238,16 +248,16 @@ export const RepeatOfYourOwn: Story = {
 /** An end count shares the row with the list; neither repeat row should need sideways scrolling. */
 export const RepeatByCount: Story = {
   ...RepeatOfYourOwn,
-  ...withSteps((root) =>
+  ...withDialog('Edit event', (root) =>
     Effect.tryPromise(async () => {
-      const page = within(root)
-      await userEvent.click(await page.findByRole('combobox', { name: 'Repeat ends' }))
-      const ends = await page.findByRole('listbox', { name: 'Repeat ends' })
+      const dialog = within(root)
+      await userEvent.click(dialog.getByRole('combobox', { name: 'Repeat ends' }))
+      const ends = await within(root.ownerDocument.body).findByRole('listbox', { name: 'Repeat ends' })
       await userEvent.click(within(ends).getByRole('option', { name: 'After a number of times' }))
-      const count = await page.findByRole('spinbutton', { name: 'Number of times' })
+      const count = await dialog.findByRole('spinbutton', { name: 'Number of times' })
       await userEvent.clear(count)
       await userEvent.type(count, '5')
-      await expect(page.getByText(/, 5 times\.$/u)).toBeVisible()
+      await expect(dialog.getByText(/, 5 times\.$/u)).toBeVisible()
       const form = count.closest('form')
       await expect(form).toHaveProperty('scrollWidth', form?.clientWidth)
     }),
