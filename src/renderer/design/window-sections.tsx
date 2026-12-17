@@ -104,7 +104,7 @@ export function MonthView(): JSX.Element {
 
 export function YearView(): JSX.Element {
   return (
-    <Frame className="w-fit">
+    <Frame>
       <Calendar.Year />
     </Frame>
   )
