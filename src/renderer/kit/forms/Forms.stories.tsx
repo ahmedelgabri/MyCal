@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Effect } from 'effect'
 import { useState } from 'react'
 import type { JSX } from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 
 import { useToolbarTheme } from '../../../../.storybook/toolbar-theme'
 import type { BlockMode, CalendarChoice, CalendarEvent, ImportedEvent } from '../../../shared/types'
@@ -157,9 +158,11 @@ function NewEventForm({ sourceId, withGuest, autoGoogleMeet }: NewEventArgs): JS
   )
 }
 
+const NEW_EVENT = { sourceId: 'google:work', withGuest: false, autoGoogleMeet: DEFAULT_SETTINGS.autoGoogleMeet }
+
 /** Type “Studio” to compare entering a location with requesting a room. */
 export const NewEvent: StoryObj<NewEventArgs> = {
-  args: { sourceId: 'google:work', withGuest: false, autoGoogleMeet: DEFAULT_SETTINGS.autoGoogleMeet },
+  args: NEW_EVENT,
   argTypes: {
     sourceId: {
       name: 'Calendar',
@@ -179,7 +182,30 @@ export const NewEvent: StoryObj<NewEventArgs> = {
 /** A new event with every field: the type, free or busy, and the description are always there. */
 export const NewEventEveryField: StoryObj<NewEventArgs> = {
   ...NewEvent,
-  args: { ...NewEvent.args, withGuest: true },
+  args: { ...NEW_EVENT, withGuest: true },
+}
+
+/** Pick contacts with Enter and Tab. A manual Meet choice survives the second invitation. */
+export const InviteTwoGuests: Story = {
+  render: (): JSX.Element => <NewEventForm {...NEW_EVENT} />,
+  ...withSteps((root) =>
+    Effect.tryPromise(async () => {
+      const dialog = within(await within(root).findByRole('dialog', { name: 'New event' }))
+      const guest = dialog.getByRole('combobox', { name: 'Add a guest' })
+      const meet = dialog.getByRole('switch', { name: 'Google Meet' })
+      await expect(meet).not.toBeChecked()
+      await userEvent.type(guest, 'jon{Enter}')
+      await expect(dialog.getByRole('button', { name: 'Remove jonas@studio.example' })).toBeVisible()
+      await expect(meet).toBeChecked()
+      await userEvent.click(meet)
+      await userEvent.type(guest, 'joa{Tab}')
+      await expect(dialog.getByRole('button', { name: 'Remove joanna.meyer@client.example' })).toBeVisible()
+      await expect(guest).toHaveFocus()
+      await expect(meet).not.toBeChecked()
+      await userEvent.tab()
+      await expect(guest).not.toHaveFocus()
+    }),
+  ),
 }
 
 /** The list of calendars open: each calendar with its color, under its account. */
