@@ -14,7 +14,7 @@ MyCal is written with [Effect](https://effect.website) 4, in the main process an
 ### Fibers and the runtime
 
 - **A fiber forked detached is not ended at quit.** Disposing the one runtime (`src/main/ipc.ts`) interrupts and waits for the fibers it started, and only those. Do not dispose it from one of its own fibers.
-- **The windows close before the runtime ends.** At quit, `before-quit` sends what waits, and the runtime ends only at `will-quit`, when no window is left. A window that asks a runtime that has ended gets a failure, and it reports that failure as a problem.
+- **The windows close before the runtime ends.** At quit, `before-quit` sends what waits, and the runtime ends only at `will-quit`, when no window is left. Do not call `quitAndInstall()` directly from the window or menu: Electron would close the windows before they could send pending deletions. See [App updates and shutdown](ARCHITECTURE.md#app-updates-and-shutdown).
 - **Services that need each other talk through `Signals`** (`src/main/services.ts`), and `ipc.ts` reacts. The listeners run at once on purpose; a `PubSub` would hand each signal to a fiber a moment later and change the order.
 - **One shared fiber for a drain.** The write queue keeps the running drain's fiber and starts a new one only when `pollUnsafe()` says it ended. Do not clear the field in an `ensuring`: a drain that ends at once clears it before it is set, and every later drain then joins that ended fiber.
 
@@ -23,7 +23,7 @@ MyCal is written with [Effect](https://effect.website) 4, in the main process an
 - **A `throw` is a defect** and fills `problems.log`; a check on input fails with a typed error such as `InvalidInput`. The exception is the iCloud code inside `known(…)` (`src/main/providers/icloud/dav.ts`), which turns a thrown typed error back into a failure.
 
 - **A fiber that no one waits for logs nothing when it fails.** In the window, `run`, `fork` and `promised` (`src/renderer/dom-effects.ts`) send a failure to problems.log; a fiber forked into a scope with `Effect.forkIn` needs `reported` itself.
-- **A log outside the runtime goes to the console,** not to problems.log. In the main process, only `src/main/index.ts` runs effects outside the runtime: before it is there, and at quit after it ended. Its `run` gives them the same problems.log, so start them with `run`, and make what they start, such as the window's saves, from an effect `run` started.
+- **A log outside the runtime goes to the console,** not to problems.log. For work outside the runtime, `run` in `src/main/index.ts` provides the same problems.log. The shutdown handlers in `src/main/ipc.ts` are an exception: their outer effects must outlive the runtime. Keep the pending writes and their error reporting inside `runtime.runPromise`. Close the timers and command socket, then dispose of the runtime from outside it.
 
 ### Answers from outside
 

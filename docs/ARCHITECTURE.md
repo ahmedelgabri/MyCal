@@ -93,6 +93,14 @@ sequenceDiagram
 - **`asShown`** (`src/main/services.ts`) is the one view for the window, the menu bar, the alerts and the `mycal` command. It adds the pending writes, the block marks and the stopped blocks. A new reader of events must use it, or it shows events that the user already changed or deleted.
 - **`eventsChanged`** is emitted after a sync, a fill, a settled write, a link fetch and an import. `ipc.ts` then tells the window and plans the alerts and the menu bar again. The window does `view.reload()`: fetch again, change what differs.
 
+### App updates and shutdown
+
+The window sends **Check for updates automatically** to the main process. It saves the choice in SQLite before changing the running setting. This lets the menu bar check at launch and daily without a window. With no saved choice, the main process waits for the first window. **Check now** works independently.
+
+`src/main/updates.ts` shares one native check across callers. After two minutes callers stop waiting, but Electron can still finish the download. Only a verified update triggers the window banner and menu action. The CLI reads the ready version from the existing socket reply. It never requests a check.
+
+Closing the window or pressing `⌘Q` leaves the process running. Both **Quit MyCal Completely** and **Restart to Update** go through `before-quit` in `src/main/ipc.ts` so the window can send pending deletions and the write queue can drain. Only then can an explicit restart call `quitAndInstall()`, which closes the windows first. On full quit, macOS installs the staged update without reopening MyCal.
+
 ## Blocks that follow their event
 
 A block is a copy of an event on another calendar. It holds the time, as "Busy" or with the details. A block follows its original, whatever app or person changed the original. [DECISIONS.md](DECISIONS.md) has the rules and the reasons.
@@ -140,7 +148,7 @@ All files are in the profile folder, `~/Library/Application Support/MyCal/`.
 | --- | --- | --- |
 | `accounts.json` (mode 600) | Google and iCloud accounts and their credentials | Refresh tokens and app-specific passwords |
 | `google-client.json` (mode 600) | The user's own Google client ID and secret | Yes |
-| `events.db` (SQLite, WAL) | Google and iCloud events and the ranges held, calendar lists, sync tokens, the write queue, the text of links, the names and addresses of contacts, the three block tables, and main-process settings (saved people, link refresh) | Only the address of each link |
+| `events.db` (SQLite, WAL) | Google and iCloud events and the ranges held, calendar lists, sync tokens, the write queue, the text of links, the names and addresses of contacts, the three block tables, and main-process settings (saved people, link refresh, automatic update checks) | Only the address of each link |
 | `blocks.json` | The old links between a block and its event | No |
 | `notifications.json` | Notifications on or off, muted calendars | No |
 | `menu-bar.json` | What the menu bar shows: hidden calendars, all-day events, the clock format, how many days | No |
