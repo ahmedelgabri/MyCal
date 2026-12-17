@@ -56,11 +56,13 @@ function flip(name: ToggleSetting, context: SettingCommandsContext): () => void 
   if (name !== 'realSun') return () => change({ [name]: on })
   return () => {
     run(
-      actions.setRealSun(on).pipe(
-        Effect.map((refused) => {
-          if (refused) openSettings({ section, note: { row: name, text: '' } })
-        }),
-      ),
+      actions
+        .setRealSun(on)
+        .pipe(
+          Effect.tap((refused) =>
+            refused ? Effect.sync(() => openSettings({ section, note: { row: name, text: '' } })) : Effect.void,
+          ),
+        ),
     )
   }
 }
@@ -174,9 +176,11 @@ function actionCommands(context: SettingCommandsContext): Command[] {
       run: () => {
         run(
           actions.checkForUpdate.pipe(
-            Effect.map((text) => {
-              openSettings({ section: 'About', focus: 'checkForUpdate', note: { row: 'version', text } })
-            }),
+            Effect.tap((text) =>
+              Effect.sync(() =>
+                openSettings({ section: 'About', focus: 'checkForUpdate', note: { row: 'version', text } }),
+              ),
+            ),
           ),
         )
       },

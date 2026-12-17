@@ -36,6 +36,17 @@ function using(): SettingCommandsContext {
 }
 
 describe('settingCommands', () => {
+  it('opens the Appearance settings only when macOS refuses the location request', () => {
+    const context = using()
+    const command = settingCommands(context).find(({ id }) => id === 'setting:realSun')
+    command?.run()
+    expect(context.openSettings).not.toHaveBeenCalled()
+
+    context.actions.setRealSun = () => Effect.succeed(true)
+    command?.run()
+    expect(context.openSettings).toHaveBeenCalledWith({ section: 'Appearance', note: { row: 'realSun', text: '' } })
+  })
+
   it('tells apart two accounts with one address, as a Google and an iCloud one', () => {
     const signOut = { label: 'Sign out', run: nothing }
     const context = {
