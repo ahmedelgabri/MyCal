@@ -1,10 +1,9 @@
-import { DOMParser } from '@xmldom/xmldom'
+import { DOMParser, onWarningStopParsing, ParseError, type Element as XmlElement } from '@xmldom/xmldom'
 import { Effect } from 'effect'
 
 import { ApiError, BadAnswer, NotSupported, Offline } from '../../../shared/errors'
 import { readCappedText } from '../types'
 
-type XmlElement = ReturnType<DOMParser['parseFromString']>['documentElement']
 interface DavResponse {
   url: URL
   response: Response
@@ -24,7 +23,10 @@ const isICloudError = (error: unknown): error is ICloudError =>
  */
 export const known = <A>(run: () => A): Effect.Effect<A, ICloudError> =>
   Effect.sync(run).pipe(
-    Effect.catchDefect((defect) => (isICloudError(defect) ? Effect.fail(defect) : Effect.die(defect))),
+    Effect.catchDefect((defect) => {
+      if (defect instanceof ParseError) return Effect.fail(invalid())
+      return isICloudError(defect) ? Effect.fail(defect) : Effect.die(defect)
+    }),
   )
 
 /** Lets go of a response's body that MyCal does not read, so its connection is free again. */
@@ -201,20 +203,8 @@ function readReport(xml: string): { rows: DavRow[]; token: string | undefined } 
   // Strip CDATA payloads before checking for DOCTYPE/ENTITY so HTML event descriptions inside CDATA are allowed.
   const withoutCdata = xml.replaceAll(/<!\[CDATA\[[\s\S]*?\]\]>/gu, '')
   if (/<!\s*(?:DOCTYPE|ENTITY)/iu.test(withoutCdata)) throw invalid()
-  let malformed = false
-  const document = new DOMParser({
-    errorHandler: () => {
-      malformed = true
-    },
-  }).parseFromString(xml, 'text/xml')
-  const root = document.documentElement
-  if (
-    malformed ||
-    root === null ||
-    root.namespaceURI !== DAV ||
-    root.localName !== 'multistatus' ||
-    child(root, DAV, 'error')
-  )
+  const { documentElement: root } = new DOMParser({ onError: onWarningStopParsing }).parseFromString(xml, 'text/xml')
+  if (root === null || root.namespaceURI !== DAV || root.localName !== 'multistatus' || child(root, DAV, 'error'))
     throw invalid()
   const tokens = children(root, DAV, 'sync-token')
   if (tokens.length > 1) throw invalid()

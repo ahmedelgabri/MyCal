@@ -64,7 +64,7 @@
     "@vitest/browser": "5.1.2",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
-    "@xmldom/xmldom": "0.8.15",
+    "@xmldom/xmldom": "0.9.12",
     "cn": "^0.5.2",
     "effect": "4.2.1",
     "electron": "^45.8.0",
