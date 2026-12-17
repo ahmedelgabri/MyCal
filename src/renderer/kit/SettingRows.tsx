@@ -16,7 +16,7 @@ export function SettingGroup({
 }): JSX.Element {
   return (
     <section className={cn('mb-4.5 last:mb-0', className)}>
-      <h4 className="text-[15px] font-semibold">{title}</h4>
+      <h3 className="text-[15px] font-semibold">{title}</h3>
       <p className="mb-3.5 text-(--mc-text-2)">{lead}</p>
       <div className="rounded-(--mc-r-m) bg-(--mc-group) shadow-[inset_0_0_0_1px_var(--mc-group-line)] [&>*+*]:border-t [&>*+*]:border-(--mc-line)">
         {children}
