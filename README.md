@@ -34,9 +34,9 @@ Or download the signed and notarized DMG from [Releases](https://github.com/ahme
 
 Choose one calendar source. You can add more later with **Add an account** in the sidebar.
 
-- **iCloud:** Create an [app-specific password](https://support.apple.com/en-us/102654) for MyCal in your [Apple Account](https://account.apple.com/account/manage). Use it instead of your Apple Account password.
+- **iCloud:** Follow the [iCloud setup guide](docs/ICLOUD.md) to create an app-specific password for MyCal.
 - **Google:** Set up a [Google project](#google-project) once, then sign in through your browser.
-- **Calendar link:** Paste a private iCal URL. These calendars are read-only.
+- **Calendar link (experimental):** [Subscribe with an iCal link](docs/USAGE.md#calendar-link-setup) for read-only access.
 
 macOS may ask for your Mac login password so MyCal can use the Keychain. Choose **Always Allow** to avoid repeated prompts. A managed Mac may restrict access.
 

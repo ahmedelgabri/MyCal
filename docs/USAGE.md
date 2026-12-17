@@ -1,5 +1,15 @@
 # Using MyCal
 
+## Before you start
+
+Choose one calendar source when you first open MyCal. You can add more later with **Add an account** in the sidebar.
+
+| Calendar source | What you need | Setup |
+| --- | --- | --- |
+| Google | A Google Cloud project with the Calendar API enabled, a desktop client ID and its secret | [Google setup](GOOGLE.md) |
+| iCloud | An Apple Account with two-factor authentication and an app-specific password for MyCal | [iCloud setup](ICLOUD.md) |
+| Calendar link **(experimental)** | An iCal subscription link (`https://` or `webcal://`) for read-only access | [Calendar link setup](#calendar-link-setup) |
+
 [Events](#events) · [Blocks](#blocks) · [Navigation](#calendars-and-getting-around) · [Menu bar](#the-menu-bar) · [Keyboard shortcuts](#keyboard-shortcuts) · [Command line](CLI.md)
 
 ## Events
@@ -37,7 +47,6 @@ MyCal updates blocks while it is running. If you quit the app completely, change
 
 | To | Do this |
 | --- | --- |
-| Add calendars | **Add an account** in the sidebar takes you through it step by step: Google, direct iCloud, or a calendar from a private iCal link (read-only, fetched every 15 minutes). |
 | Show or hide one | Click it in the sidebar. A right-click has more: show only this one, color, notifications, the menu bar. |
 | Order them | Drag an account, or a calendar inside its account. Of the copies of one event, the calendar listed first is on top. |
 | See another person's calendar | Type their mail address in the field under the mini calendar (needs a Google account). Without sharing you see only when they are busy. |
@@ -49,6 +58,16 @@ MyCal updates blocks while it is running. If you quit the app completely, change
 | Change the look | **Settings → Appearance** lets you choose a theme (Classic, Daylight, Pebble or Dial), light or dark mode, the Dock icon, sky and animations. |
 | Change the layout | Use **Settings → Layout** to put the sidebar on either side, choose Calendars or Agenda, and show or hide Up next. |
 | Report a problem | Help > Copy Debug Info, then Help > Report a Problem…. The info holds no events, calendar names or addresses. |
+
+### Calendar link setup
+
+**Experimental and read-only.** Check event times and recurring events against the original calendar. To edit events or reply to invitations, connect Google or iCloud directly.
+
+1. Choose **A calendar from a link** when you [add an account](#before-you-start).
+2. Paste the iCal subscription link and click **Check the link**. Keep the link private. Anyone with it can read the calendar.
+3. Review the calendar name and click **Add calendar**.
+
+MyCal checks for changes every 15 minutes by default. Change the interval in **Settings → Events → Calendars from links**. If a refresh fails, MyCal keeps the last copy. [Blocks](#blocks) made from these events do not follow changes to the original calendar.
 
 ## The menu bar
 
@@ -76,7 +95,7 @@ You can change each of these in Settings, Shortcuts, but not the number keys, th
 
 ## Calendars on this Mac
 
-**Support ends on 1 January 2027.** After that date, MyCal will no longer show calendars from macOS Calendar. Nothing moves automatically. Use **Add an account** to [connect Google or iCloud directly](../README.md#first-start). Then hide the duplicate calendars under **Calendars on this Mac** and turn off their notifications in MyCal.
+**Support ends on 1 January 2027.** After that date, MyCal will no longer show calendars from macOS Calendar. Nothing moves automatically. Use **Add an account** to [connect Google or iCloud directly](#before-you-start). Then hide the duplicate calendars under **Calendars on this Mac** and turn off their notifications in MyCal.
 
 The "This Mac" section shows every calendar in macOS Calendar: iCloud, Exchange, CalDAV, subscribed and local calendars. Click "Connect calendars on this Mac" and allow access in the macOS prompt. If you refused, the section opens System Settings, Privacy & Security, Calendars.
 
