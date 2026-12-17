@@ -7,7 +7,8 @@ export interface Person {
   name?: string
 }
 
-const COLORS = ['#c2569a', '#3b78e7', '#1e8e5a', '#8a5cd6', '#d99a1c', '#e0523d']
+// Each background needs at least 4.5:1 contrast with the white initials.
+const COLORS = ['#b94e92', '#3471dd', '#1b8454', '#8a5cd6', '#9e6a10', '#ce432f'] as const
 
 /** The first letters of a name's first two words, or the first two letters of a mail address. */
 function initials({ name, email }: Person): string {
@@ -22,7 +23,7 @@ function colorOf(email: string): string {
     (total, code) => total + code,
     0,
   )
-  return COLORS[sum % COLORS.length] ?? '#3b78e7'
+  return COLORS[sum % COLORS.length] ?? COLORS[1]
 }
 
 /** One person as a circle with their initials, for a line in a list of people; `small` for a chip. */
