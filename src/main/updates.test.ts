@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 
 import { expect, it, vi } from '@effect/vitest'
 import { Effect, Fiber } from 'effect'
+import { TestClock } from 'effect/testing'
 
 import { StoreFailed } from '../shared/errors'
 import { makeAutomaticUpdates, makeUpdates } from './updates'
@@ -52,6 +53,22 @@ it.effect('shares one download and offers a restart only after verification', ()
     expect(native.checkForUpdates).toHaveBeenCalledTimes(1)
     expect(ready).toHaveBeenCalledExactlyOnceWith(release)
     expect(native.quitAndInstall).not.toHaveBeenCalled()
+  }),
+)
+
+it.effect('bounds a stalled check without duplicating or losing a late download', () =>
+  Effect.gen(function* () {
+    const native = new TestUpdater()
+    const { updates } = native
+    const check = yield* Effect.forkChild(Effect.flip(updates.check), { startImmediately: true })
+    yield* TestClock.adjust('2 minutes')
+    expect(check.pollUnsafe()).toBeDefined()
+    expect((yield* Fiber.join(check))._tag).toBe('DesktopFailed')
+    expect((yield* Effect.flip(updates.check))._tag).toBe('DesktopFailed')
+    expect(native.checkForUpdates).toHaveBeenCalledOnce()
+    native.emit('update-downloaded', {}, '', '0.4.1')
+    expect((yield* updates.check)?.version).toBe('0.4.1')
+    expect(native.ready).toHaveBeenCalledOnce()
   }),
 )
 

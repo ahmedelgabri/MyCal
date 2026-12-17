@@ -35,6 +35,20 @@ export const makeAutomaticUpdates = Effect.fn('updates.makeAutomaticUpdates')(fu
   }
 })
 
+type Check = Deferred.Deferred<Update | null, DesktopFailed>
+
+function waitForCheck(request: Check): Effect.Effect<Update | null, DesktopFailed> {
+  const result = Deferred.await(request)
+  return result.pipe(
+    Effect.timeoutOrElse({
+      duration: '2 minutes',
+      // Electron cannot cancel a download. Release all waiters but keep the native request until it answers.
+      orElse: () =>
+        Deferred.fail(request, new DesktopFailed({ message: 'Update check timed out.' })).pipe(Effect.andThen(result)),
+    }),
+  )
+}
+
 interface Updates {
   check: Effect.Effect<Update | null, DesktopFailed>
   ready: () => Update | null
@@ -49,7 +63,7 @@ export function makeUpdates(
   announce: (update: Update) => void,
 ): Updates {
   let ready: Update | null = null
-  let pending: Deferred.Deferred<Update | null, DesktopFailed> | undefined
+  let pending: Check | undefined
   const finish = (result: Exit.Exit<Update | null, DesktopFailed>): void => {
     if (pending) Deferred.doneUnsafe(pending, result)
     pending = undefined
@@ -70,7 +84,7 @@ export function makeUpdates(
   // A second native check starts a second download, even when the first is still running.
   const check = Effect.suspend(() => {
     if (ready || feed === undefined) return Effect.succeed(ready)
-    if (pending) return Deferred.await(pending)
+    if (pending) return waitForCheck(pending)
     const request = Deferred.makeUnsafe<Update | null, DesktopFailed>()
     pending = request
     return Effect.try({
@@ -81,7 +95,7 @@ export function makeUpdates(
       catch: failed,
     }).pipe(
       Effect.tapError((error) => Effect.sync(() => finish(Exit.fail(error)))),
-      Effect.andThen(Deferred.await(request)),
+      Effect.andThen(waitForCheck(request)),
     )
   })
   const restart = (recover: () => void): void => {
