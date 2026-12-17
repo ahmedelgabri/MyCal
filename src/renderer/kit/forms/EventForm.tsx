@@ -176,7 +176,7 @@ function RepeatFields({
               type="number"
               min={1}
               aria-label="Repeat every"
-              className="w-20 shrink-0"
+              className="shrink-0 basis-20"
               {...text('repeatEvery')}
             />
             <List
@@ -238,7 +238,7 @@ function RepeatFields({
                 type="number"
                 min={1}
                 aria-label="Number of times"
-                className="w-20 shrink-0"
+                className="shrink-0 basis-20"
                 {...text('repeatCount')}
               />
             )}
