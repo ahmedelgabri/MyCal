@@ -114,11 +114,8 @@ export function Mockup(): JSX.Element {
           lead="The invitation shows who can reply. A sync notice stays visible when an event cannot be read or a change is refused."
         >
           <div className="grid grid-cols-2 gap-4">
-            <Backdrop className="min-h-64">
+            <Backdrop className="col-span-full min-h-64">
               <Details.DirectICloudInvitation />
-            </Backdrop>
-            <Backdrop className="min-h-64">
-              <Details.MacInvitation />
             </Backdrop>
             <Backdrop>
               <Notices.WriteConflict />

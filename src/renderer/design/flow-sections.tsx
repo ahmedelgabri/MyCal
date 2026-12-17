@@ -4,11 +4,9 @@ import type { JSX, ReactNode } from 'react'
 
 import * as PaletteStories from '../kit/CommandPalette.stories'
 import * as FlowStories from '../kit/forms/account-flow/AccountFlow.stories'
-import * as FormsStories from '../kit/forms/Forms.stories'
 import { Backdrop } from './page'
 
 const Flow = composeStories(FlowStories)
-const Forms = composeStories(FormsStories)
 const Palette = composeStories(PaletteStories)
 
 interface Step {
@@ -48,11 +46,6 @@ const PATHS: { name: string; note: string; steps: Step[] }[] = [
     name: 'A calendar from a link',
     note: 'One step, then the two steps at the end.',
     steps: [{ picture: <Flow.Link /> }, { picture: <Flow.LinkIsNoCalendar />, wrong: true }],
-  },
-  {
-    name: 'Calendars on this Mac, going away',
-    note: 'The way is dimmed. A click on it, and the start once a day for a user who shows them, give this notice.',
-    steps: [{ picture: <Forms.MacCalendarsGoingAway /> }],
   },
   {
     name: 'The end, for every path',

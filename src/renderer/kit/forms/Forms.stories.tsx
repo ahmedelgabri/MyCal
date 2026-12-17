@@ -633,10 +633,10 @@ function Settings(): JSX.Element {
           action: { label: 'Sign out', run: nothing },
         },
         {
-          id: 'mac',
-          name: 'Calendars on this Mac',
-          detail: 'iCloud and 1 more account, 5 calendars.',
-          action: { label: 'Open macOS settings', run: nothing },
+          id: LENA_ICLOUD.id,
+          name: LENA_ICLOUD.name,
+          detail: 'iCloud, 5 calendars.',
+          action: { label: 'Sign out', run: nothing },
         },
         {
           id: 'ics:dutch',
