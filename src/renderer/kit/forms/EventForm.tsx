@@ -295,13 +295,14 @@ function GuestFields({
   return (
     <>
       <Row label="Guests" icon={<People />} error={error}>
-        <div className="grid w-full gap-1.5">
+        <div className="grid w-full min-w-0 [&_.flex-wrap]:gap-0">
           <SearchList
             type="text"
             autoFocus={false}
             placeholder="Add a guest"
             inputLabel="Add a guest"
             listLabel="Suggested guests"
+            inputClassName="px-1"
             query={values.guestDraft}
             onQuery={(text) => {
               set('guestDraft')(text)
@@ -321,7 +322,7 @@ function GuestFields({
                 // Its own items stand in the field's line, between the field's other parts.
                 <ul aria-label="Guests" className="contents">
                   {values.guests.map((guest) => (
-                    <li key={guest} className="min-w-0">
+                    <li key={guest} className="m-0.5 min-w-0">
                       <Chip
                         name={guest}
                         lead={<Avatar person={{ email: guest }} small />}

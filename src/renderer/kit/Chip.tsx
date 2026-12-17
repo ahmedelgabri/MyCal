@@ -21,8 +21,10 @@ export function Chip({
   return (
     <span
       className={cn(
-        'inline-flex h-(--mc-control-h-s) max-w-full items-center gap-1 rounded-full bg-(--mc-field) pr-1 text-(length:--mc-control-text)',
-        lead === undefined ? 'pl-2.5' : 'pl-0.5',
+        'inline-flex h-(--mc-control-h-s) max-w-full items-center gap-1 pr-1 text-(length:--mc-control-text)',
+        lead === undefined
+          ? 'rounded-full bg-(--mc-field) pl-2.5'
+          : 'rounded-[max(2px,calc(var(--mc-r-m)-4px))] bg-[color-mix(in_oklab,var(--mc-text)_16%,var(--mc-input))] pl-1 inset-ring-1 inset-ring-[color-mix(in_oklab,var(--mc-ring)_75%,transparent)]',
       )}
     >
       {lead}
