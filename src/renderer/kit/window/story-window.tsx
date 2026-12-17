@@ -392,6 +392,7 @@ export function StoryWindow({
   listed,
   hidden = [],
   bare = false,
+  banner,
   side,
   size,
   open,
@@ -404,6 +405,7 @@ export function StoryWindow({
   /** Calendars that start unticked. */
   hidden?: string[]
   bare?: boolean
+  banner?: ReactNode
   /** A side for the sidebar other than the toolbar's. */
   side?: 'left' | 'right'
   /** The window's size; the whole page by default. */
@@ -531,6 +533,7 @@ export function StoryWindow({
           {sidebar.toolbarEnd}
         </header>
         {sidebar.upNextBar}
+        {banner}
         {calendar.view}
       </div>
       {shownOpen && (

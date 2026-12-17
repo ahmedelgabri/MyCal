@@ -9,6 +9,8 @@ import type { BlockMode, CalendarChoice, CalendarEvent, ImportedEvent } from '..
 import { DEFAULT_SETTINGS } from '../../settings'
 import { click, openList, type, withSteps } from '../overlay-story'
 import type { Steps } from '../overlay-story'
+import { readyMessage } from '../UpdateNotice'
+import { UPDATE } from '../window/story-data'
 import { DeleteRecurring } from './DeleteRecurring'
 import { EventForm } from './EventForm'
 import { Question } from './FormDialog'
@@ -629,7 +631,7 @@ function Settings(): JSX.Element {
         openLocationPrivacySettings: nothing,
         openGoogleSetup: nothing,
         copyDebugInfo: Effect.void,
-        checkForUpdate: Effect.succeed('Up to date.'),
+        checkForUpdate: Effect.succeed(readyMessage(UPDATE.version)),
         installCommandLine: Effect.succeed({ state: 'installed', dir: '/usr/local/bin' }),
         removeCommandLine: Effect.succeed({ state: 'none', dir: '/usr/local/bin' }),
       }}

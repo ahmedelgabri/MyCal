@@ -10,6 +10,7 @@ import { Menu } from './Menu'
 import { Banner, Toast, ToastButton } from './Notice'
 import { Popover } from './Popover'
 import { UpdateNotice } from './UpdateNotice'
+import { UPDATE } from './window/story-data'
 
 const meta = { title: 'Overlays', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -105,11 +106,7 @@ export const Message: Story = {
 export const Banners: Story = {
   render: (): JSX.Element => (
     <>
-      <UpdateNotice
-        update={{ version: '0.4.1', url: 'https://github.com/ahmedelgabri/MyCal/releases/tag/v0.4.1' }}
-        onRestart={nothing}
-        onDismiss={nothing}
-      />
+      <UpdateNotice update={UPDATE} onRestart={nothing} onDismiss={nothing} />
       <Banner urgent actions={<Button size="s">Sign in again</Button>}>
         <strong>lena@studio.example is signed out.</strong> Its events may be out of date, and changes wait until you
         sign in.

@@ -13,6 +13,7 @@ import type { Command } from './commands'
 import { openGoogleSetup } from './Dialogs'
 import { run, useScoped } from './dom-effects'
 import { SettingsForm } from './kit/forms/SettingsForm'
+import { readyMessage } from './kit/UpdateNotice'
 import { openPopup } from './popup'
 import { registry } from './registry'
 import { settingCommands } from './setting-commands'
@@ -58,11 +59,7 @@ function actionsFor(store: SettingsStore): SettingsActions {
     installCommandLine: calendar.installCommandLine().pipe(Effect.tap(askCommandLineAgain)),
     removeCommandLine: calendar.removeCommandLine().pipe(Effect.tap(askCommandLineAgain)),
     checkForUpdate: calendar.checkForUpdate().pipe(
-      Effect.map((update) =>
-        update
-          ? `MyCal ${update.version} is ready. Restart from the menu bar or quit completely to install.`
-          : 'Up to date.',
-      ),
+      Effect.map((update) => (update ? readyMessage(update.version) : 'Up to date.')),
       Effect.orElseSucceed(() => 'Could not check or download the update. Try again later.'),
     ),
   }

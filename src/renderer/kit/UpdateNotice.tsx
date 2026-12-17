@@ -5,6 +5,9 @@ import { Button, buttonClass } from './Button'
 import { Cross } from './icons'
 import { Banner } from './Notice'
 
+export const readyMessage = (version: string): string =>
+  `MyCal ${version} is ready. Restart from the menu bar or quit completely to install.`
+
 export function UpdateNotice({
   update,
   onRestart,

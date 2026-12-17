@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { Effect } from 'effect'
 import type { JSX } from 'react'
-import { expect } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 
 import { stopClock } from '../../.storybook/look'
 import { DraftsPage } from './design/Drafts'
 import { Mockup as Page } from './design/Mockup'
+import { withSteps } from './kit/overlay-story'
 import { MOCKUP_NOW } from './kit/window/story-data'
 
 const meta = { title: 'Design', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -23,4 +25,16 @@ export const Mockup: Story = {
   },
 }
 
-export const Drafts: Story = { render: DraftsPage }
+export const Drafts: Story = {
+  beforeEach: (): (() => void) => stopClock(MOCKUP_NOW),
+  render: DraftsPage,
+  ...withSteps((root) =>
+    Effect.tryPromise(async () => {
+      const page = within(root)
+      await userEvent.click(await page.findByRole('button', { name: 'Dismiss update' }))
+      await userEvent.click(page.getByRole('menuitem', { name: /Restart to Update/u }))
+      await expect(page.getByText(/Restart selected/u)).toBeVisible()
+      await userEvent.click(page.getByRole('button', { name: 'Reset preview' }))
+    }),
+  ),
+}

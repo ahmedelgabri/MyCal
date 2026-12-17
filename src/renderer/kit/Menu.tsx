@@ -99,15 +99,15 @@ export function Menu({
   at: { x: number; y: number }
   onClose: (id: string | null) => void
 }): JSX.Element {
-  // A menu closes itself after a choice; only the first of the two reports counts.
+  // A real menu closes after a choice and reports twice. A still stays open for more choices.
+  const stage = useStage()
   const closed = useRef(false)
   const finish = (id: string | null): void => {
-    if (closed.current) return
-    closed.current = true
+    if (closed.current || (stage && id === null)) return
+    closed.current = stage === null
     onClose(id)
   }
   const { leaving, gone } = useLeaving()
-  const stage = useStage()
   return (
     <BaseMenu.Root
       open={!leaving}

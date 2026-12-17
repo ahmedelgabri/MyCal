@@ -6,6 +6,8 @@ import type { CalendarEvent, Guest } from '../../../shared/types'
  */
 export const MOCKUP_NOW = new Date(2026, 10, 20, 11, 18)
 
+export const UPDATE = { version: '0.4.1', url: 'https://github.com/ahmedelgabri/MyCal/releases/tag/v0.4.1' }
+
 const BLUE = '#3b78e7'
 const GREEN = '#1e8e5a'
 const RED = '#e0523d'
