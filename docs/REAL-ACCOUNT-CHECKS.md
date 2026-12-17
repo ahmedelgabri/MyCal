@@ -22,8 +22,11 @@ Write only to the scratch calendars. Delete what you created when you are done. 
 Needs: the DMG, Homebrew, the Google Cloud project, Google account A.
 
 - [ ] **Homebrew install:** without GitHub credentials, run `brew install --cask ahmedelgabri/tap/mycal`. Start MyCal and check that `mycal --version` matches the release.
-- [ ] **Homebrew upgrade:** with an older Homebrew release installed, run `brew upgrade --cask ahmedelgabri/tap/mycal` without GitHub credentials. Check the app and CLI versions and confirm your settings remain.
-- [ ] **Newer release:** with a public Homebrew build installed, start MyCal after a newer release is published. The update banner copies `brew upgrade --cask ahmedelgabri/tap/mycal`.
+- [ ] **Homebrew upgrade:** with an older Homebrew release installed, run `brew upgrade --cask --greedy-auto-updates ahmedelgabri/tap/mycal` without GitHub credentials. Check the app and CLI versions and confirm your settings remain.
+- [ ] **Update ready:** install an older signed release (at least `0.4.0`). Check both Homebrew and DMG installs. Confirm that the banner and menu bar offer the newer release. Close the window, reopen it and press `⌘Q`. Verify that MyCal stays in the menu bar on the old version.
+- [ ] **CLI:** with an update ready, run `mycal next` in Terminal. Check for the restart notice. Verify that `mycal next --json` and `mycal next | cat` show no notice.
+- [ ] **Restart:** dismiss the banner, then choose **Restart to Update** in the menu bar. Verify the app reopens, pending edits sync, and Settings and `mycal --version` show the new version without reinstalling the CLI.
+- [ ] **Full quit:** on the older build, turn off automatic checks before an update is ready. Restart and use **Settings → About → Check now**. After download choose **Quit MyCal Completely**. Verify that MyCal stays closed, then open it and check the new version.
 - [ ] **Guided setup:** try the onboarding prompt and `mycal skill show`. Both ask which provider to set up before running commands. iCloud alone skips Google. For both, finish one account before starting the other. The agent never requests credentials.
 - [ ] **Google with gcloud:** start signed out. Confirm the agent asks before sign-in, project creation and API changes. Verify all three APIs in that project. Create the desktop client in the browser and connect in MyCal.
 - [ ] **Google without gcloud:** decline installation. Follow the project and API links manually. Check the project on each page and finish sign-in.

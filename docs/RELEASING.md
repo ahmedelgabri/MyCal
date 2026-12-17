@@ -8,7 +8,9 @@ A build made on your Mac with `pnpm dist` carries the Google client from `.env.l
 
 **Choose a release.** Increase `version` in `package.json` when you want to ship. Use a patch for fixes (`0.4.0` → `0.4.1`) or a minor version for new features (`0.4.0` → `0.5.0`). Use three numbers, without a prefix, build number or suffix. Do not create the tag yourself.
 
-**What CI publishes.** [CI](../.github/workflows/ci.yml) tests app changes even when the version stays the same. Only an increase over the version before the push to public upstream `main` triggers signing, notarization and publication. For `0.4.0`, CI creates tag `v0.4.0`, publishes `MyCal-0.4.0-arm64.dmg` and updates Homebrew. The notes cover all changes since the previous release. If a release fails before publication, fix the cause and rerun the version bump workflow. An unrelated push will not publish it.
+**What CI publishes.** [CI](../.github/workflows/ci.yml) tests app changes even when the version stays the same. Only an increase over the version before the push to public upstream `main` triggers signing, notarization and publication. For `0.4.0`, CI creates tag `v0.4.0`, publishes `MyCal-0.4.0-arm64.dmg`, `MyCal-arm64.zip` and `releases.json`, then updates Homebrew. The notes cover all changes since the previous release. If a release fails before publication, fix the cause and rerun the version bump workflow. An unrelated push will not publish it.
+
+**In-app updates.** Only release builds check [the public feed](https://github.com/ahmedelgabri/MyCal/releases/latest/download/releases.json). Keep the feed name stable. It points to the ZIP for that tag and includes its byte count and SHA-256. CI makes the ZIP from the signed app after it checks the notarization ticket and Gatekeeper. Electron’s built-in macOS updater checks the app signature and rejects older bundles. To verify installation, use two public releases from `0.4.0` onward and follow [the release checks](REAL-ACCOUNT-CHECKS.md).
 
 **Identify a build.** Help > Copy Debug Info includes the version and the full commit hash from the CI build. Local builds without a commit show `local build` and do not prompt for updates.
 

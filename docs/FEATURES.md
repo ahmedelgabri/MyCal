@@ -136,7 +136,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | macOS app for Apple Silicon | ✅ | macOS 14 or later. Releases are signed and notarized. |
 | Settings | ✅ | `⌘,`. One section at a time: General, Calendar, Events, Appearance, Layout, Notifications, Accounts, Shortcuts, About. |
 | Shortcuts | ✅ | Each shortcut can be changed in Settings, Shortcuts; the number keys are fixed. See [keyboard shortcuts](USAGE.md#keyboard-shortcuts). |
-| Told about new versions | 🧪 | Once a day MyCal looks for a newer release. A line above the calendar then links to it, with the upgrade command for an install made with Homebrew. "Later" hides it until the next release; Settings turns the check off. MyCal installs nothing itself. |
+| App updates | 🧪 | Checks at launch and daily, then downloads in the background. Restart from the calendar or menu bar, or install on full quit. Manual checks work with automatic checks off. The CLI shows a notice only in an interactive terminal. |
 | Debug info for problem reports | 🧪 | Help > Copy Debug Info: version, build commit, counts of accounts and calendars, sync state and the last 50 problems, with no events, calendar names or addresses. Help > Report a Problem… opens a new GitHub issue. |
 
 ## Planned

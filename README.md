@@ -48,7 +48,9 @@ macOS may ask for your Mac login password so MyCal can use the Keychain. Choose 
 
 ### Updates
 
-MyCal checks for updates at launch and once a day. It never installs them automatically. Run `brew upgrade --cask ahmedelgabri/tap/mycal` or install the latest DMG. If your version includes a commit hash, upgrade manually once. Those builds cannot detect releases numbered `0.4.0` or later.
+MyCal checks GitHub Releases at launch and once a day. It downloads updates in the background. Choose **Restart to Update** in the calendar or menu bar to install now. **Quit MyCal Completely** installs a ready update without reopening. Closing the window or pressing `⌘Q` leaves MyCal running. [Change update settings](docs/USAGE.md#updates).
+
+If your version includes a commit hash, upgrade manually once to get `0.4.0` or later. You can always install the latest DMG or run `brew upgrade --cask --greedy-auto-updates ahmedelgabri/tap/mycal` for a Homebrew installation.
 
 ## Using MyCal
 

@@ -34,7 +34,7 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 **Decision.** MyCal stays a macOS desktop app (Electron). It does not become a web app or a PWA.
 
-**What we accepted.** No install from a URL and no automatic update. MyCal only says that a newer release is out (see "The Homebrew cask is how MyCal knows that a newer release is out").
+**What we accepted.** Unlike a web page, MyCal needs an installed copy and must exit to replace it.
 
 **Web client.** The renderer only talks to the main process through `CalendarApi` (`src/shared/api.ts`), so a web client could implement the same interface over HTTP.
 
@@ -314,19 +314,19 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 **Why.** A version identifies the release for users. A commit identifies the exact build for debugging. An app change can be tested without publishing it.
 
-**What we accepted.** The private beta updater recognizes only versions with a commit count. Beta users must install the first public release manually. Later releases use the same cask for update notifications.
+**What we accepted.** The private beta updater recognizes only versions with a commit count. Beta users must install the first public release manually.
 
-### 2026-11-19: The Homebrew cask is how MyCal knows that a newer release is out
+### 2026-12-17: Update the signed app from public GitHub Releases
 
-**Decision.** CI writes a Homebrew cask for each release into the owner's public tap. MyCal reads that file once a day and at each start, compares its version with its own, and shows a line with a link to the release when the cask is newer. An install made with Homebrew also gets the upgrade command. A switch in Settings turns the check off. A release version is `0.2.0-<commit count>.g<commit>`, so versions have an order; a build from source has no count and is not told to update.
+**Decision.** Use Electron’s built-in macOS updater with a static JSON feed and a ZIP of the notarized app. The main process shares one download across the calendar, menu bar and CLI. Homebrew remains an installation and manual upgrade path.
 
-**Why.** The repository is private, so the app cannot ask GitHub for its releases without a token, and it has none. The tap is public. One file there serves both Homebrew and the check, and the app needs no credential. A token was not chosen: `HOMEBREW_GITHUB_API_TOKEN` is set in a shell profile, so an app opened from Finder does not see it, and it usually has wide access to the user's GitHub account. Before: versions were `0.2.0-g<commit>`, dropped because that says different but not newer.
+**Why.** Public releases need neither an update server nor a user token. Replacing the complete app keeps the CLI and native helpers at the same version. The private beta read the public Homebrew cask because its releases needed credentials.
 
-**What we accepted.** One request a day to `raw.githubusercontent.com`, which the README names. The app's name, the repository's name and the current version are public in the tap. Installing through the cask still needs a token while the repository is private.
+**What we accepted.** A verified update installs on full exit. Only an explicit restart reopens the app. Before asking Electron to restart, MyCal sends pending deletions and gives queued writes the same time as on full quit. Unsent writes stay in SQLite. Closing the window and pressing `⌘Q` leave the process running.
 
 ### 2026-11-19: CI publishes each release, signed with a Developer ID and notarized, with no Google client
 
-**Decision.** CI publishes a DMG for each push to `main` that changes the app; a push that changes only docs, stories, unit tests or lint settings makes no release. The release is signed with a Developer ID Application certificate, with the hardened runtime, and notarized through an App Store Connect API key. Each other build is signed ad hoc. The release carries no Google client: MyCal asks each user for a client ID and secret from their own Google Cloud project and stores them encrypted. A build made with `.env.local` still carries that client, for the builder's own use. Before: one self-signed certificate, dropped because it did not stop the "unverified developer" warning or the Keychain password prompt after each update.
+**Decision.** CI publishes a DMG for each release. The release is signed with a Developer ID Application certificate, with the hardened runtime, and notarized through an App Store Connect API key. Each other build is signed ad hoc. The release carries no Google client: MyCal asks each user for a client ID and secret from their own Google Cloud project and stores them encrypted. A build made with `.env.local` still carries that client, for the builder's own use. Before: one self-signed certificate, dropped because it did not stop the "unverified developer" warning or the Keychain password prompt after each update.
 
 **Why.** Testers should not need Nix and Xcode to try MyCal, and the builder's Google project should not be shared with them. macOS groups Keychain access by Apple Team ID, which only a Developer ID gives; without one it remembers the exact build and asks again after each update. Notarization is what Gatekeeper accepts for a download. An API key, not an Apple ID: the key is made for automation, can be revoked alone, and keeps the Apple ID and its password out of the repository's secrets. Reading the Keychain key through Apple's `security` tool was not chosen: each program that runs as the user could then read the key with no prompt.
 

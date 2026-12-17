@@ -84,6 +84,15 @@ MyCal checks for changes every 15 minutes by default. Change the interval in **S
 - **The next event of today** shows by the menu bar icon, with the time until it starts. The icon's menu lists today's events that have not ended; pick one to open it. To leave a calendar out, right-click it in the sidebar and choose "Hide from menu bar".
 - **In Settings, General:** "Days in the menu" adds up to 6 more days, "All-day events" adds those, and "Open at login" starts MyCal in the menu bar, without a window.
 
+## Updates
+
+MyCal checks for updates at launch and once a day. It shows a banner when it has downloaded and verified a newer version.
+
+- **Restart to Update** installs the update and reopens MyCal. If you dismiss the banner, you can still restart from the menu bar.
+- **Quit MyCal Completely** installs the update without reopening. Closing the window or pressing `⌘Q` does not install it.
+- To check only when you choose, turn off **Settings → General → Check for updates automatically**. This does not cancel an update that is already ready.
+- **Settings → About → Check now** checks for and downloads a newer version even when automatic checks are off.
+
 ## Keyboard shortcuts
 
 | Key                     | Action                                       |

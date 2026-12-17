@@ -10,6 +10,8 @@ mycal events --from tomorrow
 mycal calendars --json
 ```
 
+If an update is ready, the app includes its version in the reply. The CLI prints a notice to `stderr` only when input, output and error are all terminals. It skips the notice for `--json`, pipes and redirects. It never waits for an update check or changes the command’s output or exit status because of an update.
+
 ## Commands
 
 | Command | What it prints |

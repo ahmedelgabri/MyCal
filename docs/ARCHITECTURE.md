@@ -21,7 +21,7 @@ flowchart LR
   services --> locator["Location module<br/>Node-API"] --> mac
   services --> bar(["Menu bar, Dock,<br/>notifications"])
   services -. "encrypts secrets" .-> keychain[("macOS Keychain")]
-  ipc -. "update check" .-> tap(["Homebrew tap"])
+  ipc -. "update feed and signed app" .-> releases(["GitHub Releases"])
 ```
 
 The linter holds the import boundaries between these parts (the window, the services, Electron, the engine): see `.oxlintrc.json`.
@@ -154,7 +154,7 @@ The main process never stores macOS Contacts results or the Mac's place.
 
 ## Security
 
-- **Network.** Google (Calendar, People, Admin directory) and iCloud CalDAV over https. Links over https only. The update check reads the Homebrew tap. A place search goes to Apple Maps through the location module.
+- **Network.** Google (Calendar, People, Admin directory) and iCloud CalDAV over https. Links over https only. Electron’s macOS updater reads the public GitHub Releases feed and verifies the new app before it tells the window, menu bar and CLI that an update is ready. A place search goes to Apple Maps through the location module.
 - **macOS permissions.** The helper requests Contacts access. MyCal itself has the permission for location, and the location module rounds the place to 0.1°.
 
 ## Test mode
