@@ -20,7 +20,7 @@ import { MacRemovalNotice } from './MacRemovalNotice'
 import { SettingsForm } from './SettingsForm'
 import { BlockForm, TextPrompt } from './SmallForms'
 
-const meta = { title: 'Forms', parameters: { layout: 'fullscreen' } } satisfies Meta
+const meta = { title: 'Forms', parameters: { layout: 'fullscreen', a11y: { test: 'error' } } } satisfies Meta
 export default meta
 type Story = StoryObj<typeof meta>
 
@@ -243,7 +243,8 @@ export const RepeatByCount: Story = {
     Effect.tryPromise(async () => {
       const page = within(root)
       await userEvent.click(await page.findByRole('combobox', { name: 'Repeat ends' }))
-      await userEvent.click(await page.findByRole('option', { name: 'After a number of times' }))
+      const ends = await page.findByRole('listbox', { name: 'Repeat ends' })
+      await userEvent.click(within(ends).getByRole('option', { name: 'After a number of times' }))
       const count = await page.findByRole('spinbutton', { name: 'Number of times' })
       await userEvent.clear(count)
       await userEvent.type(count, '5')
