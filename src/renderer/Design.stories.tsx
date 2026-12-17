@@ -2,13 +2,10 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { JSX } from 'react'
 
 import { stopClock } from '../../.storybook/look'
+import { DraftsPage } from './design/Drafts'
 import { Mockup as Page } from './design/Mockup'
 import { MOCKUP_NOW } from './kit/window/story-data'
 
-/**
- * The design mockup, the spec for the UI, drawn with the kit. Designs not built yet are drafts in plain
- * HTML, served by Storybook from docs/design; a relative path works on the published site too.
- */
 const meta = { title: 'Design', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
 type Story = StoryObj<typeof meta>
@@ -19,12 +16,4 @@ export const Mockup: Story = {
   render: (): JSX.Element => <Page />,
 }
 
-export const Drafts: Story = {
-  render: (): JSX.Element => (
-    <iframe
-      title="MyCal design drafts"
-      src="design/drafts.html"
-      style={{ width: '100%', height: '100vh', border: 0 }}
-    />
-  ),
-}
+export const Drafts: Story = { render: DraftsPage }

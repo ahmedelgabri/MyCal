@@ -116,7 +116,7 @@ const FRIDAY_DEMO: ImportedEvent = {
   guests: 0,
 }
 
-function NewEventForm(): JSX.Element {
+function NewEventForm({ guests }: { guests?: string[] }): JSX.Element {
   const [guest, setGuest] = useState('')
   const [location, setLocation] = useState('')
   const rooms = [
@@ -127,7 +127,7 @@ function NewEventForm(): JSX.Element {
     <EventForm
       options={{
         title: 'New event',
-        fields: { ...FIELDS, title: '' },
+        fields: { ...FIELDS, title: '', guests },
         calendars: CALENDARS,
         sourceId: 'google:work',
         creating: true,
@@ -151,23 +151,11 @@ function NewEventForm(): JSX.Element {
 }
 
 /** Type “Studio” to compare entering a location with requesting a room. */
-export const NewEvent: Story = { render: NewEventForm }
+export const NewEvent: Story = { render: (): JSX.Element => <NewEventForm /> }
 
 /** A new event with every field: the type, free or busy, and the description are always there. */
 export const NewEventEveryField: Story = {
-  render: (): JSX.Element => (
-    <EventForm
-      options={{
-        title: 'New event',
-        fields: { ...FIELDS, title: '', guests: ['maya@client.example'] },
-        calendars: CALENDARS,
-        sourceId: 'google:work',
-        creating: true,
-      }}
-      guestSuggestions={[]}
-      close={nothing}
-    />
-  ),
+  render: (): JSX.Element => <NewEventForm guests={['maya@client.example']} />,
 }
 
 /** The list of calendars open: each calendar with its color, under its account. */

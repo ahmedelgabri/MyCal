@@ -32,7 +32,7 @@ MAIN_VITE_GOOGLE_CLIENT_SECRET=
 - **GitHub Pages.** `pnpm build:pages` puts the homepage and Storybook in `site/dist/`. Run `pnpm preview:site` and open `/MyCal/` and `/MyCal/storybook/` on the preview server. The Pages workflow runs the Chromium tests against this build before deploying from public `main`.
 - **Storybook.** A new component goes in `src/renderer/kit/` and gets a `.stories.tsx` file next to it. It reads the design tokens and its props, not a store or the main process.
 - **The design mockup.** Storybook opens on "Design/Mockup" (`src/renderer/Design.stories.tsx`). It is the spec for the UI.
-- **A new design.** It starts in plain HTML in `docs/design/drafts.html` ("Design/Drafts" in Storybook). Once the app has the component, give it a story with the draft's content, put that story on the mockup page in the draft's place, and take the draft out of `drafts.html`.
+- **A new design.** Build it from the app's kit in `src/renderer/design/Drafts.tsx` ("Design/Drafts" in Storybook). Keep draft interactions local to the story. Once the app has the component, give it a kit story, put that story on "Design/Mockup" and remove the draft.
 - **The icon.** Run `scripts/draw-icon-files.sh` after the drawing or a theme's icon colors change; [BRANDING.md](BRANDING.md) says which files it draws.
 - **The name in dev.** If the app switcher still says "Electron" after `pnpm dev` starts, quit and start `pnpm dev` again: macOS keeps the old name for a moment.
 - **Panning depends on a FullCalendar internal.** MyCal supplies its own scroll syncer for FullCalendar's pannable time grid ([DECISIONS.md](DECISIONS.md)). Check panning after each FullCalendar update; `e2e/panning.e2e.ts` covers it.

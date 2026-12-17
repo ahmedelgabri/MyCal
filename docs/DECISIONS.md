@@ -278,9 +278,9 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 **What we accepted.** One more native file to build and sign, next to the helper. The question cannot be tried in a development build: it only shows for a signed app with the usage text, so [the real-account checks](REAL-ACCOUNT-CHECKS.md) have the check by hand, and the end-to-end tests use the fake helper in the module's place. Macs that used an older MyCal keep its location entries, which nothing can change. One of them can take over MyCal's row in System Settings so its switch does not stay on; deleting MyCal and installing it again clears them.
 
-### 2026-11-23: The design mockup is drawn in Storybook from the kit; designs not built yet are drafts in HTML
+### 2026-12-17: Both the design mockup and the drafts use the app's kit in Storybook
 
-**Decision.** The mockup that is the spec for the UI is the Storybook page "Design/Mockup". Each of its pictures is a story of the kit, drawn with `composeStories`, so a picture is the component the app uses with the app's own CSS. A design that has no component yet is drawn in plain HTML in `docs/design/drafts.html` ("Design/Drafts"); once built, it moves into the mockup as a story and leaves the drafts. Where the component differs from an older drawing, the component wins.
+**Decision.** The mockup that is the spec for the UI is the Storybook page "Design/Mockup". Each of its pictures is a story of the kit, drawn with `composeStories`, so a picture is the component the app uses with the app's own CSS. Try new designs in "Design/Drafts" with the same kit components and Storybook toolbar. Once built, a design moves into the mockup as a kit story and leaves the drafts. Before: the drafts used a separate HTML page with its own styles and theme controls.
 
 **Why.** Before, the mockup was HTML and CSS written by hand, and the kit copied it by hand: two drawings of each part that drifted apart. A picture made from the component cannot drift from the app.
 
