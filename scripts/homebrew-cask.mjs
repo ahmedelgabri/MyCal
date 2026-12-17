@@ -30,7 +30,7 @@ export function cask({ version, sha256, assetUrl }) {
         "Authorization: Bearer #{ENV.fetch("HOMEBREW_GITHUB_API_TOKEN", "")}",
       ]
   name "MyCal"
-  desc "Calendar for several Google accounts and the calendars on this Mac"
+  desc "Calendar for Google and iCloud accounts"
   homepage "https://github.com/ahmedelgabri/MyCal"
 
   depends_on arch: :arm64

@@ -34,11 +34,9 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 **Decision.** MyCal stays a macOS desktop app (Electron). It does not become a web app or a PWA.
 
-**Why.** Only a native app can read macOS Calendar through EventKit, which a browser cannot do. That reason ends on 1 January 2027, when the calendars on this Mac go away (see "Calendars on this Mac go away on 1 January 2027"). Until then MyCal stays an app, and no work goes into a web client.
-
 **What we accepted.** No install from a URL and no automatic update. MyCal only says that a newer release is out (see "The Homebrew cask is how MyCal knows that a newer release is out").
 
-**Revisit when.** After 1 January 2027: think about a web app then. The renderer only talks to the main process through `CalendarApi` (`src/shared/api.ts`), so a web client could implement the same interface over HTTP.
+**Web client.** The renderer only talks to the main process through `CalendarApi` (`src/shared/api.ts`), so a web client could implement the same interface over HTTP.
 
 ## Accounts and calendars
 
@@ -56,19 +54,11 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 **What we accepted.** The list needs one more permission and the Admin SDK API in the user's project, so MyCal asks for it only when the user turns it on, as for guest suggestions.
 
-### 2026-11-26: Calendars on this Mac go away on 1 January 2027
-
-**Decision.** MyCal stops reading macOS Calendar through EventKit on 1 January 2027 (#233). Until then the option in "Add an account" is dimmed and only shows a notice, and a user who shows Mac calendars gets the same notice once a day at the start, with Add Google and Add iCloud. Google comes first in the account flow, with no "Advanced" label. Guest suggestions from macOS Contacts stay. No code stops the reads on that day: a release after it takes the code out. Each file and symbol that goes is marked `@deprecated`, so the uses that an editor strikes through are the list of what to remove. For that, `typescript/no-deprecated` is off in the linter.
-
-**Why.** Direct Google and iCloud do what the Mac copies cannot, such as answering invitations, and keeping both doubles every event and alert. Two ways to the same calendars also doubled the code and the tests.
-
-**What we accepted.** Exchange, local, subscribed and other CalDAV calendars go, because they only came in through macOS. The Mac calendars cannot be moved over automatically: their hidden state, order, muted alerts and blocks stay with the Mac copies.
-
 ### 2026-11-18: The user orders the sidebar; groups and calendars move, a calendar stays in its group
 
-**Decision.** The sidebar is one list of groups: each Google account, each iCloud account, People, From a link, and each account on this Mac. The user drags a group up or down, and a calendar inside its group. A calendar cannot leave its group. The order is kept on this Mac, next to which calendars are hidden. The drag is the browser's own drag and drop, with no library.
+**Decision.** The sidebar is one list of groups: each Google account, each iCloud account, People and From a link. The user drags a group up or down, and a calendar inside its group. A calendar cannot leave its group. The order is kept on this Mac, next to which calendars are hidden. The drag is the browser's own drag and drop, with no library.
 
-**Why.** A stack of copies puts the calendar listed first on top, so the user needs a way to say which is first. With whole groups that move, a calendar on this Mac can go above a Google one. A calendar that stays in its group keeps the account headers, with their remove and sign-in buttons, true. The lists are short and need no animation, so a library adds nothing.
+**Why.** A stack of copies puts the calendar listed first on top, so the user needs a way to say which is first. With whole groups that move, an iCloud calendar can go above a Google one. A calendar that stays in its group keeps the account headers, with their remove and sign-in buttons, true. The lists are short and need no animation, so a library adds nothing.
 
 **What we accepted.** The order cannot be changed with the keyboard.
 
@@ -79,16 +69,6 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 **Why.** A feed carries series with rules, left-out days, changed occurrences and its own time zone rules. Those are the hard part of a calendar, and `ical.js` is what Thunderbird uses for them. Events from accounts are stored per time range, because MyCal fetches them per range, but a feed comes whole. With the text, MyCal can show any dates, also without a connection, and does not record which ranges it holds. A feed's link is all that a person needs to read the calendar, so the link is a secret.
 
 **What we accepted.** A feed is fetched whole each time; there is no "what changed". An alert that the feed sets at a fixed time, or counts from an event's end, is ignored.
-
-### 2026-11-18: Calendars on this Mac are not copied into the event store
-
-**Decision.** Until the Mac calendars go away, MyCal reads them from EventKit each time. It does not copy them into `events.db` as it does with Google events.
-
-**Why.** Google events are copied because Google is on the network: without a copy, each draw waits for a request and nothing shows without a connection. macOS keeps the Mac calendars in a local database and syncs them itself, so a read is local and current, and the helper's `watch` command tells MyCal when that database changes. A copy would give two versions of each event that can disagree, code to find what changed (EventKit only says that something changed), and iCloud and Exchange events in a file that is not encrypted.
-
-**What we accepted.** A read through the helper is slower than one from the event store. On one Mac with few events, the median of 15 runs for a week was 28 ms against 2 ms, and for three years 51 ms against 32 ms. About 20 ms of each helper read is the start of the helper. A busy calendar is not measured.
-
-**Revisit when.** Mac calendars become slow. The first step is a helper that stays running, which removes the start cost without a copy.
 
 ## Sync and stored data
 
@@ -120,7 +100,7 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ### 2026-11-28: Blocks follow changes made anywhere, through a lean local engine
 
-**Decision.** A block carries a tag on the event itself, and an engine in the main process makes each block follow its original, whatever app or person changed the original. It covers Google and direct iCloud calendars, as originals and as the calendars blocks are on. Blocks that involve a calendar on this Mac, or an event from an iCal link, keep the older `blocks.json` code until the Mac calendars go away: they follow only changes made in MyCal. `docs/ARCHITECTURE.md` says how the engine works; the table has the answers to the product questions, and the list has the rules that have a reason.
+**Decision.** A block carries a tag on the event itself, and an engine in the main process makes each block follow its original, whatever app or person changed the original. It covers Google and direct iCloud calendars, as originals and as the calendars blocks are on. Blocks made from iCal links use `blocks.json` and do not follow external changes. `docs/ARCHITECTURE.md` says how the engine works; the table has the answers to the product questions, and the list has the rules that have a reason.
 
 | Question | Decision |
 | --- | --- |
@@ -180,7 +160,7 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 **Why.** Google's own import leaves guests out too: with guests on a copy, Google can treat the user as the organizer of other people's meetings, and a provider may send invitations. With the UID kept, a calendar cannot get the same event twice by accident, and MyCal already stacks copies of one event by UID. A changed occurrence must point at its series by the provider's own ID, and each provider does that differently; an event of its own next to a series with one day left out looks the same and works on each provider.
 
-**What we accepted.** Google refuses the same UID twice on one calendar, so "import again" makes a plain new event. What Google does with a UID that the calendar has outside the dates MyCal holds is not tested with a real account. Until the Mac calendars go away: macOS gives no way to set an event's UID, so on a Mac calendar "already there" also goes by the same title at the same time, and a Mac calendar gets a series only when MyCal's form can show its rule.
+**What we accepted.** Google refuses the same UID twice on one calendar, so "import again" makes a plain new event. What Google does with a UID that the calendar has outside the dates MyCal holds is not tested with a real account.
 
 ### 2026-11-18: A guest does not change someone else's event from MyCal
 
@@ -220,9 +200,9 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ### 2026-11-18: Notifications for every calendar, each on its own timer
 
-**Decision.** MyCal shows notifications for events on every calendar: Google, direct iCloud and the calendars on this Mac. Each alert due in the next 10 minutes has its own timer, set for its exact time. The timers are set again when the events MyCal holds change, and at least once a minute. About 20 seconds before an alert, MyCal reads that event again from its calendar. MyCal does not opt out of App Nap.
+**Decision.** MyCal shows notifications for events on every calendar. Each alert due in the next 10 minutes has its own timer, set for its exact time. The timers are set again when the events MyCal holds change, and at least once a minute. About 20 seconds before an alert, MyCal reads that event again from its calendar. MyCal does not opt out of App Nap.
 
-**Why.** A calendar in macOS Calendar does not always alert: that depends on the Calendar settings and on the account. An alert must not be late; before, MyCal looked each 30 seconds and could be that late. The stored event can be a minute old, and an alert for a meeting that was moved or cancelled a moment ago is worse than none. The read starts before the alert so the alert does not wait for it: when the time comes without an answer, MyCal alerts from what it holds. App Nap was measured with a windowless Electron app that set a timer each 20 seconds: over 30 minutes in the background, the worst of 90 timers was 2 ms late.
+**Why.** An alert must not be late; before, MyCal looked each 30 seconds and could be that late. The stored event can be a minute old, and an alert for a meeting that was moved or cancelled a moment ago is worse than none. The read starts before the alert so the alert does not wait for it: when the time comes without an answer, MyCal alerts from what it holds. App Nap was measured with a windowless Electron app that set a timer each 20 seconds: over 30 minutes in the background, the worst of 90 timers was 2 ms late.
 
 **What we accepted.** Where macOS also alerts, an event shows twice; "Turn notifications off" on that calendar in MyCal's sidebar stops MyCal's. An event created or moved elsewhere less than about a minute before its alert time can be missed or shown late: MyCal asks the accounts what changed once a minute and when the window gets the focus, and sooner needs change notifications from Google, which need a server. An alert that came due while the Mac slept shows at wake only if its event started less than 5 minutes ago. Alerts set to email are ignored. Not measured: a Mac on battery for hours with the lid closed and open again.
 
@@ -342,4 +322,4 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 **Why.** Testers should not need Nix and Xcode to try MyCal, and the builder's Google project should not be shared with them. macOS groups Keychain access by Apple Team ID, which only a Developer ID gives; without one it remembers the exact build and asks again after each update. Notarization is what Gatekeeper accepts for a download. An API key, not an Apple ID: the key is made for automation, can be revoked alone, and keeps the Apple ID and its password out of the repository's secrets. Reading the Keychain key through Apple's `security` tool was not chosen: each program that runs as the user could then read the key with no prompt.
 
-**What we accepted.** The Apple Developer account has a yearly fee. Each user must create a Google project before the first sign-in. The hardened runtime needs one entitlements file for the app and everything inside it: JIT for Electron, and calendars and contacts, without which macOS does not show its permission question to a hardened program such as the EventKit helper. The bundle ID changed from `local.mycal` to one on a domain the owner has. To macOS that is a new app: it asked for the calendar, contacts and notification permissions once more. Accounts and settings stayed, because the profile folder goes by the app's name. Apple's notary refuses an "Apple Development" certificate; only "Developer ID Application" works. `docs/RELEASING.md` says how a release is made.
+**What we accepted.** The Apple Developer account has a yearly fee. Each user must create a Google project before the first sign-in. The hardened runtime needs one entitlements file for the app and everything inside it: JIT for Electron and the permissions required by the Swift helper. The bundle ID changed from `local.mycal` to one on a domain the owner has. To macOS that is a new app: it asked for permissions once more. Accounts and settings stayed, because the profile folder goes by the app's name. Apple's notary refuses an "Apple Development" certificate; only "Developer ID Application" works. `docs/RELEASING.md` says how a release is made.

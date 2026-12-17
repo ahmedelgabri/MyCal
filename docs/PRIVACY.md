@@ -2,7 +2,7 @@
 
 ## What MyCal can do
 
-- **Your calendars:** read, create, change, move and delete events, and answer invitations, in each Google account, iCloud account and calendar on this Mac that you connect. From Google it also reads your address, to show which account is which. Google emails the organizer when you answer an invitation. MyCal is under active development: use it with accounts where a mistake is acceptable.
+- **Your calendars:** read, create, change, move and delete events, and answer invitations, on connected calendars that allow those actions. From Google it also reads your address, to show which account is which. Google emails the organizer when you answer an invitation. MyCal is under active development: use it with accounts where a mistake is acceptable.
 - **Your contacts:** MyCal asks for access to Contacts on this Mac during onboarding. It searches them locally when you type a guest and does not save a copy. You can change access in **System Settings → Privacy & Security → Contacts**. At Google sign-in, MyCal asks to read your contacts, other people you have emailed and your Workspace directory, including rooms. It cannot change your contacts or directory.
 - **Your location:** If you turn on **Real sunrise and sunset**, MyCal stores your approximate location on this Mac, rounded to one decimal place.
 
@@ -32,7 +32,7 @@ When both calendars are connected directly through Google or iCloud, MyCal also 
 
 Google stores the tag in private extended properties. On iCloud, the tag is part of the calendar entry as `X-MYCAL-*` properties. Treat these identifiers as potentially visible to people who can read or export the destination calendar. **Busy** controls which event details MyCal copies. It does not change the calendar’s sharing permissions.
 
-If either calendar comes from **Calendars on this Mac** or a calendar link, MyCal keeps the link between the two events on this Mac instead of writing a tag.
+For an event from a calendar link, MyCal keeps the link between the two events on this Mac instead of writing a tag.
 
 ## Removing MyCal and its access
 
@@ -40,7 +40,7 @@ If either calendar comes from **Calendars on this Mac** or a calendar link, MyCa
 2. For iCloud, revoke MyCal's app-specific password in your Apple Account.
 3. Delete `~/Library/Application Support/MyCal/`.
 4. In Keychain Access, delete "MyCal Safe Storage".
-5. In System Settings, Privacy & Security, turn MyCal off under Calendars, and under Contacts and Location Services if you allowed those.
+5. In **System Settings → Privacy & Security**, revoke any permissions you granted MyCal, including Contacts and Location Services.
 6. Delete the Google Cloud project, if you made it only for MyCal.
 
 To report a security problem, follow the [private reporting instructions](../SECURITY.md).

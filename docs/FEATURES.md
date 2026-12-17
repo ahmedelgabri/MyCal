@@ -12,12 +12,11 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Google accounts | ✅ | Sign in through the browser, with one account or several. Each account is in the sidebar with every calendar it has: owned, shared and subscribed. |
 | Direct iCloud calendars | 🧪 | Add an Apple Account with an app-specific password, which MyCal checks before it saves it. Each calendar's permissions control what MyCal can do. |
 | [Calendars from a link](USAGE.md#calendar-link-setup) | 🧪 | Experimental and read-only. Paste an iCal subscription link (https or webcal). MyCal fetches it every 15 minutes (Settings: 1, 5, 10, 15 or 30), keeps the last copy for use without a connection, and marks the calendar when the link fails. |
-| Calendars on this Mac | ✅ | Every calendar in macOS Calendar. Going away on 1 January 2027: "Add an account" no longer offers them, and a user who shows them gets a notice once a day. "Connect calendars on this Mac" in the sidebar still asks macOS for access when MyCal has none. |
 | Other people's calendars | 🧪 | Type a person's mail address under the mini calendar or in the command menu to see their Google calendar next to yours: their events when it is shared with you, otherwise only when they are busy. With Google Contacts access, a name works too. Needs a Google account. |
 | Import an `.ics` file | 🧪 | Copies the events of a file into one calendar, once. Start it from the `+` on an account, File > Import…, the command menu, a file dropped on the window, or "Open With" in Finder. Guests are not copied, nothing is sent, and events the calendar has already are skipped. |
 | Show, hide and fold | ✅ | Click a calendar in the sidebar to show or hide it. A button on an account's heading folds its list. Both are remembered. |
 | Order the sidebar | ✅ | Drag an account or a group, or a calendar inside it. Lists of calendars elsewhere, and stacks of copies, follow this order. |
-| Right-click a calendar | ✅ | Show only this calendar, Hide, Rename… (a calendar from a link), Change color…, Turn notifications off, Hide from menu bar, Make default for new events. A color is written back to Google or macOS; for direct iCloud it stays in MyCal. |
+| Right-click a calendar | ✅ | Show only this calendar, Hide, Rename… (a calendar from a link), Change color…, Turn notifications off, Hide from menu bar, Make default for new events. A color is written back to Google; for direct iCloud it stays in MyCal. |
 | Remove an account | ✅ | Asks first, and removes the account from this Mac only. When blocks were made from its events, MyCal also asks whether to delete them; "Keep them" is the default. |
 | Signed-out accounts | 🧪 | When Google no longer accepts MyCal's sign-in for an account, a line above the calendar says so, with "Sign in again". Until then MyCal shows the events it holds and keeps your changes. |
 
@@ -49,7 +48,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Event details | ✅ | Title, time, calendar, location, description, guests and badges (Declined, Free, Read-only), with "Open in Google Calendar". Only http, https and mailto links open, in the browser or the mail app. A location that is no link opens in Google Maps. |
 | Join a meeting | ✅ | A button for events with a video link, with the app's icon and name: Google Meet, Zoom, Microsoft Teams and others. Under it, the meeting's code or ID and its passcode, for typing into a meeting room; a click copies each. |
 | Recurring events | 🧪 | Repeat in the form: every day, week, month or year, or a custom rule. Edit, move or delete "This event" or "All events". A rule the form cannot show is left as it is. |
-| Move to another calendar | 🧪 | In the form or the event's menu, within one account or within the calendars on this Mac. Series, blocks and iCloud meetings stay where they are. |
+| Move to another calendar | 🧪 | In the form or the event's menu, within one account. Series, blocks and iCloud meetings stay where they are. |
 | Event types | ✅ | On a Google account's main calendar: an event, out of office, focus time or a working location. Out of office and focus time can decline meetings, with a message. |
 | Working location | ✅ | A label at the top of each day. Click it to change it: Home, Office…, Other location…, or Remove for this day. "Show working location" in Settings hides the labels. |
 | How events look | ✅ | An event's own Google color wins over its calendar's color. Free events have a lighter fill and past events are paler. Not answered is an outline, maybe is striped, declined is struck through. Declined events are hidden unless "Show declined events" in Settings is on. |
@@ -63,7 +62,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | --- | --- | --- |
 | Google Meet | 🧪 | New events on Google calendars that support Meet request a link on save. Adding a guest turns it on by default. Change the default in Settings → Events or override it for one event, with or without guests. |
 | Guest list | ✅ | The details list the people invited, the organizer first, with name, address and answer. When the only other guest said no, the event shows a red ✕ before its title. |
-| Add and remove guests | 🧪 | In the form, on Google calendars and for single meetings on direct iCloud calendars that permit it. MyCal asks before each change: Google can email the guests or not; iCloud decides itself. Calendars on this Mac cannot invite. |
+| Add and remove guests | 🧪 | In the form, on Google calendars and for single meetings on direct iCloud calendars that permit it. MyCal asks before each change: Google can email the guests or not; iCloud decides itself. |
 | Answer an invitation | 🧪 | Yes, No or Maybe in the details or the right-click menu, on Google and direct iCloud calendars. "No, with a note…" is for Google only. A repeating event asks first: this event or all events. |
 | Events someone else organizes | 🧪 | Read-only in MyCal, also when the organizer lets guests change the event; the details then link to Google Calendar. |
 | Guest suggestions from Google contacts | 🧪 | At [Google sign-in](GOOGLE.md), MyCal asks to read contacts and the directory. It keeps names and email addresses on this Mac for suggestions. |
@@ -77,7 +76,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Block an event on other calendars | ✅ | "Block on…" in the details or the right-click menu lists the calendars you can write to. Check one or more, each as Busy (only the time) or Details (title, place and notes). A calendar that has a block already is checked: untick it to remove the block, or pick the other mode. |
 | Remove a block | ✅ | "Remove block" on the block, or untick its calendar in "Block on…". The event's details say where it is blocked. |
 | Blocks follow changes made in MyCal | ✅ | Edits, moves and deletes change or remove the blocks. Moving the event to another calendar of the same account keeps its blocks when the account accepts the change. |
-| Blocks follow changes made in other apps | 🧪 | On Google and iCloud calendars MyCal checks each block after each sync, on every Mac: when the event moves or changes, the block follows; when it is cancelled or you decline it, the block is deleted. An edit to a block is put back. Blocks that involve a calendar on this Mac or an event from a link follow only changes made in MyCal. |
+| Blocks follow changes made in other apps | 🧪 | On Google and iCloud calendars MyCal checks each block after each sync, on every Mac: when the event moves or changes, the block follows; when it is cancelled or you decline it, the block is deleted. An edit to a block is put back. Blocks made from calendar links do not follow external changes. |
 | Many deletes at once ask first | 🧪 | When a check would delete more than 10 blocks, 3 or more that are over a quarter of them, or more than 10 in a day, MyCal asks: "Delete them" or "Keep them". Kept blocks become plain events. If you close the question, MyCal asks again at the next start. |
 | A block that is not updated | 🧪 | An amber dot marks the block and its event, and the details say why: the block was changed so that MyCal leaves it alone, such as by a guest added to it, or MyCal tried several times and could not update it. The sync line counts the blocks it could not update; a click tries again. |
 | Blocks made by older versions | 🧪 | Each one is set up once to follow its event. One whose event MyCal cannot identify stays a block that does not follow. |
@@ -89,7 +88,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Event reminders | 🧪 | At each event's own alert times, or the calendar's defaults. MyCal reads the event again shortly before; one that moved, was deleted or was declined stays quiet. Settings turns them off. |
 | Before a call | 🧪 | An event with a meeting link notifies one minute before its start, also when it has no alert. |
 | Join and open | 🧪 | A notification has a Join button for a meeting link. A click on it opens MyCal on the event. |
-| Per calendar | 🧪 | "Turn notifications off" in a calendar's right-click menu. Use it where macOS Calendar alerts for the same calendar. |
+| Per calendar | 🧪 | "Turn notifications off" in a calendar's right-click menu. Use it if another app already alerts you for that calendar. |
 | Quiet events | ✅ | Blocks, working locations, declined events and events not sent yet never alert. |
 | Check that notifications show | ✅ | Settings, Notifications: "Send a test" shows one now, and "Open macOS settings" opens where macOS allows or blocks them. |
 
@@ -99,11 +98,10 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | --- | --- | --- |
 | Events kept on this Mac | 🧪 | MyCal keeps the events of Google and direct iCloud calendars, so the calendar draws at once, also without a connection and after a restart. |
 | Background sync | 🧪 | MyCal asks Google about once a minute and iCloud about every five minutes, also with no window. It asks iCloud once a minute while the window has the focus, and all accounts when the window gets the focus. |
-| Refresh | ✅ | `⌘R`, View > Refresh, the command menu or a click on the sync line asks every account, link and calendar on this Mac now. |
+| Refresh | ✅ | `⌘R`, View > Refresh, the command menu or a click on the sync line refreshes every account and calendar link now. |
 | Sync line | ✅ | At the bottom of the sidebar: when MyCal last updated, or that it is offline or cannot sync and from when the events are. |
 | Changes without waiting | 🧪 | A change to an event shows at once, a little washed out until the account has it. Without a connection it waits, also across a restart. If the account refuses it, MyCal undoes it and says why. |
 | Direct iCloud, offline | 🧪 | Only single events without guests can change offline. If the event changed elsewhere in that time, MyCal keeps the newer one and says so. |
-| Changes in macOS Calendar | 🧪 | An event or a calendar added, changed or removed in Calendar shows at once. |
 
 ## The menu bar
 

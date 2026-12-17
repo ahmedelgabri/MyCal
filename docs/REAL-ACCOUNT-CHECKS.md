@@ -1,6 +1,6 @@
 # Checks with real accounts
 
-The end-to-end tests run MyCal against stand-ins for Google, iCloud CalDAV and macOS Calendar. They cannot show that real Google, real iCloud and real macOS prompts behave the same. This list is what to try by hand. Each check has one action and one expected result. The sections are in the order of one sitting: each section uses what the sections before it set up.
+The end-to-end tests run MyCal against stand-ins for Google, iCloud CalDAV and native macOS services. They cannot show that real Google, real iCloud and real macOS prompts behave the same. This list is what to try by hand. Each check has one action and one expected result. The sections are in the order of one sitting: each section uses what the sections before it set up.
 
 ## Before you start
 
@@ -286,25 +286,6 @@ Needs: the signed, installed MyCal, System Settings, Terminal, the `mycal` comma
 - [ ] **A link to an event:** copy a `link` from `mycal events --json`, quit MyCal, and run `open '<link>'` in Terminal. MyCal starts on that event with its details open.
 - [ ] **A link, MyCal running:** run `open '<link>'` with the window closed, then with the window open. Each time MyCal shows that event.
 - [ ] **Debug info:** choose Help > Copy Debug Info and paste the text. It has no event title, no calendar name and no mail address.
-
-## Calendars on this Mac (ends on 1 January 2027)
-
-Needs: macOS Calendar with an iCloud calendar, a Google calendar in MyCal for the block check. Each check here uses calendars that MyCal reads through macOS Calendar.
-
-MyCal stops showing these calendars on 1 January 2027. Remove this whole section then.
-
-- [ ] **Connect:** on a Mac where MyCal never asked for calendar access, in a downloaded build with no Google client, click "Not now", then "Connect calendars on this Mac". Wait 30 seconds before you click Allow in the macOS question. The calendars appear.
-- [ ] **Permission under the hardened runtime:** in the signed build, click "Connect calendars on this Mac". macOS asks, and the calendars show.
-- [ ] **A change in macOS Calendar:** add an event to an iCloud calendar in Calendar. It appears in MyCal within seconds.
-- [ ] **A new calendar:** add a calendar in Calendar. It appears in MyCal's sidebar.
-- [ ] **A series:** do "Repeat, new", "Repeat, custom" and "Repeat, monthly" on a calendar on this Mac. Calendar shows each rule.
-- [ ] **A rule MyCal cannot show:** in Calendar, make a series that repeats monthly on two weekdays, such as the first Monday and the first Tuesday. MyCal's form shows "Custom, set elsewhere". Save another change. The rule stays as it is.
-- [ ] **A block of a Mac event:** block an event of a calendar on this Mac on a Google calendar. Drag the event two times, change its time and its calendar in the form, then drag it again. The block follows each time.
-- [ ] **A block of a Mac occurrence:** do the same with an occurrence of a series and "All events". The block follows that occurrence.
-- [ ] **Notification:** set an alert on an event of a calendar on this Mac. MyCal notifies one time.
-- [ ] **Notifications off:** if macOS Calendar also notifies, turn that calendar's notifications off in MyCal. MyCal stays quiet for it.
-- [ ] **The same calendar two times:** show one iCloud calendar through the direct account and through this Mac. Turn off notifications for the copy on this Mac. One notification shows for an alert, not two.
-- [ ] **Import:** import the file from "Import and files" into a calendar on this Mac. The series is there and skips the day.
 
 ## Done
 

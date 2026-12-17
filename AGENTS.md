@@ -6,6 +6,7 @@ MyCal is a personal macOS calendar app: Electron, TypeScript, React around FullC
 
 What no check can hold:
 
+- **On or after 1 January 2027,** ping me to remove “Calendars on this Mac” (#233) once the notice has shipped for at least a month. Delete this reminder when the integration is removed.
 - **The backlog** is the GitHub project [MyCal](https://github.com/users/ahmedelgabri/projects/2). Work on Todo items only; work that has no item yet gets one first. Set an item to In Progress before you start (`scripts/backlog.sh N Status "In Progress"`). When you finish, close its issue and set it to Done. `docs/BACKLOG.md` has the rest.
 - **Commits.** The repo uses `jj`, not `git`. Make small, atomic commits with Conventional Commits messages; the release notes are made from them.
 - **Before a push,** review the commits to push for reuse, simplicity, wasted work and depth (`/simplify` in Claude Code), and fix what it finds.

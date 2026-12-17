@@ -50,7 +50,7 @@ MyCal updates blocks while it is running. If you quit the app completely, change
 - **MyCal asks before deleting many blocks at once.** Choose **Keep them** to turn the blocks into ordinary events.
 - **An amber dot** marks a block that MyCal does not update, and its event. The details say why: for example, someone added a guest to the block, or MyCal could not write it. The line at the bottom of the sidebar says how many blocks MyCal could not update; click it to try again.
 - **When you remove an account,** MyCal asks whether to delete the blocks made from its events. "Keep them" is the default.
-- **Calendars on this Mac and calendars from links:** a block of one of their events, or on a calendar on this Mac, follows only the changes you make in MyCal.
+- **Calendar links:** blocks from [subscribed calendars](#calendar-link-setup) do not follow changes to the original event.
 
 ## Calendars and getting around
 
@@ -102,14 +102,8 @@ MyCal checks for changes every 15 minutes by default. Change the interval in **S
 
 You can change each of these in Settings, Shortcuts, but not the number keys, the arrows and `Backspace`.
 
-## Calendars on this Mac
-
-**Support ends on 1 January 2027.** After that date, MyCal will no longer show calendars from macOS Calendar. Nothing moves automatically. Use **Add an account** to [connect Google or iCloud directly](#before-you-start). Then hide the duplicate calendars under **Calendars on this Mac** and turn off their notifications in MyCal.
-
-The "This Mac" section shows every calendar in macOS Calendar: iCloud, Exchange, CalDAV, subscribed and local calendars. Click "Connect calendars on this Mac" and allow access in the macOS prompt. If you refused, the section opens System Settings, Privacy & Security, Calendars.
-
 ## Known limits
 
 - **Direct iCloud:** a meeting needs a connection and a calendar that permits it. MyCal can answer a recurring invitation, but it cannot change a recurring meeting that you organize; use Apple Calendar. It cannot change a meeting silently or send an answer with a note. Offline, MyCal queues only changes to single events without guests.
 - **Blocks of a series:** after a change to "All events" in MyCal, only the block of the occurrence you edited follows at once. On Google and iCloud calendars the other blocks follow at the next sync.
-- **Moving an event to another calendar** works within one Google account, within the calendars on this Mac, or between calendars of one iCloud account that permit it. Recurring events, blocks and iCloud meetings cannot move.
+- **Moving an event to another calendar** works within one Google account or between calendars of one iCloud account that permit it. Recurring events, blocks and iCloud meetings cannot move.

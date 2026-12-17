@@ -81,7 +81,7 @@ MyCal connects directly to Google and iCloud. There’s no MyCal account, server
 
 ## Known limits
 
-Support for **Calendars on this Mac** ends on **1 January 2027**. [Connect Google or iCloud directly](docs/USAGE.md#calendars-on-this-mac) before then. See [known limits](docs/USAGE.md#known-limits) for recurring events, moving events and offline iCloud changes.
+See [known limits](docs/USAGE.md#known-limits) for recurring events, moving events and offline iCloud changes.
 
 ## A personal project
 

@@ -126,7 +126,6 @@ MyCal connects to iCloud directly, with the user's Apple Account and an app-spec
 
 What the user can meet:
 
-- **The same calendars show twice.** The Mac's own Calendar app may show them too, under "This Mac" in MyCal. Hide one copy in the sidebar.
 - **MyCal says that the password no longer works.** The password was revoked at Apple, or the Apple Account's password changed, which revokes every app-specific password. Make a new one and connect again.
 - **To take the access away,** revoke the password named "MyCal" at account.apple.com, and remove the account in MyCal.
 

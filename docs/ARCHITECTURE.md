@@ -1,6 +1,6 @@
 # Architecture
 
-MyCal is an Electron app with two processes. The **main process** owns every account, token, file and network call. The **window** (the renderer) draws the calendar and asks the main process for everything through one typed API. A **Swift helper** talks to macOS Calendar and Contacts, and a native **location module** asks macOS where the Mac is.
+MyCal is an Electron app with two processes. The **main process** owns every account, token, file and network call. The **window** (the renderer) draws the calendar and asks the main process for everything through one typed API. A **Swift helper** talks to macOS Contacts, and a native **location module** asks macOS where the Mac is.
 
 This page has only what no one file says: how the parts connect, and the rules that cross files. The reasons are in [DECISIONS.md](DECISIONS.md). How to run, build and release is in [DEVELOPMENT.md](DEVELOPMENT.md) and [RELEASING.md](RELEASING.md). The traps in Effect are in [EFFECT.md](EFFECT.md).
 
@@ -17,7 +17,7 @@ flowchart LR
   preload <--> ipc
   cli["mycal command"] -- "mycal.sock" --> ipc
   services --> net(["Google, iCloud CalDAV,<br/>iCal links"])
-  services --> helper["EventKit helper<br/>Swift, child process"] --> mac(["macOS Calendar, Contacts,<br/>Location, Maps"])
+  services --> helper["EventKit helper<br/>Swift, child process"] --> mac(["macOS Contacts,<br/>Location, Maps"])
   services --> locator["Location module<br/>Node-API"] --> mac
   services --> bar(["Menu bar, Dock,<br/>notifications"])
   services -. "encrypts secrets" .-> keychain[("macOS Keychain")]
@@ -34,7 +34,6 @@ A source ID names one calendar, and its start says the kind (`src/shared/sources
 | --------- | ------------------------- | --------------------------------------- |
 | Google    | `events.db`, then Google  | The write queue                         |
 | iCloud    | `events.db`, then CalDAV  | The write queue, or the account at once |
-| This Mac  | The helper, each time     | The helper, at once                     |
 | iCal link | The kept text of the link | Nowhere: read-only                      |
 
 - **iCloud.** Only a plain event goes to the queue: no guests, no repeat, not special. An edit or a delete also needs a strong revision and the UID that MyCal holds. Each other write goes to the account at once.
@@ -55,9 +54,9 @@ sequenceDiagram
   W->>W: settings, lists, first render (flushSync)
   F->>W: source(range)
   W->>M: events(range)
-  M-->>W: stored account events, Mac events, link events
+  M-->>W: stored account events and link events
   W->>F: events, in fallback colors
-  W->>M: macCalendars, listAccounts (also fills the store), listFeeds
+  W->>M: listAccounts (also fills the store), listFeeds
   M-->>W: the lists
   W->>F: reload, change only what differs (colors)
 ```
@@ -85,21 +84,20 @@ sequenceDiagram
     A->>P: fetch now
     A->>S: write(range)
   end
-  I->>I: Mac events from the helper, beside the accounts
-  I->>I: then link events, from the kept text
+  I->>I: link events from the kept text
   I->>I: asShown adds pending writes and block marks
   I-->>E: events and errors
   E-->>F: filtered, stacked, colored
 ```
 
 - **`asShown`** (`src/main/services.ts`) is the one view for the window, the menu bar, the alerts and the `mycal` command. It adds the pending writes, the block marks and the stopped blocks. A new reader of events must use it, or it shows events that the user already changed or deleted.
-- **`eventsChanged`** is emitted after a sync, a fill, a settled write, a link fetch, a change in macOS Calendar and an import. `ipc.ts` then tells the window and plans the alerts and the menu bar again. The window does `view.reload()`: fetch again, change what differs.
+- **`eventsChanged`** is emitted after a sync, a fill, a settled write, a link fetch and an import. `ipc.ts` then tells the window and plans the alerts and the menu bar again. The window does `view.reload()`: fetch again, change what differs.
 
 ## Blocks that follow their event
 
 A block is a copy of an event on another calendar. It holds the time, as "Busy" or with the details. A block follows its original, whatever app or person changed the original. [DECISIONS.md](DECISIONS.md) has the rules and the reasons.
 
-There are two ways. The **engine** (`src/main/engine/`) follows tagged blocks on Google and iCloud calendars. The **old links** (`blocks.json`; `blocks.ts`, `block-service.ts`) are for a block with a calendar on this Mac at either end, or of an event from an iCal link. An old link follows only what MyCal changes. `isOldLink` in `engine/migrate.ts` decides which way applies.
+There are two ways. The **engine** (`src/main/engine/`) follows tagged blocks on Google and iCloud calendars. The **old links** (`blocks.json`; `blocks.ts`, `block-service.ts`) handle blocks of events from iCal links. An old link follows only what MyCal changes. `isOldLink` in `engine/migrate.ts` decides which way applies.
 
 Each block carries a tag on the event itself, so each Mac that sees the tag can follow the block.
 
@@ -152,12 +150,12 @@ All files are in the profile folder, `~/Library/Application Support/MyCal/`.
 | `window-state.json` | The size and place of the window | No |
 | `localStorage` of the window | The settings (with the Mac's place for the sky to 0.1°), the last view and the state of the sidebar | No |
 
-The main process never stores Mac events, Contacts results or the Mac's place.
+The main process never stores macOS Contacts results or the Mac's place.
 
 ## Security
 
 - **Network.** Google (Calendar, People, Admin directory) and iCloud CalDAV over https. Links over https only. The update check reads the Homebrew tap. A place search goes to Apple Maps through the location module.
-- **macOS permissions.** The helper has the permissions for calendars and contacts. MyCal itself has the permission for location, and the location module rounds the place to 0.1°.
+- **macOS permissions.** The helper requests Contacts access. MyCal itself has the permission for location, and the location module rounds the place to 0.1°.
 
 ## Test mode
 

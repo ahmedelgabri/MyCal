@@ -47,7 +47,8 @@ body:
       multiple: true
       options:
         - Google
-        - A calendar on this Mac (iCloud, Exchange, other)
+        - iCloud
+        - Calendar link
         - Does not depend on the calendar
   - type: textarea
     id: debug

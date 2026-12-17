@@ -38,4 +38,4 @@ MAIN_VITE_GOOGLE_CLIENT_SECRET=
 - **The icon.** Run `scripts/draw-icon-files.sh` after the drawing or a theme's icon colors change; [BRANDING.md](BRANDING.md) says which files it draws.
 - **The name in dev.** If the app switcher still says "Electron" after `pnpm dev` starts, quit and start `pnpm dev` again: macOS keeps the old name for a moment.
 - **Panning depends on a FullCalendar internal.** MyCal supplies its own scroll syncer for FullCalendar's pannable time grid ([DECISIONS.md](DECISIONS.md)). Check panning after each FullCalendar update; `e2e/panning.e2e.ts` covers it.
-- **Calendar access in dev.** Run from a terminal, the EventKit helper gets calendar access for the terminal app, not for MyCal, and any process in that terminal can then read your calendars. Under `pnpm dev` the prompt may name Electron. Revoke the access in System Settings, Privacy & Security, Calendars once the packaged app works.
+- **Permissions in development.** Under `pnpm dev`, macOS may grant access to Electron or the terminal app instead of MyCal. Other processes in that terminal can use the same permission. Revoke it in **System Settings → Privacy & Security** after testing.

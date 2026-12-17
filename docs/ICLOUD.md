@@ -17,5 +17,3 @@ You need your Apple Account email address and an [app-specific password](https:/
 2. Enter your Apple Account email address and paste the app-specific password. **Do not enter your regular Apple Account password.**
 3. Click **Connect to iCloud**. MyCal checks the password before saving it.
 4. Select the calendars you want to see and click **Show**.
-
-If you see the same calendars twice, hide the copies under [Calendars on this Mac](USAGE.md#calendars-on-this-mac).
