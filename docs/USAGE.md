@@ -10,6 +10,8 @@ Choose one calendar source when you first open MyCal. You can add more later wit
 | iCloud | An Apple Account with two-factor authentication and an app-specific password for MyCal | [iCloud setup](ICLOUD.md) |
 | Calendar link **(experimental)** | An iCal subscription link (`https://` or `webcal://`) for read-only access | [Calendar link setup](#calendar-link-setup) |
 
+For guided setup, choose **Copy a prompt for it** on the account selection screen or give your AI agent the output of [`mycal skill show`](CLI.md). The agent asks which calendars to connect. Enter credentials only in MyCal.
+
 [Events](#events) · [Blocks](#blocks) · [Navigation](#calendars-and-getting-around) · [Menu bar](#the-menu-bar) · [Keyboard shortcuts](#keyboard-shortcuts) · [Command line](CLI.md)
 
 ## Events

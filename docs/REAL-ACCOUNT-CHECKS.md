@@ -22,6 +22,10 @@ Write only to the scratch calendars. Delete what you created when you are done. 
 Needs: the DMG, Homebrew, the Google Cloud project, Google account A.
 
 - [ ] **Newer release:** with an older release installed through Homebrew, start MyCal after a newer release is published. The line "A newer MyCal is out" shows the upgrade command.
+- [ ] **Guided setup:** try the onboarding prompt and `mycal skill show`. Both ask which provider to set up before running commands. iCloud alone skips Google. For both, finish one account before starting the other. The agent never requests credentials.
+- [ ] **Google with gcloud:** start signed out. Confirm the agent asks before sign-in, project creation and API changes. Verify all three APIs in that project. Create the desktop client in the browser and connect in MyCal.
+- [ ] **Google without gcloud:** decline installation. Follow the project and API links manually. Check the project on each page and finish sign-in.
+- [ ] **Existing Google account:** enable the APIs and add the scopes in the existing project. Sign in again through Add an account. Check that the account appears once and guest suggestions work.
 - [ ] **Google setup from Settings:** in Settings, Accounts, Google project, click "Change…", paste the client ID and secret, and click "Save and sign in". The browser opens at Google. After the sign-in, MyCal offers the account's calendars.
 - [ ] **Sign-in without the calendars:** add a Google account and untick the box for Calendar on Google's page. MyCal does not add the account and says to tick the box.
 - [ ] **Sign-in with the calendars:** sign in again with the box ticked. MyCal adds the account.

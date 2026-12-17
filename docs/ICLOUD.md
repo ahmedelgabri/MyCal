@@ -2,6 +2,9 @@
 
 You need your Apple Account email address and an [app-specific password](https://support.apple.com/en-us/102654) for MyCal. Apple requires two-factor authentication to create this password.
 
+> [!NOTE]
+> For guided setup, choose **Copy a prompt for it** in MyCal or give your AI agent the output of [`mycal skill show`](CLI.md). Choose **iCloud Calendar** when it asks. You do not need a Google project or the Google Cloud CLI.
+
 ## Create an app-specific password
 
 1. Sign in to your [Apple Account](https://account.apple.com/account/manage).

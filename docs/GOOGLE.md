@@ -2,6 +2,9 @@
 
 You need a Google Cloud project and a desktop OAuth client. Set up the project once. You can use it for all your Google accounts.
 
+> [!NOTE]
+> **With an AI agent:** Choose **Copy a prompt for it** on the first screen of **Add an account**, or give your agent the [guide](../src/shared/skill.md) printed by `mycal skill show`. Choose Google Calendar when it asks. With your approval, the agent can use `gcloud` to create the project and enable the APIs. Otherwise it guides you through the same steps in your browser. You create the desktop client and sign in yourself. Never paste credentials into chat.
+
 **Already connected?** Use your existing project and client. Check the three APIs and the permissions below. In MyCal, choose **Add an account → Google** and sign in again with each account. You do not need to remove it first.
 
 ## Enable the APIs

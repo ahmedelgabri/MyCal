@@ -38,6 +38,8 @@ Choose one calendar source. You can add more later with **Add an account** in th
 - **Google:** Set up a [Google project](#google-project) once, then sign in through your browser.
 - **Calendar link (experimental):** [Subscribe with an iCal link](docs/USAGE.md#calendar-link-setup) for read-only access.
 
+For help from an AI agent, choose **Copy a prompt for it** when adding an account, or give your agent the output of [`mycal skill show`](docs/CLI.md). Enter credentials in MyCal, not in chat.
+
 macOS may ask for your Mac login password so MyCal can use the Keychain. Choose **Always Allow** to avoid repeated prompts. A managed Mac may restrict access.
 
 ### Google project

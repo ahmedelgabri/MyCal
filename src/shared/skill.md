@@ -7,10 +7,18 @@ description: Read the user's calendar with the `mycal` command of MyCal, a macOS
 
 MyCal is a calendar app for macOS. It shows Google and iCloud calendars in one window, and it has a command, `mycal`, that reads what the app holds. Use this guide to read the user's calendar, and to help the user set MyCal up.
 
+## Start here for setup
+
+Before running any command or opening a page, ask: **Which calendars would you like to connect: Google Calendar, iCloud Calendar, or both?** Wait for the answer.
+
+Guide one step at a time. Wait for confirmation before moving on. For both, ask which to do first and finish it before starting the other from **Add an account** in the sidebar. For iCloud alone, skip all Google and CLI checks. Setup does not require the `mycal` command.
+
+macOS may ask for Contacts access during onboarding. It lets MyCal suggest guests from this Mac. The user can decline and continue, then change access in **System Settings → Privacy & Security → Contacts**.
+
 ## Rules
 
 - **`mycal` only reads.** It cannot create, change or delete an event. To change the calendar, tell the user what to do in MyCal.
-- **Never ask the user to give you a secret.** The Google client secret and the iCloud app-specific password go into MyCal's own dialogs. Tell the user where to type them; do not ask for them in the chat, and do not write them to a file.
+- **Never ask the user to give you a secret.** The user enters the Google client ID and secret or the iCloud app-specific password directly in MyCal. Never request credentials in chat, read the clipboard or downloaded credentials, or save secrets. The user handles sign-in and consent in the browser.
 - **Ask for JSON.** Use `--json` and read the fields. The table that `mycal` prints without it is for people.
 - **The answer is what MyCal holds.** It is as fresh as the last sync, which runs each minute. Do not add `--refresh` unless the user needs the newest state.
 
@@ -59,28 +67,52 @@ Check that the command is there with `mycal --version`. If it is not, the user i
 
 ## Set up Google
 
-MyCal signs in to Google through a Google Cloud project that the user owns. A downloaded MyCal has none built in, so each person makes one. It is free. The user does these steps in a browser; you can guide each one.
+### Choose the setup path
 
-1. Open the [Google Cloud Console](https://console.cloud.google.com/) and create a project.
-2. Enable the **Google Calendar API** for the project.
-3. Under **Google Auth Platform**, set **Audience** to **External**, then click **Publish app** to move it to production. In testing mode a sign-in expires after 7 days.
-4. Under **Data Access**, add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar`.
-5. Under **Clients**, create an OAuth client of the type **Desktop app**.
-6. In MyCal, at **Where are your calendars?**, choose Google. This is the first dialog of a new MyCal; later, **Add an account** in the sidebar opens it. MyCal asks for the client ID and the client secret; the user pastes them there. Later they are in Settings, Accounts, **Google project**.
-7. The browser opens at Google. The user signs in and allows access to the calendar. The box for Calendar must stay ticked.
+1. Check for the Google Cloud CLI with `command -v gcloud`. If it is missing, explain that it can create the project and enable the APIs. **Ask before installing it.** If the user agrees, follow [Google's installation instructions](https://cloud.google.com/sdk/docs/install) for their Mac and check again. If they decline, you lack terminal access, or installation fails, use the manual steps below.
+2. With the CLI, run `gcloud auth list --filter=status:ACTIVE --format='value(account)'`. Confirm that this is the account the user wants to manage the project. If sign-in is needed, ask before running `gcloud auth login`. The user signs in in the browser. Confirm the active account again. If unavailable, continue manually.
+3. Ask whether to use an existing project or create one. Confirm its project ID, not its display name. Do not change the default project or enable billing.
 
-What the user can meet:
+### Prepare the project
 
-- **"Google hasn't verified this app."** This is expected for a personal project. The user chooses Advanced, then continues.
-- **The sign-in stops after a week.** The project is still in testing mode. Do step 3.
-- **Another person wants to use the project.** Make one more client for that person in the same project. Do not share a client ID and secret.
+**With gcloud:** Explain each change and get approval first. Replace `PROJECT_ID` with the confirmed ID. For a new project, agree on a globally unique ID and run:
 
-Two more features need more of the project. Each one is a switch in Settings, Events, and the browser opens once for each account when the user turns it on.
+```sh
+gcloud projects create PROJECT_ID --name=MyCal
+```
 
-| Feature | Enable this API | Add these scopes |
-| --- | --- | --- |
-| Suggest guests from Google contacts | People API | `contacts.readonly`, `contacts.other.readonly`, `directory.readonly` |
-| Rooms from your Workspace's list | Admin SDK API | `admin.directory.resource.calendar.readonly` |
+For both new and existing projects, enable the three APIs:
+
+```sh
+gcloud services enable calendar-json.googleapis.com people.googleapis.com admin.googleapis.com --project=PROJECT_ID
+```
+
+If a command fails, explain the error and resume manually at the unfinished step. Do not create a second project.
+
+**Manually:** Help the user [create a project](https://console.cloud.google.com/projectcreate) or select an existing one. Guide them to enable the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com), [People API](https://console.cloud.google.com/apis/library/people.googleapis.com) and [Admin SDK API](https://console.cloud.google.com/apis/library/admin.googleapis.com) one at a time.
+
+For every API and Auth Platform link, append `?project=PROJECT_ID` using the actual ID. Ask the user to confirm the selected project.
+
+### Finish in the browser and MyCal
+
+1. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), choose **Get started** for a new project. Use **MyCal** for the name, the user's support and contact email addresses, and **External** for the audience.
+2. In [Data Access](https://console.cloud.google.com/auth/scopes), add and save these scopes. Google may list `email` as `https://www.googleapis.com/auth/userinfo.email`.
+
+   ```text
+   openid
+   email
+   https://www.googleapis.com/auth/calendar
+   https://www.googleapis.com/auth/contacts.readonly
+   https://www.googleapis.com/auth/contacts.other.readonly
+   https://www.googleapis.com/auth/directory.readonly
+   https://www.googleapis.com/auth/admin.directory.resource.calendar.readonly
+   ```
+
+3. In [Audience](https://console.cloud.google.com/auth/audience), explain **Publish app** for a personal project. If the user stays in testing, add their accounts under **Test users**. They will need to sign in again after seven days.
+4. If they do not have a desktop client, guide them to [create a client](https://console.cloud.google.com/auth/clients/create) of type **Desktop app**.
+5. In MyCal, choose **Google, signed in from MyCal**. If prompted, choose **I have a client ID**, paste both values directly into MyCal and click **Save and sign in**. For an existing connection, add the same Google account again to grant new permissions.
+6. In the browser, have the user check the account and project. If Google warns that the app is unverified, use **Advanced** only for a project they recognize. Review the permissions and choose **Select all** for calendars, guest suggestions and rooms. Contacts and directories are read-only. Personal Gmail users do not need admin rights. Without a Workspace directory, MyCal suggests room calendars the user added.
+7. Have the user select calendars, click **Show** and confirm they appear in MyCal.
 
 ## Sign in to iCloud
 
@@ -89,8 +121,8 @@ MyCal connects to iCloud directly, with the user's Apple Account and an app-spec
 1. The Apple Account must have two-factor authentication. Apple gives app-specific passwords only then.
 2. Open [account.apple.com](https://account.apple.com/account/manage), sign in, and choose **Sign-In and Security**, then **App-Specific Passwords**.
 3. Make a password and name it "MyCal". Apple shows it one time.
-4. In MyCal, at **Where are your calendars?**, choose **iCloud, with an app-specific password**. This is the first dialog of a new MyCal; later, **Add an account** in the sidebar opens it. The user types the Apple Account's mail address and the app-specific password there.
-5. MyCal shows the account's calendars. The user picks the ones to show.
+4. In MyCal, at **Where are your calendars?**, choose **iCloud, with an app-specific password**. This is the first dialog of a new MyCal; later, **Add an account** in the sidebar opens it. The user enters their Apple Account email and the app-specific password directly in MyCal and clicks **Connect to iCloud**.
+5. Have the user select calendars, click **Show** and confirm they appear in MyCal.
 
 What the user can meet:
 

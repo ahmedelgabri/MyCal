@@ -18,7 +18,7 @@ mycal calendars --json
 | `mycal next` | The next event of today, as the menu bar shows it, with the time until it starts |
 | `mycal calendars` | The calendars: name, account and ID |
 | `mycal open <link>` | Nothing. It opens MyCal on the event of a `mycal://` link |
-| `mycal skill show` | A guide to MyCal for an AI agent, as Markdown: the command, the Google project and the iCloud sign-in. Give it to an agent that helps you set MyCal up, or save it as a skill. It needs no running MyCal |
+| `mycal skill show` | Prints the [agent guide](../src/shared/skill.md) without starting MyCal. Give it to your agent and ask for setup help. The agent asks which calendars to connect: Google, iCloud or both. The command itself does not run setup |
 
 ## Options
 
