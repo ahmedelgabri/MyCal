@@ -5,7 +5,7 @@ import type { JSX } from 'react'
 import { List } from './List'
 import type { ListOption } from './list-option'
 
-const meta = { title: 'Primitives/List' } satisfies Meta
+const meta = { title: 'Primitives/List', parameters: { a11y: { test: 'error' } } } satisfies Meta
 export default meta
 type Story = StoryObj<typeof meta>
 

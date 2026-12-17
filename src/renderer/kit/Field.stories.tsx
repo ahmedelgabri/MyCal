@@ -6,6 +6,7 @@ import { TextArea, TextField } from './Field'
 const meta = {
   title: 'Primitives/Field',
   component: TextField,
+  parameters: { a11y: { test: 'error' } },
   args: { 'aria-label': 'Location', placeholder: 'Add location' },
   decorators: [(Story): JSX.Element => <div className="w-80">{Story()}</div>],
 } satisfies Meta<typeof TextField>

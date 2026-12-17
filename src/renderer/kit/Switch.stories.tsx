@@ -4,7 +4,11 @@ import type { JSX } from 'react'
 import { Checkbox } from './Checkbox'
 import { Switch } from './Switch'
 
-const meta = { title: 'Primitives/Switch and checkbox', component: Switch } satisfies Meta<typeof Switch>
+const meta = {
+  title: 'Primitives/Switch and checkbox',
+  component: Switch,
+  parameters: { a11y: { test: 'error' } },
+} satisfies Meta<typeof Switch>
 export default meta
 type Story = StoryObj<typeof meta>
 
