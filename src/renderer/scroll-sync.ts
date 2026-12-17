@@ -1,5 +1,5 @@
 import type { CalendarOptions } from '@fullcalendar/react'
-import type { Scroller, ScrollerSyncerInterface } from '@fullcalendar/react/protected-api'
+import { Scroller, type ScrollerSyncerInterface } from '@fullcalendar/react/protected-api'
 import { Effect, Exit, Scope } from 'effect'
 
 import { listen } from './dom-effects'
@@ -150,7 +150,7 @@ class ScrollSync implements ScrollerSyncerInterface {
     })
 
   public handleChildren(scrollers: (ScrollerInterface | null)[]): void {
-    const els = scrollers.filter((s) => s !== null).map((s) => (s as Scroller).listener.el)
+    const els = scrollers.filter((s) => s instanceof Scroller).map((s) => s.listener.el)
     if (els.length === this.els.length && els.every((el, i) => el === this.els[i])) return
     const position = this.els[0] ? this.read(this.els[0]) : undefined
     this.unbind()

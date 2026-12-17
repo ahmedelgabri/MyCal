@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  // Run by scripts/draw-icon-files.sh, in Electron; and the `mycal` command, built on its own (vite.cli.config.ts).
-  "entry": ["scripts/draw-icon-files.mjs", "src/cli/mycal.ts", "site/vite.config.ts", "site/src/main.tsx"],
+  // Run by scripts/draw-icon-files.sh in Electron.
+  "entry": ["scripts/draw-icon-files.mjs", "site/vite.config.ts", "site/src/main.tsx"],
   // From the Nix dev shell, not from npm.
   "ignoreBinaries": ["actionlint", "zizmor"],
   // The plugin name in tsconfig for the Effect language service, which @effect/tsgo provides.

@@ -123,7 +123,7 @@ const QUIT_WAIT_MS = 5000
 const DISPOSE_WAIT_MS = 2000
 
 /** Asks the window to send what it holds back, and answers when it did. */
-const sentBy = (win: BrowserWindow): Effect.Effect<null> =>
+const sentBy = (win: Electron.BrowserWindow): Effect.Effect<null> =>
   Effect.suspend(() => {
     if (win.isDestroyed() || win.webContents.isLoading()) return Effect.succeed(null)
     return Effect.callback<null>((resume) => {
