@@ -26,12 +26,14 @@ MAIN_VITE_GOOGLE_CLIENT_SECRET=
 ## Things to know while developing
 
 - **A copy kept on purpose.** The copy check fails on a block that is in two places. Put the code in one place that both use. A copy kept on purpose goes between `jscpd:ignore-start` and `jscpd:ignore-end` comments, with the reason in the first one; `themes.css` and `motion.css` have the examples.
-- **Time zones.** `pnpm test` runs the unit tests twice, in this Mac's time zone and in UTC, because CI runs in UTC.
+- **Time zones.** `pnpm test` runs the unit tests twice, in this Mac's time zone and in UTC. CI uses America/New_York and UTC.
 - **End-to-end tests.** Run `pnpm test:e2e` before a push that changes the app; only the macOS job in CI runs them.
 - **Website.** `pnpm site` runs the homepage at `/MyCal/`. It shares the “Site/Marketing” story and its fictional events. Run `pnpm exec playwright install chromium` once, then `pnpm test:site` to check the production build.
 - **GitHub Pages.** `pnpm build:pages` puts the homepage and Storybook in `site/dist/`. Run `pnpm preview:site` and open `/MyCal/` and `/MyCal/storybook/` on the preview server. The Pages workflow runs the Chromium tests against this build before deploying from public `main`.
 - **Storybook.** A new component goes in `src/renderer/kit/` and gets a `.stories.tsx` file next to it. It reads the design tokens and its props, not a store or the main process.
 - **Component tests.** Run `pnpm exec playwright install --only-shell chromium` once, then `pnpm test:storybook`. Vitest renders the stories in Chromium and runs their `play` functions without a running Storybook server. CI runs this separately from `pnpm check`.
+- **Coverage.** Run `pnpm test --coverage` for the UTC unit run or `pnpm test:storybook --coverage` for browser tests. Open `coverage/index.html`. Each run replaces the previous report and covers files loaded by that suite, not the entire repository. CI shows both totals in the job summary and keeps the HTML and JSON reports in the `vitest-coverage` artifact for seven days.
+- **Storybook coverage.** In local Storybook, enable **Coverage** in the test panel and run all stories with watch mode off. Open the coverage result for the full report. This runs the browser tests only.
 - **Accessibility.** The Accessibility panel shows axe findings. Set `parameters.a11y.test` to `'error'` on a story or component to fail CI on violations, as for Forms, Field, List and Switch. Check both light and dark modes: shared colors can pass on one background but fail on another.
 - **The design mockup.** Storybook opens on "Design/Mockup" (`src/renderer/Design.stories.tsx`). It is the spec for the UI.
 - **A new design.** Build it from the app's kit in `src/renderer/design/Drafts.tsx` ("Design/Drafts" in Storybook). Keep draft interactions local to the story. Once the app has the component, give it a kit story, put that story on "Design/Mockup" and remove the draft.

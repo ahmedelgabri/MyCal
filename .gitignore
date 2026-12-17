@@ -8,4 +8,5 @@ resources/bin/
 test-results/
 playwright-report/
 storybook-static/
+coverage/
 .DS_Store
