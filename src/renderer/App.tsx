@@ -330,7 +330,7 @@ export function App(props: Props): JSX.Element {
             {sidebar.toolbarEnd}
           </header>
           {sidebar.upNextBar}
-          <UpdateBanner settings={settings} />
+          <UpdateBanner />
           <SignedOutBanner onSignIn={props.onSignInAgain} />
           <CalendarView {...props.calendar} />
         </main>

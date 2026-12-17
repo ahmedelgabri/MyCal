@@ -1,15 +1,15 @@
 import { expect, it } from 'vitest'
 
-import { caskVersion } from '../src/main/updates.ts'
 import { cask } from './homebrew-cask.mjs'
 
 const version = '0.4.0'
 const assetUrl = `https://github.com/ahmedelgabri/MyCal/releases/download/v${version}/MyCal-${version}-arm64.dmg`
 const release = { version, sha256: 'a'.repeat(64), assetUrl }
 
-it('installs the public DMG and CLI without credentials and exposes the version to MyCal', () => {
+it('installs the public DMG and CLI without credentials and lets MyCal update itself', () => {
   const file = cask(release)
-  expect(caskVersion(file)).toBe(version)
+  expect(file).toContain(`version "${version}"`)
+  expect(file).toContain('auto_updates true')
   expect(file).toContain(`sha256 "${'a'.repeat(64)}"`)
   expect(file).toContain(`url "${assetUrl}"`)
   expect(file).not.toMatch(/header:|Authorization|TOKEN|gh auth/u)

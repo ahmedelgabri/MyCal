@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Writes MyCal's Homebrew cask for a release. CI puts it in the tap, ahmedelgabri/homebrew-tap; MyCal
-// reads the version from there to know that a newer release is out.
+// Writes MyCal's Homebrew cask for a release. CI puts it in the tap, ahmedelgabri/homebrew-tap.
 //
 // Usage: node scripts/homebrew-cask.mjs <version> <sha256 of the DMG> <download URL of the DMG>
 import { pathToFileURL } from 'node:url'
@@ -27,6 +26,7 @@ export function cask({ version, sha256, assetUrl }) {
   desc "Calendar for Google and iCloud accounts"
   homepage "https://github.com/ahmedelgabri/MyCal"
 
+  auto_updates true
   depends_on arch: :arm64
   depends_on macos: :sonoma
 

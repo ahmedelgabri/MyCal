@@ -5,11 +5,11 @@ import type { ContextMenuItem } from '../../shared/types'
 import { Button } from './Button'
 import { Dialog, DialogActions } from './Dialog'
 import { TextField } from './Field'
-import { Cross } from './icons'
 import { Link } from './Link'
 import { Menu } from './Menu'
 import { Banner, Toast, ToastButton } from './Notice'
 import { Popover } from './Popover'
+import { UpdateNotice } from './UpdateNotice'
 
 const meta = { title: 'Overlays', parameters: { layout: 'fullscreen' } } satisfies Meta
 export default meta
@@ -105,21 +105,11 @@ export const Message: Story = {
 export const Banners: Story = {
   render: (): JSX.Element => (
     <>
-      <Banner
-        actions={
-          <>
-            <Button size="s">Copy Homebrew command</Button>
-            <Button size="s" look="quiet">
-              Release notes
-            </Button>
-            <Button size="icon-s" look="quiet" aria-label="Later">
-              <Cross />
-            </Button>
-          </>
-        }
-      >
-        <strong>MyCal 0.4.1 is out.</strong> You have 0.4.0.
-      </Banner>
+      <UpdateNotice
+        update={{ version: '0.4.1', url: 'https://github.com/ahmedelgabri/MyCal/releases/tag/v0.4.1' }}
+        onRestart={nothing}
+        onDismiss={nothing}
+      />
       <Banner urgent actions={<Button size="s">Sign in again</Button>}>
         <strong>lena@studio.example is signed out.</strong> Its events may be out of date, and changes wait until you
         sign in.

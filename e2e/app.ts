@@ -112,8 +112,8 @@ interface Fixtures {
   hasGoogleClient: boolean
   /** What macOS Calendar holds at the start. By default MyCal has no access to it. */
   macCalendar: MacData
-  /** The release version MyCal claims to be. Without it MyCal is a build from source, which is never out of date. */
-  appVersion: string | undefined
+  /** Only updater tests give Electron a local release feed. */
+  updates: boolean
   /** True starts MyCal as a new user sees it: with the welcome. By default the welcome was seen before. */
   welcome: boolean
   /** The file the fake helper reads; writing it is a change in macOS Calendar. */
@@ -187,7 +187,7 @@ export const test = base.extend<Fixtures>({
 
   hasGoogleClient: [true, { option: true }],
   welcome: [false, { option: true }],
-  appVersion: [undefined, { option: true }],
+  updates: [false, { option: true }],
   icloudUrl: [undefined, { option: true }],
   macCalendar: [{ status: 'notDetermined', calendars: [], events: [], writes: [] }, { option: true }],
   blockLinks: [[], { option: true }],
@@ -200,7 +200,7 @@ export const test = base.extend<Fixtures>({
     await rm(folder, { recursive: true, force: true })
   },
 
-  launchApp: async ({ google, hasGoogleClient, macFile, appVersion, icloudUrl, blockLinks }, use) => {
+  launchApp: async ({ google, hasGoogleClient, macFile, updates, icloudUrl, blockLinks }, use) => {
     const userData = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-'))
     if (blockLinks.length > 0) writeFileSync(path.join(userData, 'blocks.json'), JSON.stringify(blockLinks))
     await use(async () =>
@@ -216,7 +216,7 @@ export const test = base.extend<Fixtures>({
           MYCAL_E2E_HELPER: path.join(ROOT, 'e2e', 'fake-helper.ts'),
           MYCAL_E2E_MAC_DATA: macFile,
           MYCAL_E2E_GOOGLE_CLIENT: hasGoogleClient ? 'built-in' : 'none',
-          ...(appVersion === undefined ? {} : { MYCAL_E2E_VERSION: appVersion }),
+          ...(updates ? { MYCAL_E2E_UPDATES: '1' } : {}),
         },
       }),
     )

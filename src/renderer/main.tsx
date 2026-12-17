@@ -41,6 +41,7 @@ import type { ShortcutDeps } from './shortcuts'
 import { accountsAnswer, createSources, feedsAnswer, hasGoogle, macCalendarsAnswer } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
+import { readyUpdate } from './UpdateBanner'
 import { answer, Cancelled, confirmed, settled } from './user-action'
 import { zoneHandlers } from './zone-actions'
 
@@ -75,6 +76,7 @@ function applyToMainProcess(changed?: Partial<Settings>): void {
   const has = (...keys: (keyof Settings)[]): boolean => changed === undefined || keys.some((key) => key in changed)
   const calls: Effect.Effect<unknown, RequestFailed>[] = []
   if (has('appearance')) calls.push(calendar.setAppearance(now.appearance))
+  if (has('checkForUpdates')) calls.push(calendar.setAutomaticUpdates(now.checkForUpdates))
   if (has('openAtLogin')) calls.push(calendar.setOpenAtLogin(now.openAtLogin))
   if (has('feedRefreshMinutes')) calls.push(calendar.setFeedRefreshMinutes(now.feedRefreshMinutes))
   if (has('notifications', 'mutedCalendars', 'use24Hour'))
@@ -591,6 +593,9 @@ const view = startedView()
 
 calendar.onEventsChanged(() => {
   view.reload()
+})
+calendar.onUpdateReady(() => {
+  registry.refresh(readyUpdate)
 })
 calendar.onNotice((message) => {
   toast(message)

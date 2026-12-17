@@ -208,8 +208,12 @@ export interface CalendarApi {
   installCommandLine(): Promise<CommandLineStatus>
   /** Takes away the link that installCommandLine made. */
   removeCommandLine(): Promise<CommandLineStatus>
-  /** The release that is newer than this MyCal, if the public cask names one. One request, to GitHub. */
+  setAutomaticUpdates(enabled: boolean): Promise<void>
+  /** A manual check also downloads the update, even with automatic checks off. */
   checkForUpdate(): Promise<Update | null>
+  readyUpdate(): Promise<Update | null>
+  onUpdateReady(listener: () => void): void
+  restartToUpdate(): Promise<void>
   /** Shows a notification now, so the user can see whether macOS lets MyCal's through. */
   testNotification(): Promise<void>
   openNotificationSettings(): Promise<void>
@@ -346,7 +350,10 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   commandLine: args(),
   installCommandLine: args(),
   removeCommandLine: args(),
+  setAutomaticUpdates: args(Flag),
   checkForUpdate: args(),
+  readyUpdate: args(),
+  restartToUpdate: args(),
   testNotification: args(),
   openNotificationSettings: args(),
   takeEventToShow: args(),

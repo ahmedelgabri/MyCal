@@ -56,6 +56,7 @@ let openApp = (): void => {
 }
 /** The events of the days the menu lists, as its items; shown again when the icon comes after them. */
 let eventItems: MenuItemConstructorOptions[] = []
+let updateItem: MenuItemConstructorOptions | undefined
 let nextEvent = ''
 let menuSignature = ''
 let drawnTitle: string | undefined
@@ -73,12 +74,19 @@ function drawMenuBarIcon(): void {
         ...eventItems,
         ...(eventItems.length > 0 ? [{ type: 'separator' } as const] : []),
         { label: 'Open MyCal', click: openApp },
+        ...(updateItem ? [updateItem] : []),
         { type: 'separator' },
         quitCompletely,
       ]),
     )
     drawnMenu = menuSignature
   }
+}
+
+export function showUpdateInMenuBar(version: string, restart: () => void): void {
+  updateItem = { label: `Restart to Update (${version})`, click: restart }
+  drawnMenu = undefined
+  drawMenuBarIcon()
 }
 
 /** Shows the next event by the icon, and today's events in its menu; picking one runs `open`. */

@@ -1,38 +1,29 @@
-import { clickMenuItem, expect, test, DAY_NUMBER } from './app'
+import { clickMenuItem, DAY_NUMBER, expect, settingsAt, test } from './app'
 
-const cask = (version: string): string => `cask "mycal" do\n  version "${version}"\n  sha256 "abc"\nend\n`
+test.use({ updates: true })
 
-test.use({ appVersion: '0.4.0' })
-
-test('offers the next stable release and links to its tag', async ({ page, google }) => {
-  google.cask = cask('0.4.1')
-  await page.reload()
-  const banner = page.locator('#update-banner')
-  await expect(banner).toContainText('MyCal 0.4.1 is out. You have 0.4.0.')
-  await expect(banner.getByRole('link', { name: 'Release notes' })).toHaveAttribute(
-    'href',
-    'https://github.com/ahmedelgabri/MyCal/releases/tag/v0.4.1',
-  )
-})
-
-test('does not look when Settings turns it off, and says nothing for the release it is', async ({
-  app,
-  page,
-  google,
-}) => {
-  google.cask = cask('0.4.0')
+test('checks once per launch, not when reopening a window, and never offers a downgrade', async ({ page, google }) => {
+  await expect.poll(() => google.updateChecks).toBe(1)
   await page.reload()
   await expect(page.locator(DAY_NUMBER).first()).toBeVisible()
+  expect(google.updateChecks).toBe(1)
   await expect(page.locator('#update-banner')).toHaveCount(0)
+})
 
-  google.cask = cask('0.4.1')
+test('turning off automatic checks still allows Check now', async ({ app, page, google }) => {
+  await expect.poll(() => google.updateChecks).toBe(1)
   await clickMenuItem(app, 'settings')
-  await page
-    .getByRole('dialog', { name: 'Settings' })
-    .getByRole('switch', { name: 'Tell me about new versions' })
-    .click()
+  const settings = await settingsAt(page, 'General')
+  await settings.getByRole('switch', { name: 'Check for updates automatically' }).uncheck()
   await page.keyboard.press('Escape')
   await page.reload()
   await expect(page.locator(DAY_NUMBER).first()).toBeVisible()
-  await expect(page.locator('#update-banner')).toHaveCount(0)
+  await clickMenuItem(app, 'settings')
+  const about = await settingsAt(page, 'About')
+  await about.getByRole('button', { name: 'Check now' }).click()
+  await expect(about.getByText('Up to date.')).toBeVisible()
+  expect(google.updateChecks).toBe(2)
+  await settingsAt(page, 'General')
+  await settings.getByRole('switch', { name: 'Check for updates automatically' }).check()
+  await expect.poll(() => google.updateChecks).toBe(3)
 })

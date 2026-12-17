@@ -1,48 +1,61 @@
-import { Effect } from 'effect'
+import { Deferred, Effect, Exit } from 'effect'
 
-import { ApiError, type Offline } from '../shared/errors'
+import { DesktopFailed } from '../shared/errors'
 import type { Update } from '../shared/types'
 import { isNewer } from '../shared/versions'
-import { fetchAnswer, textOf } from './providers/types'
 
-/** MyCal's Homebrew cask in the public tap. CI writes each release's version there. */
-export const CASK_URL = 'https://raw.githubusercontent.com/ahmedelgabri/homebrew-tap/HEAD/Casks/mycal.rb'
-const RELEASES = 'https://github.com/ahmedelgabri/MyCal/releases/tag'
-const UPGRADE = 'brew upgrade --cask ahmedelgabri/tap/mycal'
+const RELEASES = 'https://github.com/ahmedelgabri/MyCal/releases'
+export const UPDATE_FEED = `${RELEASES}/latest/download/releases.json`
 
-/** The version a cask file names. */
-export const caskVersion = (cask: string): string | null =>
-  /^\s*version "(?<version>[^"]+)"/mu.exec(cask)?.groups?.['version'] ?? null
+const failed = (): DesktopFailed => new DesktopFailed({ message: 'MyCal could not download the update.' })
 
-/** Reads a cask file as text. */
-export const fetchCask = Effect.fn('updates.fetchCask')(function* (
-  url: string,
-): Effect.fn.Return<string, ApiError | Offline> {
-  const answer = yield* fetchAnswer(url, {})
-  if (!answer.ok)
-    return yield* new ApiError({ status: answer.status, message: `The cask could not be read (${answer.status})` })
-  return yield* textOf(answer)
-})
-
-interface Deps {
-  /** The version of the MyCal that runs. */
-  current: string
-  /** The cask file as text. */
-  cask: Effect.Effect<string, ApiError | Offline>
-  /** MyCal was installed with Homebrew, so Homebrew can upgrade it. */
-  viaHomebrew: boolean
+interface Updates {
+  check: Effect.Effect<Update | null, DesktopFailed>
+  ready: () => Update | null
 }
 
-/**
- * The release that is newer than the MyCal that runs, if there is one. Null also when the cask cannot
- * be read: without a connection there is nothing to tell.
- */
-export const findUpdate = ({ current, cask, viaHomebrew }: Deps): Effect.Effect<Update | null> =>
-  cask.pipe(
-    Effect.map((text): Update | null => {
-      const version = caskVersion(text)
-      if (version === null || !isNewer(version, current)) return null
-      return { version, url: `${RELEASES}/v${version}`, ...(viaHomebrew ? { command: UPGRADE } : {}) }
-    }),
-    Effect.catchCause(() => Effect.succeed(null)),
-  )
+/** Squirrel.Mac verifies and stages the signed app before reporting a download. It installs on process exit. */
+export function makeUpdates(
+  native: Pick<Electron.AutoUpdater, 'on' | 'setFeedURL' | 'checkForUpdates'>,
+  current: string,
+  feed: string | undefined,
+  announce: (update: Update) => void,
+): Updates {
+  let ready: Update | null = null
+  let pending: Deferred.Deferred<Update | null, DesktopFailed> | undefined
+  const finish = (result: Exit.Exit<Update | null, DesktopFailed>): void => {
+    if (pending) Deferred.doneUnsafe(pending, result)
+    pending = undefined
+  }
+
+  native.on('error', () => finish(Exit.fail(failed())))
+  native.on('update-not-available', () => finish(Exit.succeed(null)))
+  native.on('update-downloaded', (_event, _notes, version) => {
+    if (!pending || !isNewer(version, current)) {
+      finish(Exit.fail(failed()))
+      return
+    }
+    ready = { version, url: `${RELEASES}/tag/v${version}` }
+    finish(Exit.succeed(ready))
+    announce(ready)
+  })
+
+  // A second native check starts a second download, even when the first is still running.
+  const check = Effect.suspend(() => {
+    if (ready || feed === undefined) return Effect.succeed(ready)
+    if (pending) return Deferred.await(pending)
+    const request = Deferred.makeUnsafe<Update | null, DesktopFailed>()
+    pending = request
+    return Effect.try({
+      try: () => {
+        native.setFeedURL({ url: feed, serverType: 'json' })
+        if (pending) native.checkForUpdates()
+      },
+      catch: failed,
+    }).pipe(
+      Effect.tapError((error) => Effect.sync(() => finish(Exit.fail(error)))),
+      Effect.andThen(Deferred.await(request)),
+    )
+  })
+  return { check, ready: () => ready }
+}

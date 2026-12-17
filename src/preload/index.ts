@@ -95,7 +95,15 @@ const api: CalendarBridge = {
   takeEventToShow: async () => invoke('takeEventToShow'),
   takeOpenedLink: async () => invoke('takeOpenedLink'),
   testNotification: async () => invoke('testNotification'),
+  setAutomaticUpdates: async (enabled) => invoke('setAutomaticUpdates', enabled),
   checkForUpdate: async () => invoke('checkForUpdate'),
+  readyUpdate: async () => invoke('readyUpdate'),
+  onUpdateReady: (listener) => {
+    ipcRenderer.on(channels.onUpdateReady, () => {
+      listener()
+    })
+  },
+  restartToUpdate: async () => invoke('restartToUpdate'),
   openNotificationSettings: async () => invoke('openNotificationSettings'),
   onShowEvent: (listener) => {
     ipcRenderer.on(channels.onShowEvent, () => {

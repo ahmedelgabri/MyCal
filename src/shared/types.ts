@@ -423,13 +423,11 @@ export interface CalendarChoice {
   canMove?: boolean
 }
 
-/** A release that is newer than the MyCal that runs. */
+/** A verified release ready to install when the app exits. */
 export interface Update {
   version: string
   /** The release's page, with what changed and the download. */
   url: string
-  /** The command that upgrades MyCal, when it was installed with Homebrew. */
-  command?: string
 }
 
 /** What the main process needs to know to show notifications, also while no window is open. */

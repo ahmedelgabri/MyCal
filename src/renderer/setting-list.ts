@@ -104,8 +104,8 @@ export const TOGGLES = {
     group: 'General',
   },
   checkForUpdates: {
-    label: 'Tell me about new versions',
-    hint: 'Checks once a day. Nothing is installed without you.',
+    label: 'Check for updates automatically',
+    hint: 'Downloads updates in the background. Installs when you quit MyCal completely.',
     section: 'General',
     group: 'General',
   },

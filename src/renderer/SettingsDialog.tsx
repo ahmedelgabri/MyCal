@@ -58,8 +58,12 @@ function actionsFor(store: SettingsStore): SettingsActions {
     installCommandLine: calendar.installCommandLine().pipe(Effect.tap(askCommandLineAgain)),
     removeCommandLine: calendar.removeCommandLine().pipe(Effect.tap(askCommandLineAgain)),
     checkForUpdate: calendar.checkForUpdate().pipe(
-      Effect.map((update) => (update ? `MyCal ${update.version} is out.` : 'Up to date.')),
-      Effect.orElseSucceed(() => 'MyCal could not look. Try again later.'),
+      Effect.map((update) =>
+        update
+          ? `MyCal ${update.version} is ready. Restart from the menu bar or quit completely to install.`
+          : 'Up to date.',
+      ),
+      Effect.orElseSucceed(() => 'Could not check or download the update. Try again later.'),
     ),
   }
 }

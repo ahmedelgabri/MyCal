@@ -1,37 +1,52 @@
-import { expect, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { EventEmitter } from 'node:events'
 
-import { Offline } from '../shared/errors'
-import { findUpdate } from './updates'
+import { expect, it, vi } from '@effect/vitest'
+import { Effect, Fiber } from 'effect'
 
-const cask = (version: string): string => `cask "mycal" do\n  version "${version}"\n  sha256 "abc"\nend\n`
-const from = (version: string): Parameters<typeof findUpdate>[0] => ({
-  current: '0.4.0',
-  cask: Effect.succeed(cask(version)),
-  viaHomebrew: false,
-})
+import { makeUpdates } from './updates'
 
-const offline = Effect.fail(new Offline({ message: 'offline' }))
+// oxlint-disable-next-line unicorn/prefer-event-target -- Electron's autoUpdater implements Node's event API, not EventTarget.
+class TestUpdater extends EventEmitter {
+  public readonly getFeedURL = vi.fn<Electron.AutoUpdater['getFeedURL']>()
+  public readonly setFeedURL = vi.fn<Electron.AutoUpdater['setFeedURL']>()
+  public readonly checkForUpdates = vi.fn<Electron.AutoUpdater['checkForUpdates']>()
+  public readonly quitAndInstall = vi.fn<Electron.AutoUpdater['quitAndInstall']>()
+  public readonly ready = vi.fn<Parameters<typeof makeUpdates>[3]>()
+  public readonly updates = makeUpdates(this, '0.4.0', 'https://example.org/releases.json', this.ready)
+}
 
-it.effect('finds a newer release in the cask, with its release page', () =>
+it.effect('shares one download and offers a restart only after verification', () =>
   Effect.gen(function* () {
-    expect(yield* findUpdate(from('0.4.1'))).toEqual({
-      version: '0.4.1',
-      url: 'https://github.com/ahmedelgabri/MyCal/releases/tag/v0.4.1',
+    const native = new TestUpdater()
+    const { ready, updates } = native
+    const first = yield* Effect.forkChild(updates.check, { startImmediately: true })
+    const second = yield* Effect.forkChild(updates.check, { startImmediately: true })
+    native.emit('update-available')
+    expect(updates.ready()).toBeNull()
+    expect(ready).not.toHaveBeenCalled()
+    native.emit('update-downloaded', {}, '', '0.4.1')
+    const release = { version: '0.4.1', url: 'https://github.com/ahmedelgabri/MyCal/releases/tag/v0.4.1' }
+    expect(yield* Fiber.join(first)).toEqual(release)
+    expect(yield* Fiber.join(second)).toEqual(release)
+    expect(yield* updates.check).toEqual(release)
+    expect(native.checkForUpdates).toHaveBeenCalledTimes(1)
+    expect(ready).toHaveBeenCalledExactlyOnceWith(release)
+    expect(native.quitAndInstall).not.toHaveBeenCalled()
+  }),
+)
+
+it.effect('distinguishes a failed check from an up-to-date app and permits a retry', () =>
+  Effect.gen(function* () {
+    const native = new TestUpdater()
+    const { ready, updates } = native
+    native.checkForUpdates.mockImplementationOnce(() => {
+      native.emit('error', new Error('offline'))
     })
-  }),
-)
-
-it.effect('offers a token-free upgrade command for Homebrew installs', () =>
-  Effect.gen(function* () {
-    const update = yield* findUpdate({ ...from('0.4.1'), viaHomebrew: true })
-    expect(update?.command).toBe('brew upgrade --cask ahmedelgabri/tap/mycal')
-  }),
-)
-
-it.effect('finds nothing when the cask is not newer, or cannot be read', () =>
-  Effect.gen(function* () {
-    expect(yield* findUpdate(from('0.4.0'))).toBeNull()
-    expect(yield* findUpdate({ ...from(''), cask: offline })).toBeNull()
+    expect((yield* Effect.flip(updates.check))._tag).toBe('DesktopFailed')
+    native.checkForUpdates.mockImplementationOnce(() => {
+      native.emit('update-not-available')
+    })
+    expect(yield* updates.check).toBeNull()
+    expect(ready).not.toHaveBeenCalled()
   }),
 )

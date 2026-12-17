@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import path from 'node:path'
 
 import {
@@ -16,7 +15,16 @@ import {
   Scope,
   Semaphore,
 } from 'effect'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, powerMonitor, type OpenDialogOptions } from 'electron'
+import {
+  app,
+  autoUpdater,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  powerMonitor,
+  type OpenDialogOptions,
+} from 'electron'
 
 import { REQUEST_ARGS, type Answer, type BlockOrigin, type CalendarApi, type Request } from '../shared/api'
 import { channels } from '../shared/channels'
@@ -50,7 +58,7 @@ import type {
 import { MAX_SUGGESTIONS } from './accounts/service'
 import type { SourceFailure } from './block-service'
 import { sameKey } from './blocks'
-import { setDockIcon } from './brand'
+import { setDockIcon, showUpdateInMenuBar } from './brand'
 import { makeCommandLine } from './command-line'
 import { serveCommands, type CommandServer } from './command-server'
 import { debugReport, type ProblemLog } from './debug-info'
@@ -87,7 +95,7 @@ import {
 import { errorMessage } from './settle'
 import { makeSyncTurns } from './sync-turns'
 import type { TestMode } from './test-mode'
-import { CASK_URL, fetchCask, findUpdate } from './updates'
+import { makeUpdates, UPDATE_FEED } from './updates'
 
 const COMMIT = import.meta.env.MAIN_VITE_COMMIT
 const NEW_ISSUE_URL = 'https://github.com/ahmedelgabri/MyCal/issues/new/choose'
@@ -96,6 +104,8 @@ const MAC_LOCATION_SETTINGS = 'x-apple.systempreferences:com.apple.preference.se
 const PEOPLE_ASKED = 50
 /** How many letters Location needs before MyCal asks Apple Maps. */
 const MAP_SEARCH_FROM = 3
+const AUTOMATIC_UPDATES = 'automatic-updates'
+const DAY_MS = 24 * 60 * 60 * 1000
 /** The name under which the event store keeps how often feeds are fetched. */
 const FEED_MINUTES = 'feed-refresh-minutes'
 const DEFAULT_FEED_MINUTES = 15
@@ -236,6 +246,7 @@ export function prepareIpc(
   // missing connection holds the quit for a few seconds at most; what is left goes out at the next start.
   // Then Electron closes the windows, and only after that does the runtime end, with the timers, the alerts
   // and the helper's watcher: a window that still asks would find no runtime, and fail.
+  let restartForUpdate = false
   let quitting = false
   app.on('before-quit', (event) => {
     if (quitting) return
@@ -251,7 +262,13 @@ export function prepareIpc(
     void Effect.runPromise(
       // oxlint-disable-next-line mycal/no-effect-promise -- `sendWhatWaits` lets every failure go, so this does not reject.
       Effect.promise(async () => runtime.runPromise(sendWhatWaits)).pipe(
-        Effect.ensuring(Effect.sync(() => app.quit())),
+        // quitAndInstall closes the windows first, so ask them to send pending changes before calling it.
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (restartForUpdate) autoUpdater.quitAndInstall()
+            else app.quit()
+          }),
+        ),
       ),
     )
   })
@@ -866,18 +883,31 @@ export function prepareIpc(
     handle('setNotifications', (prefs: NotificationPrefs) => alerts.setPrefs(prefs))
     handle('setMenuBar', (prefs: MenuBarPrefs) => menuBarEvents.setPrefs(prefs))
     handle('takeEventToShow', () => Effect.sync(() => alerts.takeEventToShow()))
-    handle('checkForUpdate', () => {
-      // Local builds share the release's package version, but should not prompt for updates.
-      const current =
-        testMode?.updates.version ?? (app.isPackaged && COMMIT !== undefined ? app.getVersion() : undefined)
-      if (current === undefined) return Effect.succeed(null)
-      return findUpdate({
-        current,
-        cask: fetchCask(testMode?.updates.caskUrl ?? CASK_URL),
-        // Homebrew on Apple Silicon keeps what it installed here.
-        viaHomebrew: existsSync('/opt/homebrew/Caskroom/mycal'),
-      })
+    const updateFeed = app.isPackaged && COMMIT !== undefined ? UPDATE_FEED : testMode?.updateFeed
+    const restart = (): void => {
+      if (quitting || !updates.ready()) return
+      restartForUpdate = true
+      app.quit()
+    }
+    const updates = makeUpdates(autoUpdater, app.getVersion(), updateFeed, ({ version }) => {
+      showUpdateInMenuBar(version, restart)
+      send(channels.onUpdateReady)
     })
+    handle('readyUpdate', () => Effect.sync(updates.ready))
+    handle('restartToUpdate', () => Effect.sync(restart))
+    handle('checkForUpdate', () => updates.check)
+
+    // The menu bar can outlive every window. Until the first window shares its preference, do not check.
+    let automatic = (yield* eventStore.setting(AUTOMATIC_UPDATES)) === 'true'
+    const checkAutomatically = Effect.suspend(() => (automatic ? updates.check : Effect.succeed(null)))
+    handle('setAutomaticUpdates', (enabled: boolean) =>
+      Effect.gen(function* () {
+        if (automatic === enabled) return
+        automatic = enabled
+        yield* eventStore.saveSetting(AUTOMATIC_UPDATES, String(enabled))
+        if (enabled) background(updates.check)
+      }),
+    )
     handle('testNotification', () =>
       Effect.sync(() => {
         alerts.test()
@@ -938,7 +968,7 @@ export function prepareIpc(
     handle('googleClient', () => googleClient.status())
     handle('saveGoogleClient', (client: GoogleClient | null) => googleClient.save(client))
     handle('copyText', (text: string) => desktop.copy(text))
-    handle('appVersion', () => Effect.sync(() => testMode?.updates.version ?? app.getVersion()))
+    handle('appVersion', () => Effect.sync(() => app.getVersion()))
     handle('copyDebugInfo', () => copyDebugInfo)
 
     handle('setCalendarColor', (sourceId: string, color: string): Effect.Effect<void, SourceFailure> =>
@@ -973,6 +1003,10 @@ export function prepareIpc(
     )
 
     // Every handler is wired: unblock any requests the window already sent before starting background work.
+    if (updateFeed !== undefined) {
+      background(checkAutomatically)
+      runTimer(every(DAY_MS, checkAutomatically))
+    }
     isReady = true
     yield* Deferred.succeed(ready, true)
 

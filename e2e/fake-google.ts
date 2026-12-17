@@ -61,8 +61,7 @@ export interface FakeGoogle {
    * events; without it Google only tells when the person is busy.
    */
   people: (FakeCalendar & { shared: boolean })[]
-  /** MyCal's Homebrew cask as the tap publishes it, served as `<url>/homebrew/mycal.rb`; undefined for none yet. */
-  cask?: string
+  updateChecks: number
   close: () => Promise<void>
 }
 
@@ -191,9 +190,11 @@ function handleOtherServices(path: string, body: string, res: http.ServerRespons
     sendJson(res, 200, busyTimes(JSON.parse(body) as BusyQuery, [...google.calendars, ...google.people]))
     return true
   }
-  if (path === '/homebrew/mycal.rb') {
-    if (google.cask === undefined) sendJson(res, 404, { error: { message: 'Not found' } })
-    else res.writeHead(200, { 'Content-Type': 'text/plain' }).end(google.cask)
+  if (path === '/releases.json') {
+    google.updateChecks += 1
+    // Exercise the real macOS updater without offering a download to the development Electron.
+    res.setHeader('Cache-Control', 'no-store')
+    sendJson(res, 200, { currentRelease: '0.0.0', releases: [] })
     return true
   }
   return false
@@ -482,6 +483,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     writeDelayMs: 0,
     replaced: new Set(),
     people: [],
+    updateChecks: 0,
     close: async () =>
       new Promise((resolve) => {
         server.close(() => {
