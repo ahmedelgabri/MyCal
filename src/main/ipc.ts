@@ -95,7 +95,7 @@ import {
 import { errorMessage } from './settle'
 import { makeSyncTurns } from './sync-turns'
 import type { TestMode } from './test-mode'
-import { makeUpdates, UPDATE_FEED } from './updates'
+import { makeAutomaticUpdates, makeUpdates, UPDATE_FEED } from './updates'
 
 const COMMIT = import.meta.env.MAIN_VITE_COMMIT
 const NEW_ISSUE_URL = 'https://github.com/ahmedelgabri/MyCal/issues/new/choose'
@@ -104,7 +104,6 @@ const MAC_LOCATION_SETTINGS = 'x-apple.systempreferences:com.apple.preference.se
 const PEOPLE_ASKED = 50
 /** How many letters Location needs before MyCal asks Apple Maps. */
 const MAP_SEARCH_FROM = 3
-const AUTOMATIC_UPDATES = 'automatic-updates'
 const DAY_MS = 24 * 60 * 60 * 1000
 /** The name under which the event store keeps how often feeds are fetched. */
 const FEED_MINUTES = 'feed-refresh-minutes'
@@ -904,17 +903,9 @@ export function prepareIpc(
     handle('restartToUpdate', () => Effect.sync(restart))
     handle('checkForUpdate', () => updates.check)
 
-    // The menu bar can outlive every window. Until the first window shares its preference, do not check.
-    let automatic = (yield* eventStore.setting(AUTOMATIC_UPDATES)) === 'true'
-    const checkAutomatically = Effect.suspend(() => (automatic ? updates.check : Effect.succeed(null)))
-    handle('setAutomaticUpdates', (enabled: boolean) =>
-      Effect.gen(function* () {
-        if (automatic === enabled) return
-        automatic = enabled
-        yield* eventStore.saveSetting(AUTOMATIC_UPDATES, String(enabled))
-        if (enabled) background(updates.check)
-      }),
-    )
+    const automatic = yield* makeAutomaticUpdates(eventStore, () => background(updates.check))
+    const checkAutomatically = updates.check.pipe(Effect.when(automatic.enabled))
+    handle('setAutomaticUpdates', automatic.set)
     handle('testNotification', () =>
       Effect.sync(() => {
         alerts.test()

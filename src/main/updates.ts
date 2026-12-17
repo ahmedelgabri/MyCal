@@ -1,13 +1,39 @@
-import { Deferred, Effect, Exit } from 'effect'
+import { Deferred, Effect, Exit, SynchronizedRef } from 'effect'
 
-import { DesktopFailed } from '../shared/errors'
+import { DesktopFailed, type StoreFailed } from '../shared/errors'
 import type { Update } from '../shared/types'
 import { isNewer } from '../shared/versions'
+import type { EventStore } from './store/event-store'
 
 const RELEASES = 'https://github.com/ahmedelgabri/MyCal/releases'
 export const UPDATE_FEED = `${RELEASES}/latest/download/releases.json`
 
 const failed = (): DesktopFailed => new DesktopFailed({ message: 'MyCal could not download the update.' })
+
+const AUTOMATIC_UPDATES = 'automatic-updates'
+
+interface AutomaticUpdates {
+  enabled: Effect.Effect<boolean>
+  set: (enabled: boolean) => Effect.Effect<void, StoreFailed>
+}
+
+/** The menu bar can outlive every window. Until the first window shares its preference, do not check. */
+export const makeAutomaticUpdates = Effect.fn('updates.makeAutomaticUpdates')(function* (
+  store: Pick<EventStore, 'setting' | 'saveSetting'>,
+  onEnable: () => void,
+): Effect.fn.Return<AutomaticUpdates, StoreFailed> {
+  const saved = yield* store.setting(AUTOMATIC_UPDATES)
+  const automatic = yield* SynchronizedRef.make(saved === 'true')
+  return {
+    enabled: SynchronizedRef.get(automatic),
+    set: (enabled) =>
+      SynchronizedRef.getAndUpdateEffect(automatic, (current) =>
+        current === enabled
+          ? Effect.succeed(current)
+          : store.saveSetting(AUTOMATIC_UPDATES, String(enabled)).pipe(Effect.as(enabled)),
+      ).pipe(Effect.andThen((previous) => (enabled && !previous ? Effect.sync(onEnable) : Effect.void))),
+  }
+})
 
 interface Updates {
   check: Effect.Effect<Update | null, DesktopFailed>

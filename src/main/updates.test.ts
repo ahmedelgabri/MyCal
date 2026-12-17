@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events'
 import { expect, it, vi } from '@effect/vitest'
 import { Effect, Fiber } from 'effect'
 
-import { makeUpdates } from './updates'
+import { StoreFailed } from '../shared/errors'
+import { makeAutomaticUpdates, makeUpdates } from './updates'
 
 // oxlint-disable-next-line unicorn/prefer-event-target -- Electron's autoUpdater implements Node's event API, not EventTarget.
 class TestUpdater extends EventEmitter {
@@ -14,6 +15,25 @@ class TestUpdater extends EventEmitter {
   public readonly ready = vi.fn<Parameters<typeof makeUpdates>[3]>()
   public readonly updates = makeUpdates(this, '0.4.0', 'https://example.org/releases.json', this.ready)
 }
+
+it.effect('a failed preference save leaves automatic checks off and allows retrying the same choice', () =>
+  Effect.gen(function* () {
+    const check = vi.fn<() => void>()
+    const failure = new StoreFailed({ file: 'events.db', message: 'Disk full' })
+    const saveSetting = vi
+      .fn<() => Effect.Effect<void, StoreFailed>>()
+      .mockReturnValueOnce(Effect.fail(failure))
+      .mockReturnValue(Effect.void)
+    const automatic = yield* makeAutomaticUpdates({ setting: () => Effect.succeed('false'), saveSetting }, check)
+    expect(yield* Effect.flip(automatic.set(true))).toBe(failure)
+    expect(yield* automatic.enabled).toBe(false)
+    expect(check).not.toHaveBeenCalled()
+    yield* automatic.set(true)
+    yield* automatic.set(true)
+    expect(yield* automatic.enabled).toBe(true)
+    expect(check).toHaveBeenCalledOnce()
+  }),
+)
 
 it.effect('shares one download and offers a restart only after verification', () =>
   Effect.gen(function* () {
