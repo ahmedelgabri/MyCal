@@ -103,6 +103,7 @@ export function List<Value extends string>({
           className="z-50"
         >
           <Select.Popup
+            aria-label={label}
             finalFocus={stage === null}
             className="mc-appear max-h-(--available-height) max-w-(--available-width) min-w-(--anchor-width) overflow-y-auto rounded-(--mc-r-l) bg-(--mc-surface) p-1 text-(length:--mc-control-text) text-(--mc-text) shadow-(--mc-shadow) outline-none"
           >

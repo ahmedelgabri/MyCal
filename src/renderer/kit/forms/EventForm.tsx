@@ -210,7 +210,7 @@ function RepeatFields({
                     size="s"
                     look={values.repeatWeekdays.includes(day) ? 'primary' : 'plain'}
                     aria-pressed={values.repeatWeekdays.includes(day)}
-                    aria-label={long}
+                    title={long}
                     onClick={() => {
                       toggleDay(day)
                     }}
