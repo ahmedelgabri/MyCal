@@ -1026,6 +1026,7 @@ export function prepareIpc(
 
     const commands = yield* serveCommands({
       socket: path.join(app.getPath('userData'), 'mycal.sock'),
+      updateVersion: () => updates.ready()?.version,
       calendarsFile: path.join(app.getPath('userData'), 'calendars.json'),
       heldEvents,
       menuBar: menuBarEvents.view,

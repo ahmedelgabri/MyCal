@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { TestClock } from 'effect/testing'
 
-import { eventTable } from '../cli/format'
+import { eventTable, updateHint } from '../cli/format'
 import type { CommandCalendar } from '../shared/commands'
 import type { CalendarEvent } from '../shared/types'
 import { commandEvent, serveCommands, sourceIdsOf } from './command-server'
@@ -76,6 +76,7 @@ describe('serveCommands', () => {
         const socketPath = path.join(dir, 'mycal.sock')
         yield* serveCommands({
           socket: socketPath,
+          updateVersion: () => '0.4.1',
           calendarsFile: path.join(dir, 'calendars.json'),
           heldEvents: () => Effect.succeed([]),
           menuBar: () => Effect.succeed({ title: '', days: [] }),
@@ -137,6 +138,15 @@ describe('serveCommands', () => {
       }),
     ),
   )
+})
+
+it('only announces a ready release to an interactive CLI, never to a JSON consumer or a pipe', () => {
+  const terminal = { isTTY: true }
+  const pipe = { isTTY: false }
+  expect(updateHint('0.4.1', false, [terminal, terminal, terminal])).toContain('MyCal 0.4.1')
+  expect(updateHint('0.4.1', true, [terminal, terminal, terminal])).toBeNull()
+  expect(updateHint('0.4.1', false, [terminal, pipe, terminal])).toBeNull()
+  expect(updateHint('0.4.1', false, [terminal, terminal, pipe])).toBeNull()
 })
 
 describe('eventTable', () => {

@@ -17,7 +17,7 @@ import {
   type ListedCalendar,
 } from '../shared/commands'
 import { startsIn } from '../shared/event-time'
-import { calendarTable, eventTable, nextRow, plusDays } from './format'
+import { calendarTable, eventTable, nextRow, plusDays, updateHint } from './format'
 
 const USAGE = `Usage: mycal <command> [options]
 
@@ -269,9 +269,14 @@ const program = (argv: string[], now: Date): Effect.Effect<string, UsageError | 
     if (!(seconds > 0)) return yield* usage('--timeout takes a number of seconds.')
     const answer: Answer = (request) =>
       ask(request, Duration.seconds(seconds)).pipe(
-        Effect.flatMap((reply) =>
-          reply.ok ? Effect.succeed(reply) : Effect.fail(new UsageError({ message: reply.error })),
-        ),
+        Effect.flatMap((reply) => {
+          if (!reply.ok) return Effect.fail(new UsageError({ message: reply.error }))
+          const hint = updateHint(reply.updateVersion, values.json, [process.stdin, process.stdout, process.stderr])
+          return Effect.sync(() => {
+            if (hint !== null) process.stderr.write(hint)
+            return reply
+          })
+        }),
       )
     return yield* command(argument, values, answer, now)
   })

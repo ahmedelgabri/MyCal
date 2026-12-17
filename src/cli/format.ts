@@ -14,6 +14,15 @@ const safeText = (text: string): string =>
     .replaceAll(/[\r\n\t]+/gu, ' ')
     .replaceAll(CONTROLS, '')
 
+export function updateHint(
+  version: string | undefined,
+  json: boolean,
+  streams: readonly { isTTY?: boolean }[],
+): string | null {
+  if (version === undefined || json || !streams.every((stream) => stream.isTTY === true)) return null
+  return `MyCal ${safeText(version)} is ready. Choose Restart to Update in the menu bar.\n`
+}
+
 export const plusDays = (day: Date, days: number): Date =>
   new Date(day.getFullYear(), day.getMonth(), day.getDate() + days)
 

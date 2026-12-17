@@ -31,6 +31,8 @@ const MAX_REQUEST_BYTES = 64 * 1024
 const REQUEST_TIMEOUT = '10 seconds'
 
 interface Deps {
+  /** Only a staged release: a command never starts or waits for a check. */
+  updateVersion: () => string | undefined
   /** Where the socket is, in the profile folder. */
   socket: string
   /** Where the window's list of calendars is kept, for a start with no window. */
@@ -232,7 +234,9 @@ export const serveCommands = Effect.fn('commandserver.serveCommands')(function* 
       Effect.catch((error) => Effect.succeed(failed(typeof error === 'string' ? error : errorMessage(error)))),
       Effect.flatMap((reply) =>
         Effect.sync(() => {
-          if (!socket.destroyed && !socket.writableEnded) socket.end(`${JSON.stringify(reply)}\n`)
+          if (socket.destroyed || socket.writableEnded) return
+          const response = reply.ok ? { ...reply, updateVersion: deps.updateVersion() } : reply
+          socket.end(`${JSON.stringify(response)}\n`)
         }),
       ),
       Effect.onInterrupt(() =>

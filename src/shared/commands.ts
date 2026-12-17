@@ -80,11 +80,12 @@ export interface CommandLineStatus {
   dir: string
 }
 
+const success = { ok: Schema.Literal(true), updateVersion: Schema.optional(Schema.String) }
 export const CommandAnswerSchema = Schema.Union([
-  Schema.Struct({ ok: Schema.Literal(true), events: Schema.Array(CommandEventSchema) }),
-  Schema.Struct({ ok: Schema.Literal(true), next: Schema.NullOr(CommandEventSchema) }),
-  Schema.Struct({ ok: Schema.Literal(true), calendars: Schema.Array(ListedCalendarSchema) }),
-  Schema.Struct({ ok: Schema.Literal(true), opened: Schema.Literal(true) }),
+  Schema.Struct({ ...success, events: Schema.Array(CommandEventSchema) }),
+  Schema.Struct({ ...success, next: Schema.NullOr(CommandEventSchema) }),
+  Schema.Struct({ ...success, calendars: Schema.Array(ListedCalendarSchema) }),
+  Schema.Struct({ ...success, opened: Schema.Literal(true) }),
   Schema.Struct({ ok: Schema.Literal(false), error: Schema.String }),
 ])
 export type CommandAnswer = typeof CommandAnswerSchema.Type
