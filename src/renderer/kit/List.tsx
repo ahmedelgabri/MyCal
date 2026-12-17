@@ -113,7 +113,7 @@ export function List<Value extends string>({
                   <Select.GroupLabel className="flex items-baseline justify-between gap-3 px-2 py-1 text-(--mc-text-2)">
                     {group.name}
                     {group.detail !== undefined && (
-                      <small className="text-[11px] text-(--mc-text-3)">{group.detail}</small>
+                      <small className="text-[11px] text-(--mc-text-2)">{group.detail}</small>
                     )}
                   </Select.GroupLabel>
                 )}

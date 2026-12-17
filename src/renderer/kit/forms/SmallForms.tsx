@@ -216,7 +216,7 @@ export function BlockForm({
                     />
                     <span className="min-w-0 truncate">
                       {name}
-                      {had !== undefined && <span className="text-xs text-(--mc-text-3)"> blocked already</span>}
+                      {had !== undefined && <span className="text-xs text-(--mc-text-2)"> blocked already</span>}
                     </span>
                   </label>
                   <BlockRowEnd

@@ -525,7 +525,7 @@ export function SettingsForm({
               </Tabs.Tab>
             )
           })}
-          <span className="mt-auto px-[9px] text-[11.5px] text-(--mc-text-3) select-text">MyCal {version}</span>
+          <span className="mt-auto px-[9px] text-[11.5px] text-(--mc-text-2) select-text">MyCal {version}</span>
         </Tabs.List>
         <Pane name="General">
           <SettingGroup title="General" lead="How MyCal starts and keeps itself up to date.">
@@ -558,7 +558,7 @@ export function SettingsForm({
             <SettingRow name="Working hours">
               <span className="flex items-center gap-1.5">
                 <TimeInput {...all} name="workStart" label="Working hours start" />
-                <span className="text-(--mc-text-3)">to</span>
+                <span className="text-(--mc-text-2)">to</span>
                 <TimeInput {...all} name="workEnd" label="Working hours end" />
               </span>
             </SettingRow>

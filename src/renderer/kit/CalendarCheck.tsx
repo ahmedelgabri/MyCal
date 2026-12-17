@@ -18,7 +18,7 @@ export function CalendarGroup({
     <div role="group" aria-label={name} className="mt-2 grid gap-px first:mt-0">
       <div className="mb-0.5 flex items-baseline justify-between px-1.5 text-xs font-semibold">
         {name}
-        <small className="text-[11px] font-normal text-(--mc-text-3)">{detail}</small>
+        <small className="text-[11px] font-normal text-(--mc-text-2)">{detail}</small>
       </div>
       {children}
     </div>
