@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { JSX } from 'react'
+import { expect } from 'storybook/test'
 
 import { stopClock } from '../../.storybook/look'
 import { DraftsPage } from './design/Drafts'
@@ -14,6 +15,12 @@ type Story = StoryObj<typeof meta>
 export const Mockup: Story = {
   beforeEach: (): (() => void) => stopClock(MOCKUP_NOW),
   render: (): JSX.Element => <Page />,
+  play: async ({ canvas }) => {
+    // The full-screen calendar can render correctly while its embedded frame clips the toolbar.
+    const year = canvas.getByText('Year view', { selector: 'h2' }).closest('section')
+    const toolbar = year?.querySelector('header')
+    return expect(toolbar).toHaveProperty('clientWidth', year?.clientWidth)
+  },
 }
 
 export const Drafts: Story = { render: DraftsPage }
