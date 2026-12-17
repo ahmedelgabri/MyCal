@@ -30,6 +30,19 @@ test('one Google sign-in enables guest and Workspace room suggestions', async ({
   await expect(form.getByRole('option', { name: /Book Library/u })).toBeVisible()
 })
 
+test('a failed token refresh during contact loading does not count as a successful reconnect', async ({
+  google,
+  page,
+}) => {
+  google.contacts.push({ name: 'Jo Park', email: 'jo@example.com' })
+  await signIn(page)
+  google.expiredGrant = true
+  await expect(
+    page.evaluate(async (email) => window.e2eCalendar.reconnectAccount(`google:${email}`), EMAIL),
+  ).rejects.toThrow('Sign in again')
+  expect(await page.evaluate(async () => window.e2eCalendar.searchContacts('park'))).toEqual(google.contacts)
+})
+
 test('declining contacts on a later sign-in removes cached suggestions for that account', async ({ google, page }) => {
   google.contacts.push({ name: 'Jo Park', email: 'jo@example.com' })
   await signIn(page)

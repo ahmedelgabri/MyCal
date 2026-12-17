@@ -904,9 +904,8 @@ function accountService(
     return rooms
   })
 
-  const loadContacts = (account: Account): Effect.Effect<void, AccountError> =>
-    accessTokenFor(account).pipe(
-      Effect.flatMap((token) => providers.google.fetchContacts(token)),
+  const loadContacts = (account: Account, token: string): Effect.Effect<void, RequestError | StoreFailed> =>
+    providers.google.fetchContacts(token).pipe(
       Effect.zip(Clock.currentTimeMillis),
       Effect.flatMap(([contacts, now]) => stored.saveContacts(account.id, contacts, now)),
     )
@@ -952,14 +951,13 @@ function accountService(
     accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
     roomLists.delete(account.id)
     if (!providers.google.canReadContacts(tokens.scope ?? '')) return yield* stored.clearContacts(account.id)
-    // An unavailable People API must not fail calendar sign-in. Mark the first fetch as due for retry.
-    yield* loadContacts(account).pipe(
-      Effect.catchIf(
-        (error) => error._tag !== 'StoreFailed',
-        (error) =>
-          Effect.logWarning(`Google contacts: ${errorMessage(error)}`).pipe(
-            Effect.andThen(stored.saveContacts(account.id, [], 0)),
-          ),
+    // A token failure must still fail sign-in, even when it has the same tag as a People API error.
+    const token = yield* accessTokenFor(account)
+    yield* loadContacts(account, token).pipe(
+      Effect.catchTag(['ApiError', 'Offline', 'BadAnswer'], (error) =>
+        Effect.logWarning(`Google contacts: ${errorMessage(error)}`).pipe(
+          Effect.andThen(stored.saveContacts(account.id, [], 0)),
+        ),
       ),
     )
   })
@@ -1258,7 +1256,9 @@ function accountService(
             ),
       )
       // A failure leaves the contacts read before; the next check tries again.
-      yield* settleEach(due, loadContacts)
+      yield* settleEach(due, (account) =>
+        accessTokenFor(account).pipe(Effect.flatMap((token) => loadContacts(account, token))),
+      )
     }),
 
     searchContacts: (text, limit = MAX_SUGGESTIONS) =>

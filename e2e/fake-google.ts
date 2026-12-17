@@ -40,6 +40,8 @@ export interface FakeGoogle {
   writes: RecordedRequest[]
   /** Scopes the user unticks on the sign-in page: the token then comes without them. */
   withheld: string[]
+  /** Google issues an expired access token and refuses to refresh it. */
+  expiredGrant: boolean
   scopes: string[]
   contacts: { name: string; email: string }[]
   rooms?: { resourceName: string; resourceEmail: string }[]
@@ -133,7 +135,7 @@ async function arrives(google: FakeGoogle, req: http.IncomingMessage): Promise<b
 /**
  * Sign-in: redirect straight back with a code, as if the user approved, then hand out fake tokens.
  */
-function handleOAuth(url: URL, res: http.ServerResponse, google: FakeGoogle): boolean {
+function handleOAuth(url: URL, body: string, res: http.ServerResponse, google: FakeGoogle): boolean {
   const { email } = google
   if (url.pathname === '/o/oauth2/v2/auth') {
     google.scopes = (url.searchParams.get('scope') ?? '').split(' ')
@@ -144,10 +146,14 @@ function handleOAuth(url: URL, res: http.ServerResponse, google: FakeGoogle): bo
     return true
   }
   if (url.pathname === '/token') {
+    if (google.expiredGrant && new URLSearchParams(body).get('grant_type') === 'refresh_token') {
+      sendJson(res, 400, { error: 'invalid_grant' })
+      return true
+    }
     sendJson(res, 200, {
       access_token: 'e2e-access',
       refresh_token: 'e2e-refresh',
-      expires_in: 3600,
+      expires_in: google.expiredGrant ? 0 : 3600,
       id_token: unsignedJwt({ email }),
       scope: google.scopes.filter((scope) => !google.withheld.includes(scope)).join(' '),
     })
@@ -411,7 +417,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
   async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     const text = await readBody(req)
-    if (handleOAuth(url, res, google)) return
+    if (handleOAuth(url, text, res, google)) return
     if (handleOtherServices(url.pathname, text, res, google)) return
     const request: ApiRequest = {
       method: req.method ?? 'GET',
@@ -468,6 +474,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     calendars,
     writes,
     withheld: [],
+    expiredGrant: false,
     scopes: [],
     contacts: [],
     loseAnswers: 0,
