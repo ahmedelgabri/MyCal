@@ -236,6 +236,24 @@ export const RepeatOfYourOwn: Story = {
   ),
 }
 
+/** An end count shares the row with the list; neither repeat row should need sideways scrolling. */
+export const RepeatByCount: Story = {
+  ...RepeatOfYourOwn,
+  ...withSteps((root) =>
+    Effect.tryPromise(async () => {
+      const page = within(root)
+      await userEvent.click(await page.findByRole('combobox', { name: 'Repeat ends' }))
+      await userEvent.click(await page.findByRole('option', { name: 'After a number of times' }))
+      const count = await page.findByRole('spinbutton', { name: 'Number of times' })
+      await userEvent.clear(count)
+      await userEvent.type(count, '5')
+      await expect(page.getByText(/, 5 times\.$/u)).toBeVisible()
+      const form = count.closest('form')
+      await expect(form).toHaveProperty('scrollWidth', form?.clientWidth)
+    }),
+  ),
+}
+
 const SPECIAL = { calendars: CALENDARS, sourceId: 'google:work', creating: true, title: 'New event' }
 
 export const OutOfOffice: Story = {
