@@ -25,6 +25,7 @@ export interface AccountCalendar {
   writable: boolean
   canInvite?: boolean
   canMove?: boolean
+  canAddMeet?: boolean
   /** The account's main calendar; Google only allows out of office, focus time and working locations there. */
   primary?: boolean
   /**
@@ -297,6 +298,8 @@ export const EventFieldsSchema = Schema.Struct({
   rooms: Schema.optional(List(RoomRefSchema)),
   /** False keeps Google from emailing the guests about this change. */
   notifyGuests: Schema.optional(Schema.Boolean),
+  /** Request a new Google Meet conference on insert only. */
+  createGoogleMeet: Schema.optional(Schema.Literal(true)),
 })
 export type EventFields = typeof EventFieldsSchema.Type
 
@@ -417,6 +420,7 @@ export interface CalendarChoice {
   color: string
   /** New events here can be out of office, focus time or a working location. */
   specialTypes?: boolean
+  canAddMeet?: boolean
   canInvite?: boolean
   canMove?: boolean
 }

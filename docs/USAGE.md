@@ -11,6 +11,7 @@
 | Delete | Click the event and choose Delete, or press Delete while its details are open. "Undo" shows for 5 seconds. |
 | Answer an invitation | Click the event and choose Yes, No or Maybe (Google and direct iCloud calendars). |
 | Make an event all day | Turn on **All day** and pick a date. For several days, set the start and end dates first. Changing the single date then moves the whole event. |
+| Add Google Meet | On a new Google event, turn **Google Meet** on or off before saving. It turns on automatically with the first guest unless you switch it off under **Settings → Events**. You can also turn it on without guests. Google creates the link when the event is saved. |
 | Invite people | For Google events and single iCloud meetings, type an address in **Add a guest** or search by name with guest suggestions enabled in **Settings → Events**. Press Tab or Enter to add the selected guest. Space or comma adds a typed address. You can paste addresses separated by commas or spaces. When the input is empty, Backspace removes the last guest and Tab moves to the next field. MyCal asks first because Google or iCloud can email guests. |
 | Book a room | On a Google calendar, type a room name in **Location**. Choose **Book** next to the room to request it. Selecting a place only sets the location. |
 | Import an `.ics` file | File > Import…, drop the file on the window, or open it with MyCal from Finder. MyCal shows what is in the file and asks for the calendar. It copies the events once and sends nothing to guests. |

@@ -20,6 +20,7 @@ import { answer, confirmed, settled, type Cancelled } from './user-action'
 
 interface Deps {
   use24Hour: () => boolean
+  autoGoogleMeet: () => boolean
   writableCalendars: () => CalendarChoice[]
   /** Fetch events again so new IDs and series changes show up. */
   reload: () => void
@@ -346,6 +347,7 @@ export function createEventActions(deps: Deps): EventActions {
               calendars,
               sourceId,
               creating: true,
+              autoGoogleMeet: deps.autoGoogleMeet(),
             }),
           )
           writeSetting(DEFAULT_CALENDAR_KEY, result.sourceId)

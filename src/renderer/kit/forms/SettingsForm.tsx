@@ -569,7 +569,8 @@ export function SettingsForm({
             <Toggle {...all} name="showDeclined" />
             <Toggle {...all} name="showWorkingLocation" />
           </SettingGroup>
-          <SettingGroup title="Guests" lead="Where the suggestions come from while you type a name.">
+          <SettingGroup title="Guests" lead="Meeting links and contact suggestions for invitations.">
+            {google && <Toggle {...all} name="autoGoogleMeet" />}
             {google && <GuestSuggestionsToggle {...all} {...noteFor('suggestGuests')} />}
             <MacContactsToggle {...all} {...noteFor('suggestMacContacts')} />
           </SettingGroup>

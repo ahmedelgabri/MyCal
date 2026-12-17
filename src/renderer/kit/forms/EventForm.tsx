@@ -18,6 +18,7 @@ import { calendarOptions } from '../../calendar-options'
 import {
   FormErrors,
   formSpan,
+  isGuestAddress,
   formValues,
   readForm,
   monthPlace,
@@ -33,7 +34,7 @@ import { Button } from '../Button'
 import { Chip } from '../Chip'
 import { Segmented } from '../Choices'
 import { TextArea, TextField } from '../Field'
-import { Away, Clock, Focus, Lines, Office, People, PersonIcon, Pin, Plus, Repeat } from '../icons'
+import { Away, Camera, Clock, Focus, Lines, Office, People, PersonIcon, Pin, Plus, Repeat } from '../icons'
 import { List } from '../List'
 import { SearchList } from '../SearchList'
 import { Switch } from '../Switch'
@@ -52,6 +53,7 @@ export interface EditorOptions {
   sourceId: string
   /** A new event: its type can be picked where the calendar allows it. */
   creating?: boolean
+  autoGoogleMeet?: boolean
   /** How the event repeats now, for an existing event: the form starts from it. */
   repeat?: CurrentRepeat
 }
@@ -640,6 +642,40 @@ function TimeRows({
   )
 }
 
+/** Only a manual choice should outlast adding or removing the last guest. */
+function meetFor(
+  options: EditorOptions,
+  sourceId: string,
+  kind: EventKind,
+  values: FormValues,
+  choice: boolean | undefined,
+): boolean | undefined {
+  if (options.creating !== true || options.localOnly === true || kind !== 'event' || !isGoogleSource(sourceId))
+    return undefined
+  if (options.calendars?.find((calendar) => calendar.sourceId === sourceId)?.canAddMeet === false) return undefined
+  const invited = values.guests.length > 0 || isGuestAddress(values.guestDraft.trim())
+  return choice ?? (options.autoGoogleMeet !== false && invited)
+}
+
+function MeetRow({
+  checked,
+  onChange,
+}: {
+  checked: boolean | undefined
+  onChange: (choice: boolean) => void
+}): JSX.Element | null {
+  if (checked === undefined) return null
+  return (
+    <Row label="Video call" icon={<Camera />}>
+      <label className="flex h-(--mc-control-h) w-full items-center gap-2">
+        Google Meet
+        {checked && <span className="text-(--mc-text-2)">Link created on save</span>}
+        <Switch aria-label="Google Meet" className="ml-auto" checked={checked} onCheckedChange={onChange} />
+      </label>
+    </Row>
+  )
+}
+
 /** Whether the time is free, and a description. */
 function ShowAsRows({ kind, values, set }: { kind: EventKind; values: FormValues; set: Setter }): JSX.Element {
   return (
@@ -705,12 +741,14 @@ export function EventForm({
     title: options.fields.title === '(no title)' ? '' : options.fields.title,
   }))
   const [sourceId, setSourceId] = useState(options.sourceId)
+  const [meetChoice, setMeetChoice] = useState<boolean>()
   const [errors, setErrors] = useState<WrongFields>({})
   const wrong = (field: FormField): string | undefined => errors[field]
   const title = useRef<HTMLInputElement>(null)
   // What the form opened with, to tell whether the user changed anything.
   const [opened] = useState(values)
-  const dirty = sourceId !== options.sourceId || JSON.stringify(values) !== JSON.stringify(opened)
+  const dirty =
+    meetChoice !== undefined || sourceId !== options.sourceId || JSON.stringify(values) !== JSON.stringify(opened)
 
   const set: Setter = (name) => (value) => {
     setValues((current) => ({ ...current, [name]: value }))
@@ -731,6 +769,7 @@ export function EventForm({
   // Out of office and focus time always have a start and end time.
   const allDay = values.allDay && !declines
 
+  const meet = meetFor(options, sourceId, kind, values, meetChoice)
   const canBook = options.localOnly !== true && isGoogleSource(sourceId)
   const canInvite = options.localOnly !== true && invitesAllowed(sourceId, options)
   const save = (): void => {
@@ -752,7 +791,7 @@ export function EventForm({
             setErrors({ ...icloud, ...failed.wrong })
           },
           onSuccess: (fields) => {
-            close({ sourceId, fields })
+            close({ sourceId, fields: meet === true ? { ...fields, createGoogleMeet: true } : fields })
           },
         }),
       ),
@@ -836,6 +875,7 @@ export function EventForm({
                 onLocationQuery?.({ text: query, booking: span ? { sourceId, ...span } : undefined })
               }}
             />
+            <MeetRow checked={meet} onChange={setMeetChoice} />
             {canInvite && (
               <GuestFields
                 guests={values.guests}

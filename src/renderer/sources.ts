@@ -96,6 +96,7 @@ const unordered = (): (CalendarChoice & { writable: boolean })[] => [
     color: c.color,
     writable: c.writable,
     ...(c.primary === true ? { specialTypes: true } : {}),
+    ...(c.canAddMeet === undefined ? {} : { canAddMeet: c.canAddMeet }),
     ...(c.canInvite === true ? { canInvite: true } : {}),
     ...(c.canMove === true ? { canMove: true } : {}),
   })),

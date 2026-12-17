@@ -138,6 +138,13 @@ export const TOGGLES = {
     section: 'Events',
     group: 'What is shown',
   },
+  autoGoogleMeet: {
+    label: 'Automatically add Google Meet to new events with guests',
+    hint: 'On Google calendars. You can change this for each event.',
+    section: 'Events',
+    group: 'Guests',
+    google: true,
+  },
   suggestGuests: {
     label: 'Suggest guests from Google contacts',
     hint: 'Asks Google for one more permission.',

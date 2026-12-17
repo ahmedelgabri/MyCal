@@ -6,6 +6,7 @@ import {
   day,
   deleteEvent,
   EMAIL,
+  eventDetails,
   expect,
   openEditEvent,
   openNewEvent,
@@ -39,6 +40,79 @@ test('creates an event from the form', async ({ page, google }) => {
   await expect(dialog).toBeHidden()
   await expect.poll(() => google.calendars[0]?.events.map((e) => e.summary)).toContain('Dentist')
   await expect(calendarEvents(page, 'Dentist')).toBeVisible()
+  expect(google.writes[0]?.body).not.toHaveProperty('conferenceData')
+})
+
+test('Google Meet follows the guest list until overridden and is only requested on save', async ({ page, google }) => {
+  await signIn(page)
+  const form = await openNewEvent(page)
+  const meet = form.getByRole('switch', { name: 'Google Meet' })
+  const guest = form.getByLabel('Add a guest')
+  await expect(meet).not.toBeChecked()
+  await guest.fill('ada@example.com')
+  await expect(meet).toBeChecked()
+  await guest.press('Enter')
+  await guest.press('Backspace')
+  await expect(meet).not.toBeChecked()
+  await meet.click()
+  await expect(meet).toBeChecked()
+  await form.getByLabel('Title').fill('Solo call')
+  expect(google.writes).toEqual([])
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect
+    .poll(() => google.writes[0]?.body)
+    .toMatchObject({
+      summary: 'Solo call',
+      conferenceData: { createRequest: { conferenceSolutionKey: { type: 'hangoutsMeet' } } },
+    })
+  await calendarEvents(page, 'Solo call').click()
+  await expect(eventDetails(page).getByRole('link', { name: 'Join Google Meet' })).toHaveAttribute(
+    'href',
+    'https://meet.google.com/abc-defg-hij',
+  )
+})
+
+test('switching to a calendar without Meet drops the conference request', async ({ page, google }) => {
+  google.calendars.push({
+    id: 'no-video',
+    summary: 'No video',
+    backgroundColor: '#0b8043',
+    accessRole: 'owner',
+    conferenceProperties: { allowedConferenceSolutionTypes: [] },
+    events: [],
+  })
+  await signIn(page)
+  const form = await openNewEvent(page)
+  const meet = form.getByRole('switch', { name: 'Google Meet' })
+  await meet.click()
+  await pick(form, 'Calendar', 'No video')
+  await expect(meet).toHaveCount(0)
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => google.writes[0]?.path).toContain('/no-video/events')
+  expect(google.writes[0]?.body).not.toHaveProperty('conferenceData')
+})
+
+test('the Google Meet setting can be turned off without hiding the event switch', async ({ app, page, google }) => {
+  await signIn(page)
+  await clickMenuItem(app, 'settings')
+  const settings = await settingsAt(page, 'Events')
+  const automatic = settings.getByRole('switch', { name: /Automatically add Google Meet/u })
+  await expect(automatic).toBeChecked()
+  await automatic.click()
+  await expect(automatic).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  const form = await openNewEvent(page)
+  await form.getByLabel('Add a guest').fill('ada@example.com')
+  await form.getByLabel('Add a guest').press('Enter')
+  const meet = form.getByRole('switch', { name: 'Google Meet' })
+  await expect(meet).not.toBeChecked()
+  await meet.click()
+  await expect(meet).toBeChecked()
+  await meet.click()
+  await form.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('button', { name: 'Don’t send' }).click()
+  await expect.poll(() => google.writes[0]?.sendUpdates).toBe('none')
+  expect(google.writes[0]?.body).not.toHaveProperty('conferenceData')
 })
 
 test('uses the single date when All day hides an earlier end date', async ({ page, google }) => {
@@ -215,6 +289,7 @@ test('invites guests to a new event, and removes one later without losing the ot
   await form.getByLabel('Add a guest').press('Enter')
   // An address still in the field when saving counts too.
   await form.getByLabel('Add a guest').fill('grace@example.com')
+  await expect(form.getByRole('switch', { name: 'Google Meet' })).toBeChecked()
   await form.getByRole('button', { name: 'Save' }).click()
   await page
     .getByRole('dialog', { name: 'Email an invitation to the guests?' })
@@ -224,9 +299,15 @@ test('invites guests to a new event, and removes one later without losing the ot
     google.calendars[0]?.events.find((e) => e.summary === 'Planning')?.['attendees'] as Attendee[] | undefined
   await expect.poll(() => attendees()?.map((a) => a.email)).toEqual(['ada@example.com', 'grace@example.com'])
 
+  expect(google.writes[0]).toMatchObject({
+    conferenceDataVersion: '1',
+    sendUpdates: 'all',
+    body: { conferenceData: { createRequest: { requestId: expect.any(String) } } },
+  })
   accept(attendees(), 'grace@example.com')
   await page.reload()
   const edit = await openEditEvent(page, 'Planning')
+  await expect(edit.getByRole('switch', { name: 'Google Meet' })).toHaveCount(0)
   await edit.getByRole('button', { name: 'Remove ada@example.com' }).click()
   await edit.getByRole('button', { name: 'Save' }).click()
   await page

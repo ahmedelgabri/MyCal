@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { Effect, Result, Schema } from 'effect'
 
 import {
@@ -227,6 +229,9 @@ const GoogleCalendarListEntrySchema = Schema.Struct({
   summaryOverride: text,
   backgroundColor: text,
   primary: flag,
+  conferenceProperties: Schema.optionalKey(
+    Schema.Struct({ allowedConferenceSolutionTypes: Schema.optionalKey(Schema.Array(Schema.String)) }),
+  ),
   /** owner, writer, reader or freeBusyReader. */
   accessRole: text,
   defaultReminders: Schema.optionalKey(Schema.Array(GoogleReminderSchema)),
@@ -661,12 +666,14 @@ const seriesId = (
   )
 
 export function normalizeGoogleCalendar(entry: GoogleCalendarListEntry): RemoteCalendar {
+  const solutions = entry.conferenceProperties?.allowedConferenceSolutionTypes
   return {
     id: entry.id,
     title: entry.summaryOverride ?? entry.summary,
     color: entry.backgroundColor,
     writable: entry.accessRole === 'owner' || entry.accessRole === 'writer',
     ...(entry.primary === true ? { primary: true } : {}),
+    ...(solutions === undefined ? {} : { canAddMeet: solutions.includes('hangoutsMeet') }),
     ...(popupMinutes(entry.defaultReminders).length === 0
       ? {}
       : { defaultReminders: popupMinutes(entry.defaultReminders) }),
@@ -852,16 +859,19 @@ export function createGoogle(
       }).pipe(Effect.map((entries) => sortGoogleCalendars(entries).map(normalizeGoogleCalendar))),
 
     createEvent: Effect.fn('google.createEvent')(function* (accessToken, calendar, sourceId, fields, id) {
-      const created = yield* postJson(
-        eventUrl(api, calendar.id) + sendUpdates(fields),
-        accessToken,
-        GoogleEventSchema,
-        {
-          ...(id === undefined ? {} : { id }),
-          ...googleEventBody(fields),
-          ...(attendeesChanged(fields) ? { attendees: attendeesAfter([], fields) } : {}),
-        },
-      ).pipe(
+      const url = new URL(eventUrl(api, calendar.id) + sendUpdates(fields))
+      const meet = fields.createGoogleMeet === true && !fields.special && calendar.canAddMeet !== false
+      if (meet) url.searchParams.set('conferenceDataVersion', '1')
+      // The queue reuses the event ID on retry. Google must see the same conference request then too.
+      const conferenceData = meet
+        ? { createRequest: { requestId: id ?? randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } } }
+        : undefined
+      const created = yield* postJson(url.toString(), accessToken, GoogleEventSchema, {
+        ...(id === undefined ? {} : { id }),
+        ...googleEventBody(fields),
+        ...(attendeesChanged(fields) ? { attendees: attendeesAfter([], fields) } : {}),
+        conferenceData,
+      }).pipe(
         Effect.catchTag('ApiError', (error) =>
           // Taken: a try before this one made it, and its answer was lost.
           id !== undefined && error.status === 409

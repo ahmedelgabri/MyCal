@@ -61,6 +61,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 
 | Feature | State | Notes |
 | --- | --- | --- |
+| Google Meet | 🧪 | New events on Google calendars that support Meet request a link on save. Adding a guest turns it on by default. Change the default in Settings → Events or override it for one event, with or without guests. |
 | Guest list | ✅ | The details list the people invited, the organizer first, with name, address and answer. When the only other guest said no, the event shows a red ✕ before its title. |
 | Add and remove guests | 🧪 | In the form, on Google calendars and for single meetings on direct iCloud calendars that permit it. MyCal asks before each change: Google can email the guests or not; iCloud decides itself. Calendars on this Mac cannot invite. |
 | Answer an invitation | 🧪 | Yes, No or Maybe in the details or the right-click menu, on Google and direct iCloud calendars. "No, with a note…" is for Google only. A repeating event asks first: this event or all events. |

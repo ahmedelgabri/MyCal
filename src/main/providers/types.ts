@@ -42,6 +42,7 @@ export const RemoteCalendarSchema = Schema.Struct({
   color: Schema.optional(Schema.String),
   writable: Schema.Boolean,
   canInvite: Schema.optional(Schema.Boolean),
+  canAddMeet: Schema.optional(Schema.Boolean),
   canMove: Schema.optional(Schema.Boolean),
   syncCollection: Schema.optional(Schema.Boolean),
   primary: Schema.optional(Schema.Boolean),

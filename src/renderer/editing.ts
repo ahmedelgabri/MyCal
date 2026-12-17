@@ -119,7 +119,7 @@ export interface FormValues {
   rooms: RoomRef[]
 }
 
-const MAIL_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
+export const isGuestAddress = (address: string): boolean => /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/u.test(address)
 
 /** The part of the event form a wrong value is in, so the form can say it there. */
 export type FormField = 'ends' | 'repeat' | 'guests'
@@ -157,7 +157,7 @@ export function withGuests(guests: string[], typed: string): string[] {
   const addresses = new Set(guests)
   for (const address of typed.split(/[,\s]+/u)) {
     if (address === '') continue
-    if (!MAIL_ADDRESS.test(address)) throw new FormError('guests', `"${address}" is not a mail address.`)
+    if (!isGuestAddress(address)) throw new FormError('guests', `"${address}" is not a mail address.`)
     addresses.add(address.toLowerCase())
   }
   return [...addresses]

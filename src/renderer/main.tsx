@@ -140,6 +140,7 @@ const REDRAWS: Record<keyof Settings, boolean> = {
   menuBarAllDay: false,
   menuBarDays: false,
   suggestGuests: false,
+  autoGoogleMeet: false,
   suggestMacContacts: false,
   suggestMapPlaces: false,
   workspaceRooms: false,
@@ -255,6 +256,7 @@ const popover = createEventPopover({
 
 const actions = createEventActions({
   use24Hour: () => settings.get().use24Hour,
+  autoGoogleMeet: () => settings.get().autoGoogleMeet,
   writableCalendars: () => sources.writableCalendars(),
   reload: () => view.reload(),
   hold: (change) =>

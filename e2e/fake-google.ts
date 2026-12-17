@@ -20,6 +20,7 @@ export interface FakeCalendar {
   backgroundColor: string
   accessRole: 'owner' | 'reader'
   primary?: boolean
+  conferenceProperties?: { allowedConferenceSolutionTypes: string[] }
   events: FakeEvent[]
 }
 
@@ -29,6 +30,7 @@ interface RecordedRequest {
   body: unknown
   /** Whether MyCal asked Google to email the guests: `all`, `none`, or null when it did not say. */
   sendUpdates: string | null
+  conferenceDataVersion: string | null
 }
 
 export interface FakeGoogle {
@@ -267,6 +269,9 @@ function createEvent(request: ApiRequest, res: http.ServerResponse, calendar: Fa
     return
   }
   const created = { ...(request.body as object), id: asked ?? newId() } as FakeEvent
+  if (request.query.get('conferenceDataVersion') === '1' && 'conferenceData' in created) {
+    created['hangoutLink'] = 'https://meet.google.com/abc-defg-hij'
+  }
   calendar.events.push(created)
   sendJson(res, 200, stamped(created))
 }
@@ -406,6 +411,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
         path: request.path,
         body: request.body,
         sendUpdates: request.query.get('sendUpdates'),
+        conferenceDataVersion: request.query.get('conferenceDataVersion'),
       })
     }
     if (handleCalendarList(request, res, calendars)) return
