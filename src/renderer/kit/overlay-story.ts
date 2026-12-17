@@ -10,13 +10,6 @@ import { Effect, Schedule } from 'effect'
 /** The steps of a still, on the element the overlay draws in. */
 export type Steps = (root: HTMLElement) => Effect.Effect<void, unknown>
 
-/**
- * Where a story's overlay is. Shown by itself, an overlay draws over the story, in the page's body; in
- * the design mockup it draws in the picture's own element.
- */
-const overlayRoot = (canvasElement: HTMLElement): HTMLElement =>
-  canvasElement.id === 'storybook-root' ? canvasElement.ownerDocument.body : canvasElement
-
 const LOOK_EVERY = '50 millis'
 const GIVE_UP_AFTER = '3 seconds'
 
@@ -81,6 +74,7 @@ export const withSteps = (
   steps: Steps,
 ): { parameters: { still: Steps }; play: (context: { canvasElement: HTMLElement }) => Promise<void> } => ({
   parameters: { still: steps },
+  // Standalone dialogs portal outside the canvas. The mockup passes its own stage to parameters.still instead.
   // oxlint-disable-next-line eslint/no-restricted-properties -- A story has no main process: Storybook shows a play that fails.
-  play: async ({ canvasElement }) => Effect.runPromise(steps(overlayRoot(canvasElement))),
+  play: async ({ canvasElement }) => Effect.runPromise(steps(canvasElement.ownerDocument.body)),
 })
