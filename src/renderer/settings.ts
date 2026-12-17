@@ -69,13 +69,9 @@ const SettingsSchema = Schema.Struct({
   menuBarAllDay: Schema.Boolean,
   /** How many days the menu bar icon's menu lists, from today. */
   menuBarDays: MenuBarDaysSchema,
-  /** Suggests guests from the Google accounts' contacts. Needs extra permissions, so it is off until asked for. */
-  suggestGuests: Schema.Boolean,
   autoGoogleMeet: Schema.Boolean,
   /** Suggests places from Apple Maps for an event's location; what is typed there goes to Apple. */
   suggestMapPlaces: Schema.Boolean,
-  /** Asks Google for the Workspace's list of rooms. Needs another permission, so it is off until asked for. */
-  workspaceRooms: Schema.Boolean,
   /** How often, in minutes, MyCal fetches the calendars it reads from links. */
   feedRefreshMinutes: Whole,
   /** Keys the user picked, in accelerator format; actions not listed use their default. */
@@ -129,10 +125,8 @@ export const DEFAULT_SETTINGS: Settings = {
   openAtLogin: false,
   notifications: true,
   checkForUpdates: true,
-  suggestGuests: false,
   autoGoogleMeet: true,
   suggestMapPlaces: true,
-  workspaceRooms: false,
   feedRefreshMinutes: 15,
   mutedCalendars: [],
   menuBarHidden: [],

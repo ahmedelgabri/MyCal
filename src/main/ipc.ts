@@ -667,8 +667,6 @@ export function prepareIpc(
           return []
         }).pipe(Effect.tap(() => Effect.sync(refreshLocalViews))),
     )
-    handle('setContactSuggestions', (enabled: boolean) => accounts.setContactSuggestions(enabled))
-    handle('setWorkspaceRooms', (enabled: boolean) => accounts.setWorkspaceRooms(enabled))
     handle('requestMacContacts', () => mac.contactsAccess(true).pipe(Effect.asVoid))
     // Read when asked for and never stored by the main process: the window keeps it with the sky's setting.
     handle('macPlace', (shouldAsk: boolean) => mac.place(shouldAsk))

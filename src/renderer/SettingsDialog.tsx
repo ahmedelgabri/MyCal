@@ -12,7 +12,6 @@ import { calendar } from './calendar-api'
 import type { Command } from './commands'
 import { openGoogleSetup } from './Dialogs'
 import { run, useScoped } from './dom-effects'
-import { enableGuestSuggestions } from './GuestSuggestions'
 import { SettingsForm } from './kit/forms/SettingsForm'
 import { openPopup } from './popup'
 import { registry } from './registry'
@@ -21,7 +20,6 @@ import type { AccountLine, GoogleProjectLine, SettingsActions, SettingsStart } f
 import type { SettingsStore } from './settings'
 import { accountsAnswer, feedsAnswer, hasGoogle, macAccountName, macCalendarsAnswer } from './sources'
 import { loadAllThemeFonts } from './theme-fonts'
-import { enableWorkspaceRooms } from './WorkspaceRooms'
 
 /** The place macOS gave, or null when it gave none. */
 const placeOf = ({ latitude, longitude }: MacPlace): { latitude: number; longitude: number } | null =>
@@ -35,8 +33,6 @@ function actionsFor(store: SettingsStore): SettingsActions {
     openNotificationSettings: () => {
       run(calendar.openNotificationSettings())
     },
-    enableGuestSuggestions: enableGuestSuggestions(store),
-    enableWorkspaceRooms: enableWorkspaceRooms(store),
     // Off also forgets the place.
     setRealSun: (enabled) =>
       enabled

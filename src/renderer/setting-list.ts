@@ -9,10 +9,6 @@ import { SIDEBAR_MODES, THEMES, type Settings } from './settings'
 export interface SettingsActions {
   testNotification: () => void
   openNotificationSettings: () => void
-  /** Explains and signs in again; answers what to tell the user, or null when they stepped back. */
-  enableGuestSuggestions: Effect.Effect<string | null>
-  /** Explains and signs in again; answers what to tell the user, or null when they stepped back. */
-  enableWorkspaceRooms: Effect.Effect<string | null>
   /** Asks macOS where this Mac is when turned on, and keeps the place; answers whether macOS refused. */
   setRealSun: (enabled: boolean) => Effect.Effect<boolean>
   openLocationPrivacySettings: () => void
@@ -61,7 +57,7 @@ export const SETTINGS_SECTIONS = [
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
 /** A row of Settings that can say how an action went. */
-export type NoteRow = 'suggestGuests' | 'workspaceRooms' | 'realSun' | 'commandLine' | 'version'
+export type NoteRow = 'realSun' | 'commandLine' | 'version'
 
 /**
  * Where Settings opens: a section, the control to focus by its name, and what a row says, such as why an
@@ -140,20 +136,6 @@ export const TOGGLES = {
     hint: 'On Google calendars. You can change this for each event.',
     section: 'Events',
     group: 'Guests',
-    google: true,
-  },
-  suggestGuests: {
-    label: 'Suggest guests from Google contacts',
-    hint: 'Asks Google for one more permission.',
-    section: 'Events',
-    group: 'Guests',
-    google: true,
-  },
-  workspaceRooms: {
-    label: "Rooms from your Workspace's list",
-    hint: 'Without it, the room calendars you added in Google Calendar.',
-    section: 'Events',
-    group: 'Rooms',
     google: true,
   },
   suggestMapPlaces: {

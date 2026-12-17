@@ -12,7 +12,7 @@ import { Link } from '../Link'
 import { FormDialog } from './FormDialog'
 import type { Close } from './FormDialog'
 
-export const GUIDE_URL = 'https://github.com/ahmedelgabri/MyCal#google-project'
+export const GUIDE_URL = 'https://github.com/ahmedelgabri/MyCal/blob/main/docs/GOOGLE.md'
 
 /** One numbered step of the setup; a step that is done shows a tick in place of its number. */
 function Step({
@@ -105,7 +105,7 @@ export function GoogleForm({
         <ol className="m-0 grid list-none gap-3 p-0">
           <Step at={1} done={status.source !== 'none' || id.trim() !== ''} name="Make a project in Google Cloud">
             <p>
-              About 10 minutes, free. <Link href={GUIDE_URL}>Open the guide</Link>
+              Enable the Calendar, People and Admin SDK APIs. <Link href={GUIDE_URL}>Open the guide</Link>
             </p>
           </Step>
           <Step at={2} done={pasted} name="Paste what the project gave you">
@@ -137,7 +137,7 @@ export function GoogleForm({
             <p>Both stay on this Mac, encrypted.</p>
           </Step>
           <Step at={3} done={false} name="Sign in">
-            <p>Your browser opens. Google may say the app is not verified: that is your own project.</p>
+            <p>In your browser, allow calendar access and read-only access to contacts and Workspace directories.</p>
           </Step>
         </ol>
         {error !== null && <p className="text-(--mc-bad)">{error}</p>}

@@ -2,10 +2,43 @@ import { readFileSync } from 'node:fs'
 
 import type { Locator, Page } from '@playwright/test'
 
-import { EMAIL, expect, test } from './app'
+import type { Contact } from '../src/shared/types'
+import { EMAIL, expect, openNewEvent, signIn, test } from './app'
 import type { MacData } from './fake-helper'
 
 const welcomeOf = (page: Page): Locator => page.getByRole('dialog', { name: 'Welcome to MyCal' })
+
+test('one Google sign-in enables guest and Workspace room suggestions', async ({ google, page }) => {
+  google.contacts.push({ name: 'Jo Park', email: 'jo@example.com' })
+  google.rooms = [{ resourceName: 'Library', resourceEmail: 'library@resource.calendar.google.com' }]
+  await signIn(page)
+  const scopes = [
+    'calendar',
+    'contacts.readonly',
+    'contacts.other.readonly',
+    'directory.readonly',
+    'admin.directory.resource.calendar.readonly',
+  ]
+  expect(google.scopes).toEqual(
+    expect.arrayContaining(scopes.map((scope) => `https://www.googleapis.com/auth/${scope}`)),
+  )
+
+  const form = await openNewEvent(page)
+  await form.getByLabel('Add a guest').fill('park')
+  await expect(form.getByRole('option', { name: /Jo Park/u })).toBeVisible()
+  await form.getByLabel('Location', { exact: true }).fill('lib')
+  await expect(form.getByRole('option', { name: /Book Library/u })).toBeVisible()
+})
+
+test('declining contacts on a later sign-in removes cached suggestions for that account', async ({ google, page }) => {
+  google.contacts.push({ name: 'Jo Park', email: 'jo@example.com' })
+  await signIn(page)
+  const search = async (): Promise<Contact[]> => page.evaluate(async () => window.e2eCalendar.searchContacts('park'))
+  expect(await search()).toEqual(google.contacts)
+  google.withheld = ['https://www.googleapis.com/auth/contacts.readonly']
+  await page.evaluate(async (email) => window.e2eCalendar.reconnectAccount(`google:${email}`), EMAIL)
+  expect(await search()).toEqual([])
+})
 
 test.describe('a new user, in a build without a Google client', () => {
   test.use({ hasGoogleClient: false, welcome: true })

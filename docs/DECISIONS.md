@@ -42,6 +42,12 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ## Accounts and calendars
 
+### 2026-12-17: Ask for contacts and rooms at sign-in
+
+**Decision.** Google sign-in requests calendar access and read-only access to contacts and Workspace directories together. This replaces the separate switches and sign-ins. MyCal asks macOS for Contacts access during onboarding. System Settings controls it afterward.
+
+**Why.** A user should not have to change the Google project and sign in again to invite guests or find a room. Calendar access still works when Google refuses directory access. The room fallback below stays the same.
+
 ### 2026-11-26: Rooms come from Google: the Workspace's list, else the rooms the user added
 
 **Decision.** The Rooms field in the event form offers the Workspace's list of rooms when the user turns on "Rooms from your Workspace's list" and Google gives that list. Otherwise it offers the room calendars the user added in Google Calendar (#246). Rooms of past events are not offered. Each room offered says whether it is free at the event's time.

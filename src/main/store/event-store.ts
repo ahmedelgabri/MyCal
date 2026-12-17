@@ -80,8 +80,8 @@ export interface EventStore {
   contactsFetchedAt: (accountId: string) => StoreEffect<number | null>
   /** Contacts of any account whose name or address has the text, those that start with it first. */
   searchContacts: (text: string, limit: number) => StoreEffect<Contact[]>
-  /** Forgets every contact and that MyCal may read any. */
-  clearContacts: () => StoreEffect<void>
+  /** Forget an account's contacts and permission when it signs in without access. */
+  clearContacts: (accountId: string) => StoreEffect<void>
   /** Locations of the user's events that have the text, those that start with it and are used most first. */
   searchLocations: (text: string, limit: number) => StoreEffect<string[]>
   /** The calendars read from links. The link itself is kept encrypted. */
@@ -362,6 +362,14 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
     sql`DELETE FROM events WHERE source_id = ${sourceId} AND id = ${id} RETURNING id`.pipe(
       Effect.map((rows) => rows.length > 0),
     )
+  const deleteContacts = (accountId: string): Effect.Effect<void, SqlError> =>
+    Effect.all(
+      [
+        sql`DELETE FROM contacts WHERE account_id = ${accountId}`,
+        sql`DELETE FROM contact_access WHERE account_id = ${accountId}`,
+      ],
+      { discard: true },
+    )
   const deleteHeld = (sourceId: string): Effect.Effect<unknown, SqlError> =>
     sql`DELETE FROM held WHERE source_id = ${sourceId}`
 
@@ -617,12 +625,7 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
       )
     },
 
-    clearContacts: () =>
-      stored(
-        sql.withTransaction(
-          Effect.all([sql`DELETE FROM contacts`, sql`DELETE FROM contact_access`], { discard: true }),
-        ),
-      ),
+    clearContacts: (accountId) => stored(sql.withTransaction(deleteContacts(accountId))),
 
     // Without the texts: a calendar's text can be megabytes, and the list is read for every view.
     feeds: () =>
@@ -696,8 +699,7 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
         sql.withTransaction(
           Effect.all(
             [
-              sql`DELETE FROM contacts WHERE account_id = ${accountId}`,
-              sql`DELETE FROM contact_access WHERE account_id = ${accountId}`,
+              deleteContacts(accountId),
               sql`DELETE FROM events WHERE source_id LIKE ${ofAccount(accountId)} ESCAPE '\\'`,
               sql`DELETE FROM held WHERE source_id LIKE ${ofAccount(accountId)} ESCAPE '\\'`,
               sql`DELETE FROM sync_tokens WHERE source_id LIKE ${ofAccount(accountId)} ESCAPE '\\'`,

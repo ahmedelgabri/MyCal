@@ -76,8 +76,6 @@ function applyToMainProcess(changed?: Partial<Settings>): void {
   const calls: Effect.Effect<unknown, RequestFailed>[] = []
   if (has('appearance')) calls.push(calendar.setAppearance(now.appearance))
   if (has('openAtLogin')) calls.push(calendar.setOpenAtLogin(now.openAtLogin))
-  if (has('suggestGuests')) calls.push(calendar.setContactSuggestions(now.suggestGuests))
-  if (has('workspaceRooms')) calls.push(calendar.setWorkspaceRooms(now.workspaceRooms))
   if (has('feedRefreshMinutes')) calls.push(calendar.setFeedRefreshMinutes(now.feedRefreshMinutes))
   if (has('notifications', 'mutedCalendars', 'use24Hour'))
     calls.push(
@@ -139,10 +137,8 @@ const REDRAWS: Record<keyof Settings, boolean> = {
   menuBarHidden: false,
   menuBarAllDay: false,
   menuBarDays: false,
-  suggestGuests: false,
   autoGoogleMeet: false,
   suggestMapPlaces: false,
-  workspaceRooms: false,
   feedRefreshMinutes: false,
   shortcuts: false,
 }

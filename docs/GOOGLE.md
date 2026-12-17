@@ -1,20 +1,45 @@
 # Connect Google Calendar
 
-MyCal signs in to Google through a Google Cloud project that you own. A downloaded build has none built in, so each person creates one. It is free.
+You need a Google Cloud project and a desktop OAuth client. Set up the project once. You can use it for all your Google accounts.
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/) and create a project.
-2. Enable the **Google Calendar API** for the project.
-3. Under **Google Auth Platform**, set **Audience** to **External**, then click **Publish app** to move it to production. In testing mode, sign-ins expire after 7 days. Google did not review your project, so it shows an "unverified app" warning once per account; that is expected for a personal project.
-4. Under **Data Access**, add the scopes `openid`, `email` and `https://www.googleapis.com/auth/calendar`.
-5. Under **Clients**, create an OAuth client of type **Desktop app**.
-6. Copy its client ID and client secret into MyCal: in the dialog it shows when you add your first Google account, or later in Settings, Accounts, **Google project**.
+**Already connected?** Use your existing project and client. Check the three APIs and the permissions below. In MyCal, choose **Add an account → Google** and sign in again with each account. You do not need to remove it first.
+
+## Enable the APIs
+
+[Create a project](https://console.cloud.google.com/projectcreate) or select an existing one. Check the project name at the top of each page before you click **Enable**.
+
+| Enable | What MyCal uses it for |
+| --- | --- |
+| [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) | Read and edit calendars and events |
+| [People API](https://console.cloud.google.com/apis/library/people.googleapis.com) | Suggest guests from contacts, people you have emailed and your Workspace directory |
+| [Admin SDK API](https://console.cloud.google.com/apis/library/admin.googleapis.com) | Find rooms in the Workspace directory |
+
+Enable all three. You do not need to be a Workspace administrator to connect. Personal Gmail accounts have no Workspace directory. If Google does not provide the room list, MyCal suggests room calendars you added in Google Calendar.
+
+## Configure Google Auth Platform
+
+1. Open [Overview](https://console.cloud.google.com/auth/overview). For a new project, click **Get started**. Enter **MyCal** as the app name, your support and contact email addresses, and choose **External** for the audience.
+2. Open [Data Access](https://console.cloud.google.com/auth/scopes) and choose **Add or remove scopes**. Add the following permissions and save. Google may list `email` as `https://www.googleapis.com/auth/userinfo.email`.
+
+   ```text
+   openid
+   email
+   https://www.googleapis.com/auth/calendar
+   https://www.googleapis.com/auth/contacts.readonly
+   https://www.googleapis.com/auth/contacts.other.readonly
+   https://www.googleapis.com/auth/directory.readonly
+   https://www.googleapis.com/auth/admin.directory.resource.calendar.readonly
+   ```
+
+3. Open [Audience](https://console.cloud.google.com/auth/audience). For a personal project, choose **Publish app** to move to production. If you stay in testing, add each account under **Test users** and expect to sign in again after seven days.
+4. [Create an OAuth client](https://console.cloud.google.com/auth/clients/create) of type **Desktop app**. Keep the client ID and secret ready for MyCal.
+
+## Sign in to MyCal
+
+1. Choose **Google, signed in from MyCal**, then **I have a client ID**. If you already use MyCal, click **Add an account** in the sidebar first.
+2. Paste the ID and secret into MyCal and click **Save and sign in**. To change the client later, open **Settings → Accounts → Google project**.
+3. Your browser opens. Check the account and project. If Google says it has not verified the app, continue through **Advanced** only if you recognize the project.
+4. Review the permissions and choose **Select all** for calendars, guest suggestions and rooms. Calendar access is necessary to connect. Contacts and directory access are read-only.
+5. In MyCal, select the calendars to display and click **Show**.
 
 The client ID and secret identify **your** project to Google. MyCal stores them on your Mac only, encrypted. Do not share them: to let someone else use your project, make a client for that person ([Sharing a Google project](SHARING.md)). Google does not treat the secret of a desktop client as confidential, so the encryption protects it from casual reading, not from a determined attacker on your Mac.
-
-## Optional: guest suggestions
-
-To have MyCal suggest guests while you type, also enable the **People API** for the project and add the scopes `contacts.readonly`, `contacts.other.readonly` and `directory.readonly` under **Data Access**. Then turn on "Suggest guests from Google contacts" in Settings, Events; your browser opens once for each account. When you turn it off, MyCal deletes the contacts it read.
-
-## Optional: Google Workspace rooms
-
-By default, the Rooms field offers the room calendars you added in Google Calendar. To have it offer the Workspace's whole list of rooms, also enable the **Admin SDK API** for the project and add the scope `admin.directory.resource.calendar.readonly` under **Data Access**. Then turn on "Rooms from your Workspace's list" in Settings, Events; your browser opens once for each Google account. Google gives the list only to a Workspace admin, or to someone an admin let see it.

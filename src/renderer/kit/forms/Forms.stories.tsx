@@ -14,7 +14,6 @@ import { EventForm } from './EventForm'
 import { Question } from './FormDialog'
 import type { Answer } from './FormDialog'
 import { GoogleForm } from './GoogleForm'
-import { GuestSuggestionsSetup } from './GuestSuggestionsSetup'
 import { ImportForm } from './ImportForm'
 import { MacRemovalNotice } from './MacRemovalNotice'
 import { SettingsForm } from './SettingsForm'
@@ -601,12 +600,6 @@ export const ConnectToGoogleAgain: Story = {
   ),
 }
 
-export const GuestSuggestions: Story = {
-  render: (): JSX.Element => (
-    <GuestSuggestionsSetup copy={() => Effect.void} accounts={['lena@studio.example']} close={nothing} />
-  ),
-}
-
 function Settings(): JSX.Element {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
   // The theme is the toolbar's: picking one here changes Storybook's, as the app changes the window.
@@ -621,8 +614,6 @@ function Settings(): JSX.Element {
       actions={{
         testNotification: nothing,
         openNotificationSettings: nothing,
-        enableGuestSuggestions: Effect.succeed('Guest suggestions are on.'),
-        enableWorkspaceRooms: Effect.succeed('MyCal asks your Workspace for its rooms.'),
         // As when macOS says no.
         setRealSun: (enabled) => Effect.succeed(enabled),
         openLocationPrivacySettings: nothing,

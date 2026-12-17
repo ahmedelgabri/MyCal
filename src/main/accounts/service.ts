@@ -155,19 +155,9 @@ export interface AccountService {
   ) => Effect.Effect<void, AccountFailure>
   /** One failing account or calendar must not hide the others' events, so errors are returned per source. */
   events: (range: TimeRange) => Effect.Effect<EventsResult, StoreFailed>
-  /**
-   * Turns guest suggestions on or off. On, every sign-in from now also asks to read the account's
-   * contacts. Off, MyCal forgets the contacts it read.
-   */
-  setContactSuggestions: (enabled: boolean) => Effect.Effect<void, StoreFailed>
-  /** Whether MyCal asks Google for the Workspace's list of rooms; the next sign-in asks for the permission. */
-  setWorkspaceRooms: (enabled: boolean) => Effect.Effect<void, StoreFailed>
   /** Reads the contacts again for every account that allows it and was last read a day or more ago. */
   refreshContacts: () => Effect.Effect<void, StoreFailed>
-  /**
-   * Contacts whose name or address has the text, for suggesting guests, at most `limit`. Nothing while
-   * suggestions are off.
-   */
+  /** Matching contacts from accounts that granted access. */
   searchContacts: (text: string, limit?: number) => Effect.Effect<Contact[], StoreFailed>
   /**
    * Of these addresses, the ones whose calendar a Google account may see, at least when they are busy, as
@@ -240,9 +230,6 @@ const snapshotSetting = (sourceId: string): string => `icloud-snapshot:${sourceI
 const ColorsSchema = Schema.Record(Schema.String, Schema.String)
 const unreadableText = (count: number): string =>
   `MyCal could not read ${count === 1 ? '1 event' : `${count} events`} on this iCloud calendar. ${count === 1 ? 'It' : 'They'} may be out of date or missing.`
-const CONTACT_SUGGESTIONS = 'contact-suggestions'
-/** Whether MyCal asks Google for the Workspace's list of rooms. */
-const WORKSPACE_ROOMS = 'workspace-rooms'
 /** How long a Workspace's list of rooms is kept before it is asked for again: rooms change seldom. */
 const ROOM_LIST_MS = 60 * 60 * 1000
 const CONTACTS_EVERY_MS = 24 * 60 * 60 * 1000
@@ -900,11 +887,6 @@ function accountService(
     )
   })
 
-  const suggestsContacts = (): Effect.Effect<boolean, StoreFailed> =>
-    stored.setting(CONTACT_SUGGESTIONS).pipe(Effect.map((value) => value === 'on'))
-  const listsRooms = (): Effect.Effect<boolean, StoreFailed> =>
-    stored.setting(WORKSPACE_ROOMS).pipe(Effect.map((value) => value === 'on'))
-
   /** Each account's Workspace rooms, or null when Google refused the list, and when it was read. */
   const roomLists = new Map<string, { rooms: RoomRef[] | null; at: number }>()
   const workspaceRooms = Effect.fn('accounts.workspaceRooms')(function* (
@@ -929,7 +911,6 @@ function accountService(
       Effect.flatMap(([contacts, now]) => stored.saveContacts(account.id, contacts, now)),
     )
 
-  /** Runs the sign-in in the browser. With guest suggestions on, it also asks to read contacts. */
   const signInTo = Effect.fn('accounts.signInTo')(function* (
     provider: Provider,
     loginHint?: string,
@@ -943,12 +924,7 @@ function accountService(
       })
     const adapter = providers.google
     const client = yield* adapter.oauthClient()
-    const scopes = [
-      ...client.scopes,
-      ...((yield* suggestsContacts()) ? adapter.contactScopes : []),
-      ...((yield* listsRooms()) ? adapter.roomScopes : []),
-    ]
-    const tokens = yield* signIn({ ...client, scopes }, openBrowser, loginHint)
+    const tokens = yield* signIn(client, openBrowser, loginHint)
     if (!hasText(tokens.idToken) || !hasText(tokens.refreshToken)) {
       return yield* new BadAnswer({ message: 'The provider did not return an ID token and a refresh token' })
     }
@@ -974,10 +950,18 @@ function accountService(
     removed.delete(account.id)
     yield* store.save(account, refreshToken)
     accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
-    if ((yield* suggestsContacts()) && providers.google.canReadContacts(tokens.scope ?? '')) {
-      // The first read says at once if something is missing, such as the People API in the user's project.
-      yield* loadContacts(account)
-    }
+    roomLists.delete(account.id)
+    if (!providers.google.canReadContacts(tokens.scope ?? '')) return yield* stored.clearContacts(account.id)
+    // An unavailable People API must not fail calendar sign-in. Mark the first fetch as due for retry.
+    yield* loadContacts(account).pipe(
+      Effect.catchIf(
+        (error) => error._tag !== 'StoreFailed',
+        (error) =>
+          Effect.logWarning(`Google contacts: ${errorMessage(error)}`).pipe(
+            Effect.andThen(stored.saveContacts(account.id, [], 0)),
+          ),
+      ),
+    )
   })
 
   const tellIfChanged = (changed: boolean): Effect.Effect<void> =>
@@ -1180,7 +1164,6 @@ function accountService(
       ...account,
       calendars: calendars.map((c) => ({ ...c, id: calendarSourceId(account.id, c.id) })),
       ...(needsSignIn ? { needsSignIn } : {}),
-      ...((yield* stored.contactsFetchedAt(account.id)) === null ? {} : { contacts: true as const }),
     }
   })
 
@@ -1261,22 +1244,7 @@ function accountService(
       onAccountsChanged()
     }),
 
-    setWorkspaceRooms: (enabled) =>
-      stored.saveSetting(WORKSPACE_ROOMS, enabled ? 'on' : 'off').pipe(
-        Effect.andThen(
-          Effect.sync(() => {
-            roomLists.clear()
-          }),
-        ),
-      ),
-
-    setContactSuggestions: (enabled) =>
-      stored
-        .saveSetting(CONTACT_SUGGESTIONS, enabled ? 'on' : 'off')
-        .pipe(Effect.andThen(enabled ? Effect.void : stored.clearContacts())),
-
     refreshContacts: Effect.fn('accounts.refreshContacts')(function* () {
-      if (!(yield* suggestsContacts())) return
       const due = yield* Effect.filter(
         (yield* store.list()).filter((account) => account.provider === 'google'),
         (account) =>
@@ -1289,16 +1257,12 @@ function accountService(
               ),
             ),
       )
-      // A failure leaves the contacts read before; the next day tries again.
+      // A failure leaves the contacts read before; the next check tries again.
       yield* settleEach(due, loadContacts)
     }),
 
     searchContacts: (text, limit = MAX_SUGGESTIONS) =>
-      suggestsContacts().pipe(
-        Effect.flatMap((suggests) =>
-          suggests && text.trim() !== '' ? stored.searchContacts(text.trim(), limit) : Effect.succeed<Contact[]>([]),
-        ),
-      ),
+      text.trim() === '' ? Effect.succeed<Contact[]>([]) : stored.searchContacts(text.trim(), limit),
 
     seeablePeople: Effect.fn('accounts.seeablePeople')(function* (emails) {
       const asked = [...new Set(emails.map((email) => email.toLowerCase()))]
@@ -1334,6 +1298,7 @@ function accountService(
           removed.add(id)
           signedOut.delete(id)
           accessTokens.delete(id)
+          roomLists.delete(id)
           calendarLists.delete(id)
           icloudSessions.delete(id)
           yield* resetICloudPoll(id)
@@ -1520,7 +1485,7 @@ function accountService(
       const { account } = yield* locate(sourceId)
       const typed = text.trim().toLowerCase()
       // The Workspace's own list when Google gives it; otherwise the room calendars the user added.
-      const listed = (yield* listsRooms()) ? yield* workspaceRooms(account) : null
+      const listed = yield* workspaceRooms(account)
       const known =
         listed ??
         (yield* calendarsOf(account))

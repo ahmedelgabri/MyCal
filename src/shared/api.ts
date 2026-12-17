@@ -134,10 +134,6 @@ export interface CalendarApi {
   setFeedRefreshMinutes(minutes: number): Promise<void>
   /** How an existing event repeats, read from its series. `start` is the occurrence's start. */
   repeatOf(event: EventKey, start: string): Promise<CurrentRepeat>
-  /** Turns guest suggestions from the accounts' contacts on or off. Off also forgets the contacts MyCal read. */
-  setContactSuggestions(enabled: boolean): Promise<void>
-  /** Whether MyCal asks Google for the Workspace's list of rooms; the next sign-in asks for the permission. */
-  setWorkspaceRooms(enabled: boolean): Promise<void>
   /** Ask during onboarding. The helper checks the current system permission on each search. */
   requestMacContacts(): Promise<void>
   /**
@@ -315,8 +311,6 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   renameFeed: args(Text, Text),
   setFeedRefreshMinutes: args(Count.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 1440 }))),
   repeatOf: args(EventKeySchema, Text),
-  setContactSuggestions: args(Flag),
-  setWorkspaceRooms: args(Flag),
   requestMacContacts: args(),
   macPlace: args(Flag),
   openLocationPrivacySettings: args(),

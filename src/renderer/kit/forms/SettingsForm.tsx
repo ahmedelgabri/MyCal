@@ -171,46 +171,6 @@ function Shortcuts({ settings, onChange }: Props): JSX.Element {
 /** What a row says at first, when Settings opens to tell how an action went. */
 type FirstNote = { note?: string | undefined }
 
-/** Turning it on needs the user's say and a new sign-in, so it is no plain switch. */
-function GuestSuggestionsToggle({ settings, onChange, actions, note: first }: Props & FirstNote): JSX.Element {
-  const { suggestGuests } = settings
-  const [note, setNote] = useState<string | null>(first ?? null)
-  const run = useLatestRun()
-  return (
-    <SettingRow name={TOGGLES.suggestGuests.label} hint={note ?? TOGGLES.suggestGuests.hint} asLabel>
-      <Switch
-        name="suggestGuests"
-        checked={suggestGuests}
-        onCheckedChange={(checked) => {
-          setNote(null)
-          if (checked) run(actions.enableGuestSuggestions.pipe(Effect.map(setNote)))
-          // Off also makes MyCal forget the contacts it read.
-          else onChange({ suggestGuests: false })
-        }}
-      />
-    </SettingRow>
-  )
-}
-
-/** As for guest suggestions: turning it on needs the user's say and a new sign-in. */
-function WorkspaceRoomsToggle({ settings, onChange, actions, note: first }: Props & FirstNote): JSX.Element {
-  const [note, setNote] = useState<string | null>(first ?? null)
-  const run = useLatestRun()
-  return (
-    <SettingRow name={TOGGLES.workspaceRooms.label} hint={note ?? TOGGLES.workspaceRooms.hint} asLabel>
-      <Switch
-        name="workspaceRooms"
-        checked={settings.workspaceRooms}
-        onCheckedChange={(checked) => {
-          setNote(null)
-          if (checked) run(actions.enableWorkspaceRooms.pipe(Effect.map(setNote)))
-          else onChange({ workspaceRooms: false })
-        }}
-      />
-    </SettingRow>
-  )
-}
-
 /** macOS decides whether a notification shows, and tells MyCal nothing: the user has to look. */
 function NotificationCheck({ actions }: Pick<Props, 'actions'>): JSX.Element {
   return (
@@ -526,14 +486,8 @@ export function SettingsForm({
             <Toggle {...all} name="showWorkingLocation" />
           </SettingGroup>
           {google && (
-            <SettingGroup title="Guests" lead="Meeting links and contact suggestions for invitations.">
+            <SettingGroup title="Guests" lead="Meeting links for Google events.">
               <Toggle {...all} name="autoGoogleMeet" />
-              <GuestSuggestionsToggle {...all} {...noteFor('suggestGuests')} />
-            </SettingGroup>
-          )}
-          {google && (
-            <SettingGroup title="Rooms" lead="Where the rooms come from while you type one, on a Google calendar.">
-              <WorkspaceRoomsToggle {...all} {...noteFor('workspaceRooms')} />
             </SettingGroup>
           )}
           <SettingGroup

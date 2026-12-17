@@ -13,7 +13,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Direct iCloud calendars | 🧪 | Add an Apple Account with an app-specific password, which MyCal checks before it saves it. Each calendar's permissions control what MyCal can do. |
 | [Calendars from a link](USAGE.md#calendar-link-setup) | 🧪 | Experimental and read-only. Paste an iCal subscription link (https or webcal). MyCal fetches it every 15 minutes (Settings: 1, 5, 10, 15 or 30), keeps the last copy for use without a connection, and marks the calendar when the link fails. |
 | Calendars on this Mac | ✅ | Every calendar in macOS Calendar. Going away on 1 January 2027: "Add an account" no longer offers them, and a user who shows them gets a notice once a day. "Connect calendars on this Mac" in the sidebar still asks macOS for access when MyCal has none. |
-| Other people's calendars | 🧪 | Type a person's mail address under the mini calendar or in the command menu to see their Google calendar next to yours: their events when it is shared with you, otherwise only when they are busy. With guest suggestions on, a name works too. Needs a Google account. |
+| Other people's calendars | 🧪 | Type a person's mail address under the mini calendar or in the command menu to see their Google calendar next to yours: their events when it is shared with you, otherwise only when they are busy. With Google Contacts access, a name works too. Needs a Google account. |
 | Import an `.ics` file | 🧪 | Copies the events of a file into one calendar, once. Start it from the `+` on an account, File > Import…, the command menu, a file dropped on the window, or "Open With" in Finder. Guests are not copied, nothing is sent, and events the calendar has already are skipped. |
 | Show, hide and fold | ✅ | Click a calendar in the sidebar to show or hide it. A button on an account's heading folds its list. Both are remembered. |
 | Order the sidebar | ✅ | Drag an account or a group, or a calendar inside it. Lists of calendars elsewhere, and stacks of copies, follow this order. |
@@ -66,9 +66,9 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Add and remove guests | 🧪 | In the form, on Google calendars and for single meetings on direct iCloud calendars that permit it. MyCal asks before each change: Google can email the guests or not; iCloud decides itself. Calendars on this Mac cannot invite. |
 | Answer an invitation | 🧪 | Yes, No or Maybe in the details or the right-click menu, on Google and direct iCloud calendars. "No, with a note…" is for Google only. A repeating event asks first: this event or all events. |
 | Events someone else organizes | 🧪 | Read-only in MyCal, also when the organizer lets guests change the event; the details then link to Google Calendar. |
-| Guest suggestions from Google contacts | 🧪 | Off by default. MyCal asks each Google account for permission to read contacts and the directory, keeps names and addresses on this Mac, and suggests them while you type a guest. Turning it off deletes them. See [Google setup](GOOGLE.md#optional-guest-suggestions). |
+| Guest suggestions from Google contacts | 🧪 | At [Google sign-in](GOOGLE.md), MyCal asks to read contacts and the directory. It keeps names and email addresses on this Mac for suggestions. |
 | Guest suggestions from Contacts on this Mac | 🧪 | macOS asks during onboarding. With access, MyCal searches Contacts while you type a guest and stores nothing. |
-| Rooms | 🧪 | On a Google calendar, type a room's name in Location, see whether it is free, and choose Book to request it. The details show each room as Booked, Declined or Waiting. The rooms offered are the ones you added in Google Calendar, or the Workspace's list when Settings asks for it and Google gives it. |
+| Rooms | 🧪 | On a Google calendar, type a room's name in Location, see whether it is free, and choose Book to request it. The details show each room as Booked, Declined or Waiting. The rooms offered are the ones you added in Google Calendar, or the Workspace directory when Google allows access. |
 
 ## Blocks
 

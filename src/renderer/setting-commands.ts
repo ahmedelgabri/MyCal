@@ -9,7 +9,6 @@ import {
   TOGGLES,
   type AnyChoiceSpec,
   type ChoiceSetting,
-  type NoteRow,
   type SettingSpec,
   type SettingsSection,
   type SettingsStart,
@@ -50,29 +49,19 @@ const setting = (
 
 const wordsOf = ({ group }: SettingSpec): string => group
 
-/**
- * Turns a switch over. The ones that ask Google or macOS first run as in Settings; when that has
- * something to say, Settings opens at the switch and says it.
- */
 function flip(name: ToggleSetting, context: SettingCommandsContext): () => void {
   const { settings, change, actions, openSettings, run } = context
   const on = !settings[name]
   const { section } = TOGGLES[name]
-  // A note, or a refusal, which the row words itself.
-  const tellIn = (row: NoteRow) => (said: string | boolean | null) => {
-    if (said === null || said === false) return
-    openSettings({ section, note: { row, text: said === true ? '' : said } })
-  }
-  const asked = (): Effect.Effect<void> | undefined => {
-    if (name === 'suggestGuests' && on) return actions.enableGuestSuggestions.pipe(Effect.map(tellIn(name)))
-    if (name === 'workspaceRooms' && on) return actions.enableWorkspaceRooms.pipe(Effect.map(tellIn(name)))
-    if (name === 'realSun') return actions.setRealSun(on).pipe(Effect.map(tellIn(name)))
-    return undefined
-  }
+  if (name !== 'realSun') return () => change({ [name]: on })
   return () => {
-    const ask = asked()
-    if (ask === undefined) change({ [name]: on })
-    else run(ask)
+    run(
+      actions.setRealSun(on).pipe(
+        Effect.map((refused) => {
+          if (refused) openSettings({ section, note: { row: name, text: '' } })
+        }),
+      ),
+    )
   }
 }
 

@@ -158,18 +158,10 @@ export function EveryForm(): JSX.Element {
             <Forms.ImportManyEvents />
           </Stills>
         </Figure>
-        <Figure
-          name="A file with one event, and the guest suggestions setup"
-          caption="One event is shown as a card, not as a list of one. In the setup, “Copy them” is new: today the scopes are printed in the text."
-        >
-          <div className="grid gap-3">
-            <Stills>
-              <Forms.ImportOneEvent />
-            </Stills>
-            <Stills>
-              <Forms.GuestSuggestions />
-            </Stills>
-          </div>
+        <Figure name="A file with one event" caption="One event is shown as a card, not as a list of one.">
+          <Stills>
+            <Forms.ImportOneEvent />
+          </Stills>
         </Figure>
         <Figure
           name="One field"

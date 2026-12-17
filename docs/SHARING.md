@@ -17,7 +17,7 @@ Do not give anyone your own client ID and secret. You cannot take those back wit
 
 Make one client for each person:
 
-1. Open the [Google Cloud console](https://console.cloud.google.com) and select your project.
+1. Select the project you configured in [Google setup](GOOGLE.md) in the [Google Cloud console](https://console.cloud.google.com).
 2. Go to **Google Auth Platform → Clients → Create client**.
 3. Choose the type **Desktop app** and name it after the person.
 4. Give that person the client ID and secret. They enter them in MyCal: in the dialog that shows when they add their first Google account, or later in Settings, Accounts, Google project.

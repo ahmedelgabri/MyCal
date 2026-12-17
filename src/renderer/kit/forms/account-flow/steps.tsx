@@ -263,7 +263,7 @@ export function GoogleProjectStep({
       <Way
         glyph={<Lines />}
         name="Follow the guide"
-        note="Opens in your browser, with a picture for each step."
+        note="Enable the Calendar, People and Admin SDK APIs, then create a desktop client."
         action={
           <Button look="primary" onClick={onGuide}>
             Open
@@ -338,7 +338,7 @@ export function GoogleWaitingStep({ frame, onOpenAgain }: { frame: Frame; onOpen
     <FlowShell
       {...frameOf(frame, 'Cancel')}
       head="Over to your browser"
-      sub="Google asks which account, then what MyCal may do."
+      sub="Allow calendar access and read-only access to contacts and Workspace directories."
       title="Finish the sign-in in your browser"
       lead="This window continues by itself when Google is done."
     >
@@ -349,7 +349,7 @@ export function GoogleWaitingStep({ frame, onOpenAgain }: { frame: Frame; onOpen
         action={<Button onClick={onOpenAgain}>Open it again</Button>}
       />
       <Hint>
-        Google may say that it has not verified this app. That is your own project: choose <b>Advanced</b>, then{' '}
+        If Google says the app is unverified, check that it is your project before you choose <b>Advanced</b>, then{' '}
         <b>Go to MyCal</b>.
       </Hint>
     </FlowShell>
@@ -395,7 +395,8 @@ export function GoogleRefusedStep({
             ? [
                 'Sign in again.',
                 <>
-                  On Google’s page, tick the box for <b>Calendar</b>, or <b>Select all</b>.
+                  On Google’s page, tick the box for <b>Calendar</b>, or <b>Select all</b> to include guest suggestions
+                  and rooms.
                 </>,
                 'No such box? Then your organization does not let apps use its calendars; ask its administrator.',
               ]

@@ -142,7 +142,7 @@ All files are in the profile folder, `~/Library/Application Support/MyCal/`.
 | --- | --- | --- |
 | `accounts.json` (mode 600) | Google and iCloud accounts and their credentials | Refresh tokens and app-specific passwords |
 | `google-client.json` (mode 600) | The user's own Google client ID and secret | Yes |
-| `events.db` (SQLite, WAL) | Google and iCloud events and the ranges held, calendar lists, sync tokens, the write queue, the text of links, the names and addresses of contacts, the three block tables, and main-process settings (saved people, contact suggestions from Google and from this Mac, Workspace rooms, link refresh) | Only the address of each link |
+| `events.db` (SQLite, WAL) | Google and iCloud events and the ranges held, calendar lists, sync tokens, the write queue, the text of links, the names and addresses of contacts, the three block tables, and main-process settings (saved people, link refresh) | Only the address of each link |
 | `blocks.json` | The old links between a block and its event | No |
 | `notifications.json` | Notifications on or off, muted calendars | No |
 | `menu-bar.json` | What the menu bar shows: hidden calendars, all-day events, the clock format, how many days | No |

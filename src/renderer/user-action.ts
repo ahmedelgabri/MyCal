@@ -11,7 +11,7 @@ export const answer = <A, E = never>(dialog: Effect.Effect<A | null, E>): Effect
   dialog.pipe(Effect.flatMap((value) => (value === null ? Effect.fail(new Cancelled()) : Effect.succeed(value))))
 
 /** A yes from the user; anything else, closing the dialog too, cancels the action. */
-export const agreed = (dialog: Effect.Effect<boolean | null>): Effect.Effect<void, Cancelled> =>
+const agreed = (dialog: Effect.Effect<boolean | null>): Effect.Effect<void, Cancelled> =>
   dialog.pipe(
     Effect.filterOrFail(
       (yes) => yes === true,

@@ -40,6 +40,9 @@ export interface FakeGoogle {
   writes: RecordedRequest[]
   /** Scopes the user unticks on the sign-in page: the token then comes without them. */
   withheld: string[]
+  scopes: string[]
+  contacts: { name: string; email: string }[]
+  rooms?: { resourceName: string; resourceEmail: string }[]
   /** How many writes to carry out and then cut off before the answer, as when the connection drops. */
   loseAnswers: number
   /** While true, every request is cut off, as when the Mac has no connection. */
@@ -129,17 +132,11 @@ async function arrives(google: FakeGoogle, req: http.IncomingMessage): Promise<b
 
 /**
  * Sign-in: redirect straight back with a code, as if the user approved, then hand out fake tokens.
- * `asked` keeps the scopes of the last sign-in page, which the token then says were allowed.
  */
-function handleOAuth(
-  url: URL,
-  res: http.ServerResponse,
-  google: Pick<FakeGoogle, 'email' | 'withheld'>,
-  asked: { scope: string },
-): boolean {
+function handleOAuth(url: URL, res: http.ServerResponse, google: FakeGoogle): boolean {
   const { email } = google
   if (url.pathname === '/o/oauth2/v2/auth') {
-    asked.scope = url.searchParams.get('scope') ?? ''
+    google.scopes = (url.searchParams.get('scope') ?? '').split(' ')
     const back = new URL(url.searchParams.get('redirect_uri') ?? '')
     back.searchParams.set('code', 'e2e-code')
     back.searchParams.set('state', url.searchParams.get('state') ?? '')
@@ -152,18 +149,37 @@ function handleOAuth(
       refresh_token: 'e2e-refresh',
       expires_in: 3600,
       id_token: unsignedJwt({ email }),
-      scope: asked.scope
-        .split(' ')
-        .filter((scope) => !google.withheld.includes(scope))
-        .join(' '),
+      scope: google.scopes.filter((scope) => !google.withheld.includes(scope)).join(' '),
     })
     return true
   }
   return false
 }
 
-/** What is not a calendar's events: when people are busy, and MyCal's Homebrew cask. */
+/** Requests outside the Calendar API, and free/busy queries. */
 function handleOtherServices(path: string, body: string, res: http.ServerResponse, google: FakeGoogle): boolean {
+  if (path === '/people/v1/people/me/connections') {
+    sendJson(res, 200, {
+      connections: google.contacts.map(({ name, email }) => ({
+        names: [{ displayName: name }],
+        emailAddresses: [{ value: email }],
+      })),
+    })
+    return true
+  }
+  if (path === '/people/v1/otherContacts') {
+    sendJson(res, 200, { otherContacts: [] })
+    return true
+  }
+  if (path === '/people/v1/people:listDirectoryPeople') {
+    sendJson(res, 403, { error: { message: 'No directory access' } })
+    return true
+  }
+  if (path === '/admin/directory/v1/customer/my_customer/resources/calendars') {
+    if (google.rooms) sendJson(res, 200, { items: google.rooms })
+    else sendJson(res, 403, { error: { message: 'No room directory access' } })
+    return true
+  }
   if (path === '/calendar/v3/freeBusy') {
     // Rooms are calendars of the account; other people's are looked up.
     sendJson(res, 200, busyTimes(JSON.parse(body) as BusyQuery, [...google.calendars, ...google.people]))
@@ -386,7 +402,6 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
   const writes: RecordedRequest[] = []
   const syncPoints = new Map<string, SyncPoint>()
   const deleted = new Set<string>()
-  const asked = { scope: '' }
   let created = 0
   const newId = (): string => {
     created += 1
@@ -396,7 +411,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
   async function handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     const text = await readBody(req)
-    if (handleOAuth(url, res, google, asked)) return
+    if (handleOAuth(url, res, google)) return
     if (handleOtherServices(url.pathname, text, res, google)) return
     const request: ApiRequest = {
       method: req.method ?? 'GET',
@@ -453,6 +468,8 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     calendars,
     writes,
     withheld: [],
+    scopes: [],
+    contacts: [],
     loseAnswers: 0,
     offline: false,
     writeDelayMs: 0,

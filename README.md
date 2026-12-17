@@ -42,7 +42,7 @@ macOS may ask for your Mac login password so MyCal can use the Keychain. Choose 
 
 ### Google project
 
-[Set up Google Calendar](docs/GOOGLE.md) with your own Google Cloud project. It’s free and takes about ten minutes. Create a desktop OAuth client and paste its ID and secret into MyCal. The guide also covers optional contact suggestions and Workspace rooms.
+[Set up Google Calendar](docs/GOOGLE.md) with your own Google Cloud project. It’s free and takes about ten minutes. Create a desktop OAuth client and paste its ID and secret into MyCal. The same sign-in requests access to contacts for guest suggestions and to Workspace rooms.
 
 ### Updates
 

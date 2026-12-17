@@ -32,8 +32,6 @@ export const channels = {
   renameFeed: 'feeds:rename',
   onFeedsChanged: 'feeds:changed',
   setFeedRefreshMinutes: 'feeds:set-refresh',
-  setContactSuggestions: 'contacts:set-suggestions',
-  setWorkspaceRooms: 'rooms:set-workspace',
   searchContacts: 'contacts:search',
   searchPeople: 'people:search',
   searchPlaces: 'places:search',

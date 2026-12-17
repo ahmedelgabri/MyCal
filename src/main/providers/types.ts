@@ -105,12 +105,8 @@ export interface ProviderAdapter {
    * unticked on the provider's page, and an organization can take the scope away.
    */
   canUseCalendars(grantedScopes: string): boolean
-  /** The extra scopes that let MyCal read the account's contacts. Asked for only when the user wants guest suggestions. */
-  contactScopes: string[]
   /** Whether a sign-in that returned these scopes may read contacts. */
   canReadContacts(grantedScopes: string): boolean
-  /** The extra scopes that let MyCal read a Workspace's list of rooms. Asked for only when the user wants it. */
-  roomScopes: string[]
   /** The rooms of the account's Workspace, or null when Google does not give the list to this user. */
   listRooms(accessToken: string): Request<RoomRef[] | null>
   /** The people the account knows by mail address: its contacts, the people it wrote to, and its organization. */

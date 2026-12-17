@@ -691,7 +691,6 @@ const LIST_ROOMS = 'https://www.googleapis.com/auth/admin.directory.resource.cal
 /** A Workspace's room or other thing to book, as the Admin SDK lists it. */
 const ResourceSchema = Schema.Struct({ resourceEmail: text, resourceName: text, generatedResourceName: text })
 
-/** The first lets MyCal read contacts; the others add the people written to and the organization's directory. */
 const CALENDARS = 'https://www.googleapis.com/auth/calendar'
 const READ_CONTACTS = 'https://www.googleapis.com/auth/contacts.readonly'
 const CONTACT_SCOPES = [
@@ -762,7 +761,7 @@ export function createGoogle(
         tokenUrl: endpoints.token,
         clientId: own.id,
         clientSecret: own.secret,
-        scopes: ['openid', 'email', CALENDARS],
+        scopes: ['openid', 'email', CALENDARS, ...CONTACT_SCOPES, LIST_ROOMS],
         // `consent` makes Google return a refresh token again when an account signs in a second time.
         extraAuthorizeParams: { access_type: 'offline', prompt: 'select_account consent' },
       }
@@ -771,9 +770,7 @@ export function createGoogle(
     emailFromClaims: (claims) => String(claims['email']),
 
     canUseCalendars: (granted) => granted.split(' ').includes(CALENDARS),
-    contactScopes: CONTACT_SCOPES,
     canReadContacts: (granted) => granted.split(' ').includes(READ_CONTACTS),
-    roomScopes: [LIST_ROOMS],
 
     listRooms: (accessToken) =>
       collectPages((cursor) => {

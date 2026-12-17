@@ -11,8 +11,6 @@ function using(): SettingCommandsContext {
   const actions: SettingsActions = {
     testNotification: nothing,
     openNotificationSettings: nothing,
-    enableGuestSuggestions: Effect.succeed(null),
-    enableWorkspaceRooms: Effect.succeed(null),
     setRealSun: () => Effect.succeed(false),
     openLocationPrivacySettings: nothing,
     openGoogleSetup: nothing,
