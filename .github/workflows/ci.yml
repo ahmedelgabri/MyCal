@@ -144,6 +144,11 @@ jobs:
         run: |
           previous="$(gh api "repos/$GH_REPO/contents/package.json?ref=$BASE_SHA" --jq '.content | @base64d | fromjson | .version')"
           nix develop --command node scripts/release-version.mjs "$previous" >> "$GITHUB_OUTPUT"
+      - name: Enable in-app updates for signed releases
+        id: release
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ahmedelgabri/MyCal' && github.event.repository.private == false && steps.dist.outputs.version != ''
+        run: echo 'MAIN_VITE_RELEASE=true' >> "$GITHUB_ENV"
       # The app's code, which the tests run and the packaging below takes as it is.
       - name: Build the app
         run: nix develop --command pnpm build
@@ -166,9 +171,7 @@ jobs:
       # Connect API key from the APPLE_API_* variables.
       - name: Build, sign and notarize the app and DMG
         id: sign
-        # A private release cannot supply an anonymous download to the public tap.
-        if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ahmedelgabri/MyCal' && github.event.repository.private == false && steps.dist.outputs.version != ''
+        if: steps.release.outcome == 'success'
         env:
           # Repository secrets, not a deployment environment: an environment would also gate the builds
           # of pull requests. Only this step, on main, gets them.

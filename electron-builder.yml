@@ -49,6 +49,8 @@ mac:
   # APPLE_API_KEY_ID and APPLE_API_ISSUER; without them the app is signed and not notarized.
   notarize: true
   extendInfo:
+    # Check the version inside the signed app too, not only the version advertised in the feed.
+    ElectronSquirrelPreventDowngrades: true
     NSCalendarsFullAccessUsageDescription: MyCal shows events from calendars on this Mac next to your other accounts.
     NSContactsUsageDescription: MyCal suggests people from your contacts when you invite guests to an event.
     NSLocationUsageDescription: MyCal draws the sky behind its logo by the sunrise and sunset where this Mac is.

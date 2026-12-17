@@ -883,7 +883,8 @@ export function prepareIpc(
     handle('setNotifications', (prefs: NotificationPrefs) => alerts.setPrefs(prefs))
     handle('setMenuBar', (prefs: MenuBarPrefs) => menuBarEvents.setPrefs(prefs))
     handle('takeEventToShow', () => Effect.sync(() => alerts.takeEventToShow()))
-    const updateFeed = app.isPackaged && COMMIT !== undefined ? UPDATE_FEED : testMode?.updateFeed
+    const updateFeed =
+      app.isPackaged && import.meta.env.MAIN_VITE_RELEASE === 'true' ? UPDATE_FEED : testMode?.updateFeed
     const restart = (): void => {
       if (quitting || !updates.ready()) return
       restartForUpdate = true
