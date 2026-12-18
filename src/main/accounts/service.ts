@@ -586,6 +586,23 @@ function accountService(
   ): Effect.Effect<A, AccountError> =>
     account.provider === 'icloud' ? withICloud(account, apple) : reach(account, google)
 
+  const saveCalendarList = Effect.fn('accounts.saveCalendarList')(function* (
+    account: Account,
+    calendars: RemoteCalendar[],
+  ): Effect.fn.Return<void, StoreFailed> {
+    // Google need not report an event change when its calendar's default alerts change.
+    const previous = account.provider === 'google' ? yield* knownCalendars(account) : null
+    if (previous) {
+      const defaults = new Map(previous.map((c) => [c.id, c.defaultReminders?.toSorted().join()]))
+      const changed = calendars.filter(
+        (c) => defaults.has(c.id) && defaults.get(c.id) !== c.defaultReminders?.toSorted().join(),
+      )
+      for (const { id } of changed) yield* stored.invalidate(calendarSourceId(account.id, id), true)
+    }
+    yield* stored.saveCalendars(account.id, calendars)
+    calendarLists.set(account.id, calendars)
+  })
+
   const fetchCalendarList = (account: Account): Effect.Effect<RemoteCalendar[], AccountError> =>
     exclusive(
       account.id,
@@ -593,12 +610,7 @@ function accountService(
         account,
         (token) => providers.google.listCalendars(token),
         (client) => client.list,
-      ).pipe(
-        Effect.tap((calendars) => {
-          calendarLists.set(account.id, calendars)
-          return stored.saveCalendars(account.id, calendars)
-        }),
-      ),
+      ).pipe(Effect.tap((calendars) => saveCalendarList(account, calendars))),
     )
 
   // Other people's calendars the user looked up. Those not saved are gone when MyCal quits.

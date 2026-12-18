@@ -5,7 +5,9 @@ import { TestClock } from 'effect/testing'
 import { EMAIL_ICLOUD, PASSWORD_ICLOUD, icsEvent, startFakeICloud } from '../../../e2e/fake-icloud'
 import { ApiError, Offline, type StoreFailed } from '../../shared/errors'
 import type { Account, CalendarEvent, SyncStatus } from '../../shared/types'
+import { makeNotifier } from '../notifier'
 import type { Providers } from '../providers'
+import { createGoogle, GOOGLE_ENDPOINTS } from '../providers/google'
 import type { EventChanges, ProviderAdapter } from '../providers/types'
 import { openEventStore, type EventStore } from '../store/event-store'
 import { createAccountService, type AccountService } from './service'
@@ -182,6 +184,58 @@ describe('account service sync', () => {
       yield* service.fillStore(today)
       return { service, fetches: () => fetches }
     })
+
+  it.effect('updates Google default alerts for cached events without replacing explicit alerts', () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(week.start.getTime())
+      const provider = createGoogle(GOOGLE_ENDPOINTS, () => Effect.succeed({ id: 'id', secret: 'secret' }))
+      const times = { start: { dateTime: standup.start }, end: { dateTime: standup.end } }
+      const overrides = [120, 60].map((minutes) => ({ method: 'popup', minutes }))
+      const defaultReminders: { method: string; minutes: number }[] = []
+      vi.stubGlobal('fetch', async (url: string) => {
+        const path = new URL(url).pathname
+        if (path.endsWith('/token')) return Response.json({ access_token: 'token', expires_in: 3600 })
+        if (path.endsWith('/calendarList'))
+          return Response.json({ items: [{ id: 'work', summary: 'Work', defaultReminders }] })
+        return Response.json({
+          items: [
+            { ...times, id: 'default', reminders: { useDefault: true } },
+            {
+              ...times,
+              id: 'custom',
+              hangoutLink: 'https://meet.google.com/abc-defg-hij',
+              reminders: { useDefault: false, overrides },
+            },
+          ],
+        })
+      })
+      const { service } = yield* start({ google: provider }, yield* memoryStore)
+      yield* service.fillStore(today)
+      defaultReminders.push({ method: 'popup', minutes: 150 })
+      yield* service.list()
+      yield* service.fillStore(today)
+
+      const shown: string[] = []
+      const notifier = yield* makeNotifier({
+        upcoming: service.storedEvents,
+        reread: (event) => Effect.succeed(event),
+        enabled: () => true,
+        callMinutes: 1,
+        show: ({ event, minutes }) =>
+          Effect.sync(() => {
+            shown.push(`${event.id}:${minutes}`)
+          }),
+      })
+      for (const minutes of [150, 120, 60, 1]) {
+        const due = Date.parse(standup.start) - minutes * 60_000
+        yield* TestClock.setTime(due - 60_000)
+        yield* notifier.plan
+        yield* TestClock.setTime(due)
+      }
+      expect(shown).toEqual(['default:150', 'custom:120', 'custom:60', 'custom:1'])
+    }),
+  )
+
   it.effect('stores what changed and what went, without fetching everything again', () =>
     Effect.gen(function* () {
       const changed = yield* filled({ changed: [renamed, lunch], removed: [], syncToken: 'next' })
