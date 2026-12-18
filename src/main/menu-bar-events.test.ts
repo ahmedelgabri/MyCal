@@ -56,6 +56,23 @@ const menuBarHiding = (hidden: string[]): Effect.Effect<MenuBarEvents, never, Sc
   })
 
 describe('menu bar view', () => {
+  it.effect('keeps two minute digits across a whole hour and below ten minutes', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const menuBar = yield* menuBarHiding([])
+        for (const [minutes, label] of [
+          [121, '2 h 01 min'],
+          [120, '2 h 00 min'],
+          [119, '1 h 59 min'],
+          [9, '09 min'],
+        ] as const) {
+          yield* TestClock.setTime(NOW + (10 - minutes) * 60_000)
+          expect((yield* menuBar.view()).title).toBe(`holiday in ${label}`)
+        }
+      }),
+    ),
+  )
+
   it.effect('leaves out the calendars it hides, and those a request skips', () =>
     Effect.scoped(
       Effect.gen(function* () {

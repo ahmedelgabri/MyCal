@@ -14,11 +14,12 @@ export const copyKey = (event: Pick<CalendarEvent, 'uid' | 'start' | 'end'>): st
 
 const MINUTE_MS = 60_000
 
-/** How long until a start, as the menu bar says it: "in 5 min", "in 1 h", "in 2 h 15 min". */
-export function startsIn(ms: number): string {
+/** Keep both minute digits in the menu bar so the icons next to it stay put. */
+export function startsIn(ms: number, style: 'compact' | 'menuBar' = 'compact'): string {
   const minutes = Math.max(1, Math.ceil(ms / MINUTE_MS))
   const hours = Math.floor(minutes / 60)
   const rest = minutes % 60
-  if (hours === 0) return `in ${rest} min`
-  return rest === 0 ? `in ${hours} h` : `in ${hours} h ${rest} min`
+  if (rest === 0 && style === 'compact') return `in ${hours} h`
+  const digits = style === 'menuBar' ? String(rest).padStart(2, '0') : rest
+  return hours === 0 ? `in ${digits} min` : `in ${hours} h ${digits} min`
 }

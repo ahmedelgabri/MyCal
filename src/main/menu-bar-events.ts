@@ -108,7 +108,7 @@ function menuBarView(
   const today = dayAfter(now, 0)
   const next = once.find((event) => !event.allDay && startMs(event) > now && startMs(event) < today.end.getTime())
   return {
-    title: next ? `${shortTitle(next.title)} ${startsIn(startMs(next) - now)}` : '',
+    title: next ? `${shortTitle(next.title)} ${startsIn(startMs(next) - now, 'menuBar')}` : '',
     ...(next ? { next } : {}),
     days: days.filter((day) => day.items.length > 0),
   }
