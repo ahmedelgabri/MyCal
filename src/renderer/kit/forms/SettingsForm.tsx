@@ -474,7 +474,7 @@ export function SettingsForm({
             <SettingRow name="Working hours">
               <span className="flex items-center gap-1.5">
                 <TimeInput {...all} name="workStart" label="Working hours start" />
-                <span className="text-(--mc-text-2)">to</span>
+                <span className="whitespace-nowrap text-(--mc-text-2)">to</span>
                 <TimeInput {...all} name="workEnd" label="Working hours end" />
               </span>
             </SettingRow>
