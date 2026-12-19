@@ -59,6 +59,8 @@ const COPY_STRIPE_PX = 3
 interface Options {
   /** The view the calendar opens in, read from localStorage before mount so there is no second switch. */
   initialView?: ViewName
+  /** A live window can prepare for a swipe. Embedded previews already navigate to their sample dates. */
+  preparePanAtIdle?: boolean
   rememberAxisWidth?: boolean
   /** The events between two instants, from every account, with what went wrong for an account. */
   loadEvents: (start: string, end: string) => Effect.Effect<EventsResult, RequestFailed>
@@ -852,13 +854,13 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     if (ready) Effect.runSync(steering.start)
   }, [ready, steering])
   useEffect(() => {
-    if (!ready || panState.expanded || typeof requestIdleCallback === 'undefined') return
+    if (!ready || options.preparePanAtIdle !== true || panState.expanded) return
     // Keep the first paint small, but don't rebuild the grid under the first swipe or a drag.
     const idle = requestIdleCallback(() => {
       if (!panState.expanded && !isUserScroll()) run(panning.show(panning.focus()))
     })
     return () => cancelIdleCallback(idle)
-  }, [ready, panState, panning])
+  }, [ready, options.preparePanAtIdle, panState, panning])
   useImperativeHandle(handle, () => steering.handle, [steering])
   // The pointer can come up anywhere: a drag may end outside the calendar.
   useScoped(

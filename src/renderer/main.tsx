@@ -410,6 +410,7 @@ const loadedRange = keptAtom<{ events: CalendarEvent[]; start: Date; end: Date }
 const viewRef = createRef<CalendarHandle>()
 const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   initialView,
+  preparePanAtIdle: true,
   loadEvents: (start, end) =>
     calendar
       .events(start, end)
