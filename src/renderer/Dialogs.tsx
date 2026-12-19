@@ -2,8 +2,9 @@ import { Effect } from 'effect'
 
 type Impl = typeof import('./dialogs-impl')
 
-// Load dialog forms, pickers and Base UI overlay primitives only when a dialog is actually opened.
+// Keep forms and pickers out of the first paint. An early click can use the same import before idle.
 const load = Effect.tryPromise(async () => import('./dialogs-impl')).pipe(Effect.orDie)
+export const preloadDialogs = Effect.asVoid(load)
 
 const defer =
   <K extends keyof Impl>(name: K) =>

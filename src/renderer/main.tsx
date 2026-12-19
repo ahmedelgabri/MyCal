@@ -25,6 +25,7 @@ import {
   openImportDialog,
   openICloudSetup,
   openMacRemovalNotice,
+  preloadDialogs,
 } from './Dialogs'
 import { listen, nextFrame, promised, reported, run } from './dom-effects'
 import { canDelete, isChangedBlock } from './editing'
@@ -951,6 +952,11 @@ run(
   Effect.gen(function* () {
     yield* Effect.forkChild(nextFrame.pipe(Effect.andThen(Effect.sync(() => applyToMainProcess()))))
     yield* initialLoadCalendars
+    requestIdleCallback(() => {
+      // Chromium spends a frame initializing the first native date field, even on a detached input.
+      document.createElement('input').type = 'date'
+      run(preloadDialogs)
+    })
     // MyCal was opened with a file: the calendars it can go to are known now.
     yield* Effect.forkDetach(importing(calendar.takeImportFile()))
     // After a reload of the window, the main process already knows whether the accounts answer.

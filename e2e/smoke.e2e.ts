@@ -9,7 +9,7 @@ test('shows events from a signed-in Google account', async ({ page }) => {
   await expect(calendarEvents(page, 'Lunch')).toBeVisible()
 })
 
-test('keeps commands in the View menu and New event on the toolbar', async ({ app, page }) => {
+test('keeps commands in the View menu but not on the toolbar', async ({ app, page }) => {
   await signIn(page)
   await expect(page.getByRole('button', { name: 'Command menu' })).toHaveCount(0)
   await clickMenuItem(app, 'command-menu')
@@ -17,8 +17,28 @@ test('keeps commands in the View menu and New event on the toolbar', async ({ ap
   await expect(commands).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(commands).toBeHidden()
+})
+
+test('animates the first New event dialog after startup', async ({ page }) => {
+  await signIn(page)
+  await page.reload()
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
+  const motion = await page.evaluateHandle(() => {
+    const state = { started: false }
+    document.addEventListener('transitionrun', (event) => {
+      if (
+        event.propertyName === 'transform' &&
+        event.target instanceof HTMLElement &&
+        event.target.matches('[data-dialog]')
+      ) {
+        state.started = true
+      }
+    })
+    return state
+  })
   await page.getByRole('button', { name: 'New event' }).click()
   await expect(page.getByRole('dialog', { name: 'New event' })).toBeVisible()
+  await expect.poll(async () => motion.evaluate((state) => state.started)).toBe(true)
 })
 
 test('reopens after closing to the menu bar with saved window bounds', async ({ app, launchApp, page }) => {
