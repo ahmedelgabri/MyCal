@@ -6,7 +6,7 @@ import { isoWeek } from '../../dates'
 import { run } from '../../dom-effects'
 import { displayKey, resolveShortcuts, type ShortcutAction } from '../../shortcut-keys'
 import { Button } from '../Button'
-import { Glass, Plus, UpDown } from '../icons'
+import { Plus, UpDown } from '../icons'
 import type { MenuButton as MenuButtonType } from '../Menu'
 
 type LoadedMenuButton = typeof MenuButtonType
@@ -89,7 +89,6 @@ export interface TopBarProps {
   onPrevious: () => void
   onNext: () => void
   onView: (view: ViewName) => void
-  onCommandMenu: () => void
   onNewEvent: () => void
 }
 
@@ -191,14 +190,6 @@ export function TopBar({
           <UpDown />
         </LazyMenuButton>
         <div className="toolbar-actions">
-          <Button
-            aria-label={preview ? 'Command menu ⌘K' : 'Command menu'}
-            title={hint('Command menu', 'commandMenu')}
-            onClick={on.onCommandMenu}
-          >
-            <Glass />
-            {keys.commandMenu !== '' && <span>{displayKey(keys.commandMenu)}</span>}
-          </Button>
           <Button look="primary" aria-label="New event" title="New event" onClick={on.onNewEvent}>
             <Plus />
             <span>Event</span>

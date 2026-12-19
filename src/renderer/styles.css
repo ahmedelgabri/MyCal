@@ -351,12 +351,6 @@ button.sync-status:hover {
   font-weight: 500;
 }
 
-.toolbar-actions span {
-  max-width: 7em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* The sidebar and window buttons can leave less room than the window width suggests. */
 @container (width < 700px) {
   .title {

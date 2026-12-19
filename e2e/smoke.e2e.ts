@@ -9,9 +9,10 @@ test('shows events from a signed-in Google account', async ({ page }) => {
   await expect(calendarEvents(page, 'Lunch')).toBeVisible()
 })
 
-test('opens commands and the new event editor from the toolbar', async ({ page }) => {
+test('keeps commands in the View menu and New event on the toolbar', async ({ app, page }) => {
   await signIn(page)
-  await page.getByRole('button', { name: 'Command menu' }).click()
+  await expect(page.getByRole('button', { name: 'Command menu' })).toHaveCount(0)
+  await clickMenuItem(app, 'command-menu')
   const commands = page.getByRole('dialog', { name: 'Command menu' })
   await expect(commands).toBeVisible()
   await page.keyboard.press('Escape')

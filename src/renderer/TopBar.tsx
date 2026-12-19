@@ -8,10 +8,7 @@ import type { SettingsStore } from './settings'
 
 export type { ShownDates } from './kit/window/TopBar'
 
-export interface TopBarProps extends Pick<
-  ViewProps,
-  'onToday' | 'onPrevious' | 'onNext' | 'onView' | 'onCommandMenu' | 'onNewEvent'
-> {
+export interface TopBarProps extends Pick<ViewProps, 'onToday' | 'onPrevious' | 'onNext' | 'onView' | 'onNewEvent'> {
   dates: Atom.Atom<ShownDates | null>
   settings: SettingsStore
   narrow: boolean

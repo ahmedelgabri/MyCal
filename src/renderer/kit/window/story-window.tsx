@@ -68,7 +68,6 @@ export interface WindowControls extends Pick<
   handle: RefObject<CalendarHandle | null>
   onPreview: (event: CalendarEvent) => void
   onBlock: (event: CalendarEvent) => void
-  onCommandMenu: () => void
   onNewEvent: (day: Date) => void
 }
 
@@ -202,7 +201,6 @@ function Bar({ calendar, narrow = false }: { calendar: StoryCalendar; narrow?: b
       onPrevious={() => handle.current?.prev()}
       onNext={() => handle.current?.next()}
       onView={(view) => handle.current?.changeView(view)}
-      onCommandMenu={controls?.onCommandMenu ?? nothing}
       onNewEvent={() => controls?.onNewEvent(shown?.current ?? new Date())}
       preview={Boolean(controls)}
     />

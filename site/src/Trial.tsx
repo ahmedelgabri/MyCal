@@ -134,7 +134,6 @@ export function Trial(): JSX.Element {
     onSelect: create,
     onPreview: (event) => setPanel({ kind: 'meeting', event }),
     onBlock: (event) => setPanel({ kind: 'block', event }),
-    onCommandMenu: () => setPanel({ kind: 'commands' }),
     onNewEvent: (day) => create(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 11), null, false),
   }
   const actions = (event: CalendarEvent): PopoverAction[] => {
@@ -154,7 +153,7 @@ export function Trial(): JSX.Element {
       onKeyDown={(e) => {
         if (kind === 'closed' && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
           e.preventDefault()
-          controls.onCommandMenu()
+          setPanel({ kind: 'commands' })
         }
       }}
     >

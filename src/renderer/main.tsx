@@ -571,7 +571,6 @@ flushSync(() => {
           onView: (name) => {
             view.changeView(name)
           },
-          onCommandMenu: showCommands,
           onNewEvent: () => newEvent(new Date()),
         }}
       />

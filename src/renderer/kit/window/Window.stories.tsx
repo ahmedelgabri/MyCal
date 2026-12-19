@@ -19,7 +19,6 @@ const ON = {
   onPrevious: nothing,
   onNext: nothing,
   onView: nothing,
-  onCommandMenu: nothing,
   onNewEvent: nothing,
 }
 
