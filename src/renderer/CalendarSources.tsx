@@ -19,7 +19,7 @@ export type CalendarSourcesProps = Omit<
 export function PersonSearch({ onLookUpPerson }: Pick<CalendarSourcesProps, 'onLookUpPerson'>): JSX.Element | null {
   const google = useAtomValue(hasGoogle)
   const [query, setQuery] = useState('')
-  const suggestions = usePeopleSuggestions(query)
+  const suggestions = usePeopleSuggestions(query) ?? []
   // A person's calendar is read through a Google account, so without one there is nobody to look up.
   if (!google) return null
   return <PersonSearchView suggestions={suggestions} onQuery={setQuery} onLookUpPerson={onLookUpPerson} />

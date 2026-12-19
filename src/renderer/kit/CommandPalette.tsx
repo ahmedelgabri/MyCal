@@ -55,6 +55,7 @@ export function CommandPalette<Item extends PaletteItem>({
   onBack,
   people = true,
   placeholder,
+  pending = false,
 }: {
   query: string
   onQuery: (query: string) => void
@@ -68,6 +69,7 @@ export function CommandPalette<Item extends PaletteItem>({
   /** Whether people can be found here; without a Google account they cannot, and the menu says nothing of them. */
   people?: boolean
   placeholder?: string
+  pending?: boolean
 }): JSX.Element {
   return (
     <Dialog title="Command menu" hideTitle width="command" place="top" flush onClose={onClose}>
@@ -104,15 +106,17 @@ export function CommandPalette<Item extends PaletteItem>({
           items.findIndex((item) => item.checked === true),
         )}
         onPick={onPick}
-        empty={(typed) => (
-          <>
-            <strong className="block font-medium text-(--mc-text)">Nothing matches “{typed}”.</strong>
-            {step === undefined &&
-              (people
-                ? 'Try a date such as “next friday”, a view, or a person’s mail address.'
-                : 'Try a date such as “next friday”, or a view.')}
-          </>
-        )}
+        empty={(typed) =>
+          pending ? null : (
+            <>
+              <strong className="block font-medium text-(--mc-text)">Nothing matches “{typed}”.</strong>
+              {step === undefined &&
+                (people
+                  ? 'Try a date such as “next friday”, a view, or a person’s mail address.'
+                  : 'Try a date such as “next friday”, or a view.')}
+            </>
+          )
+        }
         footer={
           <div className="flex shrink-0 items-center gap-4 border-t border-(--mc-line) px-4 py-2 text-xs text-(--mc-text-3)">
             <Hint

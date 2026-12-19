@@ -1,6 +1,8 @@
 import { Effect } from 'effect'
 import { useState } from 'react'
 
+import { eventSearch } from '../shared/event-search'
+import { matchingPeople } from '../shared/search'
 import type { CalendarEvent, Contact, PlaceSuggestion, RoomSuggestion } from '../shared/types'
 import { calendar, type RequestFailed } from './calendar-api'
 import { useScoped } from './dom-effects'
@@ -12,45 +14,55 @@ const searchContacts = (text: string): Effect.Effect<Contact[], RequestFailed> =
   text.trim() === '' ? Effect.succeed([]) : calendar.searchContacts(text)
 
 /** What `search` answers for the query, kept up to date as the query changes. */
-function useSearch<Q, T, E>(search: (query: Q) => Effect.Effect<T[], E>, query: Q): T[] {
+function useSearch<Q, T, E>(
+  search: (query: Q) => Effect.Effect<T[], E>,
+  query: Q,
+  refine?: (answer: T[], query: Q) => T[],
+): T[] | undefined {
   const [found, setFound] = useState<{ query: Q; answer: T[] }>()
   // A newer query ends the search for the older one, so a late answer for text typed over is never shown.
   useScoped(
     () =>
       search(query).pipe(
+        // A failed search is finished, with no suggestions.
+        Effect.orElseSucceed((): T[] => []),
         Effect.flatMap((answer) =>
           Effect.sync(() => {
             setFound({ query, answer })
           }),
         ),
-        // A search that fails suggests nothing; the field works without suggestions.
-        Effect.ignore,
       ),
     [search, query],
   )
-  // An old result must not remain selectable while the new query is in flight.
-  return found && found.query === query ? found.answer : []
+  if (found && found.query === query) return found.answer
+  // While the full search runs, keep only rows that also match the new text.
+  const kept = found && refine?.(found.answer, query)
+  return kept && kept.length > 0 ? kept : undefined
 }
 
 /**
  * People whose name or mail address has the text, from the contacts MyCal may read. Empty while guest
  * suggestions are off in Settings.
  */
-export const useContactSuggestions = (text: string): Contact[] => useSearch(searchContacts, text)
+export const useContactSuggestions = (text: string): Contact[] => useSearch(searchContacts, text) ?? []
 
-// The query's scope closes on the next keystroke, before a pending lookup reaches the main process.
-const afterTyping =
-  <T>(search: (text: string) => Effect.Effect<T[], RequestFailed>) =>
-  (text: string): Effect.Effect<T[], RequestFailed> =>
-    text.trim() === '' ? Effect.succeed([]) : Effect.delay(search(text), '80 millis')
+// Only people need a pause: checking access to their calendars can ask Google.
+const searchPeople = (text: string): Effect.Effect<Contact[], RequestFailed> =>
+  text === '' ? Effect.succeed([]) : Effect.delay(calendar.searchPeople(text), '80 millis')
 
-const searchPeople = afterTyping(calendar.searchPeople)
-const searchEvents = afterTyping(calendar.searchEvents)
+const findEvents = (text: string): Effect.Effect<CalendarEvent[], RequestFailed> =>
+  text === '' ? Effect.succeed([]) : calendar.searchEvents(text)
 
 /** People that match the text whose calendar MyCal can show: suggestions to look up another person. */
-export const usePeopleSuggestions = (text: string): Contact[] => useSearch(searchPeople, text)
+export function usePeopleSuggestions(text: string): Contact[] | undefined {
+  const found = useSearch(searchPeople, text.trim(), matchingPeople)
+  return text.trim() === '' ? [] : found
+}
 
-export const useEventSuggestions = (text: string): CalendarEvent[] => useSearch(searchEvents, text)
+export function useEventSuggestions(text: string, now: Date): CalendarEvent[] | undefined {
+  const found = useSearch(findEvents, text.trim(), (events, query) => eventSearch(events)(query, now.getTime()))
+  return text.trim() === '' ? [] : found
+}
 
 type LocationSuggestion = PlaceSuggestion | RoomSuggestion
 
@@ -66,4 +78,4 @@ const searchLocations = Effect.fn('suggestions.locations')(function* (
 })
 
 export const useLocationSuggestions = (query: LocationQuery | null): LocationSuggestion[] =>
-  useSearch(searchLocations, query)
+  useSearch(searchLocations, query) ?? []

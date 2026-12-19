@@ -82,7 +82,7 @@ function CommandMenu({
   const [step, setStep] = useState<{ command: Command; typed: string } | null>(null)
   const search = step === null ? query : ''
   const people = usePeopleSuggestions(context.people ? search : '')
-  const events = useEventSuggestions(search)
+  const events = useEventSuggestions(search, context.now)
   const { use24Hour } = settings.store.get()
   const settingCommands = useSettingCommands(settings.store, settings.accountActions)
   return (
@@ -93,12 +93,13 @@ function CommandMenu({
         step === null
           ? [
               ...commandsFor(query, context, people, settingCommands).map(itemOf),
-              ...events.map((event) => eventItem(event, context, use24Hour)),
+              ...(events ?? []).map((event) => eventItem(event, context, use24Hour)),
             ]
           : valuesOf(step.command, query)
       }
       step={step?.command.label}
       people={context.people}
+      pending={events === undefined || people === undefined}
       placeholder={
         context.people
           ? 'Search events, commands, settings, people, or dates'

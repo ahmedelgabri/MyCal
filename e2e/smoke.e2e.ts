@@ -56,6 +56,22 @@ test('finds an event on a hidden calendar and opens its day without showing the 
   await expect(page.locator(`#calendar [data-date="${day(0)}"]`).first()).toBeInViewport()
 })
 
+test('keeps a matching event in the menu as the search narrows', async ({ app, page }) => {
+  await signIn(page)
+  await expect(calendarEvents(page, 'Lunch')).toBeVisible()
+  await clickMenuItem(app, 'command-menu')
+  const input = page.getByRole('combobox', { name: 'Command', exact: true })
+  await input.fill('lun')
+  const lunch = page.getByRole('option', { name: /Lunch/u })
+  await expect(lunch).toBeVisible()
+  const row = await lunch.elementHandle()
+  await input.pressSequentially('ch')
+  expect(await row.evaluate((element) => element.isConnected)).toBe(true)
+  await input.fill('standup')
+  await expect(lunch).toHaveCount(0)
+  await expect(page.getByRole('option', { selected: true })).toContainText('Standup')
+})
+
 test('matches typos in commands, settings and their values without losing date navigation', async ({ app, page }) => {
   await clickMenuItem(app, 'command-menu')
   const input = page.getByRole('combobox', { name: 'Command', exact: true })

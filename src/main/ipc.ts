@@ -22,7 +22,8 @@ import { REQUEST_ARGS, type Answer, type BlockOrigin, type CalendarApi, type Req
 import { channels } from '../shared/channels'
 import type { CommandCalendar } from '../shared/commands'
 import { type BlockFailed, DesktopFailed, InvalidInput, NotSupported, sendable, StoreFailed } from '../shared/errors'
-import { ranked } from '../shared/search'
+import { eventSearch } from '../shared/event-search'
+import { matchingPeople } from '../shared/search'
 import { canMoveBetween, isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
 import { counted } from '../shared/text'
 import type {
@@ -56,7 +57,6 @@ import { debugReport, type ProblemLog } from './debug-info'
 import { isOldLink } from './engine/migrate'
 import { hashOf } from './engine/tag'
 import { openedLink } from './event-links'
-import { searchEvents } from './event-search'
 import { importOf, openedFile, readImportFile, takeOpenedFile } from './import-files'
 import { mainLayer } from './layers'
 import { occurrenceId, type HelperError } from './macos/eventkit'
@@ -298,8 +298,9 @@ export function prepareIpc(
 
     const heldEvents = Context.get(services, HeldEvents)
     // Share one local read across keystrokes, never across a change to the calendars.
-    const [searchable, invalidateSearch] = yield* Effect.cachedInvalidateWithTTL(heldEvents('all'), (exit) =>
-      Exit.isSuccess(exit) ? '30 seconds' : 0,
+    const [searchable, invalidateSearch] = yield* Effect.cachedInvalidateWithTTL(
+      heldEvents('all').pipe(Effect.map(eventSearch)),
+      (exit) => (Exit.isSuccess(exit) ? '30 seconds' : 0),
     )
     const refreshLocalViews = (): void => {
       background(invalidateSearch)
@@ -685,7 +686,8 @@ export function prepareIpc(
     handle('searchEvents', (text: string) =>
       Effect.gen(function* () {
         if (!text.trim()) return []
-        return searchEvents(yield* searchable, text, yield* Clock.currentTimeMillis)
+        const search = yield* searchable
+        return search(text, yield* Clock.currentTimeMillis)
       }),
     )
     handle('searchContacts', (text: string) =>
@@ -706,12 +708,7 @@ export function prepareIpc(
     handle('searchPeople', (text: string) =>
       Effect.gen(function* () {
         if (!text.trim()) return []
-        const found = ranked(
-          text,
-          yield* eventStore.people(),
-          (person) => person.name ?? person.email,
-          (person) => person.email,
-        ).slice(0, PEOPLE_ASKED)
+        const found = matchingPeople(yield* eventStore.people(), text).slice(0, PEOPLE_ASKED)
         const seeable = yield* accounts.seeablePeople(found.map((contact) => contact.email))
         return found.filter((contact) => seeable.has(contact.email.toLowerCase())).slice(0, MAX_SUGGESTIONS)
       }),
