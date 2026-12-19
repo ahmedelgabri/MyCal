@@ -43,6 +43,11 @@ export const nextFrame = Effect.callback<null>((resume) => {
   })
 })
 
+export const whenIdle = Effect.callback<void>((resume) => {
+  const idle = requestIdleCallback(() => resume(Effect.void))
+  return Effect.sync(() => cancelIdleCallback(idle))
+})
+
 /** The events of the window, the document and their elements, by name. */
 type DomEvents = WindowEventMap & DocumentEventMap & HTMLElementEventMap
 

@@ -12,17 +12,7 @@ import formaTheme from '@fullcalendar/react/themes/forma'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
 import { Deferred, Effect } from 'effect'
 import type { Atom } from 'effect/reactivity'
-import {
-  memo,
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useReducer,
-  useRef,
-  useState,
-  type JSX,
-  type Ref,
-} from 'react'
+import { memo, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type JSX, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 
 import { startMs } from '../shared/event-time'
@@ -32,7 +22,7 @@ import type { RequestFailed } from './calendar-api'
 import { createEventFeed } from './calendar-events'
 import { safeColor } from './colors'
 import { daySpan, formatTime, formatWeekday, startOfDay } from './dates'
-import { listen, nextFrame, run, useLatestRun, useScoped, narrowWindow } from './dom-effects'
+import { listen, nextFrame, reported, run, useLatestRun, useScoped, narrowWindow, whenIdle } from './dom-effects'
 import { EVENT_KIND_LABELS, fieldsOf, localDate, movedFields, shiftedByDays, slotStart } from './editing'
 import { occurrenceKey, type Stacked } from './event-copies'
 import { onlyGuestDeclined } from './event-placement'
@@ -853,13 +843,15 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
   useLayoutEffect(() => {
     if (ready) Effect.runSync(steering.start)
   }, [ready, steering])
-  useEffect(() => {
-    if (!ready || options.preparePanAtIdle !== true || panState.expanded) return
-    // Keep the first paint small, but don't rebuild the grid under the first swipe or a drag.
-    const idle = requestIdleCallback(() => {
-      if (!panState.expanded && !isUserScroll()) run(panning.show(panning.focus()))
-    })
-    return () => cancelIdleCallback(idle)
+  useScoped(() => {
+    if (!ready || options.preparePanAtIdle !== true || panState.expanded) return Effect.void
+    return reported(
+      Effect.gen(function* () {
+        yield* whenIdle
+        // Navigation can expand the grid while we wait. Never move it under a swipe or a drag.
+        if (!panState.expanded && !isUserScroll()) yield* panning.show(panning.focus())
+      }),
+    )
   }, [ready, options.preparePanAtIdle, panState, panning])
   useImperativeHandle(handle, () => steering.handle, [steering])
   // The pointer can come up anywhere: a drag may end outside the calendar.

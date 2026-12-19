@@ -8,7 +8,8 @@ import { drawDockIcon, ICONS } from './app-icon'
 import { calendar } from './calendar-api'
 import { CalendarView } from './calendar-view'
 import { AddAccount, CalendarSources, PersonSearch, type CalendarSourcesProps } from './CalendarSources'
-import { listen, useScoped, mediaMatches, clock, narrowWindow, nextFrame, reported } from './dom-effects'
+import { preloadDialogs } from './Dialogs'
+import { listen, useScoped, mediaMatches, clock, narrowWindow, nextFrame, reported, whenIdle } from './dom-effects'
 import { Toast, ToastButton } from './kit/Notice'
 import { SidebarMode } from './kit/window/Agenda'
 import { useSidebarLayout } from './kit/window/Sidebar'
@@ -238,6 +239,18 @@ export function App(props: Props): JSX.Element {
   const sidebarHidden = all.sidebarHidden || narrow
   useLook(all)
   useDockIcon(all)
+  useScoped(
+    () =>
+      reported(
+        Effect.gen(function* () {
+          yield* whenIdle
+          // Chromium spends a frame initializing the first native date field, even on a detached input.
+          document.createElement('input').type = 'date'
+          yield* preloadDialogs
+        }),
+      ),
+    [],
+  )
   const [peeking, setPeeking] = useAtom(sidebarPeeking)
   const right = sidebarSide === 'right'
   const classes = [
