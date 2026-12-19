@@ -4,6 +4,7 @@ import path from 'node:path'
 
 import {
   Cause,
+  Clock,
   Context,
   Deferred,
   Effect,
@@ -21,6 +22,7 @@ import { REQUEST_ARGS, type Answer, type BlockOrigin, type CalendarApi, type Req
 import { channels } from '../shared/channels'
 import type { CommandCalendar } from '../shared/commands'
 import { type BlockFailed, DesktopFailed, InvalidInput, NotSupported, sendable, StoreFailed } from '../shared/errors'
+import { ranked } from '../shared/search'
 import { canMoveBetween, isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
 import { counted } from '../shared/text'
 import type {
@@ -54,6 +56,7 @@ import { debugReport, type ProblemLog } from './debug-info'
 import { isOldLink } from './engine/migrate'
 import { hashOf } from './engine/tag'
 import { openedLink } from './event-links'
+import { searchEvents } from './event-search'
 import { importOf, openedFile, readImportFile, takeOpenedFile } from './import-files'
 import { mainLayer } from './layers'
 import { occurrenceId, type HelperError } from './macos/eventkit'
@@ -293,7 +296,13 @@ export function prepareIpc(
       runtime.runFork(reported(effect))
     }
 
+    const heldEvents = Context.get(services, HeldEvents)
+    // Share one local read across keystrokes, never across a change to the calendars.
+    const [searchable, invalidateSearch] = yield* Effect.cachedInvalidateWithTTL(heldEvents('all'), (exit) =>
+      Exit.isSuccess(exit) ? '30 seconds' : 0,
+    )
     const refreshLocalViews = (): void => {
+      background(invalidateSearch)
       background(alerts.replan)
       background(menuBarEvents.refresh)
     }
@@ -304,6 +313,7 @@ export function prepareIpc(
       refreshLocalViews()
     })
     signals.on('accountsChanged', () => {
+      background(invalidateSearch)
       send(channels.onAccountsChanged)
     })
     // The count of blocks that keep failing goes with every status; the sync line shows it while the accounts answer.
@@ -322,6 +332,7 @@ export function prepareIpc(
       if (status.state === 'ok') background(writes.drain)
     })
     signals.on('feedsChanged', () => {
+      background(invalidateSearch)
       send(channels.onFeedsChanged)
     })
     signals.on('notice', notice)
@@ -671,6 +682,12 @@ export function prepareIpc(
     // Read when asked for and never stored by the main process: the window keeps it with the sky's setting.
     handle('macPlace', (shouldAsk: boolean) => mac.place(shouldAsk))
     handle('openLocationPrivacySettings', () => desktop.open(MAC_LOCATION_SETTINGS))
+    handle('searchEvents', (text: string) =>
+      Effect.gen(function* () {
+        if (!text.trim()) return []
+        return searchEvents(yield* searchable, text, yield* Clock.currentTimeMillis)
+      }),
+    )
     handle('searchContacts', (text: string) =>
       Effect.gen(function* () {
         const fromAccounts = yield* accounts.searchContacts(text)
@@ -688,7 +705,13 @@ export function prepareIpc(
     // this Mac never leave it. More are asked about than shown, as many may have no calendar to see.
     handle('searchPeople', (text: string) =>
       Effect.gen(function* () {
-        const found = yield* accounts.searchContacts(text, PEOPLE_ASKED)
+        if (!text.trim()) return []
+        const found = ranked(
+          text,
+          yield* eventStore.people(),
+          (person) => person.name ?? person.email,
+          (person) => person.email,
+        ).slice(0, PEOPLE_ASKED)
         const seeable = yield* accounts.seeablePeople(found.map((contact) => contact.email))
         return found.filter((contact) => seeable.has(contact.email.toLowerCase())).slice(0, MAX_SUGGESTIONS)
       }),
@@ -967,7 +990,7 @@ export function prepareIpc(
     const commands = yield* serveCommands({
       socket: path.join(app.getPath('userData'), 'mycal.sock'),
       calendarsFile: path.join(app.getPath('userData'), 'calendars.json'),
-      heldEvents: Context.get(services, HeldEvents),
+      heldEvents,
       menuBar: menuBarEvents.view,
       refresh: catchUp,
       open: (link) => {

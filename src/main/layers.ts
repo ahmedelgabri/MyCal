@@ -4,7 +4,7 @@
  */
 import path from 'node:path'
 
-import { Effect, Layer, Match, Option, Schema } from 'effect'
+import { Clock, Effect, Layer, Match, Option, Schema } from 'effect'
 import { app, safeStorage } from 'electron'
 
 import { KeychainFailed, type DesktopFailed, type StoreFailed } from '../shared/errors'
@@ -12,7 +12,7 @@ import { startMs } from '../shared/event-time'
 import { isFeedSource, isICloudSource, isMacSource } from '../shared/sources'
 import { hasText } from '../shared/text'
 import { MacAccessSchema, type CalendarEvent, type GoogleClient } from '../shared/types'
-import { createAccountService, type AccountFailure, type AccountService } from './accounts/service'
+import { createAccountService, retainedRange, type AccountFailure, type AccountService } from './accounts/service'
 import { createAccountStore, type Codec } from './accounts/store'
 import { makeAlerts } from './alerts'
 import { createBlockService, type BlockService, type Writer } from './block-service'
@@ -375,10 +375,12 @@ const heldEventsReader = Effect.gen(function* () {
   const writes = yield* Writes
   const links = yield* BlockLinks
   const engine = yield* Engine
-  return (range: TimeRange): Effect.Effect<CalendarEvent[], StoreFailed> =>
+  return (range: TimeRange | 'all'): Effect.Effect<CalendarEvent[], StoreFailed> =>
     Effect.gen(function* () {
+      // Feed and Mac recurrences can run forever. Expand those over the same months we sync for accounts.
+      const expand = range === 'all' ? retainedRange(new Date(yield* Clock.currentTimeMillis)) : range
       const [stored, { events: onMac }, { events: fromFeeds }] = yield* Effect.all(
-        [accounts.storedEvents(range), mac.events(range), feeds.events(range)],
+        [accounts.storedEvents(range), mac.events(expand), feeds.events(expand)],
         { concurrency: 'unbounded' },
       )
       return yield* asShown(writes, links, engine, [...stored, ...onMac, ...fromFeeds])

@@ -694,8 +694,8 @@ function createSteering({
         }
         const area = el()?.getBoundingClientRect() ?? new DOMRect()
         const fallback = new DOMRect(area.x + area.width / 2, area.y, 0, 0)
-        // Year view draws dots, not event elements, so return immediately instead of polling for 3 seconds.
-        if (calendar().view.type === YEAR_VIEW) return Effect.succeed(fallback)
+        // Neither year view nor a hidden calendar has an event element to wait for.
+        if (calendar().view.type === YEAR_VIEW || !options.isVisible(event.sourceId)) return Effect.succeed(fallback)
         const drawnAt = (): DOMRect | null => {
           const box = eventElements.get(occurrenceKey(event))
           const rect = box?.isConnected === true ? box.getBoundingClientRect() : null
@@ -703,7 +703,7 @@ function createSteering({
           return rect && rect.height > 0 && middle > area.left && middle < area.right ? rect : null
         }
         // The events of a day not looked at before are drawn a moment after the day itself: look again at
-        // each frame, and give up on one that is not drawn, as for a hidden calendar.
+        // each frame, and give up on one that is not drawn.
         return Effect.sync(drawnAt).pipe(
           Effect.flatMap((rect) => (rect ? Effect.succeed(rect) : nextFrame.pipe(Effect.andThen(Effect.fail(rect))))),
           Effect.eventually,

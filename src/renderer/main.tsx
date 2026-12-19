@@ -199,6 +199,10 @@ function showCommands(): void {
             importFile: () => {
               run(chooseAndImport())
             },
+            colorOf: sources.colorOf,
+            showEvent: (event) => {
+              run(showEvent(event))
+            },
             showPerson: (address) => {
               run(lookUpPerson(address, false))
             },

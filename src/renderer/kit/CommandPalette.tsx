@@ -54,6 +54,7 @@ export function CommandPalette<Item extends PaletteItem>({
   step,
   onBack,
   people = true,
+  placeholder,
 }: {
   query: string
   onQuery: (query: string) => void
@@ -66,6 +67,7 @@ export function CommandPalette<Item extends PaletteItem>({
   onBack?: () => void
   /** Whether people can be found here; without a Google account they cannot, and the menu says nothing of them. */
   people?: boolean
+  placeholder?: string
 }): JSX.Element {
   return (
     <Dialog title="Command menu" hideTitle width="command" place="top" flush onClose={onClose}>
@@ -74,9 +76,10 @@ export function CommandPalette<Item extends PaletteItem>({
         key={step ?? ''}
         placeholder={
           step === undefined
-            ? people
-              ? 'Go to a date, find a person, or search for a command'
-              : 'Go to a date or search for a command'
+            ? (placeholder ??
+              (people
+                ? 'Go to a date, find a person, or search for a command'
+                : 'Go to a date or search for a command'))
             : 'Pick a value'
         }
         inputLabel="Command"

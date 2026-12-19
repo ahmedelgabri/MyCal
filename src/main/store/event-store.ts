@@ -31,7 +31,7 @@ export interface EventStore {
    */
   readAny: (sourceId: string, range: TimeRange) => StoreEffect<{ events: CalendarEvent[]; fetchedAt: number | null }>
   /** Whatever is stored for any of the given calendars in the range, in one query. */
-  readAnyMany: (sourceIds: readonly string[], range: TimeRange) => StoreEffect<CalendarEvent[]>
+  readAnyMany: (sourceIds: readonly string[], range: TimeRange | 'all') => StoreEffect<CalendarEvent[]>
   /** Replaces what is held for the range with a fresh fetch. Returns true if that changed any event. */
   write: (
     sourceId: string,
@@ -80,6 +80,8 @@ export interface EventStore {
   contactsFetchedAt: (accountId: string) => StoreEffect<number | null>
   /** Contacts of any account whose name or address has the text, those that start with it first. */
   searchContacts: (text: string, limit: number) => StoreEffect<Contact[]>
+  /** Distinct addresses for fuzzy search, before filtering by calendar access. */
+  people: () => StoreEffect<Contact[]>
   /** Forget an account's contacts and permission when it signs in without access. */
   clearContacts: (accountId: string) => StoreEffect<void>
   /** Locations of the user's events that have the text, those that start with it and are used most first. */
@@ -319,7 +321,12 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
   const calendarsRow = readOne('a calendar list', CalendarsRow, 'calendars')
   const queuedRows = readEach('a change waiting to be sent', QueuedRow)
   const fetchedAtRow = readOne('when contacts were read', FetchedAtRow, 'contact_access')
+  // Grouped by address, so a row has no one rowid: an unreadable contact is only left out.
   const contactRows = readEach('a contact', ContactRow)
+  const contactsOf = (rows: readonly unknown[]): Effect.Effect<Contact[], SqlError> =>
+    contactRows(rows).pipe(
+      Effect.map((read) => read.map(({ email, name }): Contact => (name === '' ? { email } : { email, name }))),
+    )
   const locationRows = readEach('a location', LocationRow)
   const feedRows = readEach('a calendar from a link', FeedRowSchema)
   const textRow = readOne('the text of a calendar from a link', TextRow)
@@ -434,9 +441,10 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
 
     readAnyMany: (sourceIds, range) => {
       if (sourceIds.length === 0) return Effect.succeed([])
-      const within = span(range)
+      const during =
+        range === 'all' ? sql`` : sql`AND start_ms < ${range.end.getTime()} AND end_ms > ${range.start.getTime()}`
       return stored(
-        sql`SELECT rowid, data AS event FROM events WHERE source_id IN ${sql.in(sourceIds)} AND start_ms < ${within.end} AND end_ms > ${within.start}
+        sql`SELECT rowid, data AS event FROM events WHERE source_id IN ${sql.in(sourceIds)} ${during}
             ORDER BY start_ms, id`.pipe(
           Effect.flatMap(eventRows),
           Effect.map((rows) => rows.map((row) => row.event)),
@@ -596,13 +604,16 @@ function storeOn(sql: SqlClient.SqlClient, failed: (error: unknown) => StoreFail
             GROUP BY email
             ORDER BY (MAX(name) LIKE ${starts} ESCAPE '\\' OR email LIKE ${starts} ESCAPE '\\') DESC,
               MAX(name) = '', MAX(name), email
-            LIMIT ${limit}`.pipe(
-          // Grouped by address, so a row has no one rowid: an unreadable contact is only left out.
-          Effect.flatMap(contactRows),
-          Effect.map((rows) => rows.map(({ email, name }): Contact => (name === '' ? { email } : { email, name }))),
-        ),
+            LIMIT ${limit}`.pipe(Effect.flatMap(contactsOf)),
       )
     },
+
+    people: () =>
+      stored(
+        sql`SELECT email, MAX(name) AS name FROM contacts GROUP BY email ORDER BY MAX(name), email`.pipe(
+          Effect.flatMap(contactsOf),
+        ),
+      ),
 
     searchLocations: (text, limit) => {
       const has = `%${likeText(text)}%`

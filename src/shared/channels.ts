@@ -34,6 +34,7 @@ export const channels = {
   setFeedRefreshMinutes: 'feeds:set-refresh',
   searchContacts: 'contacts:search',
   searchPeople: 'people:search',
+  searchEvents: 'events:search',
   searchPlaces: 'places:search',
   searchRooms: 'rooms:search',
   requestMacContacts: 'contacts:request-mac',

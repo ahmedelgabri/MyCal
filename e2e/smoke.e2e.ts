@@ -1,7 +1,19 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
-import { calendarEvents, clickMenuItem, copied, expect, ON_PURPOSE, signIn, test } from './app'
+import {
+  calendarEvents,
+  clickMenuItem,
+  copied,
+  createEvent,
+  day,
+  EMAIL,
+  eventDetails,
+  expect,
+  ON_PURPOSE,
+  signIn,
+  test,
+} from './app'
 
 test('shows events from a signed-in Google account', async ({ page }) => {
   await signIn(page)
@@ -17,6 +29,55 @@ test('keeps commands in the View menu but not on the toolbar', async ({ app, pag
   await expect(commands).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(commands).toBeHidden()
+})
+
+test('finds an event on a hidden calendar and opens its day without showing the calendar', async ({
+  app,
+  google,
+  page,
+}) => {
+  await signIn(page)
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
+  google.offline = true
+  const primary = page.locator(`[data-source-id$="/${EMAIL}"]`).getByRole('checkbox')
+  await primary.click()
+  await expect(calendarEvents(page, 'Standup')).toHaveCount(0)
+  await page.keyboard.press('d')
+  await page.locator('#next').click()
+  await clickMenuItem(app, 'command-menu')
+  const input = page.getByRole('combobox', { name: 'Command', exact: true })
+  await input.fill('lunch')
+  await expect(page.getByRole('option', { selected: true })).toContainText('Lunch')
+  await input.fill('standpu')
+  await expect(page.getByRole('option', { selected: true })).toContainText('Standup')
+  await input.press('Enter')
+  await expect(eventDetails(page)).toContainText('Standup')
+  await expect(primary).not.toBeChecked()
+  await expect(page.locator(`#calendar [data-date="${day(0)}"]`).first()).toBeInViewport()
+})
+
+test('matches typos in commands, settings and their values without losing date navigation', async ({ app, page }) => {
+  await clickMenuItem(app, 'command-menu')
+  const input = page.getByRole('combobox', { name: 'Command', exact: true })
+  const selected = page.getByRole('option', { selected: true })
+  await input.fill('monht vi')
+  await expect(selected).toContainText('Month view')
+  await input.fill('tomorrow')
+  await expect(selected).toContainText('Go to')
+  await input.fill('week strats')
+  await expect(selected).toContainText('Week starts on')
+  await input.press('Enter')
+  await input.fill('satudray')
+  await expect(selected).toContainText('Saturday')
+})
+
+test('search sees a new event immediately after a previous search', async ({ page }) => {
+  await signIn(page)
+  const search = async (): Promise<string[]> =>
+    page.evaluate(async () => (await window.e2eCalendar.searchEvents('dentist')).map(({ title }) => title))
+  expect(await search()).toEqual([])
+  await createEvent(page, 'Dentist')
+  expect(await search()).toEqual(['Dentist'])
 })
 
 test('animates the first New event dialog after startup', async ({ page }) => {

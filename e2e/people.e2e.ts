@@ -1,4 +1,4 @@
-import { calendarEvents, expect, signIn, test, timedEvent } from './app'
+import { calendarEvents, clickMenuItem, expect, signIn, test, timedEvent } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 
 type Person = FakeGoogle['people'][number]
@@ -11,6 +11,18 @@ const person = (email: string, shared: boolean, events: FakeEvent[]): Person => 
   accessRole: 'reader',
   shared,
   events,
+})
+
+test('finds a person by a misspelled name only when their calendar is accessible', async ({ app, google, page }) => {
+  google.contacts.push(
+    { name: 'Marion West', email: 'west@example.com' },
+    { name: 'Marion Hall', email: 'hall@example.com' },
+  )
+  google.people.push(person('west@example.com', true, []))
+  await signIn(page)
+  await clickMenuItem(app, 'command-menu')
+  await page.getByRole('combobox', { name: 'Command', exact: true }).fill('maroin')
+  await expect(page.getByRole('option')).toHaveText([/Marion West/u])
 })
 
 test('shows only when someone is busy if their calendar is not shared', async ({ page, google }) => {

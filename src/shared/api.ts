@@ -146,6 +146,8 @@ export interface CalendarApi {
   searchContacts(text: string): Promise<Contact[]>
   /** People whose name or address has the text and whose calendar an account may see, to show it. */
   searchPeople(text: string): Promise<Contact[]>
+  /** Events held locally, including calendars hidden in the window. */
+  searchEvents(text: string): Promise<CalendarEvent[]>
   /** Rooms for an event on this Google calendar whose name has the text, each with whether it is free then. */
   searchRooms(sourceId: string, text: string, start: string, end: string): Promise<RoomSuggestion[]>
   /** Places that match the text, to suggest as an event's location; with `maps`, also from Apple Maps. */
@@ -316,6 +318,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   openLocationPrivacySettings: args(),
   searchContacts: args(Text),
   searchPeople: args(Text),
+  searchEvents: args(Text),
   searchPlaces: args(Text, Flag),
   searchRooms: args(Text, Text, Text, Text),
   setWorkingLocation: args(EventKeySchema, Schema.NullOr(WorkingLocationChangeSchema)),

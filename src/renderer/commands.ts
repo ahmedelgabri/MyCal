@@ -1,3 +1,4 @@
+import { ranked } from '../shared/search'
 import type { Contact } from '../shared/types'
 import { parseDate } from './go-to-date'
 
@@ -85,43 +86,39 @@ const showPerson = (context: CommandContext, address: string, name?: string): Co
   run: () => context.showPerson(address),
 })
 
-/** Whether every typed word is in the command's name or its other words. */
-const matches = (words: string[], command: Command): boolean => {
-  const text = `${command.label} ${command.keywords ?? ''}`.toLowerCase()
-  return words.every((word) => text.includes(word))
-}
+const matching = (query: string, commands: Command[]): Command[] =>
+  ranked(
+    query,
+    commands,
+    (command) => command.label,
+    (command) => command.keywords ?? '',
+  )
 
-/**
- * The commands that match what is typed: every word must be in the command's name. Text that reads as a
- * date, such as "tomorrow", "18 nov" or "week 47", gives "Go to" that date first. `settings` show only
- * once something is typed, after the other commands, so a command's name still finds it first. `people` are the contacts that match the text;
- * each gives a command that shows that person's calendar.
- */
+/** Keep commands before settings and people, but give a typed date or mail address the first line. */
 export function commandsFor(
   query: string,
   context: CommandContext,
   people: Contact[] = [],
   settings: Command[] = [],
 ): Command[] {
-  const words = query.toLowerCase().split(/\s+/u).filter(Boolean)
-  const matching = [
-    ...allCommands(context).filter((command) => matches(words, command)),
-    ...(words.length === 0 ? [] : settings.filter((command) => matches(words, command))),
+  const matches = [
+    ...matching(query, allCommands(context)),
+    ...(query.trim() === '' ? [] : matching(query, settings)),
     ...(context.people ? people.map((person) => showPerson(context, person.email, person.name)) : []),
   ]
   const address = query.trim()
   // A mail address by itself: whose calendar it is, is the only thing it can ask for.
   if (context.people && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(address)) {
     const typed = showPerson(context, address)
-    return [typed, ...matching.filter((command) => command.id !== typed.id)]
+    return [typed, ...matches.filter((command) => command.id !== typed.id)]
   }
   const date = parseDate(query, context.now, context.dayFirst)
-  if (!date) return matching
+  if (!date) return matches
   const goTo: Command = {
     id: 'go-to-date',
     label: `Go to ${date.toLocaleDateString(undefined, DATE_FORMAT)}`,
     hint: 'Date',
     run: () => context.goTo(date),
   }
-  return [goTo, ...matching]
+  return [goTo, ...matches]
 }

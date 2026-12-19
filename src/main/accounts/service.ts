@@ -71,7 +71,7 @@ const EXPIRY_MARGIN_MS = 60_000
 
 /** How far around today the store is filled, and how old a stored copy may get before it is filled again. */
 const FILL = { monthsBack: 3, monthsAhead: 12, everyMs: 6 * 60 * 60 * 1000 }
-const retainedRange = (day: Date): TimeRange => ({
+export const retainedRange = (day: Date): TimeRange => ({
   start: new Date(day.getFullYear(), day.getMonth() - FILL.monthsBack, 1),
   end: new Date(day.getFullYear(), day.getMonth() + FILL.monthsAhead + 1, 1),
 })
@@ -158,7 +158,7 @@ export interface AccountService {
   /** Reads the contacts again for every account that allows it and was last read a day or more ago. */
   refreshContacts: () => Effect.Effect<void, StoreFailed>
   /** Matching contacts from accounts that granted access. */
-  searchContacts: (text: string, limit?: number) => Effect.Effect<Contact[], StoreFailed>
+  searchContacts: (text: string) => Effect.Effect<Contact[], StoreFailed>
   /**
    * Of these addresses, the ones whose calendar a Google account may see, at least when they are busy, as
    * `lookUpPerson` would find; never the user's own. Each answer is kept until MyCal quits.
@@ -191,7 +191,7 @@ export interface AccountService {
    */
   syncChanges: (force?: boolean, watched?: boolean) => Effect.Effect<void, StoreFailed>
   /** The events the store holds for a range, without asking the accounts. */
-  storedEvents: (range: TimeRange) => Effect.Effect<CalendarEvent[], StoreFailed>
+  storedEvents: (range: TimeRange | 'all') => Effect.Effect<CalendarEvent[], StoreFailed>
   /** Fetches one calendar's events for a range now, stores them and returns them. */
   refreshEvents: (sourceId: string, range: TimeRange) => Effect.Effect<CalendarEvent[], AccountFailure>
   /**
@@ -1273,8 +1273,8 @@ function accountService(
       )
     }),
 
-    searchContacts: (text, limit = MAX_SUGGESTIONS) =>
-      text.trim() === '' ? Effect.succeed<Contact[]>([]) : stored.searchContacts(text.trim(), limit),
+    searchContacts: (text) =>
+      text.trim() === '' ? Effect.succeed<Contact[]>([]) : stored.searchContacts(text.trim(), MAX_SUGGESTIONS),
 
     seeablePeople: Effect.fn('accounts.seeablePeople')(function* (emails) {
       const asked = [...new Set(emails.map((email) => email.toLowerCase()))]
