@@ -111,11 +111,11 @@ export function settingsOptions(settings: Settings, handlers: ViewHandlers | nul
     weekends: settings.showWeekends,
     views: {
       // The time grid's week number corner holds the time zone names; the week goes in the title instead.
-      // dayMaxEvents would win over dayMaxEventRows, so the all-day row turns it off.
       timeGrid: {
         dayHeaderAlign: 'center',
         weekNumbers: true,
-        dayMaxEvents: false,
+        // Only the collapsed row counts the more link against its limit.
+        dayMaxEvents: settings.allDayCollapsed ? false : 10,
         dayMaxEventRows: settings.allDayCollapsed ? 1 : false,
       },
       dayGrid: { dayHeaderAlign: 'center', weekNumbers: settings.showWeekNumbers },
@@ -158,7 +158,7 @@ export function settingsOptions(settings: Settings, handlers: ViewHandlers | nul
         <button
           type="button"
           className={`nt-all-day-toggle${settings.allDayCollapsed ? ' is-collapsed' : ''}`}
-          aria-label={settings.allDayCollapsed ? 'Show all all-day events' : 'Collapse all-day events'}
+          aria-label={settings.allDayCollapsed ? 'Expand all-day events' : 'Collapse all-day events'}
           aria-expanded={!settings.allDayCollapsed}
           onClick={handlers.toggleAllDay}
         >

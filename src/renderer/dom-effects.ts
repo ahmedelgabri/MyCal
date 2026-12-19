@@ -8,7 +8,7 @@ import { runLatest } from '../shared/run-latest'
  * What fails in `effect` is a page error, as something unexpected should be: the window sends each page
  * error to problems.log. An effect that is only interrupted did not fail.
  */
-export const reported = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+export const reported = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
   effect.pipe(
     Effect.tapCause((cause) =>
       Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.sync(() => reportError(Cause.squash(cause))),

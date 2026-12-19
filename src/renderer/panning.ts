@@ -2,8 +2,8 @@ import { startOfDay } from './dates'
 
 /**
  * The time grid views draw more days than fit, so the grid can pan sideways like a canvas. `days` is
- * how many days a full window shows; `buffer` is how many more are drawn on each side. When a pan comes
- * to rest near either end, the drawn range moves, so panning has no end. `timeGridDays` shows as many
+ * how many days a full window shows; `buffer` is how many more are drawn on each side. Before a swipe reaches
+ * either end, the drawn range moves, so panning has no end. `timeGridDays` shows as many
  * days as Settings says, see `daysShown`.
  */
 const PAN_VIEWS = {

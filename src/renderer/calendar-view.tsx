@@ -808,7 +808,7 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     initialView: options.initialView ?? 'timeGridWeek',
     bufferOf,
     expandBuffer,
-    fitAllDay: allDayRow.changed,
+    allDay: allDayRow,
     report,
   })
   const overlaps = useOverlapLayout(() => options.settings().slotHeight)

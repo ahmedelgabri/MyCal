@@ -72,9 +72,7 @@ class ScrollSync implements ScrollerSyncerInterface {
   private els: HTMLElement[] = []
   /** Where the listeners on the group's elements live, until the group changes. */
   private listening = Scope.makeUnsafe()
-  /** Positions this class set itself. The scroll event each one causes must not be copied back. */
-  private readonly echoes = new WeakMap<HTMLElement, number>()
-  /** Last observed position on this axis per element, so cross-axis scrolls exit before DOM work. */
+  /** Ignore only the latest position. An earlier write can lose its scroll event when the browser coalesces them. */
   private readonly lastPositions = new WeakMap<HTMLElement, number>()
   /**
    * The element the user scrolls, until it comes to rest. The others end a scroll at each position copied
@@ -108,9 +106,7 @@ class ScrollSync implements ScrollerSyncerInterface {
     }
     // Read back in a second pass: the browser may round or clamp what was asked for.
     for (const el of updated) {
-      const clamped = this.read(el)
-      this.echoes.set(el, clamped)
-      this.lastPositions.set(el, clamped)
+      this.lastPositions.set(el, this.read(el))
     }
   }
 
@@ -126,10 +122,6 @@ class ScrollSync implements ScrollerSyncerInterface {
     Effect.sync(() => {
       const source = e.currentTarget as HTMLElement
       const position = this.read(source)
-      if (this.echoes.get(source) === position) {
-        this.echoes.delete(source)
-        return
-      }
       if (this.lastPositions.get(source) === position) return
       this.lastPositions.set(source, position)
       this.writeAll(

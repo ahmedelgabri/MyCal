@@ -3,8 +3,9 @@ import { Effect, type Scope } from 'effect'
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 
+import type { AllDayFit } from './all-day-row'
 import { startOfDay, durationMs } from './dates'
-import { listenToScrolls, useScoped } from './dom-effects'
+import { listen, listenToScrolls, reported, useScoped } from './dom-effects'
 import {
   addDays,
   columnAt,
@@ -33,7 +34,7 @@ interface Deps {
   /** Expands the pan buffer to full before navigating or recentering near an edge. */
   expandBuffer: () => void
   /** Fits the all-day row to the days in view, unless a pan is going on. */
-  fitAllDay: Effect.Effect<void>
+  allDay: AllDayFit
   /** Called with the days in view. */
   report: (start: Date, end: Date, current: Date) => Effect.Effect<void>
 }
@@ -56,11 +57,11 @@ export interface Panning {
  */
 export function usePanning(deps: Deps): Panning {
   const [made] = useState(() => createPanning(deps))
-  useScoped(() => made.listen, [made])
+  useScoped(() => reported(made.listen), [made])
   return made.panning
 }
 
-function createPanning({ el, calendar, settings, initialView, bufferOf, expandBuffer, fitAllDay, report }: Deps): {
+function createPanning({ el, calendar, settings, initialView, bufferOf, expandBuffer, allDay, report }: Deps): {
   panning: Panning
   listen: Effect.Effect<void, never, Scope.Scope>
 } {
@@ -102,7 +103,7 @@ function createPanning({ el, calendar, settings, initialView, bufferOf, expandBu
     panTo(grid, left)
     lastScrollLeft = grid.scrollLeft
     lastSettledLeft = lastScrollLeft
-    yield* fitAllDay
+    yield* allDay.changed
     yield* reportDays(columns, index, visible)
   })
 
@@ -115,14 +116,14 @@ function createPanning({ el, calendar, settings, initialView, bufferOf, expandBu
       return report(first, addDays(last, 1), first)
     })
 
-  const show = (date: Date): Effect.Effect<void> =>
+  const show = (date: Date, offset = 0): Effect.Effect<void> =>
     Effect.gen(function* () {
       const { type } = calendar().view
       if (!isPanView(type)) return
       yield* stopSlide
       expandBuffer()
       focus = startOfDay(date)
-      focusOffset = 0
+      focusOffset = offset
       const start = addDays(focus, -bufferOf(type))
       flushSync(() => {
         calendar().gotoDate(start)
@@ -193,10 +194,35 @@ function createPanning({ el, calendar, settings, initialView, bufferOf, expandBu
       if (day.getTime() !== focus.getTime()) yield* reportDays(columns, index, visible)
     })
 
-  // The drawn range moves only once a pan has come to rest. Moving it in the middle of a pan means
-  // setting the scroll position while the trackpad's momentum is still setting it too. A pan over the day
-  // header or the all-day row ends a scroll of the grid at each step, so only the end of the pan counts.
-  // The scrolls are heard on the way down to the scroller, before the scroll syncer lets the lead go.
+  // Chromium can paint the grid before its scroll event moves the headers, even showing unpainted
+  // tiles. Apply the trackpad's deltas to all three together, including those from momentum.
+  const wheel = (event: WheelEvent): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      if (!event.cancelable || event.ctrlKey || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || !event.deltaX) return
+      if (!(event.target instanceof Element)) return
+      const source = event.target.closest<HTMLElement>('[data-pan-x]')
+      if (!source) return
+      const now = yield* pan
+      if (!now) return
+      const { columns, columnWidth, visible, grid } = now
+      const first = columns[0]
+      if (!first) return
+      event.preventDefault()
+      yield* allDay.panning
+      if (source === grid && event.deltaY) grid.scrollTop += event.deltaY
+      const left = grid.scrollLeft + event.deltaX
+      // Shift early so the next days' events can load off screen. Do not clamp an overshoot:
+      // one step can carry the viewport beyond all the drawn columns.
+      const index = Math.round(left / columnWidth)
+      if (!nearEdge(index, columns.length, visible)) {
+        panTo(grid, left)
+        return
+      }
+      const day = stepDate(first, index, settings().showWeekends)
+      yield* show(day, left - index * columnWidth)
+    })
+
+  // Scrollbars and drags can reach an edge without a wheel event. Only the lead's scrollend counts.
   const settle = (e: Event): Effect.Effect<void> =>
     Effect.gen(function* () {
       if (!placed || !(e.target instanceof HTMLElement) || !('panX' in e.target.dataset)) return
@@ -204,25 +230,21 @@ function createPanning({ el, calendar, settings, initialView, bufferOf, expandBu
       const root = el()
       if (!now || !root || e.target !== (panLead(root) ?? now.grid)) return
       const left = now.grid.scrollLeft
+      yield* allDay.changed
       if (left === lastSettledLeft) return
       lastSettledLeft = left
-      yield* fitAllDay
       const { columns, columnWidth, visible } = now
       const index = columnAt(left, columnWidth, columns.length, visible)
       const day = columns[index]
-      if (!day || !nearEdge(index, columns.length, visible)) return
-      const { type } = calendar().view
-      if (!isPanView(type)) return
-      expandBuffer()
-      focus = day
-      focusOffset = 0
-      flushSync(() => {
-        calendar().gotoDate(addDays(day, -bufferOf(type)))
-      })
-      yield* place
+      if (day && nearEdge(index, columns.length, visible)) yield* show(day, left - index * columnWidth)
     })
 
-  const listen = listenToScrolls(el, { scroll: follow, scrollend: settle })
+  const listening = Effect.gen(function* () {
+    const root = el()
+    if (!root) return
+    yield* listen(root, 'wheel', wheel, { passive: false })
+    yield* listenToScrolls(el, { scroll: follow, scrollend: settle })
+  })
 
   return {
     panning: {
@@ -232,6 +254,6 @@ function createPanning({ el, calendar, settings, initialView, bufferOf, expandBu
       focus: () => focus,
       firstDay,
     },
-    listen,
+    listen: listening,
   }
 }

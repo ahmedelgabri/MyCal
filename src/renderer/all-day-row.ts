@@ -1,11 +1,16 @@
 import { Effect, FiberHandle, type Scope } from 'effect'
 import { useState, type RefObject } from 'react'
 
-import { observeChanges, oncePerFrame, useScoped } from './dom-effects'
+import { observeChanges, oncePerFrame, reported, useLatestRun, useScoped } from './dom-effects'
 import { panLead } from './scroll-sync'
 
 /** An inline length in pixels, such as `23px`, as a number. */
 const pixels = (value: string | undefined): number => Number((value ?? '').replace('px', '')) || 0
+
+export interface AllDayFit {
+  changed: Effect.Effect<void>
+  panning: Effect.Effect<void>
+}
 
 /**
  * Keeps the all-day row as tall as the days in view need, with one empty line to click in.
@@ -17,20 +22,31 @@ const pixels = (value: string | undefined): number => Number((value ?? '').repla
  * The row keeps its height while the user pans: a row that changed would move the hours under the
  * pointer. It opens or closes once the pan comes to rest, as motion.css animates it.
  */
-export function useAllDayFit(calendarEl: RefObject<HTMLElement | null>): {
-  /** Fits the row to the days in view, at the next frame. */
-  changed: Effect.Effect<void>
-} {
-  const [fit] = useState(() => createFit(() => calendarEl.current))
-  useScoped(() => fit.fitting, [fit])
+export function useAllDayFit(calendarEl: RefObject<HTMLElement | null>): AllDayFit {
+  const settle = useLatestRun()
+  const [fit] = useState(() => createFit(() => calendarEl.current, settle))
+  useScoped(() => reported(fit.fitting), [fit])
   return fit
 }
 
-function createFit(calendarEl: () => HTMLElement | null): {
-  changed: Effect.Effect<void>
-  fitting: Effect.Effect<never, never, Scope.Scope>
-} {
+function createFit(
+  calendarEl: () => HTMLElement | null,
+  settle: (effect: Effect.Effect<void>) => void,
+): AllDayFit & { fitting: Effect.Effect<never, never, Scope.Scope> } {
   const frame = oncePerFrame()
+  // Chromium can send scrollend between consecutive wheel events, including during momentum.
+  let moving = false
+  const rest = reported(
+    Effect.gen(function* () {
+      yield* Effect.sleep('100 millis')
+      moving = false
+      yield* frame.ask
+    }),
+  )
+  const panning = Effect.sync(() => {
+    moving = true
+    settle(rest)
+  })
 
   const fitting = Effect.gen(function* () {
     const watching = yield* FiberHandle.make()
@@ -50,7 +66,7 @@ function createFit(calendarEl: () => HTMLElement | null): {
             ),
           )
         : Effect.void
-      return FiberHandle.run(watching, heights)
+      return FiberHandle.run(watching, reported(heights))
     }
 
     return yield* frame.run(
@@ -59,12 +75,12 @@ function createFit(calendarEl: () => HTMLElement | null): {
         const lane = root?.querySelector<HTMLElement>('[data-pan-x] .nt-day-row') ?? undefined
         yield* watch(lane)
         // The end of the pan asks again.
-        if (root && !panLead(root)) fitRow(lane)
+        if (root && !moving && !panLead(root)) fitRow(lane)
       }),
     )
   })
 
-  return { changed: frame.ask, fitting }
+  return { changed: frame.ask, panning, fitting }
 }
 
 function fitRow(lane: HTMLElement | undefined): void {
