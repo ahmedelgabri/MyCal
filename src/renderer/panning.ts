@@ -12,7 +12,7 @@ const PAN_VIEWS = {
   timeGridDay: { days: 1, buffer: 7 },
 } as const
 
-/** Compact buffer on startup (15 columns in week view); expands on first navigation or edge pan. */
+/** Compact buffer on startup (15 columns in week view); expands at idle or on earlier navigation. */
 const INITIAL_PAN_BUFFER = 4
 
 /** How many buffer days to draw on each side: compact on initial mount, full once expanded. */

@@ -12,7 +12,17 @@ import formaTheme from '@fullcalendar/react/themes/forma'
 import timeGridPlugin from '@fullcalendar/react/timegrid'
 import { Deferred, Effect } from 'effect'
 import type { Atom } from 'effect/reactivity'
-import { memo, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type JSX, type Ref } from 'react'
+import {
+  memo,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type JSX,
+  type Ref,
+} from 'react'
 import { flushSync } from 'react-dom'
 
 import { startMs } from '../shared/event-time'
@@ -31,7 +41,7 @@ import { Away, Focus } from './kit/icons'
 import { MONTH_VIEW, useMonthScroll, type MonthScroll } from './month-scroll'
 import { useOverlapLayout, type OverlapLayout } from './overlap-layout'
 import { addDays, daysShown, isPanView, monthRange, panBuffer, visibleColumns, type PanViewName } from './panning'
-import { scrollSyncPlugin } from './scroll-sync'
+import { isUserScroll, scrollSyncPlugin } from './scroll-sync'
 import type { Settings } from './settings'
 import { useGridSizes, type GridSizes } from './use-grid-sizes'
 import { usePanning, type Panning } from './use-panning'
@@ -841,6 +851,14 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
   useLayoutEffect(() => {
     if (ready) Effect.runSync(steering.start)
   }, [ready, steering])
+  useEffect(() => {
+    if (!ready || panState.expanded || typeof requestIdleCallback === 'undefined') return
+    // Keep the first paint small, but don't rebuild the grid under the first swipe or a drag.
+    const idle = requestIdleCallback(() => {
+      if (!panState.expanded && !isUserScroll()) run(panning.show(panning.focus()))
+    })
+    return () => cancelIdleCallback(idle)
+  }, [ready, panState, panning])
   useImperativeHandle(handle, () => steering.handle, [steering])
   // The pointer can come up anywhere: a drag may end outside the calendar.
   useScoped(

@@ -25,6 +25,15 @@ test('keeps the all-day row on whole pixels as it grows to fit late events', asy
   expect(measured.filter((height) => !Number.isInteger(height))).toEqual([])
 })
 
+test('prepares a full week on each side before the first pan', async ({ page }) => {
+  const grid = page.locator(GRID)
+  await expect
+    .poll(async () =>
+      grid.evaluate((el) => Math.min(el.scrollLeft, el.scrollWidth - el.clientWidth - el.scrollLeft) / el.clientWidth),
+    )
+    .toBeGreaterThanOrEqual(1)
+})
+
 test('pans the same over the all-day row as over the hours, and the rows stay over their days', async ({ page }) => {
   const scrolls = async (): Promise<number[]> =>
     page.locator('[data-pan-x]').evaluateAll((els) => els.map((el) => el.scrollLeft))
