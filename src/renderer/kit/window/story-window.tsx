@@ -13,6 +13,8 @@ import {
   nextFrame,
   observeChanges,
   observeSizes,
+  observer,
+  useLayoutScoped,
   run,
   useScoped,
   narrowWindow,
@@ -92,8 +94,7 @@ interface OpenEvent {
 function useStoryCalendar(
   setup: CalendarSetup,
   hidden: readonly string[],
-  open?: OpenEvent,
-  controls?: WindowControls,
+  { active = true, open, controls }: { active?: boolean; open?: OpenEvent; controls?: WindowControls },
 ): StoryCalendar {
   const local = useRef<CalendarHandle>(null)
   const handle = controls?.handle ?? local
@@ -112,10 +113,11 @@ function useStoryCalendar(
   // The calendar's first report of the dates it shows: then it has drawn.
   const [drawn] = useState(() => Deferred.makeUnsafe<ShownDates>())
   const [failed, setFailed] = useState<Error | null>(null)
-  // Once the calendar has drawn, it is sent to the story's view and day, as the app sends it to the last view.
+  // The calendar needs its first layout before it can scroll to the sample event or date.
   const [start] = useState(() => setup)
   useScoped(() => {
-    const { view, date, show } = start
+    if (!active) return Effect.void
+    const { date, show } = start
     return Deferred.await(drawn).pipe(
       Effect.timeoutOrElse({
         duration: FIRST_REPORT_MS,
@@ -124,14 +126,6 @@ function useStoryCalendar(
             new NoFirstReport({ message: `The calendar did not report its dates within ${FIRST_REPORT_MS} ms` }),
           ),
       }),
-      // Outside React's own drawing, as a click would come; the day after the new view is laid out, since
-      // the year view finds a year by where its January is drawn.
-      Effect.andThen(nextFrame),
-      Effect.andThen(
-        Effect.sync(() => {
-          if (!controls && view !== undefined) handle.current?.changeView(view)
-        }),
-      ),
       Effect.andThen(nextFrame),
       Effect.andThen(
         Effect.suspend(() => {
@@ -148,12 +142,12 @@ function useStoryCalendar(
         }),
       ),
     )
-  }, [drawn, start])
+  }, [active, drawn, start])
   // Made once, as the app makes them: the calendar draws again whenever its options change.
   const [options] = useState(() => {
     const order = Object.keys(setup.colors)
     const made: GridOptions = {
-      initialView: controls ? setup.view : undefined,
+      initialView: setup.view,
       rememberAxisWidth: !controls,
       loadEvents: () => Effect.succeed({ events: events.current, errors: [] }),
       colorOf: (id) => setup.colors[id] ?? '#7b8494',
@@ -223,7 +217,25 @@ export function CalendarPanel({
   /** Under the calendar, inside the card, such as notes on its columns. */
   children?: ReactNode
 }): JSX.Element {
-  const calendar = useStoryCalendar(setup, [])
+  // The mockup stacks many grids. Keep their space and notes, but draw each grid only when approaching it.
+  const panel = useRef<HTMLDivElement>(null)
+  const [active, setActive] = useState(false)
+  useLayoutScoped(() => {
+    const box = panel.current
+    if (!box || active) return Effect.void
+    if (!box.closest('[data-section]')) return Effect.sync(() => setActive(true))
+    return observer(() => {
+      const watch = new IntersectionObserver(
+        ([entry]) => {
+          if (entry?.isIntersecting === true) setActive(true)
+        },
+        { rootMargin: '400px' },
+      )
+      watch.observe(box)
+      return watch
+    })
+  }, [active])
+  const calendar = useStoryCalendar(setup, [], { active })
   return (
     <div className="app is-sidebar-hidden" style={{ height: 'auto' }}>
       <main className="main">
@@ -232,8 +244,8 @@ export function CalendarPanel({
             <Bar calendar={calendar} />
           </header>
         )}
-        <div className="flex flex-col" style={{ height }}>
-          {calendar.view}
+        <div ref={panel} className="flex flex-col" style={{ height }}>
+          {active && calendar.view}
         </div>
         {children}
       </main>
@@ -404,10 +416,8 @@ export function StoryWindow({
   const [openEvent] = useState(() => Atom.make<CalendarEvent | null>(open ?? null))
   const shownOpen = useAtomValue(openEvent)
   const setOpen = useAtomSet(openEvent)
-  const calendar = useStoryCalendar(
-    setup,
-    shownHidden,
-    {
+  const calendar = useStoryCalendar(setup, shownHidden, {
+    open: {
       event: openEvent,
       show: setOpen,
       close: () => {
@@ -415,7 +425,7 @@ export function StoryWindow({
       },
     },
     controls,
-  )
+  })
   const [month, setMonth] = useState<Date | null>(null)
   const [order, setOrder] = useState<string[]>([])
   const listProps = useStoryListProps()

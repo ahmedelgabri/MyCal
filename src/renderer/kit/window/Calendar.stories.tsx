@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { JSX, ReactNode } from 'react'
+import { expect, waitFor } from 'storybook/test'
 
 import { stopClock } from '../../../../.storybook/look'
 import type { CalendarEvent } from '../../../shared/types'
@@ -144,6 +145,8 @@ export const Month: Story = {
 /** Twelve small months, a dot under a day for each calendar with something on it, three at most. */
 export const Year: Story = {
   parameters: { layout: 'fullscreen' },
+  play: async ({ canvas }) =>
+    waitFor(async () => expect(canvas.getByRole('table', { name: 'December' })).toBeVisible()),
   render: (): JSX.Element => (
     <CalendarPanel
       setup={{ events: DATA.YEAR, colors: DATA.COLORS, view: 'multiMonthYear', date: new Date(2026, 0, 1) }}
