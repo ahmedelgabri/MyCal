@@ -574,7 +574,7 @@ body:has(.marketing) [role='dialog'] {
   padding: 55px 0 54px;
 }
 .marketing-intro h1 {
-  font-size: clamp(58px, 6.65vw, 96px);
+  font-size: clamp(58px, 6.2vw, 96px);
   letter-spacing: -0.072em;
   line-height: 0.98;
 }
@@ -690,7 +690,7 @@ body:has(.marketing) [role='dialog'] {
     padding: 56px 0 96px;
   }
   .marketing-intro h1 {
-    font-size: clamp(37px, 10.45vw, 65px);
+    font-size: clamp(29px, 9.1vw, 61px);
   }
   .horizon-art {
     height: 715px;

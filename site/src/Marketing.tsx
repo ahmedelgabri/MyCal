@@ -164,9 +164,9 @@ export function Marketing(props: ThemeProps): JSX.Element {
         <HorizonArt />
         <div className="marketing-intro wrap">
           <h1>
-            All your calendars.
+            Your last calendar app.
             <br />
-            One clear week.
+            Free and open source.
           </h1>
           <p className="marketing-lede">
             See Google and iCloud together on your Mac. Block time across calendars without sharing the details.
