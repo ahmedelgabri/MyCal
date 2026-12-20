@@ -76,7 +76,19 @@ function applyToMainProcess(changed?: Partial<Settings>): void {
   const has = (...keys: (keyof Settings)[]): boolean => changed === undefined || keys.some((key) => key in changed)
   const calls: Effect.Effect<unknown, RequestFailed>[] = []
   if (has('appearance')) calls.push(calendar.setAppearance(now.appearance))
-  if (has('checkForUpdates')) calls.push(calendar.setAutomaticUpdates(now.checkForUpdates))
+  if (changed === undefined) {
+    run(
+      calendar.setAutomaticUpdates(now.checkForUpdates, 'startup').pipe(
+        Effect.catch(() => {
+          toast('Could not save automatic update settings. Automatic checks are off.')
+          return Effect.succeed(false)
+        }),
+        Effect.map((checkForUpdates) => {
+          if (settings.get().checkForUpdates !== checkForUpdates) settings.update({ checkForUpdates })
+        }),
+      ),
+    )
+  }
   if (has('openAtLogin')) calls.push(calendar.setOpenAtLogin(now.openAtLogin))
   if (has('feedRefreshMinutes')) calls.push(calendar.setFeedRefreshMinutes(now.feedRefreshMinutes))
   if (has('notifications', 'mutedCalendars', 'use24Hour'))

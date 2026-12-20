@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
+
 import { clickMenuItem, DAY_NUMBER, expect, settingsAt, test } from './app'
 
 test.use({ updates: true })
@@ -8,6 +11,41 @@ test('checks once per launch, not when reopening a window, and never offers a do
   await expect(page.locator(DAY_NUMBER).first()).toBeVisible()
   expect(google.updateChecks).toBe(1)
   await expect(page.locator('#update-banner')).toHaveCount(0)
+})
+
+test('a failed opt-out stays on until the user can save it', async ({ app, page, google, launchApp }) => {
+  await expect.poll(() => google.updateChecks).toBe(1)
+  const profile = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
+  const sql = (statement: string): void => {
+    execFileSync('/usr/bin/sqlite3', [path.join(profile, 'events.db'), '.timeout 2000', statement])
+  }
+  // Reject only this preference in the test profile so the rest of the app can keep using SQLite.
+  sql(`CREATE TRIGGER reject_update_choice BEFORE INSERT ON settings WHEN NEW.name = 'automatic-updates'
+    BEGIN SELECT RAISE(ABORT, 'e2e: failed setting'); END;`)
+  await clickMenuItem(app, 'settings')
+  const settings = await settingsAt(page, 'General')
+  const toggle = settings.getByRole('switch', { name: 'Check for updates automatically' })
+  await toggle.click()
+  const failure = settings.getByRole('alert').filter({ hasText: 'Could not save' })
+  await expect(failure).toBeVisible()
+  await expect(toggle).toBeChecked()
+  sql('DROP TRIGGER reject_update_choice')
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(failure).toHaveCount(0)
+  await app.close()
+
+  const restarted = await launchApp()
+  try {
+    const window = await restarted.firstWindow()
+    await expect(window.locator(DAY_NUMBER).first()).toBeVisible()
+    await clickMenuItem(restarted, 'settings')
+    const general = await settingsAt(window, 'General')
+    await expect(general.getByRole('switch', { name: 'Check for updates automatically' })).not.toBeChecked()
+    expect(google.updateChecks).toBe(1)
+  } finally {
+    await restarted.close()
+  }
 })
 
 test('turning off automatic checks still allows Check now', async ({ app, page, google }) => {

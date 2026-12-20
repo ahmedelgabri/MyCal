@@ -385,6 +385,7 @@ export function SettingsForm({
   project,
   version,
   commandLine,
+  updateSaveFailed = false,
   start = { section: 'General' },
   google,
   ...all
@@ -397,6 +398,7 @@ export function SettingsForm({
   project: GoogleProjectLine
   /** Whether the `mycal` command is on PATH; the row waits until MyCal has said. */
   commandLine?: CommandLineStatus
+  updateSaveFailed?: boolean
   /** The MyCal that runs, such as "0.4.0". */
   version: string
   onClose: () => void
@@ -447,6 +449,11 @@ export function SettingsForm({
           <SettingGroup title="General" lead="How MyCal starts and keeps itself up to date.">
             <Toggle {...all} name="openAtLogin" />
             <Toggle {...all} name="checkForUpdates" />
+            {updateSaveFailed && (
+              <p role="alert" className="px-3.5 py-2 text-(--mc-bad)">
+                Could not save the update setting. Your previous choice still applies. Try again.
+              </p>
+            )}
           </SettingGroup>
           <SettingGroup
             title="Menu bar"

@@ -15,10 +15,10 @@ import { run, useScoped } from './dom-effects'
 import { SettingsForm } from './kit/forms/SettingsForm'
 import { readyMessage } from './kit/UpdateNotice'
 import { openPopup } from './popup'
-import { registry } from './registry'
+import { keptAtom, registry } from './registry'
 import { settingCommands } from './setting-commands'
 import type { AccountLine, GoogleProjectLine, SettingsActions, SettingsStart } from './setting-list'
-import type { SettingsStore } from './settings'
+import type { Settings, SettingsStore } from './settings'
 import { accountsAnswer, feedsAnswer, hasGoogle, macAccountName, macCalendarsAnswer } from './sources'
 import { loadAllThemeFonts } from './theme-fonts'
 
@@ -157,6 +157,32 @@ function projectLine(status: GoogleClientStatus | undefined): GoogleProjectLine 
   }
 }
 
+const updateSaveFailed = keptAtom(false)
+
+function changeSettings(store: SettingsStore, accountActions: AccountActions) {
+  return (change: Partial<Settings>): void => {
+    if (change.checkForUpdates === undefined) {
+      store.update(change)
+      return
+    }
+    // The menu bar can keep checking after the window closes. Show the choice only once it is saved.
+    run(
+      calendar.setAutomaticUpdates(change.checkForUpdates, 'user').pipe(
+        Effect.match({
+          onSuccess: () => {
+            registry.set(updateSaveFailed, false)
+            store.update(change)
+          },
+          onFailure: () => {
+            registry.set(updateSaveFailed, true)
+            openSettings(store, accountActions, { section: 'General' })
+          },
+        }),
+      ),
+    )
+  }
+}
+
 function SettingsDialog({
   store,
   accountActions,
@@ -174,9 +200,8 @@ function SettingsDialog({
   return (
     <SettingsForm
       settings={useAtomValue(store.state)}
-      onChange={(change) => {
-        store.update(change)
-      }}
+      onChange={changeSettings(store, accountActions)}
+      updateSaveFailed={useAtomValue(updateSaveFailed)}
       actions={{
         ...actions,
         openGoogleSetup: () => {
@@ -213,9 +238,7 @@ let isOpen = false
 export function useSettingCommands(store: SettingsStore, accountActions: AccountActions): Command[] {
   return settingCommands({
     settings: useAtomValue(store.state),
-    change: (change) => {
-      store.update(change)
-    },
+    change: changeSettings(store, accountActions),
     actions: actionsFor(store),
     openSettings: (start) => {
       openSettings(store, accountActions, start)

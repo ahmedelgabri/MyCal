@@ -208,7 +208,7 @@ export interface CalendarApi {
   installCommandLine(): Promise<CommandLineStatus>
   /** Takes away the link that installCommandLine made. */
   removeCommandLine(): Promise<CommandLineStatus>
-  setAutomaticUpdates(enabled: boolean): Promise<void>
+  setAutomaticUpdates(enabled: boolean, source: 'startup' | 'user'): Promise<boolean>
   /** A manual check also downloads the update, even with automatic checks off. */
   checkForUpdate(): Promise<Update | null>
   readyUpdate(): Promise<Update | null>
@@ -350,7 +350,7 @@ export const REQUEST_ARGS: { [K in Request]: Schema.Decoder<Parameters<CalendarA
   commandLine: args(),
   installCommandLine: args(),
   removeCommandLine: args(),
-  setAutomaticUpdates: args(Flag),
+  setAutomaticUpdates: args(Flag, Schema.Literals(['startup', 'user'])),
   checkForUpdate: args(),
   readyUpdate: args(),
   restartToUpdate: args(),

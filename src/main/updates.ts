@@ -14,7 +14,7 @@ const AUTOMATIC_UPDATES = 'automatic-updates'
 
 interface AutomaticUpdates {
   enabled: Effect.Effect<boolean>
-  set: (enabled: boolean) => Effect.Effect<void, StoreFailed>
+  set: (enabled: boolean, source: 'startup' | 'user') => Effect.Effect<boolean, StoreFailed>
 }
 
 /** The menu bar can outlive every window. Until the first window shares its preference, do not check. */
@@ -23,15 +23,19 @@ export const makeAutomaticUpdates = Effect.fn('updates.makeAutomaticUpdates')(fu
   onEnable: () => void,
 ): Effect.fn.Return<AutomaticUpdates, StoreFailed> {
   const saved = yield* store.setting(AUTOMATIC_UPDATES)
-  const automatic = yield* SynchronizedRef.make(saved === 'true')
+  const automatic = yield* SynchronizedRef.make(saved === null ? null : saved === 'true')
   return {
-    enabled: SynchronizedRef.get(automatic),
-    set: (enabled) =>
-      SynchronizedRef.getAndUpdateEffect(automatic, (current) =>
-        current === enabled
-          ? Effect.succeed(current)
-          : store.saveSetting(AUTOMATIC_UPDATES, String(enabled)).pipe(Effect.as(enabled)),
-      ).pipe(Effect.andThen((previous) => (enabled && !previous ? Effect.sync(onEnable) : Effect.void))),
+    enabled: SynchronizedRef.get(automatic).pipe(Effect.map(Boolean)),
+    set: (enabled, source) =>
+      SynchronizedRef.modifyEffect(automatic, (current) => {
+        // A window can close before the save reply arrives. Its cached setting must not undo the save.
+        if (current !== null && (source === 'startup' || current === enabled))
+          return Effect.succeed([current, current] as const)
+        return store.saveSetting(AUTOMATIC_UPDATES, String(enabled)).pipe(
+          Effect.tap(() => (enabled ? Effect.sync(onEnable) : Effect.void)),
+          Effect.as([enabled, enabled] as const),
+        )
+      }),
   }
 })
 
