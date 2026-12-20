@@ -59,7 +59,10 @@ function actionsFor(store: SettingsStore): SettingsActions {
     installCommandLine: calendar.installCommandLine().pipe(Effect.tap(askCommandLineAgain)),
     removeCommandLine: calendar.removeCommandLine().pipe(Effect.tap(askCommandLineAgain)),
     checkForUpdate: calendar.checkForUpdate().pipe(
-      Effect.map((update) => (update ? readyMessage(update.version) : 'Up to date.')),
+      Effect.map((update) => {
+        if (update === 'unavailable') return 'Update checks are unavailable in this build.'
+        return update ? readyMessage(update.version) : 'Up to date.'
+      }),
       Effect.orElseSucceed(() => 'Could not check or download the update. Try again later.'),
     ),
   }

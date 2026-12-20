@@ -54,7 +54,7 @@ function waitForCheck(request: Check): Effect.Effect<Update | null, DesktopFaile
 }
 
 interface Updates {
-  check: Effect.Effect<Update | null, DesktopFailed>
+  check: Effect.Effect<Update | null | 'unavailable', DesktopFailed>
   ready: () => Update | null
   restart: (recover: () => void) => void
 }
@@ -86,8 +86,9 @@ export function makeUpdates(
   })
 
   // A second native check starts a second download, even when the first is still running.
-  const check = Effect.suspend(() => {
-    if (ready || feed === undefined) return Effect.succeed(ready)
+  const check = Effect.suspend((): Updates['check'] => {
+    if (feed === undefined) return Effect.succeed('unavailable')
+    if (ready) return Effect.succeed(ready)
     if (pending) return waitForCheck(pending)
     const request = Deferred.makeUnsafe<Update | null, DesktopFailed>()
     pending = request

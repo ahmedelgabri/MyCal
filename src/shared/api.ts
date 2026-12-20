@@ -210,7 +210,7 @@ export interface CalendarApi {
   removeCommandLine(): Promise<CommandLineStatus>
   setAutomaticUpdates(enabled: boolean, source: 'startup' | 'user'): Promise<boolean>
   /** A manual check also downloads the update, even with automatic checks off. */
-  checkForUpdate(): Promise<Update | null>
+  checkForUpdate(): Promise<Update | null | 'unavailable'>
   readyUpdate(): Promise<Update | null>
   onUpdateReady(listener: () => void): void
   restartToUpdate(): Promise<void>

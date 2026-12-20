@@ -68,7 +68,7 @@ it.effect('bounds a stalled check without duplicating or losing a late download'
     expect((yield* Effect.flip(updates.check))._tag).toBe('DesktopFailed')
     expect(native.checkForUpdates).toHaveBeenCalledOnce()
     native.emit('update-downloaded', {}, '', '0.4.1')
-    expect((yield* updates.check)?.version).toBe('0.4.1')
+    expect(yield* updates.check).toMatchObject({ version: '0.4.1' })
     expect(native.ready).toHaveBeenCalledOnce()
   }),
 )

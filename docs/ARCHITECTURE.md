@@ -95,7 +95,7 @@ sequenceDiagram
 
 ### App updates and shutdown
 
-The main process saves **Check for updates automatically** in SQLite before the switch changes. If saving fails, Settings keeps the previous choice and shows an error. The menu bar uses the saved choice at launch and daily without a window. A window supplies its preference only if SQLite has none. Otherwise it reads the saved choice. **Check now** works independently.
+The main process saves **Check for updates automatically** in SQLite before the switch changes. If saving fails, Settings keeps the previous choice and shows an error. The menu bar uses the saved choice at launch and daily without a window. A window supplies its preference only if SQLite has none. Otherwise it reads the saved choice. **Check now** works independently and reports when the build has no update feed.
 
 `src/main/updates.ts` shares one native check across callers. After two minutes callers stop waiting, but Electron can still finish the download. Only a verified update triggers the window banner and menu action. The CLI reads the ready version from the existing socket reply. It never requests a check.
 

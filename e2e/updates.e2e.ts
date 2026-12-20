@@ -5,6 +5,18 @@ import { clickMenuItem, DAY_NUMBER, expect, settingsAt, test } from './app'
 
 test.use({ updates: true })
 
+test.describe('without an update feed', () => {
+  test.use({ updates: false })
+
+  test('Check now reports that checks are unavailable', async ({ app, page, google }) => {
+    await clickMenuItem(app, 'settings')
+    const about = await settingsAt(page, 'About')
+    await about.getByRole('button', { name: 'Check now' }).click()
+    await expect(about.getByText('Update checks are unavailable in this build.')).toBeVisible()
+    expect(google.updateChecks).toBe(0)
+  })
+})
+
 test('checks once per launch, not when reopening a window, and never offers a downgrade', async ({ page, google }) => {
   await expect.poll(() => google.updateChecks).toBe(1)
   await page.reload()
