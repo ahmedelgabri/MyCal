@@ -969,9 +969,11 @@ const initialLoadCalendars = Effect.all(
   ),
 )
 
+// Loading calendars can finish before the first frame. Settings must still reach the main process.
+run(nextFrame.pipe(Effect.andThen(Effect.sync(() => applyToMainProcess()))))
+
 run(
   Effect.gen(function* () {
-    yield* Effect.forkChild(nextFrame.pipe(Effect.andThen(Effect.sync(() => applyToMainProcess()))))
     yield* initialLoadCalendars
     // MyCal was opened with a file: the calendars it can go to are known now.
     yield* Effect.forkDetach(importing(calendar.takeImportFile()))

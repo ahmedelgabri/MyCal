@@ -17,10 +17,19 @@ test.describe('without an update feed', () => {
   })
 })
 
-test('checks once per launch, not when reopening a window, and never offers a downgrade', async ({ page, google }) => {
+test('a reload restores the saved update choice without checking twice or offering a downgrade', async ({
+  app,
+  page,
+  google,
+}) => {
   await expect.poll(() => google.updateChecks).toBe(1)
+  // A window can close before it caches the setting the main process saved.
+  await page.evaluate(() => localStorage.setItem('settings', JSON.stringify({ checkForUpdates: false })))
   await page.reload()
   await expect(page.locator(DAY_NUMBER).first()).toBeVisible()
+  await clickMenuItem(app, 'settings')
+  const general = await settingsAt(page, 'General')
+  await expect(general.getByRole('switch', { name: 'Check for updates automatically' })).toBeChecked()
   expect(google.updateChecks).toBe(1)
   await expect(page.locator('#update-banner')).toHaveCount(0)
 })
