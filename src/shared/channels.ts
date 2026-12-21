@@ -76,6 +76,7 @@ export const channels = {
   restartToUpdate: 'updates:restart',
   openNotificationSettings: 'notifications:open-settings',
   onOpenSettings: 'menu:open-settings',
+  onCheckForUpdates: 'menu:check-for-updates',
   onOpenCommandMenu: 'menu:open-command-menu',
   onZoom: 'menu:zoom',
   onToggleSidebar: 'menu:toggle-sidebar',

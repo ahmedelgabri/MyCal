@@ -20,7 +20,7 @@ MyCal keeps its data in `~/Library/Application Support/MyCal/`. These are the ma
 - **To Google:** sign-in, calendar, contact and room requests at `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`, `people.googleapis.com` and `admin.googleapis.com`. Sign-in happens in your browser, not inside MyCal.
 - **To Apple's calendar servers,** for a direct iCloud account: the app-specific password and calendar requests, over HTTPS.
 - **To the server of a calendar's link:** the request for that link, and nothing else.
-- **To GitHub Releases:** MyCal requests a public list of releases and downloads the new app when an update is available. These requests need no GitHub credentials and include no calendar or account data. Turn off **Settings → General → Check for updates automatically** to stop automatic requests. **Check now** still contacts GitHub.
+- **To GitHub Releases:** MyCal requests a public list of releases and downloads the new app when an update is available. These requests need no GitHub credentials and include no calendar or account data. Turn off **Settings → General → Check for updates automatically** to stop automatic requests. **Check for Updates…** and **Check now** still contact GitHub.
 - **To Apple Maps:** what you type in an event's location, from three letters on, to suggest places. "Suggest places from Apple Maps" in Settings, Events turns it off.
 - MyCal has no server, no analytics, no crash reports and no telemetry. Links in events open in your browser or mail app. Event descriptions come from other people, so MyCal shows them as text only and loads nothing from them.
 

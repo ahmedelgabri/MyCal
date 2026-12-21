@@ -91,7 +91,7 @@ MyCal checks for updates at launch and once a day. It shows a banner when it has
 - **Restart to Update** installs the update and reopens MyCal. If you dismiss the banner, you can still restart from the menu bar.
 - **Quit MyCal Completely** installs the update without reopening. Closing the window or pressing `⌘Q` does not install it.
 - To check only when you choose, turn off **Settings → General → Check for updates automatically**. This does not cancel an update that is already ready.
-- **Settings → About → Check now** checks for and downloads a newer version even when automatic checks are off.
+- Choose **MyCal → Check for Updates…** or **Settings → About → Check now** to check for and download a newer version even when automatic checks are off.
 
 ## Keyboard shortcuts
 

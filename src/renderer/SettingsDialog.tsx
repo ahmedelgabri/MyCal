@@ -13,7 +13,6 @@ import type { Command } from './commands'
 import { openGoogleSetup } from './Dialogs'
 import { run, useScoped } from './dom-effects'
 import { SettingsForm } from './kit/forms/SettingsForm'
-import { readyMessage } from './kit/UpdateNotice'
 import { openPopup } from './popup'
 import { keptAtom, registry } from './registry'
 import { settingCommands } from './setting-commands'
@@ -21,6 +20,7 @@ import type { AccountLine, GoogleProjectLine, SettingsActions, SettingsStart } f
 import type { Settings, SettingsStore } from './settings'
 import { accountsAnswer, feedsAnswer, hasGoogle, macAccountName, macCalendarsAnswer } from './sources'
 import { loadAllThemeFonts } from './theme-fonts'
+import { checkForUpdate } from './UpdateBanner'
 
 /** The place macOS gave, or null when it gave none. */
 const placeOf = ({ latitude, longitude }: MacPlace): { latitude: number; longitude: number } | null =>
@@ -58,13 +58,7 @@ function actionsFor(store: SettingsStore): SettingsActions {
     copyDebugInfo: calendar.copyDebugInfo(),
     installCommandLine: calendar.installCommandLine().pipe(Effect.tap(askCommandLineAgain)),
     removeCommandLine: calendar.removeCommandLine().pipe(Effect.tap(askCommandLineAgain)),
-    checkForUpdate: calendar.checkForUpdate().pipe(
-      Effect.map((update) => {
-        if (update === 'unavailable') return 'Update checks are unavailable in this build.'
-        return update ? readyMessage(update.version) : 'Up to date.'
-      }),
-      Effect.orElseSucceed(() => 'Could not check or download the update. Try again later.'),
-    ),
+    checkForUpdate,
   }
 }
 

@@ -227,6 +227,7 @@ export interface CalendarApi {
   onOpenCommandMenu(listener: () => void): void
   /** Called when the user picks MyCal > Settings… or presses ⌘,. */
   onOpenSettings(listener: () => void): void
+  onCheckForUpdates(listener: () => void): void
   /** View > Toggle Sidebar (⌘\\). */
   onToggleSidebar(listener: () => void): void
   /** File > Import… */

@@ -69,7 +69,7 @@ test('a failed opt-out stays on until the user can save it', async ({ app, page,
   }
 })
 
-test('turning off automatic checks still allows Check now', async ({ app, page, google }) => {
+test('the app menu and Settings can check with automatic updates off', async ({ app, page, google }) => {
   await expect.poll(() => google.updateChecks).toBe(1)
   await clickMenuItem(app, 'settings')
   const settings = await settingsAt(page, 'General')
@@ -77,12 +77,15 @@ test('turning off automatic checks still allows Check now', async ({ app, page, 
   await page.keyboard.press('Escape')
   await page.reload()
   await expect(page.locator(DAY_NUMBER).first()).toBeVisible()
+  await clickMenuItem(app, 'check-for-updates')
+  await expect(page.getByText('Up to date.', { exact: true })).toBeVisible()
+  expect(google.updateChecks).toBe(2)
   await clickMenuItem(app, 'settings')
   const about = await settingsAt(page, 'About')
   await about.getByRole('button', { name: 'Check now' }).click()
   await expect(about.getByText('Up to date.')).toBeVisible()
-  expect(google.updateChecks).toBe(2)
+  expect(google.updateChecks).toBe(3)
   await settingsAt(page, 'General')
   await settings.getByRole('switch', { name: 'Check for updates automatically' }).check()
-  await expect.poll(() => google.updateChecks).toBe(3)
+  await expect.poll(() => google.updateChecks).toBe(4)
 })

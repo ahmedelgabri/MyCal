@@ -173,6 +173,11 @@ const api: CalendarBridge = {
       listener()
     })
   },
+  onCheckForUpdates: (listener) => {
+    ipcRenderer.on(channels.onCheckForUpdates, () => {
+      listener()
+    })
+  },
   onOpenSettings: (listener) => {
     ipcRenderer.on(channels.onOpenSettings, () => {
       listener()

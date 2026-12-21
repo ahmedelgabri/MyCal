@@ -73,6 +73,7 @@ export function installMenu(keys: Record<string, string> = {}): void {
       role: 'appMenu',
       submenu: [
         { role: 'about' },
+        item('check-for-updates', 'Check for Updates…', () => send(channels.onCheckForUpdates)),
         { type: 'separator' },
         item('settings', 'Settings…', () => send(channels.onOpenSettings)),
         { type: 'separator' },

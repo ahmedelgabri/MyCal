@@ -41,7 +41,7 @@ import type { ShortcutDeps } from './shortcuts'
 import { accountsAnswer, createSources, feedsAnswer, hasGoogle, macCalendarsAnswer } from './sources'
 import { readSetting, writeSetting } from './storage'
 import type { ShownDates } from './TopBar'
-import { readyUpdate } from './UpdateBanner'
+import { checkForUpdate, readyUpdate } from './UpdateBanner'
 import { answer, Cancelled, confirmed, settled } from './user-action'
 import { zoneHandlers } from './zone-actions'
 
@@ -621,6 +621,10 @@ let view = startedView()
 
 calendar.onEventsChanged(() => {
   view.reload()
+})
+calendar.onCheckForUpdates(() => {
+  toast('Checking for updates…')
+  run(checkForUpdate.pipe(Effect.flatMap(told)))
 })
 calendar.onUpdateReady(() => {
   registry.refresh(readyUpdate)
