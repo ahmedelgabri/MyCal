@@ -15,7 +15,7 @@ import { openedFile } from './import-files'
 import { installMenu, menuBar } from './menu'
 import { logProblems, Problems } from './problem-logger'
 import { blockRemoteFetch, readTestMode } from './test-mode'
-import { fitToDisplays, loadWindowState, trackWindowState, type WindowState } from './window-state'
+import { initialWindowState, loadWindowState, trackWindowState, type WindowState } from './window-state'
 
 const SAFE_PROTOCOLS = new Set(['https:', 'http:', 'mailto:'])
 
@@ -59,12 +59,10 @@ const stateFile = path.join(app.getPath('userData'), 'window-state.json')
 const createWindow = (prefetched?: WindowState): Effect.Effect<void> =>
   Effect.gen(function* () {
     const saved = prefetched ?? (yield* loadWindowState(stateFile))
-    const bounds = saved
-      ? fitToDisplays(
-          saved.bounds,
-          screen.getAllDisplays().map((d) => d.workArea),
-        )
-      : { width: 1280, height: 820 }
+    const { bounds, maximized } = initialWindowState(
+      saved,
+      screen.getAllDisplays().map((d) => d.workArea),
+    )
 
     const win = new BrowserWindow({
       ...bounds,
@@ -97,8 +95,7 @@ const createWindow = (prefetched?: WindowState): Effect.Effect<void> =>
       if (isSafeExternalUrl(url)) openExternal(url)
     })
 
-    // MyCal always opens maximized; the remembered bounds are where the window goes when un-maximized.
-    if (testMode === null) win.maximize()
+    if (testMode === null && maximized) win.maximize()
     yield* trackWindowState(win, stateFile)
 
     // oxlint-disable-next-line node/no-process-env -- electron-vite passes its dev server URL only this way.

@@ -35,7 +35,7 @@ State: ✅ works · 🧪 works, but not yet tried with real accounts · ⬜ plan
 | Time grid settings | ✅ | Taller or shorter hours (zoom), hide weekends, week numbers (on), shading outside working hours (on), the first day of the week (Monday) and the time format (24 hour). |
 | Overlapping events | ✅ | An event that starts below the title of another is drawn over it, a step in from the left. Events that start closer together share the width. |
 | Sidebar | ✅ | Left or right; right by default. A button in the top bar, `⌘\` or View > Toggle Sidebar hides it; while hidden, it shows when the pointer reaches the window's edge (Settings can turn that off). |
-| Window | ✅ | Opens maximized; the last normal size and position are remembered. Under 720 points wide the sidebar hides by itself, the title is shorter, and only this Mac's time zone shows. |
+| Window | ✅ | Opens maximized the first time, then remembers the window size, position and whether it was maximized. Under 720 points wide the sidebar hides by itself, the title is shorter, and only this Mac's time zone shows. |
 
 ## Events
 

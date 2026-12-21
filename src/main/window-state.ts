@@ -16,16 +16,22 @@ const MIN_VISIBLE = 100
  * Keeps the saved size, but drops the position when no display shows enough of
  * the window, for example after unplugging an external monitor. Electron then centers it.
  */
-export function fitToDisplays(
-  bounds: Rectangle,
+export function initialWindowState(
+  saved: WindowState | undefined,
   workAreas: Rectangle[],
-): Partial<Rectangle> & Pick<Rectangle, 'width' | 'height'> {
+): { bounds: Partial<Rectangle> & Pick<Rectangle, 'width' | 'height'>; maximized: boolean } {
+  if (!saved) return { bounds: { width: 1280, height: 820 }, maximized: true }
+
+  const { bounds } = saved
   const visible = workAreas.some(
     (area) =>
       Math.min(bounds.x + bounds.width, area.x + area.width) - Math.max(bounds.x, area.x) >= MIN_VISIBLE &&
       Math.min(bounds.y + bounds.height, area.y + area.height) - Math.max(bounds.y, area.y) >= MIN_VISIBLE,
   )
-  return visible ? bounds : { width: bounds.width, height: bounds.height }
+  return {
+    bounds: visible ? bounds : { width: bounds.width, height: bounds.height },
+    maximized: saved.maximized,
+  }
 }
 
 /** The window's last size and place; none, or one MyCal cannot read, means the default size. */
