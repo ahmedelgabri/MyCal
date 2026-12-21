@@ -66,6 +66,8 @@ interface CachedAccessToken {
   expiresAt: number
 }
 
+const reminderKey = (minutes: number[] = []): string => minutes.toSorted((a, b) => a - b).join()
+
 /** Refresh a little early so a token never expires mid-request. */
 const EXPIRY_MARGIN_MS = 60_000
 
@@ -593,9 +595,9 @@ function accountService(
     // Google need not report an event change when its calendar's default alerts change.
     const previous = account.provider === 'google' ? yield* knownCalendars(account) : null
     if (previous) {
-      const defaults = new Map(previous.map((c) => [c.id, c.defaultReminders?.toSorted().join()]))
+      const defaults = new Map(previous.map((c) => [c.id, reminderKey(c.defaultReminders)]))
       const changed = calendars.filter(
-        (c) => defaults.has(c.id) && defaults.get(c.id) !== c.defaultReminders?.toSorted().join(),
+        (c) => defaults.has(c.id) && defaults.get(c.id) !== reminderKey(c.defaultReminders),
       )
       for (const { id } of changed) yield* stored.invalidate(calendarSourceId(account.id, id), true)
     }
@@ -645,6 +647,18 @@ function accountService(
       const fetched = calendarLists.get(account.id)
       return fetched ? Effect.succeed(fetched) : stored.calendars(account.id)
     })
+
+  const updateCalendar = Effect.fn('accounts.updateCalendar')(function* (
+    account: Account,
+    id: string,
+    patch: Pick<RemoteCalendar, 'color' | 'defaultReminders'>,
+  ) {
+    const current = yield* knownCalendars(account)
+    if (!current) return
+    const updated = current.map((c) => (c.id === id ? { ...c, ...patch } : c))
+    calendarLists.set(account.id, updated)
+    yield* stored.saveCalendars(account.id, updated)
+  })
 
   /** The account's calendars: as fetched since MyCal started, else as last stored, else fetched now. */
   const calendarsOf = (account: Account): Effect.Effect<RemoteCalendar[], AccountError> =>
@@ -808,6 +822,18 @@ function accountService(
     const changes = yield* reach(account, (token) =>
       providers.google.fetchChanges(token, calendar, sourceId, last.token),
     )
+    const defaults = changes?.defaultReminders
+    if (
+      !calendar.person &&
+      defaults !== undefined &&
+      reminderKey(defaults) !== reminderKey(calendar.defaultReminders)
+    ) {
+      // Cached events contain the resolved times. Only remember the new defaults once the refresh succeeds.
+      const updated = { defaultReminders: defaults }
+      const changed = yield* fetchInFull(account, { ...calendar, ...updated }, last.range)
+      yield* updateCalendar(account, calendar.id, updated)
+      return changed
+    }
     const applied = changes ? yield* stored.applyChanges(sourceId, changes.changed, changes.removed) : null
     // The token is too old, or something went that MyCal cannot find: start over.
     if (!changes || !applied || applied.unknown) return yield* fetchInFull(account, calendar, last.range)
@@ -1604,12 +1630,7 @@ function accountService(
         (token) => providers.google.setCalendarColor(token, calendar.id, color),
         noICloudOperation,
       )
-      const current = yield* knownCalendars(account)
-      if (current !== null) {
-        const updated = current.map((c) => (c.id === calendar.id ? { ...c, color } : c))
-        calendarLists.set(account.id, updated)
-        yield* stored.saveCalendars(account.id, updated)
-      }
+      yield* updateCalendar(account, calendar.id, { color })
     }),
 
     deleteEvent: (sourceId, eventId, scope, notifyGuests, revision, uid) =>

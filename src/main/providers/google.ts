@@ -251,6 +251,7 @@ const PageSchema = Schema.Struct({
   nextPageToken: text,
   /** On the last page of an events list that has no `orderBy`. */
   nextSyncToken: text,
+  defaultReminders: Schema.optionalKey(Schema.Array(GoogleReminderSchema)),
 })
 
 /** One page of a list, with the items `schema` reads under `key`. */
@@ -269,9 +270,15 @@ const pageOf = <A>(
     ),
   )
 
-/** Only the event fields `GoogleEventSchema` reads, cutting Google list payloads by ~40–60%. */
+interface GoogleEventList {
+  items: GoogleEvent[]
+  syncToken?: string
+  defaultReminders?: number[]
+}
+
+/** Google can change reminder defaults even when no event changed. */
 const EVENT_LIST_FIELDS =
-  'nextPageToken,nextSyncToken,items(id,etag,status,summary,start,end,transparency,attendees,organizer/self,guestsCanModify,recurringEventId,iCalUID,reminders,originalStartTime,recurrence,location,description,htmlLink,hangoutLink,conferenceData/entryPoints(entryPointType,uri),eventType,colorId,workingLocationProperties/type,extendedProperties/private)'
+  'nextPageToken,nextSyncToken,defaultReminders,items(id,etag,status,summary,start,end,transparency,attendees,organizer/self,guestsCanModify,recurringEventId,iCalUID,reminders,originalStartTime,recurrence,location,description,htmlLink,hangoutLink,conferenceData/entryPoints(entryPointType,uri),eventType,colorId,workingLocationProperties/type,extendedProperties/private)'
 
 /**
  * Every page of an events list, as single occurrences, with the sync token of the last page. Null when
@@ -282,7 +289,7 @@ const listEvents = Effect.fn('google.listEvents')(function* (
   accessToken: string,
   calendarId: string,
   query: Record<string, string>,
-): Effect.fn.Return<{ items: GoogleEvent[]; syncToken?: string } | null, RequestError> {
+): Effect.fn.Return<GoogleEventList | null, RequestError> {
   const all: GoogleEvent[] = []
   let pageToken: string | undefined
   for (;;) {
@@ -300,7 +307,11 @@ const listEvents = Effect.fn('google.listEvents')(function* (
     const page = yield* jsonOf(res, PageSchema)
     all.push(...(yield* eachDecoded('Google events', GoogleEventSchema, page.items ?? [])))
     if (!hasText(page.nextPageToken)) {
-      return { items: all, ...(page.nextSyncToken === undefined ? {} : { syncToken: page.nextSyncToken }) }
+      return {
+        items: all,
+        ...(page.nextSyncToken === undefined ? {} : { syncToken: page.nextSyncToken }),
+        ...(page.defaultReminders === undefined ? {} : { defaultReminders: popupMinutes(page.defaultReminders) }),
+      }
     }
     pageToken = page.nextPageToken
   }
@@ -634,12 +645,17 @@ const busyTimes = Effect.fn('google.busyTimes')(function* (
 })
 
 const normalizeCalendarItems = (
-  items: readonly GoogleEvent[],
+  listed: GoogleEventList,
   calendar: Pick<RemoteCalendar, 'writable' | 'defaultReminders' | 'person'>,
   sourceId: string,
 ): CalendarEvent[] =>
-  items.flatMap((item) => {
-    const event = normalizeGoogleEvent(item, sourceId, calendar.writable, calendar.defaultReminders)
+  listed.items.flatMap((item) => {
+    const event = normalizeGoogleEvent(
+      item,
+      sourceId,
+      calendar.writable,
+      listed.defaultReminders ?? calendar.defaultReminders,
+    )
     // A calendar shared as "free and busy only" gives its events without their titles.
     return event ? [calendar.person && !hasText(item.summary) ? { ...event, title: 'Busy' } : event] : []
   })
@@ -1081,7 +1097,7 @@ export function createGoogle(
       )
       if (listed === 'not shared') return { events: yield* busyTimes(api, accessToken, calendar.id, sourceId, span) }
       if (listed === null) return yield* new BadAnswer({ message: 'Google refused to list the events' })
-      const events = yield* readAnswer(() => normalizeCalendarItems(listed.items, calendar, sourceId))
+      const events = yield* readAnswer(() => normalizeCalendarItems(listed, calendar, sourceId))
       return { events, ...(listed.syncToken === undefined ? {} : { syncToken: listed.syncToken }) }
     }),
 
@@ -1089,9 +1105,10 @@ export function createGoogle(
       // Google keeps the time span of the list the token came from; it refuses one given again.
       const listed = yield* listEvents(api, accessToken, calendar.id, { syncToken })
       if (listed?.syncToken === undefined) return null
-      const changed = yield* readAnswer(() => normalizeCalendarItems(listed.items, calendar, sourceId))
+      const changed = yield* readAnswer(() => normalizeCalendarItems(listed, calendar, sourceId))
       return {
         changed,
+        defaultReminders: listed.defaultReminders,
         removed: listed.items.filter((item) => item.status === 'cancelled').map((item) => item.id),
         syncToken: listed.syncToken,
       }

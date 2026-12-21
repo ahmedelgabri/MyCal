@@ -190,20 +190,32 @@ describe('account service sync', () => {
       yield* TestClock.setTime(week.start.getTime())
       const provider = createGoogle(GOOGLE_ENDPOINTS, () => Effect.succeed({ id: 'id', secret: 'secret' }))
       const times = { start: { dateTime: standup.start }, end: { dateTime: standup.end } }
-      const overrides = [120, 60].map((minutes) => ({ method: 'popup', minutes }))
+      const overrides = [150, 30].map((minutes) => ({ method: 'popup', minutes }))
       const defaultReminders: { method: string; minutes: number }[] = []
+      let fullReads = 0
       vi.stubGlobal('fetch', async (url: string) => {
-        const path = new URL(url).pathname
-        if (path.endsWith('/token')) return Response.json({ access_token: 'token', expires_in: 3600 })
-        if (path.endsWith('/calendarList'))
+        const { pathname, searchParams } = new URL(url)
+        if (pathname.endsWith('/token')) return Response.json({ access_token: 'token', expires_in: 3600 })
+        if (pathname.endsWith('/calendarList'))
           return Response.json({ items: [{ id: 'work', summary: 'Work', defaultReminders }] })
+        const page = {
+          nextSyncToken: 'next',
+          ...(searchParams.get('fields')?.includes('defaultReminders') === true ? { defaultReminders } : {}),
+        }
+        if (searchParams.has('syncToken')) return Response.json({ ...page, items: [] })
+        fullReads += 1
         return Response.json({
+          ...page,
           items: [
-            { ...times, id: 'default', reminders: { useDefault: true } },
+            {
+              ...times,
+              id: 'default',
+              hangoutLink: 'https://meet.google.com/abc-defg-hij',
+              reminders: { useDefault: true },
+            },
             {
               ...times,
               id: 'custom',
-              hangoutLink: 'https://meet.google.com/abc-defg-hij',
               reminders: { useDefault: false, overrides },
             },
           ],
@@ -211,9 +223,14 @@ describe('account service sync', () => {
       })
       const { service } = yield* start({ google: provider }, yield* memoryStore)
       yield* service.fillStore(today)
-      defaultReminders.push({ method: 'popup', minutes: 150 })
-      yield* service.list()
-      yield* service.fillStore(today)
+      defaultReminders.push(
+        { method: 'popup', minutes: 120 },
+        { method: 'email', minutes: 90 },
+        { method: 'popup', minutes: 60 },
+      )
+      yield* service.syncChanges()
+      defaultReminders.reverse()
+      yield* service.syncChanges()
 
       const shown: string[] = []
       const notifier = yield* makeNotifier({
@@ -226,13 +243,25 @@ describe('account service sync', () => {
             shown.push(`${event.id}:${minutes}`)
           }),
       })
-      for (const minutes of [150, 120, 60, 1]) {
+      for (const minutes of [150, 120, 60, 30, 1]) {
         const due = Date.parse(standup.start) - minutes * 60_000
         yield* TestClock.setTime(due - 60_000)
         yield* notifier.plan
         yield* TestClock.setTime(due)
       }
-      expect(shown).toEqual(['default:150', 'custom:120', 'custom:60', 'custom:1'])
+      expect(shown).toEqual(['custom:150', 'default:120', 'default:60', 'custom:30', 'default:1'])
+      expect(fullReads).toBe(2)
+
+      const inherited = service.storedEvents(week).pipe(Effect.map((events) => events.find((e) => e.id === 'default')))
+      defaultReminders.length = 0
+      yield* service.syncChanges()
+      expect(yield* inherited).toBeDefined()
+      expect(yield* inherited).not.toHaveProperty('reminders')
+
+      defaultReminders.push({ method: 'popup', minutes: 15 })
+      yield* service.list()
+      yield* service.fillStore(today)
+      expect(yield* inherited).toMatchObject({ reminders: [15] })
     }),
   )
 

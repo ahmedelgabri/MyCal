@@ -373,6 +373,8 @@ export interface FetchedEvents {
 }
 
 export interface EventChanges {
+  /** An empty list clears the defaults. An omitted list says nothing about them. */
+  defaultReminders?: number[] | undefined
   changed: CalendarEvent[]
   /** IDs of events that were deleted or cancelled. */
   removed: string[]
