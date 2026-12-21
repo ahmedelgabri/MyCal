@@ -280,6 +280,8 @@ Needs: Google account A and the scratch iCloud account in MyCal, an `.ics` file 
 
 ## macOS: location, event links, debug info
 
+- [ ] **Travel:** note a meeting and its alert. With MyCal open, change the Mac’s time zone in System Settings → General → Date & Time. Within seconds, check Today, the now line, local hours, the meeting and its edit form. Other zone columns stay fixed. Create a timed event and check its zone. Restore the original zone with the window closed, then reopen it. The meeting and alert keep their original instants.
+
 Needs: the signed, installed MyCal, System Settings, Terminal, the `mycal` command.
 
 - [ ] **Location question:** turn on "Real sunrise and sunset" in Settings, Appearance. macOS asks for the location one time, with MyCal's name.

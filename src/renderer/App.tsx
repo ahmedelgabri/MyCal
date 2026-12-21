@@ -18,7 +18,7 @@ import { useMenuPointer } from './menu-pointer'
 import { MiniMonth, type MiniMonthState } from './MiniMonth'
 import { Popups } from './popup'
 import { registry } from './registry'
-import type { Settings, SettingsStore } from './settings'
+import { localZone, type Settings, type SettingsStore } from './settings'
 import { useShortcuts, type ShortcutDeps } from './shortcuts'
 import { needsSchedule, SidebarSchedule, type ScheduleProps } from './SidebarSchedule'
 import { SignedOutBanner } from './SignedOutBanner'
@@ -61,19 +61,22 @@ interface Props {
   /** Draws the details of the event that is open. */
   EventPopover: () => JSX.Element | null
   /** What to do when this Mac loses or gets its connection, and once a minute while MyCal is in view. */
-  connection: { onOffline: () => void; onOnline: () => void; onMinuteInView: () => void }
+  connection: { onOffline: () => void; onOnline: () => void; onMinuteInView: () => void; checkZone: () => void }
 }
 
 const MINUTE_MS = 60_000
 
 /** Follows the Mac's connection, and looks for changes made elsewhere about once a minute. */
-function useConnection({ onOffline, onOnline, onMinuteInView }: Props['connection']): void {
+function useConnection({ onOffline, onOnline, onMinuteInView, checkZone }: Props['connection']): void {
   useScoped(
     () =>
       Effect.all(
         [
           listen(window, 'offline', () => Effect.sync(onOffline)),
           listen(window, 'online', () => Effect.sync(onOnline)),
+          // Chromium updates Date and Intl but does not dispatch a time zone change event.
+          listen(document, 'visibilitychange', () => Effect.sync(checkZone)),
+          Effect.sleep(2000).pipe(Effect.andThen(Effect.sync(checkZone)), Effect.forever),
           Effect.sleep(MINUTE_MS).pipe(
             Effect.andThen(
               Effect.sync(onMinuteInView).pipe(Effect.when(Effect.sync(() => document.visibilityState === 'visible'))),
@@ -83,7 +86,7 @@ function useConnection({ onOffline, onOnline, onMinuteInView }: Props['connectio
         ],
         { concurrency: 'unbounded', discard: true },
       ),
-    [onOffline, onOnline, onMinuteInView],
+    [onOffline, onOnline, onMinuteInView, checkZone],
   )
 }
 
@@ -232,6 +235,7 @@ function useDockIcon({ theme, appIcon, appearance }: Settings): void {
 
 export function App(props: Props): JSX.Element {
   const { settings, sidebarPeeking } = props
+  const zone = useAtomValue(localZone)
   const all = useAtomValue(settings.state)
   const { sidebarSide, revealSidebarAtEdge, use24Hour } = all
   const narrow = useAtomValue(narrowWindow)
@@ -332,7 +336,8 @@ export function App(props: Props): JSX.Element {
           {sidebar.upNextBar}
           <UpdateBanner />
           <SignedOutBanner onSignIn={props.onSignInAgain} />
-          <CalendarView {...props.calendar} />
+          {/* FullCalendar keeps local midnights and event positions from its first draw. */}
+          <CalendarView key={zone} {...props.calendar} />
         </main>
       </div>
       {sidebarHidden && revealSidebarAtEdge && (

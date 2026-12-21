@@ -4,6 +4,7 @@ import { Effect } from 'effect'
 import type { EventFields, RepeatRule } from '../shared/types'
 import {
   fieldsFromForm,
+  formSpan,
   formValues,
   movedFields,
   repeatChange,
@@ -29,6 +30,12 @@ describe('edit form', () => {
     const values = formValues(timed)
     expect(values).toMatchObject({ startDate: '2026-11-18', startTime: '14:00', endTime: '15:00' })
     expect(fieldsFromForm(values)).toMatchObject({ start: timed.start, end: timed.end })
+  })
+
+  it('has no instant to move between zones while a date or time is incomplete', () => {
+    const values = formValues(timed)
+    expect(formSpan({ ...values, startTime: '' })).toBeNull()
+    expect(formSpan({ ...values, endDate: '' })).toBeNull()
   })
 
   it('keeps existing guests and adds each address from a list once', () => {

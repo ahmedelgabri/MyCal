@@ -14,9 +14,30 @@ import {
   signIn,
   test,
   timedEvent,
+  today,
   calendarEvents,
 } from './app'
 import type { FakeGoogle } from './fake-google'
+
+test('a time zone change moves the grid and an open edit, not the meeting', async ({ page, google }) => {
+  await signIn(page)
+  const start = today(9, 30)
+  const dialog = await openEditEvent(page, 'Standup')
+  await dialog.getByLabel('Title').fill('Project update')
+  const timeZone = new Date(start).getTimezoneOffset() === 0 ? 'Europe/Amsterdam' : 'UTC'
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone }).format(
+    new Date(start),
+  )
+  const session = await page.context().newCDPSession(page)
+  await session.send('Emulation.setTimezoneOverride', { timezoneId: timeZone })
+  await expect(page.locator('.nt-zone-name').first()).toHaveAttribute('title', new RegExp(timeZone, 'u'))
+  await expect(calendarEvents(page, 'Standup')).toContainText(time)
+  await expect(dialog.getByLabel('Start time')).toHaveValue(time)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect
+    .poll(() => google.calendars[0]?.events.find((event) => event.summary === 'Project update')?.start.dateTime)
+    .toBe(start)
+})
 
 test('moves an event to another calendar of the same account', async ({ page, google }) => {
   await signIn(page)

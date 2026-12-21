@@ -23,6 +23,7 @@ import {
   ipcMain,
   nativeTheme,
   powerMonitor,
+  systemPreferences,
   type OpenDialogOptions,
 } from 'electron'
 
@@ -324,6 +325,14 @@ export function prepareIpc(
       background(alerts.replan)
       background(menuBarEvents.refresh)
     }
+
+    // NSSystemTimeZoneDidChangeNotification reaches the app even with no window open.
+    systemPreferences.subscribeLocalNotification('kCFTimeZoneSystemTimeZoneDidChangeNotification', () => {
+      // Removing TZ tells Node to ask macOS again instead of using V8's cached zone.
+      // oxlint-disable-next-line node/no-process-env -- Reset only this process's time zone.
+      delete process.env['TZ']
+      background(menuBarEvents.refresh)
+    })
 
     // The events MyCal holds changed: the window draws them again, and the alert timers follow.
     signals.on('eventsChanged', () => {

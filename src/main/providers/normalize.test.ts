@@ -132,8 +132,11 @@ describe('Google request body', () => {
     expect(body['start']).toEqual({ date: '2026-11-20', dateTime: null, timeZone: null })
   })
 
-  it('leaves the HTML description alone unless the user changed it', () => {
+  it('keeps the existing zone and HTML description on unrelated edits', () => {
     expect(googleEventBody(fields, fields)).not.toHaveProperty('description')
+    const renamed = googleEventBody({ ...fields, title: 'Renamed' }, fields)
+    expect(renamed).not.toHaveProperty('start')
+    expect(renamed).not.toHaveProperty('end')
     expect(googleEventBody({ ...fields, description: 'New' }, fields)['description']).toBe('New')
   })
 })

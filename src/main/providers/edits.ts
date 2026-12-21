@@ -46,6 +46,9 @@ export function shiftNaive(value: string, deltaMs: number): string {
   return new Date(Date.parse(`${value.slice(0, 19)}Z`) + deltaMs).toISOString().slice(0, 19)
 }
 
+export const timingChanged = (previous: EventFields, fields: EventFields): boolean =>
+  previous.start !== fields.start || previous.end !== fields.end || previous.allDay !== fields.allDay
+
 /** The IANA zone of this Mac, sent with timed events so recurrences follow local daylight saving. */
 export const localTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone
 

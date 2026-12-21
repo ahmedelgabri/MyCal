@@ -1,7 +1,7 @@
 import { Cache, Clock, Duration, Effect, Exit, type Scope } from 'effect'
 
 import type { StoreFailed } from '../shared/errors'
-import { copyKey, startMs, startsIn, timeMs } from '../shared/event-time'
+import { copyKey, localClock, startMs, startsIn, timeMs } from '../shared/event-time'
 import { MenuBarPrefsSchema, type CalendarEvent, type MenuBarPrefs } from '../shared/types'
 import type { Desktop, MenuBarDay, MenuBarView } from './desktop'
 import { makeJsonFile } from './json-file'
@@ -13,9 +13,6 @@ const DEFAULT_PREFS: MenuBarPrefs = { hidden: [], allDay: false, use24Hour: true
 /** The menu bar is shared with other apps: a long title is cut. */
 const TITLE_CHARS = 24
 const MINUTE_MS = 60_000
-const timeFormat24 = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: false })
-const timeFormat12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true })
-
 interface Deps {
   /** Where the choices are kept, so they also hold when MyCal starts at login without a window. */
   file: string
@@ -140,8 +137,7 @@ export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(fu
   ): Effect.fn.Return<MenuBarView, StoreFailed> {
     const now = yield* Clock.currentTimeMillis
     const held = yield* readHeld(dayAfter(now, 0).start, dayAfter(now, prefs.days - 1).end)
-    const time = prefs.use24Hour ? timeFormat24 : timeFormat12
-    const format = (ms: number): string => time.format(ms)
+    const format = localClock(prefs.use24Hour)
     // The calendars the menu bar hides are skipped, but a request that names its own shows those.
     const shown: CalendarFilter =
       filter.only === undefined ? { skip: new Set([...prefs.hidden, ...(filter.skip ?? [])]) } : filter

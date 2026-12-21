@@ -9,6 +9,8 @@ const timeOptions = (use24Hour: boolean): Intl.DateTimeFormatOptions =>
 // Making a formatter is slow, and the calendar formats times and zone labels on every redraw: cache one per key.
 const formatters = new Map<string, Intl.DateTimeFormat>()
 
+export const clearDateFormats = (): void => formatters.clear()
+
 function cachedFormat(
   key: string,
   locale: string | undefined,

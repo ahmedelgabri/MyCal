@@ -1,3 +1,4 @@
+import { useAtomValue } from '@effect/atom-react'
 import { Effect } from 'effect'
 import { useState, type JSX } from 'react'
 
@@ -9,7 +10,7 @@ import { occurrenceKey } from './event-copies'
 import { CommandPalette } from './kit/CommandPalette'
 import type { PaletteItem } from './kit/CommandPalette'
 import { openPopup } from './popup'
-import type { SettingsStore } from './settings'
+import { localZone, type SettingsStore } from './settings'
 import { useSettingCommands, type AccountActions } from './SettingsDialog'
 import { useEventSuggestions, usePeopleSuggestions } from './suggestions'
 
@@ -77,6 +78,7 @@ function CommandMenu({
   settings: MenuSettings
   close: (command: Command | null) => void
 }): JSX.Element {
+  useAtomValue(localZone)
   const [query, setQuery] = useState('')
   // The setting whose values are listed, and what was typed to find it, for the way back.
   const [step, setStep] = useState<{ command: Command; typed: string } | null>(null)

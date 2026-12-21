@@ -1,3 +1,4 @@
+import { useAtomValue } from '@effect/atom-react'
 import { Effect } from 'effect'
 import { useRef, useState } from 'react'
 import type { ChangeEvent, JSX } from 'react'
@@ -20,6 +21,7 @@ import {
   formSpan,
   isGuestAddress,
   formValues,
+  localTimes,
   readForm,
   monthPlace,
   part,
@@ -29,6 +31,7 @@ import {
 } from '../../editing'
 import { EVENT_KIND_LABELS } from '../../editing'
 import type { EventKind, FormField, FormValues, WrongFields } from '../../editing'
+import { localZone } from '../../settings'
 import { Avatar } from '../Avatars'
 import { Button } from '../Button'
 import { Chip } from '../Chip'
@@ -719,6 +722,37 @@ const invitesAllowed = (sourceId: string, options: EditorOptions): boolean =>
   (!isICloudSource(sourceId) ||
     (options.calendars?.find((choice) => choice.sourceId === sourceId)?.canInvite ?? options.canInvite) === true)
 
+function useDraft(options: EditorOptions): {
+  values: FormValues
+  opened: FormValues
+  span: ReturnType<typeof formSpan>
+  set: Setter
+} {
+  const zone = useAtomValue(localZone)
+  const { fields } = options
+  const opened = {
+    ...formValues(fields, options.repeat),
+    title: fields.title === '(no title)' ? '' : fields.title,
+  }
+  // Keep the instants while the user types. A new zone can give the same wall time to two different instants.
+  const [draft, setDraft] = useState(() => ({
+    zone,
+    values: opened,
+    span: fields.allDay ? null : { start: fields.start, end: fields.end },
+  }))
+  const values = draft.zone !== zone && draft.span ? { ...draft.values, ...localTimes(draft.span) } : draft.values
+  const set: Setter = (name) => (value) => {
+    setDraft((current) => {
+      const shown = current.zone === zone ? current.values : values
+      const next = { ...shown, [name]: value }
+      const changedTime = ['allDay', 'startDate', 'startTime', 'endDate', 'endTime'].includes(name)
+      const span = changedTime ? (next.allDay ? null : formSpan(next)) : current.span
+      return { zone, values: next, span }
+    })
+  }
+  return { values, opened, span: draft.span, set }
+}
+
 export function EventForm({
   options,
   guestSuggestions,
@@ -736,23 +770,15 @@ export function EventForm({
   onLocationQuery?: (query: LocationQuery | null) => void
   close: Close<EditorResult>
 }): JSX.Element {
-  const [values, setValues] = useState<FormValues>(() => ({
-    ...formValues(options.fields, options.repeat),
-    title: options.fields.title === '(no title)' ? '' : options.fields.title,
-  }))
+  const { values, opened, span, set } = useDraft(options)
   const [sourceId, setSourceId] = useState(options.sourceId)
   const [meetChoice, setMeetChoice] = useState<boolean>()
   const [errors, setErrors] = useState<WrongFields>({})
   const wrong = (field: FormField): string | undefined => errors[field]
   const title = useRef<HTMLInputElement>(null)
-  // What the form opened with, to tell whether the user changed anything.
-  const [opened] = useState(values)
   const dirty =
     meetChoice !== undefined || sourceId !== options.sourceId || JSON.stringify(values) !== JSON.stringify(opened)
 
-  const set: Setter = (name) => (value) => {
-    setValues((current) => ({ ...current, [name]: value }))
-  }
   const text: TextProps = (name) => ({
     name,
     value: values[name],
@@ -781,7 +807,7 @@ export function EventForm({
         ? { repeat: 'iCloud meetings with guests cannot repeat in MyCal.' }
         : {}
     Effect.runSync(
-      readForm(asked).pipe(
+      readForm(asked, span).pipe(
         Effect.filterOrFail(
           () => icloud.repeat === undefined,
           () => new FormErrors(icloud),
@@ -871,8 +897,8 @@ export function EventForm({
                   onLocationQuery?.(null)
                   return
                 }
-                const span = canBook ? formSpan({ ...values, kind, allDay }) : null
-                onLocationQuery?.({ text: query, booking: span ? { sourceId, ...span } : undefined })
+                const booking = canBook ? (span ?? formSpan({ ...values, kind, allDay })) : null
+                onLocationQuery?.({ text: query, booking: booking ? { sourceId, ...booking } : undefined })
               }}
             />
             <MeetRow checked={meet} onChange={setMeetChoice} />

@@ -3,7 +3,7 @@ import ICAL from 'ical.js'
 import type { EventChange, EventFields, ImportedEvent, InviteReply } from '../../../shared/types'
 import { ICLOUD_TAG_PROPERTIES, readTag, storedTag, toICloud, type BlockTag } from '../../engine/tag'
 import { isCancelled } from '../../feeds/ics'
-import { localTimeZone, shiftNaive, toRRule } from '../edits'
+import { localTimeZone, shiftNaive, timingChanged, toRRule } from '../edits'
 import { invalid } from './dav'
 import type { Principal } from './discovery'
 import { replyAttendee, eventTimes, originalTime, owned, scheduled, unsupported, type Resource } from './resource'
@@ -257,8 +257,6 @@ function patchRepeat(resource: Resource, item: ICAL.Event, repeat: Required<Even
   writeRepeat(item, repeat)
 }
 
-const timingChanged = (previous: EventFields, fields: EventFields): boolean =>
-  previous.start !== fields.start || previous.end !== fields.end || previous.allDay !== fields.allDay
 const changedGuests = (previous: EventFields, fields: EventFields): boolean =>
   fields.guests !== undefined &&
   JSON.stringify(fields.guests.toSorted()) !== JSON.stringify((previous.guests ?? []).toSorted())

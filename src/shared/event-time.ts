@@ -1,5 +1,11 @@
 import type { CalendarEvent } from './types'
 
+// A formatter keeps the local zone it was created in. Make one per notification or menu, not at launch.
+export function localClock(use24Hour: boolean): (date: number | Date) => string {
+  const clock = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: !use24Hour })
+  return (date) => clock.format(date)
+}
+
 /** An all-day event's dates are days in this Mac's time zone; a timed event's are instants. */
 export function timeMs(time: string): number {
   const day = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(time)

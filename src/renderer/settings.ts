@@ -12,10 +12,11 @@ export type ZoneColumn = typeof ZoneColumnSchema.Type
 export const LOCAL_ZONE = 'local'
 export const MAX_ZONE_COLUMNS = 4
 
-const LOCAL_IANA_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
+export const localZone = keptAtom(Intl.DateTimeFormat().resolvedOptions().timeZone)
 
 /** The IANA zone a column shows; this Mac's zone for the local column. */
-export const zoneOf = (column: ZoneColumn): string => (column.zone === LOCAL_ZONE ? LOCAL_IANA_ZONE : column.zone)
+export const zoneOf = (column: ZoneColumn): string =>
+  column.zone === LOCAL_ZONE ? registry.get(localZone) : column.zone
 
 const AppearanceSchema = Schema.Literals(['system', 'light', 'dark'])
 

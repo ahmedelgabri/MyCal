@@ -56,6 +56,33 @@ const menuBarHiding = (hidden: string[]): Effect.Effect<MenuBarEvents, never, Sc
   })
 
 describe('menu bar view', () => {
+  it.effect('shows the same meeting in the new local time zone', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const previous = process.env['TZ']
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            if (previous === undefined) delete process.env['TZ']
+            else process.env['TZ'] = previous
+          }),
+        )
+        const menuBar = yield* menuBarHiding([])
+        for (const zone of ['Europe/Amsterdam', 'America/New_York']) {
+          process.env['TZ'] = zone
+          const view = yield* menuBar.view()
+          const time = new Intl.DateTimeFormat(undefined, {
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: false,
+            timeZone: zone,
+          }).format(NOW + 10 * 60_000)
+          expect(view.days[0]?.items[0]?.label).toBe(`${time} holiday`)
+          expect(view.next?.start).toBe(EVENTS[0]?.start)
+        }
+      }),
+    ),
+  )
+
   it.effect('keeps two minute digits across a whole hour and below ten minutes', () =>
     Effect.scoped(
       Effect.gen(function* () {

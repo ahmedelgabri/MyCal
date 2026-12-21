@@ -309,10 +309,15 @@ export function formValues(fields: EventFields, current: CurrentRepeat = null): 
   if (fields.allDay) {
     return { ...base, startDate: fields.start, startTime: '09:00', endDate: addDays(fields.end, -1), endTime: '10:00' }
   }
-  const start = new Date(fields.start)
-  const end = new Date(fields.end)
+  return { ...base, ...localTimes(fields) }
+}
+
+type Span = Pick<EventFields, 'start' | 'end'>
+
+export function localTimes(span: Span): Pick<FormValues, 'startDate' | 'startTime' | 'endDate' | 'endTime'> {
+  const start = new Date(span.start)
+  const end = new Date(span.end)
   return {
-    ...base,
     startDate: localDate(start),
     startTime: localTime(start),
     endDate: localDate(end),
@@ -321,7 +326,7 @@ export function formValues(fields: EventFields, current: CurrentRepeat = null): 
 }
 
 /** When the event is, as the provider takes it. Throws a message for the user when the range is empty or backwards. */
-function rangeFromForm(values: FormValues): Pick<EventFields, 'start' | 'end'> {
+function rangeFromForm(values: FormValues): Span {
   // Google only accepts out of office and focus time with a start and end time.
   if (values.allDay && (values.kind === 'outOfOffice' || values.kind === 'focusTime')) {
     throw new FormError('ends', 'Out of office and focus time need a start and end time.')
@@ -330,22 +335,21 @@ function rangeFromForm(values: FormValues): Pick<EventFields, 'start' | 'end'> {
     if (values.endDate < values.startDate) throw new FormError('ends', 'The end date is before the start date.')
     return { start: values.startDate, end: addDays(values.endDate, 1) }
   }
-  const start = parseLocalDate(values.startDate)
-  const [sh, sm] = values.startTime.split(':').map(Number) as [number, number]
-  start.setHours(sh, sm)
-  const end = parseLocalDate(values.endDate)
-  const [eh, em] = values.endTime.split(':').map(Number) as [number, number]
-  end.setHours(eh, em)
+  if ([values.startDate, values.startTime, values.endDate, values.endTime].includes('')) {
+    throw new FormError('ends', 'Enter both dates and times.')
+  }
+  const start = slotStart(values.startDate, values.startTime)
+  const end = slotStart(values.endDate, values.endTime)
   if (end <= start) throw new FormError('ends', 'The event must end after it starts.')
   return { start: start.toISOString(), end: end.toISOString() }
 }
 
 /** When the form's event is, as the provider takes it; null while the times make no event. */
-export const formSpan = (values: FormValues): { start: string; end: string } | null =>
+export const formSpan = (values: FormValues): Span | null =>
   Effect.runSync(part(() => rangeFromForm(values)).pipe(Effect.orElseSucceed(() => null)))
 
 /** What the form says, or every wrong value in it at once, each under the part of the form it is in. */
-export const readForm = (values: FormValues): Effect.Effect<EventFields, FormErrors> =>
+export const readForm = (values: FormValues, timedSpan?: Span | null): Effect.Effect<EventFields, FormErrors> =>
   Effect.gen(function* () {
     const event = values.kind === 'event'
     // Every part is read, also after one is wrong, so the form can say what is wrong with each.
@@ -353,7 +357,7 @@ export const readForm = (values: FormValues): Effect.Effect<EventFields, FormErr
       {
         repeat: event ? part(() => repeatFromForm(values)) : Effect.void,
         guests: event ? withGuests(values.guests, values.guestDraft) : Effect.void,
-        range: part(() => rangeFromForm(values)),
+        range: part(() => timedSpan ?? rangeFromForm(values)),
       },
       { mode: 'result' },
     )

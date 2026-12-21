@@ -17,7 +17,7 @@ import { App, type ToastState } from './App'
 import { calendar, type RequestFailed } from './calendar-api'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { createContextMenus } from './context-menus'
-import { startOfDay } from './dates'
+import { clearDateFormats, startOfDay } from './dates'
 import {
   askAboutBlocks,
   openColorPicker,
@@ -27,7 +27,7 @@ import {
   openMacRemovalNotice,
 } from './Dialogs'
 import { listen, nextFrame, promised, reported, run } from './dom-effects'
-import { canDelete, isChangedBlock } from './editing'
+import { canDelete, isChangedBlock, localDate, slotStart } from './editing'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
 import type { MoveTo } from './kit/forms/MacRemovalNotice'
@@ -35,7 +35,7 @@ import { createMiniMonthState } from './MiniMonth'
 import { addDays } from './panning'
 import { createPendingDelete } from './pending-delete'
 import { keptAtom, registry } from './registry'
-import { createSettingsStore, zoomedSlotHeight, type Settings } from './settings'
+import { createSettingsStore, localZone, zoomedSlotHeight, type Settings } from './settings'
 import { displayKey, menuShortcuts, resolveShortcuts } from './shortcut-keys'
 import type { ShortcutDeps } from './shortcuts'
 import { accountsAnswer, createSources, feedsAnswer, hasGoogle, macCalendarsAnswer } from './sources'
@@ -425,6 +425,7 @@ const initialView: ViewName =
 
 const loadedRange = keptAtom<{ events: CalendarEvent[]; start: Date; end: Date } | null>(null)
 const viewRef = createRef<CalendarHandle>()
+let shownDay: string | undefined
 const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   initialView,
   preparePanAtIdle: true,
@@ -475,6 +476,7 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   onDatesChange: (dates) => {
     registry.set(shownDates, dates)
     const { type, start, end, current } = dates
+    shownDay = localDate(current)
     writeSetting(VIEW_KEY, type)
     // A month is already obvious in the mini calendar; highlight only weeks and days.
     mini.show(current, type === 'dayGridMonth' || type === 'multiMonthYear' ? null : { start, end })
@@ -502,6 +504,20 @@ const connection: ComponentProps<typeof App>['connection'] = {
     }))
   },
   onOnline: syncNow,
+  checkZone: () => {
+    if (document.hidden) return
+    const next = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (next === registry.get(localZone)) return
+    const dates = registry.get(shownDates)
+    const now = new Date()
+    // Follow today across midnight, but keep a day the user navigated away to.
+    const restore = dates && (now < dates.start || now >= dates.end) ? shownDay : undefined
+    calendarOptions.initialView = dates?.type ?? initialView
+    clearDateFormats()
+    flushSync(() => registry.set(localZone, next))
+    view = startedView()
+    if (restore !== undefined) view.gotoDate(slotStart(restore))
+  },
   onMinuteInView: () => {
     view.reload()
   },
@@ -601,7 +617,7 @@ function startedView(): CalendarHandle {
   if (!viewRef.current) throw new Error('The calendar did not start')
   return viewRef.current
 }
-const view = startedView()
+let view = startedView()
 
 calendar.onEventsChanged(() => {
   view.reload()

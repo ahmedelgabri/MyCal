@@ -30,7 +30,7 @@ import type { Written } from '../engine/io'
 import { firstReason, shownFields, type BlockFacts, type OriginalFacts } from '../engine/reads'
 import { fromGoogle, googleUntag, toGoogle, type BlockTag } from '../engine/tag'
 import { errorMessage } from '../settle'
-import { fromRRule, localTimeZone, shiftNaive, toRRule, wallClockShift } from './edits'
+import { fromRRule, localTimeZone, shiftNaive, timingChanged, toRRule, wallClockShift } from './edits'
 import {
   answerOf,
   collectPages,
@@ -517,9 +517,8 @@ function specialEventBody(special: SpecialEvent): Record<string, unknown> {
 }
 
 /**
- * Request body for create and patch. Both date fields are always sent, one as null,
- * because patching an event between all-day and timed otherwise fails. The description
- * is only sent when it changed: it is HTML in Google and the editor works in plain text.
+ * When sending times, clear the unused date field so a switch between all-day and timed works.
+ * Send the description only when it changed: it is HTML in Google and the editor uses plain text.
  */
 export function googleEventBody(fields: EventFields, previous?: EventFields): Record<string, unknown> {
   const time = (value: string): Record<string, string | null> =>
@@ -536,8 +535,10 @@ export function googleEventBody(fields: EventFields, previous?: EventFields): Re
     summary: fields.title,
     location: fields.location ?? '',
     transparency: fields.busy ? 'opaque' : 'transparent',
-    start: time(fields.start),
-    end: time(fields.end),
+    // A title or guest edit must not replace the meeting's own time zone with the Mac's.
+    ...(previous === undefined || timingChanged(previous, fields)
+      ? { start: time(fields.start), end: time(fields.end) }
+      : {}),
     ...(previous === undefined || fields.description !== previous.description
       ? { description: fields.description ?? '' }
       : {}),
@@ -944,12 +945,10 @@ export function createGoogle(
       }
       const masterId = series?.kept?.masterId ?? (yield* seriesId(api, accessToken, calendarId, id))
       const master = yield* getJson(eventUrl(api, calendarId, masterId), accessToken, GoogleEventSchema)
-      const timingChanged =
-        previous.start !== fields.start || previous.end !== fields.end || previous.allDay !== fields.allDay
       // The shift is worked out once, from the series as it was, and kept before it is sent. A second try
       // sends the same place, also when the first one moved the series and its answer was lost.
       let move = series?.kept
-      if (move === undefined && timingChanged) {
+      if (move === undefined && timingChanged(previous, fields)) {
         const shift = yield* wallClockShift(previous, fields)
         move = yield* readAnswer(() => ({
           masterId,
