@@ -94,7 +94,7 @@ test('keeps today’s agenda in sync with a drag and resize after switching view
   await switchView('w', 'Week')
   await expect(item).toContainText('09:30 – 10:00')
   const event = calendarEvents(page, 'Standup')
-  await event.scrollIntoViewIfNeeded()
+  await event.hover()
   const drag = async (offsetFromBottom: number): Promise<void> => {
     const box = await boxOf(event)
     const x = box.x + box.width / 2

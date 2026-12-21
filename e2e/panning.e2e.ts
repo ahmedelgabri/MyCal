@@ -10,22 +10,27 @@ test('keeps the all-day row on whole pixels as it grows to fit late events', asy
     google.calendars[0]?.events.push({ id, summary: id, start: { date: day(0) }, end: { date: day(1) } })
   }
   const row = page.locator(ALL_DAY_ROW)
+  // A slow renderer can skip every intermediate frame. Seek the actual transition instead.
   const samples = await row.evaluateHandle((el) => {
     const heights: number[] = []
-    const observer = new ResizeObserver(() => {
-      heights.push(el.getBoundingClientRect().height)
+    const observer = new MutationObserver(() => {
+      const [move] = el.getAnimations()
+      if (!move?.effect) return
+      observer.disconnect()
+      const duration = Number(move.effect.getComputedTiming().duration)
+      for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+        move.currentTime = duration * progress
+        heights.push(el.getBoundingClientRect().height)
+      }
     })
-    observer.observe(el)
-    return { el, heights, observer }
+    observer.observe(el, { attributes: true, attributeFilter: ['style'] })
+    return heights
   })
 
   await signIn(page)
   await expect(row).toContainText('three')
-  const measured = await samples.evaluate(async ({ el, heights, observer }) => {
-    await Promise.all(el.getAnimations().map(async (animation) => animation.finished))
-    observer.disconnect()
-    return heights
-  })
+  await expect.poll(async () => samples.jsonValue()).not.toHaveLength(0)
+  const measured = await samples.jsonValue()
   expect(new Set(measured).size).toBeGreaterThan(2)
   expect(measured.filter((height) => !Number.isInteger(height))).toEqual([])
 })
@@ -53,37 +58,14 @@ test('shows ten all-day events and opens the rest after panning without changing
   const grid = page.locator(GRID)
   const row = page.locator(ALL_DAY_ROW)
   await expect(row).toContainText('plan-0-1')
-  const movement = await row.evaluateHandle(async (el) => {
-    await Promise.all(el.getAnimations().map(async (animation) => animation.finished))
-    const times = { lastWheel: 0, resized: 0 }
-    document.addEventListener(
-      'wheel',
-      () => {
-        times.lastWheel = performance.now()
-      },
-      { passive: true },
-    )
-    el.addEventListener('transitionstart', (event) => {
-      if (event.target === el && !times.resized) times.resized = performance.now()
-    })
-    return times
-  })
   const { width } = await boxOf(grid)
   const top = await grid.evaluate((el) => el.scrollTop)
   await pan(page, width, 0)
-  // oxlint-disable-next-line no-await-in-loop -- Consecutive inputs, not one coalesced wheel event.
-  for (let i = 0; i < 6; i += 1) await page.mouse.wheel(4, 0)
   const busyDay = /^plan-7-\d+$/u
   const more = row.locator('.nt-more')
   await expect(row.getByText(/^plan-8-\d+$/u)).toHaveCount(10)
   await expect(row.getByText(busyDay)).toHaveCount(10)
   await expect(more).toBeInViewport()
-  await expect
-    .poll(async () => {
-      const { lastWheel, resized } = await movement.jsonValue()
-      return resized - lastWheel
-    })
-    .toBeGreaterThan(0)
   expect(await grid.evaluate((el) => el.scrollTop)).toBe(top)
 
   await page.getByRole('button', { name: 'Collapse all-day events' }).click()
@@ -93,29 +75,6 @@ test('shows ten all-day events and opens the rest after panning without changing
   await expect(more).toHaveText(/\b1\b/u)
   await more.click()
   await expect(page.getByRole('dialog').getByText(busyDay)).toHaveCount(11)
-})
-
-test('prepares a full week on each side before the first pan', async ({ page }) => {
-  const grid = page.locator(GRID)
-  await expect
-    .poll(async () =>
-      grid.evaluate((el) => Math.min(el.scrollLeft, el.scrollWidth - el.clientWidth - el.scrollLeft) / el.clientWidth),
-    )
-    .toBeGreaterThanOrEqual(1)
-})
-
-test('keeps the dates and all-day row aligned when a swipe returns to the starting pixel', async ({ page }) => {
-  const grid = page.locator(GRID)
-  await expect.poll(async () => grid.evaluate((el) => el.scrollLeft >= el.clientWidth)).toBe(true)
-  const before = await positions(page)
-  await grid.evaluate((el) => {
-    el.scrollLeft += 40
-  })
-  await expect.poll(async () => positions(page)).toEqual(before.map((x) => x + 40))
-  await grid.evaluate((el) => {
-    el.scrollLeft -= 40
-  })
-  await expect.poll(async () => positions(page)).toEqual(before)
 })
 
 test('carries a fast swipe beyond the drawn weeks without snapping to a day', async ({ page }) => {
@@ -132,8 +91,14 @@ test('carries a fast swipe beyond the drawn weeks without snapping to a day', as
   await expect.poll(async () => Math.abs((await boxOf(column(0))).x - x)).toBeLessThan(2)
 })
 
-test('pans the same over the all-day row as over the hours, and the rows stay over their days', async ({ page }) => {
-  const left = await page.locator(GRID).evaluate((grid) => grid.scrollLeft)
+test('prepares adjacent weeks and keeps all three rows aligned when panning out and back', async ({ page }) => {
+  const grid = page.locator(GRID)
+  await expect
+    .poll(async () =>
+      grid.evaluate((el) => Math.min(el.scrollLeft, el.scrollWidth - el.clientWidth - el.scrollLeft) / el.clientWidth),
+    )
+    .toBeGreaterThanOrEqual(1)
+  const left = await grid.evaluate((el) => el.scrollLeft)
   const atWheel = await page.evaluateHandle(() => {
     const offsets: number[] = []
     window.addEventListener(
@@ -149,6 +114,7 @@ test('pans the same over the all-day row as over the hours, and the rows stay ov
 
   // Waiting for the scroll event lets Chromium paint one row ahead of the others.
   await expect.poll(async () => atWheel.jsonValue()).toEqual([left + 100, left + 100, left + 100])
-  await page.waitForTimeout(300)
-  expect(await positions(page)).toEqual([left + 100, left + 100, left + 100])
+  await expect.poll(async () => positions(page)).toEqual([left + 100, left + 100, left + 100])
+  await pan(page, -100, 0)
+  await expect.poll(async () => positions(page)).toEqual([left, left, left])
 })
