@@ -131,7 +131,7 @@ function writersFor(mac: EventKit, accounts: AccountService): (sourceId: string)
     move: (event, start, targetSourceId) => mac.moveEvent(event.id, start, targetSourceId),
   }
   const accountWriter: Writer = {
-    create: (sourceId, fields) => accounts.createEvent(sourceId, fields),
+    create: (sourceId, fields) => accounts.createEvent(sourceId, fields, undefined, true),
     // Google keeps an event's ID when it moves.
     update: (change) => accounts.updateEvent(change).pipe(Effect.as(change.id)),
     delete: (sourceId, id, _start, scope) => Effect.asVoid(accounts.deleteEvent(sourceId, id, scope)),
@@ -141,7 +141,6 @@ function writersFor(mac: EventKit, accounts: AccountService): (sourceId: string)
   }
   const icloudWriter: Writer = {
     ...accountWriter,
-    create: (sourceId, fields) => accounts.createEvent(sourceId, fields, undefined, true),
     update: (change) =>
       accounts
         .blockRevision(change.sourceId, change.id)

@@ -84,6 +84,7 @@ export interface ProviderAdapter {
     sourceId: string,
     fields: EventFields,
     id?: string,
+    block?: boolean,
   ): Request<CalendarEvent>
   /**
    * Adds an event from a file. With `keepUid` the copy keeps the file's UID, so a calendar never gets the

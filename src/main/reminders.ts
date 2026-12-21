@@ -1,6 +1,7 @@
 import { startMs } from '../shared/event-time'
 import { meetingLink, type MeetingLink } from '../shared/meeting'
 import type { CalendarEvent } from '../shared/types'
+import { storedTagOf } from './engine/record'
 
 /** One alert that is due: an event and how long before its start. */
 export interface Reminder {
@@ -15,6 +16,8 @@ const isSilent = (event: CalendarEvent): boolean =>
   event.response === 'declined' ||
   // A block stands for an event that alerts by itself.
   event.blockOf !== undefined ||
+  // The tag survives even when this Mac cannot resolve the original calendar.
+  (event.tag !== undefined && storedTagOf(event, event.tag) !== undefined) ||
   event.workingLocation !== undefined ||
   // Not at the account yet; its alerts come once it is.
   event.pending === true

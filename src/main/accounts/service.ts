@@ -1353,7 +1353,7 @@ function accountService(
     createEvent: (sourceId, fields, id, block) =>
       adding(
         sourceId,
-        (provider, token, calendar) => provider.createEvent(token, calendar, sourceId, fields, id),
+        (provider, token, calendar) => provider.createEvent(token, calendar, sourceId, fields, id, block),
         (client, calendar) => client.create(calendar.id, sourceId, fields, undefined, false, block),
       ),
 

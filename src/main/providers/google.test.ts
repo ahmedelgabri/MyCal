@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from '@effect/vitest'
 import { Effect } from 'effect'
 
 import type { EventFields } from '../../shared/types'
+import { bindingOf, tagOf, UNREAD } from '../engine/tag'
 import { createGoogle } from './google'
 import type { SeriesMove } from './types'
 
@@ -133,6 +134,29 @@ describe("reading Google's answers", () => {
   })
 
   const time = { dateTime: '2026-11-18T09:00:00Z' }
+
+  it.effect('turns off Google reminders for blocks without changing ordinary events', () =>
+    Effect.gen(function* () {
+      const bodies: unknown[] = []
+      vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+        if (typeof init?.body === 'string') bodies.push(JSON.parse(init.body))
+        return Response.json({ id: 'copy', start: time, end: time })
+      })
+      const calendar = { id: 'work', title: 'Work', writable: true }
+      const source = { sourceId: 'other/home', id: 'original' }
+      const tag = tagOf(bindingOf(source, 'meeting', { slot: '', series: '' }, 'busy'), UNREAD)
+      const target = 'google:me/work'
+      yield* google.createBlock('token', calendar, target, 'copy', at(9), tag)
+      yield* google.writeBlock('token', calendar, target, 'copy', { kind: 'update', fields: at(10), tag }, '"1"')
+      yield* google.createEvent('token', calendar, target, at(9))
+      yield* google.createEvent('token', calendar, target, at(9), undefined, true)
+      const quiet = { reminders: { useDefault: false, overrides: [] } }
+      expect(bodies[0]).toMatchObject(quiet)
+      expect(bodies[1]).toMatchObject(quiet)
+      expect(bodies[2]).not.toHaveProperty('reminders')
+      expect(bodies[3]).toMatchObject(quiet)
+    }),
+  )
 
   it.effect('keeps the events it can read, of any type, and leaves out one it cannot', () =>
     Effect.gen(function* () {

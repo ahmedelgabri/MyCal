@@ -464,9 +464,13 @@ function googleOriginalFacts(event: GoogleEvent, sourceId: string): OriginalFact
   }
 }
 
+// An omitted reminders field lets the destination calendar alert for the copy.
+const QUIET_BLOCK = { reminders: { useDefault: false, overrides: [] } }
+
 /** A block's body: what it shows and its tag. It never has guests, so no one is told about it. */
 const googleBlockBody = (fields: EventFields, tag: BlockTag): Record<string, unknown> => ({
   ...googleEventBody(fields),
+  ...QUIET_BLOCK,
   extendedProperties: { private: toGoogle(tag) },
 })
 
@@ -871,7 +875,7 @@ export function createGoogle(
         return pageOf(url.toString(), accessToken, 'items', 'Google calendars', GoogleCalendarListEntrySchema)
       }).pipe(Effect.map((entries) => sortGoogleCalendars(entries).map(normalizeGoogleCalendar))),
 
-    createEvent: Effect.fn('google.createEvent')(function* (accessToken, calendar, sourceId, fields, id) {
+    createEvent: Effect.fn('google.createEvent')(function* (accessToken, calendar, sourceId, fields, id, block) {
       const url = new URL(eventUrl(api, calendar.id) + sendUpdates(fields))
       const meet = fields.createGoogleMeet === true && !fields.special && calendar.canAddMeet !== false
       if (meet) url.searchParams.set('conferenceDataVersion', '1')
@@ -882,6 +886,7 @@ export function createGoogle(
       const created = yield* postJson(url.toString(), accessToken, GoogleEventSchema, {
         ...(id === undefined ? {} : { id }),
         ...googleEventBody(fields),
+        ...(block === true ? QUIET_BLOCK : {}),
         ...(attendeesChanged(fields) ? { attendees: attendeesAfter([], fields) } : {}),
         conferenceData,
       }).pipe(
