@@ -1,6 +1,15 @@
 import { readFileSync } from 'node:fs'
 
-import { app, Menu, nativeImage, nativeTheme, Tray, type MenuItemConstructorOptions, type NativeImage } from 'electron'
+import {
+  app,
+  Menu,
+  nativeImage,
+  nativeTheme,
+  systemPreferences,
+  Tray,
+  type MenuItemConstructorOptions,
+  type NativeImage,
+} from 'electron'
 
 import dockDark from '../../resources/brand/dock-icon-dark.png?asset'
 import dockLight from '../../resources/brand/dock-icon-light.png?asset'
@@ -10,6 +19,22 @@ import type { CalendarEvent } from '../shared/types'
 import type { MenuBarView } from './desktop'
 
 const dockIcons = new Map<boolean, NativeImage>()
+
+/**
+ * Whether macOS draws the Dock icon itself: in the Clear and Tinted icon styles of macOS 26 and later, from
+ * the layered build/icon.icon. A picture set as the Dock icon would take its place, flat and in color.
+ */
+function macDrawsIcon(): boolean {
+  return (
+    app.isPackaged && /^(?:Clear|Tinted)/u.test(systemPreferences.getUserDefault('AppleIconAppearanceTheme', 'string'))
+  )
+}
+
+/** Shows a picture as the Dock icon, or gives the Dock back the app's own icon when macOS draws it. */
+function showInDock(image: NativeImage): void {
+  // An empty picture gives the Dock back the icon of the app.
+  app.dock?.setIcon(macDrawsIcon() ? nativeImage.createEmpty() : image)
+}
 
 /**
  * Shows MyCal's icon in the Dock until the window draws the one of the theme. The packaged app has its
@@ -23,7 +48,7 @@ export function showDockIcon(): void {
     image = nativeImage.createFromBuffer(readFileSync(dark ? dockDark : dockLight))
     dockIcons.set(dark, image)
   }
-  app.dock?.setIcon(image)
+  showInDock(image)
 }
 
 /**
@@ -32,7 +57,7 @@ export function showDockIcon(): void {
  */
 export function setDockIcon(png: string): void {
   const image = nativeImage.createFromDataURL(png)
-  if (!image.isEmpty()) app.dock?.setIcon(image)
+  if (!image.isEmpty()) showInDock(image)
 }
 
 /** Ends MyCal, unlike ⌘Q, which sends it to the menu bar. The app menu, the menu bar icon and the Dock offer it. */

@@ -21,7 +21,7 @@ The shapes and these colors have one home: `ICONS` and the paths in `src/rendere
 | The shapes and each theme's colors | `src/renderer/app-icon.ts` | Hand |
 | App icon on macOS 26 and later, in every icon style | `build/icon.icon`, a layered Icon Composer file with the same shapes as two SVG layers | Hand or Icon Composer |
 | App icon on older macOS, and the DMG | `build/icon.icns`, in Classic's colors | `scripts/draw-icon-files.sh` |
-| Dock icon while MyCal runs | Drawn by the window for the theme in use, or the one picked in Settings | The window, from `app-icon.ts` |
+| Dock icon while MyCal runs | Drawn by the window for the theme in use, or the one picked in Settings. In the Clear and Tinted icon styles of macOS 26, macOS draws it from `build/icon.icon` instead | The window, from `app-icon.ts` |
 | Dock icon for the first moment of a start in development | `resources/brand/dock-icon-light.png`, `dock-icon-dark.png` | `scripts/draw-icon-files.sh` |
 | Menu bar | `resources/brand/trayTemplate.png`, `trayTemplate@2x.png`; macOS colors it | `scripts/draw-icon-files.sh` |
 | Logo in the sidebar | `Mark` in `src/renderer/kit/AppIcon.tsx`, in the theme's `--logo-sun` and `--logo-land` | The window |
