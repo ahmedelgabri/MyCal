@@ -181,6 +181,7 @@ jobs:
       - name: Build, sign and notarize the app and DMG
         id: sign
         if: steps.release.outcome == 'success'
+        shell: bash
         env:
           # Repository secrets, not a deployment environment: an environment would also gate the builds
           # of pull requests. Only this step, on main, gets them.
@@ -192,6 +193,17 @@ jobs:
         run: |
           : "${CSC_LINK:?Missing Developer ID certificate}" "${CSC_KEY_PASSWORD:?Missing certificate password}"
           : "${APPLE_API_KEY_P8:?Missing Apple API key}" "${APPLE_API_KEY_ID:?Missing key ID}" "${APPLE_API_ISSUER:?Missing issuer}"
+          # GitHub masks the P12 secret, not the identity electron-builder prints from it.
+          certificate="$(printf '%s' "$CSC_LINK" | base64 -d |
+            /usr/bin/openssl pkcs12 -passin env:CSC_KEY_PASSWORD -clcerts -nokeys |
+            /usr/bin/openssl x509 -noout -subject -nameopt sep_multiline,utf8 -sha1 -fingerprint)"
+          identity='CN=Developer ID Application: (.+) \(([A-Z0-9]{10})\)'
+          fingerprint="${certificate##*=}"
+          if [[ ! "$certificate" =~ $identity ]]; then
+            echo '::error::Cannot read the Developer ID signing identity.'
+            exit 1
+          fi
+          printf '::add-mask::%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${fingerprint//:/}"
           # electron-builder wants the key as a file.
           export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
           trap 'rm -f "$APPLE_API_KEY"' EXIT
@@ -280,5 +292,10 @@ jobs:
           # Replacing a file needs the ID of the one that is there; a first cask has none.
           existing="$(GH_TOKEN="$HOMEBREW_TAP_TOKEN" gh api "$TAP_FILE" --jq .sha 2> /dev/null || true)"
           args=(-f "message=mycal $VERSION" -f "content=$(base64 -w0 mycal.rb)")
+          # Otherwise the Contents API publishes the tap token owner's email.
+          email="${GITHUB_REPOSITORY_OWNER_ID}+${GITHUB_REPOSITORY_OWNER}@users.noreply.github.com"
+          for role in author committer; do
+            args+=(-f "${role}[name]=$GITHUB_REPOSITORY_OWNER" -f "${role}[email]=$email")
+          done
           if [[ -n "$existing" ]]; then args+=(-f "sha=$existing"); fi
           GH_TOKEN="$HOMEBREW_TAP_TOKEN" gh api --method PUT "$TAP_FILE" "${args[@]}" > /dev/null
