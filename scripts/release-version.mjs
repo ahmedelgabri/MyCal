@@ -1,17 +1,18 @@
-// Only a deliberate increase in package.json authorizes a release. The macOS job also runs on
-// ordinary app changes, which still need end-to-end tests and a packaged launch.
 import { pathToFileURL } from 'node:url'
 
 import pkg from '../package.json' with { type: 'json' }
 import { isNewer } from '../src/shared/versions.ts'
 
 /**
- * @param {string} previous
+ * @param {string} previousTag
  * @param {string} current
  */
-export function releaseVersion(previous, current) {
+export function releaseVersion(previousTag, current) {
+  // The last private beta included a commit count and hash. Never strip a suffix from the new version.
+  const previous = /^v(?<version>\d+\.\d+\.\d+)(?:-\d+\.g[\da-f]+)?$/u.exec(previousTag)?.groups?.version
   if (current === previous) return null
-  if (!isNewer(current, previous)) throw new Error(`Expected a stable version higher than ${previous}, got ${current}`)
+  if (previous === undefined || !isNewer(current, previous))
+    throw new Error(`Expected a stable version higher than ${previousTag}, got ${current}`)
   return current
 }
 

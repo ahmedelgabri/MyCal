@@ -22,8 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.changes.outputs.app }}
+      version: ${{ steps.dist.outputs.version }}
     steps:
-      # This filter controls macOS tests, not publication. A version bump changes package.json.
+      # A pending release needs macOS even when this push only changed documentation.
       - name: See whether anything in the app changed
         id: changes
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
@@ -77,6 +78,23 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-
       - name: Install dependencies
         run: nix develop --command pnpm install --frozen-lockfile
+      - name: Check for an unpublished version
+        id: dist
+        if: steps.changes.outputs.app == 'true' || github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PUBLIC_MAIN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ahmedelgabri/MyCal' && github.event.repository.private == false }}
+        run: |
+          if [[ "$PUBLIC_MAIN" == true ]]; then
+            previous="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+            nix develop --command node scripts/release-version.mjs "$previous" >> "$GITHUB_OUTPUT"
+          else
+            # Validate version changes on pull requests without authorizing a release.
+            base="$(gh api "repos/$GH_REPO/contents/package.json?ref=$BASE_SHA" --jq '.content | @base64d | fromjson | .version')"
+            nix develop --command node scripts/release-version.mjs "v$base"
+          fi
       - name: Check
         # pnpm forwards these flags to the final command in check: the UTC unit run.
         run: nix develop --command pnpm check --coverage --coverage.reportsDirectory=coverage/unit
@@ -113,7 +131,7 @@ jobs:
     name: Build and test the macOS app
     needs: check
     # A job that is skipped counts as passed for the checks a pull request needs.
-    if: needs.check.outputs.app == 'true'
+    if: needs.check.outputs.app == 'true' || needs.check.outputs.version != ''
     # Apple Silicon, with Xcode for the Swift EventKit helper.
     runs-on: macos-latest
     env:
@@ -135,19 +153,10 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-
       - name: Install dependencies
         run: nix develop --command pnpm install --frozen-lockfile
-      - name: Check for a release version bump
-        id: dist
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          previous="$(gh api "repos/$GH_REPO/contents/package.json?ref=$BASE_SHA" --jq '.content | @base64d | fromjson | .version')"
-          nix develop --command node scripts/release-version.mjs "$previous" >> "$GITHUB_OUTPUT"
       - name: Enable in-app updates for signed releases
         id: release
         if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ahmedelgabri/MyCal' && github.event.repository.private == false && steps.dist.outputs.version != ''
+          github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ahmedelgabri/MyCal' && github.event.repository.private == false && needs.check.outputs.version != ''
         run: echo 'MAIN_VITE_RELEASE=true' >> "$GITHUB_ENV"
       # The app's code, which the tests run and the packaging below takes as it is.
       - name: Build the app
@@ -213,7 +222,7 @@ jobs:
           if-no-files-found: error
           retention-days: 1
     outputs:
-      version: ${{ steps.dist.outputs.version }}
+      version: ${{ needs.check.outputs.version }}
       signed: ${{ steps.sign.outcome == 'success' }}
 
   release:
@@ -244,13 +253,9 @@ jobs:
             echo "::error::Set HOMEBREW_TAP_TOKEN before publishing a release."
             exit 1
           fi
-          previous="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
-          if [[ -n "$previous" ]]; then
-            gh api "repos/$GH_REPO/compare/$previous...$GITHUB_SHA" \
-              --jq '[.commits[] | {sha, message: .commit.message}]' > commits.json
-          else
-            gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '[{sha, message: .commit.message}]' > commits.json
-          fi
+          previous="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          gh api "repos/$GH_REPO/compare/$previous...$GITHUB_SHA" \
+            --jq '[.commits[] | {sha, message: .commit.message}]' > commits.json
           node scripts/release-notes.mjs commits.json "$GH_REPO" "$previous" "v$VERSION" > notes.md
           zip=MyCal-arm64.zip
           jq -n --arg version "$VERSION" --arg url "https://github.com/$GH_REPO/releases/download/v$VERSION/$zip" \
