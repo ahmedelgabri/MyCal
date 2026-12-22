@@ -255,7 +255,7 @@ const SECTION_ICONS: Record<SettingsSection, ComponentType<{ className?: string 
 /** One section of Settings: its groups, each with its own heading. */
 function Pane({ name, children }: { name: SettingsSection; children: ReactNode }): JSX.Element {
   return (
-    <Tabs.Panel value={name} className="flex min-w-0 flex-col overflow-y-auto px-7 py-5 outline-none">
+    <Tabs.Panel value={name} className="mt-10 flex min-w-0 flex-col overflow-y-auto px-7 pb-5 outline-none">
       {children}
     </Tabs.Panel>
   )
