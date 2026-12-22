@@ -267,7 +267,7 @@ fn run(o: Options) -> Result<String, (i32, String)> {
         .ok()
         .filter(|d| !d.is_zero())
         .ok_or_else(|| usage("--timeout takes a number of seconds."))?;
-    let mut request = json!({"_tag":name});
+    let mut request = json!({"nextCommand":name});
     let mut days = vec![];
     match name {
         "skill" if o.argument.as_deref() == Some("show") => {

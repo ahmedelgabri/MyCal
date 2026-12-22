@@ -19,8 +19,9 @@ use tokio::{
 };
 use url::Url;
 
+// A misdirected command must fail even when a socket override points at Stable.
 #[derive(Deserialize, Debug)]
-#[serde(tag = "_tag", rename_all = "lowercase")]
+#[serde(tag = "nextCommand", rename_all = "lowercase")]
 pub enum Request {
     Open {
         link: String,
@@ -320,17 +321,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn private_socket_refuses_bad_links_and_oversized_requests() -> Result<()> {
+    async fn private_socket_rejects_stable_commands_bad_links_and_oversized_requests() -> Result<()>
+    {
         let tmp = tempfile::tempdir()?;
         let path = tmp.path().join("cli.sock");
         let listener = bind(&path)?;
         assert_eq!(path.metadata()?.permissions().mode() & 0o777, 0o600);
         let task = tokio::spawn(listen(listener, |_| async { Ok(json!({"ok":true})) }));
         for (request, ok) in [
-            (json!({"_tag":"calendars"}), true),
-            (json!({"_tag":"open","link":"file:///x"}), false),
+            (json!({"_tag":"calendars"}), false),
+            (json!({"nextCommand":"calendars"}), true),
+            (json!({"nextCommand":"open","link":"file:///x"}), false),
             (
-                json!({"_tag":"calendars","padding":"x".repeat(65535)}),
+                json!({"nextCommand":"calendars","padding":"x".repeat(65535)}),
                 false,
             ),
         ] {
