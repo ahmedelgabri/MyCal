@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import path from 'node:path'
 
 import { Effect } from 'effect'
@@ -40,13 +41,14 @@ export function readTestMode(
   if (env['MYCAL_E2E'] !== '1') return null
   if (options.packaged) throw new Error('Test mode only runs in development builds')
 
-  const userData = env['MYCAL_E2E_USER_DATA'] ?? ''
+  const requested = env['MYCAL_E2E_USER_DATA'] ?? ''
   const googleUrl = env['MYCAL_E2E_GOOGLE_URL'] ?? ''
   const icloudUrl = env['MYCAL_E2E_ICLOUD_URL']
   const helper = env['MYCAL_E2E_HELPER'] ?? ''
-  if (!path.isAbsolute(userData) || !isInside(userData, options.tmpdir)) {
-    throw new Error(`MYCAL_E2E_USER_DATA must be a folder inside ${options.tmpdir}`)
-  }
+  const invalid = new Error(`MYCAL_E2E_USER_DATA must be a folder inside ${options.tmpdir}`)
+  if (!path.isAbsolute(requested) || !isInside(requested, options.tmpdir)) throw invalid
+  const userData = realpathSync(requested)
+  if (!isInside(userData, realpathSync(options.tmpdir))) throw invalid
   if (!isLoopback(googleUrl)) throw new Error('MYCAL_E2E_GOOGLE_URL must be a local address')
   if (icloudUrl !== undefined && !isLoopback(icloudUrl)) throw new Error('MYCAL_E2E_ICLOUD_URL must be a local address')
   if (!path.isAbsolute(helper)) throw new Error('MYCAL_E2E_HELPER must be an absolute path')
