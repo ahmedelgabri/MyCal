@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -7,6 +7,39 @@ import { DatabaseSync } from 'node:sqlite'
 import { it } from 'vitest'
 
 import { transferMessage, transferProfile } from './profile-snapshot.mjs'
+
+const account = { id: 'a', provider: 'google', email: 'a@example.test', secret: 'account' }
+const block = { source: { sourceId: 'a', id: '1' }, target: { sourceId: 'b', id: '2' }, mode: 'busy' }
+
+it.each([
+  ['accounts.json', [{ ...account, id: null }]],
+  ['accounts.json', [{ ...account, provider: 'unknown' }]],
+  ['accounts.json', [{ ...account, email: 7 }]],
+  ['blocks.json', 123],
+  ['blocks.json', [{ ...block, target: { id: '2' } }]],
+  ['blocks.json', [{ ...block, mode: 'unknown' }]],
+])('refuses malformed %s without publishing a profile', async (file, value) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'mycal-invalid-'))
+  try {
+    const source = path.join(root, 'old')
+    mkdirSync(source)
+    const db = new DatabaseSync(path.join(source, 'events.db'))
+    db.exec(readFileSync(new URL('../src-tauri/src/schema.sql', import.meta.url), 'utf8'))
+    db.close()
+    writeFileSync(path.join(source, file), JSON.stringify(value))
+    await assert.rejects(
+      transferProfile(source, path.join(root, 'new'), {}, async () => 'sealed'),
+      (error) => {
+        assert.ok(transferMessage(error).includes(file))
+        assert.doesNotMatch(transferMessage(error), /a@example.test/u)
+        return true
+      },
+    )
+    assert.deepEqual(readdirSync(root), ['old'])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 it('transfer refuses unsent writes and keeps committed WAL data and preferences, rewraps every secret and never overwrites a profile', async (t) => {
   const root = mkdtempSync(path.join(tmpdir(), 'mycal-transfer-'))
@@ -26,10 +59,7 @@ it('transfer refuses unsent writes and keeps committed WAL data and preferences,
     CREATE TABLE calendars(id INTEGER);
     CREATE TABLE settings(name TEXT);
     CREATE TABLE block_records(name TEXT);`)
-  writeFileSync(
-    path.join(source, 'accounts.json'),
-    '[{"id":"a","provider":"google","email":"a@example.test","secret":"account"}]',
-  )
+  writeFileSync(path.join(source, 'accounts.json'), JSON.stringify([account]))
   writeFileSync(path.join(source, 'google-client.json'), '{"secret":"client"}')
   const settings = { appearance: 'dark', shortcuts: { today: 'T' } }
   const prefs = { view: 'timeGridDay', settings: JSON.stringify({ ...settings, openAtLogin: true }) }
@@ -66,7 +96,7 @@ it('transfer refuses unsent writes and keeps committed WAL data and preferences,
   writeFileSync(path.join(source, 'blocks.json'), '[')
   await assert.rejects(copy())
   assert.equal(existsSync(target), false)
-  rmSync(path.join(source, 'blocks.json'))
+  writeFileSync(path.join(source, 'blocks.json'), JSON.stringify([block]))
   await copy()
   const transferred = new DatabaseSync(path.join(target, 'events.db'))
   t.onTestFinished(() => transferred.close())
@@ -74,9 +104,8 @@ it('transfer refuses unsent writes and keeps committed WAL data and preferences,
   assert.equal(/** @type {{main:{width:number}}} */ (JSON.parse(read('.window-state.json'))).main.width, 900)
   assert.equal(transferred.prepare('SELECT secret_url FROM feeds').get().secret_url, 'new:link')
   assert.equal(db.prepare('SELECT secret_url FROM feeds').get().secret_url, 'link')
-  assert.deepEqual(JSON.parse(read('accounts.json')), [
-    { id: 'a', provider: 'google', email: 'a@example.test', secret: 'new:account' },
-  ])
+  assert.deepEqual(JSON.parse(read('blocks.json')), [block])
+  assert.deepEqual(JSON.parse(read('accounts.json')), [{ ...account, secret: 'new:account' }])
   assert.deepEqual(JSON.parse(read('google-client.json')), { secret: 'new:client' })
   assert.deepEqual(JSON.parse(read('window-import.json')), { ...prefs, settings: JSON.stringify(settings) })
   assert.equal(prefs.settings, JSON.stringify({ ...settings, openAtLogin: true }))

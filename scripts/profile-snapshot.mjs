@@ -60,17 +60,59 @@ async function transferDatabase(source, stage, rewrap) {
   }
 }
 
+/** @param {unknown} value */
+function identifier(value) {
+  return typeof value === 'string' && value.length > 0 && Buffer.byteLength(value) <= 1024 && !/\p{Cc}/u.test(value)
+}
+
+/** @param {unknown} key */
+function eventKey(key) {
+  return (
+    key !== null &&
+    typeof key === 'object' &&
+    'id' in key &&
+    identifier(key.id) &&
+    'sourceId' in key &&
+    identifier(key.sourceId)
+  )
+}
+
+/** @param {string} file */
+function readProfileFile(file) {
+  const name = path.basename(file)
+  const invalid = new TransferError(`Cannot read ${name}. Check the original profile in MyCal before trying again.`)
+  const contents = readFileSync(file, 'utf8')
+  let data
+  try {
+    data = /** @type {unknown} */ (JSON.parse(contents))
+  } catch {
+    throw invalid
+  }
+  if (name === 'accounts.json' || name === 'blocks.json') {
+    if (!Array.isArray(data)) throw invalid
+    const rows = /** @type {Record<string, unknown>[]} */ (data)
+    const valid = rows.every((row) => {
+      if (row === null || typeof row !== 'object') return false
+      if (name === 'accounts.json')
+        return identifier(row.id) && (row.provider === 'google' || row.provider === 'icloud') && identifier(row.email)
+      return eventKey(row.source) && eventKey(row.target) && (row.mode === 'busy' || row.mode === 'details')
+    })
+    if (!valid) throw invalid
+  }
+  return data
+}
+
 /** @param {string} source @param {string} stage @param {Rewrap} rewrap */
 async function transferFiles(source, stage, rewrap) {
   for (const name of ['blocks.json', 'calendars.json', 'notifications.json', 'menu-bar.json']) {
     const file = path.join(source, name)
-    if (existsSync(file)) save(path.join(stage, name), JSON.parse(readFileSync(file, 'utf8')))
+    if (existsSync(file)) save(path.join(stage, name), readProfileFile(file))
   }
   const windowFile = path.join(source, 'window-state.json')
   if (existsSync(windowFile)) {
     const { bounds, maximized } =
       /** @type {{bounds:{x:number,y:number,width:number,height:number},maximized:boolean}} */ (
-        JSON.parse(readFileSync(windowFile, 'utf8'))
+        readProfileFile(windowFile)
       )
     const { x, y, width, height } = bounds
     if (![x, y, width, height].every(Number.isInteger) || width <= 0 || height <= 0 || typeof maximized !== 'boolean')
@@ -93,10 +135,9 @@ async function transferFiles(source, stage, rewrap) {
   for (const name of ['accounts.json', 'google-client.json']) {
     const file = path.join(source, name)
     if (!existsSync(file)) continue
-    const data = /** @type {{secret:unknown}|{secret:unknown}[]} */ (JSON.parse(readFileSync(file, 'utf8')))
-    if ((name === 'accounts.json') !== Array.isArray(data)) throw new TransferError('Invalid account data.')
-    if (Array.isArray(data) && !data.every((entry) => 'id' in entry && 'provider' in entry && 'email' in entry))
-      throw new TransferError('Invalid account data.')
+    const data = /** @type {{secret:unknown}|{secret:unknown}[]} */ (readProfileFile(file))
+    if (name === 'google-client.json' && (data === null || typeof data !== 'object' || Array.isArray(data)))
+      throw new TransferError('Invalid google-client.json. Check Google settings in MyCal before trying again.')
     for (const entry of Array.isArray(data) ? data : [data]) {
       // oxlint-disable-next-line no-await-in-loop -- Serialize Keychain requests.
       entry.secret = secret(await rewrap(secret(entry.secret)))
