@@ -402,6 +402,11 @@ fn main() {
         }
         return;
     }
+    if !testing && !cfg!(debug_assertions) {
+        if let Err(error) = channel::prepare() {
+            channel::refuse(&error.to_string())
+        }
+    }
     let mut context = tauri::generate_context!();
     let mut builder = tauri::Builder::default();
     if testing {

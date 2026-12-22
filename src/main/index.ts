@@ -1,4 +1,4 @@
-import { enableCompileCache } from 'node:module'
+import { createRequire, enableCompileCache } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -31,8 +31,13 @@ if (testMode) {
   // A test window behind other windows would otherwise stop laying out, and results would depend on the screen.
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 }
-const primary = testMode !== null || app.requestSingleInstanceLock()
-if (!primary) app.quit()
+const preparing = app.isPackaged && process.argv.includes('--prepare-next')
+if (preparing) {
+  // Redirect Chromium storage synchronously, before Electron emits ready.
+  createRequire(import.meta.url)(path.join(app.getAppPath(), 'scripts/transfer-profile.mjs'))
+}
+const primary = !preparing && (testMode !== null || app.requestSingleInstanceLock())
+if (!primary && !preparing) app.quit()
 const bin = app.isPackaged ? path.join(process.resourcesPath, 'bin') : path.join(app.getAppPath(), 'resources', 'bin')
 const isolated = import.meta.env.MAIN_VITE_RELEASE !== 'true' && app.commandLine.hasSwitch('user-data-dir')
 const refusal = primary ? serviceLock(bin, false, isolated ? app.getPath('userData') : testMode?.userData) : ''

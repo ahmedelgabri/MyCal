@@ -2,6 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // Run by scripts/draw-icon-files.sh in Electron.
   "entry": [
+    "scripts/transfer-profile.mjs",
     "src/renderer/tauri.ts",
     "e2e/tauri-webview.ts",
     "e2e/webkit-bridge.ts",

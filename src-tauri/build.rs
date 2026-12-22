@@ -13,6 +13,7 @@ fn main() {
         .compile("desktop");
     for name in [
         "AppKit",
+        "Security",
         "CoreLocation",
         "MapKit",
         "UserNotifications",

@@ -29,7 +29,7 @@ src="$root/native/channel.m"
 out="$bin/channel.node"
 if [[ ! -f "$out" || "$src" -nt "$out" ]]; then
   xcrun clang -O2 -fobjc-arc -DCHANNEL_NODE -target arm64-apple-macos14.0 \
-    -bundle -undefined dynamic_lookup -I "$headers" -framework AppKit -lsqlite3 -o "$out" "$src"
+    -bundle -undefined dynamic_lookup -I "$headers" -framework AppKit -framework Security -lsqlite3 -o "$out" "$src"
 fi
 
 src="$root/native/location/location.m"

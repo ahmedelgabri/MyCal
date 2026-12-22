@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <Security/Security.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -90,6 +91,35 @@ const char *calendar_guard(const char *directory, bool next, bool probe) {
   }
 }
 
+// The recipient of decrypted values must be our signed sibling, not merely
+// something called MyCal Next.app. Never accept a path from the invoking process.
+bool calendar_sibling(bool next) {
+  @autoreleasepool {
+    NSURL *bundle = [NSBundle.mainBundle.bundleURL.URLByDeletingLastPathComponent
+        URLByAppendingPathComponent:next ? @"MyCal Next.app" : @"MyCal.app"];
+    NSString *identifier = next ? @"com.ahmedelgabri.mycal.tauri" : @"com.ahmedelgabri.mycal";
+    SecCodeRef selfCode = NULL;
+    CFDictionaryRef info = NULL;
+    if (SecCodeCopySelf(kSecCSDefaultFlags, &selfCode) != errSecSuccess) return false;
+    OSStatus status = SecCodeCopySigningInformation(selfCode, kSecCSSigningInformation, &info);
+    CFRelease(selfCode);
+    if (status != errSecSuccess) return false;
+    NSDictionary *signature = CFBridgingRelease(info);
+    NSString *team = signature[(__bridge NSString *)kSecCodeInfoTeamIdentifier];
+    if (!team.length) return false;
+    NSString *rule = [NSString stringWithFormat:@"anchor apple generic and identifier \"%@\" and certificate leaf[subject.OU] = \"%@\"", identifier, team];
+    SecRequirementRef requirement = NULL;
+    SecStaticCodeRef code = NULL;
+    if (SecRequirementCreateWithString((__bridge CFStringRef)rule, 0, &requirement) != errSecSuccess) return false;
+    bool valid = SecStaticCodeCreateWithPath((__bridge CFURLRef)bundle, 0, &code) == errSecSuccess &&
+        SecStaticCodeCheckValidity(code, kSecCSStrictValidate, requirement) == errSecSuccess &&
+        [[[NSBundle bundleWithURL:bundle] objectForInfoDictionaryKey:@"MyCalChannelGuard"] boolValue];
+    if (code) CFRelease(code);
+    CFRelease(requirement);
+    return valid;
+  }
+}
+
 #ifdef CHANNEL_NODE
 #include <node_api.h>
 
@@ -111,10 +141,35 @@ static napi_value check(napi_env env, napi_callback_info info) {
   return answer;
 }
 
+static napi_value trusted(napi_env env, napi_callback_info info) {
+  napi_value answer;
+  napi_get_boolean(env, calendar_sibling(true), &answer);
+  return answer;
+}
+
+static napi_value activate(napi_env env, napi_callback_info info) {
+  size_t count = 2;
+  napi_value args[2];
+  char files[2][PATH_MAX];
+  if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2) goto failure;
+  for (int i = 0; i < 2; i++) {
+    size_t size;
+    if (napi_get_value_string_utf8(env, args[i], files[i], PATH_MAX, &size) != napi_ok || size >= PATH_MAX - 1) goto failure;
+  }
+  if (renamex_np(files[0], files[1], RENAME_EXCL) == 0) return NULL;
+failure:
+  napi_throw_error(env, NULL, "Cannot activate the copied profile.");
+  return NULL;
+}
+
 NAPI_MODULE_INIT() {
   napi_value fn;
   napi_create_function(env, "check", NAPI_AUTO_LENGTH, check, NULL, &fn);
   napi_set_named_property(env, exports, "check", fn);
+  napi_create_function(env, "trusted", NAPI_AUTO_LENGTH, trusted, NULL, &fn);
+  napi_set_named_property(env, exports, "trusted", fn);
+  napi_create_function(env, "activate", NAPI_AUTO_LENGTH, activate, NULL, &fn);
+  napi_set_named_property(env, exports, "activate", fn);
   return exports;
 }
 #endif

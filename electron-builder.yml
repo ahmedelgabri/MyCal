@@ -4,6 +4,8 @@ directories:
   output: dist
 files:
   - out/**/*
+  - scripts/transfer-profile.mjs
+  - scripts/profile-snapshot.mjs
   # Packaged separately in extraResources as Contents/Resources/cli/mycal.mjs.
   - '!out/cli/**'
   - package.json
