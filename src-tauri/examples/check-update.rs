@@ -2,6 +2,43 @@
 use std::{env, fs, path::Path, process::Command};
 use tauri_plugin_updater::UpdaterExt;
 
+fn check_installer(image: &Path, target: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    // A resumed publication downloads both artifacts. The cask must install the
+    // same app as the verified update, not just a DMG with the expected name.
+    let dir = tempfile::tempdir()?;
+    let mount = dir.path().join("installer");
+    let attached = Command::new("/usr/sbin/diskutil")
+        .args([
+            "image",
+            "attach",
+            "--readOnly",
+            "--nobrowse",
+            "--mountPoint",
+        ])
+        .arg(&mount)
+        .arg(image)
+        .status()?;
+    if !attached.success() {
+        return Err("Cannot mount the Next installer".into());
+    }
+    let comparison = Command::new("/usr/bin/diff")
+        .arg("-qr")
+        .arg(target)
+        .arg(mount.join("MyCal Next.app"))
+        .status();
+    let detached = Command::new("/usr/sbin/diskutil")
+        .arg("eject")
+        .arg(&mount)
+        .status()?;
+    if !detached.success() {
+        return Err("Cannot eject the Next installer".into());
+    }
+    if !comparison?.success() {
+        return Err("Next installer does not match the verified update".into());
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut context = tauri::generate_context!();
     let version = context.package_info().version.to_string();
@@ -43,6 +80,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         return Err("The installed update failed validation".into());
     }
-    println!("Verified and installed MyCal Next {version} in a temporary directory");
+    check_installer(
+        &dist.join(format!("MyCal-Next-{version}-arm64.dmg")),
+        &target,
+    )?;
+    println!("Verified the installer and installed MyCal Next {version} in a temporary directory");
     Ok(())
 }
