@@ -1,16 +1,13 @@
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import path from 'node:path'
 
-import { calendarEvents, expect, nextChannel, signIn, test } from './app'
+import { calendarEvents, expect, nextChannel, probeChannel, signIn, test } from './app'
 import { tauriCli } from './tauri-path'
 
 test('the command uses its own socket and rejects links to the other app', async ({ app, page }) => {
   // Probe from a different process than the desktop, while the window is hidden.
-  const native = { exports: {} }
-  process.dlopen(native, path.resolve('resources/bin/channel.node'))
-  const guard = native.exports as { check: (directory: string, next: boolean, probe: boolean) => string }
-  expect(guard.check(app.profile, !nextChannel, true)).toContain('Quit MyCal Completely')
-  expect(guard.check(app.profile, nextChannel, true)).toBe('')
+  expect(probeChannel(app.profile, !nextChannel)).toContain('Quit MyCal Completely')
+  expect(probeChannel(app.profile, nextChannel)).toBe('')
   const name = nextChannel ? 'mycal-next' : 'mycal'
   const other = nextChannel ? 'mycal' : 'mycal-next'
   const env = {

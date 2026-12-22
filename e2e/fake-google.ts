@@ -51,6 +51,7 @@ export interface FakeGoogle {
   offline: boolean
   /** How long a request that changes something takes to arrive, in milliseconds, as over a real network. */
   writeDelayMs: number
+  beforeWrite?: () => void
   eventListGate?: Promise<void>
   /**
    * IDs that hold another event than the lists say: read by its ID, such an event has another UID. As when
@@ -125,10 +126,13 @@ function loseAnswer(res: http.ServerResponse): void {
 
 /** Whether a request arrives: one that changes something takes a while, and never comes if MyCal quit meanwhile. */
 async function arrives(google: FakeGoogle, req: http.IncomingMessage): Promise<boolean> {
-  if (req.method === 'GET' || google.writeDelayMs === 0) return true
-  await new Promise((resolve) => {
-    setTimeout(resolve, google.writeDelayMs)
-  })
+  if (req.method === 'GET') return true
+  if (google.writeDelayMs > 0) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, google.writeDelayMs)
+    })
+  }
+  google.beforeWrite?.()
   return !req.socket.destroyed
 }
 

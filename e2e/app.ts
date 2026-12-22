@@ -14,6 +14,13 @@ import { launchWebKit, type DesktopApp } from './webkit'
 export const nextChannel = process.env['MYCAL_CHANNEL'] === 'next'
 const ROOT = path.resolve(import.meta.dirname, '..')
 
+export function probeChannel(profile: string, next: boolean): string {
+  const native = { exports: {} }
+  process.dlopen(native, path.resolve('resources/bin/channel.node'))
+  const guard = native.exports as { check: (directory: string, next: boolean, probe: boolean) => string }
+  return guard.check(profile, next, true)
+}
+
 export function profileSql(app: DesktopApp, statement: string): void {
   execFileSync('/usr/bin/sqlite3', [path.join(app.profile, 'events.db'), '.timeout 2000', statement])
 }

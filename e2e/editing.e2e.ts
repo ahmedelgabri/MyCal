@@ -11,6 +11,7 @@ import {
   openEditEvent,
   openNewEvent,
   pick,
+  probeChannel,
   signIn,
   test,
   timedEvent,
@@ -223,7 +224,13 @@ test('sends a delete that still waits for "Undo" before MyCal quits', async ({ a
   await signIn(page)
   await deleteEvent(page, 'Standup')
   google.writeDelayMs = 300
+  const refusals: string[] = []
+  google.beforeWrite = () => {
+    refusals.push(probeChannel(app.profile, !nextChannel))
+  }
   await app.close()
+  expect(refusals).toEqual([expect.stringContaining('Quit MyCal Completely')])
+  expect(probeChannel(app.profile, !nextChannel)).toBe('')
   expect(eventIds(google)).not.toContain('standup')
 })
 
