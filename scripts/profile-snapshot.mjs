@@ -105,6 +105,20 @@ async function transferFiles(source, stage, rewrap) {
   }
 }
 
+/** @param {Record<string, string>} preferences */
+function nextPreferences(preferences) {
+  const imported = { ...preferences }
+  if (imported.settings !== undefined) {
+    // The renderer applies this preference at startup. Only Stable should keep its login registration.
+    const settings = /** @type {Record<string, unknown>} */ (JSON.parse(imported.settings))
+    if (settings === null || typeof settings !== 'object' || Array.isArray(settings))
+      throw new TransferError('Cannot read MyCal settings. Check Settings in MyCal before trying again.')
+    delete settings.openAtLogin
+    imported.settings = JSON.stringify(settings)
+  }
+  return imported
+}
+
 /** @param {string} source @param {string} destination @param {Record<string,string>} preferences @param {Rewrap} rewrap @param {typeof renameSync} [activate] */
 export async function transferProfile(source, destination, preferences, rewrap, activate = renameSync) {
   if (existsSync(destination))
@@ -123,7 +137,7 @@ export async function transferProfile(source, destination, preferences, rewrap, 
   try {
     await transferDatabase(source, stage, rewrap)
     await transferFiles(source, stage, rewrap)
-    save(path.join(stage, 'window-import.json'), preferences)
+    save(path.join(stage, 'window-import.json'), nextPreferences(preferences))
     checkClosed()
     if (existsSync(destination))
       throw new TransferError('A Next profile appeared during the transfer. Nothing was replaced.')

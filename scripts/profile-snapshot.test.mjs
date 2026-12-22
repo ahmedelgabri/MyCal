@@ -31,7 +31,8 @@ it('transfer refuses unsent writes and keeps committed WAL data and preferences,
     '[{"id":"a","provider":"google","email":"a@example.test","secret":"account"}]',
   )
   writeFileSync(path.join(source, 'google-client.json'), '{"secret":"client"}')
-  const prefs = { view: 'timeGridDay' }
+  const settings = { appearance: 'dark', shortcuts: { today: 'T' } }
+  const prefs = { view: 'timeGridDay', settings: JSON.stringify({ ...settings, openAtLogin: true }) }
   /** @param {string} name */
   const read = (name) => readFileSync(path.join(target, name), 'utf8')
   const copy = async () => transferProfile(source, target, prefs, async (value) => 'new:' + value)
@@ -77,7 +78,8 @@ it('transfer refuses unsent writes and keeps committed WAL data and preferences,
     { id: 'a', provider: 'google', email: 'a@example.test', secret: 'new:account' },
   ])
   assert.deepEqual(JSON.parse(read('google-client.json')), { secret: 'new:client' })
-  assert.deepEqual(JSON.parse(read('window-import.json')), prefs)
+  assert.deepEqual(JSON.parse(read('window-import.json')), { ...prefs, settings: JSON.stringify(settings) })
+  assert.equal(prefs.settings, JSON.stringify({ ...settings, openAtLogin: true }))
   await assert.rejects(copy(), (error) => {
     assert.match(transferMessage(error), /Next profile already exists/u)
     return true
