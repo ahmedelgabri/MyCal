@@ -10,33 +10,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .build(context)?;
     let dir = tempfile::tempdir()?;
-    let target = dir.path().join("MyCal.app");
+    let target = dir.path().join("MyCal Next.app");
     fs::create_dir_all(target.join("Contents/MacOS"))?;
     let updater = app
         .updater_builder()
         .pubkey(env::var("MYCAL_TAURI_UPDATE_KEY")?)
         .executable_path(target.join("Contents/MacOS/mycal"))
         .build()?;
-    let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("../dist");
-    let feed = serde_json::from_slice(&fs::read(dist.join("tauri.json"))?)?;
+    let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/next-dist");
+    let feed = serde_json::from_slice(&fs::read(dist.join("mycal-next.json"))?)?;
     let update = updater.restore_update(feed)?.ok_or("Missing update")?;
     if update.version != version {
         return Err("Update does not match the app version".into());
     }
-    update.install(fs::read(dist.join("MyCal.app.tar.gz"))?)?;
+    let archive = fs::read(dist.join(format!("MyCal-Next-{version}-arm64.app.tar.gz")))?;
+    let mut tampered = archive.clone();
+    tampered[0] ^= 1;
+    if update.install(tampered).is_ok() {
+        return Err("Accepted modified update".into());
+    }
+    update.install(archive)?;
     let valid = Command::new("/usr/bin/codesign")
         .args(["--verify", "--deep", "--strict"])
         .arg(&target)
         .status()?;
-    let cli = Command::new(target.join("Contents/Resources/bin/mycal"))
+    let cli = Command::new(target.join("Contents/Resources/bin/mycal-next"))
         .arg("--version")
         .output()?;
     if !valid.success()
         || !cli.status.success()
-        || String::from_utf8(cli.stdout)?.trim() != format!("mycal {version}")
+        || String::from_utf8(cli.stdout)?.trim() != format!("mycal-next {version}")
     {
         return Err("The installed update failed validation".into());
     }
-    println!("Verified and installed MyCal {version} in a temporary directory");
+    println!("Verified and installed MyCal Next {version} in a temporary directory");
     Ok(())
 }

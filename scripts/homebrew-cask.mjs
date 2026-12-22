@@ -4,25 +4,32 @@
 // Usage: node scripts/homebrew-cask.mjs <version> <sha256 of the DMG> <download URL of the DMG>
 import { pathToFileURL } from 'node:url'
 
+import { nextRelease } from './next-version.mjs'
+
 const VERSION = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/u
 const SHA256 = /^[0-9a-f]{64}$/u
 const DOWNLOADS = 'https://github.com/ahmedelgabri/MyCal/releases/download'
 
 /**
  * @param {{ version: string, sha256: string, assetUrl: string }} release
+ * @param {boolean} [preview]
  * @returns {string} The cask file
  */
-export function cask({ version, sha256, assetUrl }) {
-  if (!VERSION.test(version)) throw new Error(`Invalid cask version: ${version}`)
+export function cask({ version, sha256, assetUrl }, preview = false) {
+  const name = preview ? 'MyCal Next' : 'MyCal'
+  const command = preview ? 'mycal-next' : 'mycal'
+  const id = preview ? 'com.ahmedelgabri.mycal.tauri' : 'com.ahmedelgabri.mycal'
+  if (preview) nextRelease('', version)
+  if (!preview && !VERSION.test(version)) throw new Error(`Invalid cask version: ${version}`)
   if (!SHA256.test(sha256)) throw new Error(`Invalid cask sha256: ${sha256}`)
-  if (assetUrl !== `${DOWNLOADS}/v${version}/MyCal-${version}-arm64.dmg`)
+  if (assetUrl !== `${DOWNLOADS}/v${version}/${preview ? 'MyCal-Next' : 'MyCal'}-${version}-arm64.dmg`)
     throw new Error(`Invalid cask asset URL: ${assetUrl}`)
-  return `cask "mycal" do
+  return `cask "${command}" do
   version "${version}"
   sha256 "${sha256}"
 
   url "${assetUrl}"
-  name "MyCal"
+  name "${name}"
   desc "Calendar for Google and iCloud accounts"
   homepage "https://github.com/ahmedelgabri/MyCal"
 
@@ -30,13 +37,13 @@ export function cask({ version, sha256, assetUrl }) {
   depends_on arch: :arm64
   depends_on macos: :sonoma
 
-  app "MyCal.app"
-  binary "#{appdir}/MyCal.app/Contents/Resources/bin/mycal"
+  app "${name}.app"
+  binary "#{appdir}/${name}.app/Contents/Resources/bin/${command}"
 
   zap trash: [
-    "~/Library/Application Support/MyCal",
-    "~/Library/Preferences/com.ahmedelgabri.mycal.plist",
-    "~/Library/Saved Application State/com.ahmedelgabri.mycal.savedState",
+    "~/Library/Application Support/${preview ? id : name}",${preview ? '\n    "~/Library/WebKit/com.ahmedelgabri.mycal.tauri",' : ''}
+    "~/Library/Preferences/${id}.plist",
+    "~/Library/Saved Application State/${id}.savedState",
   ]
 end
 `
@@ -48,5 +55,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.stderr.write('Usage: homebrew-cask.mjs <version> <sha256> <asset download URL>\n')
     process.exit(2)
   }
-  process.stdout.write(cask({ version, sha256, assetUrl }))
+  process.stdout.write(cask({ version, sha256, assetUrl }, process.argv[5] === '--next'))
 }

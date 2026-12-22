@@ -1,0 +1,78 @@
+name: Publish MyCal Next
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact Next version to publish or resume (for example 0.6.0-next.1)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-mycal-next
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    name: Verify and publish only MyCal Next
+    if: github.repository == 'ahmedelgabri/MyCal' && github.ref == 'refs/heads/main'
+    environment: next
+    runs-on: macos-latest
+    permissions:
+      actions: read # Require a green CI run on the chosen commit.
+      contents: write # Publish a prerelease, never a Stable release.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - name: Require a tested commit, compatible Stable and explicit preview version
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          GUARDED_STABLE: ${{ vars.GUARDED_STABLE }}
+        run: |
+          set -euo pipefail
+          test "$VERSION" = "$(nix develop --command cargo pkgid --locked --manifest-path src-tauri/Cargo.toml | cut -d@ -f2)"
+          test -n "$GUARDED_STABLE"
+          test "$GUARDED_STABLE" != v0.5.1
+          test "$GUARDED_STABLE" = "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh run list --workflow ci.yml --event push --commit "$GITHUB_SHA" --limit 1 --json conclusion --jq '.[0].conclusion')" = success
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.prerelease and (.draft|not)) | .tag_name')
+          previous=$(printf '%s\n' "$tags" | awk '/^v[0-9]+\.[0-9]+\.[0-9]+-next\.[0-9]+$/ {print substr($0,2)}' | sort -V | tail -1)
+          mode=$(nix develop --command node scripts/next-version.mjs "$previous" "$VERSION")
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+      - name: Install build tools
+        run: nix develop --command pnpm install --frozen-lockfile
+      - name: Sign, notarize and verify the preview
+        if: steps.plan.outputs.mode == 'new'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.NEXT_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.NEXT_SIGNING_PRIVATE_KEY_PASSWORD }}
+          MYCAL_TAURI_UPDATE_KEY: ${{ vars.NEXT_UPDATE_KEY }}
+          MAIN_VITE_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+          trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+          (umask 077 && printf '%s' "${APPLE_API_KEY_P8:?}" > "$APPLE_API_KEY_PATH")
+          nix develop --command ./scripts/package-next.sh
+      - name: Publish only a prerelease and synchronize the Next tap files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ inputs.version }}
+          MODE: ${{ steps.plan.outputs.mode }}
+          MYCAL_TAURI_UPDATE_KEY: ${{ vars.NEXT_UPDATE_KEY }}
+        run: nix develop --command ./scripts/publish-next.sh

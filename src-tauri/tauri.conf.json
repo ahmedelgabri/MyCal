@@ -11,7 +11,7 @@
     "updater": {
       "pubkey": "",
       "requireSignedVersion": true,
-      "endpoints": ["https://github.com/ahmedelgabri/MyCal/releases/download/next/next.json"]
+      "endpoints": ["https://raw.githubusercontent.com/ahmedelgabri/homebrew-tap/HEAD/updates/mycal-next.json"]
     }
   },
   "app": {

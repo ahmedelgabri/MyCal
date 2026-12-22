@@ -25,3 +25,19 @@ it('rejects malformed or empty release values before writing Ruby', () => {
     cask({ ...release, assetUrl: 'https://api.github.com/repos/ahmedelgabri/MyCal/releases/assets/1' }),
   ).toThrow('Invalid cask asset URL')
 })
+
+it('isolates the preview cask, including zap and the installed command', () => {
+  const preview = '0.6.0-next.1'
+  const input = {
+    ...release,
+    version: preview,
+    assetUrl: assetUrl.replaceAll(version, preview).replace('/MyCal-', '/MyCal-Next-'),
+  }
+  const file = cask(input, true)
+  expect(file).toContain('cask "mycal-next"')
+  expect(file).toContain('MyCal Next.app/Contents/Resources/bin/mycal-next"')
+  expect(file).toContain('/Application Support/com.ahmedelgabri.mycal.tauri"')
+  expect(file).not.toMatch(/MyCal\.app|Support\/MyCal"|mycal\.plist/u)
+  expect(() => cask(input)).toThrow('Invalid cask version')
+  expect(() => cask(release, true)).toThrow('Next version')
+})
