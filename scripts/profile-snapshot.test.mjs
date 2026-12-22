@@ -80,7 +80,7 @@ it('transfer refuses unsent writes and keeps committed WAL data and preferences,
       throw new Error('locked')
     }),
     (error) => {
-      assert.match(transferMessage(error), /Keychain/u)
+      assert.match(transferMessage(error), /Allow Keychain access/u)
       assert.doesNotMatch(transferMessage(error), /locked/u)
       return true
     },
@@ -88,15 +88,32 @@ it('transfer refuses unsent writes and keeps committed WAL data and preferences,
   assert.equal(existsSync(target), false)
   await assert.rejects(
     transferProfile(source, target, prefs, async () => {
-      throw new Error('ENOSPC')
+      throw Object.assign(new Error('private data'), { code: 'ENOSPC' })
     }),
-    /ENOSPC/u,
+    (error) => {
+      assert.match(transferMessage(error), /Free up disk space/u)
+      assert.doesNotMatch(transferMessage(error), /private data/u)
+      return true
+    },
   )
   assert.equal(existsSync(target), false)
   writeFileSync(path.join(source, 'blocks.json'), '[')
   await assert.rejects(copy())
   assert.equal(existsSync(target), false)
   writeFileSync(path.join(source, 'blocks.json'), JSON.stringify([block]))
+  await assert.rejects(
+    transferProfile(
+      source,
+      target,
+      prefs,
+      async () => 'sealed',
+      () => {
+        throw new Error('interrupted before activation')
+      },
+    ),
+    /interrupted/u,
+  )
+  assert.deepEqual(readdirSync(root), ['old'])
   await copy()
   const transferred = new DatabaseSync(path.join(target, 'events.db'))
   t.onTestFinished(() => transferred.close())

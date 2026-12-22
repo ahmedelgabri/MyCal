@@ -9,16 +9,36 @@ import { DatabaseSync } from 'node:sqlite'
 export class TransferError extends Error {}
 
 /** @param {unknown} error */
+function diskFull(error) {
+  return (
+    error instanceof Error &&
+    (('code' in error && error.code === 'ENOSPC') || ('errcode' in error && error.errcode === 13))
+  )
+}
+
+/** @param {unknown} error */
 export function transferMessage(error) {
-  return error instanceof TransferError
-    ? error.message
-    : 'Could not copy the profile. Check file permissions, free space and Keychain access.'
+  if (error instanceof TransferError) return error.message
+  if (diskFull(error)) return 'Free up disk space on this Mac, then reopen MyCal Next to try again.'
+  return 'Could not copy the profile. Check file permissions, free space and Keychain access.'
 }
 
 /** @param {unknown} value */
 function secret(value) {
   if (typeof value !== 'string' || value === '') throw new TransferError('A stored credential is missing or invalid.')
   return value
+}
+
+/** @param {unknown} value @param {Rewrap} rewrap */
+async function copyCredential(value, rewrap) {
+  try {
+    return secret(await rewrap(secret(value)))
+  } catch (error) {
+    if (error instanceof TransferError || diskFull(error)) throw error
+    throw new TransferError(
+      'Cannot copy a stored credential. Allow Keychain access for both signed apps and try again, or start fresh and sign in.',
+    )
+  }
 }
 
 /** @param {string} file @param {unknown} value */
@@ -50,7 +70,7 @@ async function transferDatabase(source, stage, rewrap) {
     const update = db.prepare('UPDATE feeds SET secret_url = ? WHERE source_id = ?')
     for (const row of db.prepare('SELECT source_id, secret_url FROM feeds').all()) {
       // oxlint-disable-next-line no-await-in-loop -- Keep only one unsealed secret in memory.
-      update.run(secret(await rewrap(secret(row.secret_url))), row.source_id)
+      update.run(await copyCredential(row.secret_url, rewrap), row.source_id)
     }
     if (before !== JSON.stringify(counts.get()) || db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok')
       throw new TransferError('The copied calendar database could not be verified.')
@@ -140,7 +160,7 @@ async function transferFiles(source, stage, rewrap) {
       throw new TransferError('Invalid google-client.json. Check Google settings in MyCal before trying again.')
     for (const entry of Array.isArray(data) ? data : [data]) {
       // oxlint-disable-next-line no-await-in-loop -- Serialize Keychain requests.
-      entry.secret = secret(await rewrap(secret(entry.secret)))
+      entry.secret = await copyCredential(entry.secret, rewrap)
     }
     save(path.join(stage, name), data)
   }
