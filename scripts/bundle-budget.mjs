@@ -66,14 +66,15 @@ function staticImportGraph(entry) {
  */
 function initialRendererFiles(ext) {
   const html = readFileSync(path.join(ROOT, renderer, 'index.html'), 'utf8')
-  const pattern = new RegExp(`(?:src|href)="\\./(assets/[^"]+\\.${ext})"`, 'gu')
+  const pattern = new RegExp(`(?:src|href)="\\.?/(assets/[^"]+\\.${ext})"`, 'gu')
   const refs = [...html.matchAll(pattern)].map((match) => match[1]).filter((rel) => rel !== undefined)
+  if (refs.length === 0) throw new Error(`Missing initial ${ext} in ${renderer}`)
   return [...new Set(refs)].map((rel) => path.join(ROOT, renderer, rel))
 }
 
 function rendererEntryFile() {
   const html = readFileSync(path.join(ROOT, renderer, 'index.html'), 'utf8')
-  const match = /<script[^>]+src="\.\/(assets\/[^"]+\.js)"/u.exec(html)
+  const match = /<script[^>]+src="\.?\/(assets\/[^"]+\.js)"/u.exec(html)
   if (match?.[1] !== undefined) return path.join(ROOT, renderer, match[1])
   const fallback = readdirSync(path.join(ROOT, renderer, 'assets')).find((name) => /^index-.*\.js$/u.test(name))
   if (fallback === undefined) throw new Error('Missing renderer entry chunk in renderer assets')

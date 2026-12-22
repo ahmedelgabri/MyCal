@@ -81,6 +81,10 @@ fn instant(s: &str, today: NaiveDate, end: bool) -> Option<DateTime<Local>> {
 }
 
 fn send(request: &Value, timeout: Duration) -> anyhow::Result<Value> {
+    let testing = cfg!(debug_assertions) && env::var("MYCAL_E2E").as_deref() == Ok("1");
+    if !testing {
+        crate::channel::check(true, None)?;
+    }
     let socket = env::var_os("MYCAL_NEXT_SOCKET")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
@@ -273,6 +277,7 @@ fn run(o: Options) -> Result<String, (i32, String)> {
         "open" => {
             request["link"] = json!(o
                 .argument
+                .filter(|s| mycal::commands::valid_link(s))
                 .ok_or_else(|| usage("open takes a mycal-next://event link."))?)
         }
         "calendars" => (),
@@ -310,7 +315,10 @@ fn run(o: Options) -> Result<String, (i32, String)> {
         return Err((1, clean(error)));
     }
     if reply["ok"] != true {
-        return Err((2, "MyCal Next answered with something that is no answer.".into()));
+        return Err((
+            2,
+            "MyCal Next answered with something that is no answer.".into(),
+        ));
     }
     if !o.json
         && io::stdin().is_terminal()

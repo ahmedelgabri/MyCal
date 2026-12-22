@@ -12,6 +12,8 @@ files:
 extraResources:
   - from: resources/bin/eventkit-helper
     to: bin/eventkit-helper
+  - from: resources/bin/channel.node
+    to: bin/channel.node
   - from: resources/bin/location.node
     to: bin/location.node
   # The `mycal` command: a script that runs the command with MyCal's own Node, and the command itself.
@@ -49,6 +51,7 @@ mac:
   # APPLE_API_KEY_ID and APPLE_API_ISSUER; without them the app is signed and not notarized.
   notarize: true
   extendInfo:
+    MyCalChannelGuard: true
     # Check the version inside the signed app too, not only the version advertised in the feed.
     ElectronSquirrelPreventDowngrades: true
     NSCalendarsFullAccessUsageDescription: MyCal shows events from calendars on this Mac next to your other accounts.

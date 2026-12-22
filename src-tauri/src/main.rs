@@ -1,4 +1,5 @@
 mod backend;
+mod channel;
 mod cli;
 mod menu;
 #[cfg(debug_assertions)]
@@ -425,6 +426,23 @@ fn main() {
     } else {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)));
     }
+    // The single-instance plugin handles a second Next launch before any service opens.
+    let builder = builder.plugin(
+        tauri::plugin::Builder::<_, ()>::new("channel")
+            .setup(move |app, _| {
+                let profile = if testing {
+                    Some(app.path().app_data_dir()?)
+                } else {
+                    None
+                };
+                if let Err(message) = channel::check(false, profile.as_deref()) {
+                    eprintln!("{message}");
+                    std::process::exit(1);
+                }
+                Ok(())
+            })
+            .build(),
+    );
     let builder = builder.plugin(
         tauri_plugin_window_state::Builder::default()
             .with_state_flags(

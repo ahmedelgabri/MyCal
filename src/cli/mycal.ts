@@ -16,8 +16,10 @@ import {
   type CommandRequest,
   type ListedCalendar,
 } from '../shared/commands'
+import { readEventLink } from '../shared/event-links'
 import { startsIn } from '../shared/event-time'
 import { calendarTable, eventTable, nextRow, plusDays, updateHint } from './format'
+import { serviceLock } from './service-lock'
 
 const USAGE = `Usage: mycal <command> [options]
 
@@ -104,22 +106,26 @@ const startMyCal = (app: string): Effect.Effect<void, Unreachable> =>
 
 /** Asks MyCal, and starts it first when it does not run and this command can. */
 const ask = (request: CommandRequest, timeout: Duration.Duration): Effect.Effect<CommandAnswer, Unreachable> =>
-  send(request).pipe(
-    Effect.catch((first) =>
-      APP === undefined
-        ? Effect.fail(new Unreachable({ message: `MyCal is not running (${first.message}).` }))
-        : startMyCal(APP).pipe(Effect.andThen(send(request).pipe(Effect.retry(Schedule.spaced('200 millis'))))),
-    ),
-    Effect.timeoutOrElse({
-      duration: timeout,
-      orElse: () =>
-        Effect.fail(
-          new Unreachable({
-            message: 'MyCal did not answer. It needs you to be logged in to this Mac, with its Keychain.',
-          }),
-        ),
-    }),
-  )
+  Effect.suspend(() => {
+    const refusal = APP === undefined ? '' : serviceLock(path.join(APP, 'Contents', 'Resources', 'bin'), true)
+    if (refusal) return Effect.fail(new Unreachable({ message: refusal }))
+    return send(request).pipe(
+      Effect.catch((first) =>
+        APP === undefined
+          ? Effect.fail(new Unreachable({ message: `MyCal is not running (${first.message}).` }))
+          : startMyCal(APP).pipe(Effect.andThen(send(request).pipe(Effect.retry(Schedule.spaced('200 millis'))))),
+      ),
+      Effect.timeoutOrElse({
+        duration: timeout,
+        orElse: () =>
+          Effect.fail(
+            new Unreachable({
+              message: 'MyCal did not answer. It needs you to be logged in to this Mac, with its Keychain.',
+            }),
+          ),
+      }),
+    )
+  })
 
 const localDay = (at: Date): Date => new Date(at.getFullYear(), at.getMonth(), at.getDate())
 
@@ -222,7 +228,7 @@ const calendarsCommand: Command = (_argument, options, answer) =>
   )
 
 const openCommand: Command = (argument, _options, answer) =>
-  argument === undefined
+  argument === undefined || !readEventLink(argument)
     ? Effect.fail(usage('open takes a mycal://event link.'))
     : answer({ _tag: 'open', link: argument }).pipe(Effect.as(''))
 

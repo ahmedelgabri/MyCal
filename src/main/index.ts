@@ -3,8 +3,9 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { Deferred, Effect, Fiber, Layer, Ref } from 'effect'
-import { app, BrowserWindow, ipcMain, nativeTheme, screen, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, screen, session } from 'electron'
 
+import { serviceLock } from '../cli/service-lock'
 import type { Request } from '../shared/api'
 import { channels, isRequest } from '../shared/channels'
 import { setDockMenu, showDockIcon, showMenuBarIcon } from './brand'
@@ -30,10 +31,20 @@ if (testMode) {
   // A test window behind other windows would otherwise stop laying out, and results would depend on the screen.
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 }
-if (testMode === null && !app.requestSingleInstanceLock()) app.quit()
+const primary = testMode !== null || app.requestSingleInstanceLock()
+if (!primary) app.quit()
+const bin = app.isPackaged ? path.join(process.resourcesPath, 'bin') : path.join(app.getAppPath(), 'resources', 'bin')
+const isolated = import.meta.env.MAIN_VITE_RELEASE !== 'true' && app.commandLine.hasSwitch('user-data-dir')
+const refusal = primary ? serviceLock(bin, false, isolated ? app.getPath('userData') : testMode?.userData) : ''
+if (refusal) {
+  if (testMode || process.argv.includes('--background') || app.getLoginItemSettings().wasOpenedAtLogin)
+    process.stderr.write(refusal + '\n')
+  else dialog.showErrorBox('Cannot open MyCal', refusal)
+  app.exit(1)
+}
 
 // Cache compiled V8 bytecode across launches so repeat starts skip re-parsing main and IPC chunks.
-if (testMode !== null || app.hasSingleInstanceLock()) {
+if (primary && !refusal) {
   enableCompileCache(path.join(app.getPath('userData'), 'v8-compile-cache'))
 }
 
@@ -161,7 +172,7 @@ app.on('open-url', (event, url) => {
 type IpcDispatcher = (name: Request, args: unknown[]) => Promise<unknown>
 
 const start = Effect.gen(function* () {
-  if (testMode === null && !app.hasSingleInstanceLock()) return
+  if (!primary || refusal) return
   // Load saved window bounds and the IPC/services chunk while Chromium initializes so main entry stays tiny.
   const savedState = yield* Effect.forkChild(loadWindowState(stateFile))
   const ipcModule = yield* Effect.forkChild(Effect.tryPromise(async () => import('./ipc')).pipe(Effect.orDie))

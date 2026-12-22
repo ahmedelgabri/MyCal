@@ -239,3 +239,11 @@ void calendar_native(const char *json) {
     [search search:value];
   }
 }
+
+void calendar_refuse(const char *message) {
+  if (calendar_at_login()) return;
+  NSAlert *alert = [NSAlert new];
+  alert.messageText = @"Cannot open MyCal Next";
+  alert.informativeText = [NSString stringWithUTF8String:message];
+  [alert runModal];
+}
