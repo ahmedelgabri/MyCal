@@ -17,7 +17,7 @@
     "test:channels": "./scripts/build-helper.sh && node scripts/test-channels.mjs",
     "test:tauri": "tauri build --debug --bundles app --config src-tauri/adhoc.json --config src-tauri/test.json && node e2e/test-tauri.ts",
     "test:webkit": "vite build -c vite.tauri.config.ts --mode playwright && MYCAL_CHANNEL=next playwright test --output=src-tauri/target/test-results",
-    "test:e2e:next": "pnpm test:tauri && pnpm test:webkit",
+    "test:e2e:next": "pnpm build:helper && pnpm test:tauri && pnpm test:webkit",
     "test:packaged:next": "./scripts/check-next-package.sh",
     "dev": "./scripts/build-helper.sh && install-electron && ./scripts/name-dev-electron.sh && electron-vite dev",
     "build": "./scripts/build-helper.sh && electron-vite build && vite build -c vite.cli.config.ts",

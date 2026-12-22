@@ -212,6 +212,11 @@ fn open_window(app: &AppHandle) -> tauri::Result<()> {
 }
 
 fn show(app: &AppHandle) {
+    // The private pipe already has a window. A native one would consume the same link.
+    #[cfg(debug_assertions)]
+    if app.state::<Service>().playwright {
+        return;
+    }
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Err(error) = open_window(&handle) {
