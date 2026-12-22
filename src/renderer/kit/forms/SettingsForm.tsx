@@ -2,6 +2,7 @@ import { Tabs } from '@base-ui/react/tabs'
 import { Effect } from 'effect'
 import { useState, type ComponentType, type JSX, type ReactNode } from 'react'
 
+import { COMMAND } from '../../../shared/channel'
 import type { CommandLineStatus } from '../../../shared/commands'
 import { listen } from '../../dom-effects'
 import { useLatestRun, useLayoutScoped } from '../../dom-effects'
@@ -271,12 +272,12 @@ const COMMAND_HINTS: Record<CommandLineStatus['state'], (dir: string) => ReactNo
     `Lists your events, names the next one and opens one from its link. macOS asks for your password to put it in ${dir}.`,
   installed: (dir) => (
     <>
-      Installed in {dir}. Try <Code>mycal events</Code> in Terminal.
+      Installed in {dir}. Try <Code>{COMMAND} events</Code> in Terminal.
     </>
   ),
   homebrew: () => (
     <>
-      Homebrew installed it with MyCal. Try <Code>mycal events</Code> in Terminal.
+      Homebrew installed it with MyCal. Try <Code>{COMMAND} events</Code> in Terminal.
     </>
   ),
   unavailable: () => 'It comes with MyCal as installed; this build has none.',
@@ -321,7 +322,7 @@ function CommandLineRow({
     <SettingRow
       name={
         <>
-          The <Code>mycal</Code> command
+          The <Code>{COMMAND}</Code> command
         </>
       }
       hint={

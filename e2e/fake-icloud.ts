@@ -47,7 +47,7 @@ interface Resource {
   tag: string
 }
 interface State {
-  mode: 'ok' | 'offline' | 'revoked' | 'partial'
+  mode: 'ok' | 'offline' | 'revoked' | 'partial' | 'lost-options'
   race: boolean
   loseWrite: boolean | 'changed'
   archive: boolean
@@ -109,7 +109,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     const send = (status: number, body = '', headers: Record<string, string> = {}): void => {
       res.writeHead(status, headers).end(body)
     }
-    if (state.mode === 'offline') {
+    if (state.mode === 'offline' || (state.mode === 'lost-options' && req.method === 'OPTIONS')) {
       res.destroy()
       return
     }

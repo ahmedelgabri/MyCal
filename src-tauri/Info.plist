@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIconName</key><string>icon</string>
+  <key>CFBundleURLTypes</key>
+  <array><dict>
+    <key>CFBundleURLName</key><string>MyCal Next event</string>
+    <key>CFBundleURLSchemes</key><array><string>mycal-next</string></array>
+  </dict></array>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>MyCal Next shows events from calendars on this Mac next to your other accounts.</string>
+  <key>NSContactsUsageDescription</key><string>MyCal Next suggests people from your contacts when you invite guests to an event.</string>
+  <key>NSLocationUsageDescription</key><string>MyCal Next draws the sky behind its logo by the sunrise and sunset where this Mac is.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>MyCal Next draws the sky behind its logo by the sunrise and sunset where this Mac is.</string>
+</dict>
+</plist>

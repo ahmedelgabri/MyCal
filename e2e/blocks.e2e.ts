@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 
+import type { AskedBlocks } from '../src/shared/api'
 import { calendarEvents, EMAIL, expect, signIn, test, timedEvent, today } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 
@@ -93,6 +94,46 @@ test('moves a block with its event, puts back a change made to the block, and de
   original(google, 'standup').status = 'cancelled'
   await expect.poll(() => blocksOf(google, 'standup')).toEqual([])
   expect(google.writes.filter(({ method }) => method === 'POST')).toHaveLength(1)
+})
+
+test('remembers Keep them even when offline and unable to remove the block tags', async ({ google, page }) => {
+  const ids = ['early', 'midday', 'late']
+  calendarOf(google, EMAIL).push(...ids.map((id, i) => timedEvent(id, id, 11 + i, 12 + i)))
+  await signIn(page)
+  await Promise.all(ids.map(async (id) => block(page, id)))
+  for (const id of ids) original(google, id).status = 'cancelled'
+  await page.evaluate(async () => window.e2eCalendar.refresh())
+  const held = async (): Promise<AskedBlocks> => page.evaluate(async () => window.e2eCalendar.heldBlocks())
+  const { count, batch } = await held()
+  expect(count).toBe(3)
+  google.offline = true
+  const unfinished = await page.evaluate(async (key) => window.e2eCalendar.answerHeldBlocks('keep', key), batch)
+  google.offline = false
+  expect(unfinished).toBe(0)
+  await page.evaluate(async () => window.e2eCalendar.refresh())
+  expect((await held()).count).toBe(0)
+  expect(calendarOf(google, 'team')).toHaveLength(3)
+  expect(google.writes.filter(({ method }) => method === 'DELETE')).toEqual([])
+})
+
+test('keeps following the original after it moves to another calendar', async ({ page, google }) => {
+  google.calendars.push({
+    id: 'travel',
+    summary: 'Travel',
+    backgroundColor: '#0b8043',
+    accessRole: 'owner',
+    events: [],
+  })
+  await signIn(page)
+  await block(page, 'standup', 'details')
+  await page.evaluate(
+    async ({ from, to, start }) => window.e2eCalendar.moveEvent({ sourceId: from, id: 'standup' }, start, to),
+    { from: PRIMARY, to: `google:${EMAIL}/travel`, start: today(9, 30) },
+  )
+  const moved = calendarOf(google, 'travel')[0]
+  if (!moved) throw new Error('The original did not move')
+  moved.summary = 'Moved standup'
+  await expect.poll(() => blocksOf(google, 'standup').map((event) => event.summary)).toEqual(['Moved standup'])
 })
 
 test.describe('blocks made before the engine', () => {

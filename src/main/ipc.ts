@@ -1024,7 +1024,7 @@ export function prepareIpc(
     runTimer(every(FILL_CHECK_MS, fill))
     runTimer(every(testMode ? TEST_SYNC_MS : SYNC_MS, turns.onTimer))
     runTimer(every(RETRY_WRITES_MS, writes.drain))
-    runTimer(every(CONTACTS_CHECK_MS, accounts.refreshContacts()))
+    runTimer(every(testMode ? TEST_SYNC_MS : CONTACTS_CHECK_MS, accounts.refreshContacts()))
 
     background(feeds.refresh())
     background(watchMac)

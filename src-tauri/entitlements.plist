@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <!-- With the hardened runtime, macOS only shows its permission question to a program that says it
+         wants the data. The EventKit helper reads calendars and contacts; it is signed with this file too. -->
+    <key>com.apple.security.personal-information.calendars</key>
+    <true/>
+    <key>com.apple.security.personal-information.addressbook</key>
+    <true/>
+    <!-- For MyCal itself, through its location module: only for the sky's real sunrise and sunset, and only
+         when the user turns that on. -->
+    <key>com.apple.security.personal-information.location</key>
+    <true/>
+  </dict>
+</plist>

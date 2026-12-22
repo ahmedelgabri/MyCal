@@ -51,6 +51,7 @@ export interface FakeGoogle {
   offline: boolean
   /** How long a request that changes something takes to arrive, in milliseconds, as over a real network. */
   writeDelayMs: number
+  eventListGate?: Promise<void>
   /**
    * IDs that hold another event than the lists say: read by its ID, such an event has another UID. As when
    * an event was replaced and MyCal has not synced yet.
@@ -190,9 +191,14 @@ function handleOtherServices(path: string, body: string, res: http.ServerRespons
     sendJson(res, 200, busyTimes(JSON.parse(body) as BusyQuery, [...google.calendars, ...google.people]))
     return true
   }
+  if (path === '/tauri.json') {
+    google.updateChecks += 1
+    res.writeHead(204).end()
+    return true
+  }
   if (path === '/releases.json') {
     google.updateChecks += 1
-    // Exercise the real macOS updater without offering a download to the development Electron.
+    // Exercise the real macOS updater without offering a download to the development app.
     res.setHeader('Cache-Control', 'no-store')
     sendJson(res, 200, { currentRelease: '0.0.0', releases: [] })
     return true
@@ -437,6 +443,7 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       })
     }
     if (handleCalendarList(request, res, calendars)) return
+    if (request.method === 'GET' && request.path.endsWith('/events')) await google.eventListGate
 
     const move = /^\/calendars\/([^/]+)\/events\/([^/]+)\/move$/u.exec(request.path)
     if (move && request.method === 'POST') {

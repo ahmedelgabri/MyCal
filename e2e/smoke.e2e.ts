@@ -119,6 +119,10 @@ test('animates the first New event dialog after startup', async ({ page }) => {
 })
 
 test('reopens after closing to the menu bar with saved window bounds', async ({ app, launchApp, page }) => {
+  if (!('evaluate' in app)) {
+    await import('./test-tauri')
+    return
+  }
   await page.waitForLoadState()
   const stateFile = path.join(
     await app.evaluate(({ app: electron }) => electron.getPath('userData')),
@@ -131,6 +135,7 @@ test('reopens after closing to the menu bar with saved window bounds', async ({ 
 
   const restarted = await launchApp()
   try {
+    if (!('windows' in restarted)) throw new Error('Expected Electron on restart')
     await (await restarted.firstWindow()).waitForLoadState()
     await clickMenuItem(restarted, 'to-menu-bar')
     await expect.poll(() => restarted.windows().length).toBe(0)

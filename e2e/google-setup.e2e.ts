@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
 
 import type { Contact } from '../src/shared/types'
-import { EMAIL, expect, openNewEvent, signIn, test } from './app'
+import { EMAIL, expect, openNewEvent, profileSql, signIn, test, today } from './app'
 import type { MacData } from './fake-helper'
 
 const welcomeOf = (page: Page): Locator => page.getByRole('dialog', { name: 'Welcome to MyCal' })
@@ -28,6 +28,32 @@ test('one Google sign-in enables guest and Workspace room suggestions', async ({
   await expect(form.getByRole('option', { name: /Jo Park/u })).toBeVisible()
   await form.getByLabel('Location', { exact: true }).fill('lib')
   await expect(form.getByRole('option', { name: /Book Library/u })).toBeVisible()
+})
+
+test('refreshes contacts a day after the last successful fetch', async ({ app, google, page }) => {
+  google.contacts.push({ name: 'Jo Park', email: 'jo@example.com' })
+  await signIn(page)
+  google.contacts.splice(0, 1, { name: 'Sam Park', email: 'sam@example.com' })
+  profileSql(app, 'UPDATE contact_access SET fetched_at = fetched_at - 86400000')
+  await expect
+    .poll(async () => page.evaluate(async () => window.e2eCalendar.searchContacts('park')))
+    .toEqual(google.contacts)
+})
+
+test('stops returning cached events after Google removes a calendar', async ({ google, page }) => {
+  await signIn(page)
+  const titles = async (): Promise<string[]> =>
+    page.evaluate(
+      async ({ start, end }) => {
+        const { events } = await window.e2eCalendar.events(start, end)
+        return events.map((event) => event.title)
+      },
+      { start: today(0), end: today(23, 59) },
+    )
+  expect(await titles()).toContain('Standup')
+  google.calendars.shift()
+  await page.evaluate(async () => window.e2eCalendar.listAccounts())
+  expect(await titles()).not.toContain('Standup')
 })
 
 test('a failed token refresh during contact loading does not count as a successful reconnect', async ({

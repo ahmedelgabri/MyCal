@@ -1,0 +1,42 @@
+//! Run the real updater against the release artifacts, always into a disposable app.
+use std::{env, fs, path::Path, process::Command};
+use tauri_plugin_updater::UpdaterExt;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut context = tauri::generate_context!();
+    let version = context.package_info().version.to_string();
+    context.package_info_mut().version = "0.0.0".parse()?;
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .build(context)?;
+    let dir = tempfile::tempdir()?;
+    let target = dir.path().join("MyCal.app");
+    fs::create_dir_all(target.join("Contents/MacOS"))?;
+    let updater = app
+        .updater_builder()
+        .pubkey(env::var("MYCAL_TAURI_UPDATE_KEY")?)
+        .executable_path(target.join("Contents/MacOS/mycal"))
+        .build()?;
+    let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("../dist");
+    let feed = serde_json::from_slice(&fs::read(dist.join("tauri.json"))?)?;
+    let update = updater.restore_update(feed)?.ok_or("Missing update")?;
+    if update.version != version {
+        return Err("Update does not match the app version".into());
+    }
+    update.install(fs::read(dist.join("MyCal.app.tar.gz"))?)?;
+    let valid = Command::new("/usr/bin/codesign")
+        .args(["--verify", "--deep", "--strict"])
+        .arg(&target)
+        .status()?;
+    let cli = Command::new(target.join("Contents/Resources/bin/mycal"))
+        .arg("--version")
+        .output()?;
+    if !valid.success()
+        || !cli.status.success()
+        || String::from_utf8(cli.stdout)?.trim() != format!("mycal {version}")
+    {
+        return Err("The installed update failed validation".into());
+    }
+    println!("Verified and installed MyCal {version} in a temporary directory");
+    Ok(())
+}

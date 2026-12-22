@@ -1,9 +1,8 @@
-import type { ElectronApplication } from '@playwright/test'
-
 import { clickMenuItem, expect, signIn, EMAIL, test, calendarEvents, settingsAt } from './app'
 import type { FakeCalendar } from './fake-google'
+import type { DesktopApp } from './webkit'
 
-async function openSettings(app: ElectronApplication): Promise<void> {
+async function openSettings(app: DesktopApp): Promise<void> {
   await clickMenuItem(app, 'settings')
 }
 

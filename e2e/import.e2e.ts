@@ -1,12 +1,13 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import type { ElectronApplication, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { expect, MAC_HOME, signIn, test, calendarEvents, sidebar } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 import type { MacData } from './fake-helper'
+import type { DesktopApp } from './webkit'
 
 const stamp = (date: Date): string => date.toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
 
@@ -69,15 +70,17 @@ async function signInWithRetro(page: Page, google: FakeGoogle): Promise<void> {
 }
 
 /** The file the user picks in macOS's own dialog, which a test cannot click. */
-async function choose(app: ElectronApplication, file: string): Promise<void> {
-  await app.evaluate(({ dialog }, picked) => {
-    Object.assign(dialog, {
-      showOpenDialog: async (): Promise<{ canceled: boolean; filePaths: string[] }> => ({
-        canceled: false,
-        filePaths: [picked],
-      }),
-    })
-  }, file)
+async function choose(app: DesktopApp, file: string): Promise<void> {
+  if ('evaluate' in app)
+    return app.evaluate(({ dialog }, picked) => {
+      Object.assign(dialog, {
+        showOpenDialog: async (): Promise<{ canceled: boolean; filePaths: string[] }> => ({
+          canceled: false,
+          filePaths: [picked],
+        }),
+      })
+    }, file)
+  await copyFile(file, path.join(app.profile, 'picked.ics'))
 }
 
 test('imports a dropped file: shows its events, skips what the calendar has, and keeps a series whole', async ({

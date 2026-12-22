@@ -1,4 +1,4 @@
-import type { ElectronApplication, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import type { CalendarApi } from '../src/shared/api'
 import {
@@ -6,6 +6,7 @@ import {
   accountFlow,
   calendarEvents,
   clickMenuItem,
+  nextChannel,
   copied,
   deleteEvent,
   expect,
@@ -20,6 +21,7 @@ import {
   today,
 } from './app'
 import { EMAIL_ICLOUD, PASSWORD_ICLOUD, icsEvent, startFakeICloud } from './fake-icloud'
+import type { DesktopApp } from './webkit'
 
 const buildCommit = process.env['MAIN_VITE_COMMIT'] ?? 'local build'
 
@@ -44,6 +46,32 @@ const directSignIn = async (page: Page): ReturnType<CalendarApi['connectICloud']
     email: EMAIL_ICLOUD,
     password: PASSWORD_ICLOUD,
   })
+
+test('keeps local colors for iCloud and people across calendar list refreshes', async ({ page, google }) => {
+  await directSignIn(page)
+  await signIn(page)
+  google.people.push({
+    id: 'guest@example.test',
+    summary: 'Guest',
+    backgroundColor: '#8e24aa',
+    accessRole: 'reader',
+    shared: true,
+    events: [],
+  })
+  const colors = await page.evaluate(async () => {
+    const api = window.e2eCalendar
+    await api.lookUpPerson('guest@example.test', true)
+    const { accounts } = await api.listAccounts()
+    const cloud = accounts.find((account) => account.provider === 'icloud')?.calendars[0]
+    const guest = accounts.flatMap((account) => account.calendars).find((calendar) => calendar.person)
+    if (!cloud || !guest) throw new Error('Missing calendars')
+    await api.setCalendarColor(cloud.id, '#123456')
+    await api.setCalendarColor(guest.id, '#abcdef')
+    const refreshed = (await api.listAccounts()).accounts.flatMap((account) => account.calendars)
+    return [cloud, guest].map(({ id }) => refreshed.find((calendar) => calendar.id === id)?.color)
+  })
+  expect(colors).toEqual(['#123456', '#abcdef'])
+})
 
 test('connects direct iCloud alongside Google and EventKit, keeps a complete cache and reconnects the same principal', async ({
   app,
@@ -116,7 +144,7 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
   await clickMenuItem(app, 'copy-debug-info')
   await expect(page.locator('#toast')).toContainText('Debug info copied')
   const report = await copied(app)
-  expect(report).toMatch(/^MyCal: \d+\.\d+\.\d+$/mu)
+  expect(report).toMatch(nextChannel ? /^MyCal Next: \d+\.\d+\.\d+-next\.\d+$/mu : /^MyCal: \d+\.\d+\.\d+$/mu)
   expect(report).toContain(`Commit: ${buildCommit}`)
   expect(report).toContain('Google calendars: 3')
   expect(report).toContain('iCloud accounts: 1')
@@ -128,7 +156,7 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
 
 /** MyCal's next start with the same profile: runs `use` in its window, then quits it. */
 async function afterRestart(
-  launchApp: () => Promise<ElectronApplication>,
+  launchApp: () => Promise<DesktopApp>,
   pageErrors: string[],
   use: (page: Page) => Promise<void>,
 ): Promise<void> {
@@ -145,6 +173,43 @@ async function afterRestart(
     await restarted.close()
   }
 }
+
+test('never queues an iCloud invitation or sends it without confirmation', async ({ page, dav }) => {
+  await directSignIn(page)
+  const create = async (notifyGuests: boolean): ReturnType<CalendarApi['createEvent']> =>
+    page.evaluate(
+      async (fields) => {
+        const { accounts } = await window.e2eCalendar.listAccounts(true)
+        const calendar = accounts.flatMap((account) => account.calendars).find((c) => c.title === 'Direct Personal')
+        if (!calendar) throw new Error('Missing calendar')
+        return window.e2eCalendar.createEvent(calendar.id, fields)
+      },
+      {
+        title: 'Meeting',
+        start: today(13),
+        end: today(14),
+        allDay: false,
+        busy: true,
+        guests: ['guest@example.test'],
+        notifyGuests,
+      },
+    )
+  dav.state.mode = 'lost-options'
+  const listed = await page.evaluate(async () => window.e2eCalendar.listAccounts())
+  expect(
+    listed.accounts.flatMap((account) => account.calendars).find((c) => c.title === 'Direct Personal')?.canInvite,
+  ).toBe(true)
+  dav.state.mode = 'offline'
+  await expect(create(true)).rejects.toThrow()
+  dav.state.mode = 'ok'
+  await page.evaluate(async () => window.e2eCalendar.refresh())
+  await expect(create(false)).rejects.toThrow(/invitations/u)
+  expect(dav.writes).toEqual([])
+  const event = await create(true)
+  expect(event.pending).not.toBe(true)
+  expect(dav.writes).toHaveLength(1)
+  expect(dav.resources.get(event.id)?.body).toContain('mailto:guest@example.test')
+})
 
 test('persists an ordinary create, edit and delete across an offline restart', async ({
   app,
@@ -192,6 +257,19 @@ test('persists an ordinary create, edit and delete across an offline restart', a
     expect(dav.resources.has('remove.ics')).toBe(false)
     await expect(calendarEvents(offline, 'Offline create')).toHaveCount(1)
   })
+})
+
+test('does not recreate a missing event after an uncertain iCloud create', async ({ page, dav }) => {
+  await directSignIn(page)
+  dav.state.refuseNextWrite = 503
+  const form = await openNewEvent(page)
+  await pick(form, 'Calendar', 'Direct Personal')
+  await form.getByPlaceholder('Add title').fill('Unconfirmed create')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => dav.writes.length).toBeGreaterThanOrEqual(1)
+  await page.evaluate(async () => window.e2eCalendar.refresh())
+  expect(dav.writes).toHaveLength(1)
+  await expect(calendarEvents(page, 'Unconfirmed create')).toHaveCount(0)
 })
 
 test('retries a throttled ordinary write under the original precondition', async ({ page, dav }) => {

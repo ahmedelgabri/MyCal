@@ -5,6 +5,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 bin="$root/resources/bin"
+if [[ ${1:-} == next ]]; then bin="$root/src-tauri/target/assets"; fi
 mkdir -p "$bin"
 
 src="$root/native/eventkit-helper"
@@ -19,6 +20,8 @@ if [[ ! -f "$out" || "$src/main.swift" -nt "$out" || "$src/Info.plist" -nt "$out
     "$src/main.swift"
   echo "Built $out"
 fi
+
+if [[ ${1:-} == next ]]; then exit 0; fi
 
 # A Node-API module, so one build loads in any Electron version. Its headers come with Node.
 src="$root/native/location/location.m"
