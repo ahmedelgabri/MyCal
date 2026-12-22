@@ -28,6 +28,10 @@ If the copy stops, quit both apps completely. Check disk space and Keychain acce
 
 Use Settings → General for manual command installation. The casks link each command automatically. Try `mycal-next --version`, `mycal-next calendars --json`, `mycal-next events`, `mycal-next next`, or `mycal-next open '<mycal-next://event link>'`. The two commands do not redirect to one another.
 
+Use a current Homebrew version that supports `preflight_steps` and `uninstall_preflight_steps`. If Homebrew reports “Another command uses” a path, check where the link points. Move the link only if it belongs to you, then retry. Do not use `--force`. Older casks cannot protect links you have redirected, so check them before the first upgrade or uninstall.
+
+A blocked uninstall can make Homebrew forget that you trust the cask. If Homebrew reports an untrusted cask, verify the tap and restore trust only for the affected command: `brew trust --cask ahmedelgabri/tap/mycal-next` for Next or `brew trust --cask ahmedelgabri/tap/mycal` for Stable. Then retry the uninstall.
+
 Next checks its own update feed. Use **Check now** in Settings or **Restart to Update** in the menu bar. A preview is never a Stable update.
 
 To return to Stable, wait for writes to finish, quit Next completely, then open MyCal. **Do not copy files back.** Your local settings can diverge. Changes sent to Google, iCloud or calendars on this Mac are real: returning to Stable does not undo edits, invitations, deletions or blocks. You may need to sign in again.

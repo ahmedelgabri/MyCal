@@ -10,6 +10,12 @@ const VERSION = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/u
 const SHA256 = /^[0-9a-f]{64}$/u
 const DOWNLOADS = 'https://github.com/ahmedelgabri/MyCal/releases/download'
 
+// Homebrew can overwrite dangling links on install and unlink a replacement on removal.
+export const checkLink = `if [ -L "$1" ] && [ "$(/usr/bin/readlink "$1")" != "$2" ]; then
+  echo "Another command uses $1. Move that link before retrying." >&2
+  exit 1
+fi`
+
 /**
  * @param {{ version: string, sha256: string, assetUrl: string }} release
  * @param {boolean} [preview]
@@ -18,6 +24,7 @@ const DOWNLOADS = 'https://github.com/ahmedelgabri/MyCal/releases/download'
 export function cask({ version, sha256, assetUrl }, preview = false) {
   const name = preview ? 'MyCal Next' : 'MyCal'
   const command = preview ? 'mycal-next' : 'mycal'
+  const binary = `${name}.app/Contents/Resources/bin/${command}`
   const id = preview ? 'com.ahmedelgabri.mycal.tauri' : 'com.ahmedelgabri.mycal'
   if (preview) nextRelease('', version)
   if (!preview && !VERSION.test(version)) throw new Error(`Invalid cask version: ${version}`)
@@ -37,8 +44,21 @@ export function cask({ version, sha256, assetUrl }, preview = false) {
   depends_on arch: :arm64
   depends_on macos: :sonoma
 
+  check_link = [
+    "-c", '${checkLink}', "check-link",
+    "{{HOMEBREW_PREFIX}}/bin/${command}", "{{appdir}}/${binary}"
+  ]
+
+  preflight_steps do
+    run "/bin/sh", args: check_link
+  end
+
+  uninstall_preflight_steps do
+    run "/bin/sh", args: check_link
+  end
+
   app "${name}.app"
-  binary "#{appdir}/${name}.app/Contents/Resources/bin/${command}"
+  binary "#{appdir}/${binary}"
 
   zap trash: [
     "~/Library/Application Support/${preview ? id : name}",${preview ? '\n    "~/Library/WebKit/com.ahmedelgabri.mycal.tauri",' : ''}

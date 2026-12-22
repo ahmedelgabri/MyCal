@@ -1,6 +1,11 @@
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+
 import { expect, it } from 'vitest'
 
-import { cask } from './homebrew-cask.mjs'
+import { cask, checkLink } from './homebrew-cask.mjs'
 
 const version = '0.4.0'
 const assetUrl = `https://github.com/ahmedelgabri/MyCal/releases/download/v${version}/MyCal-${version}-arm64.dmg`
@@ -15,6 +20,28 @@ it('installs the public DMG and CLI without credentials and lets MyCal update it
   expect(file).not.toMatch(/header:|Authorization|TOKEN|gh auth/u)
   expect(file).toContain('app "MyCal.app"')
   expect(file).toContain('binary "#{appdir}/MyCal.app/Contents/Resources/bin/mycal"')
+})
+
+it('allows its own command link but protects dangling and redirected links', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mycal-cask-'))
+  t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  const link = path.join(dir, 'mycal-next')
+  const own = path.join(dir, 'MyCal Next command')
+  const other = path.join(dir, 'another command')
+  const check = () => spawnSync('/bin/sh', ['-c', checkLink, 'check-link', link, own], { encoding: 'utf8' })
+
+  expect(check().status).toBe(0)
+  symlinkSync(own, link)
+  expect(check().status).toBe(0)
+  rmSync(link)
+  symlinkSync(other, link)
+  const blocked = check()
+  expect(blocked.status).toBe(1)
+  expect(blocked.stdout).toBe('')
+  expect(blocked.stderr).toContain(link)
+  writeFileSync(other, 'another tool')
+  expect(check().status).toBe(1)
+  expect(readlinkSync(link)).toBe(other)
 })
 
 it('rejects malformed or empty release values before writing Ruby', () => {
