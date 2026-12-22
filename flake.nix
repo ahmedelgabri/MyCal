@@ -36,6 +36,8 @@
             pkgs.cargo
             pkgs.rustc
             pkgs.rustfmt
+            pkgs.ripgrep
+            pkgs.jq
             # GitHub Actions linting; actionlint runs shellcheck on `run:` scripts when it is present.
             pkgs.actionlint
             pkgs.shellcheck

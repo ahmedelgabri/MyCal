@@ -22,6 +22,20 @@ test('the packaged app opens its window and draws the calendar', async () => {
   })
   try {
     expect(await app.evaluate(({ app: electronApp }) => electronApp.isPackaged)).toBe(true)
+    const contents = await app.evaluate(({ app: desktop }) => {
+      const fs = process.getBuiltinModule('node:fs')
+      const root = desktop.getAppPath()
+      return {
+        output: fs.readdirSync(root + '/out').toSorted(),
+        exporter: fs.existsSync(root + '/scripts/transfer-profile.mjs'),
+        commands: fs.readdirSync(process.resourcesPath + '/bin').toSorted(),
+      }
+    })
+    expect(contents).toEqual({
+      output: ['main', 'preload', 'renderer'],
+      exporter: true,
+      commands: ['channel.node', 'eventkit-helper', 'location.node', 'mycal'],
+    })
     const page = await app.firstWindow()
     // A build without a Google client asks for one at once, and that dialog hides the calendar behind it
     // from role queries.

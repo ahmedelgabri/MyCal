@@ -237,6 +237,31 @@ jobs:
       version: ${{ needs.check.outputs.version }}
       signed: ${{ steps.sign.outcome == 'success' }}
 
+  next:
+    name: MyCal Next and channel isolation
+    needs: check
+    if: needs.check.outputs.app == 'true'
+    runs-on: macos-latest
+    env:
+      MAIN_VITE_COMMIT: ${{ github.sha }}
+      MAIN_VITE_GOOGLE_CLIENT_ID: ''
+      MAIN_VITE_GOOGLE_CLIENT_SECRET: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - name: Install dependencies
+        run: nix develop --command bash -ec 'pnpm install --frozen-lockfile && pnpm exec playwright install webkit'
+      - name: Guard, WKWebView and shared desktop scenarios
+        run: nix develop --command bash -ec 'pnpm test:channels && pnpm test:e2e:next'
+      - name: Native services
+        run: |
+          nix develop --command cargo fmt --manifest-path src-tauri/Cargo.toml --check
+          nix develop --command cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Check the release layout without signing credentials
+        run: nix develop --command bash -ec 'pnpm build:next && pnpm test:packaged:next && pnpm bundle-budget:next'
+
   release:
     name: Publish the DMG and update feed
     if: github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'

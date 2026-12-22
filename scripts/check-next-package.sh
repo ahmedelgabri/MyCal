@@ -17,3 +17,14 @@ test ! -e "$resources/service"
 test ! -e "$resources/bin/node-LICENSE"
 test "$("$resources/bin/mycal-next" --version)" = "mycal-next $version"
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$version"
+
+plist="$app/Contents/Info.plist"
+test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = com.ahmedelgabri.mycal.tauri
+test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$plist")" = mycal-next
+test ! -e "$resources/app.asar"
+test ! -e "$resources/bin/mycal"
+test ! -e "$app/Contents/Frameworks/Electron Framework.framework"
+if strings "$code/mycal" | rg 'MYCAL_TEST background|--playwright|test_shortcut' >/dev/null; then
+  echo 'Test driver in release binary' >&2
+  exit 1
+fi
