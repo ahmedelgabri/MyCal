@@ -17,7 +17,7 @@ test('the command uses its own socket and rejects links to the other app', async
     ...process.env,
     MYCAL_E2E: '1',
     MYCAL_SOCKET: path.join(app.profile, 'mycal.sock'),
-    MYCAL_NEXT_SOCKET: path.join(app.profile, 'mycal-next.sock'),
+    MYCAL_E2E_USER_DATA: app.profile,
   }
   const run = (...args: string[]): SpawnSyncReturns<string> =>
     spawnSync(nextChannel ? tauriCli : process.execPath, nextChannel ? args : ['out/cli/mycal.mjs', ...args], {

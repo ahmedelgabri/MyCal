@@ -82,15 +82,24 @@ fn instant(s: &str, today: NaiveDate, end: bool) -> Option<DateTime<Local>> {
 
 fn send(request: &Value, timeout: Duration) -> anyhow::Result<Value> {
     let testing = cfg!(debug_assertions) && env::var("MYCAL_E2E").as_deref() == Ok("1");
-    if !testing {
+    let socket = if testing {
+        let root = PathBuf::from(env::var("MYCAL_E2E_USER_DATA")?).canonicalize()?;
+        let temp = env::temp_dir().canonicalize()?;
+        anyhow::ensure!(
+            root != temp && root.starts_with(temp),
+            "Expected a temporary command profile"
+        );
+        root.join("mycal-next.sock")
+    } else {
         crate::channel::check(true, None)?;
-    }
-    let socket = env::var_os("MYCAL_NEXT_SOCKET")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(env::var_os("HOME").unwrap_or_default())
-                .join("Library/Application Support/com.ahmedelgabri.mycal.tauri/mycal-next.sock")
-        });
+        env::var_os("MYCAL_NEXT_SOCKET")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(
+                    "Library/Application Support/com.ahmedelgabri.mycal.tauri/mycal-next.sock",
+                )
+            })
+    };
     let deadline = Instant::now()
         .checked_add(timeout)
         .ok_or_else(|| anyhow::anyhow!("Invalid timeout"))?;

@@ -387,14 +387,18 @@ fn test_result(app: AppHandle, result: String) {
 }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--cli") {
-        return cli::main();
-    }
     let testing = std::env::var("MYCAL_E2E").as_deref() == Ok("1");
+    if cfg!(feature = "e2e") && !testing {
+        eprintln!("This test build requires an isolated MyCal profile.");
+        std::process::exit(1)
+    }
     assert!(
         !testing || cfg!(debug_assertions),
         "Test mode requires a development build"
     );
+    if std::env::args().nth(1).as_deref() == Some("--cli") {
+        return cli::main();
+    }
     // The opt-in profile transfer uses the destination app's own Keychain identity.
     if std::env::args().nth(1).as_deref() == Some("--seal-import") {
         assert!(!testing, "Profile transfer is not available during tests");

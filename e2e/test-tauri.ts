@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process'
+import { execFile, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -10,6 +10,14 @@ import { startFakeGoogle } from './fake-google.ts'
 import type { MacData } from './fake-helper.ts'
 import { startFakeICloud } from './fake-icloud.ts'
 import { tauriBinary, tauriCli } from './tauri-path.ts'
+
+// A test bundle opened from Finder must not fall through to the real profile.
+const standalone = spawnSync(tauriBinary, ['--cli', '--version'], {
+  env: { ...process.env, MYCAL_E2E: '0' },
+  encoding: 'utf8',
+})
+if (standalone.status !== 1 || !standalone.stderr.includes('isolated MyCal profile'))
+  throw new Error('Unconfigured test bundle did not refuse startup')
 
 const email = 'e2e@example.com'
 const time = (hour: number): { dateTime: string } => ({
@@ -36,7 +44,6 @@ const env = {
   MYCAL_E2E_MAC_DATA: mac,
   MYCAL_E2E_GOOGLE_URL: google.url,
   MYCAL_E2E_ICLOUD_URL: cloud.url,
-  MYCAL_NEXT_SOCKET: path.join(profile, 'mycal-next.sock'),
 }
 async function cli(...args: string[]): Promise<string> {
   // oxlint-disable-next-line typescript/strict-void-return -- Node exposes a custom Promise overload for execFile.
