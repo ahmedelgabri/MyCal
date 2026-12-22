@@ -36,7 +36,12 @@ async function transferDatabase(source, stage, rewrap) {
   try {
     if (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok')
       throw new TransferError('The copy of the Electron calendar database failed its integrity check.')
-    if (db.prepare('SELECT 1 FROM pending_writes LIMIT 1').get())
+    if (
+      db
+        .prepare(`SELECT 1 FROM pending_writes UNION ALL SELECT 1 FROM block_deletes
+      WHERE json_extract(data, '$.state') IS NOT 'confirmed' LIMIT 1`)
+        .get()
+    )
       throw new TransferError('Open MyCal and resolve unsent or uncertain changes before copying.')
     const counts = db.prepare(`SELECT (SELECT COUNT(*) FROM events) AS events,
       (SELECT COUNT(*) FROM calendars) AS calendars, (SELECT COUNT(*) FROM feeds) AS feeds,

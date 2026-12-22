@@ -50,9 +50,15 @@ try {
   rmSync(path.join(root, 'MyCal.app'), { recursive: true })
   mkdirSync(path.join(root, 'MyCal'))
   const db = new DatabaseSync(path.join(root, 'MyCal/events.db'))
-  db.exec('PRAGMA journal_mode=WAL;CREATE TABLE pending_writes(key INTEGER);INSERT INTO pending_writes VALUES(1)')
+  db.exec(
+    'PRAGMA journal_mode=WAL;CREATE TABLE block_deletes(data TEXT); CREATE TABLE pending_writes(key INTEGER);INSERT INTO pending_writes VALUES(1)',
+  )
   assert.match(await launch(true, true).result, /unsent/u)
   assert.equal(await launch(false, true).result, 'ok')
+  db.exec(`DELETE FROM pending_writes;INSERT INTO block_deletes VALUES('{"state":"maybe-sent"}')`)
+  assert.match(await launch(true, true).result, /unsent/u)
+  db.exec(`UPDATE block_deletes SET data='{"state":"confirmed"}'`)
+  assert.equal(await launch(true, true).result, 'ok')
   db.close()
   process.stdout.write(
     'Both launch orders, CLI probes, races, crash recovery, old Stable and pending changes passed.\n',

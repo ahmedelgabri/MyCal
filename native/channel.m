@@ -20,7 +20,8 @@ static int pending(NSString *file) {
   sqlite3_stmt *rows = NULL;
   int result = -1;
   if (sqlite3_open_v2(file.fileSystemRepresentation, &db, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
-      sqlite3_prepare_v2(db, "SELECT 1 FROM pending_writes LIMIT 1", -1, &rows, NULL) == SQLITE_OK) {
+      sqlite3_prepare_v2(db, "SELECT 1 FROM pending_writes UNION ALL SELECT 1 FROM block_deletes "
+                             "WHERE json_extract(data, '$.state') IS NOT 'confirmed' LIMIT 1", -1, &rows, NULL) == SQLITE_OK) {
     switch (sqlite3_step(rows)) {
       case SQLITE_DONE: result = 0; break;
       case SQLITE_ROW: result = 1; break;
@@ -36,8 +37,7 @@ static const char *compatible(NSString *root, bool next, bool installed) {
   if (installed) {
     NSString *identifier = next ? @"com.ahmedelgabri.mycal" : other;
     for (NSRunningApplication *app in [NSRunningApplication runningApplicationsWithBundleIdentifier:identifier]) {
-      if (![app.bundleURL.lastPathComponent isEqual:@"MyCal Next.app"] &&
-          ![[NSBundle bundleWithURL:app.bundleURL] objectForInfoDictionaryKey:@"MyCalChannelGuard"])
+      if (![[[NSBundle bundleWithURL:app.bundleURL] objectForInfoDictionaryKey:@"MyCalChannelGuard"] boolValue])
         return busy(next);
     }
   }

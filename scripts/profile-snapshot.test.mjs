@@ -19,6 +19,7 @@ it('transfer refuses unsent writes and keeps committed WAL data and preferences,
   db.exec(`PRAGMA journal_mode=WAL;
     CREATE TABLE feeds(source_id TEXT,secret_url TEXT);
     INSERT INTO feeds VALUES ('f','link');
+    CREATE TABLE block_deletes(data TEXT);
     CREATE TABLE pending_writes(key INTEGER);
     INSERT INTO pending_writes VALUES(7);
     CREATE TABLE events(id INTEGER); INSERT INTO events VALUES(1);
@@ -36,7 +37,9 @@ it('transfer refuses unsent writes and keeps committed WAL data and preferences,
   const copy = async () => transferProfile(source, target, prefs, async (value) => 'new:' + value)
   await assert.rejects(copy(), /unsent/u)
   assert.equal(existsSync(target), false)
-  db.exec('DELETE FROM pending_writes')
+  db.exec(`DELETE FROM pending_writes; INSERT INTO block_deletes VALUES('{"state":"held"}')`)
+  await assert.rejects(copy(), /unsent/u)
+  db.exec('DELETE FROM block_deletes')
   writeFileSync(
     path.join(source, 'window-state.json'),
     JSON.stringify({ bounds: { x: 1, y: 2, width: 900, height: 700 }, maximized: false }),
