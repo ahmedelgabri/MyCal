@@ -1,4 +1,4 @@
-import { clickMenuItem, expect, signIn, EMAIL, test, calendarEvents, settingsAt } from './app'
+import { clickMenuItem, expect, signIn, EMAIL, test, calendarEvents, nextChannel, settingsAt } from './app'
 import type { FakeCalendar } from './fake-google'
 import type { DesktopApp } from './webkit'
 
@@ -15,6 +15,12 @@ const withDeclinedInvite = (calendars: FakeCalendar[]): void => {
     attendees: [{ self: true, responseStatus: 'declined' }],
   })
 }
+
+test('General settings name the command for this installation', async ({ app, page }) => {
+  await openSettings(app)
+  const general = await settingsAt(page, 'General')
+  await expect(general.getByText(nextChannel ? 'mycal-next' : 'mycal', { exact: true })).toBeVisible()
+})
 
 test('uses MyCal’s animation setting regardless of the system motion preference', async ({ app, page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
