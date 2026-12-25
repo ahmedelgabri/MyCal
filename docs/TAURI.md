@@ -1,0 +1,67 @@
+# MyCal on Tauri
+
+A second build of MyCal: the same window code in a WKWebView, with the main process rewritten in Rust (`src-tauri`). It is a separate app, so it can run next to the Electron app.
+
+|                | Electron                 | Tauri                           |
+| -------------- | ------------------------ | ------------------------------- |
+| App            | `MyCal.app`              | `MyCal Tauri.app`               |
+| Bundle ID      | `com.ahmedelgabri.mycal` | `com.ahmedelgabri.mycal-tauri`  |
+| Command, links | `mycal`, `mycal://`      | `mycal-tauri`, `mycal-tauri://` |
+
+## Build and test
+
+```bash
+nix develop --command pnpm dev:tauri
+```
+
+| Script                | What it does                                                 |
+| --------------------- | ------------------------------------------------------------ |
+| `pnpm build:tauri`    | Builds the app for this Mac, with an ad-hoc signature        |
+| `pnpm test:tauri`     | Drives the packaged app in a real WKWebView                  |
+| `pnpm test:e2e:tauri` | The above, and then the end-to-end suite of the Electron app |
+
+The end-to-end suite needs Playwright's own WebKit once: `pnpm exec playwright install webkit`.
+
+An ad-hoc build cannot copy the sign-ins of the Electron app (see below). For that, sign with the same Developer ID team:
+
+```bash
+APPLE_SIGNING_IDENTITY="Developer ID Application: …" nix develop --command pnpm tauri build --bundles app
+```
+
+## The first start copies the Electron app's data
+
+The first start of a release build copies the events, accounts, settings, window size and block links. It never changes the Electron app's files, and it works while that app runs. All or nothing: a copy that fails starts again at the next start.
+
+- **Sign-ins.** Electron encrypts them with a key in the Keychain that macOS gives only to the Electron app and to code with its identifier and team. The bundled `profile-key` helper has that identity. It answers only the Tauri app of the same team. A sign-in that cannot be read is left out, and MyCal asks for it again.
+- **Not copied:** edits that the Electron app has not sent yet (it sends them itself, so they are sent once), "Open at login", and the permissions macOS keeps per app: calendars, contacts, notifications and location.
+- **A setting changed just before the first start can be missed.** Chromium writes settings to disk some seconds later.
+
+After the copy, the apps are like two Macs with the same accounts. Both show notifications.
+
+## What differs
+
+- Date and time fields are WebKit's. They have no icon in the field. A click on a date opens the macOS calendar; the time field has no list to choose from, only typing and the arrow keys.
+- Automatic updates are off: there is no update key and no published feed.
+- `native/location/finders.h` repeats a part of `location.m`, which belongs to the Electron app and ends a cancelled search in another way.
+
+## Measured against `main`
+
+2026-12-25, Apple Silicon with a 120 Hz screen, on battery. Release builds, a copy of the same profile with 3,000 events, a window of 1280 × 820, the median of five starts in alternating order. Background: three runs of ten seconds. Sync: two runs of 65 seconds with one scheduled sync.
+
+| Measure                                     | Electron | Tauri   |
+| ------------------------------------------- | -------- | ------- |
+| App size                                    | 263 MB   | 26 MB   |
+| Start to window                             | 229 ms   | 169 ms  |
+| Start to first event visible                | 350 ms   | 450 ms  |
+| Next week                                   | 223 ms   | 194 ms  |
+| Open the event form                         | 24 ms    | 65 ms   |
+| Frame rate                                  | 121 fps  | 122 fps |
+| Memory, window open                         | 454 MiB  | 275 MiB |
+| Memory after navigation and the form        | 893 MiB  | 626 MiB |
+| CPU time for navigation and the form        | 542 ms   | 615 ms  |
+| Energy for navigation and the form          | 1.5 J    | 2.1 J   |
+| Memory in the background                    | 77 MiB   | 14 MiB  |
+| CPU time in the background, a minute's sync | 451 ms   | 10 ms   |
+| Energy in the background, a minute's sync   | 476 mJ   | 22 mJ   |
+
+The first start of a new binary takes about 300 ms longer, while macOS checks it. To measure again, build with `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_TARGET_DIR=$PWD/src-tauri/target/measure pnpm tauri build --bundles app --config src-tauri/adhoc.json`, and run `pnpm measure:start` with `MYCAL_ELECTRON_REFERENCE` set to a checkout of `main` and `MYCAL_MODE` set to `window`, `background` or `sync`.
