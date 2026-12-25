@@ -12,7 +12,7 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ### 2026-11-17: Stay on Electron for now
 
-**Decision.** MyCal stays on Electron. Tauri was considered and not chosen.
+**Decision.** MyCal stays on Electron. Tauri was considered and not chosen. A complete Tauri build now exists next to it, to compare the two: see [MyCal on Tauri](TAURI.md).
 
 **Why.** Tauri means a backend rewritten in Rust, a second language and toolchain, and macOS-only CI for the Rust checks. MyCal must alert correctly at all times, so it runs from login in the background and syncs while the Mac is awake. Its own timers, with a new read of the event just before the alert, are more accurate than a reminder that macOS holds.
 
