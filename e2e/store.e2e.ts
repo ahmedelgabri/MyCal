@@ -1,4 +1,4 @@
-import { expect, signIn, test, calendarEvents } from './app'
+import { EMAIL, expect, signIn, test, calendarEvents } from './app'
 import type { FakeGoogle } from './fake-google'
 
 /** Changes an event on the fake server directly, as an edit in Google Calendar would. */
@@ -20,6 +20,27 @@ test('follows a change made in Google while the window stays as it is', async ({
   )
   await expect(calendarEvents(page, 'Daily sync')).toBeVisible()
   await expect(calendarEvents(page, 'Lunch')).toHaveCount(0)
+})
+
+test('shows cached accounts and events on restart before Google answers', async ({ app, page, google, launchApp }) => {
+  await signIn(page)
+  await expect(calendarEvents(page, 'Standup')).toBeVisible()
+  await app.close()
+
+  rename(google, 'standup', 'Daily sync')
+  const gate = Promise.withResolvers<void>()
+  google.eventListGate = gate.promise
+  const restarted = await launchApp()
+  try {
+    const window = await restarted.firstWindow()
+    await expect(window.locator('#account-list')).toContainText(EMAIL)
+    await expect(calendarEvents(window, 'Standup')).toBeVisible()
+    gate.resolve()
+    await expect(calendarEvents(window, 'Daily sync')).toBeVisible()
+  } finally {
+    gate.resolve()
+    await restarted.close()
+  }
 })
 
 test('shows the events it holds when Google cannot be reached', async ({ page, google }) => {

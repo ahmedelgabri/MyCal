@@ -10,10 +10,12 @@ import {
   EMAIL,
   eventDetails,
   expect,
+  onTauri,
   ON_PURPOSE,
   signIn,
   test,
 } from './app'
+import { receiveReply } from './webkit'
 
 test('shows events from a signed-in Google account', async ({ page }) => {
   await signIn(page)
@@ -118,31 +120,49 @@ test('animates the first New event dialog after startup', async ({ page }) => {
   await expect.poll(async () => motion.evaluate((state) => state.started)).toBe(true)
 })
 
-test('reopens after closing to the menu bar with saved window bounds', async ({ app, launchApp, page }) => {
-  await page.waitForLoadState()
-  const stateFile = path.join(
-    await app.evaluate(({ app: electron }) => electron.getPath('userData')),
-    'window-state.json',
-  )
-  // Closing the first start writes window-state.json so the restart opens with prefetched bounds.
-  await clickMenuItem(app, 'to-menu-bar')
-  await expect.poll(() => existsSync(stateFile)).toBe(true)
-  await app.close()
+async function unexpected(): Promise<never> {
+  throw new Error('Unexpected event')
+}
 
-  const restarted = await launchApp()
-  try {
-    await (await restarted.firstWindow()).waitForLoadState()
-    await clickMenuItem(restarted, 'to-menu-bar')
-    await expect.poll(() => restarted.windows().length).toBe(0)
-    const reopened = restarted.waitForEvent('window')
-    await restarted.evaluate(({ app: electron }) => {
-      electron.emit('activate')
-    })
-    await expect((await reopened).getByRole('columnheader').first()).toBeVisible()
-  } finally {
-    await restarted.close()
-  }
-})
+// pnpm test:tauri checks native close, restored bounds and reopen in WKWebView before this suite.
+// The Playwright WebKit transport has no native window to close.
+if (onTauri) {
+  test('reports malformed WebKit replies as rejected promises', async () => {
+    const reply = Promise.withResolvers<unknown>()
+    const pending = new Map([[1, reply]])
+    await expect(receiveReply('not JSON', pending, unexpected)).rejects.toThrow(SyntaxError)
+    await receiveReply('{"id":1,"answer":{"Ok":true}}', pending, unexpected)
+    await expect(reply.promise).resolves.toBe(true)
+  })
+} else {
+  test('reopens after closing to the menu bar with saved window bounds', async ({ app, launchApp, page }) => {
+    if (!('evaluate' in app)) throw new Error('Expected Electron')
+    await page.waitForLoadState()
+    const stateFile = path.join(
+      await app.evaluate(({ app: electron }) => electron.getPath('userData')),
+      'window-state.json',
+    )
+    // Closing the first start writes window-state.json so the restart opens with prefetched bounds.
+    await clickMenuItem(app, 'to-menu-bar')
+    await expect.poll(() => existsSync(stateFile)).toBe(true)
+    await app.close()
+
+    const restarted = await launchApp()
+    try {
+      if (!('windows' in restarted)) throw new Error('Expected Electron on restart')
+      await (await restarted.firstWindow()).waitForLoadState()
+      await clickMenuItem(restarted, 'to-menu-bar')
+      await expect.poll(() => restarted.windows().length).toBe(0)
+      const reopened = restarted.waitForEvent('window')
+      await restarted.evaluate(({ app: electron }) => {
+        electron.emit('activate')
+      })
+      await expect((await reopened).getByRole('columnheader').first()).toBeVisible()
+    } finally {
+      await restarted.close()
+    }
+  })
+}
 
 test('puts what fails in the window in the debug report', async ({ app, page }) => {
   const failure = `${ON_PURPOSE}a failure`

@@ -1,22 +1,22 @@
-import { renameSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import {
-  _electron as electron,
-  test as base,
-  expect,
-  type ElectronApplication,
-  type Locator,
-  type Page,
-} from '@playwright/test'
+import { _electron as electron, test as base, expect, type Locator, type Page } from '@playwright/test'
 
 import type { EventKey } from '../src/shared/types'
 import { startFakeGoogle, type FakeCalendar, type FakeEvent, type FakeGoogle } from './fake-google'
 import type { MacData } from './fake-helper'
+import { launchWebKit, type DesktopApp } from './webkit'
 
+export const onTauri = process.env['MYCAL_HOST'] === 'tauri'
 const ROOT = path.resolve(import.meta.dirname, '..')
+
+export function profileSql(app: DesktopApp, statement: string): void {
+  execFileSync('/usr/bin/sqlite3', [path.join(app.profile, 'events.db'), '.timeout 2000', statement])
+}
 
 /** Today at a local time, as an ISO instant, so fixtures land in the week the app opens on. */
 export function today(hours: number, minutes = 0): string {
@@ -112,7 +112,7 @@ interface Fixtures {
   hasGoogleClient: boolean
   /** What macOS Calendar holds at the start. By default MyCal has no access to it. */
   macCalendar: MacData
-  /** Only updater tests give Electron a local release feed. */
+  /** Only updater tests give MyCal a local release feed. */
   updates: boolean
   /** True starts MyCal as a new user sees it: with the welcome. By default the welcome was seen before. */
   welcome: boolean
@@ -120,8 +120,10 @@ interface Fixtures {
   macFile: string
   /** `blocks.json` as an older MyCal left it: which event each block was made from. */
   blockLinks: { source: EventKey; target: EventKey; mode: 'busy' | 'details' }[]
-  launchApp: () => Promise<ElectronApplication>
-  app: ElectronApplication
+  /** What a start in test mode needs, for a profile in this folder. */
+  testEnv: (userData: string) => NodeJS.ProcessEnv
+  launchApp: () => Promise<DesktopApp>
+  app: DesktopApp
   page: Page
   /** Errors the page reported; every test fails if any are left at the end. */
   pageErrors: string[]
@@ -165,6 +167,11 @@ export function installE2eCalendar(): void {
   })
 }
 
+export const launchElectron = async (userData: string, env: NodeJS.ProcessEnv): Promise<DesktopApp> =>
+  Object.assign(await electron.launch({ args: [ROOT], cwd: ROOT, env: env as Record<string, string> }), {
+    profile: userData,
+  })
+
 /**
  * Starts the built app in test mode: a throwaway profile, the fake Google server and the fake EventKit
  * helper. Nothing reaches real calendars, tokens or the Keychain.
@@ -200,33 +207,31 @@ export const test = base.extend<Fixtures>({
     await rm(folder, { recursive: true, force: true })
   },
 
-  launchApp: async ({ google, hasGoogleClient, macFile, updates, icloudUrl, blockLinks }, use) => {
+  testEnv: async ({ google, hasGoogleClient, macFile, updates, icloudUrl }, use) => {
+    await use((userData) => ({
+      ...process.env,
+      MYCAL_E2E: '1',
+      MYCAL_E2E_USER_DATA: userData,
+      MYCAL_E2E_GOOGLE_URL: google.url,
+      ...(icloudUrl === undefined ? {} : { MYCAL_E2E_ICLOUD_URL: icloudUrl }),
+      MYCAL_E2E_HELPER: path.join(ROOT, 'e2e', 'fake-helper.ts'),
+      MYCAL_E2E_MAC_DATA: macFile,
+      MYCAL_E2E_GOOGLE_CLIENT: hasGoogleClient ? 'built-in' : 'none',
+      ...(updates ? { MYCAL_E2E_UPDATES: '1' } : {}),
+    }))
+  },
+
+  launchApp: async ({ testEnv, blockLinks }, use) => {
     const userData = await mkdtemp(path.join(os.tmpdir(), 'mycal-e2e-'))
     if (blockLinks.length > 0) writeFileSync(path.join(userData, 'blocks.json'), JSON.stringify(blockLinks))
-    await use(async () =>
-      electron.launch({
-        args: [ROOT],
-        cwd: ROOT,
-        env: {
-          ...process.env,
-          MYCAL_E2E: '1',
-          MYCAL_E2E_USER_DATA: userData,
-          MYCAL_E2E_GOOGLE_URL: google.url,
-          ...(icloudUrl === undefined ? {} : { MYCAL_E2E_ICLOUD_URL: icloudUrl }),
-          MYCAL_E2E_HELPER: path.join(ROOT, 'e2e', 'fake-helper.ts'),
-          MYCAL_E2E_MAC_DATA: macFile,
-          MYCAL_E2E_GOOGLE_CLIENT: hasGoogleClient ? 'built-in' : 'none',
-          ...(updates ? { MYCAL_E2E_UPDATES: '1' } : {}),
-        },
-      }),
-    )
+    const env = testEnv(userData)
+    await use(async () => (onTauri ? launchWebKit(userData, env) : launchElectron(userData, env)))
     await rm(userData, { recursive: true, force: true })
   },
 
   app: async ({ launchApp }, use, testInfo) => {
     const app = await launchApp()
-    // Playwright's `trace` option covers the browsers it starts, not Electron. A failure that happens only
-    // in CI can then be seen step by step: CI keeps test-results/ when a test fails.
+    // This context is not created by Playwright's browser fixture.
     await app.context().tracing.start({ screenshots: true, snapshots: true })
     let quit = false
     app.process().once('exit', () => {
@@ -267,8 +272,8 @@ export const test = base.extend<Fixtures>({
       { seen: !welcome },
     )
     const page = await app.firstWindow()
-    // The first load may start before the script above is in place.
-    await page.reload()
+    // Electron opens before the scripts are in place. WebKit navigates in firstWindow.
+    if (!onTauri) await page.reload()
     await page.evaluate(() => {
       sessionStorage.setItem('e2e-started', 'yes')
     })
@@ -444,15 +449,21 @@ export async function chooseFromMenu(page: Page, labels: string[]): Promise<stri
   return shown
 }
 
-export async function clickMenuItem(app: ElectronApplication, itemId: string): Promise<void> {
+export async function clickMenuItem(app: DesktopApp, itemId: string): Promise<void> {
+  if ('menu' in app) {
+    app.menu(itemId)
+    return
+  }
   await app.evaluate(({ Menu }, id) => {
     Menu.getApplicationMenu()?.getMenuItemById(id)?.click()
   }, itemId)
 }
 
-/** What this run would have put on the clipboard, kept by MyCal's stand-in for the Mac (src/main/desktop.ts). */
-export async function copied(app: ElectronApplication): Promise<string> {
-  return app.evaluate(() => (globalThis as unknown as { mycalE2E: { clipboard: string } }).mycalE2E.clipboard)
+export async function copied(app: DesktopApp): Promise<string> {
+  if ('evaluate' in app)
+    return app.evaluate(() => (globalThis as unknown as { mycalE2E: { clipboard: string } }).mycalE2E.clipboard)
+  const file = path.join(app.profile, 'clipboard.txt')
+  return existsSync(file) ? readFileSync(file, 'utf8') : ''
 }
 
 /** The Settings dialog, at one of its sections. It must be open. */
@@ -460,4 +471,15 @@ export async function settingsAt(page: Page, section: string): Promise<Locator> 
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('tab', { name: section }).click()
   return dialog
+}
+
+export async function resize(app: DesktopApp, page: Page, width: number, height: number): Promise<void> {
+  if ('evaluate' in app)
+    return app.evaluate(
+      ({ BrowserWindow }, size) => {
+        BrowserWindow.getAllWindows()[0]?.setSize(size.width, size.height)
+      },
+      { width, height },
+    )
+  await page.setViewportSize({ width, height })
 }

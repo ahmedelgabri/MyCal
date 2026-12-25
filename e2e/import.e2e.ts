@@ -1,12 +1,13 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 
-import type { ElectronApplication, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 import { expect, MAC_HOME, signIn, test, calendarEvents, sidebar } from './app'
 import type { FakeEvent, FakeGoogle } from './fake-google'
 import type { MacData } from './fake-helper'
+import type { DesktopApp } from './webkit'
 
 const stamp = (date: Date): string => date.toISOString().replaceAll(/[-:]|\.\d{3}/gu, '')
 
@@ -69,15 +70,17 @@ async function signInWithRetro(page: Page, google: FakeGoogle): Promise<void> {
 }
 
 /** The file the user picks in macOS's own dialog, which a test cannot click. */
-async function choose(app: ElectronApplication, file: string): Promise<void> {
-  await app.evaluate(({ dialog }, picked) => {
-    Object.assign(dialog, {
-      showOpenDialog: async (): Promise<{ canceled: boolean; filePaths: string[] }> => ({
-        canceled: false,
-        filePaths: [picked],
-      }),
-    })
-  }, file)
+async function choose(app: DesktopApp, file: string): Promise<void> {
+  if ('evaluate' in app)
+    return app.evaluate(({ dialog }, picked) => {
+      Object.assign(dialog, {
+        showOpenDialog: async (): Promise<{ canceled: boolean; filePaths: string[] }> => ({
+          canceled: false,
+          filePaths: [picked],
+        }),
+      })
+    }, file)
+  await copyFile(file, path.join(app.profile, 'picked.ics'))
 }
 
 test('imports a dropped file: shows its events, skips what the calendar has, and keeps a series whole', async ({
@@ -124,6 +127,40 @@ test('imports a dropped file: shows its events, skips what the calendar has, and
     'RRULE:FREQ=WEEKLY;COUNT=4',
     `EXDATE:${stamp(new Date(at(17).getTime() + 7 * 24 * 60 * 60 * 1000))}`,
   ])
+})
+
+test('imports a moved occurrence once, leaves out a cancellation and keeps an orphan as a single', async ({
+  page,
+  google,
+}) => {
+  await signIn(page)
+  const start = at(9)
+  const tomorrow = new Date(start.getTime() + 24 * 60 * 60 * 1000)
+  const last = new Date(start.getTime() + 48 * 60 * 60 * 1000)
+  await drop(
+    page,
+    'changes.ics',
+    ics(
+      vevent('team', 'Team', start, 'RRULE:FREQ=DAILY;COUNT=3'),
+      vevent('team', 'Team moved', at(14), `RECURRENCE-ID:${stamp(tomorrow)}`),
+      vevent('team', 'Cancelled', last, `RECURRENCE-ID:${stamp(last)}`, 'STATUS:CANCELLED'),
+      vevent('orphan', 'Detached', at(16), `RECURRENCE-ID:${stamp(tomorrow)}`),
+    ),
+  )
+  const dialog = page.getByRole('dialog', { name: 'Import events' })
+  await expect(dialog).toContainText('Team moved')
+  await expect(dialog).not.toContainText('Cancelled')
+  await dialog.getByRole('button', { name: 'Import 3 events' }).click()
+  await expect(page.locator('#toast')).toContainText('Imported 3 events.')
+  const written = mainEvents(google)
+  expect(written.find((event) => event.summary === 'Team')).toMatchObject({
+    iCalUID: 'team',
+    recurrence: ['RRULE:FREQ=DAILY;COUNT=3', `EXDATE:${stamp(tomorrow)}`, `EXDATE:${stamp(last)}`],
+  })
+  expect(written.find((event) => event.summary === 'Team moved')).toMatchObject({
+    iCalUID: `team-${tomorrow.toISOString()}`,
+  })
+  expect(written.find((event) => event.summary === 'Detached')).toMatchObject({ iCalUID: 'orphan' })
 })
 
 test.describe('with a calendar on this Mac', () => {
