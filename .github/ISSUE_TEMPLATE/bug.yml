@@ -7,6 +7,15 @@ body:
       value: |
         Thank you for testing MyCal. One problem per issue, please.
         Do not paste event titles, guest names or mail addresses you do not want others to read.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Which app
+      options:
+        - MyCal
+        - MyCal Next
+    validations:
+      required: true
   - type: textarea
     id: what
     attributes:
@@ -54,7 +63,7 @@ body:
     id: debug
     attributes:
       label: Debug info
-      description: In MyCal, choose Help > Copy Debug Info and paste here. It holds no events, calendar names or addresses.
+      description: In the app, choose Help > Copy Debug Info and paste here. It holds no events, calendar names or addresses.
       render: text
     validations:
       required: true
