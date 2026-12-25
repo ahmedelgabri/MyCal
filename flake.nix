@@ -42,6 +42,8 @@
             pkgs.actionlint
             pkgs.shellcheck
             pkgs.zizmor
+            # Checks the signature of a MyCal Next update; see docs/RELEASING.md.
+            pkgs.minisign
             # Reads the notarization key for a signed build on this Mac; see docs/RELEASING.md.
             pkgs._1password-cli
           ];

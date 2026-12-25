@@ -42,3 +42,15 @@ it('says so when a build has no change, and leaves out the comparison for a firs
   expect(notes).toContain('No changes in this build.')
   expect(notes).not.toContain('All changes')
 })
+
+it('names a change of only MyCal Next in the notes of MyCal Next, not in those of MyCal', () => {
+  const commits = [commit('a', 'feat(next): copy the data of MyCal'), commit('b', 'fix: keep the scroll position')]
+  const repository = 'me/app'
+  const stable = releaseNotes(commits, { repository, previous: 'v0.5.1', current: 'v0.5.2' })
+  expect(stable).not.toContain('Copy the data of MyCal')
+  expect(stable).toContain('Keep the scroll position')
+  const next = releaseNotes(commits, { repository, previous: 'v0.5.1', current: 'v0.6.0-next.1' })
+  expect(next).toContain('Copy the data of MyCal')
+  expect(next).toContain('Keep the scroll position')
+  expect(next).toContain('docs/NEXT.md')
+})

@@ -18,6 +18,30 @@ A build made on your Mac with `pnpm dist` carries the Google client from `.env.l
 
 **A notarized build on your own Mac.** `pnpm dist:notarized` signs with the certificate in your keychain and reads the API key from one 1Password item. The item has a file attachment named `AuthKey.p8` and two fields, `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. Tell the script where the item is, outside the repository, for example in your shell profile: `export MYCAL_NOTARY_ITEM="op://<vault>/<item>"`.
 
+## MyCal Next
+
+MyCal Next is the [Tauri app](TAURI.md), with its own version and [workflow](../.github/workflows/next.yml). Nothing in it changes a release of MyCal.
+
+**Choose a release.** Set `version` in `src-tauri/Cargo.toml` to a version such as `0.6.0-next.1`, and run a build so that `Cargo.lock` follows. The next push to `main` releases it. A plain version such as `0.6.0` releases nothing. Increase only the last number for the next one.
+
+**What the workflow publishes.** The prerelease `v0.6.0-next.1` with the DMG, the update archive and `mycal-next.json`. Then it writes `Casks/mycal-next.rb` and `updates/mycal-next.json` in the tap. Installed copies read that last file.
+
+**Never mark a Next release as the latest.** MyCal updates itself from the release that GitHub calls the latest. The workflow checks this after it publishes.
+
+**Commits.** Use the scope `next` for a change of only MyCal Next, such as `fix(next): …`. The release notes of MyCal leave these out.
+
+**The update key.** Tauri checks a signature of its own on each update, in addition to Apple's. Make the key once:
+
+```bash
+nix develop --command pnpm tauri signer generate -w ~/.tauri/mycal-next.key
+gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/mycal-next.key
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD   # asks for the password of the key
+```
+
+The content of `mycal-next.key.pub` goes in `src-tauri/release.json`. Keep a copy of the key and its password in a password manager: without them, installed copies can never update themselves again. All other secrets are those of MyCal, below.
+
+If a release fails after it is published, use the next number. Do not replace a published file.
+
 ## Set up signing, once
 
 The owner of the Apple Developer account does this:
