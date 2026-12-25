@@ -218,6 +218,7 @@ button.sync-status:hover {
   justify-content: space-between;
   padding: 0 4px 0 18px;
   flex: none;
+  --window-region: drag;
   -webkit-app-region: drag;
 }
 
@@ -279,11 +280,13 @@ button.sync-status:hover {
   justify-content: space-between;
   padding: 0 16px 0 20px;
   border-bottom: 1px solid var(--line);
+  --window-region: drag;
   -webkit-app-region: drag;
 }
 
 /* Electron applies the toolbar’s drag region after the sidebar’s, even behind the revealed toggle. */
 .is-sidebar-peeking .topbar {
+  --window-region: no-drag;
   -webkit-app-region: initial;
 }
 

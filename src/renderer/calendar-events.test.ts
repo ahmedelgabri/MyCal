@@ -40,6 +40,48 @@ const defaults = {
 }
 
 describe('the event feed', () => {
+  it('replaces both WebKit instances when a view fetch finishes during a drag', async ({ onTestFinished }) => {
+    vi.stubEnv('MYCAL_WEBKIT', 'true')
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const events: { id: string; start: string }[] = []
+    const api = {
+      view: { type: 'timeGridWeek' },
+      addEvent: (input: { id: string; start: string }) => {
+        events.push(input)
+      },
+      getEvents: () =>
+        events.map((event) => ({
+          id: event.id,
+          remove: () => {
+            events.splice(events.indexOf(event), 1)
+          },
+        })),
+    } as unknown as CalendarApi
+    let event = PLANNING
+    const feed = createEventFeed({
+      options: {
+        ...defaults,
+        loadEvents: () => Effect.succeed({ events: [event], errors: [] }),
+        onLoaded: nothing,
+      },
+      calendar: () => api,
+      shownView: () => 'timeGridWeek',
+      visibleRange: () => null,
+      expanding: () => false,
+      scheduleBackground: nothing,
+      markYear: nothing,
+      pressed: () => false,
+    })
+    const [input] = await feed.source(WEEK as EventSourceFuncInfo)
+    const id = String(input?.id)
+    event = { ...PLANNING, start: '2026-12-13T06:30:00Z' }
+    events.push({ id, start: event.start }, { id, start: PLANNING.start })
+    await Effect.runPromise(feed.follow)
+    expect(events.map((item) => item.start)).toEqual([event.start])
+  })
+
   it('keeps the selected year’s dots when a slower year arrives after navigating back', async () => {
     const delayed = Effect.runSync(Deferred.make<EventsResult>())
     const current = { start: new Date(2026, 0, 1), end: new Date(2027, 0, 1) } as EventSourceFuncInfo

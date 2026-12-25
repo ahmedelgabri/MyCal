@@ -430,7 +430,23 @@ function createSteering({
       )
     },
 
-    events: feed.source,
+    // A view fetch gives events new internal IDs. In WebKit a press can hit
+    // the old card after FullCalendar switched IDs but before React painted.
+    // Commit the new cards in the same turn as accepting the source result.
+    events:
+      import.meta.env.MYCAL_WEBKIT === 'true'
+        ? (info, success, failure) => {
+            const pending = feed.source(info)
+            run(
+              Effect.tryPromise(async () => pending).pipe(
+                Effect.match({
+                  onSuccess: (events) => flushSync(() => success(events)),
+                  onFailure: failure,
+                }),
+              ),
+            )
+          }
+        : feed.source,
 
     selectable: true,
     selectMirror: true,
