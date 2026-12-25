@@ -1,7 +1,4 @@
-import { execFileSync } from 'node:child_process'
-import path from 'node:path'
-
-import { clickMenuItem, DAY_NUMBER, expect, settingsAt, test } from './app'
+import { clickMenuItem, DAY_NUMBER, expect, profileSql, settingsAt, test } from './app'
 
 test.use({ updates: true })
 
@@ -36,13 +33,12 @@ test('a reload restores the saved update choice without checking twice or offeri
 
 test('a failed opt-out stays on until the user can save it', async ({ app, page, google, launchApp }) => {
   await expect.poll(() => google.updateChecks).toBe(1)
-  const profile = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
-  const sql = (statement: string): void => {
-    execFileSync('/usr/bin/sqlite3', [path.join(profile, 'events.db'), '.timeout 2000', statement])
-  }
   // Reject only this preference in the test profile so the rest of the app can keep using SQLite.
-  sql(`CREATE TRIGGER reject_update_choice BEFORE INSERT ON settings WHEN NEW.name = 'automatic-updates'
-    BEGIN SELECT RAISE(ABORT, 'e2e: failed setting'); END;`)
+  profileSql(
+    app,
+    `CREATE TRIGGER reject_update_choice BEFORE INSERT ON settings WHEN NEW.name = 'automatic-updates'
+    BEGIN SELECT RAISE(ABORT, 'e2e: failed setting'); END;`,
+  )
   await clickMenuItem(app, 'settings')
   const settings = await settingsAt(page, 'General')
   const toggle = settings.getByRole('switch', { name: 'Check for updates automatically' })
@@ -50,7 +46,7 @@ test('a failed opt-out stays on until the user can save it', async ({ app, page,
   const failure = settings.getByRole('alert').filter({ hasText: 'Could not save' })
   await expect(failure).toBeVisible()
   await expect(toggle).toBeChecked()
-  sql('DROP TRIGGER reject_update_choice')
+  profileSql(app, 'DROP TRIGGER reject_update_choice')
   await toggle.click()
   await expect(toggle).not.toBeChecked()
   await expect(failure).toHaveCount(0)
@@ -73,7 +69,10 @@ test('the app menu and Settings can check with automatic updates off', async ({ 
   await expect.poll(() => google.updateChecks).toBe(1)
   await clickMenuItem(app, 'settings')
   const settings = await settingsAt(page, 'General')
-  await settings.getByRole('switch', { name: 'Check for updates automatically' }).uncheck()
+  // The switch reflects the answer from SQLite, not the click.
+  const automatic = settings.getByRole('switch', { name: 'Check for updates automatically' })
+  await automatic.click()
+  await expect(automatic).not.toBeChecked()
   await page.keyboard.press('Escape')
   await page.reload()
   await expect(page.locator(DAY_NUMBER).first()).toBeVisible()
@@ -86,6 +85,7 @@ test('the app menu and Settings can check with automatic updates off', async ({ 
   await expect(about.getByText('Up to date.')).toBeVisible()
   expect(google.updateChecks).toBe(3)
   await settingsAt(page, 'General')
-  await settings.getByRole('switch', { name: 'Check for updates automatically' }).check()
+  await automatic.click()
+  await expect(automatic).toBeChecked()
   await expect.poll(() => google.updateChecks).toBe(4)
 })

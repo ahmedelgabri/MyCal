@@ -47,9 +47,9 @@ interface Resource {
   tag: string
 }
 interface State {
-  mode: 'ok' | 'offline' | 'revoked' | 'partial'
+  mode: 'ok' | 'offline' | 'revoked' | 'partial' | 'lost-options' | 'lost-readback'
   race: boolean
-  loseWrite: boolean | 'changed'
+  loseWrite: boolean | 'changed' | 'offline'
   archive: boolean
   move: boolean
   scheduling: boolean
@@ -73,25 +73,45 @@ export interface FakeICloud {
   state: State
   resources: Map<string, Resource>
   set: (name: string, body: string) => void
+  /** Include a member in the next sync delta without changing its body or ETag. */
+  touch: (name: string) => void
+  stallReports: (from?: 'now' | 'next-write') => { started: Promise<void>; release: () => void }
+  ranges: { start: string; end: string }[]
   writes: RecordedWrite[]
   close: () => Promise<void>
 }
 
 export async function startFakeICloud(): Promise<FakeICloud> {
   const resources = new Map<string, Resource>()
+  const ranges: FakeICloud['ranges'] = []
   let version = 0
   const changedAt = new Map<string, number>()
-  const set = (name: string, body: string): void => {
+  const touch = (name: string): void => {
     version += 1
     changedAt.set(name, version)
+  }
+  const set = (name: string, body: string): void => {
+    touch(name)
     resources.set(name, { body, tag: `"${version}"` })
   }
   const remove = (name: string): void => {
-    version += 1
-    changedAt.set(name, version)
+    touch(name)
     resources.delete(name)
   }
   const writes: RecordedWrite[] = []
+  let gate: { after: number; enter: () => void; wait: Promise<void>; release: () => void } | undefined
+  const stallReports: FakeICloud['stallReports'] = (from = 'now') => {
+    if (gate) throw new Error('Already stalling DAV reports')
+    const started = Promise.withResolvers<void>()
+    const waiting = Promise.withResolvers<void>()
+    const release = (): void => {
+      if (gate?.release === release) gate = undefined
+      waiting.resolve()
+    }
+    const after = from === 'next-write' ? writes.length + 1 : 0
+    gate = { after, enter: started.resolve, wait: waiting.promise, release }
+    return { started: started.promise, release }
+  }
   const state: State = {
     mode: 'ok',
     race: false,
@@ -105,11 +125,19 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     principal: '/123/',
   }
 
+  function dropRequest(method: string | undefined): boolean {
+    return (
+      state.mode === 'offline' ||
+      (state.mode === 'lost-readback' && method === 'GET' && writes.length > 0) ||
+      (state.mode === 'lost-options' && method === 'OPTIONS')
+    )
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const send = (status: number, body = '', headers: Record<string, string> = {}): void => {
       res.writeHead(status, headers).end(body)
     }
-    if (state.mode === 'offline') {
+    if (dropRequest(req.method)) {
       res.destroy()
       return
     }
@@ -169,12 +197,21 @@ export async function startFakeICloud(): Promise<FakeICloud> {
       return
     }
     const query = await read(req)
+    if (gate && writes.length >= gate.after) {
+      gate.enter()
+      await gate.wait
+    }
+    if (query.startsWith('<d:sync-collection') && req.headers.depth !== '0') {
+      send(400)
+      return
+    }
     if (state.sync && url === collection && syncReport(query, collection, send)) return
     const [, start, end] = /<c:time-range start="(\d{8}T\d{6}Z)" end="(\d{8}T\d{6}Z)"/u.exec(query) ?? []
     if (!query.includes('<c:calendar-data/>') || start === undefined || end === undefined) {
       send(400)
       return
     }
+    ranges.push({ start, end })
     const prefix = url === archive ? 'archive/' : ''
     const rows =
       url === readOnly
@@ -310,6 +347,7 @@ export async function startFakeICloud(): Promise<FakeICloud> {
 
   function dropped(res: ServerResponse): boolean {
     if (state.loseWrite === false) return false
+    if (state.loseWrite === 'offline') state.mode = 'offline'
     state.loseWrite = false
     res.destroy()
     return true
@@ -395,9 +433,13 @@ export async function startFakeICloud(): Promise<FakeICloud> {
     state,
     resources,
     set,
+    touch,
+    stallReports,
+    ranges,
     writes,
     close: async (): Promise<void> =>
       new Promise<void>((resolve, reject) => {
+        gate?.release()
         server.close((error) => {
           if (error) reject(error)
           else resolve()

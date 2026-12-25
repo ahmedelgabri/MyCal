@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
+import { resize } from './app'
 import { boxOf, calendarEvents, clickMenuItem, expect, pan, settingsAt, signIn, test } from './app'
 
 const january = (page: Page, year: number): Locator =>
@@ -60,9 +61,7 @@ test('tabs between months and moves between days with the arrow keys', async ({ 
 
 test('shows only January through December of the selected year, even in a tall window', async ({ app, page }) => {
   const year = new Date().getFullYear()
-  await app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]?.setSize(1750, 1050)
-  })
+  await resize(app, page, 1750, 1050)
   await page.keyboard.press('y')
   await page.locator('#next').click()
   const grid = page.locator('[data-year-scroll]')

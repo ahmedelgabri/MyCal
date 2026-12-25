@@ -1,3 +1,4 @@
+import { resize, onTauri } from './app'
 import {
   boxOf,
   calendarEvents,
@@ -53,11 +54,12 @@ for (const position of ['Left', 'Right']) {
     expect(await boxOf(grid)).toEqual(before)
     // Playwright's click bypasses the native window drag region, even if it covers the button.
     const toolbar = page.locator('#topbar')
-    await expect(toolbar).not.toHaveCSS('app-region', 'drag')
+    const region = onTauri ? '--window-region' : 'app-region'
+    await expect(toolbar).not.toHaveCSS(region, 'drag')
     await toggle.click()
     await grid.hover()
     await expect(side).toBeInViewport({ ratio: 1 })
-    await expect(toolbar).toHaveCSS('app-region', 'drag')
+    await expect(toolbar).toHaveCSS(region, 'drag')
     await expect.poll(async () => (await boxOf(grid)).width).toBeLessThan(before.width)
   })
 }
@@ -94,19 +96,29 @@ test('keeps today’s agenda in sync with a drag and resize after switching view
   await switchView('w', 'Week')
   await expect(item).toContainText('09:30 – 10:00')
   const event = calendarEvents(page, 'Standup')
-  await event.hover()
-  const drag = async (offsetFromBottom: number): Promise<void> => {
-    const box = await boxOf(event)
+  const drag = async (offsetFromBottom?: number): Promise<void> => {
+    // The view fetch can replace the hovered node before WebKit measures
+    // it. Locate the new node before pressing; never retry the drag.
+    let box!: Awaited<ReturnType<typeof boxOf>>
+    await expect(async () => {
+      await event.hover()
+      box = await boxOf(event)
+    }).toPass({ timeout: 5000 })
     const x = box.x + box.width / 2
-    const y = box.y + box.height - offsetFromBottom
+    const y = box.y + box.height - (offsetFromBottom ?? box.height / 2)
     await page.mouse.move(x, y)
     await page.mouse.down()
     // Standup lasts half an hour, so a move by its height is one slot.
     await page.mouse.move(x, y + box.height, { steps: 10 })
     await page.mouse.up()
   }
-  await drag((await boxOf(event)).height / 2)
+  await drag()
   await expect(item).toContainText('10:00 – 10:30')
+  // During the move FullCalendar briefly renders both the old and new times.
+  await expect(event.and(page.getByRole('button', { name: /Standup 10:00/u }))).toBeVisible()
+  await expect(event).toHaveCount(1)
+  // The pending element is replaced after the provider confirms the move.
+  await expect(event).not.toHaveClass(/is-saving/u)
   await drag(2)
   await expect(item).toContainText('10:00 – 11:00')
 })
@@ -129,9 +141,7 @@ test('keeps unsaved edits when the window gets smaller', async ({ app, page }) =
   await page.getByRole('button', { name: 'Edit' }).click()
   const form = page.getByRole('dialog', { name: 'Edit event' })
   await form.getByPlaceholder('Add title').fill('Revised standup')
-  await app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]?.setSize(920, 680)
-  })
+  await resize(app, page, 920, 680)
   await expect(form.getByPlaceholder('Add title')).toHaveValue('Revised standup')
   await form.getByRole('button', { name: 'Save' }).click()
   await calendarEvents(page, 'Revised standup').click()

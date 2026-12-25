@@ -16,8 +16,10 @@ import {
   timedEvent,
   today,
   calendarEvents,
+  onTauri,
 } from './app'
 import type { FakeGoogle } from './fake-google'
+import { changeWebKitZone } from './webkit'
 
 test('a time zone change moves the grid and an open edit, not the meeting', async ({ page, google }) => {
   await signIn(page)
@@ -28,8 +30,11 @@ test('a time zone change moves the grid and an open edit, not the meeting', asyn
   const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone }).format(
     new Date(start),
   )
-  const session = await page.context().newCDPSession(page)
-  await session.send('Emulation.setTimezoneOverride', { timezoneId: timeZone })
+  if (onTauri) await changeWebKitZone(page, timeZone)
+  else {
+    const session = await page.context().newCDPSession(page)
+    await session.send('Emulation.setTimezoneOverride', { timezoneId: timeZone })
+  }
   await expect(page.locator('.nt-zone-name').first()).toHaveAttribute('title', new RegExp(timeZone, 'u'))
   await expect(calendarEvents(page, 'Standup')).toContainText(time)
   await expect(dialog.getByLabel('Start time')).toHaveValue(time)
@@ -218,13 +223,7 @@ test('sends a delete that still waits for "Undo" before MyCal quits', async ({ a
   await signIn(page)
   await deleteEvent(page, 'Standup')
   google.writeDelayMs = 300
-  const gone = new Promise((resolve) => {
-    app.process().once('exit', resolve)
-  })
-  await app.evaluate(({ app: electron }) => {
-    electron.quit()
-  })
-  await gone
+  await app.close()
   expect(eventIds(google)).not.toContain('standup')
 })
 

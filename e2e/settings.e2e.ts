@@ -1,10 +1,19 @@
-import type { ElectronApplication } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
-import { clickMenuItem, expect, signIn, EMAIL, test, calendarEvents, settingsAt } from './app'
+import { clickMenuItem, expect, signIn, EMAIL, test, today, calendarEvents, onTauri, settingsAt } from './app'
 import type { FakeCalendar } from './fake-google'
+import type { DesktopApp } from './webkit'
 
-async function openSettings(app: ElectronApplication): Promise<void> {
+async function openSettings(app: DesktopApp): Promise<void> {
   await clickMenuItem(app, 'settings')
+}
+
+async function signOut(page: Page, accounts: Locator): Promise<void> {
+  await accounts.getByRole('button', { name: `Sign out: ${EMAIL}` }).click()
+  await page
+    .getByRole('dialog', { name: `Remove ${EMAIL} from this computer?` })
+    .getByRole('button', { name: 'Remove' })
+    .click()
 }
 
 const withDeclinedInvite = (calendars: FakeCalendar[]): void => {
@@ -16,6 +25,12 @@ const withDeclinedInvite = (calendars: FakeCalendar[]): void => {
     attendees: [{ self: true, responseStatus: 'declined' }],
   })
 }
+
+test('General settings name the command for this installation', async ({ app, page }) => {
+  await openSettings(app)
+  const general = await settingsAt(page, 'General')
+  await expect(general.getByText(onTauri ? 'mycal-tauri' : 'mycal', { exact: true })).toBeVisible()
+})
 
 test('uses MyCal’s animation setting regardless of the system motion preference', async ({ app, page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -51,11 +66,56 @@ test('lists what MyCal reads under Accounts, signs an account out from there, an
   await expect(dialog).toContainText(`${EMAIL}Google, 2 calendars.`)
   await expect(dialog).toContainText('Built into this MyCal.')
 
-  await dialog.getByRole('button', { name: `Sign out: ${EMAIL}` }).click()
-  await page
-    .getByRole('dialog', { name: `Remove ${EMAIL} from this computer?` })
-    .getByRole('button', { name: 'Remove' })
-    .click()
+  await signOut(page, dialog)
   await expect(dialog).toContainText('No account yet.')
   await expect(page.locator('#account-list')).not.toContainText(EMAIL)
+})
+
+test('signing out the last offline account clears its sync warning', async ({ app, page, google }) => {
+  await signIn(page)
+  google.offline = true
+  await page.evaluate(async () => window.e2eCalendar.listAccounts())
+  const status = page.locator('#sync-status')
+  await expect(status).toContainText('Offline')
+  await openSettings(app)
+  const accounts = await settingsAt(page, 'Accounts')
+  await signOut(page, accounts)
+  await expect(accounts).toContainText('No account yet.')
+  await expect(status).toContainText('Connected')
+})
+
+test('a successful calendar sync clears a failed account list even after a source disappears', async ({
+  page,
+  google,
+}) => {
+  await signIn(page)
+  await page.evaluate(async () => window.e2eCalendar.refresh())
+  google.offline = true
+  await page.evaluate(async () => window.e2eCalendar.listAccounts())
+  const state = async (): Promise<string> => page.evaluate(async () => (await window.e2eCalendar.syncStatus()).state)
+  expect(await state()).toBe('offline')
+  google.offline = false
+  await page.evaluate(async () => window.e2eCalendar.refresh())
+  await expect.poll(state).toBe('ok')
+
+  google.offline = true
+  await page.evaluate(async () => window.e2eCalendar.refresh())
+  await expect.poll(state).toBe('offline')
+  google.calendars.pop()
+  google.offline = false
+  const result = await page.evaluate(
+    async ({ start, end, id }) => {
+      const api = window.e2eCalendar
+      const list = await api.listAccounts()
+      await api.refresh()
+      const { errors } = await api.events(start, end)
+      return {
+        active: list.accounts.some((a) => a.calendars.some((c) => c.id === id)),
+        failed: errors.some((e) => e.sourceId === id),
+      }
+    },
+    { start: today(0), end: today(23), id: `google:${EMAIL}/team` },
+  )
+  expect(result).toEqual({ active: false, failed: false })
+  expect(await state()).toBe('ok')
 })

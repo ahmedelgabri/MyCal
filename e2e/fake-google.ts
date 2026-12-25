@@ -51,6 +51,14 @@ export interface FakeGoogle {
   offline: boolean
   /** How long a request that changes something takes to arrive, in milliseconds, as over a real network. */
   writeDelayMs: number
+  beforeWrite?: () => void
+  writeGate?: Promise<void>
+  eventListGate?: Promise<void>
+  beforeEventList?: (calendarId: string, query: URLSearchParams) => Promise<void>
+  refusedLists: Set<string>
+  refuseImports: boolean
+  /** Missing events whose exact GET returns 410 rather than 404, keyed by calendar ID/event ID. */
+  gone: Set<string>
   /**
    * IDs that hold another event than the lists say: read by its ID, such an event has another UID. As when
    * an event was replaced and MyCal has not synced yet.
@@ -124,10 +132,14 @@ function loseAnswer(res: http.ServerResponse): void {
 
 /** Whether a request arrives: one that changes something takes a while, and never comes if MyCal quit meanwhile. */
 async function arrives(google: FakeGoogle, req: http.IncomingMessage): Promise<boolean> {
-  if (req.method === 'GET' || google.writeDelayMs === 0) return true
-  await new Promise((resolve) => {
-    setTimeout(resolve, google.writeDelayMs)
-  })
+  if (req.method === 'GET') return true
+  if (google.writeDelayMs > 0) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, google.writeDelayMs)
+    })
+  }
+  google.beforeWrite?.()
+  await google.writeGate
   return !req.socket.destroyed
 }
 
@@ -190,9 +202,14 @@ function handleOtherServices(path: string, body: string, res: http.ServerRespons
     sendJson(res, 200, busyTimes(JSON.parse(body) as BusyQuery, [...google.calendars, ...google.people]))
     return true
   }
+  if (path === '/tauri.json') {
+    google.updateChecks += 1
+    res.writeHead(204).end()
+    return true
+  }
   if (path === '/releases.json') {
     google.updateChecks += 1
-    // Exercise the real macOS updater without offering a download to the development Electron.
+    // Exercise the real macOS updater without offering a download to the development app.
     res.setHeader('Cache-Control', 'no-store')
     sendJson(res, 200, { currentRelease: '0.0.0', releases: [] })
     return true
@@ -247,12 +264,19 @@ interface SyncPoint {
  * Lists a calendar's events as Google does: in full for a time span, or, with the sync token of an
  * earlier list, only what changed in that list's span since. A token it does not know is 410 Gone.
  */
-function listEvents(
+async function listEvents(
   request: ApiRequest,
   res: http.ServerResponse,
   calendar: FakeCalendar,
   syncPoints: Map<string, SyncPoint>,
-): void {
+  google: FakeGoogle,
+): Promise<void> {
+  await google.eventListGate
+  await google.beforeEventList?.(calendar.id, request.query)
+  if (google.refusedLists.has(calendar.id)) {
+    sendJson(res, 403, { error: { message: `List refused: ${calendar.id}` } })
+    return
+  }
   const token = request.query.get('syncToken')
   const since = token === null ? undefined : syncPoints.get(token)
   if (token !== null && !since) {
@@ -319,27 +343,30 @@ function handleEvents(
   calendar: FakeCalendar,
   eventId: string | undefined,
   newId: () => string,
-  syncPoints: Map<string, SyncPoint>,
   deleted: Set<string>,
-  replaced: Set<string>,
+  google: FakeGoogle,
 ): void {
   const event = calendar.events.find((e) => e.id === eventId)
   if (event && changedSince(request, event)) {
     sendJson(res, 412, { error: { message: 'Precondition Failed' } })
     return
   }
-  if (request.method === 'GET' && eventId === undefined) {
-    listEvents(request, res, calendar, syncPoints)
-    return
-  }
   if (request.method === 'POST') {
-    createEvent(request, res, calendar, newId)
+    if (eventId === 'import' && google.refuseImports) sendJson(res, 403, { error: { message: 'Import refused' } })
+    else createEvent(request, res, calendar, newId)
     return
   }
-  if (!event && request.method === 'GET' && eventId !== undefined && deleted.has(`${calendar.id}/${eventId}`)) {
-    // As Google keeps a deleted event for a while: its ID, as cancelled.
-    sendJson(res, 200, { id: eventId, status: 'cancelled' })
-    return
+  if (!event && request.method === 'GET' && eventId !== undefined) {
+    const key = `${calendar.id}/${eventId}`
+    if (google.gone.has(key)) {
+      sendJson(res, 410, { error: { message: 'Gone' } })
+      return
+    }
+    if (deleted.has(key)) {
+      // As Google keeps a deleted event for a while: its ID, as cancelled.
+      sendJson(res, 200, { id: eventId, status: 'cancelled' })
+      return
+    }
   }
   if (!event) {
     sendJson(res, 404, { error: { message: `No event ${eventId}` } })
@@ -357,7 +384,7 @@ function handleEvents(
     sendJson(res, 204)
     return
   }
-  sendJson(res, 200, readById(event, replaced))
+  sendJson(res, 200, readById(event, google.replaced))
 }
 
 interface BusyQuery {
@@ -457,7 +484,11 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
       loseAnswer(res)
     }
     const eventId = match[2] === undefined ? undefined : decodeURIComponent(match[2])
-    handleEvents(request, res, calendar, eventId, newId, syncPoints, deleted, google.replaced)
+    if (request.method === 'GET' && eventId === undefined) {
+      await listEvents(request, res, calendar, syncPoints, google)
+      return
+    }
+    handleEvents(request, res, calendar, eventId, newId, deleted, google)
   }
 
   const server = http.createServer((req, res) => {
@@ -481,6 +512,9 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     loseAnswers: 0,
     offline: false,
     writeDelayMs: 0,
+    refusedLists: new Set(),
+    refuseImports: false,
+    gone: new Set(),
     replaced: new Set(),
     people: [],
     updateChecks: 0,
