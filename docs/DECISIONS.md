@@ -4,15 +4,23 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ## What MyCal is
 
+### 2026-12-26: MyCal Next, to try the Tauri app
+
+**Decision.** The [Tauri build](TAURI.md) is released as MyCal Next, a separate app for testers. It has its own version, workflow, Homebrew cask and update feed. It has the same features as MyCal: it is a trial of another base, not a place for features that are not ready.
+
+**Why.** Measurements on one Mac do not show how the app behaves with other accounts and other Macs. Both apps can run next to each other, so a tester can compare them and lose nothing.
+
+**What we accepted.** Two apps to test and release while the trial runs. A tester sees each notification twice when both run.
+
 ### 2026-11-19: One build, no switches for unfinished features
 
-**Decision.** There is one MyCal build. A feature is either in it, for everyone, or not in the code at all. There is no build-time or run-time switch for features that are not ready, and no second "Preview" app. Before: a build switch (`MYCAL_FEATURES`) with a separate Preview app, dropped before it was pushed, for the reason below.
+**Decision.** There is one MyCal build. A feature is either in it, for everyone, or not in the code at all. There is no build-time or run-time switch for features that are not ready, and no second "Preview" app for them. Before: a build switch (`MYCAL_FEATURES`) with a separate Preview app, dropped before it was pushed, for the reason below.
 
 **Why.** A switch makes it cheap to add a feature before deciding that it belongs in MyCal. Deciding first, and then shipping it to everyone, keeps the app small and keeps one thing to test and support.
 
 ### 2026-11-17: Stay on Electron for now
 
-**Decision.** MyCal stays on Electron. Tauri was considered and not chosen. A complete Tauri build now exists next to it, to compare the two: see [MyCal on Tauri](TAURI.md).
+**Decision.** MyCal stays on Electron. Tauri was considered and not chosen. A complete Tauri build now exists next to it, to compare the two: see the entry on MyCal Next.
 
 **Why.** Tauri means a backend rewritten in Rust, a second language and toolchain, and macOS-only CI for the Rust checks. MyCal must alert correctly at all times, so it runs from login in the background and syncs while the Mac is awake. Its own timers, with a new read of the event just before the alert, are more accurate than a reminder that macOS holds.
 

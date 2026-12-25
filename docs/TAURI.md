@@ -1,12 +1,12 @@
 # MyCal on Tauri
 
-A second build of MyCal: the same window code in a WKWebView, with the main process rewritten in Rust (`src-tauri`). It is a separate app, so it can run next to the Electron app.
+MyCal Next, a second build of MyCal: the same window code in a WKWebView, with the main process rewritten in Rust (`src-tauri`). It is a separate app, so it can run next to the Electron app. [For testers](NEXT.md): how to install it and report a problem.
 
-|                | Electron                 | Tauri                           |
-| -------------- | ------------------------ | ------------------------------- |
-| App            | `MyCal.app`              | `MyCal Tauri.app`               |
-| Bundle ID      | `com.ahmedelgabri.mycal` | `com.ahmedelgabri.mycal-tauri`  |
-| Command, links | `mycal`, `mycal://`      | `mycal-tauri`, `mycal-tauri://` |
+|                | Electron                 | Tauri                         |
+| -------------- | ------------------------ | ----------------------------- |
+| App            | `MyCal.app`              | `MyCal Next.app`              |
+| Bundle ID      | `com.ahmedelgabri.mycal` | `com.ahmedelgabri.mycal-next` |
+| Command, links | `mycal`, `mycal://`      | `mycal-next`, `mycal-next://` |
 
 ## Build and test
 
@@ -41,7 +41,7 @@ After the copy, the apps are like two Macs with the same accounts. Both show not
 ## What differs
 
 - Date and time fields are WebKit's. They have no icon in the field. A click on a date opens the macOS calendar; the time field has no list to choose from, only typing and the arrow keys.
-- Automatic updates are off: there is no update key and no published feed.
+- Updates come through Tauri's updater, from the feed `updates/mycal-next.json` in the Homebrew tap: see [the release notes for maintainers](RELEASING.md#mycal-next). A build made on your Mac does not update itself.
 - `native/location/finders.h` repeats a part of `location.m`, which belongs to the Electron app and ends a cancelled search in another way.
 
 ## Measured against `main`
