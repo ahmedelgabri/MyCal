@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+
 import {
   AFTER_UNDO,
   clickMenuItem,
@@ -19,6 +21,7 @@ import {
   onTauri,
 } from './app'
 import type { FakeGoogle } from './fake-google'
+import type { MacData } from './fake-helper'
 import { changeWebKitZone } from './webkit'
 
 test('a time zone change moves the grid and an open edit, not the meeting', async ({ page, google }) => {
@@ -269,6 +272,30 @@ test.describe('guest suggestions', () => {
     await expect(guest).toBeFocused()
     await guest.press('Tab')
     await expect(form.getByRole('radio', { name: 'Busy' })).toBeFocused()
+  })
+})
+
+test.describe('contacts on a Mac that has not been asked for them', () => {
+  test.skip(!onTauri, 'Electron asks in its welcome, which a copied profile skips.')
+  test.use({
+    macCalendar: {
+      ...MAC_HOME,
+      contacts: [{ name: 'Ada Lovelace', email: 'ada@example.com' }],
+      contactsUnasked: true,
+    },
+  })
+  test('the first guest search asks for them once', async ({ page, macFile }) => {
+    const asked = (): number =>
+      (JSON.parse(readFileSync(macFile, 'utf8')) as MacData).writes.filter((w) => w.command === 'contacts-request')
+        .length
+    await signIn(page)
+    const guest = (await openNewEvent(page)).getByRole('combobox', { name: 'Add a guest' })
+    expect(asked()).toBe(0)
+    await guest.fill('Love')
+    await expect.poll(asked).toBe(1)
+    await guest.fill('Lovelace')
+    await expect(page.getByRole('option', { name: /Ada Lovelace/u })).toBeVisible()
+    expect(asked()).toBe(1)
   })
 })
 

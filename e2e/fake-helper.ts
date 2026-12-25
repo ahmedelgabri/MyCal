@@ -9,6 +9,8 @@ import path from 'node:path'
 export interface MacData {
   status: string
   contacts?: { name: string; email: string }[]
+  /** True until macOS has asked about the contacts. */
+  contactsUnasked?: boolean
   calendars: { id: string; title: string; source: string; color: string; writable: boolean }[]
   events: { id: string; calendarId: string; start: string; end: string; [field: string]: unknown }[]
   writes: { command: string; request: unknown }[]
@@ -93,10 +95,14 @@ function write(request: Record<string, unknown>): unknown {
   return { ok: true }
 }
 
-const contactsStatus = data.contacts ? 'granted' : 'denied'
+const contactsStatus = (): string => {
+  if (data.contactsUnasked === true) return 'notDetermined'
+  return data.contacts ? 'granted' : 'denied'
+}
 
 function contacts(): MacData['contacts'] {
   const { text } = JSON.parse(readFileSync(0, 'utf8')) as { text: string }
+  if (contactsStatus() !== 'granted') return []
   return data.contacts?.filter((person) => person.name.toLowerCase().includes(text.toLowerCase())) ?? []
 }
 
@@ -113,10 +119,12 @@ function result(): unknown {
     case 'calendars':
       return data.calendars
     case 'contacts-request':
+      // As when the user clicks Allow in the macOS prompt.
+      delete data.contactsUnasked
       record(null)
-      return { status: contactsStatus }
+      return { status: contactsStatus() }
     case 'contacts-status':
-      return { status: contactsStatus }
+      return { status: contactsStatus() }
     case 'location-status':
     case 'location':
       return { status: 'notDetermined' }

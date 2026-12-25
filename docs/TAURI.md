@@ -33,7 +33,7 @@ APPLE_SIGNING_IDENTITY="Developer ID Application: …" nix develop --command pnp
 The first start of a release build copies the events, accounts, settings, window size and block links. It never changes the Electron app's files, and it works while that app runs. All or nothing: a copy that fails starts again at the next start.
 
 - **Sign-ins.** Electron encrypts them with a key in the Keychain that macOS gives only to the Electron app and to code with its identifier and team. The bundled `profile-key` helper has that identity. It answers only the Tauri app of the same team. A sign-in that cannot be read is left out, and MyCal asks for it again.
-- **Not copied:** edits that the Electron app has not sent yet (it sends them itself, so they are sent once), "Open at login", and the permissions macOS keeps per app: calendars, contacts, notifications and location.
+- **Not copied:** edits that the Electron app has not sent yet (it sends them itself, so they are sent once), "Open at login", and the permissions macOS keeps per app: calendars, contacts, notifications and location. The first guest search asks for the contacts.
 - **A setting changed just before the first start can be missed.** Chromium writes settings to disk some seconds later.
 
 After the copy, the apps are like two Macs with the same accounts. Both show notifications.
