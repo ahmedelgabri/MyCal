@@ -1,0 +1,178 @@
+name: MyCal Next
+
+# Tests, and releases, the Tauri app. It is apart from ci.yml so that nothing here can stop or change a
+# release of MyCal itself.
+on:
+  push:
+    # Every push, so that one after a failed release tries again.
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize]
+    paths-ignore:
+      - 'site/**'
+      - 'docs/**'
+      - '*.md'
+      - '.storybook/**'
+      - '**/*.stories.tsx'
+      - '.github/ISSUE_TEMPLATE/**'
+
+permissions:
+  contents: read
+
+# On main one run waits for the other, so two pushes cannot release the same version.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    name: Build and test MyCal Next
+    runs-on: macos-latest
+    env:
+      MAIN_VITE_COMMIT: ${{ github.sha }}
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      previous: ${{ steps.next.outputs.previous }}
+      signed: ${{ steps.sign.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Later steps never push, so the job token is not left in the git config.
+          persist-credentials: false
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - name: Install dependencies
+        run: nix develop --command pnpm install --frozen-lockfile
+      # On a pull request too, where it only checks that the version is a possible one.
+      - name: Check for an unpublished version
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name' > "$RUNNER_TEMP/tags"
+          nix develop --command xargs node scripts/next-version.mjs < "$RUNNER_TEMP/tags" >> "$GITHUB_OUTPUT"
+      - name: End-to-end tests
+        run: |
+          nix develop --command pnpm exec playwright install webkit
+          nix develop --command pnpm test:e2e:tauri
+      # After the build above, which makes the files that the Rust code includes.
+      - name: Rust tests
+        run: nix develop --command cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Keep the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: next-e2e-traces
+          path: src-tauri/target/test-results/
+          retention-days: 7
+      # The same certificate and API key as MyCal. Only updates need a key of their own: Tauri checks its own
+      # signature, not Apple's. docs/RELEASING.md says how the secrets are made.
+      - name: Build, sign and notarize
+        id: sign
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ahmedelgabri/MyCal' && github.event.repository.private == false && steps.next.outputs.version != ''
+        env:
+          # Repository secrets, as in ci.yml. Only this step, on main, gets them.
+          APPLE_CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE_P12 }} # zizmor: ignore[secrets-outside-env]
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }} # zizmor: ignore[secrets-outside-env]
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }} # zizmor: ignore[secrets-outside-env]
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }} # zizmor: ignore[secrets-outside-env]
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }} # zizmor: ignore[secrets-outside-env]
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }} # zizmor: ignore[secrets-outside-env]
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }} # zizmor: ignore[secrets-outside-env]
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          : "${APPLE_CERTIFICATE:?Missing Developer ID certificate}" "${APPLE_API_KEY_P8:?Missing Apple API key}"
+          # GitHub masks the P12 secret, not the identity that Tauri prints from it.
+          subject="$(printf '%s' "$APPLE_CERTIFICATE" | base64 -d |
+            /usr/bin/openssl pkcs12 -passin env:APPLE_CERTIFICATE_PASSWORD -clcerts -nokeys |
+            /usr/bin/openssl x509 -noout -subject -nameopt sep_multiline,utf8)"
+          if [[ ! "$subject" =~ CN=Developer\ ID\ Application:\ (.+)\ \(([A-Z0-9]{10})\) ]]; then
+            echo '::error::Cannot read the Developer ID signing identity.'
+            exit 1
+          fi
+          printf '::add-mask::%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+          (umask 077 && printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH")
+          nix develop --command scripts/dist-next.sh "$VERSION"
+      - name: Keep the files for the release
+        if: steps.sign.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: next-release
+          path: src-tauri/target/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Publish MyCal Next
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the prerelease and its tag
+    env:
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: next-release
+          path: dist
+      - name: Create the prerelease
+        env:
+          HAS_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }} # zizmor: ignore[secrets-outside-env]
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.build.outputs.previous }}
+        run: |
+          if [[ "$HAS_TAP_TOKEN" != true ]]; then
+            echo "::error::Set HOMEBREW_TAP_TOKEN before publishing a release."
+            exit 1
+          fi
+          latest() { gh api "repos/$GH_REPO/releases/latest" --jq .tag_name; }
+          stable="$(latest)"
+          # The first MyCal Next lists what changed since the release of MyCal that it stands next to.
+          previous="${PREVIOUS:-$stable}"
+          gh api "repos/$GH_REPO/compare/$previous...$GITHUB_SHA" \
+            --jq '[.commits[] | {sha, message: .commit.message}]' > commits.json
+          node scripts/release-notes.mjs commits.json "$GH_REPO" "$previous" "v$VERSION" > notes.md
+          # MyCal updates itself from the release that GitHub calls the latest. That must never be this one.
+          gh release create "v$VERSION" dist/* --prerelease --latest=false \
+            --target "$GITHUB_SHA" --title "MyCal Next $VERSION" --notes-file notes.md
+          if [[ "$(latest)" == "v$VERSION" ]]; then
+            gh release edit "v$VERSION" --draft
+            echo "::error::GitHub calls this prerelease the latest release. It is a draft now."
+            exit 1
+          fi
+      - name: Update the Homebrew cask and the update feed
+        env:
+          # A token that can write to the tap only. A repository secret, as for signing.
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }} # zizmor: ignore[secrets-outside-env]
+        run: |
+          downloads="https://github.com/$GH_REPO/releases/download/v$VERSION"
+          # Never point Homebrew or an installed app to a file that cannot be fetched anonymously.
+          for file in dist/*; do
+            curl --fail --silent --show-error --location --retry 3 "$downloads/${file##*/}" | cmp - "$file"
+          done
+          mkdir tap
+          dmg="MyCal-Next-$VERSION-arm64.dmg"
+          node scripts/homebrew-cask.mjs "$VERSION" "$(sha256sum "dist/$dmg" | cut -d' ' -f1)" "$downloads/$dmg" > tap/mycal-next.rb
+          cp dist/mycal-next.json tap/
+          # Otherwise the Contents API publishes the tap token owner's email.
+          email="${GITHUB_REPOSITORY_OWNER_ID}+${GITHUB_REPOSITORY_OWNER}@users.noreply.github.com"
+          for file in Casks/mycal-next.rb updates/mycal-next.json; do
+            target="repos/ahmedelgabri/homebrew-tap/contents/$file"
+            args=(-f "message=mycal-next $VERSION" -f "content=$(base64 -w0 "tap/${file##*/}")")
+            for role in author committer; do
+              args+=(-f "${role}[name]=$GITHUB_REPOSITORY_OWNER" -f "${role}[email]=$email")
+            done
+            # Replacing a file needs the ID of the one that is there; the first release has none.
+            existing="$(gh api "$target" --jq .sha 2> /dev/null || true)"
+            if [[ -n "$existing" ]]; then args+=(-f "sha=$existing"); fi
+            gh api --method PUT "$target" "${args[@]}" > /dev/null
+          done

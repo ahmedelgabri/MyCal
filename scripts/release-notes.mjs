@@ -17,10 +17,12 @@ const SECTIONS = [
 /**
  * @param {{ sha: string, message: string }[]} commits
  * @param {{ repository: string, previous?: string, current?: string }} release
- * @returns {string} Markdown
+ * @returns {string} Markdown. MyCal's own notes leave out the commits with the scope `next`: they change only MyCal Next.
  */
 export function releaseNotes(commits, { repository, previous, current }) {
-  const entries = commits.map(({ sha, message }) => {
+  const next = current?.includes('-next.') === true
+  const shown = commits.filter(({ message }) => next || !/^[a-z]+\(next\)!?: /u.test(message))
+  const entries = shown.map(({ sha, message }) => {
     const subject = (message.split(/\r?\n/u)[0] ?? '').trim()
     // Conventional Commits: "type(scope): text"; anything else has no type.
     const match = /^(?<type>[a-z]+)(?:\([^)]*\))?!?: (?<text>.+)$/u.exec(subject)
@@ -44,7 +46,11 @@ export function releaseNotes(commits, { repository, previous, current }) {
   if (hasText(previous) && hasText(current)) {
     parts.push(`**All changes:** https://github.com/${repository}/compare/${previous}...${current}`)
   }
-  parts.push(`New to MyCal? Start with the [installation guide](https://github.com/${repository}#install).`)
+  parts.push(
+    next
+      ? `New to MyCal Next? Start with the [guide for testers](https://github.com/${repository}/blob/main/docs/NEXT.md).`
+      : `New to MyCal? Start with the [installation guide](https://github.com/${repository}#install).`,
+  )
   return `${parts.join('\n\n')}\n`
 }
 
