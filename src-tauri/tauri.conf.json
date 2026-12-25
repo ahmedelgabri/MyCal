@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "MyCal Tauri",
-  "identifier": "com.ahmedelgabri.mycal-tauri",
+  "productName": "MyCal Next",
+  "identifier": "com.ahmedelgabri.mycal-next",
   "build": {
     "beforeBuildCommand": "pnpm tauri:assets",
     "beforeDevCommand": "pnpm tauri:assets",
@@ -11,7 +11,7 @@
     "updater": {
       "pubkey": "",
       "requireSignedVersion": true,
-      "endpoints": ["https://raw.githubusercontent.com/ahmedelgabri/homebrew-tap/HEAD/updates/mycal-tauri.json"]
+      "endpoints": ["https://raw.githubusercontent.com/ahmedelgabri/homebrew-tap/HEAD/updates/mycal-next.json"]
     }
   },
   "app": {
@@ -19,7 +19,7 @@
       {
         "create": false,
         "label": "main",
-        "title": "MyCal Tauri",
+        "title": "MyCal Next",
         "hiddenTitle": true,
         "titleBarStyle": "Overlay",
         "trafficLightPosition": { "x": 18, "y": 27 },
@@ -54,7 +54,7 @@
     "externalBin": ["target/assets/eventkit-helper", "target/assets/profile-key"],
     "resources": {
       "target/assets/Assets.car": "Assets.car",
-      "mycal-tauri": "bin/mycal-tauri"
+      "mycal-next": "bin/mycal-next"
     },
     "macOS": { "minimumSystemVersion": "14.0", "entitlements": "entitlements.plist" }
   }

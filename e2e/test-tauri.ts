@@ -34,7 +34,7 @@ const google = await startFakeGoogle(email, [
   },
 ])
 const cloud = await startFakeICloud()
-const profile = await mkdtemp(path.join(os.tmpdir(), 'mycal-tauri-'))
+const profile = await mkdtemp(path.join(os.tmpdir(), 'mycal-next-'))
 const mac = path.join(profile, 'mac.json')
 const env = {
   ...process.env,
@@ -59,7 +59,7 @@ let standup = ''
 async function reopen(): Promise<void> {
   const { events } = JSON.parse(await cli('events', '--json')) as { events: { title: string; link: string }[] }
   const event = events.find((item) => item.title === 'Standup')
-  if (event?.link.startsWith('mycal-tauri://event?') !== true) throw new Error('CLI lost the calendar in background')
+  if (event?.link.startsWith('mycal-next://event?') !== true) throw new Error('CLI lost the calendar in background')
   standup = event.link
   await cli('open', standup)
 }
@@ -120,7 +120,7 @@ async function coldOpens(): Promise<void> {
     if (actual.trim() !== `MYCAL_TEST ${expected}`) throw new Error(`Cold open expected ${expected}, got ${actual}`)
   }
   await launch(standup, 'ok')
-  await launch('mycal-tauri://event', 'invalid')
+  await launch('mycal-next://event', 'invalid')
   await launch(file, 'import')
 }
 

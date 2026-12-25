@@ -204,7 +204,7 @@ static NSMenu *TrayMenu(void) {
     }
   }
   if (menu.numberOfItems) [menu addItem:NSMenuItem.separatorItem];
-  Item(menu, @"Open MyCal Tauri", @{ @"event": @"show" });
+  Item(menu, @"Open MyCal Next", @{ @"event": @"show" });
   if (update) Item(menu, [NSString stringWithFormat:@"Restart to Update (%@)", update], @{ @"event": @"restart" });
   [menu addItem:NSMenuItem.separatorItem];
   Item(menu, @"Quit MyCal Completely", @{ @"event": @"quit" });
@@ -311,7 +311,7 @@ void calendar_start(const unsigned char *icon, size_t length) {
   image.size = NSMakeSize(18, 18);
   tray.button.image = image;
   tray.button.imagePosition = NSImageLeft;
-  tray.button.toolTip = @"MyCal Tauri";
+  tray.button.toolTip = @"MyCal Next";
   tray.button.font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular];
   DrawTray();
   [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceDidWakeNotification object:nil
@@ -394,7 +394,7 @@ void calendar_native(const char *json) {
 void calendar_refuse(const char *message) {
   [NSApplication sharedApplication];
   NSAlert *alert = [NSAlert new];
-  alert.messageText = @"Cannot open MyCal Tauri";
+  alert.messageText = @"Cannot open MyCal Next";
   alert.informativeText = [NSString stringWithUTF8String:message];
   [alert runModal];
 }

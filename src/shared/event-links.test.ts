@@ -14,7 +14,7 @@ describe('event links', () => {
 
   it('refuses a link that is not to a MyCal event, or misses a part', () => {
     expect(readEventLink('https://example.com/event?source=a&id=b&start=2026-11-26')).toBeNull()
-    expect(readEventLink('mycal-tauri://event?source=a&id=b&start=2026-11-26')).toBeNull()
+    expect(readEventLink('mycal-next://event?source=a&id=b&start=2026-11-26')).toBeNull()
     expect(readEventLink('mycal://settings?source=a&id=b&start=2026-11-26')).toBeNull()
     expect(readEventLink('mycal://event?source=a&start=2026-11-26')).toBeNull()
     expect(readEventLink('mycal://event?source=a&id=b&start=soon')).toBeNull()

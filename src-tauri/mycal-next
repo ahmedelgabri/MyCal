@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+bin=$(dirname "$(readlink -f "$0")")
+MYCAL_NEXT_APP="$(dirname "$(dirname "$(dirname "$bin")")")"
+export MYCAL_NEXT_APP
+exec "$MYCAL_NEXT_APP/Contents/MacOS/mycal" --cli "$@"

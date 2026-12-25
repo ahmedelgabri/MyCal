@@ -129,7 +129,7 @@ test('connects direct iCloud alongside Google and EventKit, keeps a complete cac
   await clickMenuItem(app, 'copy-debug-info')
   await expect(page.locator('#toast')).toContainText('Debug info copied')
   const report = await copied(app)
-  expect(report).toMatch(onTauri ? /^MyCal Tauri: \d+\.\d+\.\d+$/mu : /^MyCal: \d+\.\d+\.\d+$/mu)
+  expect(report).toMatch(onTauri ? /^MyCal Next: \d+\.\d+\.\d+(?:-next\.\d+)?$/mu : /^MyCal: \d+\.\d+\.\d+$/mu)
   expect(report).toContain(`Commit: ${buildCommit}`)
   expect(report).toContain('Google calendars: 3')
   expect(report).toContain('iCloud accounts: 1')

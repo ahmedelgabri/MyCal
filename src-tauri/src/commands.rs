@@ -92,7 +92,7 @@ where
             Ok(client) => client,
             Err(error) => {
                 // An aborted connection or a temporary resource limit must not stop the service.
-                eprintln!("The socket for mycal-tauri failed: {error}");
+                eprintln!("The socket for mycal-next failed: {error}");
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 continue;
             }
@@ -115,7 +115,7 @@ pub fn valid_link(link: &str) -> bool {
     };
     // URLSearchParams.get in the window reads the first occurrence, not the last.
     let param = |name: &str| url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v);
-    url.scheme() == "mycal-tauri"
+    url.scheme() == "mycal-next"
         && url.host_str() == Some("event")
         && ["source", "id"]
             .iter()
@@ -124,7 +124,7 @@ pub fn valid_link(link: &str) -> bool {
 }
 
 pub fn link(event: &Value) -> String {
-    let mut url = Url::parse("mycal-tauri://event").unwrap();
+    let mut url = Url::parse("mycal-next://event").unwrap();
     url.query_pairs_mut()
         .append_pair("source", text(event, "sourceId"))
         .append_pair("id", text(event, "id"))
@@ -326,7 +326,7 @@ impl Filter {
                 .iter()
                 .map(|id| {
                     ids.get(id).copied().with_context(|| {
-                        format!("No calendar has the ID {id}. `mycal-tauri calendars` lists them.")
+                        format!("No calendar has the ID {id}. `mycal-next calendars` lists them.")
                     })
                 })
                 .collect()
@@ -440,7 +440,7 @@ mod tests {
         assert_eq!(row["color"], "#ff0000");
         assert_eq!(row["calendarColor"], "#3b78e7");
         assert_eq!(row["meeting"], "https://meet.google.com/abc-defg-hij");
-        assert_eq!(row["link"],"mycal-tauri://event?source=google%3Ame%40example.com%2Fwork&id=standup&start=2026-11-18T09%3A00%3A00.000Z");
+        assert_eq!(row["link"],"mycal-next://event?source=google%3Ame%40example.com%2Fwork&id=standup&start=2026-11-18T09%3A00%3A00.000Z");
         assert_eq!(time(text(&row, "start"))?, time(text(&event, "start"))?);
         assert_eq!(text(&row, "start").len(), 25);
         assert!(row.get("location").is_none());
@@ -460,7 +460,7 @@ mod tests {
         filter.skip.push("nope".into());
         assert_eq!(
             filter.validate(&saved).unwrap_err().to_string(),
-            "No calendar has the ID nope. `mycal-tauri calendars` lists them."
+            "No calendar has the ID nope. `mycal-next calendars` lists them."
         );
         Ok(())
     }
@@ -488,10 +488,10 @@ mod tests {
     #[test]
     fn links_follow_the_window_and_meetings_prefer_safe_attachments() {
         assert!(!valid_link(
-            "mycal-tauri://event?source=&source=x&id=a&start=2026-03-01"
+            "mycal-next://event?source=&source=x&id=a&start=2026-03-01"
         ));
         assert!(valid_link(
-            "mycal-tauri://event?source=x&id=a&start=2026-03-01T10:00Z"
+            "mycal-next://event?source=x&id=a&start=2026-03-01T10:00Z"
         ));
         assert!(!valid_link("mycal://event?source=x&id=a&start=2026-03-01"));
         assert_eq!(meeting_app("https://support.zoom.us/j/1"), None);
