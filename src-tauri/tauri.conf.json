@@ -1,0 +1,61 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "MyCal Tauri",
+  "identifier": "com.ahmedelgabri.mycal-tauri",
+  "build": {
+    "beforeBuildCommand": "pnpm tauri:assets",
+    "beforeDevCommand": "pnpm tauri:assets",
+    "frontendDist": "target/web"
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "requireSignedVersion": true,
+      "endpoints": ["https://raw.githubusercontent.com/ahmedelgabri/homebrew-tap/HEAD/updates/mycal-tauri.json"]
+    }
+  },
+  "app": {
+    "windows": [
+      {
+        "create": false,
+        "label": "main",
+        "title": "MyCal Tauri",
+        "hiddenTitle": true,
+        "titleBarStyle": "Overlay",
+        "trafficLightPosition": { "x": 18, "y": 27 },
+        "width": 1280,
+        "height": 820,
+        "minWidth": 480,
+        "minHeight": 500,
+        "visible": false,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "identifier": "calendar",
+          "windows": ["main"],
+          "permissions": [
+            "core:event:allow-listen",
+            "core:event:allow-unlisten",
+            "core:window:allow-start-dragging",
+            "core:window:allow-toggle-maximize"
+          ]
+        }
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "category": "Productivity",
+    "icon": ["target/assets/icon.icns", "../resources/brand/dock-icon-light.png"],
+    "externalBin": ["target/assets/eventkit-helper", "target/assets/profile-key"],
+    "resources": {
+      "target/assets/Assets.car": "Assets.car",
+      "mycal-tauri": "bin/mycal-tauri"
+    },
+    "macOS": { "minimumSystemVersion": "14.0", "entitlements": "entitlements.plist" }
+  }
+}

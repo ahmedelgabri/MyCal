@@ -10,3 +10,5 @@ playwright-report/
 storybook-static/
 coverage/
 .DS_Store
+src-tauri/target/
+src-tauri/gen/
