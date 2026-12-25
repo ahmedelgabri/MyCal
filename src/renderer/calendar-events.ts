@@ -163,7 +163,15 @@ export function createEventFeed({
       return
     }
     onScreen = next
-    for (const id of remove) api.getEventById(id)?.remove()
+    // In WebKit a view load can finish during a drag. FullCalendar then merges
+    // the dragged instance back under the same public ID as the fetched one.
+    // Replace both, not just the first one returned by getEventById.
+    if (import.meta.env.MYCAL_WEBKIT === 'true' && remove.length > 0) {
+      const replaced = new Set(remove)
+      for (const event of api.getEvents().filter((item) => replaced.has(item.id))) event.remove()
+    } else {
+      for (const id of remove) api.getEventById(id)?.remove()
+    }
     // `true` puts the event with the fetched ones, so the next fetch replaces it like them.
     for (const item of add) api.addEvent(toInput(item), true)
   }

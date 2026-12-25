@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 
+import { COMMAND } from '../shared/channel'
 import type { CommandLineStatus } from '../shared/commands'
 import type { Command } from './commands'
 import type { AccountLine, SettingsActions } from './setting-list'
@@ -149,7 +150,7 @@ function actionCommands(context: SettingCommandsContext): Command[] {
       : [
           setting(
             'commandLine',
-            cli === 'none' ? 'Install the mycal command…' : 'Remove the mycal command…',
+            cli === 'none' ? `Install the ${COMMAND} command…` : `Remove the ${COMMAND} command…`,
             'Command line terminal cli',
             {
               hint: 'Asks for your password',
