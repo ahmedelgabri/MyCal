@@ -7,6 +7,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 const KB = 1024
+const tauri = process.argv.includes('--tauri')
+const renderer = tauri ? 'src-tauri/target/web' : 'out/renderer'
 const ROOT = path.join(import.meta.dirname, '..')
 
 /** Max allowed sizes in KB for startup-critical bundles loaded before the first event paints. */
@@ -63,38 +65,43 @@ function staticImportGraph(entry) {
  * @returns {string[]}
  */
 function initialRendererFiles(ext) {
-  const html = readFileSync(path.join(ROOT, 'out/renderer/index.html'), 'utf8')
-  const pattern = new RegExp(`(?:src|href)="\\./(assets/[^"]+\\.${ext})"`, 'gu')
+  const html = readFileSync(path.join(ROOT, renderer, 'index.html'), 'utf8')
+  const pattern = new RegExp(`(?:src|href)="\\.?/(assets/[^"]+\\.${ext})"`, 'gu')
   const refs = [...html.matchAll(pattern)].map((match) => match[1]).filter((rel) => rel !== undefined)
-  return [...new Set(refs)].map((rel) => path.join(ROOT, 'out/renderer', rel))
+  if (refs.length === 0) throw new Error(`Missing initial ${ext} in ${renderer}`)
+  return [...new Set(refs)].map((rel) => path.join(ROOT, renderer, rel))
 }
 
 function rendererEntryFile() {
-  const html = readFileSync(path.join(ROOT, 'out/renderer/index.html'), 'utf8')
-  const match = /<script[^>]+src="\.\/(assets\/[^"]+\.js)"/u.exec(html)
-  if (match?.[1] !== undefined) return path.join(ROOT, 'out/renderer', match[1])
-  const fallback = readdirSync(path.join(ROOT, 'out/renderer/assets')).find((name) => /^index-.*\.js$/u.test(name))
-  if (fallback === undefined) throw new Error('Missing renderer entry chunk in out/renderer/assets')
-  return path.join(ROOT, 'out/renderer/assets', fallback)
+  const html = readFileSync(path.join(ROOT, renderer, 'index.html'), 'utf8')
+  const match = /<script[^>]+src="\.?\/(assets\/[^"]+\.js)"/u.exec(html)
+  if (match?.[1] !== undefined) return path.join(ROOT, renderer, match[1])
+  const fallback = readdirSync(path.join(ROOT, renderer, 'assets')).find((name) => /^index-.*\.js$/u.test(name))
+  if (fallback === undefined) throw new Error('Missing renderer entry chunk in renderer assets')
+  return path.join(ROOT, renderer, 'assets', fallback)
 }
 
 const mainEntry = path.join(ROOT, 'out/main/index.js')
 const checks = [
-  {
-    name: 'preload entry (out/preload/index.cjs)',
-    actual: sizeKb(path.join(ROOT, 'out/preload/index.cjs')),
-    max: BUDGETS.preloadKb,
-  },
-  {
-    name: 'main entry (out/main/index.js)',
-    actual: sizeKb(mainEntry),
-    max: BUDGETS.mainEntryKb,
-  },
-  {
-    name: 'main initial JS (static import graph)',
-    actual: staticImportGraph(mainEntry).reduce((sum, file) => sum + sizeKb(file), 0),
-    max: BUDGETS.mainInitialJsKb,
-  },
+  ...(tauri
+    ? []
+    : [
+        {
+          name: 'preload entry (out/preload/index.cjs)',
+          actual: sizeKb(path.join(ROOT, 'out/preload/index.cjs')),
+          max: BUDGETS.preloadKb,
+        },
+        {
+          name: 'main entry (out/main/index.js)',
+          actual: sizeKb(mainEntry),
+          max: BUDGETS.mainEntryKb,
+        },
+        {
+          name: 'main initial JS (static import graph)',
+          actual: staticImportGraph(mainEntry).reduce((sum, file) => sum + sizeKb(file), 0),
+          max: BUDGETS.mainInitialJsKb,
+        },
+      ]),
   { name: 'renderer entry', actual: sizeKb(rendererEntryFile()), max: BUDGETS.rendererEntryKb },
   {
     name: 'renderer initial JS (entry + modulepreload)',

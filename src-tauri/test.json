@@ -1,0 +1,1 @@
+{ "build": { "beforeBuildCommand": "pnpm tauri:assets --mode test", "frontendDist": "target/test" } }

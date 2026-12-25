@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+bin=$(dirname "$(readlink -f "$0")")
+MYCAL_TAURI_APP="$(dirname "$(dirname "$(dirname "$bin")")")"
+export MYCAL_TAURI_APP
+exec "$MYCAL_TAURI_APP/Contents/MacOS/mycal" --cli "$@"

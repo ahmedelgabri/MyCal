@@ -31,9 +31,13 @@
         # which would make Xcode's swiftc build the EventKit helper against them.
         default = pkgs.mkShellNoCC {
           packages = [
-            # Same major as the Node bundled with Electron 45.
             pkgs.nodejs_24
             pkgs.pnpm
+            pkgs.cargo
+            pkgs.rustc
+            pkgs.rustfmt
+            pkgs.ripgrep
+            pkgs.jq
             # GitHub Actions linting; actionlint runs shellcheck on `run:` scripts when it is present.
             pkgs.actionlint
             pkgs.shellcheck
