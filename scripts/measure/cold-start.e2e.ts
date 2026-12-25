@@ -16,7 +16,7 @@ async function launch(env: Record<string, string>): Promise<ElectronApplication>
 }
 
 test('measure cold starts', async ({ google }) => {
-  test.setTimeout(300_000)
+  test.setTimeout(600_000)
   const base = new Date()
   base.setHours(8, 0, 0, 0)
   google.calendars[0]?.events.push(
@@ -50,7 +50,21 @@ test('measure cold starts', async ({ google }) => {
   await signIn(first)
   await first.locator(EVENT).first().waitFor({ timeout: 60_000 })
   await first.waitForTimeout(3000)
+  const reference = process.env.MYCAL_ELECTRON_REFERENCE
+  const storage = reference ? await first.evaluate(() => ({ ...localStorage })) : undefined
   await setup.close()
+  if (reference && storage) {
+    try {
+      const { compare } = await import('./compare')
+      const standup = google.calendars[0]?.events.find((event) => event.id === 'standup')
+      if (!standup) throw new Error('Expected the Standup fixture')
+      await compare(reference, env, storage, standup)
+    } finally {
+      await rm(userData, { recursive: true, force: true })
+      await rm(macDir, { recursive: true, force: true })
+    }
+    return
+  }
 
   /** One cold start: time to the window and to the first event, then memory once it has settled. */
   const coldStart = async (): Promise<Record<string, number>> => {
