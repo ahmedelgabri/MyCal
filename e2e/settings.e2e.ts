@@ -29,7 +29,7 @@ const withDeclinedInvite = (calendars: FakeCalendar[]): void => {
 test('General settings name the command for this installation', async ({ app, page }) => {
   await openSettings(app)
   const general = await settingsAt(page, 'General')
-  await expect(general.getByText(onTauri ? 'mycal-tauri' : 'mycal', { exact: true })).toBeVisible()
+  await expect(general.getByText(onTauri ? 'mycal-next' : 'mycal', { exact: true })).toBeVisible()
 })
 
 test('uses MyCal’s animation setting regardless of the system motion preference', async ({ app, page }) => {

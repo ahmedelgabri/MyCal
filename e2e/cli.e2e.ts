@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import { calendarEvents, day, expect, onTauri, signIn, test } from './app'
 import { tauriCli } from './tauri-path'
 
-const name = onTauri ? 'mycal-tauri' : 'mycal'
+const name = onTauri ? 'mycal-next' : 'mycal'
 const executable = onTauri ? tauriCli : process.execPath
 const prefix = onTauri ? [] : ['out/cli/mycal.mjs']
 
@@ -22,7 +22,7 @@ function commandEnv(profile: string): NodeJS.ProcessEnv {
 }
 
 test('the command uses its own socket and rejects links to the other app', async ({ app, page }) => {
-  const other = onTauri ? 'mycal' : 'mycal-tauri'
+  const other = onTauri ? 'mycal' : 'mycal-next'
   const env = commandEnv(app.profile)
   const run = (...args: string[]): SpawnSyncReturns<string> =>
     spawnSync(executable, [...prefix, ...args], { env, encoding: 'utf8', timeout: 5000 })

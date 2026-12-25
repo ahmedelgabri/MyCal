@@ -56,7 +56,7 @@ impl Launch {
     fn receive(&mut self, url: tauri::Url) {
         // Apple Events belong to the renderer, including links it needs to
         // diagnose. CLI requests are validated separately before delivery.
-        if url.scheme() == "mycal-tauri" {
+        if url.scheme() == "mycal-next" {
             self.link = Some(url.into());
         } else if let Ok(path) = url.to_file_path() {
             if path
@@ -629,7 +629,7 @@ fn import(app: &AppHandle, testing: bool) -> anyhow::Result<bool> {
     }
     import
         .run()
-        .context("MyCal Tauri could not copy your data from MyCal. Nothing in MyCal was changed. Open MyCal Tauri again to retry.")
+        .context("MyCal Next could not copy your data from MyCal. Nothing in MyCal was changed. Open MyCal Next again to retry.")
 }
 
 fn electron_key() -> Option<ElectronKey> {
@@ -863,7 +863,7 @@ mod tests {
                 .unwrap(),
         );
         assert!(!launch.foreground(true));
-        let link = "mycal-tauri://event?source=a&id=b&start=2026-01-02";
+        let link = "mycal-next://event?source=a&id=b&start=2026-01-02";
         launch.receive(link.parse().unwrap());
         launch.receive("file:///tmp/old.ics".parse().unwrap());
         launch.receive("file:///tmp/Calendar%20file.ICS".parse().unwrap());
@@ -884,10 +884,10 @@ mod tests {
     fn apple_events_deliver_invalid_own_links_but_the_cli_rejects_them() {
         let mut launch = Launch::default();
         for malformed in [
-            "mycal-tauri://event",
-            "mycal-tauri://other",
-            "mycal-tauri://event?source=a&id=b&start=bad",
-            "mycal-tauri:broken",
+            "mycal-next://event",
+            "mycal-next://other",
+            "mycal-next://event?source=a&id=b&start=bad",
+            "mycal-next:broken",
         ] {
             assert!(!mycal::commands::valid_link(malformed));
             launch.receive(malformed.parse().unwrap());
@@ -939,7 +939,7 @@ mod tests {
         for url in [
             "file:///tmp/file",
             "javascript:alert(1)",
-            "mycal-tauri://event",
+            "mycal-next://event",
             "x-apple.systempreferences:privacy",
         ] {
             assert!(!safe_external(&url.parse().unwrap()));

@@ -10,7 +10,7 @@ import electron from 'electron'
 
 type Engine = 'electron' | 'tauri'
 const engines: Engine[] = ['electron', 'tauri']
-const BINARY = 'src-tauri/target/measure/release/bundle/macos/MyCal Tauri.app/Contents/MacOS/mycal'
+const BINARY = 'src-tauri/target/measure/release/bundle/macos/MyCal Next.app/Contents/MacOS/mycal'
 const webkit = /^com\.apple\.WebKit\.(?:WebContent|Networking|GPU)$/u
 const processes = () =>
   execFileSync('/bin/ps', ['-axo', 'pid=,ppid=,comm='], { encoding: 'utf8' })
@@ -189,7 +189,7 @@ export async function compare(
       const profile = path.join(root, engine + '-' + round + '-' + background)
       await cp(env.MYCAL_E2E_USER_DATA!, profile, { recursive: true, filter: (file) => !file.endsWith('.sock') })
       const log = path.join(profile, 'problems.log')
-      const socket = path.join(profile, engine === 'tauri' ? 'mycal-tauri.sock' : 'mycal.sock')
+      const socket = path.join(profile, engine === 'tauri' ? 'mycal-next.sock' : 'mycal.sock')
       if (existsSync(log)) throw new Error('Setup logged problems: ' + (await readFile(log, 'utf8')))
       const before = new Set(processes().map((p) => p.pid))
       const args = background ? ['--background'] : []

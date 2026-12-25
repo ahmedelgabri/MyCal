@@ -79,8 +79,12 @@ fn eligible(current: &str, version: &str, url: &str) -> bool {
     ) else {
         return false;
     };
-    to > from && to.pre.is_empty() && to.build.is_empty()
-        && url == format!("https://github.com/ahmedelgabri/MyCal/releases/download/v{version}/MyCal-Tauri-{version}-arm64.app.tar.gz")
+    let preview = to
+        .pre
+        .strip_prefix("next.")
+        .is_some_and(|n| n.parse::<u64>().is_ok());
+    to > from && preview && to.build.is_empty()
+        && url == format!("https://github.com/ahmedelgabri/MyCal/releases/download/v{version}/MyCal-Next-{version}-arm64.app.tar.gz")
 }
 
 pub async fn download(app: &AppHandle) -> anyhow::Result<Option<String>> {
@@ -147,7 +151,7 @@ fn wait_for_exit(pid: i32, attempts: usize) -> anyhow::Result<()> {
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    anyhow::bail!("The previous MyCal Tauri is still closing. Reopen MyCal Tauri after it quits.")
+    anyhow::bail!("The previous MyCal Next is still closing. Reopen MyCal Next after it quits.")
 }
 
 fn relaunch(app: &AppHandle) -> anyhow::Result<()> {
@@ -186,7 +190,7 @@ pub fn install(app: &AppHandle) {
                 app.state::<super::Service>()
                     .backend
                     .problem("MyCal could not restart to install the update.");
-                eprintln!("Update installed. Reopen MyCal Tauri: {error}");
+                eprintln!("Update installed. Reopen MyCal Next: {error}");
             }
         }
     }
@@ -246,21 +250,21 @@ mod tests {
 
     #[test]
     fn only_a_newer_arm_release_from_its_own_page_is_eligible() {
-        let version = "0.6.0";
-        let url = "https://github.com/ahmedelgabri/MyCal/releases/download/v0.6.0/MyCal-Tauri-0.6.0-arm64.app.tar.gz";
+        let version = "0.6.0-next.10";
+        let url = "https://github.com/ahmedelgabri/MyCal/releases/download/v0.6.0-next.10/MyCal-Next-0.6.0-next.10-arm64.app.tar.gz";
         assert!(eligible("0.5.1", version, url));
         assert!(!eligible(version, version, url));
-        assert!(!eligible("0.6.1", version, url));
-        assert!(!eligible(
-            "0.5.1",
-            "0.6.0-beta",
-            &url.replace(version, "0.6.0-beta")
-        ));
+        assert!(eligible("0.6.0-next.9", version, url));
+        assert!(!eligible("0.6.0-next.11", version, url));
+        // Stable's own releases and other previews are not for this app.
+        for other in ["0.6.0", "0.6.0-beta.10", "0.6.0-next.x"] {
+            assert!(!eligible("0.5.1", other, &url.replace(version, other)));
+        }
         assert!(!eligible("0.5.1", version, &url.replace("arm64", "x64")));
         assert!(!eligible(
             "0.5.1",
             version,
-            &url.replace("MyCal-Tauri", "MyCal")
+            &url.replace("MyCal-Next", "MyCal")
         ));
     }
 }

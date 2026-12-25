@@ -5,7 +5,7 @@ use aes_gcm::{
 use base64::{engine::general_purpose::STANDARD, Engine};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 
-const SERVICE: &str = "com.ahmedelgabri.mycal-tauri";
+const SERVICE: &str = "com.ahmedelgabri.mycal-next";
 const ACCOUNT: &str = "Calendar data";
 const NOT_FOUND: i32 = -25300;
 

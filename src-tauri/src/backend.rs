@@ -338,7 +338,7 @@ impl Backend {
             Ok(())
         });
         self.background(|this| async move {
-            let socket = this.profile.root.join("mycal-tauri.sock");
+            let socket = this.profile.root.join("mycal-next.sock");
             let listener = commands::bind(&socket)?;
             let _ = this.socket_inode.set(socket.symlink_metadata()?.ino());
             native(&this.app, json!({"op":"ready"}));
@@ -389,7 +389,7 @@ impl Backend {
     pub fn stop(&self) {
         self.running.store(false, Ordering::Release);
         self.agenda.redraw.notify_one();
-        let socket = self.profile.root.join("mycal-tauri.sock");
+        let socket = self.profile.root.join("mycal-next.sock");
         use std::os::unix::fs::FileTypeExt;
         if socket
             .symlink_metadata()
@@ -403,7 +403,7 @@ impl Backend {
     fn open(&self, link: Value) {
         if !link.as_str().is_some_and(|s| {
             s.split_once(':')
-                .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("mycal-tauri"))
+                .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("mycal-next"))
         }) {
             return;
         }

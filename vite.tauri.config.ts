@@ -3,7 +3,7 @@ import { defineConfig } from 'vite'
 
 export default defineConfig(({ mode }) => ({
   define: {
-    'import.meta.calendarCommand': JSON.stringify('mycal-tauri'),
+    'import.meta.calendarCommand': JSON.stringify('mycal-next'),
     'import.meta.env.MYCAL_WEBKIT': JSON.stringify('true'),
   },
   root: 'src/renderer',

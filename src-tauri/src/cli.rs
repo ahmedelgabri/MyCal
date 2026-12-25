@@ -20,13 +20,13 @@ use tokio::{
     process::Command,
 };
 
-const HELP: &str = r#"Usage: mycal-tauri <command> [options]
+const HELP: &str = r#"Usage: mycal-next <command> [options]
 
   events [--from DATE] [--to DATE] [--json]   Events from one day to another; today by default
   next [--json]                               The next event of today, as the menu bar shows it
   calendars [--json]                          The calendars, with their IDs and colors
-  open <mycal-tauri://event link>              Opens MyCal Tauri on that event
-  skill show                                  A guide to MyCal Tauri for an AI agent, as Markdown
+  open <mycal-next://event link>              Opens MyCal Next on that event
+  skill show                                  A guide to MyCal Next for an AI agent, as Markdown
 
   DATE is today, tomorrow, YYYY-MM-DD or a time such as 2026-11-28T14:00.
 
@@ -34,14 +34,14 @@ const HELP: &str = r#"Usage: mycal-tauri <command> [options]
   --skip-calendar ID  Not the events of this calendar; give it again for more
   --json              Prints JSON, and only JSON
   --refresh           Asks the accounts for changes first
-  --timeout S         How long to wait for MyCal Tauri, in seconds (10)
-  --version           Prints the version of MyCal Tauri
+  --timeout S         How long to wait for MyCal Next, in seconds (10)
+  --version           Prints the version of MyCal Next
   --help              Prints this text
 "#;
 
 #[derive(Parser)]
 #[command(
-    name = "mycal-tauri",
+    name = "mycal-next",
     disable_help_flag = true,
     disable_version_flag = true,
     args_override_self = true
@@ -84,9 +84,9 @@ fn instant(s: &str, today: NaiveDate, end: bool) -> Option<DateTime<Local>> {
     midnight(if end { day.succ_opt()? } else { day })
 }
 
-const NO_ANSWER: &str = "MyCal Tauri answered with something that is no answer.";
+const NO_ANSWER: &str = "MyCal Next answered with something that is no answer.";
 const TIMED_OUT: &str =
-    "MyCal Tauri did not answer. It needs you to be logged in to this Mac, with its Keychain.";
+    "MyCal Next did not answer. It needs you to be logged in to this Mac, with its Keychain.";
 
 // Decode the same public fields as CommandAnswerSchema, never forwarding arbitrary
 // socket data to scripts. Struct field order also keeps --json stable for readers.
@@ -175,7 +175,7 @@ fn read_answer(name: &str, bytes: &[u8]) -> Result<Answer> {
 async fn start(app: PathBuf) -> Result<()> {
     ensure!(
         app.join("Contents/MacOS/mycal").canonicalize()? == env::current_exe()?.canonicalize()?,
-        "This is not the app that supplied mycal-tauri."
+        "This is not the app that supplied mycal-next."
     );
     let status = Command::new("/usr/bin/open")
         .args(["-g", "-j", "-a"])
@@ -187,7 +187,7 @@ async fn start(app: PathBuf) -> Result<()> {
         .kill_on_drop(true)
         .status()
         .await?;
-    ensure!(status.success(), "macOS did not start MyCal Tauri.");
+    ensure!(status.success(), "macOS did not start MyCal Next.");
     Ok(())
 }
 
@@ -196,7 +196,7 @@ async fn send(socket: &Path, app: Option<PathBuf>, request: &Value) -> Result<An
         Ok(stream) => stream,
         Err(error) => {
             let Some(app) = app else {
-                anyhow::bail!("MyCal Tauri is not running ({error}).")
+                anyhow::bail!("MyCal Next is not running ({error}).")
             };
             start(app).await?;
             loop {
@@ -224,20 +224,20 @@ fn ask(request: &Value, timeout: Duration) -> Result<Answer> {
             root != temp && root.starts_with(temp),
             "Expected a temporary command profile"
         );
-        root.join("mycal-tauri.sock")
+        root.join("mycal-next.sock")
     } else {
-        env::var_os("MYCAL_TAURI_SOCKET")
+        env::var_os("MYCAL_NEXT_SOCKET")
             .map(PathBuf::from)
             .unwrap_or_else(|| {
                 PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(
-                    "Library/Application Support/com.ahmedelgabri.mycal-tauri/mycal-tauri.sock",
+                    "Library/Application Support/com.ahmedelgabri.mycal-next/mycal-next.sock",
                 )
             })
     };
     let app = if testing {
         None
     } else {
-        env::var_os("MYCAL_TAURI_APP").map(PathBuf::from)
+        env::var_os("MYCAL_NEXT_APP").map(PathBuf::from)
     };
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -417,7 +417,7 @@ fn update_hint(version: Option<&str>, json: bool, terminals: [bool; 3]) -> Optio
         return None;
     }
     Some(format!(
-        "MyCal Tauri {} is ready. Choose Restart to Update in the menu bar.",
+        "MyCal Next {} is ready. Choose Restart to Update in the menu bar.",
         clean(version?)
     ))
 }
@@ -452,7 +452,7 @@ fn calendar_days(from: DateTime<Local>, to: DateTime<Local>) -> Vec<NaiveDate> {
 
 fn run(o: Options) -> Result<String, (i32, String)> {
     if o.version {
-        return Ok(format!("mycal-tauri {}\n", env!("CARGO_PKG_VERSION")));
+        return Ok(format!("mycal-next {}\n", env!("CARGO_PKG_VERSION")));
     }
     let Some(name) = o.command.as_deref().filter(|_| !o.help) else {
         return Ok(HELP.into());
@@ -474,7 +474,7 @@ fn run(o: Options) -> Result<String, (i32, String)> {
         "skill" if o.argument.as_deref() == Some("show") => {
             return Ok(Regex::new(r"\bmycal\b")
                 .unwrap()
-                .replace_all(include_str!("../../src/shared/skill.md"), "mycal-tauri")
+                .replace_all(include_str!("../../src/shared/skill.md"), "mycal-next")
                 .into_owned())
         }
         "skill" => return Err(usage("skill takes one word: show.")),
@@ -563,7 +563,7 @@ mod tests {
         let version = Some("\x1b[31m0.6.1\x1b[0m");
         assert_eq!(
             update_hint(version, false, [true; 3]).unwrap(),
-            "MyCal Tauri 0.6.1 is ready. Choose Restart to Update in the menu bar."
+            "MyCal Next 0.6.1 is ready. Choose Restart to Update in the menu bar."
         );
         assert!(update_hint(None, false, [true; 3]).is_none());
         assert!(update_hint(version, true, [true; 3]).is_none());
@@ -626,7 +626,7 @@ mod tests {
     #[test]
     fn argument_precedence_and_repeated_filters() {
         let opts = Options::parse_from([
-            "mycal-tauri",
+            "mycal-next",
             "events",
             "--from",
             "today",
@@ -642,12 +642,12 @@ mod tests {
         assert_eq!(opts.calendar, ["x", "y"]);
         assert!(opts.json);
         assert_eq!(
-            run(Options::parse_from(["mycal-tauri", "-h", "-v"])).unwrap(),
-            format!("mycal-tauri {}\n", env!("CARGO_PKG_VERSION"))
+            run(Options::parse_from(["mycal-next", "-h", "-v"])).unwrap(),
+            format!("mycal-next {}\n", env!("CARGO_PKG_VERSION"))
         );
         assert_eq!(
             run(Options::parse_from([
-                "mycal-tauri",
+                "mycal-next",
                 "--help",
                 "--timeout",
                 "x"
@@ -657,7 +657,7 @@ mod tests {
         );
         assert_eq!(
             run(Options::parse_from([
-                "mycal-tauri",
+                "mycal-next",
                 "skill",
                 "show",
                 "--timeout",

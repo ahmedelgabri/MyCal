@@ -55,7 +55,7 @@ pub fn install(app: &AppHandle, keys: &Value) -> tauri::Result<()> {
     let sep = || Standard::separator(app);
     let application = Submenu::with_items(
         app,
-        "MyCal Tauri",
+        "MyCal Next",
         true,
         &[
             &Standard::about(app, None, None)?,

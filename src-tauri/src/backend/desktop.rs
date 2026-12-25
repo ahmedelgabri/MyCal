@@ -179,7 +179,7 @@ impl Backend {
             "none"
         };
         let mut report = format!(
-            "MyCal Tauri: {}\nCommit: {}\nTauri: {}\nPackaged: {}\nmacOS: {}\nChip: {}\nGoogle client: {client}\n",
+            "MyCal Next: {}\nCommit: {}\nTauri: {}\nPackaged: {}\nmacOS: {}\nChip: {}\nGoogle client: {client}\n",
             env!("CARGO_PKG_VERSION"),
             option_env!("MAIN_VITE_COMMIT").unwrap_or("local build"),
             tauri::VERSION,
@@ -238,11 +238,11 @@ impl Backend {
             .app
             .path()
             .resource_dir()?
-            .join("bin/mycal-tauri")
+            .join("bin/mycal-next")
             .canonicalize()?;
-        let link = PathBuf::from(dir).join("mycal-tauri");
+        let link = PathBuf::from(dir).join("mycal-next");
         let points_to = |file: &std::path::Path| file.canonicalize().is_ok_and(|p| p == own);
-        if points_to(std::path::Path::new("/opt/homebrew/bin/mycal-tauri")) {
+        if points_to(std::path::Path::new("/opt/homebrew/bin/mycal-next")) {
             return Ok(result("homebrew"));
         }
         let installed = points_to(&link);
@@ -250,14 +250,14 @@ impl Backend {
             ("installCommandLine", false) => {
                 ensure!(
                     link.symlink_metadata().is_err(),
-                    "Another mycal-tauri is in {dir}; MyCal leaves it as it is."
+                    "Another mycal-next is in {dir}; MyCal leaves it as it is."
                 );
                 format!(
-                    "mkdir -p {dir} && ln -s '{}' {dir}/mycal-tauri",
+                    "mkdir -p {dir} && ln -s '{}' {dir}/mycal-next",
                     own.to_string_lossy().replace('\'', "'\\''")
                 )
             }
-            ("removeCommandLine", true) if link.is_symlink() => format!("rm {dir}/mycal-tauri"),
+            ("removeCommandLine", true) if link.is_symlink() => format!("rm {dir}/mycal-next"),
             _ => return Ok(result(if installed { "installed" } else { "none" })),
         };
         let code =
