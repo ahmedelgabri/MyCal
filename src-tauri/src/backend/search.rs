@@ -665,7 +665,7 @@ impl Backend {
         ))
     }
 
-    pub(super) async fn search(&self, name: &str, args: &Value) -> Result<Value> {
+    pub(super) async fn search(self: &Arc<Self>, name: &str, args: &Value) -> Result<Value> {
         let string = |i: usize| args[i].as_str().context("Expected text");
         if name == "searchRooms" {
             let source = string(0)?;
@@ -705,6 +705,16 @@ impl Backend {
             }
             "searchContacts" => {
                 let mut found = contacts(&self.db(), query)?;
+                // Only the welcome asks for Contacts, and a copied profile skips it. macOS shows its question
+                // once at most, and the accounts' suggestions do not wait for the answer.
+                if !self.asked_contacts.swap(true, Ordering::SeqCst) {
+                    let this = self.clone();
+                    tokio::spawn(async move {
+                        if let Err(error) = this.mac.read(&["contacts-request"]).await {
+                            this.problem(&error.to_string());
+                        }
+                    });
+                }
                 if found.len() < MAX_SUGGESTIONS {
                     if let Ok(local) = self.mac.contacts(query, MAX_SUGGESTIONS).await {
                         for person in items(&local) {

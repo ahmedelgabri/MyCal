@@ -169,6 +169,7 @@ pub struct Backend {
     agenda: agenda::Agenda,
     file: Mutex<Value>,
     watching: AtomicBool,
+    asked_contacts: AtomicBool,
     login: AtomicBool,
     running: AtomicBool,
     automatic: Mutex<Option<bool>>,
@@ -251,6 +252,7 @@ impl Backend {
             agenda: agenda::Agenda::default(),
             file: Mutex::default(),
             watching: AtomicBool::new(false),
+            asked_contacts: AtomicBool::new(false),
             login: AtomicBool::new(
                 !testing && !cfg!(debug_assertions) && unsafe { crate::calendar_login() },
             ),
