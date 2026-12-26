@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::keys::Action;
+use crate::model::{Event, Reply};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -177,7 +178,10 @@ impl Default for Settings {
             show_declined: false,
             show_working_location: true,
             slot_height: 24.0,
-            zone_columns: vec![ZoneColumn { zone: LOCAL_ZONE.into(), label: String::new() }],
+            zone_columns: vec![ZoneColumn {
+                zone: LOCAL_ZONE.into(),
+                label: String::new(),
+            }],
             all_day_collapsed: false,
             sidebar_mode: SidebarMode::Calendars,
             show_up_next: true,
@@ -193,7 +197,9 @@ const ZOOM_LEVELS: [f32; 6] = [14.0, 18.0, 24.0, 32.0, 40.0, 52.0];
 impl Settings {
     /// Each value on its own: one that cannot be used gets its default and leaves the others as they are.
     fn read(stored: &Value) -> Self {
-        let Ok(Value::Object(defaults)) = serde_json::to_value(Self::default()) else { return Self::default() };
+        let Ok(Value::Object(defaults)) = serde_json::to_value(Self::default()) else {
+            return Self::default();
+        };
         let mut kept = defaults.clone();
         for (name, value) in stored.as_object().into_iter().flatten() {
             if !defaults.contains_key(name) {
@@ -201,7 +207,9 @@ impl Settings {
             }
             let mut tried = defaults.clone();
             tried.insert(name.clone(), value.clone());
-            if serde_json::from_value::<Self>(Value::Object(tried)).is_ok_and(|read| read.in_range()) {
+            if serde_json::from_value::<Self>(Value::Object(tried))
+                .is_ok_and(|read| read.in_range())
+            {
                 kept.insert(name.clone(), value.clone());
             }
         }
@@ -219,10 +227,17 @@ impl Settings {
 
     /// The next zoom level up or down, or the default one for 0.
     pub fn zoom(&mut self, step: i32) {
-        let at = ZOOM_LEVELS.iter().position(|level| *level >= self.slot_height).unwrap_or(ZOOM_LEVELS.len() - 1);
+        let at = ZOOM_LEVELS
+            .iter()
+            .position(|level| *level >= self.slot_height)
+            .unwrap_or(ZOOM_LEVELS.len() - 1);
         self.slot_height = match step {
             0 => Self::default().slot_height,
-            _ => ZOOM_LEVELS[at.saturating_add_signed(step as isize).min(ZOOM_LEVELS.len() - 1)],
+            _ => {
+                ZOOM_LEVELS[at
+                    .saturating_add_signed(step as isize)
+                    .min(ZOOM_LEVELS.len() - 1)]
+            }
         };
     }
 }
@@ -249,12 +264,27 @@ impl Prefs {
         let imported = || {
             // Local storage holds text: most values are JSON in it, and a few are the text itself.
             let values = read("window-import.json")?;
-            Some(values.into_iter().map(|(key, value)| {
-                let parsed = value.as_str().and_then(|text| serde_json::from_str(text).ok());
-                (key, parsed.unwrap_or(value))
-            }).collect())
+            Some(
+                values
+                    .into_iter()
+                    .map(|(key, value)| {
+                        let parsed = value
+                            .as_str()
+                            .and_then(|text| serde_json::from_str(text).ok());
+                        (key, parsed.unwrap_or(value))
+                    })
+                    .collect(),
+            )
         };
         let saved = read(FILE).or_else(imported).unwrap_or_default();
+        Self {
+            file: root.map(|root| root.join(FILE)),
+            ..Self::from_values(saved)
+        }
+    }
+
+    /// From stored values by name. Nothing is written.
+    pub fn from_values(saved: Map<String, Value>) -> Self {
         fn get<T: DeserializeOwned>(saved: &Map<String, Value>, key: &str) -> Option<T> {
             T::deserialize(saved.get(key)?).ok()
         }
@@ -266,9 +296,16 @@ impl Prefs {
             colors: get(&saved, "calendar-colors").unwrap_or_default(),
             default_calendar: get(&saved, "default-calendar"),
             view: get(&saved, "view"),
-            file: root.map(|root| root.join(FILE)),
+            file: None,
             saved,
         }
+    }
+
+    /// Whether the sidebar and the settings let an event through to the calendar.
+    pub fn shows(&self, event: &Event) -> bool {
+        !self.hidden.contains(&event.source_id)
+            && (self.settings.show_declined || event.response != Some(Reply::Declined))
+            && (self.settings.show_working_location || event.working_location.is_none())
     }
 
     pub fn save(&mut self) {
@@ -278,14 +315,19 @@ impl Prefs {
             ("collapsed-groups", serde_json::to_value(&self.collapsed)),
             ("sidebar-order", serde_json::to_value(&self.order)),
             ("calendar-colors", serde_json::to_value(&self.colors)),
-            ("default-calendar", serde_json::to_value(&self.default_calendar)),
+            (
+                "default-calendar",
+                serde_json::to_value(&self.default_calendar),
+            ),
             ("view", serde_json::to_value(&self.view)),
         ];
         let before = self.saved.clone();
         for (key, value) in values {
             self.saved.insert(key.into(), value.unwrap_or_default());
         }
-        let Some(file) = self.file.as_ref().filter(|_| self.saved != before) else { return };
+        let Some(file) = self.file.as_ref().filter(|_| self.saved != before) else {
+            return;
+        };
         let write = || {
             // A crash in the middle of a write must not take the settings with it.
             let whole = file.with_extension("json.new");
@@ -311,8 +353,14 @@ mod tests {
             "theme": "dial", "dayCount": 40, "weekStart": 0, "appIcon": "pebble", "gone": true, "slotHeight": "tall",
             "shortcuts": { "today": "G" }, "sunPlace": { "latitude": 52.4, "longitude": 4.9 },
         }));
-        assert_eq!((read.theme, read.day_count, read.week_start), (ThemeName::Dial, 4, 0));
-        assert_eq!((read.app_icon, read.slot_height), (AppIcon::Of(ThemeName::Pebble), 24.0));
+        assert_eq!(
+            (read.theme, read.day_count, read.week_start),
+            (ThemeName::Dial, 4, 0)
+        );
+        assert_eq!(
+            (read.app_icon, read.slot_height),
+            (AppIcon::Of(ThemeName::Pebble), 24.0)
+        );
         assert_eq!(read.shortcuts[&Action::Today], "G");
         assert_eq!(read.sun_place.map(|place| place.latitude), Some(52.4));
     }
@@ -328,20 +376,35 @@ mod tests {
         std::fs::write(root.path().join("window-import.json"), imported.to_string()).unwrap();
         let open = || Prefs::open(Some(root.path().to_owned()));
         let mut prefs = open();
-        assert_eq!((prefs.settings.theme, prefs.settings.use_24_hour), (ThemeName::Daylight, false));
+        assert_eq!(
+            (prefs.settings.theme, prefs.settings.use_24_hour),
+            (ThemeName::Daylight, false)
+        );
         assert!(prefs.hidden.contains("google:a/b"));
         assert_eq!(prefs.default_calendar.as_deref(), Some("google:a/c"));
         prefs.hidden.clear();
         prefs.settings.theme = ThemeName::Pebble;
         prefs.save();
         let again = open();
-        assert_eq!((again.settings.theme, again.hidden.len()), (ThemeName::Pebble, 0));
+        assert_eq!(
+            (again.settings.theme, again.hidden.len()),
+            (ThemeName::Pebble, 0)
+        );
     }
 
     #[test]
     fn zoom_steps_through_the_levels_and_stops_at_the_ends() {
         let mut settings = Settings::default();
-        for (step, height) in [(1, 32.0), (1, 40.0), (1, 52.0), (1, 52.0), (0, 24.0), (-1, 18.0), (-1, 14.0), (-1, 14.0)] {
+        for (step, height) in [
+            (1, 32.0),
+            (1, 40.0),
+            (1, 52.0),
+            (1, 52.0),
+            (0, 24.0),
+            (-1, 18.0),
+            (-1, 14.0),
+            (-1, 14.0),
+        ] {
             settings.zoom(step);
             assert_eq!(settings.slot_height, height);
         }

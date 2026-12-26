@@ -1,0 +1,472 @@
+//! What the window knows, and the one way its answers come in.
+
+use std::cell::RefCell;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
+use rune::{Pixels, TextEdit, Tx, Waker};
+
+use crate::api::{Bridge, Change};
+use crate::dates;
+use crate::grid::{Grid, View};
+use crate::model::{Accounts, Event, Events, Feed, SyncState, SyncStatus};
+use crate::prefs::{Animations, Appearance, Feel, Prefs, Side};
+use crate::sources::Sources;
+use crate::theme::Theme;
+use crate::{month, week, year};
+
+/// Changes that wait for the next frame. Any thread can add one.
+#[derive(Default)]
+pub struct Inbox {
+    changes: Mutex<Vec<Change>>,
+    waker: Mutex<Option<Waker>>,
+}
+
+impl Inbox {
+    pub fn push(&self, change: Change) {
+        self.changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(change);
+        if let Some(waker) = &*self.waker.lock().unwrap_or_else(PoisonError::into_inner) {
+            waker();
+        }
+    }
+
+    fn take(&self) -> Vec<Change> {
+        std::mem::take(&mut *self.changes.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+/// Pictures the app draws itself, kept while what they show stays the same.
+#[derive(Default)]
+pub struct Pictures {
+    pub sky: RefCell<Option<((NaiveDateTime, u32, bool, bool), Pixels)>>,
+    pub hatch: RefCell<Vec<(u64, Pixels)>>,
+}
+
+pub struct State {
+    pub bridge: Box<dyn Bridge>,
+    pub inbox: Arc<Inbox>,
+    pub prefs: Prefs,
+    pub sources: Sources,
+    pub grid: Grid,
+    /// The size of the window's content.
+    pub window: (f32, f32),
+    /// The size of the calendar that the scroll position is set for; none in a view that just came.
+    fitted: Option<(f32, f32)>,
+    /// A hidden sidebar that shows because the pointer reached the window's edge.
+    pub peeking: bool,
+    pub sync: SyncStatus,
+    pub refreshing: bool,
+    /// The time, moved on once a minute.
+    pub now: NaiveDateTime,
+    /// The time the sky shows. It moves on every five minutes.
+    pub sky_at: NaiveDateTime,
+    /// A clock that stands still, for the pictures and the tests.
+    still: bool,
+    /// The month in the sidebar, once the user left the one of the calendar.
+    pub month: Option<NaiveDate>,
+    pub person: TextEdit,
+    pub toast: Option<String>,
+    pub copied: Option<String>,
+    pub pictures: Pictures,
+    pub bench: Option<crate::bench::Bench>,
+}
+
+impl State {
+    pub fn new(
+        bridge: Box<dyn Bridge>,
+        inbox: Arc<Inbox>,
+        prefs: Prefs,
+        still: Option<NaiveDateTime>,
+    ) -> Self {
+        let now = still.unwrap_or_else(|| Local::now().naive_local());
+        let grid = Grid::new(&prefs, now.date());
+        Self {
+            bridge,
+            inbox,
+            sources: Sources::new(prefs.colors.clone()),
+            prefs,
+            grid,
+            window: (0.0, 0.0),
+            fitted: None,
+            peeking: false,
+            sync: SyncStatus {
+                state: SyncState::Ok,
+                ..SyncStatus::default()
+            },
+            refreshing: false,
+            now,
+            sky_at: now,
+            still: still.is_some(),
+            month: None,
+            person: TextEdit::new(""),
+            toast: None,
+            copied: None,
+            pictures: Pictures::default(),
+            bench: crate::bench::Bench::from_env(),
+        }
+    }
+
+    /// Asks for everything the window shows.
+    pub fn start(&mut self) {
+        self.load_accounts();
+        self.ask(
+            "listFeeds",
+            [],
+            |s, feeds: Result<Vec<Feed>, String>, tx| match feeds {
+                Ok(feeds) => {
+                    s.sources.feeds = Some(feeds);
+                    s.arrange();
+                }
+                Err(message) => s.fail(message, tx),
+            },
+        );
+        self.ask(
+            "syncStatus",
+            [],
+            |s, status: Result<SyncStatus, String>, _| {
+                if let Ok(status) = status {
+                    s.sync = status;
+                }
+            },
+        );
+        self.load_events();
+    }
+
+    fn load_accounts(&self) {
+        self.ask(
+            "listAccounts",
+            [],
+            |s, accounts: Result<Accounts, String>, tx| match accounts {
+                Ok(accounts) => {
+                    s.sources.accounts = Some(accounts);
+                    s.arrange();
+                }
+                Err(message) => s.fail(message, tx),
+            },
+        );
+    }
+
+    /// The lists, their order or a color changed.
+    pub fn arrange(&mut self) {
+        self.sources.arrange(&self.prefs.order);
+        if let Some(colors) = self.sources.colors() {
+            self.prefs.colors = colors;
+            self.prefs.save();
+        }
+        self.redraw();
+    }
+
+    /// Works out what the calendar draws, after a change of events, calendars, settings or the time.
+    pub fn redraw(&mut self) {
+        self.grid.arrange(&self.prefs, &self.sources, self.now);
+    }
+
+    pub fn load_events(&mut self) {
+        let (first, after) = self.grid.range();
+        self.grid.loading = Some((first, after));
+        let args = [first, after].map(|day| dates::wire(dates::midnight(day)).into());
+        self.ask(
+            "events",
+            args,
+            move |s, events: Result<Events, String>, tx| {
+                if s.grid.loading != Some((first, after)) {
+                    return;
+                }
+                match events {
+                    Ok(events) => {
+                        s.sources.event_errors = events.errors;
+                        s.grid.events = events.events;
+                        s.grid.loaded = Some((first, after));
+                        s.redraw();
+                    }
+                    Err(message) => s.fail(message, tx),
+                }
+            },
+        );
+    }
+
+    /// Asks the accounts again.
+    pub fn refresh(&mut self) {
+        self.refreshing = true;
+        self.ask(
+            "refresh",
+            [],
+            |s, answer: Result<serde_json::Value, String>, tx| {
+                s.refreshing = false;
+                if let Err(message) = answer {
+                    s.fail(message, tx);
+                }
+                s.load_events();
+            },
+        );
+    }
+
+    pub fn fail(&mut self, message: String, _: &mut Tx) {
+        self.toast = Some(message);
+    }
+
+    pub fn copy(&mut self, text: String, _: &mut Tx) {
+        self.tell("copyText", [text.as_str().into()]);
+        self.copied = Some(text);
+    }
+
+    pub fn dark(&self, system: bool) -> bool {
+        match self.prefs.settings.appearance {
+            Appearance::System => system,
+            Appearance::Light => false,
+            Appearance::Dark => true,
+        }
+    }
+
+    pub fn theme(&self, dark: bool) -> Theme {
+        Theme::new(self.prefs.settings.theme, dark)
+    }
+
+    /// How long a movement takes, as a share of the theme's own time.
+    pub fn pace(&self) -> f32 {
+        match (
+            self.prefs.settings.animations,
+            self.prefs.settings.animation_feel,
+        ) {
+            (Animations::Off, _) => 0.0,
+            (_, Feel::Snappy) => 0.55,
+            (_, Feel::Natural) => 1.0,
+        }
+    }
+
+    pub fn right(&self) -> bool {
+        self.prefs.settings.sidebar_side == Side::Right
+    }
+
+    /// A narrow window has a short month, no week number, and only this Mac's hours.
+    pub fn narrow(&self) -> bool {
+        self.window.0 <= 720.0
+    }
+
+    /// The user put the sidebar away, or there is no room for it.
+    pub fn sidebar_hidden(&self) -> bool {
+        self.prefs.settings.sidebar_hidden || self.narrow()
+    }
+
+    pub fn sidebar_width(&self) -> f32 {
+        if self.sidebar_hidden() {
+            0.0
+        } else {
+            crate::sidebar::WIDTH
+        }
+    }
+
+    /// The size of the part of the window next to the sidebar. A card stands in from the window's edges.
+    pub fn main_size(&self) -> (f32, f32) {
+        let (inset, side) = (self.theme(false).main_inset, self.sidebar_width());
+        (
+            self.window.0 - side - if side > 0.0 { inset } else { 2.0 * inset },
+            self.window.1 - 2.0 * inset,
+        )
+    }
+
+    /// Without a sidebar, what is next stands over the calendar.
+    pub fn next_bar_height(&self) -> f32 {
+        let shown = self.sidebar_hidden()
+            && self.prefs.settings.show_up_next
+            && crate::agenda::next(self).is_some();
+        if shown {
+            self.theme(false).control_small + 13.0
+        } else {
+            0.0
+        }
+    }
+
+    /// The size of the calendar.
+    pub fn calendar_size(&self) -> (f32, f32) {
+        let (width, height) = self.main_size();
+        (
+            width,
+            height - crate::topbar::HEIGHT - self.next_bar_height(),
+        )
+    }
+
+    /// Puts the first day in view at the left edge, at half past seven at first. The days have another
+    /// width when the window or the sidebar has.
+    pub fn fit(&mut self, tx: &mut Tx) {
+        let hours = self.grid.view.has_hours();
+        // The hours keep their height.
+        let (width, height) = self.calendar_size();
+        let size = (width, if hours { 0.0 } else { height });
+        if self.window.0 == 0.0 || self.fitted == Some(size) {
+            return;
+        }
+        if hours && self.fitted.is_none() {
+            let measures = week::Measures::of(self);
+            tx.scroll_to_instant(
+                week::KEY,
+                measures.scroll_to(self.grid.shown),
+                7.5 * measures.hour + 1.0,
+            );
+        } else {
+            self.scroll_back(tx);
+        }
+        self.fitted = Some(size);
+        tx.instant();
+    }
+
+    /// Brings the scroll position to the first column in view.
+    fn scroll_back(&self, tx: &mut Tx) {
+        match self.grid.view {
+            View::Month => tx.scroll_to_instant(
+                month::KEY,
+                0.0,
+                month::Measures::of(self).scroll_to(self.grid.shown) + self.grid.offset,
+            ),
+            View::Year => tx.scroll_to_instant(
+                year::KEY,
+                0.0,
+                year::Measures::of(self).top + self.grid.offset,
+            ),
+            _ => tx.scroll_to_x(
+                week::KEY,
+                week::Measures::of(self).scroll_to(self.grid.shown),
+            ),
+        }
+    }
+
+    pub fn change_settings(&mut self, change: impl FnOnce(&mut crate::prefs::Settings)) {
+        change(&mut self.prefs.settings);
+        self.prefs.save();
+        self.redraw();
+    }
+
+    pub fn toggle_calendar(&mut self, id: &str) {
+        if !self.prefs.hidden.remove(id) {
+            self.prefs.hidden.insert(id.to_owned());
+        }
+        self.prefs.save();
+        self.redraw();
+    }
+
+    /// Shows a day: in its week, month or year, or from it on in the views of a few days.
+    pub fn go_to(&mut self, day: NaiveDate, tx: &mut Tx) {
+        self.month = None;
+        self.grid.place(&self.prefs.settings, day);
+        if self.grid.view == View::Year {
+            self.grid.offset = year::Measures::of(self).offset_of(day);
+        }
+        self.settle(tx);
+    }
+
+    /// Changes the view. Today stays in it, or else the day, the month or the year that showed first.
+    pub fn show_view(&mut self, view: View, tx: &mut Tx) {
+        let (first, after) = self.grid.in_view();
+        let today = self.now.date();
+        let day = if today >= first && today < after {
+            today
+        } else {
+            self.grid.focus()
+        };
+        self.open_view(view, day, tx);
+    }
+
+    pub fn open_view(&mut self, view: View, day: NaiveDate, tx: &mut Tx) {
+        if view != self.grid.view {
+            self.grid.view = view;
+            self.prefs.view = Some(view.wire().into());
+            self.prefs.save();
+            self.fitted = None;
+        }
+        self.go_to(day, tx);
+    }
+
+    pub fn go_today(&mut self, tx: &mut Tx) {
+        self.go_to(self.now.date(), tx);
+    }
+
+    /// Moves on by a month, a year, or as many days as are in view. These count in columns: a hidden
+    /// weekend is no step.
+    pub fn go_by(&mut self, steps: i32, tx: &mut Tx) {
+        let months = match self.grid.view {
+            View::Month => 1,
+            View::Year => 12,
+            _ => 0,
+        };
+        if months > 0 {
+            self.go_to(dates::add_months(self.grid.focus(), steps * months), tx);
+            return;
+        }
+        let to = self.grid.shown + steps * self.grid.visible;
+        self.month = None;
+        self.grid.scrolled_to(to);
+        self.settle(tx);
+    }
+
+    /// Brings the scroll position to the first day in view, and asks for its events.
+    pub fn settle(&mut self, tx: &mut Tx) {
+        self.grid.center();
+        if self.fitted.is_none() {
+            self.fit(tx);
+        } else {
+            self.scroll_back(tx);
+        }
+        if self.grid.needs_events() {
+            self.load_events();
+        }
+    }
+
+    pub fn open_event(&mut self, _: &str) {}
+
+    pub fn open_url(&mut self, _: &str) {}
+
+    /// Whether MyCal can hold the time of this event on another calendar.
+    pub fn can_block(&self, event: &Event) -> bool {
+        event.block_of.is_none()
+            && self
+                .sources
+                .writable()
+                .any(|choice| choice.id != event.source_id)
+    }
+
+    pub fn look_up_person(&mut self, _: &mut Tx) {
+        let typed = self.person.text.trim().to_owned();
+        if !typed.is_empty() {
+            self.person.replace_text("");
+            self.tell("lookUpPerson", [typed.into(), true.into()]);
+        }
+    }
+
+    /// Takes in what came from other threads, and the time. True when the window has to be drawn again.
+    pub fn poll(&mut self, tx: &mut Tx) -> bool {
+        let changes = self.inbox.take();
+        let mut changed = !changes.is_empty();
+        for change in changes {
+            change(self, tx);
+        }
+        if !self.still {
+            let now = Local::now().naive_local();
+            if (now.date(), now.hour(), now.minute())
+                != (self.now.date(), self.now.hour(), self.now.minute())
+            {
+                self.now = now;
+                if (now - self.sky_at).num_minutes().abs() >= 5 {
+                    self.sky_at = now;
+                }
+                self.redraw();
+                changed = true;
+            }
+        }
+        self.fit(tx);
+        changed
+    }
+}
+
+pub fn setup(s: &mut State, waker: Waker) {
+    crate::bench::setup(s, waker.clone());
+    *s.inbox.waker.lock().unwrap_or_else(PoisonError::into_inner) = Some(waker);
+    s.start();
+}
+
+pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
+    let changed = s.poll(tx);
+    crate::bench::poll(s, now, tx) || changed
+}

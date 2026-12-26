@@ -1,15 +1,17 @@
 //! The colors, corners, fonts and timings of the four themes, from `src/renderer/tokens.css` and
 //! `themes.css`.
 
-use rune::{Curve, Easing};
 use rune::tok::{Family, TextStyle};
-use rune::{Color, OpticalSize, oklch};
+use rune::{Color, OpticalSize, Shadow};
+use rune::{Curve, Easing};
 
 use crate::prefs::ThemeName;
 
 pub const FALLBACK_COLOR: &str = "#8e8e93";
 /// Notion's palette, minus red, which marks today and the current time.
-pub const PALETTE: [&str; 7] = ["#2383e2", "#9065b0", "#4dab9a", "#d9730d", "#c14c8a", "#cb912f", "#9f6b53"];
+pub const PALETTE: [&str; 7] = [
+    "#2383e2", "#9065b0", "#4dab9a", "#d9730d", "#c14c8a", "#cb912f", "#9f6b53",
+];
 
 #[derive(Clone, Copy)]
 pub struct Theme {
@@ -65,9 +67,18 @@ pub struct Theme {
     pub lead: f32,
     ink: f32,
     boost: f32,
+    sans: Family,
     display: Family,
     pub display_weight: f32,
-    features: &'static str,
+    /// The font features of all text, and of numbers that stand under each other.
+    features: (&'static str, &'static str),
+    /// The ascent, descent and height of capitals of the font, for one point of size.
+    metrics: (f32, f32, f32),
+    display_metrics: (f32, f32, f32),
+    pub month_day: (f32, f32),
+    pub year_title: (f32, f32),
+    pub round_swatch: bool,
+    pub scrim_blur: f32,
     enter: (f32, Easing),
     exit: f32,
     travel: (f32, Easing),
@@ -75,15 +86,12 @@ pub struct Theme {
     pub from: f32,
 }
 
-/// The families of a theme, for `Tx::set_font_families`.
-pub const fn family(name: ThemeName) -> &'static str {
-    match name {
-        ThemeName::Classic => "Inter",
-        ThemeName::Daylight => "Schibsted Grotesk",
-        ThemeName::Pebble => "Figtree",
-        ThemeName::Dial => "Hanken Grotesk",
-    }
-}
+/// From the `hhea` and `OS/2` tables of the fonts.
+const INTER: (f32, f32, f32) = (1984.0 / 2048.0, 494.0 / 2048.0, 1490.0 / 2048.0);
+const SCHIBSTED: (f32, f32, f32) = (2000.0 / 2048.0, 528.0 / 2048.0, 1440.0 / 2048.0);
+const FIGTREE: (f32, f32, f32) = (0.95, 0.25, 0.7);
+const HANKEN: (f32, f32, f32) = (1.0, 0.303, 0.697);
+const NEWSREADER: (f32, f32, f32) = (0.735, 0.265, 0.67);
 
 /// `t` of the way from one color to another in OKLab, as CSS `color-mix(in oklab)`.
 pub fn mix(from: Color, to: Color, t: f32) -> Color {
@@ -91,10 +99,12 @@ pub fn mix(from: Color, to: Color, t: f32) -> Color {
     Color::from_oklab(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t))
 }
 
-/// The same hue with another lightness, and at most this chroma.
+/// The same hue with another lightness, and at most this chroma. The result may lie outside sRGB:
+/// CSS lets it, and brings it back only after it is mixed with what is under it.
 fn shade(color: Color, lightness: f32, chroma: f32) -> Color {
     let [_, a, b, _] = color.to_oklab();
-    oklch(lightness, a.hypot(b).min(chroma), b.atan2(a).to_degrees())
+    let scale = chroma.min(a.hypot(b)) / a.hypot(b).max(f32::EPSILON);
+    Color::from_oklab_unclamped([lightness, a * scale, b * scale, 1.0])
 }
 
 /// A calendar's color from its hex text.
@@ -112,7 +122,13 @@ impl Theme {
     pub fn new(name: ThemeName, dark: bool) -> Self {
         let pick = |light: u32, night: u32| Color::srgba(if dark { night } else { light });
         let rgb = |light: u32, night: u32| Color::srgb(if dark { night } else { light });
-        let gray = |light: f32, night: f32| if dark { Color::WHITE.alpha(night) } else { Color::srgb(0x37352f).alpha(light) };
+        let gray = |light: f32, night: f32| {
+            if dark {
+                Color::WHITE.alpha(night)
+            } else {
+                Color::srgb(0x37352f).alpha(light)
+            }
+        };
         let classic = Self {
             name,
             dark,
@@ -136,9 +152,21 @@ impl Theme {
             selected: gray(0.1, 0.09),
             ring: gray(0.35, 0.35),
             scrim: Color::BLACK.alpha(0.8),
-            button: if dark { Color::WHITE.alpha(0.036) } else { Color::TRANSPARENT },
-            input: if dark { Color::WHITE.alpha(0.036) } else { Color::srgb(0xe3e2e0).alpha(0.2) },
-            knob: if dark { Color::WHITE.alpha(0.87) } else { Color::WHITE },
+            button: if dark {
+                Color::WHITE.alpha(0.036)
+            } else {
+                Color::TRANSPARENT
+            },
+            input: if dark {
+                Color::WHITE.alpha(0.036)
+            } else {
+                Color::srgb(0xe3e2e0).alpha(0.2)
+            },
+            knob: if dark {
+                Color::WHITE.alpha(0.87)
+            } else {
+                Color::WHITE
+            },
             danger: Color::srgb(0xeb5757).alpha(if dark { 0.2 } else { 0.1 }),
             on_danger: rgb(0xc33434, 0xff8181),
             group: rgb(0xffffff, 0x252525),
@@ -165,9 +193,16 @@ impl Theme {
             lead: 8.0,
             ink: 0.0,
             boost: 0.0,
+            sans: Family::Sans,
             display: Family::Sans,
             display_weight: 500.0,
-            features: "'tnum' 1, 'cv11' 1, 'ss01' 1",
+            features: ("'cv11' 1, 'ss01' 1", "'cv11' 1, 'ss01' 1, 'tnum' 1"),
+            metrics: INTER,
+            display_metrics: INTER,
+            month_day: (12.0, 400.0),
+            year_title: (13.0, 600.0),
+            round_swatch: true,
+            scrim_blur: 4.0,
             enter: (0.11, Easing::cubic(0.2, 0.8, 0.2, 1.0)),
             exit: 0.09,
             travel: (0.15, Easing::cubic(0.3, 0.7, 0.2, 1.0)),
@@ -217,9 +252,14 @@ impl Theme {
                 r_m: 9.0,
                 r_l: 14.0,
                 r_xl: 16.0,
+                sans: Family::Named("Schibsted Grotesk"),
+                display: Family::Named("Schibsted Grotesk"),
                 display_weight: 650.0,
                 // With digits of one width, Schibsted Grotesk sets the colon of a time far from its digits.
-                features: "",
+                features: ("", ""),
+                metrics: SCHIBSTED,
+                display_metrics: SCHIBSTED,
+                scrim_blur: 2.0,
                 enter: (0.22, Easing::cubic(0.2, 0.8, 0.2, 1.0)),
                 exit: 0.15,
                 travel: (0.32, Easing::cubic(0.3, 0.7, 0.2, 1.0)),
@@ -264,9 +304,14 @@ impl Theme {
                     r_m: 12.0,
                     r_l: 20.0,
                     r_xl: 24.0,
-                    check_radius: 7.0,
+                    check_radius: 8.0,
+                    sans: Family::Named("Figtree Light"),
+                    display: Family::Named("Figtree Light"),
                     display_weight: 700.0,
-                    features: "'tnum' 1",
+                    features: ("", "'tnum' 1"),
+                    metrics: FIGTREE,
+                    display_metrics: FIGTREE,
+                    scrim_blur: 6.0,
                     enter: (0.38, Easing::cubic(0.3, 1.5, 0.5, 1.0)),
                     exit: 0.18,
                     travel: (0.46, Easing::cubic(0.3, 1.25, 0.4, 1.0)),
@@ -303,9 +348,16 @@ impl Theme {
                 r_m: 5.0,
                 r_l: 8.0,
                 r_xl: 10.0,
+                sans: Family::Named("Hanken Grotesk"),
                 display: Family::Named("Newsreader 16pt 16pt"),
                 display_weight: 450.0,
-                features: "'tnum' 1",
+                features: ("", "'tnum' 1"),
+                metrics: HANKEN,
+                display_metrics: NEWSREADER,
+                month_day: (15.0, 450.0),
+                year_title: (17.0, 450.0),
+                round_swatch: false,
+                scrim_blur: 0.0,
                 enter: (0.13, Easing::cubic(0.4, 0.0, 0.2, 1.0)),
                 exit: 0.09,
                 travel: (0.22, Easing::cubic(0.6, 0.0, 0.2, 1.0)),
@@ -324,19 +376,132 @@ impl Theme {
         TextStyle {
             size,
             weight,
-            family: Family::Sans,
-            line_height: size * 1.35,
+            family: self.sans,
+            line_height: css(size * 1.4),
             tracking: 0.0,
             variations: "",
-            features: self.features,
+            features: self.features.0,
             optical_size: OpticalSize::Auto,
             italic: false,
         }
     }
 
+    /// Text on a line of this height.
+    pub const fn lined(&self, size: f32, weight: f32, line: f32) -> TextStyle {
+        TextStyle {
+            line_height: line,
+            ..self.font(size, weight)
+        }
+    }
+
+    /// Digits of one width, for numbers that stand under each other.
+    pub const fn numeric(&self, style: TextStyle) -> TextStyle {
+        TextStyle {
+            features: self.features.1,
+            ..style
+        }
+    }
+
     /// The typeface of headings and of the days.
     pub const fn display(&self, size: f32) -> TextStyle {
-        TextStyle { family: self.display, weight: self.display_weight, line_height: size * 1.25, ..self.font(size, 400.0) }
+        TextStyle {
+            family: self.display,
+            weight: self.display_weight,
+            ..self.font(size, 400.0)
+        }
+    }
+
+    fn metrics_of(&self, style: &TextStyle) -> (f32, f32, f32) {
+        if style.family == self.sans {
+            self.metrics
+        } else {
+            self.display_metrics
+        }
+    }
+
+    /// How far letters reach over and under their line. They stand on whole pixels of a Retina screen.
+    pub fn letters(&self, style: &TextStyle) -> (f32, f32) {
+        let (ascent, descent, _) = self.metrics_of(style);
+        (pixel(ascent * style.size), pixel(descent * style.size))
+    }
+
+    /// The style without room around its letters, and how far down in a box of `height` it starts so
+    /// that its capitals stand in the middle, as `text-box: trim-both cap alphabetic` does.
+    pub fn capped(&self, style: TextStyle, height: f32) -> (TextStyle, f32) {
+        let cap = self.metrics_of(&style).2;
+        let (ascent, descent) = self.letters(&style);
+        let baseline = (height + cap * style.size) / 2.0;
+        (
+            TextStyle {
+                line_height: ascent + descent,
+                ..style
+            },
+            baseline - ascent,
+        )
+    }
+
+    /// The shadows of something that lies over the window.
+    pub fn shadows(&self) -> Vec<Shadow> {
+        let pick = |light: u32, night: u32| Color::srgba(if self.dark { night } else { light });
+        let shadow = |y, blur, spread, color: Color| Shadow {
+            x: 0.0,
+            y,
+            blur,
+            spread,
+            color,
+            inset: false,
+        };
+        let all = match self.name {
+            ThemeName::Classic => [
+                shadow(0.0, 0.0, 1.0, pick(0x0f0f0f0d, 0xffffff14)),
+                shadow(3.0, 6.0, 0.0, pick(0x0f0f0f1a, 0x0000004d)),
+                shadow(9.0, 24.0, 0.0, pick(0x0f0f0f33, 0x00000066)),
+            ],
+            ThemeName::Daylight => [
+                shadow(0.0, 0.0, 1.0, pick(0x1a223112, 0xffffff14)),
+                shadow(12.0, 32.0, -8.0, pick(0x1a223133, 0x000000b0)),
+                shadow(2.0, 6.0, 0.0, pick(0x1a223112, 0)),
+            ],
+            ThemeName::Pebble => [
+                shadow(24.0, 48.0, -16.0, pick(0x3a2a6e40, 0x000000b8)),
+                shadow(4.0, 12.0, 0.0, pick(0x3a2a6e14, 0)),
+                shadow(0.0, 0.0, 1.0, pick(0x3a2a6e0f, 0xffffff0f)),
+            ],
+            ThemeName::Dial => [
+                shadow(0.0, 0.0, 1.0, pick(0x1b1c1926, 0xffffff1c)),
+                shadow(10.0, 24.0, -10.0, pick(0x1b1c1940, 0x000000c0)),
+                shadow(0.0, 0.0, 0.0, Color::TRANSPARENT),
+            ],
+        };
+        all.into_iter()
+            .filter(|shadow| shadow.color.a > 0.0)
+            .collect()
+    }
+
+    /// The shadows of the calendar where it is a card.
+    pub fn main_shadows(&self) -> Vec<Shadow> {
+        if self.name != ThemeName::Pebble {
+            return vec![];
+        }
+        let color = Color::srgba(if self.dark { 0x000000cc } else { 0x3a2a6e59 });
+        vec![
+            Shadow {
+                x: 0.0,
+                y: 0.0,
+                blur: 0.0,
+                spread: 1.0,
+                color: self.line,
+                inset: false,
+            },
+            Shadow {
+                x: 0.0,
+                y: 12.0,
+                blur: 32.0,
+                spread: -18.0,
+                color,
+                inset: false,
+            },
+        ]
     }
 
     /// How something comes, and goes, faster with the feel "snappy".
@@ -358,6 +523,11 @@ impl Theme {
     pub fn on_today(&self) -> Color {
         shade(self.now, 0.19, 0.04)
     }
+    /// The name of the present month in the year.
+    pub fn this_month(&self) -> Color {
+        let [_, a, b, _] = self.now.to_oklab();
+        Color::from_oklab([if self.dark { 0.8 } else { 0.5 }, a, b, 1.0])
+    }
     pub fn today_wash(&self) -> Color {
         self.text.alpha(0.04 * self.text.a)
     }
@@ -369,17 +539,33 @@ impl Theme {
         Color::from_oklab([l.clamp(low, high), a, b, alpha])
     }
 
-    /// The fill and the text of an event in this color.
-    pub fn event(&self, color: Color, past: bool) -> (Color, Color) {
-        let ground = mix(self.grid, color, self.boost);
-        let ink = mix(over(self.text, self.grid), shade(color, if self.dark { 0.87 } else { 0.36 }, 0.13), self.ink);
-        if past { (mix(ground, color, 0.1), mix(ground, ink, 0.74)) } else { (mix(ground, color, 0.2), ink) }
+    /// The ground an event's color is mixed with, and the color of its text.
+    pub fn event_ground(&self, color: Color) -> Color {
+        mix(self.grid, color, self.boost)
+    }
+    pub fn event_ink(&self, color: Color) -> Color {
+        if self.ink == 0.0 {
+            self.text
+        } else {
+            shade(color, if self.dark { 0.87 } else { 0.36 }, 0.13)
+        }
     }
 }
 
-/// A color with some see-through on a solid ground, as one solid color.
-pub fn over(color: Color, ground: Color) -> Color {
-    ground.mix(color.alpha(1.0), color.a).alpha(1.0)
+/// The nearest place on the pixels of a Retina screen.
+pub fn pixel(points: f32) -> f32 {
+    (points * 2.0).round() / 2.0
+}
+
+/// Chromium counts lengths in 64ths of a pixel, two to a point on a Retina screen, and drops the rest.
+pub const fn css(length: f32) -> f32 {
+    (length * 128.0) as i32 as f32 / 128.0
+}
+
+/// The channels as pictures and CSS count them: Rune keeps them linear.
+pub fn channels(color: Color) -> [f32; 4] {
+    let [r, g, b, _] = color.alpha(1.0).premul_srgb(1.0);
+    [r, g, b, color.a]
 }
 
 #[cfg(test)]

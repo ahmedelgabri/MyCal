@@ -1,0 +1,589 @@
+//! The calendar with hours: one scroll area with every day, its header and hour labels held in place.
+
+use rune::tok::TextStyle;
+use rune::{El, Pixels, col, el, icon, memo, row, text};
+
+use chrono::{NaiveDate, Timelike};
+
+use crate::cards;
+use crate::dates;
+use crate::grid::{self, Entry};
+use crate::icons;
+use crate::kit::pressable;
+use crate::layout::{self, Placement, Span};
+use crate::prefs::LOCAL_ZONE;
+use crate::rows::{self, Bar, Rows};
+use crate::state::State;
+use crate::theme::{Theme, pixel};
+
+pub const KEY: &str = "calendar";
+/// The names of the days, with the line under them.
+const HEAD: f32 = 45.0;
+/// The room above midnight, for the top half of its label.
+const ABOVE: f32 = 8.0;
+/// The title and time of an event: one drawn over another starts under these.
+const EVENT_HEADER: f32 = 40.0;
+/// How far each card of a stack of copies stands in from the card under it.
+const STACK_STEP: f32 = 9.0;
+const ZONE: f32 = 34.0;
+const ZONE_GAP: f32 = 10.0;
+
+/// The measures of the calendar at its size and settings.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Measures {
+    pub axis: f32,
+    /// The column that the places of the others are counted from.
+    anchor: i32,
+    /// Where column 0 is in the scrolled content, from the end of the axis.
+    start: f32,
+    pub day: f32,
+    pub hour: f32,
+    /// The height of the header with the all-day row and its lines.
+    pub head: f32,
+    /// The days are so narrow that the text is smaller and stands nearer to the edges.
+    tight: bool,
+}
+
+impl Measures {
+    pub fn of(s: &State) -> Self {
+        let width = s.calendar_size().0;
+        let zones = grid::zones(&s.prefs.settings, s.narrow()).count() as f32;
+        let plus = if can_add_zone(s) { 28.0 } else { 0.0 };
+        let axis = 14.0 + plus + zones * ZONE + (zones - 1.0) * ZONE_GAP + 8.0;
+        let hour = s.prefs.settings.slot_height * 2.0;
+        let room = width - axis;
+        let day = s.grid.day_width(room);
+        // Chromium scrolls by whole pixels of a Retina screen, to where ten days of the exact width end.
+        // That leaves the first day in view a little off the edge.
+        let ahead = pixel(10.0 * room / s.grid.visible as f32) - 10.0 * day;
+        let anchor = s.grid.anchor();
+        let edge = anchor as f32 * day;
+        let tight = room / s.grid.visible as f32 <= 100.0;
+        Self {
+            axis,
+            anchor,
+            start: pixel(edge) - edge - ahead,
+            day,
+            hour,
+            head: HEAD + all_day_height(s, tight) + 1.0,
+            tight,
+        }
+    }
+
+    /// Midnight in the scrolled content.
+    fn midnight(&self) -> f32 {
+        self.head + ABOVE
+    }
+
+    fn height(&self) -> f32 {
+        self.midnight() + 24.0 * self.hour
+    }
+
+    pub fn x(&self, column: i32) -> f32 {
+        self.axis + self.start + column as f32 * self.day
+    }
+
+    /// The scroll position that brings a column to the left edge.
+    pub fn scroll_to(&self, column: i32) -> f32 {
+        pixel(self.anchor as f32 * self.day) + pixel((column - self.anchor) as f32 * self.day)
+    }
+}
+
+fn can_add_zone(s: &State) -> bool {
+    !s.narrow() && s.prefs.settings.zone_columns.len() < crate::prefs::MAX_ZONE_COLUMNS
+}
+
+pub fn view(s: &State, t: &Theme, dark: bool) -> El {
+    let (width, height) = s.calendar_size();
+    let m = Measures::of(s);
+    let version = (
+        s.grid.revision,
+        dark,
+        m.day.to_bits(),
+        m.hour.to_bits(),
+        m.axis.to_bits(),
+        s.grid.columns(),
+    );
+    let total = m.x(s.grid.total());
+    let days = el()
+        .absolute(0.0, 0.0)
+        .size(total, m.height())
+        .children(s.grid.columns().map(|column| {
+            let version = (
+                s.grid.revision,
+                dark,
+                m.day.to_bits(),
+                m.hour.to_bits(),
+                m.head.to_bits(),
+            );
+            memo(format!("day-{column}"), version, || {
+                day_column(s, t, &m, column)
+            })
+            .absolute(m.x(column), m.midnight())
+        }));
+    let content = el()
+        .size(total, m.height())
+        // The line at the left of the days: the shade of the hours outside work lies over it.
+        .child(
+            row().absolute(0.0, 0.0).size(total, m.height()).child(
+                el().sticky_left(m.axis)
+                    .size(1.0, m.height())
+                    .ml(m.axis)
+                    .fill(t.line),
+            ),
+        )
+        .child(days)
+        .child(now_line(s, t, &m))
+        .child(
+            col()
+                .size(total, m.height())
+                .child(
+                    memo(
+                        "calendar-head",
+                        (version.clone(), m.head.to_bits(), s.grid.shown),
+                        || head(s, t, &m, total),
+                    )
+                    .sticky_top(0.0),
+                )
+                .child(
+                    memo(
+                        "calendar-hours",
+                        (dark, m.hour.to_bits(), m.axis.to_bits(), s.grid.revision),
+                        || hours(s, t, &m),
+                    )
+                    .sticky_left(0.0),
+                ),
+        );
+    let area = el()
+        .key(KEY)
+        .size(width, height)
+        .scroll_xy()
+        .role("grid")
+        .label(label(s))
+        .on_scroll_offset_state(crate::scrolled)
+        .child(content);
+    el().size(width, height)
+        .child(area)
+        .child(corner(s, t, &m).key("calendar-corner").absolute(0.0, 0.0))
+}
+
+/// Where the dates and the hours meet: the names of the time zones. It never moves, so it lies over the
+/// scroll area.
+fn corner(s: &State, t: &Theme, m: &Measures) -> El {
+    el().size(m.axis, m.head)
+        .fill(t.grid)
+        .child(zone_names(s, t, m))
+        .child(all_day_toggle(s, t))
+        .children(
+            [HEAD - 1.0, m.head - 1.0]
+                .map(|y| el().absolute(0.0, y).size(m.axis, 1.0).fill(t.line)),
+        )
+        .child(
+            el().absolute(m.axis, 0.0)
+                .size(1.0, HEAD - 1.0)
+                .fill(t.line),
+        )
+        .child(
+            el().absolute(m.axis, HEAD)
+                .size(1.0, m.head - HEAD - 1.0)
+                .fill(t.line),
+        )
+}
+
+fn label(s: &State) -> String {
+    let (first, after) = s.grid.in_view();
+    format!(
+        "{} – {}",
+        first.format("%b %-d"),
+        dates::add(after, -1).format("%b %-d, %Y")
+    )
+}
+
+/// The dates over the days, and the events that last all day.
+fn head(s: &State, t: &Theme, m: &Measures, total: f32) -> El {
+    let lines =
+        [HEAD - 1.0, m.head - 1.0].map(|y| el().absolute(0.0, y).size(total, 1.0).fill(t.line));
+    let days = s.grid.columns().map(|column| {
+        let today = s.grid.date(column) == s.now.date();
+        let cell = el()
+            .key(format!("head-{column}"))
+            .absolute(m.x(column), 0.0)
+            .size(m.day, m.head - 1.0);
+        // The names of narrow days stand without lines between them.
+        let line = if m.tight { 0.0 } else { 1.0 };
+        let cell = cell
+            .child(el().size(line, HEAD - 1.0).fill(t.line))
+            .child(day_name(s, t, column, m.day - line).absolute(line, 0.0));
+        let row = el()
+            .absolute(0.0, HEAD)
+            .size(m.day, m.head - HEAD - 1.0)
+            .child(el().size(1.0, m.head - HEAD - 1.0).fill(t.line));
+        cell.child(if today { row.fill(t.today_wash()) } else { row })
+    });
+    el().size(total, m.head)
+        .fill(t.grid)
+        .children(lines)
+        .children(days)
+        .children(all_day_cards(s, t, m))
+}
+
+fn day_name(s: &State, t: &Theme, column: i32, width: f32) -> El {
+    let day = s.grid.date(column);
+    let today = day == s.now.date();
+    let style = if today {
+        TextStyle {
+            weight: 600.0,
+            ..t.display(14.0)
+        }
+    } else {
+        t.display(16.0)
+    };
+    let (style, top) = t.capped(t.numeric(style), 26.0);
+    let number = text(day.format("%-d").to_string())
+        .font(style)
+        .color(if today { t.on_today() } else { t.text });
+    let circle = el().size(26.0, 26.0).radius(13.0).child(
+        row()
+            .absolute(0.0, top)
+            .w(26.0)
+            .justify_center()
+            .child(number),
+    );
+    row()
+        .size(width, HEAD - 1.0)
+        .pt(10.0)
+        .pb(8.0)
+        .gap(6.0)
+        .justify_center()
+        .items_center()
+        .child(
+            text(day.format("%a").to_string())
+                .font(t.lined(11.0, 500.0, 16.5))
+                .color(t.text_2),
+        )
+        .child(if today {
+            circle.fill(t.today_fill())
+        } else {
+            circle
+        })
+}
+
+fn zone_names(s: &State, t: &Theme, m: &Measures) -> El {
+    let settings = &s.prefs.settings;
+    let names = grid::zones(settings, s.narrow()).map(|(index, column)| {
+        let name = if column.label.is_empty() {
+            let zone = column.zone.parse().ok().or_else(|| dates::local_zone());
+            zone.map_or_else(String::new, |zone| dates::zone_label(zone, s.now))
+        } else {
+            column.label.clone()
+        };
+        row()
+            .key(format!("zone-{index}"))
+            .min_w(ZONE)
+            .h(17.33)
+            .py(2.0)
+            .radius(4.0)
+            .justify_end()
+            .hover(t.hover)
+            .child(
+                text(name)
+                    .font(t.lined(10.0, 400.0, 13.333))
+                    .color(t.text_3),
+            )
+    });
+    let names = row()
+        .absolute(0.0, 18.0)
+        .size(m.axis - 8.0, 18.0)
+        .gap(ZONE_GAP)
+        .justify_end()
+        .items_center()
+        .children(names);
+    let line = el().child(names);
+    if !can_add_zone(s) {
+        return line;
+    }
+    let plus = text("+").font(t.lined(14.0, 400.0, 14.0)).color(t.text_3);
+    line.child(
+        pressable(t, "add-zone", "Add time zone", |_, _| {})
+            .absolute(14.0, 18.0)
+            .size(18.0, 18.0)
+            .radius(4.0)
+            .center()
+            .hover(t.hover)
+            .child(plus),
+    )
+}
+
+fn all_day_toggle(s: &State, t: &Theme) -> El {
+    let collapsed = s.prefs.settings.all_day_collapsed;
+    let name = if collapsed {
+        "Expand all-day events"
+    } else {
+        "Collapse all-day events"
+    };
+    let sign = icon(&icons::ALL_DAY, 14.0).color(t.text_3);
+    pressable(t, "all-day-toggle", name, |s, _| {
+        s.change_settings(|settings| settings.all_day_collapsed ^= true)
+    })
+    .absolute(14.0, HEAD + 10.0)
+    .size(20.0, 20.0)
+    .radius(4.0)
+    .center()
+    .hover(t.hover)
+    .child(if collapsed {
+        sign.rotate(-std::f32::consts::FRAC_PI_2)
+    } else {
+        sign
+    })
+}
+
+/// The labels of the hours, for each zone.
+fn hours(s: &State, t: &Theme, m: &Measures) -> El {
+    let settings = &s.prefs.settings;
+    let mut axis = el()
+        .size(m.axis, m.height() - m.head)
+        .fill(t.grid)
+        .a11y_hidden();
+    let zones: Vec<_> = grid::zones(settings, s.narrow()).collect();
+    for (place, (_, column)) in zones.iter().rev().enumerate() {
+        let own = column.zone == LOCAL_ZONE;
+        let right = m.axis - 8.0 - place as f32 * (ZONE + ZONE_GAP);
+        let color = if own {
+            t.text_2
+        } else {
+            t.text_3.alpha(t.text_3.a * 0.7)
+        };
+        axis = axis.children(
+            grid::hour_labels(column, s.now.date(), settings.use_24_hour)
+                .into_iter()
+                .enumerate()
+                .map(|(hour, label)| {
+                    let line = if m.tight { 12.0 } else { 14.667 };
+                    let top = ABOVE + hour as f32 * m.hour + 1.0 - line / 2.0;
+                    let label = text(label)
+                        .font(t.numeric(t.lined(11.0, 400.0, line)))
+                        .color(color);
+                    row()
+                        .absolute(right - ZONE, top)
+                        .size(ZONE, line)
+                        .justify_end()
+                        .child(label)
+                }),
+        );
+    }
+    axis
+}
+
+/// A picture of the hatch of the hours outside work, for a column this wide: `repeating-linear-gradient(
+/// 135deg, transparent 0 6px, color 6px 7px)`. It starts at the top left, so it fits every height.
+fn hatch(s: &State, t: &Theme, width: f32, height: f32) -> Pixels {
+    let color = t.text;
+    let version = u64::from(width.to_bits()) << 32
+        | u64::from(height.to_bits()) ^ u64::from(t.dark) << 31 ^ (t.name as u64) << 24;
+    let mut kept = s.pictures.hatch.borrow_mut();
+    if let Some((_, picture)) = kept.iter().find(|(of, _)| *of == version) {
+        return picture.clone();
+    }
+    let picture = cards::stripes(
+        (width, height),
+        color.alpha(color.a * t.off_hatch),
+        (6.0, 7.0),
+        false,
+    );
+    kept.truncate(3);
+    kept.insert(0, (version, picture.clone()));
+    picture
+}
+
+fn day_column(s: &State, t: &Theme, m: &Measures, column: i32) -> El {
+    let day = s.grid.date(column);
+    let height = 24.0 * m.hour;
+    let mut cell = el()
+        .size(m.day, height)
+        .role("group")
+        .label(day.format("%A %-d %B").to_string());
+    cell = cell.children((0..24).map(|hour| {
+        el().absolute(0.0, hour as f32 * m.hour)
+            .size(m.day, 1.0)
+            .fill(t.line)
+    }));
+    if day == s.now.date() {
+        cell = cell.child(
+            el().absolute(0.0, 0.0)
+                .size(m.day, height)
+                .fill(t.today_wash()),
+        );
+    }
+    cell = cell.child(el().absolute(0.0, 0.0).size(1.0, height).fill(t.line));
+    for (from, to) in grid::off_hours(&s.prefs.settings, day) {
+        let mut shade = el()
+            .absolute(0.0, from * m.hour)
+            .size(m.day, (to - from) * m.hour)
+            .clip_x()
+            .clip_y()
+            .fill(t.off_hours);
+        if t.off_hatch > 0.0 {
+            // On whole pixels, so that the stripes stay sharp.
+            let (left, right) = (pixel(m.x(column)), pixel(m.x(column + 1)));
+            let picture = hatch(s, t, right - left, height);
+            shade = shade.child(
+                el().absolute(left - m.x(column), 0.0)
+                    .size(right - left, height)
+                    .pixels(&picture),
+            );
+        }
+        cell = cell.child(shade);
+    }
+    cell.children(timed_cards(s, t, m, day))
+}
+
+/// The room for events in a day column: from its left edge, and how wide.
+fn lane(m: &Measures) -> (f32, f32) {
+    if m.tight {
+        (2.0, m.day - 3.0)
+    } else {
+        (3.0, (m.day - 1.0) * 0.975 - 2.0)
+    }
+}
+
+fn timed_cards(s: &State, t: &Theme, m: &Measures, day: NaiveDate) -> Vec<El> {
+    let (entries, spans): (Vec<&Entry>, Vec<Span>) = s
+        .grid
+        .entries
+        .iter()
+        .filter(|entry| entry.days.is_none())
+        .filter_map(|entry| Some((entry, layout::on_day(entry.start, entry.end, day)?)))
+        .unzip();
+    let places = layout::place_overlaps(&spans, EVENT_HEADER / m.hour * 60.0);
+    let mut placed: Vec<(&Entry, Span, Placement)> = entries
+        .into_iter()
+        .zip(spans)
+        .zip(places)
+        .map(|((entry, span), place)| (entry, span, place))
+        .collect();
+    placed.sort_by_key(|(_, _, place)| place.depth * place.columns + place.column);
+    let (left, room) = lane(m);
+    let mut drawn = vec![];
+    for (entry, span, place) in placed {
+        let (x, width) = place.across(room);
+        let top = span.start / 60.0 * m.hour;
+        let height = ((span.end - span.start) / 60.0 * m.hour).max(16.0) - 1.0;
+        // The copies stand under the event, each a step less far in, so that the colors of all show.
+        let copies = entry.under.iter().rev().chain([&entry.event]).enumerate();
+        for (above, event) in copies {
+            let shift = above as f32 * STACK_STEP;
+            let event = &s.grid.events[*event];
+            drawn.push(
+                cards::timed(s, t, entry, event, (width - shift, height), m.tight)
+                    .absolute(left + x + shift, top),
+            );
+        }
+    }
+    drawn
+}
+
+/// The all-day events of the drawn days, and where they are in the row.
+struct AllDay<'a> {
+    entries: Vec<&'a Entry>,
+    bars: Vec<Bar>,
+    rows: Rows,
+}
+
+impl<'a> AllDay<'a> {
+    fn of(s: &'a State, tight: bool) -> Self {
+        let drawn = s.grid.columns();
+        let height = cards::bar_line(tight);
+        let (entries, bars): (Vec<_>, Vec<_>) = s
+            .grid
+            .entries
+            .iter()
+            .filter_map(|entry| {
+                let (first, after) = entry.days?;
+                let (start, end) = (
+                    s.grid.column(first).max(drawn.start),
+                    s.grid.column(after).min(drawn.end),
+                );
+                (start < end).then(|| {
+                    (
+                        entry,
+                        Bar {
+                            start: (start - drawn.start) as usize,
+                            end: (end - drawn.start) as usize,
+                            height,
+                        },
+                    )
+                })
+            })
+            .unzip();
+        let rows = if s.prefs.settings.all_day_collapsed {
+            rows::lines(&bars, 1, true)
+        } else {
+            rows::lines(&bars, 10, false)
+        };
+        Self {
+            entries,
+            bars,
+            rows,
+        }
+    }
+}
+
+/// As high as the days in view need, with one line free to click in.
+fn all_day_height(s: &State, tight: bool) -> f32 {
+    let all = AllDay::of(s, tight);
+    // MyCal rounds, and counts the day before the first one in view too.
+    let first = s.grid.shown - 1 - s.grid.columns().start;
+    let need = (first..=first + s.grid.visible)
+        .map(|day| all.rows.bottom(&all.bars, day as usize))
+        .fold(0.0, f32::max);
+    let spare = if need == 0.0 {
+        18.0
+    } else {
+        cards::bar_line(tight)
+    };
+    (need + spare).round().max(40.0)
+}
+
+fn all_day_cards(s: &State, t: &Theme, m: &Measures) -> Vec<El> {
+    let all = AllDay::of(s, m.tight);
+    let first = s.grid.columns().start;
+    // The room over the first card, and at the end of each.
+    let (over, end) = if m.tight { (1.0, 2.0) } else { (2.0, 3.0) };
+    let cards = all.rows.shown.iter().map(|(piece, top)| {
+        // A part of an event that is cut goes on up to the line of the next day.
+        let bar = &all.bars[piece.bar];
+        let (starts, ends) = (piece.start == bar.start, piece.end == bar.end);
+        let width = (piece.end - piece.start) as f32 * m.day - if ends { end } else { 1.0 };
+        cards::bar(s, t, all.entries[piece.bar], width, m.tight, (starts, ends))
+            .absolute(m.x(first + piece.start as i32) + 1.0, HEAD + over + top)
+    });
+    let links = (0..s.grid.columns().len()).filter_map(|day| {
+        let hidden = all.rows.hidden_on(day);
+        let top = HEAD + over + all.rows.bottom(&all.bars, day);
+        (hidden > 0).then(|| {
+            cards::more(t, hidden, m.day - 1.0, m.tight)
+                .absolute(m.x(first + day as i32) + 1.0, top)
+        })
+    });
+    cards.chain(links).collect()
+}
+
+/// The line of the present time, across every day, with its dot at the left edge of the days.
+fn now_line(s: &State, t: &Theme, m: &Measures) -> El {
+    let at = s.now.time().num_seconds_from_midnight() as f32 / 3600.0;
+    let columns = s.grid.columns();
+    let (left, right) = (m.x(columns.start), m.x(columns.end));
+    let top = m.midnight() + at * m.hour - 1.0;
+    // Side by side, so that they do not show through each other.
+    let now = t.now.alpha(0.75);
+    let line = el()
+        .absolute(8.75, 4.0)
+        .size(s.calendar_size().0, 2.0)
+        .fill(now);
+    let dot = el().size(9.0, 9.0).radius(4.5).fill(now).child(line);
+    row()
+        .absolute(left, top - 4.0)
+        .size(right - left, 9.0)
+        .a11y_hidden()
+        .child(dot.sticky_left(m.axis))
+}

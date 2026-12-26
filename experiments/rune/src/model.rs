@@ -61,6 +61,7 @@ pub struct SourceError {
     pub source_id: String,
     pub message: String,
     pub write_issue: Option<i64>,
+    pub read_warning: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -232,7 +233,10 @@ pub struct Event {
 
 impl Event {
     pub fn key(&self) -> EventKey {
-        EventKey { source_id: self.source_id.clone(), id: self.id.clone() }
+        EventKey {
+            source_id: self.source_id.clone(),
+            id: self.id.clone(),
+        }
     }
 
     /// The event and its revision, as a change names it.
@@ -317,7 +321,9 @@ pub struct Imported {
 
 impl<'de> Deserialize<'de> for Imported {
     fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        Ok(Self { raw: Value::deserialize(from)? })
+        Ok(Self {
+            raw: Value::deserialize(from)?,
+        })
     }
 }
 
@@ -371,13 +377,21 @@ pub fn account_of(source: &str) -> &str {
 
 /// Whether an event can go from one calendar to the other: only inside one account.
 pub fn can_move_between(from: &str, to: &str) -> bool {
-    from != to && !is_feed(from) && !is_feed(to) && !account_of(from).is_empty() && account_of(from) == account_of(to)
+    from != to
+        && !is_feed(from)
+        && !is_feed(to)
+        && !account_of(from).is_empty()
+        && account_of(from) == account_of(to)
 }
 
 pub fn can_reply(event: &Event) -> bool {
     event.response.is_some()
         && !is_mac(&event.source_id)
-        && if is_icloud(&event.source_id) { event.replyable == Some(true) } else { event.replyable != Some(false) }
+        && if is_icloud(&event.source_id) {
+            event.replyable == Some(true)
+        } else {
+            event.replyable != Some(false)
+        }
 }
 
 /// Whether the only other guest said no: there is no one left to meet.
