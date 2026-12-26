@@ -131,19 +131,7 @@ impl Backend {
         if op != "locate" {
             return answer;
         }
-        answer.map_err(|error| {
-            let timed_out = error.is::<tokio::time::error::Elapsed>();
-            mycal::eventkit::HelperError {
-                command: "location".into(),
-                timed_out,
-                message: if timed_out {
-                    "The helper's location took longer than 30000 ms.".into()
-                } else {
-                    error.to_string()
-                },
-            }
-            .into()
-        })
+        answer.map_err(|error| mycal::eventkit::failed("location", error))
     }
 
     pub(super) fn browse(&self, url: &str) -> Result<()> {
@@ -238,11 +226,12 @@ impl Backend {
             .app
             .path()
             .resource_dir()?
-            .join("bin/mycal-next")
+            .join("bin")
+            .join(mycal::COMMAND)
             .canonicalize()?;
-        let link = PathBuf::from(dir).join("mycal-next");
+        let link = PathBuf::from(dir).join(mycal::COMMAND);
         let points_to = |file: &std::path::Path| file.canonicalize().is_ok_and(|p| p == own);
-        if points_to(std::path::Path::new("/opt/homebrew/bin/mycal-next")) {
+        if points_to(&std::path::Path::new("/opt/homebrew/bin").join(mycal::COMMAND)) {
             return Ok(result("homebrew"));
         }
         let installed = points_to(&link);
@@ -253,11 +242,12 @@ impl Backend {
                     "Another mycal-next is in {dir}; MyCal leaves it as it is."
                 );
                 format!(
-                    "mkdir -p {dir} && ln -s '{}' {dir}/mycal-next",
-                    own.to_string_lossy().replace('\'', "'\\''")
+                    "mkdir -p {dir} && ln -s '{}' {}",
+                    own.to_string_lossy().replace('\'', "'\\''"),
+                    link.display()
                 )
             }
-            ("removeCommandLine", true) if link.is_symlink() => format!("rm {dir}/mycal-next"),
+            ("removeCommandLine", true) if link.is_symlink() => format!("rm {}", link.display()),
             _ => return Ok(result(if installed { "installed" } else { "none" })),
         };
         let code =

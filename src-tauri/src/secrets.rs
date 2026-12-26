@@ -2,19 +2,19 @@ use aes_gcm::{
     aead::{Aead, AeadCore, OsRng},
     Aes256Gcm, KeyInit, Nonce,
 };
+use crate::BUNDLE_ID;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 
-const SERVICE: &str = "com.ahmedelgabri.mycal-next";
 const ACCOUNT: &str = "Calendar data";
 const NOT_FOUND: i32 = -25300;
 
 fn key(create: bool) -> Result<Aes256Gcm, ()> {
-    match get_generic_password(SERVICE, ACCOUNT) {
+    match get_generic_password(BUNDLE_ID, ACCOUNT) {
         Ok(bytes) => Aes256Gcm::new_from_slice(&bytes).map_err(|_| ()),
         Err(error) if create && error.code() == NOT_FOUND => {
             let bytes = Aes256Gcm::generate_key(&mut OsRng);
-            set_generic_password(SERVICE, ACCOUNT, &bytes).map_err(|_| ())?;
+            set_generic_password(BUNDLE_ID, ACCOUNT, &bytes).map_err(|_| ())?;
             Ok(Aes256Gcm::new(&bytes))
         }
         Err(_) => Err(()),

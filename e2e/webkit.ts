@@ -123,7 +123,7 @@ export async function launchWebKit(profile: string, env: NodeJS.ProcessEnv): Pro
       return page
     },
     menu(id: string) {
-      host.send({ op: 'menu', id: id === 'copy-debug-info' ? 'debug' : id })
+      host.send({ op: 'menu', id })
     },
     async close(): Promise<void> {
       try {

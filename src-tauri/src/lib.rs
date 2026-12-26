@@ -17,6 +17,11 @@ use chrono::{DateTime, Local, NaiveDate, SecondsFormat, Utc};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+/// The link scheme and the shell command, as COMMAND in src/shared/channel.ts.
+pub const COMMAND: &str = "mycal-next";
+pub const BUNDLE_ID: &str = "com.ahmedelgabri.mycal-next";
+pub const SOCKET: &str = "mycal-next.sock";
+
 pub fn text<'a>(object: &'a Value, key: &str) -> &'a str {
     object[key].as_str().unwrap_or_default()
 }
@@ -73,5 +78,19 @@ impl Range {
     pub fn overlaps(self, event: &Value) -> bool {
         time(text(event, "start")).is_ok_and(|at| at < self.end)
             && time(text(event, "end")).is_ok_and(|at| at > self.start)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Only a signed release would show the difference: its first start would lose all sign-ins.
+    #[test]
+    fn the_key_helper_trusts_the_id_that_the_app_is_built_with() {
+        let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(config["identifier"], BUNDLE_ID);
+        assert!(include_str!("../../native/profile-key/main.m")
+            .contains(&format!("identifier \\\"{BUNDLE_ID}\\\"")));
     }
 }

@@ -69,8 +69,8 @@ pub fn install(app: &AppHandle, keys: &Value) -> tauri::Result<()> {
             &Standard::hide_others(app, None)?,
             &Standard::show_all(app, None)?,
             &sep()?,
-            &item("background", "Close to Menu Bar", "Cmd+Q")?,
-            &item("quit", "Quit MyCal Completely", "")?,
+            &item("to-menu-bar", "Close to Menu Bar", "Cmd+Q")?,
+            &item("quit-completely", "Quit MyCal Completely", "")?,
         ],
     )?;
     let file = Submenu::with_items(app, "File", true, &[&item("import", "Import…", "")?])?;
@@ -126,8 +126,8 @@ pub fn install(app: &AppHandle, keys: &Value) -> tauri::Result<()> {
         "Help",
         true,
         &[
-            &item("debug", "Copy Debug Info", "")?,
-            &item("report", "Report a Problem…", "")?,
+            &item("copy-debug-info", "Copy Debug Info", "")?,
+            &item("report-problem", "Report a Problem…", "")?,
         ],
     )?;
     app.set_menu(Menu::with_items(
@@ -168,11 +168,10 @@ pub fn handle(app: &AppHandle, id: &str) {
             }
             return;
         }
-        "background" | "to-menu-bar" => return super::background(app),
+        "to-menu-bar" => return super::background(app),
         "quit-completely" => return super::event(app, "quit"),
         "copy-debug-info" => return super::event(app, "debug"),
         "report-problem" => return super::event(app, "report"),
-        "quit" | "debug" | "report" => return super::event(app, id),
         _ => return,
     };
     let _ = super::emit(app, &json!({"channel":channel, "value":step}));

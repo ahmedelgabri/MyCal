@@ -1,4 +1,4 @@
-use crate::{digest, text, time, Range};
+use crate::{digest, COMMAND, text, time, Range};
 use anyhow::{bail, ensure, Context, Result};
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, SecondsFormat, TimeZone};
 use regex::Regex;
@@ -115,7 +115,7 @@ pub fn valid_link(link: &str) -> bool {
     };
     // URLSearchParams.get in the window reads the first occurrence, not the last.
     let param = |name: &str| url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v);
-    url.scheme() == "mycal-next"
+    url.scheme() == COMMAND
         && url.host_str() == Some("event")
         && ["source", "id"]
             .iter()
@@ -124,7 +124,7 @@ pub fn valid_link(link: &str) -> bool {
 }
 
 pub fn link(event: &Value) -> String {
-    let mut url = Url::parse("mycal-next://event").unwrap();
+    let mut url = Url::parse(&format!("{COMMAND}://event")).unwrap();
     url.query_pairs_mut()
         .append_pair("source", text(event, "sourceId"))
         .append_pair("id", text(event, "id"))
