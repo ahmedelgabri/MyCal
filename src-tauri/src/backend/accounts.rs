@@ -1,6 +1,7 @@
 use super::*;
+use mycal::queue::target;
 
-fn account_of(source: &str) -> &str {
+pub(super) fn account_of(source: &str) -> &str {
     source.split('/').next().unwrap_or_default()
 }
 
@@ -106,16 +107,12 @@ impl Backend {
         let _lock = self.sync.lock().await;
         let _access = self.account_gate(account).write_owned().await;
         ensure!(
-            self.profile.accounts()?.iter().any(|a| a.id == account),
+            self.profile.account(account)?.is_some(),
             unknown(account, format!("Unknown account: {account}"))
         );
-        let calendar = self
-            .sources(account)?
-            .into_iter()
-            .find(|c| c["id"] == source)
-            .ok_or_else(|| {
-                invalid("This calendar is no longer in the account. Reload and try again.")
-            })?;
+        let calendar = self.source(source)?.ok_or_else(|| {
+            invalid("This calendar is no longer in the account. Reload and try again.")
+        })?;
         if account.starts_with("icloud:") {
             ensure!(
                 color
@@ -170,6 +167,11 @@ impl Backend {
             }
         }
         db.save_calendars(id, calendars)
+    }
+
+    pub(super) fn source(&self, id: &str) -> Result<Option<Value>> {
+        let (account, _) = id.split_once('/').context("Missing account")?;
+        Ok(self.sources(account)?.into_iter().find(|c| c["id"] == id))
     }
 
     pub(super) fn sources(&self, account: &str) -> Result<Vec<Value>> {
@@ -279,7 +281,7 @@ impl Backend {
             }
             let id = &account.id;
             let _access = self.read_account(id).await;
-            if !self.profile.accounts()?.iter().any(|a| a.id == *id) {
+            if self.profile.account(id)?.is_none() {
                 return Ok(None);
             }
             let result = if account.provider == "icloud" {
@@ -596,12 +598,10 @@ impl Backend {
             match text(w, "kind") {
                 "create" => {
                     let id = text(w, "tempId").trim_start_matches("pending-");
-                    let account = source.split_once('/').context("Missing calendar")?.0;
                     let meet = self
-                        .sources(account)
+                        .source(&source)
                         .map_err(network::unavailable)?
-                        .iter()
-                        .any(|c| c["id"] == source && c["canAddMeet"] != false);
+                        .is_some_and(|c| c["canAddMeet"] != false);
                     let created = cal.create(id, &w["fields"], meet).await?;
                     self.db().insert(&created)?;
                 }
@@ -704,28 +704,19 @@ impl Backend {
     }
 
     pub(super) async fn submit(self: &Arc<Self>, mut write: Value) -> Result<Value> {
-        let source = if write["kind"] == "update" {
-            text(&write["change"], "sourceId")
-        } else {
-            text(&write, "sourceId")
-        };
-        let (account, _) = source.split_once('/').context("Invalid source")?;
+        let source = text(target(&write), "sourceId");
         ensure!(
-            self.sources(account)?.iter().any(|c| c["id"] == source
-                && (c["writable"] == true
-                    || (source.starts_with("icloud:") && write["kind"] != "create"))),
+            self.source(source)?.is_some_and(|c| c["writable"] == true
+                || (source.starts_with("icloud:") && write["kind"] != "create")),
             "This calendar is read-only."
         );
-        let account = account.to_owned();
+        let account = account_of(source).to_owned();
         if source.starts_with("icloud:") && !self.prepare_cloud(&mut write)? {
             return self.send_cloud_now(write).await;
         }
         let row = {
             let db = self.db();
-            ensure!(
-                self.profile.accounts()?.iter().any(|a| a.id == account),
-                "Unknown account"
-            );
+            ensure!(self.profile.account(&account)?.is_some(), "Unknown account");
             db.enqueue(write)?
         };
         let mut events = vec![];

@@ -1,4 +1,4 @@
-use crate::{iso, items, repeat::wall_shift, text, time, Range};
+use crate::{is_reply, iso, items, list, repeat::wall_shift, text, time, Range};
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Local};
 use serde_json::{json, Value};
@@ -110,17 +110,6 @@ fn optional(value: &Value, key: &str, check: fn(&Value) -> bool) -> bool {
     value.get(key).is_none_or(check)
 }
 
-fn list(value: &Value, check: fn(&Value) -> bool) -> bool {
-    value.as_array().is_some_and(|rows| rows.iter().all(check))
-}
-
-fn response(value: &Value) -> bool {
-    matches!(
-        value.as_str(),
-        Some("pending" | "accepted" | "declined" | "maybe")
-    )
-}
-
 fn contact(value: &Value) -> bool {
     value["email"].is_string() && optional(value, "name", Value::is_string)
 }
@@ -136,12 +125,12 @@ fn helper_event(value: &Value) -> bool {
         && ["uid", "notes", "location", "url"]
             .iter()
             .all(|key| optional(value, key, Value::is_string))
-        && optional(value, "response", response)
+        && optional(value, "response", is_reply)
         && optional(value, "reminders", |v| list(v, Value::is_number))
         && optional(value, "guests", |guests| {
             list(guests, |g| {
                 contact(g)
-                    && response(&g["response"])
+                    && is_reply(&g["response"])
                     && optional(g, "self", Value::is_boolean)
                     && optional(g, "organizer", Value::is_boolean)
             })
@@ -409,7 +398,7 @@ impl Helper {
                     .ranges
                     .iter()
                     .rev()
-                    .find(|(held, _)| held.start <= range.start && held.end >= range.end)
+                    .find(|(held, _)| held.covers(range))
                 {
                     if *held == range {
                         return Ok(events.clone());

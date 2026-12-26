@@ -14,12 +14,7 @@ impl Backend {
     async fn read_fact(&self, key: &Key, block: bool) -> Result<Value> {
         let source = &key.source_id;
         let id = &key.id;
-        let (account, _) = source.split_once('/').context("Missing account")?;
-        let cal = self
-            .sources(account)?
-            .into_iter()
-            .find(|c| c["id"] == *source)
-            .context("Calendar unavailable")?;
+        let cal = self.source(source)?.context("Calendar unavailable")?;
         if source.starts_with("icloud:") {
             let _access = self.account_gate(source).write_owned().await;
             let session = self.cloud(source, false).await?;
@@ -197,9 +192,7 @@ impl Backend {
                 self.before_direct_write(target).await?;
             }
             ensure!(
-                self.sources(account)?
-                    .iter()
-                    .any(|c| c["id"] == target && c["writable"] == true),
+                self.source(target)?.is_some_and(|c| c["writable"] == true),
                 "This calendar is read-only."
             );
         }

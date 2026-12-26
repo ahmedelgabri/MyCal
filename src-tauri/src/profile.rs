@@ -115,6 +115,9 @@ impl Profile {
         let _lock = self.changes.lock().unwrap();
         Ok(self.stored()?.into_iter().map(|row| row.account).collect())
     }
+    pub fn account(&self, id: &str) -> Result<Option<Account>> {
+        Ok(self.accounts()?.into_iter().find(|a| a.id == id))
+    }
     pub fn password(&self, id: &str) -> Result<String> {
         let _lock = self.changes.lock().unwrap();
         let row = self

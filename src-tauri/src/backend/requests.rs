@@ -97,9 +97,8 @@ impl Backend {
                 "reconnectAccount" => {
                     let account = self
                         .profile
-                        .accounts()?
-                        .into_iter()
-                        .find(|a| *first == a.id && a.provider == "google")
+                        .account(first.as_str().unwrap_or_default())?
+                        .filter(|a| a.provider == "google")
                         .ok_or_else(|| unknown(first.as_str().unwrap_or_default(),"That account is no longer in MyCal."))?;
                     self.login_google(Some(&account.email)).await?;
                 }
@@ -511,38 +510,23 @@ impl Backend {
                     };
                     native(&self.app, json!({"op":op,"value":first}));
                 }
-                "setCalendarList" | "setMenuBar" | "setNotifications" => {
-                    let file = match name {
-                        "setCalendarList" => {
-                            ensure!(
-                                first.is_array()
-                                    && items(first).iter().all(|v| ["sourceId", "title", "color"]
-                                        .iter()
-                                        .all(|&key| v[key].is_string())),
-                                "Invalid calendars"
-                            );
-                            "calendars.json"
-                        }
-                        "setNotifications" => {
-                            ensure!(
-                                agenda::valid_preferences("notifications.json", first),
-                                "Invalid notifications"
-                            );
-                            "notifications.json"
-                        }
-                        _ => {
-                            ensure!(
-                                agenda::valid_preferences("menu-bar.json", first),
-                                "Invalid menu preferences"
-                            );
-                            "menu-bar.json"
-                        }
-                    };
-                    if name == "setCalendarList" {
-                        self.set_calendars(items(first));
+                "setCalendarList" => {
+                    ensure!(
+                        list(first, |v| ["sourceId", "title", "color"]
+                            .iter()
+                            .all(|&key| v[key].is_string())),
+                        "Invalid calendars"
+                    );
+                    self.set_calendars(items(first));
+                }
+                "setMenuBar" | "setNotifications" => {
+                    let (file, invalid) = if name == "setMenuBar" {
+                        ("menu-bar.json", "Invalid menu preferences")
                     } else {
-                        self.set_agenda_preferences(file, first);
-                    }
+                        ("notifications.json", "Invalid notifications")
+                    };
+                    ensure!(agenda::valid_preferences(file, first), invalid);
+                    self.set_agenda_preferences(file, first);
                 }
                 "setFeedRefreshMinutes" => {
                     let minutes = first

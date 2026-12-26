@@ -1,6 +1,9 @@
 use super::*;
 use chrono::{Days, NaiveDate, TimeZone};
-use mycal::blocks::{Key, Tag};
+use mycal::{
+    blocks::{Key, Tag},
+    queue::strings,
+};
 use std::future::Future;
 use tokio::sync::{watch, Notify};
 
@@ -21,7 +24,6 @@ pub(super) struct Agenda {
 }
 
 pub(super) fn valid_preferences(file: &str, prefs: &Value) -> bool {
-    let strings = |v: &Value| v.as_array().is_some_and(|a| a.iter().all(Value::is_string));
     prefs["use24Hour"].is_boolean()
         && match file {
             "notifications.json" => prefs["enabled"].is_boolean() && strings(&prefs["muted"]),

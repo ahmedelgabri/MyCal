@@ -76,7 +76,7 @@ fn skip_focus(last: Option<i64>, at: i64) -> bool {
 
 impl Backend {
     pub(super) fn account_gate(&self, source: &str) -> Arc<RwLock<()>> {
-        self.gate(source.split('/').next().unwrap_or(source))
+        self.gate(account_of(source))
     }
 
     // Account removal takes the exclusive account permit. While holding
@@ -278,11 +278,7 @@ impl Backend {
                 let disconnected = result.as_ref().is_err_and(|e| {
                     e.is::<reqwest::Error>()
                         || network::status(e) == Some(401)
-                        || self
-                            .revoked
-                            .lock()
-                            .unwrap()
-                            .contains(id.split('/').next().unwrap_or_default())
+                        || self.revoked.lock().unwrap().contains(account_of(id))
                 });
                 self.turns.polls.lock().unwrap().insert(
                     id.into(),
@@ -323,7 +319,7 @@ impl Backend {
                 .map(|cal| async move {
                     let id = text(&cal, "id");
                     let _access = self.read_account(id).await;
-                    if !self.active_source(id)? {
+                    if self.source(id)?.is_none() {
                         return Ok(false);
                     }
                     if mode == Fetch::Fill
@@ -363,12 +359,7 @@ impl Backend {
 
     pub(super) async fn reread(&self, source: &str, range: Range) -> Result<Order> {
         let _access = self.read_account(source).await;
-        let account = source.split_once('/').context("Missing account")?.0;
-        let cal = self
-            .sources(account)?
-            .into_iter()
-            .find(|c| c["id"] == source)
-            .context("Unknown calendar")?;
+        let cal = self.source(source)?.context("Unknown calendar")?;
         let fetched = self.fetch(&cal, range, Fetch::View, false).await?;
         if fetched.changed {
             self.changed();
@@ -379,13 +370,13 @@ impl Backend {
     async fn revalidate(&self, cal: &Value, range: Range) -> Result<()> {
         let id = text(cal, "id");
         let _access = self.read_account(id).await;
-        if !self.active_source(id)? {
+        if self.source(id)?.is_none() {
             return Ok(());
         }
         let covered = self
             .db()
             .cursor(id)?
-            .is_some_and(|(span, _)| span.start <= range.start && span.end >= range.end);
+            .is_some_and(|(span, _)| span.covers(range));
         let mode = if covered && (!id.starts_with("icloud:") || cal["syncCollection"] == true) {
             Fetch::Poll
         } else {
@@ -406,11 +397,6 @@ impl Backend {
             self.changed();
         }
         Ok(())
-    }
-
-    fn active_source(&self, id: &str) -> Result<bool> {
-        let (account, _) = id.split_once('/').context("Missing account")?;
-        Ok(self.sources(account)?.iter().any(|c| c["id"] == id))
     }
 
     // Some(error) means the source contributed no rows at all. A warning
@@ -445,7 +431,7 @@ impl Backend {
         } else {
             let _access = self.read_account(id).await;
             let missing = self.db().oldest(id, range)?.is_none();
-            if missing && self.active_source(id)? {
+            if missing && self.source(id)?.is_some() {
                 match self.fetch(cal, range, Fetch::View, false).await {
                     Ok(fetched) => return Ok((fetched.order, None)),
                     Err(e) if !self.db().partially_held(id, range)? => {

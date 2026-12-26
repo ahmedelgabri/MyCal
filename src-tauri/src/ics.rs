@@ -58,7 +58,26 @@ pub struct Property {
     zone: Option<Arc<Zone>>,
 }
 
+/// A date line for a day, or for a moment in UTC.
+pub(crate) fn dated(key: &str, value: &str) -> Result<String> {
+    if value.len() == 10 {
+        let day = value.parse::<NaiveDate>()?;
+        return Ok(format!("{key};VALUE=DATE:{}", day.format("%Y%m%d")));
+    }
+    let at = DateTime::parse_from_rfc3339(value)?.to_utc();
+    Ok(format!("{key}:{}", at.format("%Y%m%dT%H%M%SZ")))
+}
+
 impl Property {
+    pub(crate) fn response(&self) -> &'static str {
+        match self.param("PARTSTAT").to_ascii_uppercase().as_str() {
+            "ACCEPTED" => "accepted",
+            "DECLINED" => "declined",
+            "TENTATIVE" => "maybe",
+            _ => "pending",
+        }
+    }
+
     fn split(line: &str) -> Option<(Vec<&str>, &str)> {
         let mut quoted = false;
         let mut start = 0;
@@ -759,7 +778,7 @@ impl Event {
         let mut guests = vec![];
         for p in self.all("ATTENDEE") {
             let Some(email) = p.address() else { continue };
-            let mut guest = json!({"email":email,"response":match p.param("PARTSTAT").to_ascii_uppercase().as_str(){"ACCEPTED"=>"accepted","DECLINED"=>"declined","TENTATIVE"=>"maybe",_=>"pending"}});
+            let mut guest = json!({"email":email,"response":p.response()});
             if !p.param("CN").is_empty() {
                 guest["name"] = json!(p.param("CN"))
             }

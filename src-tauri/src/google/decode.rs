@@ -1,6 +1,6 @@
 //! Check only the fields MyCal reads. In particular, keep unknown attendee fields
 //! intact: a guest edit or RSVP replaces the entire list at Google.
-use crate::{iso, text, time};
+use crate::{iso, list, text, time};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 
@@ -11,12 +11,8 @@ fn strings(row: &Value, names: &[&str]) -> bool {
             .all(|key| row.get(*key).is_none_or(Value::is_string))
 }
 
-fn array(value: &Value, valid: fn(&Value) -> bool) -> bool {
-    value.as_array().is_some_and(|rows| rows.iter().all(valid))
-}
-
 fn reminders(value: &Value) -> bool {
-    array(value, |r| {
+    list(value, |r| {
         strings(r, &["method"]) && r.get("minutes").is_none_or(Value::is_number)
     })
 }
@@ -36,7 +32,7 @@ pub(super) fn calendar(row: &Value) -> bool {
             props.is_object()
                 && props
                     .get("allowedConferenceSolutionTypes")
-                    .is_none_or(|v| array(v, Value::is_string))
+                    .is_none_or(|v| list(v, Value::is_string))
         })
         && row.get("defaultReminders").is_none_or(reminders)
 }
@@ -50,10 +46,10 @@ pub(super) fn person(row: &Value) -> bool {
     row.is_object()
         && row
             .get("names")
-            .is_none_or(|v| array(v, |n| strings(n, &["displayName"])))
+            .is_none_or(|v| list(v, |n| strings(n, &["displayName"])))
         && row
             .get("emailAddresses")
-            .is_none_or(|v| array(v, |a| strings(a, &["value"])))
+            .is_none_or(|v| list(v, |a| strings(a, &["value"])))
 }
 
 pub(super) fn event(row: &Value) -> bool {
@@ -84,7 +80,7 @@ pub(super) fn event(row: &Value) -> bool {
             .is_none_or(|v| v.is_object() && v.get("self").is_none_or(Value::is_boolean))
         && row.get("guestsCanModify").is_none_or(Value::is_boolean)
         && row.get("attendees").is_none_or(|v| {
-            array(v, |a| {
+            list(v, |a| {
                 strings(a, &["email", "displayName", "responseStatus"])
                     && ["self", "organizer", "resource"]
                         .iter()
@@ -93,7 +89,7 @@ pub(super) fn event(row: &Value) -> bool {
         })
         && row
             .get("recurrence")
-            .is_none_or(|v| array(v, Value::is_string))
+            .is_none_or(|v| list(v, Value::is_string))
         && row.get("reminders").is_none_or(|r| {
             r.is_object()
                 && r.get("useDefault").is_none_or(Value::is_boolean)
@@ -102,7 +98,7 @@ pub(super) fn event(row: &Value) -> bool {
         && row.get("conferenceData").is_none_or(|c| {
             c.is_object()
                 && c.get("entryPoints")
-                    .is_none_or(|v| array(v, |p| strings(p, &["entryPointType", "uri"])))
+                    .is_none_or(|v| list(v, |p| strings(p, &["entryPointType", "uri"])))
         })
         && row
             .get("workingLocationProperties")

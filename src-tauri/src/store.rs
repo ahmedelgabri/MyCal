@@ -1,4 +1,4 @@
-use crate::{text, time, Range};
+use crate::{is_reply, list, text, time, Range};
 use anyhow::{ensure, Result};
 use rusqlite::{params, Connection, OptionalExtension, Params};
 use serde_json::Value;
@@ -222,11 +222,15 @@ impl Store {
     }
 
     pub fn partially_held(&self, source: &str, range: Range) -> Result<bool> {
-        Ok(self.0.query_row(
-            "SELECT EXISTS(SELECT 1 FROM held WHERE source_id=? AND start_ms<? AND end_ms>?)",
+        self.exists(
+            "held WHERE source_id=? AND start_ms<? AND end_ms>?",
             params![source, range.end, range.start],
-            |r| r.get(0),
-        )?)
+        )
+    }
+
+    pub fn exists(&self, rows: &str, args: impl Params) -> Result<bool> {
+        let sql = format!("SELECT EXISTS(SELECT 1 FROM {rows})");
+        Ok(self.0.query_row(&sql, args, |row| row.get(0))?)
     }
 
     pub fn oldest(&self, source: &str, range: Range) -> Result<Option<i64>> {
@@ -468,8 +472,7 @@ impl Store {
 }
 
 fn numbers(v: &Value) -> bool {
-    v.as_array()
-        .is_some_and(|list| list.iter().all(Value::is_number))
+    list(v, Value::is_number)
 }
 
 fn valid_calendar(c: &Value) -> bool {
@@ -490,18 +493,11 @@ fn valid_calendar(c: &Value) -> bool {
         && c.get("defaultReminders").is_none_or(numbers)
 }
 
-fn response(v: &Value) -> bool {
-    matches!(
-        v.as_str(),
-        Some("accepted" | "maybe" | "declined" | "pending")
-    )
-}
-
 fn invitees(v: &Value, room: bool) -> bool {
     v.as_array().is_some_and(|items| {
         items.iter().all(|i| {
             i["email"].is_string()
-                && response(&i["response"])
+                && is_reply(&i["response"])
                 && (!room || i["name"].is_string())
                 && i.get("name").is_none_or(Value::is_string)
                 && i.get("self").is_none_or(Value::is_boolean)
@@ -538,7 +534,7 @@ fn valid_event(e: &Value) -> bool {
             .is_none_or(|v| matches!(v.as_str(), Some("outOfOffice" | "focusTime")))
         && e.get("workingLocation")
             .is_none_or(|v| matches!(v.as_str(), Some("home" | "office" | "other")))
-        && e.get("response").is_none_or(response)
+        && e.get("response").is_none_or(is_reply)
         && e.get("rooms").is_none_or(|rooms| invitees(rooms, true))
         && e.get("guests").is_none_or(|guests| invitees(guests, false))
         && e.get("tag").is_none_or(|v| {
