@@ -16,7 +16,6 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 indexmap = "2"
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 dispatch2 = "0.3"
-semver = "1"
 tauri = { version = "2", features = ["image-png"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"

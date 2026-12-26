@@ -2530,7 +2530,6 @@ dependencies = [
  "rusqlite",
  "rusty-leveldb",
  "security-framework",
- "semver",
  "serde",
  "serde_json",
  "sha1",

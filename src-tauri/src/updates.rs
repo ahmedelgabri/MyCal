@@ -72,36 +72,14 @@ pub fn enabled(app: &AppHandle) -> bool {
             .is_some_and(|key| !key.trim().is_empty())
 }
 
-fn eligible(current: &str, version: &str, url: &str) -> bool {
-    let (Ok(from), Ok(to)) = (
-        semver::Version::parse(current),
-        semver::Version::parse(version),
-    ) else {
-        return false;
-    };
-    let preview = to
-        .pre
-        .strip_prefix("next.")
-        .is_some_and(|n| n.parse::<u64>().is_ok());
-    to > from && preview && to.build.is_empty()
-        && url == format!("https://github.com/ahmedelgabri/MyCal/releases/download/v{version}/MyCal-Next-{version}-arm64.app.tar.gz")
-}
-
 pub async fn download(app: &AppHandle) -> anyhow::Result<Option<String>> {
     let updater = app.updater()?;
     let Some(update) = updater.check().await? else {
         return Ok(None);
     };
-    anyhow::ensure!(
-        !cfg!(debug_assertions)
-            && eligible(
-                &update.current_version,
-                &update.version,
-                update.download_url.as_str()
-            ),
-        "Unexpected update"
-    );
-    // Tauri verifies the release signature before the calendar advertises it to any window.
+    anyhow::ensure!(!cfg!(debug_assertions), "Unexpected update");
+    // Tauri offers only a higher version, and verifies its signature here, before any window hears of it.
+    // A rule about the version or the file name would stay in installed copies and could cut them off.
     let bytes = update.download(|_, _| {}, || {}).await?;
     let version = update.version.clone();
     app.state::<Pending>()
@@ -246,25 +224,5 @@ mod tests {
         wait_for_exit(pid, 100)?;
         assert!(reaper.join().unwrap()?.success());
         Ok(())
-    }
-
-    #[test]
-    fn only_a_newer_arm_release_from_its_own_page_is_eligible() {
-        let version = "0.6.0-next.10";
-        let url = "https://github.com/ahmedelgabri/MyCal/releases/download/v0.6.0-next.10/MyCal-Next-0.6.0-next.10-arm64.app.tar.gz";
-        assert!(eligible("0.5.1", version, url));
-        assert!(!eligible(version, version, url));
-        assert!(eligible("0.6.0-next.9", version, url));
-        assert!(!eligible("0.6.0-next.11", version, url));
-        // Stable's own releases and other previews are not for this app.
-        for other in ["0.6.0", "0.6.0-beta.10", "0.6.0-next.x"] {
-            assert!(!eligible("0.5.1", other, &url.replace(version, other)));
-        }
-        assert!(!eligible("0.5.1", version, &url.replace("arm64", "x64")));
-        assert!(!eligible(
-            "0.5.1",
-            version,
-            &url.replace("MyCal-Next", "MyCal")
-        ));
     }
 }
