@@ -118,3 +118,21 @@ test('prepares adjacent weeks and keeps all three rows aligned when panning out 
   await pan(page, -100, 0)
   await expect.poll(async () => positions(page)).toEqual([left, left, left])
 })
+
+test('a long scroll that the browser makes by itself stops at a drawn day', async ({ page }) => {
+  const grid = page.locator(GRID)
+  // MyCal cannot cancel the wheel events of a gesture that started up and down, so it does not move the days.
+  await page.locator('#calendar').evaluate((calendar) => {
+    calendar.parentElement?.addEventListener('wheel', (event) => event.stopPropagation(), { capture: true })
+  })
+  const { width } = await boxOf(grid)
+  await pan(page, width * 4.3, 0)
+  // Drawn only after the scroll came to rest.
+  await expect(grid.locator(`[data-date="${day(20)}"]`).first()).toBeAttached()
+  const emptySpace = async (): Promise<number> =>
+    grid.evaluate((el) => {
+      const days = el.firstElementChild?.getBoundingClientRect().right ?? 0
+      return Math.max(0, Math.round(el.getBoundingClientRect().right - days))
+    })
+  await expect.poll(emptySpace).toBe(0)
+})

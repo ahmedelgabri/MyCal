@@ -743,6 +743,14 @@
   pointer-events: none;
 }
 
+/*
+ * The line ends with the drawn days. Past them it would be empty space that a scroll the browser makes by
+ * itself can stop in, with no day in view.
+ */
+[data-pan-x][data-pan-y] > :first-child {
+  overflow-x: clip;
+}
+
 /* The days after today are drawn after it, and would lie over its line. */
 [role='cell']:has(.nt-now-line) {
   z-index: 5 !important;
