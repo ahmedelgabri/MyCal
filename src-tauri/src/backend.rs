@@ -9,6 +9,8 @@ mod search;
 mod sync;
 mod updates;
 
+pub use search::rank;
+
 use crate::{
     commands::{self, Request},
     eventkit::Helper,
