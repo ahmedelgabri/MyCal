@@ -1,6 +1,7 @@
 use crate::{blocks::Key, is_reply, list, text, time, Range};
 use anyhow::{ensure, Result};
-use rusqlite::{params, Connection, OptionalExtension, Params, Row};
+use rusqlite::{params, Connection, OptionalExtension, Params};
+use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
@@ -10,6 +11,7 @@ use std::{
 /// The connection is private, so that all SQL is in this file, where a test checks it against the schema.
 pub struct Store(Connection);
 
+#[derive(Deserialize)]
 pub struct Feed {
     pub source_id: String,
     pub title: String,
@@ -75,15 +77,17 @@ impl Store {
         Ok(())
     }
 
-    fn all<T>(
-        &self,
-        sql: &str,
-        args: impl Params,
-        read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
-    ) -> Result<Vec<T>> {
+    fn all<T: DeserializeOwned>(&self, sql: &str, args: impl Params) -> Result<Vec<T>> {
         let mut statement = self.0.prepare(sql)?;
-        let rows = statement.query_map(args, read)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let rows = serde_rusqlite::from_rows(statement.query(args)?);
+        rows.map(|row| {
+            row.map_err(|error| match error {
+                // The callers tell a failed database from other errors by this type.
+                serde_rusqlite::Error::Rusqlite(error) => error.into(),
+                error => error.into(),
+            })
+        })
+        .collect()
     }
 
     fn exists(&self, sql: &str, args: impl Params) -> Result<bool> {
@@ -99,7 +103,7 @@ impl Store {
             .optional()?)
     }
 
-    pub fn json_setting<T: serde::de::DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
+    pub fn json_setting<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
         Ok(self
             .setting(key)?
             .and_then(|data| match serde_json::from_str(&data) {
@@ -530,11 +534,13 @@ impl Store {
 
     /// Each change waiting to be sent, as stored: it can be unreadable.
     pub(crate) fn pending_rows(&self) -> Result<Vec<(i64, Vec<u8>)>> {
-        self.all(
-            "SELECT key,data FROM pending_writes ORDER BY key",
-            [],
-            |row| Ok((row.get(0)?, row.get_ref(1)?.as_bytes()?.to_vec())),
-        )
+        let mut statement = self
+            .0
+            .prepare("SELECT key,data FROM pending_writes ORDER BY key")?;
+        let rows = statement.query_map([], |row| {
+            Ok((row.get(0)?, row.get_ref(1)?.as_bytes()?.to_vec()))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub(crate) fn add_pending(&self, data: &str) -> Result<i64> {
@@ -584,7 +590,6 @@ impl Store {
         self.all(
             "SELECT email, MAX(name) FROM contacts GROUP BY email ORDER BY MAX(name), email",
             [],
-            |row| row.try_into(),
         )
     }
 
@@ -598,7 +603,6 @@ impl Store {
              ORDER BY (instr(lower(MAX(name)),lower(?1))=1 OR instr(lower(email),lower(?1))=1) DESC,
                       MAX(name)='', MAX(name), email LIMIT ?2",
             params![query, limit as i64],
-            |row| row.try_into(),
         )
     }
 
@@ -609,16 +613,14 @@ impl Store {
                    AND instr(lower(place),lower(?1))
              GROUP BY place ORDER BY instr(lower(place),lower(?1))=1 DESC, COUNT(*) DESC, place LIMIT ?2",
             params![query, limit as i64],
-            |row| row.get(0),
         )
     }
 
     /// The accounts whose contacts were fetched at or before a time, with that time.
     pub fn contacts_due(&self, before: i64) -> Result<HashMap<String, i64>> {
-        let due = self.all(
+        let due: Vec<(String, i64)> = self.all(
             "SELECT account_id, fetched_at FROM contact_access WHERE fetched_at<=?",
             [before],
-            |row| row.try_into(),
         )?;
         Ok(due.into_iter().collect())
     }
@@ -658,14 +660,6 @@ impl Store {
         self.all(
             "SELECT source_id,title,color,secret_url FROM feeds ORDER BY rowid",
             [],
-            |row| {
-                Ok(Feed {
-                    source_id: row.get(0)?,
-                    title: row.get(1)?,
-                    color: row.get(2)?,
-                    secret_url: row.get(3)?,
-                })
-            },
         )
     }
 
@@ -674,7 +668,6 @@ impl Store {
         self.all(
             "SELECT source_id,secret_url FROM feeds WHERE fetched_at<?",
             [before],
-            |row| row.try_into(),
         )
     }
 
@@ -761,16 +754,9 @@ impl Store {
     }
 
     fn by_key(&self, sql: &str) -> Result<HashMap<Key, Value>> {
-        let records = self.all(sql, [], |row| {
-            let key = Key {
-                source_id: row.get(0)?,
-                id: row.get(1)?,
-            };
-            Ok((key, row.get::<_, String>(2)?))
-        })?;
-        records
+        self.all::<(String, String, String)>(sql, [])?
             .into_iter()
-            .map(|(key, data)| Ok((key, serde_json::from_str(&data)?)))
+            .map(|(source_id, id, data)| Ok((Key { source_id, id }, serde_json::from_str(&data)?)))
             .collect()
     }
 
@@ -783,14 +769,14 @@ impl Store {
     }
 
     pub fn tagged_events(&self) -> Result<Vec<Value>> {
-        self.all(
+        let events: Vec<String> = self.all(
             "SELECT data FROM events WHERE json_extract(data,'$.tag') IS NOT NULL",
             [],
-            |row| row.get::<_, String>(0),
-        )?
-        .iter()
-        .map(|data| Ok(serde_json::from_str(data)?))
-        .collect()
+        )?;
+        events
+            .iter()
+            .map(|data| Ok(serde_json::from_str(data)?))
+            .collect()
     }
 
     pub fn save_block_seen(&self, key: &Key, record: &Value) -> Result<()> {

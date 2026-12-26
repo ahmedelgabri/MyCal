@@ -2532,6 +2532,7 @@ dependencies = [
  "security-framework",
  "serde",
  "serde_json",
+ "serde_rusqlite",
  "sha1",
  "sha2",
  "tauri",
@@ -3764,6 +3765,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "serde_rusqlite"
+version = "0.43.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44f51ff08953caf83bbd0d9be7ee58d41f1d1adc19a2e84c43f83ca50258571e"
+dependencies = [
+ "rusqlite",
+ "serde_core",
 ]
 
 [[package]]
