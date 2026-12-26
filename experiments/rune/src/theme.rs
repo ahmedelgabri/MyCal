@@ -402,6 +402,15 @@ impl Theme {
         }
     }
 
+    /// The typeface of a code to type somewhere else.
+    pub const fn code(&self) -> TextStyle {
+        TextStyle {
+            family: Family::Named("Menlo"),
+            features: "",
+            ..self.lined(12.0, 400.0, 16.0)
+        }
+    }
+
     /// The typeface of headings and of the days.
     pub const fn display(&self, size: f32) -> TextStyle {
         TextStyle {

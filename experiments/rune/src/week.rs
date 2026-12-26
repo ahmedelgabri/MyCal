@@ -103,6 +103,7 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
         m.hour.to_bits(),
         m.axis.to_bits(),
         s.grid.columns(),
+        s.marked(),
     );
     let total = m.x(s.grid.total());
     let days = el()
@@ -115,11 +116,14 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
                 m.day.to_bits(),
                 m.hour.to_bits(),
                 m.head.to_bits(),
+                s.marked(),
             );
             memo(format!("day-{column}"), version, || {
                 day_column(s, t, &m, column)
             })
             .absolute(m.x(column), m.midnight())
+            // The ring and the shadow of the open event go over the days beside it.
+            .paint_order(i16::from(s.has_open(s.grid.date(column))))
         }));
     let content = el()
         .size(total, m.height())
@@ -482,7 +486,7 @@ fn timed_cards(s: &State, t: &Theme, m: &Measures, day: NaiveDate) -> Vec<El> {
             let shift = above as f32 * STACK_STEP;
             let event = &s.grid.events[*event];
             let card = cards::timed(s, t, entry, event, (width - shift, height), m.tight);
-            drawn.push(cards::live(card, event, day).absolute(left + x + shift, top));
+            drawn.push(cards::live(s, card, event, day).absolute(left + x + shift, top));
         }
     }
     drawn
@@ -561,8 +565,9 @@ fn all_day_cards(s: &State, t: &Theme, m: &Measures) -> Vec<El> {
         let (starts, ends) = (piece.start == bar.start, piece.end == bar.end);
         let width = (piece.end - piece.start) as f32 * m.day - if ends { end } else { 1.0 };
         let entry = all.entries[piece.bar];
+        let day = s.grid.date(first + piece.start as i32);
         let card = cards::bar(s, t, entry, width, m.tight, (starts, ends));
-        cards::live(card, s.grid.event(entry), piece.start)
+        cards::live(s, card, s.grid.event(entry), day)
             .absolute(m.x(first + piece.start as i32) + 1.0, HEAD + over + top)
     });
     let links = (0..s.grid.columns().len()).filter_map(|day| {

@@ -126,9 +126,31 @@ pub fn of(event: &Event) -> Option<Meeting> {
     })
 }
 
-/// Text with its web links: the text, and the address of a part that is one. Only http and https: the
-/// text comes from other people.
-pub fn linked(text: &str) -> Vec<(&str, bool)> {
+/// A piece of a text, with the address it opens if it is a link.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    pub text: String,
+    pub url: Option<String>,
+}
+
+impl Part {
+    pub fn link(text: impl Into<String>, url: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            url: Some(url.into()),
+        }
+    }
+
+    fn plain(text: &str) -> Self {
+        Self {
+            text: text.into(),
+            url: None,
+        }
+    }
+}
+
+/// Text with its web links. Only http and https: the text comes from other people.
+pub fn linked(text: &str) -> Vec<Part> {
     static LINK: LazyLock<Regex> = LazyLock::new(|| regex(r#"\bhttps?://[^\s<>"']+"#));
     let mut parts = vec![];
     let mut at = 0;
@@ -141,41 +163,149 @@ pub fn linked(text: &str) -> Vec<(&str, bool)> {
             url = url[..url.len() - 1].trim_end_matches(['.', ',', ';', ':', '!', '?']);
         }
         if found.start() > at {
-            parts.push((&text[at..found.start()], false));
+            parts.push(Part::plain(&text[at..found.start()]));
         }
-        parts.push((url, true));
+        parts.push(Part::link(url, url));
         at = found.start() + url.len();
     }
     if at < text.len() {
-        parts.push((&text[at..], false));
+        parts.push(Part::plain(&text[at..]));
     }
     parts
 }
 
-/// A description from Google can be HTML: the words of it, with its line breaks.
-pub fn plain(description: &str) -> String {
-    static BREAK: LazyLock<Regex> =
-        LazyLock::new(|| regex(r"(?i)<br\s*/?>|</(?:p|div|li|h\d|tr)>"));
-    static ITEM: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)<li[^>]*>"));
-    static TAG: LazyLock<Regex> = LazyLock::new(|| regex(r"</?[a-zA-Z][^>]*>"));
-    if !TAG.is_match(description) && !description.contains('&') {
-        return description.trim().to_owned();
-    }
-    let text = BREAK.replace_all(description, "\n");
-    let text = ITEM.replace_all(&text, "• ");
-    let text = TAG.replace_all(&text, "");
-    let named = [
-        ("&nbsp;", " "),
-        ("&lt;", "<"),
-        ("&gt;", ">"),
-        ("&quot;", "\""),
-        ("&#39;", "'"),
-        ("&amp;", "&"),
+/// The characters that HTML writes with a name or a number.
+fn decoded(text: &str) -> String {
+    static ENTITY: LazyLock<Regex> =
+        LazyLock::new(|| regex(r"&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z]+));"));
+    const NAMED: [(&str, &str); 20] = [
+        ("nbsp", "\u{a0}"),
+        ("lt", "<"),
+        ("gt", ">"),
+        ("quot", "\""),
+        ("apos", "'"),
+        ("amp", "&"),
+        ("ndash", "–"),
+        ("mdash", "—"),
+        ("hellip", "…"),
+        ("lsquo", "‘"),
+        ("rsquo", "’"),
+        ("ldquo", "“"),
+        ("rdquo", "”"),
+        ("laquo", "«"),
+        ("raquo", "»"),
+        ("bull", "•"),
+        ("middot", "·"),
+        ("euro", "€"),
+        ("copy", "©"),
+        ("reg", "®"),
     ];
-    let text = named
-        .iter()
-        .fold(text.into_owned(), |text, (from, to)| text.replace(from, to));
-    text.trim().to_owned()
+    ENTITY
+        .replace_all(text, |found: &regex::Captures| {
+            let number = |at: usize, radix| {
+                let digits = found.get(at)?.as_str();
+                char::from_u32(u32::from_str_radix(digits, radix).ok()?).map(String::from)
+            };
+            let named = || {
+                let name = found.get(3)?.as_str();
+                let (_, text) = NAMED.iter().find(|(known, _)| *known == name)?;
+                Some((*text).to_owned())
+            };
+            number(1, 10)
+                .or_else(|| number(2, 16))
+                .or_else(named)
+                .unwrap_or_else(|| found[0].to_owned())
+        })
+        .into_owned()
+}
+
+/// Reads HTML from start to end.
+#[derive(Default)]
+struct Reader {
+    parts: Vec<Part>,
+    /// The link that the text is in.
+    link: Option<Part>,
+    /// The element whose content is no text to read, such as a style sheet.
+    skipped: Option<String>,
+}
+
+impl Reader {
+    fn text(&mut self, text: &str) {
+        if self.skipped.is_some() || text.is_empty() {
+            return;
+        }
+        let text = decoded(text);
+        match &mut self.link {
+            Some(link) => link.text.push_str(&text),
+            None => self.parts.extend(linked(&text)),
+        }
+    }
+
+    fn end_link(&mut self) {
+        if let Some(Part { text, url }) = self.link.take() {
+            let shown = match text.trim() {
+                "" => url.clone().unwrap_or_default(),
+                text => text.to_owned(),
+            };
+            self.parts.push(Part { text: shown, url });
+        }
+    }
+
+    fn tag(&mut self, name: String, closes: bool, rest: &str) {
+        static HREF: LazyLock<Regex> =
+            LazyLock::new(|| regex(r#"(?i)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#));
+        static SAFE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)^(?:https?|mailto):"));
+        if let Some(outer) = &self.skipped {
+            if closes && *outer == name {
+                self.skipped = None;
+            }
+        } else if !closes && ["style", "script", "noscript", "template"].contains(&name.as_str()) {
+            self.skipped = Some(name);
+        } else if name == "a" {
+            self.end_link();
+            let href = HREF.captures(rest).filter(|_| !closes).map(|found| {
+                let value = (1..=3).find_map(|at| found.get(at));
+                decoded(value.map_or("", |value| value.as_str()))
+            });
+            self.link = href
+                .filter(|href| SAFE.is_match(href))
+                .map(|href| Part::link("", href));
+        }
+    }
+}
+
+/// The text of a description from Google, which is HTML from other people: its words and line breaks,
+/// and its links if they go to the web or to a mail address.
+pub fn html(description: &str) -> Vec<Part> {
+    static BREAK: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)<br\s*/?>|</(?:p|div|li)>"));
+    static TAG: LazyLock<Regex> =
+        LazyLock::new(|| regex(r"(?s)<!--.*?-->|<(/?)([a-zA-Z][a-zA-Z0-9]*)([^>]*)>"));
+    static BLANK: LazyLock<Regex> = LazyLock::new(|| regex(r"\n{3,}"));
+    let description = BREAK.replace_all(description, "\n");
+    let mut reader = Reader::default();
+    let mut at = 0;
+    for tag in TAG.captures_iter(&description) {
+        let whole = tag.get(0).expect("a match");
+        reader.text(&description[at..whole.start()]);
+        at = whole.end();
+        if let Some(name) = tag.get(2) {
+            reader.tag(name.as_str().to_lowercase(), &tag[1] == "/", &tag[3]);
+        }
+    }
+    reader.text(&description[at..]);
+    reader.end_link();
+    let mut parts = reader.parts;
+    for part in parts.iter_mut().filter(|part| part.url.is_none()) {
+        part.text = BLANK.replace_all(&part.text, "\n\n").into_owned();
+    }
+    if let Some(first) = parts.first_mut().filter(|part| part.url.is_none()) {
+        first.text = first.text.trim_start().to_owned();
+    }
+    if let Some(last) = parts.last_mut().filter(|part| part.url.is_none()) {
+        last.text.truncate(last.text.trim_end().len());
+    }
+    parts.retain(|part| !part.text.is_empty());
+    parts
 }
 
 #[cfg(test)]
@@ -220,19 +350,42 @@ mod tests {
     #[test]
     fn links_end_where_the_address_ends() {
         let parts = linked("See https://example.com/a_(b). Then (http://x.org/).");
+        let link = |url: &str| Part::link(url, url);
         assert_eq!(
             parts,
             [
-                ("See ", false),
-                ("https://example.com/a_(b)", true),
-                (". Then (", false),
-                ("http://x.org/", true),
-                (").", false)
+                Part::plain("See "),
+                link("https://example.com/a_(b)"),
+                Part::plain(". Then ("),
+                link("http://x.org/"),
+                Part::plain(")."),
             ]
         );
+    }
+
+    #[test]
+    fn a_description_keeps_its_words_and_safe_links() {
+        let read = |description: &str| {
+            let parts = html(description).into_iter();
+            parts
+                .map(|part| (part.text, part.url.unwrap_or_default()))
+                .collect::<Vec<_>>()
+        };
+        let own = |text: &str, url: &str| (text.to_owned(), url.to_owned());
         assert_eq!(
-            plain("<p>One &amp; two</p><ul><li>Three</li></ul>"),
-            "One & two\n• Three"
+            read(
+                "<style>p{}</style><p>One &amp; <a href=\"https://a.org/?x=1&amp;y=2\"> two </a></p>"
+            ),
+            [own("One & ", ""), own("two", "https://a.org/?x=1&y=2")]
+        );
+        assert_eq!(
+            read("<a href='javascript:x()'>No</a><br><br><br><br>https://b.org."),
+            [
+                own("No", ""),
+                own("\n\n", ""),
+                own("https://b.org", "https://b.org"),
+                own(".", "")
+            ]
         );
     }
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Gets Rune at the revision of this experiment and changes where it puts letters: on the quarter
-# pixels of Chromium, not on the wider steps of CoreGraphics. Then text matches MyCal pixel by pixel.
+# Gets Rune at the revision of this experiment and changes how it draws text, so that it matches MyCal
+# pixel by pixel: letters stand on the quarter pixels of Chromium, not on the wider steps of
+# CoreGraphics, and the line under a link leaves room for the letters that reach through it.
 set -euo pipefail
 cd "$(dirname "$0")"
 revision=fe9b5cfd5409a32d66958d3ecad4645197ae2c75

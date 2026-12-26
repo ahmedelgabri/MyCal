@@ -82,6 +82,8 @@ thin! {
     AT_OFFICE, "1.4" = r#"<path d="M3 13.5V3h7v10.5M10 6.5h3v7M5 5h1M7.5 5h1M5 7.5h1M7.5 7.5h1M5 10h1M7.5 10h1M2 13.5h12"/>"#;
     AT_HOME, "1.4" = r#"<path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5"/>"#;
     DECLINED, "2.2" = r#"<path d="m4 4 8 8M12 4l-8 8"/>"#;
+    SAID_YES, "2.4" = r#"<path d="m3.5 8.5 3 3 6-7"/>"#;
+    SAID_NO, "2.4" = r#"<path d="m4 4 8 8M12 4l-8 8"/>"#;
     ADD, "1.6" = r#"<path d="M8 3v10M3 8h10"/>"#;
 }
 

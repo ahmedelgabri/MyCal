@@ -589,7 +589,7 @@ pub fn up_next(s: &State, t: &Theme, bar: Option<f32>) -> Option<El> {
         t,
         "up-next",
         format!("{} · {hours}", event.title),
-        move |s, _| s.open_event(&key),
+        move |s, tx| s.open_event(&key, tx),
     );
     let about = if let Some(width) = bar {
         let title = text(event.title.clone())
@@ -656,7 +656,7 @@ pub fn up_next(s: &State, t: &Theme, bar: Option<f32>) -> Option<El> {
             "Join",
             Look::Primary,
             true,
-            move |s, _| s.open_url(&meeting.url),
+            move |s, tx| s.open_url(&meeting.url, tx),
         ));
     }
     if s.can_block(event) {

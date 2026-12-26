@@ -12,6 +12,7 @@ use crate::actions::Waiting;
 use crate::api::{Bridge, Change};
 use crate::ask::Ask;
 use crate::dates;
+use crate::details::Details;
 use crate::grid::{Grid, View};
 use crate::kit::Point;
 use crate::menu::{Act, Menu};
@@ -79,6 +80,9 @@ pub struct State {
     pub toast: Option<Toast>,
     pub menu: Option<Menu>,
     pub more: Option<More>,
+    pub details: Option<Details>,
+    /// The event whose details open as soon as it is drawn.
+    pub wanted: Option<String>,
     /// What the window asks, the last one on top.
     pub asks: Vec<Ask>,
     /// The delete that can still be undone.
@@ -122,6 +126,8 @@ impl State {
             toast: None,
             menu: None,
             more: None,
+            details: None,
+            wanted: None,
             asks: vec![],
             waiting: None,
             due: vec![],
@@ -268,9 +274,11 @@ impl State {
         }
     }
 
-    pub fn copy(&mut self, text: String, _: &mut Tx) {
+    /// Puts a text on the clipboard. What copies it says so for a moment.
+    pub fn copy(&mut self, text: String, tx: &mut Tx) {
         self.tell("copyText", [text.as_str().into()]);
         self.copied = Some(text);
+        self.after(1500, "copied", |s, _| s.copied = None, tx);
     }
 
     pub fn dark(&self, system: bool) -> bool {
@@ -347,6 +355,18 @@ impl State {
             width,
             height - crate::topbar::HEIGHT - self.next_bar_height(),
         )
+    }
+
+    /// Where the calendar is in the window.
+    pub fn calendar_place(&self) -> [f32; 4] {
+        let ((width, height), inset) = (self.calendar_size(), self.theme(false).main_inset);
+        let side = self.sidebar_width();
+        let left = if self.right() || side == 0.0 {
+            inset
+        } else {
+            side
+        };
+        [left, self.window.1 - inset - height, width, height]
     }
 
     /// Puts the first day in view at the left edge, at half past seven at first. The days have another
@@ -500,12 +520,10 @@ impl State {
         if event.working_location.is_some() {
             let rows = Self::place_menu(event);
             self.open_menu_here(rows, point.unwrap_or((at[0], at[1] + at[3])));
+        } else {
+            self.open_details(event.clone(), at, event.editable);
         }
     }
-
-    pub fn open_event(&mut self, _: &str) {}
-
-    pub fn open_url(&mut self, _: &str) {}
 
     /// Whether MyCal can hold the time of this event on another calendar.
     pub fn can_block(&self, event: &Event) -> bool {
