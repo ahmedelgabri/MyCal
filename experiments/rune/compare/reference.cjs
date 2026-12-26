@@ -27,12 +27,13 @@ function prepare({ stored, answers, now }) {
   for (const [key, value] of Object.entries(stored)) {
     localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value))
   }
+  window.told = {}
   window.calendarBridge = new Proxy(
     {},
     {
       get: (_, name) =>
         name.startsWith('on')
-          ? () => {}
+          ? (listener) => (window.told[name] = listener)
           : async (...args) => {
               const value = answers[name]
               // Some requests take long, or fail.
@@ -167,6 +168,10 @@ async function draw({ name, data, dark, size, steps, stored, answers: own, witho
         await pause(100)
       }
       done.push({ ...step, x: step.drag[0], y: step.drag[1] })
+    } else if (step.wheel) {
+      const [x, y] = step.wheel
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: step.by })
+      done.push({ ...step, x, y })
     } else if (target) {
       const at = await ask(`(${place})(${JSON.stringify(target)})`)
       if (!at) throw new Error(`${name}: no ${target} in the window`)
@@ -181,6 +186,9 @@ async function draw({ name, data, dark, size, steps, stored, answers: own, witho
       window.webContents.sendInputEvent({ type: 'keyDown', keyCode: step.key, modifiers: step.mods ?? [] })
       window.webContents.sendInputEvent({ type: 'char', keyCode: step.key, modifiers: step.mods ?? [] })
       window.webContents.sendInputEvent({ type: 'keyUp', keyCode: step.key, modifiers: step.mods ?? [] })
+      done.push(step)
+    } else if (step.menu) {
+      await ask(`window.told.${step.menu}()`)
       done.push(step)
     } else if (step.type) {
       await send('Input.insertText', { text: step.type })

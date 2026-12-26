@@ -122,8 +122,9 @@ export const answers = (events) => ({
   macCalendars: { access: 'unsupported', calendars: [] },
   heldBlocks: { count: 0, batch: '' },
   appVersion: '0.5.1',
+  setAutomaticUpdates: true,
   googleClient: { source: 'built-in', clientId: '' },
-  commandLine: { installed: false, path: '', onPath: false },
+  commandLine: { state: 'unavailable', dir: '' },
   takeEventToShow: null,
   takeOpenedLink: null,
   takeImportFile: null,
@@ -153,7 +154,8 @@ export const ZONE = process.env.TZ
 
 /**
  * One picture of the window each. `steps` are done after the start: `click`, `right` and `hover` name an
- * element by a CSS selector, by its text after `text=`, or after `menu=` for one in a menu, or by its place; `key` is a key, `type` is text to type.
+ * element by a CSS selector, by its text after `text=`, or after `menu=` for one in a menu, or by its place; `key` is a key, `type` is text to type,
+ * and `menu` is what the menu bar of the app sends.
  * An answer `{ $waits: true }` never comes, and `{ $error: 'text' }` is a request that failed. `without` is what MyCal Rune leaves out.
  * `kept` is what the window has kept from before, and `answers` are answers that only this picture has.
  * `down` presses there and `drag` moves on to a place; the picture shows the drag before its end.
@@ -240,6 +242,13 @@ const first = (name, { steps = [], answers = {}, ...more } = {}) =>
   })
 const ADDED = [...LINK, { click: 'text=Add calendar' }]
 const ON = { click: 'text=Continue' }
+
+const SETTINGS = { menu: 'onOpenSettings' }
+const tab = (name) => ({ click: `[role=tab]:nth-of-type(${['General', 'Calendar', 'Events', 'Appearance', 'Layout', 'Notifications', 'Accounts', 'Shortcuts', 'About'].indexOf(name) + 1})` })
+/** A section of Settings. */
+const settings = (name, section, { steps = [], ...more } = {}) => shot(`settings-${name}`, { without: NO_MAC, steps: [SETTINGS, ...(section === 'General' ? [] : [tab(section)]), ...steps], ...more })
+const COMMANDS = { menu: 'onOpenCommandMenu' }
+const commands = (name, { typed = [], ...more } = {}) => shot(`commands-${name}`, { steps: [COMMANDS, ...typed.map((step) => (typeof step === 'string' ? { type: step } : step))], ...more })
 
 export const SHOTS = [
   ...THEMES.flatMap((theme) =>
@@ -384,6 +393,42 @@ export const SHOTS = [
   first('settings-dark', { dark: true, settings: { theme: 'dial' }, steps: [...ADDED, ON] }),
   first('tips', { settings: { theme: 'pebble' }, steps: [...ADDED, ON, ON] }),
   first('tips-dark', { dark: true, steps: [...ADDED, ON, ON] }),
+  shot('settings-opened', { steps: [SETTINGS] }),
+  settings('general-dark', 'General', { dark: true, settings: { theme: 'pebble' } }),
+  settings('general-list', 'General', { settings: { theme: 'dial' }, steps: [{ click: '[aria-label="Days in the menu"]' }] }),
+  settings('general-command', 'General', { settings: { theme: 'daylight' }, answers: { commandLine: { state: 'none', dir: '/usr/local/bin' } } }),
+  settings('general-installed', 'General', { dark: true, answers: { commandLine: { state: 'installed', dir: '/usr/local/bin' } } }),
+  settings('calendar', 'Calendar'),
+  settings('calendar-dark', 'Calendar', { dark: true, settings: { theme: 'daylight', use24Hour: false } }),
+  settings('calendar-pebble', 'Calendar', { settings: { theme: 'pebble' } }),
+  settings('events', 'Events', { settings: { theme: 'dial' } }),
+  settings('events-dark', 'Events', { dark: true }),
+  settings('appearance', 'Appearance'),
+  settings('appearance-dark', 'Appearance', { dark: true, settings: { theme: 'pebble' } }),
+  settings('appearance-daylight', 'Appearance', { settings: { theme: 'daylight' } }),
+  settings('appearance-dial', 'Appearance', { dark: true, settings: { theme: 'dial', appIcon: 'pebble' } }),
+  settings('refused', 'Appearance', { settings: { theme: 'daylight' }, steps: [{ wheel: [700, 400], by: 400 }, { click: '[name=realSun]' }], answers: { macPlace: { access: 'denied' } } }),
+  settings('layout', 'Layout', { settings: { theme: 'pebble' } }),
+  settings('layout-dark', 'Layout', { dark: true }),
+  settings('notifications', 'Notifications', { settings: { theme: 'daylight' } }),
+  settings('accounts', 'Accounts', { answers: { googleClient: { source: 'saved', clientId: '482193.apps.googleusercontent.com' } } }),
+  settings('accounts-dark', 'Accounts', { dark: true, settings: { theme: 'dial' }, answers: { googleClient: { source: 'none', clientId: '' }, listAccounts: { accounts: [], errors: [] } } }),
+  settings('shortcuts', 'Shortcuts'),
+  settings('shortcuts-dark', 'Shortcuts', { dark: true, settings: { theme: 'pebble', shortcuts: { next: '' } }, steps: [{ click: '[name=shortcut-today]' }] }),
+  settings('about', 'About', { settings: { theme: 'daylight' } }),
+  settings('about-dark', 'About', { dark: true, settings: { theme: 'dial' }, steps: [{ click: 'text=Copy debug info' }] }),
+  settings('google', 'Accounts', { steps: [{ click: '[name=googleProject]' }], answers: { googleClient: { source: 'saved', clientId: '482193.apps.googleusercontent.com' } } }),
+  settings('google-dark', 'Accounts', { dark: true, settings: { theme: 'pebble' }, steps: [{ click: '[name=googleProject]' }, { click: 'text=Save and sign in' }], answers: { googleClient: { source: 'none', clientId: '' }, saveGoogleClient: { $error: 'Enter both the client ID and the secret.' } } }),
+  commands('empty'),
+  commands('empty-dark', { dark: true, settings: { theme: 'daylight' } }),
+  commands('date', { typed: ['next friday'], settings: { theme: 'pebble' } }),
+  commands('settings', { typed: ['week'], settings: { theme: 'dial' } }),
+  commands('people', { typed: ['jo'], dark: true, answers: { searchPeople: [{ email: 'jonas@studio.example', name: 'Jonas Berg' }] } }),
+  commands('events', { typed: ['demo'], answers: { searchEvents: [event('Friday demo', '2026-11-20T15:00:00Z', '2026-11-20T15:45:00Z'), event('Demo day', '2026-12-01', '2026-12-02', { sourceId: 'google:lena/offsites' })] } }),
+  commands('address', { typed: ['ada@studio.example'], settings: { theme: 'daylight' } }),
+  commands('nothing', { typed: ['zzzz'], dark: true, settings: { theme: 'dial' } }),
+  commands('step', { typed: ['theme', { key: 'Down' }, { key: 'Enter' }] }),
+  commands('step-dark', { typed: ['week starts', { key: 'Enter' }], dark: true, settings: { theme: 'pebble' } }),
   shot('drag', { steps: [{ down: [690, 385] }, { drag: [566, 470] }] }),
   shot('drag-dark', { dark: true, settings: { theme: 'dial' }, steps: [{ down: [690, 385] }, { drag: [840, 330] }] }),
   shot('drag-end', { settings: { theme: 'daylight' }, steps: [{ down: [690, 412] }, { drag: [690, 470] }] }),
