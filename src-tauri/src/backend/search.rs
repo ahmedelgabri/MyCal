@@ -1,7 +1,6 @@
 use super::*;
 use icu_normalizer::DecomposingNormalizer;
 use regex::Regex;
-use rusqlite::params;
 use std::{sync::LazyLock, time::Instant};
 
 const MAX_SUGGESTIONS: usize = 8;
@@ -215,18 +214,6 @@ fn saved_people(people: &[Value]) -> Result<String> {
     Ok(serde_json::to_string(&saved)?)
 }
 
-fn store_people(db: &Store, people: &[Value], removed: Option<&str>) -> Result<()> {
-    let tx = db.0.unchecked_transaction()?;
-    db.save_setting("people", &saved_people(people)?)?;
-    if let Some(source) = removed {
-        for table in ["events", "sync_tokens", "held"] {
-            tx.execute(&format!("DELETE FROM {table} WHERE source_id=?"), [source])?;
-        }
-    }
-    tx.commit()?;
-    Ok(())
-}
-
 fn availability(answer: &Value, id: &str) -> Option<bool> {
     let slot = &answer[id];
     (slot.is_object() && items(&slot["errors"]).is_empty()).then(|| items(&slot["busy"]).is_empty())
@@ -236,38 +223,23 @@ fn refused(error: &anyhow::Error) -> bool {
     matches!(network::status(error), Some(403 | 404))
 }
 
-fn contact(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
-    let email: String = row.get(0)?;
-    let name: String = row.get(1)?;
-    Ok(if name.is_empty() {
+fn contact((email, name): (String, String)) -> Value {
+    if name.is_empty() {
         json!({"email":email})
     } else {
         json!({"email":email,"name":name})
-    })
+    }
 }
 
-// instr(lower(...)) gives SQLite's ASCII case-insensitive substring match
-// without interpreting user-entered %, _ or backslash as LIKE syntax.
 fn contacts(db: &Store, query: &str) -> Result<Vec<Value>> {
-    let mut statement = db.0.prepare(
-        "SELECT email, MAX(name) FROM contacts
-         WHERE instr(lower(email),lower(?1)) OR instr(lower(name),lower(?1))
-         GROUP BY email
-         ORDER BY (instr(lower(MAX(name)),lower(?1))=1 OR instr(lower(email),lower(?1))=1) DESC,
-                  MAX(name)='', MAX(name), email LIMIT ?2",
-    )?;
-    let rows = statement.query_map(params![query, MAX_SUGGESTIONS as i64], contact)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    let found = db.suggest_contacts(query, MAX_SUGGESTIONS)?;
+    Ok(found.into_iter().map(contact).collect())
 }
 
 fn matching_people(db: &Store, typed: &str) -> Result<Vec<Value>> {
     let query = fold(typed);
-    let mut statement = db.0.prepare(
-        "SELECT email, MAX(name) FROM contacts GROUP BY email ORDER BY MAX(name), email",
-    )?;
     let mut found = vec![];
-    for row in statement.query_map([], contact)? {
-        let person = row?;
+    for person in db.contacts()?.into_iter().map(contact) {
         let email = text(&person, "email");
         let fields = SearchText {
             name: fold(person["name"].as_str().unwrap_or(email)),
@@ -286,16 +258,11 @@ fn matching_people(db: &Store, typed: &str) -> Result<Vec<Value>> {
 }
 
 fn past_places(db: &Store, query: &str) -> Result<Vec<Value>> {
-    let mut statement = db.0.prepare(
-        "SELECT trim(json_extract(data,'$.location')) AS place FROM events
-         WHERE json_extract(data,'$.location') IS NOT NULL AND place != '' AND place NOT LIKE 'http%'
-               AND instr(lower(place),lower(?1))
-         GROUP BY place ORDER BY instr(lower(place),lower(?1))=1 DESC, COUNT(*) DESC, place LIMIT ?2",
-    )?;
-    let rows = statement.query_map(params![query, MAX_SUGGESTIONS as i64], |row| {
-        Ok(json!({"name":row.get::<_,String>(0)?,"from":"past"}))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    let places = db.suggest_places(query, MAX_SUGGESTIONS)?;
+    Ok(places
+        .into_iter()
+        .map(|name| json!({"name":name,"from":"past"}))
+        .collect())
 }
 
 fn add_map_places(found: &mut Vec<Value>, places: &Value) {
@@ -317,30 +284,20 @@ fn add_map_places(found: &mut Vec<Value>, places: &Value) {
 
 impl Backend {
     pub(super) async fn refresh_contacts(&self) -> Result<()> {
-        let due = {
-            let db = self.db();
-            let mut query = db.0.prepare(
-                "SELECT account_id, fetched_at FROM contact_access WHERE fetched_at <= ?",
-            )?;
-            let rows = query.query_map([now() - DAY_MS], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-            })?;
-            rows.collect::<rusqlite::Result<HashMap<_, _>>>()?
-        };
+        let due = self.db().contacts_due(now() - DAY_MS)?;
         if due.is_empty() {
             return Ok(());
         }
         for account in self.google_accounts()? {
             let id = &account.id;
-            let Some(fetched) = due.get(id) else { continue };
+            let Some(&fetched) = due.get(id) else {
+                continue;
+            };
             let result = async {
                 let contacts = self.google.contacts(id).await?;
                 // Revoking access or reconnecting during the fetch supersedes this result.
                 let db = self.db();
-                if db.exists(
-                    "contact_access WHERE account_id=? AND fetched_at=?",
-                    params![id, fetched],
-                )? {
+                if db.contacts_fetched_at(id, fetched)? {
                     Self::save_contacts(&db, id, Some(contacts))?;
                 }
                 Ok::<_, anyhow::Error>(())
@@ -354,7 +311,7 @@ impl Backend {
     }
 
     pub(super) fn retry_contacts(db: &Store, id: &str) -> Result<()> {
-        Self::replace_contacts(db, id, Some(HashMap::new()), 0)
+        db.replace_contacts(id, Some(HashMap::new()), 0)
     }
 
     pub(super) fn save_contacts(
@@ -362,27 +319,7 @@ impl Backend {
         id: &str,
         contacts: Option<HashMap<String, String>>,
     ) -> Result<()> {
-        Self::replace_contacts(db, id, contacts, now())
-    }
-
-    fn replace_contacts(
-        db: &Store,
-        id: &str,
-        contacts: Option<HashMap<String, String>>,
-        at: i64,
-    ) -> Result<()> {
-        let tx = db.0.unchecked_transaction()?;
-        tx.execute("DELETE FROM contacts WHERE account_id=?", [id])?;
-        tx.execute("DELETE FROM contact_access WHERE account_id=?", [id])?;
-        if let Some(list) = contacts {
-            let mut insert = tx.prepare("INSERT INTO contacts VALUES(?,?,?)")?;
-            for (email, name) in list {
-                insert.execute([id, &email, &name])?;
-            }
-            tx.execute("INSERT INTO contact_access VALUES(?,?)", params![id, at])?;
-        }
-        tx.commit()?;
-        Ok(())
+        db.replace_contacts(id, contacts, now())
     }
 
     pub(super) fn save_people(&self) -> Result<()> {
@@ -392,9 +329,7 @@ impl Backend {
 
     // Called with the sync lock held; a first lookup may precede the sidebar's list.
     async fn google_sources(&self, account: &str) -> Result<Vec<Value>> {
-        let known = self
-            .db()
-            .exists("calendars WHERE account_id=?", [account])?;
+        let known = self.db().has_calendars(account)?;
         if !known {
             let calendars = self.google.calendars(account).await?;
             self.db().save_calendars(account, &calendars)?;
@@ -498,9 +433,8 @@ impl Backend {
         } else {
             None
         };
-        store_people(
-            &self.db(),
-            &people,
+        self.db().save_people(
+            &saved_people(&people)?,
             (name == "removePerson").then_some(value),
         )?;
         *self.people.lock().unwrap() = people;
@@ -809,14 +743,9 @@ mod tests {
         assert_eq!(matching_people(&db, "maroin")?.len(), 50);
         Backend::retry_contacts(&db, "a")?;
         assert!(matching_people(&db, "marion")?.is_empty());
-        let fetched: i64 =
-            db.0.query_row("SELECT fetched_at FROM contact_access", [], |r| r.get(0))?;
-        assert_eq!(fetched, 0);
+        assert_eq!(db.contacts_due(i64::MAX)?["a"], 0);
         Backend::save_contacts(&db, "a", None)?;
-        assert!(!db
-            .0
-            .query_row("SELECT EXISTS(SELECT 1 FROM contact_access)", [], |row| row
-                .get::<_, bool>(0))?);
+        assert!(db.contacts_due(i64::MAX)?.is_empty());
         Ok(())
     }
 
@@ -839,14 +768,14 @@ mod tests {
             json!({"accountId":"google:a","email":"temporary@example.test","saved":false}),
             json!({"accountId":"google:a","email":"saved@example.test","color":"#123456","saved":true}),
         ];
-        store_people(&db, &people, None)?;
+        db.save_people(&saved_people(&people)?, None)?;
         assert_eq!(
             serde_json::from_str::<Value>(&db.setting("people")?.unwrap())?,
             json!([{"accountId":"google:a","email":"saved@example.test","color":"#123456"}])
         );
         people.remove(0);
         assert_eq!(load_people(&db)?, people);
-        store_people(&db, &people, Some(source))?;
+        db.save_people(&saved_people(&people)?, Some(source))?;
         assert!(db.events(&[source], None)?.is_empty());
         assert_eq!(db.token(source, span)?, None);
         assert_eq!(db.oldest(source, span)?, None);

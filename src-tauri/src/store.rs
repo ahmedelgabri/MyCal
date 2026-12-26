@@ -1,17 +1,21 @@
-use crate::{is_reply, list, text, time, Range};
+use crate::{blocks::Key, is_reply, list, text, time, Range};
 use anyhow::{ensure, Result};
-use rusqlite::{params, Connection, OptionalExtension, Params};
+use rusqlite::{params, Connection, OptionalExtension, Params, Row};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
 };
 
-pub struct Store(pub Connection);
+/// The connection is private, so that all SQL is in this file, where a test checks it against the schema.
+pub struct Store(Connection);
 
-const ACCOUNT_WRITES: &str =
-    "CASE WHEN json_valid(data) THEN instr(CASE WHEN json_extract(data,'$.kind')='update'
-       THEN json_extract(data,'$.change.sourceId') ELSE json_extract(data,'$.sourceId') END,?)=1 END";
+pub struct Feed {
+    pub source_id: String,
+    pub title: String,
+    pub color: Option<String>,
+    pub secret_url: String,
+}
 
 pub enum Snapshot<'a> {
     // A view read preserves a retained cursor. A full sync replaces it, even with None.
@@ -43,6 +47,49 @@ impl Store {
         Ok(Self(db))
     }
 
+    #[cfg(test)]
+    pub(crate) fn raw(&self) -> &Connection {
+        &self.0
+    }
+
+    pub(crate) fn idle(&self) -> bool {
+        self.0.is_autocommit()
+    }
+
+    pub(crate) fn healthy(&self) -> Result<bool> {
+        let health: String = self
+            .0
+            .query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+        Ok(health == "ok")
+    }
+
+    /// Moves everything from the write-ahead log into the database file.
+    pub fn flush(&self) -> Result<()> {
+        self.0
+            .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        Ok(())
+    }
+
+    pub(crate) fn close(self) -> Result<()> {
+        self.0.close().map_err(|(_, error)| error)?;
+        Ok(())
+    }
+
+    fn all<T>(
+        &self,
+        sql: &str,
+        args: impl Params,
+        read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        let mut statement = self.0.prepare(sql)?;
+        let rows = statement.query_map(args, read)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn exists(&self, sql: &str, args: impl Params) -> Result<bool> {
+        Ok(self.0.query_row(sql, args, |row| row.get(0))?)
+    }
+
     pub fn setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .0
@@ -68,6 +115,18 @@ impl Store {
         self.0
             .execute("INSERT OR REPLACE INTO settings VALUES(?,?)", [key, value])?;
         Ok(())
+    }
+
+    pub(crate) fn remove_setting(&self, key: &str) -> Result<()> {
+        self.0.execute("DELETE FROM settings WHERE name=?", [key])?;
+        Ok(())
+    }
+
+    pub fn has_calendars(&self, account: &str) -> Result<bool> {
+        self.exists(
+            "SELECT EXISTS(SELECT 1 FROM calendars WHERE account_id=?)",
+            [account],
+        )
     }
 
     pub fn calendars(&self, account: &str) -> Result<Vec<Value>> {
@@ -222,14 +281,9 @@ impl Store {
 
     pub fn partially_held(&self, source: &str, range: Range) -> Result<bool> {
         self.exists(
-            "held WHERE source_id=? AND start_ms<? AND end_ms>?",
+            "SELECT EXISTS(SELECT 1 FROM held WHERE source_id=? AND start_ms<? AND end_ms>?)",
             params![source, range.end, range.start],
         )
-    }
-
-    pub fn exists(&self, rows: &str, args: impl Params) -> Result<bool> {
-        let sql = format!("SELECT EXISTS(SELECT 1 FROM {rows})");
-        Ok(self.0.query_row(&sql, args, |row| row.get(0))?)
     }
 
     pub fn oldest(&self, source: &str, range: Range) -> Result<Option<i64>> {
@@ -406,6 +460,14 @@ impl Store {
         Ok(())
     }
 
+    pub fn forget_account_tokens(&self, account: &str) -> Result<()> {
+        self.0.execute(
+            "DELETE FROM sync_tokens WHERE instr(source_id,?)=1",
+            [format!("{account}/")],
+        )?;
+        Ok(())
+    }
+
     // A provider write invalidates view coverage, not the retained changes
     // cursor. A corrupt local row, by contrast, requires a fresh baseline.
     pub fn invalidate(&self, source: &str, retain: bool) -> Result<()> {
@@ -436,37 +498,471 @@ impl Store {
                 [crate::blocks::hash("cal", &source)],
             )?;
         }
-        for table in [
-            "events",
-            "sync_tokens",
-            "held",
-            "block_seen",
-            "block_deletes",
+        for sql in [
+            "DELETE FROM events WHERE substr(source_id,1,length(?1))=?1",
+            "DELETE FROM sync_tokens WHERE substr(source_id,1,length(?1))=?1",
+            "DELETE FROM held WHERE substr(source_id,1,length(?1))=?1",
+            "DELETE FROM block_seen WHERE substr(source_id,1,length(?1))=?1",
+            "DELETE FROM block_deletes WHERE substr(source_id,1,length(?1))=?1",
         ] {
-            tx.execute(
-                &format!("DELETE FROM {table} WHERE substr(source_id,1,length(?1))=?1"),
-                [&prefix],
-            )?;
+            tx.execute(sql, [&prefix])?;
         }
-        for table in ["calendars", "contacts", "contact_access"] {
-            tx.execute(
-                &format!("DELETE FROM {table} WHERE account_id=?"),
-                [account],
-            )?;
+        for sql in [
+            "DELETE FROM calendars WHERE account_id=?",
+            "DELETE FROM contacts WHERE account_id=?",
+            "DELETE FROM contact_access WHERE account_id=?",
+        ] {
+            tx.execute(sql, [account])?;
         }
         tx.execute(
             "DELETE FROM settings WHERE substr(name,1,length(?1))=?1",
             [format!("icloud-snapshot:{prefix}")],
         )?;
+        self.remove_setting(&format!("icloud-colors:{account}"))?;
         tx.execute(
-            "DELETE FROM settings WHERE name=?",
-            [format!("icloud-colors:{account}")],
-        )?;
-        tx.execute(
-            &format!("DELETE FROM pending_writes WHERE {ACCOUNT_WRITES}"),
+            "DELETE FROM pending_writes WHERE CASE WHEN json_valid(data) THEN
+             instr(CASE WHEN json_extract(data,'$.kind')='update'
+             THEN json_extract(data,'$.change.sourceId') ELSE json_extract(data,'$.sourceId') END,?)=1 END",
             [prefix],
         )?;
         Ok(tx)
+    }
+
+    /// Each change waiting to be sent, as stored: it can be unreadable.
+    pub(crate) fn pending_rows(&self) -> Result<Vec<(i64, Vec<u8>)>> {
+        self.all(
+            "SELECT key,data FROM pending_writes ORDER BY key",
+            [],
+            |row| Ok((row.get(0)?, row.get_ref(1)?.as_bytes()?.to_vec())),
+        )
+    }
+
+    pub(crate) fn add_pending(&self, data: &str) -> Result<i64> {
+        self.0
+            .execute("INSERT INTO pending_writes(data) VALUES(?)", [data])?;
+        Ok(self.0.last_insert_rowid())
+    }
+
+    pub(crate) fn save_pending(&self, key: i64, data: &str) -> Result<bool> {
+        Ok(self.0.execute(
+            "UPDATE pending_writes SET data=? WHERE key=?",
+            params![data, key],
+        )? != 0)
+    }
+
+    pub fn settle(&self, key: i64) -> Result<()> {
+        self.0
+            .execute("DELETE FROM pending_writes WHERE key=?", [key])?;
+        Ok(())
+    }
+
+    /// Forgets what another app with the same data still has to send.
+    pub(crate) fn drop_unsent(&self) -> Result<()> {
+        self.0.execute("DELETE FROM pending_writes", [])?;
+        self.0.execute(
+            "DELETE FROM block_deletes WHERE json_extract(data,'$.state') IS NOT 'confirmed'",
+            [],
+        )?;
+        Ok(())
+    }
+
+    /// Saves the people list, and forgets the calendar of a removed person with it.
+    pub fn save_people(&self, people: &str, removed: Option<&str>) -> Result<()> {
+        let tx = self.0.unchecked_transaction()?;
+        self.save_setting("people", people)?;
+        if let Some(source) = removed {
+            tx.execute("DELETE FROM events WHERE source_id=?", [source])?;
+            self.forget_token(source)?;
+            self.invalidate(source, false)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Emails and names. A name can be empty.
+    pub fn contacts(&self) -> Result<Vec<(String, String)>> {
+        self.all(
+            "SELECT email, MAX(name) FROM contacts GROUP BY email ORDER BY MAX(name), email",
+            [],
+            |row| row.try_into(),
+        )
+    }
+
+    // instr(lower(...)) gives SQLite's ASCII case-insensitive substring match
+    // without interpreting user-entered %, _ or backslash as LIKE syntax.
+    pub fn suggest_contacts(&self, query: &str, limit: usize) -> Result<Vec<(String, String)>> {
+        self.all(
+            "SELECT email, MAX(name) FROM contacts
+             WHERE instr(lower(email),lower(?1)) OR instr(lower(name),lower(?1))
+             GROUP BY email
+             ORDER BY (instr(lower(MAX(name)),lower(?1))=1 OR instr(lower(email),lower(?1))=1) DESC,
+                      MAX(name)='', MAX(name), email LIMIT ?2",
+            params![query, limit as i64],
+            |row| row.try_into(),
+        )
+    }
+
+    pub fn suggest_places(&self, query: &str, limit: usize) -> Result<Vec<String>> {
+        self.all(
+            "SELECT trim(json_extract(data,'$.location')) AS place FROM events
+             WHERE json_extract(data,'$.location') IS NOT NULL AND place != '' AND place NOT LIKE 'http%'
+                   AND instr(lower(place),lower(?1))
+             GROUP BY place ORDER BY instr(lower(place),lower(?1))=1 DESC, COUNT(*) DESC, place LIMIT ?2",
+            params![query, limit as i64],
+            |row| row.get(0),
+        )
+    }
+
+    /// The accounts whose contacts were fetched at or before a time, with that time.
+    pub fn contacts_due(&self, before: i64) -> Result<HashMap<String, i64>> {
+        let due = self.all(
+            "SELECT account_id, fetched_at FROM contact_access WHERE fetched_at<=?",
+            [before],
+            |row| row.try_into(),
+        )?;
+        Ok(due.into_iter().collect())
+    }
+
+    pub fn contacts_fetched_at(&self, account: &str, at: i64) -> Result<bool> {
+        self.exists(
+            "SELECT EXISTS(SELECT 1 FROM contact_access WHERE account_id=? AND fetched_at=?)",
+            params![account, at],
+        )
+    }
+
+    /// None when the account gives no access to its contacts.
+    pub fn replace_contacts(
+        &self,
+        account: &str,
+        contacts: Option<HashMap<String, String>>,
+        at: i64,
+    ) -> Result<()> {
+        let tx = self.0.unchecked_transaction()?;
+        tx.execute("DELETE FROM contacts WHERE account_id=?", [account])?;
+        tx.execute("DELETE FROM contact_access WHERE account_id=?", [account])?;
+        if let Some(list) = contacts {
+            let mut insert = tx.prepare("INSERT INTO contacts VALUES(?,?,?)")?;
+            for (email, name) in list {
+                insert.execute([account, &email, &name])?;
+            }
+            tx.execute(
+                "INSERT INTO contact_access VALUES(?,?)",
+                params![account, at],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn feeds(&self) -> Result<Vec<Feed>> {
+        self.all(
+            "SELECT source_id,title,color,secret_url FROM feeds ORDER BY rowid",
+            [],
+            |row| {
+                Ok(Feed {
+                    source_id: row.get(0)?,
+                    title: row.get(1)?,
+                    color: row.get(2)?,
+                    secret_url: row.get(3)?,
+                })
+            },
+        )
+    }
+
+    /// The feeds last fetched before a time, with their secret links.
+    pub fn feeds_due(&self, before: i64) -> Result<Vec<(String, String)>> {
+        self.all(
+            "SELECT source_id,secret_url FROM feeds WHERE fetched_at<?",
+            [before],
+            |row| row.try_into(),
+        )
+    }
+
+    pub fn feed_text(&self, id: &str) -> Result<Option<String>> {
+        Ok(self
+            .0
+            .query_row("SELECT text FROM feeds WHERE source_id=?", [id], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    pub fn has_feed(&self, id: &str) -> Result<bool> {
+        self.exists("SELECT EXISTS(SELECT 1 FROM feeds WHERE source_id=?)", [id])
+    }
+
+    pub fn feed_has_link(&self, id: &str, secret: &str) -> Result<bool> {
+        self.exists(
+            "SELECT EXISTS(SELECT 1 FROM feeds WHERE source_id=? AND secret_url=?)",
+            [id, secret],
+        )
+    }
+
+    pub fn feed_has_text(&self, id: &str, text: &str) -> Result<bool> {
+        self.exists(
+            "SELECT EXISTS(SELECT 1 FROM feeds WHERE source_id=? AND text=?)",
+            [id, text],
+        )
+    }
+
+    pub fn add_feed(&self, id: &str, title: &str, secret: &str, text: &str, at: i64) -> Result<()> {
+        self.0.execute(
+            "INSERT INTO feeds VALUES(?,?,NULL,?,?,?)",
+            params![id, title, secret, text, at],
+        )?;
+        Ok(())
+    }
+
+    /// Records a fetch. True when the feed is not the same as before.
+    pub fn refresh_feed(&self, id: &str, text: Option<&str>, at: i64) -> Result<bool> {
+        if let Some(text) = text {
+            let changed = self.0.execute(
+                "UPDATE feeds SET text=?1,fetched_at=?2 WHERE source_id=?3 AND text<>?1",
+                params![text, at, id],
+            )?;
+            if changed != 0 {
+                return Ok(true);
+            }
+        }
+        self.0.execute(
+            "UPDATE feeds SET fetched_at=? WHERE source_id=?",
+            params![at, id],
+        )?;
+        Ok(false)
+    }
+
+    /// False when there is no such feed, as for the color.
+    pub fn rename_feed(&self, id: &str, title: &str) -> Result<bool> {
+        Ok(self
+            .0
+            .execute("UPDATE feeds SET title=? WHERE source_id=?", [title, id])?
+            != 0)
+    }
+
+    pub fn color_feed(&self, id: &str, color: &str) -> Result<bool> {
+        Ok(self
+            .0
+            .execute("UPDATE feeds SET color=? WHERE source_id=?", [color, id])?
+            != 0)
+    }
+
+    pub(crate) fn relink_feed(&self, id: &str, secret: &str) -> Result<()> {
+        self.0.execute(
+            "UPDATE feeds SET secret_url=? WHERE source_id=?",
+            [secret, id],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_feed(&self, id: &str) -> Result<()> {
+        self.0
+            .execute("DELETE FROM feeds WHERE source_id=?", [id])?;
+        Ok(())
+    }
+
+    fn by_key(&self, sql: &str) -> Result<HashMap<Key, Value>> {
+        let records = self.all(sql, [], |row| {
+            let key = Key {
+                source_id: row.get(0)?,
+                id: row.get(1)?,
+            };
+            Ok((key, row.get::<_, String>(2)?))
+        })?;
+        records
+            .into_iter()
+            .map(|(key, data)| Ok((key, serde_json::from_str(&data)?)))
+            .collect()
+    }
+
+    pub fn blocks_seen(&self) -> Result<HashMap<Key, Value>> {
+        self.by_key("SELECT source_id,id,data FROM block_seen")
+    }
+
+    pub fn block_deletes(&self) -> Result<HashMap<Key, Value>> {
+        self.by_key("SELECT source_id,id,data FROM block_deletes")
+    }
+
+    pub fn tagged_events(&self) -> Result<Vec<Value>> {
+        self.all(
+            "SELECT data FROM events WHERE json_extract(data,'$.tag') IS NOT NULL",
+            [],
+            |row| row.get::<_, String>(0),
+        )?
+        .iter()
+        .map(|data| Ok(serde_json::from_str(data)?))
+        .collect()
+    }
+
+    pub fn save_block_seen(&self, key: &Key, record: &Value) -> Result<()> {
+        self.0.execute(
+            "INSERT INTO block_seen VALUES(?,?,?) ON CONFLICT(source_id,id) DO UPDATE SET
+             data=json_set(excluded.data, '$.kept', coalesce(block_seen.data -> '$.kept', json('[]')))",
+            params![key.source_id, key.id, record.to_string()],
+        )?;
+        Ok(())
+    }
+
+    /// Detaches blocks for good. Each comes with the binding of the tag that it had.
+    pub fn keep_blocks<'a>(&self, blocks: impl Iterator<Item = (&'a Key, String)>) -> Result<()> {
+        let tx = self.0.unchecked_transaction()?;
+        for (key, binding) in blocks {
+            tx.execute(
+                "INSERT INTO block_seen VALUES(?1,?2,json_object('status','detached','kept',json_array(?3)))
+                 ON CONFLICT(source_id,id) DO UPDATE SET data=json_object('status','detached',
+                 'kept',json_insert(coalesce(data -> '$.kept','[]'),'$[#]',?3))",
+                params![key.source_id, key.id, binding],
+            )?;
+            self.clear_hold(key)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn check_failed_blocks_now(&self) -> Result<()> {
+        self.0.execute(
+            "UPDATE block_seen SET data=json_set(data,'$.due',0) WHERE json_extract(data,'$.failures')>0",
+            [],
+        )?;
+        Ok(())
+    }
+
+    pub fn check_block_now(&self, key: &Key) -> Result<()> {
+        self.0.execute(
+            "UPDATE block_seen SET data=json_set(data,'$.due',0,'$.checkedAt',-1) WHERE source_id=? AND id=?",
+            [&key.source_id, &key.id],
+        )?;
+        Ok(())
+    }
+
+    /// For the blocks of one event, or with `calendar` those of its whole calendar.
+    pub fn check_blocks_of(&self, cal: &str, id: &str, calendar: bool) -> Result<()> {
+        self.0.execute(
+            "UPDATE block_seen SET data=json_set(data,'$.due',0,'$.checkedAt',-1)
+             WHERE json_extract(data,'$.tag.cal')=? AND (json_extract(data,'$.tag.id')=? OR ?)",
+            params![cal, id, calendar],
+        )?;
+        Ok(())
+    }
+
+    pub fn check_block_at(&self, key: &Key, due: i64) -> Result<()> {
+        self.0.execute(
+            "UPDATE block_seen SET data=json_set(data,'$.due',?) WHERE source_id=? AND id=?",
+            params![due, key.source_id, key.id],
+        )?;
+        Ok(())
+    }
+
+    pub fn save_block_delete(&self, key: &Key, record: &Value) -> Result<()> {
+        self.0.execute(
+            "INSERT OR REPLACE INTO block_deletes VALUES(?,?,?)",
+            params![key.source_id, key.id, record.to_string()],
+        )?;
+        Ok(())
+    }
+
+    pub fn clear_hold(&self, key: &Key) -> Result<()> {
+        self.0.execute(
+            "DELETE FROM block_deletes WHERE source_id=? AND id=? AND json_extract(data,'$.state')='held'",
+            [&key.source_id, &key.id],
+        )?;
+        Ok(())
+    }
+
+    pub fn hold_block_delete(&self, key: &Key) -> Result<()> {
+        self.0.execute(
+            "UPDATE block_deletes SET data=json_set(data,'$.state','held') WHERE source_id=? AND id=?",
+            [&key.source_id, &key.id],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_block_delete(&self, key: &Key) -> Result<()> {
+        self.0.execute(
+            "DELETE FROM block_deletes WHERE source_id=? AND id=?",
+            [&key.source_id, &key.id],
+        )?;
+        Ok(())
+    }
+
+    pub fn drop_confirmed_deletes(&self, before: i64) -> Result<()> {
+        self.0.execute(
+            "DELETE FROM block_deletes WHERE json_extract(data,'$.state')='confirmed' AND json_extract(data,'$.at')<?",
+            [before],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_unconfirmed(&self, key: &Key) -> Result<bool> {
+        self.exists(
+            "SELECT EXISTS(SELECT 1 FROM block_deletes WHERE source_id=? AND id=? AND json_extract(data,'$.state')='maybe-sent')",
+            [&key.source_id, &key.id],
+        )
+    }
+
+    pub fn confirm_block_delete(&self, key: &Key) -> Result<()> {
+        let tx = self.0.unchecked_transaction()?;
+        // Keep the original timestamp for the rolling deletion limit. A stale copy
+        // must not put the same tag back into inventory on the next pass.
+        let args = [&key.source_id, &key.id];
+        tx.execute(
+            "UPDATE block_deletes SET data=json_set(data,'$.state','confirmed')
+             WHERE source_id=? AND id=? AND json_extract(data,'$.state')='maybe-sent'",
+            args,
+        )?;
+        tx.execute(
+            "DELETE FROM block_deletes WHERE source_id=? AND id=? AND json_extract(data,'$.approved')=1 AND json_extract(data,'$.state')='confirmed'",
+            args,
+        )?;
+        self.delete_event(&key.source_id, &key.id)?;
+        self.forget_block(key)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn remove_block(&self, key: &Key) -> Result<()> {
+        let tx = self.0.unchecked_transaction()?;
+        self.delete_event(&key.source_id, &key.id)?;
+        self.forget_block(key)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn forget_block(&self, key: &Key) -> Result<()> {
+        let args = [&key.source_id, &key.id];
+        self.0.execute(
+            "DELETE FROM block_seen WHERE source_id=? AND id=? AND coalesce(json_array_length(data,'$.kept'),0)=0",
+            args,
+        )?;
+        self.0.execute(
+            "UPDATE block_seen SET data=json_set(data,'$.status','detached') WHERE source_id=? AND id=?",
+            args,
+        )?;
+        self.clear_hold(key)
+    }
+
+    pub fn block_record(&self, name: &str) -> Result<Option<String>> {
+        Ok(self
+            .0
+            .query_row(
+                "SELECT data FROM block_records WHERE name=?",
+                [name],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn save_block_record(&self, name: &str, data: &str) -> Result<()> {
+        self.0.execute(
+            "INSERT OR REPLACE INTO block_records VALUES(?,?)",
+            [name, data],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove_block_record(&self, name: &str) -> Result<()> {
+        self.0
+            .execute("DELETE FROM block_records WHERE name=?", [name])?;
+        Ok(())
     }
 }
 
@@ -552,10 +1048,26 @@ fn rows(db: &Connection, sql: &str, args: impl Params) -> Result<Vec<Value>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use anyhow::Context;
     use serde_json::json;
     fn cached(id: &str) -> Value {
         json!({"sourceId":"a","id":id,"title":"One","allDay":true,"busy":true,"recurring":false,
             "start":"2026-03-04","end":"2026-03-05","editable":true,"revision":"1"})
+    }
+
+    #[test]
+    fn every_statement_fits_the_schema() -> Result<()> {
+        let db = Store::open(Path::new(":memory:"))?;
+        let (code, _) = include_str!("store.rs").split_once("mod tests").unwrap();
+        let sql = regex::Regex::new(r#""((?:SELECT|INSERT|UPDATE|DELETE) [^"]*)""#)?;
+        let mut checked = 0;
+        for found in sql.captures_iter(code) {
+            db.0.prepare(&found[1])
+                .with_context(|| found[1].to_owned())?;
+            checked += 1;
+        }
+        assert!(checked > 0);
+        Ok(())
     }
 
     #[test]
@@ -795,6 +1307,44 @@ mod tests {
         )?;
         assert_eq!(store.oldest("a", range)?, None);
         assert!(store.events(&["a"], None)?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn confirmed_user_approved_deletes_do_not_count_toward_the_guard() -> Result<()> {
+        let db = Store::open(Path::new(":memory:"))?;
+        db.0.execute_batch(r#"INSERT INTO block_deletes VALUES('google:a/b','block','{"state":"maybe-sent","approved":true,"at":123}');"#)?;
+        db.confirm_block_delete(&Key::from(&json!({"sourceId":"google:a/b","id":"block"}))?)?;
+        let remaining: i64 =
+            db.0.query_row("SELECT count(*) FROM block_deletes", [], |r| r.get(0))?;
+        assert_eq!(remaining, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn confirmation_clears_the_cached_tag_but_preserves_keep_and_the_guard_time() -> Result<()> {
+        let db = Store::open(Path::new(":memory:"))?;
+        let event = json!({"sourceId":"google:a/b","id":"block","start":"2026-03-04","end":"2026-03-05","tag":{"kind":"block"}});
+        let key = Key::from(&event)?;
+        db.insert(&event)?;
+        db.0.execute_batch(r#"
+            INSERT INTO block_seen VALUES('google:a/b','block','{"status":"managed","kept":["prior"]}');
+            INSERT INTO block_deletes VALUES('google:a/b','block','{"state":"maybe-sent","at":123}');
+        "#)?;
+        db.confirm_block_delete(&key)?;
+        assert!(db.event(&key.source_id, &key.id)?.is_none());
+        let seen: String =
+            db.0.query_row("SELECT data FROM block_seen", [], |r| r.get(0))?;
+        assert_eq!(
+            serde_json::from_str::<Value>(&seen)?,
+            json!({"status":"detached","kept":["prior"]})
+        );
+        let row: String =
+            db.0.query_row("SELECT data FROM block_deletes", [], |r| r.get(0))?;
+        assert_eq!(
+            serde_json::from_str::<Value>(&row)?,
+            json!({"state":"confirmed","at":123})
+        );
         Ok(())
     }
 }

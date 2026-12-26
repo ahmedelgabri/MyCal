@@ -189,7 +189,7 @@ impl Profile {
         );
         db.save_setting(REMOVAL, &crate::digest(&fs::read_to_string(&accounts)?))?;
         let tx = db.begin_forget(id)?;
-        tx.execute("DELETE FROM settings WHERE name=?", [REMOVAL])?;
+        db.remove_setting(REMOVAL)?;
         fs::hard_link(&accounts, self.root.join(ROLLBACK))?;
         self.save("accounts.json", &rows)?;
         Ok(tx)
@@ -197,10 +197,7 @@ impl Profile {
 
     // Run before any readers or sync tasks start, and after every removal attempt.
     pub fn recover_removal(&self, db: &Store) -> Result<()> {
-        ensure!(
-            db.0.is_autocommit(),
-            "Account removal transaction is still open."
-        );
+        ensure!(db.idle(), "Account removal transaction is still open.");
         let rollback = self.root.join(ROLLBACK);
         if let Some(expected) = db.setting(REMOVAL)? {
             // The marker can outlive a failed link or a completed rename.
@@ -216,7 +213,7 @@ impl Profile {
             if restore {
                 fs::rename(&rollback, live)?;
             }
-            db.0.execute("DELETE FROM settings WHERE name=?", [REMOVAL])?;
+            db.remove_setting(REMOVAL)?;
         }
         // After commit, or if both names still referred to the same inode.
         if rollback.try_exists()? {
@@ -307,13 +304,13 @@ mod tests {
         intact()?;
 
         // Let the DELETE and file replacement succeed, then fail only at COMMIT.
-        db.0.execute_batch("PRAGMA foreign_keys=ON;
+        db.raw().execute_batch("PRAGMA foreign_keys=ON;
             CREATE TABLE guard(write_key INTEGER REFERENCES pending_writes(key) DEFERRABLE INITIALLY DEFERRED);
             INSERT INTO guard SELECT key FROM pending_writes;")?;
         let error = profile.remove(&db, "google:a").unwrap_err();
         assert!(error.is::<rusqlite::Error>());
         intact()?;
-        db.0.execute_batch("DROP TABLE guard")?;
+        db.raw().execute_batch("DROP TABLE guard")?;
         profile.remove(&db, "google:a")?;
         assert!(profile.accounts()?.is_empty());
         assert!(db.pending()?.is_empty());

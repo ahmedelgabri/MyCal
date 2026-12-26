@@ -33,24 +33,18 @@ fn prints(db: &Store, key: &Key, source: &Key) -> Result<String> {
 
 impl Backend {
     fn retry_blocks(&self) -> Result<()> {
-        self.db().0.execute("UPDATE block_seen SET data=json_set(data,'$.due',0) WHERE json_extract(data,'$.failures')>0", [])?;
-        Ok(())
+        self.db().check_failed_blocks_now()
     }
 
     pub(super) fn due_now(&self, key: &Key) -> Result<()> {
-        self.db().0.execute("UPDATE block_seen SET data=json_set(data,'$.due',0,'$.checkedAt',-1) WHERE source_id=? AND id=?",[&key.source_id,&key.id])?;
-        Ok(())
+        self.db().check_block_now(key)
     }
 
     pub(in crate::backend) fn trigger_blocks(&self, change: &Value) -> Result<()> {
         let source = Key::from(change)?;
         let cal = hash("cal", &source.source_id);
-        self.db().0.execute(
-            "UPDATE block_seen SET data=json_set(data,'$.due',0,'$.checkedAt',-1)
-             WHERE json_extract(data,'$.tag.cal')=? AND (json_extract(data,'$.tag.id')=? OR ?)",
-            params![cal, source.id, change["scope"] == "all"],
-        )?;
-        Ok(())
+        self.db()
+            .check_blocks_of(&cal, &source.id, change["scope"] == "all")
     }
 
     // Called only for a provider-confirmed user delete. The user named the
@@ -246,7 +240,7 @@ impl Backend {
         if planned.is_empty() {
             return Ok(());
         }
-        let deletes = self.records("block_deletes")?;
+        let deletes = self.db().block_deletes()?;
         let recent = deletes
             .iter()
             .filter(|(_, r)| {
@@ -255,7 +249,7 @@ impl Backend {
             .map(|(key, _)| key.clone())
             .collect();
         let waiting = deletes.values().any(|r| r["state"] != "confirmed");
-        let records = self.records("block_seen")?;
+        let records = self.db().blocks_seen()?;
         let followed = self
             .inventory()?
             .iter()
@@ -314,8 +308,8 @@ impl Backend {
         if let Err(error) = self.migrate().await {
             self.problem(&error.to_string());
         }
-        let records = self.records("block_seen")?;
-        let deletes = self.records("block_deletes")?;
+        let records = self.db().blocks_seen()?;
+        let deletes = self.db().block_deletes()?;
         let mut planned = vec![];
         for (key, tag, source, print) in self.plan(&sources, &records, &deletes)? {
             let old = records.get(&key).unwrap_or(&Value::Null);
@@ -332,7 +326,7 @@ impl Backend {
                     };
                     self.observe(&key, &tag, status, failures, &print)?;
                     if failures == 0 {
-                        self.db().0.execute("UPDATE block_seen SET data=json_set(data,'$.due',?) WHERE source_id=? AND id=?",params![now()+backoff(0),key.source_id,key.id])?;
+                        self.db().check_block_at(&key, now() + backoff(0))?;
                     }
                 }
             }
@@ -343,7 +337,7 @@ impl Backend {
                 .filter_map(|(k, r)| Some((k.clone(), stopped(r)?)))
                 .collect::<HashMap<_, _>>()
         };
-        if stopped_rows(&records) != stopped_rows(&self.records("block_seen")?) {
+        if stopped_rows(&records) != stopped_rows(&self.db().blocks_seen()?) {
             self.changed();
         }
         self.finish_pass(&before)

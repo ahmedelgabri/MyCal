@@ -782,9 +782,7 @@ mod tests {
 
         let mut pass = Drain::default();
         assert_eq!(pass.next(&db)?.unwrap().key, google.key);
-        db.0.execute_batch("PRAGMA query_only=ON")?;
-        assert!(pass.defer(google.source(), &db.checkpoint(&google).unwrap_err()));
-        db.0.execute_batch("PRAGMA query_only=OFF")?;
+        assert!(pass.defer(google.source(), &rusqlite::Error::InvalidQuery.into()));
         assert_eq!(pass.next(&db)?.unwrap().key, cloud.key);
         db.settle(cloud.key)?;
         assert!(pass.next(&db)?.is_none());

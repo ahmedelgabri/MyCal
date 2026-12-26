@@ -148,33 +148,22 @@ impl Import<'_> {
         original.busy_timeout(Duration::from_secs(5))?;
         let copy = stage.join(DATABASE);
         original.backup("main", &copy, None)?;
-        let db = Store::open(&copy)?.0;
-        let health: String = db.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+        let db = Store::open(&copy)?;
         anyhow::ensure!(
-            health == "ok",
+            db.healthy()?,
             "The copy of the calendar database is damaged"
         );
         // The Electron app still sends its own changes. Sending them from here too would do them twice.
-        db.execute_batch(
-            "DELETE FROM pending_writes;
-             DELETE FROM block_deletes WHERE json_extract(data,'$.state') IS NOT 'confirmed';",
-        )?;
-        let feeds = db
-            .prepare("SELECT source_id, secret_url FROM feeds")?
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+        db.drop_unsent()?;
         let mut readable = true;
-        for (id, secret) in feeds {
-            let mut secret = json!(secret);
+        for feed in db.feeds()? {
+            let mut secret = json!(feed.secret_url);
             readable &= self.reseal(&mut secret)?;
-            db.execute(
-                "UPDATE feeds SET secret_url=? WHERE source_id=?",
-                [secret.as_str(), Some(&id)],
-            )?;
+            db.relink_feed(&feed.source_id, secret.as_str().unwrap_or_default())?;
         }
         // The file moves alone, so nothing can stay behind in a log next to it.
-        db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
-        db.close().map_err(|(_, error)| error)?;
+        db.flush()?;
+        db.close()?;
         Ok(readable)
     }
 
@@ -285,7 +274,7 @@ mod tests {
             &[json!({"id":"one","title":"One","writable":true})],
         )?;
         store.enqueue(crate::queue::queued_create("google:a/one"))?;
-        store.0.execute_batch(
+        store.raw().execute_batch(
             r#"INSERT INTO block_deletes VALUES('google:a/one','sent','{"state":"confirmed"}'),('google:a/one','asked','{"state":"held"}');
             INSERT INTO feeds(source_id,title,secret_url,text,fetched_at) VALUES('feed:1','Feed','old:link','',0);"#,
         )?;
@@ -350,12 +339,14 @@ mod tests {
         assert_eq!(db.calendars("google:a")?.len(), 1);
         assert!(db.pending()?.is_empty());
         let deletes: String =
-            db.0.query_row("SELECT group_concat(id) FROM block_deletes", [], |r| {
-                r.get(0)
-            })?;
+            db.raw()
+                .query_row("SELECT group_concat(id) FROM block_deletes", [], |r| {
+                    r.get(0)
+                })?;
         assert_eq!(deletes, "sent");
-        let link: String =
-            db.0.query_row("SELECT secret_url FROM feeds", [], |r| r.get(0))?;
+        let link: String = db
+            .raw()
+            .query_row("SELECT secret_url FROM feeds", [], |r| r.get(0))?;
         assert_eq!(link, "new:link");
         assert_eq!(
             json_at(target.join("accounts.json"))?[0]["secret"],

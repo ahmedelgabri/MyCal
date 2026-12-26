@@ -1,7 +1,6 @@
 //! EventKit has no private block tags. Serialize edits to its links separately
 //! from the remote write queue. Take link_edits before any account permit.
 use super::*;
-use rusqlite::OptionalExtension;
 
 fn link_name(target: &Key) -> String {
     format!("link:{}\n{}", target.source_id, target.id)
@@ -30,15 +29,7 @@ impl Backend {
             return Ok(false);
         }
         let name = link_name(&target);
-        let expected: Option<String> = self
-            .db()
-            .0
-            .query_row(
-                "SELECT data FROM block_records WHERE name=?",
-                [&name],
-                |row| row.get(0),
-            )
-            .optional()?;
+        let expected = self.db().block_record(&name)?;
         let expected: Option<Tag> = expected.as_deref().map(serde_json::from_str).transpose()?;
         let actual = if let Some(tag) = Tag::read(&target, &block) {
             // A previous attempt may have completed even though its response
@@ -70,10 +61,8 @@ impl Backend {
             if expected.is_some_and(|t| t.binding() != tag.binding()) {
                 return Ok(false);
             }
-            self.db().0.execute(
-                "INSERT OR REPLACE INTO block_records VALUES(?,?)",
-                params![name, serde_json::to_string(&tag)?],
-            )?;
+            self.db()
+                .save_block_record(&name, &serde_json::to_string(&tag)?)?;
             // Only add the tag. A changed original is reconciled later, after
             // read-back, under the same guard as any other block.
             let written = self
@@ -116,9 +105,7 @@ impl Backend {
                     let mut links = self.links()?;
                     links.retain(|l| l != &link);
                     self.profile.save("blocks.json", &links)?;
-                    self.db()
-                        .0
-                        .execute("DELETE FROM block_records WHERE name=?", [&name])?;
+                    self.db().remove_block_record(&name)?;
                 }
                 Ok(false) => {
                     self.settled_links.lock().unwrap().insert(name);
