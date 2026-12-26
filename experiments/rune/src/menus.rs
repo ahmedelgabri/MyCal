@@ -221,11 +221,7 @@ impl State {
             return vec![];
         };
         let label = column.label.clone();
-        let zone = if column.zone == LOCAL_ZONE {
-            crate::dates::local_zone().map_or_else(|| "UTC".into(), |zone| zone.name().to_owned())
-        } else {
-            column.zone.clone()
-        };
+        let zone = crate::grid::zone_id(column);
         let title = format!("Name for {}", zone.replace('_', " "));
         vec![
             Item::new("Rename…", move |s: &mut Self, _| {

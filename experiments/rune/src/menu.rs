@@ -13,9 +13,9 @@ use crate::theme::{Theme, css, pixel};
 pub type Act = Rc<dyn Fn(&mut State, &mut Tx)>;
 
 /// How near a menu may come to the edges of the window.
-const EDGE: f32 = 5.0;
-const PADDING: f32 = 4.0;
-const ITEM: f32 = 28.0;
+pub const EDGE: f32 = 5.0;
+pub const PADDING: f32 = 4.0;
+pub const ITEM: f32 = 28.0;
 const LINE: f32 = 9.0;
 
 #[derive(Clone)]
@@ -300,7 +300,7 @@ impl State {
     }
 }
 
-fn wide(t: &Theme, content: &str, size: f32, weight: f32) -> f32 {
+pub fn wide(t: &Theme, content: &str, size: f32, weight: f32) -> f32 {
     rune::text::measure(content, &[], t.font(size, weight), None).0
 }
 
@@ -450,18 +450,31 @@ fn drawn(t: &Theme, item: &Item, at: usize, lit: bool, inner: bool) -> El {
     }
 }
 
+/// What lies under an open menu or list, over the whole window. It has the keys, and a press on it closes
+/// what is open and does nothing more.
+pub fn ground(
+    s: &State,
+    key: &'static str,
+    close: fn(&mut State),
+    keys: impl Fn(&mut State, &KeyEvent, &mut Tx) -> bool + 'static,
+) -> El {
+    el().key(key)
+        .absolute(0.0, 0.0)
+        .size(s.window.0, s.window.1)
+        .on_press(move |s: &mut State, _: &mut Tx| close(s))
+        .on_secondary_press(move |s: &mut State, _, _: &mut Tx| close(s))
+        .modal_trap()
+        .no_focus_ring()
+        .key_layer(keys)
+}
+
 /// The open menu over the window. A press anywhere else closes it, and does nothing more.
 pub fn view(s: &State, t: &Theme) -> Option<El> {
     let menu = s.menu.as_ref()?;
     let size = size_of(t, &menu.rows);
     let (x, y) = placed(menu.from, menu.gap, size, s.window);
     let lit = |at| menu.lit == Some(at) || menu.inner.is_some_and(|(open, _)| open == at);
-    let mut ground = el()
-        .key("menu")
-        .absolute(0.0, 0.0)
-        .size(s.window.0, s.window.1)
-        .on_press(|s: &mut State, _: &mut Tx| s.menu = None)
-        .on_secondary_press(|s: &mut State, _, _: &mut Tx| s.menu = None)
+    let mut ground = ground(s, "menu", |s| s.menu = None, State::menu_key)
         .on_pointer_move(|s: &mut State, point| {
             if let Some(menu) = &mut s.menu {
                 let [left, top, w, h] = menu.from;
@@ -469,9 +482,6 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
                     (left..left + w).contains(&point.x) && (top..top + h).contains(&point.y);
             }
         })
-        .modal_trap()
-        .no_focus_ring()
-        .key_layer(State::menu_key)
         .child(popup(t, &menu.rows, size, lit, false).absolute(x, y));
     if let Some((open, lit)) = menu.inner {
         let rows = menu.inner_rows(open);

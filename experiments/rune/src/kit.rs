@@ -5,14 +5,14 @@ use std::ops::Range;
 
 use rune::tok::TextStyle;
 use rune::{
-    Align, Color, ColorSpan, Cursor, El, Icon, Link, PopupItem, PopupMenu, ScrollSpec, Shadow,
-    Side, TextDecoration, TextEdit, Transition, Tx, col, el, icon, row, text, text_input,
+    Align, CaretStyle, Color, ColorSpan, Cursor, El, Icon, Link, ScrollSpec, Shadow, Side,
+    TextDecoration, TextEdit, Transition, Tx, col, el, icon, row, text, text_input,
 };
 
 use crate::icons;
 use crate::meeting::Part;
 use crate::state::State;
-use crate::theme::{Theme, css, mix, parse};
+use crate::theme::{Theme, css, mix, parse, pixel};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Look {
@@ -33,6 +33,11 @@ const fn shadow(y: f32, blur: f32, spread: f32, color: Color, inset: bool) -> Sh
     }
 }
 
+/// A line just inside the edge.
+pub const fn ring_inside(width: f32, color: Color) -> Shadow {
+    shadow(0.0, 0.0, width, color, true)
+}
+
 /// How a control follows the pointer: 12 % of its text color on hover, 22 % under a press.
 fn dressed(control: El, t: &Theme, look: Look) -> (El, Color) {
     match look {
@@ -46,6 +51,9 @@ fn dressed(control: El, t: &Theme, look: Look) -> (El, Color) {
                 .fill(fill)
                 .hover_fill(mix(fill, ink, 0.12))
                 .press_fill(mix(fill, ink, 0.22));
+            if look == Look::Danger {
+                return (control, ink);
+            }
             let raised = control
                 .box_shadow(shadow(1.0, 0.0, 0.0, Color::WHITE.alpha(0.14), true))
                 .box_shadow(shadow(1.0, 2.0, 0.0, Color::BLACK.alpha(0.16), false));
@@ -260,6 +268,39 @@ pub fn linked_line(t: &Theme, parts: &[Part], color: Color, width: f32) -> El {
             dress(words, 0..shown.len())
         }
     })
+}
+
+/// A small note with some words in bold, over as many lines as it needs.
+pub fn noted(t: &Theme, parts: &[(&str, bool)], width: f32) -> El {
+    let style = |bold| t.lined(12.0, if bold { 600.0 } else { 400.0 }, 16.0);
+    let wide = |part: &str, bold| rune::text::measure(part, &[], style(bold), None).0;
+    let mut lines: Vec<Vec<(String, bool)>> = vec![vec![]];
+    let mut taken = 0.0;
+    for (part, bold) in parts {
+        for word in part.split_inclusive(' ') {
+            // The space after the last word of a line may stand outside.
+            if taken + wide(word.trim_end(), *bold) > width {
+                lines.push(vec![]);
+                taken = 0.0;
+            }
+            taken += wide(word, *bold);
+            match lines.last_mut() {
+                Some(line) if line.last().is_some_and(|(_, last)| last == bold) => {
+                    if let Some((run, _)) = line.last_mut() {
+                        run.push_str(word);
+                    }
+                }
+                Some(line) => line.push((word.to_owned(), *bold)),
+                None => {}
+            }
+        }
+    }
+    col().w(width).children(lines.into_iter().map(|line| {
+        row().h(16.0).children(line.into_iter().map(|(run, bold)| {
+            let color = if bold { t.text } else { t.text_2 };
+            text(run).font(style(bold)).color(color).nowrap()
+        }))
+    }))
 }
 
 /// Text in the size of the controls that goes on over as many lines as it needs.
@@ -523,113 +564,65 @@ pub fn choices<V: Copy + PartialEq + 'static>(
         )
 }
 
-/// One choice of a list that macOS draws.
-#[derive(Clone, Default, PartialEq)]
-pub struct Entry {
-    pub label: String,
-    /// A calendar's color, before the name.
-    pub color: Option<Color>,
-    /// Entries of one account stand under its name.
-    pub group: String,
-}
-
-impl Entry {
-    pub fn new(label: impl Into<String>) -> Self {
-        Self {
-            label: label.into(),
-            ..Self::default()
-        }
-    }
-}
-
-/// A button that opens a list to choose from. The list is a menu of macOS, as in any other Mac app.
-pub fn select(
-    t: &Theme,
-    key: &str,
-    name: &str,
-    options: Vec<Entry>,
-    at: Option<usize>,
-    change: impl Fn(&mut State, usize, &mut Tx) + 'static,
-) -> El {
-    let shown = at
-        .and_then(|at| options.get(at))
-        .cloned()
-        .unwrap_or_default();
-    let own = key.to_owned();
-    let change = std::rc::Rc::new(change);
-    let base = pressable(
-        t,
-        key,
-        format!("{name}, {}", shown.label),
-        move |_: &mut State, tx| {
-            let change = change.clone();
-            tx.popup_menu(
-                menu_of(&options, at),
-                own.clone(),
-                move |s: &mut State, picked: Option<&str>, tx: &mut Tx| {
-                    if let Some(at) = picked.and_then(|id| id.parse().ok()) {
-                        change(s, at, tx);
-                    }
-                },
-            );
-        },
-    )
-    .role("combobox")
-    .h(t.control)
-    .px(8.0)
-    .gap(6.0)
-    .items_center()
-    .radius(t.r_m)
-    .fill(t.button)
-    .border(1.0, t.line_strong)
-    .hover(t.hover)
-    .press(t.selected);
-    let mut base = base;
-    if let Some(color) = shown.color {
-        base = base.child(dot(color));
-    }
-    base.child(
-        words(t, shown.label, t.control_text, 400.0, t.text)
-            .truncate()
-            .shrink(),
-    )
-    .child(el().grow(1.0))
-    .child(icon(&icons::UP_DOWN, 14.0).color(t.text_2))
-}
-
-fn menu_of(options: &[Entry], at: Option<usize>) -> PopupMenu {
-    let mut menu = PopupMenu::new();
-    let mut group = "";
-    for (index, option) in options.iter().enumerate() {
-        if option.group != group {
-            if !group.is_empty() {
-                menu = menu.separator();
-            }
-            group = &option.group;
-            menu = menu.item(PopupItem::new(format!("group-{index}"), group).enabled(false));
-        }
-        menu = menu.item(
-            PopupItem::new(index.to_string(), option.label.clone()).checked(at == Some(index)),
-        );
-    }
-    menu
-}
-
 /// A calendar's color.
 pub fn dot(color: Color) -> El {
     el().size(9.0, 9.0).radius(4.5).fill(color)
 }
 
+/// The frame of a field. It tells where the caret is, and a wrong value.
+pub fn framed(t: &Theme, field: El, focused: bool, wrong: bool) -> El {
+    let line = |spread, color, inset| shadow(0.0, 0.0, spread, color, inset);
+    let field = field.radius(t.r_m).fill(t.input);
+    if wrong {
+        field.box_shadow(line(1.5, t.bad, true))
+    } else if focused {
+        field
+            .box_shadow(line(1.0, t.ring, true))
+            .box_shadow(line(2.0, t.ring.alpha(t.ring.a * 0.3), false))
+            .shadow_outside()
+    } else {
+        field.box_shadow(line(1.0, t.line_strong, true))
+    }
+}
+
+/// Something in one color, and in another while the pointer is on the button around it, which needs
+/// `hover_group`.
+pub fn lit(make: impl Fn(Color) -> El, rest: Color, over: Color) -> El {
+    el().child(make(rest).group_opacity(1.0, 0.0))
+        .child(make(over).absolute(0.0, 0.0).group_opacity(0.0, 1.0))
+}
+
+/// Keeps in mind which field has the caret.
+pub fn watched(field: El, key: &str) -> El {
+    let own = key.to_owned();
+    field.on_focus_change(move |s: &mut State, on, _| {
+        if on {
+            s.focus = Some(own.clone());
+        } else if s.focus.as_ref() == Some(&own) {
+            s.focus = None;
+        }
+    })
+}
+
 /// A field for one line of text. The caller says where the text is, with `on_edit`.
-pub fn field(t: &Theme, key: impl Into<String>, name: &str, edit: &TextEdit, hint: &str) -> El {
-    bare_field(t, key, name, edit, hint)
+pub fn field(t: &Theme, s: &State, key: &str, name: &str, edit: &TextEdit, hint: &str) -> El {
+    let field = bare_field(t, key, name, edit, hint)
         .h(t.control)
         .w_full()
-        .px(8.0)
-        .radius(t.r_m)
-        .fill(t.input)
-        .box_shadow(shadow(0.0, 0.0, 1.0, t.line_strong, true))
-        .focus_border(t.ring)
+        .px(8.0);
+    framed(t, watched(field, key), s.has_caret(key), false)
+}
+
+/// The colors of a text field. Its frame, if it has one, tells where the caret is.
+pub fn inked(t: &Theme, input: El) -> El {
+    input
+        .color(t.text)
+        .caret_color(t.caret.unwrap_or(t.text))
+        .caret_style(CaretStyle {
+            width: 1.0,
+            ..CaretStyle::DEFAULT
+        })
+        .no_focus_ring()
 }
 
 /// A field without a frame.
@@ -643,7 +636,7 @@ pub fn bare_field(
     let style = t.font(t.control_text, 400.0);
     // Chromium centers the letters of a field, not a line of text.
     let (ascent, descent) = t.letters(&style);
-    text_input(
+    let input = text_input(
         edit,
         TextStyle {
             line_height: ascent + descent,
@@ -654,34 +647,28 @@ pub fn bare_field(
     .single_line()
     .align_y(Align::Center)
     .label(name)
-    .placeholder(hint, t.text_2)
-    .color(t.text)
-    .no_focus_ring()
+    .placeholder(hint, t.text_2);
+    inked(t, input)
 }
 
-/// A field for more than one line.
-pub fn text_area(t: &Theme, key: impl Into<String>, name: &str, edit: &TextEdit, hint: &str) -> El {
-    text_input(edit, t.font(t.control_text, 400.0))
-        .key(key.into())
+/// A field for more than one line. It grows with its text.
+pub fn text_area(t: &Theme, s: &State, key: &str, name: &str, edit: &TextEdit, hint: &str) -> El {
+    let field = text_input(edit, t.font(t.control_text, 400.0))
+        .key(key.to_owned())
         .return_inserts_newline(true)
         .label(name)
         .placeholder(hint, t.text_2)
-        .color(t.text)
-        .no_focus_ring()
         .w_full()
         .min_h(64.0)
-        .max_h(180.0)
         .px(8.0)
-        .py(6.0)
-        .radius(t.r_m)
-        .fill(t.input)
-        .box_shadow(shadow(0.0, 0.0, 1.0, t.line_strong, true))
-        .focus_border(t.ring)
+        .py(6.0);
+    framed(t, watched(inked(t, field), key), s.has_caret(key), false)
 }
 
 /// What is wrong with a field, under it.
-pub fn problem(t: &Theme, message: &str) -> El {
-    paragraph(t, message, t.bad).role("alert")
+pub fn problem(t: &Theme, message: &str, width: f32) -> El {
+    let style = t.font(t.control_text, 400.0);
+    flow(message, style, t.bad, width, |line, _| line).role("alert")
 }
 
 pub fn badge(t: &Theme, label: &str) -> El {
@@ -800,6 +787,7 @@ pub fn popover(
     name: &str,
     at: [f32; 4],
     side: Side,
+    align: Align,
     width: f32,
     content: El,
     close: impl Fn(&mut State, &mut Tx) + Clone + 'static,
@@ -812,7 +800,7 @@ pub fn popover(
         .scroll(ScrollSpec::default())
         .modal_tx(true, close)
         .on_escape(escape)
-        .anchored_rect_fit(at, side, Align::Start, 6.0);
+        .anchored_rect_fit(at, side, align, 6.0);
     appearing(t, s, body)
 }
 
@@ -832,7 +820,10 @@ pub struct Sheet<'a> {
     pub titled: bool,
     /// A press outside does not close it: what was typed must not be lost to a stray click.
     pub keeps: bool,
-    pub padding: f32,
+    /// The room at the left and the right, over the content and under it.
+    pub padding: (f32, f32, f32),
+    /// It stands over a form that it asks about: the window under that is dimmed already.
+    pub within: bool,
 }
 
 impl<'a> Sheet<'a> {
@@ -845,7 +836,8 @@ impl<'a> Sheet<'a> {
             place: Place::Middle,
             titled: true,
             keeps: false,
-            padding: 16.0,
+            padding: (16.0, 16.0, 16.0),
+            within: false,
         }
     }
 }
@@ -859,16 +851,25 @@ pub fn dialog(
     close: impl Fn(&mut State, &mut Tx) + Clone + 'static,
 ) -> El {
     let size = s.window;
-    let mut body = col().gap(16.0).padding(sheet.padding);
+    let (side, over, under) = sheet.padding;
+    let width = sheet.width.min(size.0 - 32.0);
+    let mut body = col().gap(16.0).px(side).pt(over).pb(under);
     if sheet.titled {
-        let mut heading = col().gap(4.0).child(
-            text(sheet.title.to_owned())
-                .font(t.display(14.0))
-                .color(t.text)
-                .role("heading"),
-        );
+        let style = TextStyle {
+            line_height: 20.0,
+            ..t.display(14.0)
+        };
+        let lines = |content, style, color| {
+            let inside = width - 2.0 * side;
+            flow(content, style, color, inside, |line, _| {
+                line.selectable(false)
+            })
+        };
+        let title = lines(sheet.title, style, t.text).role("heading");
+        let mut heading = col().gap(4.0).child(title);
         if !sheet.about.is_empty() {
-            heading = heading.child(paragraph(t, sheet.about, t.text_2));
+            let style = t.font(t.control_text, 400.0);
+            heading = heading.child(lines(sheet.about, style, t.text_2));
         }
         body = body.child(heading);
     }
@@ -882,7 +883,7 @@ pub fn dialog(
         .key(sheet.key.to_owned())
         .role("dialog")
         .label(sheet.title)
-        .w(sheet.width.min(size.0 - 32.0))
+        .w(width)
         .max_h(size.1 - 32.0 - top)
         .scroll(ScrollSpec::default())
         .modal_tx(!sheet.keeps, close)
@@ -890,13 +891,28 @@ pub fn dialog(
     let around = col()
         .key(format!("{}-scrim", sheet.key))
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .fill(t.scrim)
         .items_center();
-    let around = if sheet.place == Place::Top {
-        around.pt(top)
+    let around = if sheet.within {
+        around
     } else {
-        around.justify_center()
+        around.fill(t.scrim).backdrop_blur(t.scrim_blur)
     };
+    let height = s.dialogs.iter().find(|(key, _)| key == sheet.key);
+    let around = match height {
+        _ if sheet.place == Place::Top => around.pt(top),
+        // On a whole pixel, as Chromium places the letters in it.
+        Some((_, height)) => around.pt(pixel((size.1 - height) / 2.0)),
+        None => around.justify_center(),
+    };
+    let own = sheet.key.to_owned();
+    let body = body.on_layout_tx(move |s: &mut State, [_, _, _, height], tx| {
+        let known = s.dialogs.iter().position(|(key, _)| *key == own);
+        match known {
+            Some(at) if s.dialogs[at].1 == height => tx.live_only(),
+            Some(at) => s.dialogs[at].1 = height,
+            None => s.dialogs.push((own.clone(), height)),
+        }
+    });
     around
         .transition(Transition::opacity())
         .transition_motion(t.enter(s.pace() * 0.6), t.exit(s.pace()))

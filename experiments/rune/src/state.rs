@@ -15,9 +15,11 @@ use crate::dates;
 use crate::details::Details;
 use crate::grid::{Grid, View};
 use crate::kit::Point;
+use crate::list::OpenList;
 use crate::menu::{Act, Menu};
 use crate::model::{Accounts, Event, Events, Feed, SyncState, SyncStatus};
 use crate::more::More;
+use crate::pickers::Picker;
 use crate::prefs::{Animations, Appearance, Feel, Prefs, Side};
 use crate::sources::Sources;
 use crate::theme::Theme;
@@ -52,6 +54,8 @@ impl Inbox {
 pub struct Pictures {
     pub sky: RefCell<Option<((NaiveDateTime, u32, bool, bool), Pixels)>>,
     pub hatch: RefCell<Vec<(u64, Pixels)>>,
+    /// The cross in a field to search with, in a dark window and with large letters or not.
+    pub cross: RefCell<Option<((bool, bool), Pixels)>>,
 }
 
 pub struct State {
@@ -85,6 +89,12 @@ pub struct State {
     pub wanted: Option<String>,
     /// What the window asks, the last one on top.
     pub asks: Vec<Ask>,
+    /// How high each open dialog is, by its key.
+    pub dialogs: Vec<(String, f32)>,
+    pub list: Option<OpenList>,
+    pub picker: Option<Picker>,
+    /// The key of the field that has the caret.
+    pub focus: Option<String>,
     /// The delete that can still be undone.
     pub waiting: Option<Waiting>,
     /// What happens later, by name: a new one takes the place of the one before.
@@ -129,6 +139,10 @@ impl State {
             details: None,
             wanted: None,
             asks: vec![],
+            dialogs: vec![],
+            list: None,
+            picker: None,
+            focus: None,
             waiting: None,
             due: vec![],
             clock: 0.0,
@@ -141,17 +155,7 @@ impl State {
     /// Asks for everything the window shows.
     pub fn start(&mut self) {
         self.load_accounts();
-        self.ask(
-            "listFeeds",
-            [],
-            |s, feeds: Result<Vec<Feed>, String>, tx| match feeds {
-                Ok(feeds) => {
-                    s.sources.feeds = Some(feeds);
-                    s.arrange();
-                }
-                Err(message) => s.fail(message, tx),
-            },
-        );
+        self.load_feeds();
         self.ask(
             "syncStatus",
             [],
@@ -164,13 +168,27 @@ impl State {
         self.load_events();
     }
 
-    fn load_accounts(&self) {
+    pub fn load_accounts(&self) {
         self.ask(
             "listAccounts",
             [],
             |s, accounts: Result<Accounts, String>, tx| match accounts {
                 Ok(accounts) => {
                     s.sources.accounts = Some(accounts);
+                    s.arrange();
+                }
+                Err(message) => s.fail(message, tx),
+            },
+        );
+    }
+
+    pub fn load_feeds(&self) {
+        self.ask(
+            "listFeeds",
+            [],
+            |s, feeds: Result<Vec<Feed>, String>, tx| match feeds {
+                Ok(feeds) => {
+                    s.sources.feeds = Some(feeds);
                     s.arrange();
                 }
                 Err(message) => s.fail(message, tx),
@@ -281,6 +299,10 @@ impl State {
         self.after(1500, "copied", |s, _| s.copied = None, tx);
     }
 
+    pub fn has_caret(&self, field: &str) -> bool {
+        self.focus.as_deref() == Some(field)
+    }
+
     pub fn dark(&self, system: bool) -> bool {
         match self.prefs.settings.appearance {
             Appearance::System => system,
@@ -290,7 +312,9 @@ impl State {
     }
 
     pub fn theme(&self, dark: bool) -> Theme {
-        Theme::new(self.prefs.settings.theme, dark)
+        let mut theme = Theme::new(self.prefs.settings.theme, dark);
+        theme.caret = self.still.then_some(rune::Color::TRANSPARENT);
+        theme
     }
 
     /// How long a movement takes, as a share of the theme's own time.

@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use crate::dates;
 use crate::model::{Event, Location};
+use crate::moment::{Moment, Order};
 
 /// What can be written to an event. Times are instants, or days for an event that takes whole days.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -169,7 +170,7 @@ impl Rule {
         }
     }
 
-    /// The rule as a sentence: "Every 2 weeks on Monday and Wednesday, until 26 February 2027."
+    /// The rule as a sentence: "Every 2 weeks on Monday and Wednesday, until February 26, 2027."
     pub fn sentence(&self) -> String {
         let mut text = self.every_text();
         if let Some(days) = self.weekdays.as_ref().filter(|_| self.unit == Unit::Week) {
@@ -186,7 +187,7 @@ impl Rule {
             text += &format!(" on the {nth} {}", day_name(weekday));
         }
         if let Some(until) = self.until {
-            text += &format!(", until {}", until.format("%-d %B %Y"));
+            text += &format!(", until {}", until.format("%B %-d, %Y"));
         }
         if let Some(count) = self.count {
             text += &format!(", {count} times");
@@ -312,10 +313,12 @@ pub enum Ends {
 pub struct Form {
     pub title: TextEdit,
     pub all_day: bool,
-    pub start_date: NaiveDate,
-    pub start_time: TextEdit,
-    pub end_date: NaiveDate,
-    pub end_time: TextEdit,
+    pub start_date: Moment,
+    pub start_time: Moment,
+    pub end_date: Moment,
+    pub end_time: Moment,
+    /// How many days an event of whole days goes on after its first.
+    pub more_days: i64,
     pub busy: bool,
     pub location: TextEdit,
     pub description: TextEdit,
@@ -331,17 +334,19 @@ pub struct Form {
     pub unit: Unit,
     pub weekdays: Vec<u32>,
     pub ends: Ends,
-    pub until: NaiveDate,
+    pub until: Moment,
     pub count: TextEdit,
     pub guests: Vec<String>,
     pub guest_draft: TextEdit,
     pub rooms: Vec<RoomRef>,
+    /// The last whole date that the start had: the choices of a monthly repeat are about it.
+    first: NaiveDate,
     /// The instants of the event as it was opened. The clock can show one time twice, in autumn, so they
     /// are kept as long as the user leaves the times as they are.
     opened: Option<(Times, String, String)>,
 }
 
-type Times = (NaiveDate, String, NaiveDate, String);
+type Times = [Moment; 4];
 
 /// What is wrong in the form, each under the part of the form it is in.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -383,32 +388,8 @@ pub fn with_guests(guests: &[String], typed: &str) -> Result<Vec<String>, String
     Ok(all)
 }
 
-/// A time as people type it: "9", "9:30", "0930", "9.30 pm".
-pub fn parse_time(typed: &str) -> Option<NaiveTime> {
-    let text = typed.trim().to_lowercase().replace(' ', "");
-    let (text, half) = match text.strip_suffix("am").or_else(|| text.strip_suffix('a')) {
-        Some(rest) => (rest, Some(0)),
-        None => match text.strip_suffix("pm").or_else(|| text.strip_suffix('p')) {
-            Some(rest) => (rest, Some(12)),
-            None => (text.as_str(), None),
-        },
-    };
-    let (hour, minute) = match text.split_once([':', '.']) {
-        Some(parts) => parts,
-        None if text.is_ascii() && text.len() > 2 => text.split_at(text.len() - 2),
-        None => (text, "0"),
-    };
-    let (hour, minute): (u32, u32) = (hour.parse().ok()?, minute.parse().ok()?);
-    let hour = match half {
-        Some(_) if !(1..=12).contains(&hour) => return None,
-        Some(half) => hour % 12 + half,
-        None => hour,
-    };
-    NaiveTime::from_hms_opt(hour, minute, 0)
-}
-
 /// Which week of its month a day is in, and whether it is the last of its weekday there.
-pub fn month_place(day: NaiveDate) -> (u32, bool) {
+fn month_place(day: NaiveDate) -> (u32, bool) {
     (
         day.day().div_ceil(7),
         dates::add(day, 7).month() != day.month(),
@@ -416,7 +397,7 @@ pub fn month_place(day: NaiveDate) -> (u32, bool) {
 }
 
 /// The ways a monthly repeat can fall, for the day the event starts on.
-pub fn monthly_choices(start: NaiveDate) -> Vec<(On, String)> {
+fn monthly_choices(start: NaiveDate) -> Vec<(On, String)> {
     let (week, last) = month_place(start);
     let name = day_name(dates::weekday(start));
     let mut choices = vec![(On::Day, format!("On day {}", start.day()))];
@@ -437,18 +418,13 @@ impl Form {
     pub fn new(fields: &Fields, repeats: &Repeats, use_24_hour: bool) -> Self {
         let at = |time: &str| dates::local(time).unwrap_or_default();
         let (start, end) = (at(&fields.start), at(&fields.end));
-        let clock = |time: NaiveDateTime| text(&dates::time(time, use_24_hour));
-        let nine = |hour| {
-            text(&dates::clock(
-                NaiveTime::from_hms_opt(hour, 0, 0).unwrap_or_default(),
-                use_24_hour,
-            ))
-        };
-        let (start_time, end_time) = if fields.all_day {
-            (nine(9), nine(10))
+        let whole = |hour| NaiveTime::from_hms_opt(hour, 0, 0).unwrap_or_default();
+        let (from, to, last) = if fields.all_day {
+            (whole(9), whole(10), dates::add(end.date(), -1))
         } else {
-            (clock(start), clock(end))
+            (start.time(), end.time(), end.date())
         };
+        let date = |day| Moment::date(Some(day), Order::here());
         let mut form = Self {
             title: text(if fields.title == "(no title)" {
                 ""
@@ -456,14 +432,11 @@ impl Form {
                 &fields.title
             }),
             all_day: fields.all_day,
-            start_date: start.date(),
-            start_time,
-            end_date: if fields.all_day {
-                dates::add(end.date(), -1)
-            } else {
-                end.date()
-            },
-            end_time,
+            start_date: date(start.date()),
+            start_time: Moment::time(from, use_24_hour),
+            end_date: date(last),
+            end_time: Moment::time(to, use_24_hour),
+            more_days: (last - start.date()).num_days().max(0),
             busy: fields.busy,
             location: text(fields.location.as_deref().unwrap_or_default()),
             description: text(fields.description.as_deref().unwrap_or_default()),
@@ -479,11 +452,12 @@ impl Form {
             unit: Unit::Week,
             weekdays: vec![],
             ends: Ends::Never,
-            until: dates::add_months(start.date(), 3).max(start.date()),
+            until: date(dates::add_months(start.date(), 3).max(start.date())),
             count: text("10"),
             guests: fields.guests.clone().unwrap_or_default(),
             guest_draft: text(""),
             rooms: fields.rooms.clone().unwrap_or_default(),
+            first: start.date(),
             opened: None,
         };
         if !fields.all_day {
@@ -517,24 +491,63 @@ impl Form {
         }
         if let Some(until) = rule.until {
             self.ends = Ends::Date;
-            self.until = until;
+            self.until = Moment::date(Some(until), Order::here());
         }
     }
 
     fn times(&self) -> Times {
-        (
-            self.start_date,
-            self.start_time.text.clone(),
-            self.end_date,
-            self.end_time.text.clone(),
-        )
+        let times = [
+            &self.start_date,
+            &self.start_time,
+            &self.end_date,
+            &self.end_time,
+        ];
+        times.map(Clone::clone)
     }
 
-    /// Moves the start, and the end with it.
-    pub fn start_on(&mut self, day: NaiveDate) {
-        let by = day - self.start_date;
-        self.start_date = day;
-        self.end_date += by;
+    /// The start has another date. An event of whole days moves with it: its end does not show.
+    pub fn start_changed(&mut self) {
+        let day = self.start_date.day();
+        self.first = day.unwrap_or(self.first);
+        if self.all_day {
+            let last = day.map(|day| dates::add(day, self.more_days));
+            self.end_date = Moment::date(last, Order::here());
+        }
+    }
+
+    pub fn take_whole_days(&mut self, whole: bool) {
+        self.all_day = whole;
+        if let (true, Some(start), Some(end)) = (whole, self.start_date.day(), self.end_date.day())
+        {
+            // The end cannot be corrected by itself once it does not show.
+            self.more_days = (end - start).num_days().max(0);
+            self.start_changed();
+        }
+    }
+
+    /// The form with every caret at rest, to see whether something in it changed.
+    pub fn at_rest(&self) -> Self {
+        let mut form = self.clone();
+        for edit in [
+            &mut form.title,
+            &mut form.location,
+            &mut form.description,
+            &mut form.decline_message,
+            &mut form.place_name,
+            &mut form.every,
+            &mut form.count,
+            &mut form.guest_draft,
+        ] {
+            *edit = text(&edit.text);
+        }
+        form
+    }
+
+    /// The ways a monthly repeat can fall, and the one that is chosen now.
+    pub fn monthly(&self) -> (Vec<(On, String)>, On) {
+        let choices = monthly_choices(self.first);
+        let on = choices.iter().any(|(on, _)| *on == self.on);
+        (choices, if on { self.on } else { On::Day })
     }
 
     pub fn takes_whole_days(&self) -> bool {
@@ -543,27 +556,23 @@ impl Form {
 
     /// When the event is, as the backend takes it, or what is wrong with it.
     pub fn span(&self) -> Result<(String, String), String> {
+        let (start, end) = (self.start_date.day(), self.end_date.day());
         if self.takes_whole_days() {
-            if self.end_date < self.start_date {
-                return Err("The end date is before the start date.".into());
-            }
-            return Ok((
-                self.start_date.to_string(),
-                dates::add(self.end_date, 1).to_string(),
-            ));
+            let (Some(start), Some(end)) = (start, end) else {
+                return Err("Enter a date.".into());
+            };
+            return Ok((start.to_string(), dates::add(end, 1).to_string()));
         }
         if let Some((times, start, end)) = &self.opened
             && *times == self.times()
         {
             return Ok((start.clone(), end.clone()));
         }
-        let (Some(start), Some(end)) = (
-            parse_time(&self.start_time.text),
-            parse_time(&self.end_time.text),
-        ) else {
+        let at = |day: Option<NaiveDate>, time: &Moment| Some(day?.and_time(time.clock()?));
+        let (Some(start), Some(end)) = (at(start, &self.start_time), at(end, &self.end_time))
+        else {
             return Err("Enter both dates and times.".into());
         };
-        let (start, end) = (self.start_date.and_time(start), self.end_date.and_time(end));
         if dates::instant(end) <= dates::instant(start) {
             return Err("The event must end after it starts.".into());
         }
@@ -588,10 +597,11 @@ impl Form {
         } else {
             None
         };
-        if self.ends == Ends::Date && self.until < self.start_date {
+        let until = self.until.day();
+        if self.ends == Ends::Date && until.is_none_or(|until| until < self.first) {
             return Err("The repeat must end on or after the start date.".into());
         }
-        let (week, _) = month_place(self.start_date);
+        let (week, _) = month_place(self.first);
         // A fifth Tuesday does not come every month, so it can only mean the last one.
         let week = if self.on == On::Last || week > 4 {
             -1
@@ -605,9 +615,9 @@ impl Form {
                 .then(|| self.weekdays.clone()),
             monthly: (self.unit == Unit::Month && self.on != On::Day).then(|| Monthly {
                 week,
-                weekday: dates::weekday(self.start_date),
+                weekday: dates::weekday(self.first),
             }),
-            until: (self.ends == Ends::Date).then_some(self.until),
+            until: until.filter(|_| self.ends == Ends::Date),
             count,
         })))
     }
@@ -730,8 +740,8 @@ mod tests {
     fn a_form_left_as_it_is_says_what_the_event_said() {
         let form = form();
         assert_eq!(
-            (form.start_time.text.as_str(), form.end_time.text.as_str()),
-            ("10:00", "11:00")
+            (form.start_time.shown(0), form.end_time.shown(0)),
+            ("10".into(), "11".into())
         );
         let read = form.read().unwrap();
         assert_eq!(
@@ -745,7 +755,7 @@ mod tests {
             ..Fields::default()
         };
         let form = Form::new(&whole, &Repeats::Never, true);
-        assert_eq!(form.end_date.to_string(), "2026-12-31");
+        assert_eq!(form.end_date.day(), "2026-12-31".parse().ok());
         let read = form.read().unwrap();
         assert_eq!(
             (read.start.as_str(), read.end.as_str()),
@@ -756,7 +766,7 @@ mod tests {
     #[test]
     fn everything_wrong_is_said_at_once() {
         let mut form = form();
-        form.end_time = text("9:00");
+        form.end_time = Moment::time(NaiveTime::from_hms_opt(9, 0, 0).unwrap(), true);
         form.repeat = Repeat::Custom;
         form.every = text("0");
         form.guest_draft = text("sam@example.org, robin");
@@ -782,11 +792,11 @@ mod tests {
         form.every = text("2");
         form.weekdays = vec![1, 3];
         form.ends = Ends::Date;
-        form.until = "2027-02-26".parse().unwrap();
+        form.until = Moment::date("2027-02-26".parse().ok(), Order::here());
         let rule = form.rule().unwrap().flatten().unwrap();
         assert_eq!(
             rule.sentence(),
-            "Every 2 weeks on Monday and Wednesday, until 26 February 2027."
+            "Every 2 weeks on Monday and Wednesday, until February 26, 2027."
         );
         let mut again = self::form();
         again.show(&rule);
@@ -807,7 +817,7 @@ mod tests {
             })
         );
         assert_eq!(
-            monthly_choices(form.start_date).len(),
+            form.monthly().0.len(),
             2,
             "a fifth Wednesday can only be the last"
         );
@@ -826,28 +836,5 @@ mod tests {
         assert_eq!((stopped.0.repeat, stopped.1), (Some(None), true));
         let started = repeat_change(with(Some(Some(Rule::every(Unit::Day)))), &Repeats::Never);
         assert!(started.0.repeat.is_some() && !started.1);
-    }
-
-    #[test]
-    fn a_time_is_read_in_every_way_people_write_it() {
-        for (typed, meant) in [
-            ("9", "09:00"),
-            ("9:30", "09:30"),
-            ("0930", "09:30"),
-            ("9.30 PM", "21:30"),
-            ("12am", "00:00"),
-            ("23:59", "23:59"),
-        ] {
-            assert_eq!(
-                parse_time(typed)
-                    .map(|at| dates::clock(at, true))
-                    .as_deref(),
-                Some(meant),
-                "{typed}"
-            );
-        }
-        for typed in ["", "25", "13 pm", "9:75", "noon"] {
-            assert_eq!(parse_time(typed), None, "{typed}");
-        }
     }
 }

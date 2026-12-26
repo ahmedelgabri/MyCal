@@ -209,6 +209,40 @@ impl State {
         );
     }
 
+    /// Saves what the form says about an event, and moves it when it says another calendar.
+    pub fn save_event(
+        &mut self,
+        event: Event,
+        target: String,
+        fields: Fields,
+        whole: bool,
+        tx: &mut Tx,
+    ) {
+        let about = event.clone();
+        let save = move |s: &mut Self, scope: Scope, tx: &mut Tx| {
+            let (changed, target) = (event.clone(), target.clone());
+            let then = move |s: &mut Self, fields: Fields, _: &mut Tx| {
+                let update = s.update(&changed, &fields, scope);
+                if target == changed.source_id {
+                    s.send("updateEvent", [update]);
+                    return;
+                }
+                let (key, start) = (json!(changed.key()), fields.start);
+                let target = target.clone();
+                s.send_then("updateEvent", [update], move |s, _| {
+                    s.send("moveEvent", [key, start.into(), target.into()]);
+                });
+            };
+            s.with_mail(&event.source_id, fields.clone(), Some(&event), then, tx);
+        };
+        // Another way to repeat is a change to the whole series.
+        if whole {
+            save(self, Scope::All, tx);
+        } else {
+            self.with_scope(&about, "Change recurring event", save, tx);
+        }
+    }
+
     pub fn delete_event(&mut self, event: Event, tx: &mut Tx) {
         self.close_details(tx);
         let after = {

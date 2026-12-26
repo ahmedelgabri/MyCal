@@ -7,7 +7,7 @@ use rune::{
     Color, El, Icon, PointerButton, PointerEvent, ScrollSpec, Tx, col, el, icon, row, text,
 };
 
-use crate::editing::{Fields, can_delete, is_changed_block};
+use crate::editing::{can_delete, is_changed_block};
 use crate::grid::View;
 use crate::kit::{
     Look, avatar, badge, button, copy_code, cut_text, flow, from_here, icon_button, info_line,
@@ -173,12 +173,6 @@ impl State {
             None => false,
         }
     }
-
-    pub fn open_new(&mut self, _: Fields, _: &mut Tx) {}
-    pub fn edit_event(&mut self, _: Event, _: &mut Tx) {}
-    pub fn block_event(&mut self, _: &Event, _: &mut Tx) {}
-    pub fn pick_color(&mut self, _: &str, _: [f32; 4]) {}
-    pub fn rename_feed(&mut self, _: &str) {}
 }
 
 /// Right of the event, level with its top or with its bottom; or left of it, where the window has more

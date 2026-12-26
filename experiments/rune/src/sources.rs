@@ -91,6 +91,18 @@ pub fn moved(keys: &[String], key: &str, target: &str, after: bool) -> Vec<Strin
     rest
 }
 
+/// The calendars of one account together, the accounts in the order they first come.
+pub fn by_account(mut calendars: Vec<&Choice>) -> Vec<&Choice> {
+    let mut accounts: Vec<&str> = vec![];
+    for choice in &calendars {
+        if !accounts.contains(&choice.account.as_str()) {
+            accounts.push(&choice.account);
+        }
+    }
+    calendars.sort_by_key(|choice| accounts.iter().position(|one| *one == choice.account));
+    calendars
+}
+
 fn color_for(index: usize) -> String {
     PALETTE[index % PALETTE.len()].into()
 }

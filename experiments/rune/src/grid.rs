@@ -397,6 +397,15 @@ pub fn zones(settings: &Settings, narrow: bool) -> impl Iterator<Item = (usize, 
         .filter(move |(_, column)| !narrow || column.zone == LOCAL_ZONE)
 }
 
+/// The zone of a column, by its name.
+pub fn zone_id(column: &ZoneColumn) -> String {
+    if column.zone == LOCAL_ZONE {
+        dates::local_zone().map_or_else(|| "UTC".into(), |zone| zone.name().to_owned())
+    } else {
+        column.zone.clone()
+    }
+}
+
 /// The hours of a day on the clock of a zone, as the labels of a column say them.
 pub fn hour_labels(zone: &ZoneColumn, day: NaiveDate, use_24_hour: bool) -> Vec<String> {
     let there = zone.zone.parse::<chrono_tz::Tz>().ok();

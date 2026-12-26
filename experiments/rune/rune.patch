@@ -1,3 +1,16 @@
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
+index e2c68d9..50d0045 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
+@@ -106,7 +106,7 @@ impl PaintLeafTextInner for RuntimeCore {
+             let flow = laid.view();
+             let raw_ins = self.node_inset(n);
+             let ins = raw_ins.map(|v| v * zk * s);
+-            let zr = if cover.is_none() && n.input.is_none() && ((sc - 1.0).abs() <= 1e-5 || moving_to_one) {
++            let zr = if cover.is_none() && n.input.as_ref().is_none_or(|inp| !inp.single_line) && ((sc - 1.0).abs() <= 1e-5 || moving_to_one) {
+                 [zr[0] + exact_off[0], zr[1] + exact_off[1], zr[2] + exact_off[0], zr[3] + exact_off[1]]
+             } else {
+                 zr
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs b/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs
 index fa42b15..c3577b9 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs
@@ -25,6 +38,59 @@ index b0dab41..22bf2e8 100644
  }
  
  impl crate::raster::RasterState {
+diff --git a/crates/rune-text-raster/src/icon.rs b/crates/rune-text-raster/src/icon.rs
+index 962d484..7d667df 100644
+--- a/crates/rune-text-raster/src/icon.rs
++++ b/crates/rune-text-raster/src/icon.rs
+@@ -191,7 +191,7 @@ pub fn rasterize_icon(icon: dynamic::IconData<'_>, (px, size): (u32, f32), facin
+     if px.saturating_add(4) > super::ATLAS_SIZE {
+         return Rasterized::Unplaced;
+     }
+-    let mut cov = icon_coverage_at(icon, px, size, Point::new(0.0, 0.0), stroke_scale);
++    let mut cov = sampled_coverage(icon, px, size, stroke_scale);
+     if facing == Facing::Mirrored {
+         cov.chunks_exact_mut(px as usize).for_each(<[u8]>::reverse);
+     }
+@@ -204,6 +204,39 @@ pub fn rasterize_icon(icon: dynamic::IconData<'_>, (px, size): (u32, f32), facin
+     }
+ }
+ 
++/// `icon`'s coverage as Skia's Graphite has it, which Chromium draws with now: four samples in each
++/// pixel, where the graphics card puts them. A large icon keeps the exact coverage.
++fn sampled_coverage(icon: dynamic::IconData<'_>, px: u32, size: f32, stroke_scale: f32) -> Vec<u8> {
++    const FINE: usize = 8;
++    /// In eighths of a pixel.
++    const SAMPLES: [(usize, usize); 4] = [(3, 1), (7, 3), (1, 5), (5, 7)];
++    let origin = Point::new(0.0, 0.0);
++    if px > 128 {
++        return icon_coverage_at(icon, px, size, origin, stroke_scale);
++    }
++    let side = px as usize * FINE;
++    let fine = icon_coverage_at(icon, side as u32, size * FINE as f32, origin, stroke_scale);
++    // A sample stands on the corner of four fine pixels.
++    let inside = |x: usize, y: usize| {
++        let around = [(x - 1, y - 1), (x, y - 1), (x - 1, y), (x, y)];
++        let sum: u32 = around.iter().map(|(x, y)| u32::from(fine[y * side + x])).sum();
++        sum
++    };
++    let mut cov = Vec::with_capacity(px as usize * px as usize);
++    for y in 0..px as usize {
++        for x in 0..px as usize {
++            // Each sample is all there or not; a see-through icon keeps its strength.
++            let sum: u32 = SAMPLES
++                .iter()
++                .map(|(dx, dy)| inside(x * FINE + dx, y * FINE + dy))
++                .map(|sum| if sum >= 510 { 255 } else { 0 })
++                .sum();
++            cov.push((sum / 4) as u8);
++        }
++    }
++    cov
++}
++
+ /// What an open element hands the ones inside it: its transform to device pixels, whether they
+ /// paint at all, and the group whose paint attributes they inherit.
+ struct Scope<'a> {
 diff --git a/crates/rune-text-raster/src/raster/windfoil.rs b/crates/rune-text-raster/src/raster/windfoil.rs
 index 8dbd72a..a85b37a 100644
 --- a/crates/rune-text-raster/src/raster/windfoil.rs
@@ -38,6 +104,63 @@ index 8dbd72a..a85b37a 100644
      }
  
      /// Whether glyphs in this mode sit on whole-pixel pens: a TrueType-hinted outline's
+diff --git a/crates/rune-text/src/engine/breaker/mod.rs b/crates/rune-text/src/engine/breaker/mod.rs
+index b07e570..5e07945 100644
+--- a/crates/rune-text/src/engine/breaker/mod.rs
++++ b/crates/rune-text/src/engine/breaker/mod.rs
+@@ -652,9 +652,9 @@ impl<'a> LineSink<'a> {
+         if cur.bottom_height > over + under { over += cur.bottom_height - (over + under); }
+         let line_height = if invisible { 0.0 } else { over + under };
+ 
+-        let top = if self.shaped.quantize { self.line_y.round() as f32 } else { self.line_y as f32 };
++        let top = self.line_y as f32;
+         let baseline = top + over;
+-        let bottom = if self.shaped.quantize { (baseline + under).round() } else { baseline + under };
++        let bottom = baseline + under;
+         let content_top = baseline - if invisible { 0.0 } else { cur.content_over };
+         let content_bottom = baseline + if invisible { 0.0 } else { cur.content_under };
+         self.line_y += f64::from(line_height);
+diff --git a/crates/rune-text/src/engine/breaker/splice.rs b/crates/rune-text/src/engine/breaker/splice.rs
+index 3a24b26..3c8c657 100644
+--- a/crates/rune-text/src/engine/breaker/splice.rs
++++ b/crates/rune-text/src/engine/breaker/splice.rs
+@@ -137,11 +137,7 @@ pub(crate) fn rebreak_incremental_from(
+     {
+         return None;
+     }
+-    let expected_top0 = if old.shaped.quantize {
+-        params.y_frac.round() as f32
+-    } else {
+-        params.y_frac as f32
+-    };
++    let expected_top0 = params.y_frac as f32;
+     if old.lines[0].top.to_bits() != expected_top0.to_bits() {
+         return None;
+     }
+@@ -350,7 +346,6 @@ pub(crate) fn rebreak_incremental_from(
+                 h
+             }
+         } else {
+-            let quantize = target.shaped.quantize;
+             let mut y = range_res.end_y;
+             let mut total_h = range_res.end_height_f64;
+             let mut ex_cur = old_tail_extra_start;
+@@ -368,13 +363,9 @@ pub(crate) fn rebreak_incremental_from(
+                 let over = old_rec.baseline - old_rec.top;
+                 let lh = old_ex.map_or(old_rec.bottom - old_rec.top, |e| e.line_height);
+                 let under = lh - over;
+-                let new_top = if quantize { y.round() as f32 } else { y as f32 };
++                let new_top = y as f32;
+                 let new_baseline = new_top + over;
+-                let new_bottom = if quantize {
+-                    (new_baseline + under).round()
+-                } else {
+-                    new_baseline + under
+-                };
++                let new_bottom = new_baseline + under;
+                 y += f64::from(lh);
+                 total_h += f64::from(lh);
+ 
 diff --git a/crates/rune-text/src/layout/decorations/styled.rs b/crates/rune-text/src/layout/decorations/styled.rs
 index e66eb66..10151a2 100644
 --- a/crates/rune-text/src/layout/decorations/styled.rs
