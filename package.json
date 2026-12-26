@@ -12,7 +12,6 @@
     "tauri:assets": "./scripts/build-helper.sh tauri && node scripts/tauri-assets.mjs && vite build -c vite.tauri.config.ts",
     "dev:tauri": "node scripts/tauri-local.ts dev --no-dev-server --no-watch",
     "build:tauri": "node scripts/tauri-local.ts build --config src-tauri/adhoc.json --bundles app",
-    "dist:tauri": "node scripts/tauri-local.ts build --config src-tauri/adhoc.json",
     "test:tauri": "tauri build --debug --features e2e --bundles app --config src-tauri/adhoc.json --config src-tauri/test.json && node e2e/test-tauri.ts",
     "test:webkit": "vite build -c vite.tauri.config.ts --mode playwright && MYCAL_HOST=tauri playwright test --output=src-tauri/target/test-results",
     "test:e2e:tauri": "pnpm build:helper && pnpm test:tauri && pnpm test:webkit",
