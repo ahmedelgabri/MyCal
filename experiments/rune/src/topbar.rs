@@ -52,7 +52,7 @@ pub fn view(s: &State, t: &Theme, width: f32) -> El {
     // With no sidebar, the sky moves to the corner of the top bar, by the window buttons.
     if hidden
         && !t.sky_everywhere
-        && let Some(sky) = sidebar::sky_picture(s, t, sky::CORNER, HEIGHT - 1.0, true)
+        && let Some(sky) = sidebar::sky_picture(s, t, sky::CORNER, HEIGHT - 1.0, sky::End::Right)
     {
         ground = ground.child(sky.absolute(0.0, 0.0));
     }

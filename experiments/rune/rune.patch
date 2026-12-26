@@ -1,5 +1,5 @@
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
-index e2c68d9..50d0045 100644
+index e2c68d9..630e119 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
 +++ b/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
 @@ -106,7 +106,7 @@ impl PaintLeafTextInner for RuntimeCore {
@@ -7,7 +7,7 @@ index e2c68d9..50d0045 100644
              let raw_ins = self.node_inset(n);
              let ins = raw_ins.map(|v| v * zk * s);
 -            let zr = if cover.is_none() && n.input.is_none() && ((sc - 1.0).abs() <= 1e-5 || moving_to_one) {
-+            let zr = if cover.is_none() && n.input.as_ref().is_none_or(|inp| !inp.single_line) && ((sc - 1.0).abs() <= 1e-5 || moving_to_one) {
++            let zr = if cover.is_none() && ((sc - 1.0).abs() <= 1e-5 || moving_to_one) {
                  [zr[0] + exact_off[0], zr[1] + exact_off[1], zr[2] + exact_off[0], zr[3] + exact_off[1]]
              } else {
                  zr

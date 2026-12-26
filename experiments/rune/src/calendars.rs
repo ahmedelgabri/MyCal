@@ -140,21 +140,23 @@ impl State {
 
 /// What stays in place over the list: the field for a person's calendar, and the way to an account.
 pub fn fixed(s: &State, t: &Theme) -> El {
-    let add = pressable(t, "add-account", "Add an account", |_, _| {})
-        .w(ROOM)
-        .px(6.0)
-        .py(5.0)
-        .gap(8.0)
-        .items_center()
-        .radius(t.r_s)
-        .hover(t.hover)
-        .child(
-            row()
-                .w(14.0)
-                .justify_center()
-                .child(text("+").font(t.lined(15.0, 400.0, 15.0)).color(t.text_2)),
-        )
-        .child(words(t, "Add an account", 13.0, 400.0, t.text_2));
+    let add = pressable(t, "add-account", "Add an account", |s, _| {
+        s.open_flow(false)
+    })
+    .w(ROOM)
+    .px(6.0)
+    .py(5.0)
+    .gap(8.0)
+    .items_center()
+    .radius(t.r_s)
+    .hover(t.hover)
+    .child(
+        row()
+            .w(14.0)
+            .justify_center()
+            .child(text("+").font(t.lined(15.0, 400.0, 15.0)).color(t.text_2)),
+    )
+    .child(words(t, "Add an account", 13.0, 400.0, t.text_2));
     // A person's calendar is read through a Google account, so without one there is nobody to look up.
     let search = s.sources.has_google().then(|| person_field(s, t));
     col().gap(6.0).children(search).child(add)

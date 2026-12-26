@@ -55,7 +55,7 @@ fn sky_now(s: &State) -> sky::Sky {
 }
 
 /// The sky behind the logo, or behind the whole window in the theme whose calendar is a card.
-pub fn sky_picture(s: &State, t: &Theme, width: f32, height: f32, corner: bool) -> Option<El> {
+pub fn sky_picture(s: &State, t: &Theme, width: f32, height: f32, end: sky::End) -> Option<El> {
     if !s.prefs.settings.sky {
         return None;
     }
@@ -63,13 +63,13 @@ pub fn sky_picture(s: &State, t: &Theme, width: f32, height: f32, corner: bool) 
         s.sky_at,
         width.to_bits() ^ height.to_bits().rotate_left(9),
         t.dark,
-        corner,
+        end == sky::End::Right,
     );
     let mut kept = s.pictures.sky.borrow_mut();
     if kept.as_ref().is_none_or(|(of, _)| *of != version) {
         *kept = Some((
             version,
-            sky::picture(&sky_now(s), width, height, t.dark, corner),
+            sky::picture(&sky_now(s), width, height, t.dark, end),
         ));
     }
     let picture = kept.as_ref().map(|(_, picture)| picture.clone())?;
@@ -117,6 +117,12 @@ pub fn toggle_ink(s: &State, t: &Theme) -> Color {
 
 fn logo(s: &State, t: &Theme) -> El {
     let ink = on_sky(s, t);
+    let rest = ink.map_or(t.text_2, |ink| ink.alpha(ink.a * 0.75));
+    logo_of(t, mark(s, t), ink.unwrap_or(t.text), rest)
+}
+
+/// The mark and the name, whose two parts have a color each.
+pub fn logo_of(t: &Theme, mark: El, ink: Color, rest: Color) -> El {
     let name = |part: &'static str, weight: f32, color: Color| {
         text(part)
             .font(rune::tok::TextStyle {
@@ -125,10 +131,9 @@ fn logo(s: &State, t: &Theme) -> El {
             })
             .color(color)
     };
-    let rest = ink.map_or(t.text_2, |ink| ink.alpha(ink.a * 0.75));
-    row().gap(7.0).items_center().child(mark(s, t)).child(
+    row().gap(7.0).items_center().child(mark).child(
         row()
-            .child(name("My", 700.0, ink.unwrap_or(t.text)))
+            .child(name("My", 700.0, ink))
             .child(name("Cal", 400.0, rest)),
     )
 }

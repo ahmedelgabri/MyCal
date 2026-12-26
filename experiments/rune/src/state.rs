@@ -55,6 +55,8 @@ impl Inbox {
 #[derive(Default)]
 pub struct Pictures {
     pub sky: RefCell<Option<((NaiveDateTime, u32, bool, bool), Pixels)>>,
+    /// The sky of the steps that add an account: its height, and whether the window is dark.
+    pub flow: RefCell<Option<((u32, bool), Pixels)>>,
     pub hatch: RefCell<Vec<(u64, Pixels)>>,
     /// The cross in a field to search with, in a dark window and with large letters or not.
     pub cross: RefCell<Option<((bool, bool), Pixels)>>,
@@ -211,7 +213,7 @@ impl State {
 
     pub fn load_accounts(&self) {
         self.ask("listAccounts", [], |s, accounts, tx| {
-            if let Err(message) = s.take_accounts(accounts) {
+            if let Err(message) = s.take_accounts(accounts, tx) {
                 s.fail(message, tx);
             }
         });
@@ -219,29 +221,53 @@ impl State {
 
     pub fn load_feeds(&self) {
         self.ask("listFeeds", [], |s, feeds, tx| {
-            if let Err(message) = s.take_feeds(feeds) {
+            if let Err(message) = s.take_feeds(feeds, tx) {
                 s.fail(message, tx);
             }
         });
     }
 
-    fn take_accounts(&mut self, accounts: Result<Accounts, String>) -> Result<(), String> {
+    pub fn take_accounts(
+        &mut self,
+        accounts: Result<Accounts, String>,
+        tx: &mut Tx,
+    ) -> Result<(), String> {
         self.sources.accounts = Some(accounts?);
-        self.listed();
+        self.listed(tx);
         Ok(())
     }
 
-    fn take_feeds(&mut self, feeds: Result<Vec<Feed>, String>) -> Result<(), String> {
+    pub fn take_feeds(
+        &mut self,
+        feeds: Result<Vec<Feed>, String>,
+        tx: &mut Tx,
+    ) -> Result<(), String> {
         self.sources.feeds = Some(feeds?);
-        self.listed();
+        self.listed(tx);
         Ok(())
     }
 
     /// The calendars came. The first events are asked for at the start, together with them.
-    fn listed(&mut self) {
+    fn listed(&mut self, tx: &mut Tx) {
         self.arrange();
         if self.grid.loaded.is_some() {
             self.load_events();
+        }
+        self.welcome(tx);
+    }
+
+    /// The first start welcomes a new user, once. Closing MyCal with the welcome open is also a "not now".
+    fn welcome(&mut self, tx: &mut Tx) {
+        if self.prefs.welcomed || self.sources.accounts.is_none() || self.sources.feeds.is_none() {
+            return;
+        }
+        self.prefs.welcomed = true;
+        self.prefs.save();
+        if self.sources.all.is_empty() {
+            self.open_flow(true);
+            // No pointer opened it, so it shows where the focus is.
+            tx.focus_when_shown("way-google", true);
+            self.tell("requestMacContacts", []);
         }
     }
 
@@ -303,15 +329,19 @@ impl State {
         self.ask(
             "listAccounts",
             [],
-            |s, accounts: Result<Accounts, String>, _| {
-                s.take_accounts(accounts);
+            |s, accounts: Result<Accounts, String>, tx| {
+                let _ = s.take_accounts(accounts, tx);
                 s.refreshed();
             },
         );
-        self.ask("listFeeds", [], |s, feeds: Result<Vec<Feed>, String>, _| {
-            s.take_feeds(feeds);
-            s.refreshed();
-        });
+        self.ask(
+            "listFeeds",
+            [],
+            |s, feeds: Result<Vec<Feed>, String>, tx| {
+                let _ = s.take_feeds(feeds, tx);
+                s.refreshed();
+            },
+        );
         // Shorter than this, the turning icon would not be seen.
         self.after(600, "refresh", |s, _| s.refreshed(), tx);
     }

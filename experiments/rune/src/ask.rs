@@ -7,6 +7,7 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row};
 
 use crate::blocking::{self, Blocking};
 use crate::editing::Scope;
+use crate::flow::{self, Flow};
 use crate::form::{self, Draft};
 use crate::icloud::{self, ICloud};
 use crate::icons;
@@ -66,6 +67,8 @@ pub enum Ask {
     ICloud(Box<ICloud>),
     /// A file of events, and where they go.
     Import(Box<Import>),
+    /// The steps that add an account.
+    Flow(Box<Flow>),
 }
 
 impl Ask {
@@ -137,7 +140,7 @@ impl State {
     }
 
     /// Closes what is on top without an answer: nothing is changed.
-    fn dismiss(&mut self) {
+    pub fn dismiss(&mut self) {
         self.asks.pop();
         if self.asks.is_empty() {
             self.put_back();
@@ -297,5 +300,6 @@ fn drawn(s: &State, t: &Theme, ask: &Ask, at: usize) -> El {
         Ask::Block(blocking) => blocking::view(s, t, blocking, key),
         Ask::ICloud(form) => icloud::view(s, t, form, key),
         Ask::Import(import) => importing::view(s, t, import, key),
+        Ask::Flow(flow) => flow::view(s, t, flow, key),
     }
 }

@@ -254,6 +254,8 @@ pub struct Prefs {
     pub view: Option<String>,
     /// The version of an update whose line over the calendar the user put away.
     pub dismissed_update: Option<String>,
+    /// The first start welcomed the user.
+    pub welcomed: bool,
 }
 
 impl Prefs {
@@ -299,6 +301,7 @@ impl Prefs {
             default_calendar: get(&saved, "default-calendar"),
             view: get(&saved, "view"),
             dismissed_update: get(&saved, DISMISSED),
+            welcomed: saved.contains_key(WELCOMED),
             file: None,
             saved,
         }
@@ -326,6 +329,9 @@ impl Prefs {
             (DISMISSED, serde_json::to_value(&self.dismissed_update)),
         ];
         let before = self.saved.clone();
+        if self.welcomed {
+            self.saved.insert(WELCOMED.into(), "yes".into());
+        }
         for (key, value) in values {
             self.saved.insert(key.into(), value.unwrap_or_default());
         }
@@ -346,6 +352,7 @@ impl Prefs {
 
 const FILE: &str = "window.json";
 const DISMISSED: &str = "update-dismissed";
+const WELCOMED: &str = "welcome-seen";
 
 #[cfg(test)]
 mod tests {

@@ -100,9 +100,16 @@ pub struct Picker {
     what: What,
 }
 
+/// What gets the color.
+pub enum Painted {
+    Calendar(String),
+    /// The calendar that the open steps are about to add from a link.
+    Link,
+}
+
 enum What {
     Color {
-        id: String,
+        of: Painted,
         current: String,
     },
     Zone {
@@ -124,13 +131,14 @@ fn edit(s: &mut State) -> Option<&mut TextEdit> {
 impl State {
     pub fn pick_color(&mut self, id: &str, from: [f32; 4]) {
         let current = self.sources.color_of(id).to_owned();
+        self.pick_color_for(Painted::Calendar(id.into()), current, from);
+    }
+
+    pub fn pick_color_for(&mut self, of: Painted, current: String, from: [f32; 4]) {
         self.picker = Some(Picker {
             from,
             edit: TextEdit::new(current.to_uppercase()),
-            what: What::Color {
-                id: id.into(),
-                current,
-            },
+            what: What::Color { of, current },
         });
     }
 
@@ -182,10 +190,18 @@ impl State {
     }
 
     fn color_picked(&mut self, color: &str) {
-        let Some(What::Color { id, .. }) = self.picker.take().map(|picker| picker.what) else {
-            return;
-        };
-        self.change_list("setCalendarColor", id, color);
+        match self.picker.take().map(|picker| picker.what) {
+            Some(What::Color {
+                of: Painted::Calendar(id),
+                ..
+            }) => {
+                self.change_list("setCalendarColor", id, color);
+            }
+            Some(What::Color {
+                of: Painted::Link, ..
+            }) => self.paint_link(color),
+            _ => {}
+        }
     }
 
     /// Changes a calendar itself, and reads the list it is in again.
@@ -327,7 +343,7 @@ fn color_view(s: &State, t: &Theme, picker: &Picker, current: &str) -> El {
         .on_edit_opt(edit)
         .on_input_change(|s: &mut State, _: &mut Tx| s.color_typed())
         .on_submit(|s: &mut State, _: &mut Tx| s.save_color())
-        .size(152.0, 28.0)
+        .size(t.own_field, 28.0)
         .px(8.0);
     let field = framed(
         t,
@@ -355,7 +371,7 @@ fn color_view(s: &State, t: &Theme, picker: &Picker, current: &str) -> El {
         picker.from,
         side,
         align,
-        200.0,
+        t.own_field + 48.0,
         content,
         close,
     )
