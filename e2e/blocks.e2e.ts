@@ -244,6 +244,9 @@ test('remembers Keep them even when offline and unable to remove the block tags'
   calendarOf(google, EMAIL).push(...ids.map((id, i) => timedEvent(id, id, 11 + i, 12 + i)))
   await signIn(page)
   await Promise.all(ids.map(async (id) => block(page, id)))
+  // A timed check of the new blocks can still run. If it saw only some of the originals cancelled, it would
+  // delete those blocks without asking, because the guard starts at three.
+  await page.evaluate(async () => window.e2eCalendar.refresh())
   for (const id of ids) original(google, id).status = 'cancelled'
   await page.evaluate(async () => window.e2eCalendar.refresh())
   const held = async (): Promise<AskedBlocks> => page.evaluate(async () => window.e2eCalendar.heldBlocks())
