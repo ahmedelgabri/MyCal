@@ -44,8 +44,9 @@ function prepare({ stored, answers, now }) {
   )
 }
 
-/** Runs in the page: where the element is that a step names. */
+/** Runs in the page: where the element is that a step names, by selector, text or place. */
 function place(target) {
+  if (Array.isArray(target)) return { x: target[0], y: target[1] }
   const visible = (element) => {
     const box = element.getBoundingClientRect()
     return box.width > 0 && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight
@@ -143,7 +144,7 @@ async function draw({ name, data, dark, size, steps, stored }) {
       const button = step.right ? 'right' : 'left'
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
       if (!step.hover) {
-        await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, button, clickCount: 1 })
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, button, buttons: step.right ? 2 : 1, clickCount: 1 })
         await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, button, clickCount: 1 })
       }
       done.push({ ...step, ...at })

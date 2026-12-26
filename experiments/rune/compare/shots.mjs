@@ -88,7 +88,7 @@ export const ZONE = process.env.TZ
 
 /**
  * One picture of the window each. `steps` are done after the start: `click`, `right` and `hover` name an
- * element by a CSS selector, or by its text after `text=`; `key` is a key, `type` is text to type.
+ * element by a CSS selector, by its text after `text=`, or by its place; `key` is a key, `type` is text to type.
  */
 const shot = (name, { data = 'weeks', view = 'timeGridWeek', settings = {}, dark = false, size = [1280, 820], steps = [] } = {}) => ({
   name,
@@ -131,5 +131,14 @@ export const SHOTS = [
   shot('year', { view: 'multiMonthYear' }),
   shot('year-short', { view: 'multiMonthYear', size: [900, 560], dark: true, settings: { theme: 'daylight' } }),
   shot('year-wide', { view: 'multiMonthYear', size: [1600, 620], settings: { theme: 'dial' } }),
+  shot('view-list', { steps: [{ click: '#view' }] }),
+  shot('view-list-dark', { dark: true, settings: { theme: 'daylight' }, steps: [{ click: '#view' }, { key: 'Down' }, { key: 'Down' }] }),
+  shot('event-menu', { steps: [{ right: [688, 384] }] }),
+  shot('event-submenu', { dark: true, steps: [{ right: [688, 384] }, { hover: 'text=Change calendar' }] }),
+  shot('empty-menu', { settings: { theme: 'pebble' }, steps: [{ right: [900, 700] }] }),
+  shot('place-menu', { data: 'long', settings: { theme: 'dial' }, steps: [{ click: [398, 110] }] }),
+  shot('calendar-menu', { steps: [{ right: 'text=Team offsites' }] }),
+  shot('more', { data: 'long', view: 'dayGridMonth', steps: [{ key: 't' }, { click: [208, 546] }] }),
+  shot('more-week', { data: 'long', dark: true, settings: { allDayCollapsed: true, theme: 'dial' }, steps: [{ click: [252, 111] }] }),
   shot('details', { steps: [{ click: 'text=Launch planning' }] }),
 ]

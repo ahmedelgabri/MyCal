@@ -39,7 +39,7 @@ const script = (steps) =>
   steps.map(({ click, right, hover, key, type, x, y }, index) => {
     const t = 0.5 + index * 0.6
     if (click) return { t, type: 'tap', x, y }
-    if (right) return { t, type: 'tap', x, y, button: 'right' }
+    if (right) return { t, type: 'tap', x, y, button: 'secondary' }
     if (hover) return { t, type: 'move', x, y }
     return key ? { t, type: 'key', name: key } : { t, type: 'text', text: type }
   })
