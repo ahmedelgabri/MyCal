@@ -21,5 +21,6 @@ fn main() {
     ] {
         println!("cargo:rustc-link-lib=framework={name}");
     }
-    tauri_build::build()
+    #[cfg(feature = "app")]
+    tauri_build::build();
 }

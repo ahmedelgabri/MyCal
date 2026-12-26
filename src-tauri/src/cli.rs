@@ -1,13 +1,12 @@
+use crate::commands::{midnight, timestamp};
 use anyhow::{anyhow, ensure, Result};
 use chrono::{DateTime, Local, NaiveDate, SecondsFormat};
 use clap::Parser;
-use mycal::commands::{midnight, timestamp};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     env,
-    ffi::{c_char, c_void, CStr},
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
     process::Stdio,
@@ -19,6 +18,16 @@ use tokio::{
     net::UnixStream,
     process::Command,
 };
+
+/// The texts are written for one app. Another host has its own name and command.
+fn named(text: &str) -> String {
+    text.replace("mycal-next", crate::COMMAND)
+        .replace("MyCal Next", crate::NAME)
+}
+
+fn variable(name: &str) -> String {
+    format!("{}_{name}", crate::COMMAND.replace('-', "_").to_uppercase())
+}
 
 const HELP: &str = r#"Usage: mycal-next <command> [options]
 
@@ -173,8 +182,10 @@ fn read_answer(name: &str, bytes: &[u8]) -> Result<Answer> {
 }
 
 async fn start(app: PathBuf) -> Result<()> {
+    let own = env::current_exe()?.canonicalize()?;
+    let name = own.file_name().unwrap_or_default();
     ensure!(
-        app.join("Contents/MacOS/mycal").canonicalize()? == env::current_exe()?.canonicalize()?,
+        app.join("Contents/MacOS").join(name).canonicalize()? == own,
         "This is not the app that supplied mycal-next."
     );
     let status = Command::new("/usr/bin/open")
@@ -212,7 +223,7 @@ async fn send(socket: &Path, app: Option<PathBuf>, request: &Value) -> Result<An
     stream.write_all(format!("{request}\n").as_bytes()).await?;
     let mut bytes = vec![];
     stream.read_to_end(&mut bytes).await?;
-    read_answer(mycal::text(request, "nextCommand"), &bytes)
+    read_answer(crate::text(request, "nextCommand"), &bytes)
 }
 
 fn ask(request: &Value, timeout: Duration) -> Result<Answer> {
@@ -224,21 +235,21 @@ fn ask(request: &Value, timeout: Duration) -> Result<Answer> {
             root != temp && root.starts_with(temp),
             "Expected a temporary command profile"
         );
-        root.join(mycal::SOCKET)
+        root.join(crate::SOCKET)
     } else {
-        env::var_os("MYCAL_NEXT_SOCKET")
+        env::var_os(variable("SOCKET"))
             .map(PathBuf::from)
             .unwrap_or_else(|| {
                 PathBuf::from(env::var_os("HOME").unwrap_or_default())
                     .join("Library/Application Support")
-                    .join(mycal::BUNDLE_ID)
-                    .join(mycal::SOCKET)
+                    .join(crate::BUNDLE_ID)
+                    .join(crate::SOCKET)
             })
     };
     let app = if testing {
         None
     } else {
-        env::var_os("MYCAL_NEXT_APP").map(PathBuf::from)
+        env::var_os(variable("APP")).map(PathBuf::from)
     };
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -262,23 +273,6 @@ fn clean(s: &str) -> String {
     CONTROLS
         .replace_all(&SPACE.replace_all(&without_escapes, " "), "")
         .into_owned()
-}
-
-pub(crate) fn local_label(at: i64, day: bool, use_24_hour: bool) -> String {
-    extern "C" {
-        fn calendar_time(at: i64, day: bool, use_24_hour: bool) -> *mut c_char;
-        fn free(pointer: *mut c_void);
-    }
-    // calendar_time returns a strdup'd UTF-8 string using the current locale and zone.
-    unsafe {
-        let raw = calendar_time(at, day, use_24_hour);
-        if raw.is_null() {
-            return String::new();
-        }
-        let label = CStr::from_ptr(raw).to_string_lossy().into_owned();
-        free(raw.cast());
-        label
-    }
 }
 
 pub fn starts_in(ms: i64, menu: bool) -> String {
@@ -391,7 +385,11 @@ fn table(data: &Data, days: &[NaiveDate], colored: bool) -> String {
                 result.push('\n')
             }
             if let Some(at) = midnight(*day) {
-                result.push_str(&local_label(at.timestamp_millis(), true, false));
+                result.push_str(&crate::native::local_label(
+                    at.timestamp_millis(),
+                    true,
+                    false,
+                ));
                 result.push('\n');
             }
         }
@@ -453,10 +451,14 @@ fn calendar_days(from: DateTime<Local>, to: DateTime<Local>) -> Vec<NaiveDate> {
 
 fn run(o: Options) -> Result<String, (i32, String)> {
     if o.version {
-        return Ok(format!("mycal-next {}\n", env!("CARGO_PKG_VERSION")));
+        return Ok(format!(
+            "{} {}\n",
+            crate::COMMAND,
+            env!("CARGO_PKG_VERSION")
+        ));
     }
     let Some(name) = o.command.as_deref().filter(|_| !o.help) else {
-        return Ok(HELP.into());
+        return Ok(named(HELP));
     };
     if !matches!(name, "skill" | "open" | "calendars" | "next" | "events") {
         return Err(usage(&format!("Unknown command: {name}")));
@@ -475,14 +477,14 @@ fn run(o: Options) -> Result<String, (i32, String)> {
         "skill" if o.argument.as_deref() == Some("show") => {
             return Ok(Regex::new(r"\bmycal\b")
                 .unwrap()
-                .replace_all(include_str!("../../src/shared/skill.md"), "mycal-next")
+                .replace_all(include_str!("../../src/shared/skill.md"), crate::COMMAND)
                 .into_owned())
         }
         "skill" => return Err(usage("skill takes one word: show.")),
         "open" => {
             request["link"] = json!(o
                 .argument
-                .filter(|s| mycal::commands::valid_link(s))
+                .filter(|s| crate::commands::valid_link(s))
                 .ok_or_else(|| usage("This is no link to an event in MyCal."))?)
         }
         "calendars" => (),
@@ -520,7 +522,7 @@ fn run(o: Options) -> Result<String, (i32, String)> {
             io::stderr().is_terminal(),
         ],
     ) {
-        eprintln!("{hint}");
+        eprintln!("{}", named(&hint));
     }
     if name == "open" {
         return Ok(String::new());
@@ -542,7 +544,7 @@ pub fn main() {
     let opts = Options::try_parse_from(env::args_os().skip(1)).unwrap_or_else(|e| {
         let message = e.to_string();
         let (_, text) = usage(message.lines().next().unwrap_or("Invalid arguments."));
-        eprintln!("{text}");
+        eprintln!("{}", named(&text));
         std::process::exit(1)
     });
     match run(opts) {
@@ -550,7 +552,7 @@ pub fn main() {
             let _ = io::stdout().write_all(text.as_bytes());
         }
         Err((code, message)) => {
-            eprintln!("{message}");
+            eprintln!("{}", named(&message));
             std::process::exit(code)
         }
     }
@@ -673,7 +675,7 @@ mod tests {
     async fn deadline_covers_the_entire_answer_not_just_the_first_chunk() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("wait.sock");
-        let server = mycal::commands::bind(&path)?;
+        let server = crate::commands::bind(&path)?;
         let (client, _) = tokio::join!(
             async {
                 let request = json!({"nextCommand":"calendars"});

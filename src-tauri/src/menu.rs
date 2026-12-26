@@ -4,25 +4,6 @@ use tauri::{
     AppHandle,
 };
 
-// AppKit borrows these embedded images only during startup.
-#[no_mangle]
-extern "C" fn calendar_dock_icon(dark: bool, len: &mut usize) -> *const u8 {
-    let png: &[u8] = if dark {
-        include_bytes!("../../resources/brand/dock-icon-dark.png")
-    } else {
-        include_bytes!("../../resources/brand/dock-icon-light.png")
-    };
-    *len = png.len();
-    png.as_ptr()
-}
-
-#[no_mangle]
-extern "C" fn calendar_tray_icon(len: &mut usize) -> *const u8 {
-    let png = include_bytes!("../../resources/brand/trayTemplate.png");
-    *len = png.len();
-    png.as_ptr()
-}
-
 const ZOOM_DEFAULT: &str = "Cmd+Plus";
 
 fn accelerator(key: &str) -> String {
@@ -55,7 +36,7 @@ pub fn install(app: &AppHandle, keys: &Value) -> tauri::Result<()> {
     let sep = || Standard::separator(app);
     let application = Submenu::with_items(
         app,
-        "MyCal Next",
+        mycal::NAME,
         true,
         &[
             &Standard::about(app, None, None)?,

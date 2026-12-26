@@ -160,10 +160,7 @@ impl Backend {
         if focus && skip_focus(*last, at) {
             return Ok(());
         }
-        let watched = self
-            .app
-            .get_webview_window("main")
-            .is_some_and(|w| w.is_focused().unwrap_or(false));
+        let watched = self.host.focused();
         if watched {
             *last = Some(at);
         }

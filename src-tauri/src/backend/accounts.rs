@@ -1,5 +1,5 @@
 use super::*;
-use mycal::queue::target;
+use crate::queue::target;
 
 pub(super) fn account_of(source: &str) -> &str {
     source.split('/').next().unwrap_or_default()
@@ -262,7 +262,7 @@ impl Backend {
             e.is::<reqwest::Error>()
                 || (cloud
                     && (matches!(network::status(e), Some(401 | 429))
-                        || e.is::<mycal::icloud::changes::NotApplied>()))
+                        || e.is::<crate::icloud::changes::NotApplied>()))
         }) {
             self.invalidate_source(source)?;
             if cloud {
@@ -765,7 +765,7 @@ mod tests {
         let cloud =
             db.enqueue(json!({"kind":"create","tempId":"pending-id","fields":fields,"sourceId":"icloud:b/one", "icloud":{"uid":"x"}}))?;
         let mut pass = Drain::default();
-        let credential = anyhow::Error::new(mycal::profile::CredentialFailure);
+        let credential = anyhow::Error::new(crate::profile::CredentialFailure);
         assert_eq!(pass.next(&db)?.unwrap().key, google.key);
         assert!(pass.defer(google.source(), &credential));
         assert_eq!(pass.next(&db)?.unwrap().key, cloud.key);

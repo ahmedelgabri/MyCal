@@ -3,7 +3,7 @@ mod journal;
 mod links;
 mod pass;
 use super::*;
-use mycal::{
+use crate::{
     blocks::{delete_reason, fields, gone, hash, holds, ordinary, Key, Tag},
     digest,
 };

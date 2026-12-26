@@ -1,5 +1,5 @@
 use super::*;
-use mycal::{
+use crate::{
     icloud::{self, Session},
     profile::Account,
 };
