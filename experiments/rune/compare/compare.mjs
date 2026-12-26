@@ -35,9 +35,12 @@ if (wants('--mycal')) {
 }
 
 /** The steps of a picture as Rune's `--script` has them, with the places that MyCal's window had. */
-const script = (steps) =>
-  steps.flatMap(({ click, right, hover, down, drag, key, type, x, y }, index) => {
-    const t = 0.5 + index * 0.6
+const script = (steps) => {
+  let next = 0.5
+  return steps.flatMap(({ click, right, hover, down, drag, key, type, x, y }, index) => {
+    const t = next
+    // Rune types letter by letter.
+    next += 0.6 + (type?.length ?? 0) * 0.04
     if (click) return { t, type: 'tap', x, y }
     if (right) return { t, type: 'tap', x, y, button: 'secondary' }
     if (hover) return { t, type: 'move', x, y }
@@ -50,6 +53,7 @@ const script = (steps) =>
     if (down) return { t, type: 'down', x, y }
     return key ? { t, type: 'key', name: key } : { t, type: 'type', text: type }
   })
+}
 
 if (wants('--rune')) {
   const app = join(here, '../target/debug/mycal-rune')

@@ -35,6 +35,9 @@ function prepare({ stored, answers, now }) {
           ? () => {}
           : async (...args) => {
               const value = answers[name]
+              // Some requests take long, or fail.
+              if (value?.$waits) return new Promise(() => {})
+              if (value?.$error) return { ok: false, error: { tag: 'Error', fields: { message: value.$error } } }
               if (name !== 'events') return { ok: true, value }
               const [start, end] = args.map((text) => new Real(text))
               const events = value.events.filter((event) => new Real(event.start) < end && new Real(event.end) > start)
@@ -56,6 +59,14 @@ function place(target) {
   const wanted = kind ? all.filter((element) => element.textContent.trim() === text && element.children.length === 0) : all
   const box = wanted[0]?.getBoundingClientRect()
   return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
+}
+
+/** Runs in the page: takes out what MyCal Rune leaves out: a button by its name, a section by its title, a part of a text. */
+function hide({ button, section, text }) {
+  for (const one of document.querySelectorAll('h2')) if (one.textContent === section) one.parentElement.style.display = 'none'
+  for (const one of document.querySelectorAll('button')) if (one.textContent.startsWith(button)) one.style.display = 'none'
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  while (texts.nextNode()) texts.currentNode.data = texts.currentNode.data.replace(text, '')
 }
 
 /** Runs in the page: every box that is drawn, with the values its look comes from. */
@@ -106,7 +117,7 @@ function measure() {
   return boxes
 }
 
-async function draw({ name, data, dark, size, steps, stored, answers: own }) {
+async function draw({ name, data, dark, size, steps, stored, answers: own, without }) {
   const window = new BrowserWindow({
     show: false,
     width: size[0],
@@ -142,6 +153,9 @@ async function draw({ name, data, dark, size, steps, stored, answers: own }) {
   await window.webContents.insertCSS('* { caret-color: transparent !important }')
   await pause(1500)
   const done = []
+  const leaveOut = async () => {
+    if (without) await ask(`(${hide})(${JSON.stringify(without)})`)
+  }
   for (const step of steps) {
     const target = step.click ?? step.right ?? step.hover ?? step.down
     if (step.drag) {
@@ -173,6 +187,7 @@ async function draw({ name, data, dark, size, steps, stored, answers: own }) {
       done.push(step)
     }
     await pause(600)
+    await leaveOut()
   }
   const { data: png } = await send('Page.captureScreenshot', { format: 'png' })
   writeFileSync(join(out, `${name}.mycal.png`), Buffer.from(png, 'base64'))
