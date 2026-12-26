@@ -19,12 +19,24 @@ installBridge({
 // The app gives WebKit a language with the Mac's region, which only its date and time fields should follow.
 // The page's texts name no locale and mean the language alone, as in Electron.
 const language = window.calendarLanguage
-Intl.DateTimeFormat = new Proxy(Intl.DateTimeFormat, {
-  construct: (Format, [locale, options]: Parameters<typeof Intl.DateTimeFormat>) =>
-    new Format(locale ?? language, options),
-  apply: (Format, _this, [locale, options]: Parameters<typeof Intl.DateTimeFormat>) =>
-    new Format(locale ?? language, options),
-})
+for (const name of [
+  'Collator',
+  'DateTimeFormat',
+  'ListFormat',
+  'NumberFormat',
+  'PluralRules',
+  'RelativeTimeFormat',
+] as const) {
+  const spoken = (args: unknown[]): unknown[] => [args[0] ?? language, ...args.slice(1)]
+  Reflect.set(
+    Intl,
+    name,
+    new Proxy<object>(Intl[name], {
+      construct: (Format: new (...args: unknown[]) => object, args) => new Format(...spoken(args)),
+      apply: (Format: (...args: unknown[]) => unknown, self, args) => Reflect.apply(Format, self, spoken(args)),
+    }),
+  )
+}
 for (const name of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'] as const) {
   const format = Date.prototype[name]
   // oxlint-disable-next-line eslint/no-extend-native -- Only the default changes, and libraries use it too.
