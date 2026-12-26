@@ -1,18 +1,26 @@
 //! What the window knows, and the one way its answers come in.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
 use rune::{Pixels, TextEdit, Tx, Waker};
 
+use crate::actions::Waiting;
 use crate::api::{Bridge, Change};
+use crate::ask::Ask;
 use crate::dates;
 use crate::grid::{Grid, View};
+use crate::kit::Point;
+use crate::menu::{Act, Menu};
 use crate::model::{Accounts, Event, Events, Feed, SyncState, SyncStatus};
+use crate::more::More;
 use crate::prefs::{Animations, Appearance, Feel, Prefs, Side};
 use crate::sources::Sources;
 use crate::theme::Theme;
+use crate::toast::Toast;
 use crate::{month, week, year};
 
 /// Changes that wait for the next frame. Any thread can add one.
@@ -68,7 +76,16 @@ pub struct State {
     /// The month in the sidebar, once the user left the one of the calendar.
     pub month: Option<NaiveDate>,
     pub person: TextEdit,
-    pub toast: Option<String>,
+    pub toast: Option<Toast>,
+    pub menu: Option<Menu>,
+    pub more: Option<More>,
+    /// What the window asks, the last one on top.
+    pub asks: Vec<Ask>,
+    /// The delete that can still be undone.
+    pub waiting: Option<Waiting>,
+    /// What happens later, by name: a new one takes the place of the one before.
+    due: Vec<(&'static str, f64, Act)>,
+    clock: f64,
     pub copied: Option<String>,
     pub pictures: Pictures,
     pub bench: Option<crate::bench::Bench>,
@@ -103,6 +120,12 @@ impl State {
             month: None,
             person: TextEdit::new(""),
             toast: None,
+            menu: None,
+            more: None,
+            asks: vec![],
+            waiting: None,
+            due: vec![],
+            clock: 0.0,
             copied: None,
             pictures: Pictures::default(),
             bench: crate::bench::Bench::from_env(),
@@ -180,6 +203,7 @@ impl State {
                         s.sources.event_errors = events.errors;
                         s.grid.events = events.events;
                         s.grid.loaded = Some((first, after));
+                        s.hide_deleted();
                         s.redraw();
                     }
                     Err(message) => s.fail(message, tx),
@@ -204,8 +228,44 @@ impl State {
         );
     }
 
-    pub fn fail(&mut self, message: String, _: &mut Tx) {
-        self.toast = Some(message);
+    pub fn fail(&mut self, message: String, tx: &mut Tx) {
+        self.toast(message, tx);
+    }
+
+    /// Does something after a while.
+    pub fn after(
+        &mut self,
+        ms: u64,
+        name: &'static str,
+        act: impl Fn(&mut Self, &mut Tx) + 'static,
+        tx: &mut Tx,
+    ) {
+        let wait = Duration::from_millis(ms);
+        self.due.retain(|(other, ..)| *other != name);
+        self.due
+            .push((name, self.clock + wait.as_secs_f64(), Rc::new(act)));
+        tx.wake_after(wait);
+    }
+
+    /// Does what is due now.
+    fn catch_up(&mut self, clock: f64, tx: &mut Tx) -> bool {
+        self.clock = clock;
+        let due: Vec<_> = self
+            .due
+            .extract_if(.., |(_, at, _)| *at <= clock + 0.002)
+            .collect();
+        for (_, _, act) in &due {
+            act(self, tx);
+        }
+        !due.is_empty()
+    }
+
+    /// Takes an event that waits to be deleted from the screen.
+    pub fn hide_deleted(&mut self) {
+        if let Some(waiting) = &self.waiting {
+            self.grid.events.retain(|event| !waiting.hides(event));
+            self.redraw();
+        }
     }
 
     pub fn copy(&mut self, text: String, _: &mut Tx) {
@@ -339,6 +399,18 @@ impl State {
         self.redraw();
     }
 
+    pub fn show_only(&mut self, id: &str) {
+        self.prefs.hidden = self
+            .sources
+            .all
+            .iter()
+            .filter(|choice| choice.id != id)
+            .map(|choice| choice.id.clone())
+            .collect();
+        self.prefs.save();
+        self.redraw();
+    }
+
     pub fn toggle_calendar(&mut self, id: &str) {
         if !self.prefs.hidden.remove(id) {
             self.prefs.hidden.insert(id.to_owned());
@@ -414,6 +486,23 @@ impl State {
         }
     }
 
+    /// The event of this occurrence, as it is now.
+    pub fn event(&self, occurrence: &str) -> Option<&Event> {
+        let mut events = self.grid.events.iter();
+        events.find(|event| event.occurrence() == occurrence)
+    }
+
+    /// A click on an event that is drawn at this place.
+    pub fn press_event(&mut self, occurrence: &str, at: [f32; 4], point: Point, _: &mut Tx) {
+        let Some(event) = self.event(occurrence) else {
+            return;
+        };
+        if event.working_location.is_some() {
+            let rows = Self::place_menu(event);
+            self.open_menu_here(rows, point.unwrap_or((at[0], at[1] + at[3])));
+        }
+    }
+
     pub fn open_event(&mut self, _: &str) {}
 
     pub fn open_url(&mut self, _: &str) {}
@@ -467,6 +556,6 @@ pub fn setup(s: &mut State, waker: Waker) {
 }
 
 pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
-    let changed = s.poll(tx);
+    let changed = s.catch_up(now, tx) | s.poll(tx);
     crate::bench::poll(s, now, tx) || changed
 }

@@ -56,7 +56,10 @@ fn dressed(control: El, t: &Theme, look: Look) -> (El, Color) {
                 .box_shadow(shadow(1.0, 1.0, 0.0, Color::BLACK.alpha(0.06), false));
             // A shadow in CSS stops at the edge, also under a button that is see-through.
             (
-                framed.shadow_outside().hover(t.hover).press(t.selected),
+                framed
+                    .shadow_outside()
+                    .hover_fill(t.hover)
+                    .press_fill(t.selected),
                 t.text,
             )
         }
@@ -80,6 +83,26 @@ pub fn pressable(
         .focus_ring(2.0, 0.0, t.ring)
         .cursor(Cursor::Default)
         .on_press(press)
+}
+
+/// The point of the pointer in the window; a press with a key has none.
+pub type Point = Option<(f32, f32)>;
+
+/// What a press on the element with this key does, with the place where that element stands.
+pub fn from_here(
+    key: impl Into<String>,
+    open: impl Fn(&mut State, [f32; 4], Point, &mut Tx) + 'static,
+) -> impl Fn(&mut State, &mut Tx) {
+    let (key, open) = (key.into(), std::rc::Rc::new(open));
+    move |_, tx| {
+        let open = std::rc::Rc::clone(&open);
+        let point = tx.press_point().map(|at| (at.window_x, at.window_y));
+        tx.read_layout(key.as_str(), move |s: &mut State, place, tx| {
+            if let Some(place) = place {
+                open(s, place, point, tx);
+            }
+        });
+    }
 }
 
 fn plain_button(
@@ -297,7 +320,7 @@ pub fn checkbox(
     let square = if on {
         square
             .fill(t.accent)
-            .child(icon(&icons::TICK, 12.0).color(t.on_accent))
+            .child(icon(&icons::PICKED, 14.0).color(t.on_accent))
     } else {
         square.fill(t.button).border(1.0, t.line_strong)
     };
@@ -728,6 +751,8 @@ pub struct Sheet<'a> {
     pub width: f32,
     pub place: Place,
     pub titled: bool,
+    /// A press outside does not close it: what was typed must not be lost to a stray click.
+    pub keeps: bool,
     pub padding: f32,
 }
 
@@ -740,6 +765,7 @@ impl<'a> Sheet<'a> {
             width,
             place: Place::Middle,
             titled: true,
+            keeps: false,
             padding: 16.0,
         }
     }
@@ -750,10 +776,10 @@ pub fn dialog(
     t: &Theme,
     s: &State,
     sheet: Sheet,
-    size: (f32, f32),
     content: impl IntoIterator<Item = El>,
     close: impl Fn(&mut State, &mut Tx) + Clone + 'static,
 ) -> El {
+    let size = s.window;
     let mut body = col().gap(16.0).padding(sheet.padding);
     if sheet.titled {
         let mut heading = col().gap(4.0).child(
@@ -780,7 +806,7 @@ pub fn dialog(
         .w(sheet.width.min(size.0 - 32.0))
         .max_h(size.1 - 32.0 - top)
         .scroll(ScrollSpec::default())
-        .modal_tx(true, close)
+        .modal_tx(!sheet.keeps, close)
         .on_escape(escape);
     let around = col()
         .key(format!("{}-scrim", sheet.key))

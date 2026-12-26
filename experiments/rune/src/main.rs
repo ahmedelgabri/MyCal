@@ -2,12 +2,15 @@
 
 #![forbid(unsafe_code)]
 
+mod actions;
 mod agenda;
 mod api;
+mod ask;
 mod bench;
 mod cards;
 mod copies;
 mod dates;
+mod details;
 mod editing;
 mod fixture;
 mod grid;
@@ -16,8 +19,11 @@ mod keys;
 mod kit;
 mod layout;
 mod meeting;
+mod menu;
+mod menus;
 mod model;
 mod month;
+mod more;
 mod prefs;
 mod rows;
 mod sidebar;
@@ -25,13 +31,14 @@ mod sky;
 mod sources;
 mod state;
 mod theme;
+mod toast;
 mod topbar;
 mod week;
 mod year;
 
 use std::sync::Arc;
 
-use rune::{App, AppSpec, Color, Cx, El, FontSmoothing, KeyEvent, ScrollPos, Tx, el};
+use rune::{App, AppSpec, Color, Cx, El, FontSmoothing, Key, KeyEvent, ScrollPos, Tx, el};
 
 use grid::View;
 use keys::Action;
@@ -40,7 +47,18 @@ use state::{Inbox, State};
 /// The window of the benchmark in `scripts/measure/compare.ts`.
 const SIZE: (f32, f32) = (1280.0, 820.0);
 
+/// The window, and what stands over it.
 fn view(s: &State, cx: &mut Cx<State>) -> El {
+    let t = s.theme(s.dark(cx.env().system_dark));
+    window(s, cx)
+        .children(more::view(s, &t))
+        .children(details::view(s, &t))
+        .children(ask::view(s, &t))
+        .children(toast::view(s, &t))
+        .children(menu::view(s, &t))
+}
+
+fn window(s: &State, cx: &mut Cx<State>) -> El {
     let dark = s.dark(cx.env().system_dark);
     let t = s.theme(dark);
     let size = cx.window_size();
@@ -135,6 +153,7 @@ fn resized(s: &mut State, rect: [f32; 4], tx: &mut Tx) {
 }
 
 pub fn scrolled(s: &mut State, at: ScrollPos, tx: &mut Tx) {
+    s.more = None;
     let column = match s.grid.view {
         View::Month => {
             let (column, offset) = month::Measures::of(s).scrolled_to(at.offset[1]);
@@ -158,6 +177,9 @@ pub fn scrolled(s: &mut State, at: ScrollPos, tx: &mut Tx) {
 }
 
 fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if event.key == Key::Escape && s.more.take().is_some() {
+        return true;
+    }
     let Some(action) = keys::pressed(event)
         .and_then(|pressed| keys::action_for(&pressed, &s.prefs.settings.shortcuts))
     else {

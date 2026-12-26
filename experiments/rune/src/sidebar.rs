@@ -2,7 +2,7 @@
 //! what is next, and the line that says whether MyCal reaches the accounts.
 
 use chrono::{Datelike, NaiveDate, Timelike};
-use rune::{Color, El, ScrollSpec, Shadow, Tx, col, el, icon, row, text};
+use rune::{Color, El, PointerEvent, ScrollSpec, Shadow, Tx, col, el, icon, row, text};
 
 use crate::agenda;
 use crate::dates;
@@ -532,7 +532,7 @@ fn calendar_row(s: &State, t: &Theme, choice: &Choice) -> El {
     } else {
         swatch.border(1.5, color)
     };
-    let id = choice.id.clone();
+    let (id, own) = (choice.id.clone(), choice.id.clone());
     let title = choice.title.as_str();
     let toggle = pressable(t, format!("show-{id}"), title, move |s, _| {
         s.toggle_calendar(&id)
@@ -546,7 +546,16 @@ fn calendar_row(s: &State, t: &Theme, choice: &Choice) -> El {
     .items_center()
     .child(swatch)
     .child(words(t, title, 13.0, 400.0, t.text).truncate().shrink());
-    row().w(ROOM).radius(t.r_s).hover(t.hover).child(toggle)
+    let menu = move |s: &mut State, at: PointerEvent, _: &mut Tx| {
+        let row = [at.window_x - at.x, at.window_y - at.y, at.w, at.h];
+        s.open_menu_here(s.calendar_menu(&own, row), (at.window_x, at.window_y));
+    };
+    row()
+        .w(ROOM)
+        .radius(t.r_s)
+        .hover(t.hover)
+        .on_secondary_press_local(menu)
+        .child(toggle)
 }
 
 /// The next event of today, with the way into its meeting: a card in the sidebar, or a bar this wide
@@ -651,13 +660,14 @@ pub fn up_next(s: &State, t: &Theme, bar: Option<f32>) -> Option<El> {
         ));
     }
     if s.can_block(event) {
+        let blocked = event.clone();
         any = true;
         buttons = buttons.child(small_button(
             t,
             "up-next-block",
             "Block on…",
             Look::Plain,
-            |_, _| {},
+            move |s, tx| s.block_event(&blocked, tx),
         ));
     }
     if any {

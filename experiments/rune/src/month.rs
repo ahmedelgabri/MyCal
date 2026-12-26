@@ -181,7 +181,7 @@ fn week(s: &State, t: &Theme, m: &Measures, column: i32) -> El {
 fn cell(s: &State, t: &Theme, m: &Measures, day: NaiveDate, at: usize) -> El {
     let edge = if at == 0 { 0.0 } else { 1.0 };
     let today = day == s.now.date();
-    let cell = el()
+    let cell = cards::free(el(), move |_| (dates::midnight(day), true))
         .absolute(m.x(at) - edge, 0.0)
         .size(m.day + edge, m.week - 1.0)
         .role("gridcell")
@@ -242,11 +242,13 @@ fn number(s: &State, t: &Theme, m: &Measures, day: NaiveDate, today: bool) -> El
     label(style, color).absolute(pad, over + (height - style.line_height) / 2.0)
 }
 
+/// Whether an event stands as a bar: it takes whole days, or goes over midnight.
+pub fn is_bar(entry: &Entry) -> bool {
+    entry.days.is_some() || dates::add(entry.start.date(), 1) < Grid::days_of(entry).1
+}
+
 fn events(s: &State, t: &Theme, m: &Measures, first: NaiveDate, days: &[NaiveDate]) -> Vec<El> {
     let after_week = dates::add(first, 7);
-    let is_bar = |entry: &Entry| {
-        entry.days.is_some() || dates::add(entry.start.date(), 1) < Grid::days_of(entry).1
-    };
     let mut entries: Vec<&Entry> = vec![];
     let mut bars: Vec<Bar> = vec![];
     for entry in &s.grid.entries {
@@ -278,7 +280,8 @@ fn events(s: &State, t: &Theme, m: &Measures, first: NaiveDate, days: &[NaiveDat
             let left = m.x(piece.start);
             if !is_bar(entry) {
                 let inset = if m.tight { 1.0 } else { 2.0 };
-                return cards::line(s, t, entry, m.day - 2.0 * inset, m.tight)
+                let line = cards::line(s, t, entry, m.day - 2.0 * inset, m.tight);
+                return cards::live(line, s.grid.event(entry), days[piece.start])
                     .absolute(left + inset, over + top);
             }
             let (from, to) = Grid::days_of(entry);
@@ -293,14 +296,17 @@ fn events(s: &State, t: &Theme, m: &Measures, first: NaiveDate, days: &[NaiveDat
                 2.0
             };
             let width = m.x(piece.end - 1) + m.day - left - end;
-            cards::bar(s, t, entry, width, m.tight, (starts, ends)).absolute(left, over + top)
+            let bar = cards::bar(s, t, entry, width, m.tight, (starts, ends));
+            cards::live(bar, s.grid.event(entry), days[piece.start]).absolute(left, over + top)
         })
         .collect();
     drawn.extend((0..days.len()).filter_map(|day| {
         let hidden = rows.hidden_on(day);
         (hidden > 0).then(|| {
-            cards::more(t, hidden, m.day, m.tight)
-                .absolute(m.x(day), over + rows.bottom(&bars, day))
+            let top = over + rows.bottom(&bars, day);
+            let edge = if day == 0 { 0.0 } else { 1.0 };
+            cards::more(t, hidden, m.day, m.tight, (days[day], edge, top + 1.0))
+                .absolute(m.x(day), top)
         })
     }));
     drawn

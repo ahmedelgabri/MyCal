@@ -6,7 +6,7 @@ use rune::{ColorSpan, El, Shadow, el, icon, row, text};
 use crate::grid::{View, title};
 use crate::icons;
 use crate::keys::{Action, hint};
-use crate::kit::{Look, led_button, pressable, words};
+use crate::kit::{Look, from_here, led_button, pressable, words};
 use crate::sidebar;
 use crate::sky;
 use crate::state::State;
@@ -146,14 +146,6 @@ fn controls(s: &State, t: &Theme, width: f32) -> El {
             .help(hint(key, action, keys))
             .child(icon(sign, 16.0).color(t.text_2))
     };
-    let pill = |key: &'static str, name: &'static str| {
-        pressable(t, key, name, |_, _| {})
-            .h(t.control)
-            .px(10.0)
-            .items_center()
-            .radius(t.r_m)
-            .hover(t.hover)
-    };
     let today = pressable(t, "Today", "Today", |s, tx| s.go_today(tx))
         .h(t.control)
         .px(10.0)
@@ -170,9 +162,19 @@ fn controls(s: &State, t: &Theme, width: f32) -> El {
         .child(arrow("Previous", &icons::BACK, Action::Previous, -1))
         .child(today)
         .child(arrow("Next", &icons::FORWARD, Action::Next, 1));
-    let list = pill("View", "View")
+    let open = from_here("View", |s, place, _, _| s.open_menu(s.view_menu(), place));
+    let list = pressable(t, "View", "View", open)
+        .h(t.control)
+        .px(10.0)
+        .items_center()
+        .radius(t.r_m)
+        .hover_fill(t.hover)
         .gap(6.0)
-        .fill(t.button)
+        .fill(if s.on_menu_button() {
+            t.hover
+        } else {
+            t.button
+        })
         .box_shadow(frame)
         .child(words(
             t,
@@ -192,7 +194,7 @@ fn controls(s: &State, t: &Theme, width: f32) -> El {
             label,
             Look::Primary,
             false,
-            |_, _| {},
+            State::new_event,
         ));
     }
     line
