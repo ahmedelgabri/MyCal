@@ -1,0 +1,40 @@
+[package]
+name = "mycal-rune"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Its own workspace: nothing here may reach the lock file or the build of MyCal Next.
+[workspace]
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = [
+  "a11y-tree",
+  "accessibility",
+  "cpu-boot",
+  "desktop-shell",
+  "full-runtime",
+  "macos-standard-menus",
+  "metal-backend",
+  "partial-damage",
+  "retained-paint",
+  "text-full",
+  "text-selection",
+  "uber-shaders",
+  "woff2",
+] }
+rusqlite = { version = "0.40", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+
+[features]
+# Rune's --snap and --tree flags in a release build.
+tooling = ["rune/tooling"]
+
+[profile.release]
+strip = true
+lto = "thin"
+# As Rune's own release profile.
+opt-level = "s"
+codegen-units = 1

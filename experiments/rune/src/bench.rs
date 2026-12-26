@@ -1,0 +1,136 @@
+//! Drives the window for `scripts/measure/compare.ts`, which reads the BENCH lines.
+
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use rune::{Tx, Waker};
+
+use crate::State;
+
+/// The probe in MyCal Next waits this long after the first event too.
+const SETTLE: Duration = Duration::from_millis(6500);
+const SCROLL_FRAMES: usize = 360;
+
+enum Step {
+    Settle,
+    Across,
+    Down,
+    Rest,
+    Shown,
+    Done,
+}
+
+pub struct Bench {
+    step: Step,
+    started: Instant,
+    frame: u64,
+    last: Option<f64>,
+    intervals: Vec<f64>,
+}
+
+fn epoch_ms() -> u128 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_millis())
+}
+
+impl Bench {
+    pub fn from_env() -> Option<Self> {
+        std::env::var_os("MYCAL_RUNE_BENCH")?;
+        Some(Self { step: Step::Settle, started: Instant::now(), frame: 0, last: None, intervals: vec![] })
+    }
+}
+
+fn report(json: &serde_json::Value) {
+    println!("BENCH {json}");
+}
+
+/// The frame times of one scroll, in milliseconds.
+fn summary(name: &str, intervals: &mut Vec<f64>) {
+    intervals.sort_by(f64::total_cmp);
+    let at = |share: f64| intervals[((intervals.len() - 1) as f64 * share) as usize];
+    let mean = intervals.iter().sum::<f64>() / intervals.len() as f64;
+    let slow = intervals.iter().filter(|ms| **ms > 12.5).count();
+    report(&serde_json::json!({ name: { "fps": 1000.0 / mean, "p95": at(0.95), "max": at(1.0), "slow": slow } }));
+    intervals.clear();
+}
+
+pub fn setup(s: &mut State, waker: Waker) {
+    if s.bench.is_none() {
+        return;
+    }
+    std::thread::spawn(move || {
+        std::thread::sleep(SETTLE + Duration::from_secs(1));
+        waker();
+    });
+}
+
+/// Runs once a frame while the benchmark asks for the next one; true when the view has to change.
+pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
+    let Some(mut bench) = s.bench.take() else { return false };
+    let again = bench.advance(s, now, tx);
+    s.bench = Some(bench);
+    again
+}
+
+impl Bench {
+    fn next(&mut self, step: Step) {
+        self.step = step;
+        self.last = None;
+    }
+
+    fn advance(&mut self, s: &mut State, now: f64, tx: &mut Tx) -> bool {
+        if matches!(self.step, Step::Done) || self.started.elapsed() < SETTLE && matches!(self.step, Step::Settle) {
+            return false;
+        }
+        tx.request_poll();
+        if self.frame == tx.frame_id() {
+            // Rune can poll a few times for one frame.
+            return false;
+        }
+        self.frame = tx.frame_id();
+        if let Some(last) = self.last {
+            self.intervals.push((now - last) * 1000.0);
+        }
+        self.last = Some(now);
+        let frames = self.intervals.len();
+        match self.step {
+            Step::Settle => {
+                report(&serde_json::json!({ "count": s.events.len() }));
+                self.next(Step::Across);
+            }
+            Step::Across if frames == SCROLL_FRAMES => {
+                summary("across", &mut self.intervals);
+                self.next(Step::Down);
+            }
+            Step::Across => tx.scroll_to_x(crate::GRID, crate::REACH as f32 * s.day_width + frames as f32 * 15.0),
+            Step::Down if frames == SCROLL_FRAMES => {
+                summary("down", &mut self.intervals);
+                s.go_to(crate::REACH, tx);
+                self.started = Instant::now();
+                self.next(Step::Rest);
+                return true;
+            }
+            // Up and down again, 400 points each way.
+            Step::Down => tx.scroll_to_y(crate::GRID, ((frames as f32 * 12.0) % 800.0 - 400.0).abs()),
+            Step::Rest if self.started.elapsed() > Duration::from_millis(500) => {
+                self.intervals.clear();
+                self.started = Instant::now();
+                s.go_by(1, tx);
+                self.next(Step::Shown);
+                return true;
+            }
+            Step::Shown if frames == 1 => {
+                report(&serde_json::json!({ "navigation": self.started.elapsed().as_secs_f64() * 1000.0 }));
+                self.next(Step::Done);
+            }
+            _ => {}
+        }
+        false
+    }
+}
+
+/// The first presented frame, which already has the events.
+pub fn first_frame() {
+    if std::env::var_os("MYCAL_RUNE_BENCH").is_none() {
+        return;
+    }
+    report(&serde_json::json!({ "event": epoch_ms() as u64 }));
+}
