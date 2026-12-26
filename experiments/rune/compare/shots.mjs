@@ -154,16 +154,18 @@ export const ZONE = process.env.TZ
 /**
  * One picture of the window each. `steps` are done after the start: `click`, `right` and `hover` name an
  * element by a CSS selector, by its text after `text=`, or after `menu=` for one in a menu, or by its place; `key` is a key, `type` is text to type.
+ * An answer `{ $waits: true }` never comes, and `{ $error: 'text' }` is a request that failed. `without` is what MyCal Rune leaves out.
  * `kept` is what the window has kept from before, and `answers` are answers that only this picture has.
  * `down` presses there and `drag` moves on to a place; the picture shows the drag before its end.
  */
-const shot = (name, { data = 'weeks', view = 'timeGridWeek', settings = {}, dark = false, size = [1280, 820], steps = [], kept = {}, answers = {} } = {}) => ({
+const shot = (name, { data = 'weeks', view = 'timeGridWeek', settings = {}, dark = false, size = [1280, 820], steps = [], kept = {}, answers = {}, without } = {}) => ({
   name,
   data,
   dark,
   size,
   steps,
   answers,
+  without,
   stored: {
     settings: { animations: 'off', ...settings },
     view,
@@ -210,6 +212,34 @@ const MANY = [
 ]
 const IMPORT = [{ hover: 'text=lena@studio.example' }, { click: '[aria-label="Import events into lena@studio.example"]' }]
 const HEAD = { hover: 'text=lena@studio.example' }
+
+/** Calendars on this Mac go away on 1 January 2027, so MyCal Rune never had them. */
+const NO_MAC = { button: 'Calendars on this Mac', section: 'This Mac', text: ' If you also show the same calendars from this Mac, hide one copy.' }
+const FLOW = { click: '#add-account' }
+const flow = (name, { steps = [], ...more } = {}) => shot(`flow-${name}`, { without: NO_MAC, steps: [FLOW, ...steps], ...more })
+const GOOGLE = { click: 'text=Google, signed in from MyCal' }
+const ICLOUD = [
+  { click: 'text=iCloud, with an app-specific password' },
+  { click: '[data-dialog] [type=email]' },
+  { type: 'lena@home.example' },
+  { click: '[data-dialog] [type=password]' },
+  { type: 'abcd-efgh-ijkl-mnop' },
+]
+const CONNECT = { click: 'text=Connect to iCloud' }
+const LINK = [{ click: 'text=A calendar from a link' }, { type: 'webcal://calendars.example/holidays/nl.ics' }, { click: 'text=Check the link' }]
+const NO_CLIENT = { googleClient: { source: 'none', clientId: '' } }
+const FOUND = { previewFeed: { title: 'Dutch holidays', events: 34, next: '2026-12-05' }, addFeed: { id: 'ics:new', title: 'Dutch holidays', host: 'calendars.example' } }
+/** A window that has nothing yet. */
+const first = (name, { steps = [], answers = {}, ...more } = {}) =>
+  shot(`first-${name}`, {
+    without: NO_MAC,
+    kept: { 'welcome-seen': undefined, 'hidden-accounts': [] },
+    answers: { listAccounts: { accounts: [], errors: [] }, listFeeds: [], events: { events: [], errors: [] }, macCalendars: { access: 'notDetermined', calendars: [] }, ...FOUND, ...answers },
+    steps: [{ hover: [4, 300] }, ...steps],
+    ...more,
+  })
+const ADDED = [...LINK, { click: 'text=Add calendar' }]
+const ON = { click: 'text=Continue' }
 
 export const SHOTS = [
   ...THEMES.flatMap((theme) =>
@@ -275,6 +305,9 @@ export const SHOTS = [
   shot('ask-text', { data: 'long', settings: { theme: 'dial' }, steps: [{ click: [398, 110] }, { click: 'text=Office…' }] }),
   shot('ask-note', { data: 'told', dark: true, settings: { theme: 'daylight' }, steps: [{ click: 'text=Quarterly planning with the whole product group' }, { click: '[aria-label="More"]' }, { click: 'text=No, with a note…' }, { click: 'text=This event' }] }),
   shot('colors', { steps: [{ right: 'text=Team offsites' }, { click: 'text=Change color…' }] }),
+  shot('colors-daylight', { settings: { theme: 'daylight' }, steps: [{ right: 'text=Team offsites' }, { click: 'text=Change color…' }] }),
+  shot('colors-pebble', { settings: { theme: 'pebble' }, steps: [{ right: 'text=Team offsites' }, { click: 'text=Change color…' }] }),
+  shot('colors-dial', { settings: { theme: 'dial' }, steps: [{ right: 'text=Team offsites' }, { click: 'text=Change color…' }] }),
   shot('add-zone', { dark: true, settings: { theme: 'daylight' }, steps: [{ click: '[aria-label="Add time zone"]' }, { type: 'san' }] }),
   shot('add-zone-light', { steps: [{ click: '[aria-label="Add time zone"]' }, { type: 'gmt+5' }] }),
   shot('account-buttons', { steps: [HEAD] }),
@@ -328,6 +361,29 @@ export const SHOTS = [
   shot('import-many', { settings: { theme: 'daylight' }, answers: { chooseImportFile: { name: 'studio-events.ics', events: MANY } }, steps: IMPORT }),
   shot('import-many-dark', { dark: true, settings: { theme: 'dial', use24Hour: false }, answers: { chooseImportFile: { name: 'studio-events.ics', events: MANY.slice(0, 3) } }, steps: [...IMPORT, { click: 'text=Import them again' }] }),
   shot('import-empty', { answers: { chooseImportFile: { name: 'demo.ics', events: [] } }, steps: IMPORT }),
+  flow('start'),
+  flow('start-dark', { dark: true, settings: { theme: 'pebble' } }),
+  flow('start-plain', { settings: { theme: 'daylight', sky: false } }),
+  flow('icloud', { steps: ICLOUD }),
+  flow('icloud-busy', { dark: true, settings: { theme: 'dial' }, steps: [...ICLOUD, CONNECT], answers: { connectICloud: { $waits: true } } }),
+  flow('pick', { steps: [...ICLOUD, CONNECT, { click: 'text=Family' }], answers: { connectICloud: { id: 'icloud:lena', email: 'lena@home.example' } } }),
+  flow('project', { settings: { theme: 'daylight' }, steps: [GOOGLE], answers: NO_CLIENT }),
+  flow('values', { steps: [GOOGLE, { click: 'text=I have a client ID' }], answers: NO_CLIENT }),
+  flow('values-wrong', { dark: true, steps: [GOOGLE, { click: 'text=I have a client ID' }, { type: '482193.apps.googleusercontent.com' }, { click: 'text=Save and sign in' }], answers: NO_CLIENT }),
+  flow('waiting', { settings: { theme: 'dial' }, steps: [GOOGLE], answers: { addAccount: { $waits: true } } }),
+  flow('refused', { settings: { theme: 'pebble' }, steps: [GOOGLE], answers: { addAccount: { $error: 'Error 403: access_denied' } } }),
+  flow('refused-box', { dark: true, settings: { theme: 'daylight' }, steps: [GOOGLE], answers: { addAccount: { $error: 'MyCal did not get access to your calendars. Sign in again and tick the box for Calendar.' } } }),
+  flow('link', { steps: LINK, answers: FOUND }),
+  flow('link-reading', { dark: true, settings: { theme: 'pebble' }, steps: LINK, answers: { previewFeed: { $waits: true } } }),
+  flow('link-wrong', { settings: { theme: 'daylight' }, steps: LINK, answers: { previewFeed: { $error: 'The link does not give a calendar. A page that asks to sign in is a common reason.' } } }),
+  flow('link-color', { settings: { theme: 'dial' }, steps: [...LINK, { click: 'text=Color' }], answers: FOUND }),
+  first('start'),
+  first('look', { settings: { theme: 'daylight' }, steps: ADDED }),
+  first('look-dark', { dark: true, settings: { theme: 'pebble' }, steps: ADDED }),
+  first('settings', { steps: [...ADDED, ON] }),
+  first('settings-dark', { dark: true, settings: { theme: 'dial' }, steps: [...ADDED, ON] }),
+  first('tips', { settings: { theme: 'pebble' }, steps: [...ADDED, ON, ON] }),
+  first('tips-dark', { dark: true, steps: [...ADDED, ON, ON] }),
   shot('drag', { steps: [{ down: [690, 385] }, { drag: [566, 470] }] }),
   shot('drag-dark', { dark: true, settings: { theme: 'dial' }, steps: [{ down: [690, 385] }, { drag: [840, 330] }] }),
   shot('drag-end', { settings: { theme: 'daylight' }, steps: [{ down: [690, 412] }, { drag: [690, 470] }] }),
