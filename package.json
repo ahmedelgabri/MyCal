@@ -14,7 +14,7 @@
     "build:tauri": "node scripts/tauri-local.ts build --config src-tauri/adhoc.json --bundles app",
     "test:tauri": "tauri build --debug --features e2e --bundles app --config src-tauri/adhoc.json --config src-tauri/test.json && node e2e/test-tauri.ts",
     "test:webkit": "vite build -c vite.tauri.config.ts --mode playwright && MYCAL_HOST=tauri playwright test --output=src-tauri/target/test-results",
-    "test:e2e:tauri": "pnpm build:helper && pnpm test:tauri && pnpm test:webkit",
+    "test:e2e:tauri": "pnpm build && pnpm test:tauri && pnpm test:webkit",
     "dev": "./scripts/build-helper.sh && install-electron && ./scripts/name-dev-electron.sh && electron-vite dev",
     "build": "./scripts/build-helper.sh && electron-vite build && vite build -c vite.cli.config.ts",
     "start": "./scripts/build-helper.sh && install-electron && electron-vite preview",
