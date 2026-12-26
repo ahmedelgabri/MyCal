@@ -224,14 +224,15 @@ fn ask(request: &Value, timeout: Duration) -> Result<Answer> {
             root != temp && root.starts_with(temp),
             "Expected a temporary command profile"
         );
-        root.join("mycal-next.sock")
+        root.join(mycal::SOCKET)
     } else {
         env::var_os("MYCAL_NEXT_SOCKET")
             .map(PathBuf::from)
             .unwrap_or_else(|| {
-                PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(
-                    "Library/Application Support/com.ahmedelgabri.mycal-next/mycal-next.sock",
-                )
+                PathBuf::from(env::var_os("HOME").unwrap_or_default())
+                    .join("Library/Application Support")
+                    .join(mycal::BUNDLE_ID)
+                    .join(mycal::SOCKET)
             })
     };
     let app = if testing {

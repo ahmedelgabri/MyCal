@@ -62,7 +62,7 @@ fn deadline(command: &str) -> Duration {
     })
 }
 
-fn failed(command: &str, error: anyhow::Error) -> anyhow::Error {
+pub fn failed(command: &str, error: anyhow::Error) -> anyhow::Error {
     let timed_out = error.is::<tokio::time::error::Elapsed>();
     let message = if timed_out {
         format!(

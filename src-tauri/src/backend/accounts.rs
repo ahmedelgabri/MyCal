@@ -565,7 +565,10 @@ impl Backend {
                 .map(|(key, msg)| json!({"sourceId":key,"message":msg})),
         );
         errors.extend(writes.iter().filter_map(Pending::issue));
-        Ok(json!({"events":events,"errors":errors}))
+        let mut answer = json!({"errors":errors});
+        // json! would copy each event.
+        answer["events"] = Value::Array(events);
+        Ok(answer)
     }
 
     async fn perform(&self, row: &mut Pending) -> Result<bool> {

@@ -56,7 +56,7 @@ impl Launch {
     fn receive(&mut self, url: tauri::Url) {
         // Apple Events belong to the renderer, including links it needs to
         // diagnose. CLI requests are validated separately before delivery.
-        if url.scheme() == "mycal-next" {
+        if url.scheme() == mycal::COMMAND {
             self.link = Some(url.into());
         } else if let Ok(path) = url.to_file_path() {
             if path
@@ -131,11 +131,15 @@ impl Service {
         match mycal::text(&message, "event") {
             "quit" => {
                 if !self.flushing.swap(true, Ordering::SeqCst) {
-                    native(app, json!({"op":"flush","value":"app:quit"}));
+                    if (!self.playwright && app.get_webview_window("main").is_none())
+                        || emit(app, &json!({"channel":"app:quit"})).is_err()
+                    {
+                        event(app, "flushed");
+                    }
                     let handle = app.clone();
                     tauri::async_runtime::spawn(async move {
                         tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-                        finish(&handle, 0);
+                        finish(&handle);
                     });
                 }
             }
@@ -143,7 +147,7 @@ impl Service {
                 let backend = self.backend.clone();
                 tauri::async_runtime::spawn(async move {
                     backend.flush_on_exit().await;
-                    finish(&backend.app, 0);
+                    finish(&backend.app);
                 });
             }
             _ => self.backend.event(message),
@@ -168,7 +172,12 @@ async fn calendar(
 ) -> Answer {
     let result = service.backend.dispatch(&name, args, missing).await;
     Ok(match result {
-        Ok(value) => json!({"ok":true,"value":value}),
+        Ok(value) => {
+            let mut answer = json!({"ok":true});
+            // json! would copy each event of the view.
+            answer["value"] = value;
+            answer
+        }
         Err(error) => backend::failure(&name, error),
     })
 }
@@ -458,26 +467,24 @@ fn background(app: &AppHandle) {
     }
 }
 
-fn finish(app: &AppHandle, code: i32) {
+fn finish(app: &AppHandle) {
     let service = app.state::<Service>();
     if service.exiting.swap(true, Ordering::SeqCst) {
         return;
     }
     service.pending.lock().unwrap().clear();
     service.backend.stop();
-    if code == 0 {
-        updates::install(app);
-    }
+    updates::install(app);
     let handle = app.clone();
     if app
         .run_on_main_thread(move || {
             if !unsafe { calendar_finish_termination() } {
-                handle.exit(code);
+                handle.exit(0);
             }
         })
         .is_err()
     {
-        app.exit(code);
+        app.exit(0);
     }
 }
 
@@ -497,21 +504,10 @@ fn native(app: &AppHandle, message: Value) {
     let text = value.as_str().unwrap_or_default();
     let op = message["op"].as_str().unwrap_or_default();
     match op {
-        "flush" => {
-            service.flushing.store(true, Ordering::SeqCst);
-            if (!service.playwright && app.get_webview_window("main").is_none())
-                || emit(app, &json!({"channel":value})).is_err()
-            {
-                event(app, "flushed");
-            }
-        }
         #[cfg(debug_assertions)]
         "ready" if service.testing && std::env::args().any(|arg| arg == "--background") => {
             println!("MYCAL_TEST background");
         }
-        "exit" => finish(app, 0),
-        "failed" => finish(app, 1),
-        "show" => show(app),
         "theme" => {
             app.set_theme(match text {
                 "light" => Some(Theme::Light),
@@ -529,7 +525,6 @@ fn native(app: &AppHandle, message: Value) {
             let path = app.path().app_data_dir().unwrap().join("picked.ics");
             service.send(json!({"event":"reply","id":id,"value":path}));
         }
-        "restart" if !service.testing => updates::restart(app),
         "login" if cfg!(debug_assertions) => (),
         "copy" | "choose" | "notification" | "tray" | "dock" | "login" | "locate" | "places"
         | "update"
@@ -810,9 +805,7 @@ fn main() {
                 save_geometry(win.app_handle(), false)
             }
             WindowEvent::CloseRequested { .. } => save_geometry(win.app_handle(), true),
-            WindowEvent::Focused(focus) => {
-                event(win.app_handle(), if *focus { "focus" } else { "blur" })
-            }
+            WindowEvent::Focused(true) => event(win.app_handle(), "focus"),
             WindowEvent::Destroyed => {
                 event(win.app_handle(), "flushed");
                 #[cfg(debug_assertions)]
