@@ -4,16 +4,17 @@ use chrono::{Datelike, NaiveDate};
 use rune::tok::TextStyle;
 use rune::{Color, El, col, el, memo, row, text};
 
-use crate::cards;
+use crate::cards::{self, Frame, Pose, Shape};
 use crate::dates;
 use crate::grid::{Entry, Grid, columns_of};
+use crate::moving::Slot;
 use crate::rows::{self, Bar};
 use crate::state::State;
 use crate::theme::{Theme, pixel};
 
 pub const KEY: &str = "month";
 /// The names of the days, with the line under them.
-const HEAD: f32 = 35.5;
+pub const HEAD: f32 = 35.5;
 /// The column with the numbers of the weeks.
 const WEEKS: f32 = 34.0;
 
@@ -77,6 +78,20 @@ impl Measures {
         (column, top - self.scroll_to(column))
     }
 
+    /// The day under a point of the calendar.
+    pub fn slot(&self, s: &State, x: f32, y: f32) -> Option<Slot> {
+        if x < self.side || y < HEAD {
+            return None;
+        }
+        let week = ((y - HEAD + s.scrolled[1] - self.start) / self.week).floor();
+        let day = ((x - self.side) / (self.day + 1.0)) as usize;
+        let days = s.grid.week_days(s.grid.date(week as i32));
+        Some(Slot {
+            at: dates::midnight(days[day.min(self.days - 1)]),
+            all_day: true,
+        })
+    }
+
     /// The room over the events of a day, and under them with the line of the week.
     const fn around(&self) -> (f32, f32) {
         if self.tight { (22.0, 1.0) } else { (32.0, 2.0) }
@@ -94,6 +109,7 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
         s.grid.focus(),
         s.now.date(),
         s.marked(),
+        s.drag_marks(),
     );
     let weeks = s.grid.columns().map(|column| {
         memo(format!("week-{column}"), version.clone(), || {
@@ -176,13 +192,25 @@ fn week(s: &State, t: &Theme, m: &Measures, column: i32) -> El {
             .enumerate()
             .map(|(at, day)| cell(s, t, m, *day, at)),
     );
+    // The days that a drag marks, under the events.
+    if let Some((from, to)) = s.marked_days() {
+        let (start, end) = columns_of(&days, from, to);
+        if start < end {
+            let left = m.x(start);
+            line = line.child(
+                el().absolute(left, 0.0)
+                    .size(m.x(end - 1) + m.day - left, m.week - 1.0)
+                    .fill(t.selected),
+            );
+        }
+    }
     line.children(events(s, t, m, first, &days))
 }
 
 fn cell(s: &State, t: &Theme, m: &Measures, day: NaiveDate, at: usize) -> El {
     let edge = if at == 0 { 0.0 } else { 1.0 };
     let today = day == s.now.date();
-    let cell = cards::free(el(), move |_| (dates::midnight(day), true))
+    let cell = cards::free(el())
         .absolute(m.x(at) - edge, 0.0)
         .size(m.day + edge, m.week - 1.0)
         .role("gridcell")
@@ -273,6 +301,24 @@ fn events(s: &State, t: &Theme, m: &Measures, first: NaiveDate, days: &[NaiveDat
     }
     let (over, under) = m.around();
     let rows = rows::within(&bars, m.week - over - under, cards::more_height(m.tight));
+    let card = |entry: &Entry, shape, day: usize| {
+        let frame = Frame {
+            shape,
+            tight: m.tight,
+        };
+        cards::live(s, t, entry, s.grid.event(entry), frame, days[day])
+    };
+    // Where the part of an event on these days stands, and how it is drawn.
+    let bar = |start: usize, end: usize, (starts, ends): (bool, bool)| {
+        let left = m.x(start);
+        let end = m.x(end - 1) + m.day
+            - match (ends, m.tight) {
+                (false, _) => 0.0,
+                (_, true) => 1.0,
+                _ => 2.0,
+            };
+        (left, end - left, Shape::Bar(end - left, (starts, ends)))
+    };
     let mut drawn: Vec<El> = rows
         .shown
         .iter()
@@ -281,24 +327,15 @@ fn events(s: &State, t: &Theme, m: &Measures, first: NaiveDate, days: &[NaiveDat
             let left = m.x(piece.start);
             if !is_bar(entry) {
                 let inset = if m.tight { 1.0 } else { 2.0 };
-                let line = cards::line(s, t, entry, m.day - 2.0 * inset, m.tight);
-                return cards::live(s, line, s.grid.event(entry), days[piece.start])
+                return card(entry, Shape::Line(m.day - 2.0 * inset), piece.start)
                     .absolute(left + inset, over + top);
             }
             let (from, to) = Grid::days_of(entry);
-            let bar = &bars[piece.bar];
-            let starts = piece.start == bar.start && from >= first;
-            let ends = piece.end == bar.end && to <= after_week;
-            let end = if !ends {
-                0.0
-            } else if m.tight {
-                1.0
-            } else {
-                2.0
-            };
-            let width = m.x(piece.end - 1) + m.day - left - end;
-            let bar = cards::bar(s, t, entry, width, m.tight, (starts, ends));
-            cards::live(s, bar, s.grid.event(entry), days[piece.start]).absolute(left, over + top)
+            let whole = &bars[piece.bar];
+            let starts = piece.start == whole.start && from >= first;
+            let ends = piece.end == whole.end && to <= after_week;
+            let (left, _, shape) = bar(piece.start, piece.end, (starts, ends));
+            card(entry, shape, piece.start).absolute(left, over + top)
         })
         .collect();
     drawn.extend((0..days.len()).filter_map(|day| {
@@ -310,5 +347,30 @@ fn events(s: &State, t: &Theme, m: &Measures, first: NaiveDate, days: &[NaiveDat
                 .absolute(m.x(day), top)
         })
     }));
+    // An event with another end lies over the others: in the line it was in, or in the first one.
+    if let Some((entry, (from, to))) = s.longer() {
+        let (start, end) = columns_of(days, from, to);
+        if start < end {
+            let at = entries.iter().position(|other| other.key == entry.key);
+            let mut shown = rows.shown.iter();
+            let line = shown.find(|(piece, _)| Some(piece.bar) == at && piece.start == start);
+            let top = over + line.map_or(0.0, |(_, top)| *top);
+            let (left, width, shape) = bar(start, end, (from >= first, to <= after_week));
+            let y = HEAD + m.y(s.grid.column(first)) + top - s.scrolled[1];
+            let over = s.drags_over([left, y, width, 22.0]);
+            let frame = Frame {
+                shape,
+                tight: m.tight,
+            };
+            let event = s.grid.event(&entry);
+            drawn.push(
+                cards::card(s, t, &entry, event, frame, Pose::Resizing(over))
+                    .key("moved")
+                    .inert()
+                    .absolute(left, top)
+                    .paint_order(2),
+            );
+        }
+    }
     drawn
 }

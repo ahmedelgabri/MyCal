@@ -19,6 +19,7 @@ use crate::list::OpenList;
 use crate::menu::{Act, Menu};
 use crate::model::{Accounts, Event, Events, Feed, SyncState, SyncStatus};
 use crate::more::More;
+use crate::moving::Moving;
 use crate::pickers::Picker;
 use crate::prefs::{Animations, Appearance, Feel, Prefs, Side};
 use crate::sources::Sources;
@@ -101,6 +102,17 @@ pub struct State {
     due: Vec<(&'static str, f64, Act)>,
     clock: f64,
     pub copied: Option<String>,
+    /// Where the calendar is scrolled to.
+    pub scrolled: [f32; 2],
+    /// The press that is held on the calendar, and whether the last one was a drag.
+    pub moving: Option<Moving>,
+    pub dragged: bool,
+    /// An event that stands at a new time before its change is sent: its occurrence there, and what it was.
+    pub dropped: Option<(String, Event)>,
+    /// How many changes are on their way.
+    pub sending: usize,
+    /// The events changed while they were held as they are.
+    pub behind: bool,
     pub pictures: Pictures,
     pub bench: Option<crate::bench::Bench>,
 }
@@ -147,6 +159,12 @@ impl State {
             due: vec![],
             clock: 0.0,
             copied: None,
+            scrolled: [0.0; 2],
+            moving: None,
+            dragged: false,
+            dropped: None,
+            sending: 0,
+            behind: false,
             pictures: Pictures::default(),
             bench: crate::bench::Bench::from_env(),
         }
@@ -220,6 +238,10 @@ impl State {
             args,
             move |s, events: Result<Events, String>, tx| {
                 if s.grid.loading != Some((first, after)) {
+                    return;
+                }
+                if s.held() {
+                    s.behind = true;
                     return;
                 }
                 match events {
