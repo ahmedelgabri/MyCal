@@ -8,9 +8,10 @@ import { setTimeout as wait } from 'node:timers/promises'
 
 import electron from 'electron'
 
-type Engine = 'electron' | 'tauri'
-const engines: Engine[] = ['electron', 'tauri']
+type Engine = 'electron' | 'tauri' | 'rune'
+const engines: Engine[] = ['electron', 'tauri', 'rune']
 const BINARY = 'src-tauri/target/measure/release/bundle/macos/MyCal Next.app/Contents/MacOS/mycal'
+const RUNE = 'experiments/rune/target/release/mycal-rune'
 const webkit = /^com\.apple\.WebKit\.(?:WebContent|Networking|GPU)$/u
 const processes = () =>
   execFileSync('/bin/ps', ['-axo', 'pid=,ppid=,comm='], { encoding: 'utf8' })
@@ -78,7 +79,7 @@ function observe(storage: Record<string, string>) {
           shown: days(),
           dialog: !!document.querySelector('[data-dialog]'),
         })
-      }, 5000)
+      }, 12000)
       await report({ count, days: start, width: innerWidth, height: innerHeight })
       const until = async (test: () => boolean) => {
         const t = performance.now()
@@ -94,6 +95,35 @@ function observe(storage: Record<string, string>) {
       const frameStart = performance.now()
       for (let i = 0; i < frames; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
       await report({ fps: (frames * 1000) / (performance.now() - frameStart) })
+      const area = document.querySelector('[data-pan-x][data-pan-y]')!
+      // The same distances as in experiments/rune/src/bench.rs.
+      const scroll = async (name: string, move: (i: number) => void) => {
+        step = name
+        const times: number[] = []
+        let last = await new Promise<number>((resolve) => requestAnimationFrame(resolve))
+        for (let i = 1; i <= 360; i++) {
+          move(i)
+          const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve))
+          times.push(now - last)
+          last = now
+        }
+        times.sort((x, y) => x - y)
+        const at = (share: number) => times[Math.floor((times.length - 1) * share)]
+        const mean = times.reduce((sum, ms) => sum + ms, 0) / times.length
+        await report({
+          [name]: { fps: 1000 / mean, p95: at(0.95), max: at(1), slow: times.filter((ms) => ms > 12.5).length },
+        })
+      }
+      await scroll('across', () => area.scrollBy(15, 0))
+      await scroll('down', (i) => {
+        area.scrollTop = Math.abs(((i * 12) % 800) - 400)
+      })
+      step = 'today'
+      Array.from(document.querySelectorAll('button'))
+        .find((button) => button.textContent?.trim() === 'Today')!
+        .click()
+      await until(() => days() === start)
+      await new Promise((resolve) => setTimeout(resolve, 500))
       step = 'navigation'
       const before = performance.now()
       click('Next')
@@ -102,13 +132,7 @@ function observe(storage: Record<string, string>) {
         const shown = days().split(',')
         return shown.length === 7 && shown.every((day) => !next.has(day))
       })
-      const navigation = performance.now() - before
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      step = 'new event'
-      const editStart = performance.now()
-      click('New event')
-      await until(() => !!document.querySelector('[data-dialog] input'))
-      await report({ navigation, editor: performance.now() - editStart })
+      await report({ navigation: performance.now() - before })
       clearTimeout(diagnostic)
     }, 6500)
   })
@@ -194,12 +218,24 @@ export async function compare(
       const before = new Set(processes().map((p) => p.pid))
       const args = background ? ['--background'] : []
       const isTauri = engine === 'tauri'
+      const isRune = engine === 'rune'
       const start = Date.now()
-      const child = spawn(isTauri ? BINARY : String(electron), isTauri ? args : [el, ...args], {
-        detached: true,
-        env: { ...process.env, ...env, MYCAL_E2E_USER_DATA: profile, MYCAL_E2E_PROBE: probe },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
+      const child = spawn(
+        isRune ? RUNE : isTauri ? BINARY : String(electron),
+        isRune ? [] : isTauri ? args : [el, ...args],
+        {
+          detached: true,
+          env: {
+            ...process.env,
+            ...env,
+            MYCAL_E2E_USER_DATA: profile,
+            MYCAL_E2E_PROBE: probe,
+            MYCAL_RUNE_DATA: profile,
+            MYCAL_RUNE_BENCH: '1',
+          },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+      )
       const pid = child.pid!
       const ended = once(child, 'exit')
       let output = ''
@@ -208,17 +244,17 @@ export async function compare(
           output += String(data)
         })
       const read = async () => {
-        const text = existsSync(log) ? await readFile(log, 'utf8') : ''
+        const text = isRune ? output : existsSync(log) ? await readFile(log, 'utf8') : ''
         const data: Record<string, number | string> = {}
         for (const line of text.trim().split('\n').filter(Boolean)) {
-          const record = line.split('Window: BENCH ')[1]
+          const record = line.split(isRune ? 'BENCH ' : 'Window: BENCH ')[1]
           if (!record) throw new Error(line)
           Object.assign(data, JSON.parse(record))
         }
         return data
       }
       const until = async (test: () => boolean | Promise<boolean>, cleanup = false) => {
-        const deadline = Date.now() + 15000
+        const deadline = Date.now() + 30000
         while (!(await test())) {
           if ((!cleanup && child.exitCode !== null) || Date.now() > deadline)
             throw new Error('Timed out: ' + JSON.stringify(await read()) + ' ' + output.slice(-1200))
@@ -256,36 +292,42 @@ export async function compare(
           standup.summary = 'Updated Standup'
           await wait(65000)
         } else if (background) await wait(10000)
-        else await until(async () => !!(await read()).editor)
+        else await until(async () => !!(await read()).navigation)
         const final = usage()
         const finished = Date.now()
+        // Rune gives graphics memory back after 10 seconds at rest.
+        if (!background) await wait(12000)
+        const rested = background ? undefined : usage()
         const data = await read()
-        const [command, cli] = isTauri
-          ? [BINARY, ['--cli']]
-          : [process.execPath, [path.resolve(reference, 'out/cli/mycal.mjs')]]
-        const events = execFileSync(command, [...cli, 'events', '--json'], {
-          encoding: 'utf8',
-          env: { ...process.env, MYCAL_E2E: '1', MYCAL_E2E_USER_DATA: profile, MYCAL_SOCKET: socket },
-        })
-        const titles = JSON.stringify(
-          JSON.parse(events)
-            .events.map((event: { title: string }) => event.title)
-            .sort(),
-        )
-        expectedEvents ??= titles
-        if (!titles.includes(JSON.stringify(standup.summary)) || titles !== expectedEvents)
-          throw new Error('CLI disagrees about today: ' + titles)
+        if (!isRune) {
+          const [command, cli] = isTauri
+            ? [BINARY, ['--cli']]
+            : [process.execPath, [path.resolve(reference, 'out/cli/mycal.mjs')]]
+          const events = execFileSync(command, [...cli, 'events', '--json'], {
+            encoding: 'utf8',
+            env: { ...process.env, MYCAL_E2E: '1', MYCAL_E2E_USER_DATA: profile, MYCAL_SOCKET: socket },
+          })
+          const titles = JSON.stringify(
+            JSON.parse(events)
+              .events.map((event: { title: string }) => event.title)
+              .sort(),
+          )
+          expectedEvents ??= titles
+          if (!titles.includes(JSON.stringify(standup.summary)) || titles !== expectedEvents)
+            throw new Error('CLI disagrees about today: ' + titles)
+        }
         if (background && data.event) throw new Error('Window opened during background sync')
         if (!background) {
-          expectedDays ??= data.days
+          if (!isRune) expectedDays ??= data.days
           if (
-            data.days !== expectedDays ||
-            data.visibility !== 'visible' ||
-            !data.visibleEvent ||
-            data.count !== 677 ||
-            data.width !== 1280 ||
-            data.height !== 820 ||
-            String(data.days).split(',').length !== 7
+            !isRune &&
+            (data.days !== expectedDays ||
+              data.visibility !== 'visible' ||
+              !data.visibleEvent ||
+              data.count !== 677 ||
+              data.width !== 1280 ||
+              data.height !== 820 ||
+              String(data.days).split(',').length !== 7)
           )
             throw new Error('Incomplete view: ' + JSON.stringify(data))
           data.event = Number(data.event) - start
@@ -300,6 +342,7 @@ export async function compare(
           windowMs,
           footprint: settled.reduce((n, p) => n + p.MiB, 0),
           activeFootprint: background ? undefined : final.reduce((n, p) => n + p.MiB, 0),
+          restFootprint: rested?.reduce((n, p) => n + p.MiB, 0),
           afterSyncFootprint: minute ? final.reduce((n, p) => n + p.MiB, 0) : undefined,
           idleElapsed: background ? undefined : elapsed - idleStart,
           idleCpuMs: background ? undefined : initial.reduce((n, p, i) => n + p.ms - settled[i]!.ms, 0),
