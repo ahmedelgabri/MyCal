@@ -154,6 +154,7 @@ export const ZONE = process.env.TZ
 /**
  * One picture of the window each. `steps` are done after the start: `click`, `right` and `hover` name an
  * element by a CSS selector, by its text after `text=`, or after `menu=` for one in a menu, or by its place; `key` is a key, `type` is text to type.
+ * `down` presses there and `drag` moves on to a place; the picture shows the drag before its end.
  */
 const shot = (name, { data = 'weeks', view = 'timeGridWeek', settings = {}, dark = false, size = [1280, 820], steps = [] } = {}) => ({
   name,
@@ -240,5 +241,18 @@ export const SHOTS = [
   shot('colors', { steps: [{ right: 'text=Team offsites' }, { click: 'text=Change color…' }] }),
   shot('add-zone', { dark: true, settings: { theme: 'daylight' }, steps: [{ click: '[aria-label="Add time zone"]' }, { type: 'san' }] }),
   shot('add-zone-light', { steps: [{ click: '[aria-label="Add time zone"]' }, { type: 'gmt+5' }] }),
+  shot('drag', { steps: [{ down: [690, 385] }, { drag: [566, 470] }] }),
+  shot('drag-dark', { dark: true, settings: { theme: 'dial' }, steps: [{ down: [690, 385] }, { drag: [840, 330] }] }),
+  shot('drag-end', { settings: { theme: 'daylight' }, steps: [{ down: [690, 412] }, { drag: [690, 470] }] }),
+  shot('drag-new', { settings: { theme: 'pebble' }, steps: [{ down: [850, 600] }, { drag: [850, 690] }] }),
+  shot('drag-new-dark', { dark: true, steps: [{ down: [560, 600] }, { drag: [560, 540] }] }),
+  shot('drag-new-days', { steps: [{ down: [140, 125] }, { drag: [400, 125] }] }),
+  shot('drag-day', { settings: { theme: 'daylight' }, steps: [{ down: [830, 110] }, { drag: [280, 110] }] }),
+  shot('drag-day-in', { steps: [{ down: [690, 385] }, { drag: [830, 125] }] }),
+  shot('drag-day-out', { dark: true, steps: [{ down: [830, 110] }, { drag: [560, 300] }] }),
+  shot('drag-day-end', { settings: { theme: 'dial' }, steps: [{ down: [892, 110] }, { drag: [980, 110] }] }),
+  shot('drag-month', { data: 'long', view: 'dayGridMonth', steps: [{ key: 't' }, { down: [660, 380] }, { drag: [350, 500] }] }),
+  shot('drag-month-end', { data: 'long', view: 'dayGridMonth', steps: [{ key: 't' }, { down: [1028, 397] }, { drag: [500, 520] }] }),
+  shot('drag-month-new', { view: 'dayGridMonth', settings: { theme: 'dial' }, steps: [{ key: 't' }, { down: [240, 300] }, { drag: [540, 440] }] }),
   shot('toast', { steps: [{ right: [688, 384] }, { click: 'text=Delete' }, { click: '[data-dialog] button:last-child' }, { click: 'text=Don’t send' }] }),
 ]

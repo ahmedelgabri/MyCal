@@ -143,15 +143,24 @@ async function draw({ name, data, dark, size, steps, stored }) {
   await pause(1500)
   const done = []
   for (const step of steps) {
-    const target = step.click ?? step.right ?? step.hover
-    if (target) {
+    const target = step.click ?? step.right ?? step.hover ?? step.down
+    if (step.drag) {
+      // In two moves: the first one starts the drag.
+      const from = done.at(-1)
+      for (const share of [0.5, 1]) {
+        const at = { x: from.x + (step.drag[0] - from.x) * share, y: from.y + (step.drag[1] - from.y) * share }
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at, button: 'left', buttons: 1 })
+        await pause(100)
+      }
+      done.push({ ...step, x: step.drag[0], y: step.drag[1] })
+    } else if (target) {
       const at = await ask(`(${place})(${JSON.stringify(target)})`)
       if (!at) throw new Error(`${name}: no ${target} in the window`)
       const button = step.right ? 'right' : 'left'
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
       if (!step.hover) {
         await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, button, buttons: step.right ? 2 : 1, clickCount: 1 })
-        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, button, clickCount: 1 })
+        if (!step.down) await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, button, clickCount: 1 })
       }
       done.push({ ...step, ...at })
     } else if (step.key) {
