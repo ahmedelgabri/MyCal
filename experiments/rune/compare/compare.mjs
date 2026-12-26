@@ -1,10 +1,14 @@
 // Draws MyCal and MyCal Rune with the same data, the same clock and the same size, and counts the
-// pixels that differ. Usage: node compare.mjs [--mycal] [--rune] [shot…]; without a flag, both.
-import { execFileSync } from 'node:child_process'
+// pixels that differ. Usage: node compare.mjs [--mycal] [--rune] [shot…]; without a flag, both. MyCal Rune
+// comes from `./vendor.sh` once and `cargo build --features tooling`: without the feature it opens a window and waits.
+import { execFile, execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+
+import { difference } from './difference.mjs'
 
 // The stories make their dates in the time zone of the process, so it is set before they load.
 process.env.TZ = 'Europe/Amsterdam'
@@ -25,5 +29,49 @@ const data = Object.fromEntries([...new Set(shots.map((shot) => shot.data))].map
 writeFileSync(join(out, 'shots.json'), JSON.stringify({ shots, answers: data, now: NOW }))
 
 if (wants('--mycal')) {
-  execFileSync(require('electron'), [join(here, 'reference.cjs'), out], { stdio: 'inherit' })
+  // The colors of the page as CSS has them, whatever the screen of this Mac. A switch that the script
+  // adds itself can come too late.
+  execFileSync(require('electron'), ['--force-color-profile=srgb', join(here, 'reference.cjs'), out], { stdio: 'inherit' })
+}
+
+/** The steps of a picture as Rune's `--script` has them, with the places that MyCal's window had. */
+const script = (steps) =>
+  steps.map(({ click, right, hover, key, type, x, y }, index) => {
+    const t = 0.5 + index * 0.6
+    if (click) return { t, type: 'tap', x, y }
+    if (right) return { t, type: 'tap', x, y, button: 'right' }
+    if (hover) return { t, type: 'move', x, y }
+    return key ? { t, type: 'key', name: key } : { t, type: 'text', text: type }
+  })
+
+if (wants('--rune')) {
+  const app = join(here, '../target/debug/mycal-rune')
+  const draw = async ({ name, dark, size }) => {
+    const file = (ending) => join(out, `${name}.${ending}`)
+    writeFileSync(file('script.json'), JSON.stringify(script(JSON.parse(readFileSync(file('steps.json'), 'utf8')))))
+    const { stderr } = await promisify(execFile)(
+      app,
+      [
+        ...['--snap', file('rune.png'), '--tree', file('tree.json'), '--script', file('script.json'), '--settle'],
+        ...['--size', size.join('x'), '--scale', '2', '--theme', dark ? 'dark' : 'light'],
+      ],
+      {
+        env: { ...process.env, MYCAL_RUNE_FIXTURES: join(out, 'shots.json'), MYCAL_RUNE_SHOT: name },
+        timeout: 60_000,
+      },
+    )
+    process.stderr.write(stderr.replace(/^rune: .*\n/gm, ''))
+  }
+  const left = [...shots]
+  const work = async () => {
+    for (let shot = left.shift(); shot; shot = left.shift()) await draw(shot)
+  }
+  await Promise.all(Array.from({ length: 5 }, work))
+}
+
+for (const { name } of shots) {
+  if (!existsSync(join(out, `${name}.rune.png`))) continue
+  const { part, strong, outside, regions } = difference(join(out, name))
+  console.log(`${name}: ${part} % of the pixels differ, ${strong} % by a lot; ${outside} % are not a soft edge of a letter`)
+  for (const { x, y, w, h, count } of regions.slice(0, names.length > 0 ? 40 : 3)) console.log(`  ${x},${y} ${w}×${h}: ${count}`)
 }

@@ -7,8 +7,6 @@ const [out] = process.argv.slice(-1)
 const { shots, answers, now } = JSON.parse(readFileSync(join(out, 'shots.json'), 'utf8'))
 const page = resolve(__dirname, '../../../out/renderer/index.html')
 
-// The colors of the page as CSS has them, whatever the screen of this Mac.
-app.commandLine.appendSwitch('force-color-profile', 'srgb')
 app.setPath('userData', join(out, 'profile'))
 app.dock?.hide()
 
@@ -90,6 +88,8 @@ function measure() {
         look.color = style.color
         look.lines = range.getClientRects().length
       }
+      // The text of a field is not in its nodes.
+      if (look.tag === 'input') look.ink = look.at
       if (['svg', 'path', 'circle', 'rect', 'line'].includes(look.tag)) {
         look.draw = `${style.fill} ${style.stroke} ${style.strokeWidth} ${element.getAttribute('d') ?? element.getAttribute('viewBox') ?? ''}`
       }
@@ -108,7 +108,7 @@ async function draw({ name, data, dark, size, steps, stored }) {
     height: size[1],
     useContentSize: true,
     frame: false,
-    webPreferences: { partition: `shot-${name}`, offscreen: true },
+    webPreferences: { partition: `shot-${name}`, backgroundThrottling: false },
   })
   window.webContents.on('console-message', ({ level, message }) => {
     if (level === 'error') console.log(`${name}: ${message}`)
@@ -124,7 +124,9 @@ async function draw({ name, data, dark, size, steps, stored }) {
     return result.value
   }
   await send('Page.enable')
-  await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 2, mobile: false })
+  // A window of its own on a Retina screen, not an offscreen one: Chromium rounds the height of
+  // letters to whole pixels of the screen, and offscreen pages have a pixel for each point.
+  if ((await ask('devicePixelRatio')) !== 2) throw new Error('The pictures need a Retina screen')
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] })
   await send('Page.addScriptToEvaluateOnNewDocument', {
     source: `(${prepare})(${JSON.stringify({ stored, answers: answers[data], now })})`,

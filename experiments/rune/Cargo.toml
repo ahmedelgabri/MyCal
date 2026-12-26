@@ -6,9 +6,11 @@ publish = false
 
 # Its own workspace: nothing here may reach the lock file or the build of MyCal Next.
 [workspace]
+exclude = ["vendor"]
 
 [dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", default-features = false, features = [
+# From vendor.sh.
+rune = { path = "vendor/rune/crates/rune", default-features = false, features = [
   "a11y-tree",
   "accessibility",
   "cpu-boot",
@@ -18,6 +20,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958
   "metal-backend",
   "partial-damage",
   "retained-paint",
+  "text-edit",
   "text-full",
   "text-selection",
   "uber-shaders",
@@ -29,6 +32,7 @@ anyhow = "1"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 futures-util = "0.3"
+miniz_oxide = "0.9"
 regex = "1"
 rusqlite = { version = "0.40", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
