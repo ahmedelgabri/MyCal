@@ -154,19 +154,22 @@ export const ZONE = process.env.TZ
 /**
  * One picture of the window each. `steps` are done after the start: `click`, `right` and `hover` name an
  * element by a CSS selector, by its text after `text=`, or after `menu=` for one in a menu, or by its place; `key` is a key, `type` is text to type.
+ * `kept` is what the window has kept from before, and `answers` are answers that only this picture has.
  * `down` presses there and `drag` moves on to a place; the picture shows the drag before its end.
  */
-const shot = (name, { data = 'weeks', view = 'timeGridWeek', settings = {}, dark = false, size = [1280, 820], steps = [] } = {}) => ({
+const shot = (name, { data = 'weeks', view = 'timeGridWeek', settings = {}, dark = false, size = [1280, 820], steps = [], kept = {}, answers = {} } = {}) => ({
   name,
   data,
   dark,
   size,
   steps,
+  answers,
   stored: {
     settings: { animations: 'off', ...settings },
     view,
     'welcome-seen': 'yes',
     'hidden-accounts': [HOLIDAYS],
+    ...kept,
   },
 })
 
@@ -174,6 +177,39 @@ const THEMES = ['classic', 'daylight', 'pebble', 'dial']
 
 const NEW = { click: '[aria-label="New event"], [title^="New event"]' }
 const EDIT = [{ right: 'text=Quarterly planning with the whole product group' }, { click: 'text=Edit…' }]
+
+/** The accounts with one thing about them changed. */
+const signedOut = { accounts: accounts.map((account) => ({ ...account, needsSignIn: true })), errors: [] }
+/** An event in a file to import. */
+const inFile = (title, start, end, more = {}) => ({ uid: title, title, start, end, allDay: !start.includes('T'), busy: true, guests: 0, ...more })
+const FRIDAYS = {
+  lines: ['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=FR'],
+  rule: { unit: 'week', interval: 2, weekdays: [5] },
+  count: 17,
+  last: '2027-07-09T14:00:00Z',
+  skipped: ['2026-12-25T15:00:00Z', '2027-01-08T15:00:00Z', '2027-01-22T15:00:00Z', '2027-02-05T15:00:00Z', '2027-02-19T15:00:00Z'],
+  moved: 1,
+}
+const ONE = [
+  inFile('Friday demo with the whole studio', '2026-11-27T15:00:00Z', '2026-11-27T15:45:00Z', {
+    series: FRIDAYS,
+    location: 'Herengracht 182, Amsterdam',
+    description: 'Show what you made.\n\nFive minutes each.\nQuestions at the end.\nDrinks after that.\nBring a friend.',
+    organizer: 'Jonas Berg',
+    guests: 12,
+  }),
+]
+const MANY = [
+  inFile('Launch planning', '2026-11-20T11:00:00Z', '2026-11-20T12:00:00Z'),
+  inFile('Offsite in the Ardennes', '2026-11-20', '2026-11-23'),
+  inFile('Friday demo', '2026-11-27T15:00:00Z', '2026-11-27T15:45:00Z', { series: FRIDAYS }),
+  inFile('A lecture with a title that is far too long for one line of the list', '2026-12-01T18:00:00Z', '2026-12-01T20:00:00Z'),
+  inFile('Water the plants', '2026-12-02T07:00:00Z', '2026-12-02T07:10:00Z', { series: { lines: [], rule: null, skipped: [], moved: 0 } }),
+  inFile('Dinner', '2026-12-03T18:00:00Z', '2026-12-03T20:00:00Z'),
+  inFile('Concert', '2026-12-05T19:00:00Z', '2026-12-05T22:00:00Z'),
+]
+const IMPORT = [{ hover: 'text=lena@studio.example' }, { click: '[aria-label="Import events into lena@studio.example"]' }]
+const HEAD = { hover: 'text=lena@studio.example' }
 
 export const SHOTS = [
   ...THEMES.flatMap((theme) =>
@@ -241,6 +277,57 @@ export const SHOTS = [
   shot('colors', { steps: [{ right: 'text=Team offsites' }, { click: 'text=Change color…' }] }),
   shot('add-zone', { dark: true, settings: { theme: 'daylight' }, steps: [{ click: '[aria-label="Add time zone"]' }, { type: 'san' }] }),
   shot('add-zone-light', { steps: [{ click: '[aria-label="Add time zone"]' }, { type: 'gmt+5' }] }),
+  shot('account-buttons', { steps: [HEAD] }),
+  shot('account-buttons-dark', { dark: true, settings: { theme: 'pebble' }, steps: [HEAD] }),
+  shot('account-folded', { settings: { theme: 'daylight' }, kept: { 'collapsed-groups': ['google:lena'] } }),
+  shot('calendar-color', { steps: [{ hover: 'text=Team offsites' }] }),
+  shot('calendar-color-dark', { dark: true, settings: { theme: 'dial' }, steps: [{ hover: 'text=Home' }] }),
+  shot('warnings', {
+    answers: {
+      listAccounts: {
+        accounts,
+        errors: [
+          { sourceId: 'google:lena/offsites', message: 'Google does not answer.' },
+          { sourceId: 'icloud:lena', message: 'iCloud does not answer.' },
+          { sourceId: 'google:lena/work', message: 'Some events of Work could not be read, so they are not shown.', readWarning: true },
+          { sourceId: 'google:lena/work', message: 'Google did not take the change to “Launch planning”.', writeIssue: 7 },
+        ],
+      },
+      listFeeds: [{ id: 'ics:demo', title: 'Football club', color: '#1e8e5a', host: 'club.example', error: 'The link does not answer.' }],
+      syncStatus: { state: 'error', lastSuccess: MOCKUP_NOW.getTime() - 60_000, message: 'Google does not answer' },
+    },
+  }),
+  shot('warnings-scrolled', {
+    dark: true,
+    settings: { showUpNext: false },
+    answers: {
+      listAccounts: { accounts, errors: [{ sourceId: 'icloud:lena', message: 'iCloud does not answer.' }] },
+      listFeeds: [{ id: 'ics:demo', title: 'Football club', color: '#1e8e5a', host: 'club.example', error: 'The link does not answer.' }],
+      syncStatus: { state: 'offline', lastSuccess: null, message: 'This Mac has no connection' },
+    },
+    steps: [{ hover: 'text=club.example' }],
+  }),
+  shot('signed-out', { answers: { listAccounts: signedOut } }),
+  shot('signed-out-narrow', { dark: true, size: [760, 640], settings: { theme: 'daylight', sidebarHidden: true }, answers: { listAccounts: signedOut } }),
+  shot('update', { settings: { theme: 'dial' }, answers: { readyUpdate: { version: '0.6.0', url: 'https://example.com' } } }),
+  shot('update-dark', { dark: true, settings: { theme: 'pebble' }, view: 'dayGridMonth', steps: [{ key: 't' }], answers: { readyUpdate: { version: '0.6.0', url: 'https://example.com' } } }),
+  shot('icloud', { settings: { theme: 'daylight' }, answers: { listAccounts: signedOut }, steps: [{ click: '[aria-label="Reconnect lena@home.example"]' }] }),
+  shot('person', { steps: [{ click: '#person, [placeholder="Show a person\'s calendar"], [aria-label="Person\'s mail address"]' }, { type: 'jo' }], answers: { searchPeople: [{ email: 'jonas@studio.example', name: 'Jonas Berg' }, { email: 'jo@client.example' }] } }),
+  shot('person-looked-up', {
+    dark: true,
+    answers: {
+      listAccounts: {
+        accounts: accounts.map((account) => ({ ...account, calendars: account.calendars.map((calendar) => (calendar.person ? { ...calendar, person: { saved: false } } : calendar)) })),
+        errors: [],
+      },
+    },
+  }),
+  shot('account-remove', { answers: { blocksFromAccount: { count: 3, batch: 'b' } }, steps: [HEAD, { click: '[aria-label="Remove lena@studio.example"]' }, { click: '[data-dialog] button:last-child' }] }),
+  shot('held-blocks', { dark: true, settings: { theme: 'daylight' }, answers: { heldBlocks: { count: 2, batch: 'b' } } }),
+  shot('import-one', { answers: { chooseImportFile: { name: 'demo.ics', events: ONE } }, steps: IMPORT }),
+  shot('import-many', { settings: { theme: 'daylight' }, answers: { chooseImportFile: { name: 'studio-events.ics', events: MANY } }, steps: IMPORT }),
+  shot('import-many-dark', { dark: true, settings: { theme: 'dial', use24Hour: false }, answers: { chooseImportFile: { name: 'studio-events.ics', events: MANY.slice(0, 3) } }, steps: [...IMPORT, { click: 'text=Import them again' }] }),
+  shot('import-empty', { answers: { chooseImportFile: { name: 'demo.ics', events: [] } }, steps: IMPORT }),
   shot('drag', { steps: [{ down: [690, 385] }, { drag: [566, 470] }] }),
   shot('drag-dark', { dark: true, settings: { theme: 'dial' }, steps: [{ down: [690, 385] }, { drag: [840, 330] }] }),
   shot('drag-end', { settings: { theme: 'daylight' }, steps: [{ down: [690, 412] }, { drag: [690, 470] }] }),
