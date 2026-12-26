@@ -1,0 +1,182 @@
+// Runs in Electron: draws MyCal's own window with fake data, for compare.mjs.
+const { app, BrowserWindow } = require('electron')
+const { mkdirSync, readFileSync, writeFileSync } = require('node:fs')
+const { join, resolve } = require('node:path')
+
+const [out] = process.argv.slice(-1)
+const { shots, answers, now } = JSON.parse(readFileSync(join(out, 'shots.json'), 'utf8'))
+const page = resolve(__dirname, '../../../out/renderer/index.html')
+
+// The colors of the page as CSS has them, whatever the screen of this Mac.
+app.commandLine.appendSwitch('force-color-profile', 'srgb')
+app.setPath('userData', join(out, 'profile'))
+app.dock?.hide()
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+
+/** Runs in the page before its own scripts. */
+function prepare({ stored, answers, now }) {
+  const Real = Date
+  window.Date = class extends Real {
+    constructor(...args) {
+      if (args.length === 0) super(now)
+      else super(...args)
+    }
+    static now() {
+      return now
+    }
+  }
+  for (const [key, value] of Object.entries(stored)) {
+    localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value))
+  }
+  window.calendarBridge = new Proxy(
+    {},
+    {
+      get: (_, name) =>
+        name.startsWith('on')
+          ? () => {}
+          : async (...args) => {
+              const value = answers[name]
+              if (name !== 'events') return { ok: true, value }
+              const [start, end] = args.map((text) => new Real(text))
+              const events = value.events.filter((event) => new Real(event.start) < end && new Real(event.end) > start)
+              return { ok: true, value: { ...value, events } }
+            },
+    },
+  )
+}
+
+/** Runs in the page: where the element is that a step names. */
+function place(target) {
+  const visible = (element) => {
+    const box = element.getBoundingClientRect()
+    return box.width > 0 && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight
+  }
+  const all = [...document.querySelectorAll(target.startsWith('text=') ? '*' : target)].filter(visible)
+  const wanted = target.startsWith('text=')
+    ? all.filter((element) => element.textContent.trim() === target.slice(5) && element.children.length === 0)
+    : all
+  const box = wanted[0]?.getBoundingClientRect()
+  return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
+}
+
+/** Runs in the page: every box that is drawn, with the values its look comes from. */
+function measure() {
+  const round = (value) => Math.round(value * 100) / 100
+  const boxes = []
+  const visit = (element, depth) => {
+    const style = getComputedStyle(element)
+    const box = element.getBoundingClientRect()
+    if (style.display === 'none' || style.visibility === 'hidden') return
+    const inside = box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight
+    const text = [...element.childNodes].filter((node) => node.nodeType === 3 && node.textContent.trim())
+    if (inside && box.width > 0 && box.height > 0) {
+      const look = { depth, tag: element.tagName.toLowerCase(), at: [box.x, box.y, box.width, box.height].map(round) }
+      const label = element.getAttribute('aria-label')
+      if (label) look.label = label
+      const known = { background: style.backgroundColor, image: style.backgroundImage, shadow: style.boxShadow, outline: `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`, opacity: style.opacity, radius: style.borderRadius, border: `${style.borderWidth} ${style.borderStyle} ${style.borderColor}`, padding: style.padding, gap: style.gap }
+      const none = [/^rgba\(0, 0, 0, 0\)$/, /^none$/, /^none$/, /^0px|none/, /^1$/, /^0px$/, /^0px/, /^0px$/, /^normal$/]
+      Object.entries(known).forEach(([name, value], index) => {
+        if (!none[index].test(value)) look[name] = value
+      })
+      if (text.length > 0) {
+        const range = document.createRange()
+        range.setStart(text[0], 0)
+        range.setEnd(text.at(-1), text.at(-1).textContent.length)
+        const ink = range.getBoundingClientRect()
+        look.text = text.map((node) => node.textContent).join('|')
+        look.ink = [ink.x, ink.y, ink.width, ink.height].map(round)
+        look.font = `${style.fontWeight} ${style.fontSize}/${style.lineHeight} ${style.fontFamily.split(',')[0]} ${style.letterSpacing} ${style.fontVariantNumeric} ${style.fontFeatureSettings}`
+        look.color = style.color
+        look.lines = range.getClientRects().length
+      }
+      if (['svg', 'path', 'circle', 'rect', 'line'].includes(look.tag)) {
+        look.draw = `${style.fill} ${style.stroke} ${style.strokeWidth} ${element.getAttribute('d') ?? element.getAttribute('viewBox') ?? ''}`
+      }
+      boxes.push(look)
+    }
+    for (const child of element.children) visit(child, depth + 1)
+  }
+  visit(document.body, 0)
+  return boxes
+}
+
+async function draw({ name, data, dark, size, steps, stored }) {
+  const window = new BrowserWindow({
+    show: false,
+    width: size[0],
+    height: size[1],
+    useContentSize: true,
+    frame: false,
+    webPreferences: { partition: `shot-${name}`, offscreen: true },
+  })
+  window.webContents.on('console-message', ({ level, message }) => {
+    if (level === 'error') console.log(`${name}: ${message}`)
+  })
+  // The debugger answers only when there is a page.
+  await window.loadURL('about:blank')
+  const cdp = window.webContents.debugger
+  cdp.attach('1.3')
+  const send = (method, params) => cdp.sendCommand(method, params)
+  const ask = async (code) => {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true })
+    if (exceptionDetails) throw new Error(`${name}: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`)
+    return result.value
+  }
+  await send('Page.enable')
+  await send('Emulation.setDeviceMetricsOverride', { width: size[0], height: size[1], deviceScaleFactor: 2, mobile: false })
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] })
+  await send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(${prepare})(${JSON.stringify({ stored, answers: answers[data], now })})`,
+  })
+  await window.loadFile(page)
+  await ask('document.fonts.ready.then(() => null)')
+  await pause(1500)
+  const done = []
+  for (const step of steps) {
+    const target = step.click ?? step.right ?? step.hover
+    if (target) {
+      const at = await ask(`(${place})(${JSON.stringify(target)})`)
+      if (!at) throw new Error(`${name}: no ${target} in the window`)
+      const button = step.right ? 'right' : 'left'
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
+      if (!step.hover) {
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, button, clickCount: 1 })
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, button, clickCount: 1 })
+      }
+      done.push({ ...step, ...at })
+    } else if (step.key) {
+      window.webContents.sendInputEvent({ type: 'keyDown', keyCode: step.key, modifiers: step.mods ?? [] })
+      window.webContents.sendInputEvent({ type: 'char', keyCode: step.key, modifiers: step.mods ?? [] })
+      window.webContents.sendInputEvent({ type: 'keyUp', keyCode: step.key, modifiers: step.mods ?? [] })
+      done.push(step)
+    } else if (step.type) {
+      await send('Input.insertText', { text: step.type })
+      done.push(step)
+    }
+    await pause(600)
+  }
+  const { data: png } = await send('Page.captureScreenshot', { format: 'png' })
+  writeFileSync(join(out, `${name}.mycal.png`), Buffer.from(png, 'base64'))
+  writeFileSync(join(out, `${name}.boxes.json`), `[\n${(await ask(`(${measure})()`)).map((box) => JSON.stringify(box)).join(',\n')}\n]\n`)
+  writeFileSync(join(out, `${name}.steps.json`), JSON.stringify(done))
+  window.destroy()
+}
+
+app.on('window-all-closed', () => {})
+app.whenReady().then(async () => {
+  mkdirSync(out, { recursive: true })
+  try {
+    // A few at a time: together they would wait for each other.
+    const waiting = [...shots]
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        for (let next = waiting.shift(); next; next = waiting.shift()) await draw(next)
+      }),
+    )
+  } catch (error) {
+    console.error(error)
+    process.exitCode = 1
+  }
+  app.exit(process.exitCode ?? 0)
+})
