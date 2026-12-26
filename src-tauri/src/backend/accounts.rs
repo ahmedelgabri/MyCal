@@ -484,8 +484,9 @@ impl Backend {
         let active: HashSet<_> = sources.values().map(String::as_str).collect();
         // A drain must not settle an edit between reading the old cache
         // and reading the pending overlay for that same snapshot.
-        let mut events = self.db().overlaid(range)?;
-        // The cache can outlive a subscription or a temporary person lookup.
+        let ids: Vec<_> = active.iter().copied().collect();
+        let mut events = self.db().overlaid(&ids, range)?;
+        // A queued edit can outlive a subscription or a temporary person lookup.
         events.retain(|event| active.contains(text(event, "sourceId")));
         if let Ok(rows) = self.mac.events(range.unwrap_or_else(retained)).await {
             events.extend(rows);
@@ -523,7 +524,7 @@ impl Backend {
                     if db.partially_held(id, range)? {
                         // Only the first answer follows Google's list order.
                         // Always use current rows, never pre-write contents.
-                        let mut rows = db.events(Some(id), Some(range))?;
+                        let mut rows = db.events(&[id], Some(range))?;
                         if !order.is_empty() {
                             rows.sort_by_key(|event| {
                                 order.get(text(event, "id")).copied().unwrap_or(usize::MAX)

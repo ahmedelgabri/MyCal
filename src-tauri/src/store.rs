@@ -105,17 +105,16 @@ impl Store {
         Ok(())
     }
 
-    pub fn events(&self, source: Option<&str>, range: Option<Range>) -> Result<Vec<Value>> {
+    pub fn events(&self, sources: &[&str], range: Option<Range>) -> Result<Vec<Value>> {
         let range = range.unwrap_or(Range {
             start: i64::MIN,
             end: i64::MAX,
         });
-        let query = if source.is_some() {
-            "SELECT source_id,id,data FROM events WHERE source_id=?3 AND start_ms<?2 AND end_ms>?1 ORDER BY start_ms,id"
-        } else {
-            "SELECT source_id,id,data FROM events WHERE start_ms<?2 AND end_ms>?1 AND ?3 IS NULL ORDER BY start_ms,id"
-        };
-        self.read_events(query, params![range.start, range.end, source])
+        // Each index starts with the source. Without one SQLite reads the whole table.
+        self.read_events(
+            "SELECT source_id,id,data FROM events WHERE source_id IN (SELECT value FROM json_each(?3)) AND start_ms<?2 AND end_ms>?1 ORDER BY start_ms,id",
+            params![range.start, range.end, serde_json::to_string(sources)?],
+        )
     }
 
     pub fn event(&self, source: &str, id: &str) -> Result<Option<Value>> {
@@ -287,7 +286,7 @@ impl Store {
                 // Compare by identity, not provider order. Do not rewrite an unchanged
                 // calendar or rebuild its JSON expression indexes on every refresh.
                 let mut old = self
-                    .events(Some(source), Some(range))?
+                    .events(&[source], Some(range))?
                     .into_iter()
                     .map(|e| (text(&e, "id").to_owned(), e))
                     .collect::<HashMap<_, _>>();
@@ -632,7 +631,7 @@ mod tests {
         )?;
         let ids = ["one".into(), "series".into()];
         assert_eq!(db.google_delta("a", day, &[], &ids, "bad")?, None);
-        assert_eq!(db.events(Some("a"), None)?, events);
+        assert_eq!(db.events(&["a"], None)?, events);
         assert_eq!(db.token("a", day)?.as_deref(), Some("old"));
         assert_eq!(db.oldest("a", day)?, Some(1));
         assert_eq!(
@@ -646,7 +645,7 @@ mod tests {
             db.google_delta("a", day, &[moved], &[], "final")?,
             Some(true)
         );
-        assert_eq!(db.events(Some("a"), None)?, [cached("series/occurrence")]);
+        assert_eq!(db.events(&["a"], None)?, [cached("series/occurrence")]);
         assert_eq!(db.token("a", day)?.as_deref(), Some("final"));
         assert_eq!(db.oldest("a", day)?, Some(1));
         db.invalidate("a", true)?;
@@ -675,7 +674,7 @@ mod tests {
             INSERT INTO calendars VALUES('a','[{"id":7}]');
             INSERT INTO settings VALUES('colors','{"one":7}');"#,
         )?;
-        assert_eq!(db.events(None, None)?, [cached("good")]);
+        assert_eq!(db.events(&["a"], None)?, [cached("good")]);
         assert_eq!(db.token("a", day)?, None);
         assert_eq!(db.oldest("a", day)?, Some(0));
         assert!(db.calendars("a")?.is_empty());
@@ -795,7 +794,7 @@ mod tests {
             },
         )?;
         assert_eq!(store.oldest("a", range)?, None);
-        assert!(store.events(None, None)?.is_empty());
+        assert!(store.events(&["a"], None)?.is_empty());
         Ok(())
     }
 }

@@ -6,6 +6,7 @@ use std::{sync::LazyLock, time::Instant};
 
 const MAX_SUGGESTIONS: usize = 8;
 const PEOPLE_ASKED: usize = 50;
+const INDEX_AGE: Duration = Duration::from_secs(30);
 const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 24 * HOUR_MS;
 
@@ -634,17 +635,21 @@ impl Backend {
         let mut cached = slot.lock().await;
         if cached
             .as_ref()
-            .is_none_or(|index| index.at.elapsed() >= Duration::from_secs(30))
+            .is_none_or(|index| index.at.elapsed() >= INDEX_AGE)
         {
-            let entries = self
-                .held(None)
-                .await?
-                .into_iter()
-                .map(SearchEvent::new)
-                .collect();
-            *cached = Some(EventIndex {
-                at: Instant::now(),
-                entries,
+            let events = self.held(None).await?;
+            let entries =
+                tokio::task::spawn_blocking(|| events.into_iter().map(SearchEvent::new).collect())
+                    .await?;
+            let at = Instant::now();
+            *cached = Some(EventIndex { at, entries });
+            // The index holds every event, so it must not wait in memory for a next search.
+            let slot = Arc::downgrade(&slot);
+            tokio::spawn(async move {
+                sleep(INDEX_AGE).await;
+                if let Some(slot) = slot.upgrade() {
+                    slot.lock().await.take_if(|index| index.at == at);
+                }
             });
         }
         Ok(matching_events(
@@ -842,7 +847,7 @@ mod tests {
         people.remove(0);
         assert_eq!(load_people(&db)?, people);
         store_people(&db, &people, Some(source))?;
-        assert!(db.events(Some(source), None)?.is_empty());
+        assert!(db.events(&[source], None)?.is_empty());
         assert_eq!(db.token(source, span)?, None);
         assert_eq!(db.oldest(source, span)?, None);
         db.save_setting("people", "[42]")?;

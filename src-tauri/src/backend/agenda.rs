@@ -370,7 +370,7 @@ impl Backend {
         };
         let events = if key.remote() {
             self.reread(&key.source_id, range).await?;
-            self.db().events(Some(&key.source_id), Some(range))?
+            self.db().events(&[&key.source_id], Some(range))?
         } else if key.source_id.starts_with("mac:") {
             self.mac.events(range).await?
         } else if key.source_id.starts_with("ics:") {
@@ -462,7 +462,9 @@ impl Backend {
                 wake.send_replace(());
                 let range = Range {
                     start: today.min(from),
-                    end: at + 28 * DAY + HORIZON,
+                    // An alert can be 28 days early. An end that stays the same all day lets the
+                    // Mac's calendars answer from their cache.
+                    end: midnight(Local::now().date_naive() + Days::new(30))?,
                 };
                 match self.held(Some(range)).await {
                     Ok(rows) => {

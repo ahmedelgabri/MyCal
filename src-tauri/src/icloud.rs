@@ -12,6 +12,7 @@ use crate::{
 };
 use anyhow::{ensure, Context, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use futures_util::{stream, StreamExt};
 use reqwest::{Client, RequestBuilder, Response};
 use roxmltree::{Document, Node};
 use serde_json::{json, Value};
@@ -585,15 +586,28 @@ impl Session {
         let can_send = |name: &str| {
             send.contains("all") || send.contains("schedule-send") || send.contains(name)
         };
-        for cal in &mut self.calendars {
+        let mut requests = vec![];
+        for cal in &self.calendars {
+            let c = self.collections.get(text(cal, "id")).context(INVALID)?;
+            requests.push(if c.own || c.remove {
+                Some(self.dav.request("OPTIONS", &c.url)?)
+            } else {
+                None
+            });
+        }
+        // Each save waits for these answers, so ask for a few at a time.
+        let replies: Vec<_> = stream::iter(requests)
+            .map(|request| async move { Some(response(request?).await) })
+            .buffered(4)
+            .collect()
+            .await;
+        for (cal, reply) in self.calendars.iter_mut().zip(replies) {
             let c = self.collections.get_mut(text(cal, "id")).context(INVALID)?;
             cal["canMove"] = json!(c.create);
             cal["canInvite"] = json!(false);
-            if !c.own && !c.remove {
-                continue;
-            }
+            let Some(reply) = reply else { continue };
             // A dropped request is not a new set of calendar capabilities.
-            let reply = response(self.dav.request("OPTIONS", &c.url)?).await?;
+            let reply = reply?;
             if reply.status() == 401 || reply.status().is_redirection() {
                 accepted(reply, &[200]).await?;
                 continue;
