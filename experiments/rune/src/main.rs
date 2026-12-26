@@ -4,8 +4,18 @@
 #![forbid(unsafe_code)]
 
 mod bench;
+mod copies;
 mod data;
+mod dates;
+mod editing;
+mod keys;
 mod layout;
+mod meeting;
+mod model;
+mod prefs;
+mod sky;
+mod sources;
+mod theme;
 
 use std::rc::Rc;
 
