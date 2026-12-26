@@ -2,25 +2,26 @@
 //! what is next, and the line that says whether MyCal reaches the accounts.
 
 use chrono::{Datelike, NaiveDate, Timelike};
-use rune::{Color, El, PointerEvent, ScrollSpec, Shadow, Tx, col, el, icon, row, text};
+use rune::{Color, El, LoopSpec, ScrollSpec, col, el, icon, row, text};
 
+use crate::accounts::counted;
 use crate::agenda;
+use crate::calendars;
 use crate::dates;
 use crate::icons;
 use crate::keys::Action;
-use crate::kit::{Look, bare_field, led_button, pressable, segmented, small_button, words};
+use crate::kit::{Look, flow, led_button, pressable, segmented, small_button, wide, words};
 use crate::meeting;
 use crate::model::SyncState;
 use crate::prefs::SidebarMode;
 use crate::sky;
-use crate::sources::{Choice, Group};
 use crate::state::State;
-use crate::theme::{Theme, pixel};
+use crate::theme::{Theme, css, pixel};
 
 pub const WIDTH: f32 = 248.0;
 pub const HEAD: f32 = 52.0;
 /// The room inside the padding and the line at the side.
-const ROOM: f32 = WIDTH - 25.0;
+pub const ROOM: f32 = WIDTH - 25.0;
 
 /// The colors of the logo and the sidebar's button: the sky behind them can be bright or dark.
 fn on_sky(s: &State, t: &Theme) -> Option<Color> {
@@ -147,7 +148,7 @@ pub fn view(s: &State, t: &Theme, height: f32) -> El {
     let list = if agenda {
         agenda::list(s, t)
     } else {
-        calendars(s, t)
+        calendars::list(s, t)
     };
     // In a short window the list and the card scroll with the month, so that the list keeps its height.
     let short = height < 680.0;
@@ -179,7 +180,7 @@ pub fn view(s: &State, t: &Theme, height: f32) -> El {
         .w(ROOM),
     );
     if !agenda {
-        body = body.child(fixed(s, t));
+        body = body.child(calendars::fixed(s, t));
     }
     body = body.child(list);
     if s.prefs.settings.show_up_next
@@ -346,218 +347,6 @@ fn month(s: &State, t: &Theme) -> El {
         .child(cells)
 }
 
-/// What stays in place over the list: the field for a person's calendar, and the way to an account.
-fn fixed(s: &State, t: &Theme) -> El {
-    let search = el()
-        .size(ROOM, t.control)
-        .child(
-            bare_field(
-                t,
-                "person",
-                "Person's mail address",
-                &s.person,
-                "Show a person's calendar",
-            )
-            .on_edit(|s: &mut State| &mut s.person)
-            .on_submit(State::look_up_person)
-            .size(ROOM, t.control)
-            .pl(30.0)
-            .pr(8.0)
-            .radius(t.r_m)
-            .fill(t.input)
-            .box_shadow(Shadow {
-                x: 0.0,
-                y: 0.0,
-                blur: 0.0,
-                spread: 1.0,
-                color: t.line_strong,
-                inset: true,
-            }),
-        )
-        .child(
-            icon(&icons::SEARCH, 14.0)
-                .color(t.text_3)
-                .absolute(9.0, (t.control - 14.0) / 2.0),
-        );
-    let add = pressable(t, "add-account", "Add an account", |_, _| {})
-        .w(ROOM)
-        .px(6.0)
-        .py(5.0)
-        .gap(8.0)
-        .items_center()
-        .radius(t.r_s)
-        .hover(t.hover)
-        .child(
-            row()
-                .w(14.0)
-                .justify_center()
-                .child(text("+").font(t.lined(15.0, 400.0, 15.0)).color(t.text_2)),
-        )
-        .child(words(t, "Add an account", 13.0, 400.0, t.text_2));
-    col().gap(6.0).child(search).child(add)
-}
-
-fn section_title(t: &Theme, title: &str) -> El {
-    row()
-        .px(6.0)
-        .mb(4.0)
-        .child(words(t, title, 11.5, 500.0, t.text_2))
-        .role("heading")
-}
-
-fn calendars(s: &State, t: &Theme) -> El {
-    let groups = s.sources.groups.iter().enumerate().map(|(at, group)| {
-        let body = match group {
-            Group::Account { account, calendars } => {
-                let head = row()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(8.0)
-                    .items_baseline()
-                    .child(
-                        words(t, account.email.as_str(), 12.0, 600.0, t.text)
-                            .truncate()
-                            .shrink(),
-                    )
-                    .child(el().grow(1.0))
-                    .child(words(t, account.provider.label(), 11.0, 400.0, t.text_3));
-                let list = col().w(ROOM).child(
-                    row()
-                        .w(ROOM)
-                        .pl(6.0)
-                        .py(4.0)
-                        .radius(t.r_s)
-                        .items_center()
-                        .hover(t.hover)
-                        .child(head),
-                );
-                if s.prefs.collapsed.contains(&group.key()) {
-                    list
-                } else {
-                    list.children(rows(s, t, calendars))
-                }
-            }
-            Group::People(people) => col().w(ROOM).child(section_title(t, "People")).children(
-                people.iter().enumerate().map(|(at, id)| {
-                    let actions = row().pl(30.0).pr(6.0).pb(4.0).gap(8.0);
-                    let title = s.sources.title_of(id);
-                    let kept = s.sources.find(id).and_then(|choice| choice.person) != Some(false);
-                    let remove = id.clone();
-                    let keep = id.clone();
-                    let actions = if kept {
-                        actions
-                    } else {
-                        actions.child(side_action(
-                            t,
-                            format!("keep-{id}"),
-                            "Keep",
-                            &format!("Keep {title}"),
-                            move |s, _| s.tell("savePerson", [keep.as_str().into()]),
-                        ))
-                    };
-                    let actions = actions.child(side_action(
-                        t,
-                        format!("remove-{id}"),
-                        "Remove",
-                        &format!("Remove {title}"),
-                        move |s, _| {
-                            s.tell("removePerson", [remove.as_str().into()]);
-                        },
-                    ));
-                    col()
-                        .mt(if at > 0 { 8.0 } else { 0.0 })
-                        .children(rows(s, t, std::slice::from_ref(id)))
-                        .child(actions)
-                }),
-            ),
-            Group::Feeds(feeds) => col()
-                .w(ROOM)
-                .child(section_title(t, "From a link"))
-                .children(feeds.iter().enumerate().map(|(at, id)| {
-                    let host = s
-                        .sources
-                        .find(id)
-                        .map_or("", |choice| choice.account.as_str());
-                    let head = row()
-                        .w(ROOM)
-                        .pl(6.0)
-                        .py(4.0)
-                        .radius(t.r_s)
-                        .hover(t.hover)
-                        .child(words(t, host, 11.0, 400.0, t.text_3));
-                    col()
-                        .mt(if at > 0 { 8.0 } else { 0.0 })
-                        .child(head)
-                        .children(rows(s, t, std::slice::from_ref(id)))
-                })),
-        };
-        body.key(group.key()).mt(if at > 0 { 8.0 } else { 0.0 })
-    });
-    col()
-        .key("calendars")
-        .w(ROOM)
-        .child(section_title(t, "Calendars"))
-        .children(groups)
-}
-
-fn side_action(
-    t: &Theme,
-    key: String,
-    label: &str,
-    name: &str,
-    press: impl Fn(&mut State, &mut Tx) + 'static,
-) -> El {
-    pressable(t, key, name, press)
-        .px(6.0)
-        .py(5.0)
-        .radius(t.r_s)
-        .hover(t.hover)
-        .child(words(t, label, 12.0, 400.0, t.text_2))
-}
-
-fn rows<'a>(s: &'a State, t: &'a Theme, ids: &'a [String]) -> impl Iterator<Item = El> + 'a {
-    ids.iter()
-        .filter_map(|id| s.sources.find(id))
-        .map(move |choice| calendar_row(s, t, choice))
-}
-
-fn calendar_row(s: &State, t: &Theme, choice: &Choice) -> El {
-    let on = !s.prefs.hidden.contains(&choice.id);
-    let color = t.drawable(crate::theme::parse(&choice.color));
-    let swatch = el().size(14.0, 14.0).radius(t.check_radius.min(7.0));
-    let swatch = if on {
-        swatch
-            .fill(color)
-            .child(icon(&icons::CHECK, 14.0).color(Color::WHITE))
-    } else {
-        swatch.border(1.5, color)
-    };
-    let (id, own) = (choice.id.clone(), choice.id.clone());
-    let title = choice.title.as_str();
-    let toggle = pressable(t, format!("show-{id}"), title, move |s, _| {
-        s.toggle_calendar(&id)
-    })
-    .role("checkbox")
-    .checked(on)
-    .w(ROOM - 26.0)
-    .px(6.0)
-    .py(5.0)
-    .gap(8.0)
-    .items_center()
-    .child(swatch)
-    .child(words(t, title, 13.0, 400.0, t.text).truncate().shrink());
-    let menu = move |s: &mut State, at: PointerEvent, _: &mut Tx| {
-        let row = [at.window_x - at.x, at.window_y - at.y, at.w, at.h];
-        s.open_menu_here(s.calendar_menu(&own, row), (at.window_x, at.window_y));
-    };
-    row()
-        .w(ROOM)
-        .radius(t.r_s)
-        .hover(t.hover)
-        .on_secondary_press_local(menu)
-        .child(toggle)
-}
-
 /// The next event of today, with the way into its meeting: a card in the sidebar, or a bar this wide
 /// over the calendar.
 pub fn up_next(s: &State, t: &Theme, bar: Option<f32>) -> Option<El> {
@@ -678,6 +467,7 @@ pub fn up_next(s: &State, t: &Theme, bar: Option<f32>) -> Option<El> {
 
 /// Whether MyCal reaches the accounts, and when the events on screen are from.
 fn sync_line(s: &State, t: &Theme) -> El {
+    const GAP: f32 = 6.0;
     let status = &s.sync;
     let blocks = if status.state == SyncState::Ok {
         status.blocks.unwrap_or(0)
@@ -693,11 +483,7 @@ fn sync_line(s: &State, t: &Theme) -> El {
                 s.prefs.settings.use_24_hour,
             )
         });
-    let count = if blocks == 1 {
-        "1 block".to_owned()
-    } else {
-        format!("{blocks} blocks")
-    };
+    let count = counted(blocks, "block");
     let detail = match (status.state, &since) {
         _ if blocks > 0 => Some(format!("{count} not updated")),
         (SyncState::Ok, since) => since.as_ref().map(|at| format!("Updated {at}")),
@@ -721,20 +507,46 @@ fn sync_line(s: &State, t: &Theme) -> El {
         SyncState::Offline => ("Offline", Color::srgb(0xf6bf26)),
         SyncState::Error => ("Cannot sync", t.bad),
     };
-    let mut line = pressable(t, "sync", label, |s, _| s.refresh())
+    let style = t.font(11.5, 400.0);
+    let after = detail
+        .as_ref()
+        .map_or(0.0, |detail| GAP + css(wide(detail, style)));
+    // Where the words do not fit, the dot and the first ones give way, each by its own share.
+    let (dot, words_wide) = (7.0, css(wide(label, style)));
+    let missing = 36.0 + dot + GAP + words_wide + after + GAP + 12.0 - ROOM;
+    let missing = missing.max(0.0);
+    let share = 1.0 - missing / (dot + words_wide);
+    // No word is broken.
+    let word = label.split(' ').map(|word| css(wide(word, style)));
+    let shorter = (words_wide * share).max(word.fold(0.0, f32::max));
+    let dot = (dot - missing + words_wide - shorter).max(0.0);
+    let label_words = if missing > 0.0 {
+        flow(label, style, t.text_2, shorter, |line, _| {
+            line.selectable(false)
+        })
+    } else {
+        words(t, label, 11.5, 400.0, t.text_2)
+    };
+    let turning = icon(&icons::SYNC, 12.0).color(t.text_3);
+    let turning = if s.refreshing > 0 && s.pace() > 0.0 {
+        turning.looping(LoopSpec::rotation(0.8))
+    } else {
+        turning
+    };
+    let group = || row().gap(GAP).items_center();
+    let state = group()
+        .child(el().size(dot, 7.0).radius(3.5).fill(color))
+        .child(label_words);
+    let detail = detail.map(|detail| words(t, detail, 11.5, 400.0, t.text_3));
+    pressable(t, "sync", label, State::refresh)
         .w(ROOM)
         .pt(8.0)
         .pb(10.0)
         .px(18.0)
-        .gap(6.0)
         .items_center()
+        .justify_between()
         .hover(t.hover)
         .help(hint)
-        .child(el().size(7.0, 7.0).radius(3.5).fill(color))
-        .child(words(t, label, 11.5, 400.0, t.text_2))
-        .child(el().grow(1.0));
-    if let Some(detail) = detail {
-        line = line.child(words(t, detail, 11.5, 400.0, t.text_3));
-    }
-    line.child(icon(&icons::SYNC, 12.0).color(t.text_3))
+        .child(state)
+        .child(group().children(detail).child(turning))
 }

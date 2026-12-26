@@ -252,6 +252,8 @@ pub struct Prefs {
     pub colors: BTreeMap<String, String>,
     pub default_calendar: Option<String>,
     pub view: Option<String>,
+    /// The version of an update whose line over the calendar the user put away.
+    pub dismissed_update: Option<String>,
 }
 
 impl Prefs {
@@ -296,6 +298,7 @@ impl Prefs {
             colors: get(&saved, "calendar-colors").unwrap_or_default(),
             default_calendar: get(&saved, "default-calendar"),
             view: get(&saved, "view"),
+            dismissed_update: get(&saved, DISMISSED),
             file: None,
             saved,
         }
@@ -320,6 +323,7 @@ impl Prefs {
                 serde_json::to_value(&self.default_calendar),
             ),
             ("view", serde_json::to_value(&self.view)),
+            (DISMISSED, serde_json::to_value(&self.dismissed_update)),
         ];
         let before = self.saved.clone();
         for (key, value) in values {
@@ -341,6 +345,7 @@ impl Prefs {
 }
 
 const FILE: &str = "window.json";
+const DISMISSED: &str = "update-dismissed";
 
 #[cfg(test)]
 mod tests {

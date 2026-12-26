@@ -6,18 +6,19 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
-use rune::{Pixels, TextEdit, Tx, Waker};
+use rune::{Pixels, Tx, Waker};
 
 use crate::actions::Waiting;
 use crate::api::{Bridge, Change};
 use crate::ask::Ask;
+use crate::calendars::People;
 use crate::dates;
 use crate::details::Details;
 use crate::grid::{Grid, View};
 use crate::kit::Point;
 use crate::list::OpenList;
 use crate::menu::{Act, Menu};
-use crate::model::{Accounts, Event, Events, Feed, SyncState, SyncStatus};
+use crate::model::{Accounts, AskedBlocks, Event, Events, Feed, SyncState, SyncStatus, Update};
 use crate::more::More;
 use crate::moving::Moving;
 use crate::pickers::Picker;
@@ -72,7 +73,10 @@ pub struct State {
     /// A hidden sidebar that shows because the pointer reached the window's edge.
     pub peeking: bool,
     pub sync: SyncStatus,
-    pub refreshing: bool,
+    /// How many parts of a refresh are still on their way.
+    pub refreshing: usize,
+    /// The update that waits for a restart.
+    pub update: Option<Update>,
     /// The time, moved on once a minute.
     pub now: NaiveDateTime,
     /// The time the sky shows. It moves on every five minutes.
@@ -81,7 +85,9 @@ pub struct State {
     still: bool,
     /// The month in the sidebar, once the user left the one of the calendar.
     pub month: Option<NaiveDate>,
-    pub person: TextEdit,
+    pub people: People,
+    /// Where a dragged group or calendar would land in the sidebar: over or under this one.
+    pub landing: Option<(String, bool)>,
     pub toast: Option<Toast>,
     pub menu: Option<Menu>,
     pub more: Option<More>,
@@ -139,12 +145,14 @@ impl State {
                 state: SyncState::Ok,
                 ..SyncStatus::default()
             },
-            refreshing: false,
+            refreshing: 0,
+            update: None,
             now,
             sky_at: now,
             still: still.is_some(),
             month: None,
-            person: TextEdit::new(""),
+            people: People::default(),
+            landing: None,
             toast: None,
             menu: None,
             more: None,
@@ -183,35 +191,58 @@ impl State {
                 }
             },
         );
+        self.ask(
+            "readyUpdate",
+            [],
+            |s, update: Result<Option<Update>, String>, _| {
+                s.update = update.ok().flatten();
+            },
+        );
+        self.ask(
+            "heldBlocks",
+            [],
+            |s, held: Result<AskedBlocks, String>, tx| match held {
+                Ok(held) => s.ask_about_held_blocks(held),
+                Err(message) => s.fail(message, tx),
+            },
+        );
         self.load_events();
     }
 
     pub fn load_accounts(&self) {
-        self.ask(
-            "listAccounts",
-            [],
-            |s, accounts: Result<Accounts, String>, tx| match accounts {
-                Ok(accounts) => {
-                    s.sources.accounts = Some(accounts);
-                    s.arrange();
-                }
-                Err(message) => s.fail(message, tx),
-            },
-        );
+        self.ask("listAccounts", [], |s, accounts, tx| {
+            if let Err(message) = s.take_accounts(accounts) {
+                s.fail(message, tx);
+            }
+        });
     }
 
     pub fn load_feeds(&self) {
-        self.ask(
-            "listFeeds",
-            [],
-            |s, feeds: Result<Vec<Feed>, String>, tx| match feeds {
-                Ok(feeds) => {
-                    s.sources.feeds = Some(feeds);
-                    s.arrange();
-                }
-                Err(message) => s.fail(message, tx),
-            },
-        );
+        self.ask("listFeeds", [], |s, feeds, tx| {
+            if let Err(message) = s.take_feeds(feeds) {
+                s.fail(message, tx);
+            }
+        });
+    }
+
+    fn take_accounts(&mut self, accounts: Result<Accounts, String>) -> Result<(), String> {
+        self.sources.accounts = Some(accounts?);
+        self.listed();
+        Ok(())
+    }
+
+    fn take_feeds(&mut self, feeds: Result<Vec<Feed>, String>) -> Result<(), String> {
+        self.sources.feeds = Some(feeds?);
+        self.listed();
+        Ok(())
+    }
+
+    /// The calendars came. The first events are asked for at the start, together with them.
+    fn listed(&mut self) {
+        self.arrange();
+        if self.grid.loaded.is_some() {
+            self.load_events();
+        }
     }
 
     /// The lists, their order or a color changed.
@@ -258,20 +289,38 @@ impl State {
         );
     }
 
-    /// Asks the accounts again.
-    pub fn refresh(&mut self) {
-        self.refreshing = true;
+    /// Asks the accounts again. A refresh while one runs adds nothing.
+    pub fn refresh(&mut self, tx: &mut Tx) {
+        if self.refreshing > 0 {
+            return;
+        }
+        self.refreshing = 4;
         self.ask(
             "refresh",
             [],
-            |s, answer: Result<serde_json::Value, String>, tx| {
-                s.refreshing = false;
-                if let Err(message) = answer {
-                    s.fail(message, tx);
-                }
-                s.load_events();
+            |s, _: Result<serde_json::Value, String>, _| s.refreshed(),
+        );
+        self.ask(
+            "listAccounts",
+            [],
+            |s, accounts: Result<Accounts, String>, _| {
+                s.take_accounts(accounts);
+                s.refreshed();
             },
         );
+        self.ask("listFeeds", [], |s, feeds: Result<Vec<Feed>, String>, _| {
+            s.take_feeds(feeds);
+            s.refreshed();
+        });
+        // Shorter than this, the turning icon would not be seen.
+        self.after(600, "refresh", |s, _| s.refreshed(), tx);
+    }
+
+    fn refreshed(&mut self) {
+        self.refreshing -= 1;
+        if self.refreshing == 0 {
+            self.load_events();
+        }
     }
 
     pub fn fail(&mut self, message: String, tx: &mut Tx) {
@@ -399,7 +448,10 @@ impl State {
         let (width, height) = self.main_size();
         (
             width,
-            height - crate::topbar::HEIGHT - self.next_bar_height(),
+            height
+                - crate::topbar::HEIGHT
+                - self.next_bar_height()
+                - crate::banner::height(self, width),
         )
     }
 
@@ -578,14 +630,6 @@ impl State {
                 .sources
                 .writable()
                 .any(|choice| choice.id != event.source_id)
-    }
-
-    pub fn look_up_person(&mut self, _: &mut Tx) {
-        let typed = self.person.text.trim().to_owned();
-        if !typed.is_empty() {
-            self.person.replace_text("");
-            self.tell("lookUpPerson", [typed.into(), true.into()]);
-        }
     }
 
     /// Takes in what came from other threads, and the time. True when the window has to be drawn again.

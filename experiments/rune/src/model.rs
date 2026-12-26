@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::editing::Rule;
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Provider {
@@ -53,6 +55,13 @@ pub struct Account {
     pub calendars: Vec<Calendar>,
     #[serde(default)]
     pub needs_sign_in: bool,
+}
+
+/// An account just signed in to.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Connected {
+    pub id: String,
+    pub email: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -277,7 +286,7 @@ pub struct SyncStatus {
     pub last_success: Option<i64>,
     #[serde(default)]
     pub message: String,
-    pub blocks: Option<u32>,
+    pub blocks: Option<usize>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -286,10 +295,20 @@ pub struct Contact {
     pub name: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Place {
     pub name: String,
     pub address: Option<String>,
+}
+
+impl Place {
+    /// As the location field writes it.
+    pub fn text(&self) -> String {
+        match &self.address {
+            Some(address) => format!("{}, {address}", self.name),
+            None => self.name.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -301,7 +320,7 @@ pub struct Update {
 /// Block deletes that wait for the user, or the blocks made from an account's events.
 #[derive(Clone, Debug, Deserialize)]
 pub struct AskedBlocks {
-    pub count: u32,
+    pub count: usize,
     pub batch: String,
 }
 
@@ -313,27 +332,49 @@ pub struct GoogleClient {
     pub client_id: String,
 }
 
+/// How an event of a file repeats.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Series {
+    /// The rule as MyCal's forms know it, or none for one they cannot show.
+    pub rule: Option<Rule>,
+    /// How many times it happens, and the start of its last time. Neither for a series with no end.
+    pub count: Option<u32>,
+    pub last: Option<String>,
+    /// The starts of the times the file leaves out, or moved to another time, and how many it moved.
+    pub skipped: Vec<String>,
+    pub moved: u32,
+}
+
+/// What the import shows of an event in a file.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileEvent {
+    pub uid: String,
+    pub title: String,
+    pub start: String,
+    pub end: String,
+    pub all_day: bool,
+    pub location: Option<String>,
+    pub description: Option<String>,
+    pub guests: u32,
+    pub organizer: Option<String>,
+    pub series: Option<Series>,
+}
+
 /// An event from a file. MyCal hands it back as it came, so all of it is kept.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(try_from = "Value")]
 pub struct Imported {
     pub raw: Value,
+    pub shown: FileEvent,
 }
 
-impl<'de> Deserialize<'de> for Imported {
-    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        Ok(Self {
-            raw: Value::deserialize(from)?,
-        })
-    }
-}
+impl TryFrom<Value> for Imported {
+    type Error = serde_json::Error;
 
-impl Imported {
-    pub fn text(&self, key: &str) -> &str {
-        self.raw[key].as_str().unwrap_or_default()
-    }
-
-    pub fn all_day(&self) -> bool {
-        self.raw["allDay"] == true
+    fn try_from(raw: Value) -> Result<Self, Self::Error> {
+        let shown = FileEvent::deserialize(&raw)?;
+        Ok(Self { raw, shown })
     }
 }
 
@@ -351,7 +392,7 @@ pub struct ImportFailure {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct ImportResult {
-    pub imported: u32,
+    pub imported: usize,
     #[serde(default)]
     pub failed: Vec<ImportFailure>,
 }

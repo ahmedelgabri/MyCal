@@ -270,37 +270,72 @@ pub fn linked_line(t: &Theme, parts: &[Part], color: Color, width: f32) -> El {
     })
 }
 
-/// A small note with some words in bold, over as many lines as it needs.
-pub fn noted(t: &Theme, parts: &[(&str, bool)], width: f32) -> El {
-    let style = |bold| t.lined(12.0, if bold { 600.0 } else { 400.0 }, 16.0);
-    let wide = |part: &str, bold| rune::text::measure(part, &[], style(bold), None).0;
-    let mut lines: Vec<Vec<(String, bool)>> = vec![vec![]];
+/// How wide a text is on one line.
+pub fn wide(content: &str, style: TextStyle) -> f32 {
+    rune::text::measure(content, &[], style, None).0
+}
+
+/// Text in more than one style, over as many lines of this width as it needs, and how many those are.
+pub fn written(parts: &[(&str, TextStyle, Color)], width: f32) -> (El, usize) {
+    // The part each run is of, and its text.
+    let mut lines: Vec<Vec<(usize, String)>> = vec![vec![]];
     let mut taken = 0.0;
-    for (part, bold) in parts {
+    for (at, (part, style, _)) in parts.iter().enumerate() {
         for word in part.split_inclusive(' ') {
             // The space after the last word of a line may stand outside.
-            if taken + wide(word.trim_end(), *bold) > width {
+            if taken + wide(word.trim_end(), *style) > width {
                 lines.push(vec![]);
                 taken = 0.0;
             }
-            taken += wide(word, *bold);
+            taken += wide(word, *style);
             match lines.last_mut() {
-                Some(line) if line.last().is_some_and(|(_, last)| last == bold) => {
-                    if let Some((run, _)) = line.last_mut() {
-                        run.push_str(word);
-                    }
-                }
-                Some(line) => line.push((word.to_owned(), *bold)),
+                Some(line) => match line.last_mut() {
+                    Some((last, run)) if *last == at => run.push_str(word),
+                    _ => line.push((at, word.to_owned())),
+                },
                 None => {}
             }
         }
     }
-    col().w(width).children(lines.into_iter().map(|line| {
-        row().h(16.0).children(line.into_iter().map(|(run, bold)| {
-            let color = if bold { t.text } else { t.text_2 };
-            text(run).font(style(bold)).color(color).nowrap()
+    let count = lines.len();
+    let lines = lines.into_iter().map(|line| {
+        row().children(line.into_iter().map(|(at, run)| {
+            let (_, style, color) = parts[at];
+            text(run).font(style).color(color).nowrap()
         }))
-    }))
+    });
+    (col().w(width).children(lines), count)
+}
+
+/// A small note with some words in bold, over as many lines as it needs.
+pub fn noted(t: &Theme, parts: &[(&str, bool)], width: f32) -> El {
+    let parts: Vec<_> = parts
+        .iter()
+        .map(|&(part, bold)| {
+            let (weight, color) = if bold {
+                (600.0, t.text)
+            } else {
+                (400.0, t.text_2)
+            };
+            (part, t.lined(12.0, weight, 16.0), color)
+        })
+        .collect();
+    written(&parts, width).0
+}
+
+/// A text with a line under all of it.
+pub fn underlined(words: El, content: &str, color: Color) -> El {
+    let under = TextDecoration::underline(0..content.len());
+    words.text_decoration(under.thickness(1.0).offset(1.0).color(color))
+}
+
+/// A control that does nothing while this is true.
+pub fn off(control: El, off: bool) -> El {
+    if off {
+        control.disabled(true).layer_opacity(0.5)
+    } else {
+        control
+    }
 }
 
 /// Text in the size of the controls that goes on over as many lines as it needs.
@@ -372,6 +407,25 @@ pub fn icon_button(
     base.w(t.control)
         .help(name)
         .child(icon(sign, 14.0).color(t.text))
+}
+
+/// A square button of the small size with only an icon.
+pub fn small_icon_button(
+    t: &Theme,
+    key: impl Into<String>,
+    sign: &'static Icon,
+    name: &str,
+    press: impl Fn(&mut State, &mut Tx) + 'static,
+) -> El {
+    let (base, ink) = plain_button(
+        t,
+        key.into(),
+        name.into(),
+        Look::Quiet,
+        t.control_small,
+        press,
+    );
+    base.w(t.control_small).child(icon(sign, 14.0).color(ink))
 }
 
 /// A smaller icon that stands in a list row.
@@ -513,55 +567,53 @@ pub fn segmented<V: Copy + PartialEq + 'static>(
         }))
 }
 
-/// Choices under each other, each with a line that explains it.
+/// Choices under each other, each with a line that explains it, or none.
 pub fn choices<V: Copy + PartialEq + 'static>(
     t: &Theme,
     key: &str,
-    options: &[(V, String, String)],
+    width: f32,
+    options: &[(V, &str, &str)],
     value: V,
     change: impl Fn(&mut State, V, &mut Tx) + Clone + 'static,
 ) -> El {
+    let style = t.font(t.control_text, 400.0);
+    let options = options.iter().enumerate();
+    let options = options.map(|(at, &(option, label, hint))| {
+        let on = option == value;
+        let change = change.clone();
+        let mark = el().size(16.0, 16.0).radius(8.0).mt(1.0).center();
+        let mark = if on {
+            let inside = el().size(8.0, 8.0).radius(4.0).fill(t.on_accent);
+            mark.fill(t.accent).child(inside)
+        } else {
+            mark.fill(t.button)
+                .box_shadow(ring_inside(1.0, t.line_strong))
+        };
+        let line = |content, color| {
+            flow(content, style, color, width - 24.0, |line, _| {
+                line.selectable(false)
+            })
+        };
+        let lines = col()
+            .child(line(label, t.text))
+            .children((!hint.is_empty()).then(|| line(hint, t.text_2)));
+        pressable(t, format!("{key}-{at}"), label, move |s, tx| {
+            change(s, option, tx)
+        })
+        .role("radio")
+        .checked(on)
+        .gap(8.0)
+        .items_start()
+        .radius(t.r_s)
+        .child(mark)
+        .child(lines)
+    });
     col()
         .key(key.to_owned())
         .role("radiogroup")
         .focus_group()
         .gap(8.0)
-        .children(
-            options
-                .iter()
-                .enumerate()
-                .map(|(at, (option, label, hint))| {
-                    let on = *option == value;
-                    let (change, option) = (change.clone(), *option);
-                    let dot = el().size(16.0, 16.0).radius(8.0).mt(1.0).center();
-                    let dot = if on {
-                        dot.fill(t.accent)
-                            .child(el().size(8.0, 8.0).radius(4.0).fill(t.on_accent))
-                    } else {
-                        dot.fill(t.button).border(1.0, t.line_strong)
-                    };
-                    let mut lines = col().shrink().child(words(
-                        t,
-                        label.clone(),
-                        t.control_text,
-                        400.0,
-                        t.text,
-                    ));
-                    if !hint.is_empty() {
-                        lines = lines.child(paragraph(t, hint.clone(), t.text_2));
-                    }
-                    pressable(t, format!("{key}-{at}"), label.clone(), move |s, tx| {
-                        change(s, option, tx)
-                    })
-                    .role("radio")
-                    .checked(on)
-                    .gap(8.0)
-                    .items_start()
-                    .radius(t.r_s)
-                    .child(dot)
-                    .child(lines)
-                }),
-        )
+        .children(options)
 }
 
 /// A calendar's color.

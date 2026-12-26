@@ -18,6 +18,8 @@ pub struct Theme {
     pub name: ThemeName,
     pub dark: bool,
     pub canvas: Color,
+    /// The ground that the lines over the calendar take their color from.
+    pub card: Color,
     pub side: Color,
     pub surface: Color,
     pub field: Color,
@@ -107,6 +109,18 @@ pub fn darker(color: Color, share: f32) -> Color {
     Color::srgb(r << 16 | g << 8 | b)
 }
 
+/// `color-mix(in srgb, over share, under)`.
+pub fn blend(under: Color, over: Color, share: f32) -> Color {
+    let (under, over) = (channels(under), channels(over));
+    let alpha = under[3] + (over[3] - under[3]) * share;
+    let mixed: [u32; 3] = std::array::from_fn(|at| {
+        let (from, to) = (under[at] * under[3], over[at] * over[3]);
+        ((from + (to - from) * share) / alpha * 255.0).round() as u32
+    });
+    let [r, g, b] = mixed;
+    Color::srgb(r << 16 | g << 8 | b).alpha(alpha)
+}
+
 /// The same hue with another lightness, and at most this chroma. The result may lie outside sRGB:
 /// CSS lets it, and brings it back only after it is mixed with what is under it.
 fn shade(color: Color, lightness: f32, chroma: f32) -> Color {
@@ -141,6 +155,7 @@ impl Theme {
             name,
             dark,
             canvas: rgb(0xffffff, 0x191919),
+            card: rgb(0xffffff, 0x202020),
             side: rgb(0xf7f7f5, 0x202020),
             surface: rgb(0xffffff, 0x252525),
             field: rgb(0xf1f1ef, 0x2c2c2c),
@@ -229,6 +244,7 @@ impl Theme {
             group_line: t.line,
             side_line: t.line,
             grid: t.canvas,
+            card: t.canvas,
             off_hours: t.side.alpha(0.75),
             control: 30.0,
             control_small: 26.0,
@@ -280,6 +296,7 @@ impl Theme {
             }),
             ThemeName::Pebble => Self {
                 grid: rgb(0xffffff, 0x1e1a29),
+                card: rgb(0xffffff, 0x1e1a29),
                 main_inset: 8.0,
                 // macOS draws the window's corner at 16 points. The card stands the inset inside it.
                 main_radius: 8.0,
