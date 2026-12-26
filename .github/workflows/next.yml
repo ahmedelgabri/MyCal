@@ -64,9 +64,12 @@ jobs:
         run: |
           nix develop --command pnpm exec playwright install webkit
           nix develop --command pnpm test:e2e:tauri
+      # The end-to-end tests build the window with test code in it, in a folder of its own. The budget and the
+      # Rust tests need the window as it is released.
+      - name: Build the window
+        run: nix develop --command pnpm tauri:assets
       - name: Check bundle budget
         run: nix develop --command pnpm bundle-budget:tauri
-      # After the build above, which makes the files that the Rust code includes.
       - name: Rust tests
         run: nix develop --command cargo test --locked --manifest-path src-tauri/Cargo.toml
       - name: Keep the traces of failed tests
