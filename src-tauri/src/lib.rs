@@ -12,8 +12,8 @@ pub mod repeat;
 pub mod secrets;
 pub mod store;
 
-use anyhow::{ensure, Result};
-use chrono::{DateTime, Local, NaiveDate, SecondsFormat, Utc};
+use anyhow::{ensure, Context, Result};
+use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -41,13 +41,9 @@ pub fn digest(value: &str) -> String {
 
 pub fn time(value: &str) -> Result<i64> {
     if value.len() == 10 {
-        let day = value.parse::<NaiveDate>()?;
-        let midnight = day.and_hms_opt(0, 0, 0).unwrap();
-        return midnight
-            .and_local_timezone(Local)
-            .earliest()
+        return commands::midnight(value.parse()?)
             .map(|at| at.timestamp_millis())
-            .ok_or_else(|| anyhow::anyhow!("Invalid local day"));
+            .context("Invalid local day");
     }
     Ok(DateTime::parse_from_rfc3339(value)?.timestamp_millis())
 }

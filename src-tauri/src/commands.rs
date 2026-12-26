@@ -519,6 +519,13 @@ mod tests {
         let local = |s: &str| wall_time(&zone, s.parse().unwrap()).unwrap().to_rfc3339();
         assert_eq!(local("2026-03-29T02:30:00"), "2026-03-29T03:30:00+02:00");
         assert_eq!(local("2026-10-25T02:30:00"), "2026-10-25T02:30:00+02:00");
+        // This day has no midnight, and an all-day event starts at its first hour.
+        let zone = chrono_tz::Africa::Cairo;
+        let day = "2026-04-24T00:00:00".parse().unwrap();
+        assert_eq!(
+            wall_time(&zone, day).unwrap().to_rfc3339(),
+            "2026-04-24T01:00:00+03:00"
+        );
     }
 
     #[tokio::test]
