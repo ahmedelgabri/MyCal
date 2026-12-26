@@ -339,12 +339,19 @@ fn color_view(s: &State, t: &Theme, picker: &Picker, current: &str) -> El {
         parse(current)
     };
     let radius = if t.round_swatch { 8.0 } else { t.r_s };
-    let field = bare_field(t, "color-hex", "Color as hex", &picker.edit, "")
-        .on_edit_opt(edit)
-        .on_input_change(|s: &mut State, _: &mut Tx| s.color_typed())
-        .on_submit(|s: &mut State, _: &mut Tx| s.save_color())
-        .size(t.own_field, 28.0)
-        .px(8.0);
+    let field = bare_field(
+        t,
+        "color-hex",
+        "Color as hex",
+        &picker.edit,
+        "",
+        t.control_text,
+    )
+    .on_edit_opt(edit)
+    .on_input_change(|s: &mut State, _: &mut Tx| s.color_typed())
+    .on_submit(|s: &mut State, _: &mut Tx| s.save_color())
+    .size(t.own_field, 28.0)
+    .px(8.0);
     let field = framed(
         t,
         watched(field, "color-hex"),
@@ -404,21 +411,28 @@ fn zone_line(t: &Theme, zone: &Zone, use_24_hour: bool, width: f32) -> Hit {
 fn zone_view(s: &State, t: &Theme, picker: &Picker, zones: &[Zone], active: usize) -> El {
     let width = ZONE_WIDTH - 20.0;
     let hint = "Search city, country or GMT+2";
-    let input = bare_field(t, "zone-search", "Search time zones", &picker.edit, hint)
-        .on_edit_opt(edit)
-        .on_input_change(|s: &mut State, _: &mut Tx| {
-            if let Some(Picker {
-                what: What::Zone { active, .. },
-                ..
-            }) = &mut s.picker
-            {
-                *active = 0;
-            }
-        })
-        .on_input_key(|s: &mut State, event: &KeyEvent, _: &mut Tx| s.zone_key(event))
-        .autofocus()
-        .grow(1.0)
-        .h(t.control);
+    let input = bare_field(
+        t,
+        "zone-search",
+        "Search time zones",
+        &picker.edit,
+        hint,
+        t.control_text,
+    )
+    .on_edit_opt(edit)
+    .on_input_change(|s: &mut State, _: &mut Tx| {
+        if let Some(Picker {
+            what: What::Zone { active, .. },
+            ..
+        }) = &mut s.picker
+        {
+            *active = 0;
+        }
+    })
+    .on_input_key(|s: &mut State, event: &KeyEvent, _: &mut Tx| s.zone_key(event))
+    .autofocus()
+    .grow(1.0)
+    .h(t.control);
     let mut field = row()
         .size(width, t.control)
         .px(8.0)
@@ -477,7 +491,7 @@ fn beside_field(s: &State, t: &Theme, picker: &Picker, field: When, width: f32, 
         content,
         close,
     )
-    .focus_return(crate::form::part_key(field, 0))
+    .focus_return(when::part_key(field, 0))
 }
 
 pub fn view(s: &State, t: &Theme) -> Option<El> {

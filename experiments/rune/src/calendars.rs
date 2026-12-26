@@ -111,7 +111,7 @@ impl State {
         self.change_people("lookUpPerson", [address.into(), true.into()]);
     }
 
-    fn change_people(&mut self, name: &'static str, args: impl Into<Vec<Value>>) {
+    pub fn change_people(&mut self, name: &'static str, args: impl Into<Vec<Value>>) {
         self.ask(
             name,
             args,
@@ -169,6 +169,7 @@ fn person_field(s: &State, t: &Theme) -> El {
         "Person's mail address",
         &s.people.edit,
         "Show a person's calendar",
+        t.control_text,
     )
     .on_edit(|s: &mut State| &mut s.people.edit)
     .on_input_change(State::person_typed)

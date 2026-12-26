@@ -95,9 +95,13 @@ impl State {
     /// Goes to an event and opens its details beside it. An event that is not drawn, such as one of a
     /// hidden calendar, has them at the top of the calendar.
     pub fn open_event(&mut self, occurrence: &str, tx: &mut Tx) {
-        let Some(event) = self.event(occurrence).cloned() else {
-            return;
-        };
+        if let Some(event) = self.event(occurrence).cloned() {
+            self.show_event(event, tx);
+        }
+    }
+
+    /// `open_event` for an event of any day.
+    pub fn show_event(&mut self, event: Event, tx: &mut Tx) {
         let Some(start) = dates::local(&event.start) else {
             return;
         };
@@ -116,16 +120,15 @@ impl State {
             self.open_over_calendar(event);
             return;
         }
-        self.wanted = Some(occurrence.to_owned());
-        let occurrence = occurrence.to_owned();
+        let occurrence = event.occurrence();
+        self.wanted = Some(occurrence.clone());
         self.after(
             WAIT_MS,
             "wanted",
             move |s, _| {
-                if s.wanted.as_ref() == Some(&occurrence)
-                    && let Some(event) = s.event(&occurrence).cloned()
-                {
-                    s.open_over_calendar(event);
+                if s.wanted.as_ref() == Some(&occurrence) {
+                    let now = s.event(&occurrence).unwrap_or(&event).clone();
+                    s.open_over_calendar(now);
                 }
             },
             tx,

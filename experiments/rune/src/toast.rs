@@ -69,6 +69,7 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
         );
     }
     let card = raised(t, card)
+        .instant_changes()
         .transition(Transition::opacity())
         .transition_motion(t.enter(s.pace()), t.exit(s.pace()));
     Some(

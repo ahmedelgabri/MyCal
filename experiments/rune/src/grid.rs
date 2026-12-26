@@ -149,6 +149,21 @@ impl Grid {
         self.center();
     }
 
+    /// Counts the columns again after a change of the settings. A new start of the week moves the days in
+    /// view to begin on it; otherwise the first one stays where it is.
+    pub fn place_again(&mut self, settings: &Settings) {
+        let (first, offset, moved) = (
+            self.date(self.shown),
+            self.offset,
+            self.week_start != settings.week_start,
+        );
+        self.place(settings, self.focus());
+        if !moved || self.view == View::Year {
+            (self.shown, self.offset) = (self.column(first), offset);
+            self.center();
+        }
+    }
+
     /// Columns drawn on each side of those in view.
     const fn buffer(&self) -> i32 {
         match self.view {

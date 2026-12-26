@@ -277,6 +277,15 @@ pub fn wide(content: &str, style: TextStyle) -> f32 {
 
 /// Text in more than one style, over as many lines of this width as it needs, and how many those are.
 pub fn written(parts: &[(&str, TextStyle, Color)], width: f32) -> (El, usize) {
+    written_with(parts, width, |_, run, _| run)
+}
+
+/// `written`, where `dress` gets each run of a line: the part it is of, and its text.
+pub fn written_with(
+    parts: &[(&str, TextStyle, Color)],
+    width: f32,
+    dress: impl Fn(usize, El, &str) -> El,
+) -> (El, usize) {
     // The words, each in the pieces it has: a word goes on into the next part when no space ends it.
     let mut words: Vec<Vec<(usize, &str)>> = vec![];
     let mut ended = true;
@@ -319,7 +328,8 @@ pub fn written(parts: &[(&str, TextStyle, Color)], width: f32) -> (El, usize) {
     let lines = lines.into_iter().map(|line| {
         row().children(line.into_iter().map(|(at, run)| {
             let (_, style, color) = parts[at];
-            text(run).font(style).color(color).nowrap()
+            let shown = text(run.clone()).font(style).color(color).nowrap();
+            dress(at, shown, &run)
         }))
     });
     (col().w(width).children(lines), count)
@@ -385,6 +395,10 @@ pub fn small_button(
         .child(words(t, label, t.control_text, 500.0, ink))
 }
 
+pub fn small_button_width(t: &Theme, label: &str) -> f32 {
+    css(wide(label, t.font(t.control_text, 500.0))) + 16.0
+}
+
 /// A button with an icon before its words.
 pub fn led_button(
     t: &Theme,
@@ -448,18 +462,60 @@ pub fn copy_button(
     })
 }
 
+/// `copy_button` without an icon before its words, and its width.
+pub fn plain_copy_button(
+    t: &Theme,
+    key: &str,
+    (label, done): (&str, &str),
+    copied: bool,
+    press: impl Fn(&mut State, &mut Tx) + 'static,
+) -> (El, f32) {
+    let style = t.font(t.control_text, 500.0);
+    let room = css(wide(label, style)).max(css(wide(done, style)) + 20.0);
+    let shown = if copied { "" } else { label };
+    let button = small_button(t, key, shown, Look::Plain, press)
+        .label(label)
+        .w(room + 16.0);
+    let done = copied.then(|| {
+        row()
+            .gap(6.0)
+            .items_center()
+            .child(icon(&icons::TICK, 14.0).color(t.text))
+            .child(words(t, done, t.control_text, 500.0, t.text))
+    });
+    (button.gap(0.0).children(done), room + 16.0)
+}
+
+pub fn key_cap_width(t: &Theme, name: &str) -> f32 {
+    (css(wide(name, t.font(11.0, 500.0))) + 8.0).max(20.0)
+}
+
 /// A key of the keyboard, as shown next to a command.
 pub fn key_cap(t: &Theme, name: &str) -> El {
+    cap(t, name, 15.4)
+}
+
+/// A key of the keyboard in a line of small text, whose lines are lower.
+pub fn small_key_cap(t: &Theme, name: &str) -> El {
+    cap(t, name, 44.0 / 3.0)
+}
+
+fn cap(t: &Theme, name: &str, line: f32) -> El {
     row()
         .h(20.0)
         .min_w(20.0)
         .px(4.0)
-        .pt(css((20.0 - css(15.4)) / 2.0))
+        .pt(css((20.0 - css(line)) / 2.0))
         .justify_center()
         .items_start()
         .radius(t.r_s)
         .fill(t.field)
-        .child(words(t, name, 11.0, 500.0, t.text_2))
+        .child(
+            text(name.to_owned())
+                .font(t.lined(11.0, 500.0, css(line)))
+                .color(t.text_2)
+                .nowrap(),
+        )
 }
 
 /// A square button with only an icon, whose name shows as a tooltip.
@@ -634,6 +690,15 @@ pub fn segmented<V: Copy + PartialEq + 'static>(
         }))
 }
 
+/// How wide `segmented` is.
+pub fn segmented_width<V>(t: &Theme, options: &[(V, &str)], at: Option<usize>) -> f32 {
+    let parts = options.iter().enumerate().map(|(index, (_, label))| {
+        let weight = if at == Some(index) { 500.0 } else { 400.0 };
+        css(wide(label, t.font(t.control_text, weight))) + 20.0
+    });
+    parts.sum::<f32>() + 2.0 * (options.len().max(1) - 1) as f32 + 4.0
+}
+
 /// Choices under each other, each with a line that explains it, or none.
 pub fn choices<V: Copy + PartialEq + 'static>(
     t: &Theme,
@@ -725,7 +790,7 @@ pub fn watched(field: El, key: &str) -> El {
 
 /// A field for one line of text. The caller says where the text is, with `on_edit`.
 pub fn field(t: &Theme, s: &State, key: &str, name: &str, edit: &TextEdit, hint: &str) -> El {
-    let field = bare_field(t, key, name, edit, hint)
+    let field = bare_field(t, key, name, edit, hint, t.control_text)
         .h(t.control)
         .w_full()
         .px(8.0);
@@ -751,8 +816,9 @@ pub fn bare_field(
     name: &str,
     edit: &TextEdit,
     hint: &str,
+    size: f32,
 ) -> El {
-    let style = t.font(t.control_text, 400.0);
+    let style = t.font(size, 400.0);
     // Chromium centers the letters of a field, not a line of text.
     let (ascent, descent) = t.letters(&style);
     let input = text_input(
@@ -894,7 +960,8 @@ fn card(t: &Theme, content: El, radius: f32) -> El {
 fn appearing(t: &Theme, s: &State, card: El) -> El {
     let pace = s.pace();
     let from = 1.0 - (1.0 - t.from) * pace;
-    card.transition(Transition::scale(from))
+    card.instant_changes()
+        .transition(Transition::scale(from))
         .transition_motion(t.enter(pace), t.exit(pace))
 }
 

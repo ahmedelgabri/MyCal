@@ -6,6 +6,7 @@ mod accounts;
 mod actions;
 mod agenda;
 mod api;
+mod app_icon;
 mod ask;
 mod banner;
 mod bench;
@@ -19,6 +20,7 @@ mod editing;
 mod fixture;
 mod flow;
 mod form;
+mod google_form;
 mod grid;
 mod icloud;
 mod icons;
@@ -35,11 +37,15 @@ mod moment;
 mod month;
 mod more;
 mod moving;
+mod outside;
+mod palette;
 mod pickers;
 mod prefs;
 mod rows;
 mod search;
+mod setting_list;
 mod setting_rows;
+mod settings_view;
 mod sidebar;
 mod sky;
 mod sources;
@@ -61,6 +67,8 @@ use rune::{App, AppSpec, Color, Cx, El, FontSmoothing, Key, KeyEvent, ScrollPos,
 
 use grid::View;
 use keys::Action;
+use setting_list::Section;
+use settings_view::Start;
 use state::{Inbox, State};
 
 /// The window of the benchmark in `scripts/measure/compare.ts`.
@@ -69,9 +77,13 @@ const SIZE: (f32, f32) = (1280.0, 820.0);
 /// The window, and what stands over it.
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     let t = s.theme(s.dark(cx.env().system_dark));
-    window(s, cx)
-        // Rune moves what has a key to its new place on a spring. In MyCal it is there at once.
+    let size = cx.window_size();
+    el().key("app")
+        .size(size.0, size.1)
+        // Rune fades in what is new, and moves what has a key to its new place on a spring. In MyCal
+        // it is there at once, but for what lies over the window.
         .motion(Spring::NONE)
+        .child(window(s, cx).instant_changes())
         .children(more::view(s, &t))
         .children(calendars::suggestions(s, &t))
         .children(details::view(s, &t))
@@ -229,13 +241,14 @@ fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
     }
-    // While a dialog is open no key is a shortcut, wherever the focus is.
-    if !s.asks.is_empty() {
+    let Some(pressed) = keys::pressed(event) else {
         return false;
-    }
-    let Some(action) = keys::pressed(event)
-        .and_then(|pressed| keys::action_for(&pressed, &s.prefs.settings.shortcuts))
-    else {
+    };
+    let chosen = &s.prefs.settings.shortcuts;
+    let of_menu = keys::menu_action_for(&pressed, chosen);
+    // While a dialog is open only the keys of the app menu work, wherever the focus is.
+    let of_window = || keys::action_for(&pressed, chosen).filter(|_| s.asks.is_empty());
+    let Some(action) = of_menu.or_else(of_window) else {
         return false;
     };
     match action {
@@ -247,7 +260,13 @@ fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         Action::MonthView => s.show_view(View::Month, tx),
         Action::YearView => s.show_view(View::Year, tx),
         Action::DeleteEvent => return s.delete_open(tx),
-        _ => return false,
+        Action::CommandMenu => s.open_commands(),
+        Action::Settings => s.open_settings(Start::at(Section::General), tx),
+        Action::ToggleSidebar => s.toggle_sidebar(),
+        Action::Refresh => s.refresh(tx),
+        Action::ZoomIn => s.change_settings(|settings| settings.zoom(1)),
+        Action::ZoomOut => s.change_settings(|settings| settings.zoom(-1)),
+        Action::ZoomReset => s.change_settings(|settings| settings.zoom(0)),
     }
     true
 }

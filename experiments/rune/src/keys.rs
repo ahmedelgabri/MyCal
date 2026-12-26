@@ -29,50 +29,45 @@ pub struct Shortcut {
     pub action: Action,
     pub label: &'static str,
     pub key: &'static str,
-    /// Shown in the app menu, which then handles it.
-    pub in_menu: bool,
+    /// The item of the app menu that does it; empty for a key of the window.
+    pub menu: &'static str,
 }
 
 const fn shortcut(
     action: Action,
     label: &'static str,
     key: &'static str,
-    in_menu: bool,
+    menu: &'static str,
 ) -> Shortcut {
     Shortcut {
         action,
         label,
         key,
-        in_menu,
+        menu,
     }
 }
 
 pub const SHORTCUTS: [Shortcut; 15] = [
-    shortcut(Action::Today, "Go to today", "T", false),
-    shortcut(Action::Next, "Next period", "J", false),
-    shortcut(Action::Previous, "Previous period", "K", false),
-    shortcut(Action::DayView, "Day view", "D", false),
-    shortcut(Action::WeekView, "Week view", "W", false),
-    shortcut(Action::MonthView, "Month view", "M", false),
-    shortcut(Action::YearView, "Year view", "Y", false),
-    shortcut(
-        Action::DeleteEvent,
-        "Delete the open event",
-        "Delete",
-        false,
-    ),
-    shortcut(Action::CommandMenu, "Command menu", "Cmd+K", true),
-    shortcut(Action::Settings, "Settings", "Cmd+,", true),
+    shortcut(Action::Today, "Go to today", "T", ""),
+    shortcut(Action::Next, "Next period", "J", ""),
+    shortcut(Action::Previous, "Previous period", "K", ""),
+    shortcut(Action::DayView, "Day view", "D", ""),
+    shortcut(Action::WeekView, "Week view", "W", ""),
+    shortcut(Action::MonthView, "Month view", "M", ""),
+    shortcut(Action::YearView, "Year view", "Y", ""),
+    shortcut(Action::DeleteEvent, "Delete the open event", "Delete", ""),
+    shortcut(Action::CommandMenu, "Command menu", "Cmd+K", "command-menu"),
+    shortcut(Action::Settings, "Settings", "Cmd+,", "settings"),
     shortcut(
         Action::ToggleSidebar,
         "Hide or show the sidebar",
         "Cmd+\\",
-        true,
+        "toggle-sidebar",
     ),
-    shortcut(Action::Refresh, "Refresh", "Cmd+R", true),
-    shortcut(Action::ZoomIn, "Zoom in", "Cmd+Plus", true),
-    shortcut(Action::ZoomOut, "Zoom out", "Cmd+-", true),
-    shortcut(Action::ZoomReset, "Actual size", "Cmd+0", true),
+    shortcut(Action::Refresh, "Refresh", "Cmd+R", "refresh"),
+    shortcut(Action::ZoomIn, "Zoom in", "Cmd+Plus", "zoom-in"),
+    shortcut(Action::ZoomOut, "Zoom out", "Cmd+-", "zoom-out"),
+    shortcut(Action::ZoomReset, "Actual size", "Cmd+0", "zoom-reset"),
 ];
 
 /// The key of an action: the user's choice, or the default.
@@ -142,6 +137,13 @@ pub fn pressed(event: &KeyEvent) -> Option<String> {
     Some(parts.join("+"))
 }
 
+/// The action of the app menu with this key.
+pub fn menu_action_for(pressed: &str, chosen: &BTreeMap<Action, String>) -> Option<Action> {
+    let mut menu = SHORTCUTS.iter().filter(|s| !s.menu.is_empty());
+    menu.find(|s| key_of(s.action, chosen) == pressed)
+        .map(|s| s.action)
+}
+
 /// The action of a key press in the window. Those in the app menu are for the menu.
 pub fn action_for(pressed: &str, chosen: &BTreeMap<Action, String>) -> Option<Action> {
     let extra = |action| match action {
@@ -150,7 +152,10 @@ pub fn action_for(pressed: &str, chosen: &BTreeMap<Action, String>) -> Option<Ac
         Action::DeleteEvent => "Backspace",
         _ => "",
     };
-    let mut page = SHORTCUTS.iter().filter(|s| !s.in_menu).map(|s| s.action);
+    let mut page = SHORTCUTS
+        .iter()
+        .filter(|s| s.menu.is_empty())
+        .map(|s| s.action);
     page.find(|action| key_of(*action, chosen) == pressed || extra(*action) == pressed)
 }
 
