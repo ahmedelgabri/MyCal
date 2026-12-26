@@ -23,10 +23,21 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958
   "uber-shaders",
   "woff2",
 ] }
+# The backend of MyCal Next, without its window.
+mycal = { path = "../../src-tauri", default-features = false, features = ["rune"] }
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+futures-util = "0.3"
+regex = "1"
 rusqlite = { version = "0.40", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-chrono = "0.4"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+url = "2"
+
+[dev-dependencies]
+tempfile = "3"
 
 [features]
 # Rune's --snap and --tree flags in a release build.
