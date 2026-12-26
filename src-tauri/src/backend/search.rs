@@ -88,6 +88,15 @@ impl SearchText {
     }
 }
 
+/// How well a name, or what else is known about it, matches what was typed: the lower, the better.
+pub fn rank(typed: &str, name: &str, extra: &str) -> Option<u8> {
+    let fields = SearchText {
+        name: fold(name),
+        extra: fold(extra),
+    };
+    fields.rank(&fold(typed.trim()))
+}
+
 struct SearchEvent {
     event: Value,
     fields: SearchText,
