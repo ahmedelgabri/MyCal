@@ -111,7 +111,8 @@ pub struct Menu {
     /// What it opens from: a button, or the place of the pointer. It stands this far under it.
     from: [f32; 4],
     gap: f32,
-    /// The pointer is on what it opens from, so that stays lit.
+    /// The name of that button while the pointer is on it, so that it stays lit.
+    button: &'static str,
     over: bool,
     lit: Option<usize>,
     /// The item with its own menu open, and what is lit in there.
@@ -165,30 +166,32 @@ impl Menu {
 
 impl State {
     /// Opens a menu under a button.
-    pub fn open_menu(&mut self, rows: Vec<Row>, from: [f32; 4]) {
-        self.open_menu_at(rows, from, 4.0);
+    pub fn open_menu(&mut self, button: &'static str, rows: Vec<Row>, from: [f32; 4]) {
+        self.open_menu_at(button, rows, from, 4.0);
     }
 
     /// Opens a menu where the pointer is.
     pub fn open_menu_here(&mut self, rows: Vec<Row>, (x, y): (f32, f32)) {
-        self.open_menu_at(rows, [x, y, 0.0, 0.0], 0.0);
+        self.open_menu_at("", rows, [x, y, 0.0, 0.0], 0.0);
     }
 
-    fn open_menu_at(&mut self, rows: Vec<Row>, from: [f32; 4], gap: f32) {
+    fn open_menu_at(&mut self, button: &'static str, rows: Vec<Row>, from: [f32; 4], gap: f32) {
         let rows = tidy(rows);
         self.menu = (!rows.is_empty()).then_some(Menu {
             rows,
             from,
             gap,
-            over: from[2] > 0.0,
+            button,
+            over: true,
             lit: None,
             inner: None,
         });
     }
 
-    /// Whether a menu is open under the button the pointer is on.
-    pub fn on_menu_button(&self) -> bool {
-        self.menu.as_ref().is_some_and(|menu| menu.over)
+    /// Whether the menu of this button is open and the pointer is still on the button.
+    pub fn on_menu_button(&self, name: &str) -> bool {
+        let menu = self.menu.as_ref();
+        menu.is_some_and(|menu| menu.over && menu.button == name)
     }
 
     fn choose(&mut self, inner: bool, at: usize, tx: &mut Tx) {

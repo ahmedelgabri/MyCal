@@ -93,6 +93,7 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
         height.to_bits(),
         s.grid.focus(),
         s.now.date(),
+        s.marked(),
     );
     let weeks = s.grid.columns().map(|column| {
         memo(format!("week-{column}"), version.clone(), || {
@@ -281,7 +282,7 @@ fn events(s: &State, t: &Theme, m: &Measures, first: NaiveDate, days: &[NaiveDat
             if !is_bar(entry) {
                 let inset = if m.tight { 1.0 } else { 2.0 };
                 let line = cards::line(s, t, entry, m.day - 2.0 * inset, m.tight);
-                return cards::live(line, s.grid.event(entry), days[piece.start])
+                return cards::live(s, line, s.grid.event(entry), days[piece.start])
                     .absolute(left + inset, over + top);
             }
             let (from, to) = Grid::days_of(entry);
@@ -297,7 +298,7 @@ fn events(s: &State, t: &Theme, m: &Measures, first: NaiveDate, days: &[NaiveDat
             };
             let width = m.x(piece.end - 1) + m.day - left - end;
             let bar = cards::bar(s, t, entry, width, m.tight, (starts, ends));
-            cards::live(bar, s.grid.event(entry), days[piece.start]).absolute(left, over + top)
+            cards::live(s, bar, s.grid.event(entry), days[piece.start]).absolute(left, over + top)
         })
         .collect();
     drawn.extend((0..days.len()).filter_map(|day| {

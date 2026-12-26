@@ -54,7 +54,9 @@ impl State {
         let mut rows: Vec<Row> = vec![];
         if let Some(meeting) = meeting::of(event) {
             let label = format!("Join {}", meeting.app.unwrap_or("meeting"));
-            let join = Item::new(label, move |s: &mut Self, _| s.open_url(&meeting.url));
+            let join = Item::new(label, move |s: &mut Self, tx| {
+                s.open_url(&meeting.url, tx);
+            });
             rows.extend([join.sign(&icons::CAMERA).into(), Row::Line]);
         }
         if event.editable {

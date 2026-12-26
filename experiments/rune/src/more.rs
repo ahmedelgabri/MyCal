@@ -64,13 +64,13 @@ fn head(s: &State, t: &Theme, day: NaiveDate) -> El {
 fn event(s: &State, t: &Theme, entry: &Entry, day: NaiveDate) -> El {
     if s.grid.view == View::Month && !month::is_bar(entry) {
         let line = cards::line(s, t, entry, ROOM - 4.0, false);
-        let line = cards::live(line, s.grid.event(entry), "more");
+        let line = cards::live(s, line, s.grid.event(entry), "more");
         return el().h(21.0).child(line.absolute(2.0, 0.0));
     }
     let (from, to) = Grid::days_of(entry);
     let ends = (from >= day, to <= dates::add(day, 1));
     let bar = cards::bar(s, t, entry, ROOM, false, ends);
-    let bar = cards::live(bar, s.grid.event(entry), "more");
+    let bar = cards::live(s, bar, s.grid.event(entry), "more");
     el().h(cards::bar_line(false)).child(bar.absolute(0.0, 0.0))
 }
 

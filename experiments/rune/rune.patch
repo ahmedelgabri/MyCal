@@ -1,5 +1,5 @@
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs b/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs
-index fa42b159..c3577b99 100644
+index fa42b15..c3577b9 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs
 +++ b/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs
 @@ -447,7 +447,8 @@ fn intern_style(
@@ -13,7 +13,7 @@ index fa42b159..c3577b99 100644
      }
  }
 diff --git a/crates/rune-text-raster/src/atlas/place.rs b/crates/rune-text-raster/src/atlas/place.rs
-index b0dab41c..22bf2e8d 100644
+index b0dab41..22bf2e8 100644
 --- a/crates/rune-text-raster/src/atlas/place.rs
 +++ b/crates/rune-text-raster/src/atlas/place.rs
 @@ -41,7 +41,7 @@ impl ResolvedAtlasRun {
@@ -26,7 +26,7 @@ index b0dab41c..22bf2e8d 100644
  
  impl crate::raster::RasterState {
 diff --git a/crates/rune-text-raster/src/raster/windfoil.rs b/crates/rune-text-raster/src/raster/windfoil.rs
-index 8dbd72ab..a85b37a4 100644
+index 8dbd72a..a85b37a 100644
 --- a/crates/rune-text-raster/src/raster/windfoil.rs
 +++ b/crates/rune-text-raster/src/raster/windfoil.rs
 @@ -90,7 +90,7 @@ impl RasterState {
@@ -38,3 +38,175 @@ index 8dbd72ab..a85b37a4 100644
      }
  
      /// Whether glyphs in this mode sit on whole-pixel pens: a TrueType-hinted outline's
+diff --git a/crates/rune-text/src/layout/decorations/styled.rs b/crates/rune-text/src/layout/decorations/styled.rs
+index e66eb66..10151a2 100644
+--- a/crates/rune-text/src/layout/decorations/styled.rs
++++ b/crates/rune-text/src/layout/decorations/styled.rs
+@@ -12,6 +12,7 @@ use rune_core::HashMap as FxHashMap;
+ use rune_core::color::Color;
+ 
+ mod scratch;
++mod skip_ink;
+ 
+ use crate::{
+     CustomTextLayout, DecorationLine, DecorationStyle, Span, TextDecoration, TextSystem,
+@@ -166,6 +167,16 @@ impl StyledLineCache {
+     }
+ }
+ 
++/// The top of an underline. As in CSS, an offset of its own counts from the baseline.
++fn underline_top(deco: &TextDecoration, rm: &RunMetrics, scale: f32, origin_y: f32) -> f32 {
++    let off = match deco.decoration_offset() {
++        Some(offset) => offset * scale,
++        None if rm.underline_offset < 0.0 => (-rm.underline_offset).max(1.0),
++        None => 2.0 * scale,
++    };
++    (origin_y + rm.baseline + off).round()
++}
++
+ #[allow(clippy::too_many_arguments)]
+ fn emit_styled_box(
+     deco: &TextDecoration,
+@@ -225,8 +236,7 @@ fn emit_styled_box(
+ 
+     let y = match line {
+         DecorationLine::Underline => {
+-            let off = if rm.underline_offset < 0.0 { rm.underline_offset.min(-1.0) } else { -2.0 * scale };
+-            (origin_y + rm.baseline - off + extra_off).round()
++            underline_top(deco, &rm, scale, origin_y)
+         }
+         DecorationLine::Strikethrough => {
+             let raw_off = if rm.strike_offset != 0.0 { rm.strike_offset } else { rm.ascent * 0.32 };
+@@ -406,7 +416,19 @@ impl TextSystem {
+                         .then(|| line_fragment_byte_range(layout, &line, a, b, bx0, bx1))
+                         .flatten()
+                         .map_or_else(|| { let s = lr.start.max(a).min(b); (s as u32, lr.end.min(b).max(s) as u32) }, |r| (r.start as u32, r.end as u32));
+-                    emit_styled_box(deco, rm, origin[0] + bb.x0, w, color, scale, origin[1], byte, text_range, line_idx as u32, out);
++                    let mut emit = |x0: f32, w: f32| {
++                        emit_styled_box(deco, rm, origin[0] + x0, w, color, scale, origin[1], byte, text_range, line_idx as u32, out);
++                    };
++                    let thick = deco.decoration_thickness().map(|pt| pt * scale);
++                    match thick.filter(|_| deco.decoration_line() == DecorationLine::Underline) {
++                        Some(thick) => {
++                            let top = underline_top(deco, &rm, scale, origin[1]) - origin[1] - rm.baseline;
++                            for (a, b) in skip_ink::parts(&line, (bx0, bx1), (top, top + thick)) {
++                                emit(a, b - a);
++                            }
++                        }
++                        None => emit(bx0, w),
++                    }
+                 }
+             }
+         });
+diff --git a/crates/rune-text/src/layout/decorations/styled/skip_ink.rs b/crates/rune-text/src/layout/decorations/styled/skip_ink.rs
+new file mode 100644
+index 0000000..41e9beb
+--- /dev/null
++++ b/crates/rune-text/src/layout/decorations/styled/skip_ink.rs
+@@ -0,0 +1,106 @@
++//! Where an underline leaves room for the letters that reach through it (CSS
++//! `text-decoration-skip-ink: auto`), as Skia's `getIntercepts` and Blink do it: one gap for each
++//! glyph, from its leftmost to its rightmost ink in the band, and a line's thickness wider.
++
++use rune_font::{F2Dot14, FontRef, GlyphId, GlyphScratch, OutlineSink};
++
++use crate::{LineView, PositionedItem};
++
++/// The parts of `x0..x1` that stay between the glyphs with ink in `band` (device px under the baseline).
++pub(super) fn parts(line: &LineView<'_>, (x0, x1): (f32, f32), band: (f32, f32)) -> Vec<(f32, f32)> {
++    let mut parts = vec![(x0, x1)];
++    let mut coords = Vec::new();
++    let mut scratch = GlyphScratch::new();
++    for item in line.items() {
++        let PositionedItem::GlyphRun(run) = item else { continue };
++        if run.offset() + run.advance() < x0 || run.offset() > x1 {
++            continue;
++        }
++        let face = crate::atlas::glyph_emit::face_of(&run, &mut coords);
++        let Ok(font) = FontRef::from_index(face.font.data.as_ref(), face.font.index) else { continue };
++        let Ok(head) = font.head() else { continue };
++        let scale = face.size / f32::from(head.units_per_em);
++        let location: Vec<F2Dot14> = coords.iter().map(|&c| F2Dot14::from_raw(c)).collect();
++        let shift = run.mono_shift_px();
++        let mut glyphs = run.positioned_glyphs();
++        scratch.with_font_id(face.font.data.id(), face.font.index, |scratch| {
++            while let Some((x, g)) = glyphs.next_with_pen() {
++                let Ok(gid) = u16::try_from(g.id) else { continue };
++                let mut ink = Ink { band: (-band.1, -band.0), at: [0.0; 2], start: [0.0; 2], reach: None };
++                if font.outline_glyph_scaled(GlyphId::new(gid), &location, scale, scratch, &mut ink).is_err() {
++                    continue;
++                }
++                let Some((left, right)) = ink.reach else { continue };
++                let pen = x + g.x + shift;
++                let wide = band.1 - band.0;
++                let (left, right) = (pen + left - wide, pen + right + wide);
++                parts = parts
++                    .iter()
++                    .flat_map(|&(a, b)| [(a, b.min(left)), (a.max(right), b)])
++                    .filter(|(a, b)| b > a)
++                    .collect();
++            }
++        });
++    }
++    parts
++}
++
++/// How far an outline reaches to both sides inside a band, with y upwards.
++struct Ink {
++    band: (f32, f32),
++    at: [f32; 2],
++    start: [f32; 2],
++    reach: Option<(f32, f32)>,
++}
++
++impl Ink {
++    fn line(&mut self, to: [f32; 2]) {
++        let from = std::mem::replace(&mut self.at, to);
++        let (low, high) = if from[1] <= to[1] { (from, to) } else { (to, from) };
++        if high[1] < self.band.0 || low[1] > self.band.1 {
++            return;
++        }
++        let x_at = |y: f32| {
++            let share = if high[1] > low[1] { (y - low[1]) / (high[1] - low[1]) } else { 0.0 };
++            low[0] + (high[0] - low[0]) * share.clamp(0.0, 1.0)
++        };
++        let ends = if high[1] > low[1] { [x_at(self.band.0), x_at(self.band.1)] } else { [from[0], to[0]] };
++        for x in ends {
++            let (left, right) = self.reach.unwrap_or((x, x));
++            self.reach = Some((left.min(x), right.max(x)));
++        }
++    }
++
++    fn curve(&mut self, at: impl Fn(f32) -> [f32; 2]) {
++        const STEPS: u8 = 16;
++        for step in 1..=STEPS {
++            self.line(at(f32::from(step) / f32::from(STEPS)));
++        }
++    }
++}
++
++impl OutlineSink for Ink {
++    fn move_to(&mut self, x: f32, y: f32) {
++        self.at = [x, y];
++        self.start = self.at;
++    }
++    fn line_to(&mut self, x: f32, y: f32) {
++        self.line([x, y]);
++    }
++    fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
++        let [ax, ay] = self.at;
++        let mix = |a: f32, c: f32, b: f32, t: f32| (1.0 - t) * (1.0 - t) * a + 2.0 * t * (1.0 - t) * c + t * t * b;
++        self.curve(|t| [mix(ax, cx, x, t), mix(ay, cy, y, t)]);
++    }
++    fn curve_to(&mut self, c1x: f32, c1y: f32, c2x: f32, c2y: f32, x: f32, y: f32) {
++        let [ax, ay] = self.at;
++        let mix = |a: f32, c: f32, d: f32, b: f32, t: f32| {
++            let u = 1.0 - t;
++            u * u * u * a + 3.0 * u * u * t * c + 3.0 * u * t * t * d + t * t * t * b
++        };
++        self.curve(|t| [mix(ax, c1x, c2x, x, t), mix(ay, c1y, c2y, y, t)]);
++    }
++    fn close(&mut self) {
++        self.line(self.start);
++    }
++}

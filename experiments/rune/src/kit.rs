@@ -1,16 +1,18 @@
 //! The controls of the window, with the looks of `src/renderer/kit`.
 
 use std::hash::Hash;
+use std::ops::Range;
 
 use rune::tok::TextStyle;
 use rune::{
-    Align, Color, Cursor, El, Icon, PopupItem, PopupMenu, ScrollSpec, Shadow, Side, TextEdit,
-    Transition, Tx, col, el, icon, row, text, text_input,
+    Align, Color, ColorSpan, Cursor, El, Icon, Link, PopupItem, PopupMenu, ScrollSpec, Shadow,
+    Side, TextDecoration, TextEdit, Transition, Tx, col, el, icon, row, text, text_input,
 };
 
 use crate::icons;
+use crate::meeting::Part;
 use crate::state::State;
-use crate::theme::{Theme, mix, parse};
+use crate::theme::{Theme, css, mix, parse};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Look {
@@ -156,12 +158,12 @@ pub fn cut_text(
     style: TextStyle,
     color: Color,
     width: f32,
-    dress: impl Fn(El, usize) -> El,
+    dress: impl Fn(El, &str) -> El,
 ) -> El {
     let piece = |part: &str| {
         dress(
             text(part.to_owned()).font(style).color(color).nowrap(),
-            part.len(),
+            part,
         )
     };
     match cut(content, style, width) {
@@ -172,6 +174,92 @@ pub fn cut_text(
             .child(piece(&content[..end]))
             .child(piece("…").absolute(place, 0.0)),
     }
+}
+
+/// Text that goes on over as many lines of this width as it needs. Each line is a text of its own:
+/// Chromium rounds the place of every line to a pixel, Rune only that of the first. `dress` gets each
+/// line and the bytes in it.
+pub fn flow(
+    content: &str,
+    style: TextStyle,
+    color: Color,
+    width: f32,
+    dress: impl Fn(El, Range<usize>) -> El,
+) -> El {
+    use rune::text::{RichLayoutOptions, measure_lines_with};
+    let options = RichLayoutOptions::new().wrap_anywhere();
+    let lines = measure_lines_with(content, style, Some(width), options);
+    col().w(width).children(lines.into_iter().map(|(bytes, _)| {
+        let shown = content[bytes.clone()].trim_end_matches('\n');
+        let line = text(shown.to_owned())
+            .font(style)
+            .color(color)
+            .nowrap()
+            .selectable(true)
+            .copy_breaks(0, 0);
+        el().h(style.line_height)
+            .child(dress(line, bytes.start..bytes.start + shown.len()))
+    }))
+}
+
+/// The text of these parts, and what makes the links in it links.
+fn joined(t: &Theme, parts: &[Part]) -> (String, impl Fn(El, Range<usize>) -> El + use<>) {
+    let mut links = vec![];
+    let mut content = String::new();
+    for part in parts {
+        let from = content.len();
+        content.push_str(&part.text);
+        links.extend(part.url.clone().map(|url| (from..content.len(), url)));
+    }
+    let color = t.link;
+    (content, move |words: El, shown: Range<usize>| {
+        // The part of each link that is in this line.
+        let links = links.iter().filter_map(|(range, url)| {
+            let (from, to) = (range.start.max(shown.start), range.end.min(shown.end));
+            (from < to).then(|| (from - shown.start..to - shown.start, url.as_str()))
+        });
+        let colors: Vec<ColorSpan> = links
+            .clone()
+            .map(|(range, _)| ColorSpan::new(range.start as u32, range.end as u32, color))
+            .collect();
+        if colors.is_empty() {
+            return words;
+        }
+        let words = words
+            .color_spans_shared(colors.into())
+            .on_link(|s: &mut State, url: &str, tx: &mut Tx| s.open_url(url, tx));
+        links.fold(words, |words, (range, url)| {
+            let under = TextDecoration::underline(range.clone());
+            words
+                .text_decoration(under.thickness(1.0).offset(2.0).color(color))
+                .link(Link::new(range, url).href(url))
+        })
+    })
+}
+
+/// Text with links in it, over as many lines as it needs.
+pub fn linked(t: &Theme, parts: &[Part], color: Color, width: f32) -> El {
+    let (content, dress) = joined(t, parts);
+    flow(&content, t.font(t.control_text, 400.0), color, width, dress)
+}
+
+/// Text with links in it on one line, with "…" where the room ends.
+pub fn linked_line(t: &Theme, parts: &[Part], color: Color, width: f32) -> El {
+    let (content, dress) = joined(t, parts);
+    let color = if let [Part { url: Some(_), .. }] = parts {
+        t.link
+    } else {
+        color
+    };
+    let style = t.font(t.control_text, 400.0);
+    cut_text(&content, style, color, width, |words, shown| {
+        // The "…" has no line under it.
+        if shown == "…" {
+            words
+        } else {
+            dress(words, 0..shown.len())
+        }
+    })
 }
 
 /// Text in the size of the controls that goes on over as many lines as it needs.
@@ -239,17 +327,10 @@ pub fn icon_button(
     name: &str,
     press: impl Fn(&mut State, &mut Tx) + 'static,
 ) -> El {
-    let (base, _) = plain_button(
-        t,
-        key.into(),
-        name.into(),
-        Look::Quiet,
-        t.control_small,
-        press,
-    );
-    base.w(t.control_small)
+    let (base, _) = plain_button(t, key.into(), name.into(), Look::Quiet, t.control, press);
+    base.w(t.control)
         .help(name)
-        .child(icon(sign, 14.0).color(t.text_2))
+        .child(icon(sign, 14.0).color(t.text))
 }
 
 /// A smaller icon that stands in a list row.
@@ -608,7 +689,9 @@ pub fn badge(t: &Theme, label: &str) -> El {
         .h(18.0)
         .px(6.0)
         .radius(9.0)
-        .items_center()
+        // In the middle, where Chromium's units put it: a 64th of a point decides the pixel of the text.
+        .pt(css((18.0 - css(15.4)) / 2.0))
+        .items_start()
         .fill(t.field)
         .child(words(t, label, 11.0, 400.0, t.text_2))
 }
@@ -656,10 +739,10 @@ pub fn info_line(t: &Theme, sign: &'static Icon, content: El) -> El {
         .child(col().shrink().grow(1.0).child(content))
 }
 
-/// A code to copy. It says so for a moment after the press.
+/// A code to copy, without the spaces it is read with. It says so for a moment after the press.
 pub fn copy_code(t: &Theme, s: &State, name: &str, value: &str) -> El {
-    let (key, copied) = (format!("copy-{name}"), s.copied.as_deref() == Some(value));
-    let taken = value.to_owned();
+    let taken = value.replace(' ', "");
+    let (key, copied) = (format!("copy-{name}"), s.copied.as_ref() == Some(&taken));
     pressable(
         t,
         key,
@@ -676,11 +759,7 @@ pub fn copy_code(t: &Theme, s: &State, name: &str, value: &str) -> El {
     .border(1.0, t.line)
     .hover_border(t.text_3)
     .help(format!("Copy {name}"))
-    .child(
-        text(value.to_owned())
-            .font(t.font(12.0, 500.0).mono())
-            .color(t.text),
-    )
+    .child(text(value.to_owned()).font(t.code()).color(t.text))
     .child(
         icon(if copied { &icons::TICK } else { &icons::COPY }, 13.0).color(if copied {
             t.accent

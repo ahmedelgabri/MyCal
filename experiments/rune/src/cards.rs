@@ -7,7 +7,7 @@ use rune::{Color, Cursor, El, Pixels, PointerEvent, Shadow, col, el, icon, row, 
 use crate::dates;
 use crate::grid::Entry;
 use crate::icons;
-use crate::kit::{cut_text, from_here};
+use crate::kit::{cut_text, from_here, shadowed};
 use crate::model::{Event, Kind, Location, Reply, only_guest_declined};
 use crate::more::More;
 use crate::state::State;
@@ -159,6 +159,7 @@ fn dressed(
     (width, height): (f32, f32),
     apart: bool,
     copies: &[Color],
+    open: bool,
 ) -> El {
     let r = t.event_radius;
     let mut card = el().size(width, height).radius(r).shadow_outside();
@@ -168,9 +169,12 @@ fn dressed(
             .clip_rounded(r)
             .child(el().size(width, height).pixels(&stripes))
     };
-    card = card.fill(ink.ground);
+    // Rune leaves the shadow out from under a ground that is not solid. Under a solid one it stays, and
+    // shows once a past event is faded.
+    let solid = |ground: Color| ground.alpha(if open { 0.999 } else { ground.a });
+    card = card.fill(solid(ink.ground));
     if let Some((hover, press)) = ink.touched {
-        card = card.hover_fill(hover).press_fill(press);
+        card = card.hover_fill(solid(hover)).press_fill(solid(press));
     }
     let declined = event.response == Some(Reply::Declined);
     if declined {
@@ -178,7 +182,19 @@ fn dressed(
             .border(1.0, ink.color.alpha(0.55))
             .border_dash(3.0, 3.0);
     }
-    if !copies.is_empty() {
+    if open {
+        card = shadowed(
+            card,
+            vec![
+                ring(1.5, ink.color, false),
+                Shadow {
+                    y: 6.0,
+                    blur: 16.0,
+                    ..ring(-6.0, ink.color.alpha(0.6), false)
+                },
+            ],
+        );
+    } else if !copies.is_empty() {
         card = striped_with(card, copies);
     } else if event.response == Some(Reply::Pending) {
         card = card
@@ -291,9 +307,9 @@ fn title(t: &Theme, event: &Event, style: TextStyle, color: Color, room: Room) -
     let signs: Vec<_> = refused.into_iter().chain(kind).collect();
     let indent = signs.len() as f32 * 15.0;
     let declined = event.response == Some(Reply::Declined);
-    let struck = |words: El, length| {
+    let struck = |words: El, shown: &str| {
         if declined {
-            words.strike(0, length, None)
+            words.strike(0, shown.len(), None)
         } else {
             words
         }
@@ -304,14 +320,13 @@ fn title(t: &Theme, event: &Event, style: TextStyle, color: Color, room: Room) -
         }
         _ => event.title.clone(),
     };
-    let length = shown.len();
     let words = || {
         struck(
             text(shown.clone())
                 .font(style)
                 .color(color)
                 .text_indent(indent),
-            length,
+            &shown,
         )
     };
     let words = match room {
@@ -344,7 +359,7 @@ pub fn timed(
         dates::time(entry.start, use_24_hour),
         dates::time(entry.end, use_24_hour),
     );
-    let card = dressed(t, event, &ink, (width, height), true, &[]);
+    let card = dressed(t, event, &ink, (width, height), true, &[], s.is_open(event));
     // The room inside the padding decides how much of the text shows.
     let (room, tall) = (width - t.lead - 1.0, height - 2.0);
     let wide = room >= 86.0;
@@ -435,9 +450,16 @@ pub fn timed(
 }
 
 /// Lets the user open an event that is drawn at this place, or its menu.
-pub fn live(card: El, event: &Event, place: impl std::fmt::Display) -> El {
+pub fn live(s: &State, card: El, event: &Event, place: impl std::fmt::Display) -> El {
     let (own, menu) = (event.occurrence(), event.occurrence());
     let key = format!("event-{place}-{own}");
+    // The event with its details open is over the others.
+    let card = card.paint_order(i16::from(s.is_open(event)));
+    let card = if s.is_wanted(event) {
+        card.on_layout_tx(State::found)
+    } else {
+        card
+    };
     card.key(key.as_str())
         .on_press(from_here(key, move |s, at, point, tx| {
             s.press_event(&own, at, point, tx)
@@ -501,7 +523,15 @@ pub fn bar(
         el().size(width, height)
             .children(side_bar(t, ink.bar, height))
     } else {
-        dressed(t, event, &ink, (width, height), false, &copies)
+        dressed(
+            t,
+            event,
+            &ink,
+            (width, height),
+            false,
+            &copies,
+            s.is_open(event),
+        )
     };
     if !tight {
         // An arrow where the event goes on in the week before or after.
@@ -630,8 +660,12 @@ pub fn line(s: &State, t: &Theme, entry: &Entry, width: f32, tight: bool) -> El 
             ink,
             Room::Line(room - taken - 5.0),
         ));
-    let mut card =
-        striped_with(el().size(width, 20.0).radius(t.event_radius), &copies).hover(t.hover);
+    let card = striped_with(el().size(width, 20.0).radius(t.event_radius), &copies);
+    let mut card = if s.is_open(event) {
+        card.fill(t.selected)
+    } else {
+        card.hover(t.hover)
+    };
     card = card
         .child(if faint { dot.opacity(0.45) } else { dot })
         .child(words);

@@ -94,7 +94,7 @@ pub fn list(s: &State, t: &Theme) -> El {
                 t,
                 format!("agenda-{}", entry.key),
                 event.title.as_str(),
-                move |s, _| s.open_event(&key),
+                move |s, tx| s.open_event(&key, tx),
             )
             .px(6.0)
             .py(4.0)

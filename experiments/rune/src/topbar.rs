@@ -162,7 +162,9 @@ fn controls(s: &State, t: &Theme, width: f32) -> El {
         .child(arrow("Previous", &icons::BACK, Action::Previous, -1))
         .child(today)
         .child(arrow("Next", &icons::FORWARD, Action::Next, 1));
-    let open = from_here("View", |s, place, _, _| s.open_menu(s.view_menu(), place));
+    let open = from_here("View", |s, place, _, _| {
+        s.open_menu("View", s.view_menu(), place)
+    });
     let list = pressable(t, "View", "View", open)
         .h(t.control)
         .px(10.0)
@@ -170,7 +172,7 @@ fn controls(s: &State, t: &Theme, width: f32) -> El {
         .radius(t.r_m)
         .hover_fill(t.hover)
         .gap(6.0)
-        .fill(if s.on_menu_button() {
+        .fill(if s.on_menu_button("View") {
             t.hover
         } else {
             t.button

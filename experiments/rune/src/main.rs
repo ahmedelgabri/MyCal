@@ -154,6 +154,9 @@ fn resized(s: &mut State, rect: [f32; 4], tx: &mut Tx) {
 
 pub fn scrolled(s: &mut State, at: ScrollPos, tx: &mut Tx) {
     s.more = None;
+    if s.details.is_some() {
+        s.close_details(tx);
+    }
     let column = match s.grid.view {
         View::Month => {
             let (column, offset) = month::Measures::of(s).scrolled_to(at.offset[1]);
@@ -177,8 +180,14 @@ pub fn scrolled(s: &mut State, at: ScrollPos, tx: &mut Tx) {
 }
 
 fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if event.key == Key::Escape && s.more.take().is_some() {
-        return true;
+    if event.key == Key::Escape {
+        if s.details.is_some() {
+            s.close_details(tx);
+            return true;
+        }
+        if s.more.take().is_some() {
+            return true;
+        }
     }
     let Some(action) = keys::pressed(event)
         .and_then(|pressed| keys::action_for(&pressed, &s.prefs.settings.shortcuts))
@@ -193,6 +202,7 @@ fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         Action::WeekView => s.show_view(View::Week, tx),
         Action::MonthView => s.show_view(View::Month, tx),
         Action::YearView => s.show_view(View::Year, tx),
+        Action::DeleteEvent => return s.delete_open(tx),
         _ => return false,
     }
     true
