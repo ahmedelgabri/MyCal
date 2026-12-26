@@ -92,7 +92,7 @@ pub fn toggle_button(s: &State, t: &Theme, ink: Color) -> El {
         &icons::SIDEBAR_LEFT
     };
     pressable(t, "sidebar-toggle", "Toggle sidebar", |s, _| {
-        s.change_settings(|settings| settings.sidebar_hidden ^= true)
+        s.toggle_sidebar();
     })
     .size(28.0, 28.0)
     .center()

@@ -23,9 +23,11 @@ use crate::more::More;
 use crate::moving::Moving;
 use crate::pickers::Picker;
 use crate::prefs::{Animations, Appearance, Feel, Prefs, Side};
+use crate::settings_view::{CommandLine, GoogleClient};
 use crate::sources::Sources;
 use crate::theme::Theme;
 use crate::toast::Toast;
+use crate::when::Spot;
 use crate::{month, week, year};
 
 /// Changes that wait for the next frame. Any thread can add one.
@@ -104,6 +106,14 @@ pub struct State {
     pub picker: Option<Picker>,
     /// The key of the field that has the caret.
     pub focus: Option<String>,
+    /// The part of a date or a time that has the keys.
+    pub spot: Option<Spot>,
+    /// The version that runs, such as "0.5.1".
+    pub version: String,
+    pub command_line: Option<CommandLine>,
+    pub google_client: Option<GoogleClient>,
+    /// The choice about automatic updates could not be kept.
+    pub update_save_failed: bool,
     /// The delete that can still be undone.
     pub waiting: Option<Waiting>,
     /// What happens later, by name: a new one takes the place of the one before.
@@ -165,6 +175,11 @@ impl State {
             list: None,
             picker: None,
             focus: None,
+            spot: None,
+            version: String::new(),
+            command_line: None,
+            google_client: None,
+            update_save_failed: false,
             waiting: None,
             due: vec![],
             clock: 0.0,
@@ -182,6 +197,11 @@ impl State {
 
     /// Asks for everything the window shows.
     pub fn start(&mut self) {
+        self.tell_settings(None);
+        self.check_sun_place();
+        self.ask("appVersion", [], |s, version, _| {
+            s.version = version.unwrap_or_default();
+        });
         self.load_accounts();
         self.load_feeds();
         self.ask(
@@ -277,6 +297,7 @@ impl State {
         if let Some(colors) = self.sources.colors() {
             self.prefs.colors = colors;
             self.prefs.save();
+            self.tell_calendars();
         }
         self.redraw();
     }
@@ -396,6 +417,10 @@ impl State {
     /// Puts a text on the clipboard. What copies it says so for a moment.
     pub fn copy(&mut self, text: String, tx: &mut Tx) {
         self.tell("copyText", [text.as_str().into()]);
+        self.say_copied(text, tx);
+    }
+
+    pub fn say_copied(&mut self, text: String, tx: &mut Tx) {
         self.copied = Some(text);
         self.after(1500, "copied", |s, _| s.copied = None, tx);
     }
@@ -541,10 +566,10 @@ impl State {
         }
     }
 
-    pub fn change_settings(&mut self, change: impl FnOnce(&mut crate::prefs::Settings)) {
-        change(&mut self.prefs.settings);
-        self.prefs.save();
-        self.redraw();
+    /// The days have other places: the calendar goes back to the first one in view.
+    pub fn unfit(&mut self) {
+        // No calendar has this size. Without one, it would start at the first working hour again.
+        self.fitted = self.fitted.map(|_| (0.0, 0.0));
     }
 
     pub fn show_only(&mut self, id: &str) {
@@ -555,16 +580,14 @@ impl State {
             .filter(|choice| choice.id != id)
             .map(|choice| choice.id.clone())
             .collect();
-        self.prefs.save();
-        self.redraw();
+        self.hidden_changed();
     }
 
     pub fn toggle_calendar(&mut self, id: &str) {
         if !self.prefs.hidden.remove(id) {
             self.prefs.hidden.insert(id.to_owned());
         }
-        self.prefs.save();
-        self.redraw();
+        self.hidden_changed();
     }
 
     /// Shows a day: in its week, month or year, or from it on in the views of a few days.

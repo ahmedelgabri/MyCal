@@ -110,7 +110,7 @@ pub fn view(t: &Theme, chosen: ThemeName, width: f32, across: usize) -> El {
     if noted {
         return group;
     }
-    let (label, note) = (format!("{label}: "), note.to_lowercase());
+    let (label, note) = (format!("{label}:"), format!(" {}", note.to_lowercase()));
     let line = crate::kit::noted(t, &[(&label, true), (&note, false)], width);
     col().gap(8.0).child(group).child(line)
 }

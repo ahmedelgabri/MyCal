@@ -196,6 +196,11 @@ impl Window {
         self.draw();
     }
 
+    /// The first day in view.
+    fn first_day(&self) -> String {
+        self.rt.state.grid.in_view().0.to_string()
+    }
+
     fn start_of(&self, title: &str) -> String {
         let mut events = self.rt.state.grid.events.iter();
         let event = events.find(|event| event.title == title);
@@ -724,4 +729,126 @@ fn the_first_start_welcomes_once() {
     window.rt.update(|s, _| s.load_accounts());
     window.answer("listAccounts", json!({ "accounts": [] }));
     assert!(!window.shows("Good morning"));
+}
+
+#[test]
+fn a_switch_in_settings_is_kept_and_told() {
+    let mut window = Window::new(&json!([]));
+    window.answer("setNotifications", Value::Null);
+    window.press_with(Key::Command(','), COMMAND);
+    window.click("Notifications");
+    window.click("notifications");
+    assert!(!window.rt.state.prefs.settings.notifications);
+    let told = window.answer("setNotifications", Value::Null);
+    assert_eq!(told[0]["enabled"], false);
+}
+
+#[test]
+fn automatic_updates_show_as_on_only_once_they_are_kept() {
+    let mut window = Window::new(&json!([]));
+    window.answer("setAutomaticUpdates", json!(false));
+    window.press_with(Key::Command(','), COMMAND);
+    window.click("checkForUpdates");
+    assert!(!window.rt.state.prefs.settings.check_for_updates);
+    window.refuse("setAutomaticUpdates", "The disk is full.");
+    assert!(!window.rt.state.prefs.settings.check_for_updates);
+    window.click("checkForUpdates");
+    window.answer("setAutomaticUpdates", json!(true));
+    assert!(window.rt.state.prefs.settings.check_for_updates);
+}
+
+#[test]
+fn a_recorded_key_is_taken_from_the_action_that_had_it() {
+    let mut window = Window::new(&json!([]));
+    window.press_with(Key::Command(','), COMMAND);
+    window.click("Shortcuts");
+    window.click("shortcut-Today");
+    window.press(Key::Escape);
+    assert!(window.shows("shortcut-Today"), "Escape closed Settings");
+    window.click("shortcut-Today");
+    window.press(Key::Text("w".into()));
+    window.press(Key::Escape);
+    assert!(!window.shows("shortcut-Today"));
+
+    window.press(Key::Text("j".into()));
+    assert_eq!(window.first_day(), "2026-11-23");
+    window.press(Key::Text("w".into()));
+    assert_eq!(window.first_day(), "2026-11-16");
+}
+
+#[test]
+fn another_first_day_of_the_week_moves_the_days_in_view() {
+    let mut window = Window::new(&json!([]));
+    window.press_with(Key::Command(','), COMMAND);
+    window.click("Calendar");
+    window.click("Sunday");
+    assert_eq!(window.first_day(), "2026-11-15");
+}
+
+#[test]
+fn the_command_menu_goes_to_a_typed_date() {
+    let mut window = Window::new(&json!([]));
+    window.press_with(Key::Command('k'), COMMAND);
+    window.write("2027-03-02");
+    window.press(Key::Enter);
+    assert!(!window.shows("command"));
+    assert_eq!(window.first_day(), "2027-03-01");
+}
+
+#[test]
+fn the_command_menu_lists_the_values_of_a_setting() {
+    let mut window = Window::new(&json!([]));
+    window.press_with(Key::Command('k'), COMMAND);
+    window.write("time format");
+    window.press(Key::Enter);
+    assert!(window.shows("1:00 PM"));
+    window.press(Key::Backspace);
+    assert!(!window.shows("1:00 PM"));
+    window.press(Key::Enter);
+    window.press(Key::Down);
+    window.press(Key::Enter);
+    assert!(!window.rt.state.prefs.settings.use_24_hour);
+    assert!(!window.shows("command"));
+}
+
+#[test]
+fn the_command_menu_shows_the_calendar_of_a_typed_address() {
+    let mut window = Window::new(&json!([]));
+    window.press_with(Key::Command('k'), COMMAND);
+    window.write("zzzz");
+    window.answer("searchEvents", json!([]));
+    while window.asks_for("searchEvents") {
+        window.answer("searchEvents", json!([]));
+    }
+    window.press_with(Key::Command('a'), COMMAND);
+    window.write("ada@studio.example");
+    window.press(Key::Enter);
+    let asked = window.answer("lookUpPerson", Value::Null);
+    assert_eq!(asked[0], "ada@studio.example");
+}
+
+#[test]
+fn a_saved_google_project_goes_on_to_the_sign_in() {
+    let mut window = Window::new(&json!([]));
+    window.press_with(Key::Command(','), COMMAND);
+    window.answer("googleClient", json!({ "source": "none", "clientId": "" }));
+    window.click("Accounts");
+    window.click("google-project");
+    window.answer("googleClient", json!({ "source": "none", "clientId": "" }));
+    window.click("google-id");
+    window.write("id");
+    window.click("google-secret");
+    window.write("secret");
+    window.press(Key::Enter);
+    let saved = window.answer("saveGoogleClient", Value::Null);
+    assert_eq!(saved[0], json!({ "id": "id", "secret": "secret" }));
+
+    assert!(!window.shows("google-project"));
+    while window.asks_for("googleClient") {
+        window.answer(
+            "googleClient",
+            json!({ "source": "saved", "clientId": "id" }),
+        );
+    }
+    assert!(window.asks_for("addAccount"));
 }

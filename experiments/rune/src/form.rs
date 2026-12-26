@@ -19,11 +19,12 @@ use crate::kit::{
 };
 use crate::list::{Entry, Select, select};
 use crate::model::{Contact, Event, Location, Place, is_google, is_icloud};
-use crate::moment::{Go, Moment};
+use crate::moment::Moment;
 use crate::search::{self, Hit, line_height, small};
 use crate::sources::{Choice, by_account};
 use crate::state::State;
-use crate::theme::{Theme, css, parse, pixel};
+use crate::theme::{Theme, css, parse};
+use crate::when;
 
 const WIDTH: f32 = 478.0;
 const SIDE: f32 = 22.0;
@@ -67,13 +68,6 @@ struct Search {
     at: [f32; 4],
 }
 
-/// A part of a date or a time that has the focus.
-struct Spot {
-    field: When,
-    part: usize,
-    digits: u32,
-}
-
 /// The date and time fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum When {
@@ -82,6 +76,9 @@ pub enum When {
     EndDate,
     EndTime,
     Until,
+    /// In Settings.
+    WorkStart,
+    WorkEnd,
 }
 
 impl When {
@@ -92,27 +89,32 @@ impl When {
             Self::EndDate => "End date",
             Self::EndTime => "End time",
             Self::Until => "Repeat until",
+            Self::WorkStart => "Working hours start",
+            Self::WorkEnd => "Working hours end",
         }
     }
 
-    const fn of(self, form: &Form) -> &Moment {
-        match self {
-            Self::StartDate => &form.start_date,
-            Self::StartTime => &form.start_time,
-            Self::EndDate => &form.end_date,
-            Self::EndTime => &form.end_time,
-            Self::Until => &form.until,
-        }
-    }
-
-    const fn of_mut(self, form: &mut Form) -> &mut Moment {
-        match self {
+    /// Where the form has it. The working hours are in no form.
+    const fn of(self, form: &mut Form) -> Option<&mut Moment> {
+        Some(match self {
             Self::StartDate => &mut form.start_date,
             Self::StartTime => &mut form.start_time,
             Self::EndDate => &mut form.end_date,
             Self::EndTime => &mut form.end_time,
             Self::Until => &mut form.until,
-        }
+            Self::WorkStart | Self::WorkEnd => return None,
+        })
+    }
+
+    const fn read(self, form: &Form) -> Option<&Moment> {
+        Some(match self {
+            Self::StartDate => &form.start_date,
+            Self::StartTime => &form.start_time,
+            Self::EndDate => &form.end_date,
+            Self::EndTime => &form.end_time,
+            Self::Until => &form.until,
+            Self::WorkStart | Self::WorkEnd => return None,
+        })
     }
 }
 
@@ -134,7 +136,6 @@ pub struct Draft {
     meet: Option<bool>,
     wrong: Wrong,
     search: Search,
-    spot: Option<Spot>,
     /// The location before the user typed to find a room, which must not replace it.
     location: String,
     save: Save,
@@ -245,17 +246,22 @@ impl Draft {
 }
 
 impl State {
-    /// What a date or time field of the open form says.
+    /// What a date or time field of the open form, or of Settings, says.
     pub fn moment(&self, field: When) -> Option<&Moment> {
         match self.asks.last() {
-            Some(Ask::Event(draft)) => Some(field.of(&draft.form)),
+            Some(Ask::Event(draft)) => field.read(&draft.form),
+            Some(Ask::Settings(opened)) => opened.hour(field),
             _ => None,
         }
     }
 
     pub fn set_moment(&mut self, field: When, moment: Moment) {
-        if let Some(draft) = draft(self) {
-            *field.of_mut(&mut draft.form) = moment;
+        let Some(draft) = draft(self) else {
+            self.set_hour(field, moment);
+            return;
+        };
+        if let Some(place) = field.of(&mut draft.form) {
+            *place = moment;
             if field == When::StartDate {
                 draft.form.start_changed();
             }
@@ -322,7 +328,6 @@ impl State {
             meet: None,
             wrong: Wrong::default(),
             search: Search::default(),
-            spot: None,
             save: Rc::new(save),
         })));
     }
@@ -369,7 +374,7 @@ impl State {
     }
 
     /// Saves the form when nothing is wrong in it.
-    fn save_form(&mut self, tx: &mut Tx) {
+    pub fn save_form(&mut self, tx: &mut Tx) {
         let by_itself = self.prefs.settings.auto_google_meet;
         let Some(draft) = draft(self) else {
             return;
@@ -529,44 +534,8 @@ impl State {
             _ => false,
         }
     }
-
-    /// A key in a part of a date or a time.
-    fn part_key(&mut self, field: When, part: usize, event: &KeyEvent, tx: &mut Tx) -> bool {
-        if event.key == Key::Enter {
-            self.save_form(tx);
-            return true;
-        }
-        let Some(draft) = draft(self) else {
-            return false;
-        };
-        let moment = field.of_mut(&mut draft.form);
-        let last = moment.parts.len() - 1;
-        let mut digits = draft.spot.as_ref().map_or(0, |spot| spot.digits);
-        let Some(go) = moment.press(part, &mut digits, event) else {
-            return false;
-        };
-        if let Some(spot) = &mut draft.spot {
-            spot.digits = digits;
-        }
-        if field == When::StartDate {
-            draft.form.start_changed();
-        }
-        let to = match go {
-            Go::Next if part < last => part + 1,
-            Go::Back if part > 0 => part - 1,
-            _ => return true,
-        };
-        tx.focus(part_key(field, to), false);
-        true
-    }
 }
 
-/// Where the keys go in a date or a time.
-pub fn part_key(field: When, part: usize) -> String {
-    format!("{field:?}-{part}")
-}
-
-/// The height of a line of text in the size of the controls.
 /// One line of the form with what it is about as a picture, which stays at the first control of a taller
 /// line.
 fn lined(t: &Theme, name: &str, sign: Option<&'static Icon>, width: f32, content: El) -> El {
@@ -607,105 +576,12 @@ fn named(t: &Theme, name: &str, content: El) -> El {
         .child(content)
 }
 
-/// The signs that Chromium draws in its date and time fields.
-static DATE_SIGN: Icon = Icon {
-    name: "DATE_SIGN",
-    view: 24.0,
-    body: r#"<path fill="currentColor" d="M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V8h16v13z"/>"#,
-};
-static TIME_SIGN: Icon = Icon {
-    name: "TIME_SIGN",
-    view: 24.0,
-    body: r#"<path fill="currentColor" d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"/><path fill="currentColor" d="M12.5 7H11v6l5.25 3.15.75-1.23-4.5-2.67z"/>"#,
-};
-
-/// A date or a time, in parts that are each typed by themselves.
-fn moment(t: &Theme, draft: &Draft, field: When, width: f32) -> El {
-    let moment = field.of(&draft.form);
-    let spot = draft.spot.as_ref().filter(|spot| spot.field == field);
-    let style = t.font(t.control_text, 400.0);
-    let mut parts = row().h(style.line_height);
-    for at in 0..moment.parts.len() {
-        let before = moment.before(at);
-        if !before.is_empty() {
-            parts = parts.child(words(t, before, t.control_text, 400.0, t.text));
-        }
-        let on = spot.is_some_and(|spot| spot.part == at);
-        let shown = moment.shown(at);
-        let part = el()
-            .key(part_key(field, at))
-            .role("spinbutton")
-            .label(format!(
-                "{} {}, {shown}",
-                moment.parts[at].0.name(),
-                field.name()
-            ))
-            .focusable(true)
-            .focus_on_press()
-            .no_focus_ring()
-            .cursor(Cursor::Default)
-            .px(1.0)
-            .on_press(|_: &mut State, _: &mut Tx| {})
-            .on_focus_change(move |s: &mut State, on, _| {
-                let Some(draft) = self::draft(s) else {
-                    return;
-                };
-                if on {
-                    draft.spot = Some(Spot {
-                        field,
-                        part: at,
-                        digits: 0,
-                    });
-                } else if draft
-                    .spot
-                    .as_ref()
-                    .is_some_and(|spot| (spot.field, spot.part) == (field, at))
-                {
-                    draft.spot = None;
-                }
-            })
-            .on_key(move |s: &mut State, event: &KeyEvent, tx: &mut Tx| {
-                s.part_key(field, at, event, tx)
-            })
-            .child(words(t, shown, t.control_text, 400.0, t.text));
-        parts = parts.child(if on { part.fill(t.selected) } else { part });
-    }
-    let ink = if t.dark {
-        rune::Color::WHITE
-    } else {
-        rune::Color::BLACK
-    };
-    // Chromium fits the one, of 16 by 15, into a square.
-    let (sign, long, size) = if moment.is_date() {
-        let long = css(t.control_text);
-        (&DATE_SIGN, long + 4.0, pixel(long * 15.0 / 16.0))
-    } else {
-        let long = css(t.control_text * 1.05);
-        (&TIME_SIGN, long + 6.0, pixel(long))
-    };
-    let key = format!("{field:?}");
-    let open = from_here(key.clone(), move |s: &mut State, from, _, _| {
-        s.pick_moment(field, from);
-    });
-    let sign = pressable(t, format!("{key}-sign"), "Show the picker", open)
-        // Tab goes over the parts only, which are typed.
-        .focusable(false)
-        .size(long, long)
-        .center()
-        .child(icon(sign, size).color(ink));
+/// A date or a time of the form.
+fn moment(s: &State, t: &Theme, draft: &Draft, field: When, width: f32) -> El {
     let ends = matches!(field, When::EndDate | When::EndTime);
     let wrong = ends && draft.wrong.times.is_some();
-    let frame = row()
-        .key(key)
-        .role("group")
-        .label(field.name())
-        .size(width, t.control)
-        .px(8.0)
-        .items_center()
-        .child(parts)
-        .child(el().grow(1.0))
-        .child(sign);
-    framed(t, frame, spot.is_some(), wrong)
+    let shown = field.read(&draft.form);
+    el().children(shown.map(|shown| when::field(s, t, field, shown, width, wrong)))
 }
 
 /// The calendar and the type of the event, over its title.
@@ -774,7 +650,7 @@ pub fn calendar_entry(t: &Theme, choice: &Choice) -> Entry {
 }
 
 /// When the event is: its start, its end, and whether it takes whole days.
-fn times(t: &Theme, draft: &Draft, width: f32) -> El {
+fn times(s: &State, t: &Theme, draft: &Draft, width: f32) -> El {
     let form = &draft.form;
     let declines = draft.kind().declines();
     let whole = form.all_day && !declines;
@@ -782,7 +658,7 @@ fn times(t: &Theme, draft: &Draft, width: f32) -> El {
     let room = if declines { width } else { width - 8.0 - label };
     let fields = if whole {
         let mut days = col().w(room).gap(4.0);
-        days = days.child(moment(t, draft, When::StartDate, room));
+        days = days.child(moment(s, t, draft, When::StartDate, room));
         let last = form.end_date.day().filter(|_| form.more_days > 0);
         if let Some(last) = last {
             let last = last.format("Through %b %-d, %Y").to_string();
@@ -796,8 +672,8 @@ fn times(t: &Theme, draft: &Draft, width: f32) -> El {
         let line = |date, time| {
             row()
                 .gap(8.0)
-                .child(moment(t, draft, date, first))
-                .child(moment(t, draft, time, second))
+                .child(moment(s, t, draft, date, first))
+                .child(moment(s, t, draft, time, second))
         };
         col()
             .gap(8.0)
@@ -973,7 +849,7 @@ fn repeats(s: &State, t: &Theme, draft: &Draft, width: f32) -> Vec<El> {
     let mut ends = row().gap(8.0).child(list);
     if date {
         let list = css(crate::menu::wide(t, ENDS[1].1, t.control_text, 400.0)) + 38.0;
-        ends = ends.child(moment(t, draft, When::Until, width - 8.0 - list));
+        ends = ends.child(moment(s, t, draft, When::Until, width - 8.0 - list));
     }
     if form.ends == Ends::Count {
         let count = typed(
@@ -1086,7 +962,7 @@ fn searched(
     } else {
         &draft.form.location
     };
-    let input = bare_field(t, key, name, edit, hint)
+    let input = bare_field(t, key, name, edit, hint, t.control_text)
         .on_edit_opt(move |s: &mut State| {
             let form = &mut self::draft(s)?.form;
             Some(if guests {
@@ -1342,7 +1218,7 @@ pub fn view(s: &State, t: &Theme, draft: &Draft, key: &str) -> El {
     if kind != FormKind::WorkingLocation {
         lines.push(title(t, draft, inner));
     }
-    lines.push(times(t, draft, width));
+    lines.push(times(s, t, draft, width));
     if kind == FormKind::Event {
         lines.extend(repeats(s, t, draft, width));
         lines.push(location(s, t, draft, width));

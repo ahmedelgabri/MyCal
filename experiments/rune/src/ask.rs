@@ -9,11 +9,14 @@ use crate::blocking::{self, Blocking};
 use crate::editing::Scope;
 use crate::flow::{self, Flow};
 use crate::form::{self, Draft};
+use crate::google_form::{self, GoogleForm};
 use crate::icloud::{self, ICloud};
 use crate::icons;
 use crate::importing::{self, Import};
 use crate::kit::{self, Look, Sheet, button, dialog, pressable, words};
 use crate::menu::Act;
+use crate::palette::{self, Palette};
+use crate::settings_view::{self, Opened};
 use crate::state::State;
 use crate::theme::Theme;
 
@@ -69,6 +72,11 @@ pub enum Ask {
     Import(Box<Import>),
     /// The steps that add an account.
     Flow(Box<Flow>),
+    Settings(Box<Opened>),
+    /// The Google project that MyCal signs in with.
+    Google(Box<GoogleForm>),
+    /// The command menu.
+    Palette(Box<Palette>),
 }
 
 impl Ask {
@@ -78,8 +86,24 @@ impl Ask {
             Self::Text { initial, edit, .. } => edit.text != *initial,
             Self::Event(draft) => draft.dirty(),
             Self::Block(blocking) => blocking.dirty(),
+            Self::Google(form) => form.dirty(),
             _ => false,
         }
+    }
+
+    const fn kind(&self) -> &'static str {
+        match self {
+            Self::Question { .. } => "question",
+            Self::Settings(_) => "settings",
+            Self::Google(_) => "google",
+            Self::Flow(_) => "flow",
+            Self::Palette(_) => "palette",
+            _ => "ask",
+        }
+    }
+
+    pub const fn is_settings(&self) -> bool {
+        matches!(self, Self::Settings(_))
     }
 }
 
@@ -133,7 +157,7 @@ impl State {
                 s.asks.pop();
             });
             // Escape brought it, and the keys go on in it.
-            tx.focus_when_shown(format!("ask-{}-cancel", self.asks.len() - 1), true);
+            tx.focus_when_shown(format!("question-{}-cancel", self.asks.len() - 1), true);
         } else {
             self.dismiss();
         }
@@ -187,7 +211,10 @@ pub fn view(s: &State, t: &Theme) -> Vec<El> {
 }
 
 fn drawn(s: &State, t: &Theme, ask: &Ask, at: usize) -> El {
-    let (key, within) = (&*format!("ask-{at}"), at > 0);
+    // Settings is a dialog by itself, not a form that this one asks about.
+    let within = at > 0 && !s.asks[at - 1].is_settings();
+    // A dialog of another kind is another card, with its own way in and out.
+    let key = &*format!("{}-{at}", ask.kind());
     let close = |s: &mut State, tx: &mut Tx| s.leave(tx);
     match ask {
         Ask::Question {
@@ -301,5 +328,8 @@ fn drawn(s: &State, t: &Theme, ask: &Ask, at: usize) -> El {
         Ask::ICloud(form) => icloud::view(s, t, form, key),
         Ask::Import(import) => importing::view(s, t, import, key),
         Ask::Flow(flow) => flow::view(s, t, flow, key),
+        Ask::Settings(opened) => settings_view::view(s, t, opened, key),
+        Ask::Google(form) => google_form::view(s, t, form, key),
+        Ask::Palette(open) => palette::view(s, t, open, key),
     }
 }

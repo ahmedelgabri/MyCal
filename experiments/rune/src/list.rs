@@ -105,22 +105,30 @@ fn content(t: &Theme, entry: &Entry, ink: Color, hinted: bool, width: f32) -> El
     line.child(label)
 }
 
+const AROUND: f32 = 2.0 * GAP + GAP + SIGN;
+
+impl Select<'_> {
+    pub fn width(&self, t: &Theme) -> f32 {
+        let shown = self.at.and_then(|at| self.entries.get(at));
+        let shown = shown.cloned().unwrap_or_default();
+        if self.fills {
+            self.room
+        } else {
+            (css(content_width(t, &shown, !self.compact)) + AROUND).min(self.room)
+        }
+    }
+}
+
 /// A field that opens a list to pick from.
 pub fn select(
     t: &Theme,
     select: Select,
     change: impl Fn(&mut State, usize, &mut Tx) + 'static,
 ) -> El {
+    let width = select.width(t);
     let shown = select.at.and_then(|at| select.entries.get(at));
     let shown = shown.cloned().unwrap_or_default();
     let hinted = !select.compact;
-    let around = 2.0 * GAP + GAP + SIGN;
-    let own = css(content_width(t, &shown, hinted)) + around;
-    let width = if select.fills {
-        select.room
-    } else {
-        own.min(select.room)
-    };
     let (name, entries): (String, Rc<[Entry]>) = (select.name.into(), select.entries.into());
     let (at, pick): (_, Pick) = (select.at, Rc::new(change));
     let label = format!("{name}, {}", shown.label);
@@ -160,7 +168,7 @@ pub fn select(
     } else {
         framed(t, field, false, false)
     };
-    let room = width - around;
+    let room = width - AROUND;
     field
         .child(content(t, &shown, select.ink, hinted, room))
         .child(el().grow(1.0))

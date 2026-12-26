@@ -8,7 +8,6 @@ use std::rc::Rc;
 use chrono::Timelike;
 use rune::tok::TextStyle;
 use rune::{Align, Color, El, Icon, LoopSpec, TextEdit, Tx, col, el, icon, row, text};
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -22,11 +21,12 @@ use crate::kit::{
 use crate::model::{Account, Accounts, Connected, Events, Feed, FeedPreview, Provider};
 use crate::pickers::Painted;
 use crate::prefs::ThemeName;
+use crate::settings_view::GoogleClient;
 use crate::state::State;
 use crate::theme::{Theme, css, parse, pixel};
 use crate::{dates, icons, setting_rows, sidebar, sky, theme_picker};
 
-const GUIDE: &str = "https://github.com/ahmedelgabri/MyCal/blob/main/docs/GOOGLE.md";
+pub const GUIDE: &str = "https://github.com/ahmedelgabri/MyCal/blob/main/docs/GOOGLE.md";
 /// As in `src/shared/messages.ts`.
 const NO_CALENDAR_ACCESS: &str =
     "MyCal did not get access to your calendars. Sign in again and tick the box for Calendar.";
@@ -101,11 +101,6 @@ pub struct Flow {
     hour: f64,
 }
 
-#[derive(Deserialize)]
-struct Client {
-    source: String,
-}
-
 impl Flow {
     pub fn icloud(&mut self) -> Option<&mut ICloud> {
         match &mut self.step {
@@ -165,6 +160,12 @@ impl State {
             turn: 0,
             hour: f64::from(self.now.hour()) + f64::from(self.now.minute()) / 60.0,
         })));
+    }
+
+    /// Adds a Google account, through the project just saved.
+    pub fn open_flow_at_google(&mut self, tx: &mut Tx) {
+        self.open_flow(false);
+        self.start_google(tx);
     }
 
     fn flow(&mut self) -> Option<&mut Flow> {
@@ -245,7 +246,7 @@ impl State {
         self.flow_ask(
             "googleClient",
             [],
-            |s, client: Result<Client, String>, _| match client {
+            |s, client: Result<GoogleClient, String>, _| match client {
                 Ok(client) => {
                     let known = client.source != "none";
                     if let Some(flow) = s.flow() {
@@ -1271,18 +1272,25 @@ fn link_step(s: &State, t: &Theme, step: &Step, width: f32) -> Shell {
             message.as_str(),
         ),
     };
-    let input = kit::bare_field(t, LINK, "Link to the calendar", address, "webcal://…")
-        .on_edit_opt(|s: &mut State| link(s).map(|(link, _)| link))
-        .on_input_change(|s: &mut State, _: &mut Tx| {
-            if let Some(flow) = s.flow() {
-                flow.turn += 1;
-            }
-            s.link_read(Read::Not);
-        })
-        .on_submit(State::add_link)
-        .h(t.control)
-        .w_full()
-        .px(8.0);
+    let input = kit::bare_field(
+        t,
+        LINK,
+        "Link to the calendar",
+        address,
+        "webcal://…",
+        t.control_text,
+    )
+    .on_edit_opt(|s: &mut State| link(s).map(|(link, _)| link))
+    .on_input_change(|s: &mut State, _: &mut Tx| {
+        if let Some(flow) = s.flow() {
+            flow.turn += 1;
+        }
+        s.link_read(Read::Not);
+    })
+    .on_submit(State::add_link)
+    .h(t.control)
+    .w_full()
+    .px(8.0);
     let input = kit::framed(
         t,
         kit::watched(input, LINK),
@@ -1351,6 +1359,8 @@ fn link_step(s: &State, t: &Theme, step: &Step, width: f32) -> Shell {
 fn few_settings(s: &State, t: &Theme, width: f32) -> Shell {
     let settings = &s.prefs.settings;
     let days = [(1, "Monday"), (0, "Sunday"), (6, "Saturday")];
+    let at = days.iter().position(|(day, _)| *day == settings.week_start);
+    let taken = kit::segmented_width(t, &days, at);
     let start = kit::segmented(
         t,
         "week-start",
@@ -1360,14 +1370,15 @@ fn few_settings(s: &State, t: &Theme, width: f32) -> Shell {
         false,
         |s, day, _| s.change_settings(|settings| settings.week_start = day),
     );
-    // The words of the line are one short name: they need no more room than what is left.
     let rows = [
         setting_rows::switch(
             t,
             width,
             "notify",
-            "Notify me before events",
-            "macOS asks for permission when you turn it on.",
+            (
+                "Notify me before events",
+                "macOS asks for permission when you turn it on.",
+            ),
             settings.notifications,
             |s, on, _| s.change_settings(|settings| settings.notifications = on),
         ),
@@ -1375,12 +1386,14 @@ fn few_settings(s: &State, t: &Theme, width: f32) -> Shell {
             t,
             width,
             "at-login",
-            "Open at login",
-            "MyCal waits in the menu bar, without a window.",
+            (
+                "Open at login",
+                "MyCal waits in the menu bar, without a window.",
+            ),
             settings.open_at_login,
             |s, on, _| s.change_settings(|settings| settings.open_at_login = on),
         ),
-        setting_rows::line(t, width, "Week starts on", "", (start, 220.0)),
+        setting_rows::line(t, width, "Week starts on", "", Some((start, taken))),
     ];
     Shell::new(
         "Almost there",

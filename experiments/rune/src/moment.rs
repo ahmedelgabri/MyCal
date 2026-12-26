@@ -39,6 +39,16 @@ impl Part {
         }
     }
 
+    /// What Chromium keeps room for in a time.
+    pub const fn widest(self) -> &'static str {
+        match self {
+            Self::Hour24 => "23",
+            Self::Hour12 => "12",
+            Self::Minute => "59",
+            _ => "PM",
+        }
+    }
+
     const fn empty(self) -> &'static str {
         match self {
             Self::Day => "dd",
