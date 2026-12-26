@@ -5,7 +5,8 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-const VERSION = /^\d+\.\d+\.\d+(?<next>-next\.\d+)?$/u
+import { appOf } from './app-version.mjs'
+
 const inOrder = new Intl.Collator('en', { numeric: true })
 
 /**
@@ -14,12 +15,12 @@ const inOrder = new Intl.Collator('en', { numeric: true })
  * @returns {{ version: string, previous: string | undefined } | null}
  */
 export function nextRelease(tags, current) {
-  const match = VERSION.exec(current)
-  if (match === null) throw new Error(`Expected a version such as 0.6.0-next.1, got ${current}`)
+  const app = appOf(current)
+  if (app === null) throw new Error(`Expected a version such as 0.6.0-next.1, got ${current}`)
   // A plain version releases nothing, so the code can be on main before the first release.
-  if (match.groups?.next === undefined) return null
+  if (app === 'stable') return null
   const previous = tags
-    .filter((tag) => VERSION.exec(tag.replace(/^v/u, ''))?.groups?.next !== undefined)
+    .filter((tag) => appOf(tag.replace(/^v/u, '')) === 'next')
     .find((tag, _, all) => all.every((other) => inOrder.compare(tag, other) >= 0))
   const order = previous === undefined ? 1 : inOrder.compare(`v${current}`, previous)
   if (order < 0) throw new Error(`Expected a version higher than ${previous}, got ${current}`)

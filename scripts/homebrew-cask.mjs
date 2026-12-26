@@ -4,7 +4,8 @@
 // Usage: node scripts/homebrew-cask.mjs <version> <sha256 of the DMG> <download URL of the DMG>
 import { pathToFileURL } from 'node:url'
 
-const VERSION = /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?<next>-next\.[1-9]\d*)?$/u
+import { appOf } from './app-version.mjs'
+
 const SHA256 = /^[0-9a-f]{64}$/u
 const DOWNLOADS = 'https://github.com/ahmedelgabri/MyCal/releases/download'
 
@@ -21,9 +22,9 @@ const NEXT = {
  * @returns {string} The cask file
  */
 export function cask({ version, sha256, assetUrl }) {
-  const match = VERSION.exec(version)
-  if (match === null) throw new Error(`Invalid cask version: ${version}`)
-  const { token, app, id, data } = match.groups?.next === undefined ? STABLE : NEXT
+  const kind = appOf(version)
+  if (kind === null) throw new Error(`Invalid cask version: ${version}`)
+  const { token, app, id, data } = kind === 'stable' ? STABLE : NEXT
   if (!SHA256.test(sha256)) throw new Error(`Invalid cask sha256: ${sha256}`)
   if (assetUrl !== `${DOWNLOADS}/v${version}/${app.replace(' ', '-')}-${version}-arm64.dmg`)
     throw new Error(`Invalid cask asset URL: ${assetUrl}`)

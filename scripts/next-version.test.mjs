@@ -16,4 +16,6 @@ it('releases nothing for a plain version, and stops a downgrade or a typing mist
   expect(() => nextRelease(['v0.6.0-next.10'], '0.6.0-next.9')).toThrow('higher than v0.6.0-next.10')
   expect(() => nextRelease([], '0.6.0-nxt.1')).toThrow('Expected a version such as')
   expect(() => nextRelease([], '')).toThrow('Expected a version such as')
+  // The cask refuses this one, and it runs after the release is public.
+  expect(() => nextRelease([], '0.6.0-next.0')).toThrow('Expected a version such as')
 })

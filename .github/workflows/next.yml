@@ -40,6 +40,15 @@ jobs:
           # Later steps never push, so the job token is not left in the git config.
           persist-credentials: false
       - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - name: Find pnpm store
+        id: pnpm
+        run: echo "store=$(nix develop --command pnpm store path)" >> "$GITHUB_OUTPUT"
+      - name: Cache pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
       - name: Install dependencies
         run: nix develop --command pnpm install --frozen-lockfile
       # On a pull request too, where it only checks that the version is a possible one.
@@ -55,6 +64,8 @@ jobs:
         run: |
           nix develop --command pnpm exec playwright install webkit
           nix develop --command pnpm test:e2e:tauri
+      - name: Check bundle budget
+        run: nix develop --command pnpm bundle-budget:tauri
       # After the build above, which makes the files that the Rust code includes.
       - name: Rust tests
         run: nix develop --command cargo test --locked --manifest-path src-tauri/Cargo.toml
@@ -160,7 +171,7 @@ jobs:
             curl --fail --silent --show-error --location --retry 3 "$downloads/${file##*/}" | cmp - "$file"
           done
           mkdir tap
-          dmg="MyCal-Next-$VERSION-arm64.dmg"
+          dmg="$(basename dist/*.dmg)"
           node scripts/homebrew-cask.mjs "$VERSION" "$(sha256sum "dist/$dmg" | cut -d' ' -f1)" "$downloads/$dmg" > tap/mycal-next.rb
           cp dist/mycal-next.json tap/
           # Otherwise the Contents API publishes the tap token owner's email.

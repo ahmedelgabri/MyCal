@@ -6,6 +6,8 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
+import { appOf } from './app-version.mjs'
+
 /** @param {string | undefined} text */
 const hasText = (text) => text !== undefined && text !== ''
 
@@ -20,7 +22,7 @@ const SECTIONS = [
  * @returns {string} Markdown. MyCal's own notes leave out the commits with the scope `next`: they change only MyCal Next.
  */
 export function releaseNotes(commits, { repository, previous, current }) {
-  const next = current?.includes('-next.') === true
+  const next = current !== undefined && appOf(current.replace(/^v/u, '')) === 'next'
   const shown = commits.filter(({ message }) => next || !/^[a-z]+\(next\)!?: /u.test(message))
   const entries = shown.map(({ sha, message }) => {
     const subject = (message.split(/\r?\n/u)[0] ?? '').trim()
