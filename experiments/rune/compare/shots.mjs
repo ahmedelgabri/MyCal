@@ -55,7 +55,62 @@ const LONG = [
   event('Holiday', '2026-11-23', '2026-11-24', { busy: false }),
 ]
 
-const EVENTS = withoutMac({ weeks: THREE_WEEKS, kinds: KINDS.map(({ event }) => event), stacks: STACKS, long: [...LONG, ...THREE_WEEKS] })
+/** One event for each thing the details of an event can say. */
+const guest = (name, response, more = {}) => ({ name, email: `${name.split(' ')[0].toLowerCase()}@studio.example`, response, ...more })
+const TOLD = [
+  event('Quarterly planning with the whole product group', '2026-11-16T09:00:00Z', '2026-11-16T10:30:00Z', {
+    response: 'maybe',
+    recurring: true,
+    location: 'Herengracht 182, 1016 BR Amsterdam, the first door on the left',
+    url: 'https://www.google.com/calendar/event?eid=1',
+    guestsCanModify: true,
+    guests: [
+      guest('Lena Visser', 'maybe', { self: true }),
+      guest('Jonas Berg', 'accepted', { organizer: true }),
+      guest('Ada Okafor', 'declined'),
+      guest('Mika', 'pending'),
+      { email: 'a.very.long.address.that.is.cut@client.example', response: 'accepted' },
+      guest('Noor de Vries', 'accepted'),
+    ],
+    description:
+      '<p>Agenda: <a href="https://docs.example/plan">the plan</a> and <b>numbers</b>.</p><ul><li>Budget</li><li>People &amp; places</li></ul><br><br><br>Also see https://studio.example/notes/2026-11.',
+  }),
+  event('Rooms', '2026-11-17T09:00:00Z', '2026-11-17T10:00:00Z', {
+    editable: false,
+    busy: false,
+    location: 'Atlas, Borneo',
+    rooms: [
+      { name: 'Atlas', email: 'atlas@rooms.example', response: 'accepted' },
+      { name: 'Borneo, second floor beside the kitchen and the stairs', email: 'borneo@rooms.example', response: 'declined' },
+      { name: 'Ceres', email: 'ceres@rooms.example', response: 'pending' },
+    ],
+  }),
+  event('Gym', '2026-11-18T09:00:00Z', '2026-11-18T10:00:00Z', {
+    deletable: true,
+    blockOf: { sourceId: 'mac:home', id: 'gym' },
+    blockStopped: 'changed',
+  }),
+  event('Dentist', '2026-11-18T12:00:00Z', '2026-11-18T13:00:00Z', { blockOf: { sourceId: 'mac:family', id: 'dentist' } }),
+  event('Workshop', '2026-11-19T09:00:00Z', '2026-11-19T10:00:00Z', {
+    kind: 'focusTime',
+    location: 'Zoom https://zoom.us/j/12345678901?pwd=x or the office',
+    description: 'Passcode: 4242',
+    blocks: [
+      { sourceId: 'mac:home', id: 'one', mode: 'busy' },
+      { sourceId: 'mac:family', id: 'two', mode: 'busy', stopped: 'changed' },
+    ],
+  }),
+  event('Dinner', '2026-11-19T17:00:00Z', '2026-11-19T19:00:00Z', {
+    sourceId: 'mac:home',
+    response: 'pending',
+    replyable: true,
+    guests: [{ email: 'lena@home.example', response: 'pending', self: true }],
+  }),
+  event('Football', '2026-11-20T17:00:00Z', '2026-11-20T18:30:00Z', { sourceId: 'mac:family', response: 'accepted', editable: false }),
+  event('Retreat in the Ardennes', '2026-11-17', '2026-11-20', { pending: true }),
+]
+
+const EVENTS = withoutMac({ told: TOLD,  weeks: THREE_WEEKS, kinds: KINDS.map(({ event }) => event), stacks: STACKS, long: [...LONG, ...THREE_WEEKS] })
 
 /** What the main process would answer, by request name; every other request answers with nothing. */
 export const answers = (events) => ({
@@ -141,4 +196,13 @@ export const SHOTS = [
   shot('more', { data: 'long', view: 'dayGridMonth', steps: [{ key: 't' }, { click: [208, 546] }] }),
   shot('more-week', { data: 'long', dark: true, settings: { allDayCollapsed: true, theme: 'dial' }, steps: [{ click: [252, 111] }] }),
   shot('details', { steps: [{ click: 'text=Launch planning' }] }),
+  shot('details-guests', { data: 'told', dark: true, steps: [{ click: 'text=Quarterly planning with the whole product group' }, { click: 'button[aria-description]' }] }),
+  shot('details-notes', { data: 'told', settings: { theme: 'pebble' }, steps: [{ click: 'text=Quarterly planning with the whole product group' }] }),
+  shot('details-rooms', { data: 'told', settings: { theme: 'daylight' }, steps: [{ click: 'text=Rooms' }] }),
+  shot('details-block', { data: 'told', dark: true, settings: { theme: 'pebble' }, steps: [{ click: 'text=Gym' }] }),
+  shot('details-held', { data: 'told', steps: [{ click: 'text=Dentist' }] }),
+  shot('details-blocked', { data: 'told', settings: { theme: 'dial' }, steps: [{ click: [590, 290] }] }),
+  shot('details-answer', { data: 'told', dark: true, settings: { theme: 'dial' }, steps: [{ click: 'text=Dinner' }] }),
+  shot('details-elsewhere', { data: 'told', size: [900, 740], steps: [{ click: 'text=Football' }] }),
+  shot('details-days', { data: 'told', dark: true, settings: { theme: 'daylight' }, steps: [{ click: 'text=Retreat in the Ardennes' }] }),
 ]
