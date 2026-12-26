@@ -34,16 +34,19 @@ if (wants('--mycal')) {
   execFileSync(require('electron'), ['--force-color-profile=srgb', join(here, 'reference.cjs'), out], { stdio: 'inherit' })
 }
 
+/** What the menu bar of MyCal sends, as the key that does the same. */
+const MENU_KEYS = { onOpenSettings: ',', onOpenCommandMenu: 'k' }
 /** The steps of a picture as Rune's `--script` has them, with the places that MyCal's window had. */
 const script = (steps) => {
   let next = 0.5
-  return steps.flatMap(({ click, right, hover, down, drag, key, type, x, y }, index) => {
+  return steps.flatMap(({ click, right, hover, down, drag, key, menu, type, wheel, by, x, y }, index) => {
     const t = next
     // Rune types letter by letter.
     next += 0.6 + (type?.length ?? 0) * 0.04
     if (click) return { t, type: 'tap', x, y }
     if (right) return { t, type: 'tap', x, y, button: 'secondary' }
     if (hover) return { t, type: 'move', x, y }
+    if (wheel) return { t, type: 'wheel', x, y, dx: 0, dy: -by }
     if (drag) {
       // In two moves, as MyCal's window had it.
       const from = steps[index - 1]
@@ -51,6 +54,7 @@ const script = (steps) => {
       return [half, { t: t + 0.2, type: 'move', x, y }]
     }
     if (down) return { t, type: 'down', x, y }
+    if (menu) return { t, type: 'key', name: MENU_KEYS[menu], cmd: true }
     return key ? { t, type: 'key', name: key } : { t, type: 'type', text: type }
   })
 }
