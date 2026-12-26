@@ -41,7 +41,7 @@ const script = (steps) =>
     if (click) return { t, type: 'tap', x, y }
     if (right) return { t, type: 'tap', x, y, button: 'secondary' }
     if (hover) return { t, type: 'move', x, y }
-    return key ? { t, type: 'key', name: key } : { t, type: 'text', text: type }
+    return key ? { t, type: 'key', name: key } : { t, type: 'type', text: type }
   })
 
 if (wants('--rune')) {
