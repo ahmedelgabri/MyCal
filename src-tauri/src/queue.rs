@@ -301,8 +301,8 @@ impl Store {
     // Read under the same store lock as the queue. An edit can move a cached
     // event into this view; load its original before applying any edits so an
     // earlier delete can never be undone by looking the original up again.
-    pub fn overlaid(&self, range: Option<Range>) -> Result<Vec<Value>> {
-        let mut events = self.events(None, range)?;
+    pub fn overlaid(&self, sources: &[&str], range: Option<Range>) -> Result<Vec<Value>> {
+        let mut events = self.events(sources, range)?;
         let writes = self.pending()?;
         if writes.is_empty() {
             return Ok(events);
@@ -420,15 +420,15 @@ mod tests {
         db.enqueue(edit.clone())?;
         let range = Range::parse("2026-03-05", "2026-03-06")?;
         assert!(db
-            .overlaid(Some(Range::parse("2026-03-01", "2026-03-02")?))?
+            .overlaid(&[source], Some(Range::parse("2026-03-01", "2026-03-02")?))?
             .is_empty());
-        let moved = db.overlaid(Some(range))?;
+        let moved = db.overlaid(&[source], Some(range))?;
         assert_eq!(moved.len(), 1);
         assert_eq!(moved[0]["pending"], true);
         assert!(moved[0].get("location").is_none());
         db.enqueue(json!({"kind":"delete","sourceId":source,"id":"one","uid":"original","scope":"this","start":"2026-03-05"}))?;
         db.enqueue(edit)?;
-        assert!(db.overlaid(Some(range))?.is_empty());
+        assert!(db.overlaid(&[source], Some(range))?.is_empty());
         Ok(())
     }
 

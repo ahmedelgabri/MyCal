@@ -544,15 +544,17 @@ impl Backend {
     }
 
     pub(super) fn feeds(&self) -> Result<Value> {
-        let db = self.db();
-        let mut stmt =
-            db.0.prepare("SELECT source_id,title,color,secret_url FROM feeds ORDER BY rowid")?;
-        let mut rows = stmt.query([])?;
+        // The Keychain can ask the user a question. The store must not wait for the answer.
+        let rows: Vec<(String, String, Option<String>, String)> = {
+            let db = self.db();
+            let mut stmt =
+                db.0.prepare("SELECT source_id,title,color,secret_url FROM feeds ORDER BY rowid")?;
+            let rows = stmt.query_map([], |row| row.try_into())?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
         let mut feeds = vec![];
-        while let Some(row) = rows.next()? {
-            let id: String = row.get(0)?;
-            let secret: String = row.get(3)?;
-            let mut item = json!({"id":id,"title":row.get::<_,String>(1)?,"host":"link"});
+        for (id, title, color, secret) in rows {
+            let mut item = json!({"id":id,"title":title,"host":"link"});
             match self
                 .feed_cache
                 .url(&id, &secret, || self.profile.secret(false, &secret))
@@ -567,7 +569,7 @@ impl Backend {
                     item["error"] = json!(format!("MyCal cannot read this calendar's link: {e}"))
                 }
             }
-            if let Some(color) = row.get::<_, Option<String>>(2)? {
+            if let Some(color) = color {
                 item["color"] = json!(color)
             }
             feeds.push(item);

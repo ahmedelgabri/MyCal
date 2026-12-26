@@ -209,7 +209,6 @@ impl Backend {
 
     // Manual refresh, CLI --refresh and wake catch up; timers do not retry failed blocks.
     pub(super) async fn refresh(self: &Arc<Self>) -> Result<()> {
-        self.fill_store();
         self.changed();
         let accounts = async {
             // Each provider commits under its own gate. Other calendars
@@ -218,6 +217,8 @@ impl Backend {
                 self.flush_writes(),
                 self.every_calendar(Fetch::Manual, false)
             );
+            // Only now, so that it skips the calendars that were just read in full.
+            self.fill_store();
             refreshed?;
             self.follow(true).await
         };
