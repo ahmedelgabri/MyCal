@@ -133,6 +133,11 @@ function Setup(): JSX.Element {
           </a>
           .
         </p>
+        <p>
+          <a href="/MyCal/storybook/">
+            See MyCal’s design in Storybook <span aria-hidden>↗</span>
+          </a>
+        </p>
       </div>
       <div>
         <h2>Add an account</h2>

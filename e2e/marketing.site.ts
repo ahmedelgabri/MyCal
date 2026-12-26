@@ -133,6 +133,7 @@ test('Get started leads to installation and account guides without JavaScript', 
   const docs = 'https://github.com/ahmedelgabri/MyCal/blob/main/docs'
   await expect(setup.getByRole('link', { name: /Google Calendar/u })).toHaveAttribute('href', `${docs}/GOOGLE.md`)
   await expect(setup.getByRole('link', { name: /iCloud Calendar/u })).toHaveAttribute('href', `${docs}/ICLOUD.md`)
+  await expect(setup.getByRole('link', { name: /Storybook/u })).toHaveAttribute('href', '/MyCal/storybook/')
   await page.close()
 })
 
