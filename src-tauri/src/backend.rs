@@ -9,15 +9,16 @@ mod search;
 mod sync;
 
 use crate::{emit, external, native, show, updates, Service};
+use accounts::account_of;
 use anyhow::{ensure, Context, Result};
 use chrono::{Datelike, Local, Months, Utc};
 use mycal::{
     commands::{self, Request},
     eventkit::Helper,
     google::{self, Google},
-    items, network,
-    profile::{Client, Profile},
-    queue::Pending,
+    items, list, network,
+    profile::{Account, Client, Profile},
+    queue::{self, Pending},
     store::{Snapshot, Store},
     text, time, Range,
 };
@@ -151,6 +152,8 @@ pub struct Backend {
     google: Google,
     clouds: Mutex<HashMap<String, Arc<mycal::icloud::Session>>>,
     revoked: Mutex<HashSet<String>>,
+    // Links that need no block tag, for this launch. An unknown answer never gets in.
+    settled_links: Mutex<HashSet<String>>,
     mac: Helper,
     // Lock order: queue, block pass, link edits, account, calendar.
     // A block pass never needs the queue, nor a new event the block pass.
@@ -237,6 +240,7 @@ impl Backend {
             google,
             clouds: Mutex::default(),
             revoked: Mutex::default(),
+            settled_links: Mutex::default(),
             mac: Helper::new(helper),
             sync: AsyncMutex::default(),
             block_pass: AsyncMutex::default(),

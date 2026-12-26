@@ -218,19 +218,17 @@ fn rows<'a>(doc: &'a Document<'a>) -> Result<Vec<Node<'a, 'a>>> {
 }
 fn privileges(row: Node<'_, '_>) -> HashSet<String> {
     let mut set = HashSet::new();
-    if let Some(node) = prop(row, "current-user-privilege-set")
-        .filter(|p| p.has_tag_name(("DAV:", "current-user-privilege-set")))
-    {
+    if let Some(node) = prop(row, "current-user-privilege-set") {
         for p in node
             .children()
-            .filter(|n| n.has_tag_name(("DAV:", "privilege")))
+            .filter(|n| n.has_tag_name((DAV, "privilege")))
         {
             for right in p.children().filter(Node::is_element) {
                 let tag = right.tag_name();
                 let expected = if tag.name().starts_with("schedule-") {
-                    "urn:ietf:params:xml:ns:caldav"
+                    CALDAV
                 } else {
-                    "DAV:"
+                    DAV
                 };
                 if tag.namespace() == Some(expected) {
                     set.insert(tag.name().into());
@@ -302,20 +300,8 @@ async fn accepted(reply: Response, expected: &[u16]) -> Result<Response> {
 async fn body(response: Response) -> Result<String> {
     capped(response, 24 * 1024 * 1024).await
 }
-async fn capped(mut response: Response, max: usize) -> Result<String> {
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(reqwest::Error::without_url)?
-    {
-        ensure!(
-            bytes.len() + chunk.len() <= max,
-            "iCloud response too large"
-        );
-        bytes.extend_from_slice(&chunk);
-    }
-    Ok(String::from_utf8(bytes)?)
+async fn capped(response: Response, max: usize) -> Result<String> {
+    Ok(String::from_utf8(network::read(response, max).await?)?)
 }
 
 struct Dav {

@@ -1,5 +1,6 @@
 use super::{attendees, body, escape, events_path, google_time, location, normalize, Google};
 use crate::{
+    ics::dated,
     items,
     network::{discard, status, Refusal},
     queue::Pending,
@@ -22,21 +23,6 @@ fn send_updates(fields: &Value, previous: &Value) -> String {
             "all"
         }
     )
-}
-
-fn exdate(start: &str) -> Result<String> {
-    if start.len() == 10 {
-        return Ok(format!(
-            "EXDATE;VALUE=DATE:{}",
-            start.parse::<NaiveDate>()?.format("%Y%m%d")
-        ));
-    }
-    Ok(format!(
-        "EXDATE:{}",
-        DateTime::parse_from_rfc3339(start)?
-            .to_utc()
-            .format("%Y%m%dT%H%M%SZ")
-    ))
 }
 
 fn shifted(t: &Value, seconds: i64) -> Result<Value> {
@@ -90,7 +76,10 @@ fn import_body(event: &Value, keep: bool) -> Result<Value> {
     if let Some(series) = event.get("series") {
         let mut lines = items(&series["lines"]).to_vec();
         for skip in items(&series["skipped"]) {
-            lines.push(json!(exdate(skip.as_str().context("Invalid exclusion")?)?))
+            lines.push(json!(dated(
+                "EXDATE",
+                skip.as_str().context("Invalid exclusion")?
+            )?))
         }
         data["recurrence"] = Value::Array(lines);
     }
@@ -369,7 +358,7 @@ impl Calendar<'_> {
         );
         if let Some(master) = raw["recurringEventId"].as_str() {
             let start = google_time(raw.get("originalStartTime").unwrap_or(&raw["start"]))?;
-            let skipped = json!(exdate(&start)?);
+            let skipped = json!(dated("EXDATE", &start)?);
             if !change.is_null() {
                 let mut data = location(change, true);
                 for key in ["start", "end"] {
@@ -476,7 +465,7 @@ mod tests {
         );
         assert!(data.get("attendees").is_none() && data.get("eventType").is_none());
         assert!(import_body(&event, false)?.get("iCalUID").is_none());
-        assert_eq!(exdate("2026-03-26")?, "EXDATE;VALUE=DATE:20260326");
+        assert_eq!(dated("EXDATE", "2026-03-26")?, "EXDATE;VALUE=DATE:20260326");
         Ok(())
     }
 
@@ -497,7 +486,7 @@ mod tests {
             json!({"dateTime":"2026-03-29T09:00:00","timeZone":"Europe/Berlin"})
         );
         assert_eq!(
-            exdate("2026-03-29T11:00:00+02:00")?,
+            dated("EXDATE", "2026-03-29T11:00:00+02:00")?,
             "EXDATE:20260329T090000Z"
         );
         Ok(())

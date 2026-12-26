@@ -158,12 +158,7 @@ impl Session {
                 let email = attendee
                     .address()
                     .unwrap_or_else(|| attendee.param("EMAIL").to_owned());
-                let response = match attendee.param("PARTSTAT").to_ascii_uppercase().as_str() {
-                    "ACCEPTED" => "accepted",
-                    "DECLINED" => "declined",
-                    "TENTATIVE" => "maybe",
-                    _ => "pending",
-                };
+                let response = attendee.response();
                 let own = self.owned(attendee);
                 if own {
                     replies.push(response);
@@ -197,7 +192,6 @@ impl Session {
                 row["revision"] = json!(etag)
             }
             let changeable = versioned
-                && calendar.master().is_some()
                 && (!meeting
                     || (mine
                         && collection.own

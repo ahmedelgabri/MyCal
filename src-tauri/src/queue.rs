@@ -1,12 +1,19 @@
-use crate::{store::Store, text, Range};
+use crate::{list, store::Store, text, Range};
 use anyhow::{ensure, Result};
 use rusqlite::params;
 use serde_json::{json, Value};
 
 pub fn strings(value: &Value) -> bool {
-    value
-        .as_array()
-        .is_some_and(|list| list.iter().all(Value::is_string))
+    list(value, Value::is_string)
+}
+
+/// The part of a queued write that names the event.
+pub fn target(write: &Value) -> &Value {
+    if write["kind"] == "update" {
+        &write["change"]
+    } else {
+        write
+    }
 }
 
 pub fn basics(data: &Value) -> Result<()> {
@@ -102,11 +109,7 @@ pub struct Pending {
 }
 impl Pending {
     pub fn target(&self) -> &Value {
-        if self.write["kind"] == "update" {
-            &self.write["change"]
-        } else {
-            &self.write
-        }
+        target(&self.write)
     }
     pub fn source(&self) -> &str {
         text(self.target(), "sourceId")

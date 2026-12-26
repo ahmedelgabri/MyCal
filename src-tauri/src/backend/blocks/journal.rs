@@ -79,10 +79,9 @@ impl Backend {
     }
 
     pub(super) fn ensure_not_deleting(&self, key: &Key) -> Result<()> {
-        let uncertain: bool = self.db().0.query_row(
-            "SELECT EXISTS(SELECT 1 FROM block_deletes WHERE source_id=? AND id=? AND json_extract(data,'$.state')='maybe-sent')",
+        let uncertain = self.db().exists(
+            "block_deletes WHERE source_id=? AND id=? AND json_extract(data,'$.state')='maybe-sent'",
             [&key.source_id, &key.id],
-            |r| r.get(0),
         )?;
         ensure!(!uncertain, WAIT);
         Ok(())

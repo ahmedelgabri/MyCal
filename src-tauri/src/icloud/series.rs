@@ -101,10 +101,7 @@ pub(super) fn zone<'a>(
 
 pub(super) fn when(key: &str, value: &str, zone: Option<Clock<'_>>) -> Result<String> {
     if value.len() == 10 {
-        return Ok(format!(
-            "{key};VALUE=DATE:{}",
-            value.parse::<NaiveDate>()?.format("%Y%m%d")
-        ));
+        return ics::dated(key, value);
     }
     let at = DateTime::parse_from_rfc3339(value)?.to_utc();
     if let Some(clock) =
@@ -132,7 +129,7 @@ pub(super) fn when(key: &str, value: &str, zone: Option<Clock<'_>>) -> Result<St
             local.format("%Y%m%dT%H%M%S")
         ))
     } else {
-        Ok(format!("{key}:{}", at.format("%Y%m%dT%H%M%SZ")))
+        ics::dated(key, value)
     }
 }
 

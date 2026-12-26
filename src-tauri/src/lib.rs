@@ -30,6 +30,17 @@ pub fn items(value: &Value) -> &[Value] {
     value.as_array().map(Vec::as_slice).unwrap_or_default()
 }
 
+pub fn list(value: &Value, check: fn(&Value) -> bool) -> bool {
+    value.as_array().is_some_and(|rows| rows.iter().all(check))
+}
+
+pub fn is_reply(value: &Value) -> bool {
+    matches!(
+        value.as_str(),
+        Some("pending" | "accepted" | "declined" | "maybe")
+    )
+}
+
 pub fn digest(value: &str) -> String {
     use std::fmt::Write;
     let mut hex = String::with_capacity(32);
@@ -70,6 +81,9 @@ impl Range {
             "The range is not two times, the first before the second."
         );
         Ok(range)
+    }
+    pub fn covers(self, other: Self) -> bool {
+        self.start <= other.start && self.end >= other.end
     }
     pub fn overlaps(self, event: &Value) -> bool {
         time(text(event, "start")).is_ok_and(|at| at < self.end)

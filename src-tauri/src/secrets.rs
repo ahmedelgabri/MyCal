@@ -1,8 +1,8 @@
+use crate::BUNDLE_ID;
 use aes_gcm::{
     aead::{Aead, AeadCore, OsRng},
     Aes256Gcm, KeyInit, Nonce,
 };
-use crate::BUNDLE_ID;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use security_framework::passwords::{get_generic_password, set_generic_password};
 

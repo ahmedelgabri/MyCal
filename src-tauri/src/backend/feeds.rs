@@ -41,10 +41,7 @@ impl Parsed {
     fn events(&self, id: &str, range: Range) -> Result<Vec<Value>> {
         const PAD: i64 = 45 * 86400000;
         let mut cache = self.window.lock().unwrap();
-        if !cache
-            .as_ref()
-            .is_some_and(|(span, _)| span.start <= range.start && span.end >= range.end)
-        {
+        if !cache.as_ref().is_some_and(|(span, _)| span.covers(range)) {
             let span = Range {
                 start: range.start.saturating_sub(PAD),
                 end: range.end.saturating_add(PAD),
@@ -236,11 +233,7 @@ fn finish_refresh(
     validators: &Mutex<HashMap<String, HeaderMap>>,
     errors: &Mutex<HashMap<String, String>>,
 ) -> Result<(bool, bool)> {
-    if !db.0.query_row(
-        "SELECT EXISTS(SELECT 1 FROM feeds WHERE source_id=? AND secret_url=?)",
-        [id, secret],
-        |row| row.get::<_, bool>(0),
-    )? {
+    if !db.exists("feeds WHERE source_id=? AND secret_url=?", [id, secret])? {
         return Ok((false, false));
     }
     let mut changed = false;
@@ -459,11 +452,7 @@ impl Backend {
                 &self.feed_headers,
                 &self.feed_errors,
             )?;
-            if !db.0.query_row(
-                "SELECT EXISTS(SELECT 1 FROM feeds WHERE source_id=?)",
-                [&id],
-                |row| row.get::<_, bool>(0),
-            )? {
+            if !db.exists("feeds WHERE source_id=?", [&id])? {
                 self.feed_cache.remove(&id);
             }
             any_changed |= changed;
@@ -501,11 +490,7 @@ impl Backend {
                 .calendar(&id, &data)
                 .and_then(|cal| cal.events(&id, range));
             let db = self.db();
-            if !db.0.query_row(
-                "SELECT EXISTS(SELECT 1 FROM feeds WHERE source_id=? AND text=?)",
-                params![id, data],
-                |r| r.get::<_, bool>(0),
-            )? {
+            if !db.exists("feeds WHERE source_id=? AND text=?", [&id, &data])? {
                 self.feed_cache.remove(&id);
                 continue;
             }

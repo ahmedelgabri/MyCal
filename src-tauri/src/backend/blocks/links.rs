@@ -106,22 +106,8 @@ impl Backend {
             if !target.remote() || !Key::from(&link["source"])?.remote() {
                 continue;
             }
-            // Like the Electron app's per-launch settled set, this disappears when the
-            // connection closes. Unknown answers are never added to it.
             let name = link_name(&target);
-            let settled: bool = {
-                let db = self.db();
-                db.0.execute(
-                    "CREATE TEMP TABLE IF NOT EXISTS settled_links (name TEXT PRIMARY KEY)",
-                    [],
-                )?;
-                db.0.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM settled_links WHERE name=?)",
-                    [&name],
-                    |r| r.get(0),
-                )?
-            };
-            if settled {
+            if self.settled_links.lock().unwrap().contains(&name) {
                 continue;
             }
             match self.migrate_one(&link).await {
@@ -135,9 +121,7 @@ impl Backend {
                         .execute("DELETE FROM block_records WHERE name=?", [&name])?;
                 }
                 Ok(false) => {
-                    self.db()
-                        .0
-                        .execute("INSERT OR IGNORE INTO settled_links VALUES(?)", [&name])?;
+                    self.settled_links.lock().unwrap().insert(name);
                 }
                 Err(error) => self.problem(&error.to_string()),
             }

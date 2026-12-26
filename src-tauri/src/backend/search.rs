@@ -329,26 +329,22 @@ impl Backend {
         if due.is_empty() {
             return Ok(());
         }
-        for account in self
-            .profile
-            .accounts()?
-            .into_iter()
-            .filter(|a| a.provider == "google")
-        {
+        for account in self.google_accounts()? {
             let id = &account.id;
             let Some(fetched) = due.get(id) else { continue };
             let result = async {
                 let contacts = self.google.contacts(id).await?;
                 // Revoking access or reconnecting during the fetch supersedes this result.
                 let db = self.db();
-                if db.0.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM contact_access WHERE account_id=? AND fetched_at=?)",
-                    params![id, fetched], |row| row.get::<_, bool>(0),
+                if db.exists(
+                    "contact_access WHERE account_id=? AND fetched_at=?",
+                    params![id, fetched],
                 )? {
                     Self::save_contacts(&db, id, Some(contacts))?;
                 }
-                Ok::<_,anyhow::Error>(())
-            }.await;
+                Ok::<_, anyhow::Error>(())
+            }
+            .await;
             if let Err(error) = result {
                 self.problem(&error.to_string());
             }
@@ -395,11 +391,9 @@ impl Backend {
 
     // Called with the sync lock held; a first lookup may precede the sidebar's list.
     async fn google_sources(&self, account: &str) -> Result<Vec<Value>> {
-        let known = self.db().0.query_row(
-            "SELECT EXISTS(SELECT 1 FROM calendars WHERE account_id=?)",
-            [account],
-            |row| row.get::<_, bool>(0),
-        )?;
+        let known = self
+            .db()
+            .exists("calendars WHERE account_id=?", [account])?;
         if !known {
             let calendars = self.google.calendars(account).await?;
             self.db().save_calendars(account, &calendars)?;
@@ -407,13 +401,14 @@ impl Backend {
         self.sources(account)
     }
 
+    fn google_accounts(&self) -> Result<Vec<Account>> {
+        let mut accounts = self.profile.accounts()?;
+        accounts.retain(|a| a.provider == "google");
+        Ok(accounts)
+    }
+
     async fn person_account(&self, email: &str) -> Result<String> {
-        let accounts: Vec<_> = self
-            .profile
-            .accounts()?
-            .into_iter()
-            .filter(|a| a.provider == "google")
-            .collect();
+        let accounts = self.google_accounts()?;
         ensure!(
             !accounts.iter().any(|a| a.email.to_lowercase() == email),
             invalid(format!("{email} is one of your own calendars."))
@@ -518,12 +513,7 @@ impl Backend {
         let mut seeable = cache.seeable.lock().await;
         // Only account contacts: addresses found on this Mac never leave it.
         let mut found = matching_people(&self.db(), query)?;
-        let accounts: Vec<_> = self
-            .profile
-            .accounts()?
-            .into_iter()
-            .filter(|a| a.provider == "google")
-            .collect();
+        let accounts = self.google_accounts()?;
         let own: HashSet<_> = accounts.iter().map(|a| a.email.to_lowercase()).collect();
         let mut asked = HashSet::new();
         let mut unknown = vec![];
@@ -577,9 +567,8 @@ impl Backend {
             let _guard = self.sync.lock().await;
             ensure!(
                 self.profile
-                    .accounts()?
-                    .iter()
-                    .any(|a| a.id == account && a.provider == "google"),
+                    .account(account)?
+                    .is_some_and(|a| a.provider == "google"),
                 "Unknown account: {account}"
             );
             let calendars = self.google_sources(account).await?;

@@ -113,9 +113,7 @@ impl Backend {
         if let Some(id) = prior {
             let known = self
                 .profile
-                .accounts()?
-                .into_iter()
-                .find(|a| a.id == id)
+                .account(id)?
                 .context("That account is no longer in MyCal.")?;
             ensure!(known.provider == "icloud", "This is not an iCloud account.");
         }
@@ -133,9 +131,8 @@ impl Backend {
             if let Some(id) = prior {
                 ensure!(
                     self.profile
-                        .accounts()?
-                        .iter()
-                        .any(|a| a.id == id && a.provider == "icloud"),
+                        .account(id)?
+                        .is_some_and(|a| a.provider == "icloud"),
                     "That account is no longer in MyCal."
                 )
             }
@@ -164,7 +161,7 @@ impl Backend {
             .as_ref()
             .is_err_and(|e| network::status(e) == Some(401))
         {
-            let id = source.split('/').next().unwrap_or_default();
+            let id = account_of(source);
             self.clouds.lock().unwrap().remove(id);
             if self.revoked.lock().unwrap().insert(id.into()) {
                 self.notify("accounts:changed", Value::Null);
@@ -173,7 +170,7 @@ impl Backend {
     }
 
     pub(super) async fn cloud(&self, source: &str, reload: bool) -> Result<Arc<Session>> {
-        let id = source.split('/').next().context("Unknown account")?;
+        let id = account_of(source);
         if self.revoked.lock().unwrap().contains(id) {
             return Err(network::Refusal(
                 401,
@@ -188,9 +185,8 @@ impl Backend {
         }
         let account = self
             .profile
-            .accounts()?
-            .into_iter()
-            .find(|a| a.id == id && a.provider == "icloud")
+            .account(id)?
+            .filter(|a| a.provider == "icloud")
             .context("Unknown iCloud account")?;
         let password = self.profile.password(id)?;
         let result = Session::connect(&account.email, &password, Some(id), self.fixture()?).await;
@@ -271,7 +267,7 @@ impl Backend {
             return Ok(ordinary(&write["fields"]));
         }
         let update = write["kind"] == "update";
-        let target = if update { &write["change"] } else { &*write };
+        let target = queue::target(write);
         ensure!(icloud::strong(text(target, "revision")), icloud::CHANGED);
         // A missing or stale cache entry rules out queuing, not an online
         // write. Session::perform checks that exact revision and identity.

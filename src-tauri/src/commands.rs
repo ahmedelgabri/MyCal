@@ -1,4 +1,4 @@
-use crate::{digest, COMMAND, text, time, Range};
+use crate::{digest, text, time, Range, COMMAND};
 use anyhow::{bail, ensure, Context, Result};
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, SecondsFormat, TimeZone};
 use regex::Regex;

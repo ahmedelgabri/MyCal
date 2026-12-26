@@ -53,7 +53,7 @@ pub fn client(testing: bool) -> Result<Client> {
     }
     .build()?)
 }
-async fn read(mut response: Response, limit: usize) -> Result<Vec<u8>> {
+pub(crate) async fn read(mut response: Response, limit: usize) -> Result<Vec<u8>> {
     let mut data = Vec::new();
     while let Some(chunk) = response
         .chunk()
