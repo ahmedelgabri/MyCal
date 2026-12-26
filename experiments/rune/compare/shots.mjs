@@ -29,7 +29,33 @@ const accounts = withoutMac([
   },
 ])
 
-const EVENTS = withoutMac({ weeks: THREE_WEEKS, kinds: KINDS.map(({ event }) => event), stacks: STACKS })
+/** Events that go over days, weeks and midnight, and days with more than they have room for. */
+const event = (title, start, end, more = {}) => ({
+  id: `${title}-${start}`,
+  sourceId: 'google:lena/work',
+  title,
+  start,
+  end,
+  allDay: !start.includes('T'),
+  busy: true,
+  recurring: false,
+  editable: true,
+  ...more,
+})
+const LONG = [
+  event('Road trip', '2026-11-13', '2026-11-25'),
+  event('Conference in Lisbon', '2026-11-19', '2026-11-21', { response: 'pending' }),
+  event('On call', '2026-11-17T10:00:00Z', '2026-11-19T10:00:00Z', { sourceId: 'google:lena/offsites' }),
+  event('Night train', '2026-11-28T21:00:00Z', '2026-11-29T06:00:00Z'),
+  event('Home', '2026-11-18', '2026-11-19', { workingLocation: 'home' }),
+  event('Office', '2026-11-24', '2026-11-25', { workingLocation: 'office' }),
+  ...['google:lena/work', 'google:lena/offsites'].map((sourceId) => event('Offsite', '2026-11-26', '2026-11-28', { sourceId, uid: 'offsite' })),
+  event('No longer needed', '2026-11-27', '2026-11-28', { response: 'declined' }),
+  event('Perhaps', '2026-11-25', '2026-11-26', { response: 'maybe' }),
+  event('Holiday', '2026-11-23', '2026-11-24', { busy: false }),
+]
+
+const EVENTS = withoutMac({ weeks: THREE_WEEKS, kinds: KINDS.map(({ event }) => event), stacks: STACKS, long: [...LONG, ...THREE_WEEKS] })
 
 /** What the main process would answer, by request name; every other request answers with nothing. */
 export const answers = (events) => ({
@@ -94,7 +120,16 @@ export const SHOTS = [
     settings: { zoneColumns: [{ zone: 'America/New_York', label: 'NYC' }, { zone: 'local', label: '' }] },
   }),
   shot('day', { view: 'timeGridDay' }),
-  shot('month', { view: 'dayGridMonth' }),
+  // MyCal starts the weeks of its first month view on the weekday of today. Today puts them right.
+  shot('month', { view: 'dayGridMonth', steps: [{ key: 't' }] }),
+  shot('month-long', { data: 'long', view: 'dayGridMonth', dark: true, settings: { theme: 'daylight' }, steps: [{ key: 't' }] }),
+  shot('month-kinds', { data: 'kinds', view: 'dayGridMonth', steps: [{ key: 't' }] }),
+  shot('month-stacks', { data: 'stacks', view: 'dayGridMonth', settings: { theme: 'dial' }, steps: [{ key: 't' }] }),
+  shot('month-narrow', { data: 'long', view: 'dayGridMonth', size: [640, 700], steps: [{ key: 't' }] }),
+  shot('week-long', { data: 'long' }),
+  shot('week-folded', { data: 'long', settings: { allDayCollapsed: true } }),
   shot('year', { view: 'multiMonthYear' }),
+  shot('year-short', { view: 'multiMonthYear', size: [900, 560], dark: true, settings: { theme: 'daylight' } }),
+  shot('year-wide', { view: 'multiMonthYear', size: [1600, 620], settings: { theme: 'dial' } }),
   shot('details', { steps: [{ click: 'text=Launch planning' }] }),
 ]

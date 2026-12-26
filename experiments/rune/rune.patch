@@ -1,0 +1,40 @@
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs b/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs
+index fa42b159..c3577b99 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs
+@@ -447,7 +447,8 @@ fn intern_style(
+         | FontSmoothing::Hinted
+         | FontSmoothing::WindfoilRgb => Some(true),
+         FontSmoothing::DirectWrite | FontSmoothing::ClearType => Some(text.direct_write()),
+-        FontSmoothing::On | FontSmoothing::Off => Some(false),
++        FontSmoothing::On => Some(false),
++        FontSmoothing::Off => Some(true),
+         _ => None,
+     }
+ }
+diff --git a/crates/rune-text-raster/src/atlas/place.rs b/crates/rune-text-raster/src/atlas/place.rs
+index b0dab41c..22bf2e8d 100644
+--- a/crates/rune-text-raster/src/atlas/place.rs
++++ b/crates/rune-text-raster/src/atlas/place.rs
+@@ -41,7 +41,7 @@ impl ResolvedAtlasRun {
+ 
+     /// Whether resting pens snap to Skia quarter pixels (`direct_write || windfoil`).
+     #[inline]
+-    pub fn quarter_pens(&self) -> bool { self.direct_write || self.windfoil }
++    pub fn quarter_pens(&self) -> bool { self.direct_write || self.windfoil || self.smoothing == FontSmoothing::Off }
+ }
+ 
+ impl crate::raster::RasterState {
+diff --git a/crates/rune-text-raster/src/raster/windfoil.rs b/crates/rune-text-raster/src/raster/windfoil.rs
+index 8dbd72ab..a85b37a4 100644
+--- a/crates/rune-text-raster/src/raster/windfoil.rs
++++ b/crates/rune-text-raster/src/raster/windfoil.rs
+@@ -90,7 +90,7 @@ impl RasterState {
+ 
+     /// Whether pens sit on quarter pixels (Skia's) rather than CoreGraphics' steps.
+     pub fn quarter_pens(&mut self, smoothing: FontSmoothing) -> bool {
+-        self.direct_write(smoothing) || smoothing.look().is_some()
++        self.direct_write(smoothing) || smoothing.look().is_some() || smoothing == FontSmoothing::Off
+     }
+ 
+     /// Whether glyphs in this mode sit on whole-pixel pens: a TrueType-hinted outline's
