@@ -106,7 +106,7 @@ function measure() {
   return boxes
 }
 
-async function draw({ name, data, dark, size, steps, stored }) {
+async function draw({ name, data, dark, size, steps, stored, answers: own }) {
   const window = new BrowserWindow({
     show: false,
     width: size[0],
@@ -134,7 +134,7 @@ async function draw({ name, data, dark, size, steps, stored }) {
   if ((await ask('devicePixelRatio')) !== 2) throw new Error('The pictures need a Retina screen')
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] })
   await send('Page.addScriptToEvaluateOnNewDocument', {
-    source: `(${prepare})(${JSON.stringify({ stored, answers: answers[data], now })})`,
+    source: `(${prepare})(${JSON.stringify({ stored, answers: { ...answers[data], ...own }, now })})`,
   })
   await window.loadFile(page)
   await ask('document.fonts.ready.then(() => null)')
