@@ -5,8 +5,6 @@ use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
 pub const OVERLAP_INDENT: f32 = 12.0;
 /// How much of a card shows when another one that starts with it lies over it.
 const SHARED_OVERLAP: f32 = 0.5;
-/// FullCalendar moves events by one of its slots.
-pub const SNAP_MINUTES: i64 = 30;
 
 /// Minutes from the start of the day.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -93,13 +91,6 @@ pub fn on_day(start: NaiveDateTime, end: NaiveDateTime, day: NaiveDate) -> Optio
         .then_some(span)
 }
 
-/// How far a drag of `dx`, `dy` points moves an event: whole days, and minutes in steps.
-pub fn dragged(dx: f32, dy: f32, day_width: f32, hour_height: f32) -> Duration {
-    let days = (dx / day_width).round() as i64;
-    let steps = (dy / hour_height * 60.0 / SNAP_MINUTES as f32).round() as i64;
-    Duration::days(days) + Duration::minutes(steps * SNAP_MINUTES)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,14 +166,5 @@ mod tests {
             })
         );
         assert_eq!(on_day(start, end, day.pred_opt().unwrap()), None);
-    }
-
-    #[test]
-    fn a_drag_moves_by_days_and_half_hours() {
-        assert_eq!(
-            dragged(-210.0, 22.0, 200.0, 48.0),
-            Duration::days(-1) + Duration::minutes(30)
-        );
-        assert_eq!(dragged(40.0, 11.0, 200.0, 48.0), Duration::zero());
     }
 }

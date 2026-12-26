@@ -28,6 +28,7 @@ mod model;
 mod moment;
 mod month;
 mod more;
+mod moving;
 mod pickers;
 mod prefs;
 mod rows;
@@ -68,6 +69,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(pickers::view(s, &t))
         .children(list::view(s, &t))
         .children(toast::view(s, &t))
+        .children(moving::view(s, &t))
         .children(menu::view(s, &t))
 }
 
@@ -166,7 +168,10 @@ fn resized(s: &mut State, rect: [f32; 4], tx: &mut Tx) {
 }
 
 pub fn scrolled(s: &mut State, at: ScrollPos, tx: &mut Tx) {
-    s.more = None;
+    if s.moving.is_none() {
+        s.more = None;
+    }
+    s.scrolled = at.offset;
     if s.details.is_some() {
         s.close_details(tx);
     }
@@ -182,6 +187,12 @@ pub fn scrolled(s: &mut State, at: ScrollPos, tx: &mut Tx) {
         }
         _ => (at.offset[0] / week::Measures::of(s).day).round() as i32,
     };
+    // The days that are drawn stay the same under a drag: the grabbed card is on one of them.
+    if s.moving.is_some() {
+        s.grid.shown = column;
+        tx.instant();
+        return;
+    }
     if s.grid.scrolled_to(column) {
         if s.grid.needs_events() {
             s.load_events();

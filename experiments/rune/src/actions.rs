@@ -70,7 +70,11 @@ impl State {
         args: impl Into<Vec<Value>>,
         then: impl FnOnce(&mut Self, &mut Tx) + Send + 'static,
     ) {
+        self.sending += 1;
+        self.dropped = None;
         self.ask(name, args, |s, answer: Result<Value, String>, tx| {
+            s.sending -= 1;
+            s.behind = false;
             match answer {
                 Ok(answer) => {
                     // Updates and deletes answer warnings about blocks that could not follow.

@@ -101,6 +101,12 @@ pub fn mix(from: Color, to: Color, t: f32) -> Color {
     Color::from_oklab(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t))
 }
 
+/// `color-mix(in srgb, color share, #000)`.
+pub fn darker(color: Color, share: f32) -> Color {
+    let [r, g, b, _] = channels(color).map(|c| (c * share * 255.0).round() as u32);
+    Color::srgb(r << 16 | g << 8 | b)
+}
+
 /// The same hue with another lightness, and at most this chroma. The result may lie outside sRGB:
 /// CSS lets it, and brings it back only after it is mixed with what is under it.
 fn shade(color: Color, lightness: f32, chroma: f32) -> Color {

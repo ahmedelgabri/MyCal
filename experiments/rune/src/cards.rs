@@ -1,8 +1,8 @@
 //! How an event looks: a card in the hours of its day, a bar over whole days, or a line in the month.
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::NaiveDate;
 use rune::tok::TextStyle;
-use rune::{Color, Cursor, El, Pixels, PointerEvent, Shadow, col, el, icon, row, text};
+use rune::{Color, Cursor, El, Pixels, Shadow, col, el, icon, row, text};
 
 use crate::dates;
 use crate::grid::Entry;
@@ -10,8 +10,9 @@ use crate::icons;
 use crate::kit::{cut_text, from_here, shadowed};
 use crate::model::{Event, Kind, Location, Reply, only_guest_declined};
 use crate::more::More;
+use crate::moving::{Grabbed, SLOP, Time, What};
 use crate::state::State;
-use crate::theme::{Theme, channels, mix, parse};
+use crate::theme::{Theme, channels, darker, mix, parse};
 
 /// The width of the stripe that each further copy of an event has on a bar or a line.
 const COPY_STRIPE: f32 = 3.0;
@@ -40,6 +41,51 @@ pub fn stripes(
     Pixels::from_rgba(columns, rows, picture)
 }
 
+/// What a card is in while the pointer drags an event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pose {
+    Rest,
+    /// What a moved event leaves at its old time, and one that gets another end.
+    Ghost(What),
+    /// The event at its new time, and whether the pointer is over it there.
+    Lifted(bool),
+    /// The event with its new end.
+    Resizing(bool),
+    /// An event that is drawn over free time.
+    New,
+}
+
+impl Pose {
+    /// The card at a new time shows its whole title and both times, also past its edges.
+    const fn is_free(self) -> bool {
+        matches!(self, Self::Lifted(_) | Self::Resizing(_) | Self::New)
+    }
+}
+
+/// The size of a card, and what of an event it shows.
+#[derive(Clone, Copy, Debug)]
+pub enum Shape {
+    Timed((f32, f32)),
+    /// A bar this wide. Whether the first and the last day of the event are among its days.
+    Bar(f32, (bool, bool)),
+    Line(f32),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Frame {
+    pub shape: Shape,
+    pub tight: bool,
+}
+
+pub fn card(s: &State, t: &Theme, entry: &Entry, event: &Event, frame: Frame, pose: Pose) -> El {
+    let tight = frame.tight;
+    match frame.shape {
+        Shape::Timed(size) => timed(s, t, entry, event, size, tight, pose),
+        Shape::Bar(width, ends) => bar(s, t, entry, width, tight, ends, pose),
+        Shape::Line(width) => line(s, t, entry, width, tight),
+    }
+}
+
 /// The ground of a card and the color of its text, before the looks of an answer or a kind.
 struct Ink {
     color: Color,
@@ -49,6 +95,15 @@ struct Ink {
     title: Color,
     time: Color,
     bar: Color,
+}
+
+impl Ink {
+    /// The dragged card has no hover of its own: the press holds the pointer.
+    fn is_over(&mut self, over: bool) {
+        if let Some((hover, _)) = self.touched.take().filter(|_| over) {
+            self.ground = hover;
+        }
+    }
 }
 
 pub fn own_color(s: &State, event: &Event) -> Color {
@@ -160,6 +215,7 @@ fn dressed(
     apart: bool,
     copies: &[Color],
     open: bool,
+    pose: Pose,
 ) -> El {
     let r = t.event_radius;
     let mut card = el().size(width, height).radius(r).shadow_outside();
@@ -182,11 +238,22 @@ fn dressed(
             .border(1.0, ink.color.alpha(0.55))
             .border_dash(3.0, 3.0);
     }
-    if open {
+    let edge = ring(1.5, ink.color, false);
+    if matches!(pose, Pose::Lifted(_)) {
+        let dark = darker(ink.color, 0.7);
+        let below = Shadow {
+            y: 14.0,
+            blur: 28.0,
+            ..ring(-8.0, dark, false)
+        };
+        card = shadowed(card, vec![edge, below]);
+    } else if matches!(pose, Pose::Resizing(_)) {
+        card = card.box_shadow(edge);
+    } else if open {
         card = shadowed(
             card,
             vec![
-                ring(1.5, ink.color, false),
+                edge,
                 Shadow {
                     y: 6.0,
                     blur: 16.0,
@@ -345,24 +412,100 @@ fn title(t: &Theme, event: &Event, style: TextStyle, color: Color, room: Room) -
     el().child(words).children(signs)
 }
 
-pub fn timed(
+/// How much of an event stays at its old time while it is dragged, and how far the dragged card leans.
+const GHOST: f32 = 0.38;
+const TILT: f32 = 0.6 * std::f32::consts::PI / 180.0;
+
+/// The time an event will have, over its card or under it.
+fn pill(t: &Theme, words: String, top: f32) -> El {
+    let style = t.numeric(t.lined(11.0, 600.0, 16.5));
+    row()
+        .absolute(0.0, top)
+        .h(18.5)
+        .px(7.0)
+        .pt(1.0)
+        .items_start()
+        .radius(9.0)
+        .fill(t.text)
+        .child(text(words).font(style).color(t.surface).nowrap())
+}
+
+/// The mark at the edge that moves.
+fn grip(color: Color, width: f32, height: f32) -> El {
+    el().absolute(width / 2.0 - 11.0, height - 5.0)
+        .size(22.0, 3.0)
+        .radius(2.0)
+        .fill(color)
+}
+
+/// The card of a new event while the pointer draws it.
+pub fn fresh(s: &State, t: &Theme, time: Time, size: (f32, f32), tight: bool) -> El {
+    let event = Event {
+        title: "New event".into(),
+        busy: true,
+        ..Event::default()
+    };
+    let entry = Entry {
+        event: 0,
+        under: vec![],
+        key: "".into(),
+        start: time.start,
+        end: time.end,
+        days: None,
+        color: t.accent,
+        past: time.end <= s.now,
+    };
+    timed(s, t, &entry, &event, size, tight, Pose::New).inert()
+}
+
+fn timed(
     s: &State,
     t: &Theme,
     entry: &Entry,
     event: &Event,
     (width, height): (f32, f32),
     tight: bool,
+    pose: Pose,
 ) -> El {
-    let ink = ink(s, t, entry, event, true);
+    let mut ink = ink(s, t, entry, event, true);
+    match pose {
+        Pose::Rest => {}
+        // It is under a press as long as it is dragged.
+        Pose::Ghost(_) => ink.ground = ink.touched.map_or(ink.ground, |(_, pressed)| pressed),
+        Pose::New => {
+            let faint = |share: f32| {
+                t.accent
+                    .alpha(t.accent.a * if entry.past { 0.74 } else { share })
+            };
+            (ink.title, ink.time, ink.ground) = (faint(1.0), faint(0.8), t.selected);
+        }
+        Pose::Lifted(over) | Pose::Resizing(over) => ink.is_over(over),
+    }
     let use_24_hour = s.prefs.settings.use_24_hour;
     let (start, end) = (
         dates::time(entry.start, use_24_hour),
         dates::time(entry.end, use_24_hour),
     );
-    let card = dressed(t, event, &ink, (width, height), true, &[], s.is_open(event));
+    let card = if pose == Pose::New {
+        el().size(width, height)
+            .radius(t.event_radius)
+            .fill(ink.ground)
+            .box_shadow(ring(1.5, t.accent, true))
+    } else {
+        dressed(
+            t,
+            event,
+            &ink,
+            (width, height),
+            true,
+            &[],
+            s.is_open(event),
+            pose,
+        )
+    };
     // The room inside the padding decides how much of the text shows.
     let (room, tall) = (width - t.lead - 1.0, height - 2.0);
-    let wide = room >= 86.0;
+    let wide = pose.is_free() || room >= 86.0;
     let inner = (room - 8.0).max(0.0);
     let body = if height < 34.0 {
         let line = row()
@@ -379,21 +522,24 @@ pub fn timed(
             ));
         let line = if wide {
             line.child(
-                text(start)
+                text(start.clone())
                     .font(t.numeric(t.lined(11.0, 400.0, 12.0)))
                     .color(ink.time),
             )
         } else {
             line
         };
+        let inside = el().absolute(1.0, 1.0).size(width - 2.0, tall).child(line);
         // Words without room end at the edge of the card.
-        el().absolute(1.0, 1.0)
-            .size(width - 2.0, tall)
-            .clip_x()
-            .clip_y()
-            .child(line)
+        if pose.is_free() {
+            inside
+        } else {
+            inside.clip_x().clip_y()
+        }
     } else {
-        let lines = if tall < 44.0 {
+        let lines = if pose.is_free() {
+            usize::MAX
+        } else if tall < 44.0 {
             1
         } else if tall < 60.0 {
             2
@@ -410,7 +556,7 @@ pub fn timed(
         let time = if wide {
             format!("{start} – {end}")
         } else {
-            start
+            start.clone()
         };
         let time = text(time)
             .font(t.numeric(t.lined(11.0, 400.0, 14.3)))
@@ -439,20 +585,85 @@ pub fn timed(
         body
     };
     let calendar = s.sources.title_of(&event.source_id);
-    card.child(body)
-        .cursor(Cursor::Pointer)
-        .role("button")
-        .label(format!(
-            "{}, {}, {calendar}",
-            event.title,
-            dates::time(entry.start, use_24_hour)
-        ))
+    let card = card.child(body);
+    let card = match pose {
+        Pose::Rest => card,
+        Pose::Ghost(What::Resize) => card.layer_opacity(GHOST),
+        Pose::Ghost(_) => card.layer_opacity(GHOST * 0.75),
+        Pose::Lifted(_) => card
+            .child(pill(t, format!("{start} – {end}"), -21.5).rotate(TILT))
+            .rotate(-TILT),
+        Pose::Resizing(_) => card.child(grip(ink.color, width, height)).child(pill(
+            t,
+            format!("Ends {end}"),
+            height + 4.0,
+        )),
+        Pose::New => card.child(pill(t, format!("{start} – {end}"), -21.5)),
+    };
+    card.cursor(Cursor::Pointer).role("button").label(format!(
+        "{}, {}, {calendar}",
+        event.title,
+        dates::time(entry.start, use_24_hour)
+    ))
 }
 
-/// Lets the user open an event that is drawn at this place, or its menu.
-pub fn live(s: &State, card: El, event: &Event, place: impl std::fmt::Display) -> El {
+/// An event that is drawn at this place. The user can open it and its menu, and drag it.
+pub fn live(
+    s: &State,
+    t: &Theme,
+    entry: &Entry,
+    event: &Event,
+    frame: Frame,
+    place: impl std::fmt::Display,
+) -> El {
     let (own, menu) = (event.occurrence(), event.occurrence());
     let key = format!("event-{place}-{own}");
+    let dragged = s.is_dragged(event);
+    let card = card(
+        s,
+        t,
+        entry,
+        event,
+        frame,
+        dragged.map_or(Pose::Rest, Pose::Ghost),
+    );
+    let card = match frame.shape {
+        // Whole days keep the room of the event that left, and show nothing in it.
+        Shape::Bar(..) | Shape::Line(_) if dragged.is_some() => card.opacity(0.0),
+        _ => card,
+    };
+    let drag = |card: El, what| {
+        let grabbed = Grabbed {
+            occurrence: event.occurrence(),
+            frame,
+            what,
+        };
+        card.on_drag(move |s: &mut State, drag, tx| s.drag_event(&grabbed, drag, tx))
+            .click_slop(SLOP)
+    };
+    let spans_days = entry.days.is_some() && !event.all_day;
+    let edge = match frame.shape {
+        _ if !event.editable || spans_days => None,
+        Shape::Timed((width, height)) => {
+            let edge = el().absolute(0.0, height - 4.0).size(width, 8.0);
+            Some(edge.cursor(Cursor::ResizeNs))
+        }
+        Shape::Bar(width, (_, true)) => {
+            let edge = el().absolute(width - 4.0, 0.0).size(8.0, 22.0);
+            Some(edge.cursor(Cursor::ResizeEw))
+        }
+        _ => None,
+    };
+    let card = drag(card, What::Move);
+    let press = {
+        let key = key.clone();
+        from_here(key, move |s: &mut State, at, point, tx| {
+            if point.is_none() || !s.was_drag() {
+                s.press_event(&own, at, point, tx);
+            }
+        })
+    };
+    let card = card.children(edge.map(|edge| drag(edge.key("edge"), What::Resize).hit()));
     // The event with its details open is over the others.
     let card = card.paint_order(i16::from(s.is_open(event)));
     let card = if s.is_wanted(event) {
@@ -460,10 +671,8 @@ pub fn live(s: &State, card: El, event: &Event, place: impl std::fmt::Display) -
     } else {
         card
     };
-    card.key(key.as_str())
-        .on_press(from_here(key, move |s, at, point, tx| {
-            s.press_event(&own, at, point, tx)
-        }))
+    card.key(key)
+        .on_press(press)
         .on_secondary_press(move |s: &mut State, at, tx| {
             s.close_details(tx);
             if let Some(event) = s.event(&menu) {
@@ -472,16 +681,16 @@ pub fn live(s: &State, card: El, event: &Event, place: impl std::fmt::Display) -
         })
 }
 
-/// Lets the user add an event in time that has none. `slot` says which time is at this height.
-pub fn free(cell: El, slot: impl Fn(f32) -> (NaiveDateTime, bool) + 'static) -> El {
-    cell.on_secondary_press_local(move |s: &mut State, at: PointerEvent, tx| {
-        s.close_details(tx);
-        let (start, all_day) = slot(at.y);
-        s.open_menu_here(
-            State::empty_menu(start, all_day),
-            (at.window_x, at.window_y),
-        );
-    })
+/// Lets the user add an event in time that has none.
+pub fn free(cell: El) -> El {
+    cell.on_drag(State::drag_free)
+        .click_slop(SLOP)
+        .on_secondary_press(|s: &mut State, at, tx| {
+            s.close_details(tx);
+            if let Some(slot) = s.slot_at([at.x, at.y]) {
+                s.open_menu_here(State::empty_menu(slot.at, slot.all_day), (at.x, at.y));
+            }
+        })
 }
 
 /// How high a bar is with the room under it. Chromium drops a part of a pixel.
@@ -490,18 +699,23 @@ pub const fn bar_line(tight: bool) -> f32 {
 }
 
 /// An event over whole days. `starts` and `ends` say whether its first and its last day are among them.
-pub fn bar(
+fn bar(
     s: &State,
     t: &Theme,
     entry: &Entry,
     width: f32,
     tight: bool,
     (starts, ends): (bool, bool),
+    pose: Pose,
 ) -> El {
     let event = s.grid.event(entry);
     let mut ink = ink(s, t, entry, event, false);
     let mut sign = t.text_2;
-    if entry.past && event.working_location.is_none() {
+    if let Pose::Resizing(over) = pose {
+        ink.is_over(over);
+    }
+    let faded = entry.past && pose == Pose::Rest;
+    if faded && event.working_location.is_none() {
         sign = on_faded(t, sign, ink.ground);
         ink.title = on_faded(t, ink.title, ink.ground);
         ink.bar = on_faded(t, ink.bar, ink.ground);
@@ -531,6 +745,7 @@ pub fn bar(
             false,
             &copies,
             s.is_open(event),
+            pose,
         )
     };
     if !tight {
@@ -605,7 +820,9 @@ pub fn bar(
         .cursor(Cursor::Pointer)
         .role("button")
         .label(format!("{}, all day", event.title));
-    if entry.past {
+    if let Pose::Resizing(_) = pose {
+        card.child(grip(ink.color, width, height))
+    } else if faded {
         card.opacity(FADED)
     } else {
         card
@@ -621,7 +838,7 @@ fn copies(s: &State, entry: &Entry) -> Vec<Color> {
 }
 
 /// An event of the month that takes a part of one day: a dot in its color, the time and the title.
-pub fn line(s: &State, t: &Theme, entry: &Entry, width: f32, tight: bool) -> El {
+fn line(s: &State, t: &Theme, entry: &Entry, width: f32, tight: bool) -> El {
     let event = s.grid.event(entry);
     let color = t.drawable(entry.color);
     let copies = copies(s, entry);

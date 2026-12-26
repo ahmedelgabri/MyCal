@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 
 use crate::api::testing::Recorder;
 use crate::dates;
-use crate::prefs::Prefs;
+use crate::moving::Slot;
+use crate::prefs::{LOCAL_ZONE, Prefs, ZoneColumn};
 use crate::state::{self, Inbox, State};
 
 const FRAME: f64 = 1.0 / 60.0;
@@ -132,6 +133,62 @@ impl Window {
         self.draw();
     }
 
+    /// A place in the window over this half hour, or over this day in the row of whole days.
+    fn spot(&self, slot: Slot) -> (f32, f32) {
+        let [left, top, width, height] = self.rt.state.calendar_place();
+        let mut places = (0..(height / 4.0) as usize)
+            .flat_map(|y| (0..(width / 10.0) as usize).map(move |x| (x, y)))
+            .map(|(x, y)| (left + x as f32 * 10.0, top + y as f32 * 4.0));
+        places
+            .find(|(x, y)| self.rt.state.slot_at([*x, *y]) == Some(slot))
+            .map(|(x, y)| (x + 20.0, y + 4.0))
+            .unwrap_or_else(|| panic!("{slot:?} is not in view"))
+    }
+
+    /// How far down the window the line of this time is.
+    fn top_of(&self, time: NaiveDateTime) -> f32 {
+        let (x, y) = self.spot(Slot {
+            at: time,
+            all_day: false,
+        });
+        let over = |y: f32| {
+            self.rt
+                .state
+                .slot_at([x, y])
+                .is_some_and(|slot| slot.at < time)
+        };
+        (0..)
+            .map(|step| y - step as f32 * 0.5)
+            .find(|y| over(*y))
+            .unwrap_or(y)
+    }
+
+    /// Presses on one place and moves to another, without letting go.
+    fn pull(&mut self, from: (f32, f32), to: (f32, f32)) {
+        self.rt.pointer_move(from.0, from.1);
+        self.rt.pointer_down(from.0, from.1);
+        self.rt.frame(FRAME);
+        for share in [0.5, 1.0] {
+            let along = |from: f32, to: f32| from + (to - from) * share;
+            self.rt
+                .pointer_move(along(from.0, to.0), along(from.1, to.1));
+            self.rt.frame(FRAME);
+        }
+        self.draw();
+    }
+
+    fn drag(&mut self, from: (f32, f32), to: (f32, f32)) {
+        self.pull(from, to);
+        self.rt.pointer_up(to.0, to.1);
+        self.draw();
+    }
+
+    fn start_of(&self, title: &str) -> String {
+        let mut events = self.rt.state.grid.events.iter();
+        let event = events.find(|event| event.title == title);
+        event.map(|event| event.start.clone()).unwrap_or_default()
+    }
+
     fn write(&mut self, text: &str) {
         for letter in text.chars() {
             self.press(Key::Text(letter.to_string()));
@@ -230,4 +287,207 @@ fn an_event_that_ends_before_it_starts_is_not_sent() {
     window.press(Key::Enter);
     let args = window.answer("createEvent", json!(null));
     assert_eq!(args[1]["start"], dates::wire(at(12, 0)));
+}
+
+fn half_hour(hour: u32, minute: u32) -> Slot {
+    Slot {
+        at: at(hour, minute),
+        all_day: false,
+    }
+}
+
+const FRIDAY: fn() -> Slot = || Slot {
+    at: at(0, 0),
+    all_day: true,
+};
+
+fn earlier(days: i64, slot: Slot) -> Slot {
+    Slot {
+        at: slot.at - chrono::Duration::days(days),
+        ..slot
+    }
+}
+
+#[test]
+fn a_drag_over_free_time_makes_an_event_there() {
+    let mut window = Window::new(&json!([]));
+    let (from, to) = (
+        window.spot(half_hour(15, 0)),
+        window.spot(half_hour(13, 30)),
+    );
+    window.drag(from, to);
+    window.write("Paint");
+    window.press_with(Key::Enter, COMMAND);
+    let fields = window.answer("createEvent", json!(null)).remove(1);
+    assert_eq!(
+        (&fields["start"], &fields["end"]),
+        (
+            &json!(dates::wire(at(13, 30))),
+            &json!(dates::wire(at(15, 30)))
+        )
+    );
+}
+
+#[test]
+fn two_clicks_on_free_time_make_an_hour() {
+    let mut window = Window::new(&json!([]));
+    let (x, y) = window.spot(half_hour(14, 0));
+    for _ in 0..2 {
+        assert!(window.rt.state.asks.is_empty());
+        window.rt.pointer_down(x, y);
+        window.rt.frame(FRAME);
+        window.rt.pointer_up(x, y);
+        window.rt.frame(FRAME);
+    }
+    window.draw();
+    window.press_with(Key::Enter, COMMAND);
+    let fields = window.answer("createEvent", json!(null)).remove(1);
+    assert_eq!(
+        (&fields["start"], &fields["end"]),
+        (
+            &json!(dates::wire(at(14, 0))),
+            &json!(dates::wire(at(15, 0)))
+        )
+    );
+}
+
+#[test]
+fn a_dragged_event_moves_by_half_hours_and_stays_there() {
+    let mut window = Window::new(&json!([event("Review", 10, &json!({}))]));
+    let from = window.spot(half_hour(10, 30));
+    let to = window.spot(earlier(2, half_hour(14, 0)));
+    window.drag(from, to);
+    let moved = dates::wire(at(13, 30) - chrono::Duration::days(2));
+    assert_eq!(window.start_of("Review"), moved);
+    // What was read before the change is not shown over it.
+    window.rt.state.load_events();
+    let old = json!({ "events": [event("Review", 10, &json!({}))], "errors": [] });
+    window.answer("events", old);
+    assert_eq!(window.start_of("Review"), moved);
+    let args = window.answer("updateEvent", json!([]));
+    assert_eq!(args[0]["fields"]["start"], moved.as_str());
+    assert_eq!(args[0]["previous"]["start"], dates::wire(at(10, 0)));
+    assert!(window.asks_for("events"));
+}
+
+#[test]
+fn an_event_goes_back_when_the_question_about_it_is_closed() {
+    let mut window = Window::new(&json!([event("Review", 10, &json!({ "recurring": true }))]));
+    let (from, to) = (window.spot(half_hour(10, 0)), window.spot(half_hour(14, 0)));
+    window.drag(from, to);
+    assert_eq!(window.start_of("Review"), dates::wire(at(14, 0)));
+    window.press(Key::Escape);
+    assert_eq!(window.start_of("Review"), dates::wire(at(10, 0)));
+    assert!(!window.asks_for("updateEvent") && !window.rt.state.held());
+}
+
+#[test]
+fn the_lower_edge_moves_the_end() {
+    let mut window = Window::new(&json!([event("Review", 13, &json!({}))]));
+    let (x, _) = window.spot(half_hour(14, 0));
+    // The card ends a point over the line of the hour.
+    let edge = (x, window.top_of(at(14, 0)) - 2.0);
+    let to = window.spot(half_hour(15, 0));
+    window.drag(edge, to);
+    let args = window.answer("updateEvent", json!([]));
+    assert_eq!(args[0]["fields"]["start"], dates::wire(at(13, 0)));
+    assert_eq!(args[0]["fields"]["end"], dates::wire(at(15, 30)));
+}
+
+#[test]
+fn whole_days_and_hours_change_into_each_other() {
+    let day = json!({ "allDay": true, "start": "2026-11-20", "end": "2026-11-22" });
+    let events = json!([event("Review", 13, &json!({})), event("Trip", 0, &day)]);
+    let mut window = Window::new(&events);
+    let (from, to) = (
+        window.spot(half_hour(13, 0)),
+        window.spot(earlier(3, FRIDAY())),
+    );
+    window.drag(from, to);
+    let fields = window.answer("updateEvent", json!([])).remove(0)["fields"].take();
+    assert_eq!(
+        (&fields["allDay"], &fields["start"], &fields["end"]),
+        (&json!(true), &json!("2026-11-17"), &json!("2026-11-18"))
+    );
+    window.answer("events", json!({ "events": events, "errors": [] }));
+    let (from, to) = (window.spot(FRIDAY()), window.spot(half_hour(15, 0)));
+    window.drag(from, to);
+    let fields = window.answer("updateEvent", json!([])).remove(0)["fields"].take();
+    assert_eq!(fields["start"], dates::wire(at(15, 0)));
+    assert_eq!(fields["end"], dates::wire(at(16, 0)));
+}
+
+#[test]
+fn a_drop_that_changes_nothing_sends_nothing() {
+    let long = json!({ "end": dates::wire(at(20, 0) + chrono::Duration::days(2)) });
+    let guest = json!({ "editable": false, "guestsCanModify": true });
+    let mut window = Window::new(&json!([
+        event("Review", 13, &json!({})),
+        event("On call", 9, &long),
+        event("Demo", 16, &guest),
+    ]));
+    let (review, away) = (
+        window.spot(half_hour(13, 0)),
+        window.spot(half_hour(14, 30)),
+    );
+    // Out and back.
+    window.pull(review, away);
+    window.rt.pointer_move(review.0, review.1);
+    window.rt.frame(FRAME);
+    window.rt.pointer_up(review.0, review.1);
+    window.draw();
+    // An event over days, dropped in the hours.
+    let from = window.spot(FRIDAY());
+    window.drag(from, away);
+    // Someone else's event.
+    let from = window.spot(half_hour(16, 0));
+    window.drag(from, away);
+    assert!(window.shows("To move this event for everyone, open it in Google Calendar."));
+    assert!(!window.asks_for("updateEvent"));
+    assert!(window.rt.state.asks.is_empty() && window.rt.state.details.is_none());
+    assert!(!window.rt.state.held());
+}
+
+#[test]
+fn a_press_that_moves_a_little_is_a_click() {
+    let mut window = Window::new(&json!([event("Review", 13, &json!({}))]));
+    let (x, y) = window.spot(half_hour(13, 0));
+    window.drag((x, y), (x + 3.0, y + 2.0));
+    assert!(window.rt.state.details.is_some());
+}
+
+#[test]
+fn the_days_scroll_under_a_drag_at_their_edge() {
+    let mut window = Window::new(&json!([]));
+    let [left, top, width, height] = window.rt.state.calendar_place();
+    let before = window.rt.state.scrolled;
+    let x = left + width / 2.0;
+    window.pull((x, top + height / 2.0), (x, top + height - 10.0));
+    for _ in 0..60 {
+        window.rt.frame(FRAME);
+    }
+    let after = window.rt.state.scrolled;
+    let by = after[1] - before[1];
+    assert!((100.0..300.0).contains(&by), "{by}");
+    assert_eq!(after[0], before[0]);
+}
+
+#[test]
+fn a_time_zone_name_dropped_on_another_takes_its_place() {
+    let mut window = Window::new(&json!([]));
+    let zone = |zone: &str| ZoneColumn {
+        zone: zone.to_owned(),
+        label: String::new(),
+    };
+    let shown = ["Asia/Tokyo", "Europe/Paris", LOCAL_ZONE];
+    let shown = shown.map(zone).to_vec();
+    window
+        .rt
+        .update(|s, _| s.change_settings(|settings| settings.zone_columns = shown));
+    window.draw();
+    let [from, to] = ["zone-0", "zone-2"].map(|key| window.place(key).expect("a zone name"));
+    window.drag(from, to);
+    let columns = &window.rt.state.prefs.settings.zone_columns;
+    let zones: Vec<_> = columns.iter().map(|column| column.zone.as_str()).collect();
+    assert_eq!(zones, ["Europe/Paris", LOCAL_ZONE, "Asia/Tokyo"]);
 }

@@ -126,7 +126,15 @@ impl State {
             // Escape brought it, and the keys go on in it.
             tx.focus_when_shown(format!("ask-{}-cancel", self.asks.len() - 1), true);
         } else {
-            self.asks.pop();
+            self.dismiss();
+        }
+    }
+
+    /// Closes what is on top without an answer: nothing is changed.
+    fn dismiss(&mut self) {
+        self.asks.pop();
+        if self.asks.is_empty() {
+            self.put_back();
         }
     }
 
@@ -157,7 +165,7 @@ fn typed(s: &mut State) -> Option<&mut TextEdit> {
 pub fn cancel(t: &Theme, key: &str) -> El {
     // The button leaves at once; only Escape asks.
     button(t, format!("{key}-cancel"), "Cancel", Look::Plain, |s, _| {
-        s.asks.pop();
+        s.dismiss();
     })
 }
 

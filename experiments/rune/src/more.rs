@@ -3,11 +3,12 @@
 use chrono::NaiveDate;
 use rune::{Color, El, PointerButton, PointerEvent, Shadow, Tx, col, el, icon, row, text};
 
+use crate::cards::{self, Frame, Shape};
 use crate::grid::{Entry, Grid, View};
 use crate::kit::{pressable, shadowed};
 use crate::state::State;
 use crate::theme::Theme;
-use crate::{cards, dates, icons, month, week};
+use crate::{dates, icons, month, week};
 
 const WIDTH: f32 = 220.0;
 /// The room for an event: the list without its two lines and the space beside the events.
@@ -62,15 +63,20 @@ fn head(s: &State, t: &Theme, day: NaiveDate) -> El {
 }
 
 fn event(s: &State, t: &Theme, entry: &Entry, day: NaiveDate) -> El {
+    let listed = |shape| {
+        let frame = Frame {
+            shape,
+            tight: false,
+        };
+        cards::live(s, t, entry, s.grid.event(entry), frame, "more")
+    };
     if s.grid.view == View::Month && !month::is_bar(entry) {
-        let line = cards::line(s, t, entry, ROOM - 4.0, false);
-        let line = cards::live(s, line, s.grid.event(entry), "more");
+        let line = listed(Shape::Line(ROOM - 4.0));
         return el().h(21.0).child(line.absolute(2.0, 0.0));
     }
     let (from, to) = Grid::days_of(entry);
     let ends = (from >= day, to <= dates::add(day, 1));
-    let bar = cards::bar(s, t, entry, ROOM, false, ends);
-    let bar = cards::live(s, bar, s.grid.event(entry), "more");
+    let bar = listed(Shape::Bar(ROOM, ends));
     el().h(cards::bar_line(false)).child(bar.absolute(0.0, 0.0))
 }
 

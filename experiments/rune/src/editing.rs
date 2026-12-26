@@ -1,6 +1,6 @@
 //! The event form: what it holds, and what it says as the backend takes it. As `src/renderer/editing.ts`.
 
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime};
 use rune::TextEdit;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -694,21 +694,6 @@ pub fn repeat_change(mut fields: Fields, current: &Repeats) -> (Fields, bool) {
         fields.repeat = None;
     }
     (fields, !same && *current != Repeats::Never)
-}
-
-/// Moves a timed event by whole days. It keeps its hours on the clock, also over a clock change.
-pub fn by_days(fields: Fields, days: i64) -> Fields {
-    let moved = |time: &str| {
-        dates::local(time).map_or_else(
-            || time.to_owned(),
-            |at| dates::wire(at + Duration::days(days)),
-        )
-    };
-    Fields {
-        start: moved(&fields.start),
-        end: moved(&fields.end),
-        ..fields
-    }
 }
 
 /// A block someone changed so that MyCal leaves it alone: the user deletes it as an event.

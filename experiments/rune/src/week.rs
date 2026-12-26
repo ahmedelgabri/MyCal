@@ -1,16 +1,17 @@
 //! The calendar with hours: one scroll area with every day, its header and hour labels held in place.
 
 use rune::tok::TextStyle;
-use rune::{Color, El, Pixels, col, el, icon, memo, row, text};
+use rune::{Color, Cursor, El, Pixels, col, el, icon, memo, row, text};
 
 use chrono::{NaiveDate, Timelike};
 
-use crate::cards;
+use crate::cards::{self, Frame, Pose, Shape};
 use crate::dates;
 use crate::grid::{self, Entry};
 use crate::icons;
 use crate::kit::{from_here, lit, pressable};
 use crate::layout::{self, Placement, Span};
+use crate::moving::{Slot, Time};
 use crate::prefs::LOCAL_ZONE;
 use crate::rows::{self, Bar, Rows};
 use crate::state::State;
@@ -25,6 +26,11 @@ const ABOVE: f32 = 8.0;
 const EVENT_HEADER: f32 = 40.0;
 /// How far each card of a stack of copies stands in from the card under it.
 const STACK_STEP: f32 = 9.0;
+const ALONE: Placement = Placement {
+    depth: 0,
+    column: 0,
+    columns: 1,
+};
 const ZONE: f32 = 34.0;
 const ZONE_GAP: f32 = 10.0;
 
@@ -70,17 +76,45 @@ impl Measures {
         }
     }
 
+    /// Where a part of a day starts under midnight, and how high it is.
+    fn span(&self, span: Span) -> (f32, f32) {
+        (
+            span.start / 60.0 * self.hour,
+            (span.end - span.start) / 60.0 * self.hour,
+        )
+    }
+
     /// Midnight in the scrolled content.
     fn midnight(&self) -> f32 {
         self.head + ABOVE
     }
 
-    fn height(&self) -> f32 {
+    pub fn height(&self) -> f32 {
         self.midnight() + 24.0 * self.hour
     }
 
     pub fn x(&self, column: i32) -> f32 {
         self.axis + self.start + column as f32 * self.day
+    }
+
+    /// The half hour, or the day of the all-day row, under a point of the calendar.
+    pub fn slot(&self, s: &State, x: f32, y: f32) -> Option<Slot> {
+        if x < self.axis || y < HEAD {
+            return None;
+        }
+        let column = ((x + s.scrolled[0] - self.x(0)) / self.day).floor() as i32;
+        let day = dates::midnight(s.grid.date(column));
+        if y < self.head {
+            return Some(Slot {
+                at: day,
+                all_day: true,
+            });
+        }
+        let halves = ((y + s.scrolled[1] - self.midnight()) / self.hour * 2.0).floor();
+        (0.0..48.0).contains(&halves).then(|| Slot {
+            at: day + chrono::Duration::minutes(halves as i64 * 30),
+            all_day: false,
+        })
     }
 
     /// The scroll position that brings a column to the left edge.
@@ -104,6 +138,7 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
         m.axis.to_bits(),
         s.grid.columns(),
         s.marked(),
+        s.drag_marks(),
     );
     let total = m.x(s.grid.total());
     let days = el()
@@ -117,6 +152,7 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
                 m.hour.to_bits(),
                 m.head.to_bits(),
                 s.marked(),
+                s.drag_marks(),
             );
             memo(format!("day-{column}"), version, || {
                 day_column(s, t, &m, column)
@@ -219,7 +255,7 @@ fn head(s: &State, t: &Theme, m: &Measures, total: f32) -> El {
         let cell = cell
             .child(el().size(line, HEAD - 1.0).fill(t.line))
             .child(day_name(s, t, day, m.day - line).absolute(line, 0.0));
-        let row = cards::free(el(), move |_| (dates::midnight(day), true))
+        let row = cards::free(el())
             .absolute(0.0, HEAD)
             .size(m.day, m.head - HEAD - 1.0)
             .child(el().size(1.0, m.head - HEAD - 1.0).fill(t.line));
@@ -229,7 +265,19 @@ fn head(s: &State, t: &Theme, m: &Measures, total: f32) -> El {
         .fill(t.grid)
         .children(lines)
         .children(days)
+        .children(marked_days(s, t, m))
         .children(all_day_cards(s, t, m))
+}
+
+/// The days of the all-day row that a drag marks.
+fn marked_days(s: &State, t: &Theme, m: &Measures) -> Option<El> {
+    let (from, to) = s.marked_days()?;
+    let (start, end) = (s.grid.column(from), s.grid.column(to));
+    let mark = el()
+        .absolute(m.x(start) + 1.0, HEAD)
+        .size(m.x(end) - m.x(start) - 1.0, m.head - HEAD - 1.0)
+        .fill(t.selected);
+    (start < end).then_some(mark)
 }
 
 pub fn day_name(s: &State, t: &Theme, day: NaiveDate, width: f32) -> El {
@@ -272,6 +320,9 @@ pub fn day_name(s: &State, t: &Theme, day: NaiveDate, width: f32) -> El {
         })
 }
 
+/// The place of the time zone name that the pointer drags.
+struct ZoneAt(usize);
+
 fn zone_names(s: &State, t: &Theme, m: &Measures) -> El {
     let settings = &s.prefs.settings;
     let names = grid::zones(settings, s.narrow()).map(|(index, column)| {
@@ -289,7 +340,22 @@ fn zone_names(s: &State, t: &Theme, m: &Measures) -> El {
             s.open_menu_here(s.zone_menu(index), at);
         });
         pressable(t, key, name.as_str(), open)
-            .help(format!("{zone}. Click to rename or remove."))
+            .help(format!(
+                "{zone}. Drag to reorder, click to rename or remove."
+            ))
+            .drag_payload(ZoneAt(index))
+            .accepts_payload(move |_: &State, from| from.is::<ZoneAt>())
+            .on_payload_drop(move |s: &mut State, from, _, _| {
+                if let Some(ZoneAt(from)) = from.downcast_ref()
+                    && *from != index
+                {
+                    s.change_settings(|settings| {
+                        let column = settings.zone_columns.remove(*from);
+                        settings.zone_columns.insert(index, column);
+                    });
+                }
+            })
+            .cursor(Cursor::Grab)
             .hover_group()
             .min_w(ZONE)
             .h(17.33)
@@ -422,15 +488,7 @@ fn hatch(s: &State, t: &Theme, width: f32, height: f32) -> Pixels {
 fn day_column(s: &State, t: &Theme, m: &Measures, column: i32) -> El {
     let day = s.grid.date(column);
     let height = 24.0 * m.hour;
-    let hour = m.hour;
-    let half_hour = move |y: f32| {
-        let halves = (y / hour * 2.0).floor().clamp(0.0, 47.0) as i64;
-        (
-            dates::midnight(day) + chrono::Duration::minutes(halves * 30),
-            false,
-        )
-    };
-    let mut cell = cards::free(el(), half_hour)
+    let mut cell = cards::free(el())
         .size(m.day, height)
         .role("group")
         .label(day.format("%A %-d %B").to_string());
@@ -466,7 +524,19 @@ fn day_column(s: &State, t: &Theme, m: &Measures, column: i32) -> El {
         }
         cell = cell.child(shade);
     }
-    cell.children(timed_cards(s, t, m, day))
+    let (left, room) = lane(m);
+    let drawn = s.drawn_time().filter(|time| !time.all_day);
+    let drawn = drawn.and_then(|time| Some((time, layout::on_day(time.start, time.end, day)?)));
+    let new = drawn.map(|(time, span)| {
+        let (top, height) = m.span(span);
+        let mark = el().absolute(0.0, top).size(m.day, height).fill(t.selected);
+        let card = cards::fresh(s, t, time, (room, height - 1.0), m.tight);
+        (mark, card.key("new").absolute(left, top).paint_order(5))
+    });
+    let (mark, new) = new.unzip();
+    cell.children(mark)
+        .children(timed_cards(s, t, m, day))
+        .children(new)
 }
 
 /// The room for events in a day column: from its left edge, and how wide.
@@ -479,34 +549,65 @@ fn lane(m: &Measures) -> (f32, f32) {
 }
 
 fn timed_cards(s: &State, t: &Theme, m: &Measures, day: NaiveDate) -> Vec<El> {
-    let (entries, spans): (Vec<&Entry>, Vec<Span>) = s
+    // The dragged event takes room among the others at its new time, and keeps it at the old one.
+    let lifted = s.lifted();
+    let moved = lifted.as_ref().and_then(|lifted| {
+        let span = |time: Time| layout::on_day(time.start, time.end, day);
+        let now = span(lifted.time)?;
+        Some((
+            (&lifted.entry, Some((lifted, now))),
+            span(lifted.came).unwrap_or(now),
+        ))
+    });
+    // One that comes from the whole days has no end yet: it lies over all others.
+    let alone = lifted.as_ref().is_some_and(|lifted| lifted.time.open_ended);
+    let (moved, over) = if alone { (None, moved) } else { (moved, None) };
+    let (entries, spans): (Vec<_>, Vec<Span>) = s
         .grid
         .entries
         .iter()
         .filter(|entry| entry.days.is_none())
-        .filter_map(|entry| Some((entry, layout::on_day(entry.start, entry.end, day)?)))
+        .filter_map(|entry| Some(((entry, None), layout::on_day(entry.start, entry.end, day)?)))
+        .chain(moved)
         .unzip();
     let places = layout::place_overlaps(&spans, EVENT_HEADER / m.hour * 60.0);
-    let mut placed: Vec<(&Entry, Span, Placement)> = entries
+    let mut placed: Vec<((&Entry, _), Span, Placement)> = entries
         .into_iter()
         .zip(spans)
         .zip(places)
         .map(|((entry, span), place)| (entry, span, place))
+        .chain(over.map(|(entry, span)| (entry, span, ALONE)))
         .collect();
     placed.sort_by_key(|(_, _, place)| place.depth * place.columns + place.column);
     let (left, room) = lane(m);
     let mut drawn = vec![];
-    for (entry, span, place) in placed {
+    for ((entry, moved), span, place) in placed {
         let (x, width) = place.across(room);
-        let top = span.start / 60.0 * m.hour;
-        let height = ((span.end - span.start) / 60.0 * m.hour).max(16.0) - 1.0;
+        let (top, height) = m.span(moved.map_or(span, |(_, now)| now));
+        let height = height.max(16.0) - 1.0;
+        if let Some((lifted, _)) = moved {
+            let frame = Frame {
+                shape: Shape::Timed((width, height)),
+                tight: m.tight,
+            };
+            let from = m.x(s.grid.column(day)) + left + x - s.scrolled[0];
+            let over = s.drags_over([from, m.midnight() + top - s.scrolled[1], width, height]);
+            let card = cards::card(s, t, entry, lifted.event, frame, (lifted.pose)(over));
+            let card = card.key("moved").inert();
+            drawn.push(card.absolute(left + x, top).paint_order(6));
+            continue;
+        }
         // The copies stand under the event, each a step less far in, so that the colors of all show.
         let copies = entry.under.iter().rev().chain([&entry.event]).enumerate();
         for (above, event) in copies {
             let shift = above as f32 * STACK_STEP;
             let event = &s.grid.events[*event];
-            let card = cards::timed(s, t, entry, event, (width - shift, height), m.tight);
-            drawn.push(cards::live(s, card, event, day).absolute(left + x + shift, top));
+            let frame = Frame {
+                shape: Shape::Timed((width - shift, height)),
+                tight: m.tight,
+            };
+            let card = cards::live(s, t, entry, event, frame, day);
+            drawn.push(card.absolute(left + x + shift, top));
         }
     }
     drawn
@@ -579,15 +680,22 @@ fn all_day_cards(s: &State, t: &Theme, m: &Measures) -> Vec<El> {
     let first = s.grid.columns().start;
     // The room over the first card, and at the end of each.
     let (over, end) = if m.tight { (1.0, 2.0) } else { (2.0, 3.0) };
-    let cards = all.rows.shown.iter().map(|(piece, top)| {
+    let frame = |days: i32, (starts, ends)| {
         // A part of an event that is cut goes on up to the line of the next day.
+        let width = days as f32 * m.day - if ends { end } else { 1.0 };
+        let frame = Frame {
+            shape: Shape::Bar(width, (starts, ends)),
+            tight: m.tight,
+        };
+        (width, frame)
+    };
+    let cards = all.rows.shown.iter().map(|(piece, top)| {
         let bar = &all.bars[piece.bar];
-        let (starts, ends) = (piece.start == bar.start, piece.end == bar.end);
-        let width = (piece.end - piece.start) as f32 * m.day - if ends { end } else { 1.0 };
+        let days = (piece.end - piece.start) as i32;
+        let (_, frame) = frame(days, (piece.start == bar.start, piece.end == bar.end));
         let entry = all.entries[piece.bar];
         let day = s.grid.date(first + piece.start as i32);
-        let card = cards::bar(s, t, entry, width, m.tight, (starts, ends));
-        cards::live(s, card, s.grid.event(entry), day)
+        cards::live(s, t, entry, s.grid.event(entry), frame, day)
             .absolute(m.x(first + piece.start as i32) + 1.0, HEAD + over + top)
     });
     let links = (0..s.grid.columns().len()).filter_map(|day| {
@@ -599,7 +707,23 @@ fn all_day_cards(s: &State, t: &Theme, m: &Measures) -> Vec<El> {
             cards::more(t, hidden, m.day - 1.0, m.tight, from).absolute(m.x(column) + 1.0, top)
         })
     });
-    cards.chain(links).collect()
+    // An event with another end lies over the others, in the line it was in.
+    let longer = s.longer().map(|(entry, (from, to))| {
+        let (start, end) = (s.grid.column(from), s.grid.column(to));
+        let at = all.entries.iter().position(|other| other.key == entry.key);
+        let mut shown = all.rows.shown.iter();
+        let line = shown.find(|(piece, _)| Some(piece.bar) == at);
+        let top = HEAD + over + line.map_or(0.0, |(_, top)| *top);
+        let (width, frame) = frame(end - start, (true, true));
+        let x = m.x(start) + 1.0;
+        let over = s.drags_over([x - s.scrolled[0], top, width, 22.0]);
+        let event = s.grid.event(&entry);
+        cards::card(s, t, &entry, event, frame, Pose::Resizing(over))
+            .key("moved")
+            .inert()
+            .absolute(x, top)
+    });
+    cards.chain(links).chain(longer).collect()
 }
 
 /// The line of the present time, across every day, with its dot at the left edge of the days.
