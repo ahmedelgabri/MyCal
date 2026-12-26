@@ -204,7 +204,8 @@ fn head(s: &State, t: &Theme, m: &Measures, total: f32) -> El {
     let lines =
         [HEAD - 1.0, m.head - 1.0].map(|y| el().absolute(0.0, y).size(total, 1.0).fill(t.line));
     let days = s.grid.columns().map(|column| {
-        let today = s.grid.date(column) == s.now.date();
+        let day = s.grid.date(column);
+        let today = day == s.now.date();
         let cell = el()
             .key(format!("head-{column}"))
             .absolute(m.x(column), 0.0)
@@ -213,8 +214,8 @@ fn head(s: &State, t: &Theme, m: &Measures, total: f32) -> El {
         let line = if m.tight { 0.0 } else { 1.0 };
         let cell = cell
             .child(el().size(line, HEAD - 1.0).fill(t.line))
-            .child(day_name(s, t, column, m.day - line).absolute(line, 0.0));
-        let row = el()
+            .child(day_name(s, t, day, m.day - line).absolute(line, 0.0));
+        let row = cards::free(el(), move |_| (dates::midnight(day), true))
             .absolute(0.0, HEAD)
             .size(m.day, m.head - HEAD - 1.0)
             .child(el().size(1.0, m.head - HEAD - 1.0).fill(t.line));
@@ -227,8 +228,7 @@ fn head(s: &State, t: &Theme, m: &Measures, total: f32) -> El {
         .children(all_day_cards(s, t, m))
 }
 
-fn day_name(s: &State, t: &Theme, column: i32, width: f32) -> El {
-    let day = s.grid.date(column);
+pub fn day_name(s: &State, t: &Theme, day: NaiveDate, width: f32) -> El {
     let today = day == s.now.date();
     let style = if today {
         TextStyle {
@@ -398,7 +398,15 @@ fn hatch(s: &State, t: &Theme, width: f32, height: f32) -> Pixels {
 fn day_column(s: &State, t: &Theme, m: &Measures, column: i32) -> El {
     let day = s.grid.date(column);
     let height = 24.0 * m.hour;
-    let mut cell = el()
+    let hour = m.hour;
+    let half_hour = move |y: f32| {
+        let halves = (y / hour * 2.0).floor().clamp(0.0, 47.0) as i64;
+        (
+            dates::midnight(day) + chrono::Duration::minutes(halves * 30),
+            false,
+        )
+    };
+    let mut cell = cards::free(el(), half_hour)
         .size(m.day, height)
         .role("group")
         .label(day.format("%A %-d %B").to_string());
@@ -473,10 +481,8 @@ fn timed_cards(s: &State, t: &Theme, m: &Measures, day: NaiveDate) -> Vec<El> {
         for (above, event) in copies {
             let shift = above as f32 * STACK_STEP;
             let event = &s.grid.events[*event];
-            drawn.push(
-                cards::timed(s, t, entry, event, (width - shift, height), m.tight)
-                    .absolute(left + x + shift, top),
-            );
+            let card = cards::timed(s, t, entry, event, (width - shift, height), m.tight);
+            drawn.push(cards::live(card, event, day).absolute(left + x + shift, top));
         }
     }
     drawn
@@ -554,15 +560,18 @@ fn all_day_cards(s: &State, t: &Theme, m: &Measures) -> Vec<El> {
         let bar = &all.bars[piece.bar];
         let (starts, ends) = (piece.start == bar.start, piece.end == bar.end);
         let width = (piece.end - piece.start) as f32 * m.day - if ends { end } else { 1.0 };
-        cards::bar(s, t, all.entries[piece.bar], width, m.tight, (starts, ends))
+        let entry = all.entries[piece.bar];
+        let card = cards::bar(s, t, entry, width, m.tight, (starts, ends));
+        cards::live(card, s.grid.event(entry), piece.start)
             .absolute(m.x(first + piece.start as i32) + 1.0, HEAD + over + top)
     });
     let links = (0..s.grid.columns().len()).filter_map(|day| {
         let hidden = all.rows.hidden_on(day);
         let top = HEAD + over + all.rows.bottom(&all.bars, day);
         (hidden > 0).then(|| {
-            cards::more(t, hidden, m.day - 1.0, m.tight)
-                .absolute(m.x(first + day as i32) + 1.0, top)
+            let column = first + day as i32;
+            let from = (s.grid.date(column), 1.0, top + 1.0);
+            cards::more(t, hidden, m.day - 1.0, m.tight, from).absolute(m.x(column) + 1.0, top)
         })
     });
     cards.chain(links).collect()

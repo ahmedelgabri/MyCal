@@ -1,13 +1,15 @@
 //! How an event looks: a card in the hours of its day, a bar over whole days, or a line in the month.
 
+use chrono::{NaiveDate, NaiveDateTime};
 use rune::tok::TextStyle;
-use rune::{Color, Cursor, El, Pixels, Shadow, col, el, icon, row, text};
+use rune::{Color, Cursor, El, Pixels, PointerEvent, Shadow, col, el, icon, row, text};
 
 use crate::dates;
 use crate::grid::Entry;
 use crate::icons;
-use crate::kit::cut_text;
+use crate::kit::{cut_text, from_here};
 use crate::model::{Event, Kind, Location, Reply, only_guest_declined};
+use crate::more::More;
 use crate::state::State;
 use crate::theme::{Theme, channels, mix, parse};
 
@@ -42,6 +44,8 @@ pub fn stripes(
 struct Ink {
     color: Color,
     ground: Color,
+    /// The ground under the pointer, and under a press. Without a fill of its own a card keeps its ground.
+    touched: Option<(Color, Color)>,
     title: Color,
     time: Color,
     bar: Color,
@@ -81,6 +85,7 @@ fn ink(s: &State, t: &Theme, entry: &Entry, event: &Event, solid: bool) -> Ink {
     Ink {
         color,
         ground,
+        touched: (!hollow && !faint).then(|| (mix(base, color, 0.35), mix(base, color, 0.4))),
         title: text.alpha(text.a * if faint { 0.74 } else { 1.0 }),
         time: text.alpha(text.a * if faint { 0.74 } else { 0.8 }),
         bar: color.alpha(bar),
@@ -164,6 +169,9 @@ fn dressed(
             .child(el().size(width, height).pixels(&stripes))
     };
     card = card.fill(ink.ground);
+    if let Some((hover, press)) = ink.touched {
+        card = card.hover_fill(hover).press_fill(press);
+    }
     let declined = event.response == Some(Reply::Declined);
     if declined {
         card = card
@@ -426,6 +434,34 @@ pub fn timed(
         ))
 }
 
+/// Lets the user open an event that is drawn at this place, or its menu.
+pub fn live(card: El, event: &Event, place: impl std::fmt::Display) -> El {
+    let (own, menu) = (event.occurrence(), event.occurrence());
+    let key = format!("event-{place}-{own}");
+    card.key(key.as_str())
+        .on_press(from_here(key, move |s, at, point, tx| {
+            s.press_event(&own, at, point, tx)
+        }))
+        .on_secondary_press(move |s: &mut State, at, tx| {
+            s.close_details(tx);
+            if let Some(event) = s.event(&menu) {
+                s.open_menu_here(s.event_menu(event), (at.x, at.y));
+            }
+        })
+}
+
+/// Lets the user add an event in time that has none. `slot` says which time is at this height.
+pub fn free(cell: El, slot: impl Fn(f32) -> (NaiveDateTime, bool) + 'static) -> El {
+    cell.on_secondary_press_local(move |s: &mut State, at: PointerEvent, tx| {
+        s.close_details(tx);
+        let (start, all_day) = slot(at.y);
+        s.open_menu_here(
+            State::empty_menu(start, all_day),
+            (at.window_x, at.window_y),
+        );
+    })
+}
+
 /// How high a bar is with the room under it. Chromium drops a part of a pixel.
 pub const fn bar_line(tight: bool) -> f32 {
     if tight { 17.0 } else { 22.984_375 }
@@ -442,7 +478,9 @@ pub fn bar(
 ) -> El {
     let event = s.grid.event(entry);
     let mut ink = ink(s, t, entry, event, false);
+    let mut sign = t.text_2;
     if entry.past && event.working_location.is_none() {
+        sign = on_faded(t, sign, ink.ground);
         ink.title = on_faded(t, ink.title, ink.ground);
         ink.bar = on_faded(t, ink.bar, ink.ground);
     }
@@ -467,9 +505,9 @@ pub fn bar(
     };
     if !tight {
         // An arrow where the event goes on in the week before or after.
-        let arrow = |sign, x| {
-            icon(sign, 12.0)
-                .color(t.text_2)
+        let arrow = |shape, x| {
+            icon(shape, 12.0)
+                .color(sign)
                 .absolute(x - 6.0, height / 2.0 - 6.0)
         };
         if !starts {
@@ -621,8 +659,15 @@ pub const fn more_height(tight: bool) -> f32 {
     if tight { 18.0 } else { 24.0 }
 }
 
-/// The link under the events of a day that has more, for a day `width` points wide.
-pub fn more(t: &Theme, count: usize, width: f32, tight: bool) -> El {
+/// The link under the events of a day that has more, for a day `width` points wide. The list of the day
+/// opens from the corner of its cell, which is this far left of the link and over it.
+pub fn more(
+    t: &Theme,
+    count: usize,
+    width: f32,
+    tight: bool,
+    (day, left, over): (NaiveDate, f32, f32),
+) -> El {
     let words = |size, line| {
         text(format!("{count} more"))
             .font(t.lined(size, 400.0, line))
@@ -643,9 +688,14 @@ pub fn more(t: &Theme, count: usize, width: f32, tight: bool) -> El {
             .child(words(12.0, 16.0))
             .ml(2.0)
     };
-    el().child(
+    let key = format!("more-{day}");
+    let open = from_here(key.clone(), move |s, [x, y, ..], _, _| {
+        s.more = Some(More::new(day, (x - left, y - over)));
+    });
+    el().key(key).child(
         link.radius(4.0)
             .hover(t.hover)
+            .on_press(open)
             .cursor(Cursor::Pointer)
             .role("button"),
     )

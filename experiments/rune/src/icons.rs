@@ -39,7 +39,7 @@ icons! {
     REPEAT = "M3 7a4 4 0 0 1 4-3h5l-2-2M13 9a4 4 0 0 1-4 3H4l2 2";
     AWAY = "M9.5 2.5h3v11h-3M6.5 5.5 9 8l-2.5 2.5M9 8H3";
     FOCUS = "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0M6.2 8a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0";
-    OFFICE = "M3 13.5V3h7v10.5M10 6.5h3v7M5 5h1M7.5 5h1M5 7.5h1M7.5 7.5h1M5 10h1M7.5 10h1M2 13.5h12";
+    OFFICE = "M3.5 2.5h9v11h-9zM6 5.5h1M9 5.5h1M6 8h1M9 8h1M7 13.5v-2.5h2v2.5";
     HOME = "M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5";
     LINK = "M7 9a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8M9 7a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8";
     BELL = "M4 11V7.5a4 4 0 0 1 8 0V11l1.2 1.5H2.8zM6.5 14h3";
@@ -77,11 +77,20 @@ thin! {
     FOLD, "1.6" = r#"<path d="M3.5 6 8 10.5 12.5 6"/>"#;
     UNFOLD, "1.6" = r#"<path d="M6 3.5 10.5 8 6 12.5"/>"#;
     CHECK, "1.714" = r#"<path stroke-linecap="butt" stroke-linejoin="miter" d="M4.969 7.463 6.788 9.281 11.031 5.039"/>"#;
+    PICKED, "2" = r#"<path d="m3.5 8.5 3 3 6-7"/>"#;
+    PICKED_COLOR, "2.2" = r#"<path d="m3.5 8.5 3 3 6-7"/>"#;
     AT_OFFICE, "1.4" = r#"<path d="M3 13.5V3h7v10.5M10 6.5h3v7M5 5h1M7.5 5h1M5 7.5h1M7.5 7.5h1M5 10h1M7.5 10h1M2 13.5h12"/>"#;
     AT_HOME, "1.4" = r#"<path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h3V9.5h2V13h3V6.5"/>"#;
     DECLINED, "2.2" = r#"<path d="m4 4 8 8M12 4l-8 8"/>"#;
     ADD, "1.6" = r#"<path d="M8 3v10M3 8h10"/>"#;
 }
+
+/// The cross that closes the list of a day: FullCalendar's outline, which MyCal draws as a line.
+pub static DISMISS: Icon = Icon {
+    name: "DISMISS",
+    view: 20.0,
+    body: r#"<path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M4.08859 4.21569L4.14645 4.14645C4.32001 3.97288 4.58944 3.9536 4.78431 4.08859L4.85355 4.14645L10 9.293L15.1464 4.14645C15.32 3.97288 15.5894 3.9536 15.7843 4.08859L15.8536 4.14645C16.0271 4.32001 16.0464 4.58944 15.9114 4.78431L15.8536 4.85355L10.707 10L15.8536 15.1464C16.0271 15.32 16.0464 15.5894 15.9114 15.7843L15.8536 15.8536C15.68 16.0271 15.4106 16.0464 15.2157 15.9114L15.1464 15.8536L10 10.707L4.85355 15.8536C4.67999 16.0271 4.41056 16.0464 4.21569 15.9114L4.14645 15.8536C3.97288 15.68 3.9536 15.4106 4.08859 15.2157L4.14645 15.1464L9.293 10L4.14645 4.85355C3.97288 4.67999 3.9536 4.41056 4.08859 4.21569L4.14645 4.14645L4.08859 4.21569Z"/>"#,
+};
 
 /// An event of the month that began in an earlier week, or goes on in a later one: two sides of a square
 /// of 8 points that stands on its corner, in a box of 12.
