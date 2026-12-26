@@ -33,8 +33,18 @@ pub struct Shortcut {
     pub in_menu: bool,
 }
 
-const fn shortcut(action: Action, label: &'static str, key: &'static str, in_menu: bool) -> Shortcut {
-    Shortcut { action, label, key, in_menu }
+const fn shortcut(
+    action: Action,
+    label: &'static str,
+    key: &'static str,
+    in_menu: bool,
+) -> Shortcut {
+    Shortcut {
+        action,
+        label,
+        key,
+        in_menu,
+    }
 }
 
 pub const SHORTCUTS: [Shortcut; 15] = [
@@ -45,10 +55,20 @@ pub const SHORTCUTS: [Shortcut; 15] = [
     shortcut(Action::WeekView, "Week view", "W", false),
     shortcut(Action::MonthView, "Month view", "M", false),
     shortcut(Action::YearView, "Year view", "Y", false),
-    shortcut(Action::DeleteEvent, "Delete the open event", "Delete", false),
+    shortcut(
+        Action::DeleteEvent,
+        "Delete the open event",
+        "Delete",
+        false,
+    ),
     shortcut(Action::CommandMenu, "Command menu", "Cmd+K", true),
     shortcut(Action::Settings, "Settings", "Cmd+,", true),
-    shortcut(Action::ToggleSidebar, "Hide or show the sidebar", "Cmd+\\", true),
+    shortcut(
+        Action::ToggleSidebar,
+        "Hide or show the sidebar",
+        "Cmd+\\",
+        true,
+    ),
     shortcut(Action::Refresh, "Refresh", "Cmd+R", true),
     shortcut(Action::ZoomIn, "Zoom in", "Cmd+Plus", true),
     shortcut(Action::ZoomOut, "Zoom out", "Cmd+-", true),
@@ -57,8 +77,22 @@ pub const SHORTCUTS: [Shortcut; 15] = [
 
 /// The key of an action: the user's choice, or the default.
 pub fn key_of(action: Action, chosen: &BTreeMap<Action, String>) -> String {
-    let default = SHORTCUTS.iter().find(|s| s.action == action).map_or("", |s| s.key);
-    chosen.get(&action).cloned().unwrap_or_else(|| default.into())
+    let default = SHORTCUTS
+        .iter()
+        .find(|s| s.action == action)
+        .map_or("", |s| s.key);
+    chosen
+        .get(&action)
+        .cloned()
+        .unwrap_or_else(|| default.into())
+}
+
+/// What a button is called in its tooltip, with its key: "Today (T)".
+pub fn hint(label: &str, action: Action, chosen: &BTreeMap<Action, String>) -> String {
+    match key_of(action, chosen) {
+        key if key.is_empty() => label.into(),
+        key => format!("{label} ({})", display(&key)),
+    }
 }
 
 /// The accelerator for a key press, or `None` for a modifier on its own. For punctuation the character
@@ -93,8 +127,17 @@ pub fn pressed(event: &KeyEvent) -> Option<String> {
         _ => return None,
     };
     let mods = event.mods;
-    let held = [(mods.cmd, "Cmd"), (mods.ctrl, "Ctrl"), (mods.alt, "Alt"), (mods.shift && !punctuation, "Shift")];
-    let mut parts: Vec<&str> = held.iter().filter(|(on, _)| *on).map(|(_, name)| *name).collect();
+    let held = [
+        (mods.cmd, "Cmd"),
+        (mods.ctrl, "Ctrl"),
+        (mods.alt, "Alt"),
+        (mods.shift && !punctuation, "Shift"),
+    ];
+    let mut parts: Vec<&str> = held
+        .iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, name)| *name)
+        .collect();
     parts.push(&key);
     Some(parts.join("+"))
 }
@@ -137,13 +180,22 @@ mod tests {
     #[test]
     fn a_key_press_reads_as_the_settings_write_it() {
         let press = |key, mods| pressed(&KeyEvent { key, mods }).unwrap();
-        let cmd = Mods { cmd: true, ..Mods::NONE };
-        let shift = Mods { shift: true, ..Mods::NONE };
+        let cmd = Mods {
+            cmd: true,
+            ..Mods::NONE
+        };
+        let shift = Mods {
+            shift: true,
+            ..Mods::NONE
+        };
         assert_eq!(press(Key::Text("t".into()), Mods::NONE), "T");
         assert_eq!(press(Key::Text("T".into()), shift), "Shift+T");
         assert_eq!(press(Key::Text("?".into()), shift), "?");
         assert_eq!(press(Key::Command('k'), cmd), "Cmd+K");
-        assert_eq!(press(Key::Command('+'), Mods { shift: true, ..cmd }), "Cmd+Plus");
+        assert_eq!(
+            press(Key::Command('+'), Mods { shift: true, ..cmd }),
+            "Cmd+Plus"
+        );
         assert_eq!(display("Cmd+Shift+Plus"), "⌘⇧+");
     }
 

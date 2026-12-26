@@ -29,7 +29,10 @@ pub struct Choice {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Group {
-    Account { account: Account, calendars: Vec<String> },
+    Account {
+        account: Account,
+        calendars: Vec<String>,
+    },
     People(Vec<String>),
     Feeds(Vec<String>),
 }
@@ -45,7 +48,9 @@ impl Group {
 
     pub fn calendars(&self) -> &[String] {
         match self {
-            Self::Account { calendars, .. } | Self::People(calendars) | Self::Feeds(calendars) => calendars,
+            Self::Account { calendars, .. } | Self::People(calendars) | Self::Feeds(calendars) => {
+                calendars
+            }
         }
     }
 }
@@ -67,13 +72,21 @@ pub struct Sources {
 
 /// What the user gave a place comes first, in that order. The rest follows as it was.
 fn in_order<T>(items: &mut [T], key: impl Fn(&T) -> String, order: &[String]) {
-    items.sort_by_key(|item| order.iter().position(|moved| *moved == key(item)).unwrap_or(order.len()));
+    items.sort_by_key(|item| {
+        order
+            .iter()
+            .position(|moved| *moved == key(item))
+            .unwrap_or(order.len())
+    });
 }
 
 /// `keys` with one key moved to just before, or just after, another.
 pub fn moved(keys: &[String], key: &str, target: &str, after: bool) -> Vec<String> {
     let mut rest: Vec<String> = keys.iter().filter(|other| *other != key).cloned().collect();
-    let at = rest.iter().position(|other| other == target).map_or(rest.len(), |at| at + usize::from(after));
+    let at = rest
+        .iter()
+        .position(|other| other == target)
+        .map_or(rest.len(), |at| at + usize::from(after));
     rest.insert(at, key.into());
     rest
 }
@@ -86,9 +99,16 @@ fn choice(account: &Account, calendar: &Calendar, fallback: usize) -> Choice {
     Choice {
         id: calendar.id.clone(),
         title: calendar.title.clone(),
-        account: if calendar.person.is_some() { String::new() } else { account.email.clone() },
+        account: if calendar.person.is_some() {
+            String::new()
+        } else {
+            account.email.clone()
+        },
         from: account.provider.label(),
-        color: calendar.color.clone().unwrap_or_else(|| color_for(fallback)),
+        color: calendar
+            .color
+            .clone()
+            .unwrap_or_else(|| color_for(fallback)),
         writable: calendar.writable,
         can_invite: calendar.can_invite,
         can_move: calendar.can_move,
@@ -100,12 +120,19 @@ fn choice(account: &Account, calendar: &Calendar, fallback: usize) -> Choice {
 
 impl Sources {
     pub fn new(remembered: BTreeMap<String, String>) -> Self {
-        Self { remembered, ..Self::default() }
+        Self {
+            remembered,
+            ..Self::default()
+        }
     }
 
     /// Works out the groups, names and colors again, after a new list or a new order.
     pub fn arrange(&mut self, order: &[String]) {
-        let accounts = self.accounts.as_ref().map(|list| list.accounts.as_slice()).unwrap_or_default();
+        let accounts = self
+            .accounts
+            .as_ref()
+            .map(|list| list.accounts.as_slice())
+            .unwrap_or_default();
         let feeds = self.feeds.as_deref().unwrap_or_default();
         let mut choices = vec![];
         let (mut people, mut groups) = (vec![], vec![]);
@@ -115,12 +142,19 @@ impl Sources {
             let mut own = vec![];
             for calendar in &account.calendars {
                 let is_person = calendar.person.is_some();
-                choices.push(choice(account, calendar, if is_person { person } else { index }));
+                choices.push(choice(
+                    account,
+                    calendar,
+                    if is_person { person } else { index },
+                ));
                 person += usize::from(is_person);
                 if is_person { &mut people } else { &mut own }.push(calendar.id.clone());
             }
             in_order(&mut own, Clone::clone, order);
-            groups.push(Group::Account { account: account.clone(), calendars: own });
+            groups.push(Group::Account {
+                account: account.clone(),
+                calendars: own,
+            });
         }
         in_order(&mut people, Clone::clone, order);
         let mut links = vec![];
@@ -131,7 +165,10 @@ impl Sources {
                 title: feed.title.clone(),
                 account: feed.host.clone(),
                 from: "From a link",
-                color: feed.color.clone().unwrap_or_else(|| color_for(accounts.len() + index)),
+                color: feed
+                    .color
+                    .clone()
+                    .unwrap_or_else(|| color_for(accounts.len() + index)),
                 writable: false,
                 can_invite: false,
                 can_move: false,
@@ -148,7 +185,12 @@ impl Sources {
             groups.push(Group::Feeds(links));
         }
         in_order(&mut groups, Group::key, order);
-        self.places = groups.iter().flat_map(Group::calendars).enumerate().map(|(at, id)| (id.clone(), at)).collect();
+        self.places = groups
+            .iter()
+            .flat_map(Group::calendars)
+            .enumerate()
+            .map(|(at, id)| (id.clone(), at))
+            .collect();
         choices.sort_by_key(|choice| self.places.get(&choice.id).copied());
         self.all = choices;
         self.groups = groups;
@@ -157,7 +199,12 @@ impl Sources {
     /// The colors to remember for the next start, once every list is there.
     pub fn colors(&self) -> Option<BTreeMap<String, String>> {
         self.accounts.as_ref().and(self.feeds.as_ref())?;
-        Some(self.all.iter().map(|choice| (choice.id.clone(), choice.color.clone())).collect())
+        Some(
+            self.all
+                .iter()
+                .map(|choice| (choice.id.clone(), choice.color.clone()))
+                .collect(),
+        )
     }
 
     pub fn find(&self, id: &str) -> Option<&Choice> {
@@ -165,7 +212,10 @@ impl Sources {
     }
 
     pub fn color_of(&self, id: &str) -> &str {
-        let known = self.find(id).map(|choice| &choice.color).or_else(|| self.remembered.get(id));
+        let known = self
+            .find(id)
+            .map(|choice| &choice.color)
+            .or_else(|| self.remembered.get(id));
         known.map_or(FALLBACK_COLOR, String::as_str)
     }
 
@@ -183,17 +233,24 @@ impl Sources {
     }
 
     pub fn accounts(&self) -> &[Account] {
-        self.accounts.as_ref().map(|list| list.accounts.as_slice()).unwrap_or_default()
+        self.accounts
+            .as_ref()
+            .map(|list| list.accounts.as_slice())
+            .unwrap_or_default()
     }
 
     pub fn has_google(&self) -> bool {
-        self.accounts().iter().any(|account| account.provider == crate::model::Provider::Google)
+        self.accounts()
+            .iter()
+            .any(|account| account.provider == crate::model::Provider::Google)
     }
 
     /// What is wrong with an account or a calendar, from both lists of errors.
     pub fn errors(&self) -> impl Iterator<Item = &SourceError> {
         let listed = self.accounts.iter().flat_map(|list| &list.errors);
-        listed.chain(&self.event_errors).filter(|error| !is_mac(&error.source_id))
+        listed
+            .chain(&self.event_errors)
+            .filter(|error| !is_mac(&error.source_id))
     }
 }
 
@@ -218,13 +275,48 @@ pub mod tests {
 
     #[test]
     fn calendars_stand_in_the_order_the_user_gave_them() {
-        let mut sources = Sources { accounts: Some(accounts()), ..Sources::default() };
+        let mut sources = Sources {
+            accounts: Some(accounts()),
+            ..Sources::default()
+        };
         sources.arrange(&[]);
-        let ids = |sources: &Sources| sources.all.iter().map(|choice| choice.id.clone()).collect::<Vec<_>>();
-        assert_eq!(ids(&sources), ["google:a/work", "google:a/holidays", "icloud:b/home", "google:a/sam"]);
-        assert_eq!((sources.color_of("google:a/holidays"), sources.color_of("google:a/sam")), (PALETTE[0], PALETTE[2]));
-        sources.arrange(&["icloud:b".into(), "account:icloud:b".into(), "google:a/holidays".into()]);
-        assert_eq!(ids(&sources), ["icloud:b/home", "google:a/holidays", "google:a/work", "google:a/sam"]);
+        let ids = |sources: &Sources| {
+            sources
+                .all
+                .iter()
+                .map(|choice| choice.id.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            ids(&sources),
+            [
+                "google:a/work",
+                "google:a/holidays",
+                "icloud:b/home",
+                "google:a/sam"
+            ]
+        );
+        assert_eq!(
+            (
+                sources.color_of("google:a/holidays"),
+                sources.color_of("google:a/sam")
+            ),
+            (PALETTE[0], PALETTE[2])
+        );
+        sources.arrange(&[
+            "icloud:b".into(),
+            "account:icloud:b".into(),
+            "google:a/holidays".into(),
+        ]);
+        assert_eq!(
+            ids(&sources),
+            [
+                "icloud:b/home",
+                "google:a/holidays",
+                "google:a/work",
+                "google:a/sam"
+            ]
+        );
         assert_eq!(sources.color_of("gone"), FALLBACK_COLOR);
         assert!(sources.colors().is_none(), "the links are not read yet");
     }

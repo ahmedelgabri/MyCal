@@ -53,11 +53,18 @@ fn grouped(digits: &str, sizes: &[usize]) -> String {
 /// The ID and passcode written in the invitation, which may be HTML, as Zoom and Teams write them.
 fn written(invitation: &str) -> (Option<String>, Option<String>) {
     static TAG: LazyLock<Regex> = LazyLock::new(|| regex("<[^>]*>"));
-    static ID: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)Meeting ID:?[ \u00A0]*(\d[\d \u00A0]{7,}\d)"));
-    static PASSCODE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\bPass(?:code|word):[ \u00A0]*([^\s<]+)"));
+    static ID: LazyLock<Regex> =
+        LazyLock::new(|| regex(r"(?i)Meeting ID:?[ \u00A0]*(\d[\d \u00A0]{7,}\d)"));
+    static PASSCODE: LazyLock<Regex> =
+        LazyLock::new(|| regex(r"(?i)\bPass(?:code|word):[ \u00A0]*([^\s<]+)"));
     let text = TAG.replace_all(invitation, " ").replace("&nbsp;", " ");
-    let id = ID.captures(&text).map(|found| found[1].split_whitespace().collect::<Vec<_>>().join(" "));
-    (id, PASSCODE.captures(&text).map(|found| found[1].to_owned()))
+    let id = ID
+        .captures(&text)
+        .map(|found| found[1].split_whitespace().collect::<Vec<_>>().join(" "));
+    (
+        id,
+        PASSCODE.captures(&text).map(|found| found[1].to_owned()),
+    )
 }
 
 pub fn of(event: &Event) -> Option<Meeting> {
@@ -69,10 +76,21 @@ pub fn of(event: &Event) -> Option<Meeting> {
     }))?;
     let app = mycal::commands::meeting_app(&url);
     let link = Url::parse(&url).ok()?;
-    let invitation = format!("{} {}", event.location.as_deref().unwrap_or_default(), event.description.as_deref().unwrap_or_default());
-    let in_path = |pattern: &Regex| pattern.captures(link.path()).map(|found| found[1].to_owned());
+    let invitation = format!(
+        "{} {}",
+        event.location.as_deref().unwrap_or_default(),
+        event.description.as_deref().unwrap_or_default()
+    );
+    let in_path = |pattern: &Regex| {
+        pattern
+            .captures(link.path())
+            .map(|found| found[1].to_owned())
+    };
     let (id, passcode) = match app {
-        Some("Google Meet") => (in_path(&MEET).map(|code| ("Code", code.to_lowercase())), None),
+        Some("Google Meet") => (
+            in_path(&MEET).map(|code| ("Code", code.to_lowercase())),
+            None,
+        ),
         Some("Zoom") => {
             let (id, passcode) = written(&invitation);
             // Zoom writes 9 digits as 3 3 3, 10 as 3 3 4, and 11 as 3 4 4.
@@ -86,7 +104,10 @@ pub fn of(event: &Event) -> Option<Meeting> {
         // Only the newer links have them; the older ones are only in the invitation.
         Some("Microsoft Teams") => match in_path(&TEAMS) {
             Some(digits) => {
-                let passcode = link.query_pairs().find(|(key, _)| key == "p").map(|(_, value)| value.into_owned());
+                let passcode = link
+                    .query_pairs()
+                    .find(|(key, _)| key == "p")
+                    .map(|(_, value)| value.into_owned());
                 (Some(("ID", grouped(&digits, &[]))), passcode)
             }
             None => {
@@ -96,7 +117,13 @@ pub fn of(event: &Event) -> Option<Meeting> {
         },
         _ => (None, None),
     };
-    Some(Meeting { color: app.map_or(0, color), url, app, id, passcode })
+    Some(Meeting {
+        color: app.map_or(0, color),
+        url,
+        app,
+        id,
+        passcode,
+    })
 }
 
 /// Text with its web links: the text, and the address of a part that is one. Only http and https: the
@@ -106,7 +133,9 @@ pub fn linked(text: &str) -> Vec<(&str, bool)> {
     let mut parts = vec![];
     let mut at = 0;
     for found in LINK.find_iter(text) {
-        let mut url = found.as_str().trim_end_matches(['.', ',', ';', ':', '!', '?']);
+        let mut url = found
+            .as_str()
+            .trim_end_matches(['.', ',', ';', ':', '!', '?']);
         // A closing bracket stays only when the address opens one too, as in a Wikipedia link.
         while url.ends_with(')') && url.matches(')').count() > url.matches('(').count() {
             url = url[..url.len() - 1].trim_end_matches(['.', ',', ';', ':', '!', '?']);
@@ -125,7 +154,8 @@ pub fn linked(text: &str) -> Vec<(&str, bool)> {
 
 /// A description from Google can be HTML: the words of it, with its line breaks.
 pub fn plain(description: &str) -> String {
-    static BREAK: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)<br\s*/?>|</(?:p|div|li|h\d|tr)>"));
+    static BREAK: LazyLock<Regex> =
+        LazyLock::new(|| regex(r"(?i)<br\s*/?>|</(?:p|div|li|h\d|tr)>"));
     static ITEM: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)<li[^>]*>"));
     static TAG: LazyLock<Regex> = LazyLock::new(|| regex(r"</?[a-zA-Z][^>]*>"));
     if !TAG.is_match(description) && !description.contains('&') {
@@ -134,8 +164,17 @@ pub fn plain(description: &str) -> String {
     let text = BREAK.replace_all(description, "\n");
     let text = ITEM.replace_all(&text, "• ");
     let text = TAG.replace_all(&text, "");
-    let named = [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")];
-    let text = named.iter().fold(text.into_owned(), |text, (from, to)| text.replace(from, to));
+    let named = [
+        ("&nbsp;", " "),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&quot;", "\""),
+        ("&#39;", "'"),
+        ("&amp;", "&"),
+    ];
+    let text = named
+        .iter()
+        .fold(text.into_owned(), |text, (from, to)| text.replace(from, to));
     text.trim().to_owned()
 }
 
@@ -144,15 +183,36 @@ mod tests {
     use super::*;
 
     fn invited(location: &str, description: &str) -> Meeting {
-        of(&Event { location: Some(location.into()), description: Some(description.into()), ..Event::default() }).unwrap()
+        of(&Event {
+            location: Some(location.into()),
+            description: Some(description.into()),
+            ..Event::default()
+        })
+        .unwrap()
     }
 
     #[test]
     fn a_meeting_names_what_a_room_asks_for() {
-        let zoom = invited("https://us02web.zoom.us/j/12345678901?pwd=x", "Passcode: 4242");
-        assert_eq!((zoom.app, zoom.id, zoom.passcode), (Some("Zoom"), Some(("ID", "123 4567 8901".into())), Some("4242".into())));
-        let teams = invited("", "<a href=\"https://teams.microsoft.com/meet/123456789012?p=abc\">Join</a>");
-        assert_eq!((teams.id, teams.passcode), (Some(("ID", "123 456 789 012".into())), Some("abc".into())));
+        let zoom = invited(
+            "https://us02web.zoom.us/j/12345678901?pwd=x",
+            "Passcode: 4242",
+        );
+        assert_eq!(
+            (zoom.app, zoom.id, zoom.passcode),
+            (
+                Some("Zoom"),
+                Some(("ID", "123 4567 8901".into())),
+                Some("4242".into())
+            )
+        );
+        let teams = invited(
+            "",
+            "<a href=\"https://teams.microsoft.com/meet/123456789012?p=abc\">Join</a>",
+        );
+        assert_eq!(
+            (teams.id, teams.passcode),
+            (Some(("ID", "123 456 789 012".into())), Some("abc".into()))
+        );
         let meet = invited("https://meet.google.com/abc-defg-hij", "");
         assert_eq!(meet.id, Some(("Code", "abc-defg-hij".into())));
     }
@@ -160,7 +220,19 @@ mod tests {
     #[test]
     fn links_end_where_the_address_ends() {
         let parts = linked("See https://example.com/a_(b). Then (http://x.org/).");
-        assert_eq!(parts, [("See ", false), ("https://example.com/a_(b)", true), (". Then (", false), ("http://x.org/", true), (").", false)]);
-        assert_eq!(plain("<p>One &amp; two</p><ul><li>Three</li></ul>"), "One & two\n• Three");
+        assert_eq!(
+            parts,
+            [
+                ("See ", false),
+                ("https://example.com/a_(b)", true),
+                (". Then (", false),
+                ("http://x.org/", true),
+                (").", false)
+            ]
+        );
+        assert_eq!(
+            plain("<p>One &amp; two</p><ul><li>Three</li></ul>"),
+            "One & two\n• Three"
+        );
     }
 }
