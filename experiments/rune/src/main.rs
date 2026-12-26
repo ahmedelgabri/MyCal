@@ -7,25 +7,31 @@ mod agenda;
 mod api;
 mod ask;
 mod bench;
+mod blocking;
 mod cards;
 mod copies;
 mod dates;
 mod details;
 mod editing;
 mod fixture;
+mod form;
 mod grid;
 mod icons;
 mod keys;
 mod kit;
 mod layout;
+mod list;
 mod meeting;
 mod menu;
 mod menus;
 mod model;
+mod moment;
 mod month;
 mod more;
+mod pickers;
 mod prefs;
 mod rows;
+mod search;
 mod sidebar;
 mod sky;
 mod sources;
@@ -34,7 +40,11 @@ mod theme;
 mod toast;
 mod topbar;
 mod week;
+mod when;
 mod year;
+
+#[cfg(test)]
+mod tests;
 
 use std::sync::Arc;
 
@@ -54,6 +64,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(more::view(s, &t))
         .children(details::view(s, &t))
         .children(ask::view(s, &t))
+        .children(form::suggestions(s, &t))
+        .children(pickers::view(s, &t))
+        .children(list::view(s, &t))
         .children(toast::view(s, &t))
         .children(menu::view(s, &t))
 }
@@ -131,12 +144,12 @@ fn window(s: &State, cx: &mut Cx<State>) -> El {
             .size(1.0, size.1)
             .fill(t.side_line);
         let sidebar = ground.child(line).child(sidebar::view(s, &t, size.1));
-        root = root.child(
-            sidebar
-                .key("peek")
-                .absolute(x, 0.0)
-                .on_hover_change(|s: &mut State, inside, _| s.peeking = inside),
-        );
+        root = root.child(sidebar.key("peek").absolute(x, 0.0).on_hover_change(
+            |s: &mut State, inside, _| {
+                // The picker for a calendar's color stands beside the sidebar.
+                s.peeking = inside || s.picker.is_some();
+            },
+        ));
     } else if s.prefs.settings.reveal_sidebar_at_edge {
         let edge = el()
             .key("sidebar-edge")

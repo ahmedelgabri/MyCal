@@ -5,7 +5,9 @@ use std::rc::Rc;
 
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row};
 
+use crate::blocking::{self, Blocking};
 use crate::editing::Scope;
+use crate::form::{self, Draft};
 use crate::icons;
 use crate::kit::{self, Look, Sheet, button, dialog, pressable, words};
 use crate::menu::Act;
@@ -54,6 +56,10 @@ pub enum Ask {
         several: bool,
         act: With<String>,
     },
+    /// A new event, or one to change.
+    Event(Box<Draft>),
+    /// Where to block the time of an event.
+    Block(Box<Blocking>),
 }
 
 impl Ask {
@@ -61,6 +67,8 @@ impl Ask {
     fn dirty(&self) -> bool {
         match self {
             Self::Text { initial, edit, .. } => edit.text != *initial,
+            Self::Event(draft) => draft.dirty(),
+            Self::Block(blocking) => blocking.dirty(),
             _ => false,
         }
     }
@@ -110,11 +118,13 @@ impl State {
     }
 
     /// Leaves what is on top, after a question when that would throw something away.
-    pub fn leave(&mut self, _: &mut Tx) {
+    pub fn leave(&mut self, tx: &mut Tx) {
         if self.asks.last().is_some_and(Ask::dirty) {
             self.confirm("Discard your changes?", "Discard", "", |s, _| {
                 s.asks.pop();
             });
+            // Escape brought it, and the keys go on in it.
+            tx.focus_when_shown(format!("ask-{}-cancel", self.asks.len() - 1), true);
         } else {
             self.asks.pop();
         }
@@ -122,6 +132,8 @@ impl State {
 
     fn answer(&mut self, at: usize, tx: &mut Tx) {
         if let Some(Ask::Question { mut answers, .. }) = self.asks.pop() {
+            // A press outside the card closes it, also one on a question about its event.
+            self.close_details(tx);
             (answers.swap_remove(at).act)(self, tx);
         }
     }
@@ -142,7 +154,7 @@ fn typed(s: &mut State) -> Option<&mut TextEdit> {
     }
 }
 
-fn cancel(t: &Theme, key: &str) -> El {
+pub fn cancel(t: &Theme, key: &str) -> El {
     // The button leaves at once; only Escape asks.
     button(t, format!("{key}-cancel"), "Cancel", Look::Plain, |s, _| {
         s.asks.pop();
@@ -153,11 +165,12 @@ pub fn view(s: &State, t: &Theme) -> Vec<El> {
     s.asks
         .iter()
         .enumerate()
-        .map(|(at, ask)| drawn(s, t, ask, &format!("ask-{at}")))
+        .map(|(at, ask)| drawn(s, t, ask, at))
         .collect()
 }
 
-fn drawn(s: &State, t: &Theme, ask: &Ask, key: &str) -> El {
+fn drawn(s: &State, t: &Theme, ask: &Ask, at: usize) -> El {
+    let (key, within) = (&*format!("ask-{at}"), at > 0);
     let close = |s: &mut State, tx: &mut Tx| s.leave(tx);
     match ask {
         Ask::Question {
@@ -174,9 +187,10 @@ fn drawn(s: &State, t: &Theme, ask: &Ask, key: &str) -> El {
                     move |s, tx| s.answer(at, tx),
                 )
             });
-            let buttons = kit::actions([cancel(t, key)].into_iter().chain(answers));
+            let buttons = kit::actions([cancel(t, key).autofocus()].into_iter().chain(answers));
             let sheet = Sheet {
                 about,
+                within,
                 ..Sheet::new(key, title, 384.0)
             };
             dialog(t, s, sheet, [buttons], close)
@@ -205,6 +219,7 @@ fn drawn(s: &State, t: &Theme, ask: &Ask, key: &str) -> El {
                 .child(el().grow(1.0));
                 if one == *scope {
                     line.fill(t.selected)
+                        .autofocus()
                         .child(icon(&icons::TICK, 14.0).color(t.accent))
                 } else {
                     line
@@ -237,7 +252,7 @@ fn drawn(s: &State, t: &Theme, ask: &Ask, key: &str) -> El {
         } => {
             let name = format!("{key}-text");
             let field = if *several {
-                kit::text_area(t, name, label, edit, "").on_input_key(
+                kit::text_area(t, s, &name, label, edit, "").on_input_key(
                     |s: &mut State, event: &KeyEvent, tx: &mut Tx| {
                         let saves = event.key == Key::Enter && event.mods.cmd;
                         if saves {
@@ -247,7 +262,7 @@ fn drawn(s: &State, t: &Theme, ask: &Ask, key: &str) -> El {
                     },
                 )
             } else {
-                kit::field(t, name, label, edit, "")
+                kit::field(t, s, &name, label, edit, "")
                     .select_all_on_focus(true)
                     .on_submit(State::save)
             };
@@ -264,5 +279,7 @@ fn drawn(s: &State, t: &Theme, ask: &Ask, key: &str) -> El {
             };
             dialog(t, s, sheet, [field, row().w_full().child(buttons)], close)
         }
+        Ask::Event(draft) => form::view(s, t, draft, key),
+        Ask::Block(blocking) => blocking::view(s, t, blocking, key),
     }
 }

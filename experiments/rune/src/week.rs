@@ -1,7 +1,7 @@
 //! The calendar with hours: one scroll area with every day, its header and hour labels held in place.
 
 use rune::tok::TextStyle;
-use rune::{El, Pixels, col, el, icon, memo, row, text};
+use rune::{Color, El, Pixels, col, el, icon, memo, row, text};
 
 use chrono::{NaiveDate, Timelike};
 
@@ -9,7 +9,7 @@ use crate::cards;
 use crate::dates;
 use crate::grid::{self, Entry};
 use crate::icons;
-use crate::kit::pressable;
+use crate::kit::{from_here, lit, pressable};
 use crate::layout::{self, Placement, Span};
 use crate::prefs::LOCAL_ZONE;
 use crate::rows::{self, Bar, Rows};
@@ -281,19 +281,30 @@ fn zone_names(s: &State, t: &Theme, m: &Measures) -> El {
         } else {
             column.label.clone()
         };
-        row()
-            .key(format!("zone-{index}"))
+        let zone = grid::zone_id(column).replace('_', " ");
+        let key = format!("zone-{index}");
+        let open = from_here(key.clone(), move |s: &mut State, [x, y, w, h], point, _| {
+            // With a key there is no pointer: the menu stands under the name.
+            let at = point.unwrap_or((x + w / 2.0, y + h));
+            s.open_menu_here(s.zone_menu(index), at);
+        });
+        pressable(t, key, name.as_str(), open)
+            .help(format!("{zone}. Click to rename or remove."))
+            .hover_group()
             .min_w(ZONE)
             .h(17.33)
             .py(2.0)
             .radius(4.0)
             .justify_end()
             .hover(t.hover)
-            .child(
-                text(name)
-                    .font(t.lined(10.0, 400.0, 13.333))
-                    .color(t.text_3),
-            )
+            .child(lit(
+                |color| {
+                    let style = t.lined(10.0, 400.0, 13.333);
+                    text(name.clone()).font(style).color(color)
+                },
+                t.text_3,
+                t.text_2,
+            ))
     });
     let names = row()
         .absolute(0.0, 18.0)
@@ -306,15 +317,24 @@ fn zone_names(s: &State, t: &Theme, m: &Measures) -> El {
     if !can_add_zone(s) {
         return line;
     }
-    let plus = text("+").font(t.lined(14.0, 400.0, 14.0)).color(t.text_3);
+    let plus = |color| text("+").font(t.lined(14.0, 400.0, 14.0)).color(color);
+    // The picker lies over the button, which keeps the look it has under the pointer.
+    let open_now = s.picks_zone();
+    let open = from_here("add-zone", |s: &mut State, at, _, _| s.pick_zone(at));
     line.child(
-        pressable(t, "add-zone", "Add time zone", |_, _| {})
+        pressable(t, "add-zone", "Add time zone", open)
+            .hover_group()
             .absolute(14.0, 18.0)
             .size(18.0, 18.0)
             .radius(4.0)
             .center()
             .hover(t.hover)
-            .child(plus),
+            .fill(if open_now {
+                t.hover
+            } else {
+                Color::TRANSPARENT
+            })
+            .child(lit(plus, if open_now { t.text } else { t.text_3 }, t.text)),
     )
 }
 

@@ -56,6 +56,8 @@ pub struct Theme {
     pub control: f32,
     pub control_small: f32,
     pub control_text: f32,
+    /// The caret of a field. The pictures of `compare` have none: it would come and go in them.
+    pub caret: Option<Color>,
     pub r_s: f32,
     pub r_m: f32,
     pub r_l: f32,
@@ -182,6 +184,7 @@ impl Theme {
             control: 28.0,
             control_small: 24.0,
             control_text: 12.0,
+            caret: None,
             r_s: 6.0,
             r_m: 8.0,
             r_l: 10.0,

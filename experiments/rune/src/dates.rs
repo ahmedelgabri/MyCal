@@ -190,13 +190,21 @@ pub fn zone_label(zone: Tz, at: NaiveDateTime) -> String {
     if lettered && name.chars().all(|c| c.is_ascii_alphabetic()) {
         return name;
     }
+    offset(zone, at).0
+}
+
+/// How far a zone is from GMT, as "GMT+5:30" and in minutes.
+pub fn offset(zone: Tz, at: NaiveDateTime) -> (String, i32) {
+    let there = instant(at).with_timezone(&zone);
     let minutes = chrono::Offset::fix(there.offset()).local_minus_utc() / 60;
-    let (sign, minutes) = (if minutes < 0 { '-' } else { '+' }, minutes.abs());
-    if minutes % 60 == 0 {
-        format!("GMT{sign}{}", minutes / 60)
+    let sign = if minutes < 0 { '-' } else { '+' };
+    let (hours, rest) = (minutes.abs() / 60, minutes.abs() % 60);
+    let name = if rest == 0 {
+        format!("GMT{sign}{hours}")
     } else {
-        format!("GMT{sign}{}:{:02}", minutes / 60, minutes % 60)
-    }
+        format!("GMT{sign}{hours}:{rest:02}")
+    };
+    (name, minutes)
 }
 
 const MONTHS: [&str; 12] = [
