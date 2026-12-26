@@ -51,10 +51,9 @@ function place(target) {
     const box = element.getBoundingClientRect()
     return box.width > 0 && box.right > 0 && box.left < innerWidth && box.bottom > 0 && box.top < innerHeight
   }
-  const all = [...document.querySelectorAll(target.startsWith('text=') ? '*' : target)].filter(visible)
-  const wanted = target.startsWith('text=')
-    ? all.filter((element) => element.textContent.trim() === target.slice(5) && element.children.length === 0)
-    : all
+  const [, kind, text] = /^(text|menu)=(.*)$/u.exec(target) ?? []
+  const all = [...document.querySelectorAll({ text: '*', menu: '[role=menu] *' }[kind] ?? target)].filter(visible)
+  const wanted = kind ? all.filter((element) => element.textContent.trim() === text && element.children.length === 0) : all
   const box = wanted[0]?.getBoundingClientRect()
   return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
 }
@@ -90,7 +89,12 @@ function measure() {
         look.lines = range.getClientRects().length
       }
       // The text of a field is not in its nodes.
-      if (look.tag === 'input') look.ink = look.at
+      if (look.tag === 'input' || look.tag === 'textarea') {
+        look.ink = look.at
+        look.value = element.value || element.placeholder
+        look.font = `${style.fontWeight} ${style.fontSize}/${style.lineHeight} ${style.fontFamily.split(',')[0]} ${style.letterSpacing}`
+        look.color = style.color
+      }
       if (['svg', 'path', 'circle', 'rect', 'line'].includes(look.tag)) {
         look.draw = `${style.fill} ${style.stroke} ${style.strokeWidth} ${element.getAttribute('d') ?? element.getAttribute('viewBox') ?? ''}`
       }
@@ -134,6 +138,8 @@ async function draw({ name, data, dark, size, steps, stored }) {
   })
   await window.loadFile(page)
   await ask('document.fonts.ready.then(() => null)')
+  // The caret blinks, so it is not in the pictures.
+  await window.webContents.insertCSS('* { caret-color: transparent !important }')
   await pause(1500)
   const done = []
   for (const step of steps) {
@@ -169,17 +175,18 @@ async function draw({ name, data, dark, size, steps, stored }) {
 app.on('window-all-closed', () => {})
 app.whenReady().then(async () => {
   mkdirSync(out, { recursive: true })
-  try {
-    // A few at a time: together they would wait for each other.
-    const waiting = [...shots]
-    await Promise.all(
-      Array.from({ length: 4 }, async () => {
-        for (let next = waiting.shift(); next; next = waiting.shift()) await draw(next)
-      }),
-    )
-  } catch (error) {
-    console.error(error)
-    process.exitCode = 1
-  }
+  // A few at a time: together they would wait for each other.
+  const waiting = [...shots]
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      for (let next = waiting.shift(); next; next = waiting.shift()) {
+        // One that fails does not stop the others.
+        await draw(next).catch((error) => {
+          console.error(error.message)
+          process.exitCode = 1
+        })
+      }
+    }),
+  )
   app.exit(process.exitCode ?? 0)
 })

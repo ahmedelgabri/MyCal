@@ -129,13 +129,23 @@ export const answers = (events) => ({
   takeImportFile: null,
   checkForUpdate: null,
   readyUpdate: null,
-  repeatOf: null,
+  repeatOf: { unit: 'week', interval: 2, weekdays: [1, 3], until: '2027-02-26' },
   blocksFromAccount: { count: 0, batch: '' },
-  searchContacts: [],
+  searchContacts: [
+    { email: 'jonas@studio.example', name: 'Jonas Berg' },
+    { email: 'jo@client.example' },
+    { email: 'johanna.de.vries.van.der.berg@studio.example', name: 'Johanna de Vries van der Berg, head of studio' },
+  ],
   searchPeople: [],
   searchEvents: [],
-  searchPlaces: [],
-  searchRooms: [],
+  searchPlaces: [
+    { name: 'Atlas café', address: 'Weteringschans 12, Amsterdam' },
+    { name: 'Atlas' },
+  ],
+  searchRooms: [
+    { name: 'Atlas', email: 'atlas@rooms.example', free: true },
+    { name: 'Atlas large, second floor', email: 'large@rooms.example', free: false },
+  ],
 })
 
 export const NOW = MOCKUP_NOW.getTime()
@@ -143,7 +153,7 @@ export const ZONE = process.env.TZ
 
 /**
  * One picture of the window each. `steps` are done after the start: `click`, `right` and `hover` name an
- * element by a CSS selector, by its text after `text=`, or by its place; `key` is a key, `type` is text to type.
+ * element by a CSS selector, by its text after `text=`, or after `menu=` for one in a menu, or by its place; `key` is a key, `type` is text to type.
  */
 const shot = (name, { data = 'weeks', view = 'timeGridWeek', settings = {}, dark = false, size = [1280, 820], steps = [] } = {}) => ({
   name,
@@ -160,6 +170,9 @@ const shot = (name, { data = 'weeks', view = 'timeGridWeek', settings = {}, dark
 })
 
 const THEMES = ['classic', 'daylight', 'pebble', 'dial']
+
+const NEW = { click: '[aria-label="New event"], [title^="New event"]' }
+const EDIT = [{ right: 'text=Quarterly planning with the whole product group' }, { click: 'text=Edit…' }]
 
 export const SHOTS = [
   ...THEMES.flatMap((theme) =>
@@ -205,4 +218,27 @@ export const SHOTS = [
   shot('details-answer', { data: 'told', dark: true, settings: { theme: 'dial' }, steps: [{ click: 'text=Dinner' }] }),
   shot('details-elsewhere', { data: 'told', size: [900, 740], steps: [{ click: 'text=Football' }] }),
   shot('details-days', { data: 'told', dark: true, settings: { theme: 'daylight' }, steps: [{ click: 'text=Retreat in the Ardennes' }] }),
+  shot('form-new', { steps: [NEW] }),
+  shot('form-new-dark', { dark: true, settings: { theme: 'dial' }, steps: [NEW, { type: 'Lunch with Ada' }, { click: '[aria-label="All day"]' }] }),
+  shot('form-edit', { data: 'told', settings: { theme: 'daylight' }, steps: EDIT }),
+  shot('form-edit-dark', { data: 'told', dark: true, settings: { theme: 'pebble' }, steps: EDIT }),
+  shot('form-calendars', { settings: { theme: 'daylight' }, steps: [NEW, { click: '[aria-label="Calendar"]' }] }),
+  shot('form-repeats', { dark: true, steps: [NEW, { click: '[aria-label="Repeat"]' }, { key: 'Down' }] }),
+  shot('form-custom', { settings: { theme: 'pebble' }, steps: [NEW, { click: '[aria-label="Repeat"]' }, { click: 'text=Custom…' }, { click: '[aria-label="Repeat unit"]' }, { click: 'text=months' }, { click: '[aria-label="Repeat ends"]' }, { click: 'text=After a number of times' }] }),
+  shot('form-guests', { settings: { theme: 'dial' }, steps: [NEW, { click: '[aria-label="Add a guest"]' }, { type: 'jo@' }] }),
+  shot('form-places', { settings: { theme: 'daylight' }, steps: [NEW, { click: '[aria-label="Location"]' }, { type: 'Atlas' }] }),
+  shot('form-away', { dark: true, steps: [NEW, { click: '[aria-label="Type"]' }, { click: 'text=Focus time' }] }),
+  shot('form-place', { steps: [NEW, { click: '[aria-label="Type"]' }, { click: 'text=Working location' }, { click: 'text=Office' }] }),
+  shot('form-wrong', { data: 'told', size: [1000, 600], steps: [NEW, { click: '[aria-label="Add a guest"]' }, { type: 'robin' }, { click: 'text=Save' }] }),
+  shot('form-leave', { settings: { theme: 'dial' }, steps: [NEW, { type: 'Lunch' }, { key: 'Escape' }] }),
+  shot('block', { data: 'told', steps: [{ right: [590, 290] }, { click: 'menu=Block on…' }] }),
+  shot('block-dark', { data: 'told', dark: true, settings: { theme: 'daylight' }, steps: [{ right: 'text=Rooms' }, { click: 'menu=Block on…' }] }),
+  shot('delete-series', { data: 'told', steps: [{ right: 'text=Quarterly planning with the whole product group' }, { click: 'text=Delete' }] }),
+  shot('ask-mail', { data: 'told', dark: true, settings: { theme: 'pebble' }, steps: [{ right: 'text=Quarterly planning with the whole product group' }, { click: 'text=Duplicate' }] }),
+  shot('ask-text', { data: 'long', settings: { theme: 'dial' }, steps: [{ click: [398, 110] }, { click: 'text=Office…' }] }),
+  shot('ask-note', { data: 'told', dark: true, settings: { theme: 'daylight' }, steps: [{ click: 'text=Quarterly planning with the whole product group' }, { click: '[aria-label="More"]' }, { click: 'text=No, with a note…' }, { click: 'text=This event' }] }),
+  shot('colors', { steps: [{ right: 'text=Team offsites' }, { click: 'text=Change color…' }] }),
+  shot('add-zone', { dark: true, settings: { theme: 'daylight' }, steps: [{ click: '[aria-label="Add time zone"]' }, { type: 'san' }] }),
+  shot('add-zone-light', { steps: [{ click: '[aria-label="Add time zone"]' }, { type: 'gmt+5' }] }),
+  shot('toast', { steps: [{ right: [688, 384] }, { click: 'text=Delete' }, { click: '[data-dialog] button:last-child' }, { click: 'text=Don’t send' }] }),
 ]
