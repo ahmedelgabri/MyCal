@@ -421,6 +421,14 @@ fn update_hint(version: Option<&str>, json: bool, terminals: [bool; 3]) -> Optio
     ))
 }
 
+/// The guide to MyCal for an AI agent, with the name of this app's shell command.
+pub fn guide() -> String {
+    Regex::new(r"\bmycal\b")
+        .unwrap()
+        .replace_all(include_str!("../../src/shared/skill.md"), crate::COMMAND)
+        .into_owned()
+}
+
 fn usage(message: &str) -> (i32, String) {
     (1, format!("{}\n\n{HELP}", clean(message)))
 }
@@ -475,10 +483,7 @@ fn run(o: Options) -> Result<String, (i32, String)> {
     let mut range = None;
     match name {
         "skill" if o.argument.as_deref() == Some("show") => {
-            return Ok(Regex::new(r"\bmycal\b")
-                .unwrap()
-                .replace_all(include_str!("../../src/shared/skill.md"), crate::COMMAND)
-                .into_owned())
+            return Ok(guide())
         }
         "skill" => return Err(usage("skill takes one word: show.")),
         "open" => {
