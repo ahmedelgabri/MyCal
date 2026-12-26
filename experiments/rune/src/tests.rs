@@ -47,8 +47,8 @@ fn event(title: &str, hour: u32, more: &Value) -> Value {
 }
 
 impl Window {
-    /// The week with these events, at 11:30.
-    fn new(events: &Value) -> Self {
+    /// A window that knows no calendars yet.
+    fn before_the_lists() -> Self {
         let (asked, inbox) = (Recorder::default(), Arc::new(Inbox::default()));
         let stored = json!({
             "settings": { "animations": "off" },
@@ -65,7 +65,12 @@ impl Window {
         let mut rt = Runtime::new(state, crate::view, (1280.0, 820.0), Env::new(false, 2.0));
         rt.poll = Some(state::poll);
         rt.on_key = Some(crate::on_key);
-        let mut window = Self { rt, asked, inbox };
+        Self { rt, asked, inbox }
+    }
+
+    /// The week with these events, at 11:30.
+    fn new(events: &Value) -> Self {
+        let mut window = Self::before_the_lists();
         let calendar = |id: &str, title: &str| json!({ "id": id, "title": title, "color": "#3b78e7", "writable": true, "canInvite": true, "canMove": true });
         let accounts = json!([{
             "id": "google:lena",
@@ -94,6 +99,14 @@ impl Window {
         let asked = self.asked.take(name);
         let asked = asked.unwrap_or_else(|| panic!("nothing asked for {name}"));
         self.inbox.push((asked.reader)(Ok(answer)));
+        self.draw();
+        asked.args
+    }
+
+    fn refuse(&mut self, name: &str, message: &str) -> Vec<Value> {
+        let asked = self.asked.take(name);
+        let asked = asked.unwrap_or_else(|| panic!("nothing asked for {name}"));
+        self.inbox.push((asked.reader)(Err(message.into())));
         self.draw();
         asked.args
     }
@@ -546,13 +559,8 @@ fn an_icloud_account_that_is_signed_out_takes_a_new_password() {
     window.click("icloud-password");
     window.write("abcd-efgh");
     window.press(Key::Enter);
-    let refused = window.asked.take("connectICloud").expect("a sign-in");
     let args = ["lena@home.example", "abcd-efgh", "icloud:lena"];
-    assert_eq!(refused.args, args);
-    window
-        .inbox
-        .push((refused.reader)(Err("Wrong password.".into())));
-    window.draw();
+    assert_eq!(window.refuse("connectICloud", "Wrong password."), args);
     assert!(window.shows("Wrong password."));
     // The password is gone from the field, so there is nothing to send again.
     window.press(Key::Enter);
@@ -618,4 +626,102 @@ fn a_refresh_reads_everything_once() {
     window.rt.frame(0.6);
     window.draw();
     assert_eq!(window.rt.state.refreshing, 0);
+}
+
+#[test]
+fn a_link_is_read_before_it_is_added() {
+    let mut window = Window::new(&json!([]));
+    window.click("add-account");
+    window.click("way-link");
+    // Letters go to the field of the new step, and none of them is a shortcut.
+    window.write("webcal://club.example/m.ics");
+    window.click("Check the link");
+    let link = "webcal://club.example/m.ics";
+    let found = json!({ "title": "Football", "events": 34, "next": "2026-12-05" });
+    assert_eq!(window.answer("previewFeed", found.clone()), [link]);
+    assert!(
+        window
+            .texts()
+            .iter()
+            .any(|text| text.starts_with("34 events"))
+    );
+    // Another address is another calendar: it is read again.
+    window.click("flow-link");
+    window.press(Key::End);
+    window.write("2");
+    window.click("Check the link");
+    window.refuse("previewFeed", "No calendar there.");
+    assert!(window.shows("No calendar there."));
+    window.click("flow-link");
+    window.press(Key::End);
+    window.press(Key::Backspace);
+    window.click("Check the link");
+    window.answer("previewFeed", found);
+    window.click("flow-color");
+    window.click("color-#d50000");
+    window.click("Add calendar");
+    let feed = json!({ "id": "ics:new", "title": "Football", "host": "club.example" });
+    // The name is the calendar's own, so it is not sent as one the user gave.
+    assert_eq!(window.answer("addFeed", feed.clone()), [link, ""]);
+    let color = window.answer("setCalendarColor", json!(null));
+    assert_eq!(color, ["ics:new", "#d50000"]);
+    window.answer("listFeeds", json!([feed]));
+    assert!(!window.shows("flow-link"));
+    assert!(window.shows("Football"));
+}
+
+#[test]
+fn only_the_picked_calendars_of_a_new_account_show() {
+    let mut window = Window::new(&json!([]));
+    window.click("add-account");
+    window.click("way-icloud");
+    window.click("icloud-email");
+    window.write("lena@home.example");
+    window.click("icloud-password");
+    window.write("abcd");
+    window.press(Key::Enter);
+    let account = json!({ "id": "icloud:lena", "email": "lena@home.example" });
+    window.answer("connectICloud", account);
+    let calendar = |title: &str| json!({ "id": format!("icloud:lena/{title}"), "title": title, "color": "#1e8e5a", "writable": true });
+    let account = json!({
+        "id": "icloud:lena",
+        "provider": "icloud",
+        "email": "lena@home.example",
+        "calendars": [calendar("Family"), calendar("Garden")],
+    });
+    window.answer("listAccounts", json!({ "accounts": [account] }));
+    window.click("pick-icloud:lena/Garden");
+    window.click("Show 1 calendar");
+    assert!(!window.shows("flow-calendars"));
+    let hidden = &window.rt.state.prefs.hidden;
+    assert!(hidden.contains("icloud:lena/Garden") && !hidden.contains("icloud:lena/Family"));
+}
+
+#[test]
+fn an_answer_to_a_step_that_was_left_changes_nothing() {
+    let mut window = Window::new(&json!([]));
+    window.click("add-account");
+    window.click("way-google");
+    window.answer("googleClient", json!({ "source": "built-in" }));
+    assert!(window.shows("Waiting for Google…"));
+    window.click("flow-back");
+    window.answer(
+        "addAccount",
+        json!({ "id": "google:new", "email": "new@studio.example" }),
+    );
+    assert!(window.shows("way-google"));
+    assert!(!window.asks_for("listAccounts"));
+}
+
+#[test]
+fn the_first_start_welcomes_once() {
+    let mut window = Window::before_the_lists();
+    window.answer("listAccounts", json!({ "accounts": [] }));
+    assert!(!window.shows("Good morning"));
+    window.answer("listFeeds", json!([]));
+    assert!(window.shows("Good morning"));
+    window.click("Not now");
+    window.rt.update(|s, _| s.load_accounts());
+    window.answer("listAccounts", json!({ "accounts": [] }));
+    assert!(!window.shows("Good morning"));
 }

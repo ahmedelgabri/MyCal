@@ -37,7 +37,13 @@ pub struct Fixture {
 impl Bridge for Fixture {
     fn ask(&self, name: &'static str, _: Vec<Value>, reader: Reader) {
         let answer = self.answers.get(name).cloned().unwrap_or_default();
-        self.inbox.push(reader(Ok(answer)));
+        // Some requests take long, or fail.
+        if answer.get("$waits").is_some() {
+            return;
+        }
+        let failed = answer.get("$error").and_then(Value::as_str);
+        let answer = failed.map_or(Ok(answer.clone()), |message| Err(message.to_owned()));
+        self.inbox.push(reader(answer));
     }
 }
 

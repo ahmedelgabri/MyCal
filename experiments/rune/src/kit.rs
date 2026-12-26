@@ -277,23 +277,41 @@ pub fn wide(content: &str, style: TextStyle) -> f32 {
 
 /// Text in more than one style, over as many lines of this width as it needs, and how many those are.
 pub fn written(parts: &[(&str, TextStyle, Color)], width: f32) -> (El, usize) {
+    // The words, each in the pieces it has: a word goes on into the next part when no space ends it.
+    let mut words: Vec<Vec<(usize, &str)>> = vec![];
+    let mut ended = true;
+    for (at, (part, ..)) in parts.iter().enumerate() {
+        for piece in part.split_inclusive(' ') {
+            match words.last_mut() {
+                Some(word) if !ended => word.push((at, piece)),
+                _ => words.push(vec![(at, piece)]),
+            }
+            ended = piece.ends_with(' ');
+        }
+    }
     // The part each run is of, and its text.
     let mut lines: Vec<Vec<(usize, String)>> = vec![vec![]];
     let mut taken = 0.0;
-    for (at, (part, style, _)) in parts.iter().enumerate() {
-        for word in part.split_inclusive(' ') {
-            // The space after the last word of a line may stand outside.
-            if taken + wide(word.trim_end(), *style) > width {
-                lines.push(vec![]);
-                taken = 0.0;
-            }
-            taken += wide(word, *style);
-            match lines.last_mut() {
-                Some(line) => match line.last_mut() {
-                    Some((last, run)) if *last == at => run.push_str(word),
-                    _ => line.push((at, word.to_owned())),
-                },
-                None => {}
+    for word in words {
+        let size = |cut: fn(&str) -> &str| -> f32 {
+            let pieces = word
+                .iter()
+                .map(|&(at, piece)| wide(cut(piece), parts[at].1));
+            pieces.sum()
+        };
+        // The space after the last word of a line may stand outside.
+        if taken + size(str::trim_end) > width {
+            lines.push(vec![]);
+            taken = 0.0;
+        }
+        taken += size(|piece| piece);
+        let Some(line) = lines.last_mut() else {
+            continue;
+        };
+        for (at, piece) in word {
+            match line.last_mut() {
+                Some((last, run)) if *last == at => run.push_str(piece),
+                _ => line.push((at, piece.to_owned())),
             }
         }
     }
@@ -393,6 +411,55 @@ pub fn led_button(
     } else {
         base.child(words(t, label, t.control_text, 500.0, ink))
     }
+}
+
+/// A button that copies something and says so for a moment. It has room for both of its labels all the
+/// time, so nothing beside it moves.
+pub fn copy_button(
+    t: &Theme,
+    key: &str,
+    (label, done): (&str, &str),
+    copied: bool,
+    ink: Color,
+    press: impl Fn(&mut State, &mut Tx) + 'static,
+) -> El {
+    let (base, _) = plain_button(
+        t,
+        key.into(),
+        label.into(),
+        Look::Plain,
+        t.control_small,
+        press,
+    );
+    let style = t.font(t.control_text, 500.0);
+    let room = css(wide(label, style)).max(css(wide(done, style))) + 20.0;
+    let shown = |sign, content| {
+        row()
+            .w(room)
+            .gap(6.0)
+            .items_center()
+            .child(icon(sign, 14.0).color(ink))
+            .child(text(String::from(content)).font(style).color(ink).nowrap())
+    };
+    base.px(8.0).child(if copied {
+        shown(&icons::TICK, done).justify_center()
+    } else {
+        shown(&icons::COPY, label)
+    })
+}
+
+/// A key of the keyboard, as shown next to a command.
+pub fn key_cap(t: &Theme, name: &str) -> El {
+    row()
+        .h(20.0)
+        .min_w(20.0)
+        .px(4.0)
+        .pt(css((20.0 - css(15.4)) / 2.0))
+        .justify_center()
+        .items_start()
+        .radius(t.r_s)
+        .fill(t.field)
+        .child(words(t, name, 11.0, 500.0, t.text_2))
 }
 
 /// A square button with only an icon, whose name shows as a tooltip.

@@ -17,6 +17,7 @@ mod dates;
 mod details;
 mod editing;
 mod fixture;
+mod flow;
 mod form;
 mod grid;
 mod icloud;
@@ -38,11 +39,13 @@ mod pickers;
 mod prefs;
 mod rows;
 mod search;
+mod setting_rows;
 mod sidebar;
 mod sky;
 mod sources;
 mod state;
 mod theme;
+mod theme_picker;
 mod toast;
 mod topbar;
 mod week;
@@ -114,7 +117,7 @@ fn window(s: &State, cx: &mut Cx<State>) -> El {
         (if right { size.0 - side } else { 0.0 }, side)
     };
     if sky_width > 0.0
-        && let Some(sky) = sidebar::sky_picture(s, &t, sky_width, sky::HEIGHT, false)
+        && let Some(sky) = sidebar::sky_picture(s, &t, sky_width, sky::HEIGHT, sky::End::Down)
     {
         root = root.child(sky.absolute(sky_x, 0.0));
     }
@@ -225,6 +228,10 @@ fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         if s.more.take().is_some() {
             return true;
         }
+    }
+    // While a dialog is open no key is a shortcut, wherever the focus is.
+    if !s.asks.is_empty() {
+        return false;
     }
     let Some(action) = keys::pressed(event)
         .and_then(|pressed| keys::action_for(&pressed, &s.prefs.settings.shortcuts))

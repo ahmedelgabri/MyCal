@@ -58,6 +58,9 @@ pub struct Theme {
     pub control: f32,
     pub control_small: f32,
     pub control_text: f32,
+    /// The width that Chromium gives a field without one of its own: 20 letters of the font, as wide as
+    /// its letters are on average, and the padding.
+    pub own_field: f32,
     /// The caret of a field. The pictures of `compare` have none: it would come and go in them.
     pub caret: Option<Color>,
     pub r_s: f32,
@@ -100,7 +103,9 @@ const NEWSREADER: (f32, f32, f32) = (0.735, 0.265, 0.67);
 /// `t` of the way from one color to another in OKLab, as CSS `color-mix(in oklab)`.
 pub fn mix(from: Color, to: Color, t: f32) -> Color {
     let (a, b) = (from.to_oklab(), to.to_oklab());
-    Color::from_oklab(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t))
+    let alpha = a[3] + (b[3] - a[3]) * t;
+    let part = |i: usize| (a[i] * a[3] * (1.0 - t) + b[i] * b[3] * t) / alpha.max(f32::EPSILON);
+    Color::from_oklab([part(0), part(1), part(2), alpha])
 }
 
 /// `color-mix(in srgb, color share, #000)`.
@@ -205,6 +210,7 @@ impl Theme {
             control: 28.0,
             control_small: 24.0,
             control_text: 12.0,
+            own_field: 152.0,
             caret: None,
             r_s: 6.0,
             r_m: 8.0,
@@ -282,6 +288,7 @@ impl Theme {
                 display_weight: 650.0,
                 // With digits of one width, Schibsted Grotesk sets the colon of a time far from its digits.
                 features: ("", ""),
+                own_field: 171.0,
                 metrics: SCHIBSTED,
                 display_metrics: SCHIBSTED,
                 scrim_blur: 2.0,
@@ -335,6 +342,7 @@ impl Theme {
                     display: Family::Named("Figtree Light"),
                     display_weight: 700.0,
                     features: ("", "'tnum' 1"),
+                    own_field: 148.0,
                     metrics: FIGTREE,
                     display_metrics: FIGTREE,
                     scrim_blur: 6.0,
@@ -378,6 +386,7 @@ impl Theme {
                 display: Family::Named("Newsreader 16pt 16pt"),
                 display_weight: 450.0,
                 features: ("", "'tnum' 1"),
+                own_field: 162.0,
                 metrics: HANKEN,
                 display_metrics: NEWSREADER,
                 month_day: (15.0, 450.0),

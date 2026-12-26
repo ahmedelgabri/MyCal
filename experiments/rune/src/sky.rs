@@ -140,6 +140,17 @@ pub fn sun_times(day: NaiveDate, latitude: f64, longitude: f64, offset_minutes: 
     }
 }
 
+/// How the picture of the sky ends.
+#[derive(Clone, Copy, PartialEq)]
+pub enum End {
+    /// Fades out downwards, behind the sidebar.
+    Down,
+    /// Fades out to the right, in the corner of the top bar.
+    Right,
+    /// Goes on to the edge, with a soft shade at the top and the bottom for the white text on it.
+    Shaded,
+}
+
 pub const HEIGHT: f32 = 132.0;
 /// The sky in the corner of the top bar, while the sidebar is hidden.
 pub const CORNER: f32 = 300.0;
@@ -188,7 +199,7 @@ fn lay(over: Rgba, ground: &mut [f32; 3], opacity: f32) {
 fn cloud(x: f32, y: f32) -> f32 {
     let (px, row) = (
         (x * SCALE - 0.5).rem_euclid(CLOUD.0 as f32),
-        (y * SCALE) as usize,
+        (y * SCALE) as usize % CLOUD.1,
     );
     let (left, share) = (px as usize, px.fract());
     let at = |column: usize| {
@@ -244,9 +255,7 @@ fn glow(distance: f32) -> f32 {
     sum
 }
 
-/// The sky as a picture, faded out at its end: downwards behind the sidebar, or to the right in the
-/// corner of the top bar.
-pub fn picture(sky: &Sky, width: f32, height: f32, dark: bool, corner: bool) -> Pixels {
+pub fn picture(sky: &Sky, width: f32, height: f32, dark: bool, end: End) -> Pixels {
     let (top, haze, bottom, orb) = (
         rgba(sky.top),
         rgba(sky.haze),
@@ -260,23 +269,30 @@ pub fn picture(sky: &Sky, width: f32, height: f32, dark: bool, corner: bool) -> 
     let halo = [(0.0, orb), (30.0, clear)];
     let shine = [(0.0, [orb[0], orb[1], orb[2], 0.7]), (1.0, clear)];
     let alpha = |a: u8| [0.0, 0.0, 0.0, f32::from(a) / 255.0];
-    let fade = if corner {
-        vec![
+    let shade = |a: u8| rgba(Color::srgb(0x0a0e28).alpha(f32::from(a) / 255.0));
+    let shades = [
+        (0.0, shade(0x38)),
+        (0.28, clear),
+        (0.52, clear),
+        (1.0, shade(0x66)),
+    ];
+    let fade = match end {
+        End::Right => vec![
             (0.2, alpha(255)),
             (0.36, [0.0, 0.0, 0.0, 0.8]),
             (0.54, [0.0, 0.0, 0.0, 0.5]),
             (0.72, [0.0, 0.0, 0.0, 0.22]),
             (0.88, [0.0, 0.0, 0.0, 0.06]),
             (1.0, clear),
-        ]
-    } else {
-        vec![
+        ],
+        End::Down => vec![
             (0.29, alpha(255)),
             (0.38, alpha(0xee)),
             (0.55, alpha(0x77)),
             (0.7, alpha(0x22)),
             (0.88, clear),
-        ]
+        ],
+        End::Shaded => vec![(0.0, alpha(255))],
     };
     let (orb_x, orb_y) = (sky.orb_at.0 * width, sky.orb_at.1 * height);
     let moon_x = orb_x.min(width - 60.0);
@@ -329,7 +345,17 @@ pub fn picture(sky: &Sky, width: f32, height: f32, dark: bool, corner: bool) -> 
             if dark {
                 lay([0.0, 0.0, 0.0, 0.38], &mut color, 1.0);
             }
-            let kept = along(&fade, if corner { x / width } else { y / height })[3];
+            if end == End::Shaded {
+                lay(along(&shades, y / height), &mut color, 1.0);
+            }
+            let kept = along(
+                &fade,
+                if end == End::Right {
+                    x / width
+                } else {
+                    y / height
+                },
+            )[3];
             picture.extend(color.map(|c| (c * 255.0).round() as u8));
             picture.push((kept * 255.0).round() as u8);
         }

@@ -18,7 +18,7 @@ impl State {
     pub fn sign_in_again(&mut self, account: &Account, _: &mut Tx) {
         if account.provider == Provider::ICloud {
             self.asks
-                .push(Ask::ICloud(Box::new(ICloud::again(account.clone()))));
+                .push(Ask::ICloud(Box::new(ICloud::new(Some(account.clone())))));
             return;
         }
         let email = account.email.clone();

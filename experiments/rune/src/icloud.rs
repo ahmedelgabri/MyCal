@@ -23,11 +23,12 @@ pub struct ICloud {
 }
 
 impl ICloud {
-    pub fn again(account: Account) -> Self {
+    pub fn new(again: Option<Account>) -> Self {
+        let email = again.as_ref().map_or("", |account| &account.email);
         Self {
-            email: TextEdit::new(&account.email),
+            email: TextEdit::new(email),
             password: TextEdit::new(""),
-            again: Some(account),
+            again,
             busy: false,
             error: None,
         }
@@ -37,6 +38,7 @@ impl ICloud {
 fn form(s: &mut State) -> Option<&mut ICloud> {
     match s.asks.last_mut() {
         Some(Ask::ICloud(form)) => Some(form),
+        Some(Ask::Flow(flow)) => flow.icloud(),
         _ => None,
     }
 }
@@ -61,9 +63,12 @@ impl State {
             args,
             |s, answer: Result<Connected, String>, tx| {
                 // Closed before the answer came.
-                let Some(form) = self::form(s) else { return };
+                let Some(form) = self::form(s).filter(|form| form.busy) else {
+                    return;
+                };
                 form.busy = false;
                 match answer {
+                    Ok(account) if form.again.is_none() => s.flow_connected(account),
                     Ok(account) => {
                         s.asks.pop();
                         s.signed_in_again(&account.email, tx);
