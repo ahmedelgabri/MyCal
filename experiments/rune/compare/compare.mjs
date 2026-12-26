@@ -36,11 +36,18 @@ if (wants('--mycal')) {
 
 /** The steps of a picture as Rune's `--script` has them, with the places that MyCal's window had. */
 const script = (steps) =>
-  steps.map(({ click, right, hover, key, type, x, y }, index) => {
+  steps.flatMap(({ click, right, hover, down, drag, key, type, x, y }, index) => {
     const t = 0.5 + index * 0.6
     if (click) return { t, type: 'tap', x, y }
     if (right) return { t, type: 'tap', x, y, button: 'secondary' }
     if (hover) return { t, type: 'move', x, y }
+    if (drag) {
+      // In two moves, as MyCal's window had it.
+      const from = steps[index - 1]
+      const half = { t, type: 'move', x: (from.x + x) / 2, y: (from.y + y) / 2 }
+      return [half, { t: t + 0.2, type: 'move', x, y }]
+    }
+    if (down) return { t, type: 'down', x, y }
     return key ? { t, type: 'key', name: key } : { t, type: 'type', text: type }
   })
 
