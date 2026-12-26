@@ -1,11 +1,12 @@
 //! A list of results that a text field looks for: the arrow keys move through it while the caret stays
 //! in the field. As `src/renderer/kit/SearchList.tsx`.
 
-use rune::{Cursor, El, Key, KeyEvent, Pixels, ScrollSpec, Tx, el, row};
+use rune::{Color, Cursor, El, Key, KeyEvent, Pixels, ScrollSpec, Tx, col, el, row, text};
 
-use crate::kit::words;
+use crate::kit::{avatar, cut_text, raised, words};
+use crate::model::Contact;
 use crate::state::State;
-use crate::theme::{Theme, css};
+use crate::theme::{Theme, css, pixel};
 
 /// The most of it that shows at once.
 const HEIGHT: f32 = 288.0;
@@ -170,4 +171,94 @@ pub fn results(
         list
     };
     (list, tall)
+}
+
+/// The results in a list that drops down from the field at this place, or up where there is no room.
+pub fn floating(
+    s: &State,
+    t: &Theme,
+    key: &str,
+    hits: Vec<Hit>,
+    active: usize,
+    [left, top, width, height]: [f32; 4],
+    pick: impl Fn(&mut State, usize, &mut Tx) + Clone + 'static,
+) -> El {
+    let (list, tall) = results(t, key, hits, active, (width, 4.0), pick);
+    let under = top + height + 4.0;
+    let y = if under + tall > s.window.1 && top - 4.0 - tall >= 0.0 {
+        top - 4.0 - tall
+    } else {
+        under
+    };
+    raised(t, list.radius(t.r_l).fill(t.surface))
+        .absolute(pixel(left), pixel(y))
+        .modal_exempt(true)
+}
+
+pub fn line_height(t: &Theme) -> f32 {
+    css(t.control_text * 1.4)
+}
+
+/// The text with the part that was typed in bold, so the eye finds why it is listed.
+fn marked(t: &Theme, content: &str, typed: &str, width: f32) -> El {
+    let style = t.font(t.control_text, 400.0);
+    let at = content.to_lowercase().find(&typed.to_lowercase());
+    let end = at.map(|at| at + typed.len());
+    let (Some(at), Some(end)) = (at, end.filter(|end| content.is_char_boundary(*end))) else {
+        return cut_text(content, style, t.text, width, |words, _| words);
+    };
+    let bold = t.font(t.control_text, 700.0);
+    let wide = |part: &str, style| css(rune::text::measure(part, &[], style, None).0);
+    let (before, inside) = (&content[..at], &content[at..end]);
+    let used = wide(before, style) + wide(inside, bold);
+    row()
+        .child(text(before.to_owned()).font(style).color(t.text).nowrap())
+        .child(text(inside.to_owned()).font(bold).color(t.text).nowrap())
+        .child(cut_text(
+            &content[end..],
+            style,
+            t.text,
+            width - used,
+            |words, _| words,
+        ))
+}
+
+pub fn small(t: &Theme, content: &str, color: Color, width: f32) -> El {
+    let style = t.lined(12.0, 400.0, 16.0);
+    cut_text(content, style, color, width, |words, _| words)
+}
+
+/// A person in a list of suggestions: their initials, the name, and the address under it.
+pub fn person(t: &Theme, contact: &Contact, typed: &str, width: f32) -> Hit {
+    let room = width - 34.0;
+    let name = contact.name.as_ref().unwrap_or(&contact.email);
+    let mut lines = col().child(marked(t, name, typed, room));
+    if contact.name.is_some() {
+        lines = lines.child(small(t, &contact.email, t.text_2, room));
+    }
+    let picture = avatar(t, contact.name.as_deref(), &contact.email, 26.0);
+    let content = row().gap(8.0).items_center().child(picture).child(lines);
+    let height = if contact.name.is_some() {
+        line_height(t) + 16.0 + 12.0
+    } else {
+        38.0
+    };
+    Hit::new(height, content)
+}
+
+/// The people that match a text, the best first.
+pub fn people(people: &[Contact], typed: &str) -> Vec<Contact> {
+    let rank = |contact: &Contact| {
+        let name = contact.name.as_ref().unwrap_or(&contact.email);
+        mycal::backend::rank(typed, name, &contact.email)
+    };
+    let mut found: Vec<_> = people
+        .iter()
+        .filter_map(|contact| Some((rank(contact)?, contact)))
+        .collect();
+    found.sort_by_key(|(rank, _)| *rank);
+    found
+        .into_iter()
+        .map(|(_, contact)| contact.clone())
+        .collect()
 }

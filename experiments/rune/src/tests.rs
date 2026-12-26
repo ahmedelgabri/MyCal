@@ -491,3 +491,131 @@ fn a_time_zone_name_dropped_on_another_takes_its_place() {
     let zones: Vec<_> = columns.iter().map(|column| column.zone.as_str()).collect();
     assert_eq!(zones, ["Europe/Paris", LOCAL_ZONE, "Asia/Tokyo"]);
 }
+
+#[test]
+fn a_calendar_dropped_on_another_takes_its_place() {
+    let mut window = Window::new(&json!([]));
+    let place = |window: &Window, id: &str| window.place(&format!("show-{id}")).expect("a row");
+    let (work, home) = ("google:lena/work", "google:lena/home");
+    let (from, to) = (place(&window, work), place(&window, home));
+    window.drag(from, (to.0, to.1 + 6.0));
+    assert!(place(&window, work).1 > place(&window, home).1);
+    assert_eq!(window.rt.state.prefs.order, [home, work]);
+}
+
+#[test]
+fn a_person_that_was_found_gets_a_calendar_in_the_sidebar() {
+    let mut window = Window::new(&json!([]));
+    window.click("person");
+    window.write("jo");
+    assert!(!window.asks_for("searchPeople"));
+    window.rt.frame(0.1);
+    let people = json!([{ "email": "jo@client.example" }, { "email": "jonas@studio.example", "name": "Jonas Berg" }]);
+    assert_eq!(window.answer("searchPeople", people), ["jo"]);
+    window.press(Key::Down);
+    window.press(Key::Enter);
+    let args = window.answer("lookUpPerson", json!(null));
+    assert_eq!(args, [json!("jonas@studio.example"), json!(true)]);
+    assert!(window.asks_for("listAccounts"));
+    assert!(!window.shows("Jonas Berg"));
+}
+
+#[test]
+fn an_account_goes_with_its_blocks_only_when_the_user_says_so() {
+    let remove = |answer: &str| {
+        let mut window = Window::new(&json!([]));
+        window.click("Remove lena@studio.example");
+        window.click("Remove");
+        window.answer("blocksFromAccount", json!({ "count": 2, "batch": "b" }));
+        window.click(answer);
+        window.answer("removeAccount", json!(null))
+    };
+    assert_eq!(remove("Keep them"), [json!("google:lena"), json!(null)]);
+    assert_eq!(remove("Delete them"), [json!("google:lena"), json!("b")]);
+}
+
+#[test]
+fn an_icloud_account_that_is_signed_out_takes_a_new_password() {
+    let mut window = Window::new(&json!([]));
+    let height = window.rt.state.calendar_size().1;
+    window.rt.update(|s, _| s.load_accounts());
+    let account = json!({ "id": "icloud:lena", "provider": "icloud", "email": "lena@home.example", "needsSignIn": true });
+    window.answer("listAccounts", json!({ "accounts": [account] }));
+    assert!(window.rt.state.calendar_size().1 < height);
+    window.click("Sign in again");
+    window.click("icloud-password");
+    window.write("abcd-efgh");
+    window.press(Key::Enter);
+    let refused = window.asked.take("connectICloud").expect("a sign-in");
+    let args = ["lena@home.example", "abcd-efgh", "icloud:lena"];
+    assert_eq!(refused.args, args);
+    window
+        .inbox
+        .push((refused.reader)(Err("Wrong password.".into())));
+    window.draw();
+    assert!(window.shows("Wrong password."));
+    // The password is gone from the field, so there is nothing to send again.
+    window.press(Key::Enter);
+    assert!(!window.asks_for("connectICloud"));
+}
+
+#[test]
+fn an_import_leaves_out_what_the_calendar_has_already() {
+    let known = event("Lunch", 12, &json!({}));
+    let import = |again: bool| {
+        let mut window = Window::new(&json!([]));
+        window.rt.update(|s, _| s.choose_import(None));
+        let in_file = |title: &str, hour| {
+            let mut event = event(title, hour, &json!({ "guests": 0, "uid": title }));
+            event["extra"] = json!("kept");
+            event
+        };
+        let events = [in_file("Lunch", 12), in_file("Dinner", 18)];
+        window.answer(
+            "chooseImportFile",
+            json!({ "name": "a.ics", "events": events }),
+        );
+        window.answer("events", json!({ "events": [known.clone()] }));
+        if again {
+            window.click("Import them again");
+        }
+        window.click(if again {
+            "Import 2 events"
+        } else {
+            "Import 1 event"
+        });
+        let args = window.answer("importEvents", json!({ "imported": 1, "failed": [] }));
+        assert!(window.shows("Imported 1 event."));
+        args
+    };
+    let args = import(false);
+    assert_eq!(args[0], "google:lena/work");
+    assert_eq!(
+        (&args[1][0]["title"], &args[1][0]["extra"]),
+        (&json!("Dinner"), &json!("kept"))
+    );
+    assert_eq!(
+        (args[1].as_array().map(Vec::len), &args[2]),
+        (Some(1), &json!([]))
+    );
+    let args = import(true);
+    assert_eq!(
+        (args[1].as_array().map(Vec::len), &args[2]),
+        (Some(2), &json!(["Lunch"]))
+    );
+}
+
+#[test]
+fn a_refresh_reads_everything_once() {
+    let mut window = Window::new(&json!([]));
+    window.click("sync");
+    window.click("sync");
+    window.answer("refresh", json!(null));
+    window.answer("listAccounts", json!({ "accounts": [] }));
+    window.answer("listFeeds", json!([]));
+    assert!(!window.asks_for("refresh"));
+    assert_eq!(window.rt.state.refreshing, 1);
+    window.rt.frame(0.6);
+    window.draw();
+    assert_eq!(window.rt.state.refreshing, 0);
+}

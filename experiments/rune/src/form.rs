@@ -18,9 +18,9 @@ use crate::kit::{
     pressable, segmented, small_button, switch, watched, words,
 };
 use crate::list::{Entry, Select, select};
-use crate::model::{Event, Location, is_google, is_icloud};
+use crate::model::{Contact, Event, Location, Place, is_google, is_icloud};
 use crate::moment::{Go, Moment};
-use crate::search::{self, Hit};
+use crate::search::{self, Hit, line_height, small};
 use crate::sources::{Choice, by_account};
 use crate::state::State;
 use crate::theme::{Theme, css, parse, pixel};
@@ -34,28 +34,6 @@ const NAMED: f32 = 58.0;
 
 const LOCATION: &str = "form-location";
 const GUEST: &str = "form-guest";
-
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-pub struct Contact {
-    email: String,
-    name: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-struct Place {
-    name: String,
-    address: Option<String>,
-}
-
-impl Place {
-    /// As the location field writes it.
-    fn text(&self) -> String {
-        match &self.address {
-            Some(address) => format!("{}, {address}", self.name),
-            None => self.name.clone(),
-        }
-    }
-}
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 struct Room {
@@ -589,10 +567,6 @@ pub fn part_key(field: When, part: usize) -> String {
 }
 
 /// The height of a line of text in the size of the controls.
-fn line_height(t: &Theme) -> f32 {
-    css(t.control_text * 1.4)
-}
-
 /// One line of the form with what it is about as a picture, which stays at the first control of a taller
 /// line.
 fn lined(t: &Theme, name: &str, sign: Option<&'static Icon>, width: f32, content: El) -> El {
@@ -1403,7 +1377,7 @@ pub fn suggestions(s: &State, t: &Theme) -> Option<El> {
     };
     let field = [GUEST, LOCATION].into_iter().find(|key| s.has_caret(key))?;
     let found = draft.found(field);
-    let [left, top, width, height] = draft.search.at;
+    let width = draft.search.at[2];
     let typed = if field == GUEST {
         draft.form.guest_draft.text.trim()
     } else {
@@ -1416,54 +1390,18 @@ pub fn suggestions(s: &State, t: &Theme) -> Option<El> {
     let hits = found
         .iter()
         .map(|found| hit(t, found, typed, width - 24.0, grouped));
-    let (list, tall) = search::results(
+    Some(search::floating(
+        s,
         t,
         "form-found",
         hits.collect(),
         draft.search.active,
-        (width, 4.0),
+        draft.search.at,
         move |s, at, tx| {
             s.pick_found(field, at);
             tx.focus(field, false);
         },
-    );
-    let under = top + height + 4.0;
-    let y = if under + tall > s.window.1 && top - 4.0 - tall >= 0.0 {
-        top - 4.0 - tall
-    } else {
-        under
-    };
-    let list = kit::raised(t, list.radius(t.r_l).fill(t.surface));
-    Some(list.absolute(pixel(left), pixel(y)).modal_exempt(true))
-}
-
-/// The text with the part that was typed in bold, so the eye finds why it is listed.
-fn marked(t: &Theme, content: &str, typed: &str, width: f32) -> El {
-    let style = t.font(t.control_text, 400.0);
-    let at = content.to_lowercase().find(&typed.to_lowercase());
-    let end = at.map(|at| at + typed.len());
-    let (Some(at), Some(end)) = (at, end.filter(|end| content.is_char_boundary(*end))) else {
-        return cut_text(content, style, t.text, width, |words, _| words);
-    };
-    let bold = t.font(t.control_text, 700.0);
-    let wide = |part: &str, style| css(rune::text::measure(part, &[], style, None).0);
-    let (before, inside) = (&content[..at], &content[at..end]);
-    let used = wide(before, style) + wide(inside, bold);
-    row()
-        .child(text(before.to_owned()).font(style).color(t.text).nowrap())
-        .child(text(inside.to_owned()).font(bold).color(t.text).nowrap())
-        .child(cut_text(
-            &content[end..],
-            style,
-            t.text,
-            width - used,
-            |words, _| words,
-        ))
-}
-
-fn small(t: &Theme, content: &str, color: rune::Color, width: f32) -> El {
-    let style = t.lined(12.0, 400.0, 16.0);
-    cut_text(content, style, color, width, |words, _| words)
+    ))
 }
 
 fn hit(t: &Theme, found: &Found, typed: &str, width: f32, grouped: bool) -> Hit {
@@ -1473,17 +1411,7 @@ fn hit(t: &Theme, found: &Found, typed: &str, width: f32, grouped: bool) -> Hit 
     let plain = |content: &str, width| cut_text(content, style, t.text, width, |words, _| words);
     let group = |name| grouped.then_some(name);
     match found {
-        Found::Person(contact) => {
-            let room = width - 34.0;
-            let name = contact.name.as_ref().unwrap_or(&contact.email);
-            let mut lines = col().child(marked(t, name, typed, room));
-            if contact.name.is_some() {
-                lines = lines.child(small(t, &contact.email, t.text_2, room));
-            }
-            let picture = avatar(t, contact.name.as_deref(), &contact.email, 26.0);
-            let content = row().gap(8.0).items_center().child(picture).child(lines);
-            Hit::new(if contact.name.is_some() { two } else { 38.0 }, content)
-        }
+        Found::Person(contact) => search::person(t, contact, typed, width),
         Found::Address(address) => {
             let content = format!("Invite “{address}” as typed");
             let content = cut_text(&content, style, t.text_2, width - 24.0, |words, _| words);

@@ -24,6 +24,9 @@ struct Shot {
     name: String,
     data: String,
     stored: serde_json::Map<String, Value>,
+    /// Answers that only this picture has.
+    #[serde(default)]
+    answers: HashMap<String, Value>,
 }
 
 pub struct Fixture {
@@ -54,9 +57,10 @@ pub fn from_env(inbox: &Arc<Inbox>) -> Option<(Fixture, Prefs, NaiveDateTime)> {
         .into_iter()
         .find(|shot| shot.name == wanted)
         .expect("a picture with this name");
-    let answers = answers
+    let mut answers = answers
         .remove(&shot.data)
         .expect("the answers of this picture");
+    answers.extend(shot.answers);
     let now = DateTime::from_timestamp_millis(now)
         .expect("a time")
         .with_timezone(&Local)

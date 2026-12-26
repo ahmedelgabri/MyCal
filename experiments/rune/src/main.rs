@@ -2,12 +2,15 @@
 
 #![forbid(unsafe_code)]
 
+mod accounts;
 mod actions;
 mod agenda;
 mod api;
 mod ask;
+mod banner;
 mod bench;
 mod blocking;
+mod calendars;
 mod cards;
 mod copies;
 mod dates;
@@ -16,7 +19,9 @@ mod editing;
 mod fixture;
 mod form;
 mod grid;
+mod icloud;
 mod icons;
+mod importing;
 mod keys;
 mod kit;
 mod layout;
@@ -49,7 +54,7 @@ mod tests;
 
 use std::sync::Arc;
 
-use rune::{App, AppSpec, Color, Cx, El, FontSmoothing, Key, KeyEvent, ScrollPos, Tx, el};
+use rune::{App, AppSpec, Color, Cx, El, FontSmoothing, Key, KeyEvent, ScrollPos, Spring, Tx, el};
 
 use grid::View;
 use keys::Action;
@@ -62,7 +67,10 @@ const SIZE: (f32, f32) = (1280.0, 820.0);
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     let t = s.theme(s.dark(cx.env().system_dark));
     window(s, cx)
+        // Rune moves what has a key to its new place on a spring. In MyCal it is there at once.
+        .motion(Spring::NONE)
         .children(more::view(s, &t))
+        .children(calendars::suggestions(s, &t))
         .children(details::view(s, &t))
         .children(ask::view(s, &t))
         .children(form::suggestions(s, &t))
@@ -134,6 +142,11 @@ fn window(s: &State, cx: &mut Cx<State>) -> El {
     {
         inside = inside.child(next.absolute(0.0, topbar::HEIGHT));
     }
+    let banners = topbar::HEIGHT + s.next_bar_height();
+    inside = inside.child(
+        el().absolute(0.0, banners)
+            .children(banner::view(s, &t, width)),
+    );
     root = root.child(main.child(inside.child(topbar::view(s, &t, width).absolute(0.0, 0.0))));
     let x = if right { size.0 - sidebar::WIDTH } else { 0.0 };
     if side > 0.0 {

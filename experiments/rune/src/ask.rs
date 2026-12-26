@@ -8,7 +8,9 @@ use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el, icon, row};
 use crate::blocking::{self, Blocking};
 use crate::editing::Scope;
 use crate::form::{self, Draft};
+use crate::icloud::{self, ICloud};
 use crate::icons;
+use crate::importing::{self, Import};
 use crate::kit::{self, Look, Sheet, button, dialog, pressable, words};
 use crate::menu::Act;
 use crate::state::State;
@@ -60,6 +62,10 @@ pub enum Ask {
     Event(Box<Draft>),
     /// Where to block the time of an event.
     Block(Box<Blocking>),
+    /// To sign in to an iCloud account again.
+    ICloud(Box<ICloud>),
+    /// A file of events, and where they go.
+    Import(Box<Import>),
 }
 
 impl Ask {
@@ -289,5 +295,7 @@ fn drawn(s: &State, t: &Theme, ask: &Ask, at: usize) -> El {
         }
         Ask::Event(draft) => form::view(s, t, draft, key),
         Ask::Block(blocking) => blocking::view(s, t, blocking, key),
+        Ask::ICloud(form) => icloud::view(s, t, form, key),
+        Ask::Import(import) => importing::view(s, t, import, key),
     }
 }
