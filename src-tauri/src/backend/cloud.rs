@@ -139,10 +139,7 @@ impl Backend {
             self.profile.save_account(account.clone(), &password)?;
             self.db().save_calendars(&account.id, &session.calendars)?;
             // Never resume an old cursor under a newly supplied password.
-            self.db().0.execute(
-                "DELETE FROM sync_tokens WHERE instr(source_id,?)=1",
-                [format!("{}/", account.id)],
-            )?;
+            self.db().forget_account_tokens(&account.id)?;
             self.reset_cloud_poll(&account.id);
             self.clouds
                 .lock()

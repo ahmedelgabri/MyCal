@@ -1,6 +1,5 @@
 use crate::{list, store::Store, text, Range};
 use anyhow::{ensure, Result};
-use rusqlite::params;
 use serde_json::{json, Value};
 
 pub fn strings(value: &Value) -> bool {
@@ -333,17 +332,10 @@ impl Store {
     }
 
     pub fn pending(&self) -> Result<Vec<Pending>> {
-        let mut q = self
-            .0
-            .prepare("SELECT key,data FROM pending_writes ORDER BY key")?;
-        let mut rows = q.query([])?;
         let mut result = vec![];
-        while let Some(row) = rows.next()? {
-            if let Ok(write) = serde_json::from_slice(row.get_ref(1)?.as_bytes()?) {
-                let pending = Pending {
-                    key: row.get(0)?,
-                    write,
-                };
+        for (key, data) in self.pending_rows()? {
+            if let Ok(write) = serde_json::from_slice(&data) {
+                let pending = Pending { key, write };
                 if pending.check_shape().is_ok() {
                     result.push(pending);
                     continue;
@@ -356,27 +348,15 @@ impl Store {
     pub fn enqueue(&self, write: Value) -> Result<Pending> {
         let mut pending = Pending { key: 0, write };
         pending.validate()?;
-        self.0.execute(
-            "INSERT INTO pending_writes(data) VALUES(?)",
-            [pending.write.to_string()],
-        )?;
-        pending.key = self.0.last_insert_rowid();
+        pending.key = self.add_pending(&pending.write.to_string())?;
         Ok(pending)
     }
     pub fn checkpoint(&self, pending: &Pending) -> Result<()> {
         pending.check_shape()?;
         ensure!(
-            self.0.execute(
-                "UPDATE pending_writes SET data=? WHERE key=?",
-                params![pending.write.to_string(), pending.key]
-            )? == 1,
+            self.save_pending(pending.key, &pending.write.to_string())?,
             "Write no longer pending"
         );
-        Ok(())
-    }
-    pub fn settle(&self, key: i64) -> Result<()> {
-        self.0
-            .execute("DELETE FROM pending_writes WHERE key=?", [key])?;
         Ok(())
     }
     pub fn dismiss(&self, key: i64) -> Result<()> {
@@ -435,7 +415,7 @@ mod tests {
     #[test]
     fn corrupt_waiting_rows_are_retained_without_masking_the_next_edit() -> Result<()> {
         let db = Store::open(std::path::Path::new(":memory:"))?;
-        db.0.execute_batch(r#"INSERT INTO pending_writes(data) VALUES('{'),('{"kind":7}'),('{"kind":"create","sourceId":"google:a/one","fields":7}');"#)?;
+        db.raw().execute_batch(r#"INSERT INTO pending_writes(data) VALUES('{'),('{"kind":7}'),('{"kind":"create","sourceId":"google:a/one","fields":7}');"#)?;
         let edit = db.enqueue(queued_create("google:b/one"))?;
         assert_eq!(db.pending()?.len(), 1);
         assert_eq!(db.pending()?[0].key, edit.key);
@@ -446,8 +426,9 @@ mod tests {
         db.dismiss(1)?;
         db.begin_forget("google:b")?.commit()?;
         assert_eq!(
-            db.0.query_row("SELECT count(*) FROM pending_writes", [], |r| r
-                .get::<_, i64>(0))?,
+            db.raw()
+                .query_row("SELECT count(*) FROM pending_writes", [], |r| r
+                    .get::<_, i64>(0))?,
             3
         );
         Ok(())

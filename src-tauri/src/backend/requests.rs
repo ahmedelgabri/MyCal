@@ -350,10 +350,7 @@ impl Backend {
                 "setCalendarColor" => {
                     let source = string(0)?;
                     if source.starts_with("ics:") {
-                        if self.db().0.execute(
-                            "UPDATE feeds SET color=? WHERE source_id=?",
-                            [string(1)?, source],
-                        )? == 0 {
+                        if !self.db().color_feed(source, string(1)?)? {
                             return Err(invalid("That calendar is no longer in MyCal."));
                         }
                     } else if source.starts_with("mac:") {
@@ -445,9 +442,7 @@ impl Backend {
                 "previewFeed" => return self.add_feed(string(0)?, None).await,
                 "addFeed" => return self.add_feed(string(0)?, Some(string(1)?)).await,
                 "removeFeed" => {
-                    self.db()
-                        .0
-                        .execute("DELETE FROM feeds WHERE source_id=?", [string(0)?])?;
+                    self.db().remove_feed(string(0)?)?;
                     self.feed_cache.remove(string(0)?);
                     self.feed_headers.lock().unwrap().remove(string(0)?);
                     self.feed_errors.lock().unwrap().remove(string(0)?);
@@ -458,10 +453,7 @@ impl Backend {
                     if title.is_empty() {
                         return Err(invalid("A calendar needs a name."));
                     }
-                    if self.db().0.execute(
-                        "UPDATE feeds SET title=? WHERE source_id=?",
-                        [title, string(0)?],
-                    )? == 0 {
+                    if !self.db().rename_feed(string(0)?, title)? {
                         return Err(invalid("That calendar is no longer in MyCal."));
                     }
                 }

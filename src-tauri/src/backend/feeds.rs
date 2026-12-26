@@ -1,7 +1,9 @@
 use super::*;
-use mycal::ics::{Calendar, MAX_BYTES};
+use mycal::{
+    ics::{Calendar, MAX_BYTES},
+    store::Feed,
+};
 use reqwest::header::{HeaderMap, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED};
-use rusqlite::{params, OptionalExtension};
 use std::io::Read;
 use url::{Position, Url};
 
@@ -233,23 +235,15 @@ fn finish_refresh(
     validators: &Mutex<HashMap<String, HeaderMap>>,
     errors: &Mutex<HashMap<String, String>>,
 ) -> Result<(bool, bool)> {
-    if !db.exists("feeds WHERE source_id=? AND secret_url=?", [id, secret])? {
+    if !db.feed_has_link(id, secret)? {
         return Ok((false, false));
     }
     let mut changed = false;
     let result = download.and_then(|modified| {
-        if let Some((data, headers)) = modified {
-            changed = db.0.execute(
-                "UPDATE feeds SET text=?,fetched_at=? WHERE source_id=? AND text<>?",
-                params![data, now(), id, data],
-            )? != 0;
+        let (data, headers) = modified.unzip();
+        changed = db.refresh_feed(id, data.as_deref(), now())?;
+        if let Some(headers) = headers {
             validators.lock().unwrap().insert(id.to_owned(), headers);
-        }
-        if !changed {
-            db.0.execute(
-                "UPDATE feeds SET fetched_at=? WHERE source_id=?",
-                params![now(), id],
-            )?;
         }
         Ok(())
     });
@@ -353,10 +347,7 @@ impl Backend {
             }
             .to_owned();
             let secret = self.profile.secret(true, url.as_str())?;
-            self.db().0.execute(
-                "INSERT INTO feeds VALUES(?,?,NULL,?,?,?)",
-                params![id, name, secret, data, now()],
-            )?;
+            self.db().add_feed(&id, &name, &secret, &data, now())?;
             self.feed_cache
                 .remember_calendar(&id, mycal::digest(&data), data.len(), cal);
             self.feed_cache.remember(&id, &secret, &url);
@@ -413,17 +404,8 @@ impl Backend {
         } else {
             now() - self.feed_minutes()? * 60000
         };
-        let feeds = {
-            let db = self.db();
-            let mut q =
-                db.0.prepare("SELECT source_id,secret_url FROM feeds WHERE fetched_at<?")?;
-            let rows = q.query_map([before], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-            })?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
-        };
+        let mut feeds = self.db().feeds_due(before)?.into_iter();
         let mut pending = tokio::task::JoinSet::new();
-        let mut feeds = feeds.into_iter();
         let mut any_changed = false;
         let mut errors_changed = false;
         loop {
@@ -452,7 +434,7 @@ impl Backend {
                 &self.feed_headers,
                 &self.feed_errors,
             )?;
-            if !db.exists("feeds WHERE source_id=?", [&id])? {
+            if !db.has_feed(&id)? {
                 self.feed_cache.remove(&id);
             }
             any_changed |= changed;
@@ -468,29 +450,18 @@ impl Backend {
     }
 
     pub(super) fn feed_events(&self, range: Range) -> Result<Vec<Value>> {
-        let ids = {
-            let db = self.db();
-            let mut stmt = db.0.prepare("SELECT source_id FROM feeds ORDER BY rowid")?;
-            let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
-            rows.collect::<rusqlite::Result<Vec<_>>>()?
-        };
+        let feeds = self.db().feeds()?;
         let mut result = vec![];
         // Copy one calendar at a time; large recurrence expansions must not hold up writes.
-        for id in ids {
-            let data = self
-                .db()
-                .0
-                .query_row("SELECT text FROM feeds WHERE source_id=?", [&id], |r| {
-                    r.get::<_, String>(0)
-                })
-                .optional()?;
+        for Feed { source_id: id, .. } in feeds {
+            let data = self.db().feed_text(&id)?;
             let Some(data) = data else { continue };
             let expanded = self
                 .feed_cache
                 .calendar(&id, &data)
                 .and_then(|cal| cal.events(&id, range));
             let db = self.db();
-            if !db.exists("feeds WHERE source_id=? AND text=?", [&id, &data])? {
+            if !db.feed_has_text(&id, &data)? {
                 self.feed_cache.remove(&id);
                 continue;
             }
@@ -545,15 +516,15 @@ impl Backend {
 
     pub(super) fn feeds(&self) -> Result<Value> {
         // The Keychain can ask the user a question. The store must not wait for the answer.
-        let rows: Vec<(String, String, Option<String>, String)> = {
-            let db = self.db();
-            let mut stmt =
-                db.0.prepare("SELECT source_id,title,color,secret_url FROM feeds ORDER BY rowid")?;
-            let rows = stmt.query_map([], |row| row.try_into())?;
-            rows.collect::<rusqlite::Result<_>>()?
-        };
+        let rows = self.db().feeds()?;
         let mut feeds = vec![];
-        for (id, title, color, secret) in rows {
+        for Feed {
+            source_id: id,
+            title,
+            color,
+            secret_url: secret,
+        } in rows
+        {
             let mut item = json!({"id":id,"title":title,"host":"link"});
             match self
                 .feed_cache
@@ -599,15 +570,12 @@ mod tests {
         let finish = |result| finish_refresh(&db, "ics:1", "secret", result, &headers, &errors);
         let failed = || Err(anyhow::anyhow!("Feed unreachable"));
         let modified = || Ok(Some(("new".to_owned(), HeaderMap::new())));
-        db.0.execute(
-            "INSERT INTO feeds VALUES('ics:1','Feed',NULL,'secret','old',0)",
-            [],
-        )?;
+        db.add_feed("ics:1", "Feed", "secret", "old", 0)?;
         assert_eq!(finish(failed())?, (false, true));
         assert_eq!(finish(Ok(None))?, (false, true));
         assert_eq!(finish(modified())?, (true, false));
         assert!(headers.lock().unwrap().contains_key("ics:1"));
-        db.0.execute("DELETE FROM feeds", [])?;
+        db.remove_feed("ics:1")?;
         headers.lock().unwrap().clear();
         assert_eq!(finish(failed())?, (false, false));
         assert_eq!(finish(modified())?, (false, false));

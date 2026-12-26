@@ -7,7 +7,6 @@ use mycal::{
     blocks::{delete_reason, fields, gone, hash, holds, ordinary, Key, Tag},
     digest,
 };
-use rusqlite::params;
 
 #[derive(Clone)]
 struct Candidate {
@@ -46,9 +45,6 @@ fn asked(mut keys: Vec<String>) -> Result<Value> {
     Ok(json!({"count":keys.len(),"batch":digest(&serde_json::to_string(&keys)?)}))
 }
 
-const CLEAR_HELD: &str =
-    "DELETE FROM block_deletes WHERE source_id=? AND id=? AND json_extract(data,'$.state')='held'";
-
 impl Backend {
     fn links(&self) -> Result<Vec<Value>> {
         let links: Vec<Value> = self.profile.read("blocks.json")?.unwrap_or_default();
@@ -74,27 +70,9 @@ impl Backend {
         Ok(sources)
     }
 
-    fn records(&self, table: &str) -> Result<HashMap<Key, Value>> {
-        let db = self.db();
-        let mut stmt =
-            db.0.prepare(&format!("SELECT source_id,id,data FROM {table}"))?;
-        let mut rows = stmt.query([])?;
-        let mut records = HashMap::new();
-        while let Some(row) = rows.next()? {
-            records.insert(
-                Key {
-                    source_id: row.get(0)?,
-                    id: row.get(1)?,
-                },
-                serde_json::from_str(&row.get::<_, String>(2)?)?,
-            );
-        }
-        Ok(records)
-    }
-
     fn inventory(&self) -> Result<HashMap<Key, Tag>> {
         let mut tags = HashMap::new();
-        let seen = self.records("block_seen")?;
+        let seen = self.db().blocks_seen()?;
         for (key, value) in &seen {
             if matches!(text(value, "status"), "managed" | "unmanaged-now") {
                 if let Ok(tag) = serde_json::from_value::<Tag>(value["tag"].clone()) {
@@ -102,12 +80,7 @@ impl Backend {
                 }
             }
         }
-        let db = self.db();
-        let mut stmt =
-            db.0.prepare("SELECT data FROM events WHERE json_extract(data,'$.tag') IS NOT NULL")?;
-        let mut rows = stmt.query([])?;
-        while let Some(row) = rows.next()? {
-            let event: Value = serde_json::from_str(&row.get::<_, String>(0)?)?;
+        for event in self.db().tagged_events()? {
             let key = Key::from(&event)?;
             if let Some(tag) = Tag::read(&key, &event) {
                 // A fresh read may already have seen a move or a rebind.
@@ -136,7 +109,7 @@ impl Backend {
         let mut selected = vec![];
         if let Some(id) = account {
             let sources = self.calendars_by_hash()?;
-            let records = self.records("block_seen")?;
+            let records = self.db().blocks_seen()?;
             for (key, tag) in self.inventory()? {
                 if records
                     .get(&key)
@@ -156,7 +129,8 @@ impl Backend {
                 }
             }
         } else {
-            for (key, value) in self.records("block_deletes")? {
+            let deletes = self.db().block_deletes()?;
+            for (key, value) in deletes {
                 if value["state"] == "held" {
                     selected.push(Candidate {
                         key,
@@ -200,12 +174,7 @@ impl Backend {
         {
             record["adopted"] = json!(cached.binding());
         }
-        db.0.execute(
-            "INSERT INTO block_seen VALUES(?,?,?) ON CONFLICT(source_id,id) DO UPDATE SET
-             data=json_set(excluded.data, '$.kept', coalesce(block_seen.data -> '$.kept', json('[]')))",
-            params![key.source_id, key.id, record.to_string()],
-        )?;
-        Ok(())
+        db.save_block_seen(key, &record)
     }
 
     fn deletion(&self, item: &Candidate, state: &str, approved: bool) -> Result<()> {
@@ -213,11 +182,7 @@ impl Backend {
         if approved {
             value["approved"] = json!(true);
         }
-        self.db().0.execute(
-            "INSERT OR REPLACE INTO block_deletes VALUES(?,?,?)",
-            params![item.key.source_id, item.key.id, value.to_string()],
-        )?;
-        Ok(())
+        self.db().save_block_delete(&item.key, &value)
     }
 
     fn original(tag: &Tag, sources: &HashMap<String, String>) -> Option<Key> {
@@ -233,7 +198,7 @@ impl Backend {
         sources: &HashMap<String, String>,
     ) -> Result<()> {
         let mut links = self.links()?;
-        let seen = self.records("block_seen")?;
+        let seen = self.db().blocks_seen()?;
         let mut inventory = self.inventory()?;
         // An event in view without a tag is no longer a tagged block.
         for event in events.iter() {
@@ -333,21 +298,8 @@ impl Backend {
 
     fn keep_blocks(&self, batch: &[Candidate]) -> Result<()> {
         // Commit the entire choice before trying to remove any remote tag.
-        let db = self.db();
-        let tx = db.0.unchecked_transaction()?;
-        for item in batch {
-            let key = &item.key;
-            let binding = item.tag.binding();
-            tx.execute(
-                "INSERT INTO block_seen VALUES(?1,?2,json_object('status','detached','kept',json_array(?3)))
-                 ON CONFLICT(source_id,id) DO UPDATE SET data=json_object('status','detached',
-                 'kept',json_insert(coalesce(data -> '$.kept','[]'),'$[#]',?3))",
-                params![key.source_id, key.id, binding],
-            )?;
-            tx.execute(CLEAR_HELD, [&key.source_id, &key.id])?;
-        }
-        tx.commit()?;
-        Ok(())
+        self.db()
+            .keep_blocks(batch.iter().map(|item| (&item.key, item.tag.binding())))
     }
 
     // Caller holds sync, including across account removal.

@@ -401,7 +401,7 @@ impl Backend {
         {
             let _ = fs::remove_file(socket);
         }
-        let _ = self.db().0.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+        let _ = self.db().flush();
     }
 
     fn open(&self, link: Value) {
