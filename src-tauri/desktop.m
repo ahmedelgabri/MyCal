@@ -7,6 +7,7 @@
 #import "../native/location/finders.h"
 
 extern void calendar_event(const char *json);
+extern const char *calendar_name(void);
 
 // Called from agenda workers, with a locale-specific order, punctuation and day period.
 char *calendar_time(int64_t atMs, bool day, bool use24Hour) {
@@ -204,7 +205,7 @@ static NSMenu *TrayMenu(void) {
     }
   }
   if (menu.numberOfItems) [menu addItem:NSMenuItem.separatorItem];
-  Item(menu, @"Open MyCal Next", @{ @"event": @"show" });
+  Item(menu, [@"Open " stringByAppendingString:@(calendar_name())], @{ @"event": @"show" });
   if (update) Item(menu, [NSString stringWithFormat:@"Restart to Update (%@)", update], @{ @"event": @"restart" });
   [menu addItem:NSMenuItem.separatorItem];
   Item(menu, @"Quit MyCal Completely", @{ @"event": @"quit" });
@@ -311,7 +312,7 @@ void calendar_start(const unsigned char *icon, size_t length) {
   image.size = NSMakeSize(18, 18);
   tray.button.image = image;
   tray.button.imagePosition = NSImageLeft;
-  tray.button.toolTip = @"MyCal Next";
+  tray.button.toolTip = @(calendar_name());
   tray.button.font = [NSFont monospacedDigitSystemFontOfSize:NSFont.systemFontSize weight:NSFontWeightRegular];
   DrawTray();
   [NSWorkspace.sharedWorkspace.notificationCenter addObserverForName:NSWorkspaceDidWakeNotification object:nil
@@ -394,7 +395,7 @@ void calendar_native(const char *json) {
 void calendar_refuse(const char *message) {
   [NSApplication sharedApplication];
   NSAlert *alert = [NSAlert new];
-  alert.messageText = @"Cannot open MyCal Next";
+  alert.messageText = [@"Cannot open " stringByAppendingString:@(calendar_name())];
   alert.informativeText = [NSString stringWithUTF8String:message];
   [alert runModal];
 }

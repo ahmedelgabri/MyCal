@@ -1,5 +1,5 @@
 use super::*;
-use mycal::{
+use crate::{
     ics::{Calendar, MAX_BYTES},
     store::Feed,
 };
@@ -92,7 +92,7 @@ impl Cache {
         Ok(url)
     }
     fn calendar(&self, id: &str, data: &str) -> Result<Arc<Parsed>> {
-        let digest = mycal::digest(data);
+        let digest = crate::digest(data);
         if let Some(parsed) = self
             .parsed
             .lock()
@@ -349,7 +349,7 @@ impl Backend {
             let secret = self.profile.secret(true, url.as_str())?;
             self.db().add_feed(&id, &name, &secret, &data, now())?;
             self.feed_cache
-                .remember_calendar(&id, mycal::digest(&data), data.len(), cal);
+                .remember_calendar(&id, crate::digest(&data), data.len(), cal);
             self.feed_cache.remember(&id, &secret, &url);
             self.feed_headers
                 .lock()

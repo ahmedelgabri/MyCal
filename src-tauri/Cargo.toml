@@ -5,10 +5,20 @@ edition = "2021"
 publish = false
 
 [features]
+default = ["app"]
+# MyCal Next itself. Without it, this is the calendar without a window, for another host.
+app = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-window-state", "dep:tauri-plugin-updater"]
+# Gives the experiment in experiments/rune a name, a profile and a socket of its own.
+rune = []
 e2e = []
 
+[[bin]]
+name = "mycal"
+path = "src/main.rs"
+required-features = ["app"]
+
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2", features = [], optional = true }
 cc = "1"
 
 [dependencies]
@@ -16,10 +26,10 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 indexmap = "2"
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 dispatch2 = "0.3"
-tauri = { version = "2", features = ["image-png"] }
-tauri-plugin-single-instance = "2"
-tauri-plugin-window-state = "2"
-tauri-plugin-updater = "2"
+tauri = { version = "2", features = ["image-png"], optional = true }
+tauri-plugin-single-instance = { version = "2", optional = true }
+tauri-plugin-window-state = { version = "2", optional = true }
+tauri-plugin-updater = { version = "2", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros", "time", "net", "io-util", "process"] }

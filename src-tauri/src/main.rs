@@ -1,17 +1,20 @@
-mod backend;
-mod cli;
 mod menu;
 #[cfg(debug_assertions)]
 mod playwright;
-use mycal::import::{Bounds, ElectronKey, Import};
 mod updates;
 
 use anyhow::Context;
 use dispatch2::DispatchQueue;
+use futures_util::future::BoxFuture;
+use mycal::{
+    backend::{Backend, Host},
+    import::{Bounds, ElectronKey, Import},
+    launch::Launch,
+};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
-    ffi::{c_char, c_void, CStr, CString},
+    ffi::{c_char, c_void, CString},
     process::Command,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -23,55 +26,13 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt, DEFAULT_FILENAME};
-use tokio::sync::oneshot;
 
 extern "C" {
-    fn calendar_menus(testing: bool) -> bool;
-    fn calendar_start(icon: *const u8, len: usize);
-    fn calendar_native(json: *const c_char);
-    fn calendar_login() -> bool;
-    fn calendar_at_login() -> bool;
-    fn calendar_finish_termination() -> bool;
-    fn calendar_refuse(message: *const c_char);
     fn calendar_full_frame_rate(webview: *mut c_void);
     fn calendar_use_region() -> *mut c_char;
 }
 
-static APP: OnceLock<AppHandle> = OnceLock::new();
-const ICON: &[u8] = include_bytes!("../../resources/brand/trayTemplate@2x.png");
 type Answer = Result<Value, String>;
-
-// macOS delivers files and links before Ready. The singleton listener can
-// also receive a second launch while the first is still copying a profile.
-// Keep the latest of each kind, as Electron's handOver does, until the window
-// can take them. The mutex also covers the switch to live delivery.
-#[derive(Default)]
-struct Launch {
-    reopen: bool,
-    link: Option<String>,
-    file: Option<std::path::PathBuf>,
-}
-
-impl Launch {
-    fn receive(&mut self, url: tauri::Url) {
-        // Apple Events belong to the renderer, including links it needs to
-        // diagnose. CLI requests are validated separately before delivery.
-        if url.scheme() == mycal::COMMAND {
-            self.link = Some(url.into());
-        } else if let Ok(path) = url.to_file_path() {
-            if path
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("ics"))
-            {
-                self.file = Some(path);
-            }
-        }
-    }
-
-    fn foreground(&self, background: bool) -> bool {
-        !background || self.reopen || self.link.is_some() || self.file.is_some()
-    }
-}
 
 type Starting = Mutex<Option<Launch>>;
 
@@ -93,44 +54,26 @@ fn request_window(app: &AppHandle, url: Option<tauri::Url>) {
         show(app);
     } else if let Some(link) = request.link {
         app.state::<Service>()
-            .send(json!({"event":"link","value":link}));
+            .send(app, json!({"event":"link","value":link}));
     } else if let Some(file) = request.file {
         app.state::<Service>()
-            .send(json!({"event":"file","value":file}));
+            .send(app, json!({"event":"file","value":file}));
     }
 }
 
 struct Service {
-    backend: Arc<backend::Backend>,
-    pending: Mutex<HashMap<u64, oneshot::Sender<Answer>>>,
-    next_id: AtomicU64,
+    backend: Arc<Backend>,
     geometry_revision: AtomicU64,
-    flushing: AtomicBool,
     exiting: AtomicBool,
     testing: bool,
     playwright: bool,
 }
 
 impl Service {
-    fn send(&self, message: Value) {
-        if message["event"] == "reply" {
-            if let Some(reply) = message["id"]
-                .as_u64()
-                .and_then(|id| self.pending.lock().unwrap().remove(&id))
-            {
-                let result = if let Some(error) = message["error"].as_str() {
-                    Err(error.to_owned())
-                } else {
-                    Ok(message["value"].clone())
-                };
-                let _ = reply.send(result);
-            }
-            return;
-        }
-        let app = &self.backend.app;
+    fn send(&self, app: &AppHandle, message: Value) {
         match mycal::text(&message, "event") {
             "quit" => {
-                if !self.flushing.swap(true, Ordering::SeqCst) {
+                if self.backend.start_flushing() {
                     if (!self.playwright && app.get_webview_window("main").is_none())
                         || emit(app, &json!({"channel":"app:quit"})).is_err()
                     {
@@ -143,11 +86,12 @@ impl Service {
                     });
                 }
             }
-            "flushed" if self.flushing.load(Ordering::SeqCst) => {
+            "flushed" if self.backend.flushing() => {
                 let backend = self.backend.clone();
+                let handle = app.clone();
                 tauri::async_runtime::spawn(async move {
                     backend.flush_on_exit().await;
-                    finish(&backend.app);
+                    finish(&handle);
                 });
             }
             _ => self.backend.event(message),
@@ -155,9 +99,53 @@ impl Service {
     }
 }
 
+struct Desktop(AppHandle);
+
+impl Host for Desktop {
+    fn framework(&self) -> (&'static str, &'static str) {
+        ("Tauri", tauri::VERSION)
+    }
+    fn opens_at_login(&self) -> bool {
+        mycal::native::opens_at_login()
+    }
+    fn emit(&self, message: &Value) {
+        let _ = emit(&self.0, message);
+    }
+    fn native(&self, message: Value) {
+        native(&self.0, message)
+    }
+    fn show(&self) {
+        show(&self.0)
+    }
+    fn focused(&self) -> bool {
+        self.0
+            .get_webview_window("main")
+            .is_some_and(|win| win.is_focused().unwrap_or(false))
+    }
+    fn quit(&self) {
+        event(&self.0, "quit")
+    }
+    fn open(&self, url: &tauri::Url) -> bool {
+        external(&self.0, url, true)
+    }
+    fn updates_enabled(&self) -> bool {
+        updates::enabled(&self.0)
+    }
+    fn update_ready(&self) -> Option<String> {
+        updates::version(&self.0)
+    }
+    fn download_update(&self) -> BoxFuture<'static, anyhow::Result<Option<String>>> {
+        let app = self.0.clone();
+        Box::pin(async move { updates::download(&app).await })
+    }
+    fn restart_to_update(&self) {
+        updates::restart(&self.0)
+    }
+}
+
 fn event(app: &AppHandle, name: &str) {
     if let Some(service) = app.try_state::<Service>() {
-        service.send(json!({"event":name}));
+        service.send(app, json!({"event":name}));
     }
 }
 
@@ -178,28 +166,15 @@ async fn calendar(
             answer["value"] = value;
             answer
         }
-        Err(error) => backend::failure(&name, error),
+        Err(error) => mycal::backend::failure(&name, error),
     })
 }
 
 #[tauri::command]
 fn flushed(window: tauri::WebviewWindow) {
     // Stop reads before disposing the database. Destroyed acknowledges the flush.
-    if window.state::<Service>().flushing.load(Ordering::SeqCst) && window.close().is_err() {
+    if window.state::<Service>().backend.flushing() && window.close().is_err() {
         event(window.app_handle(), "flushed");
-    }
-}
-
-#[no_mangle]
-extern "C" fn calendar_event(raw: *const c_char) {
-    // AppKit passes a borrowed UTF-8 string which lives only for this call.
-    let bytes = unsafe { CStr::from_ptr(raw) }.to_bytes();
-    if let (Some(app), Ok(message)) = (APP.get(), serde_json::from_slice::<Value>(bytes)) {
-        if message["event"] == "show" {
-            show(app);
-        } else {
-            app.state::<Service>().send(message);
-        }
     }
 }
 
@@ -472,13 +447,12 @@ fn finish(app: &AppHandle) {
     if service.exiting.swap(true, Ordering::SeqCst) {
         return;
     }
-    service.pending.lock().unwrap().clear();
     service.backend.stop();
     updates::install(app);
     let handle = app.clone();
     if app
         .run_on_main_thread(move || {
-            if !unsafe { calendar_finish_termination() } {
+            if !mycal::native::finish_termination() {
                 handle.exit(0);
             }
         })
@@ -523,19 +497,19 @@ fn native(app: &AppHandle, message: Value) {
         #[cfg(debug_assertions)]
         "choose" if service.playwright => {
             let path = app.path().app_data_dir().unwrap().join("picked.ics");
-            service.send(json!({"event":"reply","id":id,"value":path}));
+            service.send(app, json!({"event":"reply","id":id,"value":path}));
         }
         "login" if cfg!(debug_assertions) => (),
         "copy" | "choose" | "notification" | "tray" | "dock" | "login" | "locate" | "places"
         | "update"
             if !service.testing =>
         {
-            let payload = CString::new(message.to_string()).unwrap();
-            let _ = app.run_on_main_thread(move || unsafe { calendar_native(payload.as_ptr()) });
+            let _ = app.run_on_main_thread(move || mycal::native::send(&message));
         }
-        _ if id.is_number() => {
-            service.send(json!({"event":"reply", "id":id, "error":"Native action unavailable"}))
-        }
+        _ if id.is_number() => service.send(
+            app,
+            json!({"event":"reply", "id":id, "error":"Native action unavailable"}),
+        ),
         _ => {}
     }
 }
@@ -543,8 +517,7 @@ fn native(app: &AppHandle, message: Value) {
 fn refuse(message: &str, background: bool) -> ! {
     eprintln!("{message}");
     if !background {
-        let prompt = CString::new(message).unwrap_or_default();
-        unsafe { calendar_refuse(prompt.as_ptr()) };
+        mycal::native::refuse(message);
     }
     std::process::exit(1)
 }
@@ -645,26 +618,35 @@ fn start_service(app: &AppHandle, testing: bool, background: bool) -> anyhow::Re
             .with_state_flags(geometry_flags())
             .build(),
     )?;
-    let backend = Arc::new(backend::Backend::new(app.clone(), testing)?);
+    let backend = Arc::new(Backend::new(
+        Arc::new(Desktop(app.clone())),
+        tauri::async_runtime::handle().inner().clone(),
+        app.path().app_data_dir()?,
+        testing,
+    )?);
     app.manage(Service {
         backend: backend.clone(),
-        pending: Mutex::default(),
-        next_id: AtomicU64::new(1),
         geometry_revision: AtomicU64::new(0),
-        flushing: AtomicBool::new(false),
         exiting: AtomicBool::new(false),
         testing,
         playwright: testing && std::env::args().any(|arg| arg == "--playwright"),
     });
-    APP.set(app.clone()).expect("one desktop");
+    let handle = app.clone();
+    mycal::native::listen(move |message| {
+        if message["event"] == "show" {
+            show(&handle);
+        } else {
+            handle.state::<Service>().send(&handle, message);
+        }
+    });
     let launch = app.state::<Starting>().lock().unwrap().take().unwrap();
     let foreground = launch.foreground(background);
     backend.start(launch);
-    if !unsafe { calendar_menus(testing) } {
+    if !mycal::native::install_menus(testing) {
         eprintln!("Could not install Dock actions");
     }
     if !testing {
-        unsafe { calendar_start(ICON.as_ptr(), ICON.len()) };
+        mycal::native::start();
     }
     menu::install(app, &Value::Null)?;
     #[cfg(debug_assertions)]
@@ -727,7 +709,7 @@ fn main() {
         "Test mode requires a development build"
     );
     if std::env::args().nth(1).as_deref() == Some("--cli") {
-        return cli::main();
+        return mycal::cli::main();
     }
     if !testing && !cfg!(debug_assertions) {
         if let Err(error) = updates::wait_for_previous() {
@@ -790,7 +772,7 @@ fn main() {
             // run a modal inside Tao's callback lock. A nested Opened would
             // deadlock. run_on_main_thread can run inline here; GCD cannot.
             let background = std::env::args().any(|arg| arg == "--background")
-                || (!cfg!(debug_assertions) && unsafe { calendar_at_login() });
+                || (!cfg!(debug_assertions) && mycal::native::launched_at_login());
             let app = app.handle().clone();
             DispatchQueue::main().exec_async(move || start(app, testing, background));
             Ok(())
@@ -810,7 +792,7 @@ fn main() {
                 event(win.app_handle(), "flushed");
                 #[cfg(debug_assertions)]
                 if let Some(service) = win.try_state::<Service>() {
-                    if service.testing && !service.flushing.load(Ordering::SeqCst) {
+                    if service.testing && !service.backend.flushing() {
                         println!("MYCAL_TEST background");
                     }
                 }
@@ -844,54 +826,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn cold_open_keeps_one_of_each_kind_until_the_service_is_ready() {
-        let mut launch = Launch::default();
-        assert!(!launch.foreground(true));
-        assert!(launch.foreground(false));
-        launch.receive("file:///tmp/other.txt".parse().unwrap());
-        launch.receive(
-            "mycal://event?source=a&id=b&start=2026-01-02"
-                .parse()
-                .unwrap(),
-        );
-        assert!(!launch.foreground(true));
-        let link = "mycal-next://event?source=a&id=b&start=2026-01-02";
-        launch.receive(link.parse().unwrap());
-        launch.receive("file:///tmp/old.ics".parse().unwrap());
-        launch.receive("file:///tmp/Calendar%20file.ICS".parse().unwrap());
-        assert!(launch.foreground(true));
-        assert_eq!(launch.link.as_deref(), Some(link));
-        assert_eq!(
-            launch.file.unwrap(),
-            std::path::Path::new("/tmp/Calendar file.ICS")
-        );
-        assert!(Launch {
-            reopen: true,
-            ..Launch::default()
-        }
-        .foreground(true));
-    }
-
-    #[test]
-    fn apple_events_deliver_invalid_own_links_but_the_cli_rejects_them() {
-        let mut launch = Launch::default();
-        for malformed in [
-            "mycal-next://event",
-            "mycal-next://other",
-            "mycal-next://event?source=a&id=b&start=bad",
-            "mycal-next:broken",
-        ] {
-            assert!(!mycal::commands::valid_link(malformed));
-            launch.receive(malformed.parse().unwrap());
-            launch.receive("mycal://event".parse().unwrap());
-            launch.receive("https://example.org/other.ics".parse().unwrap());
-            assert!(launch.foreground(true));
-            assert_eq!(launch.link.as_deref(), Some(malformed));
-            assert!(launch.file.is_none());
-        }
-    }
-
     #[test]
     fn window_state_keeps_normal_bounds_only_if_visible_on_a_work_area() {
         let saved = json!({"main": {

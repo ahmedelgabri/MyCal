@@ -1,0 +1,120 @@
+//! What macOS does for the app: the menu bar, notifications, the login item, places and the clipboard
+//! (desktop.m).
+use serde_json::Value;
+use std::{
+    ffi::{c_char, c_void, CStr, CString},
+    sync::OnceLock,
+};
+
+extern "C" {
+    fn calendar_menus(testing: bool) -> bool;
+    fn calendar_start(icon: *const u8, len: usize);
+    fn calendar_native(json: *const c_char);
+    fn calendar_login() -> bool;
+    fn calendar_at_login() -> bool;
+    fn calendar_finish_termination() -> bool;
+    fn calendar_refuse(message: *const c_char);
+    fn calendar_system_version(major: *mut i64, minor: *mut i64, patch: *mut i64);
+    fn calendar_time(at: i64, day: bool, use_24_hour: bool) -> *mut c_char;
+    fn free(pointer: *mut c_void);
+}
+
+type Listener = Box<dyn Fn(Value) + Send + Sync>;
+static LISTENER: OnceLock<Listener> = OnceLock::new();
+const ICON: &[u8] = include_bytes!("../../resources/brand/trayTemplate@2x.png");
+
+/// The app's name in the texts of desktop.m.
+#[no_mangle]
+extern "C" fn calendar_name() -> *const c_char {
+    static NAME: OnceLock<CString> = OnceLock::new();
+    NAME.get_or_init(|| CString::new(crate::NAME).unwrap())
+        .as_ptr()
+}
+
+// AppKit borrows these embedded images only during startup.
+#[no_mangle]
+extern "C" fn calendar_dock_icon(dark: bool, len: &mut usize) -> *const u8 {
+    let png: &[u8] = if dark {
+        include_bytes!("../../resources/brand/dock-icon-dark.png")
+    } else {
+        include_bytes!("../../resources/brand/dock-icon-light.png")
+    };
+    *len = png.len();
+    png.as_ptr()
+}
+
+#[no_mangle]
+extern "C" fn calendar_tray_icon(len: &mut usize) -> *const u8 {
+    let png = include_bytes!("../../resources/brand/trayTemplate.png");
+    *len = png.len();
+    png.as_ptr()
+}
+
+#[no_mangle]
+extern "C" fn calendar_event(raw: *const c_char) {
+    // AppKit passes a borrowed UTF-8 string which lives only for this call.
+    let bytes = unsafe { CStr::from_ptr(raw) }.to_bytes();
+    if let (Some(listener), Ok(message)) = (LISTENER.get(), serde_json::from_slice(bytes)) {
+        listener(message);
+    }
+}
+
+/// Hears what the person chooses in the menu bar, the Dock and notifications. Once, before `start`.
+pub fn listen(listener: impl Fn(Value) + Send + Sync + 'static) {
+    assert!(LISTENER.set(Box::new(listener)).is_ok(), "one desktop");
+}
+
+/// Adds the app's own Dock menu. False when the app delegate has these actions already.
+pub fn install_menus(testing: bool) -> bool {
+    unsafe { calendar_menus(testing) }
+}
+
+/// Shows the menu bar item. On the main thread.
+pub fn start() {
+    unsafe { calendar_start(ICON.as_ptr(), ICON.len()) }
+}
+
+/// On the main thread.
+pub fn send(message: &Value) {
+    let payload = CString::new(message.to_string()).unwrap();
+    unsafe { calendar_native(payload.as_ptr()) }
+}
+
+pub fn opens_at_login() -> bool {
+    unsafe { calendar_login() }
+}
+
+/// Whether macOS opened the app at login. Only while the app finishes launching.
+pub fn launched_at_login() -> bool {
+    unsafe { calendar_at_login() }
+}
+
+/// Answers macOS when it asked the app to quit. False when it did not. On the main thread.
+pub fn finish_termination() -> bool {
+    unsafe { calendar_finish_termination() }
+}
+
+pub fn refuse(message: &str) {
+    let prompt = CString::new(message).unwrap_or_default();
+    unsafe { calendar_refuse(prompt.as_ptr()) }
+}
+
+pub fn system_version() -> String {
+    let (mut major, mut minor, mut patch) = (0, 0, 0);
+    unsafe { calendar_system_version(&mut major, &mut minor, &mut patch) };
+    format!("{major}.{minor}.{patch}")
+}
+
+/// A time or a day, in the order and with the signs of the region.
+pub fn local_label(at: i64, day: bool, use_24_hour: bool) -> String {
+    // calendar_time returns a strdup'd UTF-8 string using the current locale and zone.
+    unsafe {
+        let raw = calendar_time(at, day, use_24_hour);
+        if raw.is_null() {
+            return String::new();
+        }
+        let label = CStr::from_ptr(raw).to_string_lossy().into_owned();
+        free(raw.cast());
+        label
+    }
+}

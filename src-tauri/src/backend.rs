@@ -7,12 +7,9 @@ mod feeds;
 mod requests;
 mod search;
 mod sync;
+mod updates;
 
-use crate::{emit, external, native, show, updates, Service};
-use accounts::account_of;
-use anyhow::{ensure, Context, Result};
-use chrono::{Datelike, Local, Months, Utc};
-use mycal::{
+use crate::{
     commands::{self, Request},
     eventkit::Helper,
     google::{self, Google},
@@ -22,6 +19,10 @@ use mycal::{
     store::{Snapshot, Store},
     text, time, Range,
 };
+use accounts::account_of;
+use anyhow::{ensure, Context, Result};
+use chrono::{Datelike, Local, Months, Utc};
+use futures_util::future::BoxFuture;
 use serde_json::{json, Value};
 use std::{
     collections::{HashMap, HashSet},
@@ -29,13 +30,16 @@ use std::{
     os::unix::fs::MetadataExt,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex, MutexGuard,
     },
     time::Duration,
 };
-use tauri::{AppHandle, Manager};
-use tokio::{sync::Mutex as AsyncMutex, time::sleep};
+use tokio::{
+    runtime,
+    sync::{oneshot, Mutex as AsyncMutex},
+    time::sleep,
+};
 
 fn now() -> i64 {
     Utc::now().timestamp_millis()
@@ -105,11 +109,11 @@ pub fn failure(name: &str, error: anyhow::Error) -> Value {
     if let Some(reply) = typed_failure(&error) {
         return reply;
     }
-    if let Some(helper) = error.downcast_ref::<mycal::eventkit::HelperError>() {
+    if let Some(helper) = error.downcast_ref::<crate::eventkit::HelperError>() {
         return json!({"ok":false,"error":{"tag":if helper.timed_out {"HelperTimedOut"} else {"HelperFailed"},"fields":{"message":error.to_string(),"command":helper.command}}});
     }
     let status = network::status(&error);
-    let tag = if error.is::<mycal::profile::CredentialFailure>() {
+    let tag = if error.is::<crate::profile::CredentialFailure>() {
         "KeychainFailed"
     } else if error.is::<rusqlite::Error>() {
         "StoreFailed"
@@ -141,8 +145,36 @@ pub fn failure(name: &str, error: anyhow::Error) -> Value {
     json!({"ok":false,"error":{"tag":tag,"fields":fields}})
 }
 
+/// The app around the calendar: its window, menu bar and updates.
+pub trait Host: Send + Sync + 'static {
+    /// The framework and its version, for the debug info.
+    fn framework(&self) -> (&'static str, &'static str);
+    fn opens_at_login(&self) -> bool;
+    /// Sends a message to the window.
+    fn emit(&self, message: &Value);
+    /// Asks macOS for something. A message with an `id` is answered with a `reply` event.
+    fn native(&self, message: Value);
+    fn show(&self);
+    /// Whether the person works in the window now.
+    fn focused(&self) -> bool;
+    fn quit(&self);
+    /// Opens a web, mail or System Settings link.
+    fn open(&self, url: &url::Url) -> bool;
+    fn updates_enabled(&self) -> bool;
+    /// The version that waits for a restart.
+    fn update_ready(&self) -> Option<String>;
+    fn download_update(&self) -> BoxFuture<'static, Result<Option<String>>>;
+    fn restart_to_update(&self);
+}
+
+type Answer = std::result::Result<Value, String>;
+
 pub struct Backend {
-    pub app: AppHandle,
+    host: Arc<dyn Host>,
+    runtime: runtime::Handle,
+    pending: Mutex<HashMap<u64, oneshot::Sender<Answer>>>,
+    next_id: AtomicU64,
+    flushing: AtomicBool,
     testing: bool,
     /// Tests cannot wait for the real timers. A measurement needs them.
     hurried: bool,
@@ -150,7 +182,7 @@ pub struct Backend {
     socket_inode: std::sync::OnceLock<u64>,
     store: Mutex<Store>,
     google: Google,
-    clouds: Mutex<HashMap<String, Arc<mycal::icloud::Session>>>,
+    clouds: Mutex<HashMap<String, Arc<crate::icloud::Session>>>,
     revoked: Mutex<HashSet<String>>,
     // Links that need no block tag, for this launch. An unknown answer never gets in.
     settled_links: Mutex<HashSet<String>>,
@@ -186,12 +218,12 @@ pub struct Backend {
 }
 
 impl Backend {
-    pub fn new(app: AppHandle, testing: bool) -> Result<Self> {
-        let root = if testing {
-            PathBuf::from(env::var("MYCAL_E2E_USER_DATA")?)
-        } else {
-            app.path().app_data_dir()?
-        };
+    pub fn new(
+        host: Arc<dyn Host>,
+        runtime: runtime::Handle,
+        root: PathBuf,
+        testing: bool,
+    ) -> Result<Self> {
         let profile = Arc::new(Profile::new(root, testing)?);
         let store = Store::open(&profile.root.join("events.db"))?;
         profile.recover_removal(&store)?;
@@ -230,8 +262,13 @@ impl Backend {
                 None
             })
             .unwrap_or_default();
+        let login = !testing && !cfg!(debug_assertions) && host.opens_at_login();
         Ok(Self {
-            app,
+            host,
+            runtime,
+            pending: Mutex::default(),
+            next_id: AtomicU64::new(1),
+            flushing: AtomicBool::new(false),
             testing,
             hurried: testing && std::env::var_os("MYCAL_E2E_PROBE").is_none(),
             profile,
@@ -257,9 +294,7 @@ impl Backend {
             file: Mutex::default(),
             watching: AtomicBool::new(false),
             asked_contacts: AtomicBool::new(false),
-            login: AtomicBool::new(
-                !testing && !cfg!(debug_assertions) && unsafe { crate::calendar_login() },
-            ),
+            login: AtomicBool::new(login),
             running: AtomicBool::new(true),
             automatic: Mutex::new(automatic),
             checking: Default::default(),
@@ -284,10 +319,10 @@ impl Backend {
             self.search_cache.invalidate_events();
         }
         // The last renderer call can enqueue a write while the window is closing.
-        if self.app.state::<Service>().flushing.load(Ordering::Acquire) {
+        if self.flushing.load(Ordering::Acquire) {
             return;
         }
-        let _ = emit(&self.app, &json!({"channel":channel,"value":value}));
+        self.host.emit(&json!({"channel":channel,"value":value}));
     }
     fn changed(&self) {
         self.agenda.redraw.notify_one();
@@ -300,14 +335,14 @@ impl Backend {
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
         let this = self.clone();
-        tauri::async_runtime::spawn(async move {
+        self.runtime.spawn(async move {
             if let Err(e) = run(this.clone()).await {
                 this.problem(&e.to_string());
             }
         });
     }
 
-    pub fn start(self: &Arc<Self>, launch: crate::Launch) {
+    pub fn start(self: &Arc<Self>, launch: crate::launch::Launch) {
         // Seed both handovers before starting the CLI listener or the renderer.
         *self.opened.lock().unwrap() = json!(launch.link);
         *self.file.lock().unwrap() = json!(launch.file);
@@ -342,10 +377,10 @@ impl Backend {
             Ok(())
         });
         self.background(|this| async move {
-            let socket = this.profile.root.join(mycal::SOCKET);
+            let socket = this.profile.root.join(crate::SOCKET);
             let listener = commands::bind(&socket)?;
             let _ = this.socket_inode.set(socket.symlink_metadata()?.ino());
-            native(&this.app, json!({"op":"ready"}));
+            this.host.native(json!({"op":"ready"}));
             commands::listen(listener, move |request| {
                 let host = this.clone();
                 async move { host.command(request).await }
@@ -390,10 +425,31 @@ impl Backend {
         });
     }
 
+    /// Starts to quit: the window hears nothing more. False when it had started already.
+    pub fn start_flushing(&self) -> bool {
+        !self.flushing.swap(true, Ordering::SeqCst)
+    }
+    pub fn flushing(&self) -> bool {
+        self.flushing.load(Ordering::SeqCst)
+    }
+
+    fn reply(&self, message: &Value) {
+        let waiting = message["id"]
+            .as_u64()
+            .and_then(|id| self.pending.lock().unwrap().remove(&id));
+        if let Some(reply) = waiting {
+            let _ = reply.send(match message["error"].as_str() {
+                Some(error) => Err(error.to_owned()),
+                None => Ok(message["value"].clone()),
+            });
+        }
+    }
+
     pub fn stop(&self) {
+        self.pending.lock().unwrap().clear();
         self.running.store(false, Ordering::Release);
         self.agenda.redraw.notify_one();
-        let socket = self.profile.root.join(mycal::SOCKET);
+        let socket = self.profile.root.join(crate::SOCKET);
         use std::os::unix::fs::FileTypeExt;
         if socket
             .symlink_metadata()
@@ -407,23 +463,24 @@ impl Backend {
     fn open(&self, link: Value) {
         if !link.as_str().is_some_and(|s| {
             s.split_once(':')
-                .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case(mycal::COMMAND))
+                .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case(crate::COMMAND))
         }) {
             return;
         }
         *self.opened.lock().unwrap() = link;
-        show(&self.app);
+        self.host.show();
         self.notify("notifications:show-event", Value::Null);
     }
 
     pub fn event(self: &Arc<Self>, message: Value) {
         let value = &message["value"];
         match text(&message, "event") {
+            "reply" => self.reply(&message),
             "login" => self.login.store(*value == true, Ordering::Release),
             "link" => self.open(value.clone()),
             "file" => {
                 *self.file.lock().unwrap() = value.clone();
-                show(&self.app);
+                self.host.show();
                 self.notify("import:file-opened", Value::Null)
             }
             "selected" => self.choose_event(value),
@@ -504,7 +561,7 @@ impl Backend {
                 )?
             }
         };
-        if let Some(version) = updates::version(&self.app) {
+        if let Some(version) = self.host.update_ready() {
             result["updateVersion"] = json!(version)
         }
         Ok(result)

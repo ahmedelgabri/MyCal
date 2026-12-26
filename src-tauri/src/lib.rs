@@ -1,10 +1,14 @@
+pub mod backend;
 pub mod blocks;
+pub mod cli;
 pub mod commands;
 pub mod eventkit;
 pub mod google;
 pub mod icloud;
 pub mod ics;
 pub mod import;
+pub mod launch;
+pub mod native;
 pub mod network;
 pub mod profile;
 pub mod queue;
@@ -17,10 +21,22 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-/// The link scheme and the shell command, as COMMAND in src/shared/channel.ts.
-pub const COMMAND: &str = "mycal-next";
-pub const BUNDLE_ID: &str = "com.ahmedelgabri.mycal-next";
-pub const SOCKET: &str = "mycal-next.sock";
+#[cfg(not(feature = "rune"))]
+mod identity {
+    pub const NAME: &str = "MyCal Next";
+    /// The link scheme and the shell command, as COMMAND in src/shared/channel.ts.
+    pub const COMMAND: &str = "mycal-next";
+    pub const BUNDLE_ID: &str = "com.ahmedelgabri.mycal-next";
+    pub const SOCKET: &str = "mycal-next.sock";
+}
+#[cfg(feature = "rune")]
+mod identity {
+    pub const NAME: &str = "MyCal Rune";
+    pub const COMMAND: &str = "mycal-rune";
+    pub const BUNDLE_ID: &str = "com.ahmedelgabri.mycal-rune";
+    pub const SOCKET: &str = "mycal-rune.sock";
+}
+pub use identity::*;
 
 pub fn text<'a>(object: &'a Value, key: &str) -> &'a str {
     object[key].as_str().unwrap_or_default()

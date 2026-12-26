@@ -88,15 +88,6 @@ impl ProblemLog {
     }
 }
 
-fn system_version() -> String {
-    extern "C" {
-        fn calendar_system_version(major: *mut i64, minor: *mut i64, patch: *mut i64);
-    }
-    let (mut major, mut minor, mut patch) = (0, 0, 0);
-    unsafe { calendar_system_version(&mut major, &mut minor, &mut patch) };
-    format!("{major}.{minor}.{patch}")
-}
-
 fn command_failure(stderr: &[u8]) -> anyhow::Error {
     let stderr = String::from_utf8_lossy(stderr);
     let message = match stderr.trim() {
@@ -113,17 +104,16 @@ fn ready(version: &str) -> Value {
 
 impl Backend {
     pub(super) async fn ask(&self, op: &str, value: Value) -> Result<Value> {
-        let service = self.app.state::<Service>();
-        let id = service.next_id.fetch_add(1, Ordering::Relaxed);
-        let (send, receive) = tokio::sync::oneshot::channel();
-        service.pending.lock().unwrap().insert(id, send);
-        native(&self.app, json!({"op":op,"id":id,"value":value}));
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let (send, receive) = oneshot::channel();
+        self.pending.lock().unwrap().insert(id, send);
+        self.host.native(json!({"op":op,"id":id,"value":value}));
         let result = tokio::time::timeout(
             Duration::from_secs(if op == "choose" { 600 } else { 30 }),
             receive,
         )
         .await;
-        service.pending.lock().unwrap().remove(&id);
+        self.pending.lock().unwrap().remove(&id);
         let answer = result
             .map_err(anyhow::Error::from)
             .and_then(|r| r.map_err(anyhow::Error::from))
@@ -131,17 +121,17 @@ impl Backend {
         if op != "locate" {
             return answer;
         }
-        answer.map_err(|error| mycal::eventkit::failed("location", error))
+        answer.map_err(|error| crate::eventkit::failed("location", error))
     }
 
     pub(super) fn browse(&self, url: &str) -> Result<()> {
         if !self.testing {
-            ensure!(external(&self.app, &url.parse()?, true), "Cannot open link");
+            ensure!(self.host.open(&url.parse()?), "Cannot open link");
         }
         Ok(())
     }
 
-    pub(crate) fn problem(&self, message: &str) {
+    pub fn problem(&self, message: &str) {
         self.problems
             .lock()
             .unwrap()
@@ -166,13 +156,14 @@ impl Backend {
         } else {
             "none"
         };
+        let (framework, version) = self.host.framework();
         let mut report = format!(
-            "MyCal Next: {}\nCommit: {}\nTauri: {}\nPackaged: {}\nmacOS: {}\nChip: {}\nGoogle client: {client}\n",
+            "{}: {}\nCommit: {}\n{framework}: {version}\nPackaged: {}\nmacOS: {}\nChip: {}\nGoogle client: {client}\n",
+            crate::NAME,
             env!("CARGO_PKG_VERSION"),
             option_env!("MAIN_VITE_COMMIT").unwrap_or("local build"),
-            tauri::VERSION,
             !cfg!(debug_assertions),
-            system_version(),
+            crate::native::system_version(),
             env::consts::ARCH
         );
         for provider in ["google", "icloud"] {
@@ -201,7 +192,7 @@ impl Backend {
             .report(&self.profile.root.join("problems.log"));
         let last = sync["lastSuccess"]
             .as_i64()
-            .map(mycal::iso)
+            .map(crate::iso)
             .transpose()?
             .unwrap_or_else(|| "none".into());
         report.push_str(&format!(
@@ -222,16 +213,16 @@ impl Backend {
         if self.testing || cfg!(debug_assertions) {
             return Ok(result("unavailable"));
         }
-        let own = self
-            .app
-            .path()
-            .resource_dir()?
-            .join("bin")
-            .join(mycal::COMMAND)
+        let own = env::current_exe()?
+            .ancestors()
+            .nth(2)
+            .context("Not an installed application")?
+            .join("Resources/bin")
+            .join(crate::COMMAND)
             .canonicalize()?;
-        let link = PathBuf::from(dir).join(mycal::COMMAND);
+        let link = PathBuf::from(dir).join(crate::COMMAND);
         let points_to = |file: &std::path::Path| file.canonicalize().is_ok_and(|p| p == own);
-        if points_to(&std::path::Path::new("/opt/homebrew/bin").join(mycal::COMMAND)) {
+        if points_to(&std::path::Path::new("/opt/homebrew/bin").join(crate::COMMAND)) {
             return Ok(result("homebrew"));
         }
         let installed = points_to(&link);
@@ -239,7 +230,8 @@ impl Backend {
             ("installCommandLine", false) => {
                 ensure!(
                     link.symlink_metadata().is_err(),
-                    "Another mycal-next is in {dir}; MyCal leaves it as it is."
+                    "Another {} is in {dir}; MyCal leaves it as it is.",
+                    crate::COMMAND
                 );
                 format!(
                     "mkdir -p {dir} && ln -s '{}' {}",
@@ -287,29 +279,28 @@ impl Backend {
     }
 
     pub(super) fn ready_update(&self) -> Value {
-        updates::version(&self.app)
+        self.host
+            .update_ready()
             .as_deref()
             .map(ready)
             .unwrap_or_default()
     }
 
-    pub(super) async fn check_updates(&self) -> Result<Value> {
-        if !updates::enabled(&self.app) {
+    pub(super) async fn check_updates(self: &Arc<Self>) -> Result<Value> {
+        if !self.host.updates_enabled() {
             return Ok(json!("unavailable"));
         }
-        let app = self.app.clone();
+        let this = self.clone();
         let result = self
             .checking
             .check(Duration::from_secs(120), async move {
-                if let Some(version) = updates::version(&app) {
+                if let Some(version) = this.host.update_ready() {
                     return Ok(Some(version));
                 }
-                let result = updates::download(&app).await?;
+                let result = this.host.download_update().await?;
                 if let Some(version) = &result {
-                    native(&app, json!({"op":"update","value":version}));
-                    app.state::<Service>()
-                        .backend
-                        .notify("updates:downloaded", Value::Null);
+                    this.host.native(json!({"op":"update","value":version}));
+                    this.notify("updates:downloaded", Value::Null);
                 }
                 Ok(result)
             })
@@ -318,9 +309,9 @@ impl Backend {
     }
 
     pub(super) fn restart(&self) {
-        if !self.testing && updates::version(&self.app).is_some() {
-            updates::restart(&self.app);
-            crate::event(&self.app, "quit")
+        if !self.testing && self.host.update_ready().is_some() {
+            self.host.restart_to_update();
+            self.host.quit()
         }
     }
 }
@@ -383,7 +374,7 @@ mod tests {
     #[test]
     fn helper_errors_keep_the_command_even_on_shared_ipc_methods() {
         for (timed_out, tag) in [(false, "HelperFailed"), (true, "HelperTimedOut")] {
-            let error = mycal::eventkit::HelperError {
+            let error = crate::eventkit::HelperError {
                 command: "move".into(),
                 timed_out,
                 message: "Could not move event.".into(),

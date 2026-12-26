@@ -1,8 +1,8 @@
 use super::*;
-use mycal::queue::{basics, fields, strings};
+use crate::queue::{basics, fields, strings};
 
 fn occurrence_id(id: &str, start: &str) -> Result<String> {
-    let key = mycal::eventkit::identifier(id)?;
+    let key = crate::eventkit::identifier(id)?;
     Ok(format!("{key}@{}", time(start)?.div_euclid(1000)))
 }
 
@@ -232,7 +232,7 @@ impl Backend {
                         }
                         ensure!(
                             !text(&write, "uid").is_empty(),
-                            mycal::network::Refusal(412, "MyCal cannot tell which event this was. Open it and delete it again.".into())
+                            crate::network::Refusal(412, "MyCal cannot tell which event this was. Open it and delete it again.".into())
                         );
                         return self.submit(write).await;
                     }
@@ -248,7 +248,7 @@ impl Backend {
                     if source.starts_with("mac:") {
                         let response = self
                             .mac
-                            .read(&["rule", mycal::eventkit::identifier(id)?, string(1)?])
+                            .read(&["rule", crate::eventkit::identifier(id)?, string(1)?])
                             .await?;
                         return Ok(if response["other"] == true {
                             json!("other")
@@ -276,7 +276,7 @@ impl Backend {
                         // A combined edit has already moved the occurrence in
                         // time. The editor still passes the pre-edit event ID.
                         let start = string(1)?;
-                        let from = mycal::blocks::Key { source_id: source.into(), id: occurrence_id(id, start)? };
+                        let from = crate::blocks::Key { source_id: source.into(), id: occurrence_id(id, start)? };
                         let event = self.mac.move_event(id, start, destination).await?;
                         let mut to = from.clone();
                         to.source_id = destination.into();
@@ -407,7 +407,7 @@ impl Backend {
                 "blockEvent" => {
                     fields(&args[1])?;
                     self.create_block(
-                        mycal::blocks::Key::from(first)?,
+                        crate::blocks::Key::from(first)?,
                         &args[1],
                         string(2)?,
                         string(3)?,
@@ -415,7 +415,7 @@ impl Backend {
                     .await?;
                 }
                 "removeBlock" => {
-                    self.remove_block(mycal::blocks::Key::from(first)?, string(1)?, &args[2])
+                    self.remove_block(crate::blocks::Key::from(first)?, string(1)?, &args[2])
                         .await?
                 }
                 "takeImportFile" => return feeds::opened(&self.file.lock().unwrap().take()),
@@ -500,7 +500,7 @@ impl Backend {
                             "login"
                         }
                     };
-                    native(&self.app, json!({"op":op,"value":first}));
+                    self.host.native(json!({"op":op,"value":first}));
                 }
                 "setCalendarList" => {
                     ensure!(

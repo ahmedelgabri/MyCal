@@ -1,9 +1,9 @@
 use super::*;
-use chrono::{Days, NaiveDate, TimeZone};
-use mycal::{
+use crate::{
     blocks::{Key, Tag},
     queue::strings,
 };
+use chrono::{Days, NaiveDate, TimeZone};
 use std::future::Future;
 use tokio::sync::{watch, Notify};
 
@@ -37,7 +37,7 @@ pub(super) fn valid_preferences(file: &str, prefs: &Value) -> bool {
 }
 
 fn clock(at: i64, prefs: &Value) -> String {
-    crate::cli::local_label(at, false, prefs["use24Hour"] != false)
+    crate::native::local_label(at, false, prefs["use24Hour"] != false)
 }
 
 fn midnight(day: NaiveDate) -> Result<i64> {
@@ -127,7 +127,7 @@ fn tray(events: &[Value], at: i64, prefs: &Value) -> Result<Value> {
             day["heading"] = json!(match index {
                 0 => "Today".to_string(),
                 1 => "Tomorrow".to_string(),
-                _ => crate::cli::local_label(from, true, true),
+                _ => crate::native::local_label(from, true, true),
             })
         }
         days.push(day)
@@ -327,7 +327,7 @@ impl Backend {
         if !event.is_null() {
             *self.selected.lock().unwrap() = event;
         }
-        show(&self.app);
+        self.host.show();
         self.notify("notifications:show-event", Value::Null);
     }
 
@@ -345,10 +345,8 @@ impl Backend {
         // sequential request ID that could join an entirely different meeting.
         let id = uuid::Uuid::new_v4().as_u128() as u64 & i64::MAX as u64;
         self.agenda.notices.lock().unwrap().insert(id, event);
-        native(
-            &self.app,
-            json!({"op":"notification","id":id,"value":value}),
-        );
+        self.host
+            .native(json!({"op":"notification","id":id,"value":value}));
     }
 
     pub(super) fn clicked(&self, message: &Value) {
@@ -491,7 +489,7 @@ impl Backend {
             if !reload && self.running.load(Ordering::Acquire) {
                 let menu = self.agenda_preferences("menu-bar.json");
                 match tray(&events, now(), &menu) {
-                    Ok(view) => native(&self.app, json!({"op":"tray","value":view})),
+                    Ok(view) => self.host.native(json!({"op":"tray","value":view})),
                     Err(e) => self.problem(&e.to_string()),
                 }
             }
@@ -560,7 +558,7 @@ mod tests {
     #[test]
     fn tray_keeps_current_events_but_counts_down_to_the_next_visible_one() -> Result<()> {
         let at = time("2026-03-01")? + 9 * 3600000;
-        let make = |id: &str, offset: i64| json!({"sourceId":id,"id":id,"title":id,"start":mycal::iso(at+offset*MINUTE).unwrap(),"end":mycal::iso(at+90*MINUTE).unwrap()});
+        let make = |id: &str, offset: i64| json!({"sourceId":id,"id":id,"title":id,"start":crate::iso(at+offset*MINUTE).unwrap(),"end":crate::iso(at+90*MINUTE).unwrap()});
         let view = tray(
             &[make("hidden", 1), make("now", -5), make("next", 60)],
             at,
@@ -758,7 +756,7 @@ mod tests {
         let at = time("2026-03-01")? + 12 * 60 * MINUTE;
         let e = json!({"id":"a","sourceId":"home","title":"Trip","allDay":true,"start":"2026-03-01","end":"2026-03-03"});
         let call = json!({"id":"b","sourceId":"home","title":"Call","uid":"call",
-            "start":mycal::iso(at + 9 * MINUTE)?,"end":mycal::iso(at + 15 * 60 * MINUTE)?});
+            "start":crate::iso(at + 9 * MINUTE)?,"end":crate::iso(at + 15 * 60 * MINUTE)?});
         let mut copy = call.clone();
         copy["sourceId"] = json!("work");
         let view = tray(&[call, e, copy], at, &json!({"allDay":true,"days":3}))?;

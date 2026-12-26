@@ -92,7 +92,7 @@ where
             Ok(client) => client,
             Err(error) => {
                 // An aborted connection or a temporary resource limit must not stop the service.
-                eprintln!("The socket for mycal-next failed: {error}");
+                eprintln!("The socket for {} failed: {error}", crate::COMMAND);
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 continue;
             }
@@ -326,7 +326,10 @@ impl Filter {
                 .iter()
                 .map(|id| {
                     ids.get(id).copied().with_context(|| {
-                        format!("No calendar has the ID {id}. `mycal-next calendars` lists them.")
+                        format!(
+                            "No calendar has the ID {id}. `{} calendars` lists them.",
+                            crate::COMMAND
+                        )
                     })
                 })
                 .collect()
