@@ -2,7 +2,7 @@
 //! MyCal Next has, so both apps are released in the same way and with the same key.
 
 use std::collections::HashMap;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -18,6 +18,17 @@ use reqwest::{Client, Response};
 use semver::Version;
 use serde::Deserialize;
 use serde_json::Value;
+
+/// Does what `swap` does, for a user who may not change the folder of the app. The paths are arguments, so that
+/// no name can become a part of the script.
+const SWAP: &str = r#"on run {app_path, new_path, old_path}
+set paths to "app=" & quoted form of app_path & " new=" & quoted form of new_path & " old=" & quoted form of old_path
+set swap_them to "/bin/mv \"$app\" \"$old\" && { /bin/mv \"$new\" \"$app\" || { /bin/mv \"$old\" \"$app\"; exit 1; }; } && /bin/rm -rf \"$old\""
+do shell script paths & "; " & swap_them"#;
+
+/// macOS shows this with a field for the password of an administrator.
+const ASK: &str =
+    r#" with prompt "MyCal Alpha wants to install an update." with administrator privileges"#;
 
 const FEED: &str =
     "https://raw.githubusercontent.com/ahmedelgabri/homebrew-tap/HEAD/updates/mycal-alpha.json";
@@ -123,8 +134,9 @@ impl Updates {
         self.restart.store(true, Ordering::SeqCst);
     }
 
-    /// Puts the update in the place of the app that this program is in. The error is for the user.
-    pub fn install(&self, binary: &Path) -> Result<(), &'static str> {
+    /// Puts the update in the place of the app that this program is in. The error is for the user. With
+    /// `may_ask`, a user who may not change the app is asked for the password of an administrator.
+    pub fn install(&self, binary: &Path, may_ask: bool) -> Result<(), &'static str> {
         let Some(staged) = self.staged().take() else {
             return Ok(());
         };
@@ -133,7 +145,7 @@ impl Updates {
             message
         };
         mycal::launch::bundle(binary)
-            .and_then(|app| replace(app, &staged.archive))
+            .and_then(|app| replace(app, &staged.archive, may_ask.then_some(ASK)))
             .map_err(|error| told(error, "MyCal could not install the update."))?;
         if self.restart.load(Ordering::SeqCst) {
             mycal::launch::again(binary).map_err(|error| {
@@ -155,7 +167,8 @@ fn decoded(text: &str) -> anyhow::Result<String> {
     Ok(String::from_utf8(BASE64_STANDARD.decode(text)?)?)
 }
 
-fn replace(app: &Path, archive: &[u8]) -> anyhow::Result<()> {
+/// `ask` ends the script that does it when this user may not.
+fn replace(app: &Path, archive: &[u8], ask: Option<&str>) -> anyhow::Result<()> {
     // The app is moved by its name, which works only on one volume.
     let volume = app.metadata()?.dev();
     let beside = app.parent().context("Not an installed application")?;
@@ -176,21 +189,42 @@ fn replace(app: &Path, archive: &[u8]) -> anyhow::Result<()> {
     let new = work.path().join(format!("{}.app", mycal::NAME));
     ensure!(new.is_dir(), "The archive has no app.");
     let old = work.path().join("old");
-    std::fs::rename(app, &old)?;
-    if let Err(error) = std::fs::rename(&new, app) {
-        if std::fs::rename(&old, app).is_err() {
-            // It holds the only copy of the app.
-            let kept = work.keep();
-            return Err(error).context(format!("The app is in {}", kept.display()));
+    let moved = match (swap(app, &new, &old), ask) {
+        (Err(error), Some(ask)) if error.kind() == ErrorKind::PermissionDenied => {
+            swap_as_administrator(app, &new, &old, ask)
         }
-        return Err(error.into());
+        (moved, _) => moved.map_err(Into::into),
+    };
+    if moved.is_err() && old.exists() && !app.exists() {
+        // It holds the only copy of the app.
+        let kept = work.keep();
+        return moved.context(format!("The app is in {}", kept.display()));
     }
+    moved
+}
+
+fn swap(app: &Path, new: &Path, old: &Path) -> std::io::Result<()> {
+    std::fs::rename(app, old)?;
+    std::fs::rename(new, app).inspect_err(|_| {
+        // `replace` sees when this fails.
+        let _ = std::fs::rename(old, app);
+    })
+}
+
+fn swap_as_administrator(app: &Path, new: &Path, old: &Path, ask: &str) -> anyhow::Result<()> {
+    let done = Command::new("/usr/bin/osascript")
+        .args(["-e", &format!("{SWAP}{ask}\nend run")])
+        .args([app, new, old])
+        .output()?;
+    let said = String::from_utf8_lossy(&done.stderr);
+    ensure!(done.status.success(), "{}", said.trim());
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
 
     use minisign::{KeyAlgorithm, KeyPair};
@@ -265,14 +299,14 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let binary = app(folder.path(), "old");
         // Nothing is ready yet.
-        updates.install(&binary).unwrap();
+        updates.install(&binary, true).unwrap();
         assert_eq!(fs::read_to_string(&binary).unwrap(), "old");
 
         let version = updates.download().await.unwrap();
         assert_eq!(version.as_deref(), Some("0.6.0-alpha.10"));
         assert_eq!(updates.ready(), version);
         assert_eq!(fs::read_to_string(&binary).unwrap(), "old");
-        updates.install(&binary).unwrap();
+        updates.install(&binary, true).unwrap();
         assert_eq!(fs::read_to_string(&binary).unwrap(), "new");
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
     }
@@ -304,7 +338,45 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let binary = app(folder.path(), "old");
         let app = mycal::launch::bundle(&binary).unwrap();
-        assert!(replace(app, b"not an archive").is_err());
+        assert!(replace(app, b"not an archive", None).is_err());
+        assert_eq!(fs::read_to_string(&binary).unwrap(), "old");
+    }
+
+    /// What an administrator allows, without the question for the password.
+    #[test]
+    fn the_script_of_an_administrator_takes_any_path_and_puts_the_app_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let [apps, work] = ["It's \"$(my)\" apps", "work"].map(|name| folder.path().join(name));
+        let (binary, new) = (app(&apps, "old"), app(&work, "new"));
+        let [bundle, new] = [&binary, &new].map(|path| mycal::launch::bundle(path).unwrap());
+        let old = work.join("old");
+
+        assert!(swap_as_administrator(bundle, &work.join("missing"), &old, "").is_err());
+        assert_eq!(fs::read_to_string(&binary).unwrap(), "old");
+        swap_as_administrator(bundle, new, &old, "").unwrap();
+        assert_eq!(fs::read_to_string(&binary).unwrap(), "new");
+        assert!(!old.exists() && !new.exists());
+    }
+
+    #[test]
+    fn a_user_who_may_not_change_the_folder_is_asked_only_when_there_is_time() {
+        let folder = tempfile::tempdir().unwrap();
+        let binary = app(folder.path(), "old");
+        let bundle = mycal::launch::bundle(&binary).unwrap();
+        let locked = |mode| fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap();
+
+        locked(0o555);
+        let failed = |ask| {
+            replace(bundle, &archive("new"), ask)
+                .unwrap_err()
+                .to_string()
+        };
+        let (quiet, asked) = (failed(None), failed(Some("")));
+        locked(0o755);
+        assert!(
+            !quiet.contains("mv:") && asked.contains("mv:"),
+            "{quiet} {asked}"
+        );
         assert_eq!(fs::read_to_string(&binary).unwrap(), "old");
     }
 
