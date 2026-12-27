@@ -650,7 +650,7 @@ mod tests {
         assert!(opts.json);
         assert_eq!(
             run(Options::parse_from(["mycal-next", "-h", "-v"])).unwrap(),
-            format!("mycal-next {}\n", env!("CARGO_PKG_VERSION"))
+            format!("{} {}\n", crate::COMMAND, env!("CARGO_PKG_VERSION"))
         );
         assert_eq!(
             run(Options::parse_from([
@@ -660,7 +660,7 @@ mod tests {
                 "x"
             ]))
             .unwrap(),
-            HELP
+            named(HELP)
         );
         assert_eq!(
             run(Options::parse_from([

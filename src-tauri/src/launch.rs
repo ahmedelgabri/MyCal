@@ -48,12 +48,12 @@ mod tests {
                 .unwrap(),
         );
         assert!(!launch.foreground(true));
-        let link = "mycal-next://event?source=a&id=b&start=2026-01-02";
+        let link = format!("{}://event?source=a&id=b&start=2026-01-02", crate::SCHEME);
         launch.receive(link.parse().unwrap());
         launch.receive("file:///tmp/old.ics".parse().unwrap());
         launch.receive("file:///tmp/Calendar%20file.ICS".parse().unwrap());
         assert!(launch.foreground(true));
-        assert_eq!(launch.link.as_deref(), Some(link));
+        assert_eq!(launch.link, Some(link));
         assert_eq!(
             launch.file.unwrap(),
             std::path::Path::new("/tmp/Calendar file.ICS")
@@ -69,17 +69,18 @@ mod tests {
     fn apple_events_deliver_invalid_own_links_but_the_cli_rejects_them() {
         let mut launch = Launch::default();
         for malformed in [
-            "mycal-next://event",
-            "mycal-next://other",
-            "mycal-next://event?source=a&id=b&start=bad",
-            "mycal-next:broken",
+            "//event",
+            "//other",
+            "//event?source=a&id=b&start=bad",
+            "broken",
         ] {
-            assert!(!crate::commands::valid_link(malformed));
+            let malformed = format!("{}:{malformed}", crate::SCHEME);
+            assert!(!crate::commands::valid_link(&malformed));
             launch.receive(malformed.parse().unwrap());
             launch.receive("mycal://event".parse().unwrap());
             launch.receive("https://example.org/other.ics".parse().unwrap());
             assert!(launch.foreground(true));
-            assert_eq!(launch.link.as_deref(), Some(malformed));
+            assert_eq!(launch.link, Some(malformed));
             assert!(launch.file.is_none());
         }
     }
