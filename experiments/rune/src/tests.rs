@@ -3,12 +3,13 @@
 
 use std::sync::Arc;
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{NaiveDate, NaiveDateTime, Timelike};
 use rune::{Env, Key, KeyEvent, Mods, PointerButton, Runtime};
 use serde_json::{Value, json};
 
 use crate::api::testing::Recorder;
 use crate::dates;
+use crate::form::When;
 use crate::grid::View;
 use crate::moving::Slot;
 use crate::prefs::{LOCAL_ZONE, Prefs, ZoneColumn};
@@ -318,9 +319,9 @@ fn an_event_that_ends_before_it_starts_is_not_sent() {
     window.click("new-event");
     window.write("Lunch");
     window.click("StartTime-sign");
-    window.click("clock-hours-14");
+    window.click("popup-column-0-14");
     // The keys go back into the field, and stay there when a problem shows.
-    window.press(Key::Escape);
+    window.press(Key::Enter);
     window.press(Key::Enter);
     assert!(window.shows("The event must end after it starts."));
     assert!(!window.asks_for("createEvent"));
@@ -328,6 +329,120 @@ fn an_event_that_ends_before_it_starts_is_not_sent() {
     window.press(Key::Enter);
     let args = window.answer("createEvent", json!(null));
     assert_eq!(args[1]["start"], dates::wire(at(12, 0)));
+}
+
+impl Window {
+    /// Lets this much time go by.
+    fn wait(&mut self, seconds: f32) {
+        for _ in 0..(seconds / FRAME as f32).ceil() as u32 {
+            self.rt.frame(FRAME);
+        }
+        self.draw();
+    }
+
+    fn start_day(&self) -> Option<NaiveDate> {
+        self.rt.state.moment(When::StartDate)?.day()
+    }
+
+    fn start_time(&self) -> Option<(u32, u32)> {
+        let time = self.rt.state.moment(When::StartTime)?.clock()?;
+        Some((time.hour(), time.minute()))
+    }
+
+    /// A new event for the 20th of November, with the month or the clock of a field open.
+    fn with_popup(sign: &str) -> Self {
+        let mut window = Self::new(&json!([]));
+        window.click("new-event");
+        window.click(sign);
+        assert!(window.shows("popup"));
+        window
+    }
+}
+
+#[test]
+fn a_date_is_chosen_from_the_month_with_the_keys() {
+    let mut window = Window::with_popup("StartDate-sign");
+    window.press(Key::Down);
+    window.press(Key::Left);
+    assert_eq!(window.start_day(), Some(day(11, 26)));
+    window.press(Key::End);
+    window.press(Key::PageDown);
+    window.wait(0.4);
+    assert!(window.shows("Dec 2026"));
+    assert_eq!(window.start_day(), Some(day(12, 30)));
+    // Escape first takes back what was chosen.
+    window.press(Key::Escape);
+    assert_eq!(window.start_day(), Some(day(11, 20)));
+    window.press(Key::Escape);
+    assert!(!window.shows("popup") && window.shows("Save"));
+    // The keys go to the field again.
+    window.press(Key::Up);
+    assert_ne!(window.start_day(), Some(day(11, 20)));
+}
+
+#[test]
+fn a_click_on_a_day_chooses_it_and_closes_the_month() {
+    let mut window = Window::with_popup("StartDate-sign");
+    window.click("popup-2026-11-24");
+    window.wait(0.2);
+    assert_eq!(window.start_day(), Some(day(11, 24)));
+    assert!(!window.shows("popup"));
+    window.click("StartDate-sign");
+    window.click("popup-clear");
+    assert_eq!(window.start_day(), None);
+    window.click("StartDate-sign");
+    window.click("popup-today");
+    window.wait(0.2);
+    assert_eq!(window.start_day(), Some(day(11, 20)));
+}
+
+#[test]
+fn another_year_is_chosen_from_the_list_over_the_month() {
+    let mut window = Window::with_popup("StartDate-sign");
+    window.click("popup-next");
+    assert_eq!(window.start_day(), Some(day(12, 20)));
+    window.click("popup-title");
+    window.click("popup-year-2027");
+    window.wait(0.4);
+    window.click("popup-2027-02-01");
+    assert_eq!(window.start_day(), NaiveDate::from_ymd_opt(2027, 2, 20));
+    assert!(window.shows("Feb 2027"));
+    window.click("popup-title");
+    window.press(Key::Down);
+    window.press(Key::Enter);
+    assert_eq!(window.start_day(), NaiveDate::from_ymd_opt(2027, 6, 20));
+    window.click("popup-title");
+    window.press(Key::Escape);
+    assert!(window.shows("popup-days"));
+}
+
+#[test]
+fn a_press_elsewhere_closes_the_month_and_does_its_own_work() {
+    let mut window = Window::with_popup("StartDate-sign");
+    window.click("StartDate-sign");
+    assert!(!window.shows("popup"));
+    window.click("StartDate-sign");
+    assert!(window.shows("popup"));
+    window.click("EndTime-sign");
+    assert!(!window.shows("popup-days") && window.shows("popup-column-0"));
+}
+
+#[test]
+fn a_time_goes_around_the_end_of_the_clock() {
+    let mut window = Window::with_popup("StartTime-sign");
+    let (hour, minute) = window.start_time().expect("a time");
+    for _ in hour..24 {
+        window.press(Key::Down);
+    }
+    assert_eq!(window.start_time(), Some((0, minute)));
+    window.press(Key::Up);
+    window.press(Key::Right);
+    window.press(Key::End);
+    assert_eq!(window.start_time(), Some((23, 59)));
+    window.press(Key::Down);
+    window.press(Key::Enter);
+    assert_eq!(window.start_time(), Some((23, 0)));
+    assert!(!window.shows("popup"));
 }
 
 fn half_hour(hour: u32, minute: u32) -> Slot {

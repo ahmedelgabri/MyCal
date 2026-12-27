@@ -1,12 +1,11 @@
 //! What to pick beside the thing it is for: a calendar's color, or a time zone.
 //! As `src/renderer/kit/Pickers.tsx` and `src/renderer/zone-columns.ts`.
 
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::NaiveDateTime;
 use chrono_tz::Tz;
 use rune::{Align, Color, El, Key, KeyEvent, Side, TextEdit, Tx, col, el, icon, row, text};
 
 use crate::dates;
-use crate::form::When;
 use crate::icons;
 use crate::kit::{self, bare_field, cut_text, framed, popover, pressable, watched};
 use crate::model::is_feed;
@@ -14,7 +13,6 @@ use crate::prefs::{MAX_ZONE_COLUMNS, ZoneColumn};
 use crate::search::{self, Hit};
 use crate::state::State;
 use crate::theme::{Theme, css, parse};
-use crate::when;
 
 /// Google Calendar's calendar colors, so a color picked here looks familiar there too.
 const COLORS: [&str; 12] = [
@@ -108,20 +106,8 @@ pub enum Painted {
 }
 
 enum What {
-    Color {
-        of: Painted,
-        current: String,
-    },
-    Zone {
-        zones: Vec<Zone>,
-        active: usize,
-    },
-    /// A day for a field of the form, in the month that shows.
-    Day {
-        field: When,
-        shown: NaiveDate,
-    },
-    Clock(When),
+    Color { of: Painted, current: String },
+    Zone { zones: Vec<Zone>, active: usize },
 }
 
 fn edit(s: &mut State) -> Option<&mut TextEdit> {
@@ -151,33 +137,6 @@ impl State {
                 active: 0,
             },
         });
-    }
-
-    /// The month or the clock for a field of the open form.
-    pub fn pick_moment(&mut self, field: When, from: [f32; 4]) {
-        let Some(moment) = self.moment(field) else {
-            return;
-        };
-        let what = if moment.is_date() {
-            let day = moment.day().unwrap_or_else(|| self.now.date());
-            What::Day {
-                field,
-                shown: dates::month_start(day),
-            }
-        } else {
-            What::Clock(field)
-        };
-        self.picker = Some(Picker {
-            from,
-            edit: TextEdit::new(""),
-            what,
-        });
-    }
-
-    pub fn turn_month(&mut self, by: i32) {
-        if let Some(What::Day { shown, .. }) = self.picker.as_mut().map(|picker| &mut picker.what) {
-            *shown = dates::add_months(*shown, by);
-        }
     }
 
     pub fn picks_zone(&self) -> bool {
@@ -476,38 +435,11 @@ fn zone_view(s: &State, t: &Theme, picker: &Picker, zones: &[Zone], active: usiz
     )
 }
 
-fn beside_field(s: &State, t: &Theme, picker: &Picker, field: When, width: f32, content: El) -> El {
-    let (side, align) = (Side::Bottom, Align::End);
-    let close = State::close_picker;
-    // The keys go back into the field.
-    popover(
-        t,
-        s,
-        "picker",
-        field.name(),
-        picker.from,
-        side,
-        align,
-        width,
-        content,
-        close,
-    )
-    .focus_return(when::part_key(field, 0))
-}
-
 pub fn view(s: &State, t: &Theme) -> Option<El> {
     let picker = s.picker.as_ref()?;
     Some(match &picker.what {
         What::Color { current, .. } => color_view(s, t, picker, current),
         What::Zone { zones, active } => zone_view(s, t, picker, zones, *active),
-        What::Day { field, shown } => {
-            let content = when::month(s, t, *field, *shown);
-            beside_field(s, t, picker, *field, when::MONTH_WIDTH, content)
-        }
-        What::Clock(field) => {
-            let width = when::clock_width(s.prefs.settings.use_24_hour);
-            beside_field(s, t, picker, *field, width, when::clock(s, t, *field))
-        }
     })
 }
 

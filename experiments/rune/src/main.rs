@@ -15,6 +15,7 @@ mod blocking;
 mod calendars;
 mod cards;
 mod channels;
+mod chromium;
 mod copies;
 mod dates;
 mod details;
@@ -103,6 +104,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .children(ask::view(s, &t))
         .children(at_once(form::suggestions(s, &t)))
         .children(pickers::view(s, &t))
+        .children(chromium::view(s, &t))
         .children(list::view(s, &t))
         .children(toast::view(s, &t))
         .children(at_once(moving::view(s, &t)))

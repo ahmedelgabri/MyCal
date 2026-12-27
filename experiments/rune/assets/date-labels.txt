@@ -1,0 +1,55 @@
+af|Vandag|Vee uit|Wys maandkeusepaneel|Wys volgende maand|Wys vorige maand
+am|ዛሬ|አጽዳ|የወር መምረጫ ፓነል አሳይ|ቀጣዩን ወር አሳይ|ቀዳሚውን ወር አሳይ
+ar|اليوم|محو|عرض لوحة تحديد الشهر|عرض الشهر التالي|عرض الشهر السابق
+bg|днес|Изчистване|Показване на панела за избиране на месец|Показване на следващия месец|Показване на предишния месец
+bn|আজ|সাফ করুন|মাস নির্বাচনের প্যানেল দেখান|পরবর্তী মাস দেখান|পূর্ববর্তী মাস দেখান
+ca|Avui|Esborra|Mostra el tauler de la selecció de mes|Mostra el mes següent|Mostra el mes anterior
+cs|Dnes|Vymazat|Zobrazit panel pro výběr měsíců|Zobrazit další měsíc|Zobrazit předchozí měsíc
+da|I dag|Ryd|Vis panel til valg af måned|Vis næste måned|Vis den foregående måned
+de|Heute|Löschen|Auswahlbereich für Monatsanzeige|Nächsten Monat anzeigen|Vorherigen Monat anzeigen
+el|Σήμερα|Διαγραφή|Εμφάνιση παραθύρου επιλογής μήνα|Εμφάνιση επόμενου μήνα|Εμφάνιση προηγούμενου μήνα
+en_GB|Today|Clear|Show month selection panel|Show next month|Show previous month
+en|Today|Clear|Show month selection panel|Show next month|Show previous month
+es_419|Hoy|Borrar|Mostrar el panel de selección de meses|Mostrar el mes siguiente|Mostrar el mes anterior
+es|Hoy|Borrar|Mostrar panel para seleccionar el mes|Mostrar mes siguiente|Mostrar mes anterior
+et|Täna|Tühjenda|Kuu valikupaneeli kuvamine|Järgmise kuu kuvamine|Eelmise kuu kuvamine
+fa|امروز|پاک کردن|نمایش پانل انتخاب ماه|نمایش ماه بعدی|نمایش ماه قبلی
+fil|Ngayong Araw|I-clear|Ipakita ang panel ng pagpipilian ng buwan|Ipakita ang susunod na buwan|Ipakita ang nakaraang buwan
+fi|Tänään|Tyhjennä|Näytä kuukaudenvalintapaneeli|Näytä seuraava kuukausi|Näytä edellinen kuukausi
+fr|Aujourd'hui|Effacer|Afficher le panneau de sélection du mois|Afficher le mois suivant|Afficher le mois précédent
+gu|આજે|સાફ કરો|મહિના પસંદગી પેનલ દર્શાવો|આગલો મહિનો દર્શાવો|પાછળનો મહિનો બતાવો
+he|היום|ניקוי|הצגת חלונית לבחירת חודש|הצגת החודש הבא|הצגת חודש קודם
+hi|आज|मिटाएं|महीना चुनने का पैनल दिखाएं|अगला महीना दिखाएं|पिछला महीना दिखाएं
+hr|Danas|Izbriši|Prikaži ploču za odabir mjeseca|Prikaži sljedeći mjesec|Prikaži prethodni mjesec
+hu|Ma|Törlés|A hónapválasztási panel megjelenítése|A következő hónap megjelenítése|Az előző hónap megjelenítése
+id|Hari ini|Hapus|Tampilkan panel pilihan bulan|Tampilkan bulan berikutnya|Tampilkan bulan sebelumnya
+it|Oggi|Cancella|Mostra il riquadro di selezione del mese|Mostra mese successivo|Mostra mese precedente
+ja|今日|削除|月選択パネルを表示|次の月を表示|前の月を表示
+kn|ಇಂದು|ತೆರವುಗೊಳಿಸಿ|ತಿಂಗಳ ಆಯ್ಕೆ ಪ್ಯಾನಲ್ ತೋರಿಸಿ|ಮುಂದಿನ ತಿಂಗಳು ತೋರಿಸಿ|ಹಿಂದಿನ ತಿಂಗಳು ತೋರಿಸು
+ko|오늘|삭제|월 선택 패널 표시|다음 달 표시|이전 달 표시
+lt|Šiandien|Išvalyti|Rodyti mėnesio pasirinkimo skydelį|Rodyti kitą mėnesį|Rodyti ankstesnį mėnesį
+lv|Šodien|Notīrīt|Rādīt mēneša atlases paneli|Rādīt nākamo mēnesi|Rādīt iepriekšējo mēnesi
+ml|ഇന്ന്|മായ്‌ക്കുക|മാസം തിരഞ്ഞെടുക്കുന്ന പാനൽ കാണിക്കുക|അടുത്ത മാസം കാണിക്കുക|മുമ്പത്തെ മാസം കാണിക്കുക
+mr|आज|साफ करा|महिना निवड पॅनल दाखवा|पुढील महिना दर्शवा|मागील महिना दर्शवा
+ms|Hari ini|Kosongkan|Tunjukkan panel pilihan bulan|Tunjukkan bulan seterusnya|Tunjukkan bulan sebelumnya
+nb|I dag|Tøm|Se panelet for valg av måned|Se neste måned|Se forrige måned
+nl|Vandaag|Wissen|Deelvenster voor maandselectie bekijken|Volgende maand bekijken|Vorige maand bekijken
+pl|Dzisiaj|Wyczyść|Pokaż panel wyboru miesiąca|Pokaż przyszły miesiąc|Pokaż poprzedni miesiąc
+pt_BR|Hoje|Limpar|Mostrar painel de seleção de mês|Mostrar próximo mês|Mostrar mês anterior
+pt_PT|Hoje|Limpar|Mostrar painel de seleção do mês|Mostrar mês seguinte|Mostrar mês anterior
+ro|Astăzi|Șterge|Afișează panoul de selectare a lunii|Afișează luna următoare|Afișează luna anterioară
+ru|Сегодня|Удалить|Показать панель выбора месяца|Показать следующий месяц|Показать предыдущий месяц
+sk|Dnes|Vymazať|Zobraziť panel na výber mesiaca|Zobraziť ďalší mesiac|Zobraziť predchádzajúci mesiac
+sl|Danes|Izbriši|Prikaz podokna za izbiro meseca|Prikaz naslednjega meseca|Prikaz prejšnjega meseca
+sr|Данас|Обриши|Прикажи таблу за избор месеца|Прикажи следећи месец|Прикажи претходни месец
+sv|I dag|Rensa|Visa panelen för val av månad|Visa nästa månad|Visa föregående månad
+sw|Leo|Futa|Onyesha kisanduku cha uchaguzi wa mwezi|Onyesha mwezi unaofuata|Onyesha mwezi uliotangulia
+ta|இன்று|அழி|மாதம் தேர்ந்தெடுப்புப் பலகத்தைக் காட்டு|அடுத்த மாதத்தைக் காட்டு|முந்தைய மாதத்தைக் காட்டு
+te|ఈ రోజు|క్లియర్ చేయండి|నెల ఎంపిక ప్యానెల్‌ను చూపుతుంది|తర్వాత నెలను చూపుతుంది|మునుపటి నెలను చూపుతుంది
+th|วันนี้|ล้าง|แสดงแผงการเลือกเดือน|แสดงเดือนถัดไป|แสดงเดือนที่ผ่านมา
+tr|Bugün|Temizle|Ay seçim panelini göster|Sonraki ayı göster|Önceki ayı göster
+uk|Сьогодні|Очистити|Показати панель вибору місяців|Показати наступний місяць|Показати попередній місяць
+ur|آج|صاف کریں|مہینہ کے انتخاب کا پینل دکھائیں|اگلا مہینہ دکھائیں|پچھلا مہینہ دکھائیں
+vi|Hôm nay|Xoá|Hiển thị bảng lựa chọn tháng|Hiển thị tháng tiếp theo|Hiển thị tháng trước
+zh_CN|今天|清除|显示月份选择面板|显示下一个月|显示上一个月
+zh_TW|今天|清除|顯示月份選取面板|顯示下一個月|顯示上一個月
