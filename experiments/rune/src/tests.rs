@@ -1021,6 +1021,18 @@ fn lively(events: &Value) -> Window {
 }
 
 #[test]
+fn a_sidebar_that_turns_back_halfway_takes_half_the_time() {
+    let pace = (1.0, rune::Easing::Linear);
+    let mut side = crate::glide::Glide::default();
+    side.step(100.0, pace, 0.0);
+    side.step(100.0, pace, 0.4);
+    assert!(side.step(0.0, pace, 0.4));
+    side.step(0.0, pace, 0.6);
+    assert!((side.now - 20.0).abs() < 0.01, "{}", side.now);
+    assert!(!side.step(0.0, pace, 0.81));
+}
+
+#[test]
 fn two_steps_right_after_each_other_go_two_weeks_on() {
     let mut window = lively(&json!([]));
     let first = window.rt.state.grid.in_view().0;

@@ -16,6 +16,10 @@ pub struct Glide {
     from: f32,
     to: f32,
     since: f64,
+    /// Where it would turn back to, and the part of the time that it takes then: a way that turns back
+    /// halfway takes half as long, as a CSS transition does.
+    back: f32,
+    share: f32,
 }
 
 /// How long a way takes, and how the speed changes on it.
@@ -29,14 +33,25 @@ impl Glide {
             from,
             to: 0.0,
             since: clock,
+            back: from,
+            share: 1.0,
         }
     }
 
     /// Goes on to where the length should be. True while it is on its way.
     pub fn step(&mut self, to: f32, (seconds, easing): Pace, clock: f64) -> bool {
         if to != self.to {
+            let way = self.to - self.from;
+            if to == self.back && way != 0.0 {
+                let done = (self.now - self.from) / way;
+                self.share = done * self.share + 1.0 - self.share;
+                self.back = self.to;
+            } else {
+                (self.share, self.back) = (1.0, self.now);
+            }
             (self.from, self.to, self.since) = (self.now, to, clock);
         }
+        let seconds = seconds * self.share;
         let gone = (clock - self.since) as f32;
         let on_the_way = gone < seconds && self.from != self.to;
         self.now = if on_the_way {
