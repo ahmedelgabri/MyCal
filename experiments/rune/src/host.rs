@@ -30,8 +30,8 @@ use crate::updates::{self, Updates};
 /// How long the last changes may take when MyCal quits.
 const LAST_CHANGES: Duration = Duration::from_secs(5);
 
-/// How long an update may take after that.
-const UPDATE: Duration = Duration::from_secs(30);
+/// How long an update may take after that. Someone can have to find an administrator for the password.
+const UPDATE: Duration = Duration::from_secs(600);
 
 /// The window and macOS, for the backend.
 struct Desktop {
@@ -234,7 +234,11 @@ impl Service {
             .block_on(async { tokio::time::timeout(LAST_CHANGES, last).await });
         self.backend.stop();
         let binary = std::env::current_exe().unwrap_or_default();
-        if let Err(message) = self.desktop.updates.install(&binary) {
+        // A question would stop the end of the session. The next quit can ask it.
+        let may_ask = !rune::session_ending();
+        if let Err(message) = self.desktop.updates.install(&binary, may_ask)
+            && may_ask
+        {
             self.backend.problem(message);
         }
     }

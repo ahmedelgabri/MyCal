@@ -10,7 +10,7 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 **Why.** On one Mac it starts faster and needs less memory and energy than the other two. Only use on other Macs and with other accounts shows whether it is as reliable.
 
-**What we accepted.** A change of the window must be written twice while the trial runs: in React, and in Rust. Rune is a pre-release, kept at one commit with our own changes to it. A tester who is not an administrator of the Mac cannot install updates from inside this app.
+**What we accepted.** A change of the window must be written twice while the trial runs: in React, and in Rust. Rune is a pre-release, kept at one commit with our own changes to it.
 
 ### 2026-12-26: MyCal Next, to try the Tauri app
 

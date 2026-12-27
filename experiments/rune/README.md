@@ -75,7 +75,6 @@ Medians of three rounds on an M4 Max, 27 December 2026:
 Left out:
 
 - Calendars on this Mac, which MyCal loses in January 2027 (#233).
-- An update by a user who is not an administrator of the Mac. MyCal asks for a password then; MyCal Alpha says that it could not install the update.
 
 Not the same:
 
