@@ -259,7 +259,9 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
         focused: Arc::clone(&focused),
     });
     let host: Arc<dyn Host> = Arc::clone(&desktop) as _;
-    let backend = Backend::new(host, runtime.handle().clone(), root.clone(), false)?;
+    // The benchmark has a profile whose accounts are on a server of its own.
+    let testing = cfg!(feature = "measure");
+    let backend = Backend::new(host, runtime.handle().clone(), root.clone(), testing)?;
     let service = Arc::new(Service {
         desktop,
         backend: Arc::new(backend),
@@ -291,8 +293,9 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
         Some(place) => app.window_placement(place.into()),
         None => app.maximized(true),
     };
-    // Only opening the window takes the focus: MyCal can start in the menu bar.
-    let app = app.open_inactive();
+    // Only opening the window takes the focus: MyCal can start in the menu bar. The window of the
+    // benchmark comes to the front, because a covered window draws nothing.
+    let app = if testing { app } else { app.open_inactive() };
     let app = app_menu::items(&Value::Null)
         .into_iter()
         .fold(app, App::menu_item);

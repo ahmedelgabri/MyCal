@@ -213,6 +213,13 @@ export async function compare(
       const profile = path.join(root, engine + '-' + round + '-' + background)
       await cp(env.MYCAL_E2E_USER_DATA!, profile, { recursive: true, filter: (file) => !file.endsWith('.sock') })
       const log = path.join(profile, 'problems.log')
+      // MyCal Rune keeps the window's settings and place in a file.
+      const place = { x: 200, y: 200, width: 2560, height: 1640, scale: 2, maximized: false }
+      if (engine === 'rune')
+        await writeFile(
+          path.join(profile, 'window-import.json'),
+          JSON.stringify({ ...storage, 'window-place': JSON.stringify(place) }),
+        )
       const socket = path.join(profile, engine === 'tauri' ? 'mycal-next.sock' : 'mycal.sock')
       if (existsSync(log)) throw new Error('Setup logged problems: ' + (await readFile(log, 'utf8')))
       const before = new Set(processes().map((p) => p.pid))
@@ -230,8 +237,7 @@ export async function compare(
             ...env,
             MYCAL_E2E_USER_DATA: profile,
             MYCAL_E2E_PROBE: probe,
-            MYCAL_RUNE_DATA: profile,
-            MYCAL_RUNE_BENCH: '1',
+            MYCAL_RUNE_PROFILE: profile,
           },
           stdio: ['ignore', 'pipe', 'pipe'],
         },
@@ -364,6 +370,7 @@ export async function compare(
     }
     // macOS checks a new binary on its first run, which takes about 300 ms. The set-up already ran Electron.
     execFileSync(BINARY, ['--cli', '--help'])
+    execFileSync(RUNE, ['--cli', '--help'])
     for (let i = 0; i < rounds; i++)
       for (const engine of i % 2 ? [...engines].reverse() : engines) await run(engine, mode !== 'window', i)
   } finally {

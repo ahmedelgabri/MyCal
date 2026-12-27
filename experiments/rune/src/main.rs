@@ -379,8 +379,7 @@ fn main() {
     let app = App::new(spec())
         .font_smoothing(FontSmoothing::Off)
         .srgb_blend(true)
-        .titlebar(host::titlebar())
-        .on_ready(|_| bench::first_frame());
+        .titlebar(host::titlebar());
     if fixture::wanted() {
         app.run();
     } else {

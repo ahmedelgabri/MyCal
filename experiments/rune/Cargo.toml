@@ -36,7 +36,6 @@ chrono-tz = "0.10"
 futures-util = "0.3"
 miniz_oxide = "0.9"
 regex = "1"
-rusqlite = { version = "0.40", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
@@ -48,6 +47,8 @@ tempfile = "3"
 [features]
 # Rune's --snap and --tree flags in a release build.
 tooling = ["rune/tooling"]
+# Drives the window by itself, for `scripts/measure/compare.ts` in the root of the repository.
+measure = []
 
 [profile.release]
 strip = true

@@ -827,7 +827,6 @@ impl State {
 }
 
 pub fn setup(s: &mut State, waker: Waker) {
-    crate::bench::setup(s, waker.clone());
     *s.inbox.waker.lock().unwrap_or_else(PoisonError::into_inner) = Some(waker);
     match s.host.clone() {
         Some(host) => host.started(),
