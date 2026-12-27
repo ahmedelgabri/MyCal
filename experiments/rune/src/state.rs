@@ -1,12 +1,14 @@
 //! What the window knows, and the one way its answers come in.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
-use rune::{Pixels, Tx, Waker};
+use rune::{Pixels, Tx, WakeKey, Waker};
+use serde::de::DeserializeOwned;
 
 use crate::actions::Waiting;
 use crate::api::{Bridge, Change};
@@ -15,6 +17,7 @@ use crate::calendars::People;
 use crate::dates;
 use crate::details::Details;
 use crate::grid::{Grid, View};
+use crate::host::Service;
 use crate::kit::Point;
 use crate::list::OpenList;
 use crate::menu::{Act, Menu};
@@ -29,6 +32,9 @@ use crate::theme::Theme;
 use crate::toast::Toast;
 use crate::when::Spot;
 use crate::{month, week, year};
+
+/// The wake at the next full minute.
+const MINUTE: WakeKey = WakeKey::new(1);
 
 /// Changes that wait for the next frame. Any thread can add one.
 #[derive(Default)]
@@ -65,7 +71,15 @@ pub struct Pictures {
 }
 
 pub struct State {
-    pub bridge: Box<dyn Bridge>,
+    pub bridge: Rc<dyn Bridge>,
+    /// The app around the window; none for the pictures and in the tests.
+    pub host: Option<Arc<Service>>,
+    /// The window is open, and has asked for what it shows.
+    pub started: bool,
+    /// The calendars came for the first time.
+    arrived: bool,
+    /// How often each list was asked for: only the last answer counts.
+    lists: HashMap<&'static str, u32>,
     pub inbox: Arc<Inbox>,
     pub prefs: Prefs,
     pub sources: Sources,
@@ -137,7 +151,7 @@ pub struct State {
 
 impl State {
     pub fn new(
-        bridge: Box<dyn Bridge>,
+        bridge: Rc<dyn Bridge>,
         inbox: Arc<Inbox>,
         prefs: Prefs,
         still: Option<NaiveDateTime>,
@@ -146,6 +160,10 @@ impl State {
         let grid = Grid::new(&prefs, now.date());
         Self {
             bridge,
+            host: None,
+            started: false,
+            arrived: false,
+            lists: HashMap::new(),
             inbox,
             sources: Sources::new(prefs.colors.clone()),
             prefs,
@@ -195,14 +213,53 @@ impl State {
         }
     }
 
+    /// The window opens.
+    pub fn open(&mut self) {
+        if !self.started {
+            self.started = true;
+            self.start();
+        }
+    }
+
+    /// The window closed. It opens as a new one: on today, with nothing over the calendar.
+    pub fn close(&mut self) {
+        self.delete_now();
+        let gone = Prefs::from_values(serde_json::Map::new());
+        let mut prefs = std::mem::replace(&mut self.prefs, gone);
+        prefs.save();
+        let (bridge, inbox) = (Rc::clone(&self.bridge), Arc::clone(&self.inbox));
+        let clock = Some(self.now).filter(|_| self.still);
+        *self = Self {
+            host: self.host.take(),
+            window: self.window,
+            clock: self.clock,
+            ..Self::new(bridge, inbox, prefs, clock)
+        };
+    }
+
     /// Asks for everything the window shows.
-    pub fn start(&mut self) {
+    fn start(&mut self) {
         self.tell_settings(None);
         self.check_sun_place();
         self.ask("appVersion", [], |s, version, _| {
             s.version = version.unwrap_or_default();
         });
-        self.load_accounts();
+        // The calendars as they were at the last start, until the accounts answer.
+        self.ask(
+            "listAccounts",
+            [true.into()],
+            |s, kept: Result<Accounts, String>, _| {
+                let kept = kept.ok().filter(|kept| {
+                    let mut accounts = kept.accounts.iter();
+                    accounts.any(|account| !account.calendars.is_empty())
+                });
+                if kept.is_some() && s.sources.accounts.is_none() {
+                    s.sources.accounts = kept;
+                    s.arrange();
+                }
+                s.load_accounts();
+            },
+        );
         self.load_feeds();
         self.ask(
             "syncStatus",
@@ -213,13 +270,7 @@ impl State {
                 }
             },
         );
-        self.ask(
-            "readyUpdate",
-            [],
-            |s, update: Result<Option<Update>, String>, _| {
-                s.update = update.ok().flatten();
-            },
-        );
+        self.load_update();
         self.ask(
             "heldBlocks",
             [],
@@ -231,17 +282,40 @@ impl State {
         self.load_events();
     }
 
-    pub fn load_accounts(&self) {
-        self.ask("listAccounts", [], |s, accounts, tx| {
-            if let Err(message) = s.take_accounts(accounts, tx) {
+    /// Asks for a list again. One that fails is asked for up to three times more, 1, 2 and 4 seconds apart.
+    /// `then` gets nothing when it was asked for once more in the meantime: that answer is newer.
+    fn ask_list<T: DeserializeOwned + Send + 'static>(
+        &mut self,
+        name: &'static str,
+        tries: u64,
+        then: fn(&mut Self, Option<Result<T, String>>, &mut Tx),
+    ) {
+        let asked = self.lists.entry(name).or_default();
+        *asked += 1;
+        let this = *asked;
+        self.ask(name, [], move |s, list: Result<T, String>, tx| {
+            if s.lists.get(name) != Some(&this) {
+                then(s, None, tx);
+            } else if list.is_err() && tries < 3 {
+                let again = move |s: &mut Self, _: &mut Tx| s.ask_list(name, tries + 1, then);
+                s.after(1000 << tries, name, again, tx);
+            } else {
+                then(s, Some(list), tx);
+            }
+        });
+    }
+
+    pub fn load_accounts(&mut self) {
+        self.ask_list("listAccounts", 0, |s, accounts, tx| {
+            if let Some(Err(message)) = accounts.map(|accounts| s.take_accounts(accounts, tx)) {
                 s.fail(message, tx);
             }
         });
     }
 
-    pub fn load_feeds(&self) {
-        self.ask("listFeeds", [], |s, feeds, tx| {
-            if let Err(message) = s.take_feeds(feeds, tx) {
+    pub fn load_feeds(&mut self) {
+        self.ask_list("listFeeds", 0, |s, feeds, tx| {
+            if let Some(Err(message)) = feeds.map(|feeds| s.take_feeds(feeds, tx)) {
                 s.fail(message, tx);
             }
         });
@@ -273,12 +347,19 @@ impl State {
         if self.grid.loaded.is_some() {
             self.load_events();
         }
+        if self.sources.accounts.is_none() || self.sources.feeds.is_none() || self.arrived {
+            return;
+        }
+        self.arrived = true;
+        // The calendars that a file can go to are known now.
+        self.take_import_file();
+        self.show_asked_event();
         self.welcome(tx);
     }
 
     /// The first start welcomes a new user, once. Closing MyCal with the welcome open is also a "not now".
     fn welcome(&mut self, tx: &mut Tx) {
-        if self.prefs.welcomed || self.sources.accounts.is_none() || self.sources.feeds.is_none() {
+        if self.prefs.welcomed {
             return;
         }
         self.prefs.welcomed = true;
@@ -347,22 +428,14 @@ impl State {
             [],
             |s, _: Result<serde_json::Value, String>, _| s.refreshed(),
         );
-        self.ask(
-            "listAccounts",
-            [],
-            |s, accounts: Result<Accounts, String>, tx| {
-                let _ = s.take_accounts(accounts, tx);
-                s.refreshed();
-            },
-        );
-        self.ask(
-            "listFeeds",
-            [],
-            |s, feeds: Result<Vec<Feed>, String>, tx| {
-                let _ = s.take_feeds(feeds, tx);
-                s.refreshed();
-            },
-        );
+        self.ask_list("listAccounts", 0, |s, accounts, tx| {
+            accounts.map(|accounts| s.take_accounts(accounts, tx));
+            s.refreshed();
+        });
+        self.ask_list("listFeeds", 0, |s, feeds, tx| {
+            feeds.map(|feeds| s.take_feeds(feeds, tx));
+            s.refreshed();
+        });
         // Shorter than this, the turning icon would not be seen.
         self.after(600, "refresh", |s, _| s.refreshed(), tx);
     }
@@ -692,7 +765,7 @@ impl State {
         for change in changes {
             change(self, tx);
         }
-        if !self.still {
+        if !self.still && self.started {
             let now = Local::now().naive_local();
             if (now.date(), now.hour(), now.minute())
                 != (self.now.date(), self.now.hour(), self.now.minute())
@@ -703,7 +776,13 @@ impl State {
                 }
                 self.redraw();
                 changed = true;
+                // Changes made elsewhere come with it.
+                if self.host.as_ref().is_some_and(|host| host.is_visible()) {
+                    self.load_events();
+                }
             }
+            let left = 60 - u64::from(now.second() % 60);
+            tx.wake_after_key(MINUTE, Duration::from_secs(left));
         }
         self.fit(tx);
         changed
@@ -713,7 +792,10 @@ impl State {
 pub fn setup(s: &mut State, waker: Waker) {
     crate::bench::setup(s, waker.clone());
     *s.inbox.waker.lock().unwrap_or_else(PoisonError::into_inner) = Some(waker);
-    s.start();
+    match s.host.clone() {
+        Some(host) => host.started(),
+        None => s.open(),
+    }
 }
 
 pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {

@@ -46,9 +46,28 @@ fn event(title: &str, hour: u32, more: &Value) -> Value {
     event
 }
 
+/// One Google account with two calendars.
+fn accounts() -> Value {
+    let calendar = |id: &str, title: &str| json!({ "id": id, "title": title, "color": "#3b78e7", "writable": true, "canInvite": true, "canMove": true });
+    let account = json!({
+        "id": "google:lena",
+        "provider": "google",
+        "email": "lena@studio.example",
+        "calendars": [calendar("google:lena/work", "Work"), calendar("google:lena/home", "Home")],
+    });
+    json!({ "accounts": [account], "errors": [] })
+}
+
 impl Window {
     /// A window that knows no calendars yet.
     fn before_the_lists() -> Self {
+        let mut window = Self::just_opened();
+        window.answer("listAccounts", json!({ "accounts": [] }));
+        window
+    }
+
+    /// Before the calendars that were kept at the last start.
+    fn just_opened() -> Self {
         let (asked, inbox) = (Recorder::default(), Arc::new(Inbox::default()));
         let stored = json!({
             "settings": { "animations": "off" },
@@ -56,12 +75,12 @@ impl Window {
         });
         let stored = stored.as_object().cloned().unwrap_or_default();
         let mut state = State::new(
-            Box::new(asked.clone()),
+            std::rc::Rc::new(asked.clone()),
             Arc::clone(&inbox),
             Prefs::from_values(stored),
             Some(at(11, 30)),
         );
-        state.start();
+        state.open();
         let mut rt = Runtime::new(state, crate::view, (1280.0, 820.0), Env::new(false, 2.0));
         rt.poll = Some(state::poll);
         rt.on_key = Some(crate::on_key);
@@ -71,17 +90,7 @@ impl Window {
     /// The week with these events, at 11:30.
     fn new(events: &Value) -> Self {
         let mut window = Self::before_the_lists();
-        let calendar = |id: &str, title: &str| json!({ "id": id, "title": title, "color": "#3b78e7", "writable": true, "canInvite": true, "canMove": true });
-        let accounts = json!([{
-            "id": "google:lena",
-            "provider": "google",
-            "email": "lena@studio.example",
-            "calendars": [calendar("google:lena/work", "Work"), calendar("google:lena/home", "Home")],
-        }]);
-        window.answer(
-            "listAccounts",
-            json!({ "accounts": accounts, "errors": [] }),
-        );
+        window.answer("listAccounts", accounts());
         window.answer("listFeeds", json!([]));
         window.answer("events", json!({ "events": events, "errors": [] }));
         window
@@ -851,4 +860,102 @@ fn a_saved_google_project_goes_on_to_the_sign_in() {
         );
     }
     assert!(window.asks_for("addAccount"));
+}
+
+#[test]
+fn the_kept_calendars_show_until_the_accounts_answer() {
+    let mut window = Window::just_opened();
+    assert_eq!(window.answer("listAccounts", accounts()), [json!(true)]);
+    assert!(window.shows("Work"));
+    assert_eq!(
+        window.answer("listAccounts", json!({ "accounts": [] })),
+        [] as [Value; 0]
+    );
+    assert!(!window.shows("Work"));
+}
+
+#[test]
+fn a_list_that_fails_is_asked_for_again_three_times() {
+    let mut window = Window::before_the_lists();
+    for wait in [1.0, 2.0, 4.0] {
+        window.refuse("listFeeds", "No answer");
+        assert!(!window.asks_for("listFeeds"));
+        window.rt.frame(wait + 0.1);
+        window.draw();
+    }
+    assert!(!window.shows("No answer"));
+    window.refuse("listFeeds", "No answer");
+    assert!(window.shows("No answer"));
+    window.rt.frame(10.0);
+    window.draw();
+    assert!(!window.asks_for("listFeeds"));
+}
+
+#[test]
+fn only_the_last_answer_of_a_list_counts() {
+    let mut window = Window::before_the_lists();
+    window.rt.update(|s, _| s.load_accounts());
+    window.answer("listAccounts", accounts());
+    assert!(!window.shows("Work"));
+    window.answer("listAccounts", accounts());
+    assert!(window.shows("Work"));
+}
+
+#[test]
+fn what_the_backend_tells_is_shown() {
+    let mut window = Window::new(&json!([]));
+    let tell = |window: &mut Window, channel: &'static str, value: Value| {
+        window.rt.update(move |s, tx| s.heard(channel, value, tx));
+        window.draw();
+    };
+    tell(&mut window, "events:changed", Value::Null);
+    let lunch = event("Lunch", 12, &json!({}));
+    window.answer("events", json!({ "events": [lunch], "errors": [] }));
+    assert!(window.shows("Lunch"));
+    tell(&mut window, "notice", json!("Lunch was moved."));
+    assert!(window.shows("Lunch was moved."));
+}
+
+#[test]
+fn a_link_opens_its_event() {
+    let mut window = Window::new(&json!([]));
+    let open = |window: &mut Window, id: &str, found: Value| {
+        window.rt.update(|s, _| s.show_asked_event());
+        window.draw();
+        window.answer("takeEventToShow", Value::Null);
+        let start = "2026-12-04T09%3A00%3A00.000Z";
+        let link = format!("mycal-rune://event?source=google%3Alena%2Fwork&id={id}&start={start}");
+        window.answer("takeOpenedLink", json!(link));
+        window.answer("events", json!({ "events": found, "errors": [] }));
+    };
+    // The one that was asked for when the window opened.
+    window.answer("takeEventToShow", Value::Null);
+    window.answer("takeOpenedLink", Value::Null);
+    let day = |hour| dates::wire(at(hour, 0) + chrono::Duration::days(14));
+    let review = event("Review", 9, &json!({ "start": day(9), "end": day(10) }));
+    open(&mut window, "Review", json!([review]));
+    window.answer("events", json!({ "events": [review], "errors": [] }));
+    assert!(window.shows("Delete"));
+    window.press(Key::Escape);
+    open(&mut window, "gone", json!([]));
+    assert!(window.shows("MyCal could not find the event of this link."));
+}
+
+#[test]
+fn a_closed_window_opens_as_a_new_one() {
+    let lunch = event("Lunch", 12, &json!({}));
+    let mut window = Window::new(&json!([lunch]));
+    let first_day = window.first_day();
+    window.press_with(Key::Command(','), COMMAND);
+    window.rt.update(|s, tx| {
+        s.go_to(s.now.date() + chrono::Duration::days(70), tx);
+        s.close();
+    });
+    assert!(!window.asks_for("listFeeds"));
+    window.rt.update(|s, _| s.open());
+    window.draw();
+    window.answer("listAccounts", accounts());
+    window.answer("listFeeds", json!([]));
+    assert_eq!(window.first_day(), first_day);
+    assert!(!window.shows("Settings") && window.shows("Work"));
 }
