@@ -42,6 +42,16 @@ The content of `mycal-next.key.pub` goes in `src-tauri/release.json`. Keep a cop
 
 If a release fails after it is published, use the next number. Do not replace a published file.
 
+## MyCal Alpha
+
+MyCal Alpha is the [Rune app](../experiments/rune/README.md), with its own version and [workflow](../.github/workflows/alpha.yml). It is released like MyCal Next, with the same secrets and the same update key. What differs:
+
+- **The version** is in `experiments/rune/Cargo.toml`, such as `0.6.0-alpha.1`.
+- **The files** are `Casks/mycal-alpha.rb` and `updates/mycal-alpha.json` in the tap.
+- **Commits.** Use the scope `alpha` for a change of only MyCal Alpha. A change of the backend in `src-tauri` has the scope `next`, and shows in the notes of both apps.
+- **Updates.** Tauri is not in this app, so `experiments/rune/src/updates.rs` reads the feed, checks the signature and replaces the app when it quits. Only a build of `scripts/dist-alpha.sh` updates itself.
+- **A new version of Rune** is a new `revision` in `experiments/rune/vendor.sh`. The workflow fetches that commit.
+
 ## Set up signing, once
 
 The owner of the Apple Developer account does this:
