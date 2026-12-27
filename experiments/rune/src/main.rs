@@ -7,12 +7,14 @@ mod actions;
 mod agenda;
 mod api;
 mod app_icon;
+mod app_menu;
 mod ask;
 mod banner;
 mod bench;
 mod blocking;
 mod calendars;
 mod cards;
+mod channels;
 mod copies;
 mod dates;
 mod details;
@@ -22,6 +24,7 @@ mod flow;
 mod form;
 mod google_form;
 mod grid;
+mod host;
 mod icloud;
 mod icons;
 mod importing;
@@ -61,6 +64,7 @@ mod year;
 #[cfg(test)]
 mod tests;
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{App, AppSpec, Color, Cx, El, FontSmoothing, Key, KeyEvent, ScrollPos, Spring, Tx, el};
@@ -248,34 +252,39 @@ fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     let of_menu = keys::menu_action_for(&pressed, chosen);
     // While a dialog is open only the keys of the app menu work, wherever the focus is.
     let of_window = || keys::action_for(&pressed, chosen).filter(|_| s.asks.is_empty());
-    let Some(action) = of_menu.or_else(of_window) else {
-        return false;
-    };
-    match action {
-        Action::Today => s.go_today(tx),
-        Action::Next => s.go_by(1, tx),
-        Action::Previous => s.go_by(-1, tx),
-        Action::DayView => s.show_view(View::Day, tx),
-        Action::WeekView => s.show_view(View::Week, tx),
-        Action::MonthView => s.show_view(View::Month, tx),
-        Action::YearView => s.show_view(View::Year, tx),
-        Action::DeleteEvent => return s.delete_open(tx),
-        Action::CommandMenu => s.open_commands(),
-        Action::Settings => s.open_settings(Start::at(Section::General), tx),
-        Action::ToggleSidebar => s.toggle_sidebar(),
-        Action::Refresh => s.refresh(tx),
-        Action::ZoomIn => s.change_settings(|settings| settings.zoom(1)),
-        Action::ZoomOut => s.change_settings(|settings| settings.zoom(-1)),
-        Action::ZoomReset => s.change_settings(|settings| settings.zoom(0)),
+    let action = of_menu.or_else(of_window);
+    action.is_some_and(|action| s.act(action, tx))
+}
+impl State {
+    /// Does what a key or an item of the app menu stands for. False when there was nothing to do it with.
+    pub fn act(&mut self, action: Action, tx: &mut Tx) -> bool {
+        match action {
+            Action::Today => self.go_today(tx),
+            Action::Next => self.go_by(1, tx),
+            Action::Previous => self.go_by(-1, tx),
+            Action::DayView => self.show_view(View::Day, tx),
+            Action::WeekView => self.show_view(View::Week, tx),
+            Action::MonthView => self.show_view(View::Month, tx),
+            Action::YearView => self.show_view(View::Year, tx),
+            Action::DeleteEvent => return self.delete_open(tx),
+            Action::CommandMenu => self.open_commands(),
+            Action::Settings => self.open_settings(Start::at(Section::General), tx),
+            Action::ToggleSidebar => self.toggle_sidebar(),
+            Action::Refresh => self.refresh(tx),
+            Action::ZoomIn => self.change_settings(|settings| settings.zoom(1)),
+            Action::ZoomOut => self.change_settings(|settings| settings.zoom(-1)),
+            Action::ZoomReset => self.change_settings(|settings| settings.zoom(0)),
+        }
+        true
     }
-    true
 }
 
-fn open() -> State {
+/// The window of one picture.
+fn picture() -> State {
     let inbox = Arc::new(Inbox::default());
     let (fixture, prefs, now) =
         fixture::from_env(&inbox).expect("MYCAL_RUNE_FIXTURES and MYCAL_RUNE_SHOT");
-    State::new(Box::new(fixture), inbox, prefs, Some(now))
+    State::new(Rc::new(fixture), inbox, prefs, Some(now))
 }
 
 macro_rules! font {
@@ -326,15 +335,23 @@ fn spec() -> AppSpec<State> {
         setup: Some(state::setup),
         poll: Some(state::poll),
         on_key: Some(on_key),
-        ..AppSpec::new("MyCal Rune", SIZE, open, view)
+        ..AppSpec::new("MyCal Rune", SIZE, picture, view)
     }
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--cli") {
+        return mycal::cli::main();
+    }
     rune::prewarm_gpu();
-    App::new(spec())
+    let app = App::new(spec())
         .font_smoothing(FontSmoothing::Off)
         .srgb_blend(true)
-        .on_ready(|_| bench::first_frame())
-        .run();
+        .titlebar(host::titlebar())
+        .on_ready(|_| bench::first_frame());
+    if fixture::wanted() {
+        app.run();
+    } else {
+        host::run(app);
+    }
 }

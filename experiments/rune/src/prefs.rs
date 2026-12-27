@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use rune::WindowPlacement;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -242,6 +243,29 @@ impl Settings {
     }
 }
 
+/// Where the window was, in pixels: of a window that fills the screen, where it was before.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Place {
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    scale: f64,
+    maximized: bool,
+}
+
+impl From<Place> for WindowPlacement {
+    fn from(place: Place) -> Self {
+        Self {
+            position: (place.x, place.y),
+            content_size: (place.width, place.height),
+            scale: place.scale,
+            maximized: place.maximized,
+            ..Self::default()
+        }
+    }
+}
+
 pub struct Prefs {
     file: Option<PathBuf>,
     saved: Map<String, Value>,
@@ -256,6 +280,7 @@ pub struct Prefs {
     pub dismissed_update: Option<String>,
     /// The first start welcomed the user.
     pub welcomed: bool,
+    pub place: Option<Place>,
 }
 
 impl Prefs {
@@ -302,6 +327,7 @@ impl Prefs {
             view: get(&saved, "view"),
             dismissed_update: get(&saved, DISMISSED),
             welcomed: saved.contains_key(WELCOMED),
+            place: get(&saved, PLACE),
             file: None,
             saved,
         }
@@ -312,6 +338,28 @@ impl Prefs {
         !self.hidden.contains(&event.source_id)
             && (self.settings.show_declined || event.response != Some(Reply::Declined))
             && (self.settings.show_working_location || event.working_location.is_none())
+    }
+
+    /// The window stands somewhere else. False when there is nothing new to keep.
+    pub fn move_window(&mut self, now: WindowPlacement) -> bool {
+        if now.minimized || now.full_screen {
+            return false;
+        }
+        let mut place = Place {
+            x: now.position.0,
+            y: now.position.1,
+            width: now.content_size.0,
+            height: now.content_size.1,
+            scale: now.scale,
+            maximized: now.maximized,
+        };
+        if let Some(before) = self.place.filter(|_| now.maximized) {
+            place = Place {
+                maximized: true,
+                ..before
+            };
+        }
+        self.place.replace(place) != Some(place)
     }
 
     pub fn save(&mut self) {
@@ -327,6 +375,7 @@ impl Prefs {
             ),
             ("view", serde_json::to_value(&self.view)),
             (DISMISSED, serde_json::to_value(&self.dismissed_update)),
+            (PLACE, serde_json::to_value(self.place)),
         ];
         let before = self.saved.clone();
         if self.welcomed {
@@ -352,6 +401,7 @@ impl Prefs {
 
 const FILE: &str = "window.json";
 const DISMISSED: &str = "update-dismissed";
+const PLACE: &str = "window-place";
 const WELCOMED: &str = "welcome-seen";
 
 #[cfg(test)]
