@@ -174,51 +174,6 @@ pub fn linked(text: &str) -> Vec<Part> {
     parts
 }
 
-/// The characters that HTML writes with a name or a number.
-fn decoded(text: &str) -> String {
-    static ENTITY: LazyLock<Regex> =
-        LazyLock::new(|| regex(r"&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([a-zA-Z]+));"));
-    const NAMED: [(&str, &str); 20] = [
-        ("nbsp", "\u{a0}"),
-        ("lt", "<"),
-        ("gt", ">"),
-        ("quot", "\""),
-        ("apos", "'"),
-        ("amp", "&"),
-        ("ndash", "–"),
-        ("mdash", "—"),
-        ("hellip", "…"),
-        ("lsquo", "‘"),
-        ("rsquo", "’"),
-        ("ldquo", "“"),
-        ("rdquo", "”"),
-        ("laquo", "«"),
-        ("raquo", "»"),
-        ("bull", "•"),
-        ("middot", "·"),
-        ("euro", "€"),
-        ("copy", "©"),
-        ("reg", "®"),
-    ];
-    ENTITY
-        .replace_all(text, |found: &regex::Captures| {
-            let number = |at: usize, radix| {
-                let digits = found.get(at)?.as_str();
-                char::from_u32(u32::from_str_radix(digits, radix).ok()?).map(String::from)
-            };
-            let named = || {
-                let name = found.get(3)?.as_str();
-                let (_, text) = NAMED.iter().find(|(known, _)| *known == name)?;
-                Some((*text).to_owned())
-            };
-            number(1, 10)
-                .or_else(|| number(2, 16))
-                .or_else(named)
-                .unwrap_or_else(|| found[0].to_owned())
-        })
-        .into_owned()
-}
-
 /// Reads HTML from start to end.
 #[derive(Default)]
 struct Reader {
@@ -234,7 +189,7 @@ impl Reader {
         if self.skipped.is_some() || text.is_empty() {
             return;
         }
-        let text = decoded(text);
+        let text = htmlize::unescape(text);
         match &mut self.link {
             Some(link) => link.text.push_str(&text),
             None => self.parts.extend(linked(&text)),
@@ -265,7 +220,7 @@ impl Reader {
             self.end_link();
             let href = HREF.captures(rest).filter(|_| !closes).map(|found| {
                 let value = (1..=3).find_map(|at| found.get(at));
-                decoded(value.map_or("", |value| value.as_str()))
+                htmlize::unescape_attribute(value.map_or("", |value| value.as_str()))
             });
             self.link = href
                 .filter(|href| SAFE.is_match(href))
@@ -378,6 +333,7 @@ mod tests {
             ),
             [own("One & ", ""), own("two", "https://a.org/?x=1&y=2")]
         );
+        assert_eq!(read("Caf&eacute; &hearts; &#8364;"), [own("Café ♥ €", "")]);
         assert_eq!(
             read("<a href='javascript:x()'>No</a><br><br><br><br>https://b.org."),
             [
