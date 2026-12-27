@@ -2,7 +2,7 @@ import { Clock, Deferred, Effect, type Scope } from 'effect'
 import { useState } from 'react'
 
 import { listen, nextFrame, useLatestRun } from '../dom-effects'
-import { SLOT_MINUTES } from './day-layout'
+import { STEP_MINUTES } from './day-layout'
 import { DAY_MINUTES, timeAt } from './days'
 import { isSameTime, timed, wholeDays, type Draft, type DrawnEvent, type When } from './drawn'
 import type { GridHandle, Hit } from './grid'
@@ -69,7 +69,7 @@ export function selectedWhen(from: Hit, to: Hit): When {
   if (from.minutes === null) return wholeDays(Math.min(from.day, to.day), Math.max(from.day, to.day) + 1)
   const one = from.day * DAY_MINUTES + from.minutes
   const other = to.day * DAY_MINUTES + (to.minutes ?? 0)
-  return timed(atMinute(Math.min(one, other)), atMinute(Math.max(one, other) + SLOT_MINUTES))
+  return timed(atMinute(Math.min(one, other)), atMinute(Math.max(one, other) + STEP_MINUTES))
 }
 
 /** How fast to scroll on one axis, in pixels a second, for a pointer at `at` between two edges. */

@@ -69,8 +69,8 @@ describe('dragging', () => {
     expect(resizedWhen(HOLIDAY, at(1, null), at(-3, null))).toMatchObject({ start: date(0), end: date(1) })
   })
 
-  it('selects from the first half hour to the last, in both directions', () => {
-    const time = { start: date(0, 9), end: date(0, 11, 30) }
+  it('selects from the first quarter of an hour to the last, in both directions', () => {
+    const time = { start: date(0, 9), end: date(0, 11, 15) }
     expect(selectedWhen(at(0, 9), at(0, 11))).toMatchObject(time)
     expect(selectedWhen(at(0, 11), at(0, 9))).toMatchObject(time)
     expect(selectedWhen(at(2, null), at(0, null))).toMatchObject({ allDay: true, start: date(0), end: date(3) })
