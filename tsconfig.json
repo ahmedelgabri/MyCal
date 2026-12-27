@@ -16,6 +16,9 @@
     "playwright.config.ts",
     "scripts/unused-members.ts",
     "e2e",
+    "experiments/rune/*.ts",
+    "experiments/rune/assets",
+    "experiments/rune/compare",
     "src",
     "site/src"
   ]

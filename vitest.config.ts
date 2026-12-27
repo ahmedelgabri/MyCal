@@ -1,6 +1,6 @@
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
 import { playwright } from '@vitest/browser-playwright'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
@@ -18,7 +18,8 @@ export default defineConfig({
       ],
     },
     projects: [
-      { test: { name: 'unit' } },
+      // The code of Rune that experiments/rune/vendor.sh fetches has tests for another runner.
+      { test: { name: 'unit', exclude: [...configDefaults.exclude, 'experiments/rune/vendor/**'] } },
       {
         plugins: [storybookTest({ storybookScript: 'pnpm storybook' })],
         test: {

@@ -7,7 +7,13 @@ publish = false
 [features]
 default = ["app"]
 # MyCal Next itself. Without it, this is the calendar without a window, for another host.
-app = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-window-state", "dep:tauri-plugin-updater"]
+app = [
+  "dep:tauri",
+  "dep:tauri-build",
+  "dep:tauri-plugin-single-instance",
+  "dep:tauri-plugin-window-state",
+  "dep:tauri-plugin-updater",
+]
 # Gives the experiment in experiments/rune a name, a profile and a socket of its own.
 rune = []
 e2e = []

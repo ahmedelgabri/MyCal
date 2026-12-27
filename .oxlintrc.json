@@ -402,7 +402,7 @@
     {
       // Build scripts read their settings from the environment, and electron-builder wants a default export,
       // as oxlint does of a plugin.
-      "files": ["scripts/*.mjs", "scripts/*.ts", "configs/**/*.mjs"],
+      "files": ["scripts/*.mjs", "scripts/*.ts", "configs/**/*.mjs", "experiments/rune/**/*.ts"],
       "rules": { "node/no-process-env": "off", "import/no-default-export": "off" }
     },
     {

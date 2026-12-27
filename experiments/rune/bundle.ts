@@ -1,9 +1,9 @@
 // Makes "MyCal Rune.app" in target/, for this Mac only: signed with no identity, and not notarized.
 //
-// Usage, in this folder: nix develop ../.. --command node bundle.mjs
+// Usage, in this folder: nix develop ../.. --command node bundle.ts
 //
 // For a sign-in with Google it takes the client from MAIN_VITE_GOOGLE_CLIENT_ID and _SECRET, as MyCal's own
-// build does. `node --env-file=../../.env.local bundle.mjs` reads them from there.
+// build does. `node --env-file=../../.env.local bundle.ts` reads them from there.
 import { execFileSync } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -11,8 +11,7 @@ import path from 'node:path'
 const here = import.meta.dirname
 const root = path.resolve(here, '../..')
 const assets = path.join(root, 'src-tauri/target/assets')
-/** @type {(program: string, args: string[], cwd?: string) => void} */
-const run = (program, args, cwd = root) => {
+const run = (program: string, args: string[], cwd = root): void => {
   execFileSync(program, args, { cwd, stdio: 'inherit' })
 }
 
@@ -25,8 +24,7 @@ const contents = path.join(app, 'Contents')
 rmSync(app, { recursive: true, force: true })
 mkdirSync(path.join(contents, 'MacOS'), { recursive: true })
 mkdirSync(path.join(contents, 'Resources/bin'), { recursive: true })
-/** @type {(from: string, to: string) => void} */
-const put = (from, to) => {
+const put = (from: string, to: string): void => {
   copyFileSync(from, path.join(contents, to))
 }
 put(path.join(here, 'target/release/mycal-rune'), 'MacOS/mycal-rune')
@@ -51,4 +49,4 @@ chmodSync(command, 0o755)
 const entitlements = path.join(root, 'src-tauri/entitlements.plist')
 for (const signed of [path.join(contents, 'MacOS/eventkit-helper'), app])
   run('codesign', ['--force', '--sign', '-', '--entitlements', entitlements, signed])
-console.log(app)
+process.stdout.write(`${app}\n`)
