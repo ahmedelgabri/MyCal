@@ -17,9 +17,6 @@ pub trait Bridge {
     fn ask(&self, name: &'static str, args: Vec<Value>, reader: Reader);
 }
 
-/// For a request without an answer that matters.
-pub fn ignore(_: &mut State, _: Result<Value, String>, _: &mut Tx) {}
-
 impl State {
     pub fn ask<T: DeserializeOwned + Send + 'static>(
         &self,

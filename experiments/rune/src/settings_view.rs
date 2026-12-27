@@ -80,11 +80,12 @@ impl MacPlace {
     }
 }
 
+/// A build without an updater answers with a word instead.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Newer {
     Version { version: String },
-    Unavailable(String),
+    Unavailable(serde::de::IgnoredAny),
 }
 
 /// What a line says at first, when Settings opens to tell how something went.

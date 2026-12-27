@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use rune::{Cursor, El, ScrollSpec, Tx, col, el, icon, row, text};
+use rune::{Cursor, El, ScrollSpec, Tx, col, el, row, text};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -11,7 +11,6 @@ use crate::ask::Ask;
 use crate::dates;
 use crate::editing::Fields;
 use crate::form::calendar_entry;
-use crate::icons;
 use crate::kit::{self, Look, Sheet, cut_text, words};
 use crate::model::Event;
 use crate::sources::Choice;

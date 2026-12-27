@@ -185,7 +185,7 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
         .children(
             s.grid
                 .draws(s.now.date())
-                .then(|| now_line(s, t, &m).offset(s.slide.now, 0.0)),
+                .then(|| now_line(s, t, &m).key("now-line").offset(s.slide.now, 0.0)),
         )
         .child(
             col()

@@ -76,6 +76,31 @@ impl State {
         tx.wake_after_key(RESTED, Duration::from_secs_f64(REST));
     }
 
+    /// Once the days rest, there is as much to scroll to on both sides again.
+    /// A card under a drag is on one of the days, so these wait until it is dropped.
+    pub fn rest(&mut self, tx: &mut Tx) -> bool {
+        if self.rests_at == 0.0 || !self.rested() || self.moving.is_some() {
+            return false;
+        }
+        self.rests_at = 0.0;
+        let first = |s: &Self| week::Measures::of(s).scroll_to(s.grid.shown);
+        let beside = self.scrolled[0] - first(self);
+        if !self.grid.recount() {
+            return false;
+        }
+        if self.grid.view.has_hours() {
+            tx.scroll_to_x(week::KEY, first(self) + beside);
+        } else {
+            self.scroll_back(tx);
+        }
+        tx.instant();
+        true
+    }
+
+    fn rested(&self) -> bool {
+        self.clock + 0.002 >= self.rests_at
+    }
+
     /// Gives the row of whole days the height that the days in view need, without a way there.
     pub fn place_row(&mut self) {
         self.rests_at = 0.0;
@@ -84,7 +109,7 @@ impl State {
 
     /// True while the row is on its way.
     fn move_row(&mut self, seconds: f32) -> bool {
-        if !self.grid.view.has_hours() || self.clock + 0.002 < self.rests_at {
+        if !self.grid.view.has_hours() || !self.rested() {
             return self
                 .row
                 .step(self.row.to, self.theme(false).move_time(), self.clock);

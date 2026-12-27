@@ -1,6 +1,5 @@
 //! The controls of the window, with the looks of `src/renderer/kit`.
 
-use std::hash::Hash;
 use std::ops::Range;
 
 use rune::tok::TextStyle;
@@ -559,41 +558,6 @@ pub fn small_icon_button(
     base.w(t.control_small).child(icon(sign, 14.0).color(ink))
 }
 
-/// A smaller icon that stands in a list row.
-pub fn tiny_button(
-    t: &Theme,
-    key: impl Into<String>,
-    sign: &'static Icon,
-    name: impl Into<String>,
-    press: impl Fn(&mut State, &mut Tx) + 'static,
-) -> El {
-    let name = name.into();
-    pressable(t, key, name.clone(), press)
-        .size(20.0, 20.0)
-        .center()
-        .radius(t.r_s)
-        .hover(t.hover)
-        .press(t.selected)
-        .help(name)
-        .child(icon(sign, 13.0).color(t.text_2))
-}
-
-/// Words that work as a link inside the app.
-pub fn word_button(
-    t: &Theme,
-    key: impl Into<String>,
-    label: &str,
-    press: impl Fn(&mut State, &mut Tx) + 'static,
-) -> El {
-    pressable(t, key, label, press).radius(3.0).child(words(
-        t,
-        label,
-        t.control_text,
-        500.0,
-        t.link,
-    ))
-}
-
 pub fn switch(
     t: &Theme,
     key: impl Into<String>,
@@ -638,31 +602,6 @@ pub fn calendar_check(t: &Theme, color: Color, on: bool) -> El {
         .frame_motion(t.exit())
         .box_shadow(ring_inside(1.5, color))
         .child(tick)
-}
-
-pub fn checkbox(
-    t: &Theme,
-    key: impl Into<String>,
-    label: &str,
-    on: bool,
-    change: impl Fn(&mut State, bool, &mut Tx) + 'static,
-) -> El {
-    let square = el().size(16.0, 16.0).radius(4.0).center();
-    let square = if on {
-        square
-            .fill(t.accent)
-            .child(icon(&icons::PICKED, 14.0).color(t.on_accent))
-    } else {
-        square.fill(t.button).border(1.0, t.line_strong)
-    };
-    pressable(t, key, label, move |s, tx| change(s, !on, tx))
-        .role("checkbox")
-        .checked(on)
-        .gap(8.0)
-        .items_center()
-        .radius(4.0)
-        .child(square)
-        .child(words(t, label, t.control_text, 400.0, t.text))
 }
 
 /// A few choices in one frame.
@@ -791,11 +730,6 @@ pub fn choices<V: Copy + PartialEq + 'static>(
         .focus_group()
         .gap(8.0)
         .children(options)
-}
-
-/// A calendar's color.
-pub fn dot(color: Color) -> El {
-    el().size(9.0, 9.0).radius(4.5).fill(color)
 }
 
 /// The frame of a field. It tells where the caret is, and a wrong value.
@@ -1238,18 +1172,4 @@ pub fn actions(buttons: impl IntoIterator<Item = El>) -> El {
         .justify_end()
         .flex_wrap()
         .children(buttons)
-}
-
-/// A name with its control under it.
-pub fn labelled(t: &Theme, name: &str, control: El) -> El {
-    col()
-        .w_full()
-        .gap(6.0)
-        .child(words(t, name, t.control_text, 500.0, t.text))
-        .child(control)
-}
-
-/// Rebuilds a part only when what it shows changed.
-pub fn kept<V: Hash>(key: &'static str, version: V, build: impl FnOnce() -> El) -> El {
-    rune::memo(key, version, build)
 }

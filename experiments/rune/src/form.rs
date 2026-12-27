@@ -14,8 +14,8 @@ use crate::editing::{
 };
 use crate::icons;
 use crate::kit::{
-    self, Look, Sheet, avatar, bare_field, button, cut_text, dialog, flow, framed, from_here,
-    pressable, segmented, small_button, switch, watched, words,
+    self, Look, Sheet, avatar, bare_field, button, cut_text, dialog, flow, framed, pressable,
+    segmented, small_button, switch, watched, words,
 };
 use crate::list::{Entry, Select, select};
 use crate::model::{Contact, Event, Location, Place, is_google, is_icloud};
@@ -66,6 +66,15 @@ struct Search {
     active: usize,
     /// Where the field stands.
     at: [f32; 4],
+}
+
+impl Search {
+    /// Drops what was found for a place, and the answers that are still on the way.
+    fn end(&mut self) {
+        self.text.clear();
+        self.places.clear();
+        self.rooms.clear();
+    }
 }
 
 /// The date and time fields.
@@ -443,13 +452,12 @@ impl State {
             return;
         };
         let typed = draft.form.location.text.clone();
-        draft.search.active = 0;
-        draft.search.text.clone_from(&typed);
         if typed.trim().is_empty() {
-            draft.search.places.clear();
-            draft.search.rooms.clear();
+            draft.search.end();
             return;
         }
+        draft.search.active = 0;
+        draft.search.text.clone_from(&typed);
         let mut form = draft.form.clone();
         form.kind = draft.kind();
         let span = draft.can_book().then(|| form.span().ok()).flatten();
@@ -502,8 +510,7 @@ impl State {
             Found::Text(text) => draft.location = text,
         }
         draft.form.location = TextEdit::new(draft.location.as_str());
-        draft.search.places.clear();
-        draft.search.rooms.clear();
+        draft.search.end();
     }
 
     /// A key in the field for a guest or a place. True when it is not for the text.
@@ -1033,6 +1040,13 @@ fn location(s: &State, t: &Theme, draft: &Draft, width: f32) -> El {
         })
     });
     let field = searched(s, t, draft, LOCATION, width, chips.collect());
+    // Whoever leaves the field means what is in it.
+    let field = field.on_focus_within_change(|s: &mut State, inside, _: &mut Tx| {
+        if let Some(draft) = self::draft(s).filter(|_| !inside) {
+            draft.location.clone_from(&draft.form.location.text);
+            draft.search.end();
+        }
+    });
     lined(t, "Location", Some(&icons::PIN), width, field)
 }
 
