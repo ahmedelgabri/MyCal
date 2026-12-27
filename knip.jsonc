@@ -2,6 +2,9 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   // Run by scripts/draw-icon-files.sh in Electron.
   "entry": [
+    "experiments/rune/assets/draw-dock-icons.ts",
+    "experiments/rune/bundle.ts",
+    "experiments/rune/compare/{compare,page,reference}.ts",
     "src/renderer/tauri.ts",
     "e2e/tauri-webview.ts",
     "e2e/webkit-bridge.ts",

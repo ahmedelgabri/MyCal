@@ -1,4 +1,4 @@
-//! Answers from a file, for the pictures that `compare/compare.mjs` lays next to MyCal's own. Its file
+//! Answers from a file, for the pictures that `compare/compare.ts` lays next to MyCal's own. Its file
 //! also says the time and what the window has kept from before.
 
 use std::collections::HashMap;
@@ -65,7 +65,7 @@ pub fn from_env(inbox: &Arc<Inbox>) -> Option<(Fixture, Prefs, NaiveDateTime)> {
         shots,
         mut answers,
         now,
-    } = serde_json::from_str(&text).expect("the pictures as compare.mjs writes them");
+    } = serde_json::from_str(&text).expect("the pictures as compare.ts writes them");
     let shot = shots
         .into_iter()
         .find(|shot| shot.name == wanted)

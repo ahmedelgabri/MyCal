@@ -23,7 +23,7 @@ fn colors(theme: ThemeName, dark: bool) -> (Color, Color) {
     (Color::srgb(ground), Color::srgb(ink))
 }
 
-/// The picture for the Dock, from `assets/draw-dock-icons.cjs`.
+/// The picture for the Dock, from `assets/draw-dock-icons.ts`.
 fn picture(theme: ThemeName, dark: bool) -> &'static [u8] {
     macro_rules! looks {
         ($name:literal) => {
