@@ -76,6 +76,8 @@ pub struct State {
     pub host: Option<Arc<Service>>,
     /// The window is open, and has asked for what it shows.
     pub started: bool,
+    /// The Dock has the icon of the theme.
+    pub in_dock: bool,
     /// The calendars came for the first time.
     arrived: bool,
     /// How often each list was asked for: only the last answer counts.
@@ -162,6 +164,7 @@ impl State {
             bridge,
             host: None,
             started: false,
+            in_dock: false,
             arrived: false,
             lists: HashMap::new(),
             inbox,

@@ -1,11 +1,13 @@
 //! MyCal's icon in the colors of a theme, and the icons to pick for the Dock. As
 //! `src/renderer/app-icon.ts` and `kit/AppIcon.tsx`.
 
-use rune::{Color, El, col, row};
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
+use rune::{Color, El, col, el, row};
 
 use crate::icons;
 use crate::kit::{pressable, ring_inside};
-use crate::prefs::{AppIcon, Settings, ThemeName};
+use crate::prefs::{AppIcon, Appearance, Settings, ThemeName};
 use crate::state::State;
 use crate::theme::Theme;
 
@@ -19,6 +21,55 @@ fn colors(theme: ThemeName, dark: bool) -> (Color, Color) {
     };
     let (ground, ink) = if dark { night } else { light };
     (Color::srgb(ground), Color::srgb(ink))
+}
+
+/// The picture for the Dock, from `assets/draw-dock-icons.cjs`.
+fn picture(theme: ThemeName, dark: bool) -> &'static [u8] {
+    macro_rules! looks {
+        ($name:literal) => {
+            if dark {
+                include_bytes!(concat!("../assets/dock/", $name, "-dark.png"))
+            } else {
+                include_bytes!(concat!("../assets/dock/", $name, "-light.png"))
+            }
+        };
+    }
+    match theme {
+        ThemeName::Classic => looks!("classic"),
+        ThemeName::Daylight => looks!("daylight"),
+        ThemeName::Pebble => looks!("pebble"),
+        ThemeName::Dial => looks!("dial"),
+    }
+}
+
+/// Gives the Dock the icon of the theme, or the one picked in Settings, again when it is another one. An app's
+/// own icon cannot differ by theme. This draws nothing: a new key is what makes it tell the Dock.
+pub fn for_the_dock(s: &State, dark: bool) -> El {
+    let settings = &s.prefs.settings;
+    let theme = match settings.app_icon {
+        AppIcon::Theme => settings.theme,
+        AppIcon::Of(theme) => theme,
+    };
+    let name = ThemeName::ALL
+        .iter()
+        .find(|(name, ..)| *name == theme)
+        .map_or("", |(_, label, _)| label);
+    el().key(format!("dock-{name}-{dark}"))
+        .on_mount(move |s: &mut State, _| {
+            let first = !std::mem::replace(&mut s.in_dock, true);
+            // The app starts with this one.
+            if first
+                && theme == ThemeName::Classic
+                && s.prefs.settings.appearance == Appearance::System
+            {
+                return;
+            }
+            let png = BASE64_STANDARD.encode(picture(theme, dark));
+            s.tell(
+                "setDockIcon",
+                [format!("data:image/png;base64,{png}").into()],
+            );
+        })
 }
 
 /// The icons to pick from, in the light or the dark that the window has now. The first one follows the

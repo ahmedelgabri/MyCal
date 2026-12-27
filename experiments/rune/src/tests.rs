@@ -959,3 +959,23 @@ fn a_closed_window_opens_as_a_new_one() {
     assert_eq!(window.first_day(), first_day);
     assert!(!window.shows("Settings") && window.shows("Work"));
 }
+
+#[test]
+fn the_dock_shows_the_icon_of_the_theme() {
+    let mut window = Window::new(&json!([]));
+    // The app starts with the one of Classic.
+    assert!(!window.asks_for("setDockIcon"));
+    let pick = |window: &mut Window, theme| {
+        let change = |settings: &mut crate::prefs::Settings| settings.theme = theme;
+        window.rt.update(|s, _| s.change_settings(change));
+        window.draw();
+        window.answer("setDockIcon", Value::Null)
+    };
+    let dial = pick(&mut window, crate::prefs::ThemeName::Dial);
+    assert!(
+        dial[0]
+            .as_str()
+            .is_some_and(|url| url.starts_with("data:image/png;base64,iVBOR"))
+    );
+    assert_ne!(pick(&mut window, crate::prefs::ThemeName::Classic), dial);
+}
