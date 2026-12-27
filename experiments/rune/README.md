@@ -1,8 +1,8 @@
 # MyCal in Rune
 
-An experiment: the whole of MyCal in [Rune](https://github.com/anomalyco/rune), a UI framework for Rust that draws with Metal and has no web view. The window is written again in Rust after MyCal's own. Everything behind it (accounts, sync, blocks, notifications, the `mycal` command) is the backend of MyCal Next in `src-tauri`, built without Tauri.
+An experiment: the whole of MyCal in [Rune](https://github.com/anomalyco/rune), a UI framework for Rust that draws with Metal and has no web view. The window is written again in Rust after MyCal's own. Everything behind it (accounts, sync, blocks, notifications, the command for the terminal) is the backend of MyCal Next in `src-tauri`, built without Tauri.
 
-"MyCal Rune" is an app of its own, with its own data, menu bar item and links (`mycal-rune:`). Its command is `mycal`, as in MyCal: only one of the two can be on your PATH. At its first start it copies the data, settings and sign-ins of MyCal, as MyCal Next does.
+"MyCal Rune" is an app of its own, with its own data, menu bar item, command (`mycal-rune`), links (`mycal-rune:`) and version (in `Cargo.toml`). It runs next to MyCal and MyCal Next. At its first start it copies the data, settings and sign-ins of MyCal, as MyCal Next does.
 
 ## Run it
 
@@ -80,6 +80,7 @@ Left out:
 Not the same:
 
 - Dates in other languages than English come from macOS, and MyCal's from Chromium. About one in six differs a little, such as a point after a short month.
+- Settings names the command `mycal-rune`.
 - A blurred window behind a dialog differs by 1 to 9 of 255 color levels.
 - The month and the clock of the date fields stay inside the window, and have no layout from right to left. Chromium's can go over its edge.
 - The picture of what you drag stays inside the window. After a drop that nothing takes, it slides back only from there, in 0.3 seconds, which was not measured against macOS.

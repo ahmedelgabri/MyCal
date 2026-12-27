@@ -37,7 +37,7 @@ const LIST: f32 = 208.0;
 const TOP: f32 = 40.0;
 const EDGE: f32 = 28.0;
 
-/// Whether the `mycal` command is there, and the folder it is in or goes to.
+/// Whether the `mycal-rune` command is there, and the folder it is in or goes to.
 #[derive(Clone, Debug, Deserialize)]
 pub struct CommandLine {
     pub state: Installed,
@@ -134,7 +134,7 @@ pub struct Opened {
     hours: [Moment; 2],
     /// macOS did not say where this Mac is.
     refused: bool,
-    /// The `mycal` command is on its way in or out, and why that failed before.
+    /// The `mycal-rune` command is on its way in or out, and why that failed before.
     installing: bool,
     failure: Option<String>,
     checking: bool,
@@ -298,7 +298,7 @@ impl State {
         );
     }
 
-    /// Puts the `mycal` command where Terminal finds it, or takes it away. `then` gets why that failed.
+    /// Puts the `mycal-rune` command where Terminal finds it, or takes it away. `then` gets why that failed.
     pub fn change_command_line(
         &self,
         then: impl FnOnce(&mut Self, Option<String>, &mut Tx) + Send + 'static,
@@ -904,7 +904,7 @@ fn with_code(t: &Theme, parts: &[(&str, bool)], size: f32, line: f32, color: run
     }))
 }
 
-/// The `mycal` command: installed from here, or by Homebrew with MyCal.
+/// The `mycal-rune` command: installed from here, or by Homebrew with MyCal.
 fn command_line(t: &Theme, opened: &Opened, found: &CommandLine, width: f32) -> El {
     let label = match found.state {
         Installed::None => Some("Install…"),
@@ -925,7 +925,7 @@ fn command_line(t: &Theme, opened: &Opened, found: &CommandLine, width: f32) -> 
         (kit::off(control, opened.installing), taken)
     });
     rows::told(width, control, |room| {
-        let name = [("The ", false), ("mycal", true), (" command", false)];
+        let name = [("The ", false), (mycal::COMMAND, true), (" command", false)];
         let line = css(t.control_text * 1.4);
         // The letters of the command stand a little higher than those around it.
         let height = if t.control_text > 12.5 {
@@ -934,7 +934,8 @@ fn command_line(t: &Theme, opened: &Opened, found: &CommandLine, width: f32) -> 
             line + 0.5
         };
         let name = with_code(t, &name, t.control_text, line, t.text).h(height);
-        let try_it = [("mycal events", true), (" in Terminal.", false)];
+        let events = format!("{} events", mycal::COMMAND);
+        let try_it = [(events.as_str(), true), (" in Terminal.", false)];
         let small = |parts: &[(&str, bool)]| {
             let parts: Vec<_> = parts.iter().copied().chain(try_it).collect();
             with_code(t, &parts, 12.0, 16.0, t.text_2).h(16.0)

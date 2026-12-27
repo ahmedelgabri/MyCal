@@ -56,6 +56,9 @@ impl Desktop {
 }
 
 impl Host for Desktop {
+    fn version(&self) -> &'static str {
+        env!("CARGO_PKG_VERSION")
+    }
     fn framework(&self) -> (&'static str, &'static str) {
         ("Rune", "fe9b5cf")
     }

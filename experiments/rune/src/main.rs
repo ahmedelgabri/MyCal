@@ -378,7 +378,7 @@ fn spec() -> AppSpec<State> {
 
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--cli") {
-        return mycal::cli::main();
+        return mycal::cli::main(env!("CARGO_PKG_VERSION"));
     }
     rune::prewarm_gpu();
     let app = App::new(spec())
