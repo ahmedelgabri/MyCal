@@ -36,13 +36,15 @@ if (wants('--mycal')) {
 
 /** What the menu bar of MyCal sends, as the key that does the same. */
 const MENU_KEYS = { onOpenSettings: ',', onOpenCommandMenu: 'k' }
+/** The time between two steps: the longest motion is over then. */
+const STEP = 0.6
 /** The steps of a picture as Rune's `--script` has them, with the places that MyCal's window had. */
 const script = (steps) => {
   let next = 0.5
   return steps.flatMap(({ click, right, hover, down, drag, key, menu, type, wheel, by, x, y }, index) => {
     const t = next
     // Rune types letter by letter.
-    next += 0.6 + (type?.length ?? 0) * 0.04
+    next += STEP + (type?.length ?? 0) * 0.04
     if (click) return { t, type: 'tap', x, y }
     if (right) return { t, type: 'tap', x, y, button: 'secondary' }
     if (hover) return { t, type: 'move', x, y }
@@ -61,13 +63,18 @@ const script = (steps) => {
 
 if (wants('--rune')) {
   const app = join(here, '../target/debug/mycal-rune')
-  const draw = async ({ name, dark, size }) => {
+  const draw = async ({ name, dark, size, during, late = 0 }) => {
     const file = (ending) => join(out, `${name}.${ending}`)
-    writeFileSync(file('script.json'), JSON.stringify(script(JSON.parse(readFileSync(file('steps.json'), 'utf8')))))
+    const steps = script(JSON.parse(readFileSync(file('steps.json'), 'utf8')))
+    // The motion begins with the last step: that click takes no time, and Rune draws the first part of
+    // the motion in the frame of the click.
+    if (during !== undefined && steps.at(-1).type === 'tap') steps.at(-1).hold = 0
+    const when = during === undefined ? ['--settle'] : ['--fps', '100', '--at', String(steps.at(-1).t + (during + late) / 1000 - 0.01)]
+    writeFileSync(file('script.json'), JSON.stringify(steps))
     const { stderr } = await promisify(execFile)(
       app,
       [
-        ...['--snap', file('rune.png'), '--tree', file('tree.json'), '--script', file('script.json'), '--settle'],
+        ...['--snap', file('rune.png'), '--tree', file('tree.json'), '--script', file('script.json'), ...when],
         ...['--size', size.join('x'), '--scale', '2', '--theme', dark ? 'dark' : 'light'],
       ],
       {
