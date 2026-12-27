@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Writes the Homebrew cask of MyCal, or of MyCal Next for a version such as 0.6.0-next.1. CI puts it in the tap, ahmedelgabri/homebrew-tap.
+// Writes the Homebrew cask of the app that a version belongs to: see app-version.mjs. CI puts it in the tap,
+// ahmedelgabri/homebrew-tap.
 //
 // Usage: node scripts/homebrew-cask.mjs <version> <sha256 of the DMG> <download URL of the DMG>
 import { pathToFileURL } from 'node:url'
@@ -9,12 +10,20 @@ import { appOf } from './app-version.mjs'
 const SHA256 = /^[0-9a-f]{64}$/u
 const DOWNLOADS = 'https://github.com/ahmedelgabri/MyCal/releases/download'
 
-const STABLE = { token: 'mycal', app: 'MyCal', id: 'com.ahmedelgabri.mycal', data: ['Application Support/MyCal'] }
-const NEXT = {
-  token: 'mycal-next',
-  app: 'MyCal Next',
-  id: 'com.ahmedelgabri.mycal-next',
-  data: ['Application Support', 'Caches', 'WebKit'].map((dir) => `${dir}/com.ahmedelgabri.mycal-next`),
+const APPS = {
+  stable: { token: 'mycal', app: 'MyCal', id: 'com.ahmedelgabri.mycal', data: ['Application Support/MyCal'] },
+  next: {
+    token: 'mycal-next',
+    app: 'MyCal Next',
+    id: 'com.ahmedelgabri.mycal-next',
+    data: ['Application Support', 'Caches', 'WebKit'].map((dir) => `${dir}/com.ahmedelgabri.mycal-next`),
+  },
+  alpha: {
+    token: 'mycal-alpha',
+    app: 'MyCal Alpha',
+    id: 'com.ahmedelgabri.mycal-alpha',
+    data: ['Application Support', 'Caches'].map((dir) => `${dir}/com.ahmedelgabri.mycal-alpha`),
+  },
 }
 
 /**
@@ -24,7 +33,7 @@ const NEXT = {
 export function cask({ version, sha256, assetUrl }) {
   const kind = appOf(version)
   if (kind === null) throw new Error(`Invalid cask version: ${version}`)
-  const { token, app, id, data } = kind === 'stable' ? STABLE : NEXT
+  const { token, app, id, data } = APPS[kind]
   if (!SHA256.test(sha256)) throw new Error(`Invalid cask sha256: ${sha256}`)
   if (assetUrl !== `${DOWNLOADS}/v${version}/${app.replace(' ', '-')}-${version}-arm64.dmg`)
     throw new Error(`Invalid cask asset URL: ${assetUrl}`)

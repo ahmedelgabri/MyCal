@@ -1,0 +1,162 @@
+name: MyCal Alpha
+
+# Tests, and releases, the app in experiments/rune. It is apart from ci.yml and next.yml so that nothing here can
+# stop or change a release of MyCal or MyCal Next.
+on:
+  push:
+    # Every push, so that one after a failed release tries again.
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize]
+    # Only what is in the app: it has a window of its own, and the backend of MyCal Next.
+    paths:
+      - 'experiments/rune/**'
+      - 'src-tauri/**'
+      - 'native/**'
+      - 'build/icon.icon/**'
+      - 'scripts/**'
+      - 'flake.*'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/alpha.yml'
+
+permissions:
+  contents: read
+
+# On main one run waits for the other, so two pushes cannot release the same version.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    name: Build and test MyCal Alpha
+    runs-on: macos-latest
+    env:
+      MAIN_VITE_COMMIT: ${{ github.sha }}
+    outputs:
+      version: ${{ steps.alpha.outputs.version }}
+      previous: ${{ steps.alpha.outputs.previous }}
+      signed: ${{ steps.sign.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Later steps never push, so the job token is not left in the git config.
+          persist-credentials: false
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31.11.3
+      - name: Find pnpm store
+        id: pnpm
+        run: echo "store=$(nix develop --command pnpm store path)" >> "$GITHUB_OUTPUT"
+      - name: Cache pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm.outputs.store }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+      - name: Install dependencies
+        run: nix develop --command pnpm install --frozen-lockfile
+      # On a pull request too, where it only checks that the version is a possible one.
+      - name: Check for an unpublished version
+        id: alpha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name' > "$RUNNER_TEMP/tags"
+          nix develop --command xargs node scripts/next-version.mjs alpha < "$RUNNER_TEMP/tags" >> "$GITHUB_OUTPUT"
+      - name: Get Rune
+        run: experiments/rune/vendor.sh
+      - name: Build the helpers
+        run: nix develop --command bash -c 'scripts/build-helper.sh tauri && node scripts/tauri-assets.mjs alpha'
+      - name: Tests of the window
+        run: nix develop --command cargo test --locked --manifest-path experiments/rune/Cargo.toml
+      - name: Tests of the backend
+        run: nix develop --command cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --features rune
+      # The same certificate and keys as MyCal Next. docs/RELEASING.md says how the secrets are made.
+      - name: Build, sign and notarize
+        id: sign
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ahmedelgabri/MyCal' && github.event.repository.private == false && steps.alpha.outputs.version != ''
+        env:
+          # Repository secrets, as in ci.yml. Only this step, on main, gets them.
+          APPLE_CERTIFICATE: ${{ secrets.DEVELOPER_ID_CERTIFICATE_P12 }} # zizmor: ignore[secrets-outside-env]
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }} # zizmor: ignore[secrets-outside-env]
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }} # zizmor: ignore[secrets-outside-env]
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }} # zizmor: ignore[secrets-outside-env]
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }} # zizmor: ignore[secrets-outside-env]
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }} # zizmor: ignore[secrets-outside-env]
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }} # zizmor: ignore[secrets-outside-env]
+          VERSION: ${{ steps.alpha.outputs.version }}
+        run: |
+          : "${APPLE_CERTIFICATE:?Missing Developer ID certificate}" "${APPLE_API_KEY_P8:?Missing Apple API key}"
+          scripts/mask-identity.sh
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          (umask 077 && printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH")
+          # Tauri makes a keychain for its certificate by itself. codesign needs one here.
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          certificate="$RUNNER_TEMP/certificate.p12"
+          trap 'rm -f "$APPLE_API_KEY_PATH" "$certificate"; security delete-keychain "$keychain"' EXIT
+          (umask 077 && printf '%s' "$APPLE_CERTIFICATE" | base64 -d > "$certificate")
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings "$keychain" # never locks by itself
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$certificate" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          nix develop --command scripts/dist-alpha.sh "$VERSION"
+      - name: Build without a certificate
+        if: steps.sign.outcome == 'skipped'
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: nix develop --command node experiments/rune/bundle.ts
+      # The tests run without a bundle, a screen or a server for the command.
+      - name: Start the bundled app
+        run: nix develop --command scripts/start-alpha.sh
+      - name: Keep the files for the release
+        if: steps.sign.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: alpha-release
+          path: experiments/rune/target/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    name: Publish MyCal Alpha
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    # One push can release both previews, and the tap takes one commit at a time.
+    concurrency:
+      group: publish-preview
+      cancel-in-progress: false
+    permissions:
+      contents: write # to create the prerelease and its tag
+    env:
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: alpha-release
+          path: dist
+      - name: Create the prerelease
+        env:
+          HAS_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }} # zizmor: ignore[secrets-outside-env]
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ needs.build.outputs.previous }}
+        run: |
+          if [[ "$HAS_TAP_TOKEN" != true ]]; then
+            echo "::error::Set HOMEBREW_TAP_TOKEN before publishing a release."
+            exit 1
+          fi
+          scripts/release-preview.sh "MyCal Alpha" "$VERSION" "$PREVIOUS"
+      - name: Update the Homebrew cask and the update feed
+        env:
+          # A token that can write to the tap only. A repository secret, as for signing.
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }} # zizmor: ignore[secrets-outside-env]
+        run: scripts/release-preview-tap.sh mycal-alpha "$VERSION"

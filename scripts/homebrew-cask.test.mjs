@@ -17,18 +17,23 @@ it('installs the public DMG and CLI without credentials and lets MyCal update it
   expect(file).toContain('binary "#{appdir}/MyCal.app/Contents/Resources/bin/mycal"')
 })
 
-it('keeps MyCal Next apart from MyCal, so both can be installed and only its own data is removed', () => {
-  const next = '0.6.0-next.1'
-  const url = `https://github.com/ahmedelgabri/MyCal/releases/download/v${next}/MyCal-Next-${next}-arm64.dmg`
-  const file = cask({ ...release, version: next, assetUrl: url })
-  expect(file).toContain('cask "mycal-next" do')
-  expect(file).toContain('app "MyCal Next.app"')
-  expect(file).toContain('binary "#{appdir}/MyCal Next.app/Contents/Resources/bin/mycal-next"')
-  const removed = [...file.matchAll(/"~\/.+"/gu)].map(([folder]) => folder)
-  expect(removed).toHaveLength(5)
-  expect(removed.filter((folder) => !folder.includes('com.ahmedelgabri.mycal-next'))).toEqual([])
-  expect(() => cask({ ...release, version: next })).toThrow('Invalid cask asset URL')
-})
+it.each([
+  { preview: '0.6.0-next.1', app: 'MyCal Next', command: 'mycal-next', folders: 5 },
+  { preview: '0.6.0-alpha.1', app: 'MyCal Alpha', command: 'mycal-alpha', folders: 4 },
+])(
+  'keeps $app apart from MyCal, so both can be installed and only its own data is removed',
+  ({ preview, app, command, folders }) => {
+    const url = `https://github.com/ahmedelgabri/MyCal/releases/download/v${preview}/${app.replace(' ', '-')}-${preview}-arm64.dmg`
+    const file = cask({ ...release, version: preview, assetUrl: url })
+    expect(file).toContain(`cask "${command}" do`)
+    expect(file).toContain(`app "${app}.app"`)
+    expect(file).toContain(`binary "#{appdir}/${app}.app/Contents/Resources/bin/${command}"`)
+    const removed = [...file.matchAll(/"~\/.+"/gu)].map(([folder]) => folder)
+    expect(removed).toHaveLength(folders)
+    expect(removed.filter((folder) => !folder.includes(`com.ahmedelgabri.${command}`))).toEqual([])
+    expect(() => cask({ ...release, version: preview })).toThrow('Invalid cask asset URL')
+  },
+)
 
 it('rejects malformed or empty release values before writing Ruby', () => {
   expect(() => cask({ ...release, version: '0.4.0-beta.1' })).toThrow('Invalid cask version')

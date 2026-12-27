@@ -43,6 +43,7 @@ jobs:
             ^vitest\.config\.ts$
             ^src/renderer/kit/window/story-data\.ts$
             ^docs/
+            ^experiments/
             ^[^/]+\.md$
             ^\.storybook/
             \.stories\.tsx$
