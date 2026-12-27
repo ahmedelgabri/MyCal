@@ -4,6 +4,7 @@ use rune::{MenuItem, Shortcut, TextSubstitutions, Tx};
 use serde_json::Value;
 
 use crate::keys::{Action, SHORTCUTS};
+use crate::settings_view::CHECKING;
 use crate::state::State;
 
 type Item = MenuItem<State>;
@@ -84,7 +85,7 @@ pub fn items(keys: &Value, on: TextSubstitutions) -> Vec<Item> {
     };
     let check = |s: &mut State, tx: &mut Tx| {
         if s.started {
-            s.toast("Checking for updates…", tx);
+            s.toast(CHECKING, tx);
             s.check_for_update(|s, told, tx| s.toast(told, tx));
         }
     };

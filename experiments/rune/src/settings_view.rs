@@ -27,6 +27,7 @@ use crate::theme::{Theme, css};
 use crate::{app_icon, icons, theme_picker, when};
 
 pub const RELEASES: &str = "https://github.com/ahmedelgabri/MyCal/releases";
+pub const CHECKING: &str = "Checking for updates…";
 const DEBUG_INFO: &str = "debug info";
 
 const WIDTH: f32 = 768.0;
@@ -782,7 +783,11 @@ fn groups(s: &State, t: &Theme, opened: &Opened, width: f32) -> Vec<El> {
                         t,
                         width,
                         &format!("Version {}", s.version),
-                        opened.found.as_deref().unwrap_or_default(),
+                        if opened.checking {
+                            CHECKING
+                        } else {
+                            opened.found.as_deref().unwrap_or_default()
+                        },
                         Some(check),
                     ),
                     rows::line(

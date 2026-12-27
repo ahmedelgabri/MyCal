@@ -949,6 +949,17 @@ fn automatic_updates_show_as_on_only_once_they_are_kept() {
 }
 
 #[test]
+fn settings_say_that_a_check_for_an_update_is_running() {
+    let mut window = Window::new(&json!([]));
+    window.press_with(Key::Command(','), COMMAND);
+    window.click("About");
+    window.click("Check now");
+    assert!(window.shows("Checking for updates…"));
+    window.answer("checkForUpdate", Value::Null);
+    assert!(window.shows("Up to date.") && !window.shows("Checking for updates…"));
+}
+
+#[test]
 fn a_recorded_key_is_taken_from_the_action_that_had_it() {
     let mut window = Window::new(&json!([]));
     window.press_with(Key::Command(','), COMMAND);
