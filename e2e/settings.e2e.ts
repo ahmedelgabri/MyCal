@@ -91,9 +91,14 @@ test('a successful calendar sync clears a failed account list even after a sourc
   await signIn(page)
   await page.evaluate(async () => window.e2eCalendar.refresh())
   google.offline = true
-  await page.evaluate(async () => window.e2eCalendar.listAccounts())
   const state = async (): Promise<string> => page.evaluate(async () => (await window.e2eCalendar.syncStatus()).state)
-  expect(await state()).toBe('offline')
+  // A read that began before the connection went can still answer after the account list.
+  await expect
+    .poll(async () => {
+      await page.evaluate(async () => window.e2eCalendar.listAccounts())
+      return state()
+    })
+    .toBe('offline')
   google.offline = false
   await page.evaluate(async () => window.e2eCalendar.refresh())
   await expect.poll(state).toBe('ok')
