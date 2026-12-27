@@ -155,7 +155,9 @@ impl Service {
         // This also makes what answers the menu bar item and the notifications. Rune has the Dock menu.
         mycal::native::install_menus(false);
         mycal::native::start();
-        if !self.background && !mycal::native::launched_at_login() {
+        if self.background || mycal::native::launched_at_login() {
+            self.desktop.window.set_dock_icon(false);
+        } else {
             self.desktop.show();
         }
     }
@@ -289,6 +291,8 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
         Some(place) => app.window_placement(place.into()),
         None => app.maximized(true),
     };
+    // Only opening the window takes the focus: MyCal can start in the menu bar.
+    let app = app.open_inactive();
     let app = app_menu::items(&Value::Null)
         .into_iter()
         .fold(app, App::menu_item);
@@ -323,13 +327,7 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
                 host.receive(url);
             }
         })
-        .on_open_files(|s, files, _| {
-            for url in files.iter().flat_map(Url::from_file_path) {
-                if let Some(host) = &s.host {
-                    host.receive(url);
-                }
-            }
-        })
+        .on_open_files(open_files)
         .on_quit(quitting)
         .on_quit_cleanup(LAST_CHANGES + Duration::from_secs(1), cleaning_up);
     Ok((app, runtime))
@@ -338,6 +336,15 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
 /// The room for the window's own bar, with the buttons where MyCal has them.
 pub fn titlebar() -> Titlebar {
     Titlebar::new(crate::topbar::HEIGHT).traffic_lights(18.0, 18.0)
+}
+
+/// Files that macOS opens with MyCal, or that are dropped on its window. The backend takes only a calendar.
+pub fn open_files(s: &mut State, files: &[PathBuf], _: &mut Tx) {
+    for url in files.iter().flat_map(Url::from_file_path) {
+        if let Some(host) = &s.host {
+            host.receive(url);
+        }
+    }
 }
 
 fn placed(s: &mut State, place: WindowPlacement, tx: &mut Tx) -> bool {
