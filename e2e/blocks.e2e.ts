@@ -244,14 +244,17 @@ test('remembers Keep them even when offline and unable to remove the block tags'
   calendarOf(google, EMAIL).push(...ids.map((id, i) => timedEvent(id, id, 11 + i, 12 + i)))
   await signIn(page)
   await Promise.all(ids.map(async (id) => block(page, id)))
-  // A timed check of the new blocks can still run. If it saw only some of the originals cancelled, it would
-  // delete those blocks without asking, because the guard starts at three.
+  const held = async (): Promise<AskedBlocks> => page.evaluate(async () => window.e2eCalendar.heldBlocks())
+  // A check of the new blocks can still run. If it saw only some of the originals cancelled, it would delete
+  // those blocks without asking, because the guard starts at three. A refresh only starts a check, but an
+  // answer waits for the one that runs, also when there is nothing to answer yet.
   await page.evaluate(async () => window.e2eCalendar.refresh())
+  const { batch: none } = await held()
+  await page.evaluate(async (key) => window.e2eCalendar.answerHeldBlocks('keep', key), none)
   for (const id of ids) original(google, id).status = 'cancelled'
   await page.evaluate(async () => window.e2eCalendar.refresh())
-  const held = async (): Promise<AskedBlocks> => page.evaluate(async () => window.e2eCalendar.heldBlocks())
-  const { count, batch } = await held()
-  expect(count).toBe(3)
+  await expect.poll(async () => (await held()).count).toBe(3)
+  const { batch } = await held()
   google.offline = true
   const unfinished = await page.evaluate(async (key) => window.e2eCalendar.answerHeldBlocks('keep', key), batch)
   google.offline = false
