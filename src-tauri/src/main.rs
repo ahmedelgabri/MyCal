@@ -678,7 +678,7 @@ fn main() {
         return mycal::cli::main(env!("CARGO_PKG_VERSION"));
     }
     if !testing && !cfg!(debug_assertions) {
-        if let Err(error) = updates::wait_for_previous() {
+        if let Err(error) = mycal::launch::wait_for_previous() {
             refuse(
                 &error.to_string(),
                 std::env::args().any(|a| a == "--background"),
