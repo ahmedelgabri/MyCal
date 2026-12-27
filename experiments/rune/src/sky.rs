@@ -237,6 +237,10 @@ fn star(x: f32, y: f32) -> f32 {
 /// The light around the moon: a disc of 16 points, blurred as `box-shadow` does with 16 points.
 fn glow(distance: f32) -> f32 {
     const SIGMA: f32 = 8.0;
+    // No ring reaches the disc from here, and that is almost all of the sky.
+    if distance >= 3.0 * SIGMA + 8.0 {
+        return 0.0;
+    }
     // The share of a wide soft brush that falls on the disc, added up in rings around the point.
     let (mut sum, steps) = (0.0, 24);
     for ring in 0..steps {
