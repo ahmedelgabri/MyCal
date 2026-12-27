@@ -5,10 +5,9 @@ import { useState, type ComponentProps, type JSX } from 'react'
 
 import type { CalendarEvent } from '../shared/types'
 import type { CalendarView } from './calendar-view'
-import { startOfDay } from './dates'
+import { addDays, startOfDay } from './dates'
 import { clock, useScoped } from './dom-effects'
 import { Agenda } from './kit/window/Agenda'
-import { addDays } from './panning'
 import type { Settings } from './settings'
 import { accountsAnswer, feedsAnswer, macCalendarsAnswer, type Sources } from './sources'
 

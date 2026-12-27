@@ -121,7 +121,7 @@ body:has(.marketing) [role='dialog'] {
 .marketing-window .nt-column-event:not(.is-past) .ev-time {
   color: inherit;
 }
-/* Reserve the sample week's all-day row before FullCalendar measures the timed grid. */
+/* Reserve the sample week's all-day row so the hours do not move when it fills. */
 .marketing-window .nt-all-day-header {
   min-height: 46px;
 }

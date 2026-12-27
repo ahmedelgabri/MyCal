@@ -148,7 +148,6 @@ function useStoryCalendar(
     const order = Object.keys(setup.colors)
     const made: GridOptions = {
       initialView: setup.view,
-      rememberAxisWidth: !controls,
       loadEvents: () => Effect.succeed({ events: events.current, errors: [] }),
       colorOf: (id) => setup.colors[id] ?? '#7b8494',
       orderOf: (id) => order.indexOf(id),
@@ -259,7 +258,7 @@ interface Drawn {
   width: number
 }
 
-/** FullCalendar can replace the event element while drawing the story's initial week. */
+/** Where an event is drawn. Its element comes with the story's events, and moves when they change. */
 function useDrawnBox(root: RefObject<HTMLElement | null>, event: CalendarEvent): Drawn | null {
   const [box, setBox] = useState<Drawn | null>(null)
   useScoped(

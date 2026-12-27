@@ -32,7 +32,7 @@ const addDays = (value: string, days: number): string => {
   return localDate(date)
 }
 
-/** The local start of a grid slot from FullCalendar's `data-date` and `data-time`, or midnight without a time. */
+/** A date and a time from a form as a local Date, or midnight without a time. */
 export function slotStart(date: string, time?: string): Date {
   const start = parseLocalDate(date)
   const [hours = 0, minutes = 0] = (time ?? '').split(':').map(Number)
@@ -58,17 +58,13 @@ export function fieldsOf(event: CalendarEvent): EventFields {
   }
 }
 
-/** Fields after a drag or resize; FullCalendar gives local Dates, all-day ones at midnight. */
-export function movedFields(previous: EventFields, start: Date, end: Date | null, allDay: boolean): EventFields {
-  const fallbackEnd = allDay
-    ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
-    : new Date(start.getTime() + 60 * 60 * 1000)
-  const finish = end ?? fallbackEnd
+/** Fields after a drag or resize, from local Dates, all-day ones at midnight. */
+export function movedFields(previous: EventFields, start: Date, end: Date, allDay: boolean): EventFields {
   return {
     ...previous,
     allDay,
     start: allDay ? localDate(start) : start.toISOString(),
-    end: allDay ? localDate(finish) : finish.toISOString(),
+    end: allDay ? localDate(end) : end.toISOString(),
   }
 }
 

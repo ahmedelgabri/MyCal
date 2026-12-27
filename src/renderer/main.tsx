@@ -17,7 +17,7 @@ import { App, type ToastState } from './App'
 import { calendar, type RequestFailed } from './calendar-api'
 import type { CalendarHandle, CalendarView, ViewName } from './calendar-view'
 import { createContextMenus } from './context-menus'
-import { clearDateFormats, startOfDay } from './dates'
+import { addDays, clearDateFormats, startOfDay } from './dates'
 import {
   askAboutBlocks,
   openColorPicker,
@@ -33,7 +33,6 @@ import { createEventPopover, type PopoverAction } from './EventPopover'
 import type { MoveTo } from './kit/forms/MacRemovalNotice'
 import { CHECKING } from './kit/UpdateNotice'
 import { createMiniMonthState } from './MiniMonth'
-import { addDays } from './panning'
 import { createPendingDelete } from './pending-delete'
 import { keptAtom, registry } from './registry'
 import { createSettingsStore, localZone, zoomedSlotHeight, type Settings } from './settings'
@@ -114,9 +113,8 @@ function toggleSidebar(): void {
 calendar.onToggleSidebar(toggleSidebar)
 
 /**
- * Whether the calendar draws again when a setting changes. A redraw is a full FullCalendar render, a forced
- * layout and a second render, so only what the calendar reads asks for one; the sidebar settings change the
- * calendar's size, which draws it again by itself. Every setting is here, so a new one has to choose.
+ * Whether the calendar draws again when a setting changes. Only what the calendar reads asks for that; the
+ * sidebar settings change the calendar's size, which it follows by itself. Every setting is here, so a new one has to choose.
  */
 const REDRAWS: Record<keyof Settings, boolean> = {
   dayCount: true,
@@ -429,7 +427,6 @@ const viewRef = createRef<CalendarHandle>()
 let shownDay: string | undefined
 const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
   initialView,
-  preparePanAtIdle: true,
   loadEvents: (start, end) =>
     calendar
       .events(start, end)

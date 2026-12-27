@@ -114,7 +114,6 @@ test('keeps today’s agenda in sync with a drag and resize after switching view
   }
   await drag()
   await expect(item).toContainText('10:00 – 10:30')
-  // During the move FullCalendar briefly renders both the old and new times.
   await expect(event.and(page.getByRole('button', { name: /Standup 10:00/u }))).toBeVisible()
   await expect(event).toHaveCount(1)
   // The pending element is replaced after the provider confirms the move.

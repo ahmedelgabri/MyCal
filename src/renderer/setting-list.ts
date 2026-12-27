@@ -2,8 +2,8 @@ import type { Effect } from 'effect'
 
 import type { CommandLineStatus } from '../shared/commands'
 import { MENU_BAR_MAX_DAYS } from '../shared/types'
-import { DAY_COUNTS } from './panning'
 import { SIDEBAR_MODES, THEMES, type Settings } from './settings'
+import { DAY_COUNTS } from './views'
 
 /** What Settings can do besides changing a setting. Each is the app's to carry out. */
 export interface SettingsActions {

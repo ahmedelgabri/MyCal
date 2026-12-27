@@ -1,16 +1,11 @@
-import type { CalendarApi, EventSourceFuncInfo } from '@fullcalendar/react'
 import { Deferred, Effect } from 'effect'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import type { CalendarEvent, EventsResult } from '../shared/types'
-import { createEventFeed } from './calendar-events'
+import { createEventFeed, type DayRange, type EventFeed } from './calendar-events'
+import { dateOf, dayOf } from './grid/days'
+import type { DrawnEvent } from './grid/drawn'
 import type { Settings } from './settings'
-
-// The views module listens on the document and the window when it loads; this test needs no more of a window than that.
-vi.hoisted(() => {
-  vi.stubGlobal('document', new EventTarget())
-  vi.stubGlobal('window', new EventTarget())
-})
 
 const PLANNING: CalendarEvent = {
   id: 'planning',
@@ -23,139 +18,113 @@ const PLANNING: CalendarEvent = {
   recurring: false,
   editable: true,
 }
+const RETRO: CalendarEvent = { ...PLANNING, id: 'retro', title: 'Retro' }
 
-const nothing = (): undefined => undefined
+const nothing = (): void => undefined
+const result = (...events: CalendarEvent[]): EventsResult => ({ events, errors: [] })
+const days = (from: Date, count: number): DayRange => ({ from: dayOf(from), to: dayOf(from) + count })
+const WEEK = days(new Date(2026, 11, 7), 7)
+const YEAR_2026 = days(new Date(2026, 0, 1), 365)
+const YEAR_2027 = days(new Date(2027, 0, 1), 365)
 
-const WEEK = { start: new Date('2026-12-07T00:00:00Z'), end: new Date('2026-12-14T00:00:00Z') }
-const PAN_RANGE = { start: new Date('2026-11-02T00:00:00Z'), end: new Date('2027-02-01T00:00:00Z') }
+interface Setup {
+  feed: EventFeed
+  /** The requests made, oldest first, each to be answered by the test in the order it wants. */
+  requests: { start: Date; answer: (events: EventsResult) => void }[]
+  /** What was drawn each time. */
+  drawn: (readonly DrawnEvent[])[]
+  dots: string[][]
+  loadedYears: number[]
+  hold: { on: boolean }
+}
 
-const answerFor = <A>(start: string, range: { start: Date }, match: A, other: A): A =>
-  start === range.start.toISOString() ? match : other
-
-const defaults = {
-  colorOf: () => '#3b78e7',
-  orderOf: () => 0,
-  isVisible: () => true,
-  settings: () => ({ showDeclined: true, showWorkingLocation: true }) as Settings,
+function setUp(): Setup {
+  const requests: Setup['requests'] = []
+  const drawn: Setup['drawn'] = []
+  const dots: string[][] = []
+  const loadedYears: number[] = []
+  const hold = { on: false }
+  const feed = createEventFeed({
+    options: {
+      colorOf: () => '#3b78e7',
+      orderOf: () => 0,
+      isVisible: () => true,
+      settings: () => ({ showDeclined: true, showWorkingLocation: true }) as Settings,
+      loadEvents: (start) => {
+        const answer = Deferred.makeUnsafe<EventsResult>()
+        requests.push({
+          start: new Date(start),
+          answer: (events) => {
+            Effect.runSync(Deferred.succeed(answer, events))
+          },
+        })
+        return Deferred.await(answer)
+      },
+      onLoaded: (_events, start) => {
+        loadedYears.push(start.getFullYear())
+      },
+    },
+    draw: (items) => {
+      drawn.push(items)
+    },
+    markYear: (byDay) => {
+      dots.push([...byDay.keys()])
+    },
+    held: () => hold.on,
+    // The days around the view are not what these tests are about.
+    inBackground: nothing,
+  })
+  return { feed, requests, drawn, dots, loadedYears, hold }
 }
 
 describe('the event feed', () => {
-  it('replaces both WebKit instances when a view fetch finishes during a drag', async ({ onTestFinished }) => {
-    vi.stubEnv('MYCAL_WEBKIT', 'true')
-    onTestFinished(() => {
-      vi.unstubAllEnvs()
-    })
-    const events: { id: string; start: string }[] = []
-    const api = {
-      view: { type: 'timeGridWeek' },
-      addEvent: (input: { id: string; start: string }) => {
-        events.push(input)
-      },
-      getEvents: () =>
-        events.map((event) => ({
-          id: event.id,
-          remove: () => {
-            events.splice(events.indexOf(event), 1)
-          },
-        })),
-    } as unknown as CalendarApi
-    let event = PLANNING
-    const feed = createEventFeed({
-      options: {
-        ...defaults,
-        loadEvents: () => Effect.succeed({ events: [event], errors: [] }),
-        onLoaded: nothing,
-      },
-      calendar: () => api,
-      shownView: () => 'timeGridWeek',
-      visibleRange: () => null,
-      expanding: () => false,
-      scheduleBackground: nothing,
-      markYear: nothing,
-      pressed: () => false,
-    })
-    const [input] = await feed.source(WEEK as EventSourceFuncInfo)
-    const id = String(input?.id)
-    event = { ...PLANNING, start: '2026-12-13T06:30:00Z' }
-    events.push({ id, start: event.start }, { id, start: PLANNING.start })
-    await Effect.runPromise(feed.follow)
-    expect(events.map((item) => item.start)).toEqual([event.start])
+  it('asks for the days in view first, so the first paint does not wait for more', () => {
+    const { feed, requests } = setUp()
+    feed.show('time', WEEK)
+    expect(requests.map(({ start }) => start)).toEqual([dateOf(WEEK.from)])
   })
 
-  it('keeps the selected year’s dots when a slower year arrives after navigating back', async () => {
-    const delayed = Effect.runSync(Deferred.make<EventsResult>())
-    const current = { start: new Date(2026, 0, 1), end: new Date(2027, 0, 1) } as EventSourceFuncInfo
-    const next = { start: current.end, end: new Date(2028, 0, 1) } as EventSourceFuncInfo
-    const shown: string[][] = []
-    const loaded: number[] = []
-    const feed = createEventFeed({
-      options: {
-        ...defaults,
-        loadEvents: (start) =>
-          answerFor<Effect.Effect<EventsResult>>(
-            start,
-            current,
-            Effect.succeed({ events: [PLANNING], errors: [] }),
-            Deferred.await(delayed),
-          ),
-        onLoaded: (_, start) => {
-          loaded.push(start.getFullYear())
-        },
-      },
-      calendar: () => ({}) as CalendarApi,
-      shownView: () => 'multiMonthYear',
-      visibleRange: () => null,
-      expanding: () => false,
-      scheduleBackground: nothing,
-      markYear: (days) => {
-        shown.push([...days.keys()])
-      },
-      pressed: () => false,
-    })
-    await feed.source(current)
-    const pending = feed.source(next)
-    await feed.source(current)
-    Effect.runSync(Deferred.succeed(delayed, { events: [], errors: [] }))
-    await pending
-    expect(shown.at(-1)).toEqual(['2026-12-13'])
-    expect(loaded.at(-1)).toBe(2026)
+  it('keeps the selected year’s dots when a slower year arrives after navigating back', () => {
+    const { feed, requests, dots, loadedYears } = setUp()
+    feed.show('year', YEAR_2026)
+    requests[0]?.answer(result(PLANNING))
+    feed.show('year', YEAR_2027)
+    feed.show('year', YEAR_2026)
+    requests[1]?.answer(result())
+    expect(dots.at(-1)).toEqual(['2026-12-13'])
+    expect(loadedYears.at(-1)).toBe(2026)
   })
 
-  it('draws each event once when a reload starts while the first, visible-week load is still on its way', async () => {
-    const visibleWeek = Effect.runSync(Deferred.make<EventsResult>())
-    const wholeRange = Effect.runSync(Deferred.make<EventsResult>())
-    const added: string[] = []
-    const api = {
-      view: { type: 'timeGridWeek' },
-      addEvent: (input: { id: string }) => {
-        added.push(input.id)
-      },
-      getEventById: () => null,
-      refetchEvents: nothing,
-    } as unknown as CalendarApi
-    const feed = createEventFeed({
-      options: {
-        loadEvents: (start) => Deferred.await(answerFor(start, WEEK, visibleWeek, wholeRange)),
-        ...defaults,
-        onLoaded: nothing,
-      },
-      calendar: () => api,
-      shownView: () => 'timeGridWeek',
-      visibleRange: () => WEEK,
-      expanding: () => false,
-      scheduleBackground: nothing,
-      markYear: nothing,
-      pressed: () => false,
-    })
+  it('draws the newest answer when a reload starts while the first load is still on its way', () => {
+    const { feed, requests, drawn } = setUp()
+    feed.show('time', WEEK)
+    feed.reload()
+    requests[1]?.answer(result(RETRO))
+    requests[0]?.answer(result(PLANNING))
+    expect(drawn.map((items) => items.map(({ event }) => event.title))).toEqual([['Retro']])
+  })
 
-    const firstPaint = feed.source(PAN_RANGE as EventSourceFuncInfo)
-    const reload = Effect.runPromise(feed.follow)
-    const loaded = { events: [PLANNING], errors: [] }
-    Effect.runSync(Deferred.succeed(visibleWeek, loaded))
-    const drawnByFullCalendar = (await firstPaint).map((input) => input.id)
-    Effect.runSync(Deferred.succeed(wholeRange, loaded))
-    await reload
+  it('leaves events as they are while a pointer is down on them, and catches up after', () => {
+    const { feed, requests, drawn, hold } = setUp()
+    feed.show('time', WEEK)
+    requests[0]?.answer(result(PLANNING))
+    hold.on = true
+    feed.reload()
+    expect(requests).toHaveLength(1)
+    hold.on = false
+    feed.released()
+    requests[1]?.answer(result(RETRO))
+    expect(drawn.at(-1)?.map(({ event }) => event.title)).toEqual(['Retro'])
+  })
 
-    expect([...drawnByFullCalendar, ...added]).toHaveLength(1)
+  it('keeps an event that did not change the same object, so it is not drawn again', () => {
+    const { feed, requests, drawn } = setUp()
+    feed.show('time', WEEK)
+    requests[0]?.answer(result(PLANNING, RETRO))
+    feed.reload()
+    requests[1]?.answer(result({ ...PLANNING }, { ...RETRO, title: 'Retrospective' }))
+    const [before, after] = drawn
+    expect(after?.[0]).toBe(before?.[0])
+    expect(after?.[1]?.event.title).toBe('Retrospective')
   })
 })

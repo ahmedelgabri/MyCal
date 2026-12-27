@@ -1,4 +1,4 @@
-import { Cause, Effect, Exit, type Fiber, Latch, Scope } from 'effect'
+import { Cause, Effect, Exit, type Fiber, Scope } from 'effect'
 import { Atom } from 'effect/reactivity'
 import { useEffect, useLayoutEffect, type DependencyList, useState } from 'react'
 
@@ -28,7 +28,7 @@ export const fork = <A, E>(effect: Effect.Effect<A, E>): Fiber.Fiber<A, E> =>
   // oxlint-disable-next-line eslint/no-restricted-properties -- `run`, `fork` and `promised` are where the window's fibers start.
   Effect.runFork(reported(effect))
 
-/** As `run`, for code that waits for a Promise, such as FullCalendar's event source. */
+/** As `run`, for code that waits for a Promise. */
 export const promised = async <A, E>(effect: Effect.Effect<A, E>): Promise<A> =>
   // oxlint-disable-next-line eslint/no-restricted-properties -- As `fork`.
   Effect.runPromise(reported(effect))
@@ -189,24 +189,6 @@ export const observeChanges = (
     changes.observe(target, options)
     return changes
   })
-
-/**
- * Work for the next frame, done once however often it was asked for until then. `ask` works at any time;
- * an ask made before `run(work)` starts waits for it. Run `run(work)` in a scope: when the scope closes, a
- * frame that was asked for is cancelled.
- */
-export const oncePerFrame = (): {
-  ask: Effect.Effect<void>
-  run: (work: Effect.Effect<void>) => Effect.Effect<never>
-} => {
-  const asked = Latch.makeUnsafe()
-  return {
-    ask: Effect.asVoid(asked.open),
-    // The ask is taken back only when the frame comes, so the asks until then are one.
-    run: (work) =>
-      asked.await.pipe(Effect.andThen(nextFrame), Effect.andThen(asked.close), Effect.andThen(work), Effect.forever),
-  }
-}
 
 /** `runLatest` for a component's life: what still runs when the component goes is interrupted too. */
 export function useLatestRun(): (effect: Effect.Effect<void>) => void {

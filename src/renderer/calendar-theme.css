@@ -1,30 +1,7 @@
 /*
- * Forma provides FullCalendar's structure. These variables recolor it with
- * the Notion tokens from styles.css, so it follows light and dark mode too.
+ * The calendar's grids and its events. The grids in src/renderer/grid set the places as variables, such as
+ * `--i` for a column; the rules here make lengths of them, so a new column width draws no day again.
  */
-:root {
-  --fc-forma-primary: var(--today);
-  --fc-forma-primary-over: var(--today);
-  --fc-forma-primary-down: var(--today);
-  --fc-forma-primary-foreground: #fff;
-  --fc-forma-event: #2383e2;
-  --fc-forma-event-contrast: #fff;
-  --fc-forma-background-event: var(--hover);
-  --fc-forma-highlight: var(--active);
-  --fc-forma-background: var(--bg);
-  --fc-forma-faint: var(--hover);
-  --fc-forma-muted: var(--hover);
-  --fc-forma-strong: var(--active);
-  --fc-forma-stronger: var(--active);
-  --fc-forma-strongest: var(--line-strong);
-  --fc-forma-foreground: var(--text);
-  --fc-forma-faint-foreground: var(--text-3);
-  --fc-forma-muted-foreground: var(--text-2);
-  --fc-forma-border: var(--line);
-  --fc-forma-muted-border: var(--line);
-  --fc-forma-strong-border: var(--line);
-}
-
 .dh-weekday {
   color: var(--text-2);
   font-size: 11px;
@@ -62,15 +39,15 @@
 }
 
 /* With extra time zones, each zone gets a column of labels; the local one is last, next to the grid. */
-.nt-slot-label.nt-slot-label,
+.nt-slot-label,
 .nt-zone-names {
   display: flex;
   gap: 10px;
 }
 
-/* Lines the zone names up with the hour labels below them; the corner cell has its own right padding. */
+/* Lines the zone names up with the hour labels below them. */
 .nt-zone-names {
-  margin: 0 0 0 6px;
+  margin: 0 8px 8px 14px;
 }
 
 .nt-zone-time,
@@ -131,45 +108,158 @@
  * How an event looks follows the theme: its corners, whether it has a bar of its color at its start, how
  * strong its fill is, and whether its text takes a shade of its color.
  *
- * FullCalendar mixes the event's color with the ground at fixed strengths, for rest, hover and press;
- * giving it a ground that already has some of the color makes all of them stronger by the same step.
+ * The fill is the event's color mixed with a ground that already has some of it, so a theme makes the fill
+ * stronger at rest, under the pointer and pressed by one value.
  */
-.nt-event.nt-event {
-  border-radius: var(--mc-ev-r);
+.nt-event {
+  --mc-ev-ground: light-dark(
+    color-mix(in oklab, var(--mc-ev-color) var(--mc-ev-boost-light), var(--mc-grid)),
+    color-mix(in oklab, var(--mc-ev-color) var(--mc-ev-boost-dark), var(--mc-grid))
+  );
+  --mc-ev-fill: 30%;
   /* For the event whose details are open; see OpenEventMark in calendar-view.tsx. */
   --mc-open-ring:
-    0 0 0 1.5px var(--fc-event-color), 0 6px 16px -6px color-mix(in srgb, var(--fc-event-color) 60%, transparent);
-  /*
-   * FullCalendar draws the bar as a border. The bar is drawn below as a part of its own, so a theme can
-   * shorten and move it; the room for it is padding, so an outline goes round the whole event.
-   */
-  border-inline-start-width: 0;
-  padding-inline-start: var(--mc-ev-lead);
+    0 0 0 1.5px var(--mc-ev-color), 0 6px 16px -6px color-mix(in srgb, var(--mc-ev-color) 60%, transparent);
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
   overflow: hidden;
-  --fc-forma-background: light-dark(
-    color-mix(in oklab, var(--fc-event-color) var(--mc-ev-boost-light), var(--mc-grid)),
-    color-mix(in oklab, var(--fc-event-color) var(--mc-ev-boost-dark), var(--mc-grid))
-  );
+  /* The bar below is a part of its own, so a theme can shorten and move it; the room for it is padding. */
+  padding: 1px 1px 1px var(--mc-ev-lead);
+  border-radius: var(--mc-ev-r);
+  background-color: color-mix(in oklab, var(--mc-ev-color) var(--mc-ev-fill), var(--mc-ev-ground));
   color: color-mix(
     in oklab,
-    light-dark(
-        oklch(from var(--fc-event-color) 0.36 min(c, 0.13) h),
-        oklch(from var(--fc-event-color) 0.87 min(c, 0.13) h)
-      )
+    light-dark(oklch(from var(--mc-ev-color) 0.36 min(c, 0.13) h), oklch(from var(--mc-ev-color) 0.87 min(c, 0.13) h))
       var(--mc-ev-ink),
     currentColor
   );
 }
 
+.nt-event:hover {
+  --mc-ev-fill: 35%;
+}
+
+.nt-event:active {
+  --mc-ev-fill: 40%;
+}
+
+.nt-event:focus-visible,
+.nt-more:focus-visible {
+  outline: 2px solid var(--today);
+  outline-offset: 2px;
+}
+
+.nt-column-event {
+  position: absolute;
+  flex-direction: column;
+  /* An event drawn over another gets an edge in the grid's color, so the two stay apart. */
+  box-shadow: 0 0 0 1.5px var(--mc-grid);
+}
+
+.nt-column-event.is-short {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding-inline-start: calc(var(--mc-ev-lead) + 4px);
+  font-size: 11px;
+  line-height: 1.09;
+}
+
+.nt-column-event:not(.is-short) > :is(.ev-title, .ev-time) {
+  padding-inline: 4px;
+}
+
+/* A bar over days, and a line in a day of the month view: placed by the grid, or in a list. */
+.nt-day-event {
+  align-items: center;
+  width: calc(var(--n, 1) * 100% + (var(--n, 1) - 1) * 1px - var(--gap, 0px));
+  white-space: nowrap;
+}
+
+.nt-day-events > .nt-day-event {
+  position: absolute;
+  top: var(--top);
+  inset-inline-start: 0;
+}
+
+/* The first day of a week has no line before it. */
+.nt-month-cell:first-of-type > .nt-day-events > .nt-day-event {
+  width: calc(var(--n, 1) * 100% - var(--gap, 0px));
+}
+
+.nt-bar {
+  height: 22px;
+  line-height: 16px;
+  /* A sticky title needs a box that cuts what is outside it and does not scroll. */
+  overflow: clip;
+}
+
+.nt-bar > .ev-title {
+  position: sticky;
+  inset-inline-start: calc(var(--axis, 0px) + var(--mc-ev-lead) + 1px);
+  padding-inline: 4px;
+}
+
+/* The gap to the next day, where the event ends. */
+.nt-bar.is-end {
+  --gap: 2px;
+}
+
+/* In the all-day row, days are as wide as the columns under them; one pixel is the line between two. */
+.nt-spanning {
+  position: absolute;
+  top: calc(2px + var(--top));
+  inset-inline-start: calc(var(--i) * var(--col) + 1px);
+  width: calc(var(--n) * var(--col) - 1px - var(--gap, 0px));
+}
+
+/* The arrow where an event goes on in the week before or after. */
+.nt-cut {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-inline: 4px;
+  border: solid var(--text-2);
+  border-width: 1px 0 0 1px;
+  rotate: -45deg;
+}
+
+.nt-cut + .ev-title {
+  padding-inline-start: 0;
+}
+
+.nt-cut.is-end {
+  margin-inline-start: auto;
+  rotate: 135deg;
+}
+
+/* The edge that a drag moves to make an event longer. */
+.nt-grip {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 6px;
+  cursor: s-resize;
+}
+
+.nt-bar > .nt-grip {
+  inset-block: 0;
+  inset-inline: auto 0;
+  width: 6px;
+  height: auto;
+  cursor: e-resize;
+}
+
 /* The bar of an event's color at its start. */
-.nt-event.nt-event::before {
+.nt-event::before {
   content: '';
   position: absolute;
   inset-block: var(--mc-ev-bar-gap);
   inset-inline-start: var(--mc-ev-bar-left);
   width: var(--mc-ev-bar-w);
   border-radius: var(--mc-ev-bar-r);
-  background: var(--fc-event-color);
+  background: var(--mc-ev-color);
 }
 
 .nt-event.is-past::before {
@@ -182,7 +272,7 @@
 }
 
 .nt-column-event.is-past {
-  background-color: color-mix(in oklab, var(--fc-event-color) 10%, var(--fc-forma-background));
+  --mc-ev-fill: 10%;
 }
 
 .nt-column-event.is-past .ev-title,
@@ -191,22 +281,21 @@
 }
 
 /* Free: does not block time, so it is an outline on the ground and no fill. */
-/* Named three times over: the rule for an event drawn over another sets a shadow too, and comes later. */
-.nt-event.is-free.is-free {
+.nt-event.is-free {
   background: var(--mc-grid);
   box-shadow:
-    inset 0 0 0 1px color-mix(in oklab, var(--fc-event-color) 45%, var(--mc-grid)),
+    inset 0 0 0 1px color-mix(in oklab, var(--mc-ev-color) 45%, var(--mc-grid)),
     0 0 0 1.5px var(--mc-grid);
 }
 
-.is-declined.is-declined {
+.nt-event.is-declined {
   background: var(--mc-grid);
   box-shadow: none;
-  outline: 1px dashed color-mix(in srgb, var(--fc-event-color) 55%, transparent);
+  outline: 1px dashed color-mix(in srgb, var(--mc-ev-color) 55%, transparent);
   outline-offset: -1px;
 }
 
-.is-declined.is-declined::before {
+.nt-event.is-declined::before {
   opacity: 0.5;
 }
 
@@ -222,7 +311,7 @@
   display: flex;
   gap: 3px;
   margin-top: 3px;
-  padding-inline: 4px;
+  padding-inline: 8px;
 }
 
 .ev-also i {
@@ -272,11 +361,6 @@
   }
 }
 
-/* FullCalendar's skeleton sets `position: sticky !important` on event titles, promoting every event into a GPU layer. */
-.nt-column-event .ev-title {
-  position: static !important;
-}
-
 /* A title wraps while its event has room for more lines; a short event keeps one line. */
 .nt-column-title.ev-title {
   white-space: normal;
@@ -285,26 +369,21 @@
   line-height: 1.2;
 }
 
-/* An event drawn over another gets an edge in the grid's color, so the two stay apart. */
-.nt-column-event.nt-column-event {
-  box-shadow: 0 0 0 1.5px var(--mc-grid);
-}
-
 /* A block MyCal created: hatched, so it reads as "held for something elsewhere". */
-.is-block.is-block {
+.nt-event.is-block {
   background-image: repeating-linear-gradient(
     135deg,
     transparent 0 5px,
-    color-mix(in srgb, var(--fc-event-color) 14%, transparent) 5px 10px
+    color-mix(in srgb, var(--mc-ev-color) 14%, transparent) 5px 10px
   );
 }
 
 /* A block MyCal does not update now, or the event it is of: the amber dot of the sync line, in the corner. */
-.is-stopped.is-stopped .ev-title {
+.nt-event.is-stopped .ev-title {
   padding-inline-end: 12px;
 }
 
-.is-stopped.is-stopped::after {
+.nt-event.is-stopped::after {
   content: '';
   position: absolute;
   top: 5px;
@@ -316,12 +395,8 @@
 }
 
 /* Working location ("Home", an office): a quiet label at the top of the day, not an event card. */
-.is-working-location.is-working-location {
-  min-height: 0;
-  border: 0;
-  border-radius: 4px;
+.nt-event.is-working-location {
   background: transparent;
-  box-shadow: none;
   color: var(--text-2);
   font-size: 11px;
 }
@@ -343,7 +418,7 @@
 }
 
 /* A change the account has not confirmed yet: the event is there, a little washed out. */
-.is-saving.is-saving {
+.nt-event.is-saving {
   filter: saturate(0.35);
 }
 
@@ -371,19 +446,19 @@
 }
 
 /* Invitations, drawn like Google Calendar: not answered is an outline, maybe is striped. */
-.is-pending.is-pending {
+.nt-event.is-pending {
   background: var(--mc-grid);
   box-shadow:
-    inset 0 0 0 1.5px var(--fc-event-color),
+    inset 0 0 0 1.5px var(--mc-ev-color),
     0 0 0 1.5px var(--mc-grid);
 }
 
 /* Something to answer: a dot in the corner, and room for it next to the title. */
-.is-pending.is-pending .ev-title {
+.nt-event.is-pending .ev-title {
   padding-inline-end: 12px;
 }
 
-.is-pending.is-pending::after {
+.nt-event.is-pending::after {
   content: '';
   position: absolute;
   top: 5px;
@@ -391,26 +466,29 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--fc-event-color);
+  background: var(--mc-ev-color);
 }
 
-.is-maybe.is-maybe {
+.nt-event.is-maybe {
   background-image: repeating-linear-gradient(
     45deg,
     transparent 0 4px,
-    color-mix(in srgb, var(--fc-event-color) 22%, transparent) 4px 8px
+    color-mix(in srgb, var(--mc-ev-color) 22%, transparent) 4px 8px
   );
 }
 
-/* all-day-row.ts cuts the all-day row to the days in view; what is under the cut belongs to days out of view. */
-[data-pan-x] .nt-day-row {
+/* The row is as tall as the days in view need; what is under the cut belongs to days out of view. */
+.nt-day-row {
+  box-sizing: content-box;
   overflow: clip;
+  border-bottom: 1px solid var(--line);
 }
 
 /* The chevron sits at the top of the all-day row's corner, however tall the row is. */
-.nt-all-day-header.nt-all-day-header {
+.nt-all-day-header {
+  display: flex;
   align-items: flex-start;
-  justify-content: flex-start;
+  padding: 8px;
 }
 
 .nt-all-day-toggle {
@@ -447,64 +525,184 @@
   transform: rotate(-90deg);
 }
 
-/* Forma sets 16px on its root; doubling the class beats it without !important. */
-.calendar.calendar {
+#calendar {
+  position: relative;
+  color: var(--text);
   font-size: 12px;
   line-height: 1.35;
 }
 
-/* Doubled classes win over Forma's single-class utilities without !important. */
+.calendar.is-dragging {
+  cursor: grabbing;
+}
 
-.nt-day-header-inner.nt-day-header-inner {
-  flex-direction: row;
+/* Out of the flow, so what they hold does not make the window's card taller. */
+.nt-time-grid,
+.nt-month-grid,
+.nt-year {
+  position: absolute;
+  inset: 0;
+  background: var(--mc-grid);
+}
+
+/*
+ * The day and week views. One scroller holds the day names, the all-day row, the hour labels and the
+ * hours; the browser keeps the first three at the edges.
+ */
+.nt-time-grid {
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: none;
+}
+
+/*
+ * A focused event comes into view from under the parts at the edges. As a padding of the scroller, this room
+ * would count for the controls in those parts too, and a focus on one would scroll the calendar.
+ */
+.nt-time-grid .nt-event,
+.nt-time-grid .nt-more {
+  scroll-margin-inline-start: var(--axis);
+}
+
+.nt-time-grid .nt-column-event {
+  scroll-margin-top: var(--head);
+}
+
+.nt-canvas {
+  display: grid;
+  grid-template-columns: max-content calc(var(--columns) * var(--col, 0px));
+  width: max-content;
+}
+
+.nt-head,
+.nt-body,
+.nt-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.nt-head {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: var(--mc-grid);
+}
+
+.nt-axis {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 7;
+  background: var(--mc-grid);
+}
+
+/* The line between the hour labels and the days stays while the days pan, over the first day's own line. */
+.nt-axis::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 100%;
+  width: 1px;
+  background: var(--line);
+}
+
+.nt-days {
+  position: relative;
+}
+
+.nt-column {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--i) * var(--col));
+  box-sizing: border-box;
+  width: var(--col);
+  border-inline-start: 1px solid var(--line);
+}
+
+/* The names of the days, and under them one line. */
+.nt-day-header-row {
+  box-sizing: content-box;
+  height: 44px;
+  border-bottom: 1px solid var(--line);
+}
+
+.nt-corner {
+  display: flex;
+  align-items: flex-end;
+}
+
+.nt-day-header {
+  display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   padding: 10px 0 8px;
 }
 
-.nt-day-number.nt-day-number {
-  font-size: 12px;
+/* The hours. Room above midnight for the top half of its label, which would otherwise be cut off. */
+.nt-hours {
+  padding-top: 7px;
 }
 
-/* Notion draws only hour lines, and none in the time gutter. */
-.nt-slot-minor.nt-slot-minor,
-.nt-slot-header.nt-slot-header {
-  border-color: transparent;
+.nt-hours > .nt-days {
+  height: calc(48 * var(--slot));
+}
+
+/* A line on each full hour. Midnight has none. */
+.nt-hours > .nt-days::before {
+  content: '';
+  position: absolute;
+  inset: calc(2 * var(--slot)) 0 0;
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 64px calc(2 * var(--slot));
+}
+
+/* Its events lie over each other, and never over the next day's. */
+.nt-hours .nt-column {
+  z-index: 0;
+  contain: layout style;
+}
+
+/* Where the events are: some of the day stays free at its end, to click in. */
+.nt-lane {
+  position: absolute;
+  inset: 0 2.5% 0 2px;
+}
+
+.nt-hours .nt-column.has-draft {
+  z-index: 6;
+}
+
+.nt-highlight {
+  position: absolute;
+  inset-inline: 0;
+  background: var(--active);
 }
 
 /* The hour label sits centered on its line. */
-.nt-slot-label.nt-slot-label {
+.nt-slot-label {
+  justify-content: flex-end;
+  height: calc(2 * var(--slot));
   margin: 0 8px 0 12px;
-  transform: translateY(-50%);
+  transform: translateY(calc(1px - 50%));
+  align-items: center;
   color: var(--text-2);
   font-size: 11px;
 }
 
-/*
- * Room above midnight for the top half of its label, which would otherwise be cut off. The hour labels
- * and the grid scroll together, so both get the same room.
- */
-[data-pan-y] > :first-child {
-  margin-top: 8px;
-}
-
-.nt-column-event.nt-column-event {
-  border-radius: var(--mc-ev-r);
-}
-
 /* Title and time sit close together, as in Notion. */
-.nt-column-title.nt-column-title {
-  padding-block: 3px 0;
+.nt-column-title {
+  padding-top: 3px;
 }
 
-.nt-column-time.nt-column-time {
-  padding-top: 0;
+.nt-column-time {
+  font-size: 11px;
   line-height: 1.3;
 }
 
-/* Outside working hours: hatched and a shade darker, in the time grid only, not in the all-day row or the month view. */
-.nt-off-hours.nt-off-hours {
+/* Outside working hours: hatched and a shade darker, in the hours only. */
+.nt-off-hours {
+  position: absolute;
+  inset-inline: -1px 0;
   background:
     repeating-linear-gradient(
       135deg,
@@ -514,12 +712,78 @@
     var(--mc-off-hours);
 }
 
-.nt-day-row .nt-off-hours.nt-off-hours {
-  background: transparent;
+/* The year view. */
+.nt-year {
+  overflow: hidden auto;
+}
+
+.nt-months {
+  display: grid;
+  box-sizing: border-box;
+  height: 100%;
+  grid-template-columns: repeat(var(--months-across, 1), minmax(0, 1fr));
+  grid-auto-rows: minmax(168px, 1fr);
+  padding: 6px;
+}
+
+.nt-month {
+  --mc-year-current: light-dark(oklch(from var(--mc-now) 0.5 c h), oklch(from var(--mc-now) 0.8 c h));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  contain: layout style;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0 auto;
+  padding: calc(4 * var(--month-unit)) 6%;
+  max-width: calc(140 * var(--month-unit));
+}
+
+.nt-month [role='link'] {
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.nt-month [role='link']:hover {
+  background: var(--hover);
+}
+
+.nt-month [role='link']:focus-visible {
+  outline: 2px solid var(--mc-ring);
+}
+
+.nt-month-title {
+  align-self: flex-start;
+  margin: 0 0 calc(1.5 * var(--month-unit)) 4px;
+  font: var(--mc-year-title);
+  font-size: clamp(13px, 6 * var(--month-unit), 22px);
+}
+
+/* Equal rows, so the last week stays inside its month however low the window is. */
+.nt-month-days {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: auto repeat(6, minmax(0, 1fr));
+}
+
+.nt-month-days > [role='row'] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+.nt-month .dh-weekday {
+  padding: calc(0.5 * var(--month-unit)) 0;
+  color: var(--mc-text-3);
+  font-size: clamp(10px, 4.5 * var(--month-unit), 14px);
+  line-height: 1.5;
+  text-align: center;
 }
 
 /* year-dots.ts writes the dots for each calendar color under the day's number. */
-.nt-month .nt-day-top.nt-day-top {
+.nt-month .nt-day-top {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -531,80 +795,19 @@
   display: block;
 }
 
-[data-year-scroll] > [role='list'] {
-  /* FullCalendar forces flex wrapping even when the last row would be incomplete. */
-  display: grid !important;
-  height: 100%;
-  grid-template-columns: repeat(var(--months-across, 1), minmax(0, 1fr));
-  grid-auto-rows: minmax(168px, 1fr);
-  padding: 6px;
-}
-
-/* FullCalendar gives each tile an inline width based on how many months fit across. */
-[data-year-scroll] > [role='list'] > [role='listitem'] {
-  min-width: 100%;
-  min-height: 0;
-}
-
-.nt-month.nt-month {
-  --mc-year-current: light-dark(oklch(from var(--mc-now) 0.5 c h), oklch(from var(--mc-now) 0.8 c h));
-  contain: layout style;
-  height: 100%;
-  margin: 0 auto;
-  padding: calc(4 * var(--month-unit)) 6%;
-  max-width: calc(140 * var(--month-unit));
-}
-
-.nt-month * {
-  border-color: transparent;
-}
-
-.nt-month .nt-table,
-.nt-month :has(> [role='rowgroup']) {
-  /* The table's intrinsic aspect ratio must not push the last week outside its tile. */
-  min-height: 0;
-  flex: 1;
-}
-
-.nt-month-header.nt-month-header {
-  align-items: flex-start;
-  padding: 0 0 calc(1.5 * var(--month-unit)) 4px;
-}
-
-.nt-month-title.nt-month-title {
-  padding: 0;
-  font: var(--mc-year-title);
-  font-size: clamp(13px, 6 * var(--month-unit), 22px);
-}
-
-.nt-month .nt-day-header-inner.nt-day-header-inner {
-  padding: calc(0.5 * var(--month-unit)) 0;
-}
-
-.nt-month .dh-weekday {
-  color: var(--mc-text-3);
-  font-size: clamp(10px, 4.5 * var(--month-unit), 14px);
+.nt-month .nt-day-number {
+  --day-size: min(9 * var(--month-unit), 32px);
+  display: grid;
+  place-items: center;
+  width: var(--day-size);
+  height: var(--day-size);
+  border-radius: 50%;
+  font-size: clamp(10px, 5.5 * var(--month-unit), 18px);
 }
 
 .nt-month [aria-current='date'] .nt-day-number {
   background: var(--mc-today-fill);
   color: var(--mc-on-today);
-}
-
-.nt-month [role='link']:focus-visible {
-  outline: 2px solid var(--mc-ring);
-}
-
-.nt-month .nt-day-number.nt-day-number {
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  --day-size: min(9 * var(--month-unit), 32px);
-  width: var(--day-size);
-  height: var(--day-size);
-  margin: 0;
-  padding: 0;
-  font-size: clamp(10px, 5.5 * var(--month-unit), 18px);
 }
 
 /*
@@ -615,7 +818,7 @@
 .nt-line-event.nt-line-event.nt-line-event {
   gap: 5px;
   height: 20px;
-  padding: 0 5px;
+  padding: 0 5px 0 7px;
   border-radius: var(--mc-ev-r);
   outline: 0;
   background: none;
@@ -629,23 +832,22 @@
   background: var(--mc-hover);
 }
 
-.nt-line-event.nt-line-event::before {
+.nt-event.nt-line-event::before {
   content: none;
 }
 
-.nt-line-dot.nt-line-dot {
+.nt-line-dot {
   flex: none;
   width: 7px;
   height: 7px;
   margin: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--fc-event-color);
+  background: var(--mc-ev-color);
 }
 
 .nt-line-event .ev-lead-time {
   flex: none;
-  margin-inline-end: 5px;
   color: var(--mc-text-3);
   font-variant-numeric: var(--mc-numeric);
 }
@@ -667,33 +869,119 @@
 /* Free time does not block the day: its dot is a ring. */
 .nt-line-event.is-free .nt-line-dot {
   background: none;
-  box-shadow: inset 0 0 0 1.5px var(--fc-event-color);
+  box-shadow: inset 0 0 0 1.5px var(--mc-ev-color);
 }
 
-.nt-more.nt-more {
-  padding: 1px 5px;
+.nt-more {
+  box-sizing: border-box;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 1px 11px;
+  background: transparent;
   color: var(--mc-text-2);
-  font-size: 11.5px;
+  font-size: 12px;
+  text-align: start;
 }
 
-/* The week's number has a column of its own at the left, so it is never over a day. */
-.nt-day-row:has(> .nt-week-number),
-#calendar:has(.nt-day-row > .nt-week-number) .nt-day-header-row {
+.nt-more:hover {
+  background: var(--hover);
+}
+
+.nt-more:active {
+  background: var(--active);
+}
+
+/* All events of a day, behind its “N more”. */
+.nt-more-list {
+  display: grid;
+  gap: 1px;
+}
+
+.nt-month-grid {
+  display: flex;
+  flex-direction: column;
+}
+
+.nt-weekdays {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+
+.nt-weekdays.has-numbers {
   padding-inline-start: 34px;
 }
 
-.nt-week-number.nt-week-number {
-  inset: 8px auto auto 0;
-  width: 34px;
-  padding: 0;
-  background: none;
-  color: var(--mc-text-3);
-  font-size: 10.5px;
-  font-weight: 400;
+.nt-weekdays > * {
+  flex: 1;
+  padding: 10px 0 9px;
   text-align: center;
 }
 
-.nt-month-cell:not(.is-today) .nt-day-number.nt-day-number {
+.nt-weekdays > * + *,
+.nt-month-cell ~ .nt-month-cell {
+  border-inline-start: 1px solid var(--line);
+}
+
+.nt-weeks {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overflow-anchor: none;
+  overscroll-behavior: none;
+}
+
+.nt-week {
+  display: flex;
+  box-sizing: border-box;
+  height: var(--row, 0);
+  border-bottom: 1px solid var(--line);
+}
+
+/* The week's number has a column of its own at the left, so it is never over a day. */
+.nt-week-number {
+  flex: none;
+  width: 34px;
+  padding-top: 8px;
+  color: var(--mc-text-3);
+  font-size: 10.5px;
+  text-align: center;
+}
+
+.nt-month-cell {
+  flex: 1;
+  min-width: 0;
+}
+
+.nt-month-cell > .nt-day-top {
+  display: flex;
+  height: 32px;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.nt-month-cell .nt-day-number {
+  padding-inline: 8px;
+  line-height: 1.4286;
+}
+
+.nt-month-cell.is-today .nt-day-number {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-inline-start: 4px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--today);
+  color: #fff;
+}
+
+.nt-day-events {
+  position: relative;
+}
+
+.nt-month-cell:not(.is-today) .nt-day-number {
   color: var(--mc-text-2);
   font: var(--mc-month-day);
 }
@@ -712,78 +1000,48 @@
 }
 
 /*
- * FullCalendar frames the grid with a line and rounded corners of its own. The grid fills its side of the
- * window, where the top bar and the sidebar already draw those lines, so the frame would double them.
- */
-.nt-view.nt-view,
-.nt-table.nt-table {
-  border: 0;
-  border-radius: 0;
-}
-
-/*
- * The line between the hour labels and the days stays put while the days pan. At rest the first day's own
- * line would stand right next to it, as a line of double width, so the fixed one lies over it.
- */
-.nt-slot-divider.nt-slot-divider {
-  position: relative;
-  z-index: 1;
-  margin-inline-end: -1px;
-}
-
-/*
  * The line of the present time reaches across every day in view, not only today, and starts with a dot
  * at the left edge of the days. Pointing at the dot shows the exact time among the hour labels. The line
  * lets the pointer through: it lies over events, and a click on it is meant for the event under it.
  */
-.nt-now-line.nt-now-line {
-  /* FullCalendar's own layout rules are outside the layers and would win: this must be marked important. */
-  inset-inline: -400vw !important;
+.nt-now-line,
+.nt-now-head {
+  position: absolute;
+  top: calc(var(--minutes) / 30 * var(--slot));
+}
+
+.nt-now-line {
+  inset-inline: 0;
+  z-index: 5;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--mc-now);
   opacity: 0.75;
   pointer-events: none;
-}
-
-/*
- * The line ends with the drawn days. Past them it would be empty space that a scroll the browser makes by
- * itself can stop in, with no day in view.
- */
-[data-pan-x][data-pan-y] > :first-child {
-  overflow-x: clip;
-}
-
-/* The days after today are drawn after it, and would lie over its line. */
-[role='cell']:has(.nt-now-line) {
-  z-index: 5 !important;
 }
 
 /*
  * The dot is part of the line, so the two move as one when the hours scroll. It sticks to the left edge
  * of the days while they pan under it.
  */
-.nt-now-line.nt-now-line::after {
+.nt-now-line::after {
   content: '';
   position: sticky;
-  inset-inline-start: 0;
+  inset-inline-start: var(--axis);
   display: block;
   width: 9px;
   height: 9px;
-  /* It takes no room, so the line stays as thin as it is. */
-  margin-block: -5px -4px;
+  translate: 0 -3.5px;
   border-radius: 50%;
   background: var(--mc-now);
   pointer-events: auto;
 }
 
-/* FullCalendar's own dot sits at today's column. */
-.nt-now-dot.nt-now-dot {
-  display: none;
-}
-
 /* The exact time, among the hour labels at the line's height. It shows while the line is pointed at. */
-.nt-now-head.nt-now-head {
+.nt-now-head {
   inset-inline: 0;
-  width: auto;
   height: 0;
+  margin-top: 8px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -808,34 +1066,30 @@
   opacity: 1;
 }
 
-/*
- * While the pointer moves an event, it lifts and tilts, and a faint ghost stays where it was. FullCalendar
- * hides the holder of the event being moved or resized; here it shows again, faint.
- */
-#calendar [style*='visibility: hidden']:has(> .nt-column-event) {
-  visibility: visible !important;
+/* While the pointer moves an event, it lifts and tilts, and a faint ghost stays where it was. */
+.nt-event.is-origin {
   opacity: 0.38;
 }
 
-.nt-event.is-lifted.is-lifted {
+.nt-event.is-lifted {
   z-index: 6;
   overflow: visible;
   opacity: 1;
   box-shadow:
-    0 0 0 1.5px var(--fc-event-color),
-    0 14px 28px -8px color-mix(in srgb, var(--fc-event-color) 70%, #000);
+    0 0 0 1.5px var(--mc-ev-color),
+    0 14px 28px -8px color-mix(in srgb, var(--mc-ev-color) 70%, #000);
   rotate: -0.6deg;
 }
 
 /* A resize: a ring, and a grip at the edge that moves. */
-.nt-event.is-resizing.is-resizing {
+.nt-event.is-resizing {
   z-index: 5;
   overflow: visible;
   opacity: 1;
-  box-shadow: 0 0 0 1.5px var(--fc-event-color);
+  box-shadow: 0 0 0 1.5px var(--mc-ev-color);
 }
 
-.nt-event.is-resizing.is-resizing::after {
+.nt-event.is-resizing::after {
   content: '';
   position: absolute;
   bottom: 2px;
@@ -843,12 +1097,12 @@
   width: 22px;
   height: 3px;
   border-radius: 2px;
-  background: var(--fc-event-color);
+  background: var(--mc-ev-color);
 }
 
 /* A new event takes the accent, not a calendar's color, until the user picks its calendar. */
-.nt-event.is-new.is-new {
-  --fc-event-color: var(--mc-accent);
+.nt-event.is-new {
+  --mc-ev-color: var(--mc-accent);
   z-index: 5;
   overflow: visible;
   opacity: 1;
@@ -857,7 +1111,7 @@
   color: var(--mc-accent);
 }
 
-.nt-event.is-new.is-new::before {
+.nt-event.is-new::before {
   display: none;
 }
 

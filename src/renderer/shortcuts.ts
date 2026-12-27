@@ -4,8 +4,8 @@ import type { CalendarEvent } from '../shared/types'
 import type { CalendarHandle } from './calendar-view'
 import { listen, useScoped } from './dom-effects'
 import { canDelete } from './editing'
-import { DAY_COUNTS } from './panning'
 import { EXTRA_KEYS, keyFromEvent, SHORTCUTS, type ShortcutAction } from './shortcut-keys'
+import { DAY_COUNTS } from './views'
 
 export interface ShortcutDeps {
   /** The calendar, once it is drawn. */

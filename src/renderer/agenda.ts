@@ -1,8 +1,7 @@
 import { startMs, timeMs } from '../shared/event-time'
 import type { CalendarEvent } from '../shared/types'
-import { startOfDay } from './dates'
+import { addDays, startOfDay } from './dates'
 import { stackCopies } from './event-copies'
-import { addDays } from './panning'
 
 interface AgendaOptions {
   showDeclined: boolean
