@@ -2,7 +2,7 @@
 
 MyCal Next is MyCal on another base: Tauri in place of Electron. It is smaller and uses less memory. It has the same features, and it is a preview: expect problems, and please report them.
 
-It needs an Apple Silicon Mac with macOS 14 or later.
+It needs an Apple Silicon Mac with macOS 14.4 or later.
 
 ## Install
 

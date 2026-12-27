@@ -56,6 +56,6 @@
       "target/assets/Assets.car": "Assets.car",
       "mycal-next": "bin/mycal-next"
     },
-    "macOS": { "minimumSystemVersion": "14.0", "entitlements": "entitlements.plist" }
+    "macOS": { "minimumSystemVersion": "14.4", "entitlements": "entitlements.plist" }
   }
 }
