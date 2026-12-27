@@ -1,3 +1,5 @@
+import { setTimeout } from 'node:timers/promises'
+
 import type { Locator } from '@playwright/test'
 
 import { ALL_DAY_ROW, boxOf, day, expect, GRID, pan, signIn, test } from './app'
@@ -125,4 +127,19 @@ test('stays where it is when a control at its edge takes the focus', async ({ pa
   await expect.poll(at).toEqual(before)
   await page.getByRole('button', { name: 'Collapse all-day events' }).focus()
   expect(await at()).toEqual(before)
+})
+
+test('opens on the morning, also when the styles come after the first draw', async ({ page }) => {
+  // WebKit runs the script without them.
+  await page.route('**/*.css', async (route) => {
+    await setTimeout(300)
+    await route.fallback()
+  })
+  await page.reload()
+  const grid = page.locator(GRID)
+  const hour = page.locator(`${GRID} .nt-hours`)
+  // Half past seven of the 24 hours is at the top.
+  await expect
+    .poll(async () => (await grid.evaluate((el) => el.scrollTop)) / (await boxOf(hour)).height)
+    .toBeCloseTo(7.5 / 24, 1)
 })

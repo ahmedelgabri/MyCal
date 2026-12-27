@@ -100,6 +100,8 @@ export function TimeGrid({
     column: 0,
     axis: 0,
     slot: slotHeight,
+    /** Whether the hours have been scrolled to the one the grid opens at. */
+    opened: false,
     panning: false,
     reported: '',
   }))
@@ -155,6 +157,11 @@ export function TimeGrid({
     at.column = partOf(el.clientWidth - at.axis, visible)
     el.style.setProperty('--col', `${at.column}px`)
     el.style.setProperty('--axis', `${at.axis}px`)
+    // WebKit can draw the grid before its styles are there, and until then nothing scrolls.
+    if (!at.opened) {
+      el.scrollTop = (OPENS_AT_MINUTES / SLOT_MINUTES) * at.slot
+      at.opened = el.scrollTop > 0
+    }
     const column = columnOf(at.day, weekends)
     const index = column - start
     setFirst(column)
@@ -233,9 +240,6 @@ export function TimeGrid({
     place()
   }, [view, opens, visible, weekends, around])
   useLayoutEffect(fitAllDay, [allDay, first, visible])
-  useLayoutEffect(() => {
-    scroller.current?.scrollTo({ top: (OPENS_AT_MINUTES / SLOT_MINUTES) * at.slot })
-  }, [at])
   // The hour at the top stays there when the hours grow or shrink.
   useLayoutEffect(() => {
     if (scroller.current && at.slot !== slotHeight) scroller.current.scrollTop *= slotHeight / at.slot
