@@ -68,15 +68,13 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
                 .child(words(t, label, t.control_text, 600.0, t.canvas)),
         );
     }
-    let card = raised(t, card)
+    let away = Transition::offset(0.0, t.rise * t.pace * 1.5);
+    let place = row()
+        .key("toast-place")
+        .pin(Some(0.0), None, Some(0.0), Some(20.0))
+        .justify_center()
         .instant_changes()
-        .transition(Transition::opacity())
-        .transition_motion(t.enter(s.pace()), t.exit(s.pace()));
-    Some(
-        row()
-            .key("toast-place")
-            .pin(Some(0.0), None, Some(0.0), Some(20.0))
-            .justify_center()
-            .child(card),
-    )
+        .transition(away.combined(Transition::opacity()))
+        .transition_motion(t.enter(), t.enter());
+    Some(place.child(raised(t, card)))
 }

@@ -1,3 +1,16 @@
+diff --git a/crates/rune-el/src/el/motion.rs b/crates/rune-el/src/el/motion.rs
+index aaf4da2..2081add 100644
+--- a/crates/rune-el/src/el/motion.rs
++++ b/crates/rune-el/src/el/motion.rs
+@@ -367,7 +367,7 @@ impl El {
+         /// tree, and unlike [`Self::raise`] it stays inside its parent's layers. A floating button
+         /// placed before the page in the tree, for its Tab order, still paints over the page.
+         [vis_cold_default(paint_order, 0)] paint_order(order: i16) => order;
+-        /// Override the curve this element's own layout frame changes on, accepting any [`Anim`]
++        /// Override the curve this element's own layout frame and fill change on, accepting any [`Anim`]
+         /// (a spring, a timed [`Curve::tween`](crate::Curve::tween), or [`Anim::INSTANT`]).
+         ///
+         /// Not inherited: descendants keep the commit's [`Tx::motion`](crate::Tx::motion) /
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
 index e2c68d9..630e119 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
@@ -25,6 +38,33 @@ index fa42b15..c3577b9 100644
          _ => None,
      }
  }
+diff --git a/crates/rune-runtime/src/runtime/commit/apply/channels.rs b/crates/rune-runtime/src/runtime/commit/apply/channels.rs
+index b64f69a..a384c20 100644
+--- a/crates/rune-runtime/src/runtime/commit/apply/channels.rs
++++ b/crates/rune-runtime/src/runtime/commit/apply/channels.rs
+@@ -121,7 +121,8 @@ impl RuntimeCore {
+                 };
+             let live_colors = paint_tracks::live_colors(node);
+             if !live_colors.fill {
+-                paint_tracks::commit_paint(scene, id, P_FILL, prev_fill, vis.fill, spring_c, instant);
++                let anim = node.frame_motion().unwrap_or_else(|| spring_c.into());
++                paint_tracks::commit_paint(scene, id, P_FILL, prev_fill, vis.fill, anim, instant);
+             }
+             if vis.border_width() > 0.0 {
+                 let had_bottom = was_present && scene.store().has(id, P_BORDER_BOTTOM);
+diff --git a/crates/rune-runtime/src/runtime/paint/tracks.rs b/crates/rune-runtime/src/runtime/paint/tracks.rs
+index 329dbd9..c8b2f90 100644
+--- a/crates/rune-runtime/src/runtime/paint/tracks.rs
++++ b/crates/rune-runtime/src/runtime/paint/tracks.rs
+@@ -315,7 +315,7 @@ impl LiveColors {
+     p: Prop<T>,
+     from: Option<T>,
+     to: T,
+-    s: Spring,
++    s: impl Into<rune_motion::Anim>,
+     instant: bool,
+ ) {
+     if !instant && from == Some(to) {
 diff --git a/crates/rune-text-raster/src/atlas/place.rs b/crates/rune-text-raster/src/atlas/place.rs
 index b0dab41..22bf2e8 100644
 --- a/crates/rune-text-raster/src/atlas/place.rs

@@ -102,12 +102,14 @@ pub fn toggle_button(s: &State, t: &Theme, ink: Color) -> El {
     .child(icon(sign, 16.0).color(ink))
 }
 
-pub fn mark(s: &State, t: &Theme) -> El {
+pub const MARK: f32 = 22.0;
+
+pub fn mark(s: &State, t: &Theme, size: f32) -> El {
     let colors = match on_sky(s, t) {
         Some(ink) if t.name == crate::prefs::ThemeName::Classic => (ink, ink),
         _ => t.logo,
     };
-    icons::mark(22.0, colors)
+    icons::mark(size, colors)
 }
 
 /// The color of the button for the sidebar beside the logo.
@@ -118,7 +120,7 @@ pub fn toggle_ink(s: &State, t: &Theme) -> Color {
 fn logo(s: &State, t: &Theme) -> El {
     let ink = on_sky(s, t);
     let rest = ink.map_or(t.text_2, |ink| ink.alpha(ink.a * 0.75));
-    logo_of(t, mark(s, t), ink.unwrap_or(t.text), rest)
+    logo_of(t, mark(s, t, MARK), ink.unwrap_or(t.text), rest)
 }
 
 /// The mark and the name, whose two parts have a color each.
@@ -148,7 +150,7 @@ pub fn view(s: &State, t: &Theme, height: f32) -> El {
         .window_drag()
         .child(logo(s, t))
         .child(el().grow(1.0))
-        .child(toggle_button(s, t, toggle_ink(s, t)));
+        .children((!s.toggle_in_bar()).then(|| toggle_button(s, t, toggle_ink(s, t))));
     let agenda = s.prefs.settings.sidebar_mode == SidebarMode::Agenda;
     let list = if agenda {
         agenda::list(s, t)
@@ -188,7 +190,9 @@ pub fn view(s: &State, t: &Theme, height: f32) -> El {
         body = body.child(calendars::fixed(s, t));
     }
     body = body.child(list);
+    // In a window without a sidebar it stands over the calendar, also while the sidebar peeks in.
     if s.prefs.settings.show_up_next
+        && !s.sidebar_hidden()
         && let Some(card) = up_next(s, t, None)
     {
         body = body.child(card);
@@ -354,9 +358,8 @@ fn month(s: &State, t: &Theme) -> El {
 
 /// The next event of today, with the way into its meeting: a card in the sidebar, or a bar this wide
 /// over the calendar.
-pub fn up_next(s: &State, t: &Theme, bar: Option<f32>) -> Option<El> {
-    let next = agenda::next(s)?;
-    let event = s.grid.event(next);
+pub fn up_next(s: &State, t: &Theme, bar: Option<(f32, f32)>) -> Option<El> {
+    let (next, event) = agenda::next(s)?;
     let meeting = meeting::of(event);
     let app = meeting
         .as_ref()
@@ -385,7 +388,7 @@ pub fn up_next(s: &State, t: &Theme, bar: Option<f32>) -> Option<El> {
         format!("{} · {hours}", event.title),
         move |s, tx| s.open_event(&key, tx),
     );
-    let about = if let Some(width) = bar {
+    let about = if let Some((width, _)) = bar {
         let title = text(event.title.clone())
             .font(t.font(13.0, 600.0))
             .color(t.text)
@@ -415,8 +418,7 @@ pub fn up_next(s: &State, t: &Theme, bar: Option<f32>) -> Option<El> {
                 .child(time.truncate()),
         )
     };
-    let mut card = if let Some(width) = bar {
-        let height = t.control_small + 13.0;
+    let mut card = if let Some((width, height)) = bar {
         let line = el()
             .absolute(0.0, height - 1.0)
             .size(width, 1.0)
@@ -427,7 +429,6 @@ pub fn up_next(s: &State, t: &Theme, bar: Option<f32>) -> Option<El> {
             .pb(1.0)
             .gap(12.0)
             .items_center()
-            .fill(t.selected)
             .child(line)
     } else {
         col()

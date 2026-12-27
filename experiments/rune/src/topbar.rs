@@ -16,37 +16,32 @@ pub const HEIGHT: f32 = 52.0;
 
 pub fn view(s: &State, t: &Theme, width: f32) -> El {
     let hidden = s.sidebar_hidden();
-    let left = if s.right() || hidden { 88.0 } else { 20.0 };
+    let left = s.panel.start.now;
     let mut bar = row()
         .size(width, HEIGHT - 1.0)
         .pl(left)
         .pr(16.0)
         .items_center()
         .window_drag();
-    // The way back to the sidebar. While the sidebar shows at the window's edge, the button is in it.
-    let toggle = hidden && !s.peeking && !s.narrow();
-    if toggle && !s.right() {
-        bar = bar.child(row().w(36.0).child(sidebar::toggle_button(
-            s,
-            t,
-            sidebar::toggle_ink(s, t),
-        )));
+    // The room for the button and the mark opens and closes with the sidebar.
+    let slot = |width: f32| row().w(width).clip_x();
+    let toggle = |ink, before| {
+        let button = || sidebar::toggle_button(s, t, ink).ml(before);
+        slot(s.panel.toggle.now).children(s.toggle_in_bar().then(button))
+    };
+    if !s.right() {
+        bar = bar.child(toggle(sidebar::toggle_ink(s, t), 0.0));
     }
-    if hidden {
-        bar = bar.child(row().w(30.0).child(sidebar::mark(s, t)));
-    }
+    let room = s.panel.mark.now;
+    let mark = hidden.then(|| sidebar::mark(s, t, room.min(sidebar::MARK)));
+    bar = bar.child(slot(room).children(mark));
     let room = width - left - 16.0;
     bar = bar
         .child(heading(s, t, room))
         .child(el().grow(1.0))
         .child(controls(s, t, room));
-    if toggle && s.right() {
-        bar = bar.child(
-            row()
-                .w(36.0)
-                .justify_end()
-                .child(sidebar::toggle_button(s, t, t.text_2)),
-        );
+    if s.right() {
+        bar = bar.child(toggle(t.text_2, 8.0));
     }
     let mut ground = el().size(width, HEIGHT);
     // With no sidebar, the sky moves to the corner of the top bar, by the window buttons.

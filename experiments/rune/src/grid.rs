@@ -169,6 +169,7 @@ impl Grid {
         match self.view {
             View::Year => 0,
             View::Month => 8,
+            View::Day => 7,
             _ => 10,
         }
     }
@@ -208,6 +209,12 @@ impl Grid {
 
     pub fn columns(&self) -> Range<i32> {
         self.drawn..self.drawn + self.visible + 2 * self.buffer()
+    }
+
+    /// Whether this day is among those that are drawn.
+    pub fn draws(&self, day: NaiveDate) -> bool {
+        let column = self.column(day);
+        self.columns().contains(&column) && self.date(column) == day
     }
 
     /// The column that the places of the others are counted from.

@@ -124,7 +124,7 @@ fn named(t: &Theme, name: &str, field: El) -> El {
     col().w_full().gap(4.0).child(name).child(field)
 }
 
-pub fn view(s: &State, t: &Theme, form: &GoogleForm, key: &str) -> El {
+pub fn view(s: &State, t: &Theme, form: &GoogleForm, key: &str) -> Vec<El> {
     let sheet = Sheet {
         about: "Google lets an app sign in only through a project. MyCal uses one that is yours, so nobody else is between you and your calendar.",
         keeps: true,

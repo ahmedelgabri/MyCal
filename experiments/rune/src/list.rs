@@ -5,7 +5,7 @@ use std::rc::Rc;
 use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row};
 
 use crate::icons;
-use crate::kit::{cut_text, framed, from_here, pressable, raised, words};
+use crate::kit::{Origin, appearing, cut_text, framed, from_here, pressable, raised, words};
 use crate::menu::{EDGE, ITEM, PADDING, ground, wide};
 use crate::state::State;
 use crate::theme::{Theme, css, pixel};
@@ -313,10 +313,11 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
     } else {
         popup
     };
-    Some(
-        ground(s, "list", |s| s.list = None, State::list_key)
-            .child(raised(t, popup).child(content)),
-    )
+    let popup = raised(t, popup).child(content);
+    let own = [x, y, width, tall];
+    let origin = Origin::at(list.from, own, false, 4.0).in_window(own, s.window);
+    let ground = ground(s, "list", |s| s.list = None, State::list_key).child(popup);
+    Some(appearing(t, ground, origin))
 }
 
 fn line(t: &Theme, list: &OpenList, at: usize, entry: &Entry, width: f32) -> El {

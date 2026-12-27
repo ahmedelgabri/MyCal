@@ -751,7 +751,7 @@ fn nothing(t: &Theme, typed: &str, stepped: bool, google: bool, width: f32) -> E
         .children(more)
 }
 
-pub fn view(s: &State, t: &Theme, open: &Palette, key: &str) -> El {
+pub fn view(s: &State, t: &Theme, open: &Palette, key: &str) -> Vec<El> {
     let sheet = Sheet {
         titled: false,
         place: Place::Top,
