@@ -383,12 +383,11 @@ pub fn up_next(s: &State, t: &Theme, bar: Option<(f32, f32)>) -> Option<El> {
     let hours = dates::range(next.start, next.end, s.prefs.settings.use_24_hour);
     let key = next.key.clone();
     let time = line(format!("{hours}{app}"), 12.0, 400.0, 16.0, t.text_2);
-    let about = pressable(
-        t,
-        "up-next",
-        format!("{} · {hours}", event.title),
-        move |s, tx| s.open_event(&key, tx),
-    );
+    let whole = format!("{} · {hours}", event.title);
+    let about = pressable(t, "up-next", whole.as_str(), move |s, tx| {
+        s.open_event(&key, tx);
+    })
+    .help(whole.as_str());
     let about = if let Some((width, _)) = bar {
         let title = text(event.title.clone())
             .font(t.font(13.0, 600.0))

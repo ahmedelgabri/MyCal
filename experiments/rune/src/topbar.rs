@@ -185,7 +185,7 @@ fn controls(s: &State, t: &Theme, width: f32) -> El {
     let mut line = row().gap(8.0).items_center().child(nav).child(list);
     if width >= 565.0 {
         let label = if width < 700.0 { "" } else { "Event" };
-        line = line.child(led_button(
+        let button = led_button(
             t,
             "new-event",
             &icons::PLUS,
@@ -193,7 +193,8 @@ fn controls(s: &State, t: &Theme, width: f32) -> El {
             Look::Primary,
             false,
             State::new_event,
-        ));
+        );
+        line = line.child(button.label("New event").help("New event"));
     }
     line
 }

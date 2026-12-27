@@ -41,6 +41,101 @@ index aaf4da2..2081add 100644
          /// (a spring, a timed [`Curve::tween`](crate::Curve::tween), or [`Anim::INSTANT`]).
          ///
          /// Not inherited: descendants keep the commit's [`Tx::motion`](crate::Tx::motion) /
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/build/drag_preview.rs b/crates/rune-runtime-paint/src/runtime/paint/build/drag_preview.rs
+index 958a4cc..ed92ed4 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/build/drag_preview.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/build/drag_preview.rs
+@@ -129,6 +129,21 @@ fn clone_visual_node(
+     }
+ }
+ 
++/// How much of the opacity of a node its hover group leaves: a ghost looks as its source does
++/// under the pointer, as the picture of a drag in a browser.
++fn group_level(rt: &RuntimeCore, i: usize) -> f32 {
++    let n = rt.tree.node(i);
++    if n.vis.group_opacity.is_none() { return 1.0; }
++    let group = std::iter::successors(n.parent(), |&k| rt.tree.node(k).parent())
++        .find(|&k| rt.tree.node(k).vis.tracks_hover_paint() || rt.tree.node(k).vis_flags.hover_group())
++        .map_or(0.0, |k| hover_level(rt, k));
++    group_factor(&rt.scene, rt.kbd.focus.keyboard(), rt.kbd.focus.path(), n, group_lit(&rt.scene, n, group))
++}
++
++fn hover_level(rt: &RuntimeCore, i: usize) -> f32 {
++    rt.scene_get_at(i, rt.tree.node(i).id, P_HOVER).unwrap_or(0.0).clamp(0.0, 1.0)
++}
++
+ /// Populates a settled `Scene` for `nodes`, optionally copying live presented values from
+ /// `live_scene` (when snapshotting a live source subtree, along with per-node baked scales).
+ fn populate_preview_scene(
+@@ -136,6 +151,7 @@ fn populate_preview_scene(
+     geom: types::NodeGeom<'_>,
+     root_opacity_override: Option<f32>,
+     live_scene: Option<(&Scene, &[NodeId], &[f32])>,
++    group_levels: &[f32],
+ ) -> Scene {
+     let mut scene = Scene::new();
+     scene.set_reduced_motion(true);
+@@ -144,7 +160,7 @@ fn populate_preview_scene(
+         let src_scene = live_scene.map(|(s, _, _)| s);
+         let baked_scale = live_scene.and_then(|(_, _, scales)| scales.get(i).copied()).unwrap_or(1.0);
+         let live_presented = src_scene.zip(live_id).and_then(|(s, id)| s.presented(id));
+-        let opacity = if i == 0 && let Some(ov) = root_opacity_override { ov } else { live_presented.map_or(n.vis.opacity, |p| p.opacity) };
++        let opacity = if i == 0 && let Some(ov) = root_opacity_override { ov } else { live_presented.map_or(n.vis.opacity, |p| p.opacity) * group_levels.get(i).copied().unwrap_or(1.0) };
+         let radii = match live_presented {
+             Some(p) if baked_scale > 0.0 && (baked_scale - 1.0).abs() > 1e-5 => p.radius.0.map(|v| v * baked_scale),
+             Some(p) => p.radius.0,
+@@ -166,8 +182,7 @@ fn populate_preview_scene(
+         if rx != 0.0 { scene.set(n.id, P_ROTATE_X, rx); }
+         let blur = live_presented.map_or(n.vis.blur, |p| p.blur);
+         if blur != 0.0 { scene.set(n.id, prop::BLUR, blur); }
+-        let fill = src_scene.zip(live_id).and_then(|(s, id)| scene_access::get_custom(s, id, P_FILL)).unwrap_or(n.vis.fill);
+-        if fill.a > 0.0 { scene.set(n.id, P_FILL, fill); }
++        if n.vis.fill.a > 0.0 { scene.set(n.id, P_FILL, n.vis.fill); }
+         if n.vis.border_width() > 0.0 {
+             let border = src_scene.zip(live_id).and_then(|(s, id)| scene_access::get_custom(s, id, P_BORDER)).unwrap_or_else(|| n.vis.border());
+             scene.set(n.id, P_BORDER, border);
+@@ -300,7 +315,7 @@ impl PaintBuildDragPreviewCoreExt for RuntimeCore {
+ 
+         let g = types::NodeGeom::with_overrides(&taffy, &local_overrides).with_origins(&root_origins);
+         let size = if nodes.is_empty() { [0.0, 0.0] } else { let r = g.target(&nodes, 0); [(r[2] - r[0]).max(0.0), (r[3] - r[1]).max(0.0)] };
+-        let scene = populate_preview_scene(&nodes, g, None, None);
++        let scene = populate_preview_scene(&nodes, g, None, None, &[]);
+         PreparedDragPreview { nodes, tables, layout: taffy, root_origins, local_overrides, exiting_boxes: HashMap::default(), node_index, scene, baked_stroke_scales: Vec::new(), size, scale, use_grab_offset, opacity: opacity.clamp(0.0, 1.0) }
+     }
+ 
+@@ -341,6 +356,7 @@ impl PaintBuildDragPreviewCoreExt for RuntimeCore {
+         let mut nodes: Vec<Node> = Vec::with_capacity(live_order.len());
+         let mut root_origins: Vec<[f32; 2]> = Vec::with_capacity(live_order.len());
+         let mut old_ids = Vec::with_capacity(live_order.len());
++        let mut group_levels = Vec::with_capacity(live_order.len());
+         let mut baked_scales = Vec::with_capacity(live_order.len());
+         let mut baked_stroke_scales = Vec::new();
+         let mut node_index = NodeIndex::default();
+@@ -384,15 +400,22 @@ impl PaintBuildDragPreviewCoreExt for RuntimeCore {
+             old_to_new.insert(old_idx, new_idx);
+             node_index.insert(id, new_idx);
+             old_ids.push(old.id);
++            group_levels.push(group_level(self, old_idx));
+             baked_scales.push(baked_scale);
+             let old_inset = self.node_inset(old);
+-            nodes.push(clone_visual_node(old, old_inset, &mut exiting_boxes, id, new_parent, local, baked_scale));
++            let mut node = clone_visual_node(old, old_inset, &mut exiting_boxes, id, new_parent, local, baked_scale);
++            let (hover, level) = (old.vis.hover(), hover_level(self, old_idx));
++            node.vis.fill = scene_access::get_custom(&self.scene, old.id, P_FILL).unwrap_or(node.vis.fill);
++            if hover.a * level > 0.0 {
++                node.vis.fill = crate::runtime::elements::occluders::color_over(hover.alpha(hover.a * level), node.vis.fill);
++            }
++            nodes.push(node);
+             root_origins.push([rx, ry]);
+         }
+ 
+         let layout = LayoutEngine::with_capacity(0);
+         let local_overrides = HashMap::default();
+-        let scene = populate_preview_scene(&nodes, types::NodeGeom::curr(&layout, &local_overrides, &exiting_boxes, &[], &root_origins), Some(1.0), Some((&self.scene, &old_ids, &baked_scales)));
++        let scene = populate_preview_scene(&nodes, types::NodeGeom::curr(&layout, &local_overrides, &exiting_boxes, &[], &root_origins), Some(1.0), Some((&self.scene, &old_ids, &baked_scales)), &group_levels);
+         Some(PreparedDragPreview {
+             nodes, tables, layout, root_origins, local_overrides, exiting_boxes, node_index, scene, baked_stroke_scales,
+             size: [root_rect[2], root_rect[3]],
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
 index bd995e2..92a31b5 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
@@ -131,6 +226,51 @@ index b64f69a..a384c20 100644
              }
              if vis.border_width() > 0.0 {
                  let had_bottom = was_present && scene.store().has(id, P_BORDER_BOTTOM);
+diff --git a/crates/rune-runtime/src/runtime/elements/occluders.rs b/crates/rune-runtime/src/runtime/elements/occluders.rs
+index ba63c37..4da2c39 100644
+--- a/crates/rune-runtime/src/runtime/elements/occluders.rs
++++ b/crates/rune-runtime/src/runtime/elements/occluders.rs
+@@ -191,7 +191,7 @@ fn push_cover(covers: &mut Vec<([f32; 4], [f32; 4])>, edges: [f32; 4], radii: [f
+ 
+ /// Straight-alpha Porter-Duff `source-over` in linear sRGB.
+ #[inline]
+-fn color_over(src: Color, dst: Color) -> Color {
++#[doc(hidden)] pub fn color_over(src: Color, dst: Color) -> Color {
+     let sa = if src.a.is_finite() { src.a.clamp(0.0, 1.0) } else { 0.0 };
+     if sa <= 0.0 {
+         return dst;
+diff --git a/crates/rune-runtime/src/runtime/input/pointer/press.rs b/crates/rune-runtime/src/runtime/input/pointer/press.rs
+index f86b78a..91cf514 100644
+--- a/crates/rune-runtime/src/runtime/input/pointer/press.rs
++++ b/crates/rune-runtime/src/runtime/input/pointer/press.rs
+@@ -377,8 +377,14 @@ impl RuntimeCore {
+         let path = n.path.clone();
+         let threshold = n.handlers.drag_threshold.unwrap_or(crate::drag_out::DRAG_THRESHOLD);
+         let drag_out = self.drags_out(n).then_some(threshold);
+-        let app_drag_threshold = n.handlers.app_drag.as_ref().is_some_and(|s| s.payload.is_some()).then_some(threshold);
+-        let drag_handler = (drag_out.is_none() && app_drag_threshold.is_none()).then(|| n.handlers.on_drag.clone()).flatten();
++        // As in a browser, a press on something in a source drags the source, unless what is
++        // pressed has a drag of its own.
++        let own_drag = drag_out.is_some() || n.handlers.on_drag.is_some();
++        let app_drag = std::iter::successors(Some(ti), |&i| self.tree.node(i).parent().filter(|_| !own_drag))
++            .map(|i| self.tree.node(i))
++            .find(|n| n.handlers.app_drag.as_ref().is_some_and(|s| s.payload.is_some()))
++            .map(|n| (n.path.clone(), n.handlers.drag_threshold.unwrap_or(crate::drag_out::DRAG_THRESHOLD)));
++        let drag_handler = (drag_out.is_none() && app_drag.is_none()).then(|| n.handlers.on_drag.clone()).flatten();
+         let has_drag = drag_handler.is_some();
+         let on_down = !touch && n.handlers.press_on_down && n.handlers.on_press.is_some();
+         let click_slop = n.handlers.click_slop.filter(|_| !touch);
+@@ -397,8 +403,8 @@ impl RuntimeCore {
+         if !touch && prev_pos.is_some_and(|p| p != (x, y)) {
+             self.refresh_hover(x, y);
+         }
+-        if let Some(threshold) = app_drag_threshold {
+-            self.arm_app_drag(path, (x, y), threshold);
++        if let Some((source, threshold)) = app_drag {
++            self.arm_app_drag(source, (x, y), threshold);
+         }
+         if !touch {
+             self.arm_mouse_long_press((x, y), now, activation);
 diff --git a/crates/rune-runtime/src/runtime/paint/tracks.rs b/crates/rune-runtime/src/runtime/paint/tracks.rs
 index 329dbd9..c8b2f90 100644
 --- a/crates/rune-runtime/src/runtime/paint/tracks.rs

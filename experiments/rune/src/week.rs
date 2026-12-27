@@ -362,6 +362,7 @@ fn zone_names(s: &State, t: &Theme, m: &Measures) -> El {
                 "{zone}. Drag to reorder, click to rename or remove."
             ))
             .drag_payload(ZoneAt(index))
+            .drag_preview_opacity(1.0)
             .accepts_payload(move |_: &State, from| from.is::<ZoneAt>())
             .on_payload_drop(move |s: &mut State, from, _, _| {
                 if let Some(ZoneAt(from)) = from.downcast_ref()

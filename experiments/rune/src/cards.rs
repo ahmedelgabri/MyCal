@@ -360,7 +360,8 @@ fn title(t: &Theme, event: &Event, style: TextStyle, color: Color, room: Room) -
     let (ascent, descent) = t.letters(&style);
     let top =
         ((style.line_height - ascent - descent) / 2.0 * 2.0).floor() / 2.0 + ascent + 1.0 - 11.0;
-    let refused = only_guest_declined(event).then_some((&icons::DECLINED, t.now));
+    let refused =
+        only_guest_declined(event).then_some((&icons::DECLINED, t.now, "The other guest declined"));
     let kind = event.kind.map(|kind| {
         (
             if kind == Kind::OutOfOffice {
@@ -369,6 +370,7 @@ fn title(t: &Theme, event: &Event, style: TextStyle, color: Color, room: Room) -
                 &icons::FOCUS
             },
             color,
+            kind.label(),
         )
     });
     let signs: Vec<_> = refused.into_iter().chain(kind).collect();
@@ -404,11 +406,17 @@ fn title(t: &Theme, event: &Event, style: TextStyle, color: Color, room: Room) -
     if signs.is_empty() {
         return words;
     }
-    let signs = signs.into_iter().enumerate().map(|(at, (sign, color))| {
-        icon(sign, 11.0)
-            .color(color)
-            .absolute(at as f32 * 15.0, top)
-    });
+    let signs = signs
+        .into_iter()
+        .enumerate()
+        .map(|(at, (sign, color, name))| {
+            icon(sign, 11.0)
+                .color(color)
+                .absolute(at as f32 * 15.0, top)
+                .role("img")
+                .label(name)
+                .help(name)
+        });
     el().child(words).children(signs)
 }
 
