@@ -555,6 +555,33 @@
   overscroll-behavior: none;
 }
 
+/* A sideways scroll comes to rest with a day at the left edge. A drag that scrolls the days goes on. */
+.calendar:not(.is-dragging) .nt-time-grid {
+  scroll-snap-type: x mandatory;
+}
+
+/*
+ * As tall as the grid, and outside its sticky parts: WebKit ignores a place that is out of view from top to
+ * bottom, and counts a sticky one where it would be without its stickiness.
+ */
+.nt-snaps {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.nt-snap {
+  position: absolute;
+  inset-block: 0;
+  /*
+   * The scroll position itself, not where the day is drawn, which is beside the hour labels. On a whole
+   * pixel, as WebKit's positions are: beside one, it comes to rest just past the place and goes on to the next.
+   */
+  inset-inline-start: round(var(--i) * var(--col), 1px);
+  width: var(--col);
+  scroll-snap-align: none start;
+}
+
 /*
  * A focused event comes into view from under the parts at the edges. As a padding of the scroller, this room
  * would count for the controls in those parts too, and a focus on one would scroll the calendar.
@@ -569,6 +596,7 @@
 }
 
 .nt-canvas {
+  position: relative;
   display: grid;
   grid-template-columns: max-content calc(var(--columns) * var(--col, 0px));
   width: max-content;

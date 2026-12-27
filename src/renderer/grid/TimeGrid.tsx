@@ -319,6 +319,7 @@ export function TimeGrid({
       onScroll={onScroll}
     >
       <div className="nt-canvas" role="presentation">
+        <SnapPoints count={2 * REACH + visible} />
         <div className="nt-head" role="rowgroup" ref={head}>
           <div className="nt-row nt-day-header-row" role="row">
             <div className="nt-axis nt-corner" role="columnheader" aria-label="Time zones" ref={corner}>
@@ -421,6 +422,20 @@ interface ColumnProps {
   day: number
   isToday: boolean
 }
+
+/**
+ * Where a sideways scroll can come to rest: at each day, also at those not drawn yet. The browser picks the
+ * place as soon as the fingers let go, before it reaches the days there.
+ */
+const SnapPoints = memo(function SnapPoints({ count }: { count: number }): JSX.Element {
+  return (
+    <div className="nt-snaps" role="presentation">
+      {Array.from({ length: count }, (_day, i) => (
+        <div key={i} className="nt-snap" role="presentation" style={cssVars({ '--i': i })} />
+      ))}
+    </div>
+  )
+})
 
 const currentDate = (isToday: boolean): 'date' | undefined => (isToday ? 'date' : undefined)
 
