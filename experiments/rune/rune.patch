@@ -124,7 +124,7 @@ index 5d37234..3845377 100644
          || a.isolates_slice() != b.isolates_slice()
      {
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/build/drag_preview.rs b/crates/rune-runtime-paint/src/runtime/paint/build/drag_preview.rs
-index 958a4cc..ed92ed4 100644
+index 958a4cc..b36d8b3 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/build/drag_preview.rs
 +++ b/crates/rune-runtime-paint/src/runtime/paint/build/drag_preview.rs
 @@ -129,6 +129,21 @@ fn clone_visual_node(
@@ -218,6 +218,66 @@ index 958a4cc..ed92ed4 100644
          Some(PreparedDragPreview {
              nodes, tables, layout, root_origins, local_overrides, exiting_boxes, node_index, scene, baked_stroke_scales,
              size: [root_rect[2], root_rect[3]],
+@@ -416,6 +439,7 @@ impl PaintBuildDragPreviewCoreExt for RuntimeCore {
+             Some(r) if r[2] > 0.0 || r[3] > 0.0 => ([origin.0 - r[0], origin.1 - r[1]], [r[2], r[3]]),
+             _ => ([0.0, 0.0], [0.0, 0.0]),
+         };
++        self.pointer.app_drag.preview.set_home(rect.map(|r| [r[0], r[1]]));
+         let prepared = if spec.preview_el.is_some() {
+             self.pointer.app_drag.preview.set_builder(spec.preview_el.clone());
+             None
+@@ -482,10 +506,30 @@ impl PaintBuildDragPreviewCoreExt for RuntimeCore {
+             [px + gx, py + gy]
+         };
+         let (ox, oy) = (grid(raw_ox, s), grid(raw_oy, s));
++        self.pointer.app_drag.preview.set_drawn_preview(active.prepared.clone());
+         self.pointer.app_drag.preview.set_drawn(active.id, [ox, oy, prepared.size[0], prepared.size[1]]);
+         self.paint_prepared_drag_preview(prepared, [ox, oy], s);
+     }
+ 
++    /// Paints the preview of a refused drag on its way back, and asks for the next frame of it.
++    #[cold]
++    #[inline(never)]
++    fn paint_returning_drag_preview(&mut self) {
++        self.pointer.app_drag.preview.clear_drawn();
++        let Some(returning) = self.pointer.app_drag.preview.returning() else { return };
++        let Some([x, y]) = returning.at(self.clock) else {
++            self.pointer.app_drag.preview.arrived();
++            return;
++        };
++        self.paint.repaint_pending = true;
++        let s = self.env.scale;
++        if let Some(prepared) = returning.prepared.borrow_mut().as_mut() {
++            let (x, y) = (grid(x, s), grid(y, s));
++            self.pointer.app_drag.preview.set_returning_rect([x, y, prepared.size[0], prepared.size[1]]);
++            self.paint_prepared_drag_preview(prepared, [x, y], s);
++        }
++    }
++
+     /// Swaps in `prepared`'s standalone tree & scene, paints it translated to `origin` into
+     /// `self.instances`, and restores the live window state untouched.
+     fn paint_prepared_drag_preview(&mut self, prepared: &mut PreparedDragPreview, origin: [f32; 2], s: f32) {
+@@ -770,6 +814,7 @@ impl PaintBuildDragPreviewCoreExt for RuntimeCore {
+     fn init_app_drag_preview(&mut self, node_idx: usize, origin: (f32, f32), spec: &crate::app_drag::AppDragSourceSpec) -> ([f32; 2], [f32; 2], std::rc::Rc<std::cell::RefCell<Option<PreparedDragPreview>>>);
+     fn sync_app_drag_preview(&mut self, app: &dyn ViewDriver, committed: bool);
+     fn paint_app_drag_preview(&mut self);
++    fn paint_returning_drag_preview(&mut self);
+     fn paint_prepared_drag_preview(&mut self, prepared: &mut PreparedDragPreview, origin: [f32; 2], s: f32);
+     fn paint_preview_nodes(&mut self, origin: [f32; 2], s: f32, baked_stroke_scales: &[f32]);
+ }
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/build/finish/frame.rs b/crates/rune-runtime-paint/src/runtime/paint/build/finish/frame.rs
+index d44aac7..1258bdf 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/build/finish/frame.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/build/finish/frame.rs
+@@ -267,7 +267,7 @@ impl PaintBuildFinishFrameCoreExt for RuntimeCore {
+             if crate::app_drag::peek_global().is_some() {
+                 self.paint_app_drag_preview();
+             } else {
+-                self.pointer.app_drag.preview.clear_drawn();
++                self.paint_returning_drag_preview();
+             }
+             #[cfg(not(any(feature = "app-drag", test, feature = "test-helpers")))]
+             self.pointer.app_drag.preview.clear_drawn();
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
 index bd995e2..92a31b5 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
@@ -368,6 +428,20 @@ index ba63c37..4da2c39 100644
      let sa = if src.a.is_finite() { src.a.clamp(0.0, 1.0) } else { 0.0 };
      if sa <= 0.0 {
          return dst;
+diff --git a/crates/rune-runtime/src/runtime/input/app_drag/dispatch.rs b/crates/rune-runtime/src/runtime/input/app_drag/dispatch.rs
+index 5eb7417..ca3b104 100644
+--- a/crates/rune-runtime/src/runtime/input/app_drag/dispatch.rs
++++ b/crates/rune-runtime/src/runtime/input/app_drag/dispatch.rs
+@@ -166,6 +166,9 @@ impl RuntimeCore {
+         tx: &mut Tx,
+     ) -> bool {
+         log_event!(self, "app-drag-end {outcome:?} {path}");
++        if !matches!(outcome, PayloadDragOutcome::Dropped | PayloadDragOutcome::HandedOff) {
++            self.pointer.app_drag.preview.send_home(self.clock);
++        }
+         self.pointer.app_drag.preview.clear_session();
+         let fallback = self.pointer.app_drag.end_handler.take();
+         let live = self
 diff --git a/crates/rune-runtime/src/runtime/input/pointer/press.rs b/crates/rune-runtime/src/runtime/input/pointer/press.rs
 index f86b78a..91cf514 100644
 --- a/crates/rune-runtime/src/runtime/input/pointer/press.rs
@@ -400,6 +474,70 @@ index f86b78a..91cf514 100644
          }
          if !touch {
              self.arm_mouse_long_press((x, y), now, activation);
+diff --git a/crates/rune-runtime/src/runtime/paint/state/pods.rs b/crates/rune-runtime/src/runtime/paint/state/pods.rs
+index 0caf958..06ce3ea 100644
+--- a/crates/rune-runtime/src/runtime/paint/state/pods.rs
++++ b/crates/rune-runtime/src/runtime/paint/state/pods.rs
+@@ -463,6 +463,9 @@ pub struct CaDotCandidate {
+ /// Per-window in-app drag preview state owned by `AppDragState`.
+ #[derive(Default)]
+ #[doc(hidden)] pub struct AppDragPreviewState {
++    home: Option<[f32; 2]>,
++    drawn: Option<std::rc::Rc<std::cell::RefCell<Option<PreparedDragPreview>>>>,
++    returning: Option<ReturningPreview>,
+     armed_source_rect: Option<[f32; 4]>,
+     builder: Option<PreviewBuildFn>,
+     dirty: bool,
+@@ -474,7 +477,38 @@ pub struct CaDotCandidate {
+     last_committed: Option<(AppDragId, Option<[f32; 2]>)>,
+ }
+ 
++/// The preview of a drag that nothing took: it slides back to where it came from, as on macOS.
++#[derive(Clone)]
++#[doc(hidden)] pub struct ReturningPreview {
++    #[doc(hidden)] pub prepared: std::rc::Rc<std::cell::RefCell<Option<PreparedDragPreview>>>,
++    from: [f32; 2],
++    home: [f32; 2],
++    began: f64,
++}
++
++impl ReturningPreview {
++    const SECONDS: f64 = 0.3;
++
++    /// Where the preview is at this time; `None` once it is home.
++    #[doc(hidden)] pub fn at(&self, clock: f64) -> Option<[f32; 2]> {
++        let part = ((clock - self.began) / Self::SECONDS).max(0.0);
++        if part >= 1.0 { return None; }
++        let left = (1.0 - part).powi(3) as f32;
++        Some([0, 1].map(|axis| self.home[axis] + (self.from[axis] - self.home[axis]) * left))
++    }
++}
++
+ impl AppDragPreviewState {
++    #[inline] #[doc(hidden)] pub fn set_home(&mut self, home: Option<[f32; 2]>) { self.home = home; self.returning = None; }
++    #[inline] #[doc(hidden)] pub fn set_drawn_preview(&mut self, prepared: std::rc::Rc<std::cell::RefCell<Option<PreparedDragPreview>>>) { self.drawn = Some(prepared); }
++    #[doc(hidden)] pub fn send_home(&mut self, clock: f64) {
++        if let (Some(home), Some([x, y, ..]), Some(prepared)) = (self.home, self.drawn_rect, self.drawn.take()) {
++            self.returning = Some(ReturningPreview { prepared, from: [x, y], home, began: clock });
++        }
++    }
++    #[inline] #[doc(hidden)] pub fn returning(&self) -> Option<ReturningPreview> { self.returning.clone() }
++    #[inline] #[doc(hidden)] pub fn set_returning_rect(&mut self, rect: [f32; 4]) { self.drawn_rect = Some(rect); }
++    #[inline] #[doc(hidden)] pub fn arrived(&mut self) { self.returning = None; }
+     #[inline] #[doc(hidden)] pub fn note_armed_rect(&mut self, rect: Option<[f32; 4]>) { self.armed_source_rect = rect; }
+     #[inline] #[doc(hidden)] pub fn take_armed_rect(&mut self) -> Option<[f32; 4]> { self.armed_source_rect.take() }
+     #[inline] #[doc(hidden)] pub fn set_builder(&mut self, builder: Option<PreviewBuildFn>) { self.dirty = builder.is_some(); self.builder = builder; }
+@@ -483,8 +517,8 @@ impl AppDragPreviewState {
+     }
+     #[inline] #[doc(hidden)] pub fn set_pointer_left(&mut self, left: bool) { self.pointer_left = left; }
+     #[inline] #[doc(hidden)] pub fn pointer_left(&self) -> bool { self.pointer_left }
+-    #[inline] #[doc(hidden)] pub fn clear_session(&mut self) { self.armed_source_rect = None; self.builder = None; self.dirty = false; self.pointer_left = false; }
+-    #[inline] #[doc(hidden)] pub fn clear_all(&mut self) { self.clear_session(); self.drawn_id = None; self.drawn_rect = None; self.drawn_occluders.clear(); }
++    #[inline] #[doc(hidden)] pub fn clear_session(&mut self) { self.armed_source_rect = None; self.builder = None; self.dirty = false; self.pointer_left = false; self.home = None; self.drawn = None; }
++    #[inline] #[doc(hidden)] pub fn clear_all(&mut self) { self.clear_session(); self.returning = None; self.drawn_id = None; self.drawn_rect = None; self.drawn_occluders.clear(); }
+     #[inline] #[doc(hidden)] pub fn set_drawn(&mut self, id: AppDragId, rect: [f32; 4]) { self.drawn_id = Some(id); self.drawn_rect = Some(rect); }
+     #[inline] #[doc(hidden)] pub fn set_drawn_occluders(&mut self, occs: Vec<crate::runtime::Occluder>) { self.drawn_occluders = occs; }
+     #[inline] #[doc(hidden)] pub fn clear_drawn(&mut self) { self.drawn_id = None; self.drawn_rect = None; self.drawn_occluders.clear(); }
 diff --git a/crates/rune-runtime/src/runtime/paint/tracks.rs b/crates/rune-runtime/src/runtime/paint/tracks.rs
 index 329dbd9..c8b2f90 100644
 --- a/crates/rune-runtime/src/runtime/paint/tracks.rs

@@ -538,6 +538,21 @@ fn a_calendar_that_is_dragged_changes_its_place_and_stays_shown() {
 }
 
 #[test]
+fn a_calendar_dropped_where_it_cannot_be_slides_back() {
+    let mut window = Window::new(&json!([]));
+    let (x, y) = window.place("Work").unwrap_or_default();
+    window.pull((x, y), (x - 300.0, y + 100.0));
+    let top = |window: &Window| window.rt.app_drag_preview_rect().map(|rect| rect[1]);
+    let dropped = top(&window).expect("a picture under the pointer");
+    window.rt.pointer_up(x - 300.0, y + 100.0);
+    window.draw();
+    let halfway = top(&window).expect("a picture on its way back");
+    assert!(halfway < dropped && halfway > dropped - 100.0);
+    window.wait(0.4);
+    assert_eq!(top(&window), None);
+}
+
+#[test]
 fn an_event_goes_back_when_the_question_about_it_is_closed() {
     let mut window = Window::new(&json!([event("Review", 10, &json!({ "recurring": true }))]));
     let (from, to) = (window.spot(half_hour(10, 0)), window.spot(half_hour(14, 0)));
