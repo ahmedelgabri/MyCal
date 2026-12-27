@@ -14,6 +14,7 @@ on:
       - 'src-tauri/**'
       - 'native/**'
       - 'build/icon.icon/**'
+      - 'build/badges/**'
       - 'scripts/**'
       - 'flake.*'
       - 'pnpm-lock.yaml'
