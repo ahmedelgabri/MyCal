@@ -1147,6 +1147,7 @@ fn a_closed_window_opens_as_a_new_one() {
     let mut window = Window::new(&json!([lunch]));
     let first_day = window.first_day();
     window.press_with(Key::Command(','), COMMAND);
+    window.rt.state.substitutions.smart_quotes = true;
     window.rt.update(|s, tx| {
         s.go_to(s.now.date() + chrono::Duration::days(70), tx);
         s.close();
@@ -1158,6 +1159,8 @@ fn a_closed_window_opens_as_a_new_one() {
     window.answer("listFeeds", json!([]));
     assert_eq!(window.first_day(), first_day);
     assert!(!window.shows("Settings") && window.shows("Work"));
+    // This belongs to the app's menu, not to the window.
+    assert!(window.rt.state.substitutions.smart_quotes);
 }
 
 #[test]
