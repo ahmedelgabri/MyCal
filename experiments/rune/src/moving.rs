@@ -273,8 +273,8 @@ impl State {
     pub fn is_dragged(&self, event: &Event) -> Option<What> {
         let moving = self.moves()?;
         let (own, _) = moving.event.as_ref()?;
-        let gone = moving.what == What::Move || self.time_of(moving).is_some();
-        (gone && *own == event.occurrence()).then_some(moving.what)
+        let gone = || moving.what == What::Move || self.time_of(moving).is_some();
+        (*own == event.occurrence() && gone()).then_some(moving.what)
     }
 
     /// Follows a press on free time.

@@ -192,11 +192,9 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
             col()
                 .size(total, m.height())
                 .child(
-                    memo(
-                        "calendar-head",
-                        (version.clone(), m.head.to_bits(), s.grid.shown),
-                        || head(s, t, &m, total),
-                    )
+                    memo("calendar-head", (version.clone(), m.head.to_bits()), || {
+                        head(s, t, &m, total)
+                    })
                     .sticky_top(0.0)
                     .offset(s.slide.now, 0.0),
                 )
@@ -689,7 +687,6 @@ impl<'a> AllDay<'a> {
     }
 }
 
-/// As high as the days in view need, with one line free to click in.
 /// The height that the days in view need for what lasts all day, with one empty line to click in.
 pub fn all_day_height(s: &State) -> f32 {
     let tight = Measures::of(s).tight;
