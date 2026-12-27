@@ -9,6 +9,7 @@ use crate::week;
 
 /// The probe in MyCal Next waits this long after the first event too.
 const SETTLE: Duration = Duration::from_millis(6500);
+const PAUSE: Duration = Duration::from_millis(500);
 const SCROLL_FRAMES: usize = 360;
 const SETTLED: WakeKey = WakeKey::new(3);
 
@@ -17,15 +18,22 @@ enum Step {
     Start,
     Drawn,
     Settle,
+    /// Where the calendar was. Rune shows a frame only when it changes something, so each one moves the
+    /// calendar by a point.
+    Frames(f32),
     Across,
     Down,
     Rest,
-    Shown,
+    Week,
+    Pause,
+    Form,
     Done,
 }
 
 pub struct Bench {
     step: Step,
+    /// `MYCAL_MODE=scroll` scrolls; the other mode opens the form.
+    scrolls: bool,
     started: Instant,
     frame: u64,
     last: Option<f64>,
@@ -45,6 +53,7 @@ impl Bench {
         }
         Some(Self {
             step: Step::Start,
+            scrolls: std::env::var("MYCAL_MODE").is_ok_and(|mode| mode == "scroll"),
             started: Instant::now(),
             frame: 0,
             last: None,
@@ -83,6 +92,20 @@ impl Bench {
     fn next(&mut self, step: Step) {
         self.step = step;
         self.last = None;
+        self.intervals.clear();
+    }
+
+    /// Reports how long the step took, and starts the clock again.
+    fn took(&mut self, name: &str) {
+        report(&serde_json::json!({ name: self.started.elapsed().as_secs_f64() * 1000.0 }));
+        self.started = Instant::now();
+    }
+
+    fn go_on(&mut self, s: &mut State, tx: &mut Tx) -> bool {
+        self.started = Instant::now();
+        s.go_by(1, tx);
+        self.next(Step::Week);
+        true
     }
 
     fn advance(&mut self, s: &mut State, now: f64, tx: &mut Tx) -> bool {
@@ -116,8 +139,19 @@ impl Bench {
             }
             Step::Settle => {
                 report(&serde_json::json!({ "count": s.grid.entries.len() }));
+                self.started = Instant::now();
+                self.next(if self.scrolls {
+                    Step::Frames(s.scrolled[1])
+                } else {
+                    Step::Rest
+                });
+            }
+            Step::Frames(_) if frames == 60 => {
+                let time: f64 = self.intervals.iter().sum();
+                report(&serde_json::json!({ "fps": frames as f64 * 1000.0 / time }));
                 self.next(Step::Across);
             }
+            Step::Frames(top) => tx.scroll_to_y(week::KEY, top + ((frames + 1) % 2) as f32),
             Step::Across if frames == SCROLL_FRAMES => {
                 summary("across", &mut self.intervals);
                 self.next(Step::Down);
@@ -136,17 +170,24 @@ impl Bench {
             }
             // Up and down again, 400 points each way.
             Step::Down => tx.scroll_to_y(week::KEY, ((frames as f32 * 12.0) % 800.0 - 400.0).abs()),
-            Step::Rest if self.started.elapsed() > Duration::from_millis(500) => {
-                self.intervals.clear();
+            Step::Rest if self.started.elapsed() > PAUSE => return self.go_on(s, tx),
+            // The probe in the other two apps waits until the middle of each new day is in view.
+            Step::Week if frames > 0 && s.slide.now.abs() < week::Measures::of(s).day / 2.0 => {
+                self.took("navigation");
+                self.next(if self.scrolls {
+                    Step::Done
+                } else {
+                    Step::Pause
+                });
+            }
+            Step::Pause if self.started.elapsed() > PAUSE => {
                 self.started = Instant::now();
-                s.go_by(1, tx);
-                self.next(Step::Shown);
+                s.new_event(tx);
+                self.next(Step::Form);
                 return true;
             }
-            Step::Shown if frames == 1 => {
-                report(
-                    &serde_json::json!({ "navigation": self.started.elapsed().as_secs_f64() * 1000.0 }),
-                );
+            Step::Form if frames > 0 => {
+                self.took("editor");
                 self.next(Step::Done);
             }
             _ => {}

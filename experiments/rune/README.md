@@ -44,31 +44,48 @@ The usual rest is the soft edge of letters, where Rune and Chromium round a litt
 
 ## Speed
 
-`MYCAL_ROUNDS=3 MYCAL_ELECTRON_REFERENCE=$PWD pnpm measure:start` in the root of the repository measures the three apps with the same 677 events. It needs a build that drives its own window:
+27 December 2026, M4 Max with a 120 Hz screen, on AC power. Release builds, a copy of the same profile with 3,000 events, a window of 1280 × 820, medians in alternating order. Window: five starts. Background: three runs of ten seconds. Sync: two runs of 65 seconds with one scheduled sync.
+
+| Measure                                     | MyCal     | MyCal Next | MyCal Alpha |
+| ------------------------------------------- | --------- | ---------- | ----------- |
+| App size                                    | 263 MB    | 26 MB      | 43 MB       |
+| Start to window                             | 249 ms    | 193 ms     | 190 ms      |
+| Start to first event visible                | 363 ms    | 489 ms     | 314 ms      |
+| Next week                                   | 232 ms    | 254 ms     | 83 ms       |
+| Open the event form                         | 22 ms     | 64 ms      | 42 ms       |
+| Frame rate                                  | 122 fps   | 121 fps    | 116 fps     |
+| Memory, window open                         | 472 MiB   | 273 MiB    | 155 MiB     |
+| Memory after navigation and the form        | 1,081 MiB | 607 MiB    | 435 MiB     |
+| CPU time for navigation and the form        | 601 ms    | 622 ms     | 262 ms      |
+| Energy for navigation and the form          | 1.6 J     | 2.1 J      | 0.8 J       |
+| Memory in the background                    | 77 MiB    | 14 MiB     | 27 MiB      |
+| CPU time in the background, a minute's sync | 171 ms    | 19 ms      | 73 ms       |
+| Energy in the background, a minute's sync   | 122 mJ    | 27 mJ      | 35 mJ       |
+
+Three rounds of scrolling, 360 frames each way:
+
+| Measure                   | MyCal   | MyCal Next | MyCal Alpha |
+| ------------------------- | ------- | ---------- | ----------- |
+| Across the days           | 87 fps  | 83 fps     | 109 fps     |
+| Longest frame of it       | 100 ms  | 97 ms      | 33 ms       |
+| Frames of it over 12.5 ms | 17      | 20         | 29          |
+| Down the hours            | 120 fps | 116 fps    | 119 fps     |
+| Longest frame of it       | 9 ms    | 86 ms      | 17 ms       |
+| Memory after scrolling    | 936 MiB | 694 MiB    | 420 MiB     |
+| Memory after 12 s of rest | 321 MiB | 357 MiB    | 158 MiB     |
+| CPU time of the scrolling | 5.8 s   | 9.3 s      | 2.5 s       |
+| Energy of the scrolling   | 14 J    | 52 J       | 6 J         |
+
+The frame rate of MyCal Alpha comes from the scrolling rounds, where each frame moves the calendar by a point: Rune shows a frame only when it changes something.
+
+To measure again, build MyCal Next as [TAURI.md](../../docs/TAURI.md#measured-against-main) says, and here a build that drives its own window:
 
 ```sh
 nix develop ../.. --command cargo build --release --features measure \
   --config 'profile.release.package.mycal.debug-assertions=true'
 ```
 
-Leave the Mac alone while it runs: a covered window draws nothing.
-
-Medians of three rounds on an M4 Max, 27 December 2026:
-
-|                           | MyCal   | MyCal Next | MyCal Alpha |
-| ------------------------- | ------- | ---------- | ----------- |
-| Start to window           | 236 ms  | 180 ms     | 164 ms      |
-| Start to first event      | 351 ms  | 464 ms     | 296 ms      |
-| Go to the next week       | 161 ms  | 248 ms     | 51 ms       |
-| Scroll across the days    | 87 fps  | 90 fps     | 111 fps     |
-| Longest frame of it       | 100 ms  | 95 ms      | 25 ms       |
-| Scroll down the hours     | 120 fps | 116 fps    | 119 fps     |
-| Longest frame of it       | 10 ms   | 94 ms      | 17 ms       |
-| Memory after the start    | 469 MiB | 276 MiB    | 150 MiB     |
-| Memory after scrolling    | 937 MiB | 703 MiB    | 422 MiB     |
-| Memory after 12 s of rest | 321 MiB | 355 MiB    | 159 MiB     |
-| CPU time of the scrolling | 5.5 s   | 8.7 s      | 2.8 s       |
-| Energy of the scrolling   | 14 J    | 63 J       | 10 J        |
+Then run `MYCAL_ELECTRON_REFERENCE=$PWD pnpm measure:start` in the root of the repository, with `MYCAL_MODE` set to `window`, `scroll`, `background` or `sync`, and `MYCAL_ROUNDS` to the number of rounds. Leave the Mac alone while `window` and `scroll` run, on a Space without a full-screen app: a window that does not show draws nothing.
 
 ## What is different from MyCal
 
