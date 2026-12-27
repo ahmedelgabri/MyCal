@@ -61,9 +61,9 @@ mod theme;
 mod theme_picker;
 mod toast;
 mod topbar;
+mod updates;
 mod week;
 mod when;
-
 mod year;
 
 #[cfg(test)]

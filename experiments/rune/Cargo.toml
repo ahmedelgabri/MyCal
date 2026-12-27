@@ -36,15 +36,19 @@ chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 futures-util = "0.3"
 htmlize = { version = "1.1", features = ["unescape"] }
+minisign-verify = "0.3"
 miniz_oxide = "0.9"
 regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 url = "2"
 
 [dev-dependencies]
-tempfile = "3"
+minisign = "0.11"
 
 [features]
 # Rune's --snap and --tree flags in a release build.
