@@ -110,8 +110,10 @@ test('has more days to pan to, however far a pan goes', async ({ page }) => {
   await expect
     .poll(async () => grid.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft))
     .toBeGreaterThan(width * 300)
+  // WebKit scrolls to whole pixels only, so each pan can stop a pixel short: measure this one from its own start.
+  const { x: from } = await boxOf(column(300))
   await pan(page, width * 300, 0)
-  await expect.poll(async () => Math.abs((await boxOf(column(600))).x - x)).toBeLessThan(2)
+  await expect.poll(async () => Math.abs((await boxOf(column(600))).x - from)).toBeLessThan(2)
 })
 
 test('stays where it is when a control at its edge takes the focus', async ({ page }) => {
