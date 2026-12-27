@@ -10,6 +10,7 @@ use crate::dates;
 use crate::grid::{self, Entry};
 use crate::icons;
 use crate::kit::{from_here, lit, pressable};
+use crate::language;
 use crate::layout::{self, Placement, Span};
 use crate::moving::{Slot, Time};
 use crate::prefs::LOCAL_ZONE;
@@ -326,7 +327,7 @@ pub fn day_name(s: &State, t: &Theme, day: NaiveDate, width: f32) -> El {
         .justify_center()
         .items_center()
         .child(
-            text(day.format("%a").to_string())
+            text(language::day(day, language::SHORT_WEEKDAY))
                 .font(t.lined(11.0, 500.0, 16.5))
                 .color(t.text_2),
         )

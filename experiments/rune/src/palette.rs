@@ -14,13 +14,12 @@ use crate::keys::{self, Action, SHORTCUTS};
 use crate::kit::{self, Place, Sheet, cut_text, key_cap, key_cap_width, wide, words};
 use crate::menu::Act;
 use crate::model::{Contact, Event};
-use crate::moment::{Order, Part};
 use crate::search::{self, Hit};
 use crate::setting_list::{self as list, CHOICES, Choice, Section, TOGGLES};
 use crate::settings_view::{Installed, Note, RELEASES, Start, shortcut_key, shown_key};
 use crate::state::State;
 use crate::theme::{Theme, css, parse};
-use crate::{dates, icons, when};
+use crate::{dates, icons, language, when};
 
 const WIDTH: f32 = 512.0;
 const BAR: f32 = 52.0;
@@ -572,9 +571,9 @@ fn palette_items(s: &State) -> (Vec<Item>, bool) {
         items.retain(|item| item.id != person.id);
         items.insert(0, person);
     } else {
-        let day_first = Order::here().0[0] == Part::Day;
+        let day_first = language::here().day_first();
         if let Some(day) = dates::parse(typed, s.now.date(), day_first) {
-            let label = format!("Go to {}", day.format("%A, %B %-d, %Y"));
+            let label = format!("Go to {}", language::day(day, language::FULL_DATE));
             let go = move |s: &mut State, tx: &mut Tx| s.go_to(day, tx);
             items.insert(0, Item::new("Go to", label, &icons::CALENDAR, go));
         }

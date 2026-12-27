@@ -1,9 +1,12 @@
 //! Every setting once: its words, where it stands in Settings, and how to read and change it. Settings and
 //! the command menu both show this list. As `src/renderer/setting-list.ts`.
 
+use std::sync::LazyLock;
+
 use rune::Icon;
 
 use crate::icons;
+use crate::language;
 use crate::prefs::{Animations, AppIcon, Appearance, Feel, Settings, Side, SidebarMode, ThemeName};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,7 +101,7 @@ pub struct Toggle {
 /// A setting that is one of a few values, which go by their place.
 pub struct Choice {
     pub spec: Spec,
-    pub labels: &'static [&'static str],
+    pub labels: LazyLock<Vec<&'static str>>,
     /// In a list that drops down; otherwise the choices are all in view.
     pub in_list: bool,
     pub get: fn(&Settings) -> Option<usize>,
@@ -117,10 +120,10 @@ macro_rules! toggles {
 }
 
 macro_rules! choices {
-    ($($name:ident = $field:ident, $in_list:literal, $spec:expr, [$($label:literal = $value:expr),* $(,)?];)*) => {
+    ($($name:ident = $field:ident, $in_list:literal, $spec:expr, [$($label:expr => $value:expr),* $(,)?];)*) => {
         $(pub static $name: Choice = Choice {
             spec: $spec,
-            labels: &[$($label),*],
+            labels: LazyLock::new(|| vec![$($label),*]),
             in_list: $in_list,
             get: |settings| [$($value),*].iter().position(|value| *value == settings.$field),
             set: |settings, at| if let Some(value) = [$($value),*].get(at) {
@@ -192,48 +195,48 @@ choices! {
     MENU_BAR_DAYS = menu_bar_days, true, Spec::new(
         "menuBarDays", At::General, "Menu bar", "Days in the menu", "Today, and the days after it.",
     ).as_command("Days in the menu bar's menu"), [
-        "Today" = 1, "2 days" = 2, "3 days" = 3, "4 days" = 4, "5 days" = 5, "6 days" = 6, "7 days" = 7,
+        "Today" => 1, "2 days" => 2, "3 days" => 3, "4 days" => 4, "5 days" => 5, "6 days" => 6, "7 days" => 7,
     ];
     WEEK_START = week_start, false, Spec::new(
         "weekStart", At::Calendar, "Week and time", "Week starts on", "",
-    ), ["Monday" = 1, "Sunday" = 0, "Saturday" = 6];
+    ), [language::weekday(1) => 1, language::weekday(0) => 0, language::weekday(6) => 6];
     TIME_FORMAT = use_24_hour, false, Spec::new(
         "use24Hour", At::Calendar, "Week and time", "Time format", "",
-    ), ["13:00" = true, "1:00 PM" = false];
+    ), ["13:00" => true, "1:00 PM" => false];
     DAY_COUNT = day_count, true, Spec::new(
         "dayCount", At::Calendar, "Week and time", "Days in the days view",
         "Keys 2 to 6 change it while you look at the calendar.",
-    ), ["2 days" = 2, "3 days" = 3, "4 days" = 4, "5 days" = 5, "6 days" = 6];
+    ), ["2 days" => 2, "3 days" => 3, "4 days" => 4, "5 days" => 5, "6 days" => 6];
     FEED_REFRESH = feed_refresh_minutes, true, Spec::new(
         "feedRefreshMinutes", At::Events, "Calendars from links", "Fetch every", "",
     ).as_command("Fetch calendars from links every"), [
-        "1 minute" = 1, "5 minutes" = 5, "10 minutes" = 10, "15 minutes" = 15, "30 minutes" = 30,
+        "1 minute" => 1, "5 minutes" => 5, "10 minutes" => 10, "15 minutes" => 15, "30 minutes" => 30,
     ];
     APPEARANCE = appearance, false, Spec::new(
         "appearance", At::Appearance, "Theme", "Light or dark", "",
-    ), ["System" = Appearance::System, "Light" = Appearance::Light, "Dark" = Appearance::Dark];
+    ), ["System" => Appearance::System, "Light" => Appearance::Light, "Dark" => Appearance::Dark];
     THEME = theme, false, Spec::new("theme", At::Appearance, "Theme", "Theme", ""), [
-        "Classic" = ThemeName::Classic, "Daylight" = ThemeName::Daylight,
-        "Pebble" = ThemeName::Pebble, "Dial" = ThemeName::Dial,
+        "Classic" => ThemeName::Classic, "Daylight" => ThemeName::Daylight,
+        "Pebble" => ThemeName::Pebble, "Dial" => ThemeName::Dial,
     ];
     APP_ICON = app_icon, false, Spec::new("appIcon", At::Appearance, "Dock icon", "Dock icon", ""), [
-        "Theme" = AppIcon::Theme,
-        "Classic" = AppIcon::Of(ThemeName::Classic), "Daylight" = AppIcon::Of(ThemeName::Daylight),
-        "Pebble" = AppIcon::Of(ThemeName::Pebble), "Dial" = AppIcon::Of(ThemeName::Dial),
+        "Theme" => AppIcon::Theme,
+        "Classic" => AppIcon::Of(ThemeName::Classic), "Daylight" => AppIcon::Of(ThemeName::Daylight),
+        "Pebble" => AppIcon::Of(ThemeName::Pebble), "Dial" => AppIcon::Of(ThemeName::Dial),
     ];
     ANIMATIONS = animations, false, Spec::new(
         "animations", At::Appearance, "Motion", "Animations", "",
-    ), ["On" = Animations::On, "Off" = Animations::Off];
+    ), ["On" => Animations::On, "Off" => Animations::Off];
     ANIMATION_FEEL = animation_feel, false, Spec::new(
         "animationFeel", At::Appearance, "Motion", "Feel",
         "Natural takes its time. Snappy is about twice as fast and moves half as far. Has an effect only when animations run.",
-    ).as_command("Animation feel"), ["Natural" = Feel::Natural, "Snappy" = Feel::Snappy];
+    ).as_command("Animation feel"), ["Natural" => Feel::Natural, "Snappy" => Feel::Snappy];
     SIDEBAR_MODE = sidebar_mode, false, Spec::new(
         "sidebarMode", At::Layout, "Sidebar", "Show", "",
-    ).as_command("Sidebar content"), ["Calendars" = SidebarMode::Calendars, "Agenda" = SidebarMode::Agenda];
+    ).as_command("Sidebar content"), ["Calendars" => SidebarMode::Calendars, "Agenda" => SidebarMode::Agenda];
     SIDEBAR_SIDE = sidebar_side, false, Spec::new(
         "sidebarSide", At::Layout, "Sidebar", "Position", "",
-    ).as_command("Sidebar position"), ["Left" = Side::Left, "Right" = Side::Right];
+    ).as_command("Sidebar position"), ["Left" => Side::Left, "Right" => Side::Right];
 }
 
 #[cfg(test)]

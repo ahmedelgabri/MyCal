@@ -8,7 +8,7 @@ use crate::grid::{Entry, Grid, View};
 use crate::kit::{pressable, shadowed};
 use crate::state::State;
 use crate::theme::Theme;
-use crate::{dates, icons, month, week};
+use crate::{dates, icons, language, month, week};
 
 const WIDTH: f32 = 220.0;
 /// The room for an event: the list without its two lines and the space beside the events.
@@ -38,7 +38,7 @@ fn shown_on<'a>(s: &'a State, day: NaiveDate) -> impl Iterator<Item = &'a Entry>
 /// The day over its events: only its name in the month, where the cell says the number.
 fn head(s: &State, t: &Theme, day: NaiveDate) -> El {
     let (name, height) = if s.grid.view == View::Month {
-        let name = text(day.format("%a").to_string())
+        let name = text(language::day(day, language::SHORT_WEEKDAY))
             .font(t.lined(11.0, 500.0, 16.5))
             .color(t.text_2);
         let line = row().size(WIDTH - 2.0, 34.5).pt(10.0).justify_center();

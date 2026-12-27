@@ -7,6 +7,7 @@ use rune::{Color, El, col, el, memo, row, text};
 use crate::cards::{self, Frame, Pose, Shape};
 use crate::dates;
 use crate::grid::{Entry, Grid, columns_of};
+use crate::language;
 use crate::moving::Slot;
 use crate::rows::{self, Bar};
 use crate::state::State;
@@ -155,7 +156,7 @@ fn head(s: &State, t: &Theme, m: &Measures, width: f32) -> El {
             } else {
                 (m.x(at), m.day)
             };
-            let name = text(day.format("%a").to_string())
+            let name = text(language::day(day, language::SHORT_WEEKDAY))
                 .font(t.lined(11.0, 500.0, 16.5))
                 .color(t.text_2);
             row().absolute(x, 10.0).w(room).justify_center().child(name)
@@ -236,7 +237,7 @@ fn number(s: &State, t: &Theme, m: &Measures, day: NaiveDate, today: bool) -> El
         (24.0, 4.0, 8.0)
     };
     let words = if day.day() == 1 {
-        day.format("%b %-d").to_string()
+        language::day(day, language::DAY)
     } else {
         day.day().to_string()
     };

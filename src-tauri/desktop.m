@@ -21,6 +21,61 @@ char *calendar_time(int64_t atMs, bool day, bool use24Hour) {
   }
 }
 
+// The language that Chromium takes for the app: the first language of the user, or the nearest that the
+// app has. `languages` are separated by commas.
+char *calendar_language(const char *languages) {
+  @autoreleasepool {
+    NSArray *all = [@(languages) componentsSeparatedByString:@","];
+    return strdup([NSBundle preferredLocalizationsFromArray:all].firstObject.UTF8String ?: "en-US");
+  }
+}
+
+// Seconds since 1970 in the words of a language, with the parts of an ICU template. An end that is not a
+// number leaves one date. The parts that a range shares are said once. Every space is a plain one, as in
+// the texts of Chromium.
+char *calendar_words(const char *language, const char *template, const char *zone, double start, double end) {
+  @autoreleasepool {
+    // Making a formatter is slow, and the calendar writes times on every redraw.
+    NSMutableDictionary *kept = NSThread.currentThread.threadDictionary;
+    NSString *key = [NSString stringWithFormat:@"words %s %s %s %d", language, template, zone, isnan(end)];
+    id formatter = kept[key];
+    if (!formatter) {
+      NSLocale *locale = [NSLocale localeWithLocaleIdentifier:@(language)];
+      if (isnan(end)) {
+        NSDateFormatter *one = [NSDateFormatter new];
+        one.locale = locale;
+        [one setLocalizedDateFormatFromTemplate:@(template)];
+        formatter = one;
+      } else {
+        NSDateIntervalFormatter *range = [NSDateIntervalFormatter new];
+        range.locale = locale;
+        range.calendar = [locale objectForKey:NSLocaleCalendar];
+        range.dateTemplate = @(template);
+        formatter = range;
+      }
+      [formatter setTimeZone:[NSTimeZone timeZoneWithName:@(zone)]];
+      kept[key] = formatter;
+    }
+    NSDate *from = [NSDate dateWithTimeIntervalSince1970:start];
+    NSString *words = isnan(end) ? [formatter stringFromDate:from]
+                                 : [formatter stringFromDate:from toDate:[NSDate dateWithTimeIntervalSince1970:end]];
+    for (NSString *space in @[ @"\u202f", @"\u2009", @"\u00a0" ]) {
+      words = [words stringByReplacingOccurrencesOfString:space withString:@" "];
+    }
+    return words ? strdup(words.UTF8String) : NULL;
+  }
+}
+
+// "A, B, and C" in a language. `items` are separated by line ends.
+char *calendar_list(const char *language, const char *items) {
+  @autoreleasepool {
+    NSListFormatter *formatter = [NSListFormatter new];
+    formatter.locale = [NSLocale localeWithLocaleIdentifier:@(language)];
+    NSString *list = [formatter stringFromItems:[@(items) componentsSeparatedByString:@"\n"]];
+    return list ? strdup(list.UTF8String) : NULL;
+  }
+}
+
 void calendar_system_version(long *major, long *minor, long *patch) {
   @autoreleasepool {
     NSOperatingSystemVersion version = NSProcessInfo.processInfo.operatingSystemVersion;
