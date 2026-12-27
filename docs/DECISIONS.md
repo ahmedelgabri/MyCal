@@ -232,6 +232,24 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ## The window
 
+### 2026-12-27: Our own calendar grids, and no calendar library
+
+**Decision.** MyCal draws the day, week, month and year views itself, in `src/renderer/grid/`. Each view is one scroller. The browser keeps the day names, the all-day row and the hour labels at the edges (`position: sticky`), and only the days near the ones in view are drawn. Before: FullCalendar with a scroll syncer of our own for its pannable time grid, dropped for the reasons below.
+
+**Why.** Speed and control. The library drew every day again for each step to another week, and used three scrollers that code had to keep in line at each frame. MyCal also replaced much of what it drew: the panning, the overlap layout, the row heights, the drag hints. Each of these depended on parts of the library that an update can change. No other library that we checked has endless sideways panning for free.
+
+Measured with `scripts/measure/compare.ts` on one Mac with 25 events a day, medians, before → after:
+
+|                                    | MyCal         | MyCal Next    |
+| ---------------------------------- | ------------- | ------------- |
+| Next week, until drawn             | 162 → 101 ms  | 255 → 101 ms  |
+| Sideways scroll, frames a second   | 88 → 120      | 83 → 118      |
+| Longest frame in it                | 92 → 9 ms     | 97 → 17 ms    |
+| Start, until the first event shows | 363 → 313 ms  | 489 → 359 ms  |
+| Memory after the start             | 472 → 314 MiB | 273 → 219 MiB |
+
+**What we accepted.** What the library did is now ours to keep right: the layout of a row of days, drag, resize and selection, clock changes, and the roles for screen readers. The tests for these are in `src/renderer/grid/` and `e2e/`.
+
 ### 2026-11-27: Every setting in the command menu, from one list
 
 **Decision.** The command menu finds each setting of Settings once something is typed (#253). A switch turns over when picked; a choice lists its values in a second step; a time, a key or text opens Settings at that field; an action, such as installing the `mycal` command, runs, and opens Settings at its row only to say how it went. The label, hint, choices and place of each setting are in one list, `setting-list.ts`, which the Settings form and the command menu both read.
@@ -250,25 +268,15 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ### 2026-11-18: In the renderer, DOM code is React
 
-**Decision.** Code in the renderer that touches the DOM is a React component or a hook: listeners, observers, measuring, scroll positions and style elements start in an effect, use refs, and end with the component. Plain modules hold logic with no DOM: dates, panning math, the event diff, placement. There are two exceptions. `scroll-sync.ts` is a class, because FullCalendar's plugin interface asks for one. Each event's element gets its right-click and drag-hint listeners in FullCalendar's `eventDidMount`, because FullCalendar owns those elements. `docs/ARCHITECTURE.md` lists the components and hooks.
+**Decision.** Code in the renderer that touches the DOM is a React component or a hook: listeners, observers, measuring, scroll positions and style elements start in an effect, use refs, and end with the component. Plain modules hold logic with no DOM: dates, panning math, the event diff, placement.
 
 **Why.** Before, a plain controller with its own React root drew the calendar, next to plain helper modules that put listeners on its element and style elements in the document head. The rest of the window was React. With two ways to own the DOM, each piece needed the knowledge of which side set it up and whether anything took it down.
 
 ### 2026-11-17: React 19, with MyCal's own components on Base UI
 
-**Decision.** The renderer is React 19, with `@fullcalendar/react`. Dialogs, menus, pickers and Settings are MyCal's own components in `src/renderer/kit/`, on Base UI, styled with Tailwind 4. The calendar grid keeps MyCal's own look and colors on FullCalendar's plain Forma theme. FullCalendar draws the grid and MyCal steers it through its API. Before: Preact, chosen because the plain `fullcalendar` package depends on it, dropped because `@fullcalendar/react` is written in React itself. Before: components copied from shadcn, dropped for the kit (see "One set of design tokens, and a theme is only values").
+**Decision.** The renderer is React 19. Dialogs, menus, pickers and Settings are MyCal's own components in `src/renderer/kit/`, on Base UI, styled with Tailwind 4. Before: Preact, dropped with the calendar library that needed it. Before: components copied from shadcn, dropped for the kit (see "One set of design tokens, and a theme is only values").
 
 **Why.** With React, the calendar and the rest of the UI share one set of components and color variables. Base UI was stable since December 2025. UI SDK (Vercel Labs) was not chosen: it was first released in November 2026 and still in beta, and it could replace Base UI later with no change to the app.
-
-### 2026-11-17: Our own scroll syncer for canvas panning
-
-**Decision.** The day and week views pan like a canvas with FullCalendar's pannable time grid, which the free package contains. That layout needs a "scroller syncer" to keep the day header, the all-day row and the hour labels moving with the grid. FullCalendar ships one only in its paid scrollgrid plugin, so MyCal supplies its own (`src/renderer/scroll-sync.ts`) through the plugin slot the free package has for it.
-
-**Why.** The layout already does what MyCal needs: a day header that moves only sideways, hour labels that move only up and down, and a grid that moves both ways. The other paths cost more. FullCalendar Premium: as of v7 its licenses are a paid commercial one, a non-commercial one for registered non-profits only, and AGPLv3 for projects that are fully open source; none fits a personal app without payment or AGPLv3. Another library: none of the ones checked offers endless sideways panning; EventCalendar (MIT) came closest, Schedule-X charges for drag features, and TOAST UI Calendar is archived, and a switch would mean a rewrite of the calendar layer and most end-to-end tests. Our own grid, as Notion Calendar has: full control, but a rebuild of event layout, drag, resize and selection.
-
-**What we accepted.** MyCal writes its own version of a feature FullCalendar sells; the MIT license of the free package allows it, and MyCal uses none of the paid code. The syncer is written against `ScrollerSyncerInterface` and reads each scroller's element, both internal to FullCalendar. An update can break panning, so `e2e/panning.e2e.ts` must pass after each FullCalendar update. MyCal moves the drawn range only when a pan comes to rest, not in the middle of a pan: the trackpad's momentum still sets the scroll position then.
-
-**Revisit when.** FullCalendar changes the syncer interface, or the workarounds grow. The next step would be our own time grid.
 
 ## Design
 
