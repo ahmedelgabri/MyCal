@@ -205,6 +205,10 @@ impl Backend {
 
     pub(super) fn result(&self, key: &str, error: Option<&anyhow::Error>) {
         let key = account_of(key);
+        // A request that waited for the account's removal still runs after it, and fails.
+        if matches!(self.profile.account(key), Ok(None)) {
+            return;
+        }
         let mut state = self.state.lock().unwrap();
         let before = (state["state"].clone(), state["message"].clone());
         let mut errors = self.answers.lock().unwrap();

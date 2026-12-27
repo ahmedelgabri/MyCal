@@ -84,6 +84,27 @@ test('signing out the last offline account clears its sync warning', async ({ ap
   await expect(status).toContainText('Connected')
 })
 
+test('a reply that waited for the sign-out leaves no sync warning', async ({ page }) => {
+  await signIn(page)
+  const state = await page.evaluate(
+    async ({ account, event }) => {
+      const api = window.e2eCalendar
+      const removed = api.removeAccount(account)
+      const replied = api.respond(event, 'accepted', 'this').then(
+        () => 'sent',
+        () => 'refused',
+      )
+      await removed
+      return [await replied, (await api.syncStatus()).state]
+    },
+    {
+      account: `google:${EMAIL}`,
+      event: { id: 'standup', sourceId: `google:${EMAIL}/${EMAIL}`, start: today(9), end: today(10), allDay: false },
+    },
+  )
+  expect(state).toEqual(['refused', 'ok'])
+})
+
 test('a successful calendar sync clears a failed account list even after a source disappears', async ({
   page,
   google,
