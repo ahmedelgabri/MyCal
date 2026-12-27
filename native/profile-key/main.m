@@ -1,7 +1,7 @@
 // Prints the key of the sign-ins that the Electron app stored, for the copy of its profile.
 //
 // macOS trusts this program with that key, so it must not hand it to just any program: only MyCal Next and
-// MyCal Rune, signed by the same team, get it.
+// MyCal Alpha, signed by the same team, get it.
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
 
@@ -23,7 +23,7 @@ static NSString *Team(void) {
 static BOOL ParentIsMyCal(void) {
   NSString *team = Team();
   if (team == nil) return NO;
-  NSString *rule = [NSString stringWithFormat:@"(identifier \"com.ahmedelgabri.mycal-next\" or identifier \"com.ahmedelgabri.mycal-rune\") "
+  NSString *rule = [NSString stringWithFormat:@"(identifier \"com.ahmedelgabri.mycal-next\" or identifier \"com.ahmedelgabri.mycal-alpha\") "
                                               @"and anchor apple generic "
                                               @"and certificate leaf[subject.OU] = \"%@\"", team];
   NSDictionary *process = @{ (__bridge NSString *)kSecGuestAttributePid: @(getppid()) };

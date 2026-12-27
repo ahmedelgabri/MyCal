@@ -1,4 +1,4 @@
-// Makes "MyCal Rune.app" in target/, for this Mac only: it is not notarized.
+// Makes "MyCal Alpha.app" in target/, for this Mac only: it is not notarized.
 //
 // macOS gives the key of MyCal's sign-ins only to a program of the same Apple team. Without its certificate
 // the first start would lose every sign-in, so this fails then. APPLE_SIGNING_IDENTITY names another one.
@@ -19,10 +19,10 @@ const run = (program: string, args: string[], cwd = root): void => {
 }
 
 run('scripts/build-helper.sh', ['tauri'])
-run(process.execPath, ['scripts/tauri-assets.mjs'])
+run(process.execPath, ['scripts/tauri-assets.mjs', 'alpha'])
 run('cargo', ['build', '--release', '--locked'], here)
 
-const app = path.join(here, 'target/MyCal Rune.app')
+const app = path.join(here, 'target/MyCal Alpha.app')
 const contents = path.join(app, 'Contents')
 rmSync(app, { recursive: true, force: true })
 mkdirSync(path.join(contents, 'MacOS'), { recursive: true })
@@ -30,7 +30,7 @@ mkdirSync(path.join(contents, 'Resources/bin'), { recursive: true })
 const put = (from: string, to: string): void => {
   copyFileSync(from, path.join(contents, to))
 }
-put(path.join(here, 'target/release/mycal-rune'), 'MacOS/mycal-rune')
+put(path.join(here, 'target/release/mycal-alpha'), 'MacOS/mycal-alpha')
 const helpers = ['eventkit-helper', 'profile-key'].map((name) => `MacOS/${name}`)
 for (const helper of helpers) put(path.join(assets, path.basename(helper)), helper)
 put(path.join(assets, 'Assets.car'), 'Resources/Assets.car')
@@ -38,20 +38,20 @@ put(path.join(assets, 'icon.icns'), 'Resources/icon.icns')
 put(path.join(here, 'Info.plist'), 'Info.plist')
 const about = execFileSync('cargo', ['metadata', '--no-deps', '--format-version', '1'], { cwd: here, encoding: 'utf8' })
 const { packages } = JSON.parse(about) as { packages: { name: string; version: string }[] }
-const own = packages.find(({ name }) => name === 'mycal-rune')
+const own = packages.find(({ name }) => name === 'mycal-alpha')
 if (own === undefined) throw new Error('Cargo.toml has no version.')
 for (const key of ['CFBundleShortVersionString', 'CFBundleVersion'])
   run('plutil', ['-replace', key, '-string', own.version, path.join(contents, 'Info.plist')])
 
-const command = path.join(contents, 'Resources/bin/mycal-rune')
+const command = path.join(contents, 'Resources/bin/mycal-alpha')
 writeFileSync(
   command,
   `#!/bin/sh
 set -eu
 bin=$(dirname "$(readlink -f "$0")")
-MYCAL_RUNE_APP="$(dirname "$(dirname "$(dirname "$bin")")")"
-export MYCAL_RUNE_APP
-exec "$MYCAL_RUNE_APP/Contents/MacOS/mycal-rune" --cli "$@"
+MYCAL_ALPHA_APP="$(dirname "$(dirname "$(dirname "$bin")")")"
+export MYCAL_ALPHA_APP
+exec "$MYCAL_ALPHA_APP/Contents/MacOS/mycal-alpha" --cli "$@"
 `,
 )
 chmodSync(command, 0o755)

@@ -1,4 +1,4 @@
-//! MyCal Rune around its window: the backend of MyCal Next, the menu bar, the Dock, and how it quits. As
+//! MyCal Alpha around its window: the backend of MyCal Next, the menu bar, the Dock, and how it quits. As
 //! `src-tauri/src/main.rs` does it for MyCal Next.
 
 use std::path::{Path, PathBuf};
@@ -112,7 +112,7 @@ impl Host for Desktop {
         schemes.contains(&url.scheme()) && opened().is_ok_and(|status| status.success())
     }
 
-    // There is no place yet that MyCal Rune is released to.
+    // There is no place yet that MyCal Alpha is released to.
     fn updates_enabled(&self) -> bool {
         false
     }
@@ -229,9 +229,9 @@ impl Service {
     }
 }
 
-/// The folder of MyCal Rune's own data. Another one can be given, to measure with a copy.
+/// The folder of MyCal Alpha's own data. Another one can be given, to measure with a copy.
 fn profile() -> anyhow::Result<(PathBuf, bool)> {
-    if let Some(root) = std::env::var_os("MYCAL_RUNE_PROFILE") {
+    if let Some(root) = std::env::var_os("MYCAL_ALPHA_PROFILE") {
         return Ok((root.into(), false));
     }
     let home = std::env::var_os("HOME").context("There is no home folder.")?;

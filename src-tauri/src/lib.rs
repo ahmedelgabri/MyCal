@@ -31,10 +31,10 @@ mod identity {
 }
 #[cfg(feature = "rune")]
 mod identity {
-    pub const NAME: &str = "MyCal Rune";
-    pub const COMMAND: &str = "mycal-rune";
-    pub const BUNDLE_ID: &str = "com.ahmedelgabri.mycal-rune";
-    pub const SOCKET: &str = "mycal-rune.sock";
+    pub const NAME: &str = "MyCal Alpha";
+    pub const COMMAND: &str = "mycal-alpha";
+    pub const BUNDLE_ID: &str = "com.ahmedelgabri.mycal-alpha";
+    pub const SOCKET: &str = "mycal-alpha.sock";
 }
 pub use identity::*;
 

@@ -69,7 +69,7 @@ export function place(target: string): Place | null {
   return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null
 }
 
-/** Takes out what MyCal Rune leaves out. */
+/** Takes out what MyCal Alpha leaves out. */
 export function hide({ button, section, text }: Without): void {
   const parts = [...document.querySelectorAll('h2')].filter((one) => one.textContent === section)
   const buttons = [...document.querySelectorAll('button')].filter((one) => one.textContent.startsWith(button))

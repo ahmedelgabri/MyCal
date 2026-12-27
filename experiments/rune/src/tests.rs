@@ -1124,7 +1124,7 @@ fn a_link_opens_its_event() {
         window.draw();
         window.answer("takeEventToShow", Value::Null);
         let start = "2026-12-04T09%3A00%3A00.000Z";
-        let link = format!("mycal-rune://event?source=google%3Alena%2Fwork&id={id}&start={start}");
+        let link = format!("mycal-alpha://event?source=google%3Alena%2Fwork&id={id}&start={start}");
         window.answer("takeOpenedLink", json!(link));
         window.answer("events", json!({ "events": found, "errors": [] }));
     };

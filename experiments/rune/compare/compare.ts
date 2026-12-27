@@ -1,5 +1,5 @@
-// Draws MyCal and MyCal Rune with the same data, the same clock and the same size, and counts the
-// pixels that differ. Usage: node compare.ts [--mycal] [--rune] [shot…]; without a flag, both. MyCal Rune
+// Draws MyCal and MyCal Alpha with the same data, the same clock and the same size, and counts the
+// pixels that differ. Usage: node compare.ts [--mycal] [--rune] [shot…]; without a flag, both. MyCal Alpha
 // comes from `./vendor.sh` once and `cargo build --features tooling`: without the feature it opens a window and waits.
 import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -82,7 +82,7 @@ function script(steps: Step[]): Input[] {
   })
 }
 
-const app = path.join(here, '../target/debug/mycal-rune')
+const app = path.join(here, '../target/debug/mycal-alpha')
 
 async function draw({ name, dark, size, during, late = 0 }: Shot): Promise<void> {
   const file = (ending: string): string => path.join(out, `${name}.${ending}`)
@@ -108,7 +108,7 @@ async function draw({ name, dark, size, during, late = 0 }: Shot): Promise<void>
       dark ? 'dark' : 'light',
     ]),
     {
-      env: { ...process.env, MYCAL_RUNE_FIXTURES: path.join(out, 'shots.json'), MYCAL_RUNE_SHOT: name },
+      env: { ...process.env, MYCAL_ALPHA_FIXTURES: path.join(out, 'shots.json'), MYCAL_ALPHA_SHOT: name },
       timeout: 60_000,
     },
   )

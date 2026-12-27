@@ -12,7 +12,7 @@ use crate::api::{Bridge, Reader};
 use crate::prefs::Prefs;
 use crate::state::Inbox;
 
-const FILE: &str = "MYCAL_RUNE_FIXTURES";
+const FILE: &str = "MYCAL_ALPHA_FIXTURES";
 
 #[derive(Deserialize)]
 struct Shots {
@@ -54,11 +54,11 @@ pub fn wanted() -> bool {
     std::env::var_os(FILE).is_some()
 }
 
-/// The window of one picture: `MYCAL_RUNE_SHOT` in the file `MYCAL_RUNE_FIXTURES`.
+/// The window of one picture: `MYCAL_ALPHA_SHOT` in the file `MYCAL_ALPHA_FIXTURES`.
 pub fn from_env(inbox: &Arc<Inbox>) -> Option<(Fixture, Prefs, NaiveDateTime)> {
     let (file, wanted) = (
         std::env::var_os(FILE)?,
-        std::env::var("MYCAL_RUNE_SHOT").ok()?,
+        std::env::var("MYCAL_ALPHA_SHOT").ok()?,
     );
     let text = std::fs::read_to_string(file).expect("the file with the pictures");
     let Shots {
