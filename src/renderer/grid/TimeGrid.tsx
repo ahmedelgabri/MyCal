@@ -13,7 +13,7 @@ import {
 import { flushSync } from 'react-dom'
 
 import { durationMs, formatWeekday } from '../dates'
-import type { Settings } from '../settings'
+import { LOCAL_ZONE, type Settings } from '../settings'
 import { visibleColumns, type PanViewName } from '../views'
 import { layOutDay, SLOT_MINUTES } from './day-layout'
 import { columnOf, dateOf, DAY_MINUTES, dayAt, dayOf, dayText, isWeekendDay, weekOf } from './days'
@@ -296,6 +296,8 @@ export function TimeGrid({
     day: dayAt(column, weekends),
     isToday: dayAt(column, weekends) === today,
   })
+  // Only the times of other zones differ from day to day, so without one the hours stay as they are in a pan.
+  const zoneDay = zoneColumns.some(({ zone }) => zone !== LOCAL_ZONE) ? dayAt(first, weekends) : today
   const barDraft = draft?.when.allDay === true ? draft : null
   const bars = allDay.bars.filter((bar) => bar.to > from && bar.from < to)
 
@@ -315,7 +317,7 @@ export function TimeGrid({
         <div className="nt-head" role="rowgroup" ref={head}>
           <div className="nt-row nt-day-header-row" role="row">
             <div className="nt-axis nt-corner" role="columnheader" aria-label="Time zones" ref={corner}>
-              <ZoneNames zoneColumns={zoneColumns} handlers={handlers} narrow={narrow} />
+              <ZoneNames zoneColumns={zoneColumns} day={zoneDay} handlers={handlers} narrow={narrow} />
             </div>
             <div className="nt-days" role="presentation">
               {columns.map((column) => (
@@ -372,7 +374,7 @@ export function TimeGrid({
         <div className="nt-body" role="rowgroup">
           <div className="nt-row nt-hours" role="row" aria-label="Timed">
             <div className="nt-axis nt-hour-labels" role="rowheader" aria-label="Hours">
-              <HourLabels zoneColumns={zoneColumns} narrow={narrow} use24Hour={use24Hour} />
+              <HourLabels zoneColumns={zoneColumns} day={zoneDay} narrow={narrow} use24Hour={use24Hour} />
               <NowLabel use24Hour={use24Hour} />
             </div>
             <div className="nt-days" role="presentation">

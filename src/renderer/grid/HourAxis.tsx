@@ -2,12 +2,12 @@ import { useAtomValue } from '@effect/atom-react'
 import type { Effect } from 'effect'
 import { memo, type JSX } from 'react'
 
-import { formatHour, formatTime, timeZoneLabel } from '../dates'
+import { formatTime } from '../dates'
 import { clock, run } from '../dom-effects'
 import { Icon, ICONS } from '../icons'
 import { LOCAL_ZONE, MAX_ZONE_COLUMNS, zoneOf, type Settings, type ZoneColumn } from '../settings'
-import { dayOf, timeAt } from './days'
 import { minutesOf } from './drawn'
+import { hourLabel, zoneName } from './zone-hours'
 
 const ZONE_DRAG_TYPE = 'application/x-mycal-zone'
 const HOURS = Array.from({ length: 24 }, (_hour, hour) => hour)
@@ -37,18 +37,20 @@ function shownZones(zoneColumns: readonly ZoneColumn[], narrow: boolean): { colu
  */
 export function ZoneNames({
   zoneColumns,
+  day,
   handlers,
   narrow,
 }: {
   zoneColumns: readonly ZoneColumn[]
+  /** The first day in view. */
+  day: number
   /** None in a preview, which has no controls. */
   handlers: ViewHandlers | null
   narrow: boolean
 }): JSX.Element {
-  const now = new Date()
   const zones = shownZones(zoneColumns, narrow)
-  const nameOf = (column: ZoneColumn): string => column.label || timeZoneLabel(zoneOf(column), now)
-  if (!handlers) return <span className="nt-zone-names">{zones.map(({ column }) => nameOf(column)).join(' ')}</span>
+  if (!handlers)
+    return <span className="nt-zone-names">{zones.map(({ column }) => zoneName(column, day)).join(' ')}</span>
   return (
     <div className="nt-zone-names">
       {/* First, at the left edge, so the names stay right-aligned over their columns like the hour labels. */}
@@ -86,7 +88,7 @@ export function ZoneNames({
             if (Number.isInteger(from) && from !== i) handlers.moveZone(from, i)
           }}
         >
-          {nameOf(column)}
+          {zoneName(column, day)}
         </button>
       ))}
     </div>
@@ -118,10 +120,10 @@ export function AllDayToggle({
 /** The hour labels: one column for each zone, in the order of the names in the corner. */
 export const HourLabels = memo(function HourLabels({
   zoneColumns,
+  day,
   narrow,
   use24Hour,
-}: Pick<Settings, 'zoneColumns' | 'use24Hour'> & { narrow: boolean }): JSX.Element {
-  const today = dayOf(new Date())
+}: Pick<Settings, 'zoneColumns' | 'use24Hour'> & { day: number; narrow: boolean }): JSX.Element {
   const zones = shownZones(zoneColumns, narrow)
   return (
     <>
@@ -129,7 +131,7 @@ export const HourLabels = memo(function HourLabels({
         <div className="nt-slot-label" key={hour}>
           {zones.map(({ column }) => (
             <div className={`nt-zone-time${column.zone === LOCAL_ZONE ? '' : ' is-other-zone'}`} key={column.zone}>
-              {formatHour(timeAt(today, hour * 60), use24Hour, undefined, zoneOf(column))}
+              {hourLabel(column, day, hour, use24Hour)}
             </div>
           ))}
         </div>
