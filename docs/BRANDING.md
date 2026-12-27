@@ -23,6 +23,7 @@ The shapes and these colors have one home: `ICONS` and the paths in `src/rendere
 | App icon on older macOS, and the DMG | `build/icon.icns`, in Classic's colors | `scripts/draw-icon-files.sh` |
 | Dock icon while MyCal runs | Drawn by the window for the theme in use, or the one picked in Settings. In the Clear and Tinted icon styles of macOS 26, macOS draws it from `build/icon.icon` instead | The window, from `app-icon.ts` |
 | Dock icon for the first moment of a start in development | `resources/brand/dock-icon-light.png`, `dock-icon-dark.png` | `scripts/draw-icon-files.sh` |
+| Badge of MyCal Next and MyCal Alpha | `build/badges/next.svg`, `alpha.svg`, with letters from Inter. `scripts/tauri-assets.mjs` adds it to the app icon as a layer, and `src-tauri/desktop.m` draws it over the Dock icon | Hand |
 | Menu bar | `resources/brand/trayTemplate.png`, `trayTemplate@2x.png`; macOS colors it | `scripts/draw-icon-files.sh` |
 | Logo in the sidebar | `Mark` in `src/renderer/kit/AppIcon.tsx`, in the theme's `--logo-sun` and `--logo-land` | The window |
 | Icons in Settings and the first run | `AppIcon` and `IconPicker` in `src/renderer/kit/AppIcon.tsx` | The window |

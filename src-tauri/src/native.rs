@@ -55,6 +55,17 @@ extern "C" fn calendar_dock_icon(dark: bool, len: &mut usize) -> *const u8 {
     png.as_ptr()
 }
 
+/// "NEXT" or "ALPHA", over whatever icon the Dock shows.
+#[no_mangle]
+extern "C" fn calendar_badge(len: &mut usize) -> *const u8 {
+    #[cfg(not(feature = "rune"))]
+    let svg = include_bytes!("../../build/badges/next.svg");
+    #[cfg(feature = "rune")]
+    let svg = include_bytes!("../../build/badges/alpha.svg");
+    *len = svg.len();
+    svg.as_ptr()
+}
+
 #[no_mangle]
 extern "C" fn calendar_tray_icon(len: &mut usize) -> *const u8 {
     let png = include_bytes!("../../resources/brand/trayTemplate.png");

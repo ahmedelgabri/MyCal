@@ -402,12 +402,28 @@ bool calendar_at_login(void) {
   return [event paramDescriptorForKeyword:keyAEPropData].enumCodeValue == keyAELaunchedAsLogInItem;
 }
 
+extern const unsigned char *calendar_badge(size_t *length);
+
+// The window draws the icon of the theme without knowing which app it is in, so the badge goes on here.
+static NSImage *Badged(NSImage *image) {
+  size_t size;
+  const unsigned char *svg = calendar_badge(&size);
+  NSImage *badge = [[NSImage alloc] initWithData:[NSData dataWithBytes:svg length:size]];
+  return [NSImage imageWithSize:image.size flipped:NO drawingHandler:^BOOL(NSRect all) {
+    [image drawInRect:all];
+    // The tile takes 824 of 1024 parts of the picture (drawDockIcon in src/renderer/app-icon.ts).
+    CGFloat room = all.size.width * 100 / 1024;
+    [badge drawInRect:NSInsetRect(all, room, room)];
+    return YES;
+  }];
+}
+
 static void ShowDockIcon(NSData *png) {
   NSImage *image = [[NSImage alloc] initWithData:png];
   if (![image isValid]) return;
   NSString *style = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleIconAppearanceTheme"];
   BOOL layered = NSBundle.mainBundle.bundleIdentifier && ([style hasPrefix:@"Clear"] || [style hasPrefix:@"Tinted"]);
-  NSApp.applicationIconImage = layered ? nil : image;
+  NSApp.applicationIconImage = layered ? nil : Badged(image);
 }
 
 extern const unsigned char *calendar_dock_icon(bool dark, size_t *length);
