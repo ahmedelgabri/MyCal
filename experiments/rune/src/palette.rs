@@ -627,7 +627,7 @@ fn line(t: &Theme, item: &Item, width: f32) -> Hit {
 }
 
 /// The bar to type in, with the setting whose values are listed before the field.
-fn bar(s: &State, t: &Theme, open: &Palette, width: f32) -> El {
+fn bar(s: &State, t: &Theme, open: &Palette, active: Option<usize>, width: f32) -> El {
     let hint = match (&open.step, s.sources.has_google()) {
         (Some(_), _) => "Pick a value",
         (None, true) => "Search events, commands, settings, people, or dates",
@@ -644,7 +644,6 @@ fn bar(s: &State, t: &Theme, open: &Palette, width: f32) -> El {
     });
     let field = kit::bare_field(t, FIELD, "Command", &open.edit, hint, 15.0)
         .color(t.text_3)
-        .role("combobox")
         .h(BAR - 1.0)
         .grow(1.0)
         .min_w(0.0)
@@ -652,6 +651,7 @@ fn bar(s: &State, t: &Theme, open: &Palette, width: f32) -> El {
         .on_input_key(State::command_key)
         .on_input_change(State::commands_typed)
         .on_edit_opt(|s: &mut State| palette(s).map(|open| &mut open.edit));
+    let field = search::looks_in(field, KEY, active);
     let clear = (!open.edit.text.is_empty()).then(|| {
         search::clear(s, t, "command-clear", |s| {
             if let Some(open) = palette(s) {
@@ -761,12 +761,18 @@ pub fn view(s: &State, t: &Theme, open: &Palette, key: &str) -> Vec<El> {
     let width = WIDTH.min(s.window.0 - 32.0);
     let stepped = open.step.is_some();
     let (items, waits) = palette_items(s);
+    let active = items.len().checked_sub(1).map(|last| open.active.min(last));
     let list = if !items.is_empty() {
         let inside = width - 2.0 * (PADDING + INSIDE);
         let hits = items.iter().map(|item| line(t, item, inside)).collect();
         search::results(
             t,
-            KEY,
+            (
+                KEY,
+                open.step
+                    .as_ref()
+                    .map_or("Commands", |(choice, _)| choice.spec.command()),
+            ),
             hits,
             open.active,
             (width, PADDING),
@@ -781,7 +787,7 @@ pub fn view(s: &State, t: &Theme, open: &Palette, key: &str) -> Vec<El> {
     };
     let content = col()
         .w(width)
-        .child(bar(s, t, open, width))
+        .child(bar(s, t, open, active, width))
         .child(el().size(width, LIST).child(list))
         .child(foot(t, stepped, width));
     kit::dialog(t, s, sheet, [content], |s, tx| s.leave(tx))

@@ -181,7 +181,7 @@ fn controls(s: &State, t: &Theme, width: f32) -> El {
             ))
             .child(icon(&icons::UP_DOWN, 14.0).color(t.text_3))
     };
-    let list = menu_button("View", State::view_menu, shape);
+    let list = menu_button(s, "View", State::view_menu, shape);
     let mut line = row().gap(8.0).items_center().child(nav).child(list);
     if width >= 565.0 {
         let label = if width < 700.0 { "" } else { "Event" };

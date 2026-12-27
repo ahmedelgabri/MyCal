@@ -22,6 +22,7 @@ const COLORS: [&str; 12] = [
 const SWATCH: f32 = 22.0;
 /// The most time zones that are listed at once.
 const ZONES: usize = 60;
+const ZONE_LIST: &str = "zones";
 const ZONE_WIDTH: f32 = 320.0;
 
 /// Every zone that browsers know, under its present name.
@@ -393,6 +394,9 @@ fn zone_view(s: &State, t: &Theme, picker: &Picker, zones: &[Zone], active: usiz
     .autofocus()
     .grow(1.0)
     .h(t.control);
+    let found = search(zones, &picker.edit.text);
+    let chosen = found.len().checked_sub(1).map(|last| active.min(last));
+    let input = search::looks_in(input, ZONE_LIST, chosen);
     let mut field = row()
         .size(width, t.control)
         .px(8.0)
@@ -407,13 +411,19 @@ fn zone_view(s: &State, t: &Theme, picker: &Picker, zones: &[Zone], active: usiz
         field = field.child(clear);
     }
     let field = framed(t, field, s.has_caret("zone-search"), false);
-    let found = search(zones, &picker.edit.text);
     let use_24_hour = s.prefs.settings.use_24_hour;
     let hits = found
         .iter()
         .map(|zone| zone_line(t, zone, use_24_hour, width - 16.0));
     let pick = |s: &mut State, at, _: &mut Tx| s.zone_picked(at);
-    let (list, _) = search::results(t, "zones", hits.collect(), active, (width, 0.0), pick);
+    let (list, _) = search::results(
+        t,
+        (ZONE_LIST, "Time zones"),
+        hits.collect(),
+        active,
+        (width, 0.0),
+        pick,
+    );
     let content = col()
         .padding(10.0)
         .gap(16.0)

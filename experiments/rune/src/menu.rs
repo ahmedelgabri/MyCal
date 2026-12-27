@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use rune::{Cursor, El, Icon, Key, KeyEvent, Tx, el, icon, row, text};
+use rune::{Cursor, El, HasPopup, Icon, Key, KeyEvent, Tx, el, icon, row, text};
 
 use crate::icons;
 use crate::kit::{Origin, appearing, from_here, raised, words};
@@ -138,6 +138,7 @@ fn step(rows: &[Row], from: Option<usize>, by: isize) -> Option<usize> {
 /// The button that opens a menu. A press with a key and the arrow down light the first item, the arrow
 /// up the last.
 pub fn menu_button(
+    s: &State,
     name: &'static str,
     rows: impl Fn(&State) -> Vec<Row> + 'static,
     button: impl FnOnce(Box<dyn Fn(&mut State, &mut Tx)>) -> El,
@@ -152,7 +153,10 @@ pub fn menu_button(
             }
         })
     };
-    button(Box::new(open(1))).on_key(move |s: &mut State, event: &KeyEvent, tx| {
+    let button = button(Box::new(open(1)))
+        .has_popup(HasPopup::Menu)
+        .expanded(s.menu.as_ref().is_some_and(|menu| menu.button == name));
+    button.on_key(move |s: &mut State, event: &KeyEvent, tx| {
         let by = match event.key {
             Key::Down => 1,
             Key::Up => -1,

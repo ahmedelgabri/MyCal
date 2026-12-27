@@ -746,7 +746,7 @@ pub fn framed(t: &Theme, field: El, focused: bool, wrong: bool) -> El {
     let line = |spread, color, inset| shadow(0.0, 0.0, spread, color, inset);
     let field = field.radius(t.r_m).fill(t.input);
     if wrong {
-        field.box_shadow(line(1.5, t.bad, true))
+        field.invalid(true).box_shadow(line(1.5, t.bad, true))
     } else if focused {
         field
             .box_shadow(line(1.0, t.ring, true))

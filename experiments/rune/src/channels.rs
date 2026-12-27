@@ -4,10 +4,10 @@
 use serde_json::Value;
 use url::Url;
 
-use rune::{NetworkStatus, Tx};
+use rune::{LiveRegion, NetworkStatus, Tx};
 
 use crate::dates;
-use crate::model::{Event, Events, ImportFile, SyncState, Update};
+use crate::model::{Event, Events, ImportFile, SyncState, SyncStatus, Update};
 use crate::state::State;
 
 /// Where a link to one event points: its calendar, the event, and its start, for a series.
@@ -53,7 +53,7 @@ impl State {
             }
             "sync:status-changed" => {
                 if let Ok(status) = serde_json::from_value(value) {
-                    self.sync = status;
+                    self.set_sync(status, tx);
                 }
             }
             "updates:downloaded" => self.load_update(),
@@ -136,11 +136,22 @@ impl State {
         );
     }
 
+    fn set_sync(&mut self, status: SyncStatus, tx: &mut Tx) {
+        if status.state != self.sync.state {
+            tx.announce(status.state.label(), LiveRegion::Polite);
+        }
+        self.sync = status;
+    }
+
     /// This Mac lost its connection, or has one again. The backend finds out only with its next request.
-    pub fn network_changed(&mut self, network: NetworkStatus) {
+    pub fn network_changed(&mut self, network: NetworkStatus, tx: &mut Tx) {
         if !network.online {
-            self.sync.state = SyncState::Offline;
-            self.sync.message = "This Mac has no connection".into();
+            let status = SyncStatus {
+                state: SyncState::Offline,
+                message: "This Mac has no connection".into(),
+                ..self.sync.clone()
+            };
+            self.set_sync(status, tx);
         } else if self.sync.state == SyncState::Offline && self.started {
             self.load_accounts();
         }

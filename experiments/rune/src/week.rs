@@ -1,7 +1,7 @@
 //! The calendar with hours: one scroll area with every day, its header and hour labels held in place.
 
 use rune::tok::TextStyle;
-use rune::{Color, Cursor, Curve, Easing, El, Pixels, col, el, icon, memo, row, text};
+use rune::{Color, Current, Cursor, Curve, Easing, El, Pixels, col, el, icon, memo, row, text};
 
 use chrono::{NaiveDate, Timelike};
 
@@ -332,7 +332,7 @@ pub fn day_name(s: &State, t: &Theme, day: NaiveDate, width: f32) -> El {
                 .color(t.text_2),
         )
         .child(if today {
-            circle.fill(t.today_fill())
+            circle.current(Current::Date).fill(t.today_fill())
         } else {
             circle
         })
@@ -443,6 +443,7 @@ fn all_day_toggle(s: &State, t: &Theme) -> El {
     pressable(t, "all-day-toggle", name, |s, _| {
         s.change_settings(|settings| settings.all_day_collapsed ^= true)
     })
+    .expanded(!collapsed)
     .absolute(14.0, HEAD + 10.0)
     .size(20.0, 20.0)
     .radius(4.0)

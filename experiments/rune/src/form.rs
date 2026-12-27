@@ -37,6 +37,7 @@ const LEAD: f32 = 32.0;
 const NAMED: f32 = 58.0;
 
 const LOCATION: &str = "form-location";
+const FOUND: &str = "form-found";
 pub const DESCRIPTION: &str = "form-description";
 const GUEST: &str = "form-guest";
 
@@ -235,6 +236,22 @@ impl Draft {
             fields.create_google_meet = Some(true);
         }
         Ok(fields)
+    }
+
+    fn typed(&self, field: &str) -> &str {
+        let form = &self.form;
+        let edit = if field == GUEST {
+            &form.guest_draft
+        } else {
+            &form.location
+        };
+        edit.text.trim()
+    }
+
+    /// The chosen result of the search from this field. There is none while nothing was typed or found.
+    fn chosen(&self, field: &str) -> Option<usize> {
+        let last = self.found(field).len().checked_sub(1)?;
+        (!self.typed(field).is_empty()).then(|| self.search.active.min(last))
     }
 
     /// What stands under the field for a guest or for a place.
@@ -1016,6 +1033,8 @@ fn searched(
         }
     };
     let focused = s.has_caret(key);
+    let active = focused.then(|| draft.chosen(key)).flatten();
+    let input = search::looks_in(input, FOUND, active);
     let frame = if guests || !chips.is_empty() {
         let gap = if guests { 0.0 } else { 4.0 };
         row()
@@ -1292,15 +1311,17 @@ pub fn suggestions(s: &State, t: &Theme) -> Option<El> {
     let Some(Ask::Event(draft)) = s.asks.last() else {
         return None;
     };
-    let field = [GUEST, LOCATION].into_iter().find(|key| s.has_caret(key))?;
+    let (field, name) = [
+        (GUEST, "Suggested guests"),
+        (LOCATION, "Suggested locations"),
+    ]
+    .into_iter()
+    .find(|(key, _)| s.has_caret(key))?;
     let found = draft.found(field);
+    let active = draft.chosen(field)?;
+    let typed = draft.typed(field);
     let width = draft.search.at[2];
-    let typed = if field == GUEST {
-        draft.form.guest_draft.text.trim()
-    } else {
-        draft.form.location.text.trim()
-    };
-    if found.is_empty() || typed.is_empty() || width == 0.0 {
+    if width == 0.0 {
         return None;
     }
     let grouped = field == LOCATION && draft.can_book();
@@ -1310,9 +1331,9 @@ pub fn suggestions(s: &State, t: &Theme) -> Option<El> {
     Some(search::floating(
         s,
         t,
-        "form-found",
+        (FOUND, name),
         hits.collect(),
-        draft.search.active,
+        active,
         draft.search.at,
         move |s, at, tx| {
             s.pick_found(field, at);

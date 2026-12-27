@@ -18,6 +18,7 @@ use crate::theme::{Theme, blend, css};
 use crate::{icons, search};
 
 const PERSON: &str = "person";
+const FOUND: &str = "people-found";
 /// The size of the buttons on a heading, and the step from one to the next.
 const BUTTON: f32 = 22.0;
 const STEP: f32 = 24.0;
@@ -177,6 +178,7 @@ fn person_field(s: &State, t: &Theme) -> El {
     .size(ROOM, t.control)
     .pl(30.0)
     .pr(8.0);
+    let input = search::looks_in(input, FOUND, shown(s));
     let framed = crate::kit::framed(t, watched(input, PERSON), s.has_caret(PERSON), false);
     let place = |s: &mut State, at: [f32; 4], tx: &mut Tx| {
         if s.people.at == at {
@@ -194,18 +196,21 @@ fn person_field(s: &State, t: &Theme) -> El {
         .child(glass)
 }
 
+/// The chosen one of the people that were found, while they show.
+fn shown(s: &State) -> Option<usize> {
+    let people = &s.people;
+    let last = people.found.len().checked_sub(1)?;
+    let shows = s.has_caret(PERSON) && !people.edit.text.trim().is_empty();
+    shows.then(|| people.active.min(last))
+}
+
 /// The people found, under the field.
 pub fn suggestions(s: &State, t: &Theme) -> Option<El> {
+    let active = shown(s)?;
     let People {
-        edit,
-        found,
-        active,
-        at,
+        edit, found, at, ..
     } = &s.people;
     let typed = edit.text.trim();
-    if found.is_empty() || typed.is_empty() || !s.has_caret(PERSON) {
-        return None;
-    }
     let hits = found
         .iter()
         .map(|contact| search::person(t, contact, typed, at[2] - 24.0));
@@ -218,9 +223,9 @@ pub fn suggestions(s: &State, t: &Theme) -> Option<El> {
     Some(search::floating(
         s,
         t,
-        "people-found",
+        (FOUND, "Suggested people"),
         hits.collect(),
-        *active,
+        active,
         *at,
         pick,
     ))
@@ -350,6 +355,7 @@ fn notices(s: &State, t: &Theme) -> Vec<El> {
         });
         col()
             .key(format!("notice-{key}"))
+            .role("status")
             .mx(8.0)
             .my(4.0)
             .items_start()
