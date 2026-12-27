@@ -21,7 +21,8 @@ use tokio::{
 
 /// The texts are written for one app. Another host has its own name and command.
 fn named(text: &str) -> String {
-    text.replace("mycal-next", crate::COMMAND)
+    text.replace("mycal-next:", &format!("{}:", crate::SCHEME))
+        .replace("mycal-next", crate::COMMAND)
         .replace("MyCal Next", crate::NAME)
 }
 
@@ -482,9 +483,7 @@ fn run(o: Options) -> Result<String, (i32, String)> {
     let mut request = json!({"nextCommand":name});
     let mut range = None;
     match name {
-        "skill" if o.argument.as_deref() == Some("show") => {
-            return Ok(guide())
-        }
+        "skill" if o.argument.as_deref() == Some("show") => return Ok(guide()),
         "skill" => return Err(usage("skill takes one word: show.")),
         "open" => {
             request["link"] = json!(o

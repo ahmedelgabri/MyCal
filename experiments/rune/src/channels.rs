@@ -21,7 +21,7 @@ struct EventLink {
 /// What a link points to. It comes from outside MyCal.
 fn read_link(link: &str) -> Option<EventLink> {
     let url = Url::parse(link).ok()?;
-    if url.scheme() != mycal::COMMAND || url.host_str() != Some("event") {
+    if url.scheme() != mycal::SCHEME || url.host_str() != Some("event") {
         return None;
     }
     let part = |name: &str| {

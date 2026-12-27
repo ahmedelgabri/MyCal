@@ -15,7 +15,7 @@ impl Launch {
     pub fn receive(&mut self, url: url::Url) {
         // Apple Events belong to the renderer, including links it needs to
         // diagnose. CLI requests are validated separately before delivery.
-        if url.scheme() == crate::COMMAND {
+        if url.scheme() == crate::SCHEME {
             self.link = Some(url.into());
         } else if let Ok(path) = url.to_file_path() {
             if path

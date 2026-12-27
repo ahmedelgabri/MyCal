@@ -465,7 +465,7 @@ impl Backend {
     fn open(&self, link: Value) {
         if !link.as_str().is_some_and(|s| {
             s.split_once(':')
-                .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case(crate::COMMAND))
+                .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case(crate::SCHEME))
         }) {
             return;
         }
