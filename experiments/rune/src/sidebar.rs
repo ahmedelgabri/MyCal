@@ -10,13 +10,13 @@ use crate::calendars;
 use crate::dates;
 use crate::icons;
 use crate::keys::Action;
-use crate::kit::{Look, flow, led_button, pressable, segmented, small_button, wide, words};
+use crate::kit::{Look, label_lines, led_button, pressable, segmented, small_button, wide, words};
 use crate::language;
 use crate::meeting;
 use crate::model::SyncState;
 use crate::prefs::SidebarMode;
 use crate::sky;
-use crate::state::State;
+use crate::state::{State, kept};
 use crate::theme::{Theme, css, pixel};
 
 pub const WIDTH: f32 = 248.0;
@@ -64,16 +64,12 @@ pub fn sky_picture(s: &State, t: &Theme, width: f32, height: f32, end: sky::End)
         s.sky_at,
         width.to_bits() ^ height.to_bits().rotate_left(9),
         t.dark,
-        end == sky::End::Right,
     );
-    let mut kept = s.pictures.sky.borrow_mut();
-    if kept.as_ref().is_none_or(|(of, _)| *of != version) {
-        *kept = Some((
-            version,
-            sky::picture(&sky_now(s), width, height, t.dark, end),
-        ));
-    }
-    let picture = kept.as_ref().map(|(_, picture)| picture.clone())?;
+    // Both are in view while the sidebar hides.
+    let place = &s.pictures.sky[usize::from(end == sky::End::Right)];
+    let picture = kept(place, version, || {
+        sky::picture(&sky_now(s), width, height, t.dark, end)
+    });
     Some(el().size(width, height).a11y_hidden().pixels(&picture))
 }
 
@@ -375,7 +371,7 @@ pub fn up_next(s: &State, t: &Theme, bar: Option<(f32, f32)>) -> Option<El> {
     };
     let name = line("Up next".into(), 12.0, 500.0, 16.0, t.text_2);
     let wait = line(
-        dates::starts_in((next.start - s.now).num_milliseconds()),
+        mycal::cli::starts_in((next.start - s.now).num_milliseconds(), false),
         12.0,
         500.0,
         16.0,
@@ -463,7 +459,7 @@ pub fn up_next(s: &State, t: &Theme, bar: Option<(f32, f32)>) -> Option<El> {
             "up-next-block",
             "Block on…",
             Look::Plain,
-            move |s, tx| s.block_event(&blocked, tx),
+            move |s, _| s.block_event(&blocked),
         ));
     }
     if any {
@@ -522,9 +518,7 @@ fn sync_line(s: &State, t: &Theme) -> El {
     let shorter = (words_wide * share).max(word.fold(0.0, f32::max));
     let dot = (dot - missing + words_wide - shorter).max(0.0);
     let label_words = if missing > 0.0 {
-        flow(t, label, style, t.text_2, shorter, |line, _| {
-            line.selectable(false)
-        })
+        label_lines(t, label, style, t.text_2, shorter)
     } else {
         words(t, label, 11.5, 400.0, t.text_2)
     };

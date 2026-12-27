@@ -167,15 +167,13 @@ impl State {
     /// Changes a calendar itself, and reads the list it is in again.
     fn change_list(&self, name: &'static str, id: String, to: &str) {
         let args = [id.as_str().into(), to.into()];
-        self.ask(
-            name,
-            args,
-            move |s, answer: Result<serde_json::Value, String>, tx| match answer {
-                Ok(_) if is_feed(&id) => s.load_feeds(),
-                Ok(_) => s.load_accounts(),
-                Err(message) => s.toast(message, tx),
-            },
-        );
+        self.ask_or_tell(name, args, move |s, _: serde_json::Value, _| {
+            if is_feed(&id) {
+                s.load_feeds();
+            } else {
+                s.load_accounts();
+            }
+        });
     }
 
     /// A calendar from a link has no name of its own that MyCal could change, so the name is kept here.
@@ -262,15 +260,7 @@ fn colors(t: &Theme, current: &str) -> El {
         .center()
         .fill(color);
         if code.eq_ignore_ascii_case(current) {
-            let ring = |spread, color| rune::Shadow {
-                spread,
-                color,
-                ..kit::ring_inside(0.0, color)
-            };
-            let ring = |spread, color| rune::Shadow {
-                inset: false,
-                ..ring(spread, color)
-            };
+            let ring = |spread, color| kit::shadow(0.0, 0.0, spread, color, false);
             kit::shadowed(button, vec![ring(2.0, t.surface), ring(3.5, color)])
                 .checked(true)
                 .child(icon(&icons::PICKED_COLOR, 12.0).color(Color::WHITE))
@@ -349,17 +339,11 @@ fn zone_line(t: &Theme, zone: &Zone, use_24_hour: bool, width: f32) -> Hit {
     let size = t.control_text;
     let clock = dates::time(zone.clock, use_24_hour);
     let time = format!("{} · {clock}", zone.offset);
-    let wide = |content: &str, style| css(rune::text::measure(content, &[], style, None).0);
+    let wide = |content: &str, style| css(kit::wide(content, style));
     let numbers = t.numeric(t.font(size, 400.0));
     let city = t.font(size, 500.0);
     let room = width - wide(&zone.city, city) - wide(&time, numbers) - 16.0;
-    let region = cut_text(
-        &zone.region,
-        t.font(size, 400.0),
-        t.text_2,
-        room,
-        |words, _| words,
-    );
+    let region = cut_text(&zone.region, t.font(size, 400.0), t.text_2, room);
     let line = row()
         .w(width)
         .gap(8.0)

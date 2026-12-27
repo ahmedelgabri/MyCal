@@ -16,7 +16,7 @@ use crate::editing::{
 use crate::icons;
 use crate::kit::{
     self, Look, Sheet, avatar, bare_field, button, cut_text, dialog, flow, framed, pressable,
-    segmented, small_button, switch, watched, words,
+    segmented, small_button, switch, watched, wide, words,
 };
 use crate::language;
 use crate::list::{Entry, Select, select};
@@ -373,8 +373,8 @@ impl State {
     }
 
     /// Opens the form for an event that is there already. For one of a series, how it repeats is asked first.
-    pub fn edit_event(&mut self, event: Event, tx: &mut Tx) {
-        self.close_details(tx);
+    pub fn edit_event(&mut self, event: Event) {
+        self.close_details();
         if !event.recurring {
             self.edit_with(event, &Repeats::Never);
             return;
@@ -645,7 +645,7 @@ fn heading(s: &State, t: &Theme, draft: &Draft, width: f32) -> El {
     };
     let type_width = if draft.has_types() {
         let shown = kind.map_or("", |at| FormKind::ALL[at].1);
-        css(crate::menu::wide(t, shown, t.control_text, 400.0)) + 38.0 + 8.0
+        css(wide(shown, t.font(t.control_text, 400.0))) + 38.0 + 8.0
     } else {
         0.0
     };
@@ -692,7 +692,7 @@ fn times(s: &State, t: &Theme, draft: &Draft, width: f32) -> El {
     let form = &draft.form;
     let declines = draft.kind().declines();
     let whole = form.all_day && !declines;
-    let label = css(crate::menu::wide(t, "All day", t.control_text, 400.0)) + 34.0;
+    let label = css(wide("All day", t.font(t.control_text, 400.0))) + 34.0;
     let room = if declines { width } else { width - 8.0 - label };
     let fields = if whole {
         let mut days = col().w(room).gap(4.0);
@@ -806,11 +806,10 @@ pub fn typed(
     s: &State,
     t: &Theme,
     (key, name, hint): (&str, &str, &str),
-    draft: &Draft,
+    shown: &TextEdit,
     edit: fn(&mut Form) -> &mut TextEdit,
-    shown: fn(&Form) -> &TextEdit,
 ) -> El {
-    kit::field(t, s, key, name, shown(&draft.form), hint)
+    kit::field(t, s, key, name, shown, hint)
         .on_edit_opt(move |s: &mut State| self::draft(s).map(|draft| edit(&mut draft.form)))
         .on_submit(State::save_form)
 }
@@ -837,14 +836,9 @@ fn repeats(s: &State, t: &Theme, draft: &Draft, width: f32) -> Vec<El> {
         return lines;
     }
     let width = width + LEAD - NAMED;
-    let every = number::field(
-        s,
-        t,
-        ("form-every", "Repeat every"),
-        draft,
-        |form| &mut form.every,
-        |form| &form.every,
-    );
+    let every = number::field(s, t, ("form-every", "Repeat every"), &form.every, |form| {
+        &mut form.every
+    });
     let unit = pick(
         t,
         ("form-unit", "Repeat unit"),
@@ -886,7 +880,7 @@ fn repeats(s: &State, t: &Theme, draft: &Draft, width: f32) -> Vec<El> {
     );
     let mut ends = row().gap(8.0).child(list);
     if date {
-        let list = css(crate::menu::wide(t, ENDS[1].1, t.control_text, 400.0)) + 38.0;
+        let list = css(wide(ENDS[1].1, t.font(t.control_text, 400.0))) + 38.0;
         ends = ends.child(moment(s, t, draft, When::Until, width - 8.0 - list));
     }
     if form.ends == Ends::Count {
@@ -894,23 +888,15 @@ fn repeats(s: &State, t: &Theme, draft: &Draft, width: f32) -> Vec<El> {
             s,
             t,
             ("form-count", "Number of times"),
-            draft,
+            &form.count,
             |form| &mut form.count,
-            |form| &form.count,
         );
         ends = ends.child(count.w(80.0));
     }
     lines.push(named(t, "Ends", ends));
     if let Ok(Some(Some(rule))) = form.rule() {
         let style = t.font(t.control_text, 400.0);
-        let sentence = flow(
-            t,
-            &rule.sentence(),
-            style,
-            t.text,
-            width + NAMED,
-            |line, _| line,
-        );
+        let sentence = flow(t, &rule.sentence(), style, t.text, width + NAMED);
         lines.push(sentence);
     }
     lines
@@ -957,7 +943,7 @@ fn chip(
     let led = lead.is_some();
     let around = if led { 4.0 + 20.0 + 4.0 } else { 10.0 } + 4.0 + 16.0 + 4.0;
     let style = t.font(t.control_text, 400.0);
-    let label = cut_text(name, style, t.text, room - around, |words, _| words);
+    let label = cut_text(name, style, t.text, room - around);
     let cross = pressable(
         t,
         format!("{key}-remove"),
@@ -1140,9 +1126,8 @@ fn special(s: &State, t: &Theme, draft: &Draft, width: f32) -> Vec<El> {
                 s,
                 t,
                 ("form-message", "Message", "Sent with declined invitations"),
-                draft,
+                &draft.form.decline_message,
                 |form| &mut form.decline_message,
-                |form| &form.decline_message,
             );
             lines.push(lined(t, "Message", None, width, message));
         }
@@ -1184,9 +1169,8 @@ fn special(s: &State, t: &Theme, draft: &Draft, width: f32) -> Vec<El> {
                 s,
                 t,
                 ("form-place-name", "Place name", "Name"),
-                draft,
+                &draft.form.place_name,
                 |form| &mut form.place_name,
-                |form| &form.place_name,
             );
             line = line.child(el().grow(1.0).flex_basis(0.0).child(name));
         }
@@ -1233,12 +1217,9 @@ fn shown_as(s: &State, t: &Theme, draft: &Draft, width: f32) -> Vec<El> {
 
 /// The title, as large as a heading.
 fn title(t: &Theme, draft: &Draft, width: f32) -> El {
-    let style = t.display(23.0);
-    let (ascent, descent) = t.letters(&style);
     let style = rune::tok::TextStyle {
         tracking: -0.69,
-        line_height: ascent + descent,
-        ..style
+        ..t.snug(t.display(23.0))
     };
     let input = rune::text_input(&draft.form.title, style)
         .key("form-title")
@@ -1267,7 +1248,7 @@ pub fn view(s: &State, t: &Theme, draft: &Draft, key: &str) -> Vec<El> {
         padding: (SIDE, 21.0, 18.0),
         ..Sheet::new(key, draft.title, WIDTH)
     };
-    let inner = WIDTH.min(s.window.0 - 32.0) - 2.0 * SIDE;
+    let inner = sheet.inside(s);
     let width = inner - LEAD;
     let kind = draft.kind();
     let mut lines = vec![];
@@ -1346,13 +1327,13 @@ fn hit(t: &Theme, found: &Found, typed: &str, width: f32, grouped: bool) -> Hit 
     let line = line_height(t);
     let two = line + 16.0 + 12.0;
     let style = t.font(t.control_text, 400.0);
-    let plain = |content: &str, width| cut_text(content, style, t.text, width, |words, _| words);
+    let plain = |content: &str, width| cut_text(content, style, t.text, width);
     let group = |name| grouped.then_some(name);
     match found {
         Found::Person(contact) => search::person(t, contact, typed, width),
         Found::Address(address) => {
             let content = format!("Invite “{address}” as typed");
-            let content = cut_text(&content, style, t.text_2, width - 24.0, |words, _| words);
+            let content = cut_text(&content, style, t.text_2, width - 24.0);
             let sign = icon(&icons::PLUS, 16.0).color(t.text_2);
             Hit {
                 apart: true,

@@ -38,22 +38,15 @@ fn form(s: &mut State) -> Option<&mut GoogleForm> {
 
 impl State {
     pub fn open_google(&mut self, _: &mut Tx) {
-        self.ask(
-            "googleClient",
-            [],
-            |s, client: Result<GoogleClient, String>, tx| match client {
-                Ok(client) => {
-                    let form = GoogleForm {
-                        id: TextEdit::new(&*client.client_id),
-                        secret: TextEdit::new(""),
-                        client,
-                        error: None,
-                    };
-                    s.asks.push(Ask::Google(Box::new(form)));
-                }
-                Err(message) => s.toast(message, tx),
-            },
-        );
+        self.ask_or_tell("googleClient", [], |s, client: GoogleClient, _| {
+            let form = GoogleForm {
+                id: TextEdit::new(&*client.client_id),
+                secret: TextEdit::new(""),
+                client,
+                error: None,
+            };
+            s.asks.push(Ask::Google(Box::new(form)));
+        });
     }
 
     /// Saves the two values and goes on to sign in, or removes those saved before.
@@ -130,7 +123,7 @@ pub fn view(s: &State, t: &Theme, form: &GoogleForm, key: &str) -> Vec<El> {
         keeps: true,
         ..Sheet::new(key, "Connect MyCal to Google", 448.0)
     };
-    let width = sheet.width.min(s.window.0 - 32.0) - 32.0;
+    let width = sheet.inside(s);
     let room = width - LEAD;
     let typed = !form.id.text.trim().is_empty();
     let told = |content: &str| {

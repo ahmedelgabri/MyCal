@@ -2,7 +2,7 @@
 
 use rune::{El, Tx, col, el, row};
 
-use crate::kit::{self, flow, ring_inside, words};
+use crate::kit::{self, label_lines, ring_inside, words};
 use crate::setting_list::{Choice, Toggle};
 use crate::state::State;
 use crate::theme::Theme;
@@ -38,17 +38,13 @@ pub fn block(width: f32, content: El) -> El {
 /// The words of a line, as wide as the room for them.
 pub fn name(t: &Theme, content: &str, width: f32) -> El {
     let style = t.font(t.control_text, 400.0);
-    flow(t, content, style, t.text, width, |line, _| {
-        line.selectable(false)
-    })
+    label_lines(t, content, style, t.text, width)
 }
 
 /// What a setting does, under its name.
 pub fn hint(t: &Theme, content: &str, width: f32) -> El {
     let style = t.lined(12.0, 400.0, 16.0);
-    flow(t, content, style, t.text_2, width, |line, _| {
-        line.selectable(false)
-    })
+    label_lines(t, content, style, t.text_2, width)
 }
 
 /// One line: what `about` writes in the room for it, and its control, with the width of that.
@@ -164,9 +160,7 @@ pub fn section(
     lines: impl IntoIterator<Item = El>,
 ) -> El {
     let lead_style = t.font(t.control_text, 400.0);
-    let lead = flow(t, lead, lead_style, t.text_2, width, |line, _| {
-        line.selectable(false)
-    });
+    let lead = label_lines(t, lead, lead_style, t.text_2, width);
     col()
         .w(width)
         .child(words(t, title, 15.0, 600.0, t.text).role("heading"))

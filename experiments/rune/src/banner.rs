@@ -4,7 +4,7 @@
 use rune::{Color, El, el, row};
 
 use crate::icons;
-use crate::kit::{Look, small_button, small_icon_button, wide, written};
+use crate::kit::{Look, small_button, small_button_width, small_icon_button, written};
 use crate::model::{Account, Provider};
 use crate::state::State;
 use crate::theme::{Theme, blend, css};
@@ -44,7 +44,7 @@ impl Action<'_> {
         if matches!(self, Self::Dismiss) {
             t.control_small
         } else {
-            16.0 + wide(self.label(), t.font(t.control_text, 500.0))
+            small_button_width(t, self.label())
         }
     }
 
@@ -70,8 +70,8 @@ impl Action<'_> {
             Self::SignIn(account) => {
                 let again = account.clone();
                 let key = format!("sign-in-{}", account.id);
-                small_button(t, key, label, Look::Plain, move |s, tx| {
-                    s.sign_in_again(&again, tx);
+                small_button(t, key, label, Look::Plain, move |s, _| {
+                    s.sign_in_again(&again);
                 })
             }
         }

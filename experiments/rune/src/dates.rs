@@ -21,6 +21,18 @@ pub fn local(text: &str) -> Option<NaiveDateTime> {
     )
 }
 
+/// When an event is on this Mac's clock.
+pub fn span(start: &str, end: &str) -> Option<(NaiveDateTime, NaiveDateTime)> {
+    local(start).zip(local(end))
+}
+
+/// `event_time` for stored times.
+pub fn span_text((start, end): (&str, &str), all_day: bool, use_24_hour: bool) -> String {
+    span(start, end)
+        .map(|(start, end)| event_time(start, end, all_day, use_24_hour))
+        .unwrap_or_default()
+}
+
 /// The instant of a time on this Mac's clock. A time that the clock skips in spring is an hour later.
 pub fn instant(at: NaiveDateTime) -> DateTime<Utc> {
     instant_in(&Local, at)
@@ -28,10 +40,7 @@ pub fn instant(at: NaiveDateTime) -> DateTime<Utc> {
 
 /// The instant of a time on the clocks of a zone.
 pub fn instant_in(zone: &impl TimeZone, at: NaiveDateTime) -> DateTime<Utc> {
-    let found = |at| zone.from_local_datetime(&at).earliest();
-    found(at)
-        .or_else(|| found(at + Duration::hours(1)))
-        .map_or_else(|| at.and_utc(), |t| t.to_utc())
+    mycal::commands::wall_time(zone, at).map_or_else(|| at.and_utc(), |at| at.to_utc())
 }
 
 /// A time as the backend takes it.
@@ -174,16 +183,6 @@ pub fn event_time(
         };
         format!("{}, {from} – {to}", day(start))
     })
-}
-
-/// "in 25 min", "in 2 h 5 min".
-pub fn starts_in(ms: i64) -> String {
-    let minutes = (ms as f64 / 60_000.0).ceil().max(1.0) as i64;
-    match (minutes / 60, minutes % 60) {
-        (0, rest) => format!("in {rest} min"),
-        (hours, 0) => format!("in {hours} h"),
-        (hours, rest) => format!("in {hours} h {rest} min"),
-    }
 }
 
 /// The time in another zone when this Mac's clock says `at`.
@@ -403,7 +402,6 @@ mod tests {
             event_time(start, end, true, true),
             "Wed, Nov 18 – Thu, Nov 19"
         );
-        assert_eq!(starts_in(125 * 60_000), "in 2 h 5 min");
         assert_eq!(
             days_touched(start, end),
             (day("2026-11-18"), day("2026-11-20"))

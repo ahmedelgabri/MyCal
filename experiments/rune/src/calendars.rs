@@ -4,12 +4,14 @@
 use std::rc::Rc;
 
 use rune::{
-    Color, DragPayload, El, Icon, Key, KeyEvent, PayloadHover, PointerEvent, Shadow, TextEdit, Tx,
-    col, el, icon, row, text,
+    Color, DragPayload, El, Icon, Key, KeyEvent, PayloadHover, PointerEvent, TextEdit, Tx, col, el,
+    icon, row, text,
 };
 use serde_json::Value;
 
-use crate::kit::{bare_field, cut_text, flow, from_here, lit, pressable, watched, wide, words};
+use crate::kit::{
+    self, bare_field, cut_text, flow, from_here, lit, pressable, watched, wide, words,
+};
 use crate::model::{Account, Contact, Provider, SourceError};
 use crate::sidebar::ROOM;
 use crate::sources::{Choice, Group, moved};
@@ -113,14 +115,7 @@ impl State {
     }
 
     pub fn change_people(&mut self, name: &'static str, args: impl Into<Vec<Value>>) {
-        self.ask(
-            name,
-            args,
-            |s, answer: Result<Value, String>, tx| match answer {
-                Ok(_) => s.load_accounts(),
-                Err(message) => s.toast(message, tx),
-            },
-        );
+        self.ask_or_tell(name, args, |s, _: Value, _| s.load_accounts());
     }
 
     /// The groups, or the calendars of one group, in their new order.
@@ -269,14 +264,13 @@ fn movable(s: &State, t: &Theme, part: El, key: &str, siblings: &Rc<[String]>) -
         });
     match &s.landing {
         Some((landing, after)) if landing == key => part
-            .box_shadow(Shadow {
-                x: 0.0,
-                y: if *after { 2.0 } else { -2.0 },
-                blur: 0.0,
-                spread: 0.0,
-                color: t.now,
-                inset: false,
-            })
+            .box_shadow(kit::shadow(
+                if *after { 2.0 } else { -2.0 },
+                0.0,
+                0.0,
+                t.now,
+                false,
+            ))
             .shadow_outside(),
         _ => part,
     }
@@ -290,6 +284,21 @@ fn section_title(t: &Theme, title: &str) -> El {
         .role("heading")
 }
 
+fn section(
+    s: &State,
+    t: &Theme,
+    body: El,
+    title: &str,
+    ids: &Rc<[String]>,
+    line: fn(&State, &Theme, &str) -> El,
+) -> El {
+    let lines = ids.iter().enumerate().map(|(at, id)| {
+        let line = line(s, t, id).mt(if at > 0 { 8.0 } else { 0.0 });
+        movable(s, t, line, id, ids)
+    });
+    body.child(section_title(t, title)).children(lines)
+}
+
 pub fn list(s: &State, t: &Theme) -> El {
     let keys: Rc<[String]> = s.sources.groups.iter().map(Group::key).collect();
     let groups = s.sources.groups.iter().enumerate().map(|(at, group)| {
@@ -298,20 +307,8 @@ pub fn list(s: &State, t: &Theme) -> El {
         let body = col().w(ROOM).key(key.clone());
         let body = match group {
             Group::Account { account, .. } => account_group(s, t, body, &key, account, &ids),
-            Group::People(_) => {
-                body.child(section_title(t, "People"))
-                    .children(ids.iter().enumerate().map(|(at, id)| {
-                        let person = person(s, t, id).mt(if at > 0 { 8.0 } else { 0.0 });
-                        movable(s, t, person, id, &ids)
-                    }))
-            }
-            Group::Feeds(_) => {
-                body.child(section_title(t, "From a link"))
-                    .children(ids.iter().enumerate().map(|(at, id)| {
-                        let feed = feed(s, t, id).mt(if at > 0 { 8.0 } else { 0.0 });
-                        movable(s, t, feed, id, &ids)
-                    }))
-            }
+            Group::People(_) => section(s, t, body, "People", &ids, person),
+            Group::Feeds(_) => section(s, t, body, "From a link", &ids, feed),
         };
         movable(s, t, body, &key, &keys).mt(if at > 0 { 8.0 } else { 0.0 })
     });
@@ -341,10 +338,10 @@ fn notices(s: &State, t: &Theme) -> Vec<El> {
         let key = issue.map_or_else(|| error.source_id.clone(), |issue| issue.to_string());
         let style = t.lined(12.0, 400.0, 16.0);
         let width = ROOM - 16.0 - 2.0 * 9.0;
-        let message = flow(t, &error.message, style, t.text, width, |line, _| line);
+        let message = flow(t, &error.message, style, t.text, width);
         let dismiss = issue.map(|issue| {
-            pressable(t, format!("dismiss-{issue}"), "Dismiss", move |s, tx| {
-                s.dismiss_issue(issue, tx);
+            pressable(t, format!("dismiss-{issue}"), "Dismiss", move |s, _| {
+                s.dismiss_issue(issue);
             })
             .mt(4.0)
             .child(crate::kit::underlined(
@@ -447,8 +444,8 @@ fn account_group(
                 t,
                 format!("reconnect-{key}"),
                 format!("Reconnect {email}"),
-                move |s, tx| {
-                    s.sign_in_again(&again, tx);
+                move |s, _| {
+                    s.sign_in_again(&again);
                 },
             )
             .child(warning(t, &message)),
@@ -472,7 +469,7 @@ fn account_group(
         .pr(if folded { STEP } else { 0.0 })
         .items_baseline()
         .justify_between()
-        .child(cut_text(email, bold, t.text, room, |words, _| words))
+        .child(cut_text(email, bold, t.text, room))
         .child(words(t, provider, 11.0, 400.0, t.text_3));
     let into = ids
         .iter()
@@ -658,7 +655,6 @@ fn calendar_row(s: &State, t: &Theme, choice: &Choice) -> El {
         t.font(13.0, 400.0),
         t.text,
         ROOM - 26.0 - 12.0 - 22.0,
-        |words, _| words,
     ));
     let menu = move |s: &mut State, at: PointerEvent, _: &mut Tx| {
         let row = [at.window_x - at.x, at.window_y - at.y, at.w, at.h];

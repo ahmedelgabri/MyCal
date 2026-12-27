@@ -5,7 +5,7 @@ use std::rc::Rc;
 use rune::{Cursor, El, HasPopup, Icon, Key, KeyEvent, Tx, el, icon, row, text};
 
 use crate::icons;
-use crate::kit::{Origin, appearing, from_here, raised, words};
+use crate::kit::{Origin, appearing, from_here, key_cap, key_cap_width, raised, wide, words};
 use crate::state::State;
 use crate::theme::{Theme, css, pixel};
 
@@ -327,25 +327,6 @@ impl State {
     }
 }
 
-pub fn wide(t: &Theme, content: &str, size: f32, weight: f32) -> f32 {
-    rune::text::measure(content, &[], t.font(size, weight), None).0
-}
-
-/// The width of a key as `chip` draws it.
-fn chip_width(t: &Theme, keys: &str) -> f32 {
-    (wide(t, keys, 11.0, 500.0) + 8.0).max(20.0)
-}
-
-/// A key of the keyboard.
-pub fn chip(t: &Theme, keys: &str) -> El {
-    row()
-        .size(chip_width(t, keys), 20.0)
-        .center()
-        .radius(t.r_s)
-        .fill(t.field)
-        .child(words(t, keys, 11.0, 500.0, t.text_2))
-}
-
 const fn heading_height() -> f32 {
     8.0 + css(11.5 * 1.4)
 }
@@ -353,17 +334,17 @@ const fn heading_height() -> f32 {
 fn size_of(t: &Theme, rows: &[Row]) -> (f32, f32) {
     let width = rows.iter().map(|row| match row {
         Row::Line => 0.0,
-        Row::Heading(label) => wide(t, label, 11.5, 400.0),
+        Row::Heading(label) => wide(label, t.font(11.5, 400.0)),
         Row::Item(item) => {
             let after = if matches!(item.leads, Leads::List(_)) || item.checked {
                 22.0
             } else if item.keys.is_empty() {
                 0.0
             } else {
-                8.0 + chip_width(t, &item.keys)
+                8.0 + key_cap_width(t, &item.keys)
             };
             let before = if item.sign.is_some() { 22.0 } else { 0.0 };
-            before + wide(t, &item.label, t.control_text, 400.0) + after
+            before + wide(&item.label, t.font(t.control_text, 400.0)) + after
         }
     });
     let width = width.fold(0.0, f32::max) + 16.0 + 2.0 * PADDING;
@@ -468,7 +449,7 @@ fn drawn(t: &Theme, item: &Item, at: usize, lit: bool, inner: bool) -> El {
         line = line.child(icon(&icons::PICKED, 14.0).color(t.accent));
     }
     if !item.keys.is_empty() {
-        line = line.child(chip(t, &item.keys));
+        line = line.child(key_cap(t, &item.keys));
     }
     if item.enabled {
         line

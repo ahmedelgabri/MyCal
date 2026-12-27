@@ -254,16 +254,11 @@ fn number(s: &State, t: &Theme, m: &Measures, day: NaiveDate, today: bool) -> El
             .child(label);
     }
     let (size, weight) = t.month_day;
-    let style = TextStyle {
+    let style = t.snug(TextStyle {
         weight,
         features: "",
         ..t.display(size)
-    };
-    let (ascent, descent) = t.letters(&style);
-    let style = TextStyle {
-        line_height: ascent + descent,
-        ..style
-    };
+    });
     let color = if day.month() == s.grid.focus().month() {
         t.text_2
     } else {

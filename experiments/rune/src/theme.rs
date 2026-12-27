@@ -5,6 +5,7 @@ use rune::tok::{Family, TextStyle};
 use rune::{Color, OpticalSize, SelectionStyle, Shadow, TextSubstitutions};
 use rune::{Curve, Easing};
 
+use crate::kit::shadow;
 use crate::prefs::ThemeName;
 
 pub const FALLBACK_COLOR: &str = "#8e8e93";
@@ -513,32 +514,27 @@ impl Theme {
         (pixel(ascent * style.size), pixel(descent * style.size))
     }
 
+    /// The style without room around its letters, as `line-height: normal` in Chromium.
+    pub fn snug(&self, style: TextStyle) -> TextStyle {
+        let (ascent, descent) = self.letters(&style);
+        TextStyle {
+            line_height: ascent + descent,
+            ..style
+        }
+    }
+
     /// The style without room around its letters, and how far down in a box of `height` it starts so
     /// that its capitals stand in the middle, as `text-box: trim-both cap alphabetic` does.
     pub fn capped(&self, style: TextStyle, height: f32) -> (TextStyle, f32) {
         let cap = self.metrics_of(&style).2;
-        let (ascent, descent) = self.letters(&style);
         let baseline = (height + cap * style.size) / 2.0;
-        (
-            TextStyle {
-                line_height: ascent + descent,
-                ..style
-            },
-            baseline - ascent,
-        )
+        (self.snug(style), baseline - self.letters(&style).0)
     }
 
     /// The shadows of something that lies over the window.
     pub fn shadows(&self) -> Vec<Shadow> {
         let pick = |light: u32, night: u32| Color::srgba(if self.dark { night } else { light });
-        let shadow = |y, blur, spread, color: Color| Shadow {
-            x: 0.0,
-            y,
-            blur,
-            spread,
-            color,
-            inset: false,
-        };
+        let shadow = |y, blur, spread, color| shadow(y, blur, spread, color, false);
         let all = match self.name {
             ThemeName::Classic => [
                 shadow(0.0, 0.0, 1.0, pick(0x0f0f0f0d, 0xffffff14)),
@@ -573,22 +569,8 @@ impl Theme {
         }
         let color = Color::srgba(if self.dark { 0x000000cc } else { 0x3a2a6e59 });
         vec![
-            Shadow {
-                x: 0.0,
-                y: 0.0,
-                blur: 0.0,
-                spread: 1.0,
-                color: self.line,
-                inset: false,
-            },
-            Shadow {
-                x: 0.0,
-                y: 12.0,
-                blur: 32.0,
-                spread: -18.0,
-                color,
-                inset: false,
-            },
+            shadow(0.0, 0.0, 1.0, self.line, false),
+            shadow(12.0, 32.0, -18.0, color, false),
         ]
     }
 

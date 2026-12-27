@@ -7,6 +7,7 @@ use rune::{Cursor, El, LiveRegion, ScrollSpec, Tx, col, el, row, text};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::accounts::counted;
 use crate::ask::Ask;
 use crate::dates;
 use crate::editing::Fields;
@@ -104,16 +105,12 @@ impl Blocking {
 
 /// The words on the button: what it will do.
 fn action(changes: &[Change]) -> String {
-    let count = |many: usize, what: &str| {
-        let more = if many == 1 { "" } else { "s" };
-        format!("{many} {what}{more}")
-    };
     if changes.is_empty() {
         "Block time".into()
     } else if changes.iter().all(|change| change.from.is_none()) {
-        format!("Block on {}", count(changes.len(), "calendar"))
+        format!("Block on {}", counted(changes.len(), "calendar"))
     } else if changes.iter().all(|change| change.to.is_none()) {
-        format!("Remove {}", count(changes.len(), "block"))
+        format!("Remove {}", counted(changes.len(), "block"))
     } else {
         "Save changes".into()
     }
@@ -131,8 +128,8 @@ type Left = Arc<Mutex<(usize, Vec<String>)>>;
 
 impl State {
     /// Asks where to block the time of an event.
-    pub fn block_event(&mut self, event: &Event, tx: &mut Tx) {
-        self.close_details(tx);
+    pub fn block_event(&mut self, event: &Event) {
+        self.close_details();
         let calendars = self.block_targets(event).into_iter().cloned().collect();
         let blocks = event.blocks.iter();
         let blocked: Modes = blocks
@@ -233,17 +230,14 @@ impl State {
 fn preview(t: &Theme, name: &str, (event, mode): (&Event, Mode), time: &str, width: f32) -> El {
     let style = t.lined(12.0, 400.0, 16.0);
     let inside = width - 20.0;
-    let line = |content: &str| kit::flow(t, content, style, t.text_2, inside, |words, _| words);
+    let line = |content: &str| kit::flow(t, content, style, t.text_2, inside);
     let title = if mode == Mode::Details {
         &event.title
     } else {
         "Busy"
     };
     let bold = t.lined(12.0, 600.0, 16.0);
-    let mut lines = vec![
-        kit::flow(t, title, bold, t.text, inside, |words, _| words),
-        line(time),
-    ];
+    let mut lines = vec![kit::flow(t, title, bold, t.text, inside), line(time)];
     if mode == Mode::Details {
         let more = [&event.location, &event.description];
         let more = more
@@ -303,7 +297,7 @@ fn line(t: &Theme, blocking: &Blocking, choice: &Choice, time: &str, width: f32)
     });
     let room = inside - taken - CHECK - GAP - if had.is_some() { 96.0 } else { 0.0 };
     let style = t.font(t.control_text, 400.0);
-    let name = cut_text(&choice.title, style, t.text, room, |words, _| words);
+    let name = cut_text(&choice.title, style, t.text, room);
     let key = format!("block-{id}");
     let label = kit::pressable(t, key.clone(), choice.title.as_str(), move |s, _| {
         if let Some(blocking) = self::blocking(s) {
@@ -370,17 +364,14 @@ fn group_name(t: &Theme, name: &str, detail: &str, width: f32) -> El {
 pub fn view(s: &State, t: &Theme, blocking: &Blocking, key: &str) -> Vec<El> {
     let event = &blocking.event;
     let use_24_hour = s.prefs.settings.use_24_hour;
-    let time = match (dates::local(&event.start), dates::local(&event.end)) {
-        (Some(start), Some(end)) => dates::event_time(start, end, event.all_day, use_24_hour),
-        _ => String::new(),
-    };
+    let time = dates::span_text((&event.start, &event.end), event.all_day, use_24_hour);
     let title = format!("Block “{}”", event.title);
     let sheet = Sheet {
         about: &time,
         keeps: true,
         ..Sheet::new(key, &title, WIDTH)
     };
-    let width = WIDTH.min(s.window.0 - 32.0) - 32.0;
+    let width = sheet.inside(s);
     let heading = words(t, "Destination calendars", t.control_text, 500.0, t.text);
     let mut lines = vec![heading.mb(6.0).role("heading")];
     let mut group = None;

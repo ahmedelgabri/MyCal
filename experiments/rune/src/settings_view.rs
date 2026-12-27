@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use chrono::NaiveTime;
-use rune::{El, Key, KeyEvent, ScrollSpec, Shadow, TextDecoration, Tx, col, el, icon, row, text};
+use rune::{El, Key, KeyEvent, ScrollSpec, TextDecoration, Tx, col, el, icon, row, text};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -237,7 +237,7 @@ impl State {
     /// Changes a setting that is on or off. Two of them need an answer from macOS or the disk first.
     pub fn turn(&mut self, toggle: &'static Toggle, on: bool, tx: &mut Tx) {
         if std::ptr::eq(toggle, &raw const list::CHECK_FOR_UPDATES) {
-            self.check_for_updates(on, tx);
+            self.check_for_updates(on);
         } else if std::ptr::eq(toggle, &raw const list::REAL_SUN) {
             self.turn_real_sun(on, tx, |s, refused, _| {
                 if let Some(opened) = s.opened() {
@@ -346,14 +346,9 @@ impl State {
     }
 
     pub fn copy_debug_info(&self) {
-        self.ask(
-            "copyDebugInfo",
-            [],
-            |s, copied: Result<Value, String>, tx| match copied {
-                Ok(_) => s.say_copied(DEBUG_INFO.into(), tx),
-                Err(message) => s.fail(message, tx),
-            },
-        );
+        self.ask_or_tell("copyDebugInfo", [], |s, _: Value, tx| {
+            s.say_copied(DEBUG_INFO.into(), tx);
+        });
     }
 
     /// What MyCal reads: each account, and each calendar from a link.
@@ -480,21 +475,8 @@ fn sections(s: &State, t: &Theme, open: Section, height: f32) -> El {
         .child(icon(sign, 16.0).color(ink))
         .child(words(t, name, t.control_text, weight, ink));
         if on {
-            let around = Shadow {
-                x: 0.0,
-                y: 0.0,
-                blur: 0.0,
-                spread: 1.0,
-                color: t.line,
-                inset: false,
-            };
-            let under = Shadow {
-                y: 1.0,
-                blur: 2.0,
-                spread: 0.0,
-                color: rune::Color::srgba(0x0000000f),
-                ..around
-            };
+            let around = kit::shadow(0.0, 0.0, 1.0, t.line, false);
+            let under = kit::shadow(1.0, 2.0, 0.0, rune::Color::srgba(0x0000000f), false);
             kit::shadowed(tab.fill(t.surface), vec![around, under])
         } else {
             tab.hover(t.hover)
@@ -943,7 +925,7 @@ fn command_line(t: &Theme, opened: &Opened, found: &CommandLine, width: f32) -> 
         let hint = match (&opened.failure, found.state) {
             (Some(failure), _) => {
                 let style = t.lined(12.0, 400.0, 16.0);
-                flow(t, failure, style, t.bad, room, |line, _| line)
+                flow(t, failure, style, t.bad, room)
             }
             (None, Installed::None) => {
                 let about = format!(
@@ -1011,7 +993,7 @@ pub fn view(s: &State, t: &Theme, opened: &Opened, key: &str) -> Vec<El> {
         padding: (0.0, 0.0, 0.0),
         ..Sheet::new(key, "Settings", WIDTH)
     };
-    let (width, height) = (WIDTH.min(s.window.0 - 32.0), HEIGHT.min(s.window.1 - 32.0));
+    let (width, height) = (sheet.width_in(s), HEIGHT.min(s.window.1 - kit::MARGIN));
     let room = width - LIST;
     let groups =
         col()

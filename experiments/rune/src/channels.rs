@@ -74,39 +74,25 @@ impl State {
 
     /// Shows the file that MyCal was opened with.
     pub fn take_import_file(&self) {
-        self.ask(
-            "takeImportFile",
-            [],
-            |s, file: Result<Option<ImportFile>, String>, tx| match file {
-                Ok(Some(file)) => s.import_file(file, None, tx),
-                Ok(None) => {}
-                Err(message) => s.fail(message, tx),
-            },
-        );
+        self.ask_or_tell("takeImportFile", [], |s, file: Option<ImportFile>, tx| {
+            if let Some(file) = file {
+                s.import_file(file, None, tx);
+            }
+        });
     }
 
     /// Shows the event of a notification that was clicked, or of a link opened in another app.
     pub fn show_asked_event(&self) {
-        self.ask(
-            "takeEventToShow",
-            [],
-            |s, event: Result<Option<Event>, String>, tx| {
-                match event {
-                    Ok(Some(event)) => s.show_event(event, tx),
-                    Ok(None) => {}
-                    Err(message) => return s.fail(message, tx),
+        self.ask_or_tell("takeEventToShow", [], |s, event: Option<Event>, tx| {
+            if let Some(event) = event {
+                s.show_event(event, tx);
+            }
+            s.ask_or_tell("takeOpenedLink", [], |s, link: Option<String>, tx| {
+                if let Some(link) = link {
+                    s.show_linked_event(&link, tx);
                 }
-                s.ask(
-                    "takeOpenedLink",
-                    [],
-                    |s, link: Result<Option<String>, String>, tx| match link {
-                        Ok(Some(link)) => s.show_linked_event(&link, tx),
-                        Ok(None) => {}
-                        Err(message) => s.fail(message, tx),
-                    },
-                );
-            },
-        );
+            });
+        });
     }
 
     fn show_linked_event(&mut self, link: &str, tx: &mut Tx) {
@@ -116,24 +102,16 @@ impl State {
             return;
         };
         let span = [day, dates::add(day, 1)].map(|day| dates::wire(dates::midnight(day)).into());
-        self.ask(
-            "events",
-            span,
-            move |s, found: Result<Events, String>, tx| {
-                let events = match found {
-                    Ok(found) => found.events,
-                    Err(message) => return s.fail(message, tx),
-                };
-                let same = |event: &&Event| event.source_id == link.source && event.id == link.id;
-                let exact = events.iter().find(|e| same(e) && e.start == link.start);
-                if let Some(event) = exact.or_else(|| events.iter().find(same)) {
-                    s.show_event(event.clone(), tx);
-                } else {
-                    s.go_to(day, tx);
-                    s.toast("MyCal could not find the event of this link.", tx);
-                }
-            },
-        );
+        self.ask_or_tell("events", span, move |s, Events { events, .. }, tx| {
+            let same = |event: &&Event| event.source_id == link.source && event.id == link.id;
+            let exact = events.iter().find(|e| same(e) && e.start == link.start);
+            if let Some(event) = exact.or_else(|| events.iter().find(same)) {
+                s.show_event(event.clone(), tx);
+            } else {
+                s.go_to(day, tx);
+                s.toast("MyCal could not find the event of this link.", tx);
+            }
+        });
     }
 
     fn set_sync(&mut self, status: SyncStatus, tx: &mut Tx) {

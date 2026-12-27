@@ -332,7 +332,7 @@ impl Grid {
             .into_iter()
             .filter_map(|stack| {
                 let event = stack.top;
-                let (start, end) = (dates::local(&event.start)?, dates::local(&event.end)?);
+                let (start, end) = dates::span(&event.start, &event.end)?;
                 let whole = event.all_day
                     || event.working_location.is_some()
                     || end - start >= Duration::days(1);

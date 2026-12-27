@@ -11,7 +11,7 @@ use crate::ask::Ask;
 use crate::form::When;
 use crate::grid::View;
 use crate::keys::{self, Action, SHORTCUTS};
-use crate::kit::{self, Place, Sheet, cut_text, key_cap, key_cap_width, wide, words};
+use crate::kit::{self, Place, Sheet, cut_text, key_cap, key_cap_width, label_lines, wide, words};
 use crate::menu::Act;
 use crate::model::{Contact, Event};
 use crate::search::{self, Hit};
@@ -182,7 +182,7 @@ fn matching_events(events: &[Event], typed: &str, now: NaiveDateTime) -> Vec<Eve
         .iter()
         .filter_map(|event| {
             let rank = mycal::backend::rank(typed, &event.title, &details(event))?;
-            let (start, end) = (dates::local(&event.start)?, dates::local(&event.end)?);
+            let (start, end) = dates::span(&event.start, &event.end)?;
             let past = end <= now;
             let from = (start - now).num_seconds();
             Some(((rank, past, if past { -from } else { from }), event))
@@ -511,10 +511,8 @@ fn person_item(address: &str, name: Option<&str>) -> Item {
 }
 
 fn event_item(s: &State, event: &Event) -> Item {
-    let time = dates::local(&event.start).zip(dates::local(&event.end));
-    let time = time.map(|(start, end)| {
-        dates::event_time(start, end, event.all_day, s.prefs.settings.use_24_hour)
-    });
+    let span = (event.start.as_str(), event.end.as_str());
+    let time = dates::span_text(span, event.all_day, s.prefs.settings.use_24_hour);
     let title = if event.title.is_empty() {
         "(no title)"
     } else {
@@ -525,7 +523,7 @@ fn event_item(s: &State, event: &Event) -> Item {
     Item {
         id: event.occurrence(),
         sign: Some(Sign::Dot(parse(color))),
-        ..Item::new("Events", title, &icons::CALENDAR, show).noted(time.unwrap_or_default())
+        ..Item::new("Events", title, &icons::CALENDAR, show).noted(time)
     }
 }
 
@@ -615,7 +613,7 @@ fn line(t: &Theme, item: &Item, width: f32) -> Hit {
         after.push(note.nowrap());
     }
     let style = t.font(t.control_text, 400.0);
-    let label = cut_text(&item.label, style, t.text, room, |words, _| words);
+    let label = cut_text(&item.label, style, t.text, room);
     let high = if item.keys.is_empty() { 16.0 } else { 20.0_f32 };
     Hit {
         group: (!item.group.is_empty()).then_some(item.group),
@@ -726,14 +724,7 @@ fn nothing(t: &Theme, typed: &str, stepped: bool, google: bool, width: f32) -> E
     let room = width - 48.0;
     let line = |content: &str, weight, color| {
         let long = wide(content, style(weight)).min(room);
-        kit::flow(
-            t,
-            content,
-            style(weight),
-            color,
-            css(long) + 0.02,
-            |line, _| line.selectable(false),
-        )
+        label_lines(t, content, style(weight), color, css(long) + 0.02)
     };
     let more = (!stepped).then(|| {
         let content = if google {
@@ -758,7 +749,7 @@ pub fn view(s: &State, t: &Theme, open: &Palette, key: &str) -> Vec<El> {
         padding: (0.0, 0.0, 0.0),
         ..Sheet::new(key, "Command menu", WIDTH)
     };
-    let width = WIDTH.min(s.window.0 - 32.0);
+    let width = sheet.width_in(s);
     let stepped = open.step.is_some();
     let (items, waits) = palette_items(s);
     let active = items.len().checked_sub(1).map(|last| open.active.min(last));

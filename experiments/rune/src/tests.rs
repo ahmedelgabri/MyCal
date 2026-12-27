@@ -301,7 +301,7 @@ fn a_block_that_shows_something_else_is_made_before_the_old_one_goes() {
     let blocks = json!([{ "sourceId": "google:lena/home", "id": "old", "mode": "busy" }]);
     let mut window = Window::new(&json!([event("Dentist", 12, &json!({ "blocks": blocks }))]));
     let dentist = window.rt.state.grid.events[0].clone();
-    window.rt.update(move |s, tx| s.block_event(&dentist, tx));
+    window.rt.update(move |s, _| s.block_event(&dentist));
     window.draw();
     window.click("block-mode-google:lena/home-Details");
     window.click("Save changes");
@@ -357,6 +357,33 @@ impl Window {
         assert!(window.shows("popup"));
         window
     }
+}
+
+#[test]
+fn an_arrow_that_is_held_down_counts_on_until_it_is_let_go() {
+    let mut window = Window::new(&json!([]));
+    window.click("new-event");
+    window.rt.update(|s, _| {
+        crate::form::draft(s).unwrap().form.repeat = crate::editing::Repeat::Custom;
+    });
+    window.draw();
+    let every = |window: &mut Window| {
+        let draft = crate::form::draft(&mut window.rt.state).unwrap();
+        draft.form.every.text.parse::<u32>().unwrap()
+    };
+    window.click("form-every");
+    let (x, y) = window.place("form-every-up").unwrap();
+    window.rt.pointer_move(x, y);
+    window.rt.pointer_down(x, y);
+    window.wait(0.3);
+    assert_eq!(every(&mut window), 2);
+    window.wait(0.6);
+    let held = every(&mut window);
+    assert!((4..=8).contains(&held), "{held}");
+    window.rt.pointer_up(x, y);
+    window.draw();
+    window.wait(0.5);
+    assert_eq!(every(&mut window), held);
 }
 
 #[test]

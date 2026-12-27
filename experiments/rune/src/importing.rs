@@ -1,7 +1,7 @@
 //! Copies the events of a file to a calendar, after showing what is in it. As
 //! `src/renderer/kit/forms/ImportForm.tsx`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use chrono::{Datelike, NaiveDate};
 use rune::tok::TextStyle;
@@ -42,16 +42,21 @@ impl Import {
     /// The events that the calendar has already. A copy keeps the file's UID in most calendars, but not
     /// in all, so the same title at the same time counts too.
     fn there(&self) -> BTreeSet<&str> {
-        let same = |event: &FileEvent, other: &Event| {
-            other.source_id == self.source
-                && (other.uid.as_ref() == Some(&event.uid)
-                    || (other.title == event.title
-                        && other.all_day == event.all_day
-                        && dates::local(&other.start) == dates::local(&event.start)))
+        let known = || {
+            self.known
+                .iter()
+                .filter(|other| other.source_id == self.source)
         };
+        let uids: HashSet<_> = known().filter_map(|other| other.uid.as_ref()).collect();
+        let times: HashSet<_> = known()
+            .map(|other| (&other.title, other.all_day, dates::local(&other.start)))
+            .collect();
         let events = self.file.events.iter().map(|event| &event.shown);
         events
-            .filter(|event| self.known.iter().any(|other| same(event, other)))
+            .filter(|event| {
+                uids.contains(&event.uid)
+                    || times.contains(&(&event.title, event.all_day, dates::local(&event.start)))
+            })
             .map(|event| event.uid.as_str())
             .collect()
     }
@@ -76,16 +81,12 @@ impl State {
     /// Asks for a file and shows it. `source` is the calendar picked at first; without it, the first one
     /// that can be written to.
     pub fn choose_import(&mut self, source: Option<String>) {
-        self.ask(
-            "chooseImportFile",
-            [],
-            move |s, file: Result<Option<ImportFile>, String>, tx| match file {
-                Ok(Some(file)) => s.import_file(file, source, tx),
-                // The user picked none.
-                Ok(None) => {}
-                Err(message) => s.toast(message, tx),
-            },
-        );
+        self.ask_or_tell("chooseImportFile", [], |s, file: Option<ImportFile>, tx| {
+            // The user can also pick none.
+            if let Some(file) = file {
+                s.import_file(file, source, tx);
+            }
+        });
     }
 
     pub fn import_file(&mut self, file: ImportFile, source: Option<String>, tx: &mut Tx) {
@@ -128,32 +129,24 @@ impl State {
         };
         let args = [import.source.as_str().into(), events.into(), again.into()];
         self.toast(format!("Importing {}…", counted(chosen.len(), "event")), tx);
-        self.ask(
-            "importEvents",
-            args,
-            move |s, result: Result<ImportResult, String>, tx| {
-                let result = match result {
-                    Ok(result) => result,
-                    Err(message) => return s.toast(message, tx),
-                };
-                let done = format!("Imported {}.", counted(result.imported, "event"));
-                s.toast(
-                    match result.failed.first() {
-                        Some(failure) => format!(
-                            "{done} {} could not be imported: {}: {}",
-                            result.failed.len(),
-                            failure.title,
-                            failure.message
-                        ),
-                        None => done,
-                    },
-                    tx,
-                );
-                if let Some(first) = first.filter(|_| result.imported > 0) {
-                    s.go_to(first.date(), tx);
-                }
-            },
-        );
+        self.ask_or_tell("importEvents", args, move |s, result: ImportResult, tx| {
+            let done = format!("Imported {}.", counted(result.imported, "event"));
+            s.toast(
+                match result.failed.first() {
+                    Some(failure) => format!(
+                        "{done} {} could not be imported: {}: {}",
+                        result.failed.len(),
+                        failure.title,
+                        failure.message
+                    ),
+                    None => done,
+                },
+                tx,
+            );
+            if let Some(first) = first.filter(|_| result.imported > 0) {
+                s.go_to(first.date(), tx);
+            }
+        });
     }
 }
 
@@ -260,7 +253,7 @@ fn span(t: &Theme, event: &FileEvent, series: &Series, width: f32) -> El {
 
 /// The first lines of a text, with "…" after the last one that shows when there are more.
 fn clamped(t: &Theme, content: &str, style: TextStyle, color: Color, width: f32) -> El {
-    let shown = |content: &str| flow(t, content, style, color, width, |line, _| line);
+    let shown = |content: &str| flow(t, content, style, color, width);
     let lines = rune::text::measure_lines_with(
         content,
         style,
@@ -272,7 +265,7 @@ fn clamped(t: &Theme, content: &str, style: TextStyle, color: Color, width: f32)
     }
     let last = lines[LINES_AT_MOST - 1].0.clone();
     let line = format!("{}…", content[last.clone()].trim_end());
-    let line = cut_text(&line, style, color, width, |words, _| words);
+    let line = cut_text(&line, style, color, width);
     let before = content[..last.start].trim_end_matches('\n');
     // Blank lines before it stay.
     let blank = content[..last.start].len() - before.len();
@@ -284,21 +277,11 @@ fn clamped(t: &Theme, content: &str, style: TextStyle, color: Color, width: f32)
 fn card(s: &State, t: &Theme, event: &FileEvent, color: Color, width: f32) -> El {
     let inside = width - 16.0;
     let style = t.font(t.control_text, 400.0);
-    let line = |content: &str, color| flow(t, content, style, color, inside, |line, _| line);
+    let line = |content: &str, color| flow(t, content, style, color, inside);
     let use_24_hour = s.prefs.settings.use_24_hour;
-    let when = dates::local(&event.start).zip(dates::local(&event.end));
-    let when = when.map(|(start, end)| dates::event_time(start, end, event.all_day, use_24_hour));
-    let title = flow(
-        t,
-        &event.title,
-        t.lined(16.0, 500.0, 24.0),
-        t.text,
-        inside,
-        |line, _| line,
-    );
-    let head = col()
-        .child(title)
-        .child(line(&when.unwrap_or_default(), t.text_2));
+    let when = dates::span_text((&event.start, &event.end), event.all_day, use_24_hour);
+    let title = flow(t, &event.title, t.lined(16.0, 500.0, 24.0), t.text, inside);
+    let head = col().child(title).child(line(&when, t.text_2));
     let series = event.series.as_ref().map(|series| {
         let count = series.count.map_or_else(|| "no end".into(), times);
         let how = format!("↻ {} · {count}", repeats(series.rule.as_ref()));
@@ -310,8 +293,7 @@ fn card(s: &State, t: &Theme, event: &FileEvent, color: Color, width: f32) -> El
     });
     let place = event.location.as_ref();
     let about = event.description.as_ref();
-    let guests = if event.guests == 1 { "guest" } else { "guests" };
-    let guests = format!("{} {guests} (not copied)", event.guests);
+    let guests = format!("{} (not copied)", counted(event.guests as usize, "guest"));
     let people: Vec<_> = event
         .organizer
         .iter()
@@ -336,10 +318,10 @@ fn card(s: &State, t: &Theme, event: &FileEvent, color: Color, width: f32) -> El
 fn line(s: &State, t: &Theme, event: &FileEvent, there: bool, width: f32) -> El {
     let style = t.font(t.control_text, 400.0);
     let cell = |content: &str, color, width| {
-        let words = flow(t, content, style, color, width, |line, _| line);
+        let words = flow(t, content, style, color, width);
         el().w(width).child(words)
     };
-    let when = dates::local(&event.start).zip(dates::local(&event.end));
+    let when = dates::span(&event.start, &event.end);
     let time = match when {
         Some((start, end)) if !event.all_day => {
             dates::range(start, end, s.prefs.settings.use_24_hour)
@@ -349,7 +331,7 @@ fn line(s: &State, t: &Theme, event: &FileEvent, there: bool, width: f32) -> El 
     let note = there.then_some("already there");
     let noted = note.map_or(0.0, |note| 8.0 + css(wide(note, style)));
     let room = width - 24.0 - DAY - TIME - 24.0;
-    let title = cut_text(&event.title, style, t.text, room - noted, |words, _| words);
+    let title = cut_text(&event.title, style, t.text, room - noted);
     let title = row()
         .w(room)
         .justify_between()
@@ -416,9 +398,9 @@ pub fn view(s: &State, t: &Theme, import: &Import, key: &str) -> Vec<El> {
         keeps: true,
         ..Sheet::new(key, if one { "Add event" } else { "Import events" }, WIDTH)
     };
-    let width = sheet.width.min(s.window.0 - 32.0) - 32.0;
+    let width = sheet.inside(s);
     let style = t.font(t.control_text, 400.0);
-    let paragraph = |content: &str, color| flow(t, content, style, color, width, |line, _| line);
+    let paragraph = |content: &str, color| flow(t, content, style, color, width);
     let calendars: Vec<_> = s.sources.writable().collect();
     let at = calendars
         .iter()
@@ -434,7 +416,7 @@ pub fn view(s: &State, t: &Theme, import: &Import, key: &str) -> Vec<El> {
         let starts =
             starts.map(|(first, last)| days(day_of(&first.shown.start), day_of(&last.shown.start)));
         let about = format!("{} events · {}", events.len(), starts.unwrap_or_default());
-        let name = flow(t, &import.file.name, bold, t.text, width, |line, _| line);
+        let name = flow(t, &import.file.name, bold, t.text, width);
         content.push(col().child(name).child(paragraph(&about, t.text_2)));
         content.push(list(s, t, import, &there, width));
     }

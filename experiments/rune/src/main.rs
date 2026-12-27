@@ -235,7 +235,7 @@ pub fn scrolled(s: &mut State, at: ScrollPos, tx: &mut Tx) {
     let sideways = s.scrolled[0] != at.offset[0];
     s.scrolled = at.offset;
     if s.details.is_some() {
-        s.close_details(tx);
+        s.close_details();
     }
     let column = match s.grid.view {
         View::Month => {
@@ -275,7 +275,7 @@ pub fn scrolled(s: &mut State, at: ScrollPos, tx: &mut Tx) {
 fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.key == Key::Escape {
         if s.details.is_some() {
-            s.close_details(tx);
+            s.close_details();
             return true;
         }
         if s.more.take().is_some() {
@@ -303,7 +303,7 @@ impl State {
             Action::WeekView => self.show_view(View::Week, tx),
             Action::MonthView => self.show_view(View::Month, tx),
             Action::YearView => self.show_view(View::Year, tx),
-            Action::DeleteEvent => return self.delete_open(tx),
+            Action::DeleteEvent => return self.delete_open(),
             Action::CommandMenu => self.open_commands(),
             Action::Settings => self.open_settings(Start::at(Section::General), tx),
             Action::ToggleSidebar => self.toggle_sidebar(),

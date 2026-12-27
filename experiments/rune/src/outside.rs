@@ -3,7 +3,6 @@
 
 use std::collections::BTreeSet;
 
-use rune::Tx;
 use serde_json::json;
 
 use crate::ask::Ask;
@@ -58,7 +57,7 @@ impl State {
 
     /// Turns the automatic updates on or off. The menu bar can go on with the checks after the window is
     /// closed, so the choice shows only once it is kept.
-    pub fn check_for_updates(&mut self, on: bool, _: &mut Tx) {
+    pub fn check_for_updates(&mut self, on: bool) {
         self.ask(
             "setAutomaticUpdates",
             [on.into(), "user".into()],

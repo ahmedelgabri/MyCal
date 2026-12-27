@@ -34,13 +34,22 @@ impl State {
         self.bridge.ask(name, args.into(), Box::new(reader));
     }
 
+    /// `ask`, where a failure is only told to the user.
+    pub fn ask_or_tell<T: DeserializeOwned + Send + 'static>(
+        &self,
+        name: &'static str,
+        args: impl Into<Vec<Value>>,
+        then: impl FnOnce(&mut State, T, &mut Tx) + Send + 'static,
+    ) {
+        self.ask(name, args, |state, answer, tx| match answer {
+            Ok(answer) => then(state, answer, tx),
+            Err(message) => state.toast(message, tx),
+        });
+    }
+
     /// A request that only has something to say when it fails.
     pub fn tell(&self, name: &'static str, args: impl Into<Vec<Value>>) {
-        self.ask(name, args, |state, answer: Result<Value, String>, tx| {
-            if let Err(message) = answer {
-                state.fail(message, tx);
-            }
-        });
+        self.ask_or_tell(name, args, |_, _: Value, _| {});
     }
 }
 

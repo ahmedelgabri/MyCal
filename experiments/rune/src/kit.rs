@@ -145,7 +145,7 @@ pub fn words(t: &Theme, content: impl Into<String>, size: f32, weight: f32, colo
 /// The part of a line that shows in this width, and where "…" stands after it. Chromium leaves the
 /// letters where they are in the whole line; Rune would set the part anew.
 fn cut(content: &str, style: TextStyle, width: f32) -> Option<(usize, f32)> {
-    let wide = |part: &str| rune::text::measure(part, &[], style, None).0;
+    let wide = |part: &str| wide(part, style);
     if wide(content) <= width {
         return None;
     }
@@ -167,8 +167,13 @@ fn cut(content: &str, style: TextStyle, width: f32) -> Option<(usize, f32)> {
     )
 }
 
-/// One line that ends with "…" where the room ends. `dress` gets each piece of it.
-pub fn cut_text(
+/// One line that ends with "…" where the room ends.
+pub fn cut_text(content: &str, style: TextStyle, color: Color, width: f32) -> El {
+    cut_text_with(content, style, color, width, |words, _| words)
+}
+
+/// `cut_text`, where `dress` gets each piece of the line.
+pub fn cut_text_with(
     content: &str,
     style: TextStyle,
     color: Color,
@@ -192,9 +197,20 @@ pub fn cut_text(
 }
 
 /// Text that goes on over as many lines of this width as it needs. Each line is a text of its own:
-/// Chromium rounds the place of every line to a pixel, Rune only that of the first. `dress` gets each
-/// line and the bytes in it.
-pub fn flow(
+/// Chromium rounds the place of every line to a pixel, Rune only that of the first.
+pub fn flow(t: &Theme, content: &str, style: TextStyle, color: Color, width: f32) -> El {
+    flow_with(t, content, style, color, width, |line, _| line)
+}
+
+/// `flow` for the words of a control or a heading, which are not there to be copied.
+pub fn label_lines(t: &Theme, content: &str, style: TextStyle, color: Color, width: f32) -> El {
+    flow_with(t, content, style, color, width, |line, _| {
+        line.selectable(false)
+    })
+}
+
+/// `flow`, where `dress` gets each line and the bytes in it.
+fn flow_with(
     t: &Theme,
     content: &str,
     style: TextStyle,
@@ -257,14 +273,8 @@ fn joined(t: &Theme, parts: &[Part]) -> (String, impl Fn(El, Range<usize>) -> El
 /// Text with links in it, over as many lines as it needs.
 pub fn linked(t: &Theme, parts: &[Part], color: Color, width: f32) -> El {
     let (content, dress) = joined(t, parts);
-    flow(
-        t,
-        &content,
-        t.font(t.control_text, 400.0),
-        color,
-        width,
-        dress,
-    )
+    let style = t.font(t.control_text, 400.0);
+    flow_with(t, &content, style, color, width, dress)
 }
 
 /// Text with links in it on one line, with "…" where the room ends.
@@ -276,7 +286,7 @@ pub fn linked_line(t: &Theme, parts: &[Part], color: Color, width: f32) -> El {
         color
     };
     let style = t.font(t.control_text, 400.0);
-    cut_text(&content, style, color, width, |words, shown| {
+    cut_text_with(&content, style, color, width, |words, shown| {
         // The "…" has no line under it.
         if shown == "…" {
             words
@@ -353,18 +363,22 @@ pub fn written_with(
 
 /// A small note with some words in bold, over as many lines as it needs.
 pub fn noted(t: &Theme, parts: &[(&str, bool)], width: f32) -> El {
-    let parts: Vec<_> = parts
-        .iter()
-        .map(|&(part, bold)| {
-            let (weight, color) = if bold {
-                (600.0, t.text)
-            } else {
-                (400.0, t.text_2)
-            };
-            (part, t.lined(12.0, weight, 16.0), color)
-        })
-        .collect();
+    let style = |weight| t.lined(12.0, weight, 16.0);
+    let parts = emphasized(parts, (style(400.0), t.text_2), (style(600.0), t.text));
     written(&parts, width).0
+}
+
+/// Words of which some are bold, for `written`: how the plain ones look, and how the bold ones do.
+pub fn emphasized<'a>(
+    parts: &[(&'a str, bool)],
+    plain: (TextStyle, Color),
+    strong: (TextStyle, Color),
+) -> Vec<(&'a str, TextStyle, Color)> {
+    let dressed = parts.iter().map(|&(part, bold)| {
+        let (style, color) = if bold { strong } else { plain };
+        (part, style, color)
+    });
+    dressed.collect()
 }
 
 /// A text with a line under all of it.
@@ -409,6 +423,10 @@ pub fn small_button(
     let (base, ink) = plain_button(t, key.into(), label.into(), look, t.control_small, press);
     base.px(8.0)
         .child(words(t, label, t.control_text, 500.0, ink))
+}
+
+pub fn button_width(t: &Theme, label: &str) -> f32 {
+    css(wide(label, t.font(t.control_text, 500.0))) + 20.0
 }
 
 pub fn small_button_width(t: &Theme, label: &str) -> f32 {
@@ -714,11 +732,7 @@ pub fn choices<V: Copy + PartialEq + 'static>(
             mark.fill(t.button)
                 .box_shadow(ring_inside(1.0, t.line_strong))
         };
-        let line = |content, color| {
-            flow(t, content, style, color, width - 24.0, |line, _| {
-                line.selectable(false)
-            })
-        };
+        let line = |content, color| label_lines(t, content, style, color, width - 24.0);
         let lines = col()
             .child(line(label, t.text))
             .children((!hint.is_empty()).then(|| line(hint, t.text_2)));
@@ -816,19 +830,12 @@ pub fn bare_field(
 ) -> El {
     let style = t.font(size, 400.0);
     // Chromium centers the letters of a field, not a line of text.
-    let (ascent, descent) = t.letters(&style);
-    let input = text_input(
-        edit,
-        TextStyle {
-            line_height: ascent + descent,
-            ..style
-        },
-    )
-    .key(key.into())
-    .single_line()
-    .align_y(Align::Center)
-    .label(name)
-    .placeholder(hint, t.text_2);
+    let input = text_input(edit, t.snug(style))
+        .key(key.into())
+        .single_line()
+        .align_y(Align::Center)
+        .label(name)
+        .placeholder(hint, t.text_2);
     inked(t, input)
 }
 
@@ -849,7 +856,7 @@ pub fn text_area(t: &Theme, s: &State, key: &str, name: &str, edit: &TextEdit, h
 /// What is wrong with a field, under it.
 pub fn problem(t: &Theme, message: &str, width: f32) -> El {
     let style = t.font(t.control_text, 400.0);
-    flow(t, message, style, t.bad, width, |line, _| line).role("alert")
+    flow(t, message, style, t.bad, width).role("alert")
 }
 
 pub fn badge(t: &Theme, label: &str) -> El {
@@ -1066,6 +1073,9 @@ pub enum Place {
     Top,
 }
 
+/// The room that a dialog leaves at both sides of the window, or over and under it, together.
+pub const MARGIN: f32 = 32.0;
+
 pub struct Sheet<'a> {
     pub key: &'a str,
     pub title: &'a str,
@@ -1095,6 +1105,16 @@ impl<'a> Sheet<'a> {
             within: false,
         }
     }
+
+    /// How wide the dialog is in this window.
+    pub fn width_in(&self, s: &State) -> f32 {
+        self.width.min(s.window.0 - MARGIN)
+    }
+
+    /// How wide its content is.
+    pub fn inside(&self, s: &State) -> f32 {
+        self.width_in(s) - 2.0 * self.padding.0
+    }
 }
 
 /// The dimmed window and a dialog over it. They come and go each in its own way, and Rune moves only what
@@ -1108,19 +1128,14 @@ pub fn dialog(
 ) -> Vec<El> {
     let size = s.window;
     let (side, over, under) = sheet.padding;
-    let width = sheet.width.min(size.0 - 32.0);
+    let width = sheet.width_in(s);
     let mut body = col().gap(16.0).px(side).pt(over).pb(under);
     if sheet.titled {
         let style = TextStyle {
             line_height: 20.0,
             ..t.display(14.0)
         };
-        let lines = |content, style, color| {
-            let inside = width - 2.0 * side;
-            flow(t, content, style, color, inside, |line, _| {
-                line.selectable(false)
-            })
-        };
+        let lines = |content, style, color| label_lines(t, content, style, color, sheet.inside(s));
         let title = lines(sheet.title, style, t.text).role("heading");
         let mut heading = col().gap(4.0).child(title);
         if !sheet.about.is_empty() {
@@ -1140,7 +1155,7 @@ pub fn dialog(
         .role("dialog")
         .label(sheet.title)
         .w(width)
-        .max_h(size.1 - 32.0 - top)
+        .max_h(size.1 - MARGIN - top)
         .scroll(ScrollSpec::default())
         .modal_tx(!sheet.keeps, close)
         .on_escape(escape);

@@ -7,7 +7,7 @@ use rune::{Color, Cursor, El, Pixels, Shadow, col, el, icon, row, text};
 use crate::dates;
 use crate::grid::Entry;
 use crate::icons;
-use crate::kit::{cut_text, from_here, shadowed};
+use crate::kit::{cut_text, cut_text_with, from_here, shadow, shadowed, wide};
 use crate::model::{Event, Kind, Location, Reply, only_guest_declined};
 use crate::more::More;
 use crate::moving::{Grabbed, SLOP, Time, What};
@@ -161,14 +161,7 @@ fn on_faded(t: &Theme, color: Color, ground: Color) -> Color {
 }
 
 const fn ring(width: f32, color: Color, inset: bool) -> Shadow {
-    Shadow {
-        x: 0.0,
-        y: 0.0,
-        blur: 0.0,
-        spread: width,
-        color,
-        inset,
-    }
+    shadow(0.0, 0.0, width, color, inset)
 }
 
 /// The stripes at the left of an event on more than one calendar. As in MyCal, the stripe of the last
@@ -241,25 +234,14 @@ fn dressed(
     let edge = ring(1.5, ink.color, false);
     if matches!(pose, Pose::Lifted(_)) {
         let dark = darker(ink.color, 0.7);
-        let below = Shadow {
-            y: 14.0,
-            blur: 28.0,
-            ..ring(-8.0, dark, false)
-        };
+        let below = shadow(14.0, 28.0, -8.0, dark, false);
         card = shadowed(card, vec![edge, below]);
     } else if matches!(pose, Pose::Resizing(_)) {
         card = card.box_shadow(edge);
     } else if open {
         card = shadowed(
             card,
-            vec![
-                edge,
-                Shadow {
-                    y: 6.0,
-                    blur: 16.0,
-                    ..ring(-6.0, ink.color.alpha(0.6), false)
-                },
-            ],
+            vec![edge, shadow(6.0, 16.0, -6.0, ink.color.alpha(0.6), false)],
         );
     } else if !copies.is_empty() {
         card = striped_with(card, copies);
@@ -292,14 +274,18 @@ fn dressed(
         )));
     }
     card = card.children(side_bar(t, ink.bar, height));
-    if let Some(color) = mark(event, ink.color) {
-        card = card.child(
-            el().absolute(width - 12.0, 5.0)
-                .size(7.0, 7.0)
-                .radius(3.5)
-                .fill(color),
-        );
-    }
+    finished(card, event, width, mark(event, ink.color))
+}
+
+/// A card of any shape with the dot in its corner, paler while the event waits to be sent.
+fn finished(card: El, event: &Event, width: f32, mark: Option<Color>) -> El {
+    let dot = |color| {
+        el().absolute(width - 12.0, 5.0)
+            .size(7.0, 7.0)
+            .radius(3.5)
+            .fill(color)
+    };
+    let card = card.children(mark.map(dot));
     if event.pending {
         card.saturate(0.35)
     } else {
@@ -400,7 +386,7 @@ fn title(t: &Theme, event: &Event, style: TextStyle, color: Color, room: Room) -
     };
     let words = match room {
         Room::Cut => words().nowrap(),
-        Room::Line(width) => cut_text(&shown, style, color, width - indent, struck).ml(indent),
+        Room::Line(width) => cut_text_with(&shown, style, color, width - indent, struck).ml(indent),
         Room::Lines(width, _) => words().w(width).wrap_anywhere(),
     };
     if signs.is_empty() {
@@ -665,9 +651,9 @@ pub fn live(
     let card = drag(card, What::Move);
     let press = {
         let key = key.clone();
-        from_here(key, move |s: &mut State, at, point, tx| {
+        from_here(key, move |s: &mut State, at, point, _| {
             if point.is_none() || !s.was_drag() {
-                s.press_event(&own, at, point, tx);
+                s.press_event(&own, at, point);
             }
         })
     };
@@ -681,8 +667,8 @@ pub fn live(
     };
     card.key(key)
         .on_press(press)
-        .on_secondary_press(move |s: &mut State, at, tx| {
-            s.close_details(tx);
+        .on_secondary_press(move |s: &mut State, at, _| {
+            s.close_details();
             if let Some(event) = s.event(&menu) {
                 s.open_menu_here(s.event_menu(event), (at.x, at.y));
             }
@@ -693,8 +679,8 @@ pub fn live(
 pub fn free(cell: El) -> El {
     cell.on_drag(State::drag_free)
         .click_slop(SLOP)
-        .on_secondary_press(|s: &mut State, at, tx| {
-            s.close_details(tx);
+        .on_secondary_press(|s: &mut State, at, _| {
+            s.close_details();
             if let Some(slot) = s.slot_at([at.x, at.y]) {
                 s.open_menu_here(State::empty_menu(slot.at, slot.all_day), (at.x, at.y));
             }
@@ -800,7 +786,7 @@ fn bar(
             .child(title(t, event, style, t.text_2, Room::Line(room - 18.0)))
     } else if starts && entry.days.is_some() && !event.all_day {
         let said = format!("{}, {}", event.title, dates::time(entry.start, use_24_hour));
-        words.child(cut_text(&said, style, ink.title, room - pad - end, |piece, _| piece).ml(pad))
+        words.child(cut_text(&said, style, ink.title, room - pad - end).ml(pad))
     } else {
         // An event of the month that goes over midnight says when it starts.
         let time = entry
@@ -808,9 +794,7 @@ fn bar(
             .is_none()
             .then(|| dates::time(entry.start, use_24_hour));
         let plain = t.lined(size, 400.0, line);
-        let taken = time
-            .as_ref()
-            .map_or(0.0, |time| rune::text::measure(time, &[], plain, None).0);
+        let taken = time.as_ref().map_or(0.0, |time| wide(time, plain));
         let time = time.map(|time| text(time).font(plain).color(ink.title));
         words.children(time).child(
             title(
@@ -867,7 +851,7 @@ fn line(s: &State, t: &Theme, entry: &Entry, width: f32, tight: bool) -> El {
         dates::time(entry.start, s.prefs.settings.use_24_hour),
         t.numeric(t.lined(size, 400.0, height)),
     );
-    let taken = rune::text::measure(&time, &[], numbers, None).0;
+    let taken = wide(&time, numbers);
     let time = text(time).font(numbers).color(t.text_3);
     let mark = mark(event, color);
     let room = width - left - 12.0 - if mark.is_some() { 17.0 } else { 5.0 };
@@ -886,31 +870,18 @@ fn line(s: &State, t: &Theme, entry: &Entry, width: f32, tight: bool) -> El {
             Room::Line(room - taken - 5.0),
         ));
     let card = striped_with(el().size(width, 20.0).radius(t.event_radius), &copies);
-    let mut card = if s.is_open(event) {
+    let card = if s.is_open(event) {
         card.fill(t.selected)
     } else {
         card.hover(t.hover)
     };
-    card = card
+    let card = card
         .child(if faint { dot.opacity(0.45) } else { dot })
-        .child(words);
-    if let Some(color) = mark {
-        card = card.child(
-            el().absolute(width - 12.0, 5.0)
-                .size(7.0, 7.0)
-                .radius(3.5)
-                .fill(color),
-        );
-    }
-    card = card
+        .child(words)
         .cursor(Cursor::Pointer)
         .role("button")
         .label(event.title.clone());
-    if event.pending {
-        card.saturate(0.35)
-    } else {
-        card
-    }
+    finished(card, event, width, mark)
 }
 
 /// How high the link under the events of a day with more is.
