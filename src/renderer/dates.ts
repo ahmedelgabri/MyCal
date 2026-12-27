@@ -62,6 +62,22 @@ export const startOfDay = (d: Date): Date => new Date(d.getFullYear(), d.getMont
 
 export const DAY_MS = 24 * 60 * 60 * 1000
 
+export const addDays = (date: Date, days: number): Date =>
+  new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
+
+export function startOfWeek(date: Date, weekStart: number): Date {
+  return addDays(date, -((date.getDay() - weekStart + 7) % 7))
+}
+
+/** Horizontal arrows move one visible date. Vertical arrows stay on the same weekday. */
+export function dayStep(key: string, showWeekends = true): number | undefined {
+  if (key === 'ArrowLeft') return -1
+  if (key === 'ArrowRight') return 1
+  if (key === 'ArrowUp') return showWeekends ? -7 : -5
+  if (key === 'ArrowDown') return showWeekends ? 7 : 5
+  return undefined
+}
+
 /** The local days a timed range touches, as all-day dates with an exclusive end. */
 export function daysTouched(start: Date, end: Date): { start: string; end: string } {
   const lastDay = startOfDay(end)

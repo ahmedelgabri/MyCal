@@ -336,7 +336,7 @@ export function App(props: Props): JSX.Element {
           {sidebar.upNextBar}
           <UpdateBanner />
           <SignedOutBanner onSignIn={props.onSignInAgain} />
-          {/* FullCalendar keeps local midnights and event positions from its first draw. */}
+          {/* In another time zone each day has another midnight, and each event another place. */}
           <CalendarView key={zone} {...props.calendar} />
         </main>
       </div>

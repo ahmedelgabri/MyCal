@@ -48,15 +48,12 @@ function Event({
       className={cn('nt-event absolute inset-x-1.5 py-px pr-px text-[12.5px]/[1.3]', className)}
       style={
         {
-          '--fc-event-color': drawable(color),
+          '--mc-ev-color': drawable(color),
           top: at * QUARTER_PX,
           height: LENGTH * QUARTER_PX - 2,
-          // FullCalendar's fill for an event at rest, which the app takes as it is.
-          backgroundColor: 'color-mix(in oklab, var(--fc-event-color) 20%, var(--fc-forma-background))',
         } as CSSProperties
       }
     >
-      {/* FullCalendar's inner element, with its padding. */}
       <div className="p-1">
         <div className="ev-title">{title}</div>
         <div className="ev-time">{time}</div>

@@ -71,13 +71,6 @@ export const macEvent = (id: string, title: string, from: number, to: number): M
   editable: true,
 })
 
-/**
- * FullCalendar 7.1.5's time grid applies new sizes inside its own ResizeObserver callback, so Chromium reports
- * this on some page loads. It is harmless: the browser delivers the rest of the notifications on the next frame.
- * A bare time grid outside MyCal's layout, with no options, shows it too. Every other page error fails a test.
- */
-const KNOWN_LIBRARY_ERRORS = new Set(['ResizeObserver loop completed with undelivered notifications.'])
-
 /** A test that makes the page fail on purpose starts the error text with this, so the error does not fail it. */
 export const ON_PURPOSE = 'e2e: '
 
@@ -187,7 +180,7 @@ export const test = base.extend<Fixtures>({
     const errors: string[] = []
     await use(errors)
     expect(
-      errors.filter((error) => !KNOWN_LIBRARY_ERRORS.has(error) && !error.includes(ON_PURPOSE)),
+      errors.filter((error) => !error.includes(ON_PURPOSE)),
       'the page reported errors',
     ).toEqual([])
   },
@@ -283,8 +276,7 @@ export const test = base.extend<Fixtures>({
     })
     // Not by role: a dialog open at the start hides the calendar from role queries.
     await page.locator(DAY_NUMBER).first().waitFor()
-    // FullCalendar draws the days first and gives them their widths a moment later. Until then every day
-    // drawn counts as in view and positions are a little off, so a test that measures at once reads wrong.
+    // The window can still get its size: a test that measures before that reads wrong.
     await expect.poll(async () => (await shownDays(page)).length).toBe(DAYS_AT_START)
     await use(page)
     // A test that quits MyCal has no page left to ask.
@@ -327,16 +319,15 @@ export const AFTER_UNDO = { timeout: 10_000, intervals: [250] }
  */
 async function inView(page: Page, selector: string): Promise<string[]> {
   return page.evaluate((sel) => {
-    // The pannable grid when there is one: day headers also slide out of view behind the hour labels.
-    const area = (
-      document.querySelector('[data-pan-x][data-pan-y]') ?? document.querySelector('#calendar')
-    )?.getBoundingClientRect()
+    const area = document.querySelector('#calendar')?.getBoundingClientRect()
     if (!area) return []
+    // In the pannable grid the days slide out of view behind the hour labels.
+    const left = document.querySelector('[data-pan-x] .nt-axis')?.getBoundingClientRect().right ?? area.left
     return [...document.querySelectorAll(sel)]
       .filter((el) => {
         const box = el.getBoundingClientRect()
         const middle = box.left + box.width / 2
-        return middle > area.left && middle < area.right
+        return middle > left && middle < area.right
       })
       .map((el) => el.textContent)
   }, selector)
@@ -370,11 +361,12 @@ export const calendarEvents = (page: Page, title?: string | RegExp): Locator =>
 async function lastLane(page: Page): Promise<Locator> {
   const lanes = page.getByRole('row', { name: 'Timed' }).getByRole('cell')
   const inViewNow = await lanes.evaluateAll((cells) => {
-    const area = document.querySelector('[data-pan-x][data-pan-y]')?.getBoundingClientRect()
+    const labels = document.querySelector('[data-pan-x] .nt-axis')?.getBoundingClientRect()
+    const area = document.querySelector('[data-pan-x]')?.getBoundingClientRect()
     return cells.map((cell) => {
       const box = cell.getBoundingClientRect()
       const middle = box.left + box.width / 2
-      return area !== undefined && middle > area.left && middle < area.right
+      return labels !== undefined && area !== undefined && middle > labels.right && middle < area.right
     })
   })
   return lanes.nth(inViewNow.lastIndexOf(true))
@@ -397,8 +389,9 @@ export const ALL_DAY_ROW = '[data-pan-x] .nt-day-row'
 
 /** Moves the trackpad over the middle of the grid, or of what else is given. */
 export async function pan(page: Page, x: number, y: number, over = page.locator(GRID)): Promise<void> {
-  const box = await boxOf(over)
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const [box, view] = [await boxOf(over), await boxOf(page.locator('#calendar'))]
+  // A row is as wide as all its days, most of them out of view.
+  await page.mouse.move(view.x + view.width / 2, box.y + box.height / 2)
   await page.mouse.wheel(x, y)
 }
 

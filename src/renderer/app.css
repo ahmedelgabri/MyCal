@@ -1,11 +1,10 @@
 /*
- * The one stylesheet the app loads. Layers set who wins: Tailwind's reset loses to FullCalendar's theme
- * and to MyCal's own older styles, and those lose to the utility classes on the kit's components.
+ * The one stylesheet the app loads. Layers set who wins: Tailwind's reset loses to MyCal's own older
+ * styles, and those lose to the utility classes on the kit's components.
  */
-@layer theme, base, fc, mycal, components, utilities;
+@layer theme, base, mycal, components, utilities;
 
 @import 'tailwindcss';
-@import '@fullcalendar/react/themes/forma/theme.css' layer(fc);
 @import './tokens.css';
 @import './themes.css';
 @import './motion.css';

@@ -1,8 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 
-import { isoWeek, monthGrid, sameDay } from '../../dates'
-import { addDays, dayStep } from '../../panning'
+import { addDays, dayStep, isoWeek, monthGrid, sameDay } from '../../dates'
 
 /** A row's ISO week, from its Thursday, so Sunday-first rows get the week most of their days belong to. */
 const weekNumber = (week: Date[]): number => isoWeek(week.find((d) => d.getDay() === 4) ?? week[0] ?? new Date())

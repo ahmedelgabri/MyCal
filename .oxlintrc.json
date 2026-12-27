@@ -74,7 +74,7 @@
     "typescript/require-await": "off",
     // Spreading inside map keeps data immutable; the arrays are small.
     "oxc/no-map-spread": "off",
-    // DOM, Electron and FullCalendar types are mutable; readonly parameters cannot be satisfied with them.
+    // DOM and Electron types are mutable; readonly parameters cannot be satisfied with them.
     "typescript/prefer-readonly-parameter-types": "off",
     // Off: the casts left are for DOM, library and test types that TypeScript cannot narrow. JSON from
     // outside is decoded with Schema (mycal/no-json-parse), not cast.

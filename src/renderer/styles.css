@@ -264,9 +264,8 @@ button.sync-status:hover {
   border-radius: var(--mc-main-r);
   box-shadow: var(--mc-main-shadow);
   background: var(--mc-grid);
-  /* What is drawn inside takes this ground, also where FullCalendar mixes a color with it. */
+  /* What is drawn inside takes this ground. */
   --bg: var(--mc-grid);
-  --fc-forma-background: var(--mc-grid);
   /* The corners cut what is inside, when there are corners. */
   overflow: clip;
 }
@@ -766,17 +765,16 @@ a:not([class]) {
 }
 
 /* No scrollbars in the calendar area; it still scrolls with the trackpad. The sidebar and lists keep theirs. */
-#calendar :is([data-pan-x], [data-pan-y], [data-month-scroll], [data-year-scroll], div[style*='overflow']) {
+#calendar :is([data-pan-x], [data-month-scroll], [data-year-scroll]) {
   scrollbar-width: none;
 }
 
-#calendar
-  :is([data-pan-x], [data-pan-y], [data-month-scroll], [data-year-scroll], div[style*='overflow'])::-webkit-scrollbar {
+#calendar :is([data-pan-x], [data-month-scroll], [data-year-scroll])::-webkit-scrollbar {
   display: none;
 }
 
-/* A scroll in the month view comes to rest with a week at the top edge. */
-#calendar [data-month-scroll] {
+/* A scroll in the month view comes to rest with a week at the top edge. A drag that scrolls it goes on. */
+#calendar:not(.is-dragging) [data-month-scroll] {
   scroll-snap-type: y mandatory;
 }
 

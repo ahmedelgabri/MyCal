@@ -1,4 +1,4 @@
-/** An event's time span in one day column, in milliseconds. */
+/** An event's time span in one day column, in any one unit of time. */
 export interface Span {
   start: number
   end: number
@@ -30,12 +30,12 @@ function depthUnder(
   spans: Span[],
   placements: Placement[],
   start: number,
-  togetherMs: number,
+  together: number,
 ): number {
   let maxDepth = -1
   for (const j of active) {
     const other = spans[j]
-    if (other === undefined || start - other.start < togetherMs) continue
+    if (other === undefined || start - other.start < together) continue
     const d = placements[j]?.depth ?? 0
     if (d > maxDepth) maxDepth = d
   }
@@ -71,10 +71,10 @@ function assignColumn(
 /**
  * Places overlapping events the way Notion Calendar does. An event that starts well after another one
  * began is drawn over it, a step further in, so both keep most of the column's width for their text.
- * Events that start within `togetherMs` of each other share the width instead: drawn over the first,
+ * Events that start within `together` of each other share the width instead: drawn over the first,
  * the second would hide its title and time.
  */
-export function placeOverlaps(spans: Span[], togetherMs: number): Placement[] {
+export function placeOverlaps(spans: Span[], together: number): Placement[] {
   const count = spans.length
   if (count === 0) return []
   const order = spans.map((_span, i) => i)
@@ -93,7 +93,7 @@ export function placeOverlaps(spans: Span[], togetherMs: number): Placement[] {
     pruneEnded(active, spans, span.start)
     // Every span in `active` has `other.start <= span.start < other.end`. Only positive-duration `span` overlaps them.
     if (span.start < span.end) {
-      placement.depth = depthUnder(active, spans, placements, span.start, togetherMs)
+      placement.depth = depthUnder(active, spans, placements, span.start, together)
       assignColumn(active, placements, placement, beside, taken)
     }
     active.push(i)

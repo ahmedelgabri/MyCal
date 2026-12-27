@@ -1,7 +1,7 @@
 import type { CalendarEvent } from '../shared/types'
 import { daySpan, daysTouched } from './dates'
 
-/** Where an event sits in the grid and how it looks, before FullCalendar sees it. */
+/** Where an event sits in the grid and how it looks. */
 export interface EventPlacement {
   start: string
   end: string

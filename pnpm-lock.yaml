@@ -208,9 +208,6 @@ importers:
       '@fontsource-variable/schibsted-grotesk':
         specifier: 5.3.1
         version: 5.3.1
-      '@fullcalendar/react':
-        specifier: ^7.1.5
-        version: 7.1.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(temporal-polyfill@1.0.9)
       '@playwright/test':
         specifier: 1.66.0
         version: 1.66.0
@@ -298,9 +295,6 @@ importers:
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
-      temporal-polyfill:
-        specifier: ^1.0.9
-        version: 1.0.9
       timezones-ical-library:
         specifier: 3.2.0
         version: 3.2.0
@@ -740,24 +734,6 @@ packages:
 
   '@fontsource-variable/schibsted-grotesk@5.3.1':
     resolution: {integrity: sha512-DGwLap+tg8ssTRMU7ih/qbg9HKKWTe9AXGTbrJS9ikk/6YWUpSSiWPhTK0DpaQoTAuMlPoJEmn9RKP7fioBgSQ==}
-
-  '@full-ui/headless-calendar@7.1.5':
-    resolution: {integrity: sha512-kTSGhUM7NkdJFvv6Pu9WWQrLDUg9L/1l1DSOp/IoOEutH0n2AEu10wWXl37kgXHU1+3WpxDM7h+MXTaO++QH2A==}
-    peerDependencies:
-      temporal-polyfill: ^1.0.7
-
-  '@fullcalendar/core@7.1.5':
-    resolution: {integrity: sha512-adUp5YFeQmEJ5MAF0Qs3U0cNNvxQQ+dmAXiG5FFzrHULMkdB0ktnyTkcGcfM9ZlDlO4cxrRLXFiBwALJ13+Utg==}
-    peerDependencies:
-      '@full-ui/headless-calendar': 7.1.5
-      temporal-polyfill: ^1.0.7
-
-  '@fullcalendar/react@7.1.5':
-    resolution: {integrity: sha512-us8Hggc1g6vxK3jQvIAtJOcGltSh/Y7wiqB5hT3+S5XkELHS5vFMfecayxprlLcCtV/BzK+Ot2VgeFUmA62JXg==}
-    peerDependencies:
-      react: ^17 || ^18 || ^19
-      react-dom: ^17 || ^18 || ^19
-      temporal-polyfill: ^1.0.7
 
   '@joshwooding/vite-plugin-react-docgen-typescript@0.7.0':
     resolution: {integrity: sha512-qvsTEwEFefhdirGOPnu9Wp6ChfIwy2dBCRuETU3uE+4cC+PFoxMSiiEhxk4lOluA34eARHA0OxqsEUYDqRMgeQ==}
@@ -3556,15 +3532,6 @@ packages:
     resolution: {integrity: sha512-yYrrsWnrXMcdsnu/7YMYAofM1ktpL5By7vZhf15CrXijWWrEYZks5AXBudalfSWJLlnen/QUJUB5aoB0kqZUGA==}
     engines: {node: '>=6.0.0'}
 
-  temporal-polyfill@1.0.9:
-    resolution: {integrity: sha512-DPZZyb4Q8fwVUtWCN0Ugj4ZEHC0BfNHJxqRkNKpCSC9A0m7KowVRBz6mq8SjVvafMG+f7y8uioOICCNmj+j84Q==}
-
-  temporal-spec@1.0.1:
-    resolution: {integrity: sha512-wxVoanmDeavXie1vu2JaQ3WIc3JZnWAOYFBsJyATaVsXsycKYUflGsyBmrRSnoCpZJpwPyr38VpgSUlQ8CbFxg==}
-
-  temporal-utils@1.0.5:
-    resolution: {integrity: sha512-8gRTzLbYDO3e4riWZ+wbKQ70Q8A5j8EI7fpSPgni151f/dDg26mPwfin1d/xk0TssDGuPE3hNfUwWsZf9DZi3A==}
-
   timezones-ical-library@3.2.0:
     resolution: {integrity: sha512-1cxrUpiRW5mzYAWjl1tBO962RkAv63w7wk4nXHZ+0Z1BMVBsLE4XB6EvrvQzRn5Wdz5uSwOhWy6inM8idD9dIg==}
 
@@ -4252,23 +4219,6 @@ snapshots:
   '@fontsource-variable/newsreader@5.3.1': {}
 
   '@fontsource-variable/schibsted-grotesk@5.3.1': {}
-
-  '@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9)':
-    dependencies:
-      temporal-polyfill: 1.0.9
-
-  '@fullcalendar/core@7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)':
-    dependencies:
-      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.9)
-      temporal-polyfill: 1.0.9
-
-  '@fullcalendar/react@7.1.5(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(temporal-polyfill@1.0.9)':
-    dependencies:
-      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.9)
-      '@fullcalendar/core': 7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-      temporal-polyfill: 1.0.9
 
   '@joshwooding/vite-plugin-react-docgen-typescript@0.7.0(typescript@7.0.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))':
     dependencies:
@@ -6719,15 +6669,6 @@ snapshots:
     dependencies:
       mkdirp: 0.5.6
       rimraf: 2.6.3
-
-  temporal-polyfill@1.0.9:
-    dependencies:
-      temporal-spec: 1.0.1
-      temporal-utils: 1.0.5
-
-  temporal-spec@1.0.1: {}
-
-  temporal-utils@1.0.5: {}
 
   timezones-ical-library@3.2.0: {}
 

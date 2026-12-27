@@ -1,6 +1,7 @@
 import { useState, type JSX } from 'react'
 
 import { agendaFor } from '../../src/renderer/agenda'
+import { addDays } from '../../src/renderer/dates'
 import { localDate, slotStart } from '../../src/renderer/editing'
 import { isDayFirst, parseDate } from '../../src/renderer/go-to-date'
 import { Key } from '../../src/renderer/kit/Chip'
@@ -10,7 +11,6 @@ import { Glass } from '../../src/renderer/kit/icons'
 import { Agenda } from '../../src/renderer/kit/window/Agenda'
 import { MiniMonth } from '../../src/renderer/kit/window/MiniMonth'
 import { COLORS, MOCKUP_NOW, WEEK } from '../../src/renderer/kit/window/story-data'
-import { addDays } from '../../src/renderer/panning'
 import { DEFAULT_SETTINGS } from '../../src/renderer/settings'
 import { CliPreview } from './CliPreview'
 

@@ -72,8 +72,8 @@ describe('movedFields', () => {
     expect(moved).toMatchObject({ location: 'Clinic', start: '2026-11-19T09:00:00.000Z', allDay: false })
   })
 
-  it('turns a drop on the all-day row into a one-day all-day event', () => {
-    expect(movedFields(timed, new Date(2026, 10, 20), null, true)).toMatchObject({
+  it('turns a drop on the all-day row into an all-day event', () => {
+    expect(movedFields(timed, new Date(2026, 10, 20), new Date(2026, 10, 21), true)).toMatchObject({
       allDay: true,
       start: '2026-11-20',
       end: '2026-11-21',

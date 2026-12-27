@@ -53,15 +53,15 @@
   }
 }
 
-/* A fractional offset makes Chromium rerasterize the timed grid on every frame. Round the
- * interpolated height, not just the target measured in all-day-row.ts. */
+/* A fractional offset makes Chromium rerasterize the timed grid on every frame, so each step of the change
+ * is a whole pixel. */
 @property --mc-all-day-height {
   syntax: '<length> | auto';
   inherits: false;
   initial-value: auto;
 }
 
-[data-pan-x] .nt-day-row {
+.nt-day-row {
   height: round(nearest, var(--mc-all-day-height), 1px);
   transition: --mc-all-day-height calc(var(--mc-d-move) * var(--mc-k)) var(--mc-e-move);
 }

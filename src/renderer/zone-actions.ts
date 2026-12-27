@@ -1,10 +1,10 @@
 import { Effect } from 'effect'
 
 import { promptText, openZonePicker } from './Dialogs'
+import type { ViewHandlers } from './grid/HourAxis'
 import { showMenu } from './Menu'
 import type { SettingsStore } from './settings'
 import { LOCAL_ZONE, zoneOf } from './settings'
-import type { ViewHandlers } from './view-options'
 import { addZoneColumn, moveZoneColumn, removeZoneColumn } from './zone-columns'
 
 /** The time zone corner's actions, kept in Settings. */

@@ -62,7 +62,7 @@
   --mc-ev-min-dark: 0.62;
   --mc-ev-max-dark: 0.9;
 
-  /* How round an event's corners are, and how much stronger than FullCalendar's own its fill is. */
+  /* How round an event's corners are, and how much stronger than its ground its fill is. */
   --mc-ev-r: 4px;
   /*
    * The bar of its color at an event's start: its width, how far it stands in from the event's start

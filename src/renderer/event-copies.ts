@@ -11,7 +11,7 @@ export interface Stacked {
   stack?: { id: string; place: number; colors: string[] }
 }
 
-/** The ID an event has in FullCalendar: unique among everything drawn. */
+/** The ID an event has in the calendar: unique among everything drawn. */
 export const drawnId = (event: Pick<CalendarEvent, 'sourceId' | 'id'>): string => `${event.sourceId}|${event.id}`
 
 export const occurrenceKey = (event: CalendarEvent): string => `${drawnId(event)}|${event.start}`
@@ -224,38 +224,19 @@ function sameStack(a: Stacked['stack'], b: Stacked['stack']): boolean {
   return sameArray(a.colors, b.colors, (x, y) => x === y)
 }
 
-const sameItem = (a: Stacked & { color?: string }, b: Stacked & { color?: string }): boolean =>
-  a === b || (a.color === b.color && sameStack(a.stack, b.stack) && sameEvent(a.event, b.event))
-
 /**
- * What to do to the events on screen to get from one list to the next: the IDs to take away and the
- * items to put in. An item holds an event and whatever else decides how it is drawn. A changed item is
- * in both, so it is drawn again; one that is the same in both lists is in neither and stays as it is.
+ * The items of `after`, made ready to draw. An item that is the same as in `before` stays the same object, so
+ * what draws it does not draw it again.
  */
-export function eventChanges<T extends Stacked & { color?: string }>(
-  before: T[],
-  after: T[],
-): { remove: string[]; add: T[] } {
-  const was = new Map<string, T>()
-  for (const item of before) was.set(drawnId(item.event), item)
-  const add: T[] = []
-  const seen = new Set<string>()
-  const remove: string[] = []
-  for (const item of after) {
-    const id = drawnId(item.event)
-    seen.add(id)
-    const prev = was.get(id)
-    if (!prev) {
-      add.push(item)
-      continue
-    }
-    if (!sameItem(prev, item)) {
-      remove.push(id)
-      add.push(item)
-    }
-  }
-  for (const id of was.keys()) {
-    if (!seen.has(id)) remove.push(id)
-  }
-  return { remove, add }
+export function keepUnchanged<T extends Stacked & { color: string; id: string }>(
+  before: readonly T[],
+  after: readonly (Stacked & { color: string })[],
+  make: (item: Stacked & { color: string }) => T,
+): T[] {
+  const was = new Map(before.map((item) => [item.id, item]))
+  return after.map((item) => {
+    const kept = was.get(drawnId(item.event))
+    const same = kept?.color === item.color && sameStack(kept.stack, item.stack) && sameEvent(kept.event, item.event)
+    return same ? kept : make(item)
+  })
 }

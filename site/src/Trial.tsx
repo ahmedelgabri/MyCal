@@ -88,7 +88,7 @@ export function Trial(): JSX.Element {
       Effect.gen(function* () {
         const demo = root.current
         if (!demo) return
-        // FullCalendar pre-renders adjacent weeks. Tabbing to them pans the calendar away from the visitor's week.
+        // The days around the ones in view are drawn too. Tabbing to them pans the calendar away from the visitor's week.
         const visible = yield* observer(
           () =>
             new IntersectionObserver(
@@ -102,9 +102,8 @@ export function Trial(): JSX.Element {
         )
         const prepare = Effect.sync(() => {
           for (const event of demo.querySelectorAll('#calendar .nt-event')) visible.observe(event)
-          // Focus the table headers, not their anonymous scroll wrappers, to preserve the table structure.
-          const headers = '[data-pan-x] [role="rowgroup"], [data-pan-y] [role="rowheader"]'
-          for (const header of demo.querySelectorAll<HTMLElement>(headers)) header.tabIndex = 0
+          // The keys scroll the calendar once it has the focus.
+          for (const grid of demo.querySelectorAll<HTMLElement>('[data-pan-y]')) grid.tabIndex = 0
         })
         yield* prepare
         yield* observeChanges(demo, { childList: true, subtree: true }, prepare)
@@ -122,7 +121,7 @@ export function Trial(): JSX.Element {
   const update = (event: CalendarEvent): void => {
     setOriginals((items) => [...items.filter((item) => item.id !== event.id), event])
   }
-  const create = (start: Date, end: Date | null, allDay: boolean): void => {
+  const create = (start: Date, end: Date, allDay: boolean): void => {
     const fields = movedFields({ title: '', start: '', end: '', allDay, busy: true }, start, end, allDay)
     setPanel({ kind: 'edit', fields })
   }
@@ -134,7 +133,10 @@ export function Trial(): JSX.Element {
     onSelect: create,
     onPreview: (event) => setPanel({ kind: 'meeting', event }),
     onBlock: (event) => setPanel({ kind: 'block', event }),
-    onNewEvent: (day) => create(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 11), null, false),
+    onNewEvent: (day) => {
+      const at = (hour: number): Date => new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour)
+      create(at(11), at(12), false)
+    },
   }
   const actions = (event: CalendarEvent): PopoverAction[] => {
     if (event.blockOf) {

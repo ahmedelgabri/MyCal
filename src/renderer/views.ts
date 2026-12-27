@@ -1,25 +1,18 @@
-import type { Effect } from 'effect'
-
-import { MONTH_VIEW } from './month-scroll'
-import { YEAR_VIEW } from './year-scroll'
-
 export type ViewName = 'timeGridDay' | 'timeGridDays' | 'timeGridWeek' | 'dayGridMonth' | 'multiMonthYear'
 
-/** MyCal's own month and year views, by the name the rest of the app knows them by. */
-export const FC_VIEWS: Partial<Record<ViewName, string>> = { dayGridMonth: MONTH_VIEW, multiMonthYear: YEAR_VIEW }
-export const VIEW_NAMES: Record<string, ViewName> = { [MONTH_VIEW]: 'dayGridMonth', [YEAR_VIEW]: 'multiMonthYear' }
-/** The month and year views draw days as cells; the others draw them as columns of hours. */
-export const hasDayCells = (type: string): boolean => type === MONTH_VIEW || type === YEAR_VIEW
+/** How many days a full window of a view with hours shows. `timeGridDays` shows as many as Settings says. */
+const DAYS = { timeGridDay: 1, timeGridDays: 0, timeGridWeek: 7 } as const
 
-/** The month view scrolls through weeks; the year view scrolls within one year. */
-export interface ScrollView {
-  /** Finds and marks the view's scroller after the view appears. */
-  attach: Effect.Effect<HTMLElement | null>
-  /** Puts the view back where it was, after a draw or a resize. */
-  place: Effect.Effect<void>
-  /** Jumps to a date's month: its weeks in the month view, its year with the month in view in the year view. */
-  goTo: (date: Date) => Effect.Effect<void>
-  step: (direction: -1 | 1) => Effect.Effect<void>
-  /** The first day of the month or the year in the title. */
-  shown: () => Date
+/** The views with days as columns of hours, which pan sideways. */
+export type PanViewName = keyof typeof DAYS
+
+export const isPanView = (view: ViewName): view is PanViewName => view in DAYS
+
+/** How many days the N-day view can show. One day is the day view, and seven are the week view. */
+export const DAY_COUNTS = [2, 3, 4, 5, 6]
+
+/** A week without its weekend has five columns. The N-day view always has N: it skips to the next weekdays. */
+export function visibleColumns(view: PanViewName, showWeekends: boolean, dayCount: number): number {
+  if (view === 'timeGridDays') return dayCount
+  return view === 'timeGridWeek' && !showWeekends ? 5 : DAYS[view]
 }
