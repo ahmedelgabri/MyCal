@@ -347,6 +347,7 @@ fn color_view(s: &State, t: &Theme, picker: &Picker, current: &str) -> El {
         "",
         t.control_text,
     )
+    .spellcheck(false)
     .on_edit_opt(edit)
     .on_input_change(|s: &mut State, _: &mut Tx| s.color_typed())
     .on_submit(|s: &mut State, _: &mut Tx| s.save_color())

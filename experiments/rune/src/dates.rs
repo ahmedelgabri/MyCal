@@ -23,19 +23,24 @@ pub fn local(text: &str) -> Option<NaiveDateTime> {
 
 /// The instant of a time on this Mac's clock. A time that the clock skips in spring is an hour later.
 pub fn instant(at: NaiveDateTime) -> DateTime<Utc> {
-    let found = Local.from_local_datetime(&at).earliest();
-    found
-        .or_else(|| {
-            Local
-                .from_local_datetime(&(at + Duration::hours(1)))
-                .earliest()
-        })
+    instant_in(&Local, at)
+}
+
+/// The instant of a time on the clocks of a zone.
+pub fn instant_in(zone: &impl TimeZone, at: NaiveDateTime) -> DateTime<Utc> {
+    let found = |at| zone.from_local_datetime(&at).earliest();
+    found(at)
+        .or_else(|| found(at + Duration::hours(1)))
         .map_or_else(|| at.and_utc(), |t| t.to_utc())
 }
 
 /// A time as the backend takes it.
 pub fn wire(at: NaiveDateTime) -> String {
-    instant(at).to_rfc3339_opts(SecondsFormat::Millis, true)
+    wired(instant(at))
+}
+
+pub fn wired(at: DateTime<Utc>) -> String {
+    at.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
 pub fn midnight(day: NaiveDate) -> NaiveDateTime {

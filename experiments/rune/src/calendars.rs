@@ -335,7 +335,7 @@ fn notices(s: &State, t: &Theme) -> Vec<El> {
         let key = issue.map_or_else(|| error.source_id.clone(), |issue| issue.to_string());
         let style = t.lined(12.0, 400.0, 16.0);
         let width = ROOM - 16.0 - 2.0 * 9.0;
-        let message = flow(&error.message, style, t.text, width, |line, _| line);
+        let message = flow(t, &error.message, style, t.text, width, |line, _| line);
         let dismiss = issue.map(|issue| {
             pressable(t, format!("dismiss-{issue}"), "Dismiss", move |s, tx| {
                 s.dismiss_issue(issue, tx);

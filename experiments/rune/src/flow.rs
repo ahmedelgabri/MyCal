@@ -542,8 +542,8 @@ impl Shell {
 }
 
 /// Text that goes on over as many lines as it needs, and is not there to be copied.
-fn told(content: &str, style: TextStyle, color: Color, width: f32) -> El {
-    lines(content, style, color, width, |line, _| {
+fn told(t: &Theme, content: &str, style: TextStyle, color: Color, width: f32) -> El {
+    lines(t, content, style, color, width, |line, _| {
         line.selectable(false)
     })
 }
@@ -583,8 +583,8 @@ fn words_side(s: &State, t: &Theme, flow: &Flow, shell: &Shell, height: f32) -> 
     let narrow = css(24.0 * wide("0", sub)).min(room);
     let block = col()
         .gap(6.0)
-        .child(told(&shell.head, head, ink, room))
-        .child(told(&shell.sub, sub, ink.alpha(ink.a * 0.85), narrow));
+        .child(told(t, &shell.head, head, ink, room))
+        .child(told(t, &shell.sub, sub, ink.alpha(ink.a * 0.85), narrow));
     ground.child(
         col()
             .size(SKY, height)
@@ -651,8 +651,12 @@ pub fn view(s: &State, t: &Theme, flow: &Flow, key: &str) -> Vec<El> {
     let content = std::mem::take(&mut shell.content);
     let over = col()
         .gap(10.0)
-        .child(told(shell.title, title, t.text, width).role("heading"))
-        .child(told(&shell.lead, style, t.text_2, width).mt(-4.0).mb(6.0))
+        .child(told(t, shell.title, title, t.text, width).role("heading"))
+        .child(
+            told(t, &shell.lead, style, t.text_2, width)
+                .mt(-4.0)
+                .mb(6.0),
+        )
         .children(content)
         .children(error.map(|message| kit::problem(t, message, width).key("error")));
     let left = words_side(s, t, flow, &shell, height);
@@ -732,7 +736,7 @@ fn way(
         .w(room)
         .gap(2.0)
         .child(words(t, name, t.control_text, 600.0, t.text))
-        .child(told(note, t.font(12.5, 400.0), t.text_2, room));
+        .child(told(t, note, t.font(12.5, 400.0), t.text_2, room));
     let card = row()
         .w(width)
         .px(14.0)
@@ -1008,6 +1012,7 @@ fn google_values(
         id,
         "…apps.googleusercontent.com",
     )
+    .spellcheck(false)
     .on_edit_opt(|s: &mut State| values(s).map(|(id, _)| id))
     .on_input_change(State::values_typed);
     let second = field(
@@ -1062,7 +1067,7 @@ fn state_line(
     let about = col()
         .w(room)
         .child(name)
-        .child(told(note, t.font(12.5, 400.0), t.text_2, room));
+        .child(told(t, note, t.font(12.5, 400.0), t.text_2, room));
     row()
         .role("status")
         .w(width)
@@ -1274,6 +1279,7 @@ fn link_step(s: &State, t: &Theme, step: &Step, width: f32) -> Shell {
         "webcal://…",
         t.control_text,
     )
+    .spellcheck(false)
     .on_edit_opt(|s: &mut State| link(s).map(|(link, _)| link))
     .on_input_change(|s: &mut State, _: &mut Tx| {
         if let Some(flow) = s.flow() {
@@ -1428,7 +1434,7 @@ fn tips(t: &Theme, calendars: usize, events: usize, width: f32) -> Shell {
                 .box_shadow(ring_inside(1.0, t.line))
                 .child(row().h(24.0).mb(6.0 + rest).items_center().child(mark))
                 .child(words(t, name, t.control_text, 600.0, t.text).mb(2.0 + rest))
-                .child(told(note, style, t.text_2, room).mb(rest))
+                .child(told(t, note, style, t.text_2, room).mb(rest))
         }))
     };
     let grid = col()

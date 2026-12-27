@@ -140,8 +140,12 @@ pub fn pressed(event: &KeyEvent) -> Option<String> {
 /// The action of the app menu with this key.
 pub fn menu_action_for(pressed: &str, chosen: &BTreeMap<Action, String>) -> Option<Action> {
     let mut menu = SHORTCUTS.iter().filter(|s| !s.menu.is_empty());
-    menu.find(|s| key_of(s.action, chosen) == pressed)
+    let found = menu.find(|s| key_of(s.action, chosen) == pressed);
+    // ⌘= is the same key as ⌘+ without Shift, so it zooms in too while the default is kept.
+    let zooms = || pressed == "Cmd+=" && key_of(Action::ZoomIn, chosen) == "Cmd+Plus";
+    found
         .map(|s| s.action)
+        .or_else(|| zooms().then_some(Action::ZoomIn))
 }
 
 /// The action of a key press in the window. Those in the app menu are for the menu.
@@ -211,5 +215,8 @@ mod tests {
         assert_eq!(action_for("J", &chosen), None);
         assert_eq!(action_for("Right", &chosen), Some(Action::Next));
         assert_eq!(action_for("Cmd+K", &chosen), None);
+        assert_eq!(menu_action_for("Cmd+=", &chosen), Some(Action::ZoomIn));
+        let other = BTreeMap::from([(Action::ZoomIn, "Cmd+I".to_owned())]);
+        assert_eq!(menu_action_for("Cmd+=", &other), None);
     }
 }

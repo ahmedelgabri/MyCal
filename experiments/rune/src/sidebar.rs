@@ -528,7 +528,7 @@ fn sync_line(s: &State, t: &Theme) -> El {
     let shorter = (words_wide * share).max(word.fold(0.0, f32::max));
     let dot = (dot - missing + words_wide - shorter).max(0.0);
     let label_words = if missing > 0.0 {
-        flow(label, style, t.text_2, shorter, |line, _| {
+        flow(t, label, style, t.text_2, shorter, |line, _| {
             line.selectable(false)
         })
     } else {

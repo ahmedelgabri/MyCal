@@ -247,8 +247,8 @@ fn more_menu(event: &Event) -> Vec<Row> {
 }
 
 /// A line of text of the event, this far under the one before.
-fn said(content: &str, style: TextStyle, color: Color, over: f32) -> El {
-    flow(content, style, color, INNER, |line, _| line)
+fn said(t: &Theme, content: &str, style: TextStyle, color: Color, over: f32) -> El {
+    flow(t, content, style, color, INNER, |line, _| line)
         .ml(LEAD)
         .mt(over)
 }
@@ -292,7 +292,7 @@ fn head(t: &Theme, title: &str, color: Color, tools: Vec<El>) -> El {
         ..t.display(17.0)
     };
     let room = ROOM - LEAD - 10.0 + 8.0 - width;
-    let title = flow(title, style, t.text, room, |line, _| line)
+    let title = flow(t, title, style, t.text, room, |line, _| line)
         .role("heading")
         .label(title)
         .ml(LEAD);
@@ -410,7 +410,8 @@ fn access(s: &State, t: &Theme, meeting: &Meeting) -> Option<El> {
                 let name = text(label.to_owned())
                     .font(style)
                     .color(t.text_2)
-                    .selectable(true);
+                    .selectable(true)
+                    .selection_style(t.selection);
                 row()
                     .items_center()
                     .gap(8.0)
@@ -641,7 +642,7 @@ fn facts(s: &State, t: &Theme, event: &Event, listed: bool) -> Option<El> {
     let filled = |text: &Option<String>| text.clone().filter(|text| !text.is_empty());
     let note = |content: String| {
         let style = t.font(t.control_text, 400.0);
-        let content = flow(&content, style, t.text_2, INNER, |line, _| line);
+        let content = flow(t, &content, style, t.text_2, INNER, |line, _| line);
         info_line(t, &icons::LINES, content)
     };
     let mut lines = vec![];
@@ -716,7 +717,7 @@ fn invitation(t: &Theme, event: &Event, account: &str) -> Option<El> {
         return icloud.then(|| {
             let style = t.lined(12.0, 400.0, 16.0);
             let note = "Answer this invitation in Apple Calendar.";
-            said(note, style, t.text_2, 8.0)
+            said(t, note, style, t.text_2, 8.0)
         });
     }
     let question = if icloud {
@@ -748,7 +749,8 @@ fn invitation(t: &Theme, event: &Event, account: &str) -> Option<El> {
     );
     let question = paragraph(t, question, t.text_2)
         .wrap_anywhere()
-        .selectable(true);
+        .selectable(true)
+        .selection_style(t.selection);
     Some(ruled(
         t,
         row()
@@ -795,8 +797,14 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
         .w(ROOM)
         .items_start()
         .child(head(t, &event.title, color, tools))
-        .child(said(&time, t.font(t.control_text, 400.0), t.text, 6.0))
-        .child(said(&calendar, t.lined(12.0, 400.0, 16.0), t.text_2, 2.0))
+        .child(said(t, &time, t.font(t.control_text, 400.0), t.text, 6.0))
+        .child(said(
+            t,
+            &calendar,
+            t.lined(12.0, 400.0, 16.0),
+            t.text_2,
+            2.0,
+        ))
         .children(badges(t, event))
         .children(actions(t, event, meeting.as_ref(), &can))
         .children(meeting.as_ref().and_then(|meeting| access(s, t, meeting)))

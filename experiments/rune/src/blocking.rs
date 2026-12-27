@@ -233,7 +233,7 @@ impl State {
 fn preview(t: &Theme, event: &Event, mode: Mode, time: &str, width: f32) -> El {
     let style = t.lined(12.0, 400.0, 16.0);
     let inside = width - 20.0;
-    let line = |content: &str| kit::flow(content, style, t.text_2, inside, |words, _| words);
+    let line = |content: &str| kit::flow(t, content, style, t.text_2, inside, |words, _| words);
     let title = if mode == Mode::Details {
         &event.title
     } else {
@@ -241,7 +241,7 @@ fn preview(t: &Theme, event: &Event, mode: Mode, time: &str, width: f32) -> El {
     };
     let bold = t.lined(12.0, 600.0, 16.0);
     let mut lines = vec![
-        kit::flow(title, bold, t.text, inside, |words, _| words),
+        kit::flow(t, title, bold, t.text, inside, |words, _| words),
         line(time),
     ];
     if mode == Mode::Details {

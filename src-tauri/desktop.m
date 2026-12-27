@@ -21,6 +21,61 @@ char *calendar_time(int64_t atMs, bool day, bool use24Hour) {
   }
 }
 
+// The items of the Edit and View menus that Rune does not have. They go to the view with the focus, after
+// the click that chose them is over.
+void calendar_edit(const char *raw, const char *selection) {
+  static NSSpeechSynthesizer *voice;
+  NSString *what = @(raw);
+  NSString *selected = @(selection);
+  dispatch_async(dispatch_get_main_queue(), ^{
+    NSView<NSTextInputClient> *view = (id)NSApp.keyWindow.firstResponder;
+    // Only a field that is typed in has a context for its text.
+    BOOL typing = [view conformsToProtocol:@protocol(NSTextInputClient)] && view.inputContext;
+    if ([what isEqual:@"paste"]) {
+      [NSApp sendAction:@selector(paste:) to:nil from:nil];
+    } else if ([what isEqual:@"full screen"]) {
+      [NSApp sendAction:@selector(toggleFullScreen:) to:nil from:nil];
+    } else if ([what isEqual:@"substitutions"]) {
+      [NSSpellChecker.sharedSpellChecker.substitutionsPanel orderFront:nil];
+    } else if ([what isEqual:@"delete"] && typing) {
+      for (NSNumber *type in @[ @(NSEventTypeKeyDown), @(NSEventTypeKeyUp) ]) {
+        [NSApp.keyWindow sendEvent:[NSEvent keyEventWithType:type.unsignedIntegerValue location:NSZeroPoint
+            modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:NSApp.keyWindow.windowNumber
+            context:nil characters:@"\x7f" charactersIgnoringModifiers:@"\x7f" isARepeat:NO keyCode:51]];
+      }
+    } else if ([what isEqual:@"speak"]) {
+      NSString *text = typing ? [view attributedSubstringForProposedRange:view.selectedRange actualRange:NULL].string : nil;
+      if (!text.length) text = selected;
+      if (!voice) voice = [NSSpeechSynthesizer new];
+      if (text.length) [voice startSpeakingString:text];
+    } else if ([what isEqual:@"hush"]) {
+      [voice stopSpeaking];
+    }
+  });
+}
+
+// What macOS changes in text that is typed: 1 for quotes, 2 for dashes, 4 for the user's replacements.
+// `flipped` has those to switch first. A switch is kept under Chromium's name for it. Until there is one,
+// that of MyCal counts, and then that of the Mac.
+int calendar_substitutions(int flipped) {
+  NSArray *names = @[ @"QuoteSubstitution", @"DashSubstitution", @"TextReplacement" ];
+  BOOL ofTheMac[] = { NSSpellChecker.automaticQuoteSubstitutionEnabled,
+    NSSpellChecker.automaticDashSubstitutionEnabled, NSSpellChecker.automaticTextReplacementEnabled };
+  int on = 0;
+  for (int at = 0; at < 3; at++) {
+    NSString *key = [NSString stringWithFormat:@"WebAutomatic%@Enabled", names[at]];
+    id kept = [NSUserDefaults.standardUserDefaults objectForKey:key]
+        ?: CFBridgingRelease(CFPreferencesCopyAppValue((CFStringRef)key, CFSTR("com.ahmedelgabri.mycal")));
+    BOOL now = [kept isKindOfClass:NSNumber.class] ? [kept boolValue] : ofTheMac[at];
+    if (flipped & 1 << at) {
+      now = !now;
+      [NSUserDefaults.standardUserDefaults setBool:now forKey:key];
+    }
+    if (now) on |= 1 << at;
+  }
+  return on;
+}
+
 // The language that Chromium takes for the app: the first language of the user, or the nearest that the
 // app has. `languages` are separated by commas.
 char *calendar_language(const char *languages) {

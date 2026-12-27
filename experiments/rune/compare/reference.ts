@@ -139,7 +139,12 @@ class Stage {
     }
     if (step.key !== undefined) this.#key(step.key)
     if (step.menu !== undefined) await this.ask(`window.told.${step.menu}()`)
-    if (step.type !== undefined) await this.send('Input.insertText', { text: step.type })
+    // Key by key, and not too fast: Chromium checks the spelling of what is typed so, not of what is put in.
+    for (const letter of step.type ?? '') {
+      this.#key(letter === ' ' ? 'Space' : letter)
+      // oxlint-disable-next-line no-await-in-loop -- One key after the other.
+      await pause(20)
+    }
     return undefined
   }
 
