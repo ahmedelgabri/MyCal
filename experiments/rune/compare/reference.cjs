@@ -118,7 +118,22 @@ function measure() {
   return boxes
 }
 
-async function draw({ name, data, dark, size, steps, stored, answers: own, without }) {
+/** Holds each animation that starts from now on at this many milliseconds. */
+const freeze = (during) => {
+  const held = new WeakSet(document.getAnimations())
+  const hold = () => {
+    for (const one of document.getAnimations()) {
+      if (held.has(one)) continue
+      held.add(one)
+      one.pause()
+      one.currentTime = during
+    }
+    requestAnimationFrame(hold)
+  }
+  hold()
+}
+
+async function draw({ name, data, dark, size, steps, stored, answers: own, without, during }) {
   const window = new BrowserWindow({
     show: false,
     width: size[0],
@@ -157,7 +172,10 @@ async function draw({ name, data, dark, size, steps, stored, answers: own, witho
   const leaveOut = async () => {
     if (without) await ask(`(${hide})(${JSON.stringify(without)})`)
   }
-  for (const step of steps) {
+  for (const [index, step] of steps.entries()) {
+    const held = during !== undefined && index === steps.length - 1
+    // What starts to move from now on stands still at the moment of the picture.
+    if (held) await ask(`(${freeze})(${during})`)
     const target = step.click ?? step.right ?? step.hover ?? step.down
     if (step.drag) {
       // In two moves: the first one starts the drag.
@@ -194,7 +212,8 @@ async function draw({ name, data, dark, size, steps, stored, answers: own, witho
       await send('Input.insertText', { text: step.type })
       done.push(step)
     }
-    await pause(600)
+    // Something that leaves is taken away after a while, also when its motion stands still.
+    await pause(held ? 350 : during === undefined ? 600 : 1000)
     await leaveOut()
   }
   const { data: png } = await send('Page.captureScreenshot', { format: 'png' })

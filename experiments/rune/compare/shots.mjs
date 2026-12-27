@@ -160,7 +160,7 @@ export const ZONE = process.env.TZ
  * `kept` is what the window has kept from before, and `answers` are answers that only this picture has.
  * `down` presses there and `drag` moves on to a place; the picture shows the drag before its end.
  */
-const shot = (name, { data = 'weeks', view = 'timeGridWeek', settings = {}, dark = false, size = [1280, 820], steps = [], kept = {}, answers = {}, without } = {}) => ({
+const shot = (name, { data = 'weeks', view = 'timeGridWeek', settings = {}, dark = false, size = [1280, 820], steps = [], kept = {}, answers = {}, without, during, late } = {}) => ({
   name,
   data,
   dark,
@@ -168,8 +168,10 @@ const shot = (name, { data = 'weeks', view = 'timeGridWeek', settings = {}, dark
   steps,
   answers,
   without,
+  during,
+  late,
   stored: {
-    settings: { animations: 'off', ...settings },
+    settings: { animations: during === undefined ? 'off' : 'on', ...settings },
     view,
     'welcome-seen': 'yes',
     'hidden-accounts': [HOLIDAYS],
@@ -215,8 +217,13 @@ const MANY = [
 const IMPORT = [{ hover: 'text=lena@studio.example' }, { click: '[aria-label="Import events into lena@studio.example"]' }]
 const HEAD = { hover: 'text=lena@studio.example' }
 
+/** What moves, so many milliseconds after the last step. In each theme, as each one moves in its own way. */
+const moving = (name, during, more = {}) =>
+  THEMES.map((theme) => shot(`motion-${name}-${theme}`, { during, ...more, settings: { theme, ...more.settings } }))
+
 /** Calendars on this Mac go away on 1 January 2027, so MyCal Rune never had them. */
 const NO_MAC = { button: 'Calendars on this Mac', section: 'This Mac', text: ' If you also show the same calendars from this Mac, hide one copy.' }
+const BLOCK = [{ right: [688, 384] }, { click: 'menu=Block on…' }]
 const FLOW = { click: '#add-account' }
 const flow = (name, { steps = [], ...more } = {}) => shot(`flow-${name}`, { without: NO_MAC, steps: [FLOW, ...steps], ...more })
 const GOOGLE = { click: 'text=Google, signed in from MyCal' }
@@ -257,6 +264,9 @@ export const SHOTS = [
   shot('kinds', { data: 'kinds' }),
   shot('stacks', { data: 'stacks' }),
   shot('agenda', { settings: { sidebarMode: 'agenda' } }),
+  shot('agenda-daylight', { settings: { theme: 'daylight', sidebarMode: 'agenda' } }),
+  shot('agenda-away', { settings: { sidebarMode: 'agenda' }, steps: [{ key: 'j' }, { key: 'j' }, { key: 'j' }] }),
+  shot('agenda-waits', { settings: { sidebarMode: 'agenda' }, answers: { events: { $waits: true } } }),
   shot('left', { settings: { sidebarSide: 'left' } }),
   shot('hidden', { settings: { sidebarHidden: true } }),
   shot('narrow', { size: [640, 700] }),
@@ -271,6 +281,10 @@ export const SHOTS = [
   shot('month-stacks', { data: 'stacks', view: 'dayGridMonth', settings: { theme: 'dial' }, steps: [{ key: 't' }] }),
   shot('month-narrow', { data: 'long', view: 'dayGridMonth', size: [640, 700], steps: [{ key: 't' }] }),
   shot('week-long', { data: 'long' }),
+  shot('week-long-pebble', { data: 'long', settings: { theme: 'pebble' } }),
+  shot('week-folded-pebble', { data: 'long', settings: { theme: 'pebble', allDayCollapsed: true } }),
+  shot('now-time', { settings: { theme: 'pebble' }, steps: [{ hover: [96, 341] }] }),
+  shot('now-time-dark', { dark: true, steps: [{ hover: [88, 333] }] }),
   shot('week-folded', { data: 'long', settings: { allDayCollapsed: true } }),
   shot('year', { view: 'multiMonthYear' }),
   shot('year-short', { view: 'multiMonthYear', size: [900, 560], dark: true, settings: { theme: 'daylight' } }),
@@ -442,5 +456,26 @@ export const SHOTS = [
   shot('drag-month', { data: 'long', view: 'dayGridMonth', steps: [{ key: 't' }, { down: [660, 380] }, { drag: [350, 500] }] }),
   shot('drag-month-end', { data: 'long', view: 'dayGridMonth', steps: [{ key: 't' }, { down: [1028, 397] }, { drag: [500, 520] }] }),
   shot('drag-month-new', { view: 'dayGridMonth', settings: { theme: 'dial' }, steps: [{ key: 't' }, { down: [240, 300] }, { drag: [540, 440] }] }),
+  ...moving('list', 60, { steps: [{ click: '#view' }] }),
+  ...moving('list-gone', 40, { steps: [{ click: '#view' }, { key: 'Escape' }] }),
+  ...moving('menu', 60, { steps: [{ right: [688, 384] }] }),
+  ...moving('menu-gone', 40, { steps: [{ right: [688, 384] }, { key: 'Escape' }] }),
+  // MyCal Rune draws the card a frame later, when it knows how high it is.
+  ...moving('details', 60, { late: 10, steps: [{ click: [688, 384] }] }),
+  ...moving('details-gone', 40, { steps: [{ click: [688, 384] }, { key: 'Escape' }] }),
+  ...moving('dialog', 60, { steps: [{ menu: 'onOpenCommandMenu' }] }),
+  ...moving('dialog-gone', 40, { steps: [{ menu: 'onOpenCommandMenu' }, { key: 'Escape' }] }),
+  ...moving('more', 60, { data: 'long', view: 'dayGridMonth', steps: [{ key: 't' }, { click: [208, 546] }] }),
+  ...moving('step', 60, { late: 10, steps: [{ key: 'k' }] }),
+  ...moving('segment', 50, { steps: [{ click: 'text=Agenda' }] }),
+  // These begin on the clock of the click, a frame after it in MyCal Rune.
+  ...moving('sidebar', 50, { late: 10, steps: [{ click: '#sidebar-toggle' }] }),
+  ...moving('peek', 50, { late: 10, settings: { sidebarHidden: true }, steps: [{ hover: [1279, 400] }] }),
+  ...moving('press', 40, { steps: [{ hover: '#today' }, { down: '#today' }] }),
+  ...moving('button', 40, { steps: [{ right: [688, 384] }, { click: 'text=Delete' }, { hover: '[data-dialog] button:last-child' }, { down: '[data-dialog] button:last-child' }] }),
+  ...moving('check', 40, { steps: [...BLOCK, { click: '[data-dialog] .overflow-y-auto > div:last-child label' }] }),
+  ...moving('uncheck', 40, { steps: [...BLOCK, { click: '[data-dialog] .overflow-y-auto > div:last-child label' }, { click: '[data-dialog] .overflow-y-auto > div:last-child label' }] }),
+  ...moving('fold', 40, { data: 'long', late: 10, steps: [{ click: '.nt-all-day-toggle' }] }),
+  ...moving('switch', 40, { steps: [SETTINGS, { click: '[role=switch]' }] }),
   shot('toast', { steps: [{ right: [688, 384] }, { click: 'text=Delete' }, { click: '[data-dialog] button:last-child' }, { click: 'text=Don’t send' }] }),
 ]
