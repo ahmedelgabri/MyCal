@@ -4,11 +4,12 @@
 use std::sync::Arc;
 
 use chrono::{NaiveDate, NaiveDateTime};
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PointerButton, Runtime};
 use serde_json::{Value, json};
 
 use crate::api::testing::Recorder;
 use crate::dates;
+use crate::grid::View;
 use crate::moving::Slot;
 use crate::prefs::{LOCAL_ZONE, Prefs, ZoneColumn};
 use crate::state::{self, Inbox, State};
@@ -26,6 +27,10 @@ fn at(hour: u32, minute: u32) -> NaiveDateTime {
     NaiveDate::from_ymd_opt(2026, 11, 20)
         .and_then(|day| day.and_hms_opt(hour, minute, 0))
         .expect("a time")
+}
+
+fn day(month: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, month, day).expect("a day")
 }
 
 fn event(title: &str, hour: u32, more: &Value) -> Value {
@@ -152,6 +157,15 @@ impl Window {
         self.rt.pointer_down(x, y);
         self.rt.frame(FRAME);
         self.rt.pointer_up(x, y);
+        self.draw();
+    }
+
+    fn right_click(&mut self, slot: Slot) {
+        let (x, y) = self.spot(slot);
+        self.rt.pointer_move(x, y);
+        self.rt.button_down(x, y, PointerButton::Secondary);
+        self.rt.frame(FRAME);
+        self.rt.button_up(x, y, PointerButton::Secondary);
         self.draw();
     }
 
@@ -1070,4 +1084,128 @@ fn what_is_next_today_shows_beside_other_months() {
         window.rt.state.grid.in_view().0,
         at(0, 0).date() - chrono::Duration::days(4)
     );
+}
+
+#[test]
+fn the_arrows_move_through_the_days_of_a_year_and_through_choices() {
+    let mut window = Window::new(&json!([]));
+    window.write("y");
+    let year = window.rt.state.grid.in_view().0;
+    window
+        .rt
+        .update(|_, tx| tx.focus("open-day-2026-11-30", true));
+    window.draw();
+    window.press(Key::Right);
+    window.press(Key::Down);
+    assert_eq!(window.rt.state.grid.in_view().0, year);
+    window.press(Key::Enter);
+    assert_eq!(window.rt.state.grid.view, View::Day);
+    assert_eq!(window.rt.state.grid.in_view().0, day(12, 8));
+
+    window
+        .rt
+        .update(|_, tx| tx.focus("sidebar-mode-Calendars", true));
+    window.draw();
+    window.press(Key::Right);
+    assert!(window.shows("No events today") || window.shows("Loading today’s events…"));
+}
+
+#[test]
+fn scrolling_has_no_end() {
+    for (key, by) in [("w", (-1400.0, 0.0)), ("m", (0.0, -1400.0))] {
+        let mut window = Window::new(&json!([]));
+        window.write(key);
+        let start = window.rt.state.grid.in_view().0;
+        let [left, top, width, height] = window.rt.state.calendar_place();
+        let (x, y) = (left + width / 2.0, top + height / 2.0);
+        window.rt.pointer_move(x, y);
+        for _ in 0..60 {
+            window.rt.wheel_xy(x, y, by.0, by.1);
+            window.rt.frame(FRAME);
+            window.rt.frame(FRAME);
+            window.rt.frame(0.2);
+        }
+        let gone = (window.rt.state.grid.in_view().0 - start).num_days();
+        assert!(gone > if key == "w" { 400 } else { 4000 }, "{key}: {gone}");
+    }
+}
+
+#[test]
+fn the_arrows_open_the_list_of_views_and_enter_picks_one() {
+    let mut window = Window::new(&json!([]));
+    window.rt.update(|_, tx| tx.focus("View", true));
+    window.draw();
+    window.press(Key::Up);
+    // The last one is the year.
+    window.press(Key::Up);
+    window.press(Key::Enter);
+    assert_eq!(window.rt.state.grid.view, View::Month);
+    assert!(window.rt.state.menu.is_none());
+    window.click("Next");
+    assert_eq!(window.rt.state.grid.focus(), day(12, 1));
+    window.click("Today");
+    assert_eq!(window.rt.state.grid.focus(), day(11, 1));
+}
+
+#[test]
+fn a_right_click_deletes_an_event_and_undo_brings_it_back() {
+    let mut window = Window::new(&json!([event("Lunch", 12, &json!({}))]));
+    window.right_click(half_hour(12, 0));
+    window.click("Delete");
+    // The menu asked, and the dialog has a button with the same name.
+    window.click("Delete");
+    assert!(!window.shows("Lunch"));
+    window.click("Undo");
+    window.answer(
+        "events",
+        json!({ "events": [event("Lunch", 12, &json!({}))], "errors": [] }),
+    );
+    assert!(window.shows("Lunch"));
+    assert!(!window.asks_for("deleteEvent"));
+
+    window.right_click(half_hour(12, 0));
+    window.click("Delete");
+    window.click("Delete");
+    window.click("new-event");
+    window.write("Dinner");
+    window.press_with(Key::Enter, COMMAND);
+    window.rt.frame(6.0);
+    window.draw();
+    let args = window.answer("deleteEvent", json!(null));
+    assert_eq!(args[1], "Lunch");
+}
+
+#[test]
+fn a_full_day_of_the_month_lists_all_its_events() {
+    let titles: Vec<_> = (1..=9).map(|at| format!("Meeting {at}")).collect();
+    let events = titles.iter().map(|title| event(title, 12, &json!({})));
+    let mut window = Window::new(&events.collect());
+    window.write("m");
+    window.answer("events", json!({ "events": titles.iter().map(|title| event(title, 12, &json!({}))).collect::<Vec<_>>(), "errors": [] }));
+    assert!(!window.shows("Meeting 9"));
+    window.click("more-2026-11-20");
+    window.click("Meeting 9");
+    // Its details open, with the way to change it.
+    assert!(window.shows("details-edit"));
+    window.press(Key::Escape);
+    assert!(!window.shows("details-edit"));
+}
+
+#[test]
+fn who_leaves_the_location_means_what_is_in_it() {
+    let mut window = Window::new(&json!([]));
+    window.click("new-event");
+    window.click("form-location");
+    window.write("Station");
+    while window.asks_for("searchRooms") {
+        window.answer("searchRooms", json!([]));
+    }
+    let place = json!([{ "name": "Central Station", "address": null }]);
+    while window.asks_for("searchPlaces") {
+        window.answer("searchPlaces", place.clone());
+    }
+    assert!(window.shows("Central Station"));
+    window.click("form-title");
+    window.click("form-location");
+    assert!(!window.shows("Central Station"));
 }

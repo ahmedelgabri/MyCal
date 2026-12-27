@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use chrono::{Datelike, NaiveDate};
 use rune::tok::TextStyle;
-use rune::{Color, El, el, memo, row, text};
+use rune::{Color, El, Key, KeyEvent, Mods, el, memo, row, text};
 
 use crate::dates;
 use crate::grid::View;
@@ -172,8 +172,15 @@ fn month(
     let link = pressable(t, format!("open-{first}"), name.clone(), move |s, tx| {
         s.open_view(View::Month, first, tx)
     })
+    .focus_group_item(false)
     .radius(4.0);
-    let mut tile = el().size(m.tile.0, m.tile.1).role("listitem").child(
+    // One stop of the Tab key for each month; the arrows go on from there.
+    let tile = el()
+        .size(m.tile.0, m.tile.1)
+        .role("listitem")
+        .focus_group()
+        .focus_group_memory(true);
+    let mut tile = tile.child(
         link.absolute(left + 4.0, top)
             .child(text(name).font(title).color(color)),
     );
@@ -252,10 +259,41 @@ fn number(t: &Theme, m: &Measures, day: NaiveDate, size: f32, today: bool) -> El
         .size(size, size)
         .center()
         .radius(size / 2.0)
+        .on_key(move |s: &mut State, event: &KeyEvent, tx| {
+            let to = arrow(event).and_then(|by| day_beside(s, day, by));
+            if let Some(to) = to {
+                tx.focus_when_shown(format!("open-day-{to}"), true);
+            }
+            // The same keys elsewhere move the whole calendar a year.
+            arrow(event).is_some()
+        })
         .child(label);
     if today {
         link.fill(t.today_fill())
     } else {
         link
     }
+}
+
+/// How many days an arrow key goes on; the vertical ones stay on the same weekday.
+fn arrow(event: &KeyEvent) -> Option<(bool, i64)> {
+    if event.mods != Mods::NONE {
+        return None;
+    }
+    match event.key {
+        Key::Left => Some((false, -1)),
+        Key::Right => Some((false, 1)),
+        Key::Up => Some((true, -1)),
+        Key::Down => Some((true, 1)),
+        _ => None,
+    }
+}
+
+/// The day of the year that the arrow leads to. A weekend that does not show is stepped over.
+fn day_beside(s: &State, day: NaiveDate, (weeks, by): (bool, i64)) -> Option<NaiveDate> {
+    let skipped = |day: &NaiveDate| !s.prefs.settings.show_weekends && dates::is_weekend(*day);
+    let by = if weeks { 7 * by } else { by };
+    let to = std::iter::successors(Some(dates::add(day, by)), |day| Some(dates::add(*day, by)))
+        .find(|day| !skipped(day))?;
+    (to.year() == day.year()).then_some(to)
 }

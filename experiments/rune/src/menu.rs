@@ -5,7 +5,7 @@ use std::rc::Rc;
 use rune::{Cursor, El, Icon, Key, KeyEvent, Tx, el, icon, row, text};
 
 use crate::icons;
-use crate::kit::{Origin, appearing, raised, words};
+use crate::kit::{Origin, appearing, from_here, raised, words};
 use crate::state::State;
 use crate::theme::{Theme, css, pixel};
 
@@ -135,6 +135,34 @@ fn step(rows: &[Row], from: Option<usize>, by: isize) -> Option<usize> {
         .find(|at| item(rows, *at).is_some_and(|item| item.enabled))
 }
 
+/// The button that opens a menu. A press with a key and the arrow down light the first item, the arrow
+/// up the last.
+pub fn menu_button(
+    name: &'static str,
+    rows: impl Fn(&State) -> Vec<Row> + 'static,
+    button: impl FnOnce(Box<dyn Fn(&mut State, &mut Tx)>) -> El,
+) -> El {
+    let rows = Rc::new(rows);
+    let open = move |by: isize| {
+        let rows = Rc::clone(&rows);
+        from_here(name, move |s, place, point, _| {
+            s.open_menu_at(name, rows(s), place, 4.0);
+            if let Some(menu) = s.menu.as_mut().filter(|_| point.is_none()) {
+                menu.lit = step(&menu.rows, None, by);
+            }
+        })
+    };
+    button(Box::new(open(1))).on_key(move |s: &mut State, event: &KeyEvent, tx| {
+        let by = match event.key {
+            Key::Down => 1,
+            Key::Up => -1,
+            _ => return false,
+        };
+        open(by)(s, tx);
+        true
+    })
+}
+
 impl Menu {
     fn inner_rows(&self, at: usize) -> &[Row] {
         match item(&self.rows, at).map(|item| &item.leads) {
@@ -165,11 +193,6 @@ impl Menu {
 }
 
 impl State {
-    /// Opens a menu under a button.
-    pub fn open_menu(&mut self, button: &'static str, rows: Vec<Row>, from: [f32; 4]) {
-        self.open_menu_at(button, rows, from, 4.0);
-    }
-
     /// Opens a menu where the pointer is.
     pub fn open_menu_here(&mut self, rows: Vec<Row>, (x, y): (f32, f32)) {
         self.open_menu_at("", rows, [x, y, 0.0, 0.0], 0.0);

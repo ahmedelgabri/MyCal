@@ -644,7 +644,7 @@ impl State {
     }
 
     /// Brings the scroll position to the first column in view.
-    fn scroll_back(&self, tx: &mut Tx) {
+    pub fn scroll_back(&self, tx: &mut Tx) {
         match self.grid.view {
             View::Month => tx.scroll_to_instant(
                 month::KEY,
@@ -747,6 +747,7 @@ impl State {
     /// Brings the scroll position to the first day in view, and asks for its events.
     pub fn settle(&mut self, tx: &mut Tx) {
         self.slide = Glide::default();
+        self.grid.recount();
         self.grid.center();
         if self.fitted.is_none() {
             self.fit(tx);
@@ -819,7 +820,7 @@ impl State {
             let left = 60 - u64::from(now.second() % 60);
             tx.wake_after_key(MINUTE, Duration::from_secs(left));
         }
-        changed |= self.glide(tx);
+        changed |= self.rest(tx) | self.glide(tx);
         self.fit(tx);
         changed
     }

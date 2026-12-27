@@ -236,6 +236,7 @@ pub fn scrolled(s: &mut State, at: ScrollPos, tx: &mut Tx) {
         View::Month => {
             let (column, offset) = month::Measures::of(s).scrolled_to(at.offset[1]);
             s.grid.offset = offset;
+            s.panning(tx);
             column
         }
         View::Year => {

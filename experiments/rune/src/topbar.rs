@@ -6,7 +6,8 @@ use rune::{ColorSpan, El, Shadow, el, icon, row, text};
 use crate::grid::{View, title};
 use crate::icons;
 use crate::keys::{Action, hint};
-use crate::kit::{Look, from_here, led_button, pressable, words};
+use crate::kit::{Look, led_button, pressable, words};
+use crate::menu::menu_button;
 use crate::sidebar;
 use crate::sky;
 use crate::state::State;
@@ -49,7 +50,7 @@ pub fn view(s: &State, t: &Theme, width: f32) -> El {
         && !t.sky_everywhere
         && let Some(sky) = sidebar::sky_picture(s, t, sky::CORNER, HEIGHT - 1.0, sky::End::Right)
     {
-        ground = ground.child(sky.absolute(0.0, 0.0));
+        ground = ground.child(sky.key("bar-sky").absolute(0.0, 0.0));
     }
     ground.child(bar).child(
         el().absolute(0.0, HEIGHT - 1.0)
@@ -157,30 +158,30 @@ fn controls(s: &State, t: &Theme, width: f32) -> El {
         .child(arrow("Previous", &icons::BACK, Action::Previous, -1))
         .child(today)
         .child(arrow("Next", &icons::FORWARD, Action::Next, 1));
-    let open = from_here("View", |s, place, _, _| {
-        s.open_menu("View", s.view_menu(), place)
-    });
-    let list = pressable(t, "View", "View", open)
-        .h(t.control)
-        .px(10.0)
-        .items_center()
-        .radius(t.r_m)
-        .hover_fill(t.hover)
-        .gap(6.0)
-        .fill(if s.on_menu_button("View") {
-            t.hover
-        } else {
-            t.button
-        })
-        .box_shadow(frame)
-        .child(words(
-            t,
-            s.grid.view.label(s.prefs.settings.day_count),
-            t.control_text,
-            500.0,
-            t.text,
-        ))
-        .child(icon(&icons::UP_DOWN, 14.0).color(t.text_3));
+    let shape = |open| {
+        pressable(t, "View", "View", open)
+            .h(t.control)
+            .px(10.0)
+            .items_center()
+            .radius(t.r_m)
+            .hover_fill(t.hover)
+            .gap(6.0)
+            .fill(if s.on_menu_button("View") {
+                t.hover
+            } else {
+                t.button
+            })
+            .box_shadow(frame)
+            .child(words(
+                t,
+                s.grid.view.label(s.prefs.settings.day_count),
+                t.control_text,
+                500.0,
+                t.text,
+            ))
+            .child(icon(&icons::UP_DOWN, 14.0).color(t.text_3))
+    };
+    let list = menu_button("View", State::view_menu, shape);
     let mut line = row().gap(8.0).items_center().child(nav).child(list);
     if width >= 565.0 {
         let label = if width < 700.0 { "" } else { "Event" };

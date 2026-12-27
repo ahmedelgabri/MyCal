@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use chrono::Timelike;
 use rune::tok::TextStyle;
-use rune::{Align, Color, El, Icon, LoopSpec, TextEdit, Tx, col, el, icon, row, text};
+use rune::{Color, El, Icon, LoopSpec, TextEdit, Tx, col, el, icon, row, text};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -605,7 +605,10 @@ fn foot(t: &Theme, flow: &Flow, width: f32, back: (&str, Press), action: Option<
     });
     let steps = (0..of).map(|step| {
         let color = if step < at { t.accent } else { t.line };
-        el().size(18.0, 3.0).radius(2.0).fill(color)
+        el().key(format!("step-{step}"))
+            .size(18.0, 3.0)
+            .radius(2.0)
+            .fill(color)
     });
     let steps = row()
         .role("img")
@@ -651,7 +654,7 @@ pub fn view(s: &State, t: &Theme, flow: &Flow, key: &str) -> Vec<El> {
         .child(told(shell.title, title, t.text, width).role("heading"))
         .child(told(&shell.lead, style, t.text_2, width).mt(-4.0).mb(6.0))
         .children(content)
-        .children(error.map(|message| kit::problem(t, message, width)));
+        .children(error.map(|message| kit::problem(t, message, width).key("error")));
     let left = words_side(s, t, flow, &shell, height);
     let right = col()
         .min_h(HEIGHT)

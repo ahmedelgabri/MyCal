@@ -187,7 +187,7 @@ pub fn view(s: &State, t: &Theme, height: f32) -> El {
         .w(ROOM),
     );
     if !agenda {
-        body = body.child(calendars::fixed(s, t));
+        body = body.child(calendars::fixed(s, t).key("fixed"));
     }
     body = body.child(list);
     // In a window without a sidebar it stands over the calendar, also while the sidebar peeks in.
@@ -195,7 +195,7 @@ pub fn view(s: &State, t: &Theme, height: f32) -> El {
         && !s.sidebar_hidden()
         && let Some(card) = up_next(s, t, None)
     {
-        body = body.child(card);
+        body = body.child(card.key("up-next"));
     }
     body = body.child(sync_line(s, t));
     let body = if short {

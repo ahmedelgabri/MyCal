@@ -11,12 +11,11 @@ use rune::{
 use crate::editing::{can_delete, is_changed_block};
 use crate::grid::View;
 use crate::kit::{
-    Look, Origin, appearing, avatar, badge, button, copy_code, cut_text, flow, from_here,
-    icon_button, info_line, led_button, linked, linked_line, paragraph, pressable, raised,
-    segmented, words,
+    Look, Origin, appearing, avatar, badge, button, copy_code, cut_text, flow, icon_button,
+    info_line, led_button, linked, linked_line, paragraph, pressable, raised, segmented, words,
 };
 use crate::meeting::{self, Meeting, Part};
-use crate::menu::{Item, Row};
+use crate::menu::{Item, Row, menu_button};
 use crate::model::{Event, Guest, Reply, Room, can_reply, is_google, is_icloud};
 use crate::state::State;
 use crate::theme::{Theme, css, parse, pixel};
@@ -273,10 +272,8 @@ fn tools(s: &State, t: &Theme, event: &Event, can: &Can) -> Vec<(&'static str, E
     }
     if !more_menu(event).is_empty() {
         let own = event.clone();
-        let open = from_here("details-more", move |s, place, _, _| {
-            s.open_menu("details-more", more_menu(&own), place);
-        });
-        let more = icon_button(t, "details-more", &icons::DOTS, "More", open);
+        let shape = |open| icon_button(t, "details-more", &icons::DOTS, "More", open);
+        let more = menu_button("details-more", move |_| more_menu(&own), shape);
         let more = if s.on_menu_button("details-more") {
             more.fill(t.hover)
         } else {

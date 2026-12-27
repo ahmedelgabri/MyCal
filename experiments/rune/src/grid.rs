@@ -68,7 +68,8 @@ pub struct Entry {
     pub past: bool,
 }
 
-/// How many columns can be scrolled to on each side. Small enough that a position in points is exact.
+/// How many columns can be scrolled to on each side before the columns are counted again. Small enough
+/// that a position in points is exact.
 const REACH: i32 = 180;
 
 /// The days of a view, in columns: a day each in the views with hours, a week in the month, and the
@@ -137,6 +138,11 @@ impl Grid {
             View::Month => dates::start_of_week(dates::month_start(day), self.week_start),
             View::Year => day.with_ordinal(1).unwrap_or(day),
         };
+        self.count_from(first);
+    }
+
+    /// Gives the column of this day its number, in the middle of all that can be scrolled to.
+    fn count_from(&mut self, first: NaiveDate) {
         self.origin = match self.view {
             View::Year => first,
             View::Month => dates::add(first, i64::from(-REACH) * 7),
@@ -162,6 +168,18 @@ impl Grid {
             (self.shown, self.offset) = (self.column(first), offset);
             self.center();
         }
+    }
+
+    /// Counts the columns again around the days in view when these are far from where the count began.
+    /// True when it did.
+    pub fn recount(&mut self) -> bool {
+        let far = self.view != View::Year && (self.shown - REACH).abs() > REACH / 2;
+        if far {
+            let first = self.date(self.shown);
+            self.count_from(first);
+            self.revision += 1;
+        }
+        far
     }
 
     /// Columns drawn on each side of those in view.

@@ -31,10 +31,6 @@ pub fn instant(at: NaiveDateTime) -> DateTime<Utc> {
         .map_or_else(|| at.and_utc(), |t| t.to_utc())
 }
 
-pub fn ms(text: &str) -> i64 {
-    local(text).map_or(0, |at| instant(at).timestamp_millis())
-}
-
 /// A time as the backend takes it.
 pub fn wire(at: NaiveDateTime) -> String {
     instant(at).to_rfc3339_opts(SecondsFormat::Millis, true)

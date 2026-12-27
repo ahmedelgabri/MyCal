@@ -144,13 +144,6 @@ impl Room {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
-pub struct RoomSuggestion {
-    pub email: String,
-    pub name: String,
-    pub free: Option<bool>,
-}
-
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Location {
@@ -322,14 +315,6 @@ pub struct Update {
 pub struct AskedBlocks {
     pub count: usize,
     pub batch: String,
-}
-
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GoogleClient {
-    pub source: String,
-    #[serde(default)]
-    pub client_id: String,
 }
 
 /// How an event of a file repeats.
