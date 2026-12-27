@@ -1,8 +1,8 @@
 # MyCal Alpha
 
-An experiment: the whole of MyCal in [Rune](https://github.com/anomalyco/rune), a UI framework for Rust that draws with Metal and has no web view. The window is written again in Rust after MyCal's own. Everything behind it (accounts, sync, blocks, notifications, the command for the terminal) is the backend of MyCal Next in `src-tauri`, built without Tauri.
+The whole of MyCal in [Rune](https://github.com/anomalyco/rune), a UI framework for Rust that draws with Metal and has no web view. The window is written again in Rust after MyCal's own. Everything behind it (accounts, sync, blocks, notifications, the command for the terminal) is the backend of MyCal Next in `src-tauri`, built without Tauri.
 
-"MyCal Alpha" is an app of its own, with its own data, menu bar item, command (`mycal-alpha`), links (`mycal-alpha:`) and version (in `Cargo.toml`). It runs next to MyCal and MyCal Next. At its first start it copies the data, settings and sign-ins of MyCal, as MyCal Next does.
+"MyCal Alpha" is an app of its own, with its own data, menu bar item, command (`mycal-alpha`), links (`mycal-alpha:`) and version (in `Cargo.toml`). It runs next to MyCal and MyCal Next. [For testers](../../docs/ALPHA.md) · [How it is released](../../docs/RELEASING.md#mycal-alpha). At its first start it copies the data, settings and sign-ins of MyCal, as MyCal Next does.
 
 ## Run it
 
@@ -19,7 +19,7 @@ The bundle is signed with your Developer ID certificate. macOS gives the key of 
 
 For a sign-in with Google the bundle needs the client that MyCal is built with: `node --env-file=../../.env.local bundle.ts`.
 
-The builds take several GB. `target` and `vendor` can be deleted at any time.
+A build made on a Mac does not update itself: "Check for Updates…" says so. The builds take several GB. `target` and `vendor` can be deleted at any time.
 
 ## Compare it with MyCal
 
@@ -56,26 +56,26 @@ Leave the Mac alone while it runs: a covered window draws nothing.
 Medians of three rounds on an M4 Max, 27 December 2026:
 
 |                           | MyCal   | MyCal Next | MyCal Alpha |
-| ------------------------- | ------- | ---------- | ---------- |
-| Start to window           | 236 ms  | 180 ms     | 164 ms     |
-| Start to first event      | 351 ms  | 464 ms     | 296 ms     |
-| Go to the next week       | 161 ms  | 248 ms     | 51 ms      |
-| Scroll across the days    | 87 fps  | 90 fps     | 111 fps    |
-| Longest frame of it       | 100 ms  | 95 ms      | 25 ms      |
-| Scroll down the hours     | 120 fps | 116 fps    | 119 fps    |
-| Longest frame of it       | 10 ms   | 94 ms      | 17 ms      |
-| Memory after the start    | 469 MiB | 276 MiB    | 150 MiB    |
-| Memory after scrolling    | 937 MiB | 703 MiB    | 422 MiB    |
-| Memory after 12 s of rest | 321 MiB | 355 MiB    | 159 MiB    |
-| CPU time of the scrolling | 5.5 s   | 8.7 s      | 2.8 s      |
-| Energy of the scrolling   | 14 J    | 63 J       | 10 J       |
+| ------------------------- | ------- | ---------- | ----------- |
+| Start to window           | 236 ms  | 180 ms     | 164 ms      |
+| Start to first event      | 351 ms  | 464 ms     | 296 ms      |
+| Go to the next week       | 161 ms  | 248 ms     | 51 ms       |
+| Scroll across the days    | 87 fps  | 90 fps     | 111 fps     |
+| Longest frame of it       | 100 ms  | 95 ms      | 25 ms       |
+| Scroll down the hours     | 120 fps | 116 fps    | 119 fps     |
+| Longest frame of it       | 10 ms   | 94 ms      | 17 ms       |
+| Memory after the start    | 469 MiB | 276 MiB    | 150 MiB     |
+| Memory after scrolling    | 937 MiB | 703 MiB    | 422 MiB     |
+| Memory after 12 s of rest | 321 MiB | 355 MiB    | 159 MiB     |
+| CPU time of the scrolling | 5.5 s   | 8.7 s      | 2.8 s       |
+| Energy of the scrolling   | 14 J    | 63 J       | 10 J        |
 
 ## What is different from MyCal
 
 Left out:
 
 - Calendars on this Mac, which MyCal loses in January 2027 (#233).
-- Updates. "Check for Updates…" says that this build has none.
+- An update by a user who is not an administrator of the Mac. MyCal asks for a password then; MyCal Alpha says that it could not install the update.
 
 Not the same:
 

@@ -14,6 +14,7 @@ body:
       options:
         - MyCal
         - MyCal Next
+        - MyCal Alpha
     validations:
       required: true
   - type: textarea

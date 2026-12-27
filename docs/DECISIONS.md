@@ -4,6 +4,14 @@ Choices that shape MyCal, with the reasons. The entries are grouped by topic, ne
 
 ## What MyCal is
 
+### 2026-12-27: MyCal Alpha, to try an app without a web view
+
+**Decision.** The [Rune build](../experiments/rune/README.md) is released as MyCal Alpha, a third app for testers, in the same way as MyCal Next. It has the backend of MyCal Next and a window of its own, with the look and the features of MyCal except "Calendars on this Mac", which MyCal loses too.
+
+**Why.** On one Mac it starts faster and needs less memory and energy than the other two. Only use on other Macs and with other accounts shows whether it is as reliable.
+
+**What we accepted.** A change of the window must be written twice while the trial runs: in React, and in Rust. Rune is a pre-release, kept at one commit with our own changes to it. A tester who is not an administrator of the Mac cannot install updates from inside this app.
+
 ### 2026-12-26: MyCal Next, to try the Tauri app
 
 **Decision.** The [Tauri build](TAURI.md) is released as MyCal Next, a separate app for testers. It has its own version, workflow, Homebrew cask and update feed. It has the same features as MyCal: it is a trial of another base, not a place for features that are not ready.
