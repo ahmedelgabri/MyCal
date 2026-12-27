@@ -1,14 +1,10 @@
 //! The date and time fields. The sign in one opens the month or the clock of `chromium.rs`.
 
-use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
-use rune::{Cursor, El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row};
+use rune::{Cursor, El, Icon, Key, KeyEvent, Tx, el, icon, row};
 
-use crate::dates;
 use crate::form::When;
-use crate::icons;
 use crate::kit::{framed, from_here, pressable, words};
-use crate::language;
-use crate::moment::{Go, Moment, Order};
+use crate::moment::{Go, Moment};
 use crate::state::State;
 use crate::theme::{Theme, css, pixel};
 

@@ -199,7 +199,13 @@ impl Years {
             Key::PageUp => -12,
             Key::PageDown => 12,
             Key::Home => -(if month == 0 { 12 } else { month }),
-            Key::End => (if month == 11 { 12 } else { 11 - month }),
+            Key::End => {
+                if month == 11 {
+                    12
+                } else {
+                    11 - month
+                }
+            }
             _ => return false,
         };
         self.choose(dates::add_months(self.month, by));
