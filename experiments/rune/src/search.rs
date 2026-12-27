@@ -1,7 +1,9 @@
 //! A list of results that a text field looks for: the arrow keys move through it while the caret stays
 //! in the field. As `src/renderer/kit/SearchList.tsx`.
 
-use rune::{Color, Cursor, El, Key, KeyEvent, Pixels, ScrollSpec, Tx, col, el, row, text};
+use rune::{
+    AutoComplete, Color, Cursor, El, Key, KeyEvent, Pixels, ScrollSpec, Tx, col, el, row, text,
+};
 
 use crate::kit::{avatar, cut_text, raised, words};
 use crate::model::Contact;
@@ -107,10 +109,24 @@ pub fn clear(s: &State, t: &Theme, key: &str, empty: fn(&mut State)) -> El {
         .children(picture)
 }
 
+/// The field that looks for the results of this list. `active` is the chosen result while the list shows.
+pub fn looks_in(field: El, list: &str, active: Option<usize>) -> El {
+    let field = field
+        .role("combobox")
+        .auto_complete(AutoComplete::List)
+        .expanded(active.is_some());
+    match active {
+        Some(at) => field
+            .controls(list)
+            .active_descendant(format!("{list}-{at}")),
+        None => field,
+    }
+}
+
 /// The results under each other, and how high they are.
 pub fn results(
     t: &Theme,
-    key: &str,
+    (key, name): (&str, &str),
     hits: Vec<Hit>,
     active: usize,
     (width, padding): (f32, f32),
@@ -163,6 +179,7 @@ pub fn results(
     let list = el()
         .key(key.to_owned())
         .role("listbox")
+        .label(name)
         .size(width, tall)
         .child(el().size(width, whole).children(lines));
     let list = if tall < whole {
@@ -177,13 +194,13 @@ pub fn results(
 pub fn floating(
     s: &State,
     t: &Theme,
-    key: &str,
+    named: (&str, &str),
     hits: Vec<Hit>,
     active: usize,
     [left, top, width, height]: [f32; 4],
     pick: impl Fn(&mut State, usize, &mut Tx) + Clone + 'static,
 ) -> El {
-    let (list, tall) = results(t, key, hits, active, (width, 4.0), pick);
+    let (list, tall) = results(t, named, hits, active, (width, 4.0), pick);
     let under = top + height + 4.0;
     let y = if under + tall > s.window.1 && top - 4.0 - tall >= 0.0 {
         top - 4.0 - tall

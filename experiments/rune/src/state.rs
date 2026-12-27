@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
 use chrono_tz::Tz;
-use rune::{Pixels, TextSubstitutions, Tx, WakeKey, Waker};
+use rune::{LiveRegion, Pixels, TextSubstitutions, Tx, WakeKey, Waker};
 use serde::de::DeserializeOwned;
 
 use crate::actions::Waiting;
@@ -545,6 +545,7 @@ impl State {
 
     pub fn say_copied(&mut self, text: String, tx: &mut Tx) {
         self.copied = Some(text);
+        tx.announce("Copied", LiveRegion::Polite);
         self.after(1500, "copied", |s, _| s.copied = None, tx);
     }
 

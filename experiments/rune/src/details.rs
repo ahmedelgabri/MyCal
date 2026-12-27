@@ -273,7 +273,7 @@ fn tools(s: &State, t: &Theme, event: &Event, can: &Can) -> Vec<(&'static str, E
     if !more_menu(event).is_empty() {
         let own = event.clone();
         let shape = |open| icon_button(t, "details-more", &icons::DOTS, "More", open);
-        let more = menu_button("details-more", move |_| more_menu(&own), shape);
+        let more = menu_button(s, "details-more", move |_| more_menu(&own), shape);
         let more = if s.on_menu_button("details-more") {
             more.fill(t.hover)
         } else {

@@ -1056,6 +1056,51 @@ fn what_the_backend_tells_is_shown() {
     assert!(window.shows("Lunch was moved."));
 }
 
+impl Window {
+    /// What a screen reader knows of the last element with this name.
+    fn told(&self, name: &str) -> rune::a11y::Node {
+        let tree = self.rt.accessibility_tree();
+        let named = |node: &rune::a11y::Node| node.label() == Some(name);
+        let found = tree.nodes.into_iter().rev().find(|(_, node)| named(node));
+        found.unwrap_or_else(|| panic!("nothing is named {name}")).1
+    }
+}
+
+#[test]
+fn a_screen_reader_hears_that_the_connection_changed_only_when_it_does() {
+    let mut window = Window::new(&json!([]));
+    let said = ["offline", "offline", "ok"].map(|state| {
+        let status = json!({ "state": state, "message": "" });
+        window
+            .rt
+            .update(move |s, tx| s.heard("sync:status-changed", status, tx));
+        let said = window.rt.take_announcements().into_iter();
+        said.map(|(words, _)| words).collect::<Vec<_>>()
+    });
+    assert_eq!(
+        said,
+        [vec!["Offline".into()], vec![], vec!["Connected".to_owned()]]
+    );
+}
+
+#[test]
+fn a_screen_reader_knows_the_list_under_a_field() {
+    let mut window = Window::new(&json!([]));
+    window.click("person");
+    assert_eq!(
+        window.told("Person's mail address").is_expanded(),
+        Some(false)
+    );
+    window.write("jo");
+    window.rt.frame(0.1);
+    window.answer("searchPeople", json!([{ "email": "jo@client.example" }]));
+    assert_eq!(
+        window.told("Person's mail address").is_expanded(),
+        Some(true)
+    );
+    assert!(window.shows("Suggested people"));
+}
+
 #[test]
 fn a_link_opens_its_event() {
     let mut window = Window::new(&json!([]));

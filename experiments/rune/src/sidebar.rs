@@ -2,7 +2,7 @@
 //! what is next, and the line that says whether MyCal reaches the accounts.
 
 use chrono::{Datelike, NaiveDate, Timelike};
-use rune::{Color, El, LoopSpec, ScrollSpec, col, el, icon, row, text};
+use rune::{Color, Current, El, LoopSpec, ScrollSpec, col, el, icon, row, text};
 
 use crate::accounts::counted;
 use crate::agenda;
@@ -318,6 +318,7 @@ fn month(s: &State, t: &Theme) -> El {
             };
             let number = day.day().to_string();
             if today {
+                let cell = cell.current(Current::Date);
                 let (style, top) = t.capped(t.numeric(t.font(11.0, 600.0)), MONTH_ROW);
                 let left = side + at as f32 * width;
                 return cell
@@ -501,17 +502,11 @@ fn sync_line(s: &State, t: &Theme) -> El {
         SyncState::Ok => "Refresh".into(),
         _ => format!("{}. Click to try again.", status.message),
     };
-    let (label, color) = match status.state {
-        SyncState::Ok => (
-            "Connected",
-            if blocks > 0 {
-                Color::srgb(0xf6bf26)
-            } else {
-                Color::srgb(0x33b679)
-            },
-        ),
-        SyncState::Offline => ("Offline", Color::srgb(0xf6bf26)),
-        SyncState::Error => ("Cannot sync", t.bad),
+    let label = status.state.label();
+    let color = match status.state {
+        SyncState::Ok if blocks == 0 => Color::srgb(0x33b679),
+        SyncState::Ok | SyncState::Offline => Color::srgb(0xf6bf26),
+        SyncState::Error => t.bad,
     };
     let style = t.font(11.5, 400.0);
     let after = detail
@@ -545,6 +540,7 @@ fn sync_line(s: &State, t: &Theme) -> El {
         .child(label_words);
     let detail = detail.map(|detail| words(t, detail, 11.5, 400.0, t.text_3));
     pressable(t, "sync", label, State::refresh)
+        .busy(s.refreshing > 0)
         .w(ROOM)
         .pt(8.0)
         .pb(10.0)

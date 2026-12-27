@@ -340,7 +340,7 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
             }
         })
         .on_placement(placed)
-        .on_network_change(|s, network, _| s.network_changed(network))
+        .on_network_change(|s, network, tx| s.network_changed(network, tx))
         .on_close(|s, _| s.close())
         .on_reopen(|s, _, _| {
             if let Some(host) = &s.host {

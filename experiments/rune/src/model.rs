@@ -272,6 +272,16 @@ pub enum SyncState {
     Error,
 }
 
+impl SyncState {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Ok => "Connected",
+            Self::Offline => "Offline",
+            Self::Error => "Cannot sync",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncStatus {

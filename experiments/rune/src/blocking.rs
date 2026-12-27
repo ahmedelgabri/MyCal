@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use rune::{Cursor, El, ScrollSpec, Tx, col, el, row, text};
+use rune::{Cursor, El, LiveRegion, ScrollSpec, Tx, col, el, row, text};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -230,7 +230,7 @@ impl State {
 }
 
 /// What the block on the other calendar shows.
-fn preview(t: &Theme, event: &Event, mode: Mode, time: &str, width: f32) -> El {
+fn preview(t: &Theme, name: &str, (event, mode): (&Event, Mode), time: &str, width: f32) -> El {
     let style = t.lined(12.0, 400.0, 16.0);
     let inside = width - 20.0;
     let line = |content: &str| kit::flow(t, content, style, t.text_2, inside, |words, _| words);
@@ -254,6 +254,8 @@ fn preview(t: &Theme, event: &Event, mode: Mode, time: &str, width: f32) -> El {
     }
     col()
         .role("group")
+        .label(format!("Preview on {name}"))
+        .live_region(LiveRegion::Polite)
         .ml(24.0)
         .mb(4.0)
         .w(width)
@@ -332,7 +334,15 @@ fn line(t: &Theme, blocking: &Blocking, choice: &Choice, time: &str, width: f32)
         .hover(t.hover)
         .focus_ring_for(key, 2.0, -2.0, t.ring)
         .child(first)
-        .children(mode.map(|mode| preview(t, &blocking.event, mode, time, inside - 24.0)))
+        .children(mode.map(|mode| {
+            preview(
+                t,
+                &choice.title,
+                (&blocking.event, mode),
+                time,
+                inside - 24.0,
+            )
+        }))
 }
 
 /// The calendars of one account under its name, with where they are from at the right.
