@@ -18,6 +18,12 @@ export const dayOf = (date: Date): number => Date.UTC(date.getFullYear(), date.g
 /** The day of an all-day date, such as `2026-12-24`. */
 export const dayOfText = (text: string): number => Date.parse(text) / DAY_MS
 
+/** The days of a year, from its first to the one after its last. */
+export const yearDays = (year: number): { from: number; to: number } => ({
+  from: dayOf(new Date(year, 0, 1)),
+  to: dayOf(new Date(year + 1, 0, 1)),
+})
+
 /** The local midnight a day starts at. */
 export const dateOf = (day: number): Date => new Date(1970, 0, 1 + day)
 

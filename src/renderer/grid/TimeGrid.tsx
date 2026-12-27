@@ -12,7 +12,7 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 
-import { durationMs, formatWeekday } from '../dates'
+import { durationMs, formatLongDate, formatWeekday } from '../dates'
 import { LOCAL_ZONE, type Settings } from '../settings'
 import { visibleColumns, type PanViewName } from '../views'
 import { layOutDay, SLOT_MINUTES, STEP_MINUTES } from './day-layout'
@@ -446,7 +446,7 @@ const DayHead = memo(function DayHead({ index, day, isToday }: ColumnProps): JSX
       className="nt-column nt-day-header"
       role="columnheader"
       data-date={dayText(day)}
-      aria-label={date.toLocaleDateString(undefined, { dateStyle: 'long' })}
+      aria-label={formatLongDate(date)}
       style={cssVars({ '--i': index })}
     >
       <div className="dh-weekday">{formatWeekday(date, 'short')}</div>
