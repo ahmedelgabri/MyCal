@@ -37,8 +37,8 @@ Result on 27 December 2026, as the part of the pixels that differ by more than 3
 
 | Pictures                 | Count | Median | Most  | Most that differs by a lot |
 | ------------------------ | ----- | ------ | ----- | -------------------------- |
-| At rest                  | 170   | 0.13 % | 2.6 % | 0.18 %                     |
-| Halfway through a motion | 76    | 0.18 % | 7.8 % | 0.24 %                     |
+| At rest                  | 180   | 0.13 % | 2.6 % | 0.18 %                     |
+| Halfway through a motion | 76    | 0.19 % | 7.8 % | 0.24 %                     |
 
 The usual rest is the soft edge of letters, where Rune and Chromium round a little differently. The high numbers are mostly blurred windows behind a dialog.
 
@@ -77,15 +77,13 @@ Left out:
 - Calendars on this Mac, which MyCal loses in January 2027 (#233).
 - Updates. "Check for Updates…" says that this build has none.
 
-Not the same yet:
+Not the same:
 
-- Dates that you type or read are in English only. MyCal follows the language of the Mac.
-- A change of the Mac's time zone does nothing to a form that is open.
-- Descriptions with HTML know the 20 most common named characters, such as `&nbsp;`.
-- The pop-up calendar and time list of the date fields are drawn by MyCal Rune. In MyCal they are Chromium's.
-- Number fields have no small arrows, and take any text until you save.
-- Tooltips, and the picture under the pointer while you drag a calendar or a time zone, are Rune's own.
-- The Edit menu has no "Paste and Match Style", "Delete" and "Speech". "Zoom In" shows ⌘= in place of ⌘+.
-- What is behind an open menu or card does not light up under the pointer.
+- Dates in other languages than English come from macOS, and MyCal's from Chromium. About one in six differs a little, such as a point after a short month.
 - A blurred window behind a dialog differs by 1 to 9 of 255 color levels.
-- Rune is a pre-release: its API changes, and this copy is fixed at one commit.
+- The month and the clock of the date fields stay inside the window, and have no layout from right to left. Chromium's can go over its edge.
+- The picture of what you drag stays inside the window. After a drop that nothing takes, it slides back only from there, in 0.3 seconds, which was not measured against macOS.
+- Text fields have a menu for the right mouse button. MyCal has none.
+- "Speech" in the Edit menu works only with selected text. macOS adds its own lines to this menu, such as Writing Tools and AutoFill.
+
+Rune is a pre-release: its API changes, and this copy is fixed at one commit.
