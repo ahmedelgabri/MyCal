@@ -1,4 +1,4 @@
-import { Cache, Clock, Duration, Effect, Exit, type Scope } from 'effect'
+import { Cache, Clock, Duration, Effect, Exit, Schema, type Scope } from 'effect'
 
 import type { StoreFailed } from '../shared/errors'
 import { copyKey, localClock, startMs, startsIn, timeMs } from '../shared/event-time'
@@ -10,6 +10,11 @@ import { reported } from './services'
 import { orElseLogged } from './settle'
 
 const DEFAULT_PREFS: MenuBarPrefs = { hidden: [], allDay: false, use24Hour: true, days: 1 }
+/** MyCal wrote this file before the choice for the days existed. */
+const SavedPrefsSchema = Schema.Struct({
+  ...MenuBarPrefsSchema.fields,
+  days: MenuBarPrefsSchema.fields.days.pipe(Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_PREFS.days))),
+})
 /** The menu bar is shared with other apps: a long title is cut. */
 const TITLE_CHARS = 24
 const MINUTE_MS = 60_000
@@ -118,7 +123,7 @@ export const makeMenuBarEvents = Effect.fn('menubarevents.makeMenuBarEvents')(fu
   heldEvents,
   openEvent,
 }: Deps): Effect.fn.Return<MenuBarEvents, never, Scope.Scope> {
-  const saved = makeJsonFile(file, MenuBarPrefsSchema, DEFAULT_PREFS)
+  const saved = makeJsonFile(file, SavedPrefsSchema, DEFAULT_PREFS)
   let prefs = yield* saved.read.pipe(orElseLogged('Not read: the menu bar settings', () => DEFAULT_PREFS))
   // Cached across minute ticks so the 60s countdown updates without re-reading SQLite, EventKit and feeds.
   const heldCache = yield* Cache.makeWith(

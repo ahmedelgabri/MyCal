@@ -40,12 +40,11 @@ const desktop: Desktop = {
   showInMenuBar: nothing,
 }
 
-const menuBarHiding = (hidden: string[]): Effect.Effect<MenuBarEvents, never, Scope.Scope> =>
+const menuBarSaved = (prefs: Partial<MenuBarPrefs>): Effect.Effect<MenuBarEvents, never, Scope.Scope> =>
   Effect.gen(function* () {
     yield* TestClock.setTime(NOW)
     const dir = yield* Effect.promise(async () => mkdtemp(path.join(tmpdir(), 'mycal-menu-bar-')))
     const file = path.join(dir, 'menu-bar.json')
-    const prefs: MenuBarPrefs = { hidden, allDay: false, use24Hour: true, days: 1 }
     yield* Effect.promise(async () => writeFile(file, JSON.stringify(prefs)))
     return yield* makeMenuBarEvents({
       file,
@@ -55,7 +54,19 @@ const menuBarHiding = (hidden: string[]): Effect.Effect<MenuBarEvents, never, Sc
     })
   })
 
+const menuBarHiding = (hidden: string[]): Effect.Effect<MenuBarEvents, never, Scope.Scope> =>
+  menuBarSaved({ hidden, allDay: false, use24Hour: true, days: 1 })
+
 describe('menu bar view', () => {
+  it.effect('keeps the choices saved before there was one for the days', () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const menuBar = yield* menuBarSaved({ hidden: [HOLIDAYS], allDay: false, use24Hour: true })
+        expect((yield* menuBar.view()).next?.id).toBe('work')
+      }),
+    ),
+  )
+
   it.effect('shows the same meeting in the new local time zone', () =>
     Effect.scoped(
       Effect.gen(function* () {
