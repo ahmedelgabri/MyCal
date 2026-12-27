@@ -462,7 +462,7 @@ impl Backend {
                 "copyText" => self.copy(string(0)?).await?,
                 "copyDebugInfo" => self.debug().await?,
                 "noteProblem" => self.problem(&format!("Window: {}", string(0)?)),
-                "appVersion" => return Ok(json!(env!("CARGO_PKG_VERSION"))),
+                "appVersion" => return Ok(json!(self.host.version())),
                 "setAutomaticUpdates" => {
                     ensure!(
                         matches!(string(1)?, "user" | "startup"),

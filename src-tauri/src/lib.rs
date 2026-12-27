@@ -24,19 +24,15 @@ use sha2::{Digest, Sha256};
 #[cfg(not(feature = "rune"))]
 mod identity {
     pub const NAME: &str = "MyCal Next";
-    /// The shell command, as COMMAND in src/shared/channel.ts.
+    /// The link scheme and the shell command, as COMMAND in src/shared/channel.ts.
     pub const COMMAND: &str = "mycal-next";
-    /// Of the links to an event.
-    pub const SCHEME: &str = COMMAND;
     pub const BUNDLE_ID: &str = "com.ahmedelgabri.mycal-next";
     pub const SOCKET: &str = "mycal-next.sock";
 }
 #[cfg(feature = "rune")]
 mod identity {
     pub const NAME: &str = "MyCal Rune";
-    pub const COMMAND: &str = "mycal";
-    /// macOS opens a `mycal:` link with MyCal, which can be installed too.
-    pub const SCHEME: &str = "mycal-rune";
+    pub const COMMAND: &str = "mycal-rune";
     pub const BUNDLE_ID: &str = "com.ahmedelgabri.mycal-rune";
     pub const SOCKET: &str = "mycal-rune.sock";
 }

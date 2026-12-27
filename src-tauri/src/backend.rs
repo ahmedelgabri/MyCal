@@ -149,6 +149,8 @@ pub fn failure(name: &str, error: anyhow::Error) -> Value {
 
 /// The app around the calendar: its window, menu bar and updates.
 pub trait Host: Send + Sync + 'static {
+    /// The version of the app.
+    fn version(&self) -> &'static str;
     /// The framework and its version, for the debug info.
     fn framework(&self) -> (&'static str, &'static str);
     fn opens_at_login(&self) -> bool;
@@ -465,7 +467,7 @@ impl Backend {
     fn open(&self, link: Value) {
         if !link.as_str().is_some_and(|s| {
             s.split_once(':')
-                .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case(crate::SCHEME))
+                .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case(crate::COMMAND))
         }) {
             return;
         }

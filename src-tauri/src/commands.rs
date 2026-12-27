@@ -1,4 +1,4 @@
-use crate::{digest, text, time, Range, SCHEME};
+use crate::{digest, text, time, Range, COMMAND};
 use anyhow::{bail, ensure, Context, Result};
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, SecondsFormat, TimeZone};
 use regex::Regex;
@@ -115,7 +115,7 @@ pub fn valid_link(link: &str) -> bool {
     };
     // URLSearchParams.get in the window reads the first occurrence, not the last.
     let param = |name: &str| url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v);
-    url.scheme() == SCHEME
+    url.scheme() == COMMAND
         && url.host_str() == Some("event")
         && ["source", "id"]
             .iter()
@@ -124,7 +124,7 @@ pub fn valid_link(link: &str) -> bool {
 }
 
 pub fn link(event: &Value) -> String {
-    let mut url = Url::parse(&format!("{SCHEME}://event")).unwrap();
+    let mut url = Url::parse(&format!("{COMMAND}://event")).unwrap();
     url.query_pairs_mut()
         .append_pair("source", text(event, "sourceId"))
         .append_pair("id", text(event, "id"))
@@ -444,7 +444,7 @@ mod tests {
         assert_eq!(row["calendarColor"], "#3b78e7");
         assert_eq!(row["meeting"], "https://meet.google.com/abc-defg-hij");
         let link = "event?source=google%3Ame%40example.com%2Fwork&id=standup&start=2026-11-18T09%3A00%3A00.000Z";
-        assert_eq!(row["link"], format!("{}://{link}", crate::SCHEME));
+        assert_eq!(row["link"], format!("{}://{link}", crate::COMMAND));
         assert_eq!(time(text(&row, "start"))?, time(text(&event, "start"))?);
         assert_eq!(text(&row, "start").len(), 25);
         assert!(row.get("location").is_none());
@@ -494,7 +494,7 @@ mod tests {
 
     #[test]
     fn links_follow_the_window_and_meetings_prefer_safe_attachments() {
-        let valid = |query| valid_link(&format!("{}://event?{query}", crate::SCHEME));
+        let valid = |query| valid_link(&format!("{}://event?{query}", crate::COMMAND));
         assert!(!valid("source=&source=x&id=a&start=2026-03-01"));
         assert!(valid("source=x&id=a&start=2026-03-01T10:00Z"));
         assert!(!valid_link("mycal://event?source=x&id=a&start=2026-03-01"));

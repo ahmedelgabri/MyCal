@@ -101,6 +101,9 @@ impl Service {
 struct Desktop(AppHandle);
 
 impl Host for Desktop {
+    fn version(&self) -> &'static str {
+        env!("CARGO_PKG_VERSION")
+    }
     fn framework(&self) -> (&'static str, &'static str) {
         ("Tauri", tauri::VERSION)
     }
@@ -672,7 +675,7 @@ fn main() {
         "Test mode requires a development build"
     );
     if std::env::args().nth(1).as_deref() == Some("--cli") {
-        return mycal::cli::main();
+        return mycal::cli::main(env!("CARGO_PKG_VERSION"));
     }
     if !testing && !cfg!(debug_assertions) {
         if let Err(error) = updates::wait_for_previous() {
