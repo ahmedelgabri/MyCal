@@ -68,10 +68,6 @@ impl Host for Desktop {
         ("Rune", "fe9b5cf")
     }
 
-    fn opens_at_login(&self) -> bool {
-        mycal::native::opens_at_login()
-    }
-
     fn emit(&self, message: &Value) {
         let channel = mycal::text(message, "channel").to_owned();
         let value = message["value"].clone();

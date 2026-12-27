@@ -213,11 +213,8 @@ impl Backend {
         if self.testing || cfg!(debug_assertions) {
             return Ok(result("unavailable"));
         }
-        let own = env::current_exe()?
-            .ancestors()
-            .nth(2)
-            .context("Not an installed application")?
-            .join("Resources/bin")
+        let own = crate::launch::bundle(&env::current_exe()?)?
+            .join("Contents/Resources/bin")
             .join(crate::COMMAND)
             .canonicalize()?;
         let link = PathBuf::from(dir).join(crate::COMMAND);
