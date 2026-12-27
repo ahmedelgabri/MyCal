@@ -1,6 +1,6 @@
-import { Cause, Effect, Exit, type Fiber, Scope } from 'effect'
+import { Cause, Effect, Exit, type Fiber, FiberSet, Scope } from 'effect'
 import { Atom } from 'effect/reactivity'
-import { useEffect, useLayoutEffect, type DependencyList, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, type DependencyList, useRef, useState } from 'react'
 
 import { runLatest } from '../shared/run-latest'
 
@@ -205,4 +205,36 @@ export function useLatestRun(): (effect: Effect.Effect<void>) => void {
     [start],
   )
   return start
+}
+
+/** `run` for a component's life: what still runs when the component goes is interrupted. */
+export function useRun(): (effect: Effect.Effect<unknown, unknown>) => void {
+  const [{ start, fibers }] = useState(() => {
+    const set = Effect.runSync(FiberSet.make().pipe(Scope.provide(Scope.makeUnsafe())))
+    return {
+      fibers: set,
+      start: (effect: Effect.Effect<unknown, unknown>): void => {
+        FiberSet.addUnsafe(set, fork(effect))
+      },
+    }
+  })
+  useEffect(
+    () => () => {
+      run(FiberSet.clear(fibers))
+    },
+    [fibers],
+  )
+  return start
+}
+
+/**
+ * A function that stays the same and calls the newest draw's `call`: for what runs later than the draw it
+ * was made in, such as when a size changes or a drag ends.
+ */
+export function useNewest<A extends unknown[], R>(call: (...args: A) => R): (...args: A) => R {
+  const newest = useRef(call)
+  useLayoutEffect(() => {
+    newest.current = call
+  })
+  return useCallback((...args: A) => newest.current(...args), [])
 }

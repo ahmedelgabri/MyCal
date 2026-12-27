@@ -6,6 +6,7 @@ import type { ComponentProps, CSSProperties, JSX, ReactNode, RefObject } from 'r
 
 import { useStoryLook } from '../../../../.storybook/look'
 import type { CalendarEvent } from '../../../shared/types'
+import type { CalendarLook } from '../../calendar-events'
 import { CalendarView, occurrenceSelector } from '../../calendar-view'
 import type { CalendarHandle, ViewName } from '../../calendar-view'
 import {
@@ -15,7 +16,6 @@ import {
   observeSizes,
   observer,
   useLayoutScoped,
-  run,
   useScoped,
   narrowWindow,
 } from '../../dom-effects'
@@ -29,7 +29,7 @@ import type { PopoverAction } from '../EventDetails'
 import { BlockForm } from '../forms/SmallForms'
 import { Still } from '../Stage'
 import { Agenda, SidebarMode } from './Agenda'
-import { useStoryListProps } from './calendar-list-story'
+import { toggled, useStoryListProps } from './calendar-list-story'
 import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
 import { MiniMonth } from './MiniMonth'
 import { useSidebarLayout } from './Sidebar'
@@ -90,6 +90,17 @@ interface OpenEvent {
   close: () => void
 }
 
+const NONE_HIDDEN: readonly string[] = []
+
+const lookOf = (colors: Record<string, string>, hidden: readonly string[]): CalendarLook => {
+  const order = Object.keys(colors)
+  return {
+    colorOf: (id) => colors[id] ?? '#7b8494',
+    orderOf: (id) => order.indexOf(id),
+    isVisible: (id) => !hidden.includes(id),
+  }
+}
+
 /** The real calendar grid over a story's own events, steered by the story. */
 function useStoryCalendar(
   setup: CalendarSetup,
@@ -107,9 +118,11 @@ function useStoryCalendar(
   }, [setup.events, handle])
   const [shown, setShown] = useState<ShownDates | null>(null)
   const [settings] = useState(() => ({ ...DEFAULT_SETTINGS, ...setup.settings }))
-  // The calendar asks these when it draws, not when this component does.
-  const visible = useRef(hidden)
-  visible.current = hidden
+  const [look] = useState(() => Atom.make(lookOf(setup.colors, hidden)))
+  const setLook = useAtomSet(look)
+  useEffect(() => {
+    setLook(lookOf(setup.colors, hidden))
+  }, [setLook, setup.colors, hidden])
   // The calendar's first report of the dates it shows: then it has drawn.
   const [drawn] = useState(() => Deferred.makeUnsafe<ShownDates>())
   const [failed, setFailed] = useState<Error | null>(null)
@@ -145,14 +158,11 @@ function useStoryCalendar(
   }, [active, drawn, start])
   // Made once, as the app makes them: the calendar draws again whenever its options change.
   const [options] = useState(() => {
-    const order = Object.keys(setup.colors)
     const made: GridOptions = {
       initialView: setup.view,
       loadEvents: () => Effect.succeed({ events: events.current, errors: [] }),
-      colorOf: (id) => setup.colors[id] ?? '#7b8494',
-      orderOf: (id) => order.indexOf(id),
-      isVisible: (id) => !visible.current.includes(id),
-      settings: () => settings,
+      look,
+      settings: Atom.make(settings),
       openEvent: open?.event ?? Atom.make(null),
       onEventClick: controls?.onEventClick ?? open?.show ?? nothing,
       onGuestDrag: nothing,
@@ -161,7 +171,7 @@ function useStoryCalendar(
       handlers: controls
         ? null
         : { toggleAllDay: nothing, addZone: () => Effect.void, zoneMenu: () => Effect.void, moveZone: nothing },
-      onEventMove: controls?.onEventMove ?? nothing,
+      onEventMove: controls?.onEventMove ?? (() => Effect.succeed(true)),
       onSelect: controls?.onSelect ?? nothing,
       onLoaded: nothing,
       onUserScroll: () => {
@@ -234,7 +244,7 @@ export function CalendarPanel({
       return watch
     })
   }, [active])
-  const calendar = useStoryCalendar(setup, [], { active })
+  const calendar = useStoryCalendar(setup, NONE_HIDDEN, { active })
   return (
     <div className="app is-sidebar-hidden" style={{ height: 'auto' }}>
       <main className="main">
@@ -454,8 +464,7 @@ export function StoryWindow({
       else setBlocking(event)
     },
   })
-  const colorOf = (id: string): string => setup.colors[id] ?? '#7b8494'
-  const isVisible = (id: string): boolean => !shownHidden.includes(id)
+  const { colorOf, isVisible, orderOf } = lookOf(setup.colors, shownHidden)
   return (
     <div
       ref={root}
@@ -495,17 +504,7 @@ export function StoryWindow({
                 isVisible={isVisible}
                 colorOf={colorOf}
                 onToggle={(id) => {
-                  setHidden((now) => (now.includes(id) ? now.filter((other) => other !== id) : [...now, id]))
-                  // After the list is drawn again, so the calendar reads the new one.
-                  run(
-                    nextFrame.pipe(
-                      Effect.andThen(
-                        Effect.sync(() => {
-                          handle.current?.redraw()
-                        }),
-                      ),
-                    ),
-                  )
+                  setHidden((now) => toggled(now, id))
                 }}
                 onReorder={setOrder}
               />
@@ -517,7 +516,7 @@ export function StoryWindow({
           events={setup.events}
           now={new Date()}
           settings={{ ...settings, sidebarMode }}
-          sources={{ isVisible, colorOf, orderOf: (id) => Object.keys(setup.colors).indexOf(id) }}
+          sources={{ isVisible, colorOf, orderOf }}
           onOpen={controls?.onEventClick ?? ((event) => setOpen(event))}
           onPreview={controls?.onPreview}
           blockAction={(event) => (controls && event.blockOf ? undefined : blockAction(event))}

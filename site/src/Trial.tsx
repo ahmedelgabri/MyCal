@@ -129,7 +129,11 @@ export function Trial(): JSX.Element {
     handle,
     onEventClick: (event, anchor) => setPanel({ kind: 'details', event, anchor }),
     onUserScroll: () => setPanel((current) => (current.kind === 'details' ? { kind: 'closed' } : current)),
-    onEventMove: (event, fields) => update(savedEvent(event.sourceId, fields, event)),
+    onEventMove: (event, fields) =>
+      Effect.sync(() => {
+        update(savedEvent(event.sourceId, fields, event))
+        return true
+      }),
     onSelect: create,
     onPreview: (event) => setPanel({ kind: 'meeting', event }),
     onBlock: (event) => setPanel({ kind: 'block', event }),

@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { clickMenuItem, expect, signIn, EMAIL, test, today, calendarEvents, onTauri, settingsAt } from './app'
+import { clickMenuItem, day, expect, signIn, EMAIL, test, today, calendarEvents, onTauri, settingsAt } from './app'
 import type { FakeCalendar } from './fake-google'
 import type { DesktopApp } from './webkit'
 
@@ -54,6 +54,32 @@ test('remembers settings after a reload', async ({ app, page, google }) => {
   await (await settingsAt(page, 'Events')).getByRole('switch', { name: 'Show declined events' }).check()
   await page.reload()
   await expect(calendarEvents(page, 'Skipped review')).toBeVisible()
+})
+
+test('moves the week in view to a new first day, and keeps it in the next view', async ({ app, page }) => {
+  await signIn(page)
+  const firstInView = async (): Promise<string | null> =>
+    page.locator('.nt-day-header').evaluateAll((all: HTMLElement[]) => {
+      const left = document.querySelector('.nt-corner')?.getBoundingClientRect().right ?? 0
+      const first = all.find((el) => el.getBoundingClientRect().left >= left - 1)
+      return first?.dataset['date'] ?? null
+    })
+  const startWeekOn = async (weekday: string): Promise<void> => {
+    await openSettings(app)
+    await (await settingsAt(page, 'Calendar')).getByRole('radio', { name: weekday, exact: true }).click()
+    await page.keyboard.press('Escape')
+  }
+  await startWeekOn('Monday')
+  // Two weeks ahead, since a view with today in it opens the next one on today.
+  await page.locator('#next').click()
+  await page.locator('#next').click()
+  const monday = 14 - ((new Date().getDay() + 6) % 7)
+  await expect.poll(firstInView).toBe(day(monday))
+  await startWeekOn('Saturday')
+  await expect.poll(firstInView).toBe(day(monday - 2))
+  await page.keyboard.press('d')
+  await expect(page.locator('#view')).toHaveText('Day')
+  await expect.poll(firstInView).toBe(day(monday - 2))
 })
 
 test('lists what MyCal reads under Accounts, signs an account out from there, and names the Google project', async ({

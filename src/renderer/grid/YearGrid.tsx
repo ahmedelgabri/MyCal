@@ -1,5 +1,5 @@
 import { useAtomValue } from '@effect/atom-react'
-import { Effect } from 'effect'
+import type { Atom } from 'effect/reactivity'
 import {
   memo,
   useImperativeHandle,
@@ -13,12 +13,12 @@ import {
 import { flushSync } from 'react-dom'
 
 import { dayStep, formatWeekday } from '../dates'
-import { observeSizes, useLayoutScoped } from '../dom-effects'
 import type { Settings } from '../settings'
 import { dotClass, dotsCss } from '../year-dots'
 import { dateOf, dayOf, dayText, isWeekendDay, WEEK, weekOf } from './days'
 import type { GridHandle } from './grid'
 import { minuteClock } from './HourAxis'
+import { useSizes } from './use-scroller'
 
 const MONTHS = Array.from({ length: 12 }, (_month, month) => month)
 /** Every month has six weeks, so the dates of neighboring months are at the same height. */
@@ -73,7 +73,7 @@ export function YearGrid({
   opens: Date
   settings: Settings
   /** The colors of the events of each day. */
-  dots: Map<string, string[]>
+  dots: Atom.Atom<Map<string, string[]>>
   report: (from: number, to: number, current: Date) => void
   /** Opens a month, or a day in the day view. */
   onOpen: Open
@@ -113,16 +113,9 @@ export function YearGrid({
     reveal(opens)
     // Once, when the view opens; after that the handle moves it.
   }, [])
-  useLayoutScoped(
-    () =>
-      observeSizes(
-        [scroller.current].filter((el) => el !== null),
-        Effect.sync(() => {
-          if (scroller.current) fitYear(scroller.current)
-        }),
-      ),
-    [],
-  )
+  useSizes([scroller], () => {
+    if (scroller.current) fitYear(scroller.current)
+  })
   useImperativeHandle(ref, () => ({
     goTo,
     step: (direction) => goTo(new Date(year + direction, 0, 1)),
@@ -143,7 +136,7 @@ export function YearGrid({
     >
       {/* Rules and not styles on the days, so the dots arrive without drawing 365 days again. */}
       <style>
-        {`[data-year-scroll] [data-date="${monthKey(now.getFullYear(), now.getMonth())}"] .nt-month-title { color: var(--mc-year-current); }\n${dotsCss(dots)}`}
+        {`[data-year-scroll] [data-date="${monthKey(now.getFullYear(), now.getMonth())}"] .nt-month-title { color: var(--mc-year-current); }\n${dotsCss(useAtomValue(dots))}`}
       </style>
       <div className="nt-months" role="list" aria-label={String(year)}>
         {MONTHS.map((month) => (

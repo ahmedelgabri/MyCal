@@ -46,7 +46,11 @@ MyCal is written with [Effect](https://effect.website) 4, in the main process an
 ### The window
 
 - **A registry drops an atom's value once nothing reads it.** A state atom is kept alive (`keptAtom` in `src/renderer/registry.ts`); one that should stop when nothing reads it, such as a ticking clock, is not.
-- **Kept plain on purpose:** what the calendar's grids know of their scroll position, because the browser owns it and it changes many times a second.
+- **What reads a value follows its atom.** The calendar reads the settings and the sidebar's choices (`settings.state`, `sources.look`) and draws again by itself; nothing tells it to.
+- **Work of a component ends with it:** `useScoped` for listeners and observers, `useRun` for requests, `useLatestRun` for what replaces itself. A change that is being sent uses `run`, since it must not stop halfway.
+- **Kept plain on purpose:**
+  - Calculations, such as where a day's events go (`grid/day-layout.ts`, `grid/days.ts`, `grid/row-fit.ts`). They do not wait, fail, read the clock or hold anything, so an Effect would only wrap the answer.
+  - What the calendar's grids know of their scroll position, because the browser owns it and it changes many times a second.
 
 ## History
 

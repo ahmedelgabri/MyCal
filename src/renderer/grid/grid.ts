@@ -42,9 +42,6 @@ export interface EventGridProps {
 /** The height of an event over whole days, with the line of ground under it. */
 export const BAR = 23
 
-/** How long a scroll must be still before it counts as over. */
-export const REST_MS = 120
-
 export const cssVars = (vars: Record<`--${string}`, string | number>): CSSProperties => vars
 
 /** In a day cell only the top copy of an event is drawn. */

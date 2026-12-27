@@ -91,6 +91,7 @@ sequenceDiagram
 ```
 
 - **Each layer keeps what did not change.** The feed gives the grids the same object for an event that is the same as before, the grids give a day the same list, and a day with the same list is not drawn again. A new field of an event must be compared in `event-copies.ts`, or a change of it does not show.
+- **The feed is atoms** (`src/renderer/calendar-events.ts`): the days in view, the events loaded, the settings and the sidebar's choices. What is drawn follows from them. While a pointer is down on the calendar or a change is being sent, no new answer for the days on screen is taken.
 
 - **`asShown`** (`src/main/services.ts`) is the one view for the window, the menu bar, the alerts and the `mycal` command. It adds the pending writes, the block marks and the stopped blocks. A new reader of events must use it, or it shows events that the user already changed or deleted.
 - **`eventsChanged`** is emitted after a sync, a fill, a settled write, a link fetch and an import. `ipc.ts` then tells the window and plans the alerts and the menu bar again. The window does `view.reload()`: fetch again, change what differs.

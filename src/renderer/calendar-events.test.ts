@@ -1,10 +1,13 @@
-import { Deferred, Effect } from 'effect'
+import { Deferred, Effect, Exit, Scope } from 'effect'
+import { AtomRegistry } from 'effect/reactivity'
 import { describe, expect, it } from 'vitest'
 
 import type { CalendarEvent, EventsResult } from '../shared/types'
-import { createEventFeed, type DayRange, type EventFeed } from './calendar-events'
+import { createEventFeed, type CalendarLook, type DayRange, type EventFeed } from './calendar-events'
+import { run } from './dom-effects'
 import { dateOf, dayOf } from './grid/days'
 import type { DrawnEvent } from './grid/drawn'
+import { keptAtom } from './registry'
 import type { Settings } from './settings'
 
 const PLANNING: CalendarEvent = {
@@ -20,7 +23,6 @@ const PLANNING: CalendarEvent = {
 }
 const RETRO: CalendarEvent = { ...PLANNING, id: 'retro', title: 'Retro' }
 
-const nothing = (): void => undefined
 const result = (...events: CalendarEvent[]): EventsResult => ({ events, errors: [] })
 const days = (from: Date, count: number): DayRange => ({ from: dayOf(from), to: dayOf(from) + count })
 const WEEK = days(new Date(2026, 11, 7), 7)
@@ -35,21 +37,21 @@ interface Setup {
   drawn: (readonly DrawnEvent[])[]
   dots: string[][]
   loadedYears: number[]
-  hold: { on: boolean }
+  /** Hides every calendar, as the sidebar does. */
+  hideAll: () => void
 }
 
 function setUp(): Setup {
+  const registry = AtomRegistry.make()
   const requests: Setup['requests'] = []
   const drawn: Setup['drawn'] = []
   const dots: string[][] = []
   const loadedYears: number[] = []
-  const hold = { on: false }
-  const feed = createEventFeed({
-    options: {
-      colorOf: () => '#3b78e7',
-      orderOf: () => 0,
-      isVisible: () => true,
-      settings: () => ({ showDeclined: true, showWorkingLocation: true }) as Settings,
+  const look = keptAtom<CalendarLook>({ colorOf: () => '#3b78e7', orderOf: () => 0, isVisible: () => true })
+  const feed = createEventFeed(
+    {
+      look,
+      settings: keptAtom({ showDeclined: true, showWorkingLocation: true } as Settings),
       loadEvents: (start) => {
         const answer = Deferred.makeUnsafe<EventsResult>()
         requests.push({
@@ -64,17 +66,23 @@ function setUp(): Setup {
         loadedYears.push(start.getFullYear())
       },
     },
-    draw: (items) => {
-      drawn.push(items)
+    {
+      registry,
+      run,
+      // The days around the view are not what these tests are about.
+      painted: Effect.never,
     },
-    markYear: (byDay) => {
-      dots.push([...byDay.keys()])
-    },
-    held: () => hold.on,
-    // The days around the view are not what these tests are about.
-    inBackground: nothing,
+  )
+  registry.subscribe(feed.items, (items) => {
+    drawn.push(items)
   })
-  return { feed, requests, drawn, dots, loadedYears, hold }
+  registry.subscribe(feed.dots, (byDay) => {
+    dots.push([...byDay.keys()])
+  })
+  const hideAll = (): void => {
+    registry.update(look, (now) => ({ ...now, isVisible: () => false }))
+  }
+  return { feed, requests, drawn, dots, loadedYears, hideAll }
 }
 
 describe('the event feed', () => {
@@ -105,16 +113,35 @@ describe('the event feed', () => {
   })
 
   it('leaves events as they are while a pointer is down on them, and catches up after', () => {
-    const { feed, requests, drawn, hold } = setUp()
+    const { feed, requests, drawn } = setUp()
+    const press = Scope.makeUnsafe()
     feed.show('time', WEEK)
     requests[0]?.answer(result(PLANNING))
-    hold.on = true
+    Effect.runSync(feed.holding.pipe(Scope.provide(press)))
     feed.reload()
     expect(requests).toHaveLength(1)
-    hold.on = false
-    feed.released()
+    Effect.runSync(Scope.close(press, Exit.void))
     requests[1]?.answer(result(RETRO))
     expect(drawn.at(-1)?.map(({ event }) => event.title)).toEqual(['Retro'])
+  })
+
+  it('draws the days that a drag scrolls to while the pointer is still down', () => {
+    const { feed, requests, drawn } = setUp()
+    feed.show('time', WEEK)
+    requests[0]?.answer(result(PLANNING))
+    Effect.runSync(feed.holding.pipe(Scope.provide(Scope.makeUnsafe())))
+    feed.show('time', { from: WEEK.from + 28, to: WEEK.to + 28 })
+    requests[1]?.answer(result({ ...RETRO, start: '2027-01-06T06:00:00Z', end: '2027-01-06T07:00:00Z' }))
+    expect(drawn.at(-1)?.map(({ event }) => event.title)).toEqual(['Retro'])
+  })
+
+  it('takes the events of a calendar that the sidebar hides off the screen, and asks for nothing', () => {
+    const { feed, requests, drawn, hideAll } = setUp()
+    feed.show('time', WEEK)
+    requests[0]?.answer(result(PLANNING))
+    hideAll()
+    expect(drawn.at(-1)).toEqual([])
+    expect(requests).toHaveLength(1)
   })
 
   it('keeps an event that did not change the same object, so it is not drawn again', () => {

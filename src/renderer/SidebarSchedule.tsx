@@ -9,7 +9,7 @@ import { addDays, startOfDay } from './dates'
 import { clock, useScoped } from './dom-effects'
 import { Agenda } from './kit/window/Agenda'
 import type { Settings } from './settings'
-import { accountsAnswer, feedsAnswer, macCalendarsAnswer, type Sources } from './sources'
+import type { Sources } from './sources'
 
 const minute = clock(60_000)
 
@@ -34,11 +34,7 @@ export function SidebarSchedule({
 }): JSX.Element | null {
   const now = useAtomValue(minute)
   const range = useAtomValue(loadedRange)
-  useAtomValue(sources.hidden)
-  useAtomValue(sources.order)
-  useAtomValue(accountsAnswer)
-  useAtomValue(feedsAnswer)
-  useAtomValue(macCalendarsAnswer)
+  const look = useAtomValue(sources.look)
   const start = startOfDay(now).toISOString()
   const end = addDays(now, 1).toISOString()
   const hasRange = range !== null
@@ -60,5 +56,5 @@ export function SidebarSchedule({
         {events === null ? 'Could not load today’s events.' : 'Loading today’s events…'}
       </p>
     ) : null
-  return <Agenda {...actions} now={now} events={events} settings={settings} sources={sources} />
+  return <Agenda {...actions} now={now} events={events} settings={settings} sources={look} />
 }
