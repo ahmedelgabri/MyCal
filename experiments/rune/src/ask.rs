@@ -206,11 +206,11 @@ pub fn view(s: &State, t: &Theme) -> Vec<El> {
     s.asks
         .iter()
         .enumerate()
-        .map(|(at, ask)| drawn(s, t, ask, at))
+        .flat_map(|(at, ask)| drawn(s, t, ask, at))
         .collect()
 }
 
-fn drawn(s: &State, t: &Theme, ask: &Ask, at: usize) -> El {
+fn drawn(s: &State, t: &Theme, ask: &Ask, at: usize) -> Vec<El> {
     // Settings is a dialog by itself, not a form that this one asks about.
     let within = at > 0 && !s.asks[at - 1].is_settings();
     // A dialog of another kind is another card, with its own way in and out.

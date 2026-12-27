@@ -11,11 +11,13 @@ use rune::{Pixels, Tx, WakeKey, Waker};
 use serde::de::DeserializeOwned;
 
 use crate::actions::Waiting;
+use crate::agenda::Today;
 use crate::api::{Bridge, Change};
 use crate::ask::Ask;
 use crate::calendars::People;
 use crate::dates;
 use crate::details::Details;
+use crate::glide::{Glide, Panel};
 use crate::grid::{Grid, View};
 use crate::host::Service;
 use crate::kit::Point;
@@ -86,10 +88,20 @@ pub struct State {
     pub prefs: Prefs,
     pub sources: Sources,
     pub grid: Grid,
+    pub today: Option<Today>,
     /// The size of the window's content.
     pub window: (f32, f32),
     /// The size of the calendar that the scroll position is set for; none in a view that just came.
     fitted: Option<(f32, f32)>,
+    pub panel: Panel,
+    /// How far the days still are from their place after a step.
+    pub slide: Glide,
+    /// The height of the row of whole days.
+    pub row: Glide,
+    /// When the days come to rest after a pan.
+    pub rests_at: f64,
+    /// The pointer is on the dot of the line of the present time.
+    pub on_now: bool,
     /// A hidden sidebar that shows because the pointer reached the window's edge.
     pub peeking: bool,
     pub sync: SyncStatus,
@@ -134,7 +146,7 @@ pub struct State {
     pub waiting: Option<Waiting>,
     /// What happens later, by name: a new one takes the place of the one before.
     due: Vec<(&'static str, f64, Act)>,
-    clock: f64,
+    pub clock: f64,
     pub copied: Option<String>,
     /// Where the calendar is scrolled to.
     pub scrolled: [f32; 2],
@@ -171,8 +183,14 @@ impl State {
             sources: Sources::new(prefs.colors.clone()),
             prefs,
             grid,
+            today: None,
             window: (0.0, 0.0),
             fitted: None,
+            panel: Panel::default(),
+            slide: Glide::default(),
+            row: Glide::default(),
+            rests_at: 0.0,
+            on_now: false,
             peeking: false,
             sync: SyncStatus {
                 state: SyncState::Ok,
@@ -235,6 +253,7 @@ impl State {
         *self = Self {
             host: self.host.take(),
             window: self.window,
+            panel: self.panel,
             clock: self.clock,
             ..Self::new(bridge, inbox, prefs, clock)
         };
@@ -389,6 +408,10 @@ impl State {
     /// Works out what the calendar draws, after a change of events, calendars, settings or the time.
     pub fn redraw(&mut self) {
         self.grid.arrange(&self.prefs, &self.sources, self.now);
+        if let Some(today) = self.today.as_mut().and_then(|today| today.grid.as_mut()) {
+            today.arrange(&self.prefs, &self.sources, self.now);
+        }
+        self.check_today();
     }
 
     pub fn load_events(&mut self) {
@@ -411,6 +434,7 @@ impl State {
                         s.sources.event_errors = events.errors;
                         s.grid.events = events.events;
                         s.grid.loaded = Some((first, after));
+                        s.load_today();
                         s.hide_deleted();
                         s.redraw();
                     }
@@ -485,7 +509,10 @@ impl State {
     /// Takes an event that waits to be deleted from the screen.
     pub fn hide_deleted(&mut self) {
         if let Some(waiting) = &self.waiting {
-            self.grid.events.retain(|event| !waiting.hides(event));
+            let today = self.today.as_mut().and_then(|today| today.grid.as_mut());
+            for grid in [Some(&mut self.grid), today].into_iter().flatten() {
+                grid.events.retain(|event| !waiting.hides(event));
+            }
             self.redraw();
         }
     }
@@ -515,6 +542,7 @@ impl State {
 
     pub fn theme(&self, dark: bool) -> Theme {
         let mut theme = Theme::new(self.prefs.settings.theme, dark);
+        theme.pace = self.pace();
         theme.caret = self.still.then_some(rune::Color::TRANSPARENT);
         theme
     }
@@ -545,57 +573,49 @@ impl State {
         self.prefs.settings.sidebar_hidden || self.narrow()
     }
 
-    pub fn sidebar_width(&self) -> f32 {
-        if self.sidebar_hidden() {
-            0.0
-        } else {
-            crate::sidebar::WIDTH
-        }
-    }
-
-    /// The size of the part of the window next to the sidebar. A card stands in from the window's edges.
-    pub fn main_size(&self) -> (f32, f32) {
-        let (inset, side) = (self.theme(false).main_inset, self.sidebar_width());
-        (
-            self.window.0 - side - if side > 0.0 { inset } else { 2.0 * inset },
-            self.window.1 - 2.0 * inset,
-        )
+    /// The button that brings the sidebar back stands over the calendar. While the sidebar shows at the
+    /// window's edge, the button is in it.
+    pub fn toggle_in_bar(&self) -> bool {
+        self.sidebar_hidden() && !self.peeking && !self.narrow()
     }
 
     /// Without a sidebar, what is next stands over the calendar.
-    pub fn next_bar_height(&self) -> f32 {
-        let shown = self.sidebar_hidden()
+    pub fn next_in_bar(&self) -> bool {
+        self.sidebar_hidden()
             && self.prefs.settings.show_up_next
-            && crate::agenda::next(self).is_some();
-        if shown {
-            self.theme(false).control_small + 13.0
-        } else {
-            0.0
-        }
+            && crate::agenda::next(self).is_some()
+    }
+
+    /// Where the part of the window next to the sidebar is. A card stands in from the window's edges, and
+    /// joins the sidebar where the sidebar is.
+    pub fn main_place(&self) -> [f32; 4] {
+        let (inset, side) = (self.theme(false).main_inset, self.panel.taken.now);
+        let joined = side + inset * (1.0 - side / crate::sidebar::WIDTH);
+        [
+            if self.right() { inset } else { joined },
+            inset,
+            self.window.0 - inset - joined,
+            self.window.1 - 2.0 * inset,
+        ]
     }
 
     /// The size of the calendar.
     pub fn calendar_size(&self) -> (f32, f32) {
-        let (width, height) = self.main_size();
+        let [_, _, width, height] = self.main_place();
         (
             width,
             height
                 - crate::topbar::HEIGHT
-                - self.next_bar_height()
+                - self.panel.next.now
                 - crate::banner::height(self, width),
         )
     }
 
     /// Where the calendar is in the window.
     pub fn calendar_place(&self) -> [f32; 4] {
-        let ((width, height), inset) = (self.calendar_size(), self.theme(false).main_inset);
-        let side = self.sidebar_width();
-        let left = if self.right() || side == 0.0 {
-            inset
-        } else {
-            side
-        };
-        [left, self.window.1 - inset - height, width, height]
+        let (width, height) = self.calendar_size();
+        let [left, top, _, whole] = self.main_place();
+        [left, top + whole - height, width, height]
     }
 
     /// Puts the first day in view at the left edge, at half past seven at first. The days have another
@@ -609,6 +629,7 @@ impl State {
             return;
         }
         if hours && self.fitted.is_none() {
+            self.place_row();
             let measures = week::Measures::of(self);
             tx.scroll_to_instant(
                 week::KEY,
@@ -718,10 +739,14 @@ impl State {
         self.month = None;
         self.grid.scrolled_to(to);
         self.settle(tx);
+        // The days travel in the direction of time. The new ones are in place already, and start to the side.
+        let far = (steps * self.grid.visible) as f32 * week::Measures::of(self).day;
+        self.slide = Glide::home(far, tx.clock());
     }
 
     /// Brings the scroll position to the first day in view, and asks for its events.
     pub fn settle(&mut self, tx: &mut Tx) {
+        self.slide = Glide::default();
         self.grid.center();
         if self.fitted.is_none() {
             self.fit(tx);
@@ -735,7 +760,10 @@ impl State {
 
     /// The event of this occurrence, as it is now.
     pub fn event(&self, occurrence: &str) -> Option<&Event> {
-        let mut events = self.grid.events.iter();
+        let today = self.today.iter().filter_map(|today| today.grid.as_ref());
+        let mut events = std::iter::once(&self.grid)
+            .chain(today)
+            .flat_map(|grid| &grid.events);
         events.find(|event| event.occurrence() == occurrence)
     }
 
@@ -765,6 +793,10 @@ impl State {
     pub fn poll(&mut self, tx: &mut Tx) -> bool {
         let changes = self.inbox.take();
         let mut changed = !changes.is_empty();
+        if changed {
+            // A dialog that waited for an answer comes in as any other.
+            tx.animated();
+        }
         for change in changes {
             change(self, tx);
         }
@@ -787,6 +819,7 @@ impl State {
             let left = 60 - u64::from(now.second() % 60);
             tx.wake_after_key(MINUTE, Duration::from_secs(left));
         }
+        changed |= self.glide(tx);
         self.fit(tx);
         changed
     }

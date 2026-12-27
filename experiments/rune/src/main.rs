@@ -22,6 +22,7 @@ mod editing;
 mod fixture;
 mod flow;
 mod form;
+mod glide;
 mod google_form;
 mod grid;
 mod host;
@@ -67,7 +68,10 @@ mod tests;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use rune::{App, AppSpec, Color, Cx, El, FontSmoothing, Key, KeyEvent, ScrollPos, Spring, Tx, el};
+use rune::{
+    App, AppSpec, Color, Cx, El, FontSmoothing, Key, KeyEvent, ScrollPos, Spring, Transition, Tx,
+    el,
+};
 
 use grid::View;
 use keys::Action;
@@ -90,16 +94,22 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         .on_drop_files(host::open_files)
         .child(window(s, cx).instant_changes())
         .child(app_icon::for_the_dock(s, t.dark))
-        .children(more::view(s, &t))
-        .children(calendars::suggestions(s, &t))
+        .children(at_once(more::view(s, &t)))
+        .children(at_once(calendars::suggestions(s, &t)))
         .children(details::view(s, &t))
         .children(ask::view(s, &t))
-        .children(form::suggestions(s, &t))
+        .children(at_once(form::suggestions(s, &t)))
         .children(pickers::view(s, &t))
         .children(list::view(s, &t))
         .children(toast::view(s, &t))
-        .children(moving::view(s, &t))
+        .children(at_once(moving::view(s, &t)))
         .children(menu::view(s, &t))
+}
+
+/// What MyCal shows and takes away without a transition.
+fn at_once(parts: impl IntoIterator<Item = El>) -> impl Iterator<Item = El> {
+    let still = |part: El| part.transition(Transition::none()).instant_changes();
+    parts.into_iter().map(still)
 }
 
 fn window(s: &State, cx: &mut Cx<State>) -> El {
@@ -108,42 +118,60 @@ fn window(s: &State, cx: &mut Cx<State>) -> El {
     let size = cx.window_size();
     // The ground of the window is the same in every theme.
     let ground = Color::srgb(if dark { 0x191919 } else { 0xffffff });
-    let root = el()
+    let mut root = el()
         .key("window")
         .size(size.0, size.1)
         .fill(ground)
         .on_layout_tx(resized);
-    if size != s.window {
-        // The first frame, or a new window size: `resized` stores it and the view runs again.
+    if s.window == (0.0, 0.0) {
+        // `resized` stores the size, and the view runs again.
         return root;
     }
-    let side = s.sidebar_width();
-    let (right, inset) = (s.right(), t.main_inset);
-    let mut root = root;
-    if side > 0.0 {
-        let x = if right { size.0 - side } else { 0.0 };
-        root = root.child(el().absolute(x, 0.0).size(side, size.1).fill(t.side));
-        root = root.child(
-            el().absolute(if right { x } else { side - 1.0 }, 0.0)
-                .size(1.0, size.1)
-                .fill(t.side_line),
-        );
-    }
-    let (sky_x, sky_width) = if t.sky_everywhere {
-        (0.0, size.0)
+    let (right, hidden) = (s.right(), s.sidebar_hidden());
+    let at_edge = |width: f32| if right { size.0 - width } else { 0.0 };
+    // A sidebar that peeks in slides over the calendar. Else the calendar makes room for it.
+    let x = if right {
+        size.0 - s.panel.shown.now
     } else {
-        (if right { size.0 - side } else { 0.0 }, side)
+        s.panel.shown.now - sidebar::WIDTH
     };
-    if sky_width > 0.0
+    let ground = el().size(sidebar::WIDTH, size.1).fill(t.side);
+    let line = el()
+        .absolute(if right { 0.0 } else { sidebar::WIDTH - 1.0 }, 0.0)
+        .size(1.0, size.1)
+        .fill(t.side_line);
+    let ground = ground.child(line);
+    let beside = s.panel.taken.now > 0.0;
+    let mut side = None;
+    if s.panel.shown.now > 0.0 {
+        let sidebar = sidebar::view(s, &t, size.1);
+        side = Some(if beside {
+            root = root.child(ground.key("side-ground").absolute(x, 0.0));
+            el().size(sidebar::WIDTH, size.1).child(sidebar)
+        } else if s.peeking {
+            kit::raised(&t, ground.child(sidebar)).on_hover_change(|s: &mut State, inside, _| {
+                // The picker for a calendar's color stands beside the sidebar.
+                s.peeking = inside || s.picker.is_some();
+            })
+        } else {
+            ground.child(sidebar)
+        });
+    }
+    let sky_width = if t.sky_everywhere {
+        size.0
+    } else {
+        sidebar::WIDTH
+    };
+    if (beside || t.sky_everywhere)
         && let Some(sky) = sidebar::sky_picture(s, &t, sky_width, sky::HEIGHT, sky::End::Down)
     {
-        root = root.child(sky.absolute(sky_x, 0.0));
+        root = root.child(sky.key("sky").absolute(at_edge(sky_width), 0.0));
     }
-    // A card stands in from the window's edges, and joins the sidebar where the sidebar is.
-    let left = if right || side == 0.0 { inset } else { side };
-    let (width, height) = s.main_size();
+    let [left, top, width, height] = s.main_place();
+    // Without a key, what comes and goes beside it would send the hours back to the top.
     let main = el()
-        .absolute(left, inset)
+        .key("main")
+        .absolute(left, top)
         .size(width, height)
         .radius(t.main_radius)
         .fill(t.grid);
@@ -154,50 +182,44 @@ fn window(s: &State, cx: &mut Cx<State>) -> El {
         _ => week::view(s, &t, dark),
     };
     let calendar = calendar.absolute(0.0, height - s.calendar_size().1);
-    let mut inside = el()
+    let next = s
+        .next_in_bar()
+        .then(|| sidebar::up_next(s, &t, Some((width, s.panel.next.now))));
+    let next = el()
+        .absolute(0.0, topbar::HEIGHT)
+        .size(width, s.panel.next.now)
+        .clip_y()
+        .fill(t.selected)
+        .children(next.flatten());
+    let banners = el()
+        .absolute(0.0, topbar::HEIGHT + s.panel.next.now)
+        .children(banner::view(s, &t, width));
+    let inside = el()
         .size(width, height)
         .clip_rounded(t.main_radius)
-        .child(calendar);
-    if s.next_bar_height() > 0.0
-        && let Some(next) = sidebar::up_next(s, &t, Some(width))
-    {
-        inside = inside.child(next.absolute(0.0, topbar::HEIGHT));
-    }
-    let banners = topbar::HEIGHT + s.next_bar_height();
-    inside = inside.child(
-        el().absolute(0.0, banners)
-            .children(banner::view(s, &t, width)),
-    );
-    root = root.child(main.child(inside.child(topbar::view(s, &t, width).absolute(0.0, 0.0))));
-    let x = if right { size.0 - sidebar::WIDTH } else { 0.0 };
-    if side > 0.0 {
-        return root.child(sidebar::view(s, &t, size.1).absolute(x, 0.0));
-    }
-    if s.peeking {
-        let ground = kit::raised(&t, el().size(sidebar::WIDTH, size.1).fill(t.side));
-        let line = el()
-            .absolute(if right { 0.0 } else { sidebar::WIDTH - 1.0 }, 0.0)
-            .size(1.0, size.1)
-            .fill(t.side_line);
-        let sidebar = ground.child(line).child(sidebar::view(s, &t, size.1));
-        root = root.child(sidebar.key("peek").absolute(x, 0.0).on_hover_change(
-            |s: &mut State, inside, _| {
-                // The picker for a calendar's color stands beside the sidebar.
-                s.peeking = inside || s.picker.is_some();
-            },
-        ));
-    } else if s.prefs.settings.reveal_sidebar_at_edge {
+        .child(calendar)
+        .child(next)
+        .child(banners)
+        .child(topbar::view(s, &t, width).absolute(0.0, 0.0));
+    root = root
+        .child(main.child(inside))
+        .children(side.map(|side| side.key("side").absolute(x, 0.0)));
+    if hidden && !s.peeking && s.prefs.settings.reveal_sidebar_at_edge {
         let edge = el()
             .key("sidebar-edge")
             .size(4.0, size.1)
-            .absolute(if right { size.0 - 4.0 } else { 0.0 }, 0.0);
+            .absolute(at_edge(4.0), 0.0);
         root = root.child(edge.on_hover_change(|s: &mut State, inside, _| s.peeking |= inside));
     }
     root
 }
 
 fn resized(s: &mut State, rect: [f32; 4], tx: &mut Tx) {
+    let first = s.window == (0.0, 0.0);
     s.window = (rect[2], rect[3]);
+    if first {
+        s.place_panel();
+    }
     s.fit(tx);
 }
 
@@ -205,6 +227,7 @@ pub fn scrolled(s: &mut State, at: ScrollPos, tx: &mut Tx) {
     if s.moving.is_none() {
         s.more = None;
     }
+    let sideways = s.scrolled[0] != at.offset[0];
     s.scrolled = at.offset;
     if s.details.is_some() {
         s.close_details(tx);
@@ -219,7 +242,13 @@ pub fn scrolled(s: &mut State, at: ScrollPos, tx: &mut Tx) {
             s.grid.offset = at.offset[1] - year::Measures::of(s).top;
             s.grid.shown
         }
-        _ => (at.offset[0] / week::Measures::of(s).day).round() as i32,
+        _ => {
+            let measures = week::Measures::of(s);
+            if sideways && at.offset[0] != measures.scroll_to(s.grid.shown) {
+                s.panning(tx);
+            }
+            (at.offset[0] / measures.day).round() as i32
+        }
     };
     // The days that are drawn stay the same under a drag: the grabbed card is on one of them.
     if s.moving.is_some() {

@@ -1200,7 +1200,7 @@ fn title(t: &Theme, draft: &Draft, width: f32) -> El {
     kit::inked(t, input)
 }
 
-pub fn view(s: &State, t: &Theme, draft: &Draft, key: &str) -> El {
+pub fn view(s: &State, t: &Theme, draft: &Draft, key: &str) -> Vec<El> {
     let sheet = Sheet {
         titled: false,
         keeps: true,

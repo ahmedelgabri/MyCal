@@ -403,7 +403,7 @@ fn list(s: &State, t: &Theme, import: &Import, there: &BTreeSet<&str>, width: f3
         .child(lines.clip_rounded(t.r_m - 1.0))
 }
 
-pub fn view(s: &State, t: &Theme, import: &Import, key: &str) -> El {
+pub fn view(s: &State, t: &Theme, import: &Import, key: &str) -> Vec<El> {
     let events = &import.file.events;
     let one = events.len() == 1;
     let sheet = Sheet {

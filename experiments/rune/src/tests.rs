@@ -979,3 +979,95 @@ fn the_dock_shows_the_icon_of_the_theme() {
     );
     assert_ne!(pick(&mut window, crate::prefs::ThemeName::Classic), dial);
 }
+
+#[test]
+fn the_hours_stay_where_they_are_when_the_sidebar_goes_and_the_window_grows() {
+    let mut window = Window::new(&json!([event("Lunch", 12, &json!({}))]));
+    let hours = window.rt.state.scrolled[1];
+    assert!(hours > 0.0);
+    window.click("sidebar-toggle");
+    assert!(!window.shows("Calendars"));
+    assert_eq!(window.rt.state.scrolled[1], hours);
+    window.click("sidebar-toggle");
+    assert!(window.shows("Calendars"));
+    assert_eq!(window.rt.state.scrolled[1], hours);
+    window.rt.set_viewport((1400.0, 900.0), 2.0);
+    window.draw();
+    assert_eq!(window.rt.state.window, (1400.0, 900.0));
+    assert_eq!(window.rt.state.scrolled[1], hours);
+}
+
+/// A window in which things take the time they need to move.
+fn lively(events: &Value) -> Window {
+    let mut window = Window::new(events);
+    let settings = &mut window.rt.state.prefs.settings;
+    settings.animations = crate::prefs::Animations::On;
+    assert!(window.rt.state.pace() > 0.0);
+    window
+}
+
+#[test]
+fn two_steps_right_after_each_other_go_two_weeks_on() {
+    let mut window = lively(&json!([]));
+    let first = window.rt.state.grid.in_view().0;
+    window.rt.update(|s, tx| s.go_by(1, tx));
+    window.rt.frame(FRAME);
+    window.rt.frame(FRAME);
+    assert!(window.rt.state.slide.now > 0.0);
+    window.rt.update(|s, tx| s.go_by(1, tx));
+    window.rt.frame(1.0);
+    window.draw();
+    assert_eq!(window.rt.state.slide.now, 0.0);
+    let shown = window.rt.state.grid.in_view().0;
+    assert_eq!(shown, first + chrono::Duration::days(14));
+}
+
+#[test]
+fn the_row_of_whole_days_waits_until_the_days_rest() {
+    let whole_day = |title: &str| {
+        let day = json!({ "allDay": true, "start": "2026-11-24", "end": "2026-11-25" });
+        event(title, 0, &day)
+    };
+    let days = ["One", "Two", "Three", "Four"].map(whole_day);
+    let mut window = lively(&json!(days));
+    let low = window.rt.state.row.now;
+    let first = window.rt.state.grid.in_view().0;
+    let to = crate::week::Measures::of(&window.rt.state).day * 3.0;
+    let (x, y) = window.spot(half_hour(14, 0));
+    window.rt.pointer_move(x, y);
+    window.rt.wheel_xy(x, y, -to, 0.0);
+    window.rt.frame(FRAME);
+    window.rt.frame(FRAME);
+    assert!(window.rt.state.grid.in_view().0 > first);
+    assert_eq!(window.rt.state.row.now, low);
+    window.rt.frame(0.2);
+    window.rt.frame(1.0);
+    assert!(window.rt.state.row.now > low);
+}
+
+#[test]
+fn what_is_next_today_shows_beside_other_months() {
+    let lunch = event("Lunch", 12, &json!({}));
+    let mut window = Window::new(&json!([lunch]));
+    let far = |s: &mut State, tx: &mut rune::Tx| {
+        s.go_to(s.now.date() + chrono::Duration::days(70), tx);
+    };
+    window.rt.update(far);
+    window.draw();
+    window.answer("events", json!({ "events": [], "errors": [] }));
+    assert!(!window.shows("Lunch"));
+    let asked = window.answer("events", json!({ "events": [lunch], "errors": [] }));
+    assert_eq!(
+        asked,
+        [
+            dates::wire(at(0, 0)),
+            dates::wire(at(0, 0) + chrono::Duration::days(1))
+        ]
+    );
+    assert!(window.shows("Up next") && window.shows("Lunch"));
+    window.click("up-next");
+    assert_eq!(
+        window.rt.state.grid.in_view().0,
+        at(0, 0).date() - chrono::Duration::days(4)
+    );
+}

@@ -1,42 +1,125 @@
 //! Today as a list, for the sidebar. As `src/renderer/agenda.ts`.
 
+use chrono::NaiveDate;
 use rune::{El, col, el, row, text};
 
 use crate::dates;
-use crate::grid::Entry;
+use crate::grid::{Entry, Grid};
 use crate::kit::{pressable, words};
-use crate::model::Reply;
+use crate::model::{Event, Events, Reply};
+use crate::prefs::SidebarMode;
 use crate::state::State;
 use crate::theme::Theme;
 
+/// The events of today, read apart from the calendar's while it shows other days.
+pub struct Today {
+    day: NaiveDate,
+    /// None until they come, or when they could not be read.
+    pub grid: Option<Grid>,
+    failed: bool,
+}
+
+impl State {
+    /// The calendar has the events of today.
+    fn has_today(&self) -> bool {
+        let today = self.now.date();
+        let loaded = self.grid.loaded;
+        loaded.is_some_and(|(first, after)| first <= today && after > today)
+    }
+
+    /// Asks for the events of today when something shows them and the calendar does not have them.
+    pub fn load_today(&mut self) {
+        let (settings, day) = (&self.prefs.settings, self.now.date());
+        let wanted = settings.show_up_next || settings.sidebar_mode == SidebarMode::Agenda;
+        if !wanted || self.grid.loaded.is_none() || self.has_today() {
+            return;
+        }
+        if self.today.as_ref().is_none_or(|today| today.day != day) {
+            self.today = Some(Today {
+                day,
+                grid: None,
+                failed: false,
+            });
+        }
+        let args = [day, dates::add(day, 1)].map(|day| dates::wire(dates::midnight(day)).into());
+        self.ask(
+            "events",
+            args,
+            move |s, events: Result<Events, String>, _| {
+                let Some(today) = s.today.as_mut().filter(|today| today.day == day) else {
+                    return;
+                };
+                today.failed = events.is_err();
+                today.grid = events.ok().map(|events| {
+                    let mut grid = Grid::new(&s.prefs, day);
+                    grid.events = events.events;
+                    grid
+                });
+                s.hide_deleted();
+                s.redraw();
+            },
+        );
+    }
+
+    /// `load_today`, unless it was done for this day.
+    pub fn check_today(&mut self) {
+        let day = self.now.date();
+        if self.today.as_ref().is_none_or(|today| today.day != day) {
+            self.load_today();
+        }
+    }
+}
+
+/// The grid that has the events of today, once they are read.
+fn grid(s: &State) -> Option<&Grid> {
+    if s.has_today() {
+        Some(&s.grid)
+    } else {
+        let today = s.today.as_ref()?;
+        today.grid.as_ref().filter(|_| today.day == s.now.date())
+    }
+}
+
 /// The events of today, with those that started yesterday. A working location is a label of the day.
-pub fn items(s: &State) -> Vec<&Entry> {
+fn items(s: &State) -> Vec<(&Entry, &Event)> {
+    let Some(grid) = grid(s) else {
+        return vec![];
+    };
     let (start, end) = (
         dates::midnight(s.now.date()),
         dates::midnight(dates::add(s.now.date(), 1)),
     );
-    let today = s.grid.entries.iter().filter(|entry| {
-        entry.start < end && entry.end > start && s.grid.event(entry).working_location.is_none()
+    let all = grid.entries.iter().map(|entry| (entry, grid.event(entry)));
+    let today = all.filter(|(entry, event)| {
+        entry.start < end && entry.end > start && event.working_location.is_none()
     });
-    let mut items: Vec<&Entry> = today.collect();
-    items.sort_by_key(|entry| (!s.grid.event(entry).all_day, entry.start, entry.event));
+    let mut items: Vec<_> = today.collect();
+    items.sort_by_key(|(entry, event)| (!event.all_day, entry.start, entry.event));
     items
 }
 
-pub fn next(s: &State) -> Option<&Entry> {
-    items(s).into_iter().find(|entry| {
-        let event = s.grid.event(entry);
+pub fn next(s: &State) -> Option<(&Entry, &Event)> {
+    items(s).into_iter().find(|(entry, event)| {
         !event.all_day && event.response != Some(Reply::Declined) && entry.start >= s.now
     })
 }
 
 pub fn list(s: &State, t: &Theme) -> El {
     let use_24_hour = s.prefs.settings.use_24_hour;
+    if grid(s).is_none() {
+        let failed = s.today.as_ref().is_some_and(|today| today.failed);
+        let state = if failed {
+            "Could not load today’s events."
+        } else {
+            "Loading today’s events…"
+        };
+        return col().child(text(state).font(t.font(13.0, 400.0)).color(t.text_2));
+    }
     let items = items(s);
     let upcoming = items
         .iter()
-        .find(|entry| !s.grid.event(entry).all_day && entry.start > s.now)
-        .map(|entry| entry.key.clone());
+        .find(|(entry, event)| !event.all_day && entry.start > s.now)
+        .map(|(entry, _)| entry.key.clone());
     let title = text(s.now.format("%A, %b %-d").to_string())
         .font(t.lined(12.0, 600.0, 16.0))
         .color(t.text_2);
@@ -56,11 +139,10 @@ pub fn list(s: &State, t: &Theme) -> El {
             t.text_2,
         )));
     }
-    for entry in items {
-        let event = s.grid.event(entry);
+    for (entry, event) in items {
         if upcoming.as_ref() == Some(&entry.key) {
             let now = text(dates::time(s.now, use_24_hour))
-                .font(t.numeric(t.lined(12.0, 500.0, 16.0)))
+                .font(t.tabular(t.lined(12.0, 500.0, 16.0)))
                 .color(t.now);
             list = list.child(
                 row()
@@ -86,7 +168,7 @@ pub fn list(s: &State, t: &Theme) -> El {
         };
         let free = if event.busy { "" } else { " · Free" };
         let time = text(format!("{hours}{free}"))
-            .font(t.numeric(t.lined(12.0, 400.0, 16.0)))
+            .font(t.tabular(t.lined(12.0, 400.0, 16.0)))
             .color(t.text_2);
         let key = entry.key.clone();
         list = list.child(

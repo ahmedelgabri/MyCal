@@ -15,8 +15,8 @@ use crate::accounts::counted;
 use crate::ask::Ask;
 use crate::icloud::{self, ICloud};
 use crate::kit::{
-    self, Look, Sheet, button, field, flow as lines, from_here, pressable, ring_inside, wide,
-    words, written,
+    self, Look, Sheet, button, calendar_check, field, flow as lines, from_here, pressable,
+    ring_inside, wide, words, written,
 };
 use crate::model::{Account, Accounts, Connected, Events, Feed, FeedPreview, Provider};
 use crate::pickers::Painted;
@@ -623,7 +623,7 @@ fn foot(t: &Theme, flow: &Flow, width: f32, back: (&str, Press), action: Option<
         .child(action.unwrap_or_else(|| el().size(64.0, 1.0)))
 }
 
-pub fn view(s: &State, t: &Theme, flow: &Flow, key: &str) -> El {
+pub fn view(s: &State, t: &Theme, flow: &Flow, key: &str) -> Vec<El> {
     let name = if flow.first_run {
         "Welcome to MyCal"
     } else {
@@ -878,16 +878,7 @@ fn pick(
         let rows = calendars.iter().map(|calendar| {
             let on = shown.contains(&calendar.id);
             let color = parse(s.sources.color_of(&calendar.id));
-            let check = el()
-                .size(14.0, 14.0)
-                .center()
-                .radius(t.check_radius.min(7.0));
-            let check = if on {
-                let tick = icon(&icons::PICKED_COLOR, 10.0).color(Color::WHITE);
-                check.fill(color).child(tick)
-            } else {
-                check.box_shadow(ring_inside(1.5, color))
-            };
+            let check = calendar_check(t, color, on);
             let ink = if on { t.text } else { t.text_2 };
             let id = calendar.id.clone();
             let key = format!("pick-{id}");

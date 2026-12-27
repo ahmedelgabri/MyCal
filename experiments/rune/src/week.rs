@@ -1,7 +1,7 @@
 //! The calendar with hours: one scroll area with every day, its header and hour labels held in place.
 
 use rune::tok::TextStyle;
-use rune::{Color, Cursor, El, Pixels, col, el, icon, memo, row, text};
+use rune::{Color, Cursor, Curve, Easing, El, Pixels, col, el, icon, memo, row, text};
 
 use chrono::{NaiveDate, Timelike};
 
@@ -57,7 +57,8 @@ impl Measures {
         let plus = if can_add_zone(s) { 28.0 } else { 0.0 };
         let axis = 14.0 + plus + zones * ZONE + (zones - 1.0) * ZONE_GAP + 8.0;
         let hour = s.prefs.settings.slot_height * 2.0;
-        let room = width - axis;
+        // A sidebar on its way leaves a part of a point, and MyCal reads the width as a whole number.
+        let room = (width - axis).round();
         let day = s.grid.day_width(room);
         // Chromium scrolls by whole pixels of a Retina screen, to where ten days of the exact width end.
         // That leaves the first day in view a little off the edge.
@@ -71,7 +72,7 @@ impl Measures {
             start: pixel(edge) - edge - ahead,
             day,
             hour,
-            head: HEAD + all_day_height(s, tight) + 1.0,
+            head: HEAD + s.row.now.round() + 1.0,
             tight,
         }
     }
@@ -87,6 +88,12 @@ impl Measures {
     /// Midnight in the scrolled content.
     fn midnight(&self) -> f32 {
         self.head + ABOVE
+    }
+
+    /// The top of the line of the present time.
+    fn now_line(&self, s: &State) -> f32 {
+        let hours = s.now.time().num_seconds_from_midnight() as f32 / 3600.0;
+        self.midnight() + hours * self.hour - 1.0
     }
 
     pub fn height(&self) -> f32 {
@@ -144,6 +151,7 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
     let days = el()
         .absolute(0.0, 0.0)
         .size(total, m.height())
+        .offset(s.slide.now, 0.0)
         .children(s.grid.columns().map(|column| {
             let version = (
                 s.grid.revision,
@@ -173,7 +181,12 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
             ),
         )
         .child(days)
-        .child(now_line(s, t, &m))
+        // As in MyCal, the line of the present time ends with the days that are drawn around today.
+        .children(
+            s.grid
+                .draws(s.now.date())
+                .then(|| now_line(s, t, &m).offset(s.slide.now, 0.0)),
+        )
         .child(
             col()
                 .size(total, m.height())
@@ -183,15 +196,18 @@ pub fn view(s: &State, t: &Theme, dark: bool) -> El {
                         (version.clone(), m.head.to_bits(), s.grid.shown),
                         || head(s, t, &m, total),
                     )
-                    .sticky_top(0.0),
+                    .sticky_top(0.0)
+                    .offset(s.slide.now, 0.0),
                 )
                 .child(
-                    memo(
-                        "calendar-hours",
-                        (dark, m.hour.to_bits(), m.axis.to_bits(), s.grid.revision),
-                        || hours(s, t, &m),
-                    )
-                    .sticky_left(0.0),
+                    el().sticky_left(0.0)
+                        .size(m.axis, m.height() - m.head)
+                        .child(memo(
+                            "calendar-hours",
+                            (dark, m.hour.to_bits(), m.axis.to_bits(), s.grid.revision),
+                            || hours(s, t, &m),
+                        ))
+                        .child(now_time(s, t, &m)),
                 ),
         );
     let area = el()
@@ -262,6 +278,7 @@ fn head(s: &State, t: &Theme, m: &Measures, total: f32) -> El {
         cell.child(if today { row.fill(t.today_wash()) } else { row })
     });
     el().size(total, m.head)
+        .clip_y()
         .fill(t.grid)
         .children(lines)
         .children(days)
@@ -411,7 +428,16 @@ fn all_day_toggle(s: &State, t: &Theme) -> El {
     } else {
         "Collapse all-day events"
     };
-    let sign = icon(&icons::ALL_DAY, 14.0).color(t.text_3);
+    let turn = if collapsed {
+        -std::f32::consts::FRAC_PI_2
+    } else {
+        0.0
+    };
+    let sign = lit(
+        |ink| icon(&icons::ALL_DAY, 14.0).color(ink),
+        t.text_3,
+        t.text_2,
+    );
     pressable(t, "all-day-toggle", name, |s, _| {
         s.change_settings(|settings| settings.all_day_collapsed ^= true)
     })
@@ -420,11 +446,12 @@ fn all_day_toggle(s: &State, t: &Theme) -> El {
     .radius(4.0)
     .center()
     .hover(t.hover)
-    .child(if collapsed {
-        sign.rotate(-std::f32::consts::FRAC_PI_2)
-    } else {
-        sign
-    })
+    .hover_group()
+    .child(
+        sign.animated_changes()
+            .rotate(turn)
+            .rotate_motion(Curve::tween(t.panel_time(), Easing::EASE)),
+    )
 }
 
 /// The labels of the hours, for each zone.
@@ -660,9 +687,11 @@ impl<'a> AllDay<'a> {
 }
 
 /// As high as the days in view need, with one line free to click in.
-fn all_day_height(s: &State, tight: bool) -> f32 {
+/// The height that the days in view need for what lasts all day, with one empty line to click in.
+pub fn all_day_height(s: &State) -> f32 {
+    let tight = Measures::of(s).tight;
     let all = AllDay::of(s, tight);
-    // MyCal rounds, and counts the day before the first one in view too.
+    // MyCal counts the day before the first one in view too.
     let first = s.grid.shown - 1 - s.grid.columns().start;
     let need = (first..=first + s.grid.visible)
         .map(|day| all.rows.bottom(&all.bars, day as usize))
@@ -672,7 +701,7 @@ fn all_day_height(s: &State, tight: bool) -> f32 {
     } else {
         cards::bar_line(tight)
     };
-    (need + spare).round().max(40.0)
+    (need + spare).max(40.0)
 }
 
 fn all_day_cards(s: &State, t: &Theme, m: &Measures) -> Vec<El> {
@@ -728,20 +757,53 @@ fn all_day_cards(s: &State, t: &Theme, m: &Measures) -> Vec<El> {
 
 /// The line of the present time, across every day, with its dot at the left edge of the days.
 fn now_line(s: &State, t: &Theme, m: &Measures) -> El {
-    let at = s.now.time().num_seconds_from_midnight() as f32 / 3600.0;
     let columns = s.grid.columns();
     let (left, right) = (m.x(columns.start), m.x(columns.end));
-    let top = m.midnight() + at * m.hour - 1.0;
+    let top = m.now_line(s);
     // Side by side, so that they do not show through each other.
     let now = t.now.alpha(0.75);
     let line = el()
         .absolute(8.75, 4.0)
-        .size(s.calendar_size().0, 2.0)
+        // While the days slide to the right, its end comes from the side with them.
+        .size(s.calendar_size().0 - s.slide.now.min(0.0), 2.0)
         .fill(now);
-    let dot = el().size(9.0, 9.0).radius(4.5).fill(now).child(line);
+    let dot = el()
+        .key("now")
+        .size(9.0, 9.0)
+        .radius(4.5)
+        .fill(now)
+        .on_hover_change(|s: &mut State, on, _| s.on_now = on)
+        .child(line);
     row()
         .absolute(left, top - 4.0)
         .size(right - left, 9.0)
         .a11y_hidden()
         .child(dot.sticky_left(m.axis))
+}
+
+/// The exact time, among the hour labels at the line's height. It shows while the pointer is on the dot.
+fn now_time(s: &State, t: &Theme, m: &Measures) -> El {
+    let height = 18.5;
+    let time = dates::time(s.now, s.prefs.settings.use_24_hour);
+    let label = row()
+        .h(height)
+        .px(5.0)
+        .items_center()
+        .radius(t.r_s)
+        .fill(t.now)
+        .child(
+            text(time)
+                .font(t.numeric(t.lined(11.0, 600.0, 16.5)))
+                .color(Color::WHITE),
+        );
+    row()
+        .key("now-time")
+        .absolute(0.0, m.now_line(s) + 1.0 - m.head - height / 2.0)
+        .w(m.axis - 4.0)
+        .justify_end()
+        .a11y_hidden()
+        .animated_changes()
+        .opacity(if s.on_now { 1.0 } else { 0.0 })
+        .opacity_motion(t.exit())
+        .child(label)
 }

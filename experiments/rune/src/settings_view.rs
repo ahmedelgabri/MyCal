@@ -1002,7 +1002,7 @@ fn shortcuts(t: &Theme, opened: &Opened, settings: &Settings, width: f32) -> El 
     col().items_start().child(keys).child(reset.mt(10.0))
 }
 
-pub fn view(s: &State, t: &Theme, opened: &Opened, key: &str) -> El {
+pub fn view(s: &State, t: &Theme, opened: &Opened, key: &str) -> Vec<El> {
     let sheet = Sheet {
         titled: false,
         padding: (0.0, 0.0, 0.0),

@@ -4,14 +4,16 @@
 use chrono::{NaiveDate, Timelike};
 use rune::tok::TextStyle;
 use rune::{
-    Color, El, Icon, PointerButton, PointerEvent, ScrollSpec, Tx, col, el, icon, row, text,
+    Color, El, Icon, PointerButton, PointerEvent, ScrollSpec, Transition, Tx, col, el, icon, row,
+    text,
 };
 
 use crate::editing::{can_delete, is_changed_block};
 use crate::grid::View;
 use crate::kit::{
-    Look, avatar, badge, button, copy_code, cut_text, flow, from_here, icon_button, info_line,
-    led_button, linked, linked_line, paragraph, pressable, raised, segmented, words,
+    Look, Origin, appearing, avatar, badge, button, copy_code, cut_text, flow, from_here,
+    icon_button, info_line, led_button, linked, linked_line, paragraph, pressable, raised,
+    segmented, words,
 };
 use crate::meeting::{self, Meeting, Part};
 use crate::menu::{Item, Row};
@@ -803,8 +805,13 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
         .children(meeting.as_ref().and_then(|meeting| access(s, t, meeting)))
         .children(facts(s, t, event, details.listed))
         .children(invitation(t, event, account));
+    // Its height is known once it is laid out, and with it the place that it comes from.
     let card = col()
-        .key("details")
+        .key(if details.height.is_some() {
+            "details"
+        } else {
+            "details-size"
+        })
         .role("dialog")
         .label(event.title.clone())
         .w(WIDTH)
@@ -824,10 +831,10 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
                 && details.height != Some(height)
             {
                 if details.height.is_none() {
-                    tx.focus(first, ring);
+                    tx.focus_when_shown(first, ring);
                 }
                 details.height = Some(height);
-                tx.instant();
+                tx.animated();
             }
         })
         // The press goes on to what it hits: here it only closes the card.
@@ -843,9 +850,13 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
     Some(match details.height {
         Some(height) => {
             let (x, y) = placed(details.at, height, s.window);
-            card.absolute(x, y)
+            let origin = Origin::at(details.at, [x, y, WIDTH, height], true, GAP);
+            appearing(t, card.absolute(x, y), origin)
         }
-        None => card.absolute(0.0, 0.0).opacity(0.0),
+        None => card
+            .absolute(0.0, 0.0)
+            .opacity(0.0)
+            .transition(Transition::none()),
     })
 }
 

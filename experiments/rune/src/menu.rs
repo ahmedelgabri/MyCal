@@ -5,7 +5,7 @@ use std::rc::Rc;
 use rune::{Cursor, El, Icon, Key, KeyEvent, Tx, el, icon, row, text};
 
 use crate::icons;
-use crate::kit::{raised, words};
+use crate::kit::{Origin, appearing, raised, words};
 use crate::state::State;
 use crate::theme::{Theme, css, pixel};
 
@@ -474,19 +474,26 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
     let size = size_of(t, &menu.rows);
     let (x, y) = placed(menu.from, menu.gap, size, s.window);
     let lit = |at| menu.lit == Some(at) || menu.inner.is_some_and(|(open, _)| open == at);
-    let mut ground = ground(s, "menu", |s| s.menu = None, State::menu_key)
-        .on_pointer_move(|s: &mut State, point| {
+    let own = popup(t, &menu.rows, size, lit, false)
+        .key("menu-popup")
+        .absolute(x, y);
+    let card = [x, y, size.0, size.1];
+    let origin = Origin::at(menu.from, card, false, menu.gap).in_window(card, s.window);
+    let ground = ground(s, "menu", |s| s.menu = None, State::menu_key).on_pointer_move(
+        |s: &mut State, point| {
             if let Some(menu) = &mut s.menu {
                 let [left, top, w, h] = menu.from;
                 menu.over =
                     (left..left + w).contains(&point.x) && (top..top + h).contains(&point.y);
             }
-        })
-        .child(popup(t, &menu.rows, size, lit, false).absolute(x, y));
+        },
+    );
+    let mut ground = appearing(t, ground.child(own), origin);
     if let Some((open, lit)) = menu.inner {
         let rows = menu.inner_rows(open);
         let inner = size_of(t, rows);
         let top: f32 = y + PADDING + menu.rows[..open].iter().map(height_of).sum::<f32>();
+        let from = [x + PADDING, top, size.0 - 2.0 * PADDING, ITEM];
         let (right, left) = (x + size.0 - PADDING + 2.0, x + PADDING - 2.0 - inner.0);
         let beside = if right + inner.0 > s.window.0 - EDGE && left >= EDGE {
             left
@@ -498,10 +505,11 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
         } else {
             top
         };
-        ground = ground.child(
-            popup(t, rows, inner, move |at| lit == Some(at), true)
-                .absolute(pixel(beside), pixel(top)),
-        );
+        let card = popup(t, rows, inner, move |at| lit == Some(at), true)
+            .key(format!("menu-inner-{open}"))
+            .absolute(pixel(beside), pixel(top));
+        let origin = Origin::at(from, [beside, top, inner.0, inner.1], true, 2.0);
+        ground = ground.child(appearing(t, card, origin));
     }
     Some(ground)
 }

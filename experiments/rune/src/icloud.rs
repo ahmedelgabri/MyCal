@@ -134,7 +134,7 @@ pub fn fields(s: &State, t: &Theme, form: &ICloud, width: f32) -> El {
         .child(kit::off(connect.w(width), form.busy))
 }
 
-pub fn view(s: &State, t: &Theme, form: &ICloud, key: &str) -> El {
+pub fn view(s: &State, t: &Theme, form: &ICloud, key: &str) -> Vec<El> {
     let sheet = Sheet {
         keeps: true,
         ..Sheet::new(key, "Reconnect iCloud", 448.0)

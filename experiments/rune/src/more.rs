@@ -98,7 +98,7 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
         .key("more")
         .absolute(left, top.max(EDGE))
         .w(WIDTH)
-        .fill(t.grid)
+        .fill(t.canvas)
         .border(1.0, t.line)
         .role("dialog")
         .label(more.day.format("%A, %B %-d, %Y").to_string())

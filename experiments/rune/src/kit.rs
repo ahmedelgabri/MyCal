@@ -5,8 +5,8 @@ use std::ops::Range;
 
 use rune::tok::TextStyle;
 use rune::{
-    Align, CaretStyle, Color, ColorSpan, Cursor, El, Icon, Link, ScrollSpec, Shadow, Side,
-    TextDecoration, TextEdit, Transition, Tx, col, el, icon, row, text, text_input,
+    Align, Anim, CaretStyle, Color, ColorSpan, Cursor, El, Icon, Link, ScrollSpec, Shadow, Side,
+    TextDecoration, TextEdit, Transition, Tx, Vec2, col, el, icon, row, text, text_input,
 };
 
 use crate::icons;
@@ -77,7 +77,7 @@ fn dressed(control: El, t: &Theme, look: Look) -> (El, Color) {
     }
 }
 
-/// Something to press, without a look of its own.
+/// Something to press, without a look of its own. Its look changes at once, as in MyCal.
 pub fn pressable(
     t: &Theme,
     key: impl Into<String>,
@@ -92,6 +92,8 @@ pub fn pressable(
         .press_on_return()
         .focus_ring(2.0, 0.0, t.ring)
         .cursor(Cursor::Default)
+        .hover_motion(Anim::INSTANT, Anim::INSTANT)
+        .press_motion(Anim::INSTANT, Anim::INSTANT)
         .on_press(press)
 }
 
@@ -128,6 +130,12 @@ fn plain_button(
         .center()
         .gap(6.0)
         .radius(t.r_m);
+    // It gives way a little under a press.
+    let answer = t.travel(0.5);
+    let base = base
+        .press_scale(if t.pace > 0.0 { 0.97 } else { 1.0 })
+        .hover_motion(answer, answer)
+        .press_motion(answer, answer);
     dressed(base, t, look)
 }
 
@@ -593,8 +601,11 @@ pub fn switch(
     on: bool,
     change: impl Fn(&mut State, bool, &mut Tx) + 'static,
 ) -> El {
+    let answer = t.travel(0.5);
     pressable(t, key, name, move |s, tx| change(s, !on, tx))
         .role("switch")
+        .animated_changes()
+        .frame_motion(answer)
         .checked(on)
         .size(28.0, 17.0)
         .radius(8.5)
@@ -604,8 +615,29 @@ pub fn switch(
                 .size(15.0, 15.0)
                 .radius(7.5)
                 .fill(if on { t.on_accent } else { t.knob })
-                .offset(if on { 11.0 } else { 0.0 }, 0.0),
+                .offset(if on { 11.0 } else { 0.0 }, 0.0)
+                .offset_motion(answer)
+                .frame_motion(answer),
         )
+}
+
+/// The check of a calendar, in its color: it fills as its tick grows.
+pub fn calendar_check(t: &Theme, color: Color, on: bool) -> El {
+    let share = if on { 1.0 } else { 0.0 };
+    let tick = icon(&icons::PICKED_COLOR, 10.0)
+        .color(Color::WHITE)
+        .scale(share)
+        .scale_motion(t.grow())
+        .opacity(share)
+        .opacity_motion(t.fade());
+    el().size(14.0, 14.0)
+        .center()
+        .radius(t.check_radius.min(7.0))
+        .animated_changes()
+        .fill(color.alpha(share))
+        .frame_motion(t.exit())
+        .box_shadow(ring_inside(1.5, color))
+        .child(tick)
 }
 
 pub fn checkbox(
@@ -644,6 +676,18 @@ pub fn segmented<V: Copy + PartialEq + 'static>(
     change: impl Fn(&mut State, V, &mut Tx) + Clone + 'static,
 ) -> El {
     let r = (t.r_m - 2.0).max(2.0);
+    let thumb = || {
+        el().key(format!("{key}-thumb"))
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .radius(r)
+            .fill(t.surface)
+            .box_shadow(shadow(0.0, 0.0, 1.0, t.line_strong, false))
+            .animated_changes()
+            .transition(Transition::none())
+            .matched(format!("{key}-thumb"))
+            .matched_motion(t.travel(0.7))
+            .matched_in_place()
+    };
     row()
         .key(key.to_owned())
         .role("radiogroup")
@@ -672,6 +716,7 @@ pub fn segmented<V: Copy + PartialEq + 'static>(
             .h(if small { 20.0 } else { t.control - 4.0 })
             .px(if small { 8.0 } else { 10.0 })
             .radius(r)
+            .children(on.then(thumb))
             .child(
                 text(label.to_owned())
                     .font(if small {
@@ -682,8 +727,8 @@ pub fn segmented<V: Copy + PartialEq + 'static>(
                     .color(ink),
             );
             if on {
-                part.fill(t.surface)
-                    .box_shadow(shadow(0.0, 0.0, 1.0, t.line_strong, false))
+                // The piece under the chosen word travels from word to word, and under them all.
+                part.paint_order(-1)
             } else {
                 part
             }
@@ -956,13 +1001,79 @@ fn card(t: &Theme, content: El, radius: f32) -> El {
     raised(t, content.radius(radius).fill(t.surface))
 }
 
+/// The room between a popover and its place, and the one it keeps to the edges of the window.
+const GAP: f32 = 6.0;
+const EDGE: f32 = 5.0;
+
+/// The point that a card grows from: a part of its own size, and points from there.
+#[derive(Clone, Copy)]
+pub struct Origin {
+    part: (f32, f32),
+    plus: (f32, f32),
+}
+
+impl Origin {
+    /// Of a card under or over the place that it belongs to, or beside it. It grows from the edge that it
+    /// shares with that place, and with none from the middle of the place. As `useAnchorPositioning` of Base UI.
+    pub fn at(from: [f32; 4], card: [f32; 4], beside: bool, gap: f32) -> Self {
+        let line = |at: usize| {
+            let (place, own) = ((from[at], from[at + 2]), (card[at], card[at + 2]));
+            if (own.0 - place.0).abs() <= 1.0 {
+                (0.0, 0.0)
+            } else if (own.0 + own.1 - place.0 - place.1).abs() <= 1.0 {
+                (1.0, 0.0)
+            } else {
+                (0.0, (place.0 + place.1 / 2.0 - own.0).clamp(0.0, own.1))
+            }
+        };
+        let side = |at: usize| {
+            let (place, own) = ((from[at], from[at + 2]), (card[at], card[at + 2]));
+            if own.0 >= place.0 + place.1 - 0.5 {
+                (0.0, -gap)
+            } else if own.0 + own.1 <= place.0 + 0.5 {
+                (1.0, gap)
+            } else {
+                (0.0, place.0 + place.1 / 2.0 - own.0)
+            }
+        };
+        let (x, y) = if beside {
+            (side(0), line(1))
+        } else {
+            (line(0), side(1))
+        };
+        Self {
+            part: (x.0, y.0),
+            plus: (x.1, y.1),
+        }
+    }
+
+    /// The same point for what holds the card and is as large as the window. Rune moves what is taken away
+    /// by itself, not what that holds, so there it is the ground that moves.
+    pub fn in_window(self, card: [f32; 4], window: (f32, f32)) -> Self {
+        let part = |at: f32, long: f32, part: f32, plus: f32, all: f32| {
+            (long.mul_add(part, at) + plus) / all
+        };
+        let ((x, y), (right, down)) = (self.part, self.plus);
+        Self {
+            part: (
+                part(card[0], card[2], x, right, window.0),
+                part(card[1], card[3], y, down, window.1),
+            ),
+            plus: (0.0, 0.0),
+        }
+    }
+}
+
 /// How an overlay comes forward from where it belongs, and leaves faster than it came.
-fn appearing(t: &Theme, s: &State, card: El) -> El {
-    let pace = s.pace();
-    let from = 1.0 - (1.0 - t.from) * pace;
+pub fn appearing(t: &Theme, card: El, origin: Origin) -> El {
+    let less = (1.0 - t.from) * t.pace;
+    let (part, plus) = (origin.part, origin.plus);
+    let small = Transition::scale_anchor(1.0 - less, Vec2::new(part.0, part.1));
+    let away = Transition::offset(plus.0 * less, plus.1.mul_add(less, t.rise * t.pace));
     card.instant_changes()
-        .transition(Transition::scale(from))
-        .transition_motion(t.enter(pace), t.exit(pace))
+        .transition(small.combined(away).combined(Transition::opacity()))
+        .transition_motion(t.enter(), t.leave())
+        .transition_opacity_motion(t.fade(), t.exit())
 }
 
 /// A card at a place in the window, which a press outside or Escape closes.
@@ -986,8 +1097,15 @@ pub fn popover(
         .scroll(ScrollSpec::default())
         .modal_tx(true, close)
         .on_escape(escape)
-        .anchored_rect_fit(at, side, align, 6.0);
-    appearing(t, s, body)
+        .anchored_rect_fit(at, side, align, GAP);
+    let left = match align {
+        Align::End => at[0] + at[2] - width,
+        _ => at[0],
+    };
+    let left = left.min(s.window.0 - EDGE - width).max(EDGE);
+    // How high it is does not matter under its place.
+    let own = [left, at[1] + at[3] + GAP, width, 0.0];
+    appearing(t, body, Origin::at(at, own, false, GAP))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1028,14 +1146,15 @@ impl<'a> Sheet<'a> {
     }
 }
 
-/// A dialog over the dimmed window.
+/// The dimmed window and a dialog over it. They come and go each in its own way, and Rune moves only what
+/// is taken away by itself, not what that holds.
 pub fn dialog(
     t: &Theme,
     s: &State,
     sheet: Sheet,
     content: impl IntoIterator<Item = El>,
     close: impl Fn(&mut State, &mut Tx) + Clone + 'static,
-) -> El {
+) -> Vec<El> {
     let size = s.window;
     let (side, over, under) = sheet.padding;
     let width = sheet.width.min(size.0 - 32.0);
@@ -1074,21 +1193,15 @@ pub fn dialog(
         .scroll(ScrollSpec::default())
         .modal_tx(!sheet.keeps, close)
         .on_escape(escape);
-    let around = col()
-        .key(format!("{}-scrim", sheet.key))
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .items_center();
-    let around = if sheet.within {
-        around
-    } else {
-        around.fill(t.scrim).backdrop_blur(t.scrim_blur)
-    };
+    let around = col().key(format!("{}-place", sheet.key)).items_center();
+    // It grows from its middle, so what holds it is as high as it is, or has the same middle.
+    let whole = Some(0.0);
     let height = s.dialogs.iter().find(|(key, _)| key == sheet.key);
-    let around = match height {
-        _ if sheet.place == Place::Top => around.pt(top),
+    let place = match height {
+        _ if sheet.place == Place::Top => around.pin(whole, Some(top), whole, None),
         // On a whole pixel, as Chromium places the letters in it.
-        Some((_, height)) => around.pt(pixel((size.1 - height) / 2.0)),
-        None => around.justify_center(),
+        Some((_, height)) => around.pin(whole, Some(pixel((size.1 - height) / 2.0)), whole, None),
+        None => around.pin(whole, whole, whole, whole).justify_center(),
     };
     let own = sheet.key.to_owned();
     let body = body.on_layout_tx(move |s: &mut State, [_, _, _, height], tx| {
@@ -1099,10 +1212,21 @@ pub fn dialog(
             None => s.dialogs.push((own.clone(), height)),
         }
     });
-    around
+    let fade = t.fade();
+    let dim = el()
+        .key(format!("{}-dim", sheet.key))
+        .pin(whole, whole, whole, whole)
+        .fill(t.scrim)
+        .backdrop_blur(t.scrim_blur)
         .transition(Transition::opacity())
-        .transition_motion(t.enter(s.pace() * 0.6), t.exit(s.pace()))
-        .child(appearing(t, s, body))
+        .transition_motion(fade, fade);
+    let origin = Origin {
+        part: (0.5, 0.5),
+        plus: (0.0, 0.0),
+    };
+    let place = appearing(t, place.child(body), origin);
+    let dim = (!sheet.within).then_some(dim);
+    dim.into_iter().chain([place]).collect()
 }
 
 /// The buttons at the end of a dialog.

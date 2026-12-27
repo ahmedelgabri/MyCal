@@ -86,6 +86,8 @@ pub struct Theme {
     pub year_title: (f32, f32),
     pub round_swatch: bool,
     pub scrim_blur: f32,
+    /// How long a movement takes, as a share of the times that follow.
+    pub pace: f32,
     enter: (f32, Easing),
     exit: f32,
     travel: (f32, Easing),
@@ -233,6 +235,7 @@ impl Theme {
             year_title: (13.0, 600.0),
             round_swatch: true,
             scrim_blur: 4.0,
+            pace: 1.0,
             enter: (0.11, Easing::cubic(0.2, 0.8, 0.2, 1.0)),
             exit: 0.09,
             travel: (0.15, Easing::cubic(0.3, 0.7, 0.2, 1.0)),
@@ -436,6 +439,17 @@ impl Theme {
             ..style
         }
     }
+    /// Numbers that stand under each other in every theme.
+    pub const fn tabular(&self, style: TextStyle) -> TextStyle {
+        TextStyle {
+            features: if self.features.1.is_empty() {
+                "'tnum' 1"
+            } else {
+                self.features.1
+            },
+            ..style
+        }
+    }
 
     /// The typeface of a code to type somewhere else.
     pub const fn code(&self) -> TextStyle {
@@ -548,15 +562,38 @@ impl Theme {
         ]
     }
 
-    /// How something comes, and goes, faster with the feel "snappy".
-    pub const fn enter(&self, pace: f32) -> Curve {
-        Curve::tween(self.enter.0 * pace, self.enter.1)
+    const fn timed(&self, seconds: f32, easing: Easing) -> Curve {
+        Curve::tween(seconds * self.pace, easing)
     }
-    pub const fn exit(&self, pace: f32) -> Curve {
-        Curve::tween(self.exit * pace, Easing::Linear)
+    pub const fn enter(&self) -> Curve {
+        self.timed(self.enter.0, self.enter.1)
     }
-    pub const fn travel(&self, pace: f32) -> Curve {
-        Curve::tween(self.travel.0 * pace, self.travel.1)
+    /// How it fades in, on the way.
+    pub const fn fade(&self) -> Curve {
+        self.timed(self.enter.0 * 0.6, Easing::Linear)
+    }
+    pub const fn exit(&self) -> Curve {
+        self.timed(self.exit, Easing::Linear)
+    }
+    /// How it goes back to where it came from, while it fades out.
+    pub const fn leave(&self) -> Curve {
+        self.timed(self.exit, Easing::cubic(0.42, 0.0, 1.0, 1.0))
+    }
+    /// How something goes to another place, in this share of the theme's time for it.
+    pub const fn travel(&self, share: f32) -> Curve {
+        self.timed(self.travel.0 * share, self.travel.1)
+    }
+    /// How long the sidebar takes to come or go.
+    pub const fn panel_time(&self) -> f32 {
+        self.travel.0.min(0.12) * self.pace
+    }
+    /// How the days and the row of whole days move, for a length that the window counts itself.
+    pub const fn move_time(&self) -> (f32, Easing) {
+        (self.travel.0 * self.pace, self.travel.1)
+    }
+    /// How the tick of a calendar grows.
+    pub const fn grow(&self) -> Curve {
+        self.timed(self.travel.0, self.enter.1)
     }
 
     /// Small date numbers need a lighter ground than the time line in some themes.

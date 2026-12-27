@@ -272,17 +272,7 @@ fn line(t: &Theme, blocking: &Blocking, choice: &Choice, time: &str, width: f32)
     let mode = mode_on(&blocking.picked, &choice.id);
     let entry = calendar_entry(t, choice);
     let color = entry.color.unwrap_or(t.accent);
-    let check = el()
-        .size(CHECK, CHECK)
-        .radius(t.check_radius.min(CHECK / 2.0));
-    let check = if mode.is_some() {
-        check
-            .fill(color)
-            .center()
-            .child(icon(&icons::PICKED_COLOR, 10.0).color(rune::Color::WHITE))
-    } else {
-        check.box_shadow(kit::ring_inside(1.5, color))
-    };
+    let check = kit::calendar_check(t, color, mode.is_some());
     let id = choice.id.clone();
     let end = match (mode, had) {
         (Some(mode), _) => {
@@ -368,7 +358,7 @@ fn group_name(t: &Theme, name: &str, detail: &str, width: f32) -> El {
         )
 }
 
-pub fn view(s: &State, t: &Theme, blocking: &Blocking, key: &str) -> El {
+pub fn view(s: &State, t: &Theme, blocking: &Blocking, key: &str) -> Vec<El> {
     let event = &blocking.event;
     let use_24_hour = s.prefs.settings.use_24_hour;
     let time = match (dates::local(&event.start), dates::local(&event.end)) {
