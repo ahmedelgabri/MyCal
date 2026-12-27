@@ -21,8 +21,7 @@ use tokio::{
 
 /// The texts are written for one app. Another host has its own name and command.
 fn named(text: &str) -> String {
-    text.replace("mycal-next:", &format!("{}:", crate::SCHEME))
-        .replace("mycal-next", crate::COMMAND)
+    text.replace("mycal-next", crate::COMMAND)
         .replace("MyCal Next", crate::NAME)
 }
 
@@ -458,13 +457,9 @@ fn calendar_days(from: DateTime<Local>, to: DateTime<Local>) -> Vec<NaiveDate> {
         .collect()
 }
 
-fn run(o: Options) -> Result<String, (i32, String)> {
+fn run(o: Options, version: &str) -> Result<String, (i32, String)> {
     if o.version {
-        return Ok(format!(
-            "{} {}\n",
-            crate::COMMAND,
-            env!("CARGO_PKG_VERSION")
-        ));
+        return Ok(format!("{} {version}\n", crate::COMMAND));
     }
     let Some(name) = o.command.as_deref().filter(|_| !o.help) else {
         return Ok(named(HELP));
@@ -544,14 +539,15 @@ fn run(o: Options) -> Result<String, (i32, String)> {
     ))
 }
 
-pub fn main() {
+/// `version` is that of the app around this command.
+pub fn main(version: &str) {
     let opts = Options::try_parse_from(env::args_os().skip(1)).unwrap_or_else(|e| {
         let message = e.to_string();
         let (_, text) = usage(message.lines().next().unwrap_or("Invalid arguments."));
         eprintln!("{}", named(&text));
         std::process::exit(1)
     });
-    match run(opts) {
+    match run(opts, version) {
         Ok(text) => {
             let _ = io::stdout().write_all(text.as_bytes());
         }
@@ -649,27 +645,22 @@ mod tests {
         assert_eq!(opts.calendar, ["x", "y"]);
         assert!(opts.json);
         assert_eq!(
-            run(Options::parse_from(["mycal-next", "-h", "-v"])).unwrap(),
-            format!("{} {}\n", crate::COMMAND, env!("CARGO_PKG_VERSION"))
+            run(Options::parse_from(["mycal-next", "-h", "-v"]), "1.2.3").unwrap(),
+            format!("{} 1.2.3\n", crate::COMMAND)
         );
         assert_eq!(
-            run(Options::parse_from([
-                "mycal-next",
-                "--help",
-                "--timeout",
-                "x"
-            ]))
+            run(
+                Options::parse_from(["mycal-next", "--help", "--timeout", "x"]),
+                "1.2.3"
+            )
             .unwrap(),
             named(HELP)
         );
         assert_eq!(
-            run(Options::parse_from([
-                "mycal-next",
-                "skill",
-                "show",
-                "--timeout",
-                "x"
-            ]))
+            run(
+                Options::parse_from(["mycal-next", "skill", "show", "--timeout", "x"]),
+                "1.2.3"
+            )
             .unwrap_err(),
             usage("--timeout takes a number of seconds.")
         );

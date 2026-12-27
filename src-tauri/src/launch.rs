@@ -15,7 +15,7 @@ impl Launch {
     pub fn receive(&mut self, url: url::Url) {
         // Apple Events belong to the renderer, including links it needs to
         // diagnose. CLI requests are validated separately before delivery.
-        if url.scheme() == crate::SCHEME {
+        if url.scheme() == crate::COMMAND {
             self.link = Some(url.into());
         } else if let Ok(path) = url.to_file_path() {
             if path
@@ -48,7 +48,7 @@ mod tests {
                 .unwrap(),
         );
         assert!(!launch.foreground(true));
-        let link = format!("{}://event?source=a&id=b&start=2026-01-02", crate::SCHEME);
+        let link = format!("{}://event?source=a&id=b&start=2026-01-02", crate::COMMAND);
         launch.receive(link.parse().unwrap());
         launch.receive("file:///tmp/old.ics".parse().unwrap());
         launch.receive("file:///tmp/Calendar%20file.ICS".parse().unwrap());
@@ -74,7 +74,7 @@ mod tests {
             "//event?source=a&id=b&start=bad",
             "broken",
         ] {
-            let malformed = format!("{}:{malformed}", crate::SCHEME);
+            let malformed = format!("{}:{malformed}", crate::COMMAND);
             assert!(!crate::commands::valid_link(&malformed));
             launch.receive(malformed.parse().unwrap());
             launch.receive("mycal://event".parse().unwrap());

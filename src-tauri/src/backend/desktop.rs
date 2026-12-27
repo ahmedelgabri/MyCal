@@ -160,7 +160,7 @@ impl Backend {
         let mut report = format!(
             "{}: {}\nCommit: {}\n{framework}: {version}\nPackaged: {}\nmacOS: {}\nChip: {}\nGoogle client: {client}\n",
             crate::NAME,
-            env!("CARGO_PKG_VERSION"),
+            self.host.version(),
             option_env!("MAIN_VITE_COMMIT").unwrap_or("local build"),
             !cfg!(debug_assertions),
             crate::native::system_version(),
