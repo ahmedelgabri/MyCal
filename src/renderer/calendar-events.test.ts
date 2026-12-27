@@ -23,6 +23,13 @@ const PLANNING: CalendarEvent = {
 }
 const RETRO: CalendarEvent = { ...PLANNING, id: 'retro', title: 'Retro' }
 
+const REHEARSAL: CalendarEvent = {
+  ...PLANNING,
+  id: 'rehearsal',
+  start: '2027-03-02T12:00:00Z',
+  end: '2027-03-02T13:00:00Z',
+}
+
 const result = (...events: CalendarEvent[]): EventsResult => ({ events, errors: [] })
 const days = (from: Date, count: number): DayRange => ({ from: dayOf(from), to: dayOf(from) + count })
 const WEEK = days(new Date(2026, 11, 7), 7)
@@ -41,7 +48,8 @@ interface Setup {
   hideAll: () => void
 }
 
-function setUp(): Setup {
+/** `painted` ends when there is time for more than the days in view; most tests are not about that. */
+function setUp(painted: Effect.Effect<void> = Effect.never): Setup {
   const registry = AtomRegistry.make()
   const requests: Setup['requests'] = []
   const drawn: Setup['drawn'] = []
@@ -66,12 +74,7 @@ function setUp(): Setup {
         loadedYears.push(start.getFullYear())
       },
     },
-    {
-      registry,
-      run,
-      // The days around the view are not what these tests are about.
-      painted: Effect.never,
-    },
+    { registry, run, painted },
   )
   registry.subscribe(feed.items, (items) => {
     drawn.push(items)
@@ -101,6 +104,30 @@ describe('the event feed', () => {
     requests[1]?.answer(result())
     expect(dots.at(-1)).toEqual(['2026-12-13'])
     expect(loadedYears.at(-1)).toBe(2026)
+  })
+
+  it('shows the dots of the years around the one in view at once, and then asks for that year again', () => {
+    const { feed, requests, dots } = setUp(Effect.void)
+    feed.show('year', YEAR_2026)
+    requests[0]?.answer(result())
+    expect(requests.map(({ start }) => start.getFullYear())).toEqual([2026, 2027])
+    requests[1]?.answer(result(REHEARSAL))
+    feed.show('year', YEAR_2027)
+    expect(dots.at(-1)).toEqual(['2027-03-02'])
+    expect(requests.map(({ start }) => start.getFullYear())).toContain(2027)
+    requests.at(-1)?.answer(result())
+    expect(dots.at(-1)).toEqual([])
+  })
+
+  it('hides the dots of a calendar the sidebar hides, also in a year asked for ahead', () => {
+    const { feed, requests, dots, hideAll } = setUp(Effect.void)
+    feed.show('year', YEAR_2026)
+    requests[0]?.answer(result())
+    requests[1]?.answer(result(REHEARSAL))
+    feed.show('year', YEAR_2027)
+    expect(dots.at(-1)).toEqual(['2027-03-02'])
+    hideAll()
+    expect(dots.at(-1)).toEqual([])
   })
 
   it('draws the newest answer when a reload starts while the first load is still on its way', () => {

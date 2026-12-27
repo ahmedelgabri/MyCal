@@ -31,10 +31,14 @@ export function formatTime(date: Date, use24Hour: boolean, locale?: string, time
   }).format(date)
 }
 
-/** Short or narrow weekday name ("Mon" or "M"), cached so day headers do not allocate a formatter per column. */
-export function formatWeekday(date: Date, style: 'short' | 'narrow', locale?: string): string {
+/** Weekday name ("Monday", "Mon" or "M"), cached so day headers do not allocate a formatter per column. */
+export function formatWeekday(date: Date, style: 'long' | 'short' | 'narrow', locale?: string): string {
   return cachedFormat(`weekday|${locale ?? ''}|${style}`, locale, { weekday: style }).format(date)
 }
+
+/** A day with its month and year in words, such as "24 December 2026". */
+export const formatLongDate = (date: Date, locale?: string): string =>
+  cachedFormat(`long|${locale ?? ''}`, locale, { dateStyle: 'long' }).format(date)
 
 /** Hour labels in the time grid: "08:00", or "8 AM". Zones with half-hour offsets show their minutes. */
 export function formatHour(date: Date, use24Hour: boolean, locale?: string, timeZone?: string): string {

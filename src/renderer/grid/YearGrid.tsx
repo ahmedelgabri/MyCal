@@ -12,10 +12,10 @@ import {
 } from 'react'
 import { flushSync } from 'react-dom'
 
-import { dayStep, formatWeekday } from '../dates'
+import { dayStep, formatLongDate, formatWeekday } from '../dates'
 import type { Settings } from '../settings'
 import { dotClass, dotsCss } from '../year-dots'
-import { dateOf, dayOf, dayText, isWeekendDay, WEEK, weekOf } from './days'
+import { dateOf, dayOf, dayText, isWeekendDay, WEEK, weekOf, yearDays } from './days'
 import type { GridHandle } from './grid'
 import { minuteClock } from './HourAxis'
 import { useSizes } from './use-scroller'
@@ -92,8 +92,8 @@ export function YearGrid({
   }
 
   const tell = (shown: number): void => {
-    const first = new Date(shown, 0, 1)
-    report(dayOf(first), dayOf(new Date(shown + 1, 0, 1)), first)
+    const { from, to } = yearDays(shown)
+    report(from, to, dateOf(from))
   }
 
   /** A short window has no room for the whole year: the month of the date can be under the edge. */
@@ -196,12 +196,7 @@ const Month = memo(function Month({
       <div className="nt-month-days" role="table" aria-labelledby={`month-${key}`}>
         <div role="row">
           {rows[0]?.map((day) => (
-            <div
-              className="dh-weekday"
-              role="columnheader"
-              key={day}
-              aria-label={dateOf(day).toLocaleDateString(undefined, { weekday: 'long' })}
-            >
+            <div className="dh-weekday" role="columnheader" key={day} aria-label={formatWeekday(dateOf(day), 'long')}>
               {formatWeekday(dateOf(day), 'narrow')}
             </div>
           ))}
@@ -218,7 +213,7 @@ const Month = memo(function Month({
                       className="nt-day-number"
                       role="link"
                       tabIndex={day === firstShown ? 0 : -1}
-                      aria-label={`Go to ${date.toLocaleDateString(undefined, { dateStyle: 'long' })}`}
+                      aria-label={`Go to ${formatLongDate(date)}`}
                       {...asLink(() => {
                         onOpen('timeGridDay', date)
                       })}

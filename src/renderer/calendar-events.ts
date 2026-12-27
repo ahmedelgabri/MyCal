@@ -7,7 +7,7 @@ import type { RequestFailed } from './calendar-api'
 import { drawable } from './colors'
 import { nextFrame } from './dom-effects'
 import { keepUnchanged, stackCopies } from './event-copies'
-import { dateOf } from './grid/days'
+import { dateOf, yearDays } from './grid/days'
 import { toDrawn, type DrawnEvent } from './grid/drawn'
 import { keptAtom } from './registry'
 import type { Settings } from './settings'
@@ -26,6 +26,9 @@ export interface DayRange {
 const AROUND = { time: { needs: 7, asks: 14 }, month: { needs: 14, asks: 35 }, year: { needs: 0, asks: 0 } }
 
 export type FeedKind = keyof typeof AROUND
+
+/** The years asked for ahead, counted from the one in view, so a step to them has its dots at once. */
+const YEARS_AHEAD = [1, -1, 2, -2]
 
 /** How long after the first paint the days around the ones in view are asked for. */
 const FILL_DELAY_MS = 150
@@ -62,6 +65,18 @@ export interface EventFeed {
 const widen = ({ from, to }: DayRange, days: number): DayRange => ({ from: from - days, to: to + days })
 const covers = (outer: DayRange | undefined, inner: DayRange): boolean =>
   outer !== undefined && outer.from <= inner.from && outer.to >= inner.to
+
+/** What a dot needs of an event. A year can have many thousands, so no more of them is kept. */
+type DotEvent = Pick<CalendarEvent, 'start' | 'end' | 'sourceId' | 'color' | 'response' | 'workingLocation'>
+
+const dotEvent = ({ start, end, sourceId, color, response, workingLocation }: CalendarEvent): DotEvent => ({
+  start,
+  end,
+  sourceId,
+  color,
+  response,
+  workingLocation,
+})
 
 function eventsIn({ from, to }: DayRange, events: readonly CalendarEvent[]): CalendarEvent[] {
   const startMs = dateOf(from).getTime()
@@ -106,6 +121,8 @@ export function createEventFeed(
   const loaded = keptAtom<(Request & { events: CalendarEvent[] }) | null>(null)
   /** How many hold the events on screen: a pointer that is down on them, or a change that is being sent. */
   const holders = keptAtom(0)
+  /** The years as last loaded, by their first day: their dots show until the year in view has its answer. */
+  const years = keptAtom<ReadonlyMap<number, readonly DotEvent[]>>(new Map())
   const showDeclined = Atom.map(settings, (now) => now.showDeclined)
   const showWorkingLocation = Atom.map(settings, (now) => now.showWorkingLocation)
 
@@ -119,20 +136,20 @@ export function createEventFeed(
     return { kind, days: widen(days, AROUND[kind].asks) }
   })
 
+  /** What the sidebar and Settings let through. */
+  const passes = Atom.make((get) => {
+    const { isVisible } = get(look)
+    const declined = get(showDeclined)
+    const locations = get(showWorkingLocation)
+    return (event: DotEvent): boolean =>
+      isVisible(event.sourceId) && (declined || event.response !== 'declined') && (locations || !event.workingLocation)
+  })
+
   /** The events of those days that the sidebar and Settings let through. */
   const shown = Atom.make((get): CalendarEvent[] => {
     const now = get(made)
     const held = get(loaded)
-    if (!now || !held) return []
-    const { isVisible } = get(look)
-    const declined = get(showDeclined)
-    const locations = get(showWorkingLocation)
-    return eventsIn(now.days, held.events).filter(
-      (event) =>
-        isVisible(event.sourceId) &&
-        (declined || event.response !== 'declined') &&
-        (locations || !event.workingLocation),
-    )
+    return now && held ? eventsIn(now.days, held.events).filter(get(passes)) : []
   })
 
   /** An event that did not change stays the same object, so it is not drawn again. */
@@ -153,12 +170,19 @@ export function createEventFeed(
     return next.length === before.length && next.every((item, i) => item === before[i]) ? before : next
   })
 
+  const yearEvents = Atom.make((get): readonly DotEvent[] => {
+    const now = get(made)
+    if (now?.kind !== 'year') return []
+    if (covers(get(loaded)?.days, now.days)) return get(shown)
+    return (get(years).get(now.days.from) ?? []).filter(get(passes))
+  })
+
   const dots = Atom.make((get) => {
     const { colorOf } = get(look)
     // A day in the year view is too small for its events: each is a dot in its color. A working location is a
     // label for the day, not an event.
     return dotsByDay(
-      (get(made)?.kind === 'year' ? get(shown) : [])
+      get(yearEvents)
         .filter((event) => !event.workingLocation)
         .map((event) => ({
           start: event.start,
@@ -179,14 +203,44 @@ export function createEventFeed(
   /** Whether there may be changes that the holders kept from the screen. */
   let isBehind = false
 
+  const load = ({ from, to }: DayRange): Effect.Effect<EventsResult, RequestFailed> =>
+    loadEvents(dateOf(from).toISOString(), dateOf(to).toISOString())
+
+  const keepYear = ({ from }: DayRange, { events }: EventsResult): void => {
+    registry.update(years, (now) => new Map(now).set(from, events.map(dotEvent)))
+  }
+
+  const nextYear = (): DayRange | undefined => {
+    const now = registry.get(inView)
+    if (now?.kind !== 'year') return undefined
+    const year = dateOf(now.days.from).getFullYear()
+    return YEARS_AHEAD.map((step) => yearDays(year + step)).find(({ from }) => !registry.get(years).has(from))
+  }
+  let isLoadingAhead = false
+  /** One year at a time, and always the one nearest to the year in view by then. */
+  const loadAhead = Effect.suspend(() => {
+    if (isLoadingAhead) return Effect.void
+    isLoadingAhead = true
+    return painted.pipe(
+      Effect.andThen(
+        Effect.gen(function* () {
+          for (let days = nextYear(); days; days = nextYear()) keepYear(days, yield* load(days))
+        }),
+      ),
+      Effect.ensuring(
+        Effect.sync(() => {
+          isLoadingAhead = false
+        }),
+      ),
+    )
+  })
+
   const ask = (days: DayRange): Effect.Effect<void, RequestFailed> =>
     Effect.suspend(() => {
       last += 1
       const request = { number: last, days }
       asked = request
-      const start = dateOf(days.from)
-      const end = dateOf(days.to)
-      return loadEvents(start.toISOString(), end.toISOString()).pipe(
+      return load(days).pipe(
         Effect.ensuring(
           Effect.sync(() => {
             if (asked === request) asked = null
@@ -204,8 +258,10 @@ export function createEventFeed(
           }
           Atom.batch(() => {
             registry.set(loaded, { ...request, events: result.events })
-            onLoaded(result, start, end)
+            if (now.kind === 'year') keepYear(days, result)
+            onLoaded(result, dateOf(days.from), dateOf(days.to))
           })
+          if (now.kind === 'year') run(loadAhead)
         }),
       )
     })
@@ -244,6 +300,14 @@ export function createEventFeed(
       if (isFirst && kind !== 'year') {
         // The days in view alone come first, so the first paint does not wait for the ones around them.
         run(ask(days).pipe(Effect.andThen(painted), Effect.andThen(Effect.sync(fill))))
+        return
+      }
+      if (kind === 'year' && registry.get(years).has(days.from)) {
+        // Its dots are there. The year is still asked for, but not when the next step comes at once.
+        const fillIfStill = (): void => {
+          if (registry.get(inView)?.days.from === days.from) fill()
+        }
+        run(painted.pipe(Effect.andThen(Effect.sync(fillIfStill))))
         return
       }
       if (registry.get(loaded) || !covers(asked?.days, days)) fill()
