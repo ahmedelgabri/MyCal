@@ -493,7 +493,8 @@ function accountService(
   const setSync = (accountId: string, answer: Omit<SyncStatus, 'lastSuccess'> | null): Effect.Effect<void> =>
     Clock.currentTimeMillis.pipe(
       Effect.map((now) => {
-        if (answer === null) answers.delete(accountId)
+        // A request that was running for a removed account can still end after the removal.
+        if (answer === null || removed.has(accountId)) answers.delete(accountId)
         else answers.set(accountId, answer)
         const all = [...answers.values()]
         const worst = all.find(({ state }) => state === 'error') ??

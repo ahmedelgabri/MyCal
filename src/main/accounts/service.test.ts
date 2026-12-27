@@ -345,29 +345,49 @@ describe('removing an account', () => {
   )
 })
 
+/** The service after its account was removed during a sync, which only then ended with `answer`. */
+const removedDuringSync = (
+  events: EventStore,
+  answer: ReturnType<ProviderAdapter['fetchEvents']>,
+): Effect.Effect<AccountService, StoreFailed> =>
+  Effect.gen(function* () {
+    const providers = google(true)
+    const asked = Promise.withResolvers<void>()
+    const removed = Promise.withResolvers<void>()
+    providers.google.fetchEvents = (): ReturnType<ProviderAdapter['fetchEvents']> =>
+      Effect.promise(async () => {
+        asked.resolve()
+        await removed.promise
+      }).pipe(Effect.andThen(answer))
+    const { service } = yield* start(providers, events)
+
+    const syncing = yield* Effect.forkChild(Effect.ignore(service.events(week)))
+    yield* Effect.promise(async () => asked.promise)
+    yield* service.remove(account.id)
+    removed.resolve()
+    yield* Fiber.join(syncing)
+    return service
+  })
+
 describe('removing an account while it syncs', () => {
   it.live('keeps nothing of it that the sync fetched after the removal', () =>
     Effect.gen(function* () {
-      const providers = google(true)
-      const asked = Promise.withResolvers<void>()
-      const answer = Promise.withResolvers<void>()
-      providers.google.fetchEvents = (): ReturnType<ProviderAdapter['fetchEvents']> =>
-        Effect.promise(async () => {
-          asked.resolve()
-          await answer.promise
-          return { events: [standup] }
-        })
       const events = yield* memoryStore
-      const { service } = yield* start(providers, events)
-
-      const syncing = yield* Effect.forkChild(Effect.ignore(service.events(week)))
-      yield* Effect.promise(async () => asked.promise)
-      yield* service.remove(account.id)
-      answer.resolve()
-      yield* Fiber.join(syncing)
+      yield* removedDuringSync(events, Effect.succeed({ events: [standup] }))
 
       expect(yield* events.readAny(standup.sourceId, week)).toEqual({ events: [], fetchedAt: null })
       expect(yield* events.calendars(account.id)).toBeNull()
+    }),
+  )
+
+  it.live('says nothing of a connection that the sync lost', () =>
+    Effect.gen(function* () {
+      const service = yield* removedDuringSync(
+        yield* memoryStore,
+        Effect.fail(new Offline({ message: 'fetch failed' })),
+      )
+
+      expect(service.syncStatus()).toMatchObject({ state: 'ok', message: '' })
     }),
   )
 })
