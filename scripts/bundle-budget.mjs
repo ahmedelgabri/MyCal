@@ -16,9 +16,9 @@ const BUDGETS = {
   preloadKb: 15,
   mainEntryKb: 40,
   mainInitialJsKb: 510,
-  rendererEntryKb: 650,
-  rendererInitialJsKb: 890,
-  rendererInitialCssKb: 115,
+  rendererEntryKb: 350,
+  rendererInitialJsKb: 700,
+  rendererInitialCssKb: 110,
 }
 
 /** @param {string} file */
