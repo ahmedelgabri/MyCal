@@ -1,4 +1,4 @@
-//! MyCal Rune: MyCal's window in Rune, over the backend of MyCal Next.
+//! MyCal Alpha: MyCal's window in Rune, over the backend of MyCal Next.
 
 #![forbid(unsafe_code)]
 
@@ -320,7 +320,7 @@ impl State {
 fn picture() -> State {
     let inbox = Arc::new(Inbox::default());
     let (fixture, prefs, now) =
-        fixture::from_env(&inbox).expect("MYCAL_RUNE_FIXTURES and MYCAL_RUNE_SHOT");
+        fixture::from_env(&inbox).expect("MYCAL_ALPHA_FIXTURES and MYCAL_ALPHA_SHOT");
     State::new(Rc::new(fixture), inbox, prefs, Some(now))
 }
 
@@ -372,7 +372,7 @@ fn spec() -> AppSpec<State> {
         setup: Some(state::setup),
         poll: Some(state::poll),
         on_key: Some(on_key),
-        ..AppSpec::new("MyCal Rune", SIZE, picture, view)
+        ..AppSpec::new("MyCal Alpha", SIZE, picture, view)
     }
 }
 

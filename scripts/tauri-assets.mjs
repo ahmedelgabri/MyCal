@@ -14,15 +14,18 @@ for (const id of tzlib_get_timezones()) {
   if (block) zones.set(id, block.replace(/^TZID:.*$/mu, `TZID:${id}`))
 }
 writeFileSync(path.join(dir, 'zones.json'), JSON.stringify(Object.fromEntries(zones)))
-// Tint both appearances without changing the icon that Electron packages.
+// Tint both appearances without changing the icon that Electron packages. MyCal Next is blue, and MyCal Alpha
+// (`node scripts/tauri-assets.mjs alpha`) is orange.
+const [light, dark] =
+  process.argv[2] === 'alpha'
+    ? ['1.00000,0.80000,0.45000', '0.45000,0.22000,0.03000']
+    : ['0.50000,0.87000,1.00000', '0.04000,0.26000,0.43000']
 const icon = path.join(dir, 'icon.icon')
 cpSync('build/icon.icon', icon, { recursive: true })
 const spec = path.join(icon, 'icon.json')
 writeFileSync(
   spec,
-  readFileSync(spec, 'utf8')
-    .replace('0.97000,0.97000,0.97000', '0.50000,0.87000,1.00000')
-    .replace('0.12000,0.12000,0.12000', '0.04000,0.26000,0.43000'),
+  readFileSync(spec, 'utf8').replace('0.97000,0.97000,0.97000', light).replace('0.12000,0.12000,0.12000', dark),
 )
 // macOS 26 renders the layered icon itself in Clear and Tinted modes.
 execFileSync(

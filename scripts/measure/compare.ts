@@ -11,7 +11,7 @@ import electron from 'electron'
 type Engine = 'electron' | 'tauri' | 'rune'
 const engines: Engine[] = ['electron', 'tauri', 'rune']
 const BINARY = 'src-tauri/target/measure/release/bundle/macos/MyCal Next.app/Contents/MacOS/mycal'
-const RUNE = 'experiments/rune/target/release/mycal-rune'
+const RUNE = 'experiments/rune/target/release/mycal-alpha'
 const webkit = /^com\.apple\.WebKit\.(?:WebContent|Networking|GPU)$/u
 const processes = () =>
   execFileSync('/bin/ps', ['-axo', 'pid=,ppid=,comm='], { encoding: 'utf8' })
@@ -213,7 +213,7 @@ export async function compare(
       const profile = path.join(root, engine + '-' + round + '-' + background)
       await cp(env.MYCAL_E2E_USER_DATA!, profile, { recursive: true, filter: (file) => !file.endsWith('.sock') })
       const log = path.join(profile, 'problems.log')
-      // MyCal Rune keeps the window's settings and place in a file.
+      // MyCal Alpha keeps the window's settings and place in a file.
       const place = { x: 200, y: 200, width: 2560, height: 1640, scale: 2, maximized: false }
       if (engine === 'rune')
         await writeFile(
@@ -237,7 +237,7 @@ export async function compare(
             ...env,
             MYCAL_E2E_USER_DATA: profile,
             MYCAL_E2E_PROBE: probe,
-            MYCAL_RUNE_PROFILE: profile,
+            MYCAL_ALPHA_PROFILE: profile,
           },
           stdio: ['ignore', 'pipe', 'pipe'],
         },

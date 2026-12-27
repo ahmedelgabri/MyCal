@@ -1229,8 +1229,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "mycal-rune"
-version = "0.1.0"
+name = "mycal-alpha"
+version = "0.6.0-alpha.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

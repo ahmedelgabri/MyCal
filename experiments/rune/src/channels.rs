@@ -165,15 +165,15 @@ mod tests {
     #[test]
     fn only_a_whole_link_to_an_event_is_followed() {
         let good =
-            "mycal-rune://event?source=google%3Aa%2Fb&id=e1&start=2026-11-20T09%3A00%3A00.000Z";
+            "mycal-alpha://event?source=google%3Aa%2Fb&id=e1&start=2026-11-20T09%3A00%3A00.000Z";
         let link = read_link(good).unwrap();
         assert_eq!((&*link.source, &*link.id), ("google:a/b", "e1"));
         for bad in [
             "mycal://event?source=a&id=b&start=2026-11-20",
-            "mycal-rune://other?source=a&id=b&start=2026-11-20",
-            "mycal-rune://event?source=a&id=&start=2026-11-20",
-            "mycal-rune://event?source=a&id=b&start=soon",
-            "mycal-rune://event",
+            "mycal-alpha://other?source=a&id=b&start=2026-11-20",
+            "mycal-alpha://event?source=a&id=&start=2026-11-20",
+            "mycal-alpha://event?source=a&id=b&start=soon",
+            "mycal-alpha://event",
         ] {
             assert_eq!(read_link(bad), None, "{bad}");
         }

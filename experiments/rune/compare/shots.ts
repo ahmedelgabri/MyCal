@@ -39,7 +39,7 @@ export interface Box {
   [look: string]: unknown
 }
 
-/** What MyCal Rune leaves out: a button by its name, a section by its title, a part of a text. */
+/** What MyCal Alpha leaves out: a button by its name, a section by its title, a part of a text. */
 export interface Without {
   button: string
   section: string
@@ -65,7 +65,7 @@ interface Options {
   without?: Without | undefined
   /** The picture shows what moves, this many milliseconds after the last step. */
   during?: number | undefined
-  /** MyCal Rune starts that motion this much later. */
+  /** MyCal Alpha starts that motion this much later. */
   late?: number | undefined
 }
 
@@ -78,7 +78,7 @@ export interface Shot extends Required<Pick<Options, 'data' | 'dark' | 'size' | 
   stored: Record<string, unknown>
 }
 
-/** The stories have calendars from macOS Calendar, which MyCal Rune leaves out: they become an iCloud account. */
+/** The stories have calendars from macOS Calendar, which MyCal Alpha leaves out: they become an iCloud account. */
 const withoutMac = <T>(value: T): T => JSON.parse(JSON.stringify(value).replaceAll('"mac:', '"icloud:lena/')) as T
 
 const COLORS: Record<string, string> = { work: '#3b78e7', offsites: '#1e8e5a', holidays: '#7b8494' }
@@ -374,7 +374,7 @@ const HEAD: Step = { hover: 'text=lena@studio.example' }
 const moving = (name: string, during: number, more: Options = {}): Shot[] =>
   THEMES.map((theme) => shot(`motion-${name}-${theme}`, { during, ...more, settings: { theme, ...more.settings } }))
 
-/** Calendars on this Mac go away on 1 January 2027, so MyCal Rune never had them. */
+/** Calendars on this Mac go away on 1 January 2027, so MyCal Alpha never had them. */
 const NO_MAC = {
   button: 'Calendars on this Mac',
   section: 'This Mac',
@@ -923,7 +923,7 @@ export const SHOTS: Shot[] = [
   ...moving('list-gone', 40, { steps: [{ click: '#view' }, { key: 'Escape' }] }),
   ...moving('menu', 60, { steps: [{ right: [688, 384] }] }),
   ...moving('menu-gone', 40, { steps: [{ right: [688, 384] }, { key: 'Escape' }] }),
-  // MyCal Rune draws the card a frame later, when it knows how high it is.
+  // MyCal Alpha draws the card a frame later, when it knows how high it is.
   ...moving('details', 60, { late: 10, steps: [{ click: [688, 384] }] }),
   ...moving('details-gone', 40, { steps: [{ click: [688, 384] }, { key: 'Escape' }] }),
   ...moving('dialog', 60, { steps: [{ menu: 'onOpenCommandMenu' }] }),
@@ -931,7 +931,7 @@ export const SHOTS: Shot[] = [
   ...moving('more', 60, { data: 'long', view: 'dayGridMonth', steps: [{ key: 't' }, { click: [208, 546] }] }),
   ...moving('step', 60, { late: 10, steps: [{ key: 'k' }] }),
   ...moving('segment', 50, { steps: [{ click: 'text=Agenda' }] }),
-  // These begin on the clock of the click, a frame after it in MyCal Rune.
+  // These begin on the clock of the click, a frame after it in MyCal Alpha.
   ...moving('sidebar', 50, { late: 10, steps: [{ click: '#sidebar-toggle' }] }),
   ...moving('peek', 50, { late: 10, settings: { sidebarHidden: true }, steps: [{ hover: [1279, 400] }] }),
   ...moving('press', 40, { steps: [{ hover: '#today' }, { down: '#today' }] }),

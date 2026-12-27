@@ -37,7 +37,7 @@ const LIST: f32 = 208.0;
 const TOP: f32 = 40.0;
 const EDGE: f32 = 28.0;
 
-/// Whether the `mycal-rune` command is there, and the folder it is in or goes to.
+/// Whether the `mycal-alpha` command is there, and the folder it is in or goes to.
 #[derive(Clone, Debug, Deserialize)]
 pub struct CommandLine {
     pub state: Installed,
@@ -134,7 +134,7 @@ pub struct Opened {
     hours: [Moment; 2],
     /// macOS did not say where this Mac is.
     refused: bool,
-    /// The `mycal-rune` command is on its way in or out, and why that failed before.
+    /// The `mycal-alpha` command is on its way in or out, and why that failed before.
     installing: bool,
     failure: Option<String>,
     checking: bool,
@@ -298,7 +298,7 @@ impl State {
         );
     }
 
-    /// Puts the `mycal-rune` command where Terminal finds it, or takes it away. `then` gets why that failed.
+    /// Puts the `mycal-alpha` command where Terminal finds it, or takes it away. `then` gets why that failed.
     pub fn change_command_line(
         &self,
         then: impl FnOnce(&mut Self, Option<String>, &mut Tx) + Send + 'static,
@@ -904,7 +904,7 @@ fn with_code(t: &Theme, parts: &[(&str, bool)], size: f32, line: f32, color: run
     }))
 }
 
-/// The `mycal-rune` command: installed from here, or by Homebrew with MyCal.
+/// The `mycal-alpha` command: installed from here, or by Homebrew with MyCal.
 fn command_line(t: &Theme, opened: &Opened, found: &CommandLine, width: f32) -> El {
     let label = match found.state {
         Installed::None => Some("Install…"),

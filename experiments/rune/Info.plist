@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>MyCal Rune</string>
-  <key>CFBundleDisplayName</key><string>MyCal Rune</string>
-  <key>CFBundleIdentifier</key><string>com.ahmedelgabri.mycal-rune</string>
-  <key>CFBundleExecutable</key><string>mycal-rune</string>
+  <key>CFBundleName</key><string>MyCal Alpha</string>
+  <key>CFBundleDisplayName</key><string>MyCal Alpha</string>
+  <key>CFBundleIdentifier</key><string>com.ahmedelgabri.mycal-alpha</string>
+  <key>CFBundleExecutable</key><string>mycal-alpha</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
@@ -21,12 +21,12 @@
   </dict></array>
   <key>CFBundleURLTypes</key>
   <array><dict>
-    <key>CFBundleURLName</key><string>MyCal Rune event</string>
-    <key>CFBundleURLSchemes</key><array><string>mycal-rune</string></array>
+    <key>CFBundleURLName</key><string>MyCal Alpha event</string>
+    <key>CFBundleURLSchemes</key><array><string>mycal-alpha</string></array>
   </dict></array>
-  <key>NSCalendarsFullAccessUsageDescription</key><string>MyCal Rune shows events from calendars on this Mac next to your other accounts.</string>
-  <key>NSContactsUsageDescription</key><string>MyCal Rune suggests people from your contacts when you invite guests to an event.</string>
-  <key>NSLocationUsageDescription</key><string>MyCal Rune draws the sky behind its logo by the sunrise and sunset where this Mac is.</string>
-  <key>NSLocationWhenInUseUsageDescription</key><string>MyCal Rune draws the sky behind its logo by the sunrise and sunset where this Mac is.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>MyCal Alpha shows events from calendars on this Mac next to your other accounts.</string>
+  <key>NSContactsUsageDescription</key><string>MyCal Alpha suggests people from your contacts when you invite guests to an event.</string>
+  <key>NSLocationUsageDescription</key><string>MyCal Alpha draws the sky behind its logo by the sunrise and sunset where this Mac is.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>MyCal Alpha draws the sky behind its logo by the sunrise and sunset where this Mac is.</string>
 </dict>
 </plist>
