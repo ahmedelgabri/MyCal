@@ -36,16 +36,22 @@ for (const helper of helpers) put(path.join(assets, path.basename(helper)), help
 put(path.join(assets, 'Assets.car'), 'Resources/Assets.car')
 put(path.join(assets, 'icon.icns'), 'Resources/icon.icns')
 put(path.join(here, 'Info.plist'), 'Info.plist')
+const about = execFileSync('cargo', ['metadata', '--no-deps', '--format-version', '1'], { cwd: here, encoding: 'utf8' })
+const { packages } = JSON.parse(about) as { packages: { name: string; version: string }[] }
+const own = packages.find(({ name }) => name === 'mycal-rune')
+if (own === undefined) throw new Error('Cargo.toml has no version.')
+for (const key of ['CFBundleShortVersionString', 'CFBundleVersion'])
+  run('plutil', ['-replace', key, '-string', own.version, path.join(contents, 'Info.plist')])
 
-const command = path.join(contents, 'Resources/bin/mycal')
+const command = path.join(contents, 'Resources/bin/mycal-rune')
 writeFileSync(
   command,
   `#!/bin/sh
 set -eu
 bin=$(dirname "$(readlink -f "$0")")
-MYCAL_APP="$(dirname "$(dirname "$(dirname "$bin")")")"
-export MYCAL_APP
-exec "$MYCAL_APP/Contents/MacOS/mycal-rune" --cli "$@"
+MYCAL_RUNE_APP="$(dirname "$(dirname "$(dirname "$bin")")")"
+export MYCAL_RUNE_APP
+exec "$MYCAL_RUNE_APP/Contents/MacOS/mycal-rune" --cli "$@"
 `,
 )
 chmodSync(command, 0o755)
