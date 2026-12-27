@@ -1,11 +1,11 @@
 //! The list of one day with all its events, for a day that has more than it can show.
 
 use chrono::NaiveDate;
-use rune::{Color, El, PointerButton, PointerEvent, Shadow, Tx, col, el, icon, row, text};
+use rune::{Color, El, PointerButton, PointerEvent, Tx, col, el, icon, row, text};
 
 use crate::cards::{self, Frame, Shape};
 use crate::grid::{Entry, Grid, View};
-use crate::kit::{pressable, shadowed};
+use crate::kit::{pressable, shadow, shadowed};
 use crate::state::State;
 use crate::theme::Theme;
 use crate::{dates, icons, language, month, week};
@@ -82,14 +82,7 @@ fn event(s: &State, t: &Theme, entry: &Entry, day: NaiveDate) -> El {
 
 pub fn view(s: &State, t: &Theme) -> Option<El> {
     let more = s.more.as_ref()?;
-    let shadow = |y, blur, spread| Shadow {
-        x: 0.0,
-        y,
-        blur,
-        spread,
-        color: Color::BLACK.alpha(0.1),
-        inset: false,
-    };
+    let shadow = |y, blur, spread| shadow(y, blur, spread, Color::BLACK.alpha(0.1), false);
     let (left, top) = more.at;
     let left = left.min(s.window.0 - EDGE - WIDTH).max(EDGE);
     let events = shown_on(s, more.day).map(|entry| event(s, t, entry, more.day));

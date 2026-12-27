@@ -5,8 +5,10 @@ use std::rc::Rc;
 use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, Tx, col, el, icon, row};
 
 use crate::icons;
-use crate::kit::{Origin, appearing, cut_text, framed, from_here, pressable, raised, words};
-use crate::menu::{EDGE, ITEM, PADDING, ground, wide};
+use crate::kit::{
+    Origin, appearing, cut_text, cut_text_with, framed, from_here, pressable, raised, wide, words,
+};
+use crate::menu::{EDGE, ITEM, PADDING, ground};
 use crate::state::State;
 use crate::theme::{Theme, css, pixel};
 
@@ -71,11 +73,11 @@ fn content_width(t: &Theme, entry: &Entry, hinted: bool) -> f32 {
         0.0
     };
     let hint = if hinted && !entry.hint.is_empty() {
-        wide(t, &format!(" {}", entry.hint), t.control_text, 400.0)
+        wide(&format!(" {}", entry.hint), t.font(t.control_text, 400.0))
     } else {
         0.0
     };
-    swatch + wide(t, &entry.label, t.control_text, 400.0) + hint
+    swatch + wide(&entry.label, t.font(t.control_text, 400.0)) + hint
 }
 
 /// The color and the name of an entry, in this width.
@@ -92,7 +94,7 @@ fn content(t: &Theme, entry: &Entry, ink: Color, hinted: bool, width: f32) -> El
         let whole = format!("{} {}", entry.label, entry.hint);
         let hint = entry.label.len();
         let gray = t.text_2;
-        cut_text(&whole, style, ink, room, move |words, part| {
+        cut_text_with(&whole, style, ink, room, move |words, part| {
             if part.len() <= hint {
                 return words;
             }
@@ -100,7 +102,7 @@ fn content(t: &Theme, entry: &Entry, ink: Color, hinted: bool, width: f32) -> El
             words.color_spans_shared(vec![span].into())
         })
     } else {
-        cut_text(&entry.label, style, ink, room, |words, _| words)
+        cut_text(&entry.label, style, ink, room)
     };
     line.child(label)
 }
@@ -253,7 +255,7 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
         let tick = if list.at == Some(at) { GAP + SIGN } else { 0.0 };
         let own = content_width(t, entry, entry.group.is_none()) + tick;
         let group = entry.group.as_ref().map_or(0.0, |(name, detail)| {
-            wide(t, name, t.control_text, 400.0) + 12.0 + wide(t, detail, 11.0, 400.0)
+            wide(name, t.font(t.control_text, 400.0)) + 12.0 + wide(detail, t.font(11.0, 400.0))
         });
         own.max(group) + 2.0 * GAP + 2.0 * PADDING
     });

@@ -15,28 +15,24 @@ pub fn counted(count: usize, thing: &str) -> String {
 }
 
 impl State {
-    pub fn sign_in_again(&mut self, account: &Account, _: &mut Tx) {
+    pub fn sign_in_again(&mut self, account: &Account) {
         if account.provider == Provider::ICloud {
             self.asks
                 .push(Ask::ICloud(Box::new(ICloud::new(Some(account.clone())))));
             return;
         }
         let email = account.email.clone();
-        self.ask(
-            "reconnectAccount",
-            [account.id.as_str().into()],
-            move |s, answer: Result<Value, String>, tx| match answer {
-                Ok(_) => s.signed_in_again(&email, tx),
-                Err(message) => s.toast(message, tx),
-            },
-        );
+        let id = [account.id.as_str().into()];
+        self.ask_or_tell("reconnectAccount", id, move |s, _: Value, tx| {
+            s.signed_in_again(&email, tx);
+        });
     }
 
     pub fn signed_in_again(&mut self, email: &str, tx: &mut Tx) {
         self.toast(format!("Signed in to {email} again"), tx);
     }
 
-    pub fn dismiss_issue(&mut self, issue: i64, _: &mut Tx) {
+    pub fn dismiss_issue(&mut self, issue: i64) {
         self.tell("dismissWriteIssue", [issue.into()]);
     }
 
@@ -48,14 +44,7 @@ impl State {
             "The calendar itself does not change.",
             move |s, _| {
                 let ask = [id.as_str().into()];
-                s.ask(
-                    "removeFeed",
-                    ask,
-                    |s, answer: Result<Value, String>, tx| match answer {
-                        Ok(_) => s.load_feeds(),
-                        Err(message) => s.toast(message, tx),
-                    },
-                );
+                s.ask_or_tell("removeFeed", ask, |s, _: Value, _| s.load_feeds());
             },
         );
     }
@@ -73,12 +62,11 @@ impl State {
             note,
             move |s, _| {
                 let (gone, ask) = (gone.clone(), [gone.id.as_str().into()]);
-                s.ask(
+                s.ask_or_tell(
                     "blocksFromAccount",
                     ask,
-                    move |s, blocks: Result<AskedBlocks, String>, tx| match blocks {
-                        Ok(blocks) => s.ask_about_blocks_from(&gone, blocks),
-                        Err(message) => s.toast(message, tx),
+                    move |s, blocks: AskedBlocks, _| {
+                        s.ask_about_blocks_from(&gone, blocks);
                     },
                 );
             },
@@ -107,12 +95,11 @@ impl State {
     }
 
     fn forget_account(&mut self, id: &str, batch: Option<&str>) {
-        self.ask(
+        self.ask_or_tell(
             "removeAccount",
             [id.into(), batch.into()],
-            |s, answer: Result<Value, String>, tx| match answer {
-                Ok(_) => s.load_accounts(),
-                Err(message) => s.toast(message, tx),
+            |s, _: Value, _| {
+                s.load_accounts();
             },
         );
     }
@@ -146,19 +133,14 @@ impl State {
             "Their events were cancelled or declined. Kept blocks become plain events and no longer follow anything.".into(),
             move |s, delete, _| {
                 let choice = if delete { "delete" } else { "keep" };
-                s.ask(
-                    "answerHeldBlocks",
-                    [choice.into(), held.batch.as_str().into()],
-                    |s, left: Result<usize, String>, tx| match left {
-                        Ok(0) => {}
-                        Ok(left) => {
-                            let stay = if left == 1 { "it stays" } else { "they stay" };
-                            let left = counted(left, "block");
-                            s.toast(format!("MyCal could not check {left}, so {stay}. It asks again when MyCal starts."), tx);
-                        }
-                        Err(message) => s.toast(message, tx),
-                    },
-                );
+                let args = [choice.into(), held.batch.as_str().into()];
+                s.ask_or_tell("answerHeldBlocks", args, |s, left: usize, tx| {
+                    if left > 0 {
+                        let stay = if left == 1 { "it stays" } else { "they stay" };
+                        let left = counted(left, "block");
+                        s.toast(format!("MyCal could not check {left}, so {stay}. It asks again when MyCal starts."), tx);
+                    }
+                });
             },
         );
     }

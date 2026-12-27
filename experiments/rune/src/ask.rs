@@ -174,7 +174,7 @@ impl State {
     fn answer(&mut self, at: usize, tx: &mut Tx) {
         if let Some(Ask::Question { mut answers, .. }) = self.asks.pop() {
             // A press outside the card closes it, also one on a question about its event.
-            self.close_details(tx);
+            self.close_details();
             (answers.swap_remove(at).act)(self, tx);
         }
     }

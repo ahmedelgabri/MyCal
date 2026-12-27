@@ -115,8 +115,7 @@ fn dots(s: &State, t: &Theme) -> HashMap<NaiveDate, Vec<Color>> {
     let mut days: HashMap<NaiveDate, Vec<Color>> = HashMap::new();
     let (first, after) = s.grid.in_view();
     for event in s.grid.events.iter().filter(|event| s.prefs.shows(event)) {
-        let (Some(start), Some(end)) = (dates::local(&event.start), dates::local(&event.end))
-        else {
+        let Some((start, end)) = dates::span(&event.start, &event.end) else {
             continue;
         };
         let color = t.drawable(crate::cards::own_color(s, event));
@@ -153,16 +152,11 @@ fn month(
     let bottom = m.tile.1 - top;
 
     let (_, weight) = t.year_title;
-    let title = TextStyle {
+    let title = t.snug(TextStyle {
         weight,
         features: "",
         ..t.display((6.0 * u).clamp(13.0, 22.0))
-    };
-    let (ascent, descent) = t.letters(&title);
-    let title = TextStyle {
-        line_height: ascent + descent,
-        ..title
-    };
+    });
     let today = s.now.date();
     let color = if dates::month_start(today) == first {
         t.this_month()

@@ -5,9 +5,9 @@ use rune::{
     AutoComplete, Color, Cursor, El, Key, KeyEvent, Pixels, ScrollSpec, Tx, col, el, row, text,
 };
 
-use crate::kit::{avatar, cut_text, raised, words};
+use crate::kit::{self, avatar, cut_text, raised, words};
 use crate::model::Contact;
-use crate::state::State;
+use crate::state::{State, kept};
 use crate::theme::{Theme, css, pixel};
 
 /// The most of it that shows at once.
@@ -88,25 +88,21 @@ pub fn clear(s: &State, t: &Theme, key: &str, empty: fn(&mut State)) -> El {
     // It is as large as the letters.
     let large = t.control_text > 12.5;
     let look = (t.dark, large);
-    let mut kept = s.pictures.cross.borrow_mut();
-    if kept.as_ref().is_none_or(|(of, _)| *of != look) {
+    let picture = kept(&s.pictures.cross, look, || {
         let (half, middle) = if large {
             (6.0, (15.0, 15.0))
         } else {
             (5.6, (15.5, 14.5))
         };
-        *kept = Some((look, cross(t.dark, 30, half, middle)));
-    }
-    let picture = kept
-        .as_ref()
-        .map(|(_, picture)| el().size(15.0, 15.0).pixels(picture));
+        cross(t.dark, 30, half, middle)
+    });
     el().key(key.to_owned())
         .role("button")
         .label("Clear")
         .size(15.0, 15.0)
         .preserve_focus_on_press(true)
         .on_press(move |s: &mut State, _: &mut Tx| empty(s))
-        .children(picture)
+        .child(el().size(15.0, 15.0).pixels(&picture))
 }
 
 /// The field that looks for the results of this list. `active` is the chosen result while the list shows.
@@ -222,27 +218,21 @@ fn marked(t: &Theme, content: &str, typed: &str, width: f32) -> El {
     let at = content.to_lowercase().find(&typed.to_lowercase());
     let end = at.map(|at| at + typed.len());
     let (Some(at), Some(end)) = (at, end.filter(|end| content.is_char_boundary(*end))) else {
-        return cut_text(content, style, t.text, width, |words, _| words);
+        return cut_text(content, style, t.text, width);
     };
     let bold = t.font(t.control_text, 700.0);
-    let wide = |part: &str, style| css(rune::text::measure(part, &[], style, None).0);
+    let wide = |part: &str, style| css(kit::wide(part, style));
     let (before, inside) = (&content[..at], &content[at..end]);
     let used = wide(before, style) + wide(inside, bold);
     row()
         .child(text(before.to_owned()).font(style).color(t.text).nowrap())
         .child(text(inside.to_owned()).font(bold).color(t.text).nowrap())
-        .child(cut_text(
-            &content[end..],
-            style,
-            t.text,
-            width - used,
-            |words, _| words,
-        ))
+        .child(cut_text(&content[end..], style, t.text, width - used))
 }
 
 pub fn small(t: &Theme, content: &str, color: Color, width: f32) -> El {
     let style = t.lined(12.0, 400.0, 16.0);
-    cut_text(content, style, color, width, |words, _| words)
+    cut_text(content, style, color, width)
 }
 
 /// A person in a list of suggestions: their initials, the name, and the address under it.

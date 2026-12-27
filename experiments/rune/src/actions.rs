@@ -247,8 +247,8 @@ impl State {
         }
     }
 
-    pub fn delete_event(&mut self, event: Event, tx: &mut Tx) {
-        self.close_details(tx);
+    pub fn delete_event(&mut self, event: Event) {
+        self.close_details();
         let after = {
             let event = event.clone();
             move |s: &mut Self, scope: Scope, tx: &mut Tx| {
@@ -362,8 +362,8 @@ impl State {
             .collect()
     }
 
-    pub fn move_event(&mut self, event: &Event, target: &str, tx: &mut Tx) {
-        self.close_details(tx);
+    pub fn move_event(&mut self, event: &Event, target: &str) {
+        self.close_details();
         self.send(
             "moveEvent",
             [event.intent(), event.start.as_str().into(), target.into()],
@@ -409,8 +409,8 @@ impl State {
             move |s, scope, tx| {
                 let send = {
                     let event = event.clone();
-                    move |s: &mut Self, note: Value, tx: &mut Tx| {
-                        s.close_details(tx);
+                    move |s: &mut Self, note: Value, _: &mut Tx| {
+                        s.close_details();
                         s.send(
                             "respond",
                             [event.intent(), reply.wire().into(), json!(scope), note],
@@ -434,7 +434,7 @@ impl State {
     }
 
     pub fn duplicate(&mut self, event: &Event, tx: &mut Tx) {
-        self.close_details(tx);
+        self.close_details();
         let mut fields = Fields::of(event);
         if is_icloud(&event.source_id) {
             fields.guests = None;
@@ -455,8 +455,8 @@ impl State {
         );
     }
 
-    pub fn remove_block(&mut self, event: &Event, tx: &mut Tx) {
-        self.close_details(tx);
+    pub fn remove_block(&mut self, event: &Event) {
+        self.close_details();
         let of = event.block_of.as_ref().map(|EventKey { source_id, id }| {
             let mut of = json!({ "sourceId": source_id, "id": id });
             if let Some(hash) = event.tag.as_ref().and_then(|tag| tag.get("uidh")) {

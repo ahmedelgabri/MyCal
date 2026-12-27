@@ -282,11 +282,11 @@ impl Month {
         month
     }
 
-    /// The first day in the first week that there is.
     fn moves(&self) -> bool {
         self.weeks.moves() || self.years.as_ref().is_some_and(Years::moves)
     }
 
+    /// The first day in the first week that there is.
     fn origin(&self) -> NaiveDate {
         let second = NaiveDate::from_ymd_opt(1, 1, 8).unwrap_or_default();
         dates::start_of_week(second, self.week_start)
@@ -894,7 +894,7 @@ static ARROW_DOWN: Icon = Icon {
 };
 
 fn wide(content: &str, style: TextStyle) -> f32 {
-    css(rune::text::measure(content, &[], style, None).0)
+    css(crate::kit::wide(content, style))
 }
 
 /// The room for the month over the days.

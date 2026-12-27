@@ -123,7 +123,7 @@ pub fn fields(s: &State, t: &Theme, form: &ICloud, width: f32) -> El {
     let error = form
         .error
         .as_ref()
-        .map(|message| flow(t, message, style, t.text, width, |line, _| line).role("alert"));
+        .map(|message| flow(t, message, style, t.text, width).role("alert"));
     col()
         .w(width)
         .gap(12.0)
@@ -139,7 +139,7 @@ pub fn view(s: &State, t: &Theme, form: &ICloud, key: &str) -> Vec<El> {
         keeps: true,
         ..Sheet::new(key, "Reconnect iCloud", 448.0)
     };
-    let width = sheet.width.min(s.window.0 - 32.0) - 32.0;
+    let width = sheet.inside(s);
     kit::dialog(t, s, sheet, [fields(s, t, form, width)], |s, tx| {
         s.leave(tx);
     })

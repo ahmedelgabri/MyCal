@@ -1,12 +1,10 @@
 //! A field for a whole number from 1 up, as Chromium has it for `type="number"`: small arrows while the
 //! pointer or the caret is there, the up and down keys, and no letters.
 
-use std::time::{Duration, Instant};
-
-use rune::{Color, El, Icon, Key, KeyEvent, TextEdit, Tx, WakeKey, el, icon};
+use rune::{Color, El, Icon, Key, KeyEvent, TextEdit, Tx, el, icon};
 
 use crate::editing::Form;
-use crate::form::{self, Draft};
+use crate::form;
 use crate::state::State;
 use crate::theme::{Theme, css, pixel};
 
@@ -21,15 +19,11 @@ pub struct Numbers {
     /// The field, and the arrow, that the pointer is over.
     over: Option<&'static str>,
     over_arrow: Option<Arrow>,
-    /// The arrow that is held down, and when it counts again.
-    held: Option<(Arrow, Edit, Instant)>,
+    /// The arrow that is held down.
+    held: Option<(Arrow, Edit)>,
 }
 
 const WIDTH: f32 = 11.0;
-
-const AGAIN: WakeKey = WakeKey::new(4);
-const FIRST_WAIT: Duration = Duration::from_millis(500);
-const NEXT_WAIT: Duration = Duration::from_millis(100);
 
 static UP: Icon = Icon {
     name: "NUMBER_UP",
@@ -64,21 +58,11 @@ impl State {
     }
 
     /// Counts on while an arrow is held down.
-    pub fn count(&mut self, tx: &mut Tx) -> bool {
-        let Some(((_, up), edit, at)) = self.numbers.held else {
-            return false;
-        };
-        let left = at.saturating_duration_since(Instant::now());
-        if !left.is_zero() {
-            tx.wake_after_key(AGAIN, left);
-            return false;
+    fn count(&mut self, tx: &mut Tx) {
+        if let Some(((_, up), edit)) = self.numbers.held {
+            self.step(edit, up);
+            self.after(100, "number", Self::count, tx);
         }
-        self.step(edit, up);
-        if let Some((_, _, at)) = &mut self.numbers.held {
-            *at = Instant::now() + NEXT_WAIT;
-        }
-        tx.wake_after_key(AGAIN, NEXT_WAIT);
-        true
     }
 }
 
@@ -86,11 +70,10 @@ pub fn field(
     s: &State,
     t: &Theme,
     (key, name): (&'static str, &str),
-    draft: &Draft,
+    shown: &TextEdit,
     edit: Edit,
-    shown: fn(&Form) -> &TextEdit,
 ) -> El {
-    let input = form::typed(s, t, (key, name, ""), draft, edit, shown)
+    let input = form::typed(s, t, (key, name, ""), shown, edit)
         .on_input_change(move |s: &mut State, _: &mut Tx| {
             if let Some(edit) = form::draft(s).map(|draft| edit(&mut draft.form)) {
                 let digits: String = edit.text.chars().filter(char::is_ascii_digit).collect();
@@ -127,7 +110,7 @@ fn arrows(s: &State, t: &Theme, key: &'static str, edit: Edit) -> El {
     let top = css((t.control - ascent - descent) / 2.0);
     let part = |up: bool| {
         let arrow = (key, up);
-        let held = s.numbers.held.is_some_and(|(held, ..)| held == arrow);
+        let held = s.numbers.held.is_some_and(|(held, _)| held == arrow);
         let (ground, ink) = match (held, s.numbers.over_arrow == Some(arrow), t.dark) {
             (true, _, false) => (0x78, 0xff),
             (true, _, true) => (0xb1, 0x00),
@@ -155,7 +138,7 @@ fn arrows(s: &State, t: &Theme, key: &'static str, edit: Edit) -> El {
                 }
             })
             .on_pressing_change(move |s: &mut State, on, tx: &mut Tx| {
-                s.numbers.held = on.then(|| (arrow, edit, Instant::now() + FIRST_WAIT));
+                s.numbers.held = on.then_some((arrow, edit));
                 if on {
                     tx.focus(key, false);
                     // The text stays selected only when there is no step, as in Chromium.
@@ -163,7 +146,7 @@ fn arrows(s: &State, t: &Theme, key: &'static str, edit: Edit) -> El {
                         edit.set_selection(0, edit.text.len());
                     }
                     s.step(edit, up);
-                    tx.wake_after_key(AGAIN, FIRST_WAIT);
+                    s.after(500, "number", State::count, tx);
                 }
             })
             // Only an element that takes presses is told of them.

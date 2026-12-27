@@ -1,12 +1,12 @@
 //! The line over the calendar: the month in view, and the buttons that move it and pick the view.
 
 use rune::tok::TextStyle;
-use rune::{ColorSpan, El, Shadow, el, icon, row, text};
+use rune::{ColorSpan, El, el, icon, row, text};
 
 use crate::grid::{View, title};
 use crate::icons;
 use crate::keys::{Action, hint};
-use crate::kit::{Look, led_button, pressable, words};
+use crate::kit::{Look, led_button, pressable, ring_inside, words};
 use crate::menu::menu_button;
 use crate::sidebar;
 use crate::sky;
@@ -96,10 +96,7 @@ fn heading(s: &State, t: &Theme, width: f32) -> El {
         let top = baseline(month, (HEIGHT - 1.0 - month.line_height) / 2.0) - 4.0 - ascent;
         // One text, so that its letters stand as near each other as in one word.
         let week = text(format!("Week {}", s.grid.week_number()))
-            .font(TextStyle {
-                line_height: ascent + descent,
-                ..small
-            })
+            .font(t.snug(small))
             .color(t.text_3);
         let week = week.color_spans_shared([ColorSpan::new(1, 4, t.text_2)].into());
         let badge = row()
@@ -109,14 +106,7 @@ fn heading(s: &State, t: &Theme, width: f32) -> El {
             .px(6.0)
             .items_center()
             .radius(t.r_s)
-            .box_shadow(Shadow {
-                x: 0.0,
-                y: 0.0,
-                blur: 0.0,
-                spread: 1.0,
-                color: t.line,
-                inset: true,
-            })
+            .box_shadow(ring_inside(1.0, t.line))
             .child(week);
         line = line.child(row().h(HEIGHT - 1.0).items_start().child(badge));
     }
@@ -125,14 +115,7 @@ fn heading(s: &State, t: &Theme, width: f32) -> El {
 
 fn controls(s: &State, t: &Theme, width: f32) -> El {
     let keys = &s.prefs.settings.shortcuts;
-    let frame = Shadow {
-        x: 0.0,
-        y: 0.0,
-        blur: 0.0,
-        spread: 1.0,
-        color: t.line_strong,
-        inset: true,
-    };
+    let frame = ring_inside(1.0, t.line_strong);
     let arrow = |key: &'static str, sign, action: Action, by: i32| {
         pressable(t, key, key, move |s, tx| s.go_by(by, tx))
             .size(28.0, 28.0)

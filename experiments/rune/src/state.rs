@@ -68,12 +68,27 @@ impl Inbox {
 /// Pictures the app draws itself, kept while what they show stays the same.
 #[derive(Default)]
 pub struct Pictures {
-    pub sky: RefCell<Option<((NaiveDateTime, u32, bool, bool), Pixels)>>,
+    /// The sky of the sidebar or the whole window, and the one in the corner of the top bar.
+    pub sky: [RefCell<Option<((NaiveDateTime, u32, bool), Pixels)>>; 2],
     /// The sky of the steps that add an account: its height, and whether the window is dark.
     pub flow: RefCell<Option<((u32, bool), Pixels)>>,
     pub hatch: RefCell<Vec<(u64, Pixels)>>,
     /// The cross in a field to search with, in a dark window and with large letters or not.
     pub cross: RefCell<Option<((bool, bool), Pixels)>>,
+}
+
+/// The picture in its place, drawn when it is not the one that is asked for.
+pub fn kept<K: PartialEq>(
+    place: &RefCell<Option<(K, Pixels)>>,
+    asked: K,
+    draw: impl FnOnce() -> Pixels,
+) -> Pixels {
+    let mut place = place.borrow_mut();
+    let known = place.take().filter(|(of, _)| *of == asked);
+    place
+        .insert(known.unwrap_or_else(|| (asked, draw())))
+        .1
+        .clone()
 }
 
 pub struct State {
@@ -314,14 +329,9 @@ impl State {
             },
         );
         self.load_update();
-        self.ask(
-            "heldBlocks",
-            [],
-            |s, held: Result<AskedBlocks, String>, tx| match held {
-                Ok(held) => s.ask_about_held_blocks(held),
-                Err(message) => s.fail(message, tx),
-            },
-        );
+        self.ask_or_tell("heldBlocks", [], |s, held: AskedBlocks, _| {
+            s.ask_about_held_blocks(held);
+        });
         self.load_events();
     }
 
@@ -351,7 +361,7 @@ impl State {
     pub fn load_accounts(&mut self) {
         self.ask_list("listAccounts", 0, |s, accounts, tx| {
             if let Some(Err(message)) = accounts.map(|accounts| s.take_accounts(accounts, tx)) {
-                s.fail(message, tx);
+                s.toast(message, tx);
             }
         });
     }
@@ -359,7 +369,7 @@ impl State {
     pub fn load_feeds(&mut self) {
         self.ask_list("listFeeds", 0, |s, feeds, tx| {
             if let Some(Err(message)) = feeds.map(|feeds| s.take_feeds(feeds, tx)) {
-                s.fail(message, tx);
+                s.toast(message, tx);
             }
         });
     }
@@ -459,7 +469,7 @@ impl State {
                         s.hide_deleted();
                         s.redraw();
                     }
-                    Err(message) => s.fail(message, tx),
+                    Err(message) => s.toast(message, tx),
                 }
             },
         );
@@ -493,10 +503,6 @@ impl State {
         if self.refreshing == 0 {
             self.load_events();
         }
-    }
-
-    pub fn fail(&mut self, message: String, tx: &mut Tx) {
-        self.toast(message, tx);
     }
 
     /// Does something after a while.
@@ -792,7 +798,7 @@ impl State {
     }
 
     /// A click on an event that is drawn at this place.
-    pub fn press_event(&mut self, occurrence: &str, at: [f32; 4], point: Point, _: &mut Tx) {
+    pub fn press_event(&mut self, occurrence: &str, at: [f32; 4], point: Point) {
         let Some(event) = self.event(occurrence) else {
             return;
         };
@@ -872,7 +878,7 @@ impl State {
             let left = 60 - u64::from(now.second() % 60);
             tx.wake_after_key(MINUTE, Duration::from_secs(left));
         }
-        changed |= self.rest(tx) | self.glide(tx) | self.move_popup(tx) | self.count(tx);
+        changed |= self.rest(tx) | self.glide(tx) | self.move_popup(tx);
         self.fit(tx);
         changed
     }

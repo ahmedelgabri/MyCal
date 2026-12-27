@@ -60,7 +60,7 @@ impl State {
             rows.extend([join.sign(&icons::CAMERA).into(), Row::Line]);
         }
         if event.editable {
-            let edit = Item::new("Edit…", on(|s, event, tx| s.edit_event(event.clone(), tx)));
+            let edit = Item::new("Edit…", on(|s, event, _| s.edit_event(event.clone())));
             rows.push(edit.sign(&icons::PENCIL).into());
         }
         let writable = self
@@ -77,8 +77,8 @@ impl State {
             .filter(|choice| choice.id != event.source_id)
             .map(|choice| {
                 let (event, id) = (event.clone(), choice.id.clone());
-                Item::new(full_name(choice), move |s: &mut Self, tx| {
-                    s.move_event(&event, &id, tx);
+                Item::new(full_name(choice), move |s: &mut Self, _| {
+                    s.move_event(&event, &id);
                 })
                 .into()
             })
@@ -91,10 +91,10 @@ impl State {
         let changed = is_changed_block(event);
         // A block changed elsewhere is deleted as an event, below.
         if event.block_of.is_some() && !changed {
-            rows.push(Item::new("Remove block", on(Self::remove_block)).into());
+            rows.push(Item::new("Remove block", on(|s, event, _| s.remove_block(event))).into());
         }
         if event.block_of.is_none() && !self.block_targets(event).is_empty() {
-            let block = Item::new("Block on…", on(|s, event, tx| s.block_event(event, tx)));
+            let block = Item::new("Block on…", on(|s, event, _| s.block_event(event)));
             rows.push(block.sign(&icons::CALENDAR).into());
         }
         if can_reply(event) {
@@ -116,10 +116,7 @@ impl State {
         if can_delete(event) && (event.block_of.is_none() || changed) {
             let shortcuts = &self.prefs.settings.shortcuts;
             let key = keys::display(&keys::key_of(Action::DeleteEvent, shortcuts));
-            let delete = Item::new(
-                "Delete",
-                on(|s, event, tx| s.delete_event(event.clone(), tx)),
-            );
+            let delete = Item::new("Delete", on(|s, event, _| s.delete_event(event.clone())));
             rows.extend([Row::Line, delete.sign(&icons::BIN).danger(key).into()]);
         }
         rows

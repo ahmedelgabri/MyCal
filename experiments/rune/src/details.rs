@@ -8,11 +8,13 @@ use rune::{
     text,
 };
 
+use crate::accounts::counted;
 use crate::editing::{can_delete, is_changed_block};
 use crate::grid::View;
 use crate::kit::{
     Look, Origin, appearing, avatar, badge, button, copy_code, cut_text, flow, icon_button,
-    info_line, led_button, linked, linked_line, paragraph, pressable, raised, segmented, words,
+    info_line, led_button, linked, linked_line, paragraph, pressable, raised, segmented, wide,
+    words,
 };
 use crate::meeting::{self, Meeting, Part};
 use crate::menu::{Item, Row, menu_button};
@@ -45,7 +47,7 @@ pub struct Details {
 }
 
 impl State {
-    pub fn close_details(&mut self, _: &mut Tx) {
+    pub fn close_details(&mut self) {
         self.details = None;
         self.wanted = None;
     }
@@ -106,7 +108,7 @@ impl State {
         let Some(start) = dates::local(&event.start) else {
             return;
         };
-        self.close_details(tx);
+        self.close_details();
         self.go_to(start.date(), tx);
         if self.grid.view.has_hours() && !event.all_day {
             // An hour over the event, so that it is not at the edge.
@@ -162,16 +164,16 @@ impl State {
                 .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
         });
         if safe && let Err(error) = tx.open_url(url) {
-            self.fail(error.to_string(), tx);
+            self.toast(error.to_string(), tx);
         }
     }
 
     /// Deletes the event whose details are open, for the shortcut.
-    pub fn delete_open(&mut self, tx: &mut Tx) -> bool {
+    pub fn delete_open(&mut self) -> bool {
         let open = self.details.as_ref().map(|open| open.event.clone());
         match open.filter(can_delete) {
             Some(event) => {
-                self.delete_event(event, tx);
+                self.delete_event(event);
                 true
             }
             None => false,
@@ -248,9 +250,7 @@ fn more_menu(event: &Event) -> Vec<Row> {
 
 /// A line of text of the event, this far under the one before.
 fn said(t: &Theme, content: &str, style: TextStyle, color: Color, over: f32) -> El {
-    flow(t, content, style, color, INNER, |line, _| line)
-        .ml(LEAD)
-        .mt(over)
+    flow(t, content, style, color, INNER).ml(LEAD).mt(over)
 }
 
 /// The buttons of the head, with their keys.
@@ -258,15 +258,15 @@ fn tools(s: &State, t: &Theme, event: &Event, can: &Can) -> Vec<(&'static str, E
     let mut tools = vec![];
     if can.edit {
         let own = event.clone();
-        let edit = icon_button(t, "details-edit", &icons::PENCIL, "Edit", move |s, tx| {
-            s.edit_event(own.clone(), tx);
+        let edit = icon_button(t, "details-edit", &icons::PENCIL, "Edit", move |s, _| {
+            s.edit_event(own.clone());
         });
         tools.push(("details-edit", edit));
     }
     if can.delete {
         let own = event.clone();
-        let delete = icon_button(t, "details-delete", &icons::BIN, "Delete", move |s, tx| {
-            s.delete_event(own.clone(), tx);
+        let delete = icon_button(t, "details-delete", &icons::BIN, "Delete", move |s, _| {
+            s.delete_event(own.clone());
         });
         tools.push(("details-delete", delete));
     }
@@ -292,7 +292,7 @@ fn head(t: &Theme, title: &str, color: Color, tools: Vec<El>) -> El {
         ..t.display(17.0)
     };
     let room = ROOM - LEAD - 10.0 + 8.0 - width;
-    let title = flow(t, title, style, t.text, room, |line, _| line)
+    let title = flow(t, title, style, t.text, room)
         .role("heading")
         .label(title)
         .ml(LEAD);
@@ -362,7 +362,7 @@ fn actions(t: &Theme, event: &Event, meeting: Option<&Meeting>, can: &Can) -> Op
     });
     let own = event.clone();
     let block = if can.unblock {
-        let remove = move |s: &mut State, tx: &mut Tx| s.remove_block(&own, tx);
+        let remove = move |s: &mut State, _: &mut Tx| s.remove_block(&own);
         Some(button(
             t,
             "details-block",
@@ -371,7 +371,7 @@ fn actions(t: &Theme, event: &Event, meeting: Option<&Meeting>, can: &Can) -> Op
             remove,
         ))
     } else if can.block {
-        let open = move |s: &mut State, tx: &mut Tx| s.block_event(&own, tx);
+        let open = move |s: &mut State, _: &mut Tx| s.block_event(&own);
         Some(button(t, "details-block", "Block on…", Look::Plain, open))
     } else {
         None
@@ -398,7 +398,7 @@ fn access(s: &State, t: &Theme, meeting: &Meeting) -> Option<El> {
         .chain(passcode.map(|code| ("Passcode", code)))
         .collect();
     let style = t.lined(12.0, 400.0, 16.0);
-    let wide = |label: &str| rune::text::measure(label, &[], style, None).0;
+    let wide = |label: &str| wide(label, style);
     let names = rows.iter().map(|(label, _)| wide(label));
     let names = names.fold(0.0, f32::max);
     (!rows.is_empty()).then(|| {
@@ -449,7 +449,7 @@ fn where_it_is(t: &Theme, place: &str, rooms: &[Room]) -> El {
 /// The rooms booked for the event, each with whether the room said yes.
 fn rooms(t: &Theme, rooms: &[Room]) -> El {
     let style = t.font(t.control_text, 400.0);
-    let wide = |words: &str| rune::text::measure(words, &[], style, None).0;
+    let wide = |words: &str| wide(words, style);
     let line = |room: &Room| {
         let (state, color) = match room.response {
             Reply::Accepted => ("Booked", t.text_3),
@@ -474,7 +474,6 @@ fn rooms(t: &Theme, rooms: &[Room]) -> El {
                 style,
                 t.text,
                 css(name * share) + if share < 1.0 { 0.0 } else { 1.0 },
-                |words, _| words,
             ))
             .child(answer)
     };
@@ -535,7 +534,7 @@ fn guest(t: &Theme, guest: &Guest, color: Color) -> El {
     let small = t.lined(11.0, 400.0, 15.4);
     let taken: f32 = labels
         .iter()
-        .map(|label| rune::text::measure(label, &[], small, None).0 + 12.0 + 8.0)
+        .map(|label| wide(label, small) + 12.0 + 8.0)
         .sum();
     let room = INNER - 26.0 - 8.0 - taken;
     let ink = if guest.response == Reply::Declined {
@@ -543,9 +542,8 @@ fn guest(t: &Theme, guest: &Guest, color: Color) -> El {
     } else {
         t.text
     };
-    let line = |content: &str, size: f32, color| {
-        cut_text(content, t.font(size, 400.0), color, room, |words, _| words)
-    };
+    let line =
+        |content: &str, size: f32, color| cut_text(content, t.font(size, 400.0), color, room);
     let mut lines = col().w(room).items_start().child(line(
         guest.name.as_deref().unwrap_or(email),
         t.control_text,
@@ -574,10 +572,7 @@ fn guests(t: &Theme, guests: &[Guest], listed: bool) -> El {
         (response, label, color, all)
     });
     let groups = groups.iter().filter(|(.., all)| !all.is_empty());
-    let count = match guests.len() {
-        1 => "1 guest".into(),
-        count => format!("{count} guests"),
-    };
+    let count = counted(guests.len(), "guest");
     let numbers = t.numeric(t.font(t.control_text, 400.0));
     let counts = groups.clone().map(|(response, label, color, all)| {
         row()
@@ -642,7 +637,7 @@ fn facts(s: &State, t: &Theme, event: &Event, listed: bool) -> Option<El> {
     let filled = |text: &Option<String>| text.clone().filter(|text| !text.is_empty());
     let note = |content: String| {
         let style = t.font(t.control_text, 400.0);
-        let content = flow(t, &content, style, t.text_2, INNER, |line, _| line);
+        let content = flow(t, &content, style, t.text_2, INNER);
         info_line(t, &icons::LINES, content)
     };
     let mut lines = vec![];
@@ -772,12 +767,8 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
     });
     let color = t.drawable(parse(s.sources.color_of(&event.source_id)));
     let (keys, tools): (Vec<_>, Vec<_>) = tools(s, t, event, &can).into_iter().unzip();
-    let time = dates::local(&event.start)
-        .zip(dates::local(&event.end))
-        .map(|(start, end)| {
-            dates::event_time(start, end, event.all_day, s.prefs.settings.use_24_hour)
-        })
-        .unwrap_or_default();
+    let span = (event.start.as_str(), event.end.as_str());
+    let time = dates::span_text(span, event.all_day, s.prefs.settings.use_24_hour);
     let calendar = if account.is_empty() || account == calendar {
         calendar.to_owned()
     } else {
@@ -844,10 +835,10 @@ pub fn view(s: &State, t: &Theme) -> Option<El> {
         })
         // The press goes on to what it hits: here it only closes the card.
         .on_any_press(
-            |s: &mut State, _: PointerButton, at: PointerEvent, tx: &mut Tx| {
+            |s: &mut State, _: PointerButton, at: PointerEvent, _: &mut Tx| {
                 let inside = (0.0..at.w).contains(&at.x) && (0.0..at.h).contains(&at.y);
                 if !inside && s.menu.is_none() && s.asks.is_empty() {
-                    s.close_details(tx);
+                    s.close_details();
                 }
             },
         );

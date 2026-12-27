@@ -15,14 +15,14 @@ use crate::accounts::counted;
 use crate::ask::Ask;
 use crate::icloud::{self, ICloud};
 use crate::kit::{
-    self, Look, Sheet, button, calendar_check, field, flow as lines, from_here, pressable,
-    ring_inside, wide, words, written,
+    self, Look, Sheet, button, button_width, calendar_check, field, from_here, label_lines,
+    pressable, ring_inside, wide, words, written,
 };
-use crate::model::{Account, Accounts, Connected, Events, Feed, FeedPreview, Provider};
+use crate::model::{Account, Accounts, Connected, Events, Feed, FeedPreview};
 use crate::pickers::Painted;
 use crate::prefs::ThemeName;
 use crate::settings_view::GoogleClient;
-use crate::state::State;
+use crate::state::{State, kept};
 use crate::theme::{Theme, css, parse, pixel};
 use crate::{dates, icons, language, setting_rows, sidebar, sky, theme_picker};
 
@@ -48,6 +48,23 @@ enum Source {
     Link,
 }
 
+/// What Google gives for a project.
+#[derive(Default)]
+struct Values {
+    id: TextEdit,
+    secret: TextEdit,
+    wrong: Option<String>,
+}
+
+/// A calendar from a link.
+#[derive(Default)]
+struct Link {
+    link: TextEdit,
+    name: TextEdit,
+    color: Option<String>,
+    read: Read,
+}
+
 enum Step {
     Start,
     ICloud(ICloud),
@@ -57,20 +74,11 @@ enum Step {
         shown: BTreeSet<String>,
     },
     Project,
-    Values {
-        id: TextEdit,
-        secret: TextEdit,
-        wrong: Option<String>,
-    },
+    Values(Values),
     Waiting,
     /// What Google or MyCal answered instead of an account.
     Refused(String),
-    Link {
-        link: TextEdit,
-        name: TextEdit,
-        color: Option<String>,
-        read: Read,
-    },
+    Link(Link),
     Look,
     Settings,
     Tips {
@@ -80,7 +88,9 @@ enum Step {
 }
 
 /// What a link gave. The user sees it before the calendar is added.
+#[derive(Default)]
 enum Read {
+    #[default]
     Not,
     Reading,
     Found(FeedPreview),
@@ -123,8 +133,8 @@ impl Flow {
         };
         let at = match self.step {
             Step::Start => 1,
-            Step::ICloud(_) | Step::Project | Step::Link { .. } => 2,
-            Step::Values { .. } => 3,
+            Step::ICloud(_) | Step::Project | Step::Link(_) => 2,
+            Step::Values(_) => 3,
             Step::Waiting | Step::Refused(_) => own,
             Step::Pick { .. } => own + 1,
             Step::Look => own + 2,
@@ -135,16 +145,16 @@ impl Flow {
     }
 }
 
-fn values(s: &mut State) -> Option<(&mut TextEdit, &mut TextEdit)> {
+fn values(s: &mut State) -> Option<&mut Values> {
     match &mut s.flow()?.step {
-        Step::Values { id, secret, .. } => Some((id, secret)),
+        Step::Values(values) => Some(values),
         _ => None,
     }
 }
 
-fn link(s: &mut State) -> Option<(&mut TextEdit, &mut TextEdit)> {
+fn link(s: &mut State) -> Option<&mut Link> {
     match &mut s.flow()?.step {
-        Step::Link { link, name, .. } => Some((link, name)),
+        Step::Link(link) => Some(link),
         _ => None,
     }
 }
@@ -276,7 +286,7 @@ impl State {
     }
 
     fn save_values(&mut self, _: &mut Tx) {
-        let Some((id, secret)) = values(self) else {
+        let Some(Values { id, secret, .. }) = values(self) else {
             return;
         };
         let (id, secret) = (id.text.trim().to_owned(), secret.text.trim().to_owned());
@@ -301,40 +311,35 @@ impl State {
     }
 
     fn values_wrong(&mut self, message: String) {
-        if let Some(Step::Values { wrong, .. }) = self.flow().map(|flow| &mut flow.step) {
-            *wrong = Some(message);
+        if let Some(values) = values(self) {
+            values.wrong = Some(message);
         }
     }
 
     fn values_typed(&mut self, _: &mut Tx) {
-        if let Some(Step::Values { wrong, .. }) = self.flow().map(|flow| &mut flow.step) {
-            *wrong = None;
+        if let Some(values) = values(self) {
+            values.wrong = None;
         }
     }
 
     fn link_read(&mut self, to: Read) {
-        let Some(Step::Link {
-            name, color, read, ..
-        }) = self.flow().map(|flow| &mut flow.step)
-        else {
-            return;
-        };
+        let Some(link) = link(self) else { return };
         let title = match &to {
             Read::Found(found) => &*found.title,
             _ => "",
         };
-        name.replace_text(title);
-        (*color, *read) = (None, to);
+        link.name.replace_text(title);
+        (link.color, link.read) = (None, to);
     }
 
     /// The user sees what a link gives before it is added: the first press reads it, the next one adds it.
     fn add_link(&mut self, _: &mut Tx) {
-        let Some(Step::Link {
+        let Some(Link {
             link,
             name,
             color,
             read,
-        }) = self.flow().map(|flow| &flow.step)
+        }) = link(self)
         else {
             return;
         };
@@ -391,8 +396,8 @@ impl State {
     }
 
     pub fn paint_link(&mut self, picked: &str) {
-        if let Some(Step::Link { color, .. }) = self.flow().map(|flow| &mut flow.step) {
-            *color = Some(picked.into());
+        if let Some(link) = link(self) {
+            link.color = Some(picked.into());
         }
     }
 
@@ -541,13 +546,6 @@ impl Shell {
     }
 }
 
-/// Text that goes on over as many lines as it needs, and is not there to be copied.
-fn told(t: &Theme, content: &str, style: TextStyle, color: Color, width: f32) -> El {
-    lines(t, content, style, color, width, |line, _| {
-        line.selectable(false)
-    })
-}
-
 /// The side with the large words, on the sky or, for the user who turned that off, on a plain ground.
 fn words_side(s: &State, t: &Theme, flow: &Flow, shell: &Shell, height: f32) -> El {
     let sky = s.prefs.settings.sky;
@@ -560,16 +558,12 @@ fn words_side(s: &State, t: &Theme, flow: &Flow, shell: &Shell, height: f32) -> 
     let ground = el().size(SKY, height);
     let ground = if sky {
         let version = (height.to_bits(), t.dark);
-        let mut kept = s.pictures.flow.borrow_mut();
-        if kept.as_ref().is_none_or(|(of, _)| *of != version) {
+        let picture = kept(&s.pictures.flow, version, || {
             let sky = sky::at(flow.hour, sky::FIXED_SUN);
-            let picture = sky::picture(&sky, SKY, height, t.dark, sky::End::Shaded);
-            *kept = Some((version, picture));
-        }
-        ground.children(kept.as_ref().map(|(_, picture)| {
-            let picture = el().size(SKY, height).a11y_hidden().pixels(picture);
-            picture.absolute(0.0, 0.0)
-        }))
+            sky::picture(&sky, SKY, height, t.dark, sky::End::Shaded)
+        });
+        let picture = el().size(SKY, height).a11y_hidden().pixels(&picture);
+        ground.child(picture.absolute(0.0, 0.0))
     } else {
         ground.fill(t.side)
     };
@@ -583,8 +577,14 @@ fn words_side(s: &State, t: &Theme, flow: &Flow, shell: &Shell, height: f32) -> 
     let narrow = css(24.0 * wide("0", sub)).min(room);
     let block = col()
         .gap(6.0)
-        .child(told(t, &shell.head, head, ink, room))
-        .child(told(t, &shell.sub, sub, ink.alpha(ink.a * 0.85), narrow));
+        .child(label_lines(t, &shell.head, head, ink, room))
+        .child(label_lines(
+            t,
+            &shell.sub,
+            sub,
+            ink.alpha(ink.a * 0.85),
+            narrow,
+        ));
     ground.child(
         col()
             .size(SKY, height)
@@ -638,7 +638,7 @@ pub fn view(s: &State, t: &Theme, flow: &Flow, key: &str) -> Vec<El> {
         padding: (0.0, 0.0, 0.0),
         ..Sheet::new(key, name, WIDTH)
     };
-    let width = sheet.width.min(s.window.0 - 32.0) - SKY - 2.0 * SIDE;
+    let width = sheet.width_in(s) - SKY - 2.0 * SIDE;
     let known = s.dialogs.iter().find(|(own, _)| own == key);
     let height = known.map_or(HEIGHT, |(_, height)| pixel(*height));
     let mut shell = step(s, t, flow, width);
@@ -651,9 +651,9 @@ pub fn view(s: &State, t: &Theme, flow: &Flow, key: &str) -> Vec<El> {
     let content = std::mem::take(&mut shell.content);
     let over = col()
         .gap(10.0)
-        .child(told(t, shell.title, title, t.text, width).role("heading"))
+        .child(label_lines(t, shell.title, title, t.text, width).role("heading"))
         .child(
-            told(t, &shell.lead, style, t.text_2, width)
+            label_lines(t, &shell.lead, style, t.text_2, width)
                 .mt(-4.0)
                 .mb(6.0),
         )
@@ -689,12 +689,10 @@ fn step(s: &State, t: &Theme, flow: &Flow, width: f32) -> Shell {
         .with(icloud::fields(s, t, form, width)),
         Step::Pick { account, shown } => pick(s, t, account.as_ref(), shown, width),
         Step::Project => project(t, width),
-        Step::Values { id, secret, wrong } => {
-            google_values(s, t, id, secret, wrong.as_deref(), width)
-        }
+        Step::Values(values) => google_values(s, t, values, width),
         Step::Waiting => waiting(s, t, width),
         Step::Refused(answer) => refused(t, answer, width),
-        Step::Link { .. } => link_step(s, t, &flow.step, width),
+        Step::Link(link) => link_step(s, t, link, width),
         Step::Look => Shell::new(
             "Make it yours",
             "Four looks. Each has a light and a dark side.",
@@ -736,7 +734,7 @@ fn way(
         .w(room)
         .gap(2.0)
         .child(words(t, name, t.control_text, 600.0, t.text))
-        .child(told(t, note, t.font(12.5, 400.0), t.text_2, room));
+        .child(label_lines(t, note, t.font(12.5, 400.0), t.text_2, room));
     let card = row()
         .w(width)
         .px(14.0)
@@ -807,12 +805,7 @@ fn start(s: &State, t: &Theme, flow: &Flow, width: f32) -> Shell {
         }
     };
     let to_icloud = go(Source::ICloud, || Step::ICloud(ICloud::new(None)));
-    let to_link = go(Source::Link, || Step::Link {
-        link: TextEdit::new(""),
-        name: TextEdit::new(""),
-        color: None,
-        read: Read::Not,
-    });
+    let to_link = go(Source::Link, || Step::Link(Link::default()));
     let to_link = move |s: &mut State, tx: &mut Tx| {
         to_link(s, tx);
         tx.focus_when_shown(LINK, true);
@@ -871,17 +864,13 @@ fn pick(
         text(content.to_owned()).font(style).color(color)
     };
     let group = account.map(|account| {
-        let from = match account.provider {
-            Provider::ICloud => "iCloud",
-            Provider::Google => "Google",
-        };
         let heading = row()
             .px(6.0)
             .mb(2.0)
             .items_baseline()
             .justify_between()
             .child(small(&account.email, 12.0, 600.0, t.text))
-            .child(small(from, 11.0, 400.0, t.text_2));
+            .child(small(account.provider.label(), 11.0, 400.0, t.text_2));
         let rows = calendars.iter().map(|calendar| {
             let on = shown.contains(&calendar.id);
             let color = parse(s.sources.color_of(&calendar.id));
@@ -947,17 +936,9 @@ fn project(t: &Theme, width: f32) -> Shell {
     )
     .with(guide)
     .action(t, Look::Plain, "I have a client ID", |s, tx| {
-        s.flow_to(Step::Values {
-            id: TextEdit::new(""),
-            secret: TextEdit::new(""),
-            wrong: None,
-        });
+        s.flow_to(Step::Values(Values::default()));
         tx.focus_when_shown("client-id", true);
     })
-}
-
-fn button_width(t: &Theme, label: &str) -> f32 {
-    css(wide(label, t.font(t.control_text, 500.0))) + 20.0
 }
 
 /// A field with its name over it, and what is wrong with it under it.
@@ -972,16 +953,8 @@ fn named(t: &Theme, name: &str, field: El, wrong: Option<&str>, width: f32) -> E
 
 /// One thing worth knowing at this step, set apart from what the user has to do.
 fn hint(t: &Theme, parts: &[(&str, bool)], width: f32) -> El {
-    let parts: Vec<_> = parts
-        .iter()
-        .map(|&(part, bold)| {
-            if bold {
-                (part, t.font(12.5, 600.0), t.text)
-            } else {
-                (part, t.font(12.5, 400.0), t.text_2)
-            }
-        })
-        .collect();
+    let style = |weight| t.font(12.5, weight);
+    let parts = kit::emphasized(parts, (style(400.0), t.text_2), (style(600.0), t.text));
     let (content, _) = written(&parts, width - 46.0);
     row()
         .w(width)
@@ -996,35 +969,28 @@ fn hint(t: &Theme, parts: &[(&str, bool)], width: f32) -> El {
         .child(content)
 }
 
-fn google_values(
-    s: &State,
-    t: &Theme,
-    id: &TextEdit,
-    secret: &TextEdit,
-    wrong: Option<&str>,
-    width: f32,
-) -> Shell {
+fn google_values(s: &State, t: &Theme, typed: &Values, width: f32) -> Shell {
     let first = field(
         t,
         s,
         "client-id",
         "Client ID",
-        id,
+        &typed.id,
         "…apps.googleusercontent.com",
     )
     .spellcheck(false)
-    .on_edit_opt(|s: &mut State| values(s).map(|(id, _)| id))
+    .on_edit_opt(|s: &mut State| values(s).map(|values| &mut values.id))
     .on_input_change(State::values_typed);
     let second = field(
         t,
         s,
         "client-secret",
         "Client secret",
-        secret,
+        &typed.secret,
         "Google shows it once, when you make the client",
     )
     .secure()
-    .on_edit_opt(|s: &mut State| values(s).map(|(_, secret)| secret))
+    .on_edit_opt(|s: &mut State| values(s).map(|values| &mut values.secret))
     .on_input_change(State::values_typed);
     Shell::new(
         "Two values",
@@ -1034,7 +1000,13 @@ fn google_values(
     )
     .back("Back", |s, _| s.flow_to(Step::Project))
     .with(named(t, "Client ID", first, None, width))
-    .with(named(t, "Client secret", second, wrong, width))
+    .with(named(
+        t,
+        "Client secret",
+        second,
+        typed.wrong.as_deref(),
+        width,
+    ))
     .with(hint(
         t,
         &[(
@@ -1057,17 +1029,12 @@ fn state_line(
 ) -> El {
     let end = action.as_ref().map_or(0.0, |(_, width)| width + 12.0);
     let room = width - 28.0 - taken - 12.0 - end;
-    let name = kit::cut_text(
-        name,
-        t.font(t.control_text, 600.0),
-        t.text,
-        room,
-        |words, _| words,
-    );
-    let about = col()
-        .w(room)
-        .child(name)
-        .child(told(t, note, t.font(12.5, 400.0), t.text_2, room));
+    let name = kit::cut_text(name, t.font(t.control_text, 600.0), t.text, room);
+    let about =
+        col()
+            .w(room)
+            .child(name)
+            .child(label_lines(t, note, t.font(12.5, 400.0), t.text_2, room));
     row()
         .role("status")
         .w(width)
@@ -1149,13 +1116,8 @@ fn waiting(s: &State, t: &Theme, width: f32) -> Shell {
 /// What to do, in order, when something has to be put right outside MyCal.
 fn todo(t: &Theme, steps: [&[(&str, bool)]; 3], width: f32) -> El {
     let steps = steps.iter().enumerate().map(|(at, step)| {
-        let parts: Vec<_> = step
-            .iter()
-            .map(|&(part, bold)| {
-                let weight = if bold { 600.0 } else { 400.0 };
-                (part, t.font(t.control_text, weight), t.text)
-            })
-            .collect();
+        let style = |weight| (t.font(t.control_text, weight), t.text);
+        let parts = kit::emphasized(step, style(400.0), style(600.0));
         let number = row()
             .size(22.0, 22.0)
             .pt(css((22.0 - css(16.1)) / 2.0))
@@ -1243,16 +1205,13 @@ fn refused(t: &Theme, answer: &str, width: f32) -> Shell {
     shell.with(row().gap(8.0).child(again).child(guide))
 }
 
-fn link_step(s: &State, t: &Theme, step: &Step, width: f32) -> Shell {
-    let Step::Link {
+fn link_step(s: &State, t: &Theme, step: &Link, width: f32) -> Shell {
+    let Link {
         link: address,
         name,
         color,
         read,
-    } = step
-    else {
-        return Shell::new("", "", "", "");
-    };
+    } = step;
     let wrong = match read {
         Read::Wrong(message) => Some(message),
         _ => None,
@@ -1280,7 +1239,7 @@ fn link_step(s: &State, t: &Theme, step: &Step, width: f32) -> Shell {
         t.control_text,
     )
     .spellcheck(false)
-    .on_edit_opt(|s: &mut State| link(s).map(|(link, _)| link))
+    .on_edit_opt(|s: &mut State| link(s).map(|step| &mut step.link))
     .on_input_change(|s: &mut State, _: &mut Tx| {
         if let Some(flow) = s.flow() {
             flow.turn += 1;
@@ -1325,7 +1284,7 @@ fn link_step(s: &State, t: &Theme, step: &Step, width: f32) -> Shell {
             width,
         );
         let own = field(t, s, "flow-name", "Name in MyCal", name, "")
-            .on_edit_opt(|s: &mut State| link(s).map(|(_, name)| name));
+            .on_edit_opt(|s: &mut State| link(s).map(|step| &mut step.name));
         shell = shell
             .with(line)
             .with(named(t, "Name in MyCal", own, None, width));
@@ -1434,7 +1393,7 @@ fn tips(t: &Theme, calendars: usize, events: usize, width: f32) -> Shell {
                 .box_shadow(ring_inside(1.0, t.line))
                 .child(row().h(24.0).mb(6.0 + rest).items_center().child(mark))
                 .child(words(t, name, t.control_text, 600.0, t.text).mb(2.0 + rest))
-                .child(told(t, note, style, t.text_2, room).mb(rest))
+                .child(label_lines(t, note, style, t.text_2, room).mb(rest))
         }))
     };
     let grid = col()
