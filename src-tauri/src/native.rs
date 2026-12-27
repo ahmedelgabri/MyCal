@@ -16,6 +16,15 @@ extern "C" {
     fn calendar_refuse(message: *const c_char);
     fn calendar_system_version(major: *mut i64, minor: *mut i64, patch: *mut i64);
     fn calendar_time(at: i64, day: bool, use_24_hour: bool) -> *mut c_char;
+    fn calendar_language(languages: *const c_char) -> *mut c_char;
+    fn calendar_words(
+        language: *const c_char,
+        template: *const c_char,
+        zone: *const c_char,
+        start: f64,
+        end: f64,
+    ) -> *mut c_char;
+    fn calendar_list(language: *const c_char, items: *const c_char) -> *mut c_char;
     fn free(pointer: *mut c_void);
 }
 
@@ -105,16 +114,47 @@ pub fn system_version() -> String {
     format!("{major}.{minor}.{patch}")
 }
 
+/// A text that desktop.m made with strdup.
+unsafe fn taken(raw: *mut c_char) -> String {
+    if raw.is_null() {
+        return String::new();
+    }
+    let text = CStr::from_ptr(raw).to_string_lossy().into_owned();
+    free(raw.cast());
+    text
+}
+
 /// A time or a day, in the order and with the signs of the region.
 pub fn local_label(at: i64, day: bool, use_24_hour: bool) -> String {
-    // calendar_time returns a strdup'd UTF-8 string using the current locale and zone.
+    unsafe { taken(calendar_time(at, day, use_24_hour)) }
+}
+
+/// The one of these languages that is nearest to the first language of the user.
+pub fn language(languages: &[&str]) -> String {
+    let all = CString::new(languages.join(",")).unwrap_or_default();
+    unsafe { taken(calendar_language(all.as_ptr())) }
+}
+
+/// A date, or a range up to `end`, in the words of a language and with the parts of an ICU template. The
+/// times are seconds since 1970.
+pub fn words(language: &str, template: &str, zone: &str, start: i64, end: Option<i64>) -> String {
+    let [language, template, zone] =
+        [language, template, zone].map(|text| CString::new(text).unwrap_or_default());
+    let end = end.map_or(f64::NAN, |end| end as f64);
     unsafe {
-        let raw = calendar_time(at, day, use_24_hour);
-        if raw.is_null() {
-            return String::new();
-        }
-        let label = CStr::from_ptr(raw).to_string_lossy().into_owned();
-        free(raw.cast());
-        label
+        taken(calendar_words(
+            language.as_ptr(),
+            template.as_ptr(),
+            zone.as_ptr(),
+            start as f64,
+            end,
+        ))
     }
+}
+
+/// "A, B, and C" in a language.
+pub fn list(language: &str, items: &[&str]) -> String {
+    let language = CString::new(language).unwrap_or_default();
+    let items = CString::new(items.join("\n")).unwrap_or_default();
+    unsafe { taken(calendar_list(language.as_ptr(), items.as_ptr())) }
 }

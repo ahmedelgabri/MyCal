@@ -6,6 +6,8 @@ use chrono::{
 };
 use chrono_tz::Tz;
 
+use crate::language;
+
 /// A stored time on this Mac's clock. An all-day event's dates are days here, not in UTC.
 pub fn local(text: &str) -> Option<NaiveDateTime> {
     if let Ok(day) = text.parse::<NaiveDate>() {
@@ -98,16 +100,26 @@ pub fn time(at: NaiveDateTime, use_24_hour: bool) -> String {
     clock(at.time(), use_24_hour)
 }
 
+fn write(at: NaiveTime, form: language::Form) -> String {
+    language::here().write(NaiveDate::default().and_time(at), form)
+}
+
 pub fn clock(at: NaiveTime, use_24_hour: bool) -> String {
-    at.format(if use_24_hour { "%H:%M" } else { "%-I:%M %p" })
-        .to_string()
+    write(
+        at,
+        if use_24_hour {
+            language::TIME
+        } else {
+            language::TIME_12
+        },
+    )
 }
 
 /// A label among the hours: "08:00" or "8 AM". A zone with a half-hour offset shows its minutes.
 pub fn hour(at: NaiveTime, use_24_hour: bool) -> String {
     let whole = chrono::Timelike::minute(&at) == 0;
     if whole && !use_24_hour {
-        at.format("%-I %p").to_string()
+        write(at, language::HOUR_12)
     } else {
         clock(at, use_24_hour)
     }
@@ -117,33 +129,46 @@ pub fn range(start: NaiveDateTime, end: NaiveDateTime, use_24_hour: bool) -> Str
     format!("{} – {}", time(start, use_24_hour), time(end, use_24_hour))
 }
 
-/// "Wed, Nov 18, 15:00 – 16:00", or the days of an all-day event.
+/// "Wed, Nov 18, 3:00 – 4:00 PM", or the days of an all-day event.
 pub fn event_time(
     start: NaiveDateTime,
     end: NaiveDateTime,
     all_day: bool,
     use_24_hour: bool,
 ) -> String {
-    let day = |at: NaiveDateTime| at.format("%a, %b %-d").to_string();
+    let day = |at: NaiveDateTime| language::day(at.date(), language::WEEKDAY_AND_DAY);
     if all_day {
         // The end is the day after the last; people read the last day.
         let last = end - Duration::days(1);
         return if last > start {
-            format!("{} – {}", day(start), day(last))
+            language::here().range("EEEMMMd", start, last, || {
+                format!("{} – {}", day(start), day(last))
+            })
         } else {
             day(start)
         };
     }
-    if start.date() == end.date() {
-        return format!("{}, {}", day(start), range(start, end, use_24_hour));
-    }
-    format!(
-        "{}, {} – {}, {}",
-        day(start),
-        time(start, use_24_hour),
-        day(end),
-        time(end, use_24_hour)
-    )
+    let parts = if use_24_hour {
+        "EEEMMMdHHmm"
+    } else {
+        "EEEMMMdhmm"
+    };
+    language::here().range(parts, start, end, || {
+        let (from, to) = (time(start, use_24_hour), time(end, use_24_hour));
+        if start.date() != end.date() {
+            return format!("{}, {from} – {}, {to}", day(start), day(end));
+        }
+        if from == to {
+            return format!("{}, {from}", day(start));
+        }
+        // "PM" is said once for both.
+        let half = |time: &str| time.split_once(' ').map(|(_, half)| half.to_owned());
+        let from = match half(&from) {
+            shared if shared.is_some() && shared == half(&to) => &from[..from.len() - 3],
+            _ => &from,
+        };
+        format!("{}, {from} – {to}", day(start))
+    })
 }
 
 /// "in 25 min", "in 2 h 5 min".
@@ -179,6 +204,9 @@ pub fn local_zone() -> Option<Tz> {
 /// A short name for a zone, such as "PST" or "GMT+1".
 pub fn zone_label(zone: Tz, at: NaiveDateTime) -> String {
     let there = instant(at).with_timezone(&zone);
+    if let Some(name) = language::here().zone(zone, there.naive_utc()) {
+        return name;
+    }
     let name = there.format("%Z").to_string();
     // As browsers write them in English: only the zones of the United States go by their letters.
     let lettered =
@@ -355,7 +383,15 @@ mod tests {
         );
         assert_eq!(
             event_time(start, end, false, false),
-            "Wed, Nov 18, 3:00 PM – 4:30 PM"
+            "Wed, Nov 18, 3:00 – 4:30 PM"
+        );
+        assert_eq!(
+            event_time(at("2026-11-18T09:00:00"), start, false, false),
+            "Wed, Nov 18, 9:00 AM – 3:00 PM"
+        );
+        assert_eq!(
+            event_time(start, start, false, false),
+            "Wed, Nov 18, 3:00 PM"
         );
         let (start, end) = (at("2026-11-18T00:00:00"), at("2026-11-20T00:00:00"));
         assert_eq!(

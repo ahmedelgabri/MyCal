@@ -9,6 +9,7 @@ use rune::{Color, El, Key, KeyEvent, Mods, el, memo, row, text};
 use crate::dates;
 use crate::grid::View;
 use crate::kit::pressable;
+use crate::language;
 use crate::state::State;
 use crate::theme::{Theme, css, pixel};
 
@@ -196,7 +197,7 @@ fn month(
     };
     let days = weeks[0].len();
     tile = tile.children(weeks[0].iter().enumerate().map(|(at, day)| {
-        let letter: String = day.format("%a").to_string().chars().take(1).collect();
+        let letter = language::narrow_weekday(*day);
         let each = room / days as f32;
         row()
             .absolute(left + css(at as f32 * each), names + css(0.5 * u))

@@ -6,6 +6,7 @@ use rune::{El, col, el, row, text};
 use crate::dates;
 use crate::grid::{Entry, Grid};
 use crate::kit::{pressable, words};
+use crate::language;
 use crate::model::{Event, Events, Reply};
 use crate::prefs::SidebarMode;
 use crate::state::State;
@@ -120,7 +121,7 @@ pub fn list(s: &State, t: &Theme) -> El {
         .iter()
         .find(|(entry, event)| !event.all_day && entry.start > s.now)
         .map(|(entry, _)| entry.key.clone());
-    let title = text(s.now.format("%A, %b %-d").to_string())
+    let title = text(language::day(s.now.date(), language::LONG_WEEKDAY_AND_DAY))
         .font(t.lined(12.0, 600.0, 16.0))
         .color(t.text_2);
     let mut list = col()

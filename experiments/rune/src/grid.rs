@@ -9,6 +9,7 @@ use rune::Color;
 
 use crate::copies::stacks;
 use crate::dates;
+use crate::language;
 use crate::model::Event;
 use crate::prefs::{LOCAL_ZONE, Prefs, Settings, ZoneColumn};
 use crate::sources::Sources;
@@ -462,7 +463,14 @@ pub fn hour_labels(zone: &ZoneColumn, day: NaiveDate, use_24_hour: bool) -> Vec<
 
 pub fn title(day: NaiveDate, short: bool) -> (String, String) {
     (
-        day.format(if short { "%b" } else { "%B" }).to_string(),
+        language::day(
+            day,
+            if short {
+                language::SHORT_MONTH
+            } else {
+                language::MONTH
+            },
+        ),
         day.year().to_string(),
     )
 }

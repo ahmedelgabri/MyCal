@@ -24,7 +24,7 @@ use crate::prefs::ThemeName;
 use crate::settings_view::GoogleClient;
 use crate::state::State;
 use crate::theme::{Theme, css, parse, pixel};
-use crate::{dates, icons, setting_rows, sidebar, sky, theme_picker};
+use crate::{dates, icons, language, setting_rows, sidebar, sky, theme_picker};
 
 pub const GUIDE: &str = "https://github.com/ahmedelgabri/MyCal/blob/main/docs/GOOGLE.md";
 /// As in `src/shared/messages.ts`.
@@ -468,7 +468,7 @@ fn found_note(found: &FeedPreview) -> String {
     let events = counted(found.events as usize, "event");
     format!(
         "{events} in the next year, the next one on {}",
-        next.format("%B %-d")
+        language::day(next.date(), language::LONG_DAY)
     )
 }
 
@@ -1352,7 +1352,7 @@ fn link_step(s: &State, t: &Theme, step: &Step, width: f32) -> Shell {
 
 fn few_settings(s: &State, t: &Theme, width: f32) -> Shell {
     let settings = &s.prefs.settings;
-    let days = [(1, "Monday"), (0, "Sunday"), (6, "Saturday")];
+    let days = [1, 0, 6].map(|day| (day, language::weekday(day)));
     let at = days.iter().position(|(day, _)| *day == settings.week_start);
     let taken = kit::segmented_width(t, &days, at);
     let start = kit::segmented(

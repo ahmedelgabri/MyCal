@@ -14,6 +14,7 @@ use crate::dates;
 use crate::editing::{Rule, Unit};
 use crate::form::calendar_entry;
 use crate::kit::{self, Look, Sheet, button, cut_text, flow, wide, words};
+use crate::language;
 use crate::list::{Select, select};
 use crate::model::{Event, Events, FileEvent, ImportFile, ImportResult, Imported, Series};
 use crate::state::State;
@@ -161,24 +162,28 @@ fn day_of(time: &str) -> NaiveDate {
 }
 
 fn long(day: NaiveDate) -> String {
-    day.format("%b %-d, %Y").to_string()
+    language::day(day, language::DATE)
 }
 
 fn short(day: NaiveDate) -> String {
-    day.format("%a, %b %-d").to_string()
+    language::day(day, language::WEEKDAY_AND_DAY)
 }
 
 /// "Nov 19 – Dec 5, 2026": what the two days share is said once.
 fn days(from: NaiveDate, to: NaiveDate) -> String {
     if from == to {
-        long(from)
-    } else if from.year() != to.year() {
-        format!("{} – {}", long(from), long(to))
-    } else if from.month() != to.month() {
-        format!("{} – {}", from.format("%b %-d"), long(to))
-    } else {
-        format!("{} – {}", from.format("%b %-d"), to.format("%-d, %Y"))
+        return long(from);
     }
+    let (start, end) = (dates::midnight(from), dates::midnight(to));
+    language::here().range("yMMMd", start, end, || {
+        if from.year() != to.year() {
+            format!("{} – {}", long(from), long(to))
+        } else if from.month() != to.month() {
+            format!("{} – {}", from.format("%b %-d"), long(to))
+        } else {
+            format!("{} – {}", from.format("%b %-d"), to.format("%-d, %Y"))
+        }
+    })
 }
 
 fn times(count: u32) -> String {

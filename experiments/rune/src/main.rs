@@ -31,6 +31,7 @@ mod icons;
 mod importing;
 mod keys;
 mod kit;
+mod language;
 mod layout;
 mod list;
 mod meeting;
@@ -60,6 +61,7 @@ mod toast;
 mod topbar;
 mod week;
 mod when;
+
 mod year;
 
 #[cfg(test)]

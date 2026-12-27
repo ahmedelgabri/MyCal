@@ -9,14 +9,15 @@ use serde_json::json;
 
 use crate::ask::Ask;
 use crate::editing::{
-    Decline, Ends, Fields, Form, FormKind, On, Repeat, Repeats, RoomRef, Unit, Wrong, day_name,
-    is_address, repeat_change, with_guests,
+    Decline, Ends, Fields, Form, FormKind, On, Repeat, Repeats, RoomRef, Unit, Wrong, is_address,
+    repeat_change, with_guests,
 };
 use crate::icons;
 use crate::kit::{
     self, Look, Sheet, avatar, bare_field, button, cut_text, dialog, flow, framed, pressable,
     segmented, small_button, switch, watched, words,
 };
+use crate::language;
 use crate::list::{Entry, Select, select};
 use crate::model::{Contact, Event, Location, Place, is_google, is_icloud};
 use crate::moment::Moment;
@@ -668,7 +669,7 @@ fn times(s: &State, t: &Theme, draft: &Draft, width: f32) -> El {
         days = days.child(moment(s, t, draft, When::StartDate, room));
         let last = form.end_date.day().filter(|_| form.more_days > 0);
         if let Some(last) = last {
-            let last = last.format("Through %b %-d, %Y").to_string();
+            let last = format!("Through {}", language::day(last, language::DATE));
             let line = text(last).font(t.lined(12.0, 400.0, 16.0)).color(t.text_2);
             days = days.child(line);
         }
@@ -885,7 +886,8 @@ fn weekdays(t: &Theme, form: &Form) -> El {
     let days = [1, 2, 3, 4, 5, 6, 0].map(|day| {
         let on = form.weekdays.contains(&day);
         let look = if on { Look::Primary } else { Look::Plain };
-        let (key, name) = (format!("form-day-{day}"), day_name(day));
+        let (key, name) = (format!("form-day-{day}"), language::weekday(day));
+        let short = language::weekday_as(day, language::SHORT_WEEKDAY);
         let toggle = self::on(move |draft| {
             let days = &mut draft.form.weekdays;
             if let Ok(at) = days.binary_search(&day) {
@@ -895,7 +897,7 @@ fn weekdays(t: &Theme, form: &Form) -> El {
                 days.sort_unstable();
             }
         });
-        small_button(t, key, &name[..3], look, toggle)
+        small_button(t, key, &short, look, toggle)
             .label(name)
             .help(name)
             .checked(on)

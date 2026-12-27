@@ -11,6 +11,7 @@ use crate::dates;
 use crate::icons;
 use crate::keys::Action;
 use crate::kit::{Look, flow, led_button, pressable, segmented, small_button, wide, words};
+use crate::language;
 use crate::meeting;
 use crate::model::SyncState;
 use crate::prefs::SidebarMode;
@@ -220,7 +221,7 @@ fn month(s: &State, t: &Theme) -> El {
     let title = row()
         .items_center()
         .child(
-            text(shown.format("%B").to_string())
+            text(language::day(shown, language::MONTH))
                 .font(rune::tok::TextStyle {
                     weight: 600.0,
                     ..t.display(13.0)
@@ -262,7 +263,7 @@ fn month(s: &State, t: &Theme) -> El {
     let (first, after) = s.grid.in_view();
     let mut cells = el().size(ROOM, 190.0);
     cells = cells.children(days[..7].iter().enumerate().map(|(at, day)| {
-        let letter: String = day.format("%a").to_string().chars().take(1).collect();
+        let letter = language::narrow_weekday(*day);
         row()
             .absolute(side + at as f32 * width, 0.0)
             .size(width, 22.0)
@@ -305,7 +306,7 @@ fn month(s: &State, t: &Theme) -> El {
             let cell = pressable(
                 t,
                 format!("month-{day}"),
-                day.format("%A, %B %-d, %Y").to_string(),
+                language::day(day, language::FULL_DATE),
                 move |s, tx| s.go_to(day, tx),
             )
             .absolute(side + at as f32 * width, top)

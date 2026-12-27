@@ -8,6 +8,7 @@ use crate::dates;
 use crate::form::When;
 use crate::icons;
 use crate::kit::{framed, from_here, pressable, words};
+use crate::language;
 use crate::moment::{Go, Moment, Order};
 use crate::state::State;
 use crate::theme::{Theme, css, pixel};
@@ -29,7 +30,7 @@ pub fn month(s: &State, t: &Theme, field: When, shown: NaiveDate) -> El {
         .hover(t.hover)
         .child(icon(sign, 13.0).color(t.text_2))
     };
-    let title = shown.format("%B %Y").to_string();
+    let title = language::day(shown, language::MONTH_AND_YEAR);
     let head = row()
         .h(CELL)
         .pl(8.0)
@@ -41,7 +42,7 @@ pub fn month(s: &State, t: &Theme, field: When, shown: NaiveDate) -> El {
     let days: Vec<NaiveDate> = dates::month_grid(shown, s.prefs.settings.week_start).collect();
     let cell = || row().size(CELL, CELL).center();
     let letters = row().children(days[..7].iter().map(|day| {
-        let letter: String = day.format("%a").to_string().chars().take(1).collect();
+        let letter = language::narrow_weekday(*day);
         cell().child(words(t, letter, 10.5, 400.0, t.text_3))
     }));
     let picked = s.moment(field).and_then(Moment::day);
@@ -59,7 +60,7 @@ pub fn month(s: &State, t: &Theme, field: When, shown: NaiveDate) -> El {
             } else {
                 t.text_3
             };
-            let name = day.format("%A, %B %-d, %Y").to_string();
+            let name = language::day(day, language::FULL_DATE);
             let weight = if on || day == today { 600.0 } else { 400.0 };
             let pick = move |s: &mut State, _: &mut Tx| {
                 s.picker = None;

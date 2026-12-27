@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::dates;
+use crate::language;
 use crate::model::{Event, Location};
 use crate::moment::{Moment, Order};
 
@@ -176,7 +177,12 @@ impl Rule {
         if let Some(days) = self.weekdays.as_ref().filter(|_| self.unit == Unit::Week) {
             text += &format!(
                 " on {}",
-                list(&days.iter().map(|day| day_name(*day)).collect::<Vec<_>>())
+                language::here().list(
+                    &days
+                        .iter()
+                        .map(|day| language::weekday(*day))
+                        .collect::<Vec<_>>()
+                )
             );
         }
         if let Some(Monthly { week, weekday }) = self.monthly {
@@ -184,10 +190,10 @@ impl Rule {
                 .ok()
                 .and_then(|at| NTH.get(at))
                 .unwrap_or(&"last");
-            text += &format!(" on the {nth} {}", day_name(weekday));
+            text += &format!(" on the {nth} {}", language::weekday(weekday));
         }
         if let Some(until) = self.until {
-            text += &format!(", until {}", until.format("%B %-d, %Y"));
+            text += &format!(", until {}", language::day(until, language::LONG_DATE));
         }
         if let Some(count) = self.count {
             text += &format!(", {count} times");
@@ -217,28 +223,6 @@ impl Repeats {
 }
 
 const NTH: [&str; 4] = ["first", "second", "third", "fourth"];
-
-pub fn day_name(weekday: u32) -> &'static str {
-    [
-        "Sunday",
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-    ][weekday as usize % 7]
-}
-
-/// "A", "A and B", "A, B, and C".
-pub fn list(items: &[&str]) -> String {
-    match items {
-        [] => String::new(),
-        [one] => (*one).into(),
-        [one, two] => format!("{one} and {two}"),
-        [first @ .., last] => format!("{}, and {last}", first.join(", ")),
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FormKind {
@@ -399,7 +383,7 @@ fn month_place(day: NaiveDate) -> (u32, bool) {
 /// The ways a monthly repeat can fall, for the day the event starts on.
 fn monthly_choices(start: NaiveDate) -> Vec<(On, String)> {
     let (week, last) = month_place(start);
-    let name = day_name(dates::weekday(start));
+    let name = language::weekday(dates::weekday(start));
     let mut choices = vec![(On::Day, format!("On day {}", start.day()))];
     if let Some(nth) = NTH.get(week as usize - 1) {
         choices.push((On::Weekday, format!("On the {nth} {name}")));
