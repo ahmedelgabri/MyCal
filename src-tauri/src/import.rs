@@ -10,6 +10,8 @@ use serde_json::{json, Map, Value};
 use std::{
     fs,
     path::{Path, PathBuf},
+    process::Command,
+    sync::OnceLock,
     time::Duration,
 };
 
@@ -41,6 +43,54 @@ pub struct Import<'a> {
     pub seal: &'a dyn Fn(&str) -> Result<String>,
     /// How many pixels a point has on the screen that shows a window.
     pub scale: &'a dyn Fn(Bounds) -> f64,
+}
+
+/// Copies the Electron app's profile at `source`, once, with the keys of this Mac. False when an account
+/// needs a new sign-in.
+pub fn once(
+    source: PathBuf,
+    target: PathBuf,
+    testing: bool,
+    scale: &dyn Fn(Bounds) -> f64,
+) -> Result<bool> {
+    let key = OnceLock::new();
+    let open = |secret: &str| {
+        if testing {
+            return Some(secret.to_owned());
+        }
+        key.get_or_init(electron_key).as_ref()?.open(secret)
+    };
+    let seal = |plain: &str| {
+        if testing {
+            return Ok(plain.to_owned());
+        }
+        crate::secrets::process(true, plain)
+            .map_err(|()| anyhow::anyhow!("MyCal could not use the Keychain."))
+    };
+    let import = Import {
+        source,
+        target,
+        open: &open,
+        seal: &seal,
+        scale,
+    };
+    if !import.needed() {
+        return Ok(true);
+    }
+    import.run().with_context(|| {
+        let name = crate::NAME;
+        format!("{name} could not copy your data from MyCal. Nothing in MyCal was changed. Open {name} again to retry.")
+    })
+}
+
+fn electron_key() -> Option<ElectronKey> {
+    let helper = std::env::current_exe().ok()?.with_file_name("profile-key");
+    let answer = Command::new(helper).output().ok()?;
+    if !answer.status.success() {
+        eprint!("{}", String::from_utf8_lossy(&answer.stderr));
+        return None;
+    }
+    Some(ElectronKey::new(&answer.stdout))
 }
 
 impl Import<'_> {
