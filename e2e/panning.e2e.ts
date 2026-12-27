@@ -76,26 +76,29 @@ test('shows ten all-day events and opens the rest after panning without changing
   await expect(page.getByRole('dialog').getByText(busyDay)).toHaveCount(11)
 })
 
-/** The day at the left edge once a scroll is over, as days from 1970. A day must be there, and not a part of one. */
-async function dayAtRest(page: Page): Promise<number> {
+/**
+ * The day at the left edge once a scroll is over, as days from 1970. A day must be there, and not a part of
+ * one. After a scroll, `from` is the day it left: a busy Mac can take a second to draw the first step of it.
+ */
+async function dayAtRest(page: Page, from?: number): Promise<number> {
   const grid = page.locator(GRID)
-  let before: number | undefined
-  const isStill = async (): Promise<boolean> => {
-    const now = await grid.evaluate((el) => el.scrollLeft)
-    const same = now === before
-    before = now
-    return same
+  let left: number | undefined
+  let shown = Number.NaN
+  const isAtRest = async (): Promise<boolean> => {
+    const now = await grid.evaluate((el) => {
+      const edge = el.querySelector('.nt-corner')?.getBoundingClientRect().right ?? 0
+      const gapOf = (head: Element): number => Math.abs(head.getBoundingClientRect().left - edge)
+      const [first] = [...el.querySelectorAll<HTMLElement>('.nt-day-header')].toSorted((a, b) => gapOf(a) - gapOf(b))
+      return { left: el.scrollLeft, date: first?.dataset['date'] ?? '', gap: first ? gapOf(first) : Infinity }
+    })
+    const isStill = now.left === left
+    left = now.left
+    shown = Date.parse(now.date) / (24 * 60 * 60 * 1000)
+    return isStill && now.gap < 2 && shown !== from
   }
   // Longer than WebKit waits before it brings a scroll to rest.
-  await expect.poll(isStill, { intervals: [300] }).toBe(true)
-  const { date, gap } = await grid.evaluate((el) => {
-    const edge = el.querySelector('.nt-corner')?.getBoundingClientRect().right ?? 0
-    const gapOf = (head: Element): number => Math.abs(head.getBoundingClientRect().left - edge)
-    const [first] = [...el.querySelectorAll<HTMLElement>('.nt-day-header')].toSorted((a, b) => gapOf(a) - gapOf(b))
-    return { date: first?.dataset['date'] ?? '', gap: first ? gapOf(first) : Infinity }
-  })
-  expect(gap).toBeLessThan(2)
-  return Date.parse(date) / (24 * 60 * 60 * 1000)
+  await expect.poll(isAtRest, { intervals: [300] }).toBe(true)
+  return shown
 }
 
 /**
@@ -109,10 +112,10 @@ test('carries a fast swipe beyond the drawn weeks, and comes to rest with a day 
   const { width } = await boxOf(page.locator(`${GRID} .nt-day-header`).first())
   const start = await dayAtRest(page)
   await pan(page, width * 14 + 37, 0)
-  const there = await dayAtRest(page)
+  const there = await dayAtRest(page, start)
   expect(movedBy(14)).toContain(there - start)
   await pan(page, -(width * 14 + 37), 0, page.locator(ALL_DAY_ROW))
-  expect(movedBy(-14)).toContain((await dayAtRest(page)) - there)
+  expect(movedBy(-14)).toContain((await dayAtRest(page, there)) - there)
 })
 
 test('keeps the day names, the all-day row and the hours in line when panning out and back', async ({ page }) => {
@@ -123,9 +126,11 @@ test('keeps the day names, the all-day row and the hours in line when panning ou
   const { width } = await boxOf(parts.first())
   const start = await dayAtRest(page)
   const [left = 0] = await lefts()
+  let there = start
   const staysInLine = async (distance: number, over: Locator): Promise<void> => {
     await pan(page, distance, 0, over)
-    const moved = (await dayAtRest(page)) - start
+    there = await dayAtRest(page, there)
+    const moved = there - start
     const [first = 0, ...others] = await lefts()
     expect(Math.abs(first - (left - moved * width))).toBeLessThan(2)
     expect(others).toEqual([first, first])
@@ -140,22 +145,23 @@ test('has more days to pan to, however far a pan goes', async ({ page }) => {
   await expect.poll(async () => grid.evaluate((el) => el.scrollLeft / el.clientWidth)).toBeGreaterThan(1)
   const start = await dayAtRest(page)
   await pan(page, width * 300, 0)
-  const there = await dayAtRest(page)
+  const there = await dayAtRest(page, start)
   expect(movedBy(300)).toContain(there - start)
   // The grid makes more days to that side once it is at rest. The next pan needs them.
   await expect
     .poll(async () => grid.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft))
     .toBeGreaterThan(width * 300)
   await pan(page, width * 300, 0)
-  expect(movedBy(300)).toContain((await dayAtRest(page)) - there)
+  expect(movedBy(300)).toContain((await dayAtRest(page, there)) - there)
 })
 
 test('stays where it is when a control at its edge takes the focus', async ({ page }) => {
   const grid = page.locator(GRID)
   const at = async (): Promise<number[]> => grid.evaluate((el) => [el.scrollLeft, el.scrollTop])
   const [, top = 0] = await at()
+  const start = await dayAtRest(page)
   await pan(page, 300, 100)
-  await dayAtRest(page)
+  await dayAtRest(page, start)
   const before = await at()
   expect(before[1]).toBe(top + 100)
   await page.getByRole('button', { name: 'Collapse all-day events' }).focus()
