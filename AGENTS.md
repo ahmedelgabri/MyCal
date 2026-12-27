@@ -1,6 +1,6 @@
 # MyCal: notes for coding agents
 
-MyCal is a personal macOS calendar app: Electron, TypeScript, React around FullCalendar, Effect in the main process and in the window, and a Swift EventKit helper.
+MyCal is a personal macOS calendar app: Electron, TypeScript, React, Effect in the main process and in the window, and a Swift EventKit helper.
 
 `pnpm check` holds the rules of the code. Run it in the Nix dev shell (`nix develop --command pnpm check`) and do what its messages say; it must pass. A new rule that one check can enforce is a rule in `configs/oxlint/rules.mjs`, not a sentence here: a comparison of agents with and without such sentences showed no gain from them.
 

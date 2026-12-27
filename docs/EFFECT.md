@@ -46,7 +46,7 @@ MyCal is written with [Effect](https://effect.website) 4, in the main process an
 ### The window
 
 - **A registry drops an atom's value once nothing reads it.** A state atom is kept alive (`keptAtom` in `src/renderer/registry.ts`); one that should stop when nothing reads it, such as a ticking clock, is not.
-- **Kept plain on purpose:** the event elements' own listeners, because FullCalendar owns those elements, and the view state the effects read (`focus`, `inView`, `pointerDown` and the like), because plain code reads it too.
+- **Kept plain on purpose:** what the calendar's grids know of their scroll position, because the browser owns it and it changes many times a second.
 
 ## History
 

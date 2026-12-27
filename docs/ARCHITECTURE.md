@@ -13,7 +13,7 @@ flowchart LR
     services <--> db[("events.db")]
     services <--> files[("JSON files")]
   end
-  window["Window<br/>React, FullCalendar"] --> preload["Preload<br/>window.calendarBridge"]
+  window["Window<br/>React"] --> preload["Preload<br/>window.calendarBridge"]
   preload <--> ipc
   cli["mycal command"] -- "mycal.sock" --> ipc
   services --> net(["Google, iCloud CalDAV,<br/>iCal links"])
@@ -48,11 +48,11 @@ A source ID names one calendar, and its start says the kind (`src/shared/sources
 sequenceDiagram
   participant M as Main process
   participant W as Window
-  participant F as FullCalendar
+  participant F as Calendar grid
   M->>M: registerIpc builds the services and starts the timers
   M->>W: create the window
   W->>W: settings, lists, first render (flushSync)
-  F->>W: source(range)
+  F->>W: the days in view
   W->>M: events(range)
   M-->>W: stored account events and link events
   W->>F: events, in fallback colors
@@ -67,14 +67,14 @@ The first render in `src/renderer/main.tsx` uses `flushSync`, so that the `Calen
 
 ```mermaid
 sequenceDiagram
-  participant F as FullCalendar
+  participant F as Calendar grid
   participant E as Event feed
   participant I as ipc.ts
   participant A as Accounts
   participant S as events.db
   participant P as Google or iCloud
-  F->>E: source(range)
-  E->>I: events(range), unless the same range is cached
+  F->>E: the days in view
+  E->>I: events(range), unless it holds those days
   I->>A: events(range)
   A->>S: read(range)
   alt held in full
@@ -89,6 +89,8 @@ sequenceDiagram
   I-->>E: events and errors
   E-->>F: filtered, stacked, colored
 ```
+
+- **Each layer keeps what did not change.** The feed gives the grids the same object for an event that is the same as before, the grids give a day the same list, and a day with the same list is not drawn again. A new field of an event must be compared in `event-copies.ts`, or a change of it does not show.
 
 - **`asShown`** (`src/main/services.ts`) is the one view for the window, the menu bar, the alerts and the `mycal` command. It adds the pending writes, the block marks and the stopped blocks. A new reader of events must use it, or it shows events that the user already changed or deleted.
 - **`eventsChanged`** is emitted after a sync, a fill, a settled write, a link fetch and an import. `ipc.ts` then tells the window and plans the alerts and the menu bar again. The window does `view.reload()`: fetch again, change what differs.
