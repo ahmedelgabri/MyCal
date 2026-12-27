@@ -8,6 +8,17 @@ import { pathToFileURL } from 'node:url'
 
 import { appOf } from './app-version.mjs'
 
+// Who sees the commits with a scope that names one app. MyCal Alpha has the backend of MyCal Next, so a change
+// there is a change of both. A commit with another scope, or none, is for everyone.
+/** @type {Record<string, string[]>} */
+const READERS = { next: ['next', 'alpha'], alpha: ['alpha'] }
+
+const GUIDES = {
+  stable: { app: 'MyCal', guide: 'installation guide', at: '#install' },
+  next: { app: 'MyCal Next', guide: 'guide for testers', at: '/blob/main/docs/NEXT.md' },
+  alpha: { app: 'MyCal Alpha', guide: 'guide for testers', at: '/blob/main/docs/ALPHA.md' },
+}
+
 /** @param {string | undefined} text */
 const hasText = (text) => text !== undefined && text !== ''
 
@@ -19,11 +30,14 @@ const SECTIONS = [
 /**
  * @param {{ sha: string, message: string }[]} commits
  * @param {{ repository: string, previous?: string, current?: string }} release
- * @returns {string} Markdown. MyCal's own notes leave out the commits with the scope `next`: they change only MyCal Next.
+ * @returns {string} Markdown, without the commits that change only another app.
  */
 export function releaseNotes(commits, { repository, previous, current }) {
-  const next = current !== undefined && appOf(current.replace(/^v/u, '')) === 'next'
-  const shown = commits.filter(({ message }) => next || !/^[a-z]+\(next\)!?: /u.test(message))
+  const kind = appOf(current?.replace(/^v/u, '') ?? '') ?? 'stable'
+  const shown = commits.filter(({ message }) => {
+    const scope = /^[a-z]+\((?<scope>[^)]*)\)!?: /u.exec(message)?.groups?.scope ?? ''
+    return READERS[scope]?.includes(kind) ?? true
+  })
   const entries = shown.map(({ sha, message }) => {
     const subject = (message.split(/\r?\n/u)[0] ?? '').trim()
     // Conventional Commits: "type(scope): text"; anything else has no type.
@@ -48,11 +62,8 @@ export function releaseNotes(commits, { repository, previous, current }) {
   if (hasText(previous) && hasText(current)) {
     parts.push(`**All changes:** https://github.com/${repository}/compare/${previous}...${current}`)
   }
-  parts.push(
-    next
-      ? `New to MyCal Next? Start with the [guide for testers](https://github.com/${repository}/blob/main/docs/NEXT.md).`
-      : `New to MyCal? Start with the [installation guide](https://github.com/${repository}#install).`,
-  )
+  const { app, guide, at } = GUIDES[kind]
+  parts.push(`New to ${app}? Start with the [${guide}](https://github.com/${repository}${at}).`)
   return `${parts.join('\n\n')}\n`
 }
 

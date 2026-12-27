@@ -43,14 +43,26 @@ it('says so when a build has no change, and leaves out the comparison for a firs
   expect(notes).not.toContain('All changes')
 })
 
-it('names a change of only MyCal Next in the notes of MyCal Next, not in those of MyCal', () => {
-  const commits = [commit('a', 'feat(next): copy the data of MyCal'), commit('b', 'fix: keep the scroll position')]
+it('leaves out what changed only another app, and names the guide of its own', () => {
+  const commits = [
+    commit('a', 'feat(next): copy the data of MyCal'),
+    commit('b', 'fix: keep the scroll position'),
+    commit('c', 'fix(alpha): draw the hours again'),
+  ]
   const repository = 'me/app'
   const stable = releaseNotes(commits, { repository, previous: 'v0.5.1', current: 'v0.5.2' })
   expect(stable).not.toContain('Copy the data of MyCal')
+  expect(stable).not.toContain('Draw the hours again')
   expect(stable).toContain('Keep the scroll position')
   const next = releaseNotes(commits, { repository, previous: 'v0.5.1', current: 'v0.6.0-next.1' })
   expect(next).toContain('Copy the data of MyCal')
   expect(next).toContain('Keep the scroll position')
+  expect(next).not.toContain('Draw the hours again')
   expect(next).toContain('docs/NEXT.md')
+  // It has the backend of MyCal Next.
+  const alpha = releaseNotes(commits, { repository, previous: 'v0.5.1', current: 'v0.6.0-alpha.1' })
+  expect(alpha).toContain('Copy the data of MyCal')
+  expect(alpha).toContain('Keep the scroll position')
+  expect(alpha).toContain('Draw the hours again')
+  expect(alpha).toContain('docs/ALPHA.md')
 })
