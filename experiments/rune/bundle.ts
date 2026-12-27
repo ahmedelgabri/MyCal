@@ -1,4 +1,7 @@
-// Makes "MyCal Rune.app" in target/, for this Mac only: signed with no identity, and not notarized.
+// Makes "MyCal Rune.app" in target/, for this Mac only: it is not notarized.
+//
+// macOS gives the key of MyCal's sign-ins only to a program of the same Apple team. Without its certificate
+// the first start would lose every sign-in, so this fails then. APPLE_SIGNING_IDENTITY names another one.
 //
 // Usage, in this folder: nix develop ../.. --command node bundle.ts
 //
@@ -28,25 +31,27 @@ const put = (from: string, to: string): void => {
   copyFileSync(from, path.join(contents, to))
 }
 put(path.join(here, 'target/release/mycal-rune'), 'MacOS/mycal-rune')
-put(path.join(assets, 'eventkit-helper'), 'MacOS/eventkit-helper')
+const helpers = ['eventkit-helper', 'profile-key'].map((name) => `MacOS/${name}`)
+for (const helper of helpers) put(path.join(assets, path.basename(helper)), helper)
 put(path.join(assets, 'Assets.car'), 'Resources/Assets.car')
 put(path.join(assets, 'icon.icns'), 'Resources/icon.icns')
 put(path.join(here, 'Info.plist'), 'Info.plist')
 
-const command = path.join(contents, 'Resources/bin/mycal-rune')
+const command = path.join(contents, 'Resources/bin/mycal')
 writeFileSync(
   command,
   `#!/bin/sh
 set -eu
 bin=$(dirname "$(readlink -f "$0")")
-MYCAL_RUNE_APP="$(dirname "$(dirname "$(dirname "$bin")")")"
-export MYCAL_RUNE_APP
-exec "$MYCAL_RUNE_APP/Contents/MacOS/mycal-rune" --cli "$@"
+MYCAL_APP="$(dirname "$(dirname "$(dirname "$bin")")")"
+export MYCAL_APP
+exec "$MYCAL_APP/Contents/MacOS/mycal-rune" --cli "$@"
 `,
 )
 chmodSync(command, 0o755)
 
 const entitlements = path.join(root, 'src-tauri/entitlements.plist')
-for (const signed of [path.join(contents, 'MacOS/eventkit-helper'), app])
-  run('codesign', ['--force', '--sign', '-', '--entitlements', entitlements, signed])
+const identity = process.env.APPLE_SIGNING_IDENTITY ?? 'Developer ID Application'
+for (const signed of [...helpers.map((helper) => path.join(contents, helper)), app])
+  run('codesign', ['--force', '--options', 'runtime', '--sign', identity, '--entitlements', entitlements, signed])
 process.stdout.write(`${app}\n`)

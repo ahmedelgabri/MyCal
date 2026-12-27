@@ -24,15 +24,19 @@ use sha2::{Digest, Sha256};
 #[cfg(not(feature = "rune"))]
 mod identity {
     pub const NAME: &str = "MyCal Next";
-    /// The link scheme and the shell command, as COMMAND in src/shared/channel.ts.
+    /// The shell command, as COMMAND in src/shared/channel.ts.
     pub const COMMAND: &str = "mycal-next";
+    /// Of the links to an event.
+    pub const SCHEME: &str = COMMAND;
     pub const BUNDLE_ID: &str = "com.ahmedelgabri.mycal-next";
     pub const SOCKET: &str = "mycal-next.sock";
 }
 #[cfg(feature = "rune")]
 mod identity {
     pub const NAME: &str = "MyCal Rune";
-    pub const COMMAND: &str = "mycal-rune";
+    pub const COMMAND: &str = "mycal";
+    /// macOS opens a `mycal:` link with MyCal, which can be installed too.
+    pub const SCHEME: &str = "mycal-rune";
     pub const BUNDLE_ID: &str = "com.ahmedelgabri.mycal-rune";
     pub const SOCKET: &str = "mycal-rune.sock";
 }
@@ -114,8 +118,14 @@ mod tests {
     // Only a signed release would show the difference: its first start would lose all sign-ins.
     #[test]
     fn the_key_helper_trusts_the_id_that_the_app_is_built_with() {
-        let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        assert_eq!(config["identifier"], BUNDLE_ID);
+        #[cfg(not(feature = "rune"))]
+        {
+            let config: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+            assert_eq!(config["identifier"], BUNDLE_ID);
+        }
+        #[cfg(feature = "rune")]
+        assert!(include_str!("../../experiments/rune/Info.plist")
+            .contains(&format!("<string>{BUNDLE_ID}</string>")));
         assert!(include_str!("../../native/profile-key/main.m")
             .contains(&format!("identifier \\\"{BUNDLE_ID}\\\"")));
     }
