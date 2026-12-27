@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use rune::{Tx, Waker};
+use rune::{Tx, WakeKey};
 
 use crate::state::State;
 use crate::week;
@@ -10,8 +10,12 @@ use crate::week;
 /// The probe in MyCal Next waits this long after the first event too.
 const SETTLE: Duration = Duration::from_millis(6500);
 const SCROLL_FRAMES: usize = 360;
+const SETTLED: WakeKey = WakeKey::new(3);
 
 enum Step {
+    /// Waits for events, and then for the frame after the one that drew them.
+    Start,
+    Drawn,
     Settle,
     Across,
     Down,
@@ -36,9 +40,11 @@ fn epoch_ms() -> u128 {
 
 impl Bench {
     pub fn from_env() -> Option<Self> {
-        std::env::var_os("MYCAL_RUNE_BENCH")?;
+        if !cfg!(feature = "measure") {
+            return None;
+        }
         Some(Self {
-            step: Step::Settle,
+            step: Step::Start,
             started: Instant::now(),
             frame: 0,
             last: None,
@@ -63,16 +69,6 @@ fn summary(name: &str, intervals: &mut Vec<f64>) {
     intervals.clear();
 }
 
-pub fn setup(s: &mut State, waker: Waker) {
-    if s.bench.is_none() {
-        return;
-    }
-    std::thread::spawn(move || {
-        std::thread::sleep(SETTLE + Duration::from_secs(1));
-        waker();
-    });
-}
-
 /// Runs once a frame while the benchmark asks for the next one; true when the view has to change.
 pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     let Some(mut bench) = s.bench.take() else {
@@ -90,14 +86,18 @@ impl Bench {
     }
 
     fn advance(&mut self, s: &mut State, now: f64, tx: &mut Tx) -> bool {
-        if matches!(self.step, Step::Done)
-            || self.started.elapsed() < SETTLE && matches!(self.step, Step::Settle)
-        {
-            return false;
+        match self.step {
+            Step::Start if s.grid.entries.is_empty() => return false,
+            Step::Settle if self.started.elapsed() < SETTLE => {
+                tx.wake_after_key(SETTLED, SETTLE.saturating_sub(self.started.elapsed()));
+                return false;
+            }
+            Step::Done => return false,
+            _ => {}
         }
         tx.request_poll();
-        if self.frame == tx.frame_id() {
-            // Rune can poll a few times for one frame.
+        // Rune can poll a few times for one frame, and also between the frames, which has no number.
+        if [0, self.frame].contains(&tx.frame_id()) {
             return false;
         }
         self.frame = tx.frame_id();
@@ -107,6 +107,13 @@ impl Bench {
         self.last = Some(now);
         let frames = self.intervals.len();
         match self.step {
+            Step::Start => self.next(Step::Drawn),
+            Step::Drawn => {
+                let event = epoch_ms() as u64;
+                report(&serde_json::json!({ "event": event, "visibleEvent": event }));
+                self.started = Instant::now();
+                self.next(Step::Settle);
+            }
             Step::Settle => {
                 report(&serde_json::json!({ "count": s.grid.entries.len() }));
                 self.next(Step::Across);
@@ -146,12 +153,4 @@ impl Bench {
         }
         false
     }
-}
-
-/// The first presented frame, which already has the events.
-pub fn first_frame() {
-    if std::env::var_os("MYCAL_RUNE_BENCH").is_none() {
-        return;
-    }
-    report(&serde_json::json!({ "event": epoch_ms() as u64 }));
 }
