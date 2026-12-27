@@ -36,6 +36,15 @@ pub(super) fn valid_preferences(file: &str, prefs: &Value) -> bool {
         }
 }
 
+/// The settings a file holds, or `None` when they are not valid.
+fn saved_preferences(file: &str, mut prefs: Value) -> Option<Value> {
+    if let ("menu-bar.json", Some(menu)) = (file, prefs.as_object_mut()) {
+        // MyCal wrote this file before the setting for the days existed.
+        menu.entry("days").or_insert(json!(1));
+    }
+    valid_preferences(file, &prefs).then_some(prefs)
+}
+
 fn clock(at: i64, prefs: &Value) -> String {
     crate::native::local_label(at, false, prefs["use24Hour"] != false)
 }
@@ -411,12 +420,11 @@ impl Backend {
         current
             .entry(file.into())
             .or_insert_with(|| match self.profile.read(file) {
-                Ok(Some(prefs)) if valid_preferences(file, &prefs) => prefs,
-                Ok(None) => Value::Null,
-                Ok(Some(_)) => {
+                Ok(Some(prefs)) => saved_preferences(file, prefs).unwrap_or_else(|| {
                     self.problem(&format!("Invalid settings in {file}"));
                     Value::Null
-                }
+                }),
+                Ok(None) => Value::Null,
                 Err(e) => {
                     self.problem(&e.to_string());
                     Value::Null
@@ -586,6 +594,16 @@ mod tests {
         let mut menu = menu;
         menu["days"] = json!(8);
         assert!(!valid_preferences("menu-bar.json", &menu));
+    }
+
+    #[test]
+    fn a_menu_saved_before_it_had_days_lists_one_day() {
+        let saved = json!({"allDay":true,"hidden":["home"],"use24Hour":false});
+        assert_eq!(
+            saved_preferences("menu-bar.json", saved),
+            Some(json!({"allDay":true,"hidden":["home"],"use24Hour":false,"days":1}))
+        );
+        assert_eq!(saved_preferences("menu-bar.json", json!([])), None);
     }
 
     #[test]
