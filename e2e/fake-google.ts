@@ -70,6 +70,7 @@ export interface FakeGoogle {
    */
   people: (FakeCalendar & { shared: boolean })[]
   updateChecks: number
+  updateGate?: Promise<void>
   close: () => Promise<void>
 }
 
@@ -203,12 +204,10 @@ function handleOtherServices(path: string, body: string, res: http.ServerRespons
     return true
   }
   if (path === '/tauri.json') {
-    google.updateChecks += 1
     res.writeHead(204).end()
     return true
   }
   if (path === '/releases.json') {
-    google.updateChecks += 1
     // Exercise the real macOS updater without offering a download to the development app.
     res.setHeader('Cache-Control', 'no-store')
     sendJson(res, 200, { currentRelease: '0.0.0', releases: [] })
@@ -446,6 +445,10 @@ export async function startFakeGoogle(email: string, calendars: FakeCalendar[]):
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     const text = await readBody(req)
     if (handleOAuth(url, text, res, google)) return
+    if (url.pathname === '/tauri.json' || url.pathname === '/releases.json') {
+      google.updateChecks += 1
+      await google.updateGate
+    }
     if (handleOtherServices(url.pathname, text, res, google)) return
     const request: ApiRequest = {
       method: req.method ?? 'GET',

@@ -36,6 +36,7 @@ import { List } from '../List'
 import { SettingGroup, SettingRow } from '../SettingRows'
 import { Switch } from '../Switch'
 import { ThemePicker } from '../ThemePicker'
+import { CHECKING } from '../UpdateNotice'
 
 interface Props {
   settings: Settings
@@ -351,7 +352,7 @@ function VersionRow({ version, actions, note }: Pick<Props, 'actions'> & FirstNo
   const [checking, setChecking] = useState(false)
   const run = useLatestRun()
   return (
-    <SettingRow name={`Version ${version}`} hint={found ?? undefined}>
+    <SettingRow name={`Version ${version}`} hint={checking ? CHECKING : (found ?? undefined)}>
       <Button
         size="s"
         name="checkForUpdate"

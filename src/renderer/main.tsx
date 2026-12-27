@@ -31,6 +31,7 @@ import { canDelete, isChangedBlock, localDate, slotStart } from './editing'
 import { createEventActions } from './event-actions'
 import { createEventPopover, type PopoverAction } from './EventPopover'
 import type { MoveTo } from './kit/forms/MacRemovalNotice'
+import { CHECKING } from './kit/UpdateNotice'
 import { createMiniMonthState } from './MiniMonth'
 import { addDays } from './panning'
 import { createPendingDelete } from './pending-delete'
@@ -623,7 +624,7 @@ calendar.onEventsChanged(() => {
   view.reload()
 })
 calendar.onCheckForUpdates(() => {
-  toast('Checking for updates…')
+  toast(CHECKING)
   run(checkForUpdate.pipe(Effect.flatMap(told)))
 })
 calendar.onUpdateReady(() => {

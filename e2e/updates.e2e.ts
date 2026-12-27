@@ -89,3 +89,20 @@ test('the app menu and Settings can check with automatic updates off', async ({ 
   await expect(automatic).toBeChecked()
   await expect.poll(() => google.updateChecks).toBe(4)
 })
+
+test('Settings says that a check is running until the answer comes', async ({ app, page, google }) => {
+  await expect.poll(() => google.updateChecks).toBe(1)
+  await clickMenuItem(app, 'settings')
+  const about = await settingsAt(page, 'About')
+  const check = about.getByRole('button', { name: 'Check now' })
+  await check.click()
+  await expect(about.getByText('Up to date.')).toBeVisible()
+  // A new version downloads during a check, which can take minutes.
+  const { promise, resolve: answer } = Promise.withResolvers<void>()
+  google.updateGate = promise
+  await check.click()
+  await expect(about.getByText('Checking for updates…')).toBeVisible()
+  await expect(about.getByText('Up to date.')).toHaveCount(0)
+  answer()
+  await expect(about.getByText('Up to date.')).toBeVisible()
+})
