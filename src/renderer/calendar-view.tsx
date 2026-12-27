@@ -22,6 +22,7 @@ import { startOfDay } from './dates'
 import { listen, narrowWindow, nextFrame, run, useLatestRun, useNewest, useRun } from './dom-effects'
 import { fieldsOf, movedFields, shiftedByDays } from './editing'
 import { occurrenceKey } from './event-copies'
+import { SLOT_MINUTES } from './grid/day-layout'
 import { dateOf, dayOfText, timeAt } from './grid/days'
 import { isSameTime, minutesOf, movedTo, type Draft, type DrawnEvent } from './grid/drawn'
 import type { GridHandle, Hit } from './grid/grid'
@@ -215,7 +216,9 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     if (!(target instanceof Element) || target.closest('.nt-event, button')) return null
     const date = target.closest<HTMLElement>('[data-date]')?.dataset['date']
     if (date?.length !== DAY_TEXT_LENGTH) return null
-    return grid.current?.hit(clientX, clientY) ?? { day: dayOfText(date), minutes: null }
+    const { day, minutes } = grid.current?.hit(clientX, clientY) ?? { day: dayOfText(date), minutes: null }
+    // A click means the half hour it is in; only a drag is more exact.
+    return { day, minutes: minutes === null ? null : minutes - (minutes % SLOT_MINUTES) }
   }
 
   const onPointerDown = (e: PointerEvent): void => {

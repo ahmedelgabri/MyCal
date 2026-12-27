@@ -15,7 +15,7 @@ import { flushSync } from 'react-dom'
 import { durationMs, formatWeekday } from '../dates'
 import { LOCAL_ZONE, type Settings } from '../settings'
 import { visibleColumns, type PanViewName } from '../views'
-import { layOutDay, SLOT_MINUTES } from './day-layout'
+import { layOutDay, SLOT_MINUTES, STEP_MINUTES } from './day-layout'
 import { columnOf, dateOf, DAY_MINUTES, dayAt, dayOf, dayText, isWeekendDay, weekOf } from './days'
 import { createGroups, inOrder, pieceOf, type Draft, type DrawnEvent } from './drawn'
 import { DayBar, TimedEvent } from './EventCard'
@@ -266,8 +266,9 @@ export function TimeGrid({
       const day = dayAt(start + Math.floor(across / at.column), weekends)
       const down = Math.min(y - box.top, box.height - 1) - head.current.offsetHeight
       if (down < 0) return { day, minutes: null }
-      const slot = Math.floor((down + el.scrollTop - TOP_ROOM) / slotHeight)
-      return { day, minutes: Math.min(Math.max(slot * SLOT_MINUTES, 0), DAY_MINUTES - SLOT_MINUTES) }
+      const minutes = ((down + el.scrollTop - TOP_ROOM) / slotHeight) * SLOT_MINUTES
+      const step = Math.floor(minutes / STEP_MINUTES) * STEP_MINUTES
+      return { day, minutes: Math.min(Math.max(step, 0), DAY_MINUTES - STEP_MINUTES) }
     },
     scroller: () => {
       const el = scroller.current

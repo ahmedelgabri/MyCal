@@ -13,14 +13,15 @@ test('a drag across empty time makes a new event of that length, and Escape give
   await signIn(page)
   const lane = await boxOf(page.locator(`${GRID} [role="cell"][data-date="${day(0)}"]`).last())
   const event = await boxOf(calendarEvents(page, 'Standup'))
-  // Standup starts at 09:30 and is one slot high; the slots seven and ten further down are free.
+  // Standup starts at 09:30 and fills half an hour, but for a line of ground; from 13:00 to 15:00 is free.
+  const half = event.height + 1
   const x = lane.x + lane.width - 4
-  const from = { x, y: event.y + event.height * 7.5 }
-  const to = { x, y: event.y + event.height * 10.5 }
+  const from = { x, y: event.y + half * 7.2 }
+  const to = { x, y: event.y + half * 10.2 }
   const dialog = page.getByRole('dialog', { name: 'New event' })
 
   await dragTo(page, from, to)
-  await expect(page.locator('.ev-pill')).toHaveText('13:00 – 15:00')
+  await expect(page.locator('.ev-pill')).toHaveText('13:00 – 14:45')
   await page.keyboard.press('Escape')
   await expect(page.locator('.ev-pill')).toHaveCount(0)
   await page.mouse.up()
@@ -30,7 +31,7 @@ test('a drag across empty time makes a new event of that length, and Escape give
   await dragTo(page, to, from)
   await page.mouse.up()
   await expect(dialog.getByLabel('Start time')).toHaveValue('13:00')
-  await expect(dialog.getByLabel('End time')).toHaveValue('15:00')
+  await expect(dialog.getByLabel('End time')).toHaveValue('14:45')
 })
 
 test('opens in the month view on whole weeks, where a drag moves an event to another day', async ({ page, google }) => {

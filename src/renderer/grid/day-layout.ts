@@ -17,6 +17,8 @@ const MIN_HEIGHT = 15
 const GAP = 1
 /** The height of a slot is the height of half an hour. */
 export const SLOT_MINUTES = 30
+/** A drag goes in steps of a quarter of an hour. */
+export const STEP_MINUTES = 15
 
 /** An event in its day column, as CSS lengths. */
 export interface Placed {
