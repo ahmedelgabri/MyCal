@@ -112,53 +112,9 @@ function toggleSidebar(): void {
 }
 calendar.onToggleSidebar(toggleSidebar)
 
-/**
- * Whether the calendar draws again when a setting changes. Only what the calendar reads asks for that; the
- * sidebar settings change the calendar's size, which it follows by itself. Every setting is here, so a new one has to choose.
- */
-const REDRAWS: Record<keyof Settings, boolean> = {
-  dayCount: true,
-  weekStart: true,
-  use24Hour: true,
-  showWeekends: true,
-  showWeekNumbers: true,
-  shadeWorkingHours: true,
-  workStart: true,
-  workEnd: true,
-  slotHeight: true,
-  zoneColumns: true,
-  allDayCollapsed: true,
-  showDeclined: true,
-  showWorkingLocation: true,
-  theme: false,
-  appIcon: false,
-  appearance: false,
-  animations: false,
-  animationFeel: false,
-  sky: false,
-  realSun: false,
-  sunPlace: false,
-  sidebarMode: false,
-  showUpNext: false,
-  sidebarSide: false,
-  sidebarHidden: false,
-  revealSidebarAtEdge: false,
-  openAtLogin: false,
-  notifications: false,
-  checkForUpdates: false,
-  mutedCalendars: false,
-  menuBarHidden: false,
-  menuBarAllDay: false,
-  menuBarDays: false,
-  autoGoogleMeet: false,
-  suggestMapPlaces: false,
-  feedRefreshMinutes: false,
-  shortcuts: false,
-}
 settings.onChange((_next, changed) => {
   applyToMainProcess(changed)
   registry.set(sidebarPeeking, false)
-  if ((Object.keys(changed) as (keyof Settings)[]).some((name) => REDRAWS[name])) view.applySettings()
 })
 calendar.onZoom((step) => {
   settings.update({ slotHeight: zoomedSlotHeight(settings.get().slotHeight, step) })
@@ -271,12 +227,7 @@ const actions = createEventActions({
   autoGoogleMeet: () => settings.get().autoGoogleMeet,
   writableCalendars: () => sources.writableCalendars(),
   reload: () => view.reload(),
-  hold: (change) =>
-    Effect.acquireUseRelease(
-      Effect.sync(() => view.holdChanges()),
-      () => change,
-      (letGo) => Effect.sync(letGo),
-    ),
+  hold: (change) => Effect.scoped(Effect.suspend(() => view.holding).pipe(Effect.andThen(change))),
   toast,
   closePopover: () => popover.close(),
   deleteLater: (waiting) => {
@@ -433,10 +384,8 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
       .pipe(
         Effect.map((loaded) => ({ ...loaded, events: loaded.events.filter((event) => !pendingDelete.hides(event)) })),
       ),
-  colorOf: (sourceId) => sources.colorOf(sourceId),
-  orderOf: (sourceId) => sources.orderOf(sourceId),
-  isVisible: (sourceId) => sources.isVisible(sourceId),
-  settings: () => settings.get(),
+  look: sources.look,
+  settings: settings.state,
   openEvent: popover.openEvent,
   onGuestDrag: () => {
     toast('To move this event for everyone, open it in Google Calendar.')
@@ -460,9 +409,7 @@ const calendarOptions: ComponentProps<typeof CalendarView>['options'] = {
     popover.close()
     run(menus.forEmptyTime(start, allDay))
   },
-  onEventMove: (event, fields, revert) => {
-    run(actions.move(event, fields, revert))
-  },
+  onEventMove: actions.move,
   onSelect: (start, end, allDay) => {
     run(actions.create(start, end, allDay))
   },
@@ -678,10 +625,6 @@ calendar.onShowEvent(() => {
   run(settle(showAskedEvent))
 })
 
-// The sidebar's order decides which copy of an event is on top of its stack.
-registry.subscribe(sources.order, () => {
-  view.redraw()
-})
 // The `mycal` command names and colors calendars as the sidebar does; the main process keeps the list.
 const queueCalendarList = runLatest()
 const sendCalendarList = (): void => {
@@ -709,10 +652,8 @@ registry.subscribe(macCalendarsAnswer, sendCalendarList)
 registry.subscribe(feedsAnswer, sendCalendarList)
 registry.subscribe(sources.order, sendCalendarList)
 
-// Showing or hiding a calendar draws the calendar again from the events it already has, and the menu bar
-// follows.
+// The menu bar shows the calendars that the sidebar shows.
 registry.subscribe(sources.hidden, () => {
-  view.redraw()
   run(calendar.setMenuBar(menuBarPrefs(settings.get())))
 })
 
@@ -965,7 +906,7 @@ const noticeMacRemoval = Effect.gen(function* () {
 })
 
 // At cold start, accounts already load their stored events through the initial `events` IPC; wait for all
-// three calendar lists together and coalesce into a single redraw/reload instead of 3 parallel reloads.
+// three calendar lists together, and reload once at most instead of 3 times in parallel.
 const initialLoadCalendars = Effect.all(
   [
     sources.loadMacCalendars,
@@ -981,8 +922,7 @@ const initialLoadCalendars = Effect.all(
       const loadedIds = (registry.get(accountsAnswer)?.accounts ?? []).flatMap((a) => a.calendars.map((c) => c.id))
       const cached = sources.cachedAccountCalendarIds
       const accountsUnchanged = loadedIds.length === cached.size && loadedIds.every((id) => cached.has(id))
-      if (!hasMac && !hasFeeds && accountsUnchanged) view.redraw()
-      else view.reload()
+      if (hasMac || hasFeeds || !accountsUnchanged) view.reload()
     }),
   ),
 )

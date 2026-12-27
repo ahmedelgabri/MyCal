@@ -1,11 +1,11 @@
-import { useAtomValue } from '@effect/atom-react'
-import { Effect } from 'effect'
+import { RegistryContext, useAtomValue } from '@effect/atom-react'
+import { Deferred, Effect, type Scope } from 'effect'
 import type { Atom } from 'effect/reactivity'
 import {
   memo,
+  use,
   useImperativeHandle,
   useMemo,
-  useReducer,
   useRef,
   useState,
   type JSX,
@@ -16,11 +16,10 @@ import {
 import { flushSync } from 'react-dom'
 
 import { startMs } from '../shared/event-time'
-import type { CalendarEvent, EventFields, EventsResult } from '../shared/types'
-import type { RequestFailed } from './calendar-api'
-import { createEventFeed, type FeedKind } from './calendar-events'
+import type { CalendarEvent, EventFields } from '../shared/types'
+import { createEventFeed, type FeedKind, type FeedSources } from './calendar-events'
 import { startOfDay } from './dates'
-import { listen, narrowWindow, nextFrame, useLatestRun, useScoped } from './dom-effects'
+import { listen, narrowWindow, nextFrame, run, useLatestRun, useNewest, useRun } from './dom-effects'
 import { fieldsOf, movedFields, shiftedByDays } from './editing'
 import { occurrenceKey } from './event-copies'
 import { dateOf, dayOfText, timeAt } from './grid/days'
@@ -32,21 +31,13 @@ import { MorePopover } from './grid/MorePopover'
 import { TimeGrid } from './grid/TimeGrid'
 import { useDrag } from './grid/use-drag'
 import { YearGrid } from './grid/YearGrid'
-import type { Settings } from './settings'
 import { isPanView, type ViewName } from './views'
 
 export type { ViewName } from './views'
 
-interface Options {
+interface Options extends FeedSources {
   /** The view the calendar opens in, read from localStorage before mount so there is no second switch. */
   initialView?: ViewName
-  /** The events between two instants, from every account, with what went wrong for an account. */
-  loadEvents: (start: string, end: string) => Effect.Effect<EventsResult, RequestFailed>
-  colorOf(sourceId: string): string
-  /** A calendar's place in the sidebar, for which copy of an event goes on top. */
-  orderOf(sourceId: string): number
-  isVisible(sourceId: string): boolean
-  settings(): Settings
   /** The event whose details are open, marked wherever it is drawn. */
   openEvent: Atom.Atom<CalendarEvent | null>
   onEventClick(event: CalendarEvent, anchor: DOMRect): void
@@ -57,11 +48,10 @@ interface Options {
   onEmptyContextMenu(start: Date, allDay: boolean): void
   /** The time grid's own controls: the all-day chevron and the time zone corner. */
   handlers: ViewHandlers | null
-  /** A drag or resize; call `revert` if the change is cancelled or fails. */
-  onEventMove(event: CalendarEvent, fields: EventFields, revert: () => void): void
+  /** A drag or resize. Answers whether it was saved: one that was cancelled or failed goes back. */
+  onEventMove: (event: CalendarEvent, fields: EventFields) => Effect.Effect<boolean>
   /** A drag across empty time, or a double-click on it (one hour, or one day in the all-day row). */
   onSelect(start: Date, end: Date, allDay: boolean): void
-  onLoaded(result: EventsResult, start: Date, end: Date): void
   onDatesChange(view: { type: ViewName; start: Date; end: Date; current: Date }): void
   /**
    * The user scrolled the calendar with a wheel or a trackpad. Not called when MyCal scrolls it, such as
@@ -76,18 +66,14 @@ export interface CalendarHandle {
   next: () => void
   gotoDate: (date: Date) => void
   changeView: (view: ViewName) => void
-  /** Re-applies visibility using the cached events. */
-  redraw: () => void
-  /** Picks up a change to Settings, such as a new week start or time format. */
-  applySettings: () => void
   /** Fetches fresh events from the providers. */
   reload: () => void
   /**
-   * Holds the events on screen as they are while a change is sent, and answers what lets them go. A
+   * Holds the events on screen as they are while a change is sent, for as long as the scope is open. A
    * change can take two requests, such as a new time and then another calendar; drawn in between, the
    * event would be one the next action finds no longer there.
    */
-  holdChanges: () => () => void
+  holding: Effect.Effect<void, never, Scope.Scope>
   /**
    * Goes to an event's day and hour. Answers where the event is drawn, or to the top of the calendar
    * when it is not on screen a few seconds later, as for a hidden calendar.
@@ -119,6 +105,17 @@ function droppedFields({ event, spansDays, firstDay }: DrawnEvent, { when }: Dra
   return movedFields(fieldsOf(event), when.start, when.end, when.allDay)
 }
 
+/** Ends when the pointer comes up. That can be anywhere: a drag may end outside the calendar. */
+const pointerUp = Effect.scoped(
+  Effect.gen(function* () {
+    const isUp = yield* Deferred.make<boolean>()
+    const release = (): Effect.Effect<void> => Effect.asVoid(Deferred.succeed(isUp, true))
+    yield* listen(document, 'pointerup', release, { capture: true })
+    yield* listen(document, 'pointercancel', release, { capture: true })
+    yield* Deferred.await(isUp)
+  }),
+)
+
 const startOf = ({ day, minutes }: Hit): Date => timeAt(day, minutes ?? 0)
 
 interface Props {
@@ -129,44 +126,35 @@ interface Props {
 
 /**
  * The calendar: the grid of the view the user chose, its events, and what the pointer does with them. It
- * draws again only through its handle, which reads the settings when it draws. Memo keeps it out of App's
- * draws, since App draws on every settings change.
+ * follows the settings and the sidebar by their atoms. Memo keeps it out of App's draws.
  */
 export const CalendarView = memo(function CalendarView({ options, handle }: Props): JSX.Element {
   const el = useRef<HTMLDivElement>(null)
   const grid = useRef<GridHandle>(null)
   const narrow = useAtomValue(narrowWindow)
-  const [, redraw] = useReducer((draws: number) => draws + 1, 0)
+  const registry = use(RegistryContext)
+  const settings = useAtomValue(options.settings)
   const [shown, setShown] = useState(() => ({
     view: options.initialView ?? 'timeGridWeek',
     opens: startOfDay(new Date()),
+    weekStart: settings.weekStart,
   }))
-  const [loaded, setLoaded] = useState<readonly DrawnEvent[]>([])
-  const [dots, setDots] = useState(() => new Map<string, string[]>())
   const [moves, setMoves] = useState<ReadonlyMap<string, Move>>(new Map())
   const [draft, setDraft] = useState<Draft | null>(null)
   const [more, setMore] = useState<{ day: number; keys: ReadonlySet<string>; anchor: DOMRect } | null>(null)
-  const settings = options.settings()
   const { view, opens } = shown
 
-  const inBackground = useLatestRun()
-  const [hold] = useState(() => ({
-    pointer: false,
-    /** How many changes are being sent; the events on screen wait for them as for a press. */
-    changes: 0,
-    applied: settings,
-    // What was last reported as in view, to carry a date from one view to the next.
-    inView: { start: opens, end: opens },
-  }))
-  const [feed] = useState(() =>
-    createEventFeed({
-      options,
-      draw: setLoaded,
-      markYear: setDots,
-      held: () => hold.pointer || hold.changes > 0,
-      inBackground,
-    }),
-  )
+  // What was last reported as in view, to carry a date from one view to the next.
+  const [reported] = useState(() => ({ start: opens, end: opens, current: opens }))
+  // A new week start moves the week in view to start on that day; other settings leave a pan alone.
+  if (shown.weekStart !== settings.weekStart) {
+    setShown({ view, opens: reported.current, weekStart: settings.weekStart })
+  }
+
+  const ask = useRun()
+  const press = useLatestRun()
+  const [feed] = useState(() => createEventFeed(options, { registry, run: ask }))
+  const loaded = useAtomValue(feed.items)
 
   const items = useMemo(
     () =>
@@ -186,7 +174,7 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
   const report = (from: number, to: number, current: Date): void => {
     const start = dateOf(from)
     const end = dateOf(to)
-    hold.inView = { start, end }
+    Object.assign(reported, { start, end, current })
     options.onDatesChange({ type: view, start, end, current })
     feed.show(feedKind(view), { from, to })
   }
@@ -194,7 +182,7 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
   const open = (next: ViewName, date: Date): void => {
     flushSync(() => {
       setMore(null)
-      setShown({ view: next, opens: date })
+      setShown({ view: next, opens: date, weekStart: settings.weekStart })
     })
   }
 
@@ -209,18 +197,17 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     const fields = droppedFields(from, dropped)
     const move = { from, to: movedTo(from, fields) }
     setMoves((before) => new Map(before).set(item.id, move))
-    options.onEventMove(from.event, fields, () => {
+    const takeBack = Effect.sync(() => {
       setMoves((before) => new Map([...before].filter(([, other]) => other !== move)))
     })
+    run(options.onEventMove(from.event, fields).pipe(Effect.flatMap((isSaved) => (isSaved ? Effect.void : takeBack))))
   }
-  // A drag outlives the draw it began in; it ends with the newest events.
-  const live = useRef(onDrop)
-  live.current = onDrop
   const drag = useDrag({
     grid: () => grid.current,
     draw: setDraft,
     onGuestDrag: () => options.onGuestDrag(),
-    onDrop: (dropped) => live.current(dropped),
+    // A drag outlives the draw it began in; it ends with the newest events.
+    onDrop: useNewest(onDrop),
   })
 
   /** The empty time or day under the pointer. */
@@ -254,7 +241,7 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
     return true
   }
 
-  const showEvent = (event: CalendarEvent): Effect.Effect<DOMRect> =>
+  const showEvent = useNewest((event: CalendarEvent): Effect.Effect<DOMRect> =>
     Effect.suspend(() => {
       const start = new Date(startMs(event))
       grid.current?.goTo(start)
@@ -263,7 +250,8 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
       const root = el.current?.getBoundingClientRect() ?? new DOMRect()
       const fallback = new DOMRect(root.x + root.width / 2, root.y, 0, 0)
       // Neither year view nor a hidden calendar has an event element to wait for.
-      if (view === 'multiMonthYear' || !options.isVisible(event.sourceId)) return Effect.succeed(fallback)
+      if (view === 'multiMonthYear' || !registry.get(options.look).isVisible(event.sourceId))
+        return Effect.succeed(fallback)
       const drawnAt = (): DOMRect | null => {
         const area = grid.current?.scroller()?.area ?? root
         const rect = document.querySelector(occurrenceSelector(event))?.getBoundingClientRect()
@@ -280,58 +268,29 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
           orElse: () => Effect.succeed(fallback),
         }),
       )
-    })
+    }),
+  )
 
-  useImperativeHandle(handle, () => ({
-    today: () => grid.current?.goTo(new Date()),
-    prev: () => grid.current?.step(-1),
-    next: () => grid.current?.step(1),
-    gotoDate: (date) => grid.current?.goTo(date),
-    changeView: (next) => {
-      // Today, when it is in view; otherwise where the view starts.
-      const today = startOfDay(new Date())
-      const { start, end } = hold.inView
-      open(next, today >= start && today < end ? today : (grid.current?.shown() ?? today))
-    },
-    redraw: feed.redraw,
-    applySettings: () => {
-      const before = hold.applied
-      const now = options.settings()
-      hold.applied = now
-      // A new week start moves the week in view to start on that day; other settings leave a pan alone.
-      if (now.weekStart === before.weekStart) flushSync(redraw)
-      else open(view, grid.current?.shown() ?? opens)
-      if (now.showDeclined !== before.showDeclined || now.showWorkingLocation !== before.showWorkingLocation) {
-        feed.redraw()
-      }
-    },
-    reload: feed.reload,
-    holdChanges: () => {
-      hold.changes += 1
-      return () => {
-        hold.changes -= 1
-        feed.released()
-      }
-    },
-    showEvent,
-  }))
-  // The pointer can come up anywhere: a drag may end outside the calendar.
-  useScoped(
-    () =>
-      Effect.gen(function* () {
-        const scope = yield* Effect.scope
-        const release = Effect.gen(function* () {
-          if (!hold.pointer) return
-          hold.pointer = false
-          // After the drag's own handler for the same release, which drops what was dragged.
-          yield* Effect.sleep(0)
-          feed.released()
-        })
-        const released = (): Effect.Effect<void> => Effect.asVoid(Effect.forkIn(release, scope))
-        yield* listen(document, 'pointerup', released, { capture: true })
-        yield* listen(document, 'pointercancel', released, { capture: true })
-      }),
-    [feed, hold],
+  const changeView = useNewest((next: ViewName): void => {
+    // Today, when it is in view; otherwise where the view starts.
+    const today = startOfDay(new Date())
+    const { start, end } = reported
+    open(next, today >= start && today < end ? today : (grid.current?.shown() ?? today))
+  })
+  // Made once: the window keeps it for as long as the calendar is there.
+  useImperativeHandle(
+    handle,
+    () => ({
+      today: () => grid.current?.goTo(new Date()),
+      prev: () => grid.current?.step(-1),
+      next: () => grid.current?.step(1),
+      gotoDate: (date) => grid.current?.goTo(date),
+      changeView,
+      reload: feed.reload,
+      holding: feed.holding,
+      showEvent,
+    }),
+    [changeView, feed, showEvent],
   )
 
   const shared = {
@@ -363,7 +322,8 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
         if (e.target instanceof Element && e.target.matches('.nt-event') && openEvent(e.target)) e.preventDefault()
       }}
       onPointerDownCapture={() => {
-        hold.pointer = true
+        // It lets go after the drag's own handler for the same release, which drops what was dragged.
+        press(Effect.scoped(feed.holding.pipe(Effect.andThen(pointerUp), Effect.andThen(Effect.sleep(0)))))
         drag.forget()
       }}
       onPointerDown={onPointerDown}
@@ -392,7 +352,7 @@ export const CalendarView = memo(function CalendarView({ options, handle }: Prop
       {/* Its rows are weeks, so another first day of the week makes other rows. */}
       {view === 'dayGridMonth' && <MonthGrid {...shared} key={settings.weekStart} />}
       {view === 'multiMonthYear' && (
-        <YearGrid ref={grid} opens={opens} settings={settings} dots={dots} report={report} onOpen={open} />
+        <YearGrid ref={grid} opens={opens} settings={settings} dots={feed.dots} report={report} onOpen={open} />
       )}
       {more && (
         <MorePopover

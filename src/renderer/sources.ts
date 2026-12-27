@@ -14,6 +14,7 @@ import type {
 } from '../shared/types'
 import { answerOf, askAgain, askedList } from './asked-list'
 import { calendar, type RequestFailed } from './calendar-api'
+import type { CalendarLook } from './calendar-events'
 import { colorFor } from './colors'
 import { keptAtom, registry } from './registry'
 import { sidebarGroups, standsAlone } from './sidebar-order'
@@ -136,7 +137,8 @@ export interface Sources {
   /** Hides every listed calendar except this one. */
   showOnly: (sourceId: string) => void
   colorOf: (sourceId: string) => string
-  orderOf: (sourceId: string) => number
+  /** Which calendars show, in which color and order, for what draws their events. */
+  look: Atom.Atom<CalendarLook>
   labelOf: (sourceId: string) => { calendar: string; account: string }
   /** Every calendar in the sidebar, in its order. */
   calendars: () => CalendarChoice[]
@@ -208,6 +210,18 @@ export function createSources(): Sources {
   const orderMapAtom = Atom.keepAlive(
     Atom.make((get) => new Map(get(choicesAtom).map((choice, index) => [choice.sourceId, index]))),
   )
+  const look = Atom.keepAlive(
+    Atom.make((get): CalendarLook => {
+      const off = get(hidden)
+      const colors = get(colorMapAtom)
+      const places = get(orderMapAtom)
+      return {
+        isVisible: (sourceId) => !off.has(sourceId),
+        colorOf: (sourceId) => colors.get(sourceId) ?? FALLBACK_COLOR,
+        orderOf: (sourceId) => places.get(sourceId) ?? -1,
+      }
+    }),
+  )
   const choices = (): (CalendarChoice & { writable: boolean })[] => registry.get(choicesAtom)
   const listed = (): string[] => choices().map((choice) => choice.sourceId)
 
@@ -221,7 +235,8 @@ export function createSources(): Sources {
       registry.set(order, next)
       writeSetting(ORDER_KEY, JSON.stringify(next))
     },
-    isVisible: (sourceId) => !registry.get(hidden).has(sourceId),
+    look,
+    isVisible: (sourceId) => registry.get(look).isVisible(sourceId),
     collapsed,
     toggleCollapsed(key) {
       const next = new Set(registry.get(collapsed))
@@ -237,8 +252,7 @@ export function createSources(): Sources {
     showOnly(sourceId) {
       setHidden(new Set(listed().filter((id) => id !== sourceId)))
     },
-    colorOf: (sourceId) => registry.get(colorMapAtom).get(sourceId) ?? FALLBACK_COLOR,
-    orderOf: (sourceId) => registry.get(orderMapAtom).get(sourceId) ?? -1,
+    colorOf: (sourceId) => registry.get(look).colorOf(sourceId),
     labelOf(sourceId) {
       const fromAccount = accountCalendars().find((c) => c.id === sourceId)
       if (fromAccount)

@@ -131,7 +131,7 @@ function createDragging(
           moved.down ||= move.clientY > pointer.y
           pointer.x = move.clientX
           pointer.y = move.clientY
-          if (!Deferred.isDoneUnsafe(began)) {
+          if (!(yield* Deferred.isDone(began))) {
             if (Math.hypot(pointer.x - x, pointer.y - y) < DRAG_START_PX) return
             // Here, since the click comes with the release and before what follows it.
             dragged = true
@@ -149,18 +149,18 @@ function createDragging(
         document,
         'keydown',
         (e) =>
-          Effect.suspend(() => {
-            if (e.key !== 'Escape' || !Deferred.isDoneUnsafe(began)) return Effect.void
+          Effect.gen(function* () {
+            if (e.key !== 'Escape' || !(yield* Deferred.isDone(began))) return
             e.preventDefault()
             e.stopPropagation()
-            return end(false)()
+            yield* end(false)()
           }),
         { capture: true },
       )
       yield* Effect.forkScoped(Deferred.await(began).pipe(Effect.andThen(scrollAtEdges(pointer, moved, update))))
 
       const dropped = yield* Deferred.await(released)
-      if (!Deferred.isDoneUnsafe(began)) return
+      if (!(yield* Deferred.isDone(began))) return
       draw(null)
       if (dropped && draft !== null) onDrop(draft)
     })

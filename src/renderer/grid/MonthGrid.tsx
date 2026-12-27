@@ -1,5 +1,4 @@
 import { useAtomValue } from '@effect/atom-react'
-import { Effect } from 'effect'
 import {
   memo,
   useImperativeHandle,
@@ -14,14 +13,14 @@ import {
 import { flushSync } from 'react-dom'
 
 import { formatWeekday, isoWeek } from '../dates'
-import { observeSizes, useLatestRun, useLayoutScoped } from '../dom-effects'
 import { dateOf, dayOf, dayText, isWeekendDay, WEEK, weekOf } from './days'
 import { createGroups, inOrder, type Draft, type DrawnEvent } from './drawn'
 import { DayBar, DayLine, isLine } from './EventCard'
-import { BAR, cssVars, isTopCopy, partOf, REST_MS, type EventGridProps, type ShowMore } from './grid'
+import { BAR, cssVars, isTopCopy, partOf, type EventGridProps, type ShowMore } from './grid'
 import { minuteClock } from './HourAxis'
 import { fitRow, type PlacedBar } from './row-fit'
 import { MoreButton } from './TimeGrid'
+import { useRest, useSizes } from './use-scroller'
 
 /** How many weeks fill the grid. */
 const ROWS = 6
@@ -60,7 +59,6 @@ export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }
   /** How much of a day's height its events may take. */
   const [room, setRoom] = useState(0)
   const [at] = useState(() => ({ day: around, offset: 0, scrollTop: -1, row: 0, reported: 0 }))
-  const startRest = useLatestRun()
 
   const [groupByWeek] = useState(() =>
     // Weeks of any week start: an event is with each week that has one of its days.
@@ -110,21 +108,11 @@ export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }
     })
   }
 
-  const live = useRef({ place, rest })
-  useLayoutEffect(() => {
-    live.current = { place, rest }
-  })
+  const scrolled = useRest(rest)
   useLayoutEffect(() => {
     place()
   }, [around])
-  useLayoutScoped(
-    () =>
-      observeSizes(
-        [scroller.current].filter((el) => el !== null),
-        Effect.sync(() => live.current.place()),
-      ),
-    [],
-  )
+  useSizes([scroller], place)
 
   useImperativeHandle(ref, () => ({
     goTo,
@@ -155,12 +143,7 @@ export function MonthGrid({ ref, opens, settings, items, draft, report, onMore }
     const index = Math.round(scrollTop / at.row)
     at.offset = scrollTop - index * at.row
     at.day = start + index * WEEK
-    startRest(
-      Effect.andThen(
-        Effect.sleep(REST_MS),
-        Effect.sync(() => live.current.rest()),
-      ),
-    )
+    scrolled()
     setTop(at.day)
     tell(false)
   }

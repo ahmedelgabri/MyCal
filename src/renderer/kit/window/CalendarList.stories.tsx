@@ -4,7 +4,7 @@ import type { JSX } from 'react'
 
 import type { MacCalendars, SourceError } from '../../../shared/types'
 import { sidebarGroups } from '../../sidebar-order'
-import { useStoryListProps } from './calendar-list-story'
+import { toggled, useStoryListProps } from './calendar-list-story'
 import { AddAccount, CalendarList, PersonSearch } from './CalendarList'
 
 const meta = { title: 'Window/Calendar list', parameters: { layout: 'fullscreen' } } satisfies Meta
@@ -63,7 +63,7 @@ function Sidebar({ errors = [], mac }: { errors?: SourceError[]; mac: MacCalenda
           isVisible={(id) => !hidden.includes(id)}
           colorOf={(id) => COLORS[id] ?? '#7b8494'}
           onToggle={(id) => {
-            setHidden((now) => (now.includes(id) ? now.filter((other) => other !== id) : [...now, id]))
+            setHidden((now) => toggled(now, id))
           }}
           onReorder={setOrder}
         />

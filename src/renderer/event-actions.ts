@@ -33,8 +33,8 @@ interface Deps {
 }
 
 export interface EventActions {
-  /** After a drag or resize. The grid already shows the new time; `revert` undoes it. */
-  move: (event: CalendarEvent, fields: EventFields, revert: () => void) => Effect.Effect<void>
+  /** After a drag or resize. The grid already shows the new time; it takes it back when this answers false. */
+  move: (event: CalendarEvent, fields: EventFields) => Effect.Effect<boolean>
   edit: (event: CalendarEvent) => Effect.Effect<void>
   remove: (event: CalendarEvent) => Effect.Effect<void>
   /** Calendars an event can be blocked on: every writable one except its own. */
@@ -167,14 +167,13 @@ export function createEventActions(deps: Deps): EventActions {
   }
 
   return {
-    move: (event, fields, revert) =>
-      settle(
-        Effect.gen(function* () {
-          const scope = yield* scopeFor(event, 'change')
-          const asked = yield* withGuestEmail(event.sourceId, fields, fieldsOf(event), event.scheduling)
-          yield* send(update(event, asked, scope))
-        }).pipe(Effect.tapError(() => Effect.sync(revert))),
-      ),
+    move: (event, fields) =>
+      Effect.gen(function* () {
+        const scope = yield* scopeFor(event, 'change')
+        const asked = yield* withGuestEmail(event.sourceId, fields, fieldsOf(event), event.scheduling)
+        yield* send(update(event, asked, scope))
+        return true
+      }).pipe(Effect.catch((error) => settle(Effect.fail(error)).pipe(Effect.as(false)))),
 
     edit: (event) =>
       settle(

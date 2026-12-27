@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 
 import { resize } from './app'
-import { boxOf, calendarEvents, clickMenuItem, expect, pan, settingsAt, signIn, test } from './app'
+import { boxOf, calendarEvents, clickMenuItem, eventDetails, expect, pan, settingsAt, signIn, test } from './app'
 
 const january = (page: Page, year: number): Locator =>
   page.locator(`[data-year-scroll] .nt-month[data-date="${year}-01"]`)
@@ -29,6 +29,28 @@ test('loads the selected year’s event dots and opens the corresponding day', a
   await expect.poll(dots).toContain('radial-gradient')
   await day.locator('.nt-day-number').click()
   await expect(calendarEvents(page, 'Rehearsal')).toBeVisible()
+})
+
+test('shows a found event with its details beside it after a start in the year view', async ({ app, page }) => {
+  await signIn(page)
+  await page.keyboard.press('y')
+  await expect(page.locator('#view')).toHaveText('Year')
+  await page.reload()
+  await expect(page.locator('[data-year-scroll]')).toBeVisible()
+  await page.keyboard.press('w')
+  await expect(calendarEvents(page, 'Lunch')).toBeVisible()
+  await clickMenuItem(app, 'command-menu')
+  await page.getByRole('combobox', { name: 'Command', exact: true }).fill('lunch')
+  await page.getByRole('option', { name: /Lunch/u }).click()
+  const details = eventDetails(page).filter({ hasText: 'Lunch' })
+  await expect(details).toBeVisible()
+  const event = await boxOf(calendarEvents(page, 'Lunch'))
+  // On its left or its right, whichever has room.
+  const gap = async (): Promise<number> => {
+    const { x, width } = await boxOf(details)
+    return Math.min(Math.abs(x - event.x - event.width), Math.abs(event.x - x - width))
+  }
+  await expect.poll(gap).toBeLessThan(20)
 })
 
 test('tabs between months and moves between days with the arrow keys', async ({ app, page }) => {

@@ -1,5 +1,4 @@
 import { useAtomValue } from '@effect/atom-react'
-import { Effect } from 'effect'
 import {
   memo,
   useDeferredValue,
@@ -14,16 +13,16 @@ import {
 import { flushSync } from 'react-dom'
 
 import { durationMs, formatWeekday } from '../dates'
-import { observeSizes, useLatestRun, useLayoutScoped } from '../dom-effects'
 import type { Settings } from '../settings'
 import { visibleColumns, type PanViewName } from '../views'
 import { layOutDay, SLOT_MINUTES } from './day-layout'
 import { columnOf, dateOf, DAY_MINUTES, dayAt, dayOf, dayText, isWeekendDay, weekOf } from './days'
 import { createGroups, inOrder, pieceOf, type Draft, type DrawnEvent } from './drawn'
 import { DayBar, TimedEvent } from './EventCard'
-import { BAR, cssVars, isTopCopy, partOf, REST_MS, type EventGridProps, type ShowMore } from './grid'
+import { BAR, cssVars, isTopCopy, partOf, type EventGridProps, type ShowMore } from './grid'
 import { AllDayToggle, HourLabels, minuteClock, NowLabel, NowLine, ZoneNames, type ViewHandlers } from './HourAxis'
 import { fitRow, type Bar, type PlacedBar } from './row-fit'
+import { useRest, useSizes } from './use-scroller'
 
 /** How many columns there are to each side of the day the grid was made around. */
 const REACH = 366
@@ -104,7 +103,6 @@ export function TimeGrid({
     panning: false,
     reported: '',
   }))
-  const startRest = useLatestRun()
 
   // The days around the ones in view are drawn a moment later, when that does not hold up a step.
   const near = useDeferredValue(first)
@@ -222,11 +220,7 @@ export function TimeGrid({
     }
   }
 
-  // What runs later than the draw it was made in, such as when a size changes, uses the newest draw's.
-  const live = useRef({ place, rest })
-  useLayoutEffect(() => {
-    live.current = { place, rest }
-  })
+  const scrolled = useRest(rest)
 
   // The first run finds the day already at the place it was made around.
   useLayoutEffect(() => {
@@ -247,14 +241,7 @@ export function TimeGrid({
     if (scroller.current && at.slot !== slotHeight) scroller.current.scrollTop *= slotHeight / at.slot
     at.slot = slotHeight
   }, [at, slotHeight])
-  useLayoutScoped(
-    () =>
-      observeSizes(
-        [scroller.current, corner.current].filter((el) => el !== null),
-        Effect.sync(() => live.current.place()),
-      ),
-    [],
-  )
+  useSizes([scroller, corner], place)
 
   useImperativeHandle(ref, () => ({
     goTo: (date) => show(firstDay(date)),
@@ -296,12 +283,7 @@ export function TimeGrid({
     at.offset = left - (column - start) * at.column
     at.day = dayAt(column, weekends)
     at.panning = true
-    startRest(
-      Effect.andThen(
-        Effect.sleep(REST_MS),
-        Effect.sync(() => live.current.rest()),
-      ),
-    )
+    scrolled()
     setFirst(column)
     tell(column, false)
   }
