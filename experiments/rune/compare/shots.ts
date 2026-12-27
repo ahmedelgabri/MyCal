@@ -216,7 +216,21 @@ const TOLD = [
   event('Retreat in the Ardennes', '2026-11-17', '2026-11-20', { pending: true }),
 ]
 
+/** Emoji of one and of several characters, alone and between words. */
+const EMOJI = [
+  event('🎂 Birthday of Noor', '2026-11-17', '2026-11-18'),
+  event('🇳🇱 Trip ✈️ home', '2026-11-18', '2026-11-21'),
+  event('🎉', '2026-11-16T09:00:00Z', '2026-11-16T10:00:00Z'),
+  event('Lunch 🍕 with 👋🏽 Mika', '2026-11-17T11:00:00Z', '2026-11-17T12:30:00Z', { location: '📍 Herengracht 182' }),
+  event('👨‍👩‍👧 Family dinner ❤️', '2026-11-18T17:00:00Z', '2026-11-18T19:00:00Z'),
+  event('☕️ Coffee', '2026-11-19T08:00:00Z', '2026-11-19T08:30:00Z'),
+  event('1️⃣ First of a long line of things to do 🚀🚀🚀', '2026-11-20T09:00:00Z', '2026-11-20T10:00:00Z', {
+    description: 'Bring 🥐 and ☕️.',
+  }),
+]
+
 const EVENTS: Record<string, unknown> = withoutMac({
+  emoji: EMOJI,
   told: TOLD,
   weeks: THREE_WEEKS,
   kinds: KINDS.map((kind) => kind.event),
@@ -480,6 +494,11 @@ export const SHOTS: Shot[] = [
   shot('now-time', { settings: { theme: 'pebble' }, steps: [{ hover: [96, 341] }] }),
   shot('now-time-dark', { dark: true, steps: [{ hover: [88, 333] }] }),
   shot('week-folded', { data: 'long', settings: { allDayCollapsed: true } }),
+  shot('week-emoji', { data: 'emoji' }),
+  shot('week-emoji-dark', { data: 'emoji', dark: true, settings: { theme: 'pebble', sidebarMode: 'agenda' } }),
+  shot('month-emoji', { data: 'emoji', view: 'dayGridMonth', steps: [{ key: 't' }] }),
+  shot('details-emoji', { data: 'emoji', steps: [{ click: 'text=Lunch 🍕 with 👋🏽 Mika' }] }),
+  shot('form-emoji', { data: 'emoji', steps: [{ right: 'text=Lunch 🍕 with 👋🏽 Mika' }, { click: 'text=Edit…' }] }),
   shot('year', { view: 'multiMonthYear' }),
   shot('year-short', { view: 'multiMonthYear', size: [900, 560], dark: true, settings: { theme: 'daylight' } }),
   shot('year-wide', { view: 'multiMonthYear', size: [1600, 620], settings: { theme: 'dial' } }),

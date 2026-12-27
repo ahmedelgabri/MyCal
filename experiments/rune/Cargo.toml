@@ -12,6 +12,8 @@ exclude = ["vendor"]
 # From vendor.sh.
 rune = { path = "vendor/rune/crates/rune", default-features = false, features = [
   "a11y-tree",
+  # Joins the characters of a flag or a family into one emoji.
+  "aat",
   "accessibility",
   "cpu-boot",
   "desktop-shell",
@@ -20,6 +22,8 @@ rune = { path = "vendor/rune/crates/rune", default-features = false, features = 
   "macos-standard-menus",
   "metal-backend",
   "partial-damage",
+  # Emoji are PNG pictures in the font of macOS.
+  "png",
   "retained-paint",
   "spellcheck",
   "text-edit",

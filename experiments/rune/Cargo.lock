@@ -1795,6 +1795,7 @@ dependencies = [
  "procwatch",
  "raw-window-handle",
  "rune-a11y",
+ "rune-codecs",
  "rune-core",
  "rune-cpu-boot",
  "rune-devtools",
@@ -1850,6 +1851,13 @@ name = "rune-brotli"
 version = "0.1.0"
 
 [[package]]
+name = "rune-codecs"
+version = "0.1.0"
+dependencies = [
+ "rune-deflate",
+]
+
+[[package]]
 name = "rune-core"
 version = "0.0.1"
 dependencies = [
@@ -1895,6 +1903,7 @@ dependencies = [
  "bytemuck",
  "libc",
  "procwatch",
+ "rune-codecs",
  "rune-core",
  "rune-el",
  "rune-gpu",
@@ -1982,6 +1991,7 @@ dependencies = [
  "procwatch",
  "raw-window-handle",
  "rune-a11y",
+ "rune-codecs",
  "rune-core",
  "rune-cpu-boot",
  "rune-el",
@@ -2012,6 +2022,7 @@ name = "rune-image"
 version = "0.0.1"
 dependencies = [
  "procwatch",
+ "rune-codecs",
  "rune-core",
  "rune-deflate",
  "rune-objc",
@@ -2324,6 +2335,7 @@ version = "0.0.1"
 dependencies = [
  "js-sys",
  "libc",
+ "rune-codecs",
  "rune-core",
  "rune-image",
  "rune-json",

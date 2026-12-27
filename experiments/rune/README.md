@@ -37,7 +37,7 @@ Result on 27 December 2026, as the part of the pixels that differ by more than 3
 
 | Pictures                 | Count | Median | Most  | Most that differs by a lot |
 | ------------------------ | ----- | ------ | ----- | -------------------------- |
-| At rest                  | 180   | 0.13 % | 2.6 % | 0.18 %                     |
+| At rest                  | 185   | 0.13 % | 2.6 % | 0.18 %                     |
 | Halfway through a motion | 76    | 0.19 % | 7.8 % | 0.24 %                     |
 
 The usual rest is the soft edge of letters, where Rune and Chromium round a little differently. The high numbers are mostly blurred windows behind a dialog.
