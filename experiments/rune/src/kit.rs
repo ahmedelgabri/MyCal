@@ -21,7 +21,7 @@ pub enum Look {
     Danger,
 }
 
-const fn shadow(y: f32, blur: f32, spread: f32, color: Color, inset: bool) -> Shadow {
+pub const fn shadow(y: f32, blur: f32, spread: f32, color: Color, inset: bool) -> Shadow {
     Shadow {
         x: 0.0,
         y,

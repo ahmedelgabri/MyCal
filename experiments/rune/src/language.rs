@@ -18,6 +18,7 @@ pub const NARROW_WEEKDAY: Form = Form("EEEEE", "%a");
 pub const MONTH: Form = Form("MMMM", "%B");
 pub const SHORT_MONTH: Form = Form("MMM", "%b");
 pub const MONTH_AND_YEAR: Form = Form("yMMMM", "%B %Y");
+pub const SHORT_MONTH_AND_YEAR: Form = Form("yMMM", "%b %Y");
 pub const DAY: Form = Form("MMMd", "%b %-d");
 pub const LONG_DAY: Form = Form("MMMMd", "%B %-d");
 pub const WEEKDAY_AND_DAY: Form = Form("EEEMMMd", "%a, %b %-d");
@@ -54,6 +55,30 @@ pub fn here() -> Language {
 
 pub fn day(day: NaiveDate, form: Form) -> String {
     here().write(midnight(day), form)
+}
+
+/// What Chromium calls the parts of its month: "Today", "Clear", and the months to choose, after and before.
+pub fn date_labels() -> [&'static str; 5] {
+    static LABELS: LazyLock<[&'static str; 5]> = LazyLock::new(|| {
+        let own = |name: &str| {
+            let mut lines = include_str!("../assets/date-labels.txt").lines();
+            lines.find_map(|line| line.strip_prefix(name)?.strip_prefix('|'))
+        };
+        let line = own(here().0).or_else(|| own("en")).unwrap_or_default();
+        let mut parts = line.split('|');
+        std::array::from_fn(|_| parts.next().unwrap_or_default())
+    });
+    *LABELS
+}
+
+/// The day that weeks start with in the region of this Mac, where 0 is Sunday. The month of a date field
+/// has it from there, and not from the settings of MyCal.
+pub fn first_weekday() -> u32 {
+    if cfg!(test) {
+        1
+    } else {
+        mycal::native::first_weekday()
+    }
 }
 
 impl Language {

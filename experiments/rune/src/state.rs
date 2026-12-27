@@ -16,8 +16,10 @@ use crate::agenda::Today;
 use crate::api::{Bridge, Change};
 use crate::ask::Ask;
 use crate::calendars::People;
+use crate::chromium::Popup;
 use crate::dates;
 use crate::details::Details;
+use crate::form::When;
 use crate::glide::{Glide, Panel};
 use crate::grid::{Grid, View};
 use crate::host::Service;
@@ -135,6 +137,12 @@ pub struct State {
     pub dialogs: Vec<(String, f32)>,
     pub list: Option<OpenList>,
     pub picker: Option<Picker>,
+    /// The month or the clock of a field.
+    pub popup: Option<Popup>,
+    /// The field whose month or clock a press elsewhere closed, and when.
+    pub popup_left: Option<(When, f64)>,
+    /// The press on a sign has closed what that sign opened.
+    pub popup_closed: bool,
     /// The key of the field that has the caret.
     pub focus: Option<String>,
     /// The part of a date or a time that has the keys.
@@ -220,6 +228,9 @@ impl State {
             dialogs: vec![],
             list: None,
             picker: None,
+            popup: None,
+            popup_left: None,
+            popup_closed: false,
             focus: None,
             spot: None,
             numbers: Numbers::default(),
@@ -859,7 +870,7 @@ impl State {
             let left = 60 - u64::from(now.second() % 60);
             tx.wake_after_key(MINUTE, Duration::from_secs(left));
         }
-        changed |= self.rest(tx) | self.glide(tx) | self.count(tx);
+        changed |= self.rest(tx) | self.glide(tx) | self.move_popup(tx) | self.count(tx);
         self.fit(tx);
         changed
     }

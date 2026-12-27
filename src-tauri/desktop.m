@@ -85,6 +85,13 @@ char *calendar_language(const char *languages) {
   }
 }
 
+// The day that weeks start with in the region of this Mac, where 0 is Sunday.
+int calendar_first_weekday(void) {
+  NSCalendar *calendar = [NSCalendar calendarWithIdentifier:NSCalendarIdentifierGregorian];
+  calendar.locale = NSLocale.currentLocale;
+  return (int)calendar.firstWeekday - 1;
+}
+
 // Seconds since 1970 in the words of a language, with the parts of an ICU template. An end that is not a
 // number leaves one date. The parts that a range shares are said once. Every space is a plain one, as in
 // the texts of Chromium.

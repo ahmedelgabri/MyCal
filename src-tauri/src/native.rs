@@ -19,6 +19,7 @@ extern "C" {
     fn calendar_edit(what: *const c_char, selection: *const c_char);
     fn calendar_substitutions(flipped: i32) -> i32;
     fn calendar_language(languages: *const c_char) -> *mut c_char;
+    fn calendar_first_weekday() -> i32;
     fn calendar_words(
         language: *const c_char,
         template: *const c_char,
@@ -150,6 +151,11 @@ pub fn local_label(at: i64, day: bool, use_24_hour: bool) -> String {
 pub fn language(languages: &[&str]) -> String {
     let all = CString::new(languages.join(",")).unwrap_or_default();
     unsafe { taken(calendar_language(all.as_ptr())) }
+}
+
+/// The day that weeks start with in the region of this Mac, where 0 is Sunday.
+pub fn first_weekday() -> u32 {
+    unsafe { calendar_first_weekday() }.unsigned_abs() % 7
 }
 
 /// A date, or a range up to `end`, in the words of a language and with the parts of an ICU template. The
