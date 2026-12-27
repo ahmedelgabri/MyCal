@@ -195,6 +195,7 @@ pub fn cut_text(
 /// Chromium rounds the place of every line to a pixel, Rune only that of the first. `dress` gets each
 /// line and the bytes in it.
 pub fn flow(
+    t: &Theme,
     content: &str,
     style: TextStyle,
     color: Color,
@@ -211,6 +212,7 @@ pub fn flow(
             .color(color)
             .nowrap()
             .selectable(true)
+            .selection_style(t.selection)
             .copy_breaks(0, 0);
         el().h(style.line_height)
             .child(dress(line, bytes.start..bytes.start + shown.len()))
@@ -255,7 +257,14 @@ fn joined(t: &Theme, parts: &[Part]) -> (String, impl Fn(El, Range<usize>) -> El
 /// Text with links in it, over as many lines as it needs.
 pub fn linked(t: &Theme, parts: &[Part], color: Color, width: f32) -> El {
     let (content, dress) = joined(t, parts);
-    flow(&content, t.font(t.control_text, 400.0), color, width, dress)
+    flow(
+        t,
+        &content,
+        t.font(t.control_text, 400.0),
+        color,
+        width,
+        dress,
+    )
 }
 
 /// Text with links in it on one line, with "…" where the room ends.
@@ -706,7 +715,7 @@ pub fn choices<V: Copy + PartialEq + 'static>(
                 .box_shadow(ring_inside(1.0, t.line_strong))
         };
         let line = |content, color| {
-            flow(content, style, color, width - 24.0, |line, _| {
+            flow(t, content, style, color, width - 24.0, |line, _| {
                 line.selectable(false)
             })
         };
@@ -761,6 +770,11 @@ pub fn watched(field: El, key: &str) -> El {
     field.on_focus_change(move |s: &mut State, on, _| {
         if on {
             s.focus = Some(own.clone());
+            if own == crate::form::DESCRIPTION
+                && let Some(draft) = crate::form::draft(s)
+            {
+                draft.described = true;
+            }
         } else if s.focus.as_ref() == Some(&own) {
             s.focus = None;
         }
@@ -785,6 +799,9 @@ pub fn inked(t: &Theme, input: El) -> El {
             width: 1.0,
             ..CaretStyle::DEFAULT
         })
+        .selection_style(t.selection)
+        .spellcheck(true)
+        .text_substitutions(t.substitutions)
         .no_focus_ring()
 }
 
@@ -832,7 +849,7 @@ pub fn text_area(t: &Theme, s: &State, key: &str, name: &str, edit: &TextEdit, h
 /// What is wrong with a field, under it.
 pub fn problem(t: &Theme, message: &str, width: f32) -> El {
     let style = t.font(t.control_text, 400.0);
-    flow(message, style, t.bad, width, |line, _| line).role("alert")
+    flow(t, message, style, t.bad, width, |line, _| line).role("alert")
 }
 
 pub fn badge(t: &Theme, label: &str) -> El {
@@ -1100,7 +1117,7 @@ pub fn dialog(
         };
         let lines = |content, style, color| {
             let inside = width - 2.0 * side;
-            flow(content, style, color, inside, |line, _| {
+            flow(t, content, style, color, inside, |line, _| {
                 line.selectable(false)
             })
         };

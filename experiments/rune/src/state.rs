@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
-use rune::{Pixels, Tx, WakeKey, Waker};
+use chrono_tz::Tz;
+use rune::{Pixels, TextSubstitutions, Tx, WakeKey, Waker};
 use serde::de::DeserializeOwned;
 
 use crate::actions::Waiting;
@@ -26,6 +27,7 @@ use crate::menu::{Act, Menu};
 use crate::model::{Accounts, AskedBlocks, Event, Events, Feed, SyncState, SyncStatus, Update};
 use crate::more::More;
 use crate::moving::Moving;
+use crate::number::Numbers;
 use crate::pickers::Picker;
 use crate::prefs::{Animations, Appearance, Feel, Prefs, Side};
 use crate::settings_view::{CommandLine, GoogleClient};
@@ -113,8 +115,9 @@ pub struct State {
     pub now: NaiveDateTime,
     /// The time the sky shows. It moves on every five minutes.
     pub sky_at: NaiveDateTime,
+    zone: Option<Tz>,
     /// A clock that stands still, for the pictures and the tests.
-    still: bool,
+    pub still: bool,
     /// The month in the sidebar, once the user left the one of the calendar.
     pub month: Option<NaiveDate>,
     pub people: People,
@@ -136,6 +139,9 @@ pub struct State {
     pub focus: Option<String>,
     /// The part of a date or a time that has the keys.
     pub spot: Option<Spot>,
+    pub numbers: Numbers,
+    /// What the menu Edit ▸ Substitutions has on.
+    pub substitutions: TextSubstitutions,
     /// The version that runs, such as "0.5.1".
     pub version: String,
     pub command_line: Option<CommandLine>,
@@ -200,6 +206,7 @@ impl State {
             update: None,
             now,
             sky_at: now,
+            zone: dates::local_zone(),
             still: still.is_some(),
             month: None,
             people: People::default(),
@@ -215,6 +222,8 @@ impl State {
             picker: None,
             focus: None,
             spot: None,
+            numbers: Numbers::default(),
+            substitutions: TextSubstitutions::NONE,
             version: String::new(),
             command_line: None,
             google_client: None,
@@ -544,6 +553,7 @@ impl State {
         let mut theme = Theme::new(self.prefs.settings.theme, dark);
         theme.pace = self.pace();
         theme.caret = self.still.then_some(rune::Color::TRANSPARENT);
+        theme.substitutions = self.substitutions;
         theme
     }
 
@@ -790,6 +800,35 @@ impl State {
                 .any(|choice| choice.id != event.source_id)
     }
 
+    /// macOS has changed the time zone. The view stays where it is, or on today if that was in it.
+    pub fn zone_changed(&mut self, tx: &mut Tx) {
+        // chrono looks for another zone once a second at most.
+        self.after(1100, "zone", Self::take_zone, tx);
+    }
+
+    fn take_zone(&mut self, tx: &mut Tx) {
+        let zone = dates::local_zone();
+        let Some(from) = std::mem::replace(&mut self.zone, zone).filter(|from| Some(*from) != zone)
+        else {
+            return;
+        };
+        let (first, after) = self.grid.in_view();
+        let on_today = (first..after).contains(&self.now.date());
+        self.now = Local::now().naive_local();
+        self.sky_at = self.now;
+        let use_24_hour = self.prefs.settings.use_24_hour;
+        for ask in &mut self.asks {
+            if let Ask::Event(draft) = ask {
+                draft.leave_zone(from, use_24_hour);
+            }
+        }
+        if on_today {
+            self.go_today(tx);
+        }
+        self.redraw();
+        self.load_events();
+    }
+
     /// Takes in what came from other threads, and the time. True when the window has to be drawn again.
     pub fn poll(&mut self, tx: &mut Tx) -> bool {
         let changes = self.inbox.take();
@@ -820,7 +859,7 @@ impl State {
             let left = 60 - u64::from(now.second() % 60);
             tx.wake_after_key(MINUTE, Duration::from_secs(left));
         }
-        changed |= self.rest(tx) | self.glide(tx);
+        changed |= self.rest(tx) | self.glide(tx) | self.count(tx);
         self.fit(tx);
         changed
     }

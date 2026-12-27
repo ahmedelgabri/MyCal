@@ -1,6 +1,7 @@
 //! The event form: what it holds, and what it says as the backend takes it. As `src/renderer/editing.ts`.
 
-use chrono::{Datelike, NaiveDate, NaiveDateTime, NaiveTime};
+use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+use chrono_tz::Tz;
 use rune::TextEdit;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -325,8 +326,8 @@ pub struct Form {
     pub rooms: Vec<RoomRef>,
     /// The last whole date that the start had: the choices of a monthly repeat are about it.
     first: NaiveDate,
-    /// The instants of the event as it was opened. The clock can show one time twice, in autumn, so they
-    /// are kept as long as the user leaves the times as they are.
+    /// The instants of the event as it was opened, or as another time zone found it. The clock can show one
+    /// time twice, in autumn, so they are kept as long as the user leaves the times as they are.
     opened: Option<(Times, String, String)>,
 }
 
@@ -538,8 +539,34 @@ impl Form {
         self.all_day && !self.kind.declines()
     }
 
+    /// The Mac is in another time zone now. The event stays at its instants, which have other times here.
+    pub fn leave_zone(&mut self, from: Tz, use_24_hour: bool) {
+        if self.takes_whole_days() {
+            return;
+        }
+        let Ok((start, end)) = self.span_by(|at| dates::instant_in(&from, at)) else {
+            return;
+        };
+        let (Some(from), Some(to)) = (dates::local(&start), dates::local(&end)) else {
+            return;
+        };
+        self.start_date = Moment::date(Some(from.date()), Order::here());
+        self.start_time = Moment::time(from.time(), use_24_hour);
+        self.end_date = Moment::date(Some(to.date()), Order::here());
+        self.end_time = Moment::time(to.time(), use_24_hour);
+        self.first = from.date();
+        self.opened = Some((self.times(), start, end));
+    }
+
     /// When the event is, as the backend takes it, or what is wrong with it.
     pub fn span(&self) -> Result<(String, String), String> {
+        self.span_by(dates::instant)
+    }
+
+    fn span_by(
+        &self,
+        instant: impl Fn(NaiveDateTime) -> DateTime<Utc>,
+    ) -> Result<(String, String), String> {
         let (start, end) = (self.start_date.day(), self.end_date.day());
         if self.takes_whole_days() {
             let (Some(start), Some(end)) = (start, end) else {
@@ -557,10 +584,11 @@ impl Form {
         else {
             return Err("Enter both dates and times.".into());
         };
-        if dates::instant(end) <= dates::instant(start) {
+        let (start, end) = (instant(start), instant(end));
+        if end <= start {
             return Err("The event must end after it starts.".into());
         }
-        Ok((dates::wire(start), dates::wire(end)))
+        Ok((dates::wired(start), dates::wired(end)))
     }
 
     /// What the Repeat fields say: `None` leaves the rule as it is.
@@ -703,6 +731,23 @@ mod tests {
         }
         .at(at("2026-12-30T10:00:00"), at("2026-12-30T11:00:00"), false);
         Form::new(&fields, &Repeats::Never, true)
+    }
+
+    #[test]
+    fn another_time_zone_moves_the_times_and_not_the_event() {
+        // What the user typed on a clock in Tokyo, on a Mac that is somewhere else now.
+        let mut form = form();
+        form.end_time = Moment::time("12:30:00".parse().unwrap(), true);
+        form.leave_zone(chrono_tz::Asia::Tokyo, true);
+        let span = |form: &Form| form.span().unwrap();
+        let there = ("2026-12-30T01:00:00.000Z", "2026-12-30T03:30:00.000Z");
+        assert_eq!(span(&form), (there.0.into(), there.1.into()));
+        let here = dates::local(there.0).unwrap();
+        assert_eq!(form.start_date.day(), Some(here.date()));
+        assert_eq!(form.start_time.clock(), Some(here.time()));
+        // The user goes on from there.
+        form.opened = None;
+        assert_eq!(span(&form), (there.0.into(), there.1.into()));
     }
 
     #[test]

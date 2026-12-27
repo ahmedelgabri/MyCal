@@ -1,6 +1,6 @@
 //! The app's own items in the menu bar and in the Dock. Rune adds the standard ones, such as Copy and Hide.
 
-use rune::{MenuItem, Shortcut, Tx};
+use rune::{MenuItem, Shortcut, TextSubstitutions, Tx};
 use serde_json::Value;
 
 use crate::keys::{Action, SHORTCUTS};
@@ -35,6 +35,19 @@ fn plain(id: &str, title: &str, does: fn(&mut State, &mut Tx)) -> Item {
     MenuItem::new(title, does).id(id)
 }
 
+/// A key that is written here, and so is one.
+fn own(key: &str) -> Shortcut {
+    key.parse().expect("a key")
+}
+
+/// An item that macOS does for the view with the focus.
+fn native(title: &str, what: &'static str) -> Item {
+    MenuItem::with_action(title, move |_: &mut State, tx: &mut Tx| {
+        let selection = tx.text_selection().map_or("", |selection| &selection.text);
+        mycal::native::edit(what, selection);
+    })
+}
+
 fn tell(event: &'static str) -> impl Fn(&mut State, &mut Tx) {
     move |s, _| {
         if let Some(host) = &s.host {
@@ -43,8 +56,27 @@ fn tell(event: &'static str) -> impl Fn(&mut State, &mut Tx) {
     }
 }
 
+/// What macOS changes in text that is typed, after the ones in `flipped` are switched.
+pub fn substitutions(flipped: [bool; 3]) -> TextSubstitutions {
+    let [quotes, dashes, replacement] = mycal::native::substitutions(flipped);
+    TextSubstitutions::NONE
+        .with_smart_quotes(quotes)
+        .with_smart_dashes(dashes)
+        .with_text_replacement(replacement)
+}
+
+fn substitution(title: &str, on: bool, at: usize) -> Item {
+    let flip = move |s: &mut State, _: &mut Tx| {
+        s.substitutions = substitutions(std::array::from_fn(|one| one == at));
+        if let Some(host) = &s.host {
+            host.substitutions(s.substitutions);
+        }
+    };
+    MenuItem::with_action(title, flip).checked(on)
+}
+
 /// `keys` has the user's keys by the item's id.
-pub fn items(keys: &Value) -> Vec<Item> {
+pub fn items(keys: &Value, on: TextSubstitutions) -> Vec<Item> {
     let quit = |s: &mut State, _: &mut Tx| {
         if let Some(host) = &s.host {
             host.quit();
@@ -66,16 +98,35 @@ pub fn items(keys: &Value) -> Vec<Item> {
             host.to_menu_bar();
         }
     };
+    let edit = |item: Item| item.menu("Edit");
+    let paste = native("Paste and Match Style", "paste").key_equivalent(own("cmd+alt+shift+v"));
+    let speech = [
+        native("Start Speaking", "speak"),
+        native("Stop Speaking", "hush"),
+    ];
+    let substitutions = [
+        native("Show Substitutions", "substitutions"),
+        MenuItem::separator(),
+        substitution("Smart Quotes", on.smart_quotes, 0),
+        substitution("Smart Dashes", on.smart_dashes, 1),
+        substitution("Text Replacement", on.text_replacement, 2),
+    ];
     let close = plain("to-menu-bar", "Close to Menu Bar", to_menu_bar);
     let view = |item: Item| item.menu("View");
     vec![
         plain("check-for-updates", "Check for Updates…", check),
         MenuItem::separator(),
         item("settings", "Settings…", keys, Action::Settings),
+        MenuItem::separator().after("unhideAllApplications:"),
         close
             .after("unhideAllApplications:")
-            .key_equivalent("cmd+q".parse().expect("a key")),
+            .key_equivalent(own("cmd+q")),
         plain("import", "Import…", import).menu("File"),
+        edit(paste.after("paste:")),
+        edit(native("Delete", "delete").after("paste:")),
+        edit(MenuItem::separator().after("selectAll:")),
+        edit(MenuItem::submenu("Substitutions", substitutions).after("selectAll:")),
+        edit(MenuItem::submenu("Speech", speech).after("selectAll:")),
         view(item(
             "command-menu",
             "Command Menu…",
@@ -94,6 +145,8 @@ pub fn items(keys: &Value) -> Vec<Item> {
         view(item("zoom-in", "Zoom In", keys, Action::ZoomIn)),
         view(item("zoom-out", "Zoom Out", keys, Action::ZoomOut)),
         view(item("zoom-reset", "Actual Size", keys, Action::ZoomReset)),
+        view(MenuItem::separator()),
+        view(native("Toggle Full Screen", "full screen").key_equivalent(own("cmd+ctrl+f"))),
         MenuItem::with_action("Copy Debug Info", tell("debug"))
             .id("copy-debug-info")
             .menu("Help"),
@@ -115,7 +168,7 @@ mod tests {
     #[test]
     fn the_menu_has_the_keys_of_the_user() {
         let shown = |keys: Value, id: &str| {
-            let items = items(&keys);
+            let items = items(&keys, TextSubstitutions::NONE);
             let item = items.iter().find(|item| item.item_id() == id);
             let key = item.expect("the item").key_equivalent_shortcut();
             key.map(ToString::to_string)

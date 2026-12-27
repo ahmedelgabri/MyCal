@@ -123,7 +123,7 @@ pub fn fields(s: &State, t: &Theme, form: &ICloud, width: f32) -> El {
     let error = form
         .error
         .as_ref()
-        .map(|message| flow(message, style, t.text, width, |line, _| line).role("alert"));
+        .map(|message| flow(t, message, style, t.text, width, |line, _| line).role("alert"));
     col()
         .w(width)
         .gap(12.0)

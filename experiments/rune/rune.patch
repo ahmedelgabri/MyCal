@@ -1,3 +1,33 @@
+diff --git a/crates/rune-edit/src/substitutions.rs b/crates/rune-edit/src/substitutions.rs
+index db0be8f..d7d1a82 100644
+--- a/crates/rune-edit/src/substitutions.rs
++++ b/crates/rune-edit/src/substitutions.rs
+@@ -6,7 +6,6 @@ use rune_text_types::segmenter::{GeneralCategory, general_category};
+ 
+ use super::*;
+ 
+-const EN_DASH: &str = "\u{2013}";
+ const EM_DASH: &str = "\u{2014}";
+ 
+ /// Typographic quote strings used by Smart Quotes substitution (`“`/`”` and `‘`/`’` by default).
+@@ -184,15 +183,8 @@ pub(crate) fn is_opening_quote_context(before: &str) -> bool {
+ /// Checks whether a newly typed `-` at `insert_start..insert_start + 1` completes a Smart Dash
+ /// (`--` -> `–`, `–-` / `---` -> `—`), returning `(replace_start, replacement)`.
+ pub(crate) fn smart_dash_match(before: &str, insert_start: usize) -> Option<(usize, &'static str)> {
+-    if before.ends_with(EN_DASH) {
+-        Some((insert_start - EN_DASH.len(), EM_DASH))
+-    } else if before.ends_with("--") {
+-        Some((insert_start - 2, EM_DASH))
+-    } else if before.ends_with('-') {
+-        Some((insert_start - 1, EN_DASH))
+-    } else {
+-        None
+-    }
++    // As AppKit's checker, which Chromium asks.
++    before.ends_with('-').then(|| (insert_start - 1, EM_DASH))
+ }
+ 
+ /// Whether `ch` (a base scalar after stripping trailing combining marks) can end a sentence and
 diff --git a/crates/rune-el/src/el/motion.rs b/crates/rune-el/src/el/motion.rs
 index aaf4da2..2081add 100644
 --- a/crates/rune-el/src/el/motion.rs
@@ -11,6 +41,19 @@ index aaf4da2..2081add 100644
          /// (a spring, a timed [`Curve::tween`](crate::Curve::tween), or [`Anim::INSTANT`]).
          ///
          /// Not inherited: descendants keep the commit's [`Tx::motion`](crate::Tx::motion) /
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
+index bd995e2..92a31b5 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/content/text/field.rs
+@@ -167,7 +167,7 @@ impl PaintContentTextFieldCoreExt for RuntimeCore {
+         let n = self.tree.node(i);
+         let inp = n.input.as_ref()?;
+         let e = &inp.edit;
+-        if !inp.spellcheck || e.is_secure() || self.tree.node_is_secure(i) || read_only || e.preedit().is_some() || departing { return None; }
++        if !inp.spellcheck || e.is_secure() || self.tree.node_is_secure(i) || read_only || e.preedit().is_some() || departing || (inp.single_line && !e.focused) { return None; }
+         // Windows, Linux and the web check word by word, so the paragraphs shown are
+         // checked alone: a 20,000-line draft hashes and walks only what's on screen.
+         // macOS finds each text's language from the whole of it.
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs b/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
 index e2c68d9..630e119 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/content/text/mod.rs
@@ -24,6 +67,42 @@ index e2c68d9..630e119 100644
                  [zr[0] + exact_off[0], zr[1] + exact_off[1], zr[2] + exact_off[0], zr[3] + exact_off[1]]
              } else {
                  zr
+diff --git a/crates/rune-runtime-paint/src/runtime/paint/helpers.rs b/crates/rune-runtime-paint/src/runtime/paint/helpers.rs
+index d811194..144c704 100644
+--- a/crates/rune-runtime-paint/src/runtime/paint/helpers.rs
++++ b/crates/rune-runtime-paint/src/runtime/paint/helpers.rs
+@@ -400,7 +400,7 @@ impl PaintHelpersCoreExt for RuntimeCore {
+ }
+ 
+ /// The spelling marker from device x `x0` to `x1`, its top at `y`, `k` device px a point: on
+-/// macOS 3 pt dots every 4 pt, elsewhere Chromium's 1 pt line waving 2 pt down and back every 6 pt.
++/// macOS dots, elsewhere Chromium's 1 pt line waving 2 pt down and back every 6 pt.
+ /// Emits a single analytic SDF `KIND_DASHED` quad per word segment.
+ #[allow(clippy::too_many_arguments)]
+ #[doc(hidden)] pub fn push_spelling_marker(out: &mut Vec<Instance>, x0: f32, x1: f32, y: f32, k: f32, color: [f32; 4], clip: [f32; 4], fade: [f32; 4]) {
+@@ -408,12 +408,16 @@ impl PaintHelpersCoreExt for RuntimeCore {
+         return;
+     }
+     if cfg!(target_os = "macos") {
+-        let (d, step) = (3.0 * k, 4.0 * k);
+-        let count = ((x1 - x0 - d) / step).floor().max(0.0) as usize + 1;
+-        let span = (count - 1) as f32 * step + d;
+-        let x = x0 + ((x1 - x0) - span) * 0.5;
+-        let pat = crate::text::DecoPattern { mode: crate::text::DecoPattern::DOTTED, thickness: d, period: step, aux: 0.0, phase: (step - d) * 0.5 };
+-        out.push(deco_line_inst([x, y, span, d], color, pat, clip, fade));
++        // Chromium's dotted line: dots of 2 pt, as near to 2 pt apart as lets the last one end with the
++        // word (`StyledStrokeData::SelectBestDashGap`).
++        let (x, d) = (x0.floor(), 2.0 * k);
++        let len = x1.floor() - x;
++        let fewer = ((len + d) / (2.0 * d)).floor().max(1.0);
++        let gap = |dots: f32| (len - dots * d) / (dots - 1.0).max(1.0);
++        let (wide, narrow) = (gap(fewer), gap(fewer + 1.0));
++        let gap = if narrow <= 0.0 || (wide - d).abs() < (narrow - d).abs() { wide } else { narrow };
++        let pat = crate::text::DecoPattern { mode: crate::text::DecoPattern::DOTTED, thickness: d * 0.9, period: d + gap, aux: 0.0, phase: gap * 0.5 };
++        out.push(deco_line_inst([x, y, len, d], color.map(|part| part * 0.75), pat, clip, fade));
+         return;
+     }
+     let t = k.max(1.0).round();
 diff --git a/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs b/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs
 index fa42b15..c3577b9 100644
 --- a/crates/rune-runtime-paint/src/runtime/paint/quads/packed.rs
@@ -65,6 +144,72 @@ index 329dbd9..c8b2f90 100644
      instant: bool,
  ) {
      if !instant && from == Some(to) {
+diff --git a/crates/rune-runtime/src/runtime/selection/positioned.rs b/crates/rune-runtime/src/runtime/selection/positioned.rs
+index e167c83..c8afc8c 100644
+--- a/crates/rune-runtime/src/runtime/selection/positioned.rs
++++ b/crates/rune-runtime/src/runtime/selection/positioned.rs
+@@ -249,7 +249,7 @@ impl RuntimeCore {
+         if let Some((a, end)) = range_in(sel_ranges, i) {
+             let (highlight, _) = spec.cold.selection_style.map_or((spec.cold.selection, None), |st| st.pick(focused));
+             let fill = premul(highlight, b.o, srgb);
+-            let radius = 2.0 * s * tk;
++            let radius = 0.0;
+             let (instances, sel_rects) = (&mut self.instances, &mut self.paint.selection_rect_indices);
+             pt.for_each_range_box(a, end, |r| {
+                 let mut pr = tf.pixel_rect(r);
+diff --git a/crates/rune-runtime/src/runtime/selection/selectable/runs.rs b/crates/rune-runtime/src/runtime/selection/selectable/runs.rs
+index c0d059a..f525518 100644
+--- a/crates/rune-runtime/src/runtime/selection/selectable/runs.rs
++++ b/crates/rune-runtime/src/runtime/selection/selectable/runs.rs
+@@ -89,7 +89,7 @@ fn clamp_vertical_overlap_excluding(
+         if !super::super::visibility::rect_in_clip(rect, clip) { continue; }
+         clamp_vertical_overlap(out, sel_rects, &mut rect, fill, clip);
+         if rect[3] <= 0.0 { continue; }
+-        let radius = 2.0 * s * k;
++        let radius = 0.0;
+         extend_run(out, sel_rects, rect, fill, radius, clip, fade, 40.0 * s * k, join_from);
+     }
+ }
+@@ -116,7 +116,7 @@ fn clamp_vertical_overlap_excluding(
+         clamp_vertical_overlap(out, sel_rects, &mut rect, fill, clip);
+         if rect[3] <= 0.0 { continue; }
+         let idx = out.len();
+-        out.push(rect_inst(rect, fill, 2.0 * s * k, clip, fade));
++        out.push(rect_inst(rect, fill, 0.0, clip, fade));
+         sel_rects.push(idx);
+     }
+ }
+diff --git a/crates/rune-shell/src/native_menu/default_macos.rs b/crates/rune-shell/src/native_menu/default_macos.rs
+index 8251480..e29dcb4 100644
+--- a/crates/rune-shell/src/native_menu/default_macos.rs
++++ b/crates/rune-shell/src/native_menu/default_macos.rs
+@@ -128,10 +128,10 @@ fn add_app_items(app: &NSApplication, menu: &NSMenu) {
+         item("", Some(sel!(orderFrontStandardAboutPanel:)), ""),
+         sep1,
+         services_item,
++        sep2,
+         item("", Some(sel!(hide:)), "h"),
+         hide_others,
+         item("", Some(sel!(unhideAllApplications:)), ""),
+-        sep2,
+         // Added without "q" so promoting an accessory app never disturbs an existing custom
+         // ⌘Q item; `sync_standard` assigns "q" when no other item claims ⌘Q.
+         item("", Some(sel!(terminate:)), ""),
+diff --git a/crates/rune-shell/src/native_menu/key_equivalent.rs b/crates/rune-shell/src/native_menu/key_equivalent.rs
+index 23dfa80..3b8a65b 100644
+--- a/crates/rune-shell/src/native_menu/key_equivalent.rs
++++ b/crates/rune-shell/src/native_menu/key_equivalent.rs
+@@ -38,7 +38,9 @@ impl KeyEquivalent {
+         // A letter, digit or symbol: its menu keycap ("B", "="), lowercased.
+         let key = char::from_u32(scalar).filter(|_| scalar != 0).map_or_else(
+             || shortcut.menu_keycaps().pop().unwrap_or_default().to_lowercase(), String::from);
+-        let mods = shortcut.modifiers();
++        let mut mods = shortcut.modifiers();
++        // As Electron: ⌘+, not ⇧⌘=.
++        let key = if mods.shift && key == "=" { mods.shift = false; "+".into() } else { key };
+         let mask = [(mods.ctrl, CONTROL), (mods.alt, OPTION), (mods.shift, SHIFT), (mods.logo, COMMAND)]
+             .into_iter().filter(|(on, _)| *on).fold(0, |mask, (_, bit)| mask | bit);
+         Self { key, mask }
 diff --git a/crates/rune-text-raster/src/atlas/place.rs b/crates/rune-text-raster/src/atlas/place.rs
 index b0dab41..22bf2e8 100644
 --- a/crates/rune-text-raster/src/atlas/place.rs

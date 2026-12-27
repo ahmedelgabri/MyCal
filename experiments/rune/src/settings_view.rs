@@ -505,7 +505,8 @@ fn sections(s: &State, t: &Theme, open: Section, height: f32) -> El {
         .font(t.font(11.5, 400.0))
         .color(t.text_2)
         .nowrap()
-        .selectable(true);
+        .selectable(true)
+        .selection_style(t.selection);
     let tabs = col()
         .key("settings-tabs")
         .role("tablist")
@@ -941,7 +942,7 @@ fn command_line(t: &Theme, opened: &Opened, found: &CommandLine, width: f32) -> 
         let hint = match (&opened.failure, found.state) {
             (Some(failure), _) => {
                 let style = t.lined(12.0, 400.0, 16.0);
-                flow(failure, style, t.bad, room, |line, _| line)
+                flow(t, failure, style, t.bad, room, |line, _| line)
             }
             (None, Installed::None) => {
                 let about = format!(

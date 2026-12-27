@@ -259,8 +259,8 @@ fn span(t: &Theme, event: &FileEvent, series: &Series, width: f32) -> El {
 }
 
 /// The first lines of a text, with "…" after the last one that shows when there are more.
-fn clamped(content: &str, style: TextStyle, color: Color, width: f32) -> El {
-    let shown = |content: &str| flow(content, style, color, width, |line, _| line);
+fn clamped(t: &Theme, content: &str, style: TextStyle, color: Color, width: f32) -> El {
+    let shown = |content: &str| flow(t, content, style, color, width, |line, _| line);
     let lines = rune::text::measure_lines_with(
         content,
         style,
@@ -284,11 +284,12 @@ fn clamped(content: &str, style: TextStyle, color: Color, width: f32) -> El {
 fn card(s: &State, t: &Theme, event: &FileEvent, color: Color, width: f32) -> El {
     let inside = width - 16.0;
     let style = t.font(t.control_text, 400.0);
-    let line = |content: &str, color| flow(content, style, color, inside, |line, _| line);
+    let line = |content: &str, color| flow(t, content, style, color, inside, |line, _| line);
     let use_24_hour = s.prefs.settings.use_24_hour;
     let when = dates::local(&event.start).zip(dates::local(&event.end));
     let when = when.map(|(start, end)| dates::event_time(start, end, event.all_day, use_24_hour));
     let title = flow(
+        t,
         &event.title,
         t.lined(16.0, 500.0, 24.0),
         t.text,
@@ -322,7 +323,7 @@ fn card(s: &State, t: &Theme, event: &FileEvent, color: Color, width: f32) -> El
         .child(head)
         .children(series)
         .children(place.map(|place| line(place, t.text)))
-        .children(about.map(|about| clamped(about, style, t.text_2, inside)))
+        .children(about.map(|about| clamped(t, about, style, t.text_2, inside)))
         .children((!people.is_empty()).then(|| line(&people.join(" · "), t.text_2)));
     row()
         .w(width)
@@ -335,7 +336,7 @@ fn card(s: &State, t: &Theme, event: &FileEvent, color: Color, width: f32) -> El
 fn line(s: &State, t: &Theme, event: &FileEvent, there: bool, width: f32) -> El {
     let style = t.font(t.control_text, 400.0);
     let cell = |content: &str, color, width| {
-        let words = flow(content, style, color, width, |line, _| line);
+        let words = flow(t, content, style, color, width, |line, _| line);
         el().w(width).child(words)
     };
     let when = dates::local(&event.start).zip(dates::local(&event.end));
@@ -417,7 +418,7 @@ pub fn view(s: &State, t: &Theme, import: &Import, key: &str) -> Vec<El> {
     };
     let width = sheet.width.min(s.window.0 - 32.0) - 32.0;
     let style = t.font(t.control_text, 400.0);
-    let paragraph = |content: &str, color| flow(content, style, color, width, |line, _| line);
+    let paragraph = |content: &str, color| flow(t, content, style, color, width, |line, _| line);
     let calendars: Vec<_> = s.sources.writable().collect();
     let at = calendars
         .iter()
@@ -433,7 +434,7 @@ pub fn view(s: &State, t: &Theme, import: &Import, key: &str) -> Vec<El> {
         let starts =
             starts.map(|(first, last)| days(day_of(&first.shown.start), day_of(&last.shown.start)));
         let about = format!("{} events · {}", events.len(), starts.unwrap_or_default());
-        let name = flow(&import.file.name, bold, t.text, width, |line, _| line);
+        let name = flow(t, &import.file.name, bold, t.text, width, |line, _| line);
         content.push(col().child(name).child(paragraph(&about, t.text_2)));
         content.push(list(s, t, import, &there, width));
     }

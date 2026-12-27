@@ -42,6 +42,7 @@ mod moment;
 mod month;
 mod more;
 mod moving;
+mod number;
 mod outside;
 mod palette;
 mod pickers;

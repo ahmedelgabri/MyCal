@@ -163,6 +163,7 @@ pub fn view(s: &State, t: &Theme, form: &GoogleForm, key: &str) -> Vec<El> {
         &form.id,
         "…apps.googleusercontent.com",
     )
+    .spellcheck(false)
     .on_edit_opt(|s: &mut State| self::form(s).map(|form| &mut form.id));
     let secret = line(
         "google-secret",

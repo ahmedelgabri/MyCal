@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use chrono_tz::Tz;
 use rune::{Cursor, El, Icon, Key, KeyEvent, TextEdit, Tx, col, el, icon, row, text};
 use serde::Deserialize;
 use serde_json::json;
@@ -21,6 +22,7 @@ use crate::language;
 use crate::list::{Entry, Select, select};
 use crate::model::{Contact, Event, Location, Place, is_google, is_icloud};
 use crate::moment::Moment;
+use crate::number;
 use crate::search::{self, Hit, line_height, small};
 use crate::sources::{Choice, by_account};
 use crate::state::State;
@@ -35,6 +37,7 @@ const LEAD: f32 = 32.0;
 const NAMED: f32 = 58.0;
 
 const LOCATION: &str = "form-location";
+pub const DESCRIPTION: &str = "form-description";
 const GUEST: &str = "form-guest";
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -149,9 +152,18 @@ pub struct Draft {
     /// The location before the user typed to find a room, which must not replace it.
     location: String,
     save: Save,
+    /// The description had the caret. Chromium checks its spelling only from then on.
+    pub described: bool,
 }
 
 impl Draft {
+    /// The Mac is in another time zone now.
+    pub fn leave_zone(&mut self, from: Tz, use_24_hour: bool) {
+        for form in [&mut self.form, &mut self.opened] {
+            form.leave_zone(from, use_24_hour);
+        }
+    }
+
     /// Whether the user changed something in the form.
     pub fn dirty(&self) -> bool {
         self.meet.is_some() || self.source != self.first || self.form.at_rest() != self.opened
@@ -279,7 +291,7 @@ impl State {
     }
 }
 
-fn draft(s: &mut State) -> Option<&mut Draft> {
+pub fn draft(s: &mut State) -> Option<&mut Draft> {
     match s.asks.last_mut() {
         Some(Ask::Event(draft)) => Some(draft),
         _ => None,
@@ -339,6 +351,7 @@ impl State {
             wrong: Wrong::default(),
             search: Search::default(),
             save: Rc::new(save),
+            described: false,
         })));
     }
 
@@ -772,7 +785,7 @@ fn pick<V: Copy + PartialEq + 'static, L: AsRef<str>>(
 }
 
 /// A plain text field of the form.
-fn typed(
+pub fn typed(
     s: &State,
     t: &Theme,
     (key, name, hint): (&str, &str, &str),
@@ -807,10 +820,10 @@ fn repeats(s: &State, t: &Theme, draft: &Draft, width: f32) -> Vec<El> {
         return lines;
     }
     let width = width + LEAD - NAMED;
-    let every = typed(
+    let every = number::field(
         s,
         t,
-        ("form-every", "Repeat every", ""),
+        ("form-every", "Repeat every"),
         draft,
         |form| &mut form.every,
         |form| &form.every,
@@ -860,10 +873,10 @@ fn repeats(s: &State, t: &Theme, draft: &Draft, width: f32) -> Vec<El> {
         ends = ends.child(moment(s, t, draft, When::Until, width - 8.0 - list));
     }
     if form.ends == Ends::Count {
-        let count = typed(
+        let count = number::field(
             s,
             t,
-            ("form-count", "Number of times", ""),
+            ("form-count", "Number of times"),
             draft,
             |form| &mut form.count,
             |form| &form.count,
@@ -873,9 +886,14 @@ fn repeats(s: &State, t: &Theme, draft: &Draft, width: f32) -> Vec<El> {
     lines.push(named(t, "Ends", ends));
     if let Ok(Some(Some(rule))) = form.rule() {
         let style = t.font(t.control_text, 400.0);
-        let sentence = flow(&rule.sentence(), style, t.text, width + NAMED, |line, _| {
-            line
-        });
+        let sentence = flow(
+            t,
+            &rule.sentence(),
+            style,
+            t.text,
+            width + NAMED,
+            |line, _| line,
+        );
         lines.push(sentence);
     }
     lines
@@ -1181,12 +1199,13 @@ fn shown_as(s: &State, t: &Theme, draft: &Draft, width: f32) -> Vec<El> {
         let area = kit::text_area(
             t,
             s,
-            "form-description",
+            DESCRIPTION,
             "Description",
             &draft.form.description,
             "Add description",
         );
         let area = area
+            .spellcheck(draft.described)
             .on_edit_opt(|s: &mut State| self::draft(s).map(|draft| &mut draft.form.description));
         lines.push(lined(t, "Description", Some(&icons::LINES), width, area));
     }
@@ -1217,6 +1236,12 @@ fn title(t: &Theme, draft: &Draft, width: f32) -> El {
 }
 
 pub fn view(s: &State, t: &Theme, draft: &Draft, key: &str) -> Vec<El> {
+    if s.still {
+        // macOS answers later than a picture of `compare` is drawn, unless it is asked to answer at once.
+        for edit in [&draft.form.title, &draft.form.description] {
+            rune::spell::misspelled(&edit.text, None);
+        }
+    }
     let sheet = Sheet {
         titled: false,
         keeps: true,

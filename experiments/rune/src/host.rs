@@ -12,7 +12,10 @@ use anyhow::Context;
 use futures_util::future::BoxFuture;
 use mycal::backend::{Backend, Host};
 use mycal::launch::Launch;
-use rune::{App, AppHandle, ColorScheme, Label, QuitCleanup, Titlebar, Tx, WindowPlacement};
+use rune::{
+    App, AppHandle, ColorScheme, Label, QuitCleanup, TextSubstitutions, Titlebar, Tx,
+    WindowPlacement,
+};
 use serde_json::{Value, json};
 use tokio::runtime::{Handle, Runtime};
 use tokio::task::JoinHandle;
@@ -30,9 +33,19 @@ const LAST_CHANGES: Duration = Duration::from_secs(5);
 struct Desktop {
     window: AppHandle<State>,
     focused: Arc<AtomicBool>,
+    /// What the menu bar was made with: the user's keys, and what is on.
+    menu: Mutex<(Value, TextSubstitutions)>,
 }
 
 impl Desktop {
+    fn change_menu(&self, change: impl FnOnce(&mut (Value, TextSubstitutions))) {
+        let mut menu = self.menu.lock().unwrap_or_else(PoisonError::into_inner);
+        change(&mut menu);
+        if let Err(error) = self.window.set_menu(app_menu::items(&menu.0, menu.1)) {
+            eprintln!("Menu: {error}");
+        }
+    }
+
     /// Does something with macOS, which wants it on the main thread.
     fn on_main(&self, act: impl FnOnce() + Send + 'static) {
         self.window.update_if(move |_, _| {
@@ -68,9 +81,7 @@ impl Host for Desktop {
                     _ => ColorScheme::System,
                 }),
             "menu" => {
-                if let Err(error) = self.window.set_menu(app_menu::items(&message["value"])) {
-                    eprintln!("Menu: {error}");
-                }
+                self.change_menu(|(keys, _)| *keys = message["value"].clone());
             }
             // A build that is not installed must not start at login.
             "login" if cfg!(debug_assertions) => {}
@@ -160,6 +171,10 @@ impl Service {
         } else {
             self.desktop.show();
         }
+    }
+
+    pub fn substitutions(&self, on: TextSubstitutions) {
+        self.desktop.change_menu(|(_, shown)| *shown = on);
     }
 
     pub fn show(&self) {
@@ -254,9 +269,11 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
         .enable_all()
         .build()?;
     let focused = Arc::new(AtomicBool::new(false));
+    let substitutions = app_menu::substitutions([false; 3]);
     let desktop = Arc::new(Desktop {
         window: app.handle(),
         focused: Arc::clone(&focused),
+        menu: Mutex::new((Value::Null, substitutions)),
     });
     let host: Arc<dyn Host> = Arc::clone(&desktop) as _;
     // The benchmark has a profile whose accounts are on a server of its own.
@@ -283,7 +300,12 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
         match mycal::text(&message, "event") {
             "show" => service.show(),
             "quit" => service.quit(),
-            _ => service.event(message),
+            event => {
+                if event == "zone" {
+                    service.desktop.window.update(State::zone_changed);
+                }
+                service.event(message);
+            }
         }
     });
     service.backend.start(Launch::default());
@@ -296,7 +318,7 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
     // Only opening the window takes the focus: MyCal can start in the menu bar. The window of the
     // benchmark comes to the front, because a covered window draws nothing.
     let app = if testing { app } else { app.open_inactive() };
-    let app = app_menu::items(&Value::Null)
+    let app = app_menu::items(&Value::Null, substitutions)
         .into_iter()
         .fold(app, App::menu_item);
     rune::set_labels(|label| matches!(label, Label::Quit(_)).then(|| app_menu::QUIT.into()));
@@ -305,6 +327,7 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
         .init(move || {
             let inbox = Arc::clone(&service.inbox);
             let mut state = State::new(Rc::new(Arc::clone(&service)), inbox, prefs, None);
+            state.substitutions = substitutions;
             state.host = Some(service);
             state
         })

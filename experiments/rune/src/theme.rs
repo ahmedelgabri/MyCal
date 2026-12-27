@@ -2,7 +2,7 @@
 //! `themes.css`.
 
 use rune::tok::{Family, TextStyle};
-use rune::{Color, OpticalSize, Shadow};
+use rune::{Color, OpticalSize, SelectionStyle, Shadow, TextSubstitutions};
 use rune::{Curve, Easing};
 
 use crate::prefs::ThemeName;
@@ -63,6 +63,9 @@ pub struct Theme {
     pub own_field: f32,
     /// The caret of a field. The pictures of `compare` have none: it would come and go in them.
     pub caret: Option<Color>,
+    pub selection: SelectionStyle,
+    /// What a field changes in the text that is typed.
+    pub substitutions: TextSubstitutions,
     pub r_s: f32,
     pub r_m: f32,
     pub r_l: f32,
@@ -126,6 +129,31 @@ pub fn blend(under: Color, over: Color, share: f32) -> Color {
     });
     let [r, g, b] = mixed;
     Color::srgb(r << 16 | g << 8 | b).alpha(alpha)
+}
+
+/// How Chromium shows selected text: in the color of the system, but thin enough that a color under it
+/// can be seen. On a light ground it is made so that it looks the same over white.
+fn selection(of_the_system: Color, dark: bool) -> SelectionStyle {
+    // Rune has no color of the system in a window that is not on a screen.
+    let active = match (of_the_system.a < 1.0, dark) {
+        (false, _) => of_the_system,
+        (true, false) => Color::srgb(0xb3d7ff),
+        (true, true) => Color::srgb(0x3f638b),
+    };
+    let inactive = Color::srgb(if dark { 0x464646 } else { 0xdcdcdc });
+    let thin = |color: Color| {
+        if dark {
+            return color.alpha(0.8);
+        }
+        let parts = channels(color);
+        let over_white = |share: f32| parts.map(|part| (part - (1.0 - share)) / share);
+        let shares = [153.0, 170.0, 187.0, 204.0].map(|share: f32| share / 255.0);
+        let fits = |share: &f32| over_white(*share)[..3].iter().all(|part| *part >= 0.0);
+        let share = shares.into_iter().find(fits).unwrap_or(shares[3]);
+        let [r, g, b, _] = over_white(share).map(|part| (part.max(0.0) * 255.0) as u32);
+        Color::srgb(r << 16 | g << 8 | b).alpha(share)
+    };
+    SelectionStyle::new(thin(active)).inactive(thin(inactive), None)
 }
 
 /// The same hue with another lightness, and at most this chroma. The result may lie outside sRGB:
@@ -214,6 +242,8 @@ impl Theme {
             control_text: 12.0,
             own_field: 152.0,
             caret: None,
+            selection: selection(rune::system_accent().selection(dark), dark),
+            substitutions: TextSubstitutions::NONE,
             r_s: 6.0,
             r_m: 8.0,
             r_l: 10.0,

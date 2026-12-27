@@ -16,6 +16,8 @@ extern "C" {
     fn calendar_refuse(message: *const c_char);
     fn calendar_system_version(major: *mut i64, minor: *mut i64, patch: *mut i64);
     fn calendar_time(at: i64, day: bool, use_24_hour: bool) -> *mut c_char;
+    fn calendar_edit(what: *const c_char, selection: *const c_char);
+    fn calendar_substitutions(flipped: i32) -> i32;
     fn calendar_language(languages: *const c_char) -> *mut c_char;
     fn calendar_words(
         language: *const c_char,
@@ -112,6 +114,21 @@ pub fn system_version() -> String {
     let (mut major, mut minor, mut patch) = (0, 0, 0);
     unsafe { calendar_system_version(&mut major, &mut minor, &mut patch) };
     format!("{major}.{minor}.{patch}")
+}
+
+/// What an item of the Edit or View menu does with the focused view. `selection` is the text to speak when
+/// no field has one selected.
+pub fn edit(what: &str, selection: &str) {
+    let [what, selection] = [what, selection].map(|text| CString::new(text).unwrap_or_default());
+    unsafe { calendar_edit(what.as_ptr(), selection.as_ptr()) }
+}
+
+/// Which changes macOS makes in text that is typed: smart quotes, smart dashes, and the user's
+/// replacements. Those that are in `flipped` are switched first.
+pub fn substitutions(flipped: [bool; 3]) -> [bool; 3] {
+    let bits = (0..3).map(|at| i32::from(flipped[at]) << at).sum();
+    let on = unsafe { calendar_substitutions(bits) };
+    std::array::from_fn(|at| on & 1 << at != 0)
 }
 
 /// A text that desktop.m made with strdup.

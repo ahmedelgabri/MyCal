@@ -727,6 +727,7 @@ fn nothing(t: &Theme, typed: &str, stepped: bool, google: bool, width: f32) -> E
     let line = |content: &str, weight, color| {
         let long = wide(content, style(weight)).min(room);
         kit::flow(
+            t,
             content,
             style(weight),
             color,

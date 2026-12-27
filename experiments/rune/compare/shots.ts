@@ -297,6 +297,19 @@ const shot = (
 const THEMES = ['classic', 'daylight', 'pebble', 'dial']
 
 const NEW: Step = { click: '[aria-label="New event"], [title^="New event"]' }
+/** A new event that repeats in its own way, with the pointer on the number of weeks. */
+const CUSTOM: Step[] = [NEW, { click: '[aria-label="Repeat"]' }, { click: 'text=Custom…' }]
+const NUMBER: Step[] = [...CUSTOM, { hover: '[aria-label="Repeat every"]' }]
+/** What is left of a text is checked a second after the last key. */
+const CHECKED: Step[] = [{ hover: [20, 20] }, { hover: [20, 30] }]
+/** A field for one line is marked only while it has the caret. */
+const SPELLING: Step[] = [
+  NEW,
+  { type: 'Lunhc with the wohle teem' },
+  { click: '[aria-label="Description"]' },
+  { type: 'Brnig the reciept and a freind. Seee yuo ther' },
+  ...CHECKED,
+]
 const EDIT: Step[] = [{ right: 'text=Quarterly planning with the whole product group' }, { click: 'text=Edit…' }]
 
 /** The accounts with one thing about them changed. */
@@ -521,12 +534,20 @@ export const SHOTS: Shot[] = [
   shot('form-edit-dark', { data: 'told', dark: true, settings: { theme: 'pebble' }, steps: EDIT }),
   shot('form-calendars', { settings: { theme: 'daylight' }, steps: [NEW, { click: '[aria-label="Calendar"]' }] }),
   shot('form-repeats', { dark: true, steps: [NEW, { click: '[aria-label="Repeat"]' }, { key: 'Down' }] }),
+  shot('form-spelling', { steps: SPELLING }),
+  shot('form-spelling-title', { steps: [NEW, { type: 'Lunhc with the wohle teem' }, ...CHECKED] }),
+  shot('form-spelling-dark', { dark: true, steps: SPELLING }),
+  shot('form-number', { settings: { theme: 'daylight' }, steps: NUMBER }),
+  shot('form-number-dark', { dark: true, steps: NUMBER }),
+  shot('form-number-over', { steps: [...NUMBER, { hover: [548, 315] }] }),
+  shot('form-number-over-dark', { dark: true, steps: [...NUMBER, { hover: [548, 315] }] }),
+  shot('form-number-press', { steps: [...NUMBER, { hover: [548, 323] }, { down: [548, 323] }] }),
+  shot('form-number-press-dark', { dark: true, steps: [...NUMBER, { hover: [548, 323] }, { down: [548, 323] }] }),
+  shot('form-number-caret', { steps: [...NUMBER, { click: '[aria-label="Repeat every"]' }, { key: 'Up' }] }),
   shot('form-custom', {
     settings: { theme: 'pebble' },
     steps: [
-      NEW,
-      { click: '[aria-label="Repeat"]' },
-      { click: 'text=Custom…' },
+      ...CUSTOM,
       { click: '[aria-label="Repeat unit"]' },
       { click: 'text=months' },
       { click: '[aria-label="Repeat ends"]' },
