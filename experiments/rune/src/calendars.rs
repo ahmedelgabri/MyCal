@@ -253,6 +253,7 @@ fn movable(s: &State, t: &Theme, part: El, key: &str, siblings: &Rc<[String]>) -
     let (own, siblings) = (key.to_owned(), Rc::clone(siblings));
     let part = part
         .drag_payload(Dragged(key.to_owned()))
+        .drag_preview_opacity(1.0)
         .accepts_payload(takes)
         .on_payload_hover(over)
         .on_payload_drop(move |s: &mut State, from, at, _| {
@@ -645,8 +646,6 @@ fn calendar_row(s: &State, t: &Theme, choice: &Choice) -> El {
     .py(5.0)
     .gap(8.0)
     .items_center()
-    // A drag starts on what takes the press, not on the row around it.
-    .drag_payload(Dragged(choice.id.clone()))
     .child(swatch)
     .child(cut_text(
         title,

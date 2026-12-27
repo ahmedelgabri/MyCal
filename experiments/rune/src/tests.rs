@@ -412,6 +412,17 @@ fn a_dragged_event_moves_by_half_hours_and_stays_there() {
 }
 
 #[test]
+fn a_calendar_that_is_dragged_changes_its_place_and_stays_shown() {
+    let mut window = Window::new(&json!([]));
+    let place = |window: &Window, name| window.place(name).unwrap_or_default();
+    let (work, (x, y)) = (place(&window, "Work"), place(&window, "Home"));
+    assert!(work.1 < y);
+    window.drag(work, (x, y + 6.0));
+    assert!(place(&window, "Work").1 > place(&window, "Home").1);
+    assert!(window.rt.state.prefs.hidden.is_empty());
+}
+
+#[test]
 fn an_event_goes_back_when_the_question_about_it_is_closed() {
     let mut window = Window::new(&json!([event("Review", 10, &json!({ "recurring": true }))]));
     let (from, to) = (window.spot(half_hour(10, 0)), window.spot(half_hour(14, 0)));
