@@ -107,9 +107,6 @@ impl Host for Desktop {
     fn framework(&self) -> (&'static str, &'static str) {
         ("Tauri", tauri::VERSION)
     }
-    fn opens_at_login(&self) -> bool {
-        mycal::native::opens_at_login()
-    }
     fn emit(&self, message: &Value) {
         let _ = emit(&self.0, message);
     }

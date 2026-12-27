@@ -261,7 +261,7 @@ fn command_event(event: &Value, calendar: &Value) -> Result<Value> {
 
 // A repeated wall clock time means its first occurrence. A skipped one advances by
 // the length of the gap, as Date does, including when a transition is at midnight.
-fn wall_time<T: TimeZone>(zone: &T, at: NaiveDateTime) -> Option<DateTime<T>> {
+pub fn wall_time<T: TimeZone>(zone: &T, at: NaiveDateTime) -> Option<DateTime<T>> {
     zone.from_local_datetime(&at).earliest().or_else(|| {
         let previous = zone
             .from_local_datetime(&at.checked_sub_days(chrono::Days::new(1))?)

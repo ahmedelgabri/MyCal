@@ -153,7 +153,6 @@ pub trait Host: Send + Sync + 'static {
     fn version(&self) -> &'static str;
     /// The framework and its version, for the debug info.
     fn framework(&self) -> (&'static str, &'static str);
-    fn opens_at_login(&self) -> bool;
     /// Sends a message to the window.
     fn emit(&self, message: &Value);
     /// Asks macOS for something. A message with an `id` is answered with a `reply` event.
@@ -266,7 +265,7 @@ impl Backend {
                 None
             })
             .unwrap_or_default();
-        let login = !testing && !cfg!(debug_assertions) && host.opens_at_login();
+        let login = !testing && !cfg!(debug_assertions) && crate::native::opens_at_login();
         Ok(Self {
             host,
             runtime,
