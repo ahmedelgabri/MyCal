@@ -42,6 +42,11 @@ use crate::{month, week, year};
 /// The wake at the next full minute.
 const MINUTE: WakeKey = WakeKey::new(1);
 
+/// The years asked for ahead, counted from the one in view.
+const YEARS_AHEAD: [i32; 4] = [1, -1, 2, -2];
+/// How long a year is in view before more is asked for, in milliseconds.
+const AHEAD_AFTER: u64 = 150;
+
 /// Changes that wait for the next frame. Any thread can add one.
 #[derive(Default)]
 pub struct Inbox {
@@ -108,6 +113,9 @@ pub struct State {
     pub sources: Sources,
     pub grid: Grid,
     pub today: Option<Today>,
+    /// The dots of the years as last loaded, by their first day.
+    pub years: HashMap<NaiveDate, Vec<year::Dot>>,
+    loading_ahead: bool,
     /// The size of the window's content.
     pub window: (f32, f32),
     /// The size of the calendar that the scroll position is set for; none in a view that just came.
@@ -213,6 +221,8 @@ impl State {
             prefs,
             grid,
             today: None,
+            years: HashMap::new(),
+            loading_ahead: false,
             window: (0.0, 0.0),
             fitted: None,
             panel: Panel::default(),
@@ -462,6 +472,10 @@ impl State {
                 }
                 match events {
                     Ok(events) => {
+                        if s.grid.view == View::Year && s.grid.in_view() == (first, after) {
+                            s.years.insert(first, year::kept(&events.events));
+                            s.after(AHEAD_AFTER, "years ahead", |s, _| s.load_ahead(), tx);
+                        }
                         s.sources.event_errors = events.errors;
                         s.grid.events = events.events;
                         s.grid.loaded = Some((first, after));
@@ -470,6 +484,35 @@ impl State {
                         s.redraw();
                     }
                     Err(message) => s.toast(message, tx),
+                }
+            },
+        );
+    }
+
+    /// Asks for the years around the one in view, one at a time and always the nearest first, so that a
+    /// step to them has its dots at once.
+    fn load_ahead(&mut self) {
+        if self.loading_ahead || self.grid.view != View::Year {
+            return;
+        }
+        let now = self.grid.in_view().0;
+        let mut around = YEARS_AHEAD
+            .map(|step| dates::add_months(now, 12 * step))
+            .into_iter();
+        let Some(first) = around.find(|first| !self.years.contains_key(first)) else {
+            return;
+        };
+        self.loading_ahead = true;
+        let args = [first, dates::add_months(first, 12)]
+            .map(|day| dates::wire(dates::midnight(day)).into());
+        self.ask(
+            "events",
+            args,
+            move |s, events: Result<Events, String>, _| {
+                s.loading_ahead = false;
+                if let Ok(events) = events {
+                    s.years.insert(first, year::kept(&events.events));
+                    s.load_ahead();
                 }
             },
         );
@@ -783,7 +826,18 @@ impl State {
         } else {
             self.scroll_back(tx);
         }
-        if self.grid.needs_events() {
+        if !self.grid.needs_events() {
+            return;
+        }
+        if self.grid.view == View::Year && self.years.contains_key(&self.grid.in_view().0) {
+            // Its dots are there. The year is still asked for, but not when the next step comes at once.
+            let load = |s: &mut Self, _: &mut Tx| {
+                if s.grid.needs_events() {
+                    s.load_events();
+                }
+            };
+            self.after(AHEAD_AFTER, "year", load, tx);
+        } else {
             self.load_events();
         }
     }
@@ -841,6 +895,8 @@ impl State {
                 draft.leave_zone(from, use_24_hour);
             }
         }
+        // Their events can be on other days in this zone.
+        self.years.clear();
         if on_today {
             self.go_today(tx);
         }

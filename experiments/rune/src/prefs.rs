@@ -344,9 +344,12 @@ impl Prefs {
 
     /// Whether the sidebar and the settings let an event through to the calendar.
     pub fn shows(&self, event: &Event) -> bool {
-        !self.hidden.contains(&event.source_id)
-            && (self.settings.show_declined || event.response != Some(Reply::Declined))
+        self.shows_from(&event.source_id, event.response == Some(Reply::Declined))
             && (self.settings.show_working_location || event.working_location.is_none())
+    }
+
+    pub fn shows_from(&self, source_id: &str, declined: bool) -> bool {
+        !self.hidden.contains(source_id) && (self.settings.show_declined || !declined)
     }
 
     /// The window stands somewhere else. False when there is nothing new to keep.

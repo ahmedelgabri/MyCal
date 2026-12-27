@@ -107,12 +107,12 @@ impl Ink {
 }
 
 pub fn own_color(s: &State, event: &Event) -> Color {
-    parse(
-        event
-            .color
-            .as_deref()
-            .unwrap_or_else(|| s.sources.color_of(&event.source_id)),
-    )
+    color_from(s, event.color.as_deref(), &event.source_id)
+}
+
+/// The color of an event, or else the one of its calendar.
+pub fn color_from(s: &State, own: Option<&str>, source_id: &str) -> Color {
+    parse(own.unwrap_or_else(|| s.sources.color_of(source_id)))
 }
 
 fn ink(s: &State, t: &Theme, entry: &Entry, event: &Event, solid: bool) -> Ink {
