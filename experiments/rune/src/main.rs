@@ -91,7 +91,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         // Rune fades in what is new, and moves what has a key to its new place on a spring. In MyCal
         // it is there at once, but for what lies over the window.
         .motion(Spring::NONE)
-        .on_drop_files(host::open_files)
+        .on_drop_files(host::drop_files)
         .child(window(s, cx).instant_changes())
         .child(app_icon::for_the_dock(s, t.dark))
         .children(at_once(more::view(s, &t)))
