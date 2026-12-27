@@ -338,7 +338,24 @@ pub fn titlebar() -> Titlebar {
     Titlebar::new(crate::topbar::HEIGHT).traffic_lights(18.0, 18.0)
 }
 
-/// Files that macOS opens with MyCal, or that are dropped on its window. The backend takes only a calendar.
+/// Of the files that are dropped on the window, the first calendar.
+pub fn drop_files(s: &mut State, files: &[PathBuf], tx: &mut Tx) {
+    let is_calendar = |file: &&PathBuf| {
+        let ending = file.extension();
+        ending.is_some_and(|ending| ending.eq_ignore_ascii_case("ics"))
+    };
+    open_files(
+        s,
+        files
+            .iter()
+            .find(is_calendar)
+            .map(std::slice::from_ref)
+            .unwrap_or_default(),
+        tx,
+    );
+}
+
+/// Files that macOS opens with MyCal. The backend takes only a calendar.
 pub fn open_files(s: &mut State, files: &[PathBuf], _: &mut Tx) {
     for url in files.iter().flat_map(Url::from_file_path) {
         if let Some(host) = &s.host {
