@@ -48,6 +48,32 @@ const tile = (px, [ground, land, sun]) =>
 /** The menu bar: the drawing alone, black on nothing; macOS colors it. */
 const menuBar = (px) => drawn(px, `const k=${px}/835; p.scale(k,k); p.translate(-96,-83); ${mark('#000', '#000')}`)
 
+/** The first letter of the badges in build/badges, with its left and right edge. */
+const LETTERS = {
+  next: {
+    path: 'M266.7 870L266.7 742L300.1 742L335.8 799.8Q339.3 805.6 342.6 811.7Q345.9 817.9 349.2 825.4Q352.4 832.9 355.8 842.5L352.9 842.5Q352.4 835.5 351.8 826.9Q351.3 818.3 350.8 810.2Q350.4 802.1 350.4 796.5L350.4 742L381.5 742L381.5 870L348.1 870L315.4 817Q310.9 809.7 307.4 803.2Q303.8 796.6 300.3 789Q296.7 781.3 291.9 771L295.4 771Q296 780.2 296.6 788.9Q297.1 797.6 297.5 804.9Q297.8 812.2 297.8 817L297.8 870Z',
+    left: 266.7,
+    right: 381.5,
+  },
+  alpha: {
+    path: 'M195.1 870L237.8 742L278.4 742L322.4 870L288.4 870L270.6 814Q266.3 800.1 262.3 784.3Q258.3 768.6 254.3 751.6L261.1 751.6Q257.2 768.6 253.6 784.4Q250 800.2 245.9 814L228.8 870ZM224.1 842.8L224.1 819.6L293.4 819.6L293.4 842.8Z',
+    left: 195.1,
+    right: 322.4,
+  },
+}
+
+/** The menu bar of MyCal Next or MyCal Alpha: a large letter in the corner, with room around it and no lowest line. */
+const letteredMenuBar = (px, { path: letter, left, right }) => {
+  const scale = 400 / 128
+  const x = 925 - right * scale
+  const y = 916 - 870 * scale
+  const room = x + left * scale - 50
+  return drawn(
+    px,
+    `const k=${px}/835; p.scale(k,k); p.translate(-96,-83); ${mark('#000', '#000')} p.clearRect(${room},466,1024,1024); p.clearRect(0,800,1024,1024); p.translate(${x},${y}); p.scale(${scale},${scale}); p.fill(new Path2D('${letter}'));`,
+  )
+}
+
 const HORIZON = '<rect x="116.116" y="576" width="795" height="65" rx="32.5" fill="LAND"/>'
 /** @type {(land: string, sun: string, viewBox: string, ground?: string) => string} */
 const markSvg = (land, sun, viewBox, ground = '') =>
@@ -77,6 +103,10 @@ async function drawAll() {
     ['dock-icon-dark.png', tile(512, DARK)],
     ['trayTemplate.png', menuBar(16)],
     ['trayTemplate@2x.png', menuBar(32)],
+    ...Object.entries(LETTERS).flatMap(([edition, letter]) => [
+      [`menu-bar-${edition}.png`, letteredMenuBar(16, letter)],
+      [`menu-bar-${edition}@2x.png`, letteredMenuBar(32, letter)],
+    ]),
     ...[16, 32, 64, 128, 256, 512, 1024].map((px) => [`icns-${px}.png`, tile(px, LIGHT)]),
   ]
   /** @type {(code: string) => Promise<string>} */

@@ -33,7 +33,15 @@ extern "C" {
 
 type Listener = Box<dyn Fn(Value) + Send + Sync>;
 static LISTENER: OnceLock<Listener> = OnceLock::new();
-const ICON: &[u8] = include_bytes!("../../resources/brand/trayTemplate@2x.png");
+// MyCal's drawing with an "N" or an "A", to tell the apps apart in the menu bar.
+#[cfg(not(feature = "rune"))]
+const ICON: &[u8] = include_bytes!("../../build/badges/menu-bar-next@2x.png");
+#[cfg(not(feature = "rune"))]
+const SMALL_ICON: &[u8] = include_bytes!("../../build/badges/menu-bar-next.png");
+#[cfg(feature = "rune")]
+const ICON: &[u8] = include_bytes!("../../build/badges/menu-bar-alpha@2x.png");
+#[cfg(feature = "rune")]
+const SMALL_ICON: &[u8] = include_bytes!("../../build/badges/menu-bar-alpha.png");
 
 /// The app's name in the texts of desktop.m.
 #[no_mangle]
@@ -68,9 +76,8 @@ extern "C" fn calendar_badge(len: &mut usize) -> *const u8 {
 
 #[no_mangle]
 extern "C" fn calendar_tray_icon(len: &mut usize) -> *const u8 {
-    let png = include_bytes!("../../resources/brand/trayTemplate.png");
-    *len = png.len();
-    png.as_ptr()
+    *len = SMALL_ICON.len();
+    SMALL_ICON.as_ptr()
 }
 
 #[no_mangle]

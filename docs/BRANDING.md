@@ -25,6 +25,7 @@ The shapes and these colors have one home: `ICONS` and the paths in `src/rendere
 | Dock icon for the first moment of a start in development | `resources/brand/dock-icon-light.png`, `dock-icon-dark.png` | `scripts/draw-icon-files.sh` |
 | Badge of MyCal Next and MyCal Alpha | `build/badges/next.svg`, `alpha.svg`, with letters from Inter. `scripts/tauri-assets.mjs` adds it to the app icon as a layer, and `src-tauri/desktop.m` draws it over the Dock icon | Hand |
 | Menu bar | `resources/brand/trayTemplate.png`, `trayTemplate@2x.png`; macOS colors it | `scripts/draw-icon-files.sh` |
+| Menu bar of MyCal Next and MyCal Alpha, with an "N" or an "A" | `build/badges/menu-bar-next.png`, `menu-bar-alpha.png`, each with a file at `@2x` | `scripts/draw-icon-files.sh` |
 | Logo in the sidebar | `Mark` in `src/renderer/kit/AppIcon.tsx`, in the theme's `--logo-sun` and `--logo-land` | The window |
 | Icons in Settings and the first run | `AppIcon` and `IconPicker` in `src/renderer/kit/AppIcon.tsx` | The window |
 | The mark and each theme's icon as SVG, for the README and these docs | `docs/brand/` | `scripts/draw-icon-files.sh` |
