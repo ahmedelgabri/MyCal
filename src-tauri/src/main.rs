@@ -3,12 +3,11 @@ mod menu;
 mod playwright;
 mod updates;
 
-use anyhow::Context;
 use dispatch2::DispatchQueue;
 use futures_util::future::BoxFuture;
 use mycal::{
     backend::{Backend, Host},
-    import::{Bounds, ElectronKey, Import},
+    import::Bounds,
     launch::Launch,
 };
 use serde_json::{json, Value};
@@ -18,7 +17,7 @@ use std::{
     process::Command,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
-        Arc, Mutex, OnceLock,
+        Arc, Mutex,
     },
 };
 use tauri::{
@@ -556,20 +555,6 @@ fn import(app: &AppHandle, testing: bool) -> anyhow::Result<bool> {
     } else {
         app.path().data_dir()?.join("MyCal")
     };
-    let key = OnceLock::new();
-    let open = |secret: &str| {
-        if testing {
-            return Some(secret.to_owned());
-        }
-        key.get_or_init(electron_key).as_ref()?.open(secret)
-    };
-    let seal = |plain: &str| {
-        if testing {
-            return Ok(plain.to_owned());
-        }
-        mycal::secrets::process(true, plain)
-            .map_err(|()| anyhow::anyhow!("MyCal could not use the Keychain."))
-    };
     let monitors = app.available_monitors()?;
     let scale = |bounds: Bounds| {
         let shown = |monitor: &&tauri::Monitor| {
@@ -585,29 +570,7 @@ fn import(app: &AppHandle, testing: bool) -> anyhow::Result<bool> {
             .or(monitors.first())
             .map_or(1.0, tauri::Monitor::scale_factor)
     };
-    let import = Import {
-        source,
-        target,
-        open: &open,
-        seal: &seal,
-        scale: &scale,
-    };
-    if !import.needed() {
-        return Ok(true);
-    }
-    import
-        .run()
-        .context("MyCal Next could not copy your data from MyCal. Nothing in MyCal was changed. Open MyCal Next again to retry.")
-}
-
-fn electron_key() -> Option<ElectronKey> {
-    let helper = std::env::current_exe().ok()?.with_file_name("profile-key");
-    let answer = Command::new(helper).output().ok()?;
-    if !answer.status.success() {
-        eprint!("{}", String::from_utf8_lossy(&answer.stderr));
-        return None;
-    }
-    Some(ElectronKey::new(&answer.stdout))
+    mycal::import::once(source, target, testing, &scale)
 }
 
 fn start_service(app: &AppHandle, testing: bool, background: bool) -> anyhow::Result<()> {
