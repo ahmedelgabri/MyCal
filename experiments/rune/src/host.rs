@@ -244,7 +244,7 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
     let (root, installed) = profile()?;
     let signed_in = if installed {
         let mycal = root.with_file_name("MyCal");
-        // MyCal Rune does not take over the place of MyCal's window, so no screen's scale matters.
+        // The place of the window stays in points.
         mycal::import::once(mycal, root.clone(), false, &|_| 1.0)?
     } else {
         true

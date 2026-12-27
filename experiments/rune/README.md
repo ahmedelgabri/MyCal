@@ -2,7 +2,7 @@
 
 An experiment: the whole of MyCal in [Rune](https://github.com/anomalyco/rune), a UI framework for Rust that draws with Metal and has no web view. The window is written again in Rust after MyCal's own. Everything behind it (accounts, sync, blocks, notifications, the `mycal` command) is the backend of MyCal Next in `src-tauri`, built without Tauri.
 
-"MyCal Rune" is an app of its own, with its own data, menu bar item and command (`mycal-rune`). At its first start it copies the settings and accounts of MyCal, as MyCal Next does.
+"MyCal Rune" is an app of its own, with its own data, menu bar item and links (`mycal-rune:`). Its command is `mycal`, as in MyCal: only one of the two can be on your PATH. At its first start it copies the data, settings and sign-ins of MyCal, as MyCal Next does.
 
 ## Run it
 
@@ -14,6 +14,8 @@ cd experiments/rune
 nix develop ../.. --command node bundle.ts     # makes "target/MyCal Rune.app"
 nix develop ../.. --command cargo test
 ```
+
+The bundle is signed with your Developer ID certificate. macOS gives the key of MyCal's sign-ins only to a program of the same team, so without the certificate `bundle.ts` stops.
 
 For a sign-in with Google the bundle needs the client that MyCal is built with: `node --env-file=../../.env.local bundle.ts`.
 
@@ -78,7 +80,6 @@ Left out:
 Not the same yet:
 
 - Dates that you type or read are in English only. MyCal follows the language of the Mac.
-- The place of the window is not copied from MyCal, and accounts can need a new sign-in.
 - A change of the Mac's time zone does nothing to a form that is open.
 - Descriptions with HTML know the 20 most common named characters, such as `&nbsp;`.
 - The pop-up calendar and time list of the date fields are drawn by MyCal Rune. In MyCal they are Chromium's.

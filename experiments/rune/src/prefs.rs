@@ -250,8 +250,13 @@ pub struct Place {
     y: i32,
     width: u32,
     height: u32,
+    #[serde(default = "points")]
     scale: f64,
     maximized: bool,
+}
+
+fn points() -> f64 {
+    1.0
 }
 
 impl From<Place> for WindowPlacement {
@@ -292,7 +297,11 @@ impl Prefs {
         };
         let imported = || {
             // Local storage holds text: most values are JSON in it, and a few are the text itself.
-            let values = read("window-import.json")?;
+            let mut values = read("window-import.json")?;
+            // MyCal keeps the place in points.
+            if let Some(place) = read(".window-state.json").and_then(|mut all| all.remove("main")) {
+                values.insert(PLACE.into(), place);
+            }
             Some(
                 values
                     .into_iter()
@@ -436,6 +445,8 @@ mod tests {
             "default-calendar": "google:a/c",
         });
         std::fs::write(root.path().join("window-import.json"), imported.to_string()).unwrap();
+        let place = json!({ "main": { "x": 10, "y": 33, "width": 900, "height": 700, "maximized": false, "prev_x": 10 } });
+        std::fs::write(root.path().join(".window-state.json"), place.to_string()).unwrap();
         let open = || Prefs::open(Some(root.path().to_owned()));
         let mut prefs = open();
         assert_eq!(
@@ -444,6 +455,11 @@ mod tests {
         );
         assert!(prefs.hidden.contains("google:a/b"));
         assert_eq!(prefs.default_calendar.as_deref(), Some("google:a/c"));
+        let place = WindowPlacement::from(prefs.place.unwrap());
+        assert_eq!(
+            (place.position, place.content_size, place.scale),
+            ((10, 33), (900, 700), 1.0)
+        );
         prefs.hidden.clear();
         prefs.settings.theme = ThemeName::Pebble;
         prefs.save();
