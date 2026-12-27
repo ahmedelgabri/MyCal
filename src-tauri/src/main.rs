@@ -695,6 +695,9 @@ fn main() {
             let updater = context.config_mut().plugins.0.get_mut("updater").unwrap();
             updater["endpoints"] = json!([feed]);
             updater["dangerousInsecureTransportProtocol"] = json!(true);
+            if let Ok(key) = std::env::var("MYCAL_E2E_UPDATE_KEY") {
+                updater["pubkey"] = json!(key);
+            }
         }
         // The state plugin must never read or write the installed app's window geometry.
         let temp = std::env::temp_dir()
@@ -772,9 +775,10 @@ fn main() {
                 }
             }
             RunEvent::ExitRequested { api, code, .. } => {
+                // Without a code, the last window closed. `finish` can still be installing an update then.
                 if app
                     .try_state::<Service>()
-                    .is_some_and(|s| !s.exiting.load(Ordering::SeqCst))
+                    .is_some_and(|s| code.is_none() || !s.exiting.load(Ordering::SeqCst))
                 {
                     api.prevent_exit();
                     if code.is_some() {

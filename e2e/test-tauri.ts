@@ -1,9 +1,11 @@
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
+import { setTimeout } from 'node:timers/promises'
 import { promisify } from 'node:util'
 
 import { startFakeGoogle } from './fake-google.ts'
@@ -122,6 +124,46 @@ async function coldOpens(): Promise<void> {
   await launch(standup, 'ok')
   await launch('mycal-next://event', 'invalid')
   await launch(file, 'import')
+  await updates(bundle)
+}
+
+function signer(...args: string[]): void {
+  execFileSync('node_modules/.bin/tauri', ['signer', ...args], { env: { ...process.env, CI: 'true' }, stdio: 'pipe' })
+}
+
+/** Installs an update over the bundle and starts it. The new version only notes what it was started with. */
+async function updates(bundle: string): Promise<void> {
+  const version = '9.0.0'
+  const folder = path.join(profile, 'update')
+  const contents = path.join(folder, 'New.app', 'Contents')
+  const started = path.join(profile, 'started.txt')
+  const key = path.join(folder, 'key')
+  const archive = path.join(folder, 'update.tar.gz')
+  await mkdir(path.join(contents, 'MacOS'), { recursive: true })
+  await cp(path.join(bundle, 'Contents', 'Info.plist'), path.join(contents, 'Info.plist'))
+  await writeFile(path.join(contents, 'MacOS', 'mycal'), `#!/bin/sh\necho "$1" > '${started}'\n`, { mode: 0o755 })
+  execFileSync('tar', ['-czf', archive, '-C', folder, 'New.app'])
+  signer('generate', '-w', key, '-p', '')
+  signer('sign', '-f', key, '-p', '', '--app-version', version, archive)
+  const signature = await readFile(`${archive}.sig`, 'utf8')
+  google.tauriUpdate = {
+    feed: { version, platforms: { 'darwin-aarch64': { url: `${google.url}/update.tar.gz`, signature } } },
+    archive: await readFile(archive),
+  }
+  // Tauri does not update an app whose path has a symlink, such as /tmp.
+  const program = path.join(await realpath(bundle), 'Contents', 'MacOS', 'mycal')
+  // oxlint-disable-next-line typescript/strict-void-return -- Node exposes a custom Promise overload for execFile.
+  const { stdout, stderr } = await promisify(execFile)(program, {
+    env: { ...env, MYCAL_E2E_UPDATES: '1', MYCAL_E2E_UPDATE_KEY: await readFile(`${key}.pub`, 'utf8') },
+    timeout: 30_000,
+  })
+  if (stdout !== '') throw new Error(`Update: ${stdout} ${stderr}`)
+  const deadline = Date.now() + 10_000
+  while (!existsSync(started)) {
+    if (Date.now() > deadline) throw new Error('The new version did not start')
+    // oxlint-disable-next-line no-await-in-loop -- Wait for macOS to start the app before checking again.
+    await setTimeout(100)
+  }
 }
 
 try {
@@ -142,7 +184,7 @@ try {
   if (saved.events.length > 0 || saved.writes.map((write) => write.command).join() !== 'create,update,delete')
     throw new Error('EventKit writes')
   process.stdout.write(
-    'WKWebView: grid, Google, iCloud, EventKit writes, import, shortcuts, settings, views, resize, CLI, reopen, cold link and .ics, background restart and shutdown passed.\n',
+    'WKWebView: grid, Google, iCloud, EventKit writes, import, shortcuts, settings, views, resize, CLI, reopen, cold link and .ics, background restart, shutdown and update passed.\n',
   )
 } finally {
   await Promise.all([cloud.close(), google.close(), rm(profile, { recursive: true, force: true })])

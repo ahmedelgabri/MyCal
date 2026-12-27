@@ -66,9 +66,17 @@ const invalidLink = (): boolean => document.body.textContent.includes('This link
 const openedFile = (): boolean =>
   document.querySelector('[data-testid="import-event"]')?.textContent?.includes('Arrival') === true
 
+const restartButton = (): HTMLElement | null => document.querySelector('#update-banner button')
+
 async function checkCalendar(): Promise<string> {
   if (localStorage.getItem('transfer-check') !== 'present') throw new Error('Window preferences not transferred')
   const bridge = window.calendarBridge
+  const update = value(await bridge.checkForUpdate())
+  if (update !== null && update !== 'unavailable') {
+    await until('update banner', () => restartButton() !== null)
+    restartButton()?.click()
+    return 'restart'
+  }
   if (!document.querySelector('[data-pan-x][data-pan-y]')) throw new Error('Missing calendar grid')
   if (value(await bridge.listAccounts(true)).accounts.length > 0) {
     await until('restored window width', () => window.innerWidth === 960)
@@ -127,6 +135,7 @@ async function report(): Promise<void> {
   try {
     result = await checkCalendar()
     if (failures.length > 0) throw new Error(failures.join('; '))
+    if (result === 'restart') return
     if (result === 'close') {
       await invoke('test_shortcut', { key: 'q' })
       return

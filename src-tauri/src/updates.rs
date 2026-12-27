@@ -31,7 +31,6 @@ pub async fn download(app: &AppHandle) -> anyhow::Result<Option<String>> {
     let Some(update) = updater.check().await? else {
         return Ok(None);
     };
-    anyhow::ensure!(!cfg!(debug_assertions), "Unexpected update");
     // Tauri offers only a higher version, and verifies its signature here, before any window hears of it.
     // A rule about the version or the file name would stay in installed copies and could cut them off.
     let bytes = update.download(|_, _| {}, || {}).await?;

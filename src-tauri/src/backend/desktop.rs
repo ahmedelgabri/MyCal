@@ -306,7 +306,7 @@ impl Backend {
     }
 
     pub(super) fn restart(&self) {
-        if !self.testing && self.host.update_ready().is_some() {
+        if self.host.update_ready().is_some() {
             self.host.restart_to_update();
             self.host.quit()
         }

@@ -71,6 +71,8 @@ export interface FakeGoogle {
   people: (FakeCalendar & { shared: boolean })[]
   updateChecks: number
   updateGate?: Promise<void>
+  /** What the feed of MyCal Next offers, and the archive that `/update.tar.gz` gives. */
+  tauriUpdate?: { feed: unknown; archive: Buffer }
   close: () => Promise<void>
 }
 
@@ -204,7 +206,12 @@ function handleOtherServices(path: string, body: string, res: http.ServerRespons
     return true
   }
   if (path === '/tauri.json') {
-    res.writeHead(204).end()
+    if (google.tauriUpdate) sendJson(res, 200, google.tauriUpdate.feed)
+    else res.writeHead(204).end()
+    return true
+  }
+  if (path === '/update.tar.gz') {
+    res.end(google.tauriUpdate?.archive)
     return true
   }
   if (path === '/releases.json') {
