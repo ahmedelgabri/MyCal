@@ -25,9 +25,13 @@ use crate::api::{Bridge, Reader};
 use crate::app_menu;
 use crate::prefs::Prefs;
 use crate::state::{Inbox, State};
+use crate::updates::{self, Updates};
 
 /// How long the last changes may take when MyCal quits.
 const LAST_CHANGES: Duration = Duration::from_secs(5);
+
+/// How long an update may take after that.
+const UPDATE: Duration = Duration::from_secs(30);
 
 /// The window and macOS, for the backend.
 struct Desktop {
@@ -35,6 +39,7 @@ struct Desktop {
     focused: Arc<AtomicBool>,
     /// What the menu bar was made with: the user's keys, and what is on.
     menu: Mutex<(Value, TextSubstitutions)>,
+    updates: Arc<Updates>,
 }
 
 impl Desktop {
@@ -112,20 +117,22 @@ impl Host for Desktop {
         schemes.contains(&url.scheme()) && opened().is_ok_and(|status| status.success())
     }
 
-    // There is no place yet that MyCal Alpha is released to.
     fn updates_enabled(&self) -> bool {
-        false
+        updates::ENABLED
     }
 
     fn update_ready(&self) -> Option<String> {
-        None
+        self.updates.ready()
     }
 
     fn download_update(&self) -> BoxFuture<'static, anyhow::Result<Option<String>>> {
-        Box::pin(async { Ok(None) })
+        let updates = Arc::clone(&self.updates);
+        Box::pin(async move { updates.download().await })
     }
 
-    fn restart_to_update(&self) {}
+    fn restart_to_update(&self) {
+        self.updates.restart_after();
+    }
 }
 
 /// The backend, for the window.
@@ -210,7 +217,7 @@ impl Service {
         }
     }
 
-    /// Sends the last changes and stops. The window hears nothing more.
+    /// Sends the last changes, stops, and puts an update in place. The window hears nothing more.
     fn finish(&self) {
         self.backend.start_flushing();
         let deletes =
@@ -226,6 +233,10 @@ impl Service {
             .runtime
             .block_on(async { tokio::time::timeout(LAST_CHANGES, last).await });
         self.backend.stop();
+        let binary = std::env::current_exe().unwrap_or_default();
+        if let Err(message) = self.desktop.updates.install(&binary) {
+            self.backend.problem(message);
+        }
     }
 }
 
@@ -259,6 +270,7 @@ pub fn run(app: App<State>) {
 }
 
 fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runtime)> {
+    mycal::launch::wait_for_previous()?;
     let (root, installed) = profile()?;
     let signed_in = if installed {
         let mycal = root.with_file_name("MyCal");
@@ -277,6 +289,7 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
         window: app.handle(),
         focused: Arc::clone(&focused),
         menu: Mutex::new((Value::Null, substitutions)),
+        updates: Arc::new(Updates::new()?),
     });
     let host: Arc<dyn Host> = Arc::clone(&desktop) as _;
     // The benchmark has a profile whose accounts are on a server of its own.
@@ -358,7 +371,7 @@ fn start(app: App<State>, background: bool) -> anyhow::Result<(App<State>, Runti
         })
         .on_open_files(open_files)
         .on_quit(quitting)
-        .on_quit_cleanup(LAST_CHANGES + Duration::from_secs(1), cleaning_up);
+        .on_quit_cleanup(LAST_CHANGES + UPDATE, cleaning_up);
     Ok((app, runtime))
 }
 
