@@ -12,6 +12,7 @@ type Engine = 'electron' | 'tauri' | 'rune'
 const engines: Engine[] = ['electron', 'tauri', 'rune']
 const BINARY = 'src-tauri/target/measure/release/bundle/macos/MyCal Next.app/Contents/MacOS/mycal'
 const RUNE = 'experiments/rune/target/release/mycal-alpha'
+const SOCKETS = { electron: 'mycal.sock', tauri: 'mycal-next.sock', rune: 'mycal-alpha.sock' }
 const webkit = /^com\.apple\.WebKit\.(?:WebContent|Networking|GPU)$/u
 const processes = () =>
   execFileSync('/bin/ps', ['-axo', 'pid=,ppid=,comm='], { encoding: 'utf8' })
@@ -38,7 +39,7 @@ function members(pid: number, previous: Set<number>, web: boolean) {
 }
 
 // This runs from a local file in disposable copies of both builds. The test log is the only return channel.
-function observe(storage: Record<string, string>) {
+function observe(storage: Record<string, string>, scrolls: boolean) {
   const documentStart = Date.now()
   localStorage.clear()
   for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value)
@@ -95,7 +96,6 @@ function observe(storage: Record<string, string>) {
       const frameStart = performance.now()
       for (let i = 0; i < frames; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
       await report({ fps: (frames * 1000) / (performance.now() - frameStart) })
-      const area = document.querySelector('[data-pan-x][data-pan-y]')!
       // The same distances as in experiments/rune/src/bench.rs.
       const scroll = async (name: string, move: (i: number) => void) => {
         step = name
@@ -114,16 +114,19 @@ function observe(storage: Record<string, string>) {
           [name]: { fps: 1000 / mean, p95: at(0.95), max: at(1), slow: times.filter((ms) => ms > 12.5).length },
         })
       }
-      await scroll('across', () => area.scrollBy(15, 0))
-      await scroll('down', (i) => {
-        area.scrollTop = Math.abs(((i * 12) % 800) - 400)
-      })
-      step = 'today'
-      Array.from(document.querySelectorAll('button'))
-        .find((button) => button.textContent?.trim() === 'Today')!
-        .click()
-      await until(() => days() === start)
-      await new Promise((resolve) => setTimeout(resolve, 500))
+      if (scrolls) {
+        const area = document.querySelector('[data-pan-x][data-pan-y]')!
+        await scroll('across', () => area.scrollBy(15, 0))
+        await scroll('down', (i) => {
+          area.scrollTop = Math.abs(((i * 12) % 800) - 400)
+        })
+        step = 'today'
+        Array.from(document.querySelectorAll('button'))
+          .find((button) => button.textContent?.trim() === 'Today')!
+          .click()
+        await until(() => days() === start)
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
       step = 'navigation'
       const before = performance.now()
       click('Next')
@@ -132,7 +135,16 @@ function observe(storage: Record<string, string>) {
         const shown = days().split(',')
         return shown.length === 7 && shown.every((day) => !next.has(day))
       })
-      await report({ navigation: performance.now() - before })
+      const navigation = performance.now() - before
+      if (scrolls) await report({ navigation })
+      else {
+        await new Promise((resolve) => setTimeout(resolve, 500))
+        step = 'new event'
+        const editStart = performance.now()
+        click('New event')
+        await until(() => !!document.querySelector('[data-dialog] input'))
+        await report({ navigation, editor: performance.now() - editStart })
+      }
       clearTimeout(diagnostic)
     }, 6500)
   })
@@ -176,6 +188,7 @@ export async function compare(
   const results: object[] = []
   const mode = process.env.MYCAL_MODE ?? 'window'
   const minute = mode === 'sync'
+  const scrolls = mode === 'scroll'
   const rounds = Number(process.env.MYCAL_ROUNDS ?? (minute ? 1 : 5))
   if (!Number.isInteger(rounds) || rounds < 1) throw new Error('Expected positive MYCAL_ROUNDS')
   let expectedDays: string | number | undefined
@@ -203,7 +216,7 @@ export async function compare(
       "import { app as measuredApp } from 'electron'; measuredApp.on('browser-window-created',(_,win)=>win.showInactive());\n" +
         (await readFile(entry, 'utf8')),
     )
-    const script = `(${observe.toString()})(${JSON.stringify(storage)})`
+    const script = `(${observe.toString()})(${JSON.stringify(storage)}, ${scrolls})`
     await writeFile(probe, script)
     const html = path.join(el, 'out/renderer/index.html')
     await writeFile(path.join(el, 'out/renderer/measure.js'), script)
@@ -220,7 +233,7 @@ export async function compare(
           path.join(profile, 'window-import.json'),
           JSON.stringify({ ...storage, 'window-place': JSON.stringify(place) }),
         )
-      const socket = path.join(profile, engine === 'tauri' ? 'mycal-next.sock' : 'mycal.sock')
+      const socket = path.join(profile, SOCKETS[engine])
       if (existsSync(log)) throw new Error('Setup logged problems: ' + (await readFile(log, 'utf8')))
       const before = new Set(processes().map((p) => p.pid))
       const args = background ? ['--background'] : []
@@ -229,7 +242,7 @@ export async function compare(
       const start = Date.now()
       const child = spawn(
         isRune ? RUNE : isTauri ? BINARY : String(electron),
-        isRune ? [] : isTauri ? args : [el, ...args],
+        isTauri || isRune ? args : [el, ...args],
         {
           detached: true,
           env: {
@@ -298,30 +311,29 @@ export async function compare(
           standup.summary = 'Updated Standup'
           await wait(65000)
         } else if (background) await wait(10000)
-        else await until(async () => !!(await read()).navigation)
+        else await until(async () => !!(await read())[scrolls ? 'navigation' : 'editor'])
         const final = usage()
         const finished = Date.now()
         // Rune gives graphics memory back after 10 seconds at rest.
-        if (!background) await wait(12000)
-        const rested = background ? undefined : usage()
+        if (scrolls) await wait(12000)
+        const rested = scrolls ? usage() : undefined
         const data = await read()
-        if (!isRune) {
-          const [command, cli] = isTauri
-            ? [BINARY, ['--cli']]
-            : [process.execPath, [path.resolve(reference, 'out/cli/mycal.mjs')]]
-          const events = execFileSync(command, [...cli, 'events', '--json'], {
-            encoding: 'utf8',
-            env: { ...process.env, MYCAL_E2E: '1', MYCAL_E2E_USER_DATA: profile, MYCAL_SOCKET: socket },
-          })
-          const titles = JSON.stringify(
-            JSON.parse(events)
-              .events.map((event: { title: string }) => event.title)
-              .sort(),
-          )
-          expectedEvents ??= titles
-          if (!titles.includes(JSON.stringify(standup.summary)) || titles !== expectedEvents)
-            throw new Error('CLI disagrees about today: ' + titles)
-        }
+        const [command, cli] =
+          engine === 'electron'
+            ? [process.execPath, [path.resolve(reference, 'out/cli/mycal.mjs')]]
+            : [isTauri ? BINARY : RUNE, ['--cli']]
+        const events = execFileSync(command, [...cli, 'events', '--json'], {
+          encoding: 'utf8',
+          env: { ...process.env, MYCAL_E2E: '1', MYCAL_E2E_USER_DATA: profile, MYCAL_SOCKET: socket },
+        })
+        const titles = JSON.stringify(
+          JSON.parse(events)
+            .events.map((event: { title: string }) => event.title)
+            .sort(),
+        )
+        expectedEvents ??= titles
+        if (!titles.includes(JSON.stringify(standup.summary)) || titles !== expectedEvents)
+          throw new Error('CLI disagrees about today: ' + titles)
         if (background && data.event) throw new Error('Window opened during background sync')
         if (!background) {
           if (!isRune) expectedDays ??= data.days
@@ -372,7 +384,8 @@ export async function compare(
     execFileSync(BINARY, ['--cli', '--help'])
     execFileSync(RUNE, ['--cli', '--help'])
     for (let i = 0; i < rounds; i++)
-      for (const engine of i % 2 ? [...engines].reverse() : engines) await run(engine, mode !== 'window', i)
+      for (const engine of i % 2 ? [...engines].reverse() : engines)
+        await run(engine, minute || mode === 'background', i)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
