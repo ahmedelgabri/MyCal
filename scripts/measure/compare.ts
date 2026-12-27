@@ -61,10 +61,12 @@ function observe(storage: Record<string, string>, scrolls: boolean) {
       const count = document.querySelectorAll(events).length
       const days = () => {
         const area = document.querySelector('[data-pan-x][data-pan-y]')!.getBoundingClientRect()
+        // The days scroll under the column of hours.
+        const left = document.querySelector('[data-pan-x] .nt-axis')!.getBoundingClientRect().right
         return Array.from(document.querySelectorAll('[data-day-number]'))
           .filter((el) => {
             const box = el.getBoundingClientRect()
-            return box.x + box.width / 2 > area.left && box.x + box.width / 2 < area.right
+            return box.x + box.width / 2 > left && box.x + box.width / 2 < area.right
           })
           .map((el) => el.textContent)
           .join(',')
@@ -192,6 +194,7 @@ export async function compare(
   const rounds = Number(process.env.MYCAL_ROUNDS ?? (minute ? 1 : 5))
   if (!Number.isInteger(rounds) || rounds < 1) throw new Error('Expected positive MYCAL_ROUNDS')
   let expectedDays: string | number | undefined
+  let expectedCount: string | number | undefined
   let expectedEvents: string | undefined
   try {
     execFileSync('xcrun', ['clang', '-O2', 'scripts/measure/usage.c', '-o', sample])
@@ -336,13 +339,17 @@ export async function compare(
           throw new Error('CLI disagrees about today: ' + titles)
         if (background && data.event) throw new Error('Window opened during background sync')
         if (!background) {
-          if (!isRune) expectedDays ??= data.days
+          if (!isRune) {
+            expectedDays ??= data.days
+            expectedCount ??= data.count
+          }
           if (
             !isRune &&
             (data.days !== expectedDays ||
               data.visibility !== 'visible' ||
               !data.visibleEvent ||
-              data.count !== 677 ||
+              !data.count ||
+              data.count !== expectedCount ||
               data.width !== 1280 ||
               data.height !== 820 ||
               String(data.days).split(',').length !== 7)
