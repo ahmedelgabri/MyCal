@@ -275,6 +275,7 @@ impl State {
             window: self.window,
             panel: self.panel,
             clock: self.clock,
+            substitutions: self.substitutions,
             ..Self::new(bridge, inbox, prefs, clock)
         };
     }
